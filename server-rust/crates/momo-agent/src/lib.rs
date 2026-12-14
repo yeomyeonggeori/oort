@@ -163,6 +163,7 @@ pub mod korean;
 pub mod memory;
 pub mod memory_cons;
 pub mod memory_items;
+mod memory_sensitive;
 pub mod memory_suggest;
 pub mod mention;
 pub mod origin;

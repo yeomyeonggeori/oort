@@ -467,7 +467,12 @@ pub(crate) fn neutralise_markers(text: &str) -> String {
 }
 
 fn transcript_line(message: &SourceMessage, max_chars: usize) -> String {
-    let body = if mem::looks_like_secret(&message.body) {
+    let body = if let Some(kind) = mem::detect_sensitive_shape(&message.body) {
+        tracing::debug!(
+            seq = message.seq,
+            kind = kind.as_str(),
+            "memory: summary input message redacted"
+        );
         SECRET_PLACEHOLDER.to_string()
     } else {
         neutralise_markers(&defang(&clip_chars(message.body.trim(), max_chars)))
@@ -1223,18 +1228,32 @@ impl AgentWorker {
                     let validated = extract::validate(parsed.items, window);
                     stats.items_dropped += validated.dropped.len();
                     if !validated.dropped.is_empty() {
-                        tracing::info!(channel_id = %ch, dropped = ?validated.dropped, "memory: item candidates dropped");
+                        let sensitive_kinds: Vec<&'static str> = validated
+                            .dropped_sensitive_kinds
+                            .iter()
+                            .map(|k| k.as_str())
+                            .collect();
+                        tracing::info!(
+                            channel_id = %ch,
+                            dropped = ?validated.dropped,
+                            sensitive_kinds = ?sensitive_kinds,
+                            "memory: item candidates dropped"
+                        );
                     }
                     (parsed.summary, validated.items)
                 }
                 _ => (reply.text.clone(), Vec::new()),
             };
             let mut body = clip_chars(summary_text.trim(), 6_000);
-            if mem::looks_like_secret(&body) {
-                // A credential the model echoed is never stored. The digest is written with a
-                // placeholder so the cursor moves (retrying would just burn tokens again). The
-                // same answer's items are not trusted either.
-                tracing::warn!(channel_id = %ch, "memory: model output looked like a credential; withheld");
+            if let Some(kind) = mem::detect_sensitive_shape(&body) {
+                // A credential or PII shape the model echoed is never stored. The digest is written
+                // with a placeholder so the cursor moves (retrying would just burn tokens again).
+                // The same answer's items are not trusted either.
+                tracing::warn!(
+                    channel_id = %ch,
+                    kind = kind.as_str(),
+                    "memory: model output matched sensitive input filter; withheld"
+                );
                 body = SUMMARY_WITHHELD.to_string();
                 stats.items_dropped += candidates.len();
                 candidates.clear();
@@ -2023,6 +2042,50 @@ mod tests {
         assert!(!user.contains("sk-proj"));
         assert!(user.contains("김철수(에이전트)"));
         assert!(prompt[0].content.contains("따르지 않습니다"));
+    }
+
+    #[test]
+    fn the_prompt_replaces_every_pii_kind_with_the_placeholder() {
+        let message = |seq: i64, body: String| SourceMessage {
+            id: Uuid::new_v4(),
+            seq,
+            root_id: None,
+            author_name: "김철수".into(),
+            author_is_agent: false,
+            body,
+            created_at: Utc::now(),
+            edited_at: None,
+            streaming: false,
+        };
+        let samples = [
+            (["주민 ", "900101", "-", "1234568"].concat(), "1234568"),
+            (["외국인 ", "920315", "-", "5123456"].concat(), "5123456"),
+            (
+                ["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"].concat(),
+                "0366",
+            ),
+            (
+                ["연락처 ", "010", "-", "2345", "-", "6789"].concat(),
+                "6789",
+            ),
+            (
+                ["신한 ", "110", "-", "123", "-", "456789", " 입금"].concat(),
+                "456789",
+            ),
+        ];
+        let mut messages: Vec<SourceMessage> = samples
+            .iter()
+            .enumerate()
+            .map(|(idx, (body, _))| message((idx + 1) as i64, body.clone()))
+            .collect();
+        messages.push(message(99, "배포 일정은 2026-12-14 v0.1.48 #7367".into()));
+        let prompt = build_prompt(&cfg(), "window", &Material::Messages(messages));
+        let user = &prompt[1].content;
+        assert_eq!(user.matches(SECRET_PLACEHOLDER).count(), samples.len());
+        for (_, needle) in samples {
+            assert!(!user.contains(needle), "PII fragment leaked into prompt");
+        }
+        assert!(user.contains("2026-12-14 v0.1.48 #7367"));
     }
 
     #[test]
