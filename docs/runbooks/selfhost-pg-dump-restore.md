@@ -92,6 +92,10 @@ scripts/self_host_env.sh --compose up -d --wait
 
 복원 뒤 브라우저에서 로그인하고 채널의 메시지·멤버가 보이는지 확인한다. dest의 `infra/rust/local.secrets.env` 는 **새 호스트의 시크릿**이다. 덤프가 가져오는 것은 Postgres 안의 멤버·메시지이지, 옛 env 파일이 아니다. 옛 비밀번호 해시가 덤프에 있으면 그 계정으로 로그인하고, dest env의 `MOMO_INITIAL_OWNER_*` 는 이미 있는 오너를 덮어쓰지 않는다.
 
+### TOAST 압축(`lz4`) 되돌림과 `lz4` 없는 서버로 옮기기
+
+`message.body` · `message.props` · `outbox.payload` 열은 서버가 지원할 때 새로 쓰는 값부터 `lz4` TOAST 압축을 쓴다. 나중에 `ALTER TABLE ... ALTER COLUMN ... SET COMPRESSION pglz`로 열 설정을 `pglz`로 되돌려도 PostgreSQL은 표를 다시 쓰지 않으므로 **이미 `lz4`로 저장된 값은 `lz4` 상태로 남는다**(되돌린 뒤 새로 쓰는 값만 `pglz`). 따라서 `lz4`를 지원하지 않는 PostgreSQL 서버로 데이터를 옮길 때는 물리 복사나 기본 덤프가 아니라 `pg_dump --no-toast-compression`으로 논리 덤프를 떠서 복원해야 한다.
+
 ## 검증 (개발/게이트)
 
 ```sh
