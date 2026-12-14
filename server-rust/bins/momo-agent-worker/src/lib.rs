@@ -1926,7 +1926,14 @@ impl AgentWorker {
                         .config
                         .claude_subscription_agents_enabled,
                 };
-                match tool_exec::write_result(&self.pool, &context, result).await {
+                match tool_exec::write_result_with_cap(
+                    &self.pool,
+                    &context,
+                    result,
+                    self.config.tool_result_max_chars,
+                )
+                .await
+                {
                     Ok(result) => {
                         self.finish_tool_turn(job, payload, run_id, &result.output, usage)
                             .await
@@ -1962,7 +1969,14 @@ impl AgentWorker {
                         .config
                         .claude_subscription_agents_enabled,
                 };
-                match tool_exec::execute(&self.pool, &context, &tool_call).await {
+                match tool_exec::execute_with_output_cap(
+                    &self.pool,
+                    &context,
+                    &tool_call,
+                    self.config.tool_result_max_chars,
+                )
+                .await
+                {
                     Ok(result) => {
                         self.finish_tool_turn(job, payload, run_id, &result.output, usage)
                             .await
@@ -2009,6 +2023,7 @@ impl AgentWorker {
         let raw_arguments = raw_arguments.to_string();
         let step_ceiling = self.config.a2a.clamped().max_steps;
         let ttl = self.config.approval_ttl_seconds;
+        let args_max_chars = self.config.tool_call_args_max_chars;
         // #2959 M3: a tool the gate exempts by name runs only if the profile
         // turned it on. Decided here, from the payload the job carries, before
         // the transaction.
@@ -2053,7 +2068,7 @@ impl AgentWorker {
                         author_member_id: agent_member_id,
                         message_type: MessageType::ToolCall,
                         body: Some(call.message_body()),
-                        props: call.message_props(),
+                        props: call.capped_message_props(args_max_chars),
                         root_id: place,
                         // ADR-0148 규칙 6, and the answer here is `None` on
                         // purpose. A `tool_call` card is a trace of the agent's
@@ -2422,7 +2437,13 @@ impl AgentWorker {
             name: approved.name.clone(),
             arguments: approved.arguments.clone(),
         };
-        let result = tool_exec::execute(&self.pool, &context, &call).await?;
+        let result = tool_exec::execute_with_output_cap(
+            &self.pool,
+            &context,
+            &call,
+            self.config.tool_result_max_chars,
+        )
+        .await?;
         tracing::info!(
             outbox_id = job.id,
             run_id = %run_id,

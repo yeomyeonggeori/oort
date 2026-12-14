@@ -168,6 +168,8 @@ async fn seed_agent(su: &PgPool, ws: Uuid, owner: Uuid) -> Uuid {
     .execute(su)
     .await
     .expect("agent");
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, ws, id).await;
     id
 }
 

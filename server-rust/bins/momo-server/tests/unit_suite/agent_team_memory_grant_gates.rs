@@ -336,13 +336,24 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
     }
 }
 
-/// Acceptance #10: slice 1 does not wire D7 automatic serving to `agent_team_memory_grant`.
+/// #6668 Acceptance #10 kept the worker's Rust serving module off the grant table; #7353 wires D7
+/// automatic serving in SQL instead: the serving entries call `mem_run_team_memory_ok`, so the
+/// worker's memory role never reads `agent_team_memory_grant` itself.
 #[test]
-fn d7_memory_serving_module_remains_untouched_in_slice_one() {
+fn d7_memory_serving_reads_the_grant_only_through_the_sql_verdict() {
     let memory_src = include_str!("../../../../crates/momo-agent/src/memory.rs");
     assert!(
         !memory_src.contains("agent_team_memory_grant")
             && !memory_src.contains("can_agent_read_team_memory"),
-        "slice 1 (#6668) must not wire D7 memory serving to the per-agent grant verdict yet"
+        "the worker's serving module must not read the grant table or the Rust verdict itself"
     );
+    let migrations = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations");
+    let wired = std::fs::read_dir(&migrations)
+        .expect("migrations dir")
+        .filter_map(|e| std::fs::read_to_string(e.expect("entry").path()).ok())
+        .any(|sql| {
+            sql.contains("CREATE OR REPLACE FUNCTION mem_run_team_memory_ok(")
+                && sql.contains("IF NOT public.mem_run_team_memory_ok(p_run_id) THEN")
+        });
+    assert!(wired, "a migration defines the SQL verdict and calls it at the serving entries (#7353)");
 }
