@@ -252,8 +252,9 @@ pub use vault_read::{
     read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
     read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
     InstallationBackupKeyMeta, InstallationPrimaryKeyMeta, InstallationVaultTeamKeys,
-    SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta, WorkspaceServerBackupMeta,
-    WorkspaceServerPrimaryMeta, WorkspaceServerTeamKeys,
+    SelfLegacyAssignedKeyMeta, SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeyMeta,
+    WorkspaceLegacyAssignedKeys, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
+    WorkspaceServerTeamKeys,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, normalized_workspace_name,

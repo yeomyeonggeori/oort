@@ -209,9 +209,12 @@ async fn seed_sentinel_agent(pool: &PgPool, workspace: Uuid, owner: Uuid, label:
     .await
     .expect("seed agent member");
     sqlx::query(
-        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
+        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                           classification, classification_status, classification_source, \
+                           classified_at) \
          VALUES($1,$2,'hosted-agent','https://hosted-agent.invalid/disabled',$3, \
-                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
+                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                'team','classified','legacy_team_hosted',now())",
     )
     .bind(agent)
     .bind(workspace)
