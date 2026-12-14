@@ -1,4 +1,6 @@
 import type {AgentRunProgress, Message, RosterMember} from '@momo/core/lib/api';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {triggerChip} from '@momo/core/features/agents/triggerChip';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
@@ -138,10 +140,11 @@ describe('요청 묶음의 채널 칩과 스레드 자리', () => {
     expect(screen.getByText('소개를 바꿨어요')).toBeTruthy();
   });
   it('승인·거부·만료·실패로 바뀌어도 칩의 상자 크기는 같아요', () => {
-    const view = render(<RequestStatusChip chip={triggerChip([run], () => ({name: '에이전트'}), BASE_MS)!} />);
+    const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+    const view = render(<RequestStatusChip chip={triggerChip([run], () => ({name: '에이전트'}), BASE_MS, {formatMessage: ko})!} />);
     const box = StyleSheet.flatten(screen.getByTestId('request-status-chip').props.style);
     for (const [phase, endReason] of [['cancelled', 'approval_rejected'], ['timed_out', 'approval_expired'], ['failed', undefined]] as const) {
-      const chip = triggerChip([{...run, phase, endReason}], () => ({name: '에이전트'}), BASE_MS)!;
+      const chip = triggerChip([{...run, phase, endReason}], () => ({name: '에이전트'}), BASE_MS, {formatMessage: ko})!;
       view.rerender(<RequestStatusChip chip={chip} />);
       const next = StyleSheet.flatten(screen.getByTestId('request-status-chip').props.style);
       expect([next.width, next.height]).toEqual([box.width, box.height]);

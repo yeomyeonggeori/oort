@@ -1803,6 +1803,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -8322,6 +8328,60 @@ export const catalog: MessageCatalog = {
       "value": "處理中"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " 正在等待核准"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " 正在排隊"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " 正在回覆"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.turn.hubApproval": [
     {
       "type": 1,
@@ -9000,10 +9060,137 @@ export const catalog: MessageCatalog = {
       "value": "連線後傳送"
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的請求已被拒絕。"
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的請求已過期。"
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的執行失敗。"
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的執行以「"
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "」結束。"
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 未領取請求。"
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "等"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "位"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
       "value": "新訊息"
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "已結束"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "已暫停"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "安靜"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "正在回覆"
     }
   ],
   "workItems.activity.doing": [

@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { activityRail, type ActivityRail } from "@momo/core/features/agents/activityRail";
@@ -87,7 +88,7 @@ interface Scenario {
 }
 
 function scenario(name: string, turns: ReturnType<typeof turn>[], live = true): Scenario {
-  return { name, rail: activityRail(turns, nameFor, T + 12 * MIN), live };
+  return { name, rail: activityRail(turns, nameFor, T + 12 * MIN, { formatMessage: koreanFormatMessage }), live };
 }
 
 const SCENARIOS: Scenario[] = [

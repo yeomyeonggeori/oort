@@ -6,6 +6,9 @@ import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { activityRail } from "@momo/core/features/agents/activityRail";
@@ -105,6 +108,11 @@ const NOW = T + 12 * MIN;
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let koLocale!: AppLocale;
+
+beforeAll(async () => {
+  koLocale = await koreanLocale();
+});
 
 function reduceMotion(on: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -119,18 +127,22 @@ function mountView(
   turns: ReturnType<typeof turn>[],
   options: { live?: boolean; nowMs?: number } = {}
 ) {
-  const rail = activityRail(turns, nameFor, options.nowMs ?? NOW);
+  const rail = activityRail(turns, nameFor, options.nowMs ?? NOW, { formatMessage: koreanFormatMessage });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() =>
     root?.render(
-      createElement(ActivityRailView, {
-        rail,
-        live: options.live ?? true,
-        directory,
-        channelId: CH,
-      })
+      createElement(
+        LocaleProvider,
+        { locale: koLocale },
+        createElement(ActivityRailView, {
+          rail,
+          live: options.live ?? true,
+          directory,
+          channelId: CH,
+        })
+      )
     )
   );
   return host;
@@ -353,17 +365,21 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
     act(() =>
       root?.render(
         createElement(
-          QueryClientProvider,
-          { client },
+          LocaleProvider,
+          { locale: koLocale },
           createElement(
-            SessionProvider,
-            { value: session },
-            createElement(Fragment, null, options.visibleThought ? createElement(VisibleThought) : null, createElement(ComposerActivityRail, {
-              channelId: CH,
-              directory,
-              reserved: options.reserved,
-              live: true,
-            }))
+            QueryClientProvider,
+            { client },
+            createElement(
+              SessionProvider,
+              { value: session },
+              createElement(Fragment, null, options.visibleThought ? createElement(VisibleThought) : null, createElement(ComposerActivityRail, {
+                channelId: CH,
+                directory,
+                reserved: options.reserved,
+                live: true,
+              }))
+            )
           )
         )
       )

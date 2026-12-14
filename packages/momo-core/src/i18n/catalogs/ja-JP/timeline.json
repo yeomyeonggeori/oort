@@ -69,5 +69,16 @@
   "timeline.runPhase.cancelled": "キャンセル済み",
   "timeline.runPhase.timedOut": "タイムアウト",
   "timeline.runPhase.signalLost": "信号途絶",
-  "timeline.runPhase.pausedCompact": "一時停止"
+  "timeline.runPhase.pausedCompact": "一時停止",
+  "timeline.workLog.ended": "終了",
+  "timeline.workLog.quiet": "静か",
+  "timeline.workLog.paused": "停止",
+  "timeline.workLog.streaming": "返信を作成中",
+  "timeline.workLog.inProgress": "進行中",
+  "timeline.triggerChip.whoOthers": "{name}ほか{count, number}件",
+  "timeline.triggerChip.labelDeclined": "エージェント {who} のリクエストは拒否されました。",
+  "timeline.triggerChip.labelExpired": "エージェント {who} のリクエストは期限切れになりました。",
+  "timeline.triggerChip.labelUncollected": "エージェント {who} はリクエストを取得しませんでした。",
+  "timeline.triggerChip.labelTimedOut": "エージェント {who} の実行は「{status}」で終了しました。",
+  "timeline.triggerChip.labelFailed": "エージェント {who} の実行に失敗しました。"
 }

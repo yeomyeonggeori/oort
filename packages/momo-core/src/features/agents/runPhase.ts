@@ -166,6 +166,8 @@ export function elapsedParts(sinceMs: number, nowMs: number): ElapsedParts | und
   return { unit: "day", count: Math.floor(hours / 24) };
 }
 
+export const RUN_PHASE_PAUSED = "일시 정지";
+
 /** 요청 고리의 낱말 정본. 칩·카드·인박스가 그대로 읽어요. */
 export const REQUEST_WORD = {
   thinking: "생각 중",
@@ -195,12 +197,12 @@ export const REQUEST_WORD_KEYS: Readonly<Record<RequestWordKey, PlainMessageKey>
   cancelled: "timeline.requestWord.cancelled",
 };
 
-/** 요청 고리의 낱말. 사전 전달이 없으면 한국어 기본 정본. */
+/** 요청 고리의 낱말. */
 export function requestWord(
   state: RequestWordKey,
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): string {
-  return formatMessage ? formatMessage(REQUEST_WORD_KEYS[state]) : REQUEST_WORD[state];
+  return formatMessage(REQUEST_WORD_KEYS[state]);
 }
 
 export const APPROVAL_EXPIRED_SENTENCE_KEY = "timeline.agentCard.approvalExpiryNote";
@@ -249,39 +251,37 @@ export function isSignalLostByServer(facts: ServerRunFacts): boolean {
  */
 export function runPhaseLabel(
   facts: ServerRunFacts,
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): string {
   const approvalEnd = !isOpenRunPhase(facts.phase) ? approvalEndState(facts.endReason) : null;
   if (approvalEnd !== null) return requestWord(approvalEnd, formatMessage);
   switch (facts.phase) {
     case "queued":
       if (facts.queuePosition !== undefined) {
-        return formatMessage
-          ? formatMessage("sidebar.now.queuedPosition", { position: facts.queuePosition })
-          : `대기 ${facts.queuePosition}번째`;
+        return formatMessage("sidebar.now.queuedPosition", { position: facts.queuePosition });
       }
-      return formatMessage ? formatMessage("sidebar.now.queued") : "대기 중";
+      return formatMessage("sidebar.now.queued");
     case "claimed":
-      return formatMessage ? formatMessage("sidebar.now.claimed") : "가져감";
+      return formatMessage("sidebar.now.claimed");
     case "running":
       // 사이드바 알약·컴포저 줄이 이미 쓰는 「작업 중」과 같은 낱말이다. 같은
       // 상태를 표면마다 다른 낱말로 부르면 사람이 둘을 다른 상태로 읽는다
       // (design-review U1 M-3). 에이전트가 보고한 단계는 근거 줄이 말한다.
-      return formatMessage ? formatMessage("sidebar.now.working") : "작업 중";
+      return formatMessage("sidebar.now.working");
     case "awaiting_approval":
       return requestWord("approval", formatMessage);
     case "paused":
-      return formatMessage ? formatMessage("timeline.memberPanel.phasePaused") : "일시 정지";
+      return formatMessage("timeline.memberPanel.phasePaused");
     case "succeeded":
-      return formatMessage ? formatMessage("timeline.runPhase.succeeded") : "완료";
+      return formatMessage("timeline.runPhase.succeeded");
     case "failed":
       return requestWord("failed", formatMessage);
     case "cancelled":
-      return formatMessage ? formatMessage("timeline.runPhase.cancelled") : "취소됨";
+      return formatMessage("timeline.runPhase.cancelled");
     case "timed_out":
       return isSignalLostByServer(facts)
-        ? (formatMessage ? formatMessage("timeline.runPhase.signalLost") : "신호 소실")
-        : (formatMessage ? formatMessage("timeline.runPhase.timedOut") : "시간 초과");
+        ? formatMessage("timeline.runPhase.signalLost")
+        : formatMessage("timeline.runPhase.timedOut");
   }
 }
 

@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { triggerChip, type TriggerChip } from "@momo/core/features/agents/triggerChip";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
@@ -56,7 +57,7 @@ interface Face {
 }
 
 function face(name: string, extra: Partial<AgentRunProgress>, now = T, opensBundle = false): Face {
-  const chip = triggerChip([run(extra)], nameFor, now);
+  const chip = triggerChip([run(extra)], nameFor, now, { formatMessage: koreanFormatMessage });
   if (chip === null) throw new Error(`칩이 없다: ${name}`);
   return { name, chip, opensBundle };
 }

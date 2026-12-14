@@ -7,5 +7,6 @@
   "chat.row.reactionMore": "{count, plural, other {+#}}",
   "chat.row.reactionMoreLabel": "{count, plural, other {再显示 # 个回应}}",
   "chat.row.reactionCollapse": "收起",
-  "chat.row.reactionCollapseLabel": "收起回应"
+  "chat.row.reactionCollapseLabel": "收起回应",
+  "chat.timeline.agentFallback": "智能体"
 }
