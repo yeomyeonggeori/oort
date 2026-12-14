@@ -925,13 +925,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "No es un nombre ni un ID de espacio de trabajo válido. Déjalo vacío para conectarte al espacio predeterminado."
+      "value": "No es un nombre ni un ID de espacio de trabajo válido."
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "Es el nombre en inglés elegido al crearlo. "
+      "value": "Es el nombre de dirección elegido al crearlo (letras, números y guiones). "
     },
     {
       "type": 1,
