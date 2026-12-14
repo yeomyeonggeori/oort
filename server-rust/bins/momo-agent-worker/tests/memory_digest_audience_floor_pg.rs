@@ -36,10 +36,15 @@ use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
 
-/// This change's migration, re-applied (it is idempotent) so the definitions under test are the
-/// file on disk even on a database that recorded it as applied earlier: a mutation of the file is
-/// what these tests catch. Found by its name, whatever number it lands under.
+/// Opt-in only (`MOMO_TEST_REAPPLY_MIGRATION=1`): re-apply this change's migration (it is
+/// idempotent) so a mutation of the file is what the tests see, even on a database that recorded
+/// it as applied earlier. The sabotage runs of the verify script turn it on; a plain run tests the
+/// definitions the database already has and never rewrites them. Found by its name, whatever
+/// number it lands under.
 async fn reapply_this_migration(su: &PgPool) {
+    if std::env::var("MOMO_TEST_REAPPLY_MIGRATION").as_deref() != Ok("1") {
+        return;
+    }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations");
     let path = std::fs::read_dir(&dir)
         .expect("migrations dir")
