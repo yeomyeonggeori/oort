@@ -327,12 +327,36 @@ pub const CATALOG: &[&str] = &[
 /// join this list in the follow-up issue; this issue builds the lane itself.
 pub const PRIVATE_TOOL_NAMES: &[&str] = &[];
 
-/// Closed static reply used when a built-in private tool finishes a turn before
-/// the multi-turn model loop (follow-up issue) exists (#7379).
+/// Closed static reply used when a built-in private tool cannot continue into
+/// a final model answer (#7379, #7388).
 ///
 /// Carries no tool name, no argument, and no tool output.
 pub const PRIVATE_TOOL_TURN_FALLBACK_REPLY: &str =
     "비공개 도구 결과를 이어서 답할 수 없어 여기서 마쳤어요.";
+
+/// Maximum number of private read tool calls executed within a single built-in
+/// agent run (ADR-0196 증보 2026-12-02 · ADR-0229 D3, #7388).
+pub const PRIVATE_TOOL_MAX_CALLS: usize = 3;
+
+/// Maximum cumulative character budget across all private read tool results
+/// returned to the model within a single built-in agent run (ADR-0196 증보
+/// 2026-12-02 · ADR-0229 D3, #7388). Counted in Unicode scalar values.
+pub const PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS: usize = 6_000;
+
+/// Default cumulative token cap across model calls within one built-in agent
+/// private-tool loop (#7388). Configurable via `AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS`.
+pub const PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS: usize = 32_000;
+
+/// Closed refusal sentence fed back to the model when a 4th private read tool
+/// call is attempted after reaching [`PRIVATE_TOOL_MAX_CALLS`] (#7388).
+pub const PRIVATE_TOOL_CALL_CAP_NOTICE: &str =
+    "더 부를 수 없음(한 번의 실행에서 비공개 읽기 도구는 최대 3회까지예요). 지금까지 받은 결과만으로 바로 답해 주세요.";
+
+/// Closed refusal sentence fed back to the model when the cumulative result
+/// character budget ([`PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS`]) is already full
+/// (#7388).
+pub const PRIVATE_TOOL_CHARS_CAP_NOTICE: &str =
+    "더 부를 수 없음(한 번의 실행에서 비공개 읽기 도구 결과 누계 6,000자 한도에 도달했어요). 지금까지 받은 결과만으로 바로 답해 주세요.";
 
 /// Closed `agent_run_event.code` (`kind = 'tool_call'`) for a private tool call
 /// that succeeded (migration 133 `agent_run_event_tool_call_ck`).

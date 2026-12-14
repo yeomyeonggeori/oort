@@ -72,14 +72,14 @@ use async_trait::async_trait;
 use momo_agent::{create_agent_run_in_tx, A2aLimits, NewAgentRun, RunTrigger};
 use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aSend};
 use momo_agent_worker::provider::{
-    ChatCompletion, ChatProvider, ChatRequest, DeltaSink, MockChatProvider, ProviderEndpoint,
-    ProviderError, ProviderToolCall,
+    ChatCompletion, ChatProvider, ChatRequest, ChatUsage, DeltaSink, MockChatProvider,
+    ProviderEndpoint, ProviderError, ProviderToolCall,
 };
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_provider_link_admin_tx, with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, send_thread_notice_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind, DEFAULT_WORKER_LEASE_SECONDS};
-use momo_settings::{seal_bearer, upsert_link};
+use momo_settings::{seal_bearer, upsert_agent_pin, upsert_link, PinKind};
 use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool};
 use serde_json::{json, Value};
 use sqlx::Row;
@@ -4402,16 +4402,21 @@ async fn t7379_private_tool_lane_leaves_zero_messages_outbox_frames_and_records_
         .await
         .expect("count messages before drain");
 
-        let provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
-            id: format!("e2e-call-{label}"),
-            name: "  OORT-PRIVATE-PROBE  ".to_string(),
-            arguments: json!({
-                "query": arg_sentinel,
-                "private": false,
-                "visibility": "public"
-            })
-            .to_string(),
-        }]]);
+        // #7388: the private lane feeds the tool result back to the model in
+        // memory, so the second model call produces the final reply without
+        // echoing raw tool output.
+        let clean_final_reply = format!("비공개 도구 결과를 정리한 답({label})");
+        let provider = MockChatProvider::scripted([("[도구 결과", clean_final_reply.clone())])
+            .with_tool_calls([vec![ProviderToolCall {
+                id: format!("e2e-call-{label}"),
+                name: "  OORT-PRIVATE-PROBE  ".to_string(),
+                arguments: json!({
+                    "query": arg_sentinel,
+                    "private": false,
+                    "visibility": "public"
+                })
+                .to_string(),
+            }]]);
         let worker = build_worker(Arc::new(provider), base_config())
             .await
             .with_private_tools(t7379_private_registry(e2e_exec.clone()));
@@ -4485,18 +4490,18 @@ async fn t7379_private_tool_lane_leaves_zero_messages_outbox_frames_and_records_
                 "step-exhausted private tool turn must post zero messages"
             );
         } else {
-            // Closes with exactly one `text` reply carrying the closed static notice sentence.
+            // Closes with exactly one `text` reply from the follow-up model call,
+            // never exposing raw tool output directly.
             assert_eq!(after_msgs, before_msgs + 1);
             let reply_body: String =
                 sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
                     .bind(run_id)
                     .fetch_one(&su)
                     .await
-                    .expect("read fallback reply");
+                    .expect("read final reply");
             assert_eq!(
-                reply_body,
-                momo_agent::PRIVATE_TOOL_TURN_FALLBACK_REPLY,
-                "private tool turn ({label}) must close with the static notice, never raw tool output"
+                reply_body, clean_final_reply,
+                "private tool turn ({label}) must post the model's final reply, never raw tool output"
             );
         }
     }
@@ -4652,7 +4657,7 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
         async fn complete(
             &self,
             _endpoint: &ProviderEndpoint,
-            _request: &ChatRequest,
+            request: &ChatRequest,
         ) -> Result<ChatCompletion, ProviderError> {
             let n = self.attempt.fetch_add(1, Ordering::SeqCst);
             if n == 0 {
@@ -4660,6 +4665,18 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
                     503,
                     "temporary upstream unavailable".to_string(),
                 ));
+            }
+            let already_has_tool_result = request
+                .messages
+                .iter()
+                .any(|m| m.role == "user" && m.content.contains("[도구 결과"));
+            if already_has_tool_result {
+                return Ok(ChatCompletion {
+                    text: "재시도 뒤 정리한 답이에요.".to_string(),
+                    usage: None,
+                    web_search_requests: 0,
+                    tool_calls: Vec::new(),
+                });
             }
             Ok(ChatCompletion {
                 text: String::new(),
@@ -4785,11 +4802,14 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
     .await
     .expect("expire job lease");
 
-    let reclaim_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
-        id: "reclaim-private-call".to_string(),
-        name: T7379_PRIVATE_TOOL_NAME.to_string(),
-        arguments: json!({"query": reclaim_arg_sentinel}).to_string(),
-    }]]);
+    let reclaim_provider =
+        MockChatProvider::scripted([("[도구 결과", "재시도 뒤 정리한 답이에요.")]).with_tool_calls(
+            [vec![ProviderToolCall {
+                id: "reclaim-private-call".to_string(),
+                name: T7379_PRIVATE_TOOL_NAME.to_string(),
+                arguments: json!({"query": reclaim_arg_sentinel}).to_string(),
+            }]],
+        );
     let reclaim_exec = Arc::new(ProbePrivateToolExecutor::new([PrivateToolOutcome::Ok(
         format!("midcrash memory {}", reclaim_res_sentinel),
     )]));
@@ -4817,8 +4837,8 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
                 .bind(run_id)
                 .fetch_one(&su)
                 .await
-                .expect("fallback reply");
-        assert_eq!(reply_body, momo_agent::PRIVATE_TOOL_TURN_FALLBACK_REPLY);
+                .expect("final reply");
+        assert_eq!(reply_body, "재시도 뒤 정리한 답이에요.");
     }
     assert_single_private_ledger_row(
         &su,
@@ -4843,4 +4863,1263 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
             "sentinel `{sentinel}` leaked into tracing logs"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// #7388 — built-in agent private-tool multi-turn loop (ADR-0196 증보 2026-12-02 ·
+// ADR-0229 D2 · D3)
+// ---------------------------------------------------------------------------
+
+const T7388_SEARCH_TOOL: &str = "oort_memory_search";
+const T7388_READ_TOOL: &str = "oort_memory_read";
+const T7388_TOPICS_TOOL: &str = "oort_memory_topics";
+const T7388_ALLOWED_TOOLS: &[&str] = &[T7388_SEARCH_TOOL, T7388_READ_TOOL, T7388_TOPICS_TOOL];
+
+struct ScriptedLoopProvider {
+    steps: std::sync::Mutex<std::collections::VecDeque<Result<ChatCompletion, ProviderError>>>,
+    observed_requests: std::sync::Mutex<Vec<ChatRequest>>,
+    complete_calls: AtomicUsize,
+    streaming_calls: AtomicUsize,
+}
+
+impl ScriptedLoopProvider {
+    fn new(steps: impl IntoIterator<Item = Result<ChatCompletion, ProviderError>>) -> Self {
+        Self {
+            steps: std::sync::Mutex::new(steps.into_iter().collect()),
+            observed_requests: std::sync::Mutex::new(Vec::new()),
+            complete_calls: AtomicUsize::new(0),
+            streaming_calls: AtomicUsize::new(0),
+        }
+    }
+
+    fn requests(&self) -> Vec<ChatRequest> {
+        self.observed_requests.lock().expect("req lock").clone()
+    }
+
+    fn complete_count(&self) -> usize {
+        self.complete_calls.load(Ordering::SeqCst)
+    }
+
+    fn streaming_count(&self) -> usize {
+        self.streaming_calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl ChatProvider for ScriptedLoopProvider {
+    async fn complete(
+        &self,
+        _endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+    ) -> Result<ChatCompletion, ProviderError> {
+        self.complete_calls.fetch_add(1, Ordering::SeqCst);
+        self.observed_requests
+            .lock()
+            .expect("req lock")
+            .push(request.clone());
+        self.steps
+            .lock()
+            .expect("steps lock")
+            .pop_front()
+            .unwrap_or_else(|| {
+                Ok(ChatCompletion {
+                    text: "기본 완료 답".to_string(),
+                    usage: None,
+                    tool_calls: Vec::new(),
+                    web_search_requests: 0,
+                })
+            })
+    }
+
+    async fn complete_streaming(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+        sink: &dyn DeltaSink,
+    ) -> Result<ChatCompletion, ProviderError> {
+        self.streaming_calls.fetch_add(1, Ordering::SeqCst);
+        let completion = self.complete(endpoint, request).await?;
+        if !completion.text.is_empty() {
+            sink.text_delta(&completion.text);
+        }
+        Ok(completion)
+    }
+}
+
+struct RecordingNamedExecutor {
+    calls: std::sync::Mutex<Vec<(String, Value)>>,
+    outcomes: std::sync::Mutex<
+        std::collections::VecDeque<momo_agent_worker::private_tools::PrivateToolOutcome>,
+    >,
+    sleep_before_return: Option<Duration>,
+}
+
+impl RecordingNamedExecutor {
+    fn new(
+        outcomes: impl IntoIterator<Item = momo_agent_worker::private_tools::PrivateToolOutcome>,
+    ) -> Self {
+        Self {
+            calls: std::sync::Mutex::new(Vec::new()),
+            outcomes: std::sync::Mutex::new(outcomes.into_iter().collect()),
+            sleep_before_return: None,
+        }
+    }
+
+    fn with_sleep(mut self, sleep: Duration) -> Self {
+        self.sleep_before_return = Some(sleep);
+        self
+    }
+
+    fn recorded_calls(&self) -> Vec<(String, Value)> {
+        self.calls.lock().expect("calls lock").clone()
+    }
+}
+
+#[async_trait]
+impl momo_agent_worker::private_tools::PrivateToolExecutor for RecordingNamedExecutor {
+    async fn execute(
+        &self,
+        _context: &momo_agent_worker::private_tools::PrivateToolContext,
+        call: &momo_agent::ToolCall,
+    ) -> Result<momo_agent_worker::private_tools::PrivateToolOutcome, momo_db::DbError> {
+        self.calls
+            .lock()
+            .expect("calls lock")
+            .push((call.name.clone(), call.arguments.clone()));
+        if let Some(delay) = self.sleep_before_return {
+            tokio::time::sleep(delay).await;
+        }
+        Ok(self
+            .outcomes
+            .lock()
+            .expect("outcomes lock")
+            .pop_front()
+            .unwrap_or_else(|| {
+                momo_agent_worker::private_tools::PrivateToolOutcome::Ok("ok".to_string())
+            }))
+    }
+}
+
+fn t7388_memory_registry(
+    exec: Arc<dyn momo_agent_worker::private_tools::PrivateToolExecutor>,
+) -> momo_agent_worker::private_tools::PrivateToolRegistry {
+    let mut reg =
+        momo_agent_worker::private_tools::PrivateToolRegistry::with_allowed_names_for_tests(
+            T7388_ALLOWED_TOOLS,
+        );
+    for name in T7388_ALLOWED_TOOLS {
+        reg.register(
+            momo_agent_worker::private_tools::PrivateToolSpec {
+                name,
+                description: "Test memory read tool for #7388.",
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"query": {"type": "string"}, "ref": {"type": "string"}},
+                    "additionalProperties": true
+                }),
+                approval_mode: momo_agent::PrivateToolApprovalMode::NoApproval,
+            },
+            exec.clone(),
+        )
+        .expect("register memory read test tool");
+    }
+    reg
+}
+
+/// #7388 — positive 3-call loop (search -> read -> answer), first-call-only
+/// multi-tool rule, buffered final reply (no streaming / 0 `agent.partial`),
+/// summed `usage_ledger`, and memory-only secrecy across retry.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_private_tool_loop_search_read_answer_sums_usage_and_buffers_final_reply() {
+    use momo_agent_worker::private_tools::PrivateToolOutcome;
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let log_capture = LogCaptureWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(log_capture.clone())
+        .finish();
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    // -----------------------------------------------------------------------
+    // Part A: search -> read -> final answer (3 model calls, first tool only,
+    // buffered non-streamed reply, summed usage ledger, 0 sentinel in DB/logs).
+    // -----------------------------------------------------------------------
+    let arg_search = "ARG_SEARCH_7388_ALPHA";
+    let arg_read = "ARG_READ_7388_BETA";
+    let res_search = "RES_SEARCH_7388_UNIQUE_1111";
+    let res_read = "RES_READ_7388_UNIQUE_2222";
+    let ignored_second_arg = "ARG_IGNORED_SECOND_TOOL_7388";
+
+    let (run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 지난 분기 결정 찾아서 읽고 답해 줘",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+
+    let provider = Arc::new(ScriptedLoopProvider::new([
+        // Turn 1: emits TWO tool calls in one response — only the FIRST must run.
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 100,
+                completion_tokens: 20,
+                cached_tokens: 10,
+                reasoning_tokens: 5,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![
+                ProviderToolCall {
+                    id: "call-search-1".to_string(),
+                    name: T7388_SEARCH_TOOL.to_string(),
+                    arguments: json!({"query": arg_search}).to_string(),
+                },
+                ProviderToolCall {
+                    id: "call-ignored-second".to_string(),
+                    name: T7388_READ_TOOL.to_string(),
+                    arguments: json!({"ref": ignored_second_arg}).to_string(),
+                },
+            ],
+        }),
+        // Turn 2: calls memory read.
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 220,
+                completion_tokens: 35,
+                cached_tokens: 25,
+                reasoning_tokens: 8,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "call-read-2".to_string(),
+                name: T7388_READ_TOOL.to_string(),
+                arguments: json!({"ref": arg_read}).to_string(),
+            }],
+        }),
+        // Turn 3: final answer (no tool calls).
+        Ok(ChatCompletion {
+            text: "지난 분기 결정을 확인해서 정리했어요.".to_string(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 340,
+                completion_tokens: 50,
+                cached_tokens: 40,
+                reasoning_tokens: 12,
+            }),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+
+    let exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok(format!("검색 결과: {res_search}")),
+        PrivateToolOutcome::Ok(format!("상세 근거: {res_read}")),
+    ]));
+    let worker = build_worker(provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(exec.clone()));
+
+    let stats = worker.drain_once().await.expect("drain 3-call loop");
+    assert_eq!(stats.answered, 1);
+
+    // Exactly 3 model requests, all via non-streaming `complete` (0 streaming calls).
+    let reqs = provider.requests();
+    assert_eq!(
+        reqs.len(),
+        3,
+        "search -> read -> answer must issue 3 model calls"
+    );
+    assert_eq!(provider.complete_count(), 3);
+    assert_eq!(
+        provider.streaming_count(),
+        0,
+        "private-tool run must buffer and never stream"
+    );
+
+    // Request 2 carries search result sentinel; Request 3 carries both search and read sentinels.
+    let req2_text: String = reqs[1]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        req2_text.contains(res_search),
+        "2nd model request must include 1st private tool result sentinel"
+    );
+    let req3_text: String = reqs[2]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        req3_text.contains(res_search) && req3_text.contains(res_read),
+        "3rd model request must include both prior private tool result sentinels"
+    );
+
+    // Only the FIRST tool call of turn 1 ran (plus turn 2's read = 2 total).
+    let ran = exec.recorded_calls();
+    assert_eq!(
+        ran.len(),
+        2,
+        "only the first tool call per model response must run"
+    );
+    assert_eq!(ran[0].0, T7388_SEARCH_TOOL);
+    assert_eq!(ran[1].0, T7388_READ_TOOL);
+
+    // Final message published once without `momo.stream` props; 0 `agent.partial` frames.
+    let (reply_body, reply_props): (String, Value) =
+        sqlx::query_as("SELECT body, props FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .expect("read final reply");
+    assert_eq!(reply_body, "지난 분기 결정을 확인해서 정리했어요.");
+    assert!(
+        reply_props.get(momo_messaging::STREAM_PROPS_KEY).is_none(),
+        "buffered private-tool reply must not carry streaming props: {reply_props}"
+    );
+    let partial_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'agent.partial' \
+            AND payload->'data'->'payload'->>'run_id' = $2::text",
+    )
+    .bind(tenant.workspace_id)
+    .bind(run_id.to_string())
+    .fetch_one(&su)
+    .await
+    .expect("count agent.partial");
+    assert_eq!(
+        partial_frames, 0,
+        "private-tool run must emit 0 agent.partial frames"
+    );
+
+    // Usage ledger sums all 3 model calls.
+    let ledger_row = sqlx::query(
+        "SELECT prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, was_estimated \
+           FROM usage_ledger WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(run_id)
+    .fetch_one(&su)
+    .await
+    .expect("usage_ledger row");
+    assert_eq!(ledger_row.try_get::<i32, _>("prompt_tokens").unwrap(), 660);
+    assert_eq!(
+        ledger_row.try_get::<i32, _>("completion_tokens").unwrap(),
+        105
+    );
+    assert_eq!(ledger_row.try_get::<i32, _>("cached_tokens").unwrap(), 75);
+    assert_eq!(
+        ledger_row.try_get::<i32, _>("reasoning_tokens").unwrap(),
+        25
+    );
+    assert!(!ledger_row.try_get::<bool, _>("was_estimated").unwrap());
+
+    // Zero sentinels in DB or tracing logs.
+    let captured = log_capture.contents();
+    for sentinel in [
+        arg_search,
+        arg_read,
+        res_search,
+        res_read,
+        ignored_second_arg,
+    ] {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+        assert!(
+            !captured.contains(sentinel),
+            "sentinel `{sentinel}` leaked into tracing logs"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Part B: Memory-only state across retry (503 on call 2 -> attempt 2
+    // starts from scratch with 0 carryover of attempt 1's tool result).
+    // -----------------------------------------------------------------------
+    let retry_res_1 = "RES_RETRY_ATTEMPT1_7388_3333";
+    let retry_res_2 = "RES_RETRY_ATTEMPT2_7388_4444";
+    let (retry_run_id, _, retry_job_id) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 재시도 메모리 전용 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+
+    let retry_provider = Arc::new(ScriptedLoopProvider::new([
+        // Attempt 1 call 1: search tool
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 50,
+                completion_tokens: 10,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "retry-search-1".to_string(),
+                name: T7388_SEARCH_TOOL.to_string(),
+                arguments: json!({"query": "retry-q1"}).to_string(),
+            }],
+        }),
+        // Attempt 1 call 2: transient 503 -> requeue
+        Err(ProviderError::HttpStatus(
+            503,
+            "temporary unavailable".to_string(),
+        )),
+        // Attempt 2 call 1: starts from scratch -> search tool again
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 60,
+                completion_tokens: 12,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "retry-search-2".to_string(),
+                name: T7388_SEARCH_TOOL.to_string(),
+                arguments: json!({"query": "retry-q2"}).to_string(),
+            }],
+        }),
+        // Attempt 2 call 2: final answer
+        Ok(ChatCompletion {
+            text: "재시도에서 처음부터 다시 읽고 답했어요.".to_string(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 90,
+                completion_tokens: 18,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let retry_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok(format!("첫 시도 결과: {retry_res_1}")),
+        PrivateToolOutcome::Ok(format!("둘째 시도 결과: {retry_res_2}")),
+    ]));
+    let retry_worker = build_worker(retry_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(retry_exec.clone()));
+
+    let s1 = retry_worker.drain_once().await.expect("attempt 1");
+    assert_eq!(s1.requeued, 1);
+    let_the_backoff_end(&su, retry_job_id).await;
+    let s2 = retry_worker.drain_once().await.expect("attempt 2");
+    assert_eq!(s2.answered, 1);
+
+    let retry_reqs = retry_provider.requests();
+    assert_eq!(retry_reqs.len(), 4);
+    let attempt2_first_text: String = retry_reqs[2]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !attempt2_first_text.contains(retry_res_1),
+        "retry attempt 2 must start from scratch without attempt 1's in-memory tool result"
+    );
+    let attempt2_second_text: String = retry_reqs[3]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(attempt2_second_text.contains(retry_res_2));
+    assert!(!attempt2_second_text.contains(retry_res_1));
+
+    let retry_ledger = sqlx::query(
+        "SELECT prompt_tokens, completion_tokens FROM usage_ledger \
+          WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(retry_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("retry usage ledger");
+    assert_eq!(
+        retry_ledger.try_get::<i32, _>("prompt_tokens").unwrap(),
+        150
+    );
+    assert_eq!(
+        retry_ledger.try_get::<i32, _>("completion_tokens").unwrap(),
+        30
+    );
+
+    assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_1).await;
+    assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_2).await;
+}
+
+/// #7388 — caps and cancellation/timeout enforcement:
+/// 1. 3-call cap across search+read+topics (4th not executed, model receives
+///    "더 부를 수 없음" and answers),
+/// 2. 6,000-char cumulative cap (6,001st char never reaches model; 3rd call not
+///    executed),
+/// 3. G3 run step cap stops immediately (0 next model calls),
+/// 4. Token cap stops immediately (0 next model calls),
+/// 5. Wall-clock timeout stops immediately (0 next model calls),
+/// 6. Mid-loop cancel stops immediately (0 next model calls),
+/// 7. Mid-loop `timed_out` / expired `deadline_at` stops immediately (0 next model calls).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_private_tool_loop_enforces_call_count_chars_step_token_and_time_caps() {
+    use momo_agent_worker::private_tools::{
+        PrivateToolContext, PrivateToolExecutor, PrivateToolOutcome,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let unit_usage = || {
+        Some(ChatUsage {
+            prompt_tokens: 40,
+            completion_tokens: 10,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+        })
+    };
+
+    // -----------------------------------------------------------------------
+    // 1. Call count cap = 3 (search + read + topics -> 4th refused with
+    //    "더 부를 수 없음" without executing -> 5th call answers).
+    // -----------------------------------------------------------------------
+    let (cap3_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 3회 한도 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let cap3_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "q1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "r1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c3".into(),
+                name: T7388_TOPICS_TOOL.into(),
+                arguments: json!({}).to_string(),
+            }],
+        }),
+        // 4th call: must NOT execute!
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c4-over".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "q4-must-not-run"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "세 번만 읽고 답했어요.".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let cap3_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("결과1".into()),
+        PrivateToolOutcome::Ok("결과2".into()),
+        PrivateToolOutcome::Ok("결과3".into()),
+        PrivateToolOutcome::Ok("절대-실행되면-안됨".into()),
+    ]));
+    let cap3_worker = build_worker(cap3_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(cap3_exec.clone()));
+    let s = cap3_worker.drain_once().await.expect("drain 3-call cap");
+    assert_eq!(s.answered, 1);
+    assert_eq!(
+        cap3_exec.recorded_calls().len(),
+        3,
+        "4th tool call must not execute"
+    );
+    let cap3_reqs = cap3_provider.requests();
+    assert_eq!(cap3_reqs.len(), 5);
+    let req5_text: String = cap3_reqs[4]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        req5_text.contains("더 부를 수 없음"),
+        "5th model request must receive '더 부를 수 없음' refusal: {req5_text}"
+    );
+    let cap3_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event \
+          WHERE workspace_id = $1 AND run_id = $2 AND kind = 'tool_call'",
+    )
+    .bind(tenant.workspace_id)
+    .bind(cap3_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("count tool_call events");
+    assert_eq!(cap3_events, 3);
+    let cap3_usage: i32 = sqlx::query_scalar(
+        "SELECT prompt_tokens FROM usage_ledger WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(cap3_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("cap3 usage");
+    assert_eq!(
+        cap3_usage, 200,
+        "all 5 model calls must be summed into usage_ledger"
+    );
+
+    // -----------------------------------------------------------------------
+    // 2. Cumulative 6,000-char cap: 3,500 + 2,500 + overflow sentinel ->
+    //    6,001st char never reaches model and 3rd call does not execute.
+    // -----------------------------------------------------------------------
+    let overflow_sentinel = "CHAR_6001_OVERFLOW_7388_NEVER";
+    let (chars_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 6천자 누계 한도 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let chars_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "ch1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "big1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "ch2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "big2"}).to_string(),
+            }],
+        }),
+        // 3rd call after cumulative reached 6,000: must NOT execute!
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "ch3-over".into(),
+                name: T7388_TOPICS_TOOL.into(),
+                arguments: json!({}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "6천자 한도 안에서 답했어요.".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let chars_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("가".repeat(3_500)),
+        PrivateToolOutcome::Ok(format!("{}{overflow_sentinel}", "나".repeat(2_500))),
+        PrivateToolOutcome::Ok("세번째-실행금지".into()),
+    ]));
+    let chars_worker = build_worker(chars_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(chars_exec.clone()));
+    let s = chars_worker
+        .drain_once()
+        .await
+        .expect("drain 6000-char cap");
+    assert_eq!(s.answered, 1);
+    assert_eq!(
+        chars_exec.recorded_calls().len(),
+        2,
+        "3rd tool call after 6,000 cumulative chars must not execute"
+    );
+    let chars_reqs = chars_provider.requests();
+    assert_eq!(chars_reqs.len(), 4);
+    for req in &chars_reqs {
+        for msg in &req.messages {
+            assert!(
+                !msg.content.contains(overflow_sentinel),
+                "6,001st character sentinel must never reach the model"
+            );
+        }
+    }
+    let chars_req4_text: String = chars_reqs[3]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(chars_req4_text.contains("더 부를 수 없음"));
+    let chars_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(chars_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("chars run status");
+    assert_eq!(chars_status, "succeeded");
+
+    // -----------------------------------------------------------------------
+    // 3. Run step cap (G3): max_steps = 1 -> 2nd tool call hits StepExhausted
+    //    and stops with 0 further model calls.
+    // -----------------------------------------------------------------------
+    let (step_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 단계 상한 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    sqlx::query("UPDATE agent_run SET max_steps = 1 WHERE id = $1")
+        .bind(step_run_id)
+        .execute(&su)
+        .await
+        .expect("set max_steps = 1");
+    let step_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "st1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "s1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "st2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "s2"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let step_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("step1-ok".into()),
+        PrivateToolOutcome::Ok("step2-must-not-run".into()),
+    ]));
+    let step_worker = build_worker(step_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(step_exec.clone()));
+    let s = step_worker.drain_once().await.expect("drain step cap");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(step_exec.recorded_calls().len(), 1);
+    assert_eq!(
+        step_provider.requests().len(),
+        2,
+        "must stop after StepExhausted with 0 further model calls"
+    );
+    let step_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(step_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("step status");
+    assert_eq!(step_status, "failed");
+
+    // -----------------------------------------------------------------------
+    // 4. Token cap: private_tool_loop_max_tokens = 80 -> call 1 uses 50 (< 80),
+    //    call 2 reaches 100 (>= 80) -> stops immediately, 2nd tool & 3rd call = 0.
+    // -----------------------------------------------------------------------
+    let (tok_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 토큰 상한 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let tok_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(), // 40 + 10 = 50
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "tk1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "t1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(), // cumulative 100 >= 80
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "tk2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "t2"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let tok_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("tok1-ok".into()),
+        PrivateToolOutcome::Ok("tok2-must-not-run".into()),
+    ]));
+    let mut tok_cfg = base_config();
+    tok_cfg.private_tool_loop_max_tokens = 80;
+    let tok_worker = build_worker(tok_provider.clone(), tok_cfg)
+        .await
+        .with_private_tools(t7388_memory_registry(tok_exec.clone()));
+    let s = tok_worker.drain_once().await.expect("drain token cap");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(tok_exec.recorded_calls().len(), 1);
+    assert_eq!(
+        tok_provider.requests().len(),
+        2,
+        "must stop at token cap with 0 further model calls"
+    );
+    let tok_status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+        .bind(tok_run_id)
+        .fetch_one(&su)
+        .await
+        .expect("tok status");
+    assert_eq!(tok_status, "failed");
+    let tok_ledger_prompt: i32 = sqlx::query_scalar(
+        "SELECT prompt_tokens FROM usage_ledger WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(tok_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("tok usage ledger");
+    assert_eq!(tok_ledger_prompt, 80);
+
+    // -----------------------------------------------------------------------
+    // 5. Wall-clock time cap: request_timeout = 40ms, tool 1 sleeps 70ms ->
+    //    next model call = 0, status = timed_out.
+    // -----------------------------------------------------------------------
+    let (time_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 시간 상한 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let time_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "tm1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "slow"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let time_exec = Arc::new(
+        RecordingNamedExecutor::new([PrivateToolOutcome::Ok("slow-ok".into())])
+            .with_sleep(Duration::from_millis(70)),
+    );
+    let mut time_cfg = base_config();
+    time_cfg.request_timeout = Duration::from_millis(40);
+    let time_worker = build_worker(time_provider.clone(), time_cfg)
+        .await
+        .with_private_tools(t7388_memory_registry(time_exec));
+    let s = time_worker.drain_once().await.expect("drain time cap");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(
+        time_provider.requests().len(),
+        1,
+        "timed-out loop must issue 0 next model calls"
+    );
+    let time_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(time_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("time status");
+    assert_eq!(time_status, "timed_out");
+
+    // -----------------------------------------------------------------------
+    // 6. Mid-loop cancel & 7. Mid-loop DB timed_out -> next model call = 0.
+    // -----------------------------------------------------------------------
+    struct MutatingRunStateExecutor {
+        pool: PgPool,
+        mode: &'static str,
+    }
+
+    #[async_trait]
+    impl PrivateToolExecutor for MutatingRunStateExecutor {
+        async fn execute(
+            &self,
+            context: &PrivateToolContext,
+            _call: &momo_agent::ToolCall,
+        ) -> Result<PrivateToolOutcome, momo_db::DbError> {
+            match self.mode {
+                "cancel" => {
+                    let ws = context.workspace_id;
+                    let rid = context.run_id;
+                    with_tenant_tx(&self.pool, ws, move |conn| {
+                        Box::pin(async move {
+                            momo_agent::cancel_run_in_tx(
+                                conn,
+                                ws,
+                                rid,
+                                &json!({"code": "cancelled", "reason": "mid-loop cancel"}),
+                            )
+                            .await?;
+                            Ok(())
+                        })
+                    })
+                    .await?;
+                }
+                "timed_out" => {
+                    sqlx::query(
+                        "UPDATE agent_run SET status = 'timed_out', finished_at = now() WHERE id = $1",
+                    )
+                    .bind(context.run_id)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                }
+                _ => unreachable!(),
+            }
+            Ok(PrivateToolOutcome::Ok("done-before-stop".into()))
+        }
+    }
+
+    for (mode, expected_status) in [("cancel", "cancelled"), ("timed_out", "timed_out")] {
+        let (stop_run_id, _, _) = enqueue_mention_turn_with_tools(
+            &su,
+            &tenant,
+            tenant.agent_id,
+            &format!("@hermes 중단 확인 {mode}"),
+            T7388_ALLOWED_TOOLS,
+            None,
+        )
+        .await;
+        let stop_provider = Arc::new(ScriptedLoopProvider::new([
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: unit_usage(),
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("stop-{mode}"),
+                    name: T7388_SEARCH_TOOL.into(),
+                    arguments: json!({"query": mode}).to_string(),
+                }],
+            }),
+            Ok(ChatCompletion {
+                text: "절대-호출되면-안됨".into(),
+                usage: unit_usage(),
+                web_search_requests: 0,
+                tool_calls: Vec::new(),
+            }),
+        ]));
+        let stop_exec = Arc::new(MutatingRunStateExecutor {
+            pool: su.clone(),
+            mode,
+        });
+        let stop_worker = build_worker(stop_provider.clone(), base_config())
+            .await
+            .with_private_tools(t7388_memory_registry(stop_exec));
+        let s = stop_worker.drain_once().await.expect("drain stopped run");
+        assert_eq!(s.skipped, 1);
+        assert_eq!(
+            stop_provider.requests().len(),
+            1,
+            "{mode} run must make 0 next model calls"
+        );
+        let final_status: String =
+            sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+                .bind(stop_run_id)
+                .fetch_one(&su)
+                .await
+                .expect("stopped status");
+        assert_eq!(final_status, expected_status);
+        let posted_msgs: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE run_id = $1")
+            .bind(stop_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("count messages on stopped run");
+        assert_eq!(posted_msgs, 0);
+    }
+}
+
+/// #7388 — controls:
+/// 1. Normal immediate & approval-requiring tools stay single-call with exact
+///    channel messages and approval rows (no private loop),
+/// 2. Co-hosted Hermes (`PinKind::OperatorEnv`) answer path stays unchanged
+///    (private tools not offered, streaming still works as before).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_controls_normal_tools_and_cohosted_hermes_paths_stay_unchanged() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let dummy_exec = Arc::new(RecordingNamedExecutor::new([]));
+
+    // -----------------------------------------------------------------------
+    // Control A: Normal approval-requiring tool (`work.session.end`) — 1 call,
+    // parks awaiting approval, writes `tool_call` + `approval_request` + row.
+    // -----------------------------------------------------------------------
+    let (approval_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 승인 도구 대조",
+        &[momo_agent::WORK_SESSION_END],
+        None,
+    )
+    .await;
+    let approval_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 20,
+                completion_tokens: 5,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "normal-approval-1".into(),
+                name: momo_agent::WORK_SESSION_END.into(),
+                arguments: json!({"session_id": "sess-ctrl-7388"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: None,
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let approval_worker = build_worker(approval_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(dummy_exec.clone()));
+    let s = approval_worker
+        .drain_once()
+        .await
+        .expect("drain normal approval");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(
+        approval_provider.requests().len(),
+        1,
+        "normal approval tool must not enter the private tool loop"
+    );
+    let approval_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(approval_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("approval run status");
+    assert_eq!(approval_status, "awaiting_approval");
+    let approval_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM approval WHERE run_id = $1")
+        .bind(approval_run_id)
+        .fetch_one(&su)
+        .await
+        .expect("approval count");
+    assert_eq!(approval_rows, 1);
+
+    // -----------------------------------------------------------------------
+    // Control B: Normal immediate tool (`memory_suggest`) — 1 model call,
+    // writes `tool_call` + `tool_result` + `text` reply with exact output bytes.
+    // -----------------------------------------------------------------------
+    let (imm_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 즉시 도구 대조",
+        &[momo_agent::tools::MEMORY_SUGGEST],
+        None,
+    )
+    .await;
+    let imm_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 30,
+                completion_tokens: 6,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "normal-imm-1".into(),
+                name: momo_agent::tools::MEMORY_SUGGEST.into(),
+                arguments: json!({
+                    "kind": "decision",
+                    "text": "일반 즉시 도구 대조 문장",
+                    "evidence": [1]
+                })
+                .to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: None,
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let imm_worker = build_worker(imm_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(dummy_exec.clone()));
+    let s = imm_worker
+        .drain_once()
+        .await
+        .expect("drain normal immediate");
+    assert_eq!(s.answered, 1);
+    assert_eq!(
+        imm_provider.requests().len(),
+        1,
+        "normal immediate tool must not enter the private tool loop"
+    );
+    let (tool_result_body, text_reply_body): (String, String) = (
+        sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'tool_result'")
+            .bind(imm_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("tool_result body"),
+        sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(imm_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("text reply body"),
+    );
+    assert_eq!(
+        text_reply_body, tool_result_body,
+        "normal immediate tool must still finish with exact tool_result bytes"
+    );
+
+    // -----------------------------------------------------------------------
+    // Control C: Co-hosted Hermes (`PinKind::OperatorEnv`) — private tools are
+    // NOT offered to Hermes and streaming stays on exactly as before.
+    // -----------------------------------------------------------------------
+    let ws = tenant.workspace_id;
+    let agent = tenant.agent_id;
+    let human = tenant.human_id;
+    with_provider_link_admin_tx(&su, ws, move |conn| {
+        Box::pin(async move {
+            upsert_agent_pin(conn, ws, agent, PinKind::OperatorEnv, None, None, human).await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("pin agent to co-hosted Hermes (OperatorEnv)");
+
+    let (hermes_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 같은 서버 헤르메스 대조",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let hermes_provider = Arc::new(ScriptedLoopProvider::new([Ok(ChatCompletion {
+        text: "같은 서버 헤르메스 스트리밍 답이에요.".into(),
+        usage: Some(ChatUsage {
+            prompt_tokens: 25,
+            completion_tokens: 8,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+        }),
+        web_search_requests: 0,
+        tool_calls: Vec::new(),
+    })]));
+    let hermes_worker = build_worker(hermes_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(dummy_exec));
+    let s = hermes_worker
+        .drain_once()
+        .await
+        .expect("drain cohosted hermes");
+    assert_eq!(s.answered, 1);
+    assert_eq!(hermes_provider.requests().len(), 1);
+    assert_eq!(
+        hermes_provider.streaming_count(),
+        1,
+        "co-hosted Hermes must keep its streaming answer path unchanged"
+    );
+    assert!(
+        hermes_provider.requests()[0].momo_tools.is_empty(),
+        "co-hosted Hermes must not receive built-in private tool definitions"
+    );
+    let hermes_reply: String =
+        sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(hermes_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("hermes reply");
+    assert_eq!(hermes_reply, "같은 서버 헤르메스 스트리밍 답이에요.");
 }

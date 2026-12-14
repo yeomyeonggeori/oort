@@ -228,6 +228,10 @@ pub struct WorkerConfig {
     /// message `props.output` and `body` stored and broadcast in the channel timeline.
     /// Zero or negative values refuse worker boot.
     pub tool_result_max_chars: usize,
+    /// `AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS` (default 32,000, #7388) — cumulative token cap
+    /// across model calls inside one built-in agent's private-tool loop.
+    /// Zero or negative values refuse worker boot.
+    pub private_tool_loop_max_tokens: usize,
 }
 
 /// Private HTTP listener settings for `momo-agent-worker`'s internal model
@@ -822,6 +826,9 @@ pub const AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV: &str = "AGENT_TOOL_CALL_ARGS_MAX_C
 /// Character cap for `tool_result` channel message `props.output` and `body` (#7366).
 pub const AGENT_TOOL_RESULT_MAX_CHARS_ENV: &str = "AGENT_TOOL_RESULT_MAX_CHARS";
 
+/// Cumulative token cap across model calls inside one built-in agent's private-tool loop (#7388).
+pub const AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV: &str = "AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS";
+
 /// The server's rule for [`CHANNEL_ACCESS_LAYER_ENV`] (`parse_channel_access_layer_enabled`): only an
 /// exact `true` after trimming turns it on, so the worker and the server cannot read one value two
 /// ways.
@@ -1089,6 +1096,10 @@ impl WorkerConfig {
                 AGENT_TOOL_RESULT_MAX_CHARS_ENV,
                 momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
             )?,
+            private_tool_loop_max_tokens: env_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )?,
         })
     }
 
@@ -1140,6 +1151,7 @@ impl WorkerConfig {
             live_key_failover_enabled: false,
             tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
             tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            private_tool_loop_max_tokens: momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
         }
     }
 
@@ -2065,6 +2077,45 @@ mod tests {
                     "expected NotANumber({key}) for {non_num:?}, got {err:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn t7388_private_tool_loop_token_cap_config_defaults_and_rejects_non_positive() {
+        let defaults = WorkerConfig::for_target("postgres://x/y");
+        assert_eq!(
+            defaults.private_tool_loop_max_tokens,
+            momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS
+        );
+        assert_eq!(
+            parse_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                None,
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )
+            .expect("unset uses default"),
+            momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS
+        );
+        assert_eq!(
+            parse_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                Some("4096"),
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )
+            .expect("positive integer"),
+            4096
+        );
+        for bad in ["0", "-10"] {
+            let err = parse_positive_usize(
+                AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
+                Some(bad),
+                momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            )
+            .expect_err("zero or negative must refuse boot");
+            assert!(matches!(
+                err,
+                ConfigError::MustBePositive(AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV)
+            ));
         }
     }
 }
