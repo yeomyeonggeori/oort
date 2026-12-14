@@ -1223,6 +1223,55 @@ and order ACME.
 | Address | `http://localhost:<port>` | Operator-declared `https://<host>` |
 | CSP connect-src | loopback `ws://localhost:*` / `ws://127.0.0.1:*` | `OORT_CSP_CONNECT_SRC` derived by `--public-origin` |
 
+## Installation ID (`MOMO_INSTANCE_ID`)
+
+`MOMO_INSTANCE_ID` names this installation. `api` and `agent-worker` read
+the same value, and the model vault binds every new-format key it seals to it
+(ADR-0228 D4). **Set it once and never change it.** With a different value the
+keys sealed under the old one no longer open: the worker closes those calls
+instead of falling back to the server's env key. The stored keys are not
+rewritten, so the fix is to put the old value back on both `api` and
+`agent-worker` and restart them; the keys open again. Restore it **before**
+entering any key again: a key saved while the changed value was live is sealed
+to that value and has to be entered once more after the restore. Only if the
+old value is lost do the model keys have to be entered again.
+
+- **Env file installs.** `scripts/self_host_env.sh` writes it once. On an
+  existing env file (including `--ensure-managed-keys`, which `scripts/oort upgrade`
+  runs) it only adds the line when it is missing and never rewrites a value
+  that is already there. A missing line is filled from an exported
+  `MOMO_INSTANCE_ID` if there is one, otherwise with a new random value.
+- **Back it up, but apart from the dump.** `scripts/oort backup` dumps the database
+  only. Keep a copy of the env file (`infra/rust/local.secrets.env`, mode
+  0600) in a **separate place** (a secrets manager or another encrypted
+  location), never in the same archive, folder or bucket as the dump: the
+  env file holds the master keys, and one leaked dump would then carry the
+  ciphertext and its keys together (ADR-0228 D4). A restore needs the same
+  `MOMO_INSTANCE_ID` (and the same master keys) for the restored model keys to open.
+- **Platforms (Railway and other T2) have no env file.** The platform output
+  (`--platform railway`) prints a new random value for every generated secret
+  that is not exported — `MOMO_INSTANCE_ID` and the master keys included. Never paste a
+  fresh render over an existing project, and never write the output over your existing
+  local copy of the secrets (the shell empties a `>` target before the script runs). Either export every value already in
+  use before you run the generator again (copy them from the platform's
+  variables screen; do not print them) and check that the output still carries
+  them, or copy only the lines you are adding:
+
+  ```bash
+  export MOMO_INSTANCE_ID='<the value already in use>'   # and every other value in use (also RAILWAY_PUBLIC_DOMAIN and DATABASE_URL)
+  umask 077; scripts/self_host_env.sh --platform railway --claim > ~/.momo-secrets/railway-oort.new.env
+  ```
+
+  Write to a **new** file name as above and compare it with the old copy
+  before replacing it. To keep keys out of your shell history, load the
+  values from a `0600` file instead of typing them (for example
+  `set -a; . ~/.momo-secrets/railway-oort.env; set +a`).
+
+- **Existing Railway deploys** from before the variable: create the shared
+  variable `MOMO_INSTANCE_ID` first, then update the `api` and
+  `agent-worker` services so both reference `${{shared.MOMO_INSTANCE_ID}}`
+  ([`infra/railway/README.md`](../infra/railway/README.md)).
+
 ## Platforms
 
 The same stack on a hosting platform. Tiers are ADR-0184 D1: **T1** runs

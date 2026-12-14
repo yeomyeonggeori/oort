@@ -12226,7 +12226,8 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Active channel membership required.
+          description: >
+            Active channel membership required, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
           content:
             application/json:
               schema:
@@ -12666,7 +12667,7 @@ paths:
             by somebody else, or (ADR-0188 R0, `error.code:
             remote_host_shell_refused`) the session is a shell and the target is
             a member-scoped host — refused even for its owner, because a resume
-            writes a spawn and a remote host never spawns a shell.
+            writes a spawn and a remote host never spawns a shell, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
           content:
             application/json:
               schema:
@@ -13824,7 +13825,7 @@ paths:
           description: >
             Human bearer, wrong agent/run lineage, member-host owner mismatch,
             or (ADR-0188 R0, `error.code: remote_host_kill_only`) an
-            input/read/spawn addressed to a member-scoped host, or (ADR-0190 D4,
+            input/read/spawn addressed to a member-scoped host, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches), or (ADR-0190 D4,
             `error.code: local_session_no_control`) any control naming a shared
             local session (`origin=local_pty`), judged before the host-scope rule.
           content:
@@ -17985,7 +17986,10 @@ paths:
         so a card that pre-selects a member's laptop must be approved onto a
         workspace host or rejected; the card stays `pending` after the refusal.
         All three are judged before the first write, in that order (owner,
-        shell, agent). Expected failures (403/404/409)
+        shell, agent). ADR-0188 §8.14 X4 (#7238) — a Grok Build or Antigravity
+        spawn is refused with a 403 receipt `personal_host_only_tool` when the
+        host judged is shared or a member-scoped host the decider does not own;
+        the card stays `pending`. Expected failures (403/404/409)
         return the SAME receipt schema (not the generic error envelope) with
         a diagnostic `status`; the generic error envelope is used only for
         400 body/path mismatches, 401 auth failures, and the middleware's 403
