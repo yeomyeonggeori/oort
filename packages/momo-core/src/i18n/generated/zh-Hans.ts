@@ -4706,6 +4706,12 @@ export const catalog: MessageCatalog = {
       "value": "撤销"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "所有人可调用"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -4715,7 +4721,67 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "团队成员也可"
+      "value": "所有人"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "关闭团队记忆权限确认"
+    }
+  ],
+  "memoryGrants.confirm.leadInside": [
+    {
+      "type": 0,
+      "value": "允许后，回复时会读取调用方可见的记忆条目和摘要。依据消息原文仅开放到频道已批准的阅读级别。"
+    }
+  ],
+  "memoryGrants.confirm.leadOutside": [
+    {
+      "type": 0,
+      "value": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到该目标位置和模型。"
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "仅在所有者直接调用时发送。团队成员调用时不会向服务器外发送团队记忆。"
+    }
+  ],
+  "memoryGrants.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "如果所有者做出该更改，授予权限的管理员会收到通知，并可直接从通知中撤销权限。"
+    }
+  ],
+  "memoryGrants.confirm.personalNoLeakToOwner": [
+    {
+      "type": 0,
+      "value": "所有者无法查看的频道记忆也可能用于该回复，但内容不会传递给所有者。"
+    }
+  ],
+  "memoryGrants.confirm.personalOwnerOnlyNow": [
+    {
+      "type": 0,
+      "value": "目前仅所有者可以调用。"
+    }
+  ],
+  "memoryGrants.confirm.submit": [
+    {
+      "type": 0,
+      "value": "确认并开启"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "正在允许"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -4760,6 +4826,36 @@ export const catalog: MessageCatalog = {
       "value": "没有权限，或找不到该代理。"
     }
   ],
+  "memoryGrants.field.callableBy": [
+    {
+      "type": 0,
+      "value": "可调用人员"
+    }
+  ],
+  "memoryGrants.field.destination": [
+    {
+      "type": 0,
+      "value": "接收位置"
+    }
+  ],
+  "memoryGrants.field.model": [
+    {
+      "type": 0,
+      "value": "使用模型"
+    }
+  ],
+  "memoryGrants.field.owner": [
+    {
+      "type": 0,
+      "value": "所有者"
+    }
+  ],
+  "memoryGrants.field.place": [
+    {
+      "type": 0,
+      "value": "运行位置"
+    }
+  ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
@@ -4794,6 +4890,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "团队许可"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "请选择可以接收团队记忆的代理。目前所有代理的团队记忆都处于关闭状态。"
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "团队记忆"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "待处理 · 团队记忆权限"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "已改为团队成员也可调用。现在团队成员调用时的回复也会包含其可读的团队记忆。"
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -4844,16 +4964,52 @@ export const catalog: MessageCatalog = {
       "value": "目前没有可管理的代理。"
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "工作区添加代理后，即可在这里为其允许团队记忆。"
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "只有经工作区管理员允许的代理才能读取团队记忆。"
+      "value": "按代理分别设置是否接收团队记忆。初始均为关闭状态。"
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载权限列表。"
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "正在加载代理列表"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "此服务器暂不支持按代理授予团队记忆访问权限。"
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态。重新连接后即可更改团队记忆权限。"
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "关闭的代理不会接收任何团队记忆。在一对一对话中，调用方本人的个人记忆也不会载入。"
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "开启后会读取记忆条目和摘要。依据消息原文仅开放到频道已批准的阅读级别。"
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -4868,10 +5024,28 @@ export const catalog: MessageCatalog = {
       "value": "我的代理团队记忆"
     }
   ],
+  "memoryGrants.screen.phoneCloseLabel": [
+    {
+      "type": 0,
+      "value": "关闭团队记忆权限"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "所有者关闭和重新授权请在网页端或桌面端操作。"
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
   "memoryGrants.screen.teammateCallNotice": [
     {
       "type": 0,
-      "value": "如果所有者开启了团队成员调用，调用方团队成员可读的团队记忆也会一并传递。"
+      "value": "如果所有者日后改为允许团队成员调用，团队成员调用时的回复只会包含该成员可读范围内的团队记忆。"
     }
   ],
   "memoryGrants.screen.title": [

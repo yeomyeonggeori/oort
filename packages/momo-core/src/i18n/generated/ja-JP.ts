@@ -4650,6 +4650,12 @@ export const catalog: MessageCatalog = {
       "value": "取り消す"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "誰でも呼べる"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -4659,7 +4665,67 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "チームメンバーも可"
+      "value": "誰でも"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可確認を閉じる"
+    }
+  ],
+  "memoryGrants.confirm.leadInside": [
+    {
+      "type": 0,
+      "value": "許可すると、回答時に呼び出した人が閲覧できる記憶項目と要約を読み取ります。根拠メッセージの原文はチャンネルで承認された閲覧段階までのみ開きます。"
+    }
+  ],
+  "memoryGrants.confirm.leadOutside": [
+    {
+      "type": 0,
+      "value": "このエージェントはサーバー外で動作します。許可すると、記憶項目と要約、根拠メッセージがこの送信先とモデルに渡されます。"
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "所有者が直接呼び出した場合のみ送信されます。チームメンバーが呼び出した場合はサーバー外へチーム記憶を送りません。"
+    }
+  ],
+  "memoryGrants.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "所有者がそのように変更すると許可した管理者に通知が届き、通知から許可を取り消せます。"
+    }
+  ],
+  "memoryGrants.confirm.personalNoLeakToOwner": [
+    {
+      "type": 0,
+      "value": "所有者が読めないチャンネルの記憶がその回答に使われることがありますが、内容は所有者へ渡されません。"
+    }
+  ],
+  "memoryGrants.confirm.personalOwnerOnlyNow": [
+    {
+      "type": 0,
+      "value": "現在は所有者のみが呼び出せます。"
+    }
+  ],
+  "memoryGrants.confirm.submit": [
+    {
+      "type": 0,
+      "value": "確認してオンにする"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "許可中"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -4704,6 +4770,36 @@ export const catalog: MessageCatalog = {
       "value": "権限がないか、対象のエージェントが見つかりません。"
     }
   ],
+  "memoryGrants.field.callableBy": [
+    {
+      "type": 0,
+      "value": "呼び出せる人"
+    }
+  ],
+  "memoryGrants.field.destination": [
+    {
+      "type": 0,
+      "value": "送信先"
+    }
+  ],
+  "memoryGrants.field.model": [
+    {
+      "type": 0,
+      "value": "使用モデル"
+    }
+  ],
+  "memoryGrants.field.owner": [
+    {
+      "type": 0,
+      "value": "所有者"
+    }
+  ],
+  "memoryGrants.field.place": [
+    {
+      "type": 0,
+      "value": "実行場所"
+    }
+  ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
@@ -4738,6 +4834,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チームライセンス"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "チーム記憶を受け取るエージェントを選んでください。現在はすべてのエージェントでチーム記憶がオフです。"
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "チーム記憶"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "対応が必要 · チーム記憶の許可"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "チームメンバーも呼び出せるように変更されました。今後はチームメンバーが呼び出した回答にもその人が読めるチーム記憶が含まれます。"
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -4788,16 +4908,52 @@ export const catalog: MessageCatalog = {
       "value": "許可するエージェントがまだありません。"
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースにエージェントが追加されると、ここでチーム記憶を許可できます。"
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "ワークスペース管理者が許可したエージェントだけがチーム記憶を読み取れます。"
+      "value": "エージェントごとにチーム記憶を受け取るか設定します。最初はすべてオフです。"
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "許可一覧を読み込めませんでした。"
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "エージェント一覧を読み込み中"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。"
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです。接続するとチーム記憶の許可を変更できます。"
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "オフのエージェントはチーム記憶を一切受け取りません。1対1で呼び出した本人の個人記憶も渡されません。"
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "オンにすると記憶項目と要約を読み取ります。根拠メッセージの原文はチャンネルで承認された閲覧段階までのみ開きます。"
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -4812,10 +4968,28 @@ export const catalog: MessageCatalog = {
       "value": "自分のエージェントのチーム記憶"
     }
   ],
+  "memoryGrants.screen.phoneCloseLabel": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可を閉じる"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "所有者によるオフと再許可はウェブまたはデスクトップで行えます。"
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
   "memoryGrants.screen.teammateCallNotice": [
     {
       "type": 0,
-      "value": "所有者がチームメンバーからの呼び出しをオンにすると、呼び出したチームメンバーが読めるチーム記憶も一緒に渡されます。"
+      "value": "後から所有者がチームメンバーも呼び出せるように変更すると、チームメンバーが呼び出した回答にはその人が読める範囲のチーム記憶のみが含まれます。"
     }
   ],
   "memoryGrants.screen.title": [

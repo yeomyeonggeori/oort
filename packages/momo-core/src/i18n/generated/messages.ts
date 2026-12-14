@@ -3256,8 +3256,19 @@ export const messageKeys = [
   "memoryGrants.action.ownerResume",
   "memoryGrants.action.ownerTurnOff",
   "memoryGrants.action.revoke",
+  "memoryGrants.callable.everyoneCalls",
   "memoryGrants.callable.ownerOnly",
   "memoryGrants.callable.teammates",
+  "memoryGrants.confirm.cancel",
+  "memoryGrants.confirm.closeLabel",
+  "memoryGrants.confirm.leadInside",
+  "memoryGrants.confirm.leadOutside",
+  "memoryGrants.confirm.outsideOwnerOnly",
+  "memoryGrants.confirm.personalAdminAlert",
+  "memoryGrants.confirm.personalNoLeakToOwner",
+  "memoryGrants.confirm.personalOwnerOnlyNow",
+  "memoryGrants.confirm.submit",
+  "memoryGrants.confirm.submitting",
   "memoryGrants.error.adminGrantRequired",
   "memoryGrants.error.failed",
   "memoryGrants.error.notProvided",
@@ -3265,12 +3276,21 @@ export const messageKeys = [
   "memoryGrants.error.rateLimited",
   "memoryGrants.error.unauthorized",
   "memoryGrants.error.unavailableOrForbidden",
+  "memoryGrants.field.callableBy",
+  "memoryGrants.field.destination",
+  "memoryGrants.field.model",
+  "memoryGrants.field.owner",
+  "memoryGrants.field.place",
   "memoryGrants.kind.pending",
   "memoryGrants.kind.personal",
   "memoryGrants.kind.team",
   "memoryGrants.license.externalRuntime",
   "memoryGrants.license.owner",
   "memoryGrants.license.team",
+  "memoryGrants.notice.rolloutPreview",
+  "memoryGrants.notice.sender",
+  "memoryGrants.notice.source",
+  "memoryGrants.notice.teammateCallPreview",
   "memoryGrants.place.dedicatedRunner",
   "memoryGrants.place.externalConnection",
   "memoryGrants.place.insideServer",
@@ -3279,10 +3299,19 @@ export const messageKeys = [
   "memoryGrants.place.sameServer",
   "memoryGrants.place.sharedRunner",
   "memoryGrants.screen.empty",
+  "memoryGrants.screen.emptyDetail",
   "memoryGrants.screen.lead",
+  "memoryGrants.screen.loadError",
+  "memoryGrants.screen.loading",
   "memoryGrants.screen.notProvided",
+  "memoryGrants.screen.offline",
+  "memoryGrants.screen.offNoMemory",
+  "memoryGrants.screen.onReadsSummary",
   "memoryGrants.screen.ownerLead",
   "memoryGrants.screen.ownerTitle",
+  "memoryGrants.screen.phoneCloseLabel",
+  "memoryGrants.screen.phoneDesktopOnlyNote",
+  "memoryGrants.screen.retry",
   "memoryGrants.screen.teammateCallNotice",
   "memoryGrants.screen.title",
   "memoryGrants.state.granted",
@@ -11512,8 +11541,19 @@ export const argumentSpecs = {
   "memoryGrants.action.ownerResume": {},
   "memoryGrants.action.ownerTurnOff": {},
   "memoryGrants.action.revoke": {},
+  "memoryGrants.callable.everyoneCalls": {},
   "memoryGrants.callable.ownerOnly": {},
   "memoryGrants.callable.teammates": {},
+  "memoryGrants.confirm.cancel": {},
+  "memoryGrants.confirm.closeLabel": {},
+  "memoryGrants.confirm.leadInside": {},
+  "memoryGrants.confirm.leadOutside": {},
+  "memoryGrants.confirm.outsideOwnerOnly": {},
+  "memoryGrants.confirm.personalAdminAlert": {},
+  "memoryGrants.confirm.personalNoLeakToOwner": {},
+  "memoryGrants.confirm.personalOwnerOnlyNow": {},
+  "memoryGrants.confirm.submit": {},
+  "memoryGrants.confirm.submitting": {},
   "memoryGrants.error.adminGrantRequired": {},
   "memoryGrants.error.failed": {},
   "memoryGrants.error.notProvided": {},
@@ -11521,12 +11561,21 @@ export const argumentSpecs = {
   "memoryGrants.error.rateLimited": {},
   "memoryGrants.error.unauthorized": {},
   "memoryGrants.error.unavailableOrForbidden": {},
+  "memoryGrants.field.callableBy": {},
+  "memoryGrants.field.destination": {},
+  "memoryGrants.field.model": {},
+  "memoryGrants.field.owner": {},
+  "memoryGrants.field.place": {},
   "memoryGrants.kind.pending": {},
   "memoryGrants.kind.personal": {},
   "memoryGrants.kind.team": {},
   "memoryGrants.license.externalRuntime": {},
   "memoryGrants.license.owner": {},
   "memoryGrants.license.team": {},
+  "memoryGrants.notice.rolloutPreview": {},
+  "memoryGrants.notice.sender": {},
+  "memoryGrants.notice.source": {},
+  "memoryGrants.notice.teammateCallPreview": {},
   "memoryGrants.place.dedicatedRunner": {},
   "memoryGrants.place.externalConnection": {},
   "memoryGrants.place.insideServer": {},
@@ -11535,10 +11584,19 @@ export const argumentSpecs = {
   "memoryGrants.place.sameServer": {},
   "memoryGrants.place.sharedRunner": {},
   "memoryGrants.screen.empty": {},
+  "memoryGrants.screen.emptyDetail": {},
   "memoryGrants.screen.lead": {},
+  "memoryGrants.screen.loadError": {},
+  "memoryGrants.screen.loading": {},
   "memoryGrants.screen.notProvided": {},
+  "memoryGrants.screen.offline": {},
+  "memoryGrants.screen.offNoMemory": {},
+  "memoryGrants.screen.onReadsSummary": {},
   "memoryGrants.screen.ownerLead": {},
   "memoryGrants.screen.ownerTitle": {},
+  "memoryGrants.screen.phoneCloseLabel": {},
+  "memoryGrants.screen.phoneDesktopOnlyNote": {},
+  "memoryGrants.screen.retry": {},
   "memoryGrants.screen.teammateCallNotice": {},
   "memoryGrants.screen.title": {},
   "memoryGrants.state.granted": {},
@@ -20124,8 +20182,19 @@ export interface MessageArgs {
   "memoryGrants.action.ownerResume": Record<string, never>;
   "memoryGrants.action.ownerTurnOff": Record<string, never>;
   "memoryGrants.action.revoke": Record<string, never>;
+  "memoryGrants.callable.everyoneCalls": Record<string, never>;
   "memoryGrants.callable.ownerOnly": Record<string, never>;
   "memoryGrants.callable.teammates": Record<string, never>;
+  "memoryGrants.confirm.cancel": Record<string, never>;
+  "memoryGrants.confirm.closeLabel": Record<string, never>;
+  "memoryGrants.confirm.leadInside": Record<string, never>;
+  "memoryGrants.confirm.leadOutside": Record<string, never>;
+  "memoryGrants.confirm.outsideOwnerOnly": Record<string, never>;
+  "memoryGrants.confirm.personalAdminAlert": Record<string, never>;
+  "memoryGrants.confirm.personalNoLeakToOwner": Record<string, never>;
+  "memoryGrants.confirm.personalOwnerOnlyNow": Record<string, never>;
+  "memoryGrants.confirm.submit": Record<string, never>;
+  "memoryGrants.confirm.submitting": Record<string, never>;
   "memoryGrants.error.adminGrantRequired": Record<string, never>;
   "memoryGrants.error.failed": Record<string, never>;
   "memoryGrants.error.notProvided": Record<string, never>;
@@ -20133,12 +20202,21 @@ export interface MessageArgs {
   "memoryGrants.error.rateLimited": Record<string, never>;
   "memoryGrants.error.unauthorized": Record<string, never>;
   "memoryGrants.error.unavailableOrForbidden": Record<string, never>;
+  "memoryGrants.field.callableBy": Record<string, never>;
+  "memoryGrants.field.destination": Record<string, never>;
+  "memoryGrants.field.model": Record<string, never>;
+  "memoryGrants.field.owner": Record<string, never>;
+  "memoryGrants.field.place": Record<string, never>;
   "memoryGrants.kind.pending": Record<string, never>;
   "memoryGrants.kind.personal": Record<string, never>;
   "memoryGrants.kind.team": Record<string, never>;
   "memoryGrants.license.externalRuntime": Record<string, never>;
   "memoryGrants.license.owner": Record<string, never>;
   "memoryGrants.license.team": Record<string, never>;
+  "memoryGrants.notice.rolloutPreview": Record<string, never>;
+  "memoryGrants.notice.sender": Record<string, never>;
+  "memoryGrants.notice.source": Record<string, never>;
+  "memoryGrants.notice.teammateCallPreview": Record<string, never>;
   "memoryGrants.place.dedicatedRunner": Record<string, never>;
   "memoryGrants.place.externalConnection": Record<string, never>;
   "memoryGrants.place.insideServer": Record<string, never>;
@@ -20147,10 +20225,19 @@ export interface MessageArgs {
   "memoryGrants.place.sameServer": Record<string, never>;
   "memoryGrants.place.sharedRunner": Record<string, never>;
   "memoryGrants.screen.empty": Record<string, never>;
+  "memoryGrants.screen.emptyDetail": Record<string, never>;
   "memoryGrants.screen.lead": Record<string, never>;
+  "memoryGrants.screen.loadError": Record<string, never>;
+  "memoryGrants.screen.loading": Record<string, never>;
   "memoryGrants.screen.notProvided": Record<string, never>;
+  "memoryGrants.screen.offline": Record<string, never>;
+  "memoryGrants.screen.offNoMemory": Record<string, never>;
+  "memoryGrants.screen.onReadsSummary": Record<string, never>;
   "memoryGrants.screen.ownerLead": Record<string, never>;
   "memoryGrants.screen.ownerTitle": Record<string, never>;
+  "memoryGrants.screen.phoneCloseLabel": Record<string, never>;
+  "memoryGrants.screen.phoneDesktopOnlyNote": Record<string, never>;
+  "memoryGrants.screen.retry": Record<string, never>;
   "memoryGrants.screen.teammateCallNotice": Record<string, never>;
   "memoryGrants.screen.title": Record<string, never>;
   "memoryGrants.state.granted": Record<string, never>;

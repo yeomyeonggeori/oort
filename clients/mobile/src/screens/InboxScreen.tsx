@@ -1,4 +1,7 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
+import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import {AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS} from '@momo/core/features/memory/agentGrantsCopyKeys';
+import {memberFor} from '@momo/core/features/workspace/directory';
 import {
   isSurfaceProvided,
   serverSurface,
@@ -43,6 +46,7 @@ import {
   NoticeBlock,
   Screen,
   ScreenHeader,
+  TapRow,
 } from '../design/atoms';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {ds2Radius, font, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
@@ -60,7 +64,14 @@ import {
   useInvalidateMailbox,
   useMailbox,
   useMarkInboxItemRead,
+  useMarkTeamMemoryNoticeRead,
 } from '../features/inbox/useMailbox';
+import {
+  canShowTeamMemoryNoticeEntry,
+  filterVisibleTeamMemoryNotices,
+} from '../features/memory/agentGrantsPhoneModel';
+import {useDirectory} from '../features/workspace/queries';
+import {useNow} from '../lib/useNow';
 import {
   useAgentFeed,
   useInvalidateApprovals,
@@ -229,6 +240,7 @@ function mailboxEmptyKeys(
 export default function InboxScreen({
   active = true,
   onOpenConversation,
+  onOpenTeamMemoryGrants,
 }: {
   /**
    * 지금 이 탭이 보이는가 (goal RN-B4d / #1020).
@@ -252,11 +264,16 @@ export default function InboxScreen({
     title: string,
     anchor?: {messageId: string; seq: number},
   ) => void;
+  /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
+  onOpenTeamMemoryGrants?: () => void;
 }): React.JSX.Element {
   // 셸 안의 탭이면 바닥 위에 투명하게 서고, 목록 끝을 탭바만큼 비운다(ADR-0189 D1).
   const clearance = useTabBarClearance();
   const styles = useStyles(buildStyles);
-  const {member} = useSession();
+  const {member, workspaceId} = useSession();
+  const directoryQuery = useDirectory(workspaceId);
+  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
+  const nowMs = useNow();
 
   const availableFilters = useMemo(
     () => availableInboxFilters(surface => isSurfaceProvided(surface)),
@@ -310,6 +327,7 @@ export default function InboxScreen({
     [mailbox.source, availableFilters],
   );
   const markItemRead = useMarkInboxItemRead();
+  const markTeamMemoryNoticeRead = useMarkTeamMemoryNoticeRead();
   const mailboxCount = useMemo(
     () => mailboxCounts(mailbox.entries),
     [mailbox.entries],
@@ -317,6 +335,23 @@ export default function InboxScreen({
   const mailboxShown = useMemo(
     () => (mailboxActive ? filterMailbox(mailbox.entries, tab) : []),
     [mailbox.entries, mailboxActive, tab],
+  );
+  const canShowTeamMemoryEntry = canShowTeamMemoryNoticeEntry({
+    teamMemoryProvided: isSurfaceProvided('teamMemory'),
+    directoryReady: !directoryQuery.isPending,
+    role: viewerRole,
+    hasHandler: onOpenTeamMemoryGrants !== undefined,
+  });
+  const visibleTeamMemoryNotices = useMemo(
+    () =>
+      mailboxActive
+        ? filterVisibleTeamMemoryNotices(
+            mailbox.teamMemoryNotices,
+            tab,
+            canShowTeamMemoryEntry,
+          )
+        : [],
+    [mailboxActive, mailbox.teamMemoryNotices, tab, canShowTeamMemoryEntry],
   );
 
   const feed: Feed =
@@ -630,15 +665,15 @@ export default function InboxScreen({
       {mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
-        mailbox.isLoading && mailboxShown.length === 0 ? (
+        mailbox.isLoading && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
           <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : mailbox.error && mailboxShown.length === 0 ? (
+        ) : mailbox.error && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={mailbox.refetch}
             testID="inbox-error"
           />
-        ) : mailboxShown.length === 0 ? (
+        ) : mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
           <EmptyState
             headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
             detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
@@ -650,6 +685,28 @@ export default function InboxScreen({
           <FlatList
             data={mailboxShown}
             keyExtractor={entry => entry.key}
+            ListHeaderComponent={
+              visibleTeamMemoryNotices.length > 0 ? (
+                <>
+                  {visibleTeamMemoryNotices.map(item => (
+                    <TeamMemoryNoticeRow
+                      key={item.id}
+                      notice={item}
+                      agentName={
+                        item.agentMemberId !== undefined
+                          ? memberFor(directoryQuery.directory, item.agentMemberId)?.displayName
+                          : undefined
+                      }
+                      nowMs={nowMs}
+                      onPress={() => {
+                        markTeamMemoryNoticeRead(item);
+                        onOpenTeamMemoryGrants?.();
+                      }}
+                    />
+                  ))}
+                </>
+              ) : null
+            }
             renderItem={({item}) => (
               <MailboxRow
                 entry={item}
@@ -802,6 +859,92 @@ function MailboxRow({
 }
 
 /**
+ * 팀 기억 관리자 알림 줄 (장면 G6 ①, #7411).
+ * 워크스페이스 관리자에게만 보이며, 누르면 읽음 처리 후 허용 목록 페이지를 연다.
+ * 팀원 호출 알림의 인라인 거두기 단추는 폰 범위 밖이라 두지 않는다.
+ */
+function TeamMemoryNoticeRow({
+  notice,
+  agentName,
+  nowMs,
+  onPress,
+}: {
+  notice: TeamMemoryAdminNotice;
+  agentName?: string;
+  nowMs: number;
+  onPress: () => void;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const unread = notice.readAtMs === null;
+  const sender =
+    notice.kind === 'teammate_call_enabled' && agentName !== undefined
+      ? agentName
+      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
+  const isAgentSender = notice.kind === 'teammate_call_enabled' && agentName !== undefined;
+  const sourceLine = formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.source);
+  const preview =
+    notice.kind === 'teammate_call_enabled'
+      ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
+      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.rolloutPreview);
+  const timeLabel = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
+  const ariaLabel = formatMessage('inbox.mailbox.ariaLabel', {
+    unread: unread ? 'one' : 'none',
+    count: 0,
+    showKind: 'no',
+    kind: '',
+    source: sourceLine,
+    actor: sender,
+    time: timeLabel,
+    preview,
+  });
+
+  return (
+    <View style={styles.rowShell} testID={`team-memory-notice-row-${notice.id}`}>
+      <TapRow
+        accessibilityLabel={ariaLabel}
+        onPress={onPress}
+        testID={`team-memory-notice-press-${notice.id}`}>
+        <View style={styles.mailRowContent}>
+          <View style={styles.rowHead}>
+            <Text
+              lineBreakStrategyIOS="hangul-word"
+              style={[
+                isAgentSender ? styles.actorAgent : styles.actor,
+                styles.mailActor,
+                unread ? styles.mailUnreadActor : styles.mailReadActor,
+              ]}
+              numberOfLines={1}>
+              {sender}
+            </Text>
+            <Text style={styles.time}>{timeLabel}</Text>
+          </View>
+          <Text
+            lineBreakStrategyIOS="hangul-word"
+            style={styles.mailSource}
+            numberOfLines={1}
+            testID={`team-memory-notice-source-${notice.id}`}>
+            {sourceLine}
+          </Text>
+          <View style={styles.mailPreviewLine}>
+            <Text
+              lineBreakStrategyIOS="hangul-word"
+              style={[styles.mailPreview, unread && styles.mailPreviewUnread]}
+              numberOfLines={2}
+              testID={`team-memory-notice-preview-${notice.id}`}>
+              {preview}
+            </Text>
+            {unread ? (
+              <View style={styles.unreadDot} testID={`team-memory-notice-unread-${notice.id}`} />
+            ) : null}
+          </View>
+        </View>
+      </TapRow>
+    </View>
+  );
+}
+
+/**
  * One row = one sentence, and the core wrote all of it.
  *
  * `actor` is a separate field from `predicate` on purpose (see `FeedItem`): the
@@ -921,6 +1064,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     minHeight: TOUCH_TARGET,
     paddingHorizontal: SAFE_GUTTER,
     paddingVertical: space.md,
+    gap: space.xs,
+  },
+  mailRowContent: {
+    flex: 1,
     gap: space.xs,
   },
   mailActor: {flex: 1, fontSize: font.label},

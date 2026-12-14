@@ -5022,6 +5022,12 @@ export const catalog: MessageCatalog = {
       "value": "Revocar"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "Cualquiera puede llamarlo"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -5031,7 +5037,67 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "También compañeros"
+      "value": "Cualquiera"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "Cerrar confirmación de memoria del equipo"
+    }
+  ],
+  "memoryGrants.confirm.leadInside": [
+    {
+      "type": 0,
+      "value": "Al permitirlo, este agente lee los elementos de memoria y resúmenes visibles para quien lo llama. Los mensajes de origen se abren solo hasta el nivel de lectura aprobado del canal."
+    }
+  ],
+  "memoryGrants.confirm.leadOutside": [
+    {
+      "type": 0,
+      "value": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes de origen se envían a este destino y modelo."
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Solo se envía cuando el propietario lo llama directamente. Nunca se envía memoria del equipo fuera del servidor cuando lo llama un compañero."
+    }
+  ],
+  "memoryGrants.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "Si el propietario hace ese cambio, el administrador que lo permitió recibirá un aviso y podrá revocar el acceso desde allí."
+    }
+  ],
+  "memoryGrants.confirm.personalNoLeakToOwner": [
+    {
+      "type": 0,
+      "value": "En esa respuesta pueden usarse memorias de canales que el propietario no puede leer, pero su contenido no se entrega al propietario."
+    }
+  ],
+  "memoryGrants.confirm.personalOwnerOnlyNow": [
+    {
+      "type": 0,
+      "value": "Por ahora solo el propietario puede llamar a este agente."
+    }
+  ],
+  "memoryGrants.confirm.submit": [
+    {
+      "type": 0,
+      "value": "Confirmar y activar"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "Permitiendo"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -5076,6 +5142,36 @@ export const catalog: MessageCatalog = {
       "value": "No tienes permiso o no se encontró este agente."
     }
   ],
+  "memoryGrants.field.callableBy": [
+    {
+      "type": 0,
+      "value": "Quién puede llamarlo"
+    }
+  ],
+  "memoryGrants.field.destination": [
+    {
+      "type": 0,
+      "value": "Destino"
+    }
+  ],
+  "memoryGrants.field.model": [
+    {
+      "type": 0,
+      "value": "Modelo"
+    }
+  ],
+  "memoryGrants.field.owner": [
+    {
+      "type": 0,
+      "value": "Propietario"
+    }
+  ],
+  "memoryGrants.field.place": [
+    {
+      "type": 0,
+      "value": "Dónde se ejecuta"
+    }
+  ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
@@ -5110,6 +5206,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Licencia del equipo"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "Elige qué agentes pueden recibir la memoria del equipo. Todos empiezan desactivados."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "Memoria del equipo"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "Acción requerida · Permisos de memoria del equipo"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "Ahora los compañeros también pueden llamarlo. Las respuestas a compañeros incluyen las memorias del equipo que puedan leer."
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -5160,16 +5280,52 @@ export const catalog: MessageCatalog = {
       "value": "Todavía no hay agentes para administrar."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Cuando este espacio tenga agentes, podrás permitir aquí la memoria del equipo."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Solo los agentes permitidos por un administrador del espacio pueden leer la memoria del equipo."
+      "value": "Elige si cada agente recibe la memoria del equipo. Todos empiezan desactivados."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de permisos."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "Cargando lista de agentes"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "Este servidor todavía no admite permisos de memoria del equipo por agente."
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "No tienes conexión. Vuelve a conectarte para cambiar los permisos de memoria del equipo."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "Los agentes desactivados no reciben memoria del equipo. En chats uno a uno, tampoco se incluyen las memorias personales de quien llama."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "Al activarlo, lee elementos de memoria y resúmenes. Los mensajes de origen se abren solo hasta el nivel de lectura aprobado del canal."
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -5184,10 +5340,28 @@ export const catalog: MessageCatalog = {
       "value": "Memoria del equipo para mi agente"
     }
   ],
+  "memoryGrants.screen.phoneCloseLabel": [
+    {
+      "type": 0,
+      "value": "Cerrar permisos de memoria del equipo"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "La desactivación del propietario y la nueva autorización se hacen desde la web o escritorio."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "Intentar de nuevo"
+    }
+  ],
   "memoryGrants.screen.teammateCallNotice": [
     {
       "type": 0,
-      "value": "Si el propietario activa las llamadas de compañeros, también se incluirán las memorias del equipo que pueda leer quien llama."
+      "value": "Si más adelante el propietario permite que los compañeros también lo llamen, las respuestas a un compañero solo incluirán la memoria del equipo que ese compañero pueda leer."
     }
   ],
   "memoryGrants.screen.title": [

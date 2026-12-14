@@ -65,6 +65,7 @@ import InboxScreen from '../screens/InboxScreen';
 import SearchScreen from '../screens/SearchScreen';
 import {recentsScope, rememberConversation} from '../features/search/searchRecents';
 import SettingsScreen from '../screens/SettingsScreen';
+import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
@@ -323,6 +324,10 @@ export function Shell({
     setSettingsEntry(undefined);
     dispatch({type: 'openSettings'});
   }, []);
+  // 인박스 알림 줄 → 「팀 기억 허용」 모달 페이지(#7411).
+  const onOpenTeamMemoryGrants = useCallback(() => {
+    dispatch({type: 'openTeamMemoryGrants'});
+  }, []);
   // 대화 안의 내 프로필 시트의 「설정 열기」(#4319). 설정 층은 대화 층 **밑**에 그려지므로 대화와 그 밑의 층을 걷고 연다(`navReducer`).
   const onOpenSettingsFromConversation = useCallback(() => {
     setSettingsEntry(undefined);
@@ -450,10 +455,24 @@ export function Shell({
     nav.apps !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
-    nav.channelPreview !== null;
+    nav.channelPreview !== null ||
+    nav.teamMemoryGrants;
   // 설정 위에 다른 층이 얹히면(알림 입구 등) 설정은 더 이상 VoiceOver 의 모달 경계가 아니다.
   const settingsOnTop =
     nav.settings &&
+    nav.conversation === null &&
+    !nav.agentList &&
+    nav.agent === null &&
+    !nav.workList &&
+    nav.workSession === null &&
+    nav.workItem === null &&
+    nav.hosted === null &&
+    nav.apps === null &&
+    nav.channelBrowse === null &&
+    nav.channelPreview === null &&
+    !nav.teamMemoryGrants;
+  const teamMemoryGrantsOnTop =
+    nav.teamMemoryGrants &&
     nav.conversation === null &&
     !nav.agentList &&
     nav.agent === null &&
@@ -477,7 +496,8 @@ export function Shell({
     nav.apps !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
-    nav.channelPreview !== null;
+    nav.channelPreview !== null ||
+    nav.teamMemoryGrants;
   // 메뉴가 열린 채 다른 길(알림 탭 등)로 층이 서면 메뉴를 **접는다**. 숨기기만 하면
   // 층이 닫힐 때 아무도 부르지 않은 메뉴가 다시 뜬다(design-review L1).
   useEffect(() => {
@@ -555,6 +575,7 @@ export function Shell({
               <InboxScreen
                 active={nav.tab === 'inbox'}
                 onOpenConversation={onOpenConversation}
+                onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
               />
             </TopBandSurfaceScope>
           </TabPane>
@@ -603,6 +624,18 @@ export function Shell({
           enter="rise"
           testID="settings-pane">
           <SettingsScreen onBack={onBack} initialPage={settingsEntry} />
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 「팀 기억 허용」 — 인박스 관리자 알림 줄이 여는 모달 페이지(#7411, 장면 G6 ②). */}
+      {nav.teamMemoryGrants ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={teamMemoryGrantsOnTop}
+          style={styles.overlay}
+          onBack={onBack}
+          enter="rise"
+          testID="team-memory-grants-pane">
+          <TeamMemoryGrantsScreen onClose={onBack} />
         </EdgeSwipeBack>
       ) : null}
 
@@ -958,6 +991,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';
+  if (nav.teamMemoryGrants) return 'layer:teamMemoryGrants';
   if (nav.settings) return 'layer:settings';
   return `tab:${nav.tab}`;
 }

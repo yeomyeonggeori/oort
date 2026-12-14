@@ -53,6 +53,10 @@ export const AGENT_TEAM_MEMORY_CALLABLE_BY_KEYS = {
   teammates: "memoryGrants.callable.teammates",
 } as const satisfies Record<AgentTeamMemoryCallableBy, PlainMessageKey>;
 
+export const AGENT_TEAM_MEMORY_CALLABLE_EXTRA_KEYS = {
+  everyoneCalls: "memoryGrants.callable.everyoneCalls",
+} as const satisfies Record<string, PlainMessageKey>;
+
 export const AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS = {
   owner: "memoryGrants.license.owner",
   team: "memoryGrants.license.team",
@@ -76,14 +80,51 @@ export const AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS = {
   ownerResume: "memoryGrants.action.ownerResume",
 } as const satisfies Record<string, PlainMessageKey>;
 
+export const AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS = {
+  sender: "memoryGrants.notice.sender",
+  source: "memoryGrants.notice.source",
+  rolloutPreview: "memoryGrants.notice.rolloutPreview",
+  teammateCallPreview: "memoryGrants.notice.teammateCallPreview",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export const AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS = {
+  owner: "memoryGrants.field.owner",
+  place: "memoryGrants.field.place",
+  destination: "memoryGrants.field.destination",
+  model: "memoryGrants.field.model",
+  callableBy: "memoryGrants.field.callableBy",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export const AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS = {
+  closeLabel: "memoryGrants.confirm.closeLabel",
+  leadInside: "memoryGrants.confirm.leadInside",
+  leadOutside: "memoryGrants.confirm.leadOutside",
+  personalOwnerOnlyNow: "memoryGrants.confirm.personalOwnerOnlyNow",
+  personalNoLeakToOwner: "memoryGrants.confirm.personalNoLeakToOwner",
+  personalAdminAlert: "memoryGrants.confirm.personalAdminAlert",
+  outsideOwnerOnly: "memoryGrants.confirm.outsideOwnerOnly",
+  submit: "memoryGrants.confirm.submit",
+  submitting: "memoryGrants.confirm.submitting",
+  cancel: "memoryGrants.confirm.cancel",
+} as const satisfies Record<string, PlainMessageKey>;
+
 export const AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS = {
   title: "memoryGrants.screen.title",
   lead: "memoryGrants.screen.lead",
+  loading: "memoryGrants.screen.loading",
   empty: "memoryGrants.screen.empty",
+  emptyDetail: "memoryGrants.screen.emptyDetail",
+  loadError: "memoryGrants.screen.loadError",
+  retry: "memoryGrants.screen.retry",
+  offline: "memoryGrants.screen.offline",
+  offNoMemory: "memoryGrants.screen.offNoMemory",
+  onReadsSummary: "memoryGrants.screen.onReadsSummary",
   teammateCallNotice: "memoryGrants.screen.teammateCallNotice",
   ownerTitle: "memoryGrants.screen.ownerTitle",
   ownerLead: "memoryGrants.screen.ownerLead",
   notProvided: "memoryGrants.screen.notProvided",
+  phoneCloseLabel: "memoryGrants.screen.phoneCloseLabel",
+  phoneDesktopOnlyNote: "memoryGrants.screen.phoneDesktopOnlyNote",
 } as const satisfies Record<string, PlainMessageKey>;
 
 export function agentTeamMemoryGrantStateKey(state: AgentTeamMemoryGrantState): PlainMessageKey {
@@ -106,6 +147,32 @@ export function agentTeamMemoryExecutionPlaceKey(
   place: AgentTeamMemoryExecutionPlace
 ): PlainMessageKey {
   return AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS[place];
+}
+
+/**
+ * Three-way UI label key shared by web and phone:
+ * inside-server places collapse to "서버 안", while outside-server places keep
+ * "주인 컴퓨터" vs "외부 연결".
+ */
+export function agentTeamMemoryExecutionPlaceSummaryKey(
+  place: AgentTeamMemoryExecutionPlace
+): PlainMessageKey {
+  switch (place) {
+    case "same_server":
+    case "shared_runner":
+    case "dedicated_runner":
+      return AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS.inside_server;
+    case "local_machine":
+      return AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS.local_machine;
+    case "external_connection":
+      return AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS.external_connection;
+  }
+}
+
+export function agentTeamMemoryModelLicenseOwnerKey(
+  owner: AgentTeamMemoryModelLicenseOwner
+): PlainMessageKey {
+  return AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS[owner];
 }
 
 export function agentTeamMemoryCallableByKey(

@@ -4706,6 +4706,12 @@ export const catalog: MessageCatalog = {
       "value": "撤銷"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "所有人可呼叫"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -4715,7 +4721,67 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "團隊成員也可"
+      "value": "所有人"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "關閉團隊記憶權限確認"
+    }
+  ],
+  "memoryGrants.confirm.leadInside": [
+    {
+      "type": 0,
+      "value": "允許後，回覆時會讀取呼叫方可見的記憶項目與摘要。依據訊息原文僅開放至頻道已核准的閱讀層級。"
+    }
+  ],
+  "memoryGrants.confirm.leadOutside": [
+    {
+      "type": 0,
+      "value": "此代理在伺服器外執行。允許後，記憶項目、摘要與依據訊息會傳送至此目標位置與模型。"
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "僅在擁有者直接呼叫時傳送。團隊成員呼叫時不會向伺服器外傳送團隊記憶。"
+    }
+  ],
+  "memoryGrants.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "如果擁有者做出該變更，授予權限的管理員會收到通知，並可從通知中撤銷權限。"
+    }
+  ],
+  "memoryGrants.confirm.personalNoLeakToOwner": [
+    {
+      "type": 0,
+      "value": "擁有者無法查看的頻道記憶也可能用於該回覆，但內容不會傳遞給擁有者。"
+    }
+  ],
+  "memoryGrants.confirm.personalOwnerOnlyNow": [
+    {
+      "type": 0,
+      "value": "目前僅擁有者可以呼叫。"
+    }
+  ],
+  "memoryGrants.confirm.submit": [
+    {
+      "type": 0,
+      "value": "確認並開啟"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "正在允許"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -4760,6 +4826,36 @@ export const catalog: MessageCatalog = {
       "value": "沒有權限，或找不到該代理。"
     }
   ],
+  "memoryGrants.field.callableBy": [
+    {
+      "type": 0,
+      "value": "可呼叫人員"
+    }
+  ],
+  "memoryGrants.field.destination": [
+    {
+      "type": 0,
+      "value": "接收位置"
+    }
+  ],
+  "memoryGrants.field.model": [
+    {
+      "type": 0,
+      "value": "使用模型"
+    }
+  ],
+  "memoryGrants.field.owner": [
+    {
+      "type": 0,
+      "value": "擁有者"
+    }
+  ],
+  "memoryGrants.field.place": [
+    {
+      "type": 0,
+      "value": "執行位置"
+    }
+  ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
@@ -4794,6 +4890,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "團隊授權"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "請選擇可以接收團隊記憶的代理。目前所有代理的團隊記憶皆處於關閉狀態。"
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "團隊記憶"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "待處理 · 團隊記憶權限"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "已改為團隊成員也可呼叫。現在團隊成員呼叫時的回覆也會包含其可讀的團隊記憶。"
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -4844,16 +4964,52 @@ export const catalog: MessageCatalog = {
       "value": "目前沒有可管理的代理。"
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "工作區新增代理後，即可在此為其允許團隊記憶。"
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "只有經工作區管理員允許的代理才能讀取團隊記憶。"
+      "value": "依代理分別設定是否接收團隊記憶。初始皆為關閉狀態。"
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "無法載入權限清單。"
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "正在載入代理清單"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "此伺服器暫不支援依代理授予團隊記憶存取權限。"
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "目前處於離線狀態。重新連線後即可變更團隊記憶權限。"
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "關閉的代理不會接收任何團隊記憶。在一對一對話中，呼叫方本人的個人記憶也不會載入。"
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "開啟後會讀取記憶項目與摘要。依據訊息原文僅開放至頻道已核准的閱讀層級。"
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -4868,10 +5024,28 @@ export const catalog: MessageCatalog = {
       "value": "我的代理團隊記憶"
     }
   ],
+  "memoryGrants.screen.phoneCloseLabel": [
+    {
+      "type": 0,
+      "value": "關閉團隊記憶權限"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "擁有者關閉與重新授權請在網頁版或桌面版操作。"
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
   "memoryGrants.screen.teammateCallNotice": [
     {
       "type": 0,
-      "value": "如果擁有者開啟了團隊成員呼叫，呼叫方團隊成員可讀的團隊記憶也會一併傳送。"
+      "value": "如果擁有者日後改為允許團隊成員呼叫，團隊成員呼叫時的回覆只會包含該成員可讀範圍內的團隊記憶。"
     }
   ],
   "memoryGrants.screen.title": [

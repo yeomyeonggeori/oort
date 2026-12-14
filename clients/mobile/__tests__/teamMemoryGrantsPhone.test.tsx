@@ -1,0 +1,935 @@
+import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
+import {
+  AGENT_TEAM_MEMORY_GRANTS_LIST_SCHEMA,
+  AGENT_TEAM_MEMORY_GRANT_SCHEMA,
+  type AgentTeamMemoryGrant,
+} from '@momo/core/features/memory/agentGrantsModel';
+import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+import type {Member, MembershipRole} from '@momo/core/lib/api';
+import NetInfo from '@react-native-community/netinfo';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
+import React from 'react';
+import {AccessibilityInfo} from 'react-native';
+
+import '../src/boot/polyfills';
+import '../src/boot/coreHost';
+
+import {
+  buildAgentGrantConfirmView,
+  canShowTeamMemoryNoticeEntry,
+  filterVisibleTeamMemoryNotices,
+  formatPhoneGrantRowDetail,
+} from '../src/features/memory/agentGrantsPhoneModel';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import TeamMemoryGrantsScreen from '../src/screens/TeamMemoryGrantsScreen';
+import AppShell from '../src/shell/AppShell';
+import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
+import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {sweepHangulWord, sweepLineHeadroom, type Walkable} from './fixtures/hangulWord';
+import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
+
+jest.mock('react-native/Libraries/ReactNative/RendererProxy', () => ({
+  ...jest.requireActual('react-native/Libraries/ReactNative/RendererProxy'),
+  findNodeHandle: jest.fn((node: {props?: {testID?: string}} | null) => {
+    const id = node?.props?.testID;
+    return typeof id === 'string' && id.startsWith('agent-grant-row-') ? id : null;
+  }),
+}));
+
+// =============================================================================
+// Phone team-memory admin grant page (#7411, scene G6, ADR-0196 · ADR-0229 D2·D3).
+//
+// Verifies:
+//   1. Inbox rollout notice entry -> opens modal grant list page + marks read.
+//   2. Role matrix (owner / admin positive; member / guest negative — no entry,
+//      no list fetch, no switches even if server leaks notice rows).
+//   3. Grant list rows show name, personal/team, owner, 3-way execution place,
+//      switch, and the "off = no personal memory either" notice.
+//   4. Turning ON opens confirmation bottom sheet with shared web dictionary
+//      keys (personal teammate-call notice; outside-server destination & model).
+//      Turning OFF revokes immediately. Focus restores to trigger row on close.
+//   5. All four states (loading, empty, error + retry, offline) + old-server
+//      folding + 403/404 unified error + Korean/English dictionary purity +
+//      hangul-word & line-headroom sweeps.
+// =============================================================================
+
+const WS = '22222222-2222-4222-8222-222222222222';
+const SELF_ID = '11111111-1111-4111-8111-111111111111';
+const PEER_ID = '33333333-3333-4333-8333-333333333333';
+const AGENT_TEAM = 'aaaaaaaa-1111-4111-8111-000000000001';
+const AGENT_PERSONAL_IN = 'aaaaaaaa-1111-4111-8111-000000000002';
+const AGENT_PERSONAL_OUT = 'aaaaaaaa-1111-4111-8111-000000000003';
+const AGENT_EXTERNAL = 'aaaaaaaa-1111-4111-8111-000000000004';
+const GENERAL = 'bbbbbbbb-0000-4000-8000-000000000001';
+const NOTICE_ROLLOUT = 'cccccccc-0000-4000-8000-000000000001';
+const NOTICE_TEAMMATE = 'cccccccc-0000-4000-8000-000000000002';
+const BASE = 'https://api.example.com';
+const NOW = 1_700_000_000_000;
+
+const SELF: Member = {
+  id: SELF_ID,
+  workspaceId: WS,
+  kind: 'human',
+  displayName: '관리자A',
+  handle: 'admin-a',
+};
+
+const LOGIN_BODY = {
+  accessToken: 'access-token-1',
+  refreshToken: 'refresh-token-1',
+  realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
+  member: SELF,
+};
+
+function makeGrant(over: Partial<AgentTeamMemoryGrant> & {agentId: string; displayName: string}): AgentTeamMemoryGrant {
+  return {
+    handle: 'bot',
+    status: 'active',
+    classification: 'team',
+    classificationStatus: 'classified',
+    invocationScope: 'workspace',
+    callableBy: 'teammates',
+    executionPlace: 'same_server',
+    authLocation: 'server_vault',
+    modelLicenseOwner: 'team',
+    grantState: 'not_granted',
+    adminGranted: false,
+    ownerOptedOut: false,
+    canReadTeamMemory: false,
+    ...over,
+  };
+}
+
+const SAMPLE_GRANTS: AgentTeamMemoryGrant[] = [
+  makeGrant({
+    agentId: AGENT_TEAM,
+    handle: 'team-helper',
+    displayName: '팀 도우미',
+    classification: 'team',
+    callableBy: 'teammates',
+    executionPlace: 'same_server',
+    modelLicenseOwner: 'team',
+    grantState: 'not_granted',
+    adminGranted: false,
+  }),
+  makeGrant({
+    agentId: AGENT_PERSONAL_IN,
+    handle: 'code-bot',
+    displayName: '개인 도우미',
+    classification: 'personal',
+    owner: {id: PEER_ID, displayName: '구성원B'},
+    invocationScope: 'owner_only',
+    callableBy: 'owner_only',
+    executionPlace: 'shared_runner',
+    authLocation: 'server_vault',
+    modelLicenseOwner: 'owner',
+    grantState: 'not_granted',
+    adminGranted: false,
+  }),
+  makeGrant({
+    agentId: AGENT_PERSONAL_OUT,
+    handle: 'local-bot',
+    displayName: '로컬 도우미',
+    classification: 'personal',
+    owner: {id: PEER_ID, displayName: '구성원B'},
+    invocationScope: 'owner_only',
+    callableBy: 'owner_only',
+    executionPlace: 'local_machine',
+    authLocation: 'local_device',
+    modelLicenseOwner: 'owner',
+    grantState: 'granted',
+    adminGranted: true,
+    canReadTeamMemory: true,
+  }),
+  makeGrant({
+    agentId: AGENT_EXTERNAL,
+    handle: 'ext-bot',
+    displayName: '외부 도우미',
+    classification: 'team',
+    callableBy: 'teammates',
+    executionPlace: 'external_connection',
+    authLocation: 'external_provider',
+    modelLicenseOwner: 'external_runtime',
+    grantState: 'not_granted',
+    adminGranted: false,
+  }),
+];
+
+interface MockWorld {
+  role: MembershipRole;
+  grants: AgentTeamMemoryGrant[];
+  grantsStatus?: number;
+  holdGrants?: Promise<void>;
+  mutateStatus?: number;
+  mutateErrorMessage?: string;
+  notices?: Array<{
+    id: string;
+    kind: 'rollout_required' | 'teammate_call_enabled';
+    agentMemberId?: string;
+    actorMemberId?: string;
+    summaryLine: string;
+    createdAt: string;
+    readAt: string | null;
+  }>;
+}
+
+const json = (status: number, body: unknown): Response =>
+  ({
+    status,
+    ok: status >= 200 && status < 300,
+    text: async () => JSON.stringify(body),
+  }) as unknown as Response;
+
+function installFetch(world: MockWorld) {
+  let currentGrants = world.grants.map(g => ({...g}));
+  const mock = jest.fn(async (url: string, init?: {method?: string}) => {
+    const target = String(url);
+    const parsed = new URL(target);
+    const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (/\/memory\/agent-grants$/.test(parsed.pathname)) {
+      if (world.holdGrants) await world.holdGrants;
+      if (world.grantsStatus && world.grantsStatus !== 200) {
+        return json(world.grantsStatus, {
+          error: {code: 'err', message: 'secret internal detail'},
+        });
+      }
+      return json(200, {
+        schema: AGENT_TEAM_MEMORY_GRANTS_LIST_SCHEMA,
+        agents: currentGrants,
+      });
+    }
+
+    const grantMatch = parsed.pathname.match(/\/agents\/([^/]+)\/team-memory-grant$/);
+    if (grantMatch) {
+      const agentId = decodeURIComponent(grantMatch[1]);
+      if (world.mutateStatus && world.mutateStatus !== 200) {
+        return json(world.mutateStatus, {
+          error: {
+            code: 'err',
+            message: world.mutateErrorMessage ?? 'raw backend text should never render',
+          },
+        });
+      }
+      const existing = currentGrants.find(g => g.agentId === agentId);
+      if (!existing) return json(404, {error: {code: 'not_found', message: 'missing'}});
+      if (method === 'PUT') {
+        const updated: AgentTeamMemoryGrant = {
+          ...existing,
+          adminGranted: true,
+          grantState: existing.ownerOptedOut ? 'owner_opted_out' : 'granted',
+          canReadTeamMemory: !existing.ownerOptedOut,
+        };
+        currentGrants = currentGrants.map(g => (g.agentId === agentId ? updated : g));
+        return json(200, {
+          schema: AGENT_TEAM_MEMORY_GRANT_SCHEMA,
+          changed: !existing.adminGranted,
+          grant: updated,
+        });
+      }
+      if (method === 'DELETE') {
+        const updated: AgentTeamMemoryGrant = {
+          ...existing,
+          adminGranted: false,
+          grantState: 'revoked',
+          canReadTeamMemory: false,
+        };
+        currentGrants = currentGrants.map(g => (g.agentId === agentId ? updated : g));
+        return json(200, {
+          schema: AGENT_TEAM_MEMORY_GRANT_SCHEMA,
+          changed: existing.adminGranted,
+          grant: updated,
+        });
+      }
+    }
+
+    if (/\/inbox(\/|$)/.test(parsed.pathname)) {
+      if (parsed.pathname.endsWith('/read')) {
+        return json(200, {
+          id: parsed.pathname.split('/').slice(-2)[0],
+          readAt: '2026-12-14T10:00:00.000Z',
+          unreadCount: 0,
+        });
+      }
+      const probe = parsed.searchParams.get('limit') === '1';
+      return json(200, {
+        items: [],
+        nextCursor: null,
+        unreadCount: probe ? 0 : (world.notices?.filter(n => n.readAt === null).length ?? 0),
+        ...(probe || !world.notices ? {} : {teamMemoryNotices: world.notices}),
+      });
+    }
+
+    if (target.includes('/approvals')) return json(200, {approvals: []});
+    if (target.includes('/roster')) {
+      return json(200, {
+        members: [
+          {
+            id: SELF_ID,
+            workspaceId: WS,
+            kind: 'human',
+            role: world.role,
+            status: 'active',
+            displayName: SELF.displayName,
+            handle: SELF.handle,
+            channelCount: 1,
+            channelIds: [GENERAL],
+            capabilities: [],
+            createdAtMs: 0,
+            updatedAtMs: 0,
+          },
+          {
+            id: PEER_ID,
+            workspaceId: WS,
+            kind: 'human',
+            role: 'member',
+            status: 'active',
+            displayName: '구성원B',
+            handle: 'peer-b',
+            channelCount: 1,
+            channelIds: [GENERAL],
+            capabilities: [],
+            createdAtMs: 0,
+            updatedAtMs: 0,
+          },
+          {
+            id: AGENT_PERSONAL_IN,
+            workspaceId: WS,
+            kind: 'agent',
+            status: 'active',
+            displayName: '개인 도우미',
+            handle: 'code-bot',
+            channelCount: 1,
+            channelIds: [GENERAL],
+            capabilities: [],
+            createdAtMs: 0,
+            updatedAtMs: 0,
+          },
+        ],
+      });
+    }
+    if (target.includes('/read-state')) return json(200, {read_states: []});
+    if (target.includes('/channels')) {
+      return json(200, {
+        channels: [{id: GENERAL, workspaceId: WS, kind: 'public', name: 'general', muted: false}],
+      });
+    }
+    if (target.includes('/agent-runs')) return json(200, {runs: []});
+    throw new Error(`unrouted request: ${method} ${target}`);
+  });
+  globalThis.fetch = mock as unknown as typeof fetch;
+  return mock;
+}
+
+const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}).__store;
+let queryClient: QueryClient | null = null;
+type NetInfoListener = (state: {isConnected: boolean | null; isInternetReachable: boolean | null}) => void;
+const netInfoListeners = new Set<NetInfoListener>();
+
+function emitNetInfo(state: {isConnected: boolean | null; isInternetReachable: boolean | null}) {
+  for (const listener of [...netInfoListeners]) {
+    listener(state);
+  }
+}
+
+function renderWithProviders(ui: React.ReactElement, locale: 'ko-KR' | 'en-US' = 'ko-KR') {
+  queryClient = new QueryClient({
+    defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+  });
+  if (locale === 'ko-KR') {
+    return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  }
+  const createController = () =>
+    createMobileLocaleController({
+      port: {
+        readPreference: () => locale,
+        writePreference: () => undefined,
+        readDevice: () => ({languages: [locale]}),
+      },
+      initializeIntl: () => undefined,
+    });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MobileLocaleProvider createController={createController}>{ui}</MobileLocaleProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const ROLLOUT_NOTICE = {
+  id: NOTICE_ROLLOUT,
+  kind: 'rollout_required' as const,
+  summaryLine: 'rollout',
+  createdAt: new Date(NOW - 60_000).toISOString(),
+  readAt: null,
+};
+
+jest.setTimeout(30_000);
+
+beforeEach(async () => {
+  jest.spyOn(Date, 'now').mockImplementation(() => NOW);
+  mmkvStore.clear();
+  __resetSessionStore();
+  __resetServerBaseCache();
+  setServerBase(BASE);
+  sessionPort.applyLogin(LOGIN_BODY);
+  netInfoListeners.clear();
+  jest.spyOn(NetInfo, 'addEventListener').mockImplementation(listener => {
+    const fn = listener as unknown as NetInfoListener;
+    netInfoListeners.add(fn);
+    return () => {
+      netInfoListeners.delete(fn);
+    };
+  });
+  await setReduceMotion(true);
+});
+
+afterEach(() => {
+  releaseReduceMotion();
+  netInfoListeners.clear();
+  cleanup();
+  queryClient?.clear();
+  queryClient = null;
+  jest.restoreAllMocks();
+});
+
+describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
+  const koFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+  const enFormat = createMessageService({messageLocale: 'en-US', catalog: enCatalog}).formatMessage;
+
+  it('입구 게이트는 owner/admin만 열고 member/guest/미확인/표면 꺼짐은 닫는다', () => {
+    expect(
+      canShowTeamMemoryNoticeEntry({teamMemoryProvided: true, directoryReady: true, role: 'owner', hasHandler: true}),
+    ).toBe(true);
+    expect(
+      canShowTeamMemoryNoticeEntry({teamMemoryProvided: true, directoryReady: true, role: 'admin', hasHandler: true}),
+    ).toBe(true);
+    expect(
+      canShowTeamMemoryNoticeEntry({teamMemoryProvided: true, directoryReady: true, role: 'member', hasHandler: true}),
+    ).toBe(false);
+    expect(
+      canShowTeamMemoryNoticeEntry({teamMemoryProvided: true, directoryReady: true, role: 'guest', hasHandler: true}),
+    ).toBe(false);
+    expect(
+      canShowTeamMemoryNoticeEntry({teamMemoryProvided: true, directoryReady: false, role: 'owner', hasHandler: true}),
+    ).toBe(false);
+    expect(
+      canShowTeamMemoryNoticeEntry({teamMemoryProvided: false, directoryReady: true, role: 'owner', hasHandler: true}),
+    ).toBe(false);
+  });
+
+  it('알림 필터는 all과 unread(안 읽음만)에서만 보이고 dm/reply/thread에서는 비운다', () => {
+    const notices = [
+      {id: '1', kind: 'rollout_required' as const, summaryLine: 'a', createdAtMs: NOW, readAtMs: null},
+      {id: '2', kind: 'teammate_call_enabled' as const, summaryLine: 'b', createdAtMs: NOW, readAtMs: NOW},
+    ];
+    expect(filterVisibleTeamMemoryNotices(notices, 'all', true)).toHaveLength(2);
+    expect(filterVisibleTeamMemoryNotices(notices, 'unread', true).map(n => n.id)).toEqual(['1']);
+    expect(filterVisibleTeamMemoryNotices(notices, 'dm', true)).toEqual([]);
+    expect(filterVisibleTeamMemoryNotices(notices, 'all', false)).toEqual([]);
+  });
+
+  it('줄 보조 문구는 개인/팀 · 주인 · 실행 자리 3갈래만 보이고 없는 분류는 지어내지 않는다', () => {
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[0], koFormat)).toBe('팀 · 서버 안 · 누구나 불러요');
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[1], koFormat)).toBe('개인 · 주인 구성원B · 서버 안');
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[2], koFormat)).toBe('개인 · 주인 구성원B · 주인 컴퓨터');
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[3], koFormat)).toBe('팀 · 외부 연결 · 누구나 불러요');
+
+    const pending = makeGrant({
+      agentId: 'pending-1',
+      displayName: '미분류',
+      classification: undefined,
+      classificationStatus: 'pending',
+    });
+    expect(formatPhoneGrantRowDetail(pending, koFormat)).toBe('분류 확인 전 · 서버 안');
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[2], enFormat)).toBe('Personal · Owner 구성원B · Owner computer');
+  });
+
+  it('확인 시트 구성: 서버 안 개인 에이전트는 팀원 호출 안내를, 서버 밖은 받을 자리와 모델을 싣는다', () => {
+    const personalIn = buildAgentGrantConfirmView(SAMPLE_GRANTS[1], koFormat);
+    expect(personalIn.isOutsideServer).toBe(false);
+    expect(personalIn.summaryRows.map(r => r.key)).toEqual(['model', 'callableBy']);
+    expect(personalIn.noticeKeys).toContain('memoryGrants.screen.teammateCallNotice');
+    expect(personalIn.noticeKeys).toContain('memoryGrants.confirm.personalNoLeakToOwner');
+    expect(personalIn.noticeKeys).toContain('memoryGrants.confirm.personalAdminAlert');
+    expect(personalIn.noticeKeys).toContain('memoryGrants.screen.offNoMemory');
+
+    const outside = buildAgentGrantConfirmView(SAMPLE_GRANTS[2], koFormat);
+    expect(outside.isOutsideServer).toBe(true);
+    expect(outside.summaryRows.map(r => r.key)).toEqual(['destination', 'model', 'callableBy']);
+    expect(outside.noticeKeys).toContain('memoryGrants.confirm.leadOutside');
+    expect(outside.noticeKeys).toContain('memoryGrants.confirm.outsideOwnerOnly');
+    expect(outside.noticeKeys).not.toContain('memoryGrants.confirm.personalNoLeakToOwner');
+
+    const teamIn = buildAgentGrantConfirmView(SAMPLE_GRANTS[0], koFormat);
+    expect(teamIn.noticeKeys).not.toContain('memoryGrants.screen.teammateCallNotice');
+    expect(teamIn.noticeKeys).toContain('memoryGrants.confirm.leadInside');
+  });
+});
+
+describe('인박스 알림 줄 -> 허용 목록 페이지 & 역할별 입구 경계 (#7411)', () => {
+  async function openInboxWithRole(role: MembershipRole, grants = SAMPLE_GRANTS) {
+    const mock = installFetch({role, grants, notices: [ROLLOUT_NOTICE]});
+    renderWithProviders(<AppShell member={SELF} />);
+    await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy(), {timeout: 10_000});
+    fireEvent.press(screen.getByTestId('tab-inbox'));
+    return mock;
+  }
+
+  it.each<MembershipRole>(['owner', 'admin'])(
+    '양성 대조 (%s): 인박스 알림 줄이 보이고 누르면 읽음 처리 후 허용 목록 페이지가 열린다',
+    async role => {
+      const mock = await openInboxWithRole(role);
+      const noticeRow = await waitFor(
+        () => screen.getByTestId(`team-memory-notice-row-${NOTICE_ROLLOUT}`),
+        {timeout: 10_000},
+      );
+      expect(noticeRow).toHaveTextContent(/팀 기억/);
+      expect(noticeRow).toHaveTextContent(/처리할 일 · 팀 기억 허용/);
+      expect(noticeRow).toHaveTextContent(/팀 기억을 받을 에이전트를 골라 주세요/);
+      expect(screen.getByTestId(`team-memory-notice-unread-${NOTICE_ROLLOUT}`)).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId(`team-memory-notice-press-${NOTICE_ROLLOUT}`));
+
+      await waitFor(() => expect(screen.getByTestId('team-memory-grants-screen')).toBeTruthy(), {
+        timeout: 10_000,
+      });
+      await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+        timeout: 10_000,
+      });
+
+      // 읽음 PUT 호출 확인
+      await waitFor(() => {
+        const readCall = mock.mock.calls.find(c =>
+          String(c[0]).endsWith(`/inbox/${NOTICE_ROLLOUT}/read`),
+        );
+        expect(readCall?.[1]?.method).toBe('PUT');
+      });
+
+      // 목록 줄과 확정 안내 문구 확인
+      expect(screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`)).toHaveTextContent(/팀 · 서버 안 · 누구나 불러요/);
+      expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`)).toHaveTextContent(
+        /개인 · 주인 구성원B · 서버 안/,
+      );
+      expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`)).toHaveTextContent(
+        /개인 · 주인 구성원B · 주인 컴퓨터/,
+      );
+      expect(screen.getByTestId(`agent-grant-row-${AGENT_EXTERNAL}`)).toHaveTextContent(
+        /팀 · 외부 연결 · 누구나 불러요/,
+      );
+      expect(screen.getByTestId('team-memory-grants-off-note')).toHaveTextContent(
+        /1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요/,
+      );
+
+      // X 닫기 누르면 인박스로 복귀
+      fireEvent.press(screen.getByTestId('team-memory-grants-close'));
+      await waitFor(() => expect(screen.queryByTestId('team-memory-grants-screen')).toBeNull());
+    },
+  );
+
+  it.each<MembershipRole>(['member', 'guest'])(
+    '음성 대조 (%s): 서버가 알림을 내려줘도 인박스에 목록 입구가 없고 목록 요청도 나가지 않는다',
+    async role => {
+      const mock = await openInboxWithRole(role);
+      await waitFor(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy(), {timeout: 10_000});
+      expect(screen.queryByTestId(`team-memory-notice-row-${NOTICE_ROLLOUT}`)).toBeNull();
+      expect(mock.mock.calls.some(c => String(c[0]).includes('/memory/agent-grants'))).toBe(false);
+    },
+  );
+
+  it.each<MembershipRole>(['member', 'guest'])(
+    '음성 대조 (%s): 허용 목록 화면에 직접 진입해도 목록 요청과 스위치가 없다',
+    async role => {
+      const directMock = installFetch({role, grants: SAMPLE_GRANTS});
+      renderWithProviders(
+        <AppShell
+          member={SELF}
+          initialNav={{
+            tab: 'inbox',
+            conversation: null,
+            searchSeed: null,
+            agentList: false,
+            agent: null,
+            workList: false,
+            workSession: null,
+            workItem: null,
+            hosted: null,
+            apps: null,
+            settings: false,
+            channelBrowse: null,
+            channelPreview: null,
+            teamMemoryGrants: true,
+          }}
+        />,
+      );
+      await waitFor(() => expect(screen.getByTestId('team-memory-grants-forbidden')).toBeTruthy(), {
+        timeout: 10_000,
+      });
+      expect(screen.queryByTestId('team-memory-grants-list')).toBeNull();
+      expect(directMock.mock.calls.some(c => String(c[0]).includes('/memory/agent-grants'))).toBe(false);
+    },
+  );
+
+  it('팀원 호출 알림 줄에는 폰 범위 밖인 「허용 거두기」 단추가 없다', async () => {
+    installFetch({
+      role: 'admin',
+      grants: SAMPLE_GRANTS,
+      notices: [
+        {
+          id: NOTICE_TEAMMATE,
+          kind: 'teammate_call_enabled',
+          agentMemberId: AGENT_PERSONAL_IN,
+          actorMemberId: PEER_ID,
+          summaryLine: 'changed',
+          createdAt: new Date(NOW - 30_000).toISOString(),
+          readAt: null,
+        },
+      ],
+    });
+    renderWithProviders(<AppShell member={SELF} />);
+    await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy(), {timeout: 10_000});
+    fireEvent.press(screen.getByTestId('tab-inbox'));
+    const row = await waitFor(
+      () => screen.getByTestId(`team-memory-notice-row-${NOTICE_TEAMMATE}`),
+      {timeout: 10_000},
+    );
+    expect(row).toHaveTextContent(/개인 도우미/);
+    expect(row).toHaveTextContent(/팀원도 부를 수 있게 바뀌었어요/);
+    expect(screen.queryByText(/허용 거두기/)).toBeNull();
+  });
+});
+
+describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)', () => {
+  async function renderGrantsPage(world: MockWorld, locale: 'ko-KR' | 'en-US' = 'ko-KR') {
+    const mock = installFetch(world);
+    const onClose = jest.fn();
+    renderWithProviders(
+      <AppShell
+        member={SELF}
+        initialNav={{
+          tab: 'inbox',
+          conversation: null,
+          searchSeed: null,
+          agentList: false,
+          agent: null,
+          workList: false,
+          workSession: null,
+          workItem: null,
+          hosted: null,
+          apps: null,
+          settings: false,
+          channelBrowse: null,
+          channelPreview: null,
+          teamMemoryGrants: true,
+        }}
+      />,
+      locale,
+    );
+    return {mock, onClose};
+  }
+
+  it('개인 에이전트 켜기: 확인 시트에 팀원 호출 안내가 뜨고, 취소 시 PUT 0건 + 초점 복귀, 확인 시 PUT 후 켜짐', async () => {
+    const focusSpy = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {});
+    const {mock} = await renderGrantsPage({role: 'owner', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+
+    // 꺼진 개인 에이전트 스위치 누름 -> 즉시 PUT 안 나가고 확인 시트 열림
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
+    const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
+    expect(within(sheet).getByTestId('agent-grant-confirm-title')).toHaveTextContent('개인 도우미');
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/쓰는 모델/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-callableBy')).toHaveTextContent(/부를 수 있는 사람/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.screen.teammateCallNotice')).toHaveTextContent(
+      /팀원도 부를 수 있게 바꾸면/,
+    );
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.confirm.personalNoLeakToOwner')).toHaveTextContent(
+      /내용이 주인에게 넘어가지는 않아요/,
+    );
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.screen.offNoMemory')).toHaveTextContent(
+      /1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요/,
+    );
+    expect(
+      mock.mock.calls.some(
+        c => String(c[0]).includes(`/agents/${AGENT_PERSONAL_IN}/team-memory-grant`) && c[1]?.method === 'PUT',
+      ),
+    ).toBe(false);
+
+    // 취소 -> 시트 닫히고 PUT 0건 + 원래 행으로 초점 복귀
+    fireEvent.press(screen.getByTestId('agent-grant-confirm-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull());
+    expect(focusSpy).toHaveBeenCalledWith(`agent-grant-row-${AGENT_PERSONAL_IN}`);
+    focusSpy.mockClear();
+    expect(
+      mock.mock.calls.some(
+        c => String(c[0]).includes(`/agents/${AGENT_PERSONAL_IN}/team-memory-grant`) && c[1]?.method === 'PUT',
+      ),
+    ).toBe(false);
+
+    // 다시 열고 「확인하고 켜기」
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
+    await waitFor(() => expect(screen.getByTestId('agent-grant-confirm-submit')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
+
+    await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull(), {
+      timeout: 10_000,
+    });
+    expect(
+      mock.mock.calls.some(
+        c => String(c[0]).includes(`/agents/${AGENT_PERSONAL_IN}/team-memory-grant`) && c[1]?.method === 'PUT',
+      ),
+    ).toBe(true);
+    await waitFor(() => {
+      expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`).props.accessibilityState.checked).toBe(true);
+    });
+    expect(focusSpy).toHaveBeenCalledWith(`agent-grant-row-${AGENT_PERSONAL_IN}`);
+  });
+
+  it('서버 밖 에이전트 켜기: 확인 시트에 받을 자리와 모델이 보인다', async () => {
+    await renderGrantsPage({role: 'admin', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_EXTERNAL}`));
+    const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-destination')).toHaveTextContent(/받을 자리/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-destination')).toHaveTextContent(/외부 연결/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/쓰는 모델/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/외부 실행 이용권/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.confirm.leadOutside')).toHaveTextContent(
+      /서버 밖에서 돌아요/,
+    );
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.confirm.outsideOwnerOnly')).toHaveTextContent(
+      /주인이 직접 부른 일에만 보내요/,
+    );
+
+    // 알림 새 입구 방송에 확인 시트가 걷힌다
+    act(() => {
+      dismissTemporarySurfaces();
+    });
+    await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull());
+  });
+
+  it('켜진 스위치를 끌 때는 확인 시트 없이 즉시 DELETE로 회수한다', async () => {
+    const {mock} = await renderGrantsPage({role: 'owner', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+
+    expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`).props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`));
+
+    expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull();
+    await waitFor(() => {
+      expect(
+        mock.mock.calls.some(
+          c =>
+            String(c[0]).includes(`/agents/${AGENT_PERSONAL_OUT}/team-memory-grant`) &&
+            c[1]?.method === 'DELETE',
+        ),
+      ).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`).props.accessibilityState.checked).toBe(false);
+    });
+  });
+
+  it.each([403, 404])(
+    '쓰기 실패 %i는 서버 원문을 숨기고 동일한 닫힌 오류 문구를 보인다',
+    async status => {
+      await renderGrantsPage({
+        role: 'owner',
+        grants: SAMPLE_GRANTS,
+        mutateStatus: status,
+        mutateErrorMessage: `secret-${status}`,
+      });
+      await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+        timeout: 10_000,
+      });
+      fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`));
+      await waitFor(() => expect(screen.getByTestId('agent-grant-confirm-submit')).toBeTruthy());
+      fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
+      const errorNode = await waitFor(() => screen.getByTestId('agent-grant-confirm-error'), {
+        timeout: 10_000,
+      });
+      expect(errorNode).toHaveTextContent('권한이 없거나 찾을 수 없는 대상이에요.');
+      expect(errorNode).not.toHaveTextContent(new RegExp(`secret-${status}`));
+    },
+  );
+});
+
+describe('네 상태(불러오는 중 · 빈 · 오류 · 연결 없음) · 옛 서버 · 7개 언어 · 한글 위생 (#7411)', () => {
+  function mountStandalone(world: MockWorld, locale: 'ko-KR' | 'en-US' = 'ko-KR') {
+    const mock = installFetch(world);
+    renderWithProviders(
+      <AppShell
+        member={SELF}
+        initialNav={{
+          tab: 'inbox',
+          conversation: null,
+          searchSeed: null,
+          agentList: false,
+          agent: null,
+          workList: false,
+          workSession: null,
+          workItem: null,
+          hosted: null,
+          apps: null,
+          settings: false,
+          channelBrowse: null,
+          channelPreview: null,
+          teamMemoryGrants: true,
+        }}
+      />,
+      locale,
+    );
+    return mock;
+  }
+
+  it('불러오는 중 -> 목록으로 자연스럽게 전환된다', async () => {
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    mountStandalone({role: 'owner', grants: SAMPLE_GRANTS, holdGrants: hold});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-loading')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+    release();
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+  });
+
+  it('빈 목록 상태를 정직하게 보여 준다', async () => {
+    mountStandalone({role: 'owner', grants: []});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-empty')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+    expect(screen.getByTestId('team-memory-grants-empty')).toHaveTextContent(
+      /허용할 에이전트가 아직 없어요/,
+    );
+  });
+
+  it('오류 상태에서 다시 시도로 목록을 복구한다', async () => {
+    const world: MockWorld = {role: 'owner', grants: SAMPLE_GRANTS, grantsStatus: 500};
+    mountStandalone(world);
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-error')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+    expect(screen.getByTestId('team-memory-grants-error')).not.toHaveTextContent(/secret internal detail/);
+
+    world.grantsStatus = 200;
+    fireEvent.press(screen.getByTestId('team-memory-grants-retry'));
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+  });
+
+  it('연결 없음(오프라인)에서는 배너를 보이고 스위치를 잠가 확인 시트/요청을 막는다', async () => {
+    const mock = mountStandalone({role: 'owner', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+
+    act(() => {
+      emitNetInfo({isConnected: false, isInternetReachable: false});
+    });
+
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-offline')).toBeTruthy());
+    const row = screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`);
+    expect(row.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(row);
+    expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull();
+    expect(
+      mock.mock.calls.some(c => String(c[0]).includes('/team-memory-grant')),
+    ).toBe(false);
+  });
+
+  it('옛 서버(404)에서는 오류/재시도 없이 미제공 안내로 접힌다', async () => {
+    mountStandalone({role: 'owner', grants: [], grantsStatus: 404});
+    await waitFor(
+      () => expect(screen.getByTestId('team-memory-grants-not-provided')).toBeTruthy(),
+      {timeout: 10_000},
+    );
+    expect(screen.queryByTestId('team-memory-grants-retry')).toBeNull();
+    expect(screen.queryByTestId('team-memory-grants-error')).toBeNull();
+  });
+
+  it('한국어 화면: 본문·확인 시트에 hangul-word 누락 0 · 안내 문장 line-headroom 노출 0', async () => {
+    mountStandalone({role: 'owner', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+    const listTree = screen.getByTestId('team-memory-grants-list') as unknown as Walkable;
+    const hw = sweepHangulWord(listTree);
+    expect(hw.checked).toBeGreaterThanOrEqual(8);
+    expect(hw.missing).toEqual([]);
+    for (const id of [
+      'team-memory-grants-lead',
+      'team-memory-grants-off-note',
+      'team-memory-grants-on-note',
+      'team-memory-grants-desktop-note',
+    ]) {
+      const lh = sweepLineHeadroom(screen.getByTestId(id) as unknown as Walkable);
+      expect(lh.checked).toBeGreaterThanOrEqual(1);
+      expect(lh.exposed).toEqual([]);
+    }
+
+    // 확인 시트 본문도 함께 검사
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
+    const sheetTree = (await waitFor(() => screen.getByTestId('agent-grant-confirm-scroll'))) as unknown as Walkable;
+    const sheetHw = sweepHangulWord(sheetTree);
+    expect(sheetHw.checked).toBeGreaterThanOrEqual(6);
+    expect(sheetHw.missing).toEqual([]);
+    const sheetNoteLh = sweepLineHeadroom(
+      screen.getByTestId('agent-grant-confirm-note-memoryGrants.screen.teammateCallNotice') as unknown as Walkable,
+    );
+    expect(sheetNoteLh.checked).toBeGreaterThanOrEqual(1);
+    expect(sheetNoteLh.exposed).toEqual([]);
+  });
+
+  it('영어 화면(en-US): 허용 목록과 확인 시트의 UI 문구에 한글이 0자다', async () => {
+    const enGrants = [
+      makeGrant({
+        agentId: AGENT_PERSONAL_IN,
+        handle: 'bot-a',
+        displayName: 'Helper Alpha',
+        classification: 'personal',
+        owner: {id: PEER_ID, displayName: 'Member B'},
+        callableBy: 'owner_only',
+        executionPlace: 'same_server',
+        modelLicenseOwner: 'owner',
+      }),
+    ];
+    mountStandalone({role: 'owner', grants: enGrants}, 'en-US');
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+    expect(screen.getByTestId('team-memory-grants-title')).toHaveTextContent('Team memory access');
+    const pageJson = JSON.stringify(screen.getByTestId('team-memory-grants-screen').children);
+    expect(pageJson).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
+
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
+    const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
+    expect(within(sheet).getByTestId('agent-grant-confirm-submit')).toHaveTextContent('Confirm and turn on');
+    const sheetJson = JSON.stringify(sheet.children);
+    expect(sheetJson).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
+  });
+});
+
+// Unused direct reference guard to keep standalone TeamMemoryGrantsScreen import exercised by typecheck
+export type _TeamMemoryGrantsScreenProps = React.ComponentProps<typeof TeamMemoryGrantsScreen>;
