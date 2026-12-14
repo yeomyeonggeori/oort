@@ -10,6 +10,24 @@
 -- before the lockdown revoked it, and a stop in between left it standing.
 BEGIN;
 
+-- One role file at a time per cluster (#7331). Roles (pg_authid) are cluster-wide, so two
+-- applications of a role file against different databases of one cluster collide on the same role
+-- rows ("tuple concurrently updated"). An advisory lock cannot serialize that (its key space is per
+-- database), so the lock is taken on the shared catalog itself: SHARE ROW EXCLUSIVE on pg_authid
+-- conflicts with the ROW EXCLUSIVE that every CREATE/ALTER ROLE takes and with itself, in every
+-- database of the cluster. It is the first statement after BEGIN, so it covers every role / ACL
+-- change up to COMMIT (this file is one transaction) and releases itself on COMMIT or ROLLBACK.
+-- Both role files do exactly this. Readers (logins, ACL checks) are not blocked. A session without
+-- UPDATE on pg_authid (not a superuser) cannot take it; such a session cannot set BYPASSRLS below
+-- either, so the lock is skipped there rather than failing earlier.
+DO $lock$
+BEGIN
+  IF has_table_privilege('pg_catalog.pg_authid', 'UPDATE') THEN
+    LOCK TABLE pg_catalog.pg_authid IN SHARE ROW EXCLUSIVE MODE;
+  END IF;
+END
+$lock$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
