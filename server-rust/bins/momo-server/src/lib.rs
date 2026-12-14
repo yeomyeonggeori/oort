@@ -42,6 +42,7 @@ pub mod error;
 /// ADR-0203 증보 2026-10-25 (#4337): which platform this process runs on, as a closed enum.
 pub mod host_platform;
 pub mod human_control;
+pub mod inbox_wait;
 mod livekit;
 // ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
 pub mod log_format;
@@ -304,6 +305,10 @@ pub struct AppState {
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
     /// and existing read paths stay unchanged.
     pub channel_access_layer_enabled: bool,
+    /// ADR-0162 증보 10 D4 (#6856) — the room a waiting `oort_inbox_read` parks in. On by default
+    /// with the default bounds, but nobody parks until [`inbox_wait::listen`] has registered — so a
+    /// state nobody started a listener for answers every read at once, exactly as before #6856.
+    pub inbox_wait: Arc<inbox_wait::InboxWaitHub>,
     /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
     /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
@@ -527,6 +532,9 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             channel_access_layer_enabled: false,
+            inbox_wait: Arc::new(inbox_wait::InboxWaitHub::new(
+                inbox_wait::InboxWaitConfig::default(),
+            )),
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -1000,6 +1008,13 @@ impl AppState {
     /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
     pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
         self.channel_access_layer_enabled = enabled;
+        self
+    }
+
+    /// Attach the waiting inbox read's room (ADR-0162 증보 10 D4, #6856): `main.rs` from the env
+    /// with its listener, a test with its own room and listener.
+    pub fn with_inbox_wait(mut self, hub: Arc<inbox_wait::InboxWaitHub>) -> Self {
+        self.inbox_wait = hub;
         self
     }
 
