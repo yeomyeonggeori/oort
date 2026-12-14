@@ -579,14 +579,16 @@ describe("키보드만으로 끝까지 · 초점 복귀", () => {
       "schedule-dialog-commit",
     ]);
 
-    // 4. 시각 칸에서 초점을 받으면 24시간 편집 꼴이고 ArrowDown으로 09:30 선택 뒤 제출.
+    // 4. 시각 칸에서 초점을 받아도 보이는 12시간 표기를 유지하고 ArrowDown으로 오전 9:30 선택 뒤 제출.
     const timeEl = need("schedule-dialog-time") as HTMLInputElement;
     await act(async () => {
       timeEl.focus();
     });
-    expect(timeEl.value).toBe("09:00");
+    expect(timeEl.value).toBe(koTime(9, 0));
+    expect(timeEl.getAttribute("data-value")).toBe("09:00");
     await pressKey(timeEl, "ArrowDown");
-    expect(timeEl.value).toBe("09:30");
+    expect(timeEl.value).toBe(koTime(9, 30));
+    expect(timeEl.getAttribute("data-value")).toBe("09:30");
     await submit();
     expect(props.onCommit).toHaveBeenCalledWith(new Date("2026-10-24T09:30:00+09:00").getTime());
   });
@@ -907,5 +909,83 @@ describe("한 화면 12시간 · 24시간 일치와 빠른 시각 낭독 이름 
         }
       }
     }
+  });
+
+  it("12시간 표기 화면에서 보이는 꼴 그대로(오후 3:30 · 3:30 pm) 입력하면 받아들이고, 모호한 입력은 칸을 떠날 때 바로 오류를 알린다 (#6579)", async () => {
+    const mountWithLocale = async (
+      overrides: Partial<ScheduleDialogProps>,
+      locale: AppLocale
+    ) => {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = document.createElement("div");
+      document.body.append(host);
+      mountedRoot = createRoot(host);
+      await act(async () => {
+        mountedRoot?.render(
+          createElement(LocaleProvider, {
+            locale,
+            children: createElement(ScheduleDialog, propsOf(overrides)),
+          })
+        );
+      });
+    };
+
+    const typeInto = async (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      await act(async () => {
+        setter?.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    // 1) 한국어 h12: 초점 시 "오전 9:00" 유지, "오후 3:30" 직접 입력 → 결과 문장 갱신 및 제출 성공
+    const koH12 = testAppLocale("ko-KR", "h12");
+    const koCommit = vi.fn();
+    await mountWithLocale({ onCommit: koCommit }, koH12);
+    const koInput = need("schedule-dialog-time") as HTMLInputElement;
+    await act(async () => {
+      koInput.focus();
+    });
+    expect(koInput.value).toBe("오전 9:00");
+    await typeInto(koInput, "오후 3:30");
+    expect(koInput.getAttribute("data-value")).toBe("15:30");
+    expect(textOf("schedule-dialog-result")).toBe("내일 오후 3:30에 보내요");
+    await act(async () => {
+      koInput.blur();
+    });
+    expect(koInput.value).toBe("오후 3:30");
+    expect(byId("schedule-dialog-error")).toBeNull();
+    await submit();
+    expect(koCommit).toHaveBeenCalledWith(new Date("2026-10-23T15:30:00+09:00").getTime());
+
+    // 2) 영어 h12: "3:30 pm" 입력 수용 + 모호한 입력("13:30 pm")은 제출 단추 전 blur 시점에 즉시 오류 표시
+    const enH12 = testAppLocale("en-US", "h12");
+    const enCommit = vi.fn();
+    await mountWithLocale({ onCommit: enCommit }, enH12);
+    const enInput = need("schedule-dialog-time") as HTMLInputElement;
+    await act(async () => {
+      enInput.focus();
+    });
+    expect(enInput.value).toBe("9:00 AM");
+    await typeInto(enInput, "3:30 pm");
+    expect(enInput.getAttribute("data-value")).toBe("15:30");
+    await act(async () => {
+      enInput.blur();
+    });
+    expect(enInput.value).toBe("3:30 PM");
+    expect(byId("schedule-dialog-error")).toBeNull();
+
+    await act(async () => {
+      enInput.focus();
+    });
+    await typeInto(enInput, "13:30 pm");
+    await act(async () => {
+      enInput.blur();
+    });
+    expect(byId("schedule-dialog-error")).not.toBeNull();
+    expect(enInput.getAttribute("aria-invalid")).toBe("true");
+    expect(enCommit).not.toHaveBeenCalled();
   });
 });

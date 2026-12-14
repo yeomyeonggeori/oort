@@ -315,9 +315,11 @@ describe("RemindDialog 달력 · 시각 부품 (#6567)", () => {
     await act(async () => {
       timeEl.focus();
     });
-    expect(timeEl.value).toBe("09:00");
+    expect(timeEl.value).toBe(koTime(9, 0));
+    expect(timeEl.getAttribute("data-value")).toBe("09:00");
     await pressKey(timeEl, "ArrowDown");
-    expect(timeEl.value).toBe("09:30");
+    expect(timeEl.value).toBe(koTime(9, 30));
+    expect(timeEl.getAttribute("data-value")).toBe("09:30");
 
     // 폼 제출(시각 칸 Enter 또는 확인 단추 Enter)이 고른 시각을 올린다.
     await act(async () => {
@@ -365,5 +367,36 @@ describe("RemindDialog 달력 · 시각 부품 (#6567)", () => {
       .join(" ");
     expect(weekdays).not.toMatch(/[가-힣]/);
     expect((need("remind-custom-time") as HTMLInputElement).value).toBe("9:00 AM");
+  });
+
+  it("12시간 표기 입력(3:30 pm)을 받아들이고, 모호한 입력은 칸을 떠날 때 바로 오류를 알린다 (#6579)", async () => {
+    const onCommit = vi.fn();
+    await mount({ onCommit }, enLocale);
+    const timeEl = need("remind-custom-time") as HTMLInputElement;
+    await act(async () => {
+      timeEl.focus();
+    });
+    expect(timeEl.value).toBe("9:00 AM");
+    await setTimeInput("3:30 pm");
+    expect(timeEl.getAttribute("data-value")).toBe("15:30");
+    await act(async () => {
+      timeEl.blur();
+    });
+    expect(timeEl.value).toBe("3:30 PM");
+    expect(byId("remind-custom-error")).toBeNull();
+    await act(async () => {
+      timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(onCommit).toHaveBeenCalledWith(at(23, 15, 30), "");
+
+    await act(async () => {
+      timeEl.focus();
+    });
+    await setTimeInput("13:30 pm");
+    await act(async () => {
+      timeEl.blur();
+    });
+    expect(byId("remind-custom-error")).not.toBeNull();
+    expect(timeEl.getAttribute("aria-invalid")).toBe("true");
   });
 });

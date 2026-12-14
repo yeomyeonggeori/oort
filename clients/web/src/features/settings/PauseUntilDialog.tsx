@@ -37,7 +37,7 @@ import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 // Reading this as: confirm dialog for a notification pause, opened from settings and
 // from the sidebar profile menu, internal team users on web+Tauri, density 7/10,
 // motion 2/10.
@@ -105,7 +105,8 @@ export function PauseUntilDialog({
   /** 시험이 시계를 고정한다. 생략하면 `Date.now()`. */
   nowMs?: number;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const hookOffline = useOffline();
   const offline = offlineProp ?? hookOffline;
   const selectId = useId();
@@ -123,7 +124,10 @@ export function PauseUntilDialog({
   const minAtMs = now + 1;
   const range: CalendarRange = { minAtMs };
   const parsedDay = parseCalendarDayKey(date);
-  const parsedTime = parseTimeValue(time);
+  const parsedTime = parseTimeValue(time, {
+    hourCycle: locale.context.hourCycle,
+    locale: locale.context.formatLocale,
+  });
   const canonicalTime = parsedTime?.value ?? time;
   const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
   const dateInvalid = customError !== null && !dayValid;
@@ -271,6 +275,9 @@ export function PauseUntilDialog({
                   inputTestId="pause-until-custom-time"
                   listTestId="pause-until-custom-time-list"
                   optionTestIdPrefix="pause-until-custom-time-option"
+                  onInvalidBlur={() =>
+                    setCustomError(formatMessage(customPauseUntilMessageKey("invalid")))
+                  }
                   className="min-w-0 flex-1"
                 />
               </div>

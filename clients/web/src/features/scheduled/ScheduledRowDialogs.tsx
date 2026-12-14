@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { SCHEDULED_COPY, type ScheduledRef } from "@momo/core/features/scheduled/copy";
 import type { ScheduledErrorLine } from "@momo/core/features/scheduled/errors";
@@ -6,6 +6,7 @@ import { isScheduledStub } from "@momo/core/features/scheduled/events";
 import { reviewAttachmentsRef } from "@momo/core/features/scheduled/model";
 import {
   formatScheduledAt,
+  formatScheduledClock,
   scheduledZoneLine,
   sendAtFromInputs,
   sendAtInputs,
@@ -61,12 +62,29 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 // =============================================================================
 
 /** 오류 줄. 잠금 > 호출부의 오류 순이다. */
-function ErrorLines({ line, testId }: { line: ScheduledErrorLine | null; testId?: string }) {
+function ErrorLines({
+  line,
+  testId,
+  emphasis = false,
+}: {
+  line: ScheduledErrorLine | null;
+  testId?: string;
+  /** 새 예약 상자(`ScheduleDialog`)와 같은 15px 굵은 발치 오류 표기(`text-body font-semibold`). */
+  emphasis?: boolean;
+}) {
   const formatMessage = useFormatMessage();
   if (line === null) return null;
   return (
     <div className="flex flex-col gap-1" role="alert" data-testid={testId}>
-      <p className="break-keep text-meta text-danger">{formatMessage(line.text.key, line.text.values as never)}</p>
+      <p
+        className={
+          emphasis
+            ? "break-keep text-body font-semibold text-danger"
+            : "break-keep text-meta text-danger"
+        }
+      >
+        {formatMessage(line.text.key, line.text.values as never)}
+      </p>
       {line.next !== undefined && (
         <p className="break-keep text-meta text-ink-muted">{formatMessage(line.next.key, line.next.values as never)}</p>
       )}
@@ -118,6 +136,12 @@ export function ScheduledEditDialog({
 }: ScheduledEditDialogProps) {
   const locale = useLocaleService();
   const { formatMessage } = locale;
+  const localeContext = locale.context;
+  const formatClock = useCallback(
+    (hour: number, minute: number) =>
+      formatScheduledClock({ context: localeContext, formatMessage }, hour, minute),
+    [localeContext, formatMessage]
+  );
   const bodyId = useId();
   const timeId = useId();
   const calendarRef = useRef<CalendarHandle>(null);
@@ -163,7 +187,10 @@ export function ScheduledEditDialog({
   const range: CalendarRange = { minAtMs, maxAtMs };
 
   const parsedDay = parseCalendarDayKey(date);
-  const parsedTime = parseTimeValue(time);
+  const parsedTime = parseTimeValue(time, {
+    hourCycle: localeContext.hourCycle,
+    locale: localeContext.formatLocale,
+  });
   const canonicalTime = parsedTime?.value ?? time;
   const pickedAtMs = sendAtFromInputs(date, canonicalTime);
 
@@ -340,6 +367,11 @@ export function ScheduledEditDialog({
                     inputTestId="scheduled-edit-time"
                     listTestId="scheduled-edit-time-list"
                     optionTestIdPrefix="scheduled-edit-time-option"
+                    formatTime={formatClock}
+                    onInvalidBlur={() => {
+                      setTouched(true);
+                      setLocalError(sendAtProblemRef("invalid"));
+                    }}
                     className="min-w-0 flex-1"
                   />
                 </div>
@@ -390,16 +422,7 @@ export function ScheduledEditDialog({
                 data-testid="scheduled-edit-summary"
               >
                 {shown !== null ? (
-                  <div className="flex flex-col gap-1" role="alert" data-testid="scheduled-edit-error">
-                    <p className="break-keep text-body font-semibold text-danger">
-                      {formatMessage(shown.text.key, shown.text.values as never)}
-                    </p>
-                    {shown.next !== undefined && (
-                      <p className="break-keep text-meta text-ink-muted">
-                        {formatMessage(shown.next.key, shown.next.values as never)}
-                      </p>
-                    )}
-                  </div>
+                  <ErrorLines line={shown} testId="scheduled-edit-error" emphasis />
                 ) : (
                   <p
                     className="text-body font-semibold text-ink"
@@ -415,7 +438,7 @@ export function ScheduledEditDialog({
                 </p>
               </div>
             ) : (
-              <ErrorLines line={shown} testId="scheduled-edit-error" />
+              <ErrorLines line={shown} testId="scheduled-edit-error" emphasis />
             )}
 
             <div className="flex justify-end gap-2">
