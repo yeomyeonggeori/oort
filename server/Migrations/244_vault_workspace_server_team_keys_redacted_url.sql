@@ -1,6 +1,6 @@
 -- 금고 상태 읽기: 공간 서버 팀 키 함수가 DB 안에서 주소를 가린 꼴로만 내보내요 (#6562).
 -- =============================================================================
--- 249_vault_workspace_server_team_keys_redacted_url.sql — #6562 (ADR-0228 D5 · #6517 검수 후속)
+-- 244_vault_workspace_server_team_keys_redacted_url.sql — #6562 (ADR-0228 D5 · #6517 검수 후속)
 --
 -- 공간 관리자용 서버 팀 키 참조 읽기 함수 `momo_vault_private.workspace_visible_server_team_keys()`
 -- (migration 212)가 `base_url`을 DB 안에서 가린 꼴(`scheme://host[:port][path]`)로만
