@@ -299,6 +299,71 @@ pub async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
         .await
 }
 
+/// #7353 (ADR-0196 증보 불변식 4 · ADR-0229 R55): allow `agent_member_id` to read team memory the
+/// way a workspace admin does, so the worker's serving (`mem_run_team_memory_ok`) may load team
+/// memory for its runs. The granter is the workspace's first active human owner/admin, or a new
+/// active human admin when it has none (the grant guard trigger checks the granter). Re-granting
+/// clears a revocation; the owner's opt-out is left as it is. Superuser pool only.
+pub async fn grant_agent_team_memory(
+    su: &PgPool,
+    workspace_id: sqlx::types::Uuid,
+    agent_member_id: sqlx::types::Uuid,
+) {
+    let existing: Option<sqlx::types::Uuid> = sqlx::query_scalar(
+        "SELECT m.id FROM member m \
+           JOIN workspace_membership wm ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.kind = 'human' AND m.status = 'active' \
+            AND m.deleted_at IS NULL AND wm.role IN ('owner', 'admin') \
+          ORDER BY m.created_at, m.id LIMIT 1",
+    )
+    .bind(workspace_id)
+    .fetch_optional(su)
+    .await
+    .expect("look up a workspace admin");
+    let admin = match existing {
+        Some(admin) => admin,
+        None => {
+            let admin: sqlx::types::Uuid = sqlx::query_scalar(
+                "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                 VALUES (gen_random_uuid(), $1, 'human', 'active', 'team-memory-admin', \
+                         'tm-admin-' || substr(md5(random()::text), 1, 12)) \
+                 RETURNING id",
+            )
+            .bind(workspace_id)
+            .fetch_one(su)
+            .await
+            .expect("team memory admin member");
+            sqlx::query(
+                "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+                 VALUES ($1, $2, 'admin'::membership_role)",
+            )
+            .bind(workspace_id)
+            .bind(admin)
+            .execute(su)
+            .await
+            .expect("team memory admin membership");
+            admin
+        }
+    };
+    sqlx::query(
+        "INSERT INTO agent_team_memory_grant \
+           (workspace_id, agent_member_id, granted_by_member_id, granted_at) \
+         VALUES ($1, $2, $3, clock_timestamp()) \
+         ON CONFLICT (workspace_id, agent_member_id) DO UPDATE \
+           SET granted_by_member_id = EXCLUDED.granted_by_member_id, \
+               granted_at = EXCLUDED.granted_at, \
+               revoked_by_member_id = NULL, revoked_at = NULL, updated_at = now() \
+         WHERE agent_team_memory_grant.revoked_at IS NOT NULL \
+            OR agent_team_memory_grant.granted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("grant agent team memory");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
