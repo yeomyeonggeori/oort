@@ -30,7 +30,7 @@
   "memoryGrants.screen.notProvided": "Ce serveur ne prend pas encore en charge l’accès à la mémoire d’équipe par agent.",
   "memoryGrants.screen.ownerLead": "Le propriétaire peut désactiver la lecture de la mémoire d’équipe à tout moment et ne peut la reprendre que tant qu’une autorisation d’administrateur est active.",
   "memoryGrants.screen.ownerTitle": "Mémoire d’équipe de mon agent",
-  "memoryGrants.screen.teammateCallNotice": "Si le propriétaire active l’appel par les coéquipiers, les mémoires d’équipe lisibles par le coéquipier appelant sont aussi transmises.",
+  "memoryGrants.screen.teammateCallNotice": "Si le propriétaire autorise aussi les coéquipiers à appeler cet agent, les réponses à un coéquipier n’incluent que les mémoires d’équipe que ce coéquipier peut lire.",
   "memoryGrants.screen.title": "Accès à la mémoire d’équipe",
   "memoryGrants.state.granted": "Autorisé",
   "memoryGrants.state.notGranted": "Non autorisé",

@@ -14,6 +14,7 @@ import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentatio
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { MemoryNoticeBody, MemoryNoticeQueryBody } from "./MemoryNoticePanel";
 import { MemoryResetPanel } from "./MemoryResetPanel";
+import { AgentTeamMemoryGrantsSection } from "./AgentTeamMemoryGrantsSection";
 import {
   useMemoryNotice,
   useMemorySettings,
@@ -337,6 +338,15 @@ export function MemorySettingsSection({
           </div>
         )}
       </SettingsSection>
+
+      <AgentTeamMemoryGrantsSection
+        workspaceId={workspaceId}
+        role={self?.role}
+        directory={directoryQuery.directory}
+        offline={offline}
+        offlineReasonId={offlineReasonId}
+        operatorSwitches={settings.data.operatorSwitches}
+      />
 
       {!(askingEnable && !workspace.enabled) && (
         <SettingsSection title={formatMessage("memory.settings.noticeTitle")} testId="memory-notice">

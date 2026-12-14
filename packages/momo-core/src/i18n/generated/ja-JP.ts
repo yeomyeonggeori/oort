@@ -4815,7 +4815,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.teammateCallNotice": [
     {
       "type": 0,
-      "value": "所有者がチームメンバーからの呼び出しをオンにすると、呼び出したチームメンバーが読めるチーム記憶も一緒に渡されます。"
+      "value": "所有者がチームメンバーも呼び出せるように変更すると、チームメンバーへの返信にはそのメンバーが読める範囲のチーム記憶だけが含まれます。"
     }
   ],
   "memoryGrants.screen.title": [
@@ -4846,6 +4846,290 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "取り消し済み"
+    }
+  ],
+  "memoryGrantsAdmin.chip.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "所有者がオフ"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descInside": [
+    {
+      "type": 0,
+      "value": "許可すると、返信時に呼び出した人が閲覧できる記憶項目と要約を読み取ります。根拠メッセージの原文は各チャンネルで承認された読み取り段階まで開きます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutside": [
+    {
+      "type": 0,
+      "value": "このエージェントはサーバー外で動作します。許可すると、記憶項目・要約・根拠メッセージが以下の送信先とモデルに送られます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.offFooter": [
+    {
+      "type": 0,
+      "value": "オフの間、このエージェントはチーム記憶を一切受け取りません。1対1で呼び出した本人の個人記憶も含まれません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者がサーバー外送信をまだオンにしていません。先に許可しておくと、運営者がオンにした後から送信されます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "所有者が直接呼び出した依頼にのみ送信します。チームメンバーが呼び出した依頼ではサーバー外にチーム記憶を送りません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "所有者が変更すると、許可した管理者に通知が届き、通知から許可を取り消せます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
+    {
+      "type": 0,
+      "value": "所有者が読めないチャンネルの記憶もその返信に使われる場合がありますが、内容が所有者に渡ることはありません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
+    {
+      "type": 0,
+      "value": "現在は所有者だけが呼び出せます。後で所有者がチームメンバーも呼び出せるように変更すると、チームメンバーへの返信にはそのメンバーが読める範囲のチーム記憶だけが含まれます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
+    {
+      "type": 0,
+      "value": "現在は"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんだけが呼び出せます。後で所有者がチームメンバーも呼び出せるように変更すると、チームメンバーへの返信にはそのメンバーが読める範囲のチーム記憶だけが含まれます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalTeammates": [
+    {
+      "type": 0,
+      "value": "現在はチームメンバーも呼び出せます。チームメンバーへの返信にはそのメンバーが読める範囲のチーム記憶だけが含まれます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.submit": [
+    {
+      "type": 0,
+      "value": "確認してオンにする"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にチーム記憶を許可しますか？"
+    }
+  ],
+  "memoryGrantsAdmin.empty.detail": [
+    {
+      "type": 0,
+      "value": "エージェントを作成または接続すると、ここでチーム記憶の許可を管理できます。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offLead": [
+    {
+      "type": 0,
+      "value": "オフのエージェントはチーム記憶を一切受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offPersonal": [
+    {
+      "type": 0,
+      "value": "1対1で呼び出した本人の個人記憶も含まれません。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.onScope": [
+    {
+      "type": 0,
+      "value": "オンにすると、返信時に呼び出した人が閲覧できる記憶項目と要約を読み取ります。根拠メッセージの原文はチャンネルで承認された読み取り段階まで開きます。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.ownerControl": [
+    {
+      "type": 0,
+      "value": "所有者は自分のエージェントのチーム記憶受信を個別にオフにできます。"
+    }
+  ],
+  "memoryGrantsAdmin.field.callableBy": [
+    {
+      "type": 0,
+      "value": "呼び出せる人"
+    }
+  ],
+  "memoryGrantsAdmin.field.destination": [
+    {
+      "type": 0,
+      "value": "送信先"
+    }
+  ],
+  "memoryGrantsAdmin.field.executionPlace": [
+    {
+      "type": 0,
+      "value": "実行場所"
+    }
+  ],
+  "memoryGrantsAdmin.field.managedBy": [
+    {
+      "type": 0,
+      "value": "管理"
+    }
+  ],
+  "memoryGrantsAdmin.field.model": [
+    {
+      "type": 0,
+      "value": "モデル"
+    }
+  ],
+  "memoryGrantsAdmin.field.owner": [
+    {
+      "type": 0,
+      "value": "所有者"
+    }
+  ],
+  "memoryGrantsAdmin.operator.bothOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が記憶ツールとサーバー外送信をまだオンにしていません。オンになるまで、許可したエージェントは返信に添付される記憶のみ受け取り、サーバー外で動くエージェントは受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.operator.offServerOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者がサーバー外送信をまだオンにしていません。オンになるまで、サーバー外で動くエージェントはチーム記憶を受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.operator.readToolsOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が記憶ツールをまだオンにしていません。オンになるまで、許可したエージェントは返信に添付される記憶のみ受け取ります。"
+    }
+  ],
+  "memoryGrantsAdmin.section.description": [
+    {
+      "type": 0,
+      "value": "エージェントごとにチーム記憶を受け取るか設定します。最初はすべてオフです。"
+    }
+  ],
+  "memoryGrantsAdmin.section.title": [
+    {
+      "type": 0,
+      "value": "エージェント別のチーム記憶"
+    }
+  ],
+  "memoryGrantsAdmin.status.grantedBy": [
+    {
+      "type": 0,
+      "value": "許可済み · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがオンにしました"
+    }
+  ],
+  "memoryGrantsAdmin.status.notGranted": [
+    {
+      "type": 0,
+      "value": "まだ許可されていません"
+    }
+  ],
+  "memoryGrantsAdmin.status.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "管理者の許可はオンですが、所有者がオフにしているため現在は受け取っていません。"
+    }
+  ],
+  "memoryGrantsAdmin.status.revoked": [
+    {
+      "type": 0,
+      "value": "取り消しました"
+    }
+  ],
+  "memoryGrantsAdmin.status.revokedBy": [
+    {
+      "type": 0,
+      "value": "取り消しました · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがオフにしました"
+    }
+  ],
+  "memoryGrantsAdmin.switch.ariaLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶を許可"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableAnyone": [
+    {
+      "type": 0,
+      "value": "誰でも"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableOnlyPerson": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのみ"
+    }
+  ],
+  "memoryGrantsAdmin.value.noOwner": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "memoryGrantsAdmin.value.ownerComputer": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのコンピューター"
+    }
+  ],
+  "memoryGrantsAdmin.value.personName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さん"
     }
   ],
   "mobile.attachmentSave.savedToFiles": [

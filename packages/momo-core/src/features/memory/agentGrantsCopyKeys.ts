@@ -1,17 +1,22 @@
 import type { PlainMessageKey } from "../../i18n/keys";
 import {
   agentClassificationDisplay,
+  agentExecutionPlaceGroup,
   agentExecutionSide,
   classifyAgentTeamMemoryGrantError,
+  deriveMemoryOperatorSwitchNotice,
   type AgentTeamMemoryCallableBy,
   type AgentTeamMemoryClassificationDisplay,
   type AgentTeamMemoryExecutionPlace,
+  type AgentTeamMemoryExecutionPlaceGroup,
   type AgentTeamMemoryExecutionSide,
   type AgentTeamMemoryGrant,
   type AgentTeamMemoryGrantErrorKind,
   type AgentTeamMemoryGrantState,
   type AgentTeamMemoryModelLicenseOwner,
+  type MemoryOperatorSwitchNoticeKind,
 } from "./agentGrantsModel";
+import type { MemoryOperatorSwitches } from "./model";
 
 // =============================================================================
 // Closed i18n key tables for per-agent team-memory grants (#7390).
@@ -112,6 +117,31 @@ export function agentTeamMemoryCallableByKey(
   callableBy: AgentTeamMemoryCallableBy
 ): PlainMessageKey {
   return AGENT_TEAM_MEMORY_CALLABLE_BY_KEYS[callableBy];
+}
+
+export const AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS = {
+  inside_server: "memoryGrants.place.insideServer",
+  local_machine: "memoryGrants.place.localMachine",
+  external_connection: "memoryGrants.place.externalConnection",
+} as const satisfies Record<AgentTeamMemoryExecutionPlaceGroup, PlainMessageKey>;
+
+export const AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS = {
+  both_off: "memoryGrantsAdmin.operator.bothOff",
+  read_tools_off: "memoryGrantsAdmin.operator.readToolsOff",
+  off_server_off: "memoryGrantsAdmin.operator.offServerOff",
+} as const satisfies Record<MemoryOperatorSwitchNoticeKind, PlainMessageKey>;
+
+export function agentTeamMemoryExecutionPlaceDisplayKey(
+  place: AgentTeamMemoryExecutionPlace
+): PlainMessageKey {
+  return AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS[agentExecutionPlaceGroup(place)];
+}
+
+export function agentTeamMemoryOperatorNoticeKey(
+  switches: MemoryOperatorSwitches | undefined
+): PlainMessageKey | null {
+  const kind = deriveMemoryOperatorSwitchNotice(switches);
+  return kind === null ? null : AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS[kind];
 }
 
 export function agentTeamMemoryGrantErrorKey(error: unknown): PlainMessageKey {
