@@ -2046,6 +2046,7 @@ dependencies = [
  "futures",
  "jsonwebtoken",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 1.0.69",

@@ -16842,6 +16842,7 @@ impl momo_drive::DriveArchive for MemDrive3787 {
             name: "x".into(),
             mime: "image/png".into(),
             size_bytes: bytes.len() as i64,
+            sha256: Some(momo_drive::sha256_bytes(bytes)),
         })
     }
 
