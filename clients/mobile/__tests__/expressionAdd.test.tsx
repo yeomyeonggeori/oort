@@ -1144,6 +1144,9 @@ describe('웹과 같은 문장·같은 전송', () => {
           }) as unknown as ReturnType<File['createUploadTask']>,
       );
     const body = {name: 'happy_dance', displayName: '신나는 춤', tags: [], subjectMemberId: null};
+    new File('file:///cache/ImagePicker/dance.png').write(
+      sanitizeFixture('clean/photo-clean.png'),
+    );
     const response = await expressionTransport.request({
       method: 'POST',
       path: `${root}/expressions/uploads`,
@@ -1173,5 +1176,161 @@ describe('웹과 같은 문장·같은 전송', () => {
     ).rejects.toThrow('Invalid expression path');
     expect(create).toHaveBeenCalledTimes(2);
     expect(FIXTURE_LIST.addPolicy).toBe('members');
+  });
+
+  it('표정 multipart 길(올리기 · 초안 파일 바꾸기 · 사진으로 만들기)은 위치 정보를 지운 바이트만 보내고 임시 정리본을 지운다 (#7365)', async () => {
+    const session = host.coreSession();
+    jest.spyOn(host, 'coreSession').mockReturnValue({
+      ...session,
+      getAccessToken: () => 'fixture-access-token',
+      getRefreshToken: () => 'fixture-refresh-token',
+    });
+    jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+
+    const sent: Array<{uri: string; bytes: Uint8Array}> = [];
+    jest.spyOn(File.prototype, 'createUploadTask').mockImplementation(
+      function (this: File) {
+        const uri = this.uri;
+        return {
+          uploadAsync: async () => {
+            sent.push({uri, bytes: new Uint8Array(await new File(uri).bytes())});
+            return {status: 201, body: JSON.stringify(FIXTURE_READY_DRAFT), headers: {}};
+          },
+          cancel: jest.fn(),
+          release: jest.fn(),
+        } as unknown as ReturnType<File['createUploadTask']>;
+      },
+    );
+
+    const cases: Array<{
+      method: 'POST' | 'PUT';
+      path: string;
+      fixture: string;
+      name: string;
+      mime: string;
+    }> = [
+      {
+        method: 'POST',
+        path: `${root}/expressions/uploads`,
+        fixture: 'photo-gps-meta.jpg',
+        name: 'trip.jpg',
+        mime: 'image/jpeg',
+      },
+      {
+        method: 'PUT',
+        path: `${root}/expression-drafts/${FIXTURE_READY_DRAFT.draftId}/file`,
+        fixture: 'photo-gps-meta.png',
+        name: 'replace.png',
+        mime: 'image/png',
+      },
+      {
+        method: 'POST',
+        path: `${root}/expressions/photo-drafts`,
+        fixture: 'photo-gps-meta.jpg',
+        name: 'selfie.jpg',
+        mime: 'image/jpeg',
+      },
+    ];
+
+    for (const [index, entry] of cases.entries()) {
+      const original = sanitizeFixture(entry.fixture);
+      expect(inspectImageMarkers(original).count).toBeGreaterThan(0);
+      const sourceUri = `file:///cache/ImagePicker/gps-${index}-${entry.name}`;
+      new File(sourceUri).write(original);
+
+      const response = await expressionTransport.request({
+        method: entry.method,
+        path: entry.path,
+        file: {uri: sourceUri, name: entry.name, mime: entry.mime},
+      });
+      expect(response.status).toBe(201);
+
+      const uploaded = sent[index]!;
+      expect(uploaded.uri).not.toBe(sourceUri);
+      expect(inspectImageMarkers(uploaded.bytes).count).toBe(0);
+      expect(evaluateSanitizeResult(original, uploaded.bytes).passed).toBe(true);
+      // 정리본 임시 파일은 전송이 끝난 뒤 지워지고, 원본은 그대로 둔다.
+      expect(new File(uploaded.uri).exists).toBe(false);
+      expect(new File(sourceUri).exists).toBe(true);
+    }
+    expect(sent).toHaveLength(cases.length);
+  });
+
+  it('표정 multipart 길에서 깨진 사진은 올리기 요청이 0건이고 각 화면의 기존 실패 처리로 간다 (#7365)', async () => {
+    const session = host.coreSession();
+    jest.spyOn(host, 'coreSession').mockReturnValue({
+      ...session,
+      getAccessToken: () => 'fixture-access-token',
+      getRefreshToken: () => 'fixture-refresh-token',
+    });
+    jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+
+    const create = jest.spyOn(File.prototype, 'createUploadTask');
+    const corruptUri = 'file:///cache/ImagePicker/corrupt-expr.jpg';
+    new File(corruptUri).write(sanitizeFixture('corrupt.jpg'));
+
+    // 1) 전송 직접 호출: 올리기 · 초안 파일 바꾸기 모두 요청 0건.
+    await expect(
+      expressionTransport.request({
+        method: 'POST',
+        path: `${root}/expressions/uploads`,
+        file: {uri: corruptUri, name: 'corrupt-expr.jpg', mime: 'image/jpeg'},
+      }),
+    ).rejects.toThrow();
+    await expect(
+      expressionTransport.request({
+        method: 'PUT',
+        path: `${root}/expression-drafts/${FIXTURE_READY_DRAFT.draftId}/file`,
+        file: {uri: corruptUri, name: 'corrupt-expr.jpg', mime: 'image/jpeg'},
+      }),
+    ).rejects.toThrow();
+    expect(create).not.toHaveBeenCalled();
+
+    // 2) 화면(가져오기 · 초안 파일 바꾸기): multipart 만 live 전송을 태워 기존 실패 문장을 확인한다(새 문구 0).
+    const fixture = createExpressionFixtureServer({
+      nowMs: Date.now(),
+      importFailure: 'source_blocked',
+    });
+    const hybridTransport = {
+      request: async (req: Parameters<typeof expressionTransport.request>[0]) =>
+        req.file ? expressionTransport.request(req) : fixture.request(req),
+    };
+    const store = createPhoneExpressionStore(
+      FIXTURE_WORKSPACE_ID,
+      FIXTURE_MEMBER_ID,
+      hybridTransport,
+      {write: (key: string) => `file:///fixture/${key}`, remove: jest.fn()},
+      {read: () => null, write: jest.fn()},
+    );
+    stores.push(store);
+    await store.refresh(true);
+    mount(store);
+
+    // 가져오기 화면: 깨진 사진 제출 → 요청 0건 + 기존 prepareFailed 문장.
+    await press('expression-add-menu');
+    await press('expression-add-import');
+    album({uri: corruptUri, fileName: 'corrupt-expr.jpg', mimeType: 'image/jpeg', fileSize: 64});
+    await press('expression-import-photo');
+    await type('expression-import-name', 'happy_dance');
+    await type('expression-import-display-name', '신나는 춤');
+    await type('expression-import-tags', '축하, 춤');
+    await press('expression-import-submit');
+    await waitFor(() => expect(screen.getByTestId('expression-import-error')).toBeTruthy());
+    expect(text('expression-import-error')).toBe(
+      ko.formatMessage('expressions.import.prepareFailed'),
+    );
+    expect(create).not.toHaveBeenCalled();
+
+    // 초안 파일 바꾸기: 링크로 받은 차단 초안에서 깨진 사진으로 교체 → 요청 0건 + 기존 replaceFailed 문장.
+    await type('expression-import-url', 'https://blocked.example/cat.png');
+    await press('expression-import-submit');
+    await waitFor(() => expect(screen.getByTestId('expression-draft-upload')).toBeTruthy());
+    album({uri: corruptUri, fileName: 'corrupt-expr.jpg', mimeType: 'image/jpeg', fileSize: 64});
+    await press('expression-draft-upload');
+    await waitFor(() => expect(screen.getByTestId('expression-draft-error')).toBeTruthy());
+    expect(text('expression-draft-error')).toBe(
+      ko.formatMessage('expressions.draft.replaceFailed'),
+    );
+    expect(create).not.toHaveBeenCalled();
   });
 });

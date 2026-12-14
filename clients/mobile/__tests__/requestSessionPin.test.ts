@@ -1,3 +1,6 @@
+import {File} from 'expo-file-system';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import * as coreApi from '@momo/core/lib/api';
 
 import '../src/boot/polyfills';
@@ -137,6 +140,16 @@ it('표현 그림 내려받기', async () => {
 });
 
 it('표현 그림 올리기', async () => {
+  new File('file:///cache/wave.png').write(
+    new Uint8Array(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../packages/momo-core/src/features/attachments/__fixtures__/image-sanitize/clean/photo-clean.png',
+        ),
+      ),
+    ),
+  );
   jest.spyOn(fsModule.File.prototype, 'createUploadTask').mockImplementationOnce(function (this: unknown, ...args: unknown[]) {
     const [url, options] = args as [string, {headers?: Record<string, string>}];
     fsModule.__state.uploads.push({url, options});
