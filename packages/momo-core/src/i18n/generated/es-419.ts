@@ -1946,6 +1946,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "Agente"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -9028,6 +9034,60 @@ export const catalog: MessageCatalog = {
       "value": "Trabajando"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " está esperando aprobación"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " está en cola"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " está respondiendo"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.turn.hubApproval": [
     {
       "type": 0,
@@ -9910,10 +9970,158 @@ export const catalog: MessageCatalog = {
       "value": "Se enviará cuando vuelvas a tener conexión"
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "Se rechazó la solicitud del agente "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "La solicitud del agente "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " venció."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "Falló la ejecución del agente "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "La ejecución del agente "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " terminó como "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "El agente "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " no tomó la solicitud."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " más"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " más"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
       "value": "Mensajes nuevos"
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "Finalizado"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "En curso"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "En pausa"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "En silencio"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "Escribiendo respuesta"
     }
   ],
   "workItems.activity.doing": [

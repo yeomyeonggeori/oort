@@ -19,5 +19,8 @@
   "sidebar.turn.hubApproval": "{name}エージェントが承認を待っています。",
   "sidebar.turn.hubClaimed": "{name}エージェントが作業を取得しました。まだ報告はありません。",
   "sidebar.turn.hubQueued": "{name}エージェントはまだ作業を取得していません。",
-  "sidebar.turn.staleAccessible": "{label} {stale}"
+  "sidebar.turn.staleAccessible": "{label} {stale}",
+  "sidebar.turn.activityApprovalSuffix": "が承認を待っています{josa, select, final {} other {}}",
+  "sidebar.turn.activityRespondingSuffix": "が返信中{josa, select, final {} other {}}",
+  "sidebar.turn.activityQueuedSuffix": "が待機中{josa, select, final {} other {}}"
 }

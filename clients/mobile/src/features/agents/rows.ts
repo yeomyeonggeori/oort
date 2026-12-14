@@ -112,7 +112,7 @@ export function buildAgentRows({
    * the request has not landed.
    */
   sessions: readonly WorkSession[] | undefined;
-  formatMessage?: MessageService['formatMessage'];
+  formatMessage: MessageService['formatMessage'];
 }): AgentRow[] {
   // `agentMembers` is the web hub's own filter and sort (kind === "agent",
   // then localeCompare in ko). Rewriting it here is how two lists start

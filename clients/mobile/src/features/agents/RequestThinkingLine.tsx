@@ -1,11 +1,12 @@
 import type {AgentRunProgress} from '@momo/core/lib/api';
 import {
   isOpenRunPhase,
+  requestWord,
   runPhaseLabel,
   serverFactsOf,
   approvalEndState,
 } from '@momo/core/features/agents/runPhase';
-import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
+import {railWord} from '@momo/core/features/agents/activityRail';
 import {
   ledgerRows,
   RUN_LEDGER_LIMIT_SENTENCE,
@@ -23,7 +24,6 @@ import {
 } from '@momo/core/features/agents/workReport';
 import {
   requestBundleState,
-  REQUEST_BUNDLE_FACE,
   runBundleSnapshot,
 } from '@momo/core/features/timeline/requestBundle';
 import {
@@ -87,17 +87,18 @@ function requestThinkingWord(
   progress: AgentRunProgress,
   formatMessage: ReturnType<typeof useFormatMessage>,
 ): string {
-  if (progress.phase === 'queued') return RAIL_WORD.received;
-  if (progress.phase === 'claimed') return RAIL_WORD.claimed;
-  if (progress.phase === 'paused') return RAIL_WORD.paused;
+  if (progress.phase === 'queued') return railWord('received', formatMessage);
+  if (progress.phase === 'claimed') return railWord('claimed', formatMessage);
+  if (progress.phase === 'paused') return railWord('paused', formatMessage);
   if (
     progress.phase === 'timed_out' &&
     approvalEndState(progress.endReason) === null
   )
     return runPhaseLabel(serverFactsOf(progress), formatMessage);
-  return REQUEST_BUNDLE_FACE[
-    requestBundleState({...runBundleSnapshot(progress), run: progress})
-  ].word;
+  return requestWord(
+    requestBundleState({...runBundleSnapshot(progress), run: progress}),
+    formatMessage,
+  );
 }
 
 /** 아직 원장을 못 읽었을 때의 요약 재료: 시간만 말하고 에이전트 보고 숫자는 지어내지 않아요(웹 `RequestThoughtLine`과 같아요). */
@@ -198,7 +199,7 @@ function ThinkingBody({
             candidate.createdAtMs === row.atMs && candidate.kind === row.kind,
         );
         return row.kind === 'approval_decided' && event?.code === 'rejected'
-          ? {...row, text: REQUEST_BUNDLE_FACE.declined.word}
+          ? {...row, text: requestWord('declined', formatMessage)}
           : row;
       }),
     [query.data, formatMessage],

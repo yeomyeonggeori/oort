@@ -1,11 +1,11 @@
-import { REQUEST_WORD } from "../agents/runPhase";
+import type { MessageService } from "../../i18n/types";
+import { requestWord, runPhaseLabel } from "../agents/runPhase";
 import { uuidEq, type WorkHost, type WorkSession } from "../../lib/api";
 import {
   agentLabel,
-  UNKNOWN_AGENT_NAME,
+  unknownAgentName,
   type AgentNameLookup,
 } from "../agents/turnCopy";
-import { runPhaseLabel } from "../agents/runPhase";
 import type { AgentWorkingSignal } from "../agents/workingSignal";
 import { sessionHandoffVerb, type HandoffVerb } from "./sessionHandoff";
 import { workSessionStatus } from "./workSessionModel";
@@ -378,7 +378,8 @@ export function adeItemsFromSessions(
  */
 export function adeItemsFromTurns(
   turns: readonly AgentWorkingSignal[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
 ): AdeItem[] {
   const out: AdeItem[] = [];
   for (const turn of turns) {
@@ -393,17 +394,17 @@ export function adeItemsFromTurns(
       // 「기기를 꺼도 계속됩니다」라고 말할 근거도 없으므로 모른다고 말한다.
       durability: "unknown",
       channelId: turn.channelId,
-      title: parts.name.trim() === "" ? UNKNOWN_AGENT_NAME : agentLabel(parts),
+      title: parts.name.trim() === "" ? unknownAgentName(formatMessage) : agentLabel(parts),
       detail:
         headline ??
         (state === "blocked"
-          ? REQUEST_WORD.approval
+          ? requestWord("approval", formatMessage)
           : // 아직 시작하지 않은 run(ADR-0200)은 칩이 어떻든 「작업 중」이라고 쓰지 않는다.
             turn.state === "queued"
             ? turn.server === undefined
-              ? "대기 중"
-              : runPhaseLabel(turn.server)
-            : "작업 중"),
+              ? formatMessage("sidebar.now.queued")
+              : runPhaseLabel(turn.server, formatMessage)
+            : formatMessage("sidebar.now.working")),
     };
     if (turn.startedAtMs !== undefined) item.startedAtMs = turn.startedAtMs;
     if (turn.runId !== undefined) item.runId = turn.runId;
@@ -418,11 +419,12 @@ export function adeItems(
   sessions: readonly WorkSession[],
   hosts: readonly WorkHost[] | undefined,
   turns: readonly AgentWorkingSignal[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
 ): AdeItem[] {
   return [
     ...adeItemsFromSessions(sessions, hosts),
-    ...adeItemsFromTurns(turns, nameFor),
+    ...adeItemsFromTurns(turns, nameFor, formatMessage),
   ].sort(byAdePriority);
 }
 
