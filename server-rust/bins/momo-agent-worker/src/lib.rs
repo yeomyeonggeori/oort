@@ -105,6 +105,7 @@ pub mod partial;
 pub mod payload;
 mod personal;
 mod photo_keys;
+pub mod private_tools;
 pub mod provider;
 pub mod read_floor;
 pub mod responses;
@@ -133,7 +134,8 @@ use momo_agent::approval::{
     AUDIT_LOGIN_HANDOFF_SESSION_ID_DROPPED, AUDIT_SCHEMA_LOGIN_HANDOFF_SESSION_ID_DROPPED,
 };
 use momo_agent::tools::{
-    ApprovalReason, ToolCall, ACTION_TYPE_TOOL_CALL, TOOL_AUDIT_SCHEMA, WORK_SESSION_SPAWN,
+    ApprovalReason, ToolCall, ACTION_TYPE_TOOL_CALL, PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+    TOOL_AUDIT_SCHEMA, WORK_SESSION_SPAWN,
 };
 use momo_agent::{
     agent_display_name_in_tx, hosted_skip_notice_body, hosted_skip_notice_key,
@@ -629,6 +631,9 @@ pub struct AgentWorker {
     /// (the database clock, the one `message.created_at` is written on); a conformance test injects
     /// its own ([`AgentWorker::with_scripted_clock`]).
     scripted_clock: Option<ScriptedClock>,
+    /// #7379 — closed registry of built-in private tools (never mutated by
+    /// profile, arguments, or model output).
+    private_tools: Arc<private_tools::PrivateToolRegistry>,
 }
 
 /// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
@@ -737,7 +742,37 @@ impl AgentWorker {
             items_stored: tokio::sync::Notify::new(),
             seal_listener: Mutex::new(None),
             scripted_clock: None,
+            private_tools: Arc::new(private_tools::PrivateToolRegistry::new()),
         }
+    }
+
+    /// #7379 — attach a closed [`private_tools::PrivateToolRegistry`] to this
+    /// worker (used by conformance tests to register a probe private tool).
+    pub fn with_private_tools(mut self, registry: private_tools::PrivateToolRegistry) -> Self {
+        self.private_tools = Arc::new(registry);
+        self
+    }
+
+    /// Execute one call directly through the worker's closed private-tool lane
+    /// (without settling the surrounding turn). Exposed for conformance tests
+    /// that assert exact zero-delta counts on `message`, `outbox`, and realtime
+    /// frames around the private tool call itself.
+    pub async fn dispatch_private_tool_call(
+        &self,
+        context: &private_tools::PrivateToolContext,
+        call: &ToolCall,
+        enabled_names: &[String],
+    ) -> Result<private_tools::PrivateToolCallDisposition, DbError> {
+        let step_ceiling = self.config.a2a.clamped().max_steps;
+        private_tools::execute_private_tool_call(
+            &self.pool,
+            &self.private_tools,
+            context,
+            call,
+            enabled_names,
+            step_ceiling,
+        )
+        .await
     }
 
     /// #6773 — measure the scripted line's window on `clock` instead of the wall clock
@@ -1331,7 +1366,11 @@ impl AgentWorker {
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
         // at all.
-        let momo_tools = payload.enabled_tools();
+        let mut momo_tools = payload.enabled_tools();
+        momo_tools.extend(
+            self.private_tools
+                .enabled_definitions(&payload.enabled_tool_names()),
+        );
         // #3163 — team memory. The database decides who asked and what may ride this answer;
         // any error or timeout here yields `None` and the reply is built exactly as before.
         let memory_block = serving::serve(
@@ -1611,6 +1650,22 @@ impl AgentWorker {
         // write a text answer; it records the call, and either parks on a human
         // or runs it. This is where `INSERT INTO approval` finally happens.
         if let Some(call) = completion.tool_calls.first().cloned() {
+            // #7379: private tools take a dedicated lane BEFORE the `toolcall`
+            // rail frame and BEFORE `record_tool_call` so zero channel messages,
+            // zero broadcast outbox rows, zero realtime frames, and zero
+            // approval cards are ever created for them.
+            if self.private_tools.is_private(&call.name) {
+                return self
+                    .handle_private_tool_call(
+                        &job,
+                        &payload,
+                        run_id,
+                        call,
+                        completion.usage,
+                        &transport,
+                    )
+                    .await;
+            }
             // goal SRV-B3e: name the tool on the rail before the approval lands.
             // A turn that asks for a tool writes no text, so without this the
             // badge would sit on 작업 중 with no headline through the whole
@@ -1856,6 +1911,99 @@ impl AgentWorker {
     /// one run, resumed independently, would need a join this batch has no
     /// design for — so the rest are refused by name in the `tool_result` rather
     /// than silently dropped.
+    /// #7379 — private tool lane: zero channel `tool_call`/`tool_result`/
+    /// `approval_request` messages, zero `toolcall` rail frames, zero
+    /// outbox broadcasts, one `(tool, duration_ms, code)` ledger row in
+    /// `agent_run_event`, and a closed fallback sentence until the multi-turn
+    /// tool loop lands in the follow-up issue.
+    async fn handle_private_tool_call(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        call: ProviderToolCall,
+        usage: Option<ChatUsage>,
+        transport: &ResolvedTransport,
+    ) -> Settlement {
+        let tool_call = ToolCall {
+            call_id: call.id.clone(),
+            name: call.name.clone(),
+            arguments: call.arguments_json(),
+        };
+        let context = private_tools::PrivateToolContext {
+            workspace_id: job.workspace_id,
+            run_id,
+            channel_id: payload.channel_id,
+            agent_member_id: payload.agent_member_id,
+        };
+        let enabled_names = payload.enabled_tool_names();
+        let step_ceiling = self.config.a2a.clamped().max_steps;
+
+        match private_tools::execute_private_tool_call(
+            &self.pool,
+            &self.private_tools,
+            &context,
+            &tool_call,
+            &enabled_names,
+            step_ceiling,
+        )
+        .await
+        {
+            Ok(disposition) => {
+                // Redaction invariant (#7379): log only canonical tool name,
+                // closed ledger code, and duration — never arguments, output,
+                // raw model-provided name, or call_id.
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = disposition.canonical_name(),
+                    code = disposition.code(),
+                    duration_ms = disposition.duration_ms(),
+                    "private tool call handled"
+                );
+                match disposition {
+                    private_tools::PrivateToolCallDisposition::StepExhausted { .. } => {
+                        self.mark_run_failed(
+                            job.workspace_id,
+                            run_id,
+                            "tool step cap reached",
+                            false,
+                        )
+                        .await;
+                        self.settle_done(job.id, Some("tool step cap reached"))
+                            .await;
+                        Settlement::Skipped
+                    }
+                    private_tools::PrivateToolCallDisposition::NotEnabled { .. }
+                    | private_tools::PrivateToolCallDisposition::Executed { .. } => {
+                        // Never pass raw private tool output into `finish_tool_turn`:
+                        // close the turn with a static notice sentence until the
+                        // multi-turn loop feeds the output back to the model.
+                        self.finish_tool_turn(
+                            job,
+                            payload,
+                            run_id,
+                            PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+                            usage,
+                        )
+                        .await
+                    }
+                }
+            }
+            Err(error) => {
+                let reason = format!("private tool call failed: {error}");
+                tracing::error!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    reason,
+                    "private tool call failed"
+                );
+                self.settle_retryable(job, &reason, &transport.endpoint)
+                    .await
+            }
+        }
+    }
+
     async fn handle_tool_call(
         &self,
         job: &ClaimedAgentJob,
@@ -2437,6 +2585,21 @@ impl AgentWorker {
             name: approved.name.clone(),
             arguments: approved.arguments.clone(),
         };
+        // Defense in depth (#7379): private tools never create approval cards,
+        // so a forged or stale approval resume must never execute through the
+        // public `tool_exec` path (which writes `tool_result` messages).
+        if self.private_tools.is_private(&call.name) {
+            tracing::warn!(
+                outbox_id = job.id,
+                run_id = %run_id,
+                tool = self
+                    .private_tools
+                    .canonical_name(&call.name)
+                    .unwrap_or("unknown"),
+                "refusing approval resume for private tool"
+            );
+            return Ok(PRIVATE_TOOL_TURN_FALLBACK_REPLY.to_string());
+        }
         let result = tool_exec::execute_with_output_cap(
             &self.pool,
             &context,

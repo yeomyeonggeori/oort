@@ -1932,6 +1932,7 @@ dependencies = [
  "libc",
  "lopdf",
  "momo-agent",
+ "momo-agent-worker",
  "momo-db",
  "momo-drive",
  "momo-egress",
