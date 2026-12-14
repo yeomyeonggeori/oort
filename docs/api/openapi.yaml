@@ -4976,6 +4976,69 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [work-item]
+      operationId: updateWorkItem
+      summary: Edit a work item's title, description, open status or due date.
+      description: >
+        ADR-0222 amendment H5 · H7 (#7264). Visibility first (the same 404 as
+        `getWorkItem`), then authority: moving between planned and in_progress is open to
+        any active person who sees the item and is not a workspace guest; title,
+        description and due date to the assignee, the creator or a workspace
+        owner/admin. This route neither closes nor reassigns (`…/close`,
+        `…/assignee`). Each changed field leaves one server action line in the
+        progress log naming the field (not its text), and the home channel gets one
+        thin `work_item.changed` frame (id and number only). Audit `work_item.updated`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWorkItemRequest"
+      responses:
+        "200":
+          description: The item after the change (unchanged when every value was already so).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemResponse"
+        "400":
+          description: A malformed number, an empty body, an unknown field or a value outside its rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's app session, a workspace guest, or a text edit by someone other than the assignee, the creator or a workspace owner/admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The item is closed, or its progress log is full.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/work-items/{number}/close:
     post:
       tags: [work-item]
@@ -24539,6 +24602,29 @@ components:
         memberId:
           type: string
           format: uuid
+    UpdateWorkItemRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >
+        ADR-0222 amendment H5 · H7. Only these four fields; any other field (the assignee, the
+        requester, the doer, the state) is a 400. null clears description and dueDate.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 4000
+        openStatus:
+          type: string
+          enum: [planned, in_progress]
+        dueDate:
+          type: string
+          nullable: true
+          format: date
     WorkItem:
       type: object
       description: >
@@ -24597,6 +24683,20 @@ components:
         closedByMemberId:
           type: string
           format: uuid
+        openStatus:
+          type: string
+          enum: [planned, in_progress]
+          description: >
+            Open items only (ADR-0222 amendment H5) — 예정 or 진행 중; an item opened before this
+            field existed reads planned. Absent on a closed item.
+        dueDate:
+          type: string
+          format: date
+          description: The due date, a day without a time (ADR-0222 amendment H7).
+        description:
+          type: string
+          maxLength: 4000
+          description: Plain text a person wrote; line breaks allowed (ADR-0222 amendment H7).
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
         activity:

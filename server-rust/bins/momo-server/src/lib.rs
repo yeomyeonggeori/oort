@@ -2366,7 +2366,9 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}",
-            get(routes::work_items::get_one),
+            patch(routes::work_items::update)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit))
+                .get(routes::work_items::get_one),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/close",

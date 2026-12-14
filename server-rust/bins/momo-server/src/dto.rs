@@ -9587,6 +9587,23 @@ pub struct SetWorkItemAssigneeRequest {
     pub member_id: String,
 }
 
+/// `PATCH …/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7): title, description, the open
+/// status (`planned` | `in_progress`) and the due date only. Closed: an assignee, requester,
+/// on-behalf-of, doer, `createdVia` or `state` field is a 400 before any connection — closing
+/// stays on `…/close` and reassigning on `…/assignee`. `null` clears description and due date.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWorkItemRequest {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub description: Option<Option<String>>,
+    #[serde(default)]
+    pub open_status: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub due_date: Option<Option<String>>,
+}
+
 /// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
 /// an unknown value (checked in `routes::work_item_list::parse_list_query`).
 #[derive(Debug, Deserialize)]
@@ -9653,6 +9670,15 @@ pub struct WorkItemDto {
     pub closed_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_by_member_id: Option<String>,
+    /// Open items only: `planned` (예정) | `in_progress` (진행 중); an old open row reads `planned`
+    /// (#7264, ADR-0222 증보 H5). Absent on a closed item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_status: Option<String>,
+    /// `YYYY-MM-DD`, no time (ADR-0222 증보 H7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// Present only while an open work item is awaiting manual reassignment after its
     /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
     #[serde(skip_serializing_if = "Option::is_none")]
