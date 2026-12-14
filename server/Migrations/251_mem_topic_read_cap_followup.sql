@@ -6,6 +6,8 @@
 --        확인된 항목 수(하한값)만 내보낸다(상한 상수·숨긴 수가 값에 섞이지 않고, 보이는 주제는 절대 빠지지 않는다).
 --      * 앞쪽 노출 확인: 첫 주제는 상한 직전에 멈춘다(뒤 쪽에 같은 주제가 한 번 더 나올 수 있을 뿐 누락·누설 없음).
 --      * 쪽의 둘째 주제부터는 기존대로 경계에서 끊고 다음 쪽 워터마크로 넘긴다(굶주림 없음).
+--      * 단건 조회(p_topic_id 지정)는 판정 1,500회(쪽 상한 300의 다섯 배)까지만 훑는다. 그때까지 보이는 항목을 못 찾으면 빈 결과(못 찾음과 같음),
+--        찾은 뒤에는 확인된 만큼만 내보낸다.
 --   2) agent_run: 런타임 역할이 제한 표지 열(restricted · parent_run_id · depth · trigger_message_id · channel_id · workspace_id · agent_member_id)을
 --      바꾸지 못하게 BEFORE UPDATE 트리거로 막는다. 권한(GRANT)은 건드리지 않는다. 소유자·슈퍼유저 경로는 그대로다.
 --   3) 색인(209의 mem_item_topic_open_*)은 마이그레이션이 한 트랜잭션이라 CONCURRENTLY 를 쓸 수 없다(028 선례).
@@ -98,6 +100,8 @@ DECLARE
   -- #6597: 큰 주제 하나의 항목 수 세기·앞쪽 확인에도 상한 출구를 둔다.
   v_cut_topics        uuid[] := ARRAY[]::uuid[];
   v_first_reserve     integer := 6;
+  -- #6597: 단건 조회(p_topic_id 지정)의 판정 상한 = 목록 한 쪽 상한(300)의 다섯 배.
+  v_single_cap        integer := 1500;
   v_topic_latest      timestamptz;
   v_sum_body          text;
   v_sum_at            timestamptz;
@@ -380,6 +384,10 @@ BEGIN
           v_next_id := v_prev_pair_id;
           EXIT scan_loop;
         END IF;
+        -- 단건 조회 상한: 보인다고 확인된 항목이 아직 없으므로 아무것도 내지 않는다(못 찾음과 같은 모양).
+        IF p_topic_id IS NOT NULL AND v_judgments >= v_single_cap THEN
+          EXIT scan_loop;
+        END IF;
         v_judgments := v_judgments + 1;
         IF NOT public.mem_topic_item_visible(
                  v_node.created_by_item_id, p_viewer, p_answer_channel_id, v_restr, false) THEN
@@ -415,6 +423,11 @@ BEGIN
       v_has_more := true;
       v_next_at := v_prev_pair_at;
       v_next_id := v_prev_pair_id;
+      EXIT scan_loop;
+    END IF;
+    -- 단건 조회 상한(1,500회): 여기까지 보이는 항목을 못 찾았으면 못 찾음(404)과 구분되지 않게 빈 결과로 끝낸다.
+    -- 보이는 항목을 찾은 뒤에는 이 줄에 다시 오지 않고(바로 내보냄) 아래 세기 루프가 확인된 만큼만 센다.
+    IF p_topic_id IS NOT NULL AND v_judgments >= v_single_cap THEN
       EXIT scan_loop;
     END IF;
     v_judgments := v_judgments + 1;

@@ -10548,7 +10548,10 @@ paths:
         `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Hidden
         topics (no channel permission, deleted name creator, guest history
         floor, zero valid items, foreign workspace) and nonexistent topic ids
-        return the exact same 404 byte for byte.
+        return the exact same 404 byte for byte. This read judges at most 1,500
+        items; if no visible item is confirmed by then, it answers with the same
+        404 (a topic with a confirmed visible item is returned with `itemCount`
+        limited to the items confirmed so far).
       security:
         - bearerAuth: []
       parameters:

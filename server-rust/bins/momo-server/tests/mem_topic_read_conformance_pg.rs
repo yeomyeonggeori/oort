@@ -4249,8 +4249,12 @@ async fn runtime_role_cannot_loosen_agent_run_restriction_columns() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app = momo_app_pool().await;
+    // momo_worker is BYPASSRLS and is the real caller of the memory readers / agent runtime: RLS cannot
+    // be what stops it, only the trigger can.
+    let worker = raw_worker_pool().await;
 
     let ws = seed_workspace(&su).await;
+    let other_ws = seed_workspace(&su).await;
     let alice = seed_human(&su, ws, "member").await;
     let agent = seed_agent(&su, ws, alice.id).await;
     let dm = seed_channel(&su, ws, "dm", None, alice.id).await;
@@ -4313,23 +4317,32 @@ async fn runtime_role_cannot_loosen_agent_run_restriction_columns() {
         "UPDATE agent_run SET trigger_message_id = NULL WHERE id = $1",
         "UPDATE agent_run SET channel_id = $2 WHERE id = $1",
         "UPDATE agent_run SET agent_member_id = $2 WHERE id = $1",
+        "UPDATE agent_run SET workspace_id = $2 WHERE id = $1",
     ] {
         let extra = if sql.contains("channel_id") {
             Some(other_dm)
         } else if sql.contains("agent_member_id") {
             Some(other_agent)
+        } else if sql.contains("workspace_id") {
+            Some(other_ws)
         } else {
             None
         };
-        let err = app_update(&app, ws, sql, run, extra).await.expect_err(sql);
-        let code = err
-            .as_database_error()
-            .and_then(|d| d.code().map(|c| c.to_string()));
-        assert_eq!(
-            code.as_deref(),
-            Some("42501"),
-            "{sql} must be refused with 42501, got {err}"
-        );
+        for (pool, who) in [(&app, "momo_app"), (&worker, "momo_worker")] {
+            let err = app_update(pool, ws, sql, run, extra).await.expect_err(sql);
+            let db = err.as_database_error().expect("database error");
+            assert_eq!(
+                db.code().map(|c| c.to_string()).as_deref(),
+                Some("42501"),
+                "{who}: {sql} must be refused with 42501, got {err}"
+            );
+            // 42501 is also what an RLS WITH CHECK failure raises (workspace_id move): the trigger's own
+            // message tells the two apart, so a missing trigger cannot hide behind RLS.
+            assert!(
+                db.message().contains("restriction columns are fixed"),
+                "{who}: {sql} must be refused by the guard trigger itself, got {err}"
+            );
+        }
     }
 
     // Positive control: the runtime role still updates an ordinary column of the same row.
@@ -4343,6 +4356,19 @@ async fn runtime_role_cannot_loosen_agent_run_restriction_columns() {
     .await
     .expect("ordinary column update must stay allowed");
     assert_eq!(n, 1, "positive control: ordinary update touches the row");
+    let nw = app_update(
+        &worker,
+        ws,
+        "UPDATE agent_run SET step_count = step_count WHERE id = $1",
+        run,
+        None,
+    )
+    .await
+    .expect("momo_worker ordinary column update must stay allowed");
+    assert_eq!(
+        nw, 1,
+        "positive control: worker ordinary update touches the row"
+    );
 
     // Positive control: the owner path (superuser) keeps its ability to change the columns.
     sqlx::query("UPDATE agent_run SET restricted = false WHERE id = $1")
@@ -4579,6 +4605,103 @@ async fn list_walk_and_single(
     (rows_out, single_out)
 }
 
+/// #6597 r2: judgment count per page (limit 1) of a list walk, measured by instrumenting
+/// mem_topic_item_visible inside a rolled-back tx. Returns (calls per page, topics per page).
+async fn instrument_vis_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) {
+    let vis_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)'::regprocedure)",
+    )
+    .fetch_one(&mut **tx)
+    .await
+    .expect("vis_def");
+    let instrumented = vis_def.replacen(
+        "BEGIN\n  IF v_ws IS NULL",
+        "BEGIN\n  PERFORM pg_catalog.set_config('app.test_vis_calls', (COALESCE(nullif(pg_catalog.current_setting('app.test_vis_calls', true), '')::bigint, 0) + 1)::text, true);\n  IF v_ws IS NULL",
+        1,
+    );
+    assert_ne!(instrumented, vis_def, "instrumentation needle must match");
+    sqlx::query(&instrumented)
+        .execute(&mut **tx)
+        .await
+        .expect("instrument");
+}
+
+async fn set_reader(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, ws: Uuid, viewer: Uuid) {
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut **tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT set_config('app.member_id', $1, true)")
+        .bind(viewer.to_string())
+        .execute(&mut **tx)
+        .await
+        .unwrap();
+}
+
+async fn vis_calls(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> i64 {
+    sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+        .fetch_one(&mut **tx)
+        .await
+        .expect("calls")
+}
+
+async fn list_page_calls(su: &PgPool, ws: Uuid, viewer: Uuid, limit: i32) -> (Vec<i64>, Vec<Uuid>) {
+    let mut tx = su.begin().await.expect("walk tx");
+    instrument_vis_in(&mut tx).await;
+    set_reader(&mut tx, ws, viewer).await;
+    let (mut calls, mut topics) = (Vec::new(), Vec::new());
+    let (mut at, mut id): (Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>) = (None, None);
+    for _ in 0..40 {
+        sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let rows = sqlx::query(
+            "SELECT topic_id, next_before_at, next_before_id FROM mem_read_topics(NULL, NULL, $1, $2, $3)",
+        )
+        .bind(at)
+        .bind(id)
+        .bind(limit)
+        .fetch_all(&mut *tx)
+        .await
+        .expect("page");
+        calls.push(vis_calls(&mut tx).await);
+        let mut next: (Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>) = (None, None);
+        for r in &rows {
+            if let Some(t) = r.get::<Option<Uuid>, _>("topic_id") {
+                topics.push(t);
+            }
+            next = (r.get("next_before_at"), r.get("next_before_id"));
+        }
+        if next.0.is_none() {
+            break;
+        }
+        (at, id) = next;
+    }
+    tx.rollback().await.unwrap();
+    (calls, topics)
+}
+
+/// Single-topic read: (item_count if found, judgment calls).
+async fn single_read_calls(su: &PgPool, ws: Uuid, viewer: Uuid, topic: Uuid) -> (Option<i32>, i64) {
+    let mut tx = su.begin().await.expect("single tx");
+    instrument_vis_in(&mut tx).await;
+    set_reader(&mut tx, ws, viewer).await;
+    sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let rows = sqlx::query("SELECT item_count FROM mem_read_topics(NULL, $1, NULL, NULL, 20)")
+        .bind(topic)
+        .fetch_all(&mut *tx)
+        .await
+        .expect("single");
+    let calls = vis_calls(&mut tx).await;
+    tx.rollback().await.unwrap();
+    (rows.first().map(|r| r.get::<i32, _>("item_count")), calls)
+}
+
 async fn mixed_world(su: &PgPool) -> (Uuid, Uuid, Uuid, Uuid, (Uuid, Uuid)) {
     let ws = seed_workspace(su).await;
     let alice = seed_human(su, ws, "member").await;
@@ -4651,5 +4774,67 @@ async fn visible_topic_never_drops_and_item_count_is_confirmed_visible_only() {
         single,
         vec![Some(15)],
         "(b2) single count is the visible 15"
+    );
+
+    // (a2) #6597 r2: the first topic of a page cannot be deferred, so its "was it shown earlier?" scan
+    //      stops just before the cap. 400 hidden newest + 6 visible older + a small older topic, limit 1:
+    //      page 2 resumes inside the hidden run, so its earlier-exposure scan sees ~300 hidden items; every page must
+    //      stay inside 300 judgments (removing the first-topic reserve overshoots there).
+    let (ws, alice, ch, m_pub, priv_ev) = mixed_world(&su).await;
+    let tx_topic = seed_mixed_topic(&su, ws, ch, m_pub, priv_ev, 6, 0, 400, 100, "쪽경계").await;
+    let _ty = seed_mixed_topic(&su, ws, ch, m_pub, priv_ev, 2, -100, 0, 0, "뒤주제").await;
+    let (calls, topics) = list_page_calls(&su, ws, alice, 1).await;
+    eprintln!("[#6597 r2] (a2) per-page judgments {calls:?}");
+    assert!(
+        calls.len() >= 2,
+        "(a2) the sample must reach a second page to exercise the earlier-exposure scan: {calls:?}"
+    );
+    assert!(
+        calls.iter().all(|&c| c <= 300),
+        "(a2) every page must stay <= 300 judgments: {calls:?}"
+    );
+    assert!(
+        topics.contains(&tx_topic),
+        "(a2) the visible topic must still show up: {topics:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 15. Single-topic read has its own judgment bound (#6597 review r2 Medium)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn single_topic_read_stops_at_1500_judgments_and_hides_nothing() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+
+    // 1,600 hidden newest + 5 visible older: the read stops inside 1,500 judgments and, with no
+    // visible item confirmed yet, answers exactly like "not found" (nothing about hidden items shows).
+    let (ws, alice, ch, m_pub, priv_ev) = mixed_world(&su).await;
+    let big = seed_mixed_topic(&su, ws, ch, m_pub, priv_ev, 5, 0, 1_600, 100, "숨김천육백").await;
+    let (found, calls) = single_read_calls(&su, ws, alice, big).await;
+    assert!(
+        calls <= 1_500,
+        "single read must stay <= 1,500 judgments (got {calls})"
+    );
+    assert!(
+        calls >= 1_000,
+        "sample must really spend the budget (got {calls}); otherwise the bound proves nothing"
+    );
+    assert_eq!(
+        found, None,
+        "no confirmed visible item -> same as not found"
+    );
+
+    // 400 hidden newest + 5 visible older: well inside the bound, found as before.
+    let (ws, alice, ch, m_pub, priv_ev) = mixed_world(&su).await;
+    let mid = seed_mixed_topic(&su, ws, ch, m_pub, priv_ev, 5, 0, 400, 100, "숨김사백").await;
+    let (found, calls) = single_read_calls(&su, ws, alice, mid).await;
+    assert!(calls <= 1_500, "got {calls}");
+    assert!(
+        matches!(found, Some(c) if (1..=5).contains(&c)),
+        "400 hidden + 5 visible must still be found with a confirmed-visible count: {found:?}"
     );
 }
