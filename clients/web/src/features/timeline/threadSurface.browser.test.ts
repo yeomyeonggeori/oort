@@ -256,14 +256,18 @@ describe("스레드 패널의 루트→답글 띠 (실제 엔진)", () => {
   it.skipIf(ENGINES.length === 0)(
     "뒤집힌 루트 툴바가 첫 답글의 머리 줄(이름·시각)을 가리지 않고, 띠는 그 여유가 4~12인 가장 작은 격자 값이다",
     async () => {
-      const slack = async (leadClass: string) => {
-        const markup = panelMarkup(leadClass);
-        const css = await compileTokensCss(classesOf(markup));
-        const playwright = await import("playwright");
-        const results: { engine: string; slack: number; lead: number; blank: number; barTopInRoot: boolean }[] = [];
-        for (const engine of ENGINES) {
-          const browser = await playwright[engine].launch();
-          try {
+      // 세 띠(실제 값 · 한 단계 아래 · 앞 판)를 한 번 컴파일한 CSS로, 엔진마다 브라우저 한 대로 잰다.
+      // (띠마다 컴파일 · 브라우저 기동을 되풀이하면 부하가 높을 때 5초 상한을 넘는다.)
+      const LEADS = [THREAD_REPLIES_LEAD_CLASS, "pt-6", "pt-row"];
+      const markups = new Map(LEADS.map((lead) => [lead, panelMarkup(lead)]));
+      const css = await compileTokensCss([...markups.values()].flatMap(classesOf));
+      const playwright = await import("playwright");
+      const measured = new Map<string, { engine: string; slack: number; lead: number; blank: number; barTopInRoot: boolean }[]>(LEADS.map((lead) => [lead, []]));
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          for (const leadClass of LEADS) {
+            const markup = markups.get(leadClass)!;
             const p = await (await browser.newContext({ viewport: { width: 800, height: 600 } })).newPage();
             await p.setContent(page(css, 320, markup));
             const m = await p.evaluate(() => {
@@ -282,7 +286,7 @@ describe("스레드 패널의 루트→답글 띠 (실제 엔진)", () => {
                 bar: rect(document.querySelector('[data-testid="message-hover-toolbar"]')!),
               };
             });
-            results.push({
+            measured.get(leadClass)!.push({
               engine,
               // 툴바 아랫변과 첫 답글 머리 줄 윗변의 여유(px). 음수면 가린다.
               slack: m.replyBody.top - m.bar.bottom,
@@ -291,14 +295,15 @@ describe("스레드 패널의 루트→답글 띠 (실제 엔진)", () => {
               blank: m.replyBody.top - m.rootBody.bottom,
               barTopInRoot: m.bar.top < m.rootRow.bottom,
             });
-          } finally {
-            await browser.close();
+            await p.close();
           }
+        } finally {
+          await browser.close();
         }
-        return results;
-      };
+      }
+      const slack = (leadClass: string) => measured.get(leadClass)!;
 
-      for (const r of await slack(THREAD_REPLIES_LEAD_CLASS)) {
+      for (const r of slack(THREAD_REPLIES_LEAD_CLASS)) {
         expect(r.barTopInRoot, `${r.engine} 툴바 윗변이 루트 행 안(뒤집힘)`).toBe(true);
         expect(r.lead, `${r.engine} 띠 높이`).toBeCloseTo(32, 1);
         expect(r.slack, `${r.engine} 툴바가 첫 답글 머리 줄을 가린다`).toBeGreaterThanOrEqual(4);
@@ -307,11 +312,11 @@ describe("스레드 패널의 루트→답글 띠 (실제 엔진)", () => {
         expect(r.blank, `${r.engine} 빈 공간`).toBeCloseTo(ROW_SPACE.betweenGroups + 32, 1);
       }
       // 한 단계 아래(24)는 이 판정을 못 지난다: 가장 작은 값이라는 말의 증거다.
-      for (const r of await slack("pt-6")) {
+      for (const r of slack("pt-6")) {
         expect(r.slack, `${r.engine} pt-6은 여유 4를 못 만든다`).toBeLessThan(4);
       }
       // 앞 판처럼 띠를 6(`pt-row`)으로 줄이면 툴바가 머리 줄을 덮는다.
-      for (const r of await slack("pt-row")) {
+      for (const r of slack("pt-row")) {
         expect(r.slack, `${r.engine} pt-row는 첫 답글 머리를 덮는다`).toBeLessThan(0);
       }
     }

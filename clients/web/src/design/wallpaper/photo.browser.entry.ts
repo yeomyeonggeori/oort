@@ -16,8 +16,8 @@ export interface RunResult {
   thumb?: number[] | null;
 }
 
-async function run(bytes: number[], type: string): Promise<RunResult> {
-  const file = new File([new Uint8Array(bytes)], "fixture", { type });
+async function run(bytes: ArrayLike<number>, type: string): Promise<RunResult> {
+  const file = new File([Uint8Array.from(bytes)], "fixture", { type });
   const outcome = await importPhoto(canvasPhotoPorts, file, file.size);
   if (!outcome.ok) return { ok: false, reason: outcome.reason };
   const photo = new Uint8Array(await outcome.photo.bytes.arrayBuffer());

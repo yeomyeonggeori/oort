@@ -34,7 +34,11 @@ const WALLPAPER_STORE = "blobs";
 const WALLPAPER_KEY = "wallpaper";
 const DB_VERSION = 1;
 
-/** 움직이는 배경의 메타데이터 제거 원본(ADR-0174 증보 둘째 M3: 멈춘 첫 장과 한 묶음). */
+/**
+ * 움직이는 배경의 메타데이터 제거 원본(ADR-0174 증보 둘째 M3: 멈춘 첫 장과 한 묶음).
+ * 「메타데이터 0」은 위치(GPS)·촬영 기기·시각·XMP·주석 등 개인·편집 메타데이터를 전부 걷는 뜻이며,
+ * 색 보존용 검증된 ICC 색 프로파일 조각은 멈춘 첫 장(`stripJpegMetadata`의 `ICC_PROFILE`)과 같이 허용한다.
+ */
 export interface StoredAnimatedOriginal {
   format: AnimatedWallpaperFormat;
   type: "image/gif" | "image/webp";

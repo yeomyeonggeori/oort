@@ -1500,6 +1500,17 @@ function mountShell() {
 const SETTLE = {timeout: 10_000};
 jest.setTimeout(30_000);
 
+/**
+ * 「이 testID 가 화면에 없다」 — `waitFor` 가 되풀이해 부르는 자리용이다. 단정은
+ * `expect(screen.queryByTestId(id)).toBeNull()` 과 같고(있으면 빨강, 없으면 초록),
+ * 다른 것은 실패했을 때의 **글**뿐이다: 요소를 통째로 넘기면 jest 가 렌더 트리 전체를
+ * 글로 찍느라(pretty-format) 한 번 실패할 때마다 4초씩 먹어, 「아직 안 사라졌다」를
+ * 기다리는 동안 이 시험이 30초 상한을 향해 갔다.
+ */
+function expectAbsent(testID: string): void {
+  expect(screen.queryAllByTestId(testID).map(node => node.props.testID)).toEqual([]);
+}
+
 async function openGeneral(): Promise<void> {
   await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy(), SETTLE);
   fireEvent.press(screen.getByTestId(`sidebar-row-channel:${GENERAL}`));
@@ -1565,7 +1576,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     expect(announce).toHaveBeenCalledWith(`승인을 기록했어요. ${LINK_ONCE_LEAD}`);
     // 원장을 다시 읽어 컨트롤은 사라졌지만 영수증과 링크는 남는다.
     await waitFor(
-      () => expect(screen.queryByTestId(`${PREFIX}-approve`)).toBeNull(),
+      () => expectAbsent(`${PREFIX}-approve`),
       SETTLE,
     );
     expect(screen.getByTestId('card-approval-link-once-value').props.children).toBe(
@@ -1587,7 +1598,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     //    카드를 답하고, 어느 쪽에도 값이 없다. 화면에도 없어야 한다.
     fireEvent.press(screen.getByTestId('header-back'));
     await waitFor(
-      () => expect(screen.queryByTestId('conversation-title')).toBeNull(),
+      () => expectAbsent('conversation-title'),
       SETTLE,
     );
     expect(renderedText()).not.toContain(SECRET);
@@ -1655,7 +1666,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     // 같은 화면 인스턴스가 다른 방을 그린다(언마운트 없음).
     view.rerender(tree(OTHER));
     await waitFor(
-      () => expect(screen.queryByTestId('agent-card')).toBeNull(),
+      () => expectAbsent('agent-card'),
       SETTLE,
     );
     // 그리고 돌아온다.
