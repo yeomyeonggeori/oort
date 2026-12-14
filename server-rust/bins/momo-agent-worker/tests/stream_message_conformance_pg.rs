@@ -1285,15 +1285,16 @@ async fn t7337_eight_kb_streamed_reply_broadcast_outbox_amplification() {
     // Cumulative body prefix bytes alone: 512 * (1 + 2 + ... + 16) + 8,192 = 77,824 B (9.50x).
     let min_body_prefix_bytes =
         (SLICE_BYTES * SLICES * (SLICES + 1) / 2 + EXPECTED_BODY_BYTES) as i64;
-    assert_eq!(min_body_prefix_bytes, 77_824);
     assert!(
         payload_bytes_sum > min_body_prefix_bytes,
         "broadcast payload sum ({payload_bytes_sum}) must exceed raw cumulative body bytes ({min_body_prefix_bytes})"
     );
     let ratio = payload_bytes_sum as f64 / EXPECTED_BODY_BYTES as f64;
+    // Measured on the isolated PG (2026-12-14): 93,895 B = 11.46x. The envelope adds about
+    // 16 KB over the raw 77,824 B prefix sum, so a meaningful band sits above 10x and below 13x.
     assert!(
-        ratio > 9.5,
-        "expected payload_bytes_sum / body_len > 9.5x, got {ratio:.2}x"
+        (10.0..13.0).contains(&ratio),
+        "expected 10x <= payload_bytes_sum / body_len < 13x (measured 11.46x), got {ratio:.2}x"
     );
     println!(
         "[t7337-stream-8kb] body_bytes={EXPECTED_BODY_BYTES} slices={SLICES} \

@@ -785,6 +785,10 @@ assert rem["totals"] == {
     "age_buckets": {"within_1d": 3, "within_7d": 4, "within_30d": 4, "over_30d": 3},
 }, rem["totals"]
 
+# L1: the 20 cells must add up to the totals (a kind outside the allowlist turns this red)
+assert sum(r["rows"] for r in rem["by_kind_status"]) == rem["totals"]["rows"], (rem["by_kind_status"], rem["totals"])
+assert sum(r["payload_bytes"] for r in rem["by_kind_status"]) == rem["totals"]["payload_bytes"], (rem["by_kind_status"], rem["totals"])
+
 # Broadcast done ratio (rows and bytes)
 bc_done_bytes = sum(b[i] for i in bc_done_ids)
 bc_all_bytes = sum(b[i] for i in bc_all_ids)
@@ -797,6 +801,13 @@ assert bdr["done_bytes"] == bc_done_bytes, bdr
 assert bdr["total_bytes"] == bc_all_bytes, bdr
 assert float(bdr["byte_ratio"]) == pg_round(bc_done_bytes, bc_all_bytes, 6), bdr
 assert float(bdr["byte_pct"]) == pg_round(bc_done_bytes * 100, bc_all_bytes, 2), bdr
+
+print(
+    "[PG-4 sample] total_rows=%d payload_bytes=%d broadcast_done=%d/%d rows (%s%%) bytes=%d/%d (%s%%) relation_sizes=%s"
+    % (rem["totals"]["rows"], rem["totals"]["payload_bytes"], bdr["done_rows"], bdr["total_rows"], bdr["row_pct"],
+       bdr["done_bytes"], bdr["total_bytes"], bdr["byte_pct"], rem["relation_sizes"]),
+    file=sys.stderr,
+)
 
 # Hosted inbox pinned agent_job (713 pinned, 714 unpinned — neither dropped nor double-counted)
 assert rem["hosted_inbox_pinned_agent_jobs"] == {

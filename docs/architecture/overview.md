@@ -172,12 +172,13 @@ Centrifugo의 WebSocket 프레임 압축(`permessage-deflate` · `compression`) 
 
 | 구분 | 관측 시각(UTC) · 표본 조건 | 종류 × 상태별 행 수 · `payload` 바이트 합 · 가장 오래된 `processed_at` · 나이 구간 | 방송 `done` 비율(행 / 바이트) | `outbox` 표 · 색인 크기 |
 |---|---|---|---|---|
-| **시험 DB (격리 PG18)** | `미실측 (runtime-unverified)` (`bash scripts/tests/test_measure_broadcast_payload.sh --require-pg` PG-4: 5종 14행 알려진 표본, `hosted_agent_inbox_event` 참조 `agent_job` 1건 포함) | `미실측 (runtime-unverified)` | `미실측 (runtime-unverified)` (표본 예상 `6/9 = 66.67%`) | `미실측 (runtime-unverified)` |
+| **시험 DB (격리 PG18)** | 2026-12-14 · 격리 PG · `bash scripts/tests/test_measure_broadcast_payload.sh --require-pg` PG-4의 **알려진 14행 표본**(5종, `hosted_agent_inbox_event` 참조 `agent_job` 1건 포함, 실제 서비스 값 아님) | 합계 `14행` · `payload` 바이트 합 `2,124 B` (`broadcast` 9행 / `agent_job` 2행 / `push_candidate` · `push_system` · `webhook_delivery` 각 1행) | 행 `6/9 = 66.67%` · 바이트 `1,116/1,676 = 66.59%` | `table(pg_table_size) 49,152 B`(`heap 16,384` · `toast 8,192`) · 색인 `65,536 B` · 합 `114,688 B` |
 | **운영 인스턴스** | `미실측 (runtime-unverified)` (관측 시각 · 워크스페이스 수 · `oldest_processed_at` 범위와 함께 기록) | `미실측 (runtime-unverified)` | `미실측 (runtime-unverified)` | `미실측 (runtime-unverified)` |
 
 - **에이전트 답 1건(8 KiB = 8,192 B) 스트리밍 사본 배율**:
   - **코드 경로 확인**: `server-rust/bins/momo-agent-worker/src/partial.rs:83`(`PARTIAL_WINDOW = 750ms`)와 `server-rust/bins/momo-agent-worker/src/stream.rs:211-348`(`MessageStream::push`·`finish`)은 창마다 지금까지의 본문 전체를 `message.edited`로 다시 싣는다. 512 B × 16슬라이스(12초 상당) + 종료 쓰기 1회 기준, 그 메시지 1건이 남기는 방송 행은 **17건**(`message.new` 1 + `message.edited` `streaming=true` 15 + `message.edited` `streaming=false` 1)이고, 본문 누적 바이트만 `77,824 B`(본문 길이의 **9.50배**)이며 여기에 프레임당 JSON 봉투가 더해진다(`run_partial_pump`의 `agent.partial` 힌트는 창당 증분만 실어 선형).
-  - **격리 스택 실측값**: `미실측 (runtime-unverified)` — 격리 PG18에서 `cd server-rust && cargo test -p momo-agent-worker --test stream_message_conformance_pg t7337_ -- --ignored --nocapture --test-threads=1` 실행 후 방송 행 수 · `payload` 합(바이트) · `payload 합 ÷ 8,192` 배율을 채운다.
+  - **격리 스택 실측값**: 2026-12-14 · 격리 PG(PG18, 전용 인스턴스) · `cd server-rust && cargo test -p momo-agent-worker --test stream_message_conformance_pg t7337_ -- --ignored --nocapture --test-threads=1` 통과 — 방송 행 **17건**(`message.new` 1 + `message.edited` 스트리밍 15 + 종료 1, 코드 경로 계산과 일치) · `payload` 합 **93,895 B** · 배율 **11.46배**(본문 8,192 B 기준). 본문 누적만 77,824 B(9.50배)이고 프레임 봉투가 약 16 KB를 더한다. 운영 인스턴스 값은 아니다.
+- **도구 시간 제한(30초)**: 도구는 트랜잭션에 `statement_timeout = '30s'`를 걸고 `outbox` 전체를 행마다 `octet_length(payload::text)`로 훑는다. 끝난 행이 많이 쌓인 큰 `outbox`에서는 30초 제한에 걸릴 수 있고, 그러면 같은 실행의 방송 측정(#7336)까지 함께 받지 못한다. 그때는 값을 지어내지 않고 `미실측`으로 남기며, 한가한 시간에 다시 재거나 같은 도구를 읽기 전용 복제본에 돌려 본다(코드 변경 없음, 분할 옵션은 아직 없다).
 
 #### ② 기존 `outbox` 삭제 경로 조사
 
