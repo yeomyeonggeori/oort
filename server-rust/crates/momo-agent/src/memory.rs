@@ -676,6 +676,14 @@ const SERVE_TOPIC_COLS: &str = "requester_member_id, answer_channel_id, topic_id
 /// memory switch is off, or no topic passes all four field rules. Calls `mem_serve_topics`, which
 /// derives requester, answer channel, and restricted-run status from the `agent_run` row in DB
 /// (#6544) and delegates directly to `mem_read_topics_core` — zero post-filtering in Rust.
+///
+/// **First page only (#6597, intentional).** The worker path never follows the continuation
+/// watermark: `mem_serve_topics` does not return it and `SERVE_TOPIC_COLS` does not select it.
+/// A page is bounded by the per-request judgment cap, so `None` / a short list means "nothing
+/// shown on the first page", NOT "no topic exists for this answer" — a caller must never turn an
+/// empty result into a claim that the team has no memory on a subject. Before this feeds the answer
+/// assembly as an exhaustive source, add a `next_before_*` pair to `mem_serve_topics` and loop
+/// here (limits: ADR-0196 증보 「주제 읽기 상한」).
 pub async fn serve_topics(
     conn: &mut PgConnection,
     run_id: Uuid,
