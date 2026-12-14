@@ -136,6 +136,32 @@ read-state는 Postgres `read_state`가 유일한 권위다(ADR-0109). 클라이�
 이전 서버/개발용 fallback으로만 사용한다. REST API와 realtime 공개 도메인은 계속
 분리할 수 있으며(ADR-0002), 클라이언트는 API URL에서 realtime 주소를 추론하지 않는다.
 
+### 실시간 전송 압축 · delta · Protobuf 미사용 결정 (#7336)
+
+Centrifugo의 WebSocket 프레임 압축(`permessage-deflate` · `compression`) · delta(`allowed_delta_types` · `delta_publish`) · Protobuf 프로토콜은 **지금 켜지 않는다.**
+
+- **까닭**: 현재 `infra/centrifugo.json`, `infra/rust/docker-compose.rust.yml`, `infra/railway/railway.json` 세 곳 모두 압축 · delta 설정이 없다(기본 꺼짐). 프레임 압축은 연결마다 압축 상태를 유지해 큰 배포에서 켰을 때 CPU · 메모리가 튄 기록이 있다(Centrifugo 공식 블로그 2024-08-19). delta와 Protobuf 역시 전송량 병목이 실측되기 전에 선제 도입하면 클라이언트·서버 프로토콜 복잡도와 호환 부담만 커진다. 설정 가드(`scripts/tests/check_railway_catalog.py`)가 위 세 곳 어디에든 `compression` · `allowed_delta_types` · `delta_publish`가 실수로 들어오면 실패로 막는다.
+- **저장된 방송 payload 추정량 측정 도구와 첫 측정값**: 다시 검토할 때 근거가 될 숫자는 읽기 전용 도구 `scripts/measure_broadcast_payload.sh`(doctor의 `stack.outbox`와 같은 소유자 연결, 읽기 전용 트랜잭션, 채널 이름 · 워크스페이스 id · 본문 · 미등록 이벤트 종류 미출력)로 잰다. 오늘과 가장 오래된 날(불완전한 하루)은 온전한 날 합계에서 빼고 따로 표시하며, **임의 문턱을 정해 두지 않는다.**
+  - **첫 측정값**: `미측정 (runtime-unverified)` — 운영/팀 인스턴스에서 연속한 온전한 날 7일 이상 표본을 모아 `scripts/measure_broadcast_payload.sh`를 실행한 뒤 아래 표를 채운다.
+
+| 항목 | 값 |
+|---|---|
+| 관측 기간 (UTC, 온전한 날 기준 — 가장 오래된 날·오늘 제외) | `미측정 (runtime-unverified)` (연속한 온전한 날 7일 이상 필요) |
+| 그 기간의 활성 멤버 수 · 에이전트 수 | `미측정 (runtime-unverified)` |
+| 방송 행 건수 · `payload` 바이트 합 (`done` / `failed` / `pending` / `processing`) | `미측정 (runtime-unverified)` |
+| `done` 가운데 발행 없이 닫힌 행(`last_error = 'no audience'`) · 재시도 행(`attempts >= 2`) | `미측정 (runtime-unverified)` |
+| 스트리밍 수정(`message.edited`, `props["momo.stream"].streaming = true`) 바이트 비율 | `미측정 (runtime-unverified)` |
+
+- **이 값의 한계 넷과 후속 측정**: 도구가 재는 것은 실제 발행 바이트가 아니라 **「저장된 방송 payload 추정량」**(`outbox`의 `kind = 'broadcast'` 행 `octet_length(payload::text)`)이다.
+  1. relay는 받는 사람이 없으면 Centrifugo에 발행하지 않고 `last_error = 'no audience'` 메모로 `done` 처리한다(도구가 따로 세지만 실제 발행 바이트는 0).
+  2. 읽기 바닥이 있는 방 프레임은 `server-rust/bins/momo-relay/src/lib.rs`의 `divert`가 개인 채널로 돌리며 본문이 달라진다.
+  3. 일시 실패 뒤 재시도한 행(`attempts >= 2`)은 같은 행을 여러 번 발행할 수 있다.
+  4. 입력 중 · 접속 상태 같은 휘발 신호는 outbox를 거치지 않으며(`server-rust/crates/momo-ephemeral`, ADR-0149), 받는 연결 수를 곱한 팬아웃 전송량도 아니다.
+  - **후속 측정으로 남기는 것**: **연결당 실제 전송 바이트**, **폰 통신망에서 채널을 여는 시간**.
+- **켜는 날 함께 넣을 것**:
+  - 프레임 압축을 켜는 날에는 `websocket.decompressed_message_size_limit`를 반드시 명시한다(**Centrifugo 6.8.4 이상**).
+  - delta를 켜는 날에는 **Centrifugo 6.10.4 이상**을 사용한다.
+
 ### 첨부 저장 어댑터
 
 ADR-0127에 따라 첨부 REST·클라이언트 계약은 하나이고 저장 구현만 부팅 env로 선택한다.

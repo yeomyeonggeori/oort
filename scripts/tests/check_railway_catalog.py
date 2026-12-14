@@ -320,6 +320,87 @@ def online_namespace_errors(namespaces: object, where: str) -> list[str]:
     return []
 
 
+CENTRIFUGO_FORBIDDEN_KEY_TOKENS = ("compression", "allowed_delta_types", "delta_publish")
+
+
+def _find_forbidden_centrifugo_json_keys(node: object, prefix: str = "") -> list[str]:
+    hits: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = "%s.%s" % (prefix, key) if prefix else str(key)
+            key_lower = str(key).lower()
+            if any(token in key_lower for token in CENTRIFUGO_FORBIDDEN_KEY_TOKENS):
+                hits.append(path)
+            hits.extend(_find_forbidden_centrifugo_json_keys(value, path))
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            hits.extend(_find_forbidden_centrifugo_json_keys(item, "%s[%d]" % (prefix, idx)))
+    return hits
+
+
+def centrifugo_no_compression_errors(
+    centrifugo_json: dict, compose: str, services: dict
+) -> list[str]:
+    """#7336: realtime compression and delta stay OFF across all three Centrifugo config locations."""
+    errors: list[str] = []
+    for path in sorted(set(_find_forbidden_centrifugo_json_keys(centrifugo_json))):
+        errors.append(
+            "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids %s" % path
+        )
+
+    compose_env = compose_env_values(compose)
+    for svc_name, env_map in sorted(compose_env.items()):
+        for key, raw_val in sorted(env_map.items()):
+            if not key.startswith("CENTRIFUGO_"):
+                continue
+            key_lower = key.lower()
+            if any(token in key_lower for token in CENTRIFUGO_FORBIDDEN_KEY_TOKENS):
+                errors.append(
+                    "centrifugo compression/delta guard (#7336): docker-compose.rust.yml %s.%s is forbidden"
+                    % (svc_name, key)
+                )
+            val_stripped = raw_val.strip().strip("'\"")
+            if val_stripped.startswith(("{", "[")):
+                try:
+                    parsed = json.loads(val_stripped)
+                except json.JSONDecodeError:
+                    parsed = None
+                if parsed is not None:
+                    for path in sorted(set(_find_forbidden_centrifugo_json_keys(parsed, key))):
+                        errors.append(
+                            "centrifugo compression/delta guard (#7336): docker-compose.rust.yml %s.%s forbids %s"
+                            % (svc_name, key, path)
+                        )
+
+    for svc_name, svc in sorted(services.items()):
+        if not isinstance(svc, dict):
+            continue
+        svc_vars = svc.get("variables")
+        if not isinstance(svc_vars, dict):
+            continue
+        for key, raw_val in sorted(svc_vars.items()):
+            if svc_name != "centrifugo" and not key.startswith("CENTRIFUGO_"):
+                continue
+            key_lower = key.lower()
+            if any(token in key_lower for token in CENTRIFUGO_FORBIDDEN_KEY_TOKENS):
+                errors.append(
+                    "centrifugo compression/delta guard (#7336): railway.json %s.%s is forbidden"
+                    % (svc_name, key)
+                )
+            if isinstance(raw_val, str) and raw_val.strip().startswith(("{", "[")):
+                try:
+                    parsed = json.loads(raw_val)
+                except json.JSONDecodeError:
+                    parsed = None
+                if parsed is not None:
+                    for path in sorted(set(_find_forbidden_centrifugo_json_keys(parsed, key))):
+                        errors.append(
+                            "centrifugo compression/delta guard (#7336): railway.json %s.%s forbids %s"
+                            % (svc_name, key, path)
+                        )
+    return errors
+
+
 # Leaf settings of infra/centrifugo.json the catalog's Centrifugo literals carry
 # (lists are one setting). A new key there must be carried here first.
 KNOWN_CENTRIFUGO_SETTINGS = {
@@ -800,6 +881,7 @@ def push_start_errors(service: str, svc: dict, key_var: str, path_var: str) -> l
 
 def centrifugo_errors(services: dict, centrifugo_json: dict, compose: str) -> list[str]:
     errors: list[str] = []
+    errors.extend(centrifugo_no_compression_errors(centrifugo_json, compose, services))
     cent = services["centrifugo"]
     cent_vars = cent.get("variables") if isinstance(cent.get("variables"), dict) else {}
     for name, value in CENTRIFUGO_MAP.items():
@@ -1693,6 +1775,17 @@ def mutate_catalog(kind: str, data: dict) -> None:
         cent_vars["CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_INCLUDE_CONNECTION_META"] = "false"
     elif kind == "centrifugo-subscription-token-off":
         cent_vars["CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_ENABLED"] = "false"
+    elif kind == "railway-centrifugo-compression":
+        cent_vars["CENTRIFUGO_WEBSOCKET_COMPRESSION"] = "true"
+    elif kind == "railway-centrifugo-allowed-delta-types":
+        cent_vars["CENTRIFUGO_CHANNEL_NAMESPACES"] = replace_once(
+            cent_vars["CENTRIFUGO_CHANNEL_NAMESPACES"],
+            '"name":"ch","presence":true,',
+            '"name":"ch","presence":true,"allowed_delta_types":["fossil"],',
+            kind,
+        )
+    elif kind == "railway-centrifugo-delta-publish":
+        cent_vars["CENTRIFUGO_CHANNEL_DELTA_PUBLISH"] = "true"
     elif kind == "api-volume-missing":
         del api["volume"]
     elif kind == "api-run-uid-missing":
@@ -2057,6 +2150,9 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("centrifugo-endpoint-drift", "centrifugo CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT"),
     ("centrifugo-connection-meta-off", "centrifugo CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_INCLUDE_CONNECTION_META"),
     ("centrifugo-subscription-token-off", "centrifugo CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_ENABLED"),
+    ("railway-centrifugo-compression", "centrifugo compression/delta guard (#7336): railway.json centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION"),
+    ("railway-centrifugo-allowed-delta-types", "centrifugo compression/delta guard (#7336): railway.json centrifugo.CENTRIFUGO_CHANNEL_NAMESPACES"),
+    ("railway-centrifugo-delta-publish", "centrifugo compression/delta guard (#7336): railway.json centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH"),
     ("api-volume-missing", "api volume mountPath"),
     ("api-run-uid-missing", "api RAILWAY_RUN_UID"),
     ("api-keeps-superuser", "keeps pre-deploy secrets in the server env (env -u missing): MIGRATE_DATABASE_URL"),
@@ -2203,6 +2299,12 @@ COMPOSE_MUTATIONS: tuple[tuple[str, str], ...] = (
      "compose api and agent-worker must declare the same expression for MODEL_VAULT_INTERNAL_AUTH_KEY"),
     ("compose-worker-public-ports",
      "compose agent-worker must publish 0 ports"),
+    ("compose-centrifugo-compression",
+     "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION"),
+    ("compose-centrifugo-allowed-delta-types",
+     "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_ALLOWED_DELTA_TYPES"),
+    ("compose-centrifugo-delta-publish",
+     "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH"),
 )
 
 
@@ -2261,6 +2363,30 @@ def mutate_compose(kind: str, text: str) -> str:
             "agent-worker",
             "    networks:\n      - private\n",
             "    ports:\n      - \"8091:8091\"\n    networks:\n      - private\n",
+            kind,
+        )
+    if kind == "compose-centrifugo-compression":
+        return edit_compose_service(
+            text,
+            "centrifugo",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n      CENTRIFUGO_WEBSOCKET_COMPRESSION: \"true\"\n",
+            kind,
+        )
+    if kind == "compose-centrifugo-allowed-delta-types":
+        return edit_compose_service(
+            text,
+            "centrifugo",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n      CENTRIFUGO_CHANNEL_ALLOWED_DELTA_TYPES: \"fossil\"\n",
+            kind,
+        )
+    if kind == "compose-centrifugo-delta-publish":
+        return edit_compose_service(
+            text,
+            "centrifugo",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n",
+            "      CENTRIFUGO_LOG_LEVEL: ${CENTRIFUGO_LOG_LEVEL:-info}\n      CENTRIFUGO_CHANNEL_DELTA_PUBLISH: \"true\"\n",
             kind,
         )
     raise SystemExit("unknown compose mutation %s" % kind)
@@ -2343,6 +2469,32 @@ def prove_mutations(
         if not any("infra/centrifugo.json settings differ" in error for error in errors):
             raise SystemExit("mutation centrifugo-json-new-key did not fail: %s" % errors)
         print("mutation centrifugo-json-new-key RED (infra/centrifugo.json settings differ)")
+        # #7336: infra/centrifugo.json gains compression or delta keys (top-level or inside namespace).
+        for label, mutator, needle in (
+            (
+                "centrifugo-json-compression",
+                lambda doc: doc.setdefault("websocket", {}).__setitem__("compression", True),
+                "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids websocket.compression",
+            ),
+            (
+                "centrifugo-json-allowed-delta-types",
+                lambda doc: doc["channel"]["namespaces"][1].__setitem__("allowed_delta_types", ["fossil"]),
+                "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids channel.namespaces[1].allowed_delta_types",
+            ),
+            (
+                "centrifugo-json-delta-publish",
+                lambda doc: doc["channel"]["namespaces"][1].__setitem__("delta_publish", True),
+                "centrifugo compression/delta guard (#7336): infra/centrifugo.json forbids channel.namespaces[1].delta_publish",
+            ),
+        ):
+            mutated_cent = json.loads(centrifugo_path.read_text())
+            mutator(mutated_cent)
+            dest_mut = scratch / ("%s.json" % label)
+            dest_mut.write_text(json.dumps(mutated_cent))
+            errors = collect_errors(catalog_path, compose_path, dest_mut, keys_path, readme_path)
+            if not any(needle in error for error in errors):
+                raise SystemExit("mutation %s did not fail naming %s: %s" % (label, needle, errors))
+            print("mutation %s RED (%s)" % (label, needle))
     if (
         file_digest(catalog_path),
         file_digest(readme_path),
@@ -2358,13 +2510,99 @@ def prove_mutations(
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("railway_json")
-    parser.add_argument("compose_yml")
-    parser.add_argument("centrifugo_json", help="infra/centrifugo.json, the settings the env literals replace")
-    parser.add_argument("generator_keys", help="file with one generator key per line")
-    parser.add_argument("readme")
+    parser.add_argument("railway_json", nargs="?")
+    parser.add_argument("compose_yml", nargs="?")
+    parser.add_argument("centrifugo_json", nargs="?", help="infra/centrifugo.json, the settings the env literals replace")
+    parser.add_argument("generator_keys", nargs="?", help="file with one generator key per line")
+    parser.add_argument("readme", nargs="?")
     parser.add_argument("--prove-mutations", action="store_true")
+    parser.add_argument(
+        "--check-centrifugo-no-compression",
+        action="store_true",
+        help="Run only the #7336 Centrifugo compression/delta guard across the 3 config files",
+    )
     args = parser.parse_args(argv)
+    if args.check_centrifugo_no_compression:
+        root = Path(__file__).resolve().parents[2]
+        railway_path = Path(args.railway_json) if args.railway_json else root / "infra/railway/railway.json"
+        compose_path = Path(args.compose_yml) if args.compose_yml else root / "infra/rust/docker-compose.rust.yml"
+        cent_path = Path(args.centrifugo_json) if args.centrifugo_json else root / "infra/centrifugo.json"
+        cent_doc = json.loads(cent_path.read_text())
+        compose_text = compose_path.read_text()
+        services = json.loads(railway_path.read_text())["services"]
+        errors = centrifugo_no_compression_errors(cent_doc, compose_text, services)
+        if errors:
+            raise SystemExit("; ".join(errors))
+        print("centrifugo no-compression/no-delta guard ok (3 config locations)")
+        if args.prove_mutations:
+            for label, kind, needle in (
+                (
+                    "centrifugo-json-compression",
+                    "cent-compression",
+                    "infra/centrifugo.json forbids websocket.compression",
+                ),
+                (
+                    "centrifugo-json-allowed-delta-types",
+                    "cent-delta-types",
+                    "infra/centrifugo.json forbids channel.namespaces[1].allowed_delta_types",
+                ),
+                (
+                    "centrifugo-json-delta-publish",
+                    "cent-delta-publish",
+                    "infra/centrifugo.json forbids channel.namespaces[1].delta_publish",
+                ),
+                (
+                    "compose-centrifugo-compression",
+                    "compose-centrifugo-compression",
+                    "docker-compose.rust.yml centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION",
+                ),
+                (
+                    "compose-centrifugo-allowed-delta-types",
+                    "compose-centrifugo-allowed-delta-types",
+                    "docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_ALLOWED_DELTA_TYPES",
+                ),
+                (
+                    "compose-centrifugo-delta-publish",
+                    "compose-centrifugo-delta-publish",
+                    "docker-compose.rust.yml centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH",
+                ),
+                (
+                    "railway-centrifugo-compression",
+                    "railway-centrifugo-compression",
+                    "railway.json centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION",
+                ),
+                (
+                    "railway-centrifugo-allowed-delta-types",
+                    "railway-centrifugo-allowed-delta-types",
+                    "railway.json centrifugo.CENTRIFUGO_CHANNEL_NAMESPACES",
+                ),
+                (
+                    "railway-centrifugo-delta-publish",
+                    "railway-centrifugo-delta-publish",
+                    "railway.json centrifugo.CENTRIFUGO_CHANNEL_DELTA_PUBLISH",
+                ),
+            ):
+                m_cent = copy.deepcopy(cent_doc)
+                m_compose = compose_text
+                m_services = copy.deepcopy(services)
+                if kind == "cent-compression":
+                    m_cent.setdefault("websocket", {})["compression"] = True
+                elif kind == "cent-delta-types":
+                    m_cent["channel"]["namespaces"][1]["allowed_delta_types"] = ["fossil"]
+                elif kind == "cent-delta-publish":
+                    m_cent["channel"]["namespaces"][1]["delta_publish"] = True
+                elif kind.startswith("compose-"):
+                    m_compose = mutate_compose(kind, compose_text)
+                else:
+                    fake_data = {"services": m_services}
+                    mutate_catalog(kind, fake_data)
+                m_errors = centrifugo_no_compression_errors(m_cent, m_compose, m_services)
+                if not any(needle in err for err in m_errors):
+                    raise SystemExit("mutation %s did not fail naming %s: %s" % (label, needle, m_errors))
+                print("mutation %s RED (%s)" % (label, needle))
+        return 0
+    if not all((args.railway_json, args.compose_yml, args.centrifugo_json, args.generator_keys, args.readme)):
+        parser.error("railway_json, compose_yml, centrifugo_json, generator_keys, and readme are required")
     paths = [
         Path(args.railway_json),
         Path(args.compose_yml),
