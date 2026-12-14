@@ -2,12 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { ApiError, fetchInbox, isInboxAbsent, markInboxItemRead, markInboxReadAll } from "../../lib/api";
 import {
+  TEAM_MEMORY_ADMIN_NOTIFIED_EVENT,
   asInboxEvent,
   inboxQueryString,
   isFollowedUnreadSignal,
+  isTeamMemoryAdminNotifiedSignal,
   parseInboxItem,
   parseInboxPage,
   parseInboxTimeMs,
+  parseTeamMemoryAdminNotice,
   readStateRailChannelName,
 } from "./serverInbox";
 import { isServerItemUnread, matchesMailboxFilter, mailboxCounts, serverEntry } from "./mailbox";
@@ -296,5 +299,85 @@ describe("isServerItemUnread: 위치가 항목을 지났으면 목록이 낡았�
     expect(plain.unread).toBe(true);
     expect(passed.unread).toBe(false);
     expect({ ...passed, unread: true }).toEqual(plain);
+  });
+});
+
+describe("팀 기억 관리자 알림 (InboxPage.teamMemoryNotices, #7381 · #7390)", () => {
+  const NOTICE_ID = "00000000-0000-7000-8000-0000000009c1";
+  const AGENT_ID = "00000000-0000-7000-8000-0000000009c2";
+  const ACTOR_ID = "00000000-0000-7000-8000-0000000009c3";
+
+  it("rollout_required와 teammate_call_enabled 알림을 파싱하고 없는 필드는 지어내지 않는다", () => {
+    const rollout = parseTeamMemoryAdminNotice({
+      id: NOTICE_ID,
+      kind: "rollout_required",
+      summaryLine: "에이전트별 팀 기억 허용을 확인해 주세요.",
+      createdAt: "2026-12-14T08:00:00.123456Z",
+      readAt: null,
+    });
+    expect(rollout).toEqual({
+      id: NOTICE_ID,
+      kind: "rollout_required",
+      summaryLine: "에이전트별 팀 기억 허용을 확인해 주세요.",
+      createdAtMs: Date.UTC(2026, 11, 14, 8, 0, 0, 123),
+      readAtMs: null,
+    });
+    expect("agentMemberId" in rollout!).toBe(false);
+    expect("actorMemberId" in rollout!).toBe(false);
+
+    const teammate = parseTeamMemoryAdminNotice({
+      id: NOTICE_ID,
+      kind: "teammate_call_enabled",
+      agentMemberId: AGENT_ID,
+      actorMemberId: ACTOR_ID,
+      summaryLine: "내 비서의 팀원 호출이 켜졌어요.",
+      createdAt: "2026-12-14T08:01:00.000000Z",
+      readAt: "2026-12-14T08:02:00.000000Z",
+    });
+    expect(teammate).toEqual({
+      id: NOTICE_ID,
+      kind: "teammate_call_enabled",
+      agentMemberId: AGENT_ID,
+      actorMemberId: ACTOR_ID,
+      summaryLine: "내 비서의 팀원 호출이 켜졌어요.",
+      createdAtMs: Date.UTC(2026, 11, 14, 8, 1, 0),
+      readAtMs: Date.UTC(2026, 11, 14, 8, 2, 0),
+    });
+
+    expect(parseTeamMemoryAdminNotice({ id: NOTICE_ID, kind: "unknown", summaryLine: "x", createdAt: "2026-12-14T08:00:00Z", readAt: null })).toBeNull();
+    expect(parseTeamMemoryAdminNotice({ id: "", kind: "rollout_required", summaryLine: "x", createdAt: "2026-12-14T08:00:00Z", readAt: null })).toBeNull();
+  });
+
+  it("InboxPage에서 teamMemoryNotices가 비거나 없으면 키를 생략하고, 있으면 깨진 줄만 걸러 싣는다", () => {
+    const legacy = parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 });
+    expect(legacy).toEqual({ items: [], nextCursor: null, unreadCount: 0 });
+    expect("teamMemoryNotices" in legacy!).toBe(false);
+
+    const empty = parseInboxPage({ items: [], nextCursor: null, unreadCount: 0, teamMemoryNotices: [] });
+    expect("teamMemoryNotices" in empty!).toBe(false);
+
+    const withNotices = parseInboxPage({
+      items: [],
+      nextCursor: null,
+      unreadCount: 1,
+      teamMemoryNotices: [
+        {
+          id: NOTICE_ID,
+          kind: "rollout_required",
+          summaryLine: "허용 목록을 확인해 주세요.",
+          createdAt: "2026-12-14T08:00:00Z",
+          readAt: null,
+        },
+        { id: "bad", kind: "invalid" },
+      ],
+    });
+    expect(withNotices?.teamMemoryNotices).toHaveLength(1);
+    expect(withNotices?.teamMemoryNotices?.[0]?.id).toBe(NOTICE_ID);
+  });
+
+  it("개인 채널의 memory.agent_grant.admin_notified 신호만 참으로 가른다", () => {
+    expect(isTeamMemoryAdminNotifiedSignal({ type: TEAM_MEMORY_ADMIN_NOTIFIED_EVENT })).toBe(true);
+    expect(isTeamMemoryAdminNotifiedSignal({ type: "inbox_item.created" })).toBe(false);
+    expect(isTeamMemoryAdminNotifiedSignal(null)).toBe(false);
   });
 });

@@ -3252,6 +3252,43 @@ export const messageKeys = [
   "memory.timeline.stateCurrent",
   "memory.timeline.stateDecayed",
   "memory.timeline.stateMerged",
+  "memoryGrants.action.grant",
+  "memoryGrants.action.ownerResume",
+  "memoryGrants.action.ownerTurnOff",
+  "memoryGrants.action.revoke",
+  "memoryGrants.callable.ownerOnly",
+  "memoryGrants.callable.teammates",
+  "memoryGrants.error.adminGrantRequired",
+  "memoryGrants.error.failed",
+  "memoryGrants.error.notProvided",
+  "memoryGrants.error.offline",
+  "memoryGrants.error.rateLimited",
+  "memoryGrants.error.unauthorized",
+  "memoryGrants.error.unavailableOrForbidden",
+  "memoryGrants.kind.pending",
+  "memoryGrants.kind.personal",
+  "memoryGrants.kind.team",
+  "memoryGrants.license.externalRuntime",
+  "memoryGrants.license.owner",
+  "memoryGrants.license.team",
+  "memoryGrants.place.dedicatedRunner",
+  "memoryGrants.place.externalConnection",
+  "memoryGrants.place.insideServer",
+  "memoryGrants.place.localMachine",
+  "memoryGrants.place.outsideServer",
+  "memoryGrants.place.sameServer",
+  "memoryGrants.place.sharedRunner",
+  "memoryGrants.screen.empty",
+  "memoryGrants.screen.lead",
+  "memoryGrants.screen.notProvided",
+  "memoryGrants.screen.ownerLead",
+  "memoryGrants.screen.ownerTitle",
+  "memoryGrants.screen.teammateCallNotice",
+  "memoryGrants.screen.title",
+  "memoryGrants.state.granted",
+  "memoryGrants.state.notGranted",
+  "memoryGrants.state.ownerOptedOut",
+  "memoryGrants.state.revoked",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -11471,6 +11508,43 @@ export const argumentSpecs = {
   "memory.timeline.stateCurrent": {},
   "memory.timeline.stateDecayed": {},
   "memory.timeline.stateMerged": {},
+  "memoryGrants.action.grant": {},
+  "memoryGrants.action.ownerResume": {},
+  "memoryGrants.action.ownerTurnOff": {},
+  "memoryGrants.action.revoke": {},
+  "memoryGrants.callable.ownerOnly": {},
+  "memoryGrants.callable.teammates": {},
+  "memoryGrants.error.adminGrantRequired": {},
+  "memoryGrants.error.failed": {},
+  "memoryGrants.error.notProvided": {},
+  "memoryGrants.error.offline": {},
+  "memoryGrants.error.rateLimited": {},
+  "memoryGrants.error.unauthorized": {},
+  "memoryGrants.error.unavailableOrForbidden": {},
+  "memoryGrants.kind.pending": {},
+  "memoryGrants.kind.personal": {},
+  "memoryGrants.kind.team": {},
+  "memoryGrants.license.externalRuntime": {},
+  "memoryGrants.license.owner": {},
+  "memoryGrants.license.team": {},
+  "memoryGrants.place.dedicatedRunner": {},
+  "memoryGrants.place.externalConnection": {},
+  "memoryGrants.place.insideServer": {},
+  "memoryGrants.place.localMachine": {},
+  "memoryGrants.place.outsideServer": {},
+  "memoryGrants.place.sameServer": {},
+  "memoryGrants.place.sharedRunner": {},
+  "memoryGrants.screen.empty": {},
+  "memoryGrants.screen.lead": {},
+  "memoryGrants.screen.notProvided": {},
+  "memoryGrants.screen.ownerLead": {},
+  "memoryGrants.screen.ownerTitle": {},
+  "memoryGrants.screen.teammateCallNotice": {},
+  "memoryGrants.screen.title": {},
+  "memoryGrants.state.granted": {},
+  "memoryGrants.state.notGranted": {},
+  "memoryGrants.state.ownerOptedOut": {},
+  "memoryGrants.state.revoked": {},
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -20046,6 +20120,43 @@ export interface MessageArgs {
   "memory.timeline.stateCurrent": Record<string, never>;
   "memory.timeline.stateDecayed": Record<string, never>;
   "memory.timeline.stateMerged": Record<string, never>;
+  "memoryGrants.action.grant": Record<string, never>;
+  "memoryGrants.action.ownerResume": Record<string, never>;
+  "memoryGrants.action.ownerTurnOff": Record<string, never>;
+  "memoryGrants.action.revoke": Record<string, never>;
+  "memoryGrants.callable.ownerOnly": Record<string, never>;
+  "memoryGrants.callable.teammates": Record<string, never>;
+  "memoryGrants.error.adminGrantRequired": Record<string, never>;
+  "memoryGrants.error.failed": Record<string, never>;
+  "memoryGrants.error.notProvided": Record<string, never>;
+  "memoryGrants.error.offline": Record<string, never>;
+  "memoryGrants.error.rateLimited": Record<string, never>;
+  "memoryGrants.error.unauthorized": Record<string, never>;
+  "memoryGrants.error.unavailableOrForbidden": Record<string, never>;
+  "memoryGrants.kind.pending": Record<string, never>;
+  "memoryGrants.kind.personal": Record<string, never>;
+  "memoryGrants.kind.team": Record<string, never>;
+  "memoryGrants.license.externalRuntime": Record<string, never>;
+  "memoryGrants.license.owner": Record<string, never>;
+  "memoryGrants.license.team": Record<string, never>;
+  "memoryGrants.place.dedicatedRunner": Record<string, never>;
+  "memoryGrants.place.externalConnection": Record<string, never>;
+  "memoryGrants.place.insideServer": Record<string, never>;
+  "memoryGrants.place.localMachine": Record<string, never>;
+  "memoryGrants.place.outsideServer": Record<string, never>;
+  "memoryGrants.place.sameServer": Record<string, never>;
+  "memoryGrants.place.sharedRunner": Record<string, never>;
+  "memoryGrants.screen.empty": Record<string, never>;
+  "memoryGrants.screen.lead": Record<string, never>;
+  "memoryGrants.screen.notProvided": Record<string, never>;
+  "memoryGrants.screen.ownerLead": Record<string, never>;
+  "memoryGrants.screen.ownerTitle": Record<string, never>;
+  "memoryGrants.screen.teammateCallNotice": Record<string, never>;
+  "memoryGrants.screen.title": Record<string, never>;
+  "memoryGrants.state.granted": Record<string, never>;
+  "memoryGrants.state.notGranted": Record<string, never>;
+  "memoryGrants.state.ownerOptedOut": Record<string, never>;
+  "memoryGrants.state.revoked": Record<string, never>;
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;
