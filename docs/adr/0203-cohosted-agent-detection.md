@@ -17,6 +17,7 @@
 - 역방향: 2026-10-25 D6(Hermes 도구 잠금)은 [ADR-0210](0210-host-ops-team-box-shell-curated-install.md)(#4347)이 바꾸지 않는다. 팀 박스는 Hermes와 별개의 컴퓨터이고 Hermes 컨테이너(`/opt/data`)에는 셸을 붙이지 않으며 Hermes `terminal` 백엔드를 박스로 향하게 하지 않는다. 본문 결정은 바꾸지 않았다.
 - 역방향: 2026-10-25 A4′(Accepted 2026-10-26)는 [ADR-0184](0184-platform-neutral-agent-driven-selfhost.md) D3의 「정본 키에서만」을 옵트인 경로에 한해 좁힌다. Accepted 전에는 0184 본문을 고치지 않고, Accepted 뒤 구현 이슈가 D3에 한 줄 역참조를 더한다. 10-25 증보(#4336)의 「바뀌지 않는 것」이 적은 A4 불변은 그 증보 시점의 서술이고, A4′가 Accepted되면 A4의 해당 문장은 이 절이 대체한다.
 - 역방향: 2026-11-05 [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) 증보 v4(#5342)는 (1) 이 ADR의 `operator_env` 핀을 도우미가 읽는 새 소비자가 된다(도우미가 팀 Hermes를 도구처럼 부름). D6(도구 잠금)·R(기억·세션 검색 끔)이 그 위임의 전제이고 이 ADR은 둘을 바꾸지 않는다. (2) **증보 K-S2의 「서버는 이 셋(`OORT_COHOSTED_AGENT_*`)을 api 서비스 env에서만 읽는다」와 알려진 한계 (1)의 「워커 env에 같은 attest를 요구하지 않았다」를 뒤집는다** — 워커도 세 변수(`TOOLS_LOCKED`·`CONNECTORS_LOCKED`·`CONNECTOR_APPS`)를 읽고, 템플릿(compose·Railway·`self_host_env.sh`)이 워커에도 같은 값을 두며, 카탈로그 검사기와 env 모드 시험이 api↔워커 일치를 요구한다(위임 문 G4, 증보 v4 P14-S1). K-S2의 배달 판정(`connector_trial_stop`)과 `connector-owner` 라우트는 바뀌지 않는다. 본문 결정은 바꾸지 않았다.
+- 증보 포인터: 2026-12-14 [ADR-0196 증보](0196-team-memory-v2.md#memory-door)(`#7374`, **Accepted**, 2026-12-14 owner 승인)에서도 같은 서버 Hermes의 자체 기억(`memory` · `session_search`)은 계속 잠근다(2026-11-01 증보 R2·R3 유지, 본문 결정은 바꾸지 않았다).
 - 표기: [V] 직접 확인(저장소 코드·문서 또는 이 세션에서 받은 공식 문서 원문) · **[추정]** 해석·계산 · [확인 필요] 구현 전 확인 · `runtime-unverified` 실행 안 함. 이 문서는 설계이고 코드·인프라를 바꾸지 않았다.
 
 ## 맥락
