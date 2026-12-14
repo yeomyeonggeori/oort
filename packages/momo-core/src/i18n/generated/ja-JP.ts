@@ -1846,6 +1846,33 @@ export const catalog: MessageCatalog = {
       "value": " が入力中"
     }
   ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "約"
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分後に期限切れ"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "1分以内に期限切れ"
+    }
+  ],
   "common.calendar.dateLabel": [
     {
       "type": 0,
@@ -2404,10 +2431,64 @@ export const catalog: MessageCatalog = {
       "value": "パネルを狭く表示"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "有効"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "状態確認失敗"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "状態確認中"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "無効"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "状態を確認できません"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "決まった言葉だけ話します · AIをつなぐと目覚めます"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "モデル"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "開始"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "状態"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2557,7 +2638,7 @@ export const catalog: MessageCatalog = {
   "directory.liveness.shortWokenNotCollected": [
     {
       "type": 0,
-      "value": "未取得"
+      "value": "起動済み・未取得"
     }
   ],
   "directory.liveness.shortWorkWaiting": [
@@ -8335,7 +8416,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.claimed": [
     {
       "type": 0,
-      "value": "受け取り済み"
+      "value": "取得"
     }
   ],
   "sidebar.now.connectionMaybeOff": [
@@ -8375,6 +8456,177 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだ受け取られていません"
+    }
+  ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントが承認を待っています。"
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントが作業を取得しました。まだ報告はありません。"
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントはまだ作業を取得していません。"
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントが作業中です。"
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体が承認を待っています。"
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が承認を待っています。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体が待機中です。"
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が待機中です。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体が作業中です。"
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が作業中です。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [
@@ -8609,6 +8861,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中"
+    }
+  ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "実行中"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "思考中"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル済み"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "信号途絶"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "タイムアウト"
     }
   ],
   "timeline.send.cancel": [

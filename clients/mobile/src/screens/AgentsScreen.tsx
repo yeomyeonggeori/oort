@@ -151,8 +151,9 @@ export default function AgentsScreen({
         channels: channelsQuery.groups.channels,
         dms: channelsQuery.groups.dms,
         sessions: sessionsQuery.data,
+        formatMessage,
       }),
-    [members, channelsQuery.groups, sessionsQuery.data],
+    [members, channelsQuery.groups, sessionsQuery.data, formatMessage],
   );
 
   // The ROSTER is this list. Without it there are no rows at all, so its failure
@@ -323,6 +324,7 @@ export default function AgentsScreen({
                     memberId,
                     UNKNOWN_AGENT_NAME,
                   ),
+                formatMessage,
               )}
               railLive={railLive}
               onPress={() => onOpenAgent(item)}

@@ -57,5 +57,17 @@
   "timeline.appearanceCard.guideEmpty": "目前没有可在对话中更改的项目。",
   "timeline.appearanceCard.resetTitle": "恢复默认",
   "timeline.appearanceCard.resetEmpty": "没有需要恢复的内容。",
-  "timeline.send.reasonAndAction": "{reason} · {action}"
+  "timeline.send.reasonAndAction": "{reason} · {action}",
+  "timeline.requestWord.thinking": "思考中",
+  "timeline.requestWord.executing": "执行中",
+  "timeline.requestWord.done": "完成",
+  "timeline.requestWord.declined": "已拒绝",
+  "timeline.requestWord.expired": "已过期",
+  "timeline.requestWord.failed": "失败",
+  "timeline.requestWord.cancelled": "已取消",
+  "timeline.runPhase.succeeded": "已完成",
+  "timeline.runPhase.cancelled": "已取消",
+  "timeline.runPhase.timedOut": "已超时",
+  "timeline.runPhase.signalLost": "信号丢失",
+  "timeline.runPhase.pausedCompact": "已暂停"
 }

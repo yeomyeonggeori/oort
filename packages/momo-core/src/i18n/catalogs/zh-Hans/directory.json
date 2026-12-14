@@ -22,7 +22,7 @@
   "directory.liveness.shortResponsive": "已响应",
   "directory.liveness.shortAliveIdle": "在线",
   "directory.liveness.shortWorkWaiting": "任务积压",
-  "directory.liveness.shortWokenNotCollected": "未领取",
+  "directory.liveness.shortWokenNotCollected": "已唤醒未领取",
   "directory.liveness.shortUnresponsive": "无响应",
   "directory.liveness.shortQuiet": "静默",
   "directory.liveness.shortError": "已拒绝",
@@ -47,5 +47,14 @@
   "directory.wake.failureNotFound": "未能唤醒。此服务器可能未启用门铃，或者你没有唤醒权限。",
   "directory.wake.failureConflict": "无法唤醒。连接已关闭或未注册门铃。",
   "directory.wake.failureForbidden": "你没有权限唤醒此代理。",
-  "directory.wake.failureUnknown": "未能再次唤醒。请稍后再试。"
+  "directory.wake.failureUnknown": "未能再次唤醒。请稍后再试。",
+  "directory.agentLifecycle.active": "活跃",
+  "directory.agentLifecycle.paused": "已暂停",
+  "directory.agentLifecycle.disabled": "已停用",
+  "directory.agentLifecycle.checking": "检查状态中",
+  "directory.agentLifecycle.checkFailed": "状态检查失败",
+  "directory.agentLifecycle.unreadable": "无法查看状态",
+  "directory.hubDetail.status": "状态",
+  "directory.hubDetail.started": "开始",
+  "directory.hubDetail.model": "模型"
 }

@@ -1,8 +1,7 @@
 import type { MessageService } from "../../i18n/types";
-import { REQUEST_WORD } from "./runPhase";
+import { requestWord, runPhaseDetail, runPhaseLabel } from "./runPhase";
 import type { AgentLiveness } from "../../lib/api";
-import { particleFor } from "../../lib/koreanParticle";
-import { runPhaseDetail, runPhaseLabel } from "./runPhase";
+import { particleFor, takesFinalForm } from "../../lib/koreanParticle";
 import { isUncollected, queuedWaitCopy, UNCOLLECTED_WORD } from "./runWaiting";
 import type {
   AgentTurnState,
@@ -302,12 +301,58 @@ function verbFor(state: AgentTurnState): string {
  * pill is showing, so the word on screen and the first thing announced are the
  * same fact, and the remainder follows rather than disappearing.
  */
+function localizedSummaryOne(
+  state: AgentTurnState,
+  parts: AgentNameParts,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  const agent = agentLabel(parts);
+  const josa = takesFinalForm(parts.name) ? "final" : "other";
+  switch (state) {
+    case "working":
+      return formatMessage("sidebar.turn.summaryWorkingOne", { agent, josa });
+    case "queued":
+      return formatMessage("sidebar.turn.summaryQueuedOne", { agent, josa });
+    case "awaiting_approval":
+      return formatMessage("sidebar.turn.summaryApprovalOne", { agent, josa });
+  }
+}
+
+function localizedSummaryMany(
+  state: AgentTurnState,
+  count: number,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  switch (state) {
+    case "working":
+      return formatMessage("sidebar.turn.summaryWorkingMany", { count });
+    case "queued":
+      return formatMessage("sidebar.turn.summaryQueuedMany", { count });
+    case "awaiting_approval":
+      return formatMessage("sidebar.turn.summaryApprovalMany", { count });
+  }
+}
+
 export function turnSummary(
   turns: readonly AgentWorkingSignal[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage?: MessageService["formatMessage"]
 ): string {
   if (turns.length === 0) return "";
   const { state, shown } = primary(turns);
+  if (formatMessage) {
+    const head =
+      shown.length === 1
+        ? localizedSummaryOne(state, nameFor(shown[0].memberId), formatMessage)
+        : localizedSummaryMany(state, shown.length, formatMessage);
+    const tails: string[] = [];
+    for (const other of STATE_ORDER) {
+      if (other === state) continue;
+      const count = turns.filter((t) => t.state === other).length;
+      if (count > 0) tails.push(localizedSummaryMany(other, count, formatMessage));
+    }
+    return [head, ...tails].join(" ");
+  }
   const head =
     shown.length === 1
       ? agentLabelAsSubject(nameFor(shown[0].memberId))
@@ -352,13 +397,14 @@ export interface AgentTurnBadgeCopy {
  */
 export function agentTurnBadgeCopy(
   turns: readonly AgentWorkingSignal[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage?: MessageService["formatMessage"]
 ): AgentTurnBadgeCopy | null {
   if (turns.length === 0) return null;
   const { state, shown } = primary(turns);
   return {
-    text: badgeWord(state, shown),
-    label: turnSummary(turns, nameFor),
+    text: badgeWord(state, shown, formatMessage),
+    label: turnSummary(turns, nameFor, formatMessage),
     state,
   };
 }
@@ -370,40 +416,55 @@ export function agentTurnBadgeCopy(
  */
 function badgeWord(
   state: AgentTurnState,
-  shown: readonly AgentWorkingSignal[]
+  shown: readonly AgentWorkingSignal[],
+  formatMessage?: MessageService["formatMessage"]
 ): string {
-  switch (state) {
-    case "working":
-      return "작업 중";
-    case "awaiting_approval":
-      return REQUEST_WORD.approval;
-    case "queued":
-      return shown.length === 1 && shown[0].server !== undefined
-        ? runPhaseLabel(shown[0].server)
-        : "대기 중";
-  }
+  return turnWord(
+    state,
+    state === "queued" && shown.length === 1 ? shown[0].server : undefined,
+    formatMessage
+  );
 }
 
 /**
- * 한 턴의 한 낱말(허브 칩·사이드바 카드). 열린 턴 하나에 대해 알약과 같은 말을
- * 한다: 서버가 대기 순번이나 「가져감」을 알렸으면 그 낱말을 쓴다.
+ * 한 턴의 한 낱말(허브 칩·사이드바 카드·채널 줄 알약·폰 홈 카드). 열린 턴 하나에 대해
+ * 모든 표면이 같은 사전 키를 읽는다: 서버가 대기 순번이나 「가져감」을 알렸으면 그 낱말을 쓴다.
  */
 export function turnWord(
   state: AgentTurnState,
-  server?: ServerRunFacts
+  server?: ServerRunFacts,
+  formatMessage?: MessageService["formatMessage"]
 ): string {
   if (state === "queued") {
-    return server === undefined ? "대기 중" : runPhaseLabel(server);
+    return server === undefined
+      ? (formatMessage ? formatMessage("sidebar.now.queued") : "대기 중")
+      : runPhaseLabel(server, formatMessage);
   }
-  return state === "working" ? "작업 중" : REQUEST_WORD.approval;
+  if (state === "working") {
+    return formatMessage ? formatMessage("sidebar.now.working") : "작업 중";
+  }
+  return requestWord("approval", formatMessage);
 }
 
 /** 허브 칩의 접근성 이름: 「<이름> 에이전트가 …요.」 */
 export function turnHubSentence(
   agentName: string,
   state: AgentTurnState,
-  server?: ServerRunFacts
+  server?: ServerRunFacts,
+  formatMessage?: MessageService["formatMessage"]
 ): string {
+  if (formatMessage) {
+    switch (state) {
+      case "working":
+        return formatMessage("sidebar.turn.hubWorking", { name: agentName });
+      case "awaiting_approval":
+        return formatMessage("sidebar.turn.hubApproval", { name: agentName });
+      case "queued":
+        return server?.phase === "claimed"
+          ? formatMessage("sidebar.turn.hubClaimed", { name: agentName })
+          : formatMessage("sidebar.turn.hubQueued", { name: agentName });
+    }
+  }
   switch (state) {
     case "working":
       return `${agentName} 에이전트가 작업 중이에요.`;

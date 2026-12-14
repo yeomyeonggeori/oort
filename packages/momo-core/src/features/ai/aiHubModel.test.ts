@@ -23,7 +23,6 @@ import {
   AI_HUB_KEYS,
   AI_HUB_FROM_SETTINGS,
   AI_EXTERNAL_ROWS,
-  AI_EXTERNAL_SUBSECTIONS,
   aiExternalRowFromSettings,
   AI_HUB_MEMORY_PATH,
   AI_HUB_NAV_KEYS,
@@ -81,7 +80,7 @@ function labelsFor(facts: AiAgentFacts, viewer: AiViewer = ME) {
 
 describe("용어집", () => {
   it("용어 9개, 시안 순서, id 중복 없음", () => {
-    expect(AI_GLOSSARY.map((e) => e.term)).toEqual([
+    expect(AI_GLOSSARY.map((e) => ko(e.termKey))).toEqual([
       "내 AI 계정",
       "팀 AI 키",
       "개인 키 · 나만",
@@ -95,13 +94,6 @@ describe("용어집", () => {
     expect(new Set(AI_GLOSSARY.map((e) => e.id)).size).toBe(9);
   });
 
-  it("화면이 읽는 사전 키의 한국어 값은 용어집 글과 글자째 같다(추출기 · ⌘K가 읽는 글과 어긋나지 않는다, #6831)", () => {
-    for (const entry of AI_GLOSSARY) {
-      expect(ko(entry.termKey), entry.id).toBe(entry.term);
-      expect(ko(entry.meaningKey), entry.id).toBe(entry.meaning);
-    }
-  });
-
   it("모든 id 를 조회할 수 있고 한 줄 뜻은 해요체 문장이다", () => {
     const ids: AiGlossaryId[] = [
       "myAiAccount", "teamAiKey", "personalKey", "defaultAi", "agent",
@@ -110,14 +102,14 @@ describe("용어집", () => {
     for (const id of ids) {
       const entry = glossaryEntry(id);
       expect(entry.id).toBe(id);
-      expect(entry.meaning).toMatch(/[요.]$/);
+      expect(ko(entry.meaningKey)).toMatch(/[요.]$/);
     }
   });
 
   it("뜻 문장은 옛 말(grep 게이트 대상)을 되살리지 않는다", () => {
     for (const entry of AI_GLOSSARY) {
-      expect(findLegacyTerms(entry.term)).toEqual([]);
-      expect(findLegacyTerms(entry.meaning)).toEqual([]);
+      expect(findLegacyTerms(ko(entry.termKey))).toEqual([]);
+      expect(findLegacyTerms(ko(entry.meaningKey))).toEqual([]);
     }
   });
 
@@ -545,7 +537,7 @@ describe("옛 말 → 새 말 표", () => {
 
   it("grep 게이트 항목의 옛 말은 어떤 새 말에도 들어 있지 않다(스스로 걸리지 않는다)", () => {
     const gated = LEGACY_TERM_MAP.filter((e) => e.grepGate);
-    const nexts = [...LEGACY_TERM_MAP.map((e) => e.next), ...AI_GLOSSARY.map((e) => e.term)];
+    const nexts = [...LEGACY_TERM_MAP.map((e) => e.next), ...AI_GLOSSARY.map((e) => ko(e.termKey))];
     for (const g of gated) for (const n of nexts) expect(n.includes(g.old), `${g.old} in ${n}`).toBe(false);
   });
 
@@ -565,7 +557,7 @@ describe("옛 말 → 새 말 표", () => {
 
 describe("허브 구획과 옛 입구 (AIH-3)", () => {
   it("네 구획의 주소는 /ai 아래이고 제목은 용어집 이름이다", () => {
-    expect(AI_HUB_SECTIONS.map((s) => [s.path, glossaryEntry(s.glossaryId).term])).toEqual([
+    expect(AI_HUB_SECTIONS.map((s) => [s.path, ko(glossaryEntry(s.glossaryId).termKey)])).toEqual([
       ["/ai/accounts", "내 AI 계정"],
       ["/ai/team-keys", "팀 AI 키"],
       ["/ai/agents", "에이전트"],
@@ -809,8 +801,14 @@ describe("개인 키 brain 과 서버 사유 (#3416)", () => {
 
 describe("외부 연결 줄 (AIH-8)", () => {
   it("하위 이름을 빠짐없이 한 번씩, 같은 순서로 덮는다", () => {
-    expect(AI_EXTERNAL_ROWS.map((row) => row.id)).toEqual(Object.keys(AI_EXTERNAL_SUBSECTIONS));
-    for (const row of AI_EXTERNAL_ROWS) expect(row.title).toBe(AI_EXTERNAL_SUBSECTIONS[row.id]);
+    expect(AI_EXTERNAL_ROWS.map((row) => [row.id, ko(row.titleKey)])).toEqual([
+      ["apps", "앱"],
+      ["github", "GitHub 알림"],
+      ["incoming", "채널로 들어오는 주소"],
+      ["outgoing", "밖으로 보내는 알림"],
+      ["externalAgents", "외부 에이전트 연결"],
+      ["hostedBotInvite", "호스티드 봇 초대"],
+    ]);
   });
 
   it("옛 설정 구획 넷은 각자 다른 상세 주소로 간다", () => {
@@ -824,9 +822,12 @@ describe("외부 연결 줄 (AIH-8)", () => {
 
   it("영어 약자는 상세 머리 괄호에만 있고 목차 줄에는 없다", () => {
     for (const row of AI_EXTERNAL_ROWS) {
-      for (const text of [row.title, row.legacy ?? "", row.summary]) expect(text).not.toMatch(/MCP|Agent Port/);
+      for (const text of [ko(row.titleKey), row.legacyKey ? ko(row.legacyKey) : "", ko(row.summaryKey)]) {
+        expect(text).not.toMatch(/MCP|Agent Port/);
+      }
     }
-    expect(AI_EXTERNAL_ROWS.find((row) => row.id === "externalAgents")?.detailLegacy).toContain("MCP");
+    const ext = AI_EXTERNAL_ROWS.find((row) => row.id === "externalAgents");
+    expect(ext?.detailLegacyKey ? ko(ext.detailLegacyKey) : "").toContain("MCP");
   });
 });
 
@@ -868,11 +869,11 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
     ]);
     // 탭 이름 「모델과 키」는 용어집 낱말 「팀 AI 키」와 따로 읽는다.
     expect(AI_HUB_CATALOGS["ko-KR"]![AI_HUB_TABS.find((t) => t.id === "teamKeys")!.labelKey]).toBe("모델과 키");
-    expect(glossaryEntry("teamAiKey").term).toBe("팀 AI 키");
+    expect(ko(glossaryEntry("teamAiKey").termKey)).toBe("팀 AI 키");
     // 폰이 읽는 용어집·외부 연결 낱말은 그대로다.
-    expect(glossaryEntry("agent").term).toBe("에이전트");
-    expect(glossaryEntry("externalConnection").term).toBe("외부 연결");
-    expect(AI_EXTERNAL_SUBSECTIONS.apps).toBe("앱");
+    expect(ko(glossaryEntry("agent").termKey)).toBe("에이전트");
+    expect(ko(glossaryEntry("externalConnection").termKey)).toBe("외부 연결");
+    expect(ko(AI_EXTERNAL_ROWS.find((row) => row.id === "apps")!.titleKey)).toBe("앱");
   });
 
   it("일곱 언어 장부에 한 줄 탭 키와 랜드마크 이름이 빠짐없이 있고 한국어 문구는 옛 말 게이트에 걸리지 않는다", () => {
@@ -920,17 +921,23 @@ describe("한 줄 탭과 Hermes 카드 자리 (ADR-0198 증보 3 · ADR-0203 증
   });
 });
 
-describe("외부 연결 줄: 화면이 읽는 사전 키 (#6831)", () => {
-  it("사전 한국어 값이 줄의 한국어 글과 글자째 같다(개수 칩은 「설치 3」 꼴)", () => {
-    for (const row of AI_EXTERNAL_ROWS) {
-      expect(ko(row.titleKey), row.id).toBe(row.title);
-      expect(row.legacyKey ? ko(row.legacyKey) : null, row.id).toBe(row.legacy);
-      expect(row.detailLegacyKey ? ko(row.detailLegacyKey) : null, row.id).toBe(row.detailLegacy);
-      expect(ko(row.summaryKey), row.id).toBe(row.summary);
-      expect(row.detailKeys.map((key) => ko(key)), row.id).toEqual([...row.detail]);
-      expect(row.countKey ? ko({ key: row.countKey, values: { count: 3 } }) : null, row.id).toBe(row.countNoun ? `${row.countNoun} 3` : null);
-      expect(row.settingsLineKey ? ko(row.settingsLineKey) : null, row.id).toBe(row.settingsLine);
-    }
+describe("외부 연결 줄: 화면 · 추출기가 읽는 사전 키 (#6831 · #6851)", () => {
+  it("한국어 사전에서 제목 · 개수 칩 · 옛 이름 · 설정 문구가 빠짐없이 풀린다", () => {
+    expect(
+      AI_EXTERNAL_ROWS.map((row) => ({
+        id: row.id,
+        title: ko(row.titleKey),
+        legacy: row.legacyKey ? ko(row.legacyKey) : null,
+        count: row.countKey ? ko({ key: row.countKey, values: { count: 3 } }) : null,
+      }))
+    ).toEqual([
+      { id: "apps", title: "앱", legacy: null, count: "설치 3" },
+      { id: "github", title: "GitHub 알림", legacy: null, count: null },
+      { id: "incoming", title: "채널로 들어오는 주소", legacy: "웹훅", count: "주소 3" },
+      { id: "outgoing", title: "밖으로 보내는 알림", legacy: "이벤트 구독", count: "구독 3" },
+      { id: "externalAgents", title: "외부 에이전트 연결", legacy: "에이전트 자격", count: "연결 3" },
+      { id: "hostedBotInvite", title: "호스티드 봇 초대", legacy: null, count: "봇 3" },
+    ]);
   });
 });
 

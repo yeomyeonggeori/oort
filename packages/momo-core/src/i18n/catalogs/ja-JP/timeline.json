@@ -57,5 +57,17 @@
   "timeline.appearanceCard.guideEmpty": "今は会話から変更できる項目がありません。",
   "timeline.appearanceCard.resetTitle": "デフォルトに戻す",
   "timeline.appearanceCard.resetEmpty": "戻すものはありません。",
-  "timeline.send.reasonAndAction": "{reason} · {action}"
+  "timeline.send.reasonAndAction": "{reason} · {action}",
+  "timeline.requestWord.thinking": "思考中",
+  "timeline.requestWord.executing": "実行中",
+  "timeline.requestWord.done": "完了",
+  "timeline.requestWord.declined": "拒否",
+  "timeline.requestWord.expired": "期限切れ",
+  "timeline.requestWord.failed": "失敗",
+  "timeline.requestWord.cancelled": "キャンセル",
+  "timeline.runPhase.succeeded": "完了",
+  "timeline.runPhase.cancelled": "キャンセル済み",
+  "timeline.runPhase.timedOut": "タイムアウト",
+  "timeline.runPhase.signalLost": "信号途絶",
+  "timeline.runPhase.pausedCompact": "一時停止"
 }
