@@ -130,22 +130,26 @@ BEGIN
         -- Drop any userinfo up to the last `@` (`rsplit_once('@')` equivalent).
         v_host_port := pg_catalog.regexp_replace(v_authority, '^.*@', '');
 
-        IF v_host_port = '' OR pg_catalog.strpos(v_host_port, '@') > 0 THEN
+        -- Fail closed on any (ASCII or Unicode) whitespace left in the host or path, and on
+        -- non-IPv6 content in bracketed hosts / '%' in plain hosts (#6562 review r1).
+        IF v_host_port = '' OR pg_catalog.strpos(v_host_port, '@') > 0
+           OR (v_host_port || v_path) ~ '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]' THEN
           v_redacted := 'invalid url';
         ELSE
           IF pg_catalog.left(v_host_port, 1) = '[' THEN
             v_hp := pg_catalog.regexp_match(
               v_host_port,
-              '^(\[[^\[\]]+\])(?::([0-9]+))?$'
+              '^(\[[0-9A-Fa-f:.]+(?:%[0-9A-Za-z._~-]+)?\])(?::([0-9]+))?$'
             );
           ELSE
             v_hp := pg_catalog.regexp_match(
               v_host_port,
-              '^([^:\[\]]+)(?::([0-9]+))?$'
+              '^([^:\[\]%]+)(?::([0-9]+))?$'
             );
           END IF;
 
-          IF v_hp IS NULL THEN
+          IF v_hp IS NULL
+             OR (pg_catalog.left(v_host_port, 1) = '[' AND pg_catalog.strpos(v_hp[1], ':') = 0) THEN
             v_redacted := 'invalid url';
           ELSE
             v_host := pg_catalog.lower(v_hp[1]);

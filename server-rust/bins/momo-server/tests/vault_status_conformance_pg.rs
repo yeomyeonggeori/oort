@@ -1667,7 +1667,10 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
         "INSERT INTO provider_link_chain(position, base_url, bearer_ciphertext, mode, enabled, updated_by) \
          VALUES (1, 'https://backup-user:db-backup-secret@api.anthropic.com/v1?token=db-backup-query#db-backup-frag', $1, 'external-hermes', true, $2), \
                 (2, $3, $4, 'external-hermes', false, $2), \
-                (3, 'https://ipv6-user:db-ipv6-secret@[::1]:8443/v1?k=db-ipv6-query#db-ipv6-frag', $1, 'external-hermes', true, $2)",
+                (3, 'https://ipv6-user:db-ipv6-secret@[::1]:8443/v1?k=db-ipv6-query#db-ipv6-frag', $1, 'external-hermes', true, $2), \
+                (4, 'https://api.example.com/v1 db-space-secret', $1, 'external-hermes', true, $2), \
+                (5, 'https://db-pct-secret%3Aevil.example.com/v1', $1, 'external-hermes', true, $2), \
+                (6, 'https://[db-not-ipv6-secret]/v1', $1, 'external-hermes', true, $2)",
     )
     .bind(&sealed_backup)
     .bind(owner)
@@ -1699,7 +1702,7 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
             "SELECT id, position, base_url FROM public.provider_link_chain"
         )
         .await,
-        Ok(2),
+        Ok(5),
         "momo_vault_ref_definer RLS policy must expose only enabled=true backup rows"
     );
 
@@ -1808,6 +1811,11 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
                     3,
                     "https://[::1]:8443/v1".to_string(),
                 ),
+                // Malformed addresses close to 'invalid url' inside PostgreSQL (#6562 review r1):
+                // inner whitespace + token, '%' in a plain host, non-IPv6 text in brackets.
+                ("backup".to_string(), 4, "invalid url".to_string()),
+                ("backup".to_string(), 5, "invalid url".to_string()),
+                ("backup".to_string(), 6, "invalid url".to_string()),
             ],
             "DB function must return scheme://host[:port][path] only (userinfo/query/fragment stripped in DB)"
         );
@@ -1825,6 +1833,9 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
                 "db-ipv6-secret",
                 "db-ipv6-query",
                 "db-ipv6-frag",
+                "db-space-secret",
+                "db-pct-secret",
+                "db-not-ipv6-secret",
             ] {
                 assert!(
                     !db_url.contains(forbidden),
@@ -1840,7 +1851,7 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
             keys.primary().map(|p| p.endpoint_label.as_str()),
             Some("https://api.openai.com:8443/v1")
         );
-        assert_eq!(keys.enabled_backups().len(), 2);
+        assert_eq!(keys.enabled_backups().len(), 5);
         assert_eq!(
             keys.enabled_backups()[0].endpoint_label,
             "https://api.anthropic.com/v1"
@@ -1849,6 +1860,13 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
             keys.enabled_backups()[1].endpoint_label,
             "https://[::1]:8443/v1"
         );
+        for malformed in &keys.enabled_backups()[2..] {
+            assert!(
+                !malformed.endpoint_label.contains("secret"),
+                "malformed backup address must not echo its content: {}",
+                malformed.endpoint_label
+            );
+        }
         tx.commit().await.expect("commit pos tx");
     }
 
