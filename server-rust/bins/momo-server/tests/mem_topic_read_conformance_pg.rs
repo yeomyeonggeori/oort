@@ -4358,6 +4358,38 @@ async fn runtime_role_cannot_loosen_agent_run_restriction_columns() {
         .await
         .unwrap();
     let mut tx = su.begin().await.unwrap();
+    // Before dropping: same superuser connection + SET LOCAL ROLE momo_app (session_user stays
+    // the superuser) must already be refused by the trigger (allowlist on current_user too).
+    sqlx::query("SAVEPOINT before_drop")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SET LOCAL ROLE momo_app")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let pre = sqlx::query("UPDATE agent_run SET restricted = false WHERE id = $1")
+        .bind(run)
+        .execute(&mut *tx)
+        .await
+        .expect_err("with the trigger, SET ROLE momo_app on a superuser session must be refused");
+    assert_eq!(
+        pre.as_database_error()
+            .and_then(|d| d.code().map(|c| c.to_string()))
+            .as_deref(),
+        Some("42501"),
+        "SET ROLE path must be refused with 42501, got {pre}"
+    );
+    sqlx::query("ROLLBACK TO SAVEPOINT before_drop")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("RESET ROLE").execute(&mut *tx).await.unwrap();
     sqlx::query("DROP TRIGGER agent_run_restricted_guard_trg ON agent_run")
         .execute(&mut *tx)
         .await

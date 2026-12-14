@@ -617,8 +617,18 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
-  IF session_user::text = ANY (ARRAY[
-       'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_memory'])
+  -- 허용 목록: current_user 와 session_user 가 둘 다 슈퍼유저이거나 표 소유자일 때만 통과.
+  -- (SET ROLE 은 current_user 만 바꾸므로 둘 다 봐야 하고, 새 런타임 역할도 기본이 거절이다.)
+  IF NOT (
+       EXISTS (SELECT 1 FROM pg_catalog.pg_roles r
+                WHERE r.rolname = current_user::text
+                  AND (r.rolsuper OR r.oid = (SELECT c.relowner FROM pg_catalog.pg_class c
+                                               WHERE c.oid = 'public.agent_run'::regclass)))
+       AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles r
+                    WHERE r.rolname = session_user::text
+                      AND (r.rolsuper OR r.oid = (SELECT c.relowner FROM pg_catalog.pg_class c
+                                                   WHERE c.oid = 'public.agent_run'::regclass)))
+     )
      AND (NEW.restricted IS DISTINCT FROM OLD.restricted
           OR NEW.parent_run_id IS DISTINCT FROM OLD.parent_run_id
           OR NEW.depth IS DISTINCT FROM OLD.depth
