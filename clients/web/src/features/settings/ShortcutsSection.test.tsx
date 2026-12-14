@@ -359,8 +359,43 @@ describe("설정 › 단축키 (#3281)", () => {
 
     const banner = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
     expect(banner).not.toBeNull();
-    expect(banner?.textContent).toContain("인박스 열기");
-    expect(banner?.textContent).toContain("설정 열기");
+    expect(banner?.textContent).toContain("설정 열기, 인박스 열기 단축키를 기본 키로 되돌렸어요.");
+    expect(banner?.textContent).not.toContain("및");
+  });
+
+  it("한국어 복귀 안내는 셋일 때도 「A, B, C」 쉼표 나열을 글자 그대로 유지한다 (#6608 M-1)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+          "open-quick-switcher": { code: "KeyH", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(ShortcutsSection, { desktop: false, platform: "mac" }),
+        })
+      )
+    );
+    cleanup = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    const text = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(text).toContain(
+      "허들 단축키와 겹치던 검색과 이동 열기, 설정 열기, 인박스 열기 단축키를 기본 키로 되돌렸어요."
+    );
+    expect(text).not.toContain("및");
   });
 
   it("영어 화면 안내는 과거 · 수동 꼴이고 단수 · 복수를 가르며 기능 이름에도 한글이 0자다 (#6468 M-1 · #6545)", () => {

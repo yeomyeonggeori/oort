@@ -13,6 +13,8 @@ const SHORTCUT_NAME_KEYS: Readonly<Record<string, PlainMessageKey>> = Object.fro
 
 function formatShortcutNameList(items: readonly string[], locale: string): string {
   if (items.length <= 1) return items[0] ?? "";
+  // 한국어 화면은 전부터 쓰던 「A, B」 · 「A, B, C」 나열 꼴을 글자 그대로 유지한다(ListFormat의 ko 「및」을 쓰지 않음).
+  if (/^ko(?:-|$)/i.test(locale)) return items.join(", ");
   if (typeof Intl !== "undefined" && typeof Intl.ListFormat === "function") {
     return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
   }
