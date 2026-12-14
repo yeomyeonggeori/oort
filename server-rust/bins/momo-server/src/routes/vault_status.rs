@@ -51,8 +51,7 @@ use momo_settings::{
     read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
     read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
     redacted_endpoint_label, EnvelopeFormatKind, InstallationVaultTeamKeys, ProviderConfig,
-    ProviderMode, SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta,
-    WorkspaceServerTeamKeys,
+    ProviderMode, SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeys, WorkspaceServerTeamKeys,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -430,21 +429,33 @@ pub fn resolve_viewer_capabilities(
     }
 }
 
-/// Installation-scope authority paired with its verified DB snapshot (#6517).
+/// Installation-scope authority paired with its verified DB snapshot (#6517, #6562).
 ///
-/// Couples installation-operator permission and fetched installation metadata
-/// into one sum type so "authorized operator with missing data" is
-/// unrepresentable at compile time and can never degrade into a fabricated
+/// Couples installation-operator permission and a DB-backed [`InstallationVaultTeamKeys`]
+/// snapshot into one sum type so "authorized operator with missing or fabricated-empty
+/// data" is unrepresentable at compile time and can never degrade into a fabricated
 /// `status: "empty"` (verified 0) row.
 ///
-/// Illustration only (PR CI does not run doc tests; the required field is
-/// enforced by the type at every call site):
+/// Structural guarantees & pinned rustc error codes (`text` illustrations rather than
+/// `compile_fail` doc fences because PR CI runs `cargo nextest` without `--doc` — enforced
+/// by `scripts/tests/pr_ci_rust_external_inputs.py` — and stable `rustdoc` ignores the
+/// `E0xxx` error code in `compile_fail,E0xxx`; see `#6570` `card_suggest.rs`):
 ///
 /// ```text
 /// use momo_server::routes::vault_status::InstallationScopeInput;
+/// use momo_settings::InstallationVaultTeamKeys;
 ///
-/// // Missing `team_keys` for an allowed installation scope does not compile:
-/// let _illegal = InstallationScopeInput::Allowed {};
+/// // 1. Missing `team_keys` for an allowed installation scope fails with `E0063`:
+/// let _missing = InstallationScopeInput::Allowed {};
+///
+/// // 2. Fabricating an unmeasured empty snapshot via `Default` fails with `E0599`:
+/// let _default = InstallationVaultTeamKeys::default();
+///
+/// // 3. Forging a struct literal outside `momo-settings` fails with `E0451` (private fields):
+/// let _forged = InstallationVaultTeamKeys { primary: None, backups: Vec::new() };
+///
+/// // 4. Test-only constructors do not exist in production builds (`E0599`):
+/// let _test_only = InstallationVaultTeamKeys::from_parts_for_test(None, Vec::new());
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub enum InstallationScopeInput<'a> {
@@ -454,32 +465,40 @@ pub enum InstallationScopeInput<'a> {
     },
 }
 
-/// Workspace-scope authority paired with its verified DB snapshots (#6517).
+/// Workspace-scope authority paired with its verified DB snapshots (#6517, #6562).
 ///
-/// Couples workspace-admin permission with both backing snapshots
-/// (`server_team_keys` and `legacy_keys`) into one sum type so "authorized
-/// workspace admin with missing data" is unrepresentable at compile time and
-/// can never degrade into a fabricated `status: "empty"` (verified 0) row.
+/// Couples workspace-admin permission with both DB-backed snapshots
+/// (`server_team_keys: &WorkspaceServerTeamKeys` and
+/// `legacy_keys: &WorkspaceLegacyAssignedKeys`) into one sum type so "authorized
+/// workspace admin with missing or fabricated-empty data" is unrepresentable at compile
+/// time and can never degrade into a fabricated `status: "empty"` (verified 0) row.
 ///
-/// Illustration only (PR CI does not run doc tests; the required fields are
-/// enforced by the type at every call site):
+/// Structural guarantees & pinned rustc error codes (`text` illustrations; see
+/// [`InstallationScopeInput`] for why executable `compile_fail` fences are not used):
 ///
 /// ```text
 /// use momo_server::routes::vault_status::WorkspaceScopeInput;
-/// use momo_settings::WorkspaceServerTeamKeys;
+/// use momo_settings::{WorkspaceLegacyAssignedKeys, WorkspaceServerTeamKeys};
 ///
-/// let server_keys = WorkspaceServerTeamKeys::default();
-/// // Omitting `legacy_keys` for an allowed workspace scope does not compile:
-/// let _illegal = WorkspaceScopeInput::Allowed {
-///     server_team_keys: &server_keys,
-/// };
+/// // 1. Fabricating unmeasured empty snapshots via `Default` fails with `E0599`:
+/// let _default_srv = WorkspaceServerTeamKeys::default();
+/// let _default_leg = WorkspaceLegacyAssignedKeys::default();
+///
+/// // 2. Forging struct literals outside `momo-settings` fails with `E0451` (private fields):
+/// let _forged_srv = WorkspaceServerTeamKeys { primary: None, enabled_backups: Vec::new() };
+/// let _forged_leg = WorkspaceLegacyAssignedKeys { items: Vec::new() };
+///
+/// // 3. Omitting `legacy_keys` for an allowed workspace scope fails with `E0063`:
+/// fn missing_field<'a>(srv: &'a WorkspaceServerTeamKeys) -> WorkspaceScopeInput<'a> {
+///     WorkspaceScopeInput::Allowed { server_team_keys: srv }
+/// }
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub enum WorkspaceScopeInput<'a> {
     NoPermission,
     Allowed {
         server_team_keys: &'a WorkspaceServerTeamKeys,
-        legacy_keys: &'a [WorkspaceLegacyAssignedKeyMeta],
+        legacy_keys: &'a WorkspaceLegacyAssignedKeys,
     },
 }
 
@@ -506,7 +525,7 @@ impl VaultViewerCapabilities {
     pub fn workspace_scope<'a>(
         &self,
         server_team_keys: &'a WorkspaceServerTeamKeys,
-        legacy_keys: &'a [WorkspaceLegacyAssignedKeyMeta],
+        legacy_keys: &'a WorkspaceLegacyAssignedKeys,
     ) -> WorkspaceScopeInput<'a> {
         if self.is_workspace_admin {
             WorkspaceScopeInput::Allowed {
@@ -521,9 +540,9 @@ impl VaultViewerCapabilities {
 
 /// Snapshot passed to the pure projection [`build_vault_status`].
 ///
-/// Authority and backing snapshots are paired inside [`InstallationScopeInput`]
-/// and [`WorkspaceScopeInput`], eliminating the "authorized but data missing"
-/// state at compile time.
+/// Authority and DB-backed snapshots are paired inside [`InstallationScopeInput`],
+/// [`WorkspaceScopeInput`], and [`SelfLegacyAssignedKeys`], eliminating both the
+/// "authorized but data missing" and "unmeasured empty default" states at compile time.
 pub struct VaultStatusInput<'a> {
     pub workspace_id: Uuid,
     pub viewer_member_id: Uuid,
@@ -533,7 +552,7 @@ pub struct VaultStatusInput<'a> {
     pub master_key_configured: bool,
     pub installation: InstallationScopeInput<'a>,
     pub workspace: WorkspaceScopeInput<'a>,
-    pub self_legacy_keys: &'a [SelfLegacyAssignedKeyMeta],
+    pub self_legacy_keys: &'a SelfLegacyAssignedKeys,
 }
 
 fn workspace_role_label(role: WorkspaceRole) -> &'static str {
@@ -580,7 +599,7 @@ fn build_installation_section(
     let mut legacy_v1 = 0usize;
     let mut unknown_format = 0usize;
 
-    if let Some(primary) = &installation_team_keys.primary {
+    if let Some(primary) = installation_team_keys.primary() {
         primary_count = 1;
         total_sealed += 1;
         match primary.envelope_format {
@@ -624,7 +643,7 @@ fn build_installation_section(
 
     let mut enabled_backup_count = 0usize;
     let mut disabled_backup_count = 0usize;
-    for backup in &installation_team_keys.backups {
+    for backup in installation_team_keys.backups() {
         total_sealed += 1;
         match backup.envelope_format {
             EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
@@ -653,7 +672,7 @@ fn build_installation_section(
         });
     }
 
-    let backup_count = installation_team_keys.backups.len();
+    let backup_count = installation_team_keys.backups().len();
     let team_keys_row = VaultInstallationRowDto::ServerTeamKeys(VaultMeasuredRowDto::new(
         ROW_INSTALLATION_SERVER_TEAM_KEYS,
         "installation",
@@ -706,10 +725,10 @@ fn build_workspace_section(
     observed_at_ms: i64,
     env_provider: &ProviderConfig,
     workspace_server_team_keys: &WorkspaceServerTeamKeys,
-    workspace_legacy_keys: &[WorkspaceLegacyAssignedKeyMeta],
+    workspace_legacy_keys: &WorkspaceLegacyAssignedKeys,
 ) -> VaultWorkspaceSectionDto {
     let mut visible_items = Vec::new();
-    if let Some(primary) = &workspace_server_team_keys.primary {
+    if let Some(primary) = workspace_server_team_keys.primary() {
         visible_items.push(VaultWorkspaceTeamKeyItemDto {
             key_ref: "server_config:primary".to_string(),
             origin: "server_config",
@@ -725,7 +744,7 @@ fn build_workspace_section(
         });
     }
 
-    for backup in &workspace_server_team_keys.enabled_backups {
+    for backup in workspace_server_team_keys.enabled_backups() {
         visible_items.push(VaultWorkspaceTeamKeyItemDto {
             key_ref: format!("server_config:backup:{}", backup.id),
             origin: "server_config",
@@ -750,6 +769,7 @@ fn build_workspace_section(
     let mut active_count = 0usize;
     let mut revoked_count = 0usize;
     let legacy_items: Vec<VaultWorkspaceLegacyAssignedKeyItemDto> = workspace_legacy_keys
+        .items()
         .iter()
         .map(|row| {
             let assignment_status = if row.revoked_at_ms.is_some() {
@@ -806,11 +826,12 @@ fn build_workspace_section(
 
 fn build_personal_section(
     observed_at_ms: i64,
-    self_legacy_keys: &[SelfLegacyAssignedKeyMeta],
+    self_legacy_keys: &SelfLegacyAssignedKeys,
 ) -> VaultPersonalSectionDto {
     let mut active_count = 0usize;
     let mut revoked_count = 0usize;
     let items: Vec<VaultPersonalAssignedKeyItemDto> = self_legacy_keys
+        .items()
         .iter()
         .map(|row| {
             let status = if row.revoked_at_ms.is_some() {
@@ -932,18 +953,18 @@ enum TenantVaultScope {
     /// `app.provider_link_admin` transaction.
     WorkspaceAdminOnly {
         server_team_keys: WorkspaceServerTeamKeys,
-        legacy_keys: Vec<WorkspaceLegacyAssignedKeyMeta>,
+        legacy_keys: WorkspaceLegacyAssignedKeys,
     },
     /// Caller holds both installation-operator and workspace-admin scopes.
     InstallationAndWorkspaceAdmin {
-        legacy_keys: Vec<WorkspaceLegacyAssignedKeyMeta>,
+        legacy_keys: WorkspaceLegacyAssignedKeys,
     },
 }
 
 struct TenantVaultSnapshot {
     workspace_role: WorkspaceRole,
     scope: TenantVaultScope,
-    self_legacy_keys: Vec<SelfLegacyAssignedKeyMeta>,
+    self_legacy_keys: SelfLegacyAssignedKeys,
 }
 
 /// Single site in this module that opens [`with_provider_link_admin_readonly_tx`].
@@ -1123,7 +1144,8 @@ mod tests {
     use axum::http::header;
     use momo_settings::{
         key_fingerprint, seal_bearer, thread_open_bearer_call_count, InstallationBackupKeyMeta,
-        InstallationPrimaryKeyMeta, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
+        InstallationPrimaryKeyMeta, SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta,
+        WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
     };
     use serde_json::Value;
     use tracing_subscriber::fmt::MakeWriter;
@@ -1171,9 +1193,10 @@ mod tests {
         env_provider: ProviderConfig,
         installation_keys: InstallationVaultTeamKeys,
         ws1_server_keys: WorkspaceServerTeamKeys,
-        ws1_legacy_keys: Vec<WorkspaceLegacyAssignedKeyMeta>,
-        alice_self_keys: Vec<SelfLegacyAssignedKeyMeta>,
-        bob_self_keys: Vec<SelfLegacyAssignedKeyMeta>,
+        ws1_legacy_keys: WorkspaceLegacyAssignedKeys,
+        alice_self_keys: SelfLegacyAssignedKeys,
+        bob_self_keys: SelfLegacyAssignedKeys,
+        empty_self_keys: SelfLegacyAssignedKeys,
         personal_fingerprint: String,
     }
 
@@ -1195,14 +1218,14 @@ mod tests {
             seal_bearer(SENTINEL_PERSONAL_KEY, SENTINEL_MASTER_KEY).expect("seal personal");
         let personal_fingerprint = key_fingerprint(SENTINEL_PERSONAL_KEY, SENTINEL_MASTER_KEY);
 
-        let installation_keys = InstallationVaultTeamKeys {
-            primary: Some(InstallationPrimaryKeyMeta {
+        let installation_keys = InstallationVaultTeamKeys::from_parts_for_test(
+            Some(InstallationPrimaryKeyMeta {
                 endpoint_label: "api.openai.com".into(),
                 mode: "external-hermes".into(),
                 envelope_format: EnvelopeFormatKind::LegacyV1,
                 updated_at_ms: 1_765_000_000_100,
             }),
-            backups: vec![
+            vec![
                 InstallationBackupKeyMeta {
                     id: backup_enabled_id,
                     position: 1,
@@ -1222,10 +1245,10 @@ mod tests {
                     updated_at_ms: 1_765_000_000_300,
                 },
             ],
-        };
+        );
         let ws1_server_keys = WorkspaceServerTeamKeys::from_installation(&installation_keys);
 
-        let ws1_legacy_keys = vec![
+        let ws1_legacy_keys = WorkspaceLegacyAssignedKeys::from_rows_for_test(vec![
             WorkspaceLegacyAssignedKeyMeta {
                 id: alice_key_id,
                 owner_member_id: alice_id,
@@ -1242,24 +1265,27 @@ mod tests {
                 issued_at_ms: 1_765_000_000_500,
                 revoked_at_ms: Some(1_765_000_000_600),
             },
-        ];
+        ]);
 
-        let alice_self_keys = vec![SelfLegacyAssignedKeyMeta {
-            id: alice_key_id,
-            format: "openai".into(),
-            endpoint_label: "api.openai.com".into(),
-            alias: Some(ALICE_SECRET_ALIAS.into()),
-            issued_at_ms: 1_765_000_000_400,
-            revoked_at_ms: None,
-        }];
-        let bob_self_keys = vec![SelfLegacyAssignedKeyMeta {
-            id: bob_key_id,
-            format: "anthropic".into(),
-            endpoint_label: "api.anthropic.com".into(),
-            alias: Some(BOB_SECRET_ALIAS.into()),
-            issued_at_ms: 1_765_000_000_500,
-            revoked_at_ms: Some(1_765_000_000_600),
-        }];
+        let alice_self_keys =
+            SelfLegacyAssignedKeys::from_rows_for_test(vec![SelfLegacyAssignedKeyMeta {
+                id: alice_key_id,
+                format: "openai".into(),
+                endpoint_label: "api.openai.com".into(),
+                alias: Some(ALICE_SECRET_ALIAS.into()),
+                issued_at_ms: 1_765_000_000_400,
+                revoked_at_ms: None,
+            }]);
+        let bob_self_keys =
+            SelfLegacyAssignedKeys::from_rows_for_test(vec![SelfLegacyAssignedKeyMeta {
+                id: bob_key_id,
+                format: "anthropic".into(),
+                endpoint_label: "api.anthropic.com".into(),
+                alias: Some(BOB_SECRET_ALIAS.into()),
+                issued_at_ms: 1_765_000_000_500,
+                revoked_at_ms: Some(1_765_000_000_600),
+            }]);
+        let empty_self_keys = SelfLegacyAssignedKeys::from_rows_for_test(Vec::new());
 
         Fixture {
             ws1,
@@ -1278,6 +1304,7 @@ mod tests {
             ws1_legacy_keys,
             alice_self_keys,
             bob_self_keys,
+            empty_self_keys,
             personal_fingerprint,
         }
     }
@@ -1455,7 +1482,7 @@ mod tests {
             installation: op_caps.installation_scope(&fx.installation_keys),
             // Deliberately pass workspace snapshots through the capability gate to prove it drops them.
             workspace: op_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
-            self_legacy_keys: &[],
+            self_legacy_keys: &fx.empty_self_keys,
         }))
         .expect("serialize operator");
         assert_row_state_invariants(&op_resp);
@@ -1503,7 +1530,7 @@ mod tests {
             // Deliberately pass installation snapshot through the capability gate to prove it drops it.
             installation: admin_caps.installation_scope(&fx.installation_keys),
             workspace: admin_caps.workspace_scope(&fx.ws1_server_keys, &fx.ws1_legacy_keys),
-            self_legacy_keys: &[],
+            self_legacy_keys: &fx.empty_self_keys,
         }))
         .expect("serialize admin");
         assert_row_state_invariants(&admin_resp);
@@ -1638,8 +1665,10 @@ mod tests {
         assert!(!unconfigured_env.key_configured());
 
         // Combined operator + admin on an empty installation & workspace -> real `empty` rows AND `no_data` rows.
-        let empty_inst = InstallationVaultTeamKeys::default();
-        let empty_ws = WorkspaceServerTeamKeys::default();
+        let empty_inst = InstallationVaultTeamKeys::from_parts_for_test(None, Vec::new());
+        let empty_ws = WorkspaceServerTeamKeys::from_parts_for_test(None, Vec::new());
+        let empty_ws_legacy = WorkspaceLegacyAssignedKeys::from_rows_for_test(Vec::new());
+        let empty_self_legacy = SelfLegacyAssignedKeys::from_rows_for_test(Vec::new());
         let combined = serde_json::to_value(build_vault_status(VaultStatusInput {
             workspace_id: ws,
             viewer_member_id: member,
@@ -1652,9 +1681,9 @@ mod tests {
             },
             workspace: WorkspaceScopeInput::Allowed {
                 server_team_keys: &empty_ws,
-                legacy_keys: &[],
+                legacy_keys: &empty_ws_legacy,
             },
-            self_legacy_keys: &[],
+            self_legacy_keys: &empty_self_legacy,
         }))
         .expect("serialize empty combined");
         assert_row_state_invariants(&combined);
@@ -1709,7 +1738,7 @@ mod tests {
             master_key_configured: false,
             installation: InstallationScopeInput::NoPermission,
             workspace: WorkspaceScopeInput::NoPermission,
-            self_legacy_keys: &[],
+            self_legacy_keys: &empty_self_legacy,
         }))
         .expect("serialize empty member");
         assert_row_state_invariants(&member_resp);
@@ -1769,7 +1798,7 @@ mod tests {
                             team_keys: &fx.installation_keys,
                         },
                         WorkspaceScopeInput::NoPermission,
-                        &[][..],
+                        &fx.empty_self_keys,
                     ),
                     1 => (
                         fx.admin_id,
@@ -1777,16 +1806,16 @@ mod tests {
                         InstallationScopeInput::NoPermission,
                         WorkspaceScopeInput::Allowed {
                             server_team_keys: &fx.ws1_server_keys,
-                            legacy_keys: fx.ws1_legacy_keys.as_slice(),
+                            legacy_keys: &fx.ws1_legacy_keys,
                         },
-                        &[][..],
+                        &fx.empty_self_keys,
                     ),
                     _ => (
                         fx.alice_id,
                         WorkspaceRole::Member,
                         InstallationScopeInput::NoPermission,
                         WorkspaceScopeInput::NoPermission,
-                        fx.alice_self_keys.as_slice(),
+                        &fx.alice_self_keys,
                     ),
                 };
                 let resp = build_vault_status(VaultStatusInput {
@@ -1871,7 +1900,8 @@ mod tests {
             );
         }
 
-        // 0 DB write primitives in route & projection code.
+        // 0 DB write primitives or direct operator-session GUC toggles (#6562 AC3)
+        // in route & projection code.
         for forbidden_write in [
             "write_audit",
             "emit_outbox",
@@ -1880,11 +1910,20 @@ mod tests {
             "INSERT INTO",
             "UPDATE ",
             "DELETE FROM",
+            // #6562 AC3: forbid setting operator session GUC directly in SQL
+            // (e.g. `set_config('app.provider_link_admin', 'on', true)` or
+            // `SET LOCAL app.provider_link_admin = 'on'`).
+            "app.provider_link_admin",
+            "set_config(",
+            "SET LOCAL ",
+            "SET SESSION ",
+            // #6562 AC1: test-only snapshot constructors must never appear in production code.
+            "for_test",
         ] {
             assert_eq!(
                 src.matches(forbidden_write).count(),
                 0,
-                "vault_status.rs production code must have 0 occurrences of DB write primitive `{forbidden_write}` (breaks if handler writes DB rows or opens a writable tx)"
+                "vault_status.rs production code must have 0 occurrences of `{forbidden_write}` (breaks if handler writes DB rows, toggles operator GUC directly, or fabricates test snapshots)"
             );
         }
 
@@ -1894,12 +1933,34 @@ mod tests {
         );
 
         // Exactly 1 operator readonly tx call site (inside `read_installation_snapshot`),
-        // and 0 calls inside the `WorkspaceAdminOnly` match arm.
+        // and 0 operator-GUC calls inside either workspace-admin branch:
+        //   (a) inside the tenant tx `(false, true) => { ... }` branch, and
+        //   (b) inside the `TenantVaultScope::WorkspaceAdminOnly` projection match arm.
         assert_eq!(
             src.matches("with_provider_link_admin_readonly_tx(").count(),
             1,
             "with_provider_link_admin_readonly_tx must appear at exactly 1 installation-operator call site (breaks if workspace-admin path re-opens operator GUC)"
         );
+        let ws_admin_tx_arm = src
+            .split("(false, true) => {")
+            .nth(1)
+            .expect("workspace-admin-only branch inside tenant tx")
+            .split("(true, true) => {")
+            .next()
+            .expect("end of workspace-admin-only branch inside tenant tx");
+        for forbidden_in_ws_admin in [
+            "app.provider_link_admin",
+            "set_config",
+            "SET LOCAL",
+            "with_provider_link_admin",
+            "read_installation_snapshot",
+        ] {
+            assert_eq!(
+                ws_admin_tx_arm.matches(forbidden_in_ws_admin).count(),
+                0,
+                "workspace-admin tenant tx branch must make 0 mentions of `{forbidden_in_ws_admin}`"
+            );
+        }
         let ws_admin_arm = src
             .split("TenantVaultScope::WorkspaceAdminOnly {")
             .nth(2)
@@ -1907,18 +1968,19 @@ mod tests {
             .split("TenantVaultScope::InstallationOperatorOnly")
             .next()
             .expect("end of WorkspaceAdminOnly match arm");
-        assert_eq!(
-            ws_admin_arm.matches("read_installation_snapshot").count(),
-            0,
-            "WorkspaceAdminOnly arm must make 0 calls to read_installation_snapshot (breaks if workspace-admin path opens operator tx)"
-        );
-        assert_eq!(
-            ws_admin_arm
-                .matches("with_provider_link_admin_readonly_tx")
-                .count(),
-            0,
-            "WorkspaceAdminOnly arm must make 0 calls to with_provider_link_admin_readonly_tx"
-        );
+        for forbidden_in_ws_admin in [
+            "app.provider_link_admin",
+            "set_config",
+            "SET LOCAL",
+            "read_installation_snapshot",
+            "with_provider_link_admin_readonly_tx",
+        ] {
+            assert_eq!(
+                ws_admin_arm.matches(forbidden_in_ws_admin).count(),
+                0,
+                "WorkspaceAdminOnly arm must make 0 calls/mentions of `{forbidden_in_ws_admin}` (breaks if workspace-admin path opens operator tx or GUC)"
+            );
+        }
 
         // No `unwrap_or` fallback in `build_vault_status` (type-level prevention of unmeasured 0).
         let build_fn = src
@@ -1996,16 +2058,18 @@ mod tests {
             bearer: SENTINEL_ENV_KEY.into(),
             allow_local_loopback: false,
         };
-        let empty_db_inst = InstallationVaultTeamKeys::default();
-        let empty_db_ws = WorkspaceServerTeamKeys {
-            primary: None,
-            enabled_backups: vec![WorkspaceServerBackupMeta {
+        let empty_db_inst = InstallationVaultTeamKeys::from_parts_for_test(None, Vec::new());
+        let empty_db_ws = WorkspaceServerTeamKeys::from_parts_for_test(
+            None,
+            vec![WorkspaceServerBackupMeta {
                 id: Uuid::from_u128(0x6001),
                 position: 1,
                 endpoint_label: "api.anthropic.com".into(),
                 updated_at_ms: now - 10,
             }],
-        };
+        );
+        let empty_ws_legacy = WorkspaceLegacyAssignedKeys::from_rows_for_test(Vec::new());
+        let empty_self_legacy = SelfLegacyAssignedKeys::from_rows_for_test(Vec::new());
         let _unused = WorkspaceServerPrimaryMeta {
             endpoint_label: "unused".into(),
             updated_at_ms: 0,
@@ -2023,9 +2087,9 @@ mod tests {
             },
             workspace: WorkspaceScopeInput::Allowed {
                 server_team_keys: &empty_db_ws,
-                legacy_keys: &[],
+                legacy_keys: &empty_ws_legacy,
             },
-            self_legacy_keys: &[],
+            self_legacy_keys: &empty_self_legacy,
         }))
         .expect("serialize env-only");
 

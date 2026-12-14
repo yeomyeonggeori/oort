@@ -47,6 +47,9 @@ mod run_activity_4656;
 // #6760 / ADR-0162 증보 13 PX5 · PX6: a teammate's job on a member's own external connection.
 #[path = "agent_port_tools/teammate_call_6760.rs"]
 mod teammate_call_6760;
+// #6856 / ADR-0162 증보 10 D4: the waiting inbox read.
+#[path = "agent_port_tools/inbox_wait_6856.rs"]
+mod inbox_wait_6856;
 
 /// The **`momo_notifier`** pool — the posture `momo-notifier` actually runs its
 /// sweep in.

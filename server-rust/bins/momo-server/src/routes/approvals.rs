@@ -1845,6 +1845,35 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         }
     }
 
+    // #7238 (ADR-0188 §8.14 X4) — Grok Build and Antigravity are never approved
+    // onto a shared host, whoever decides and whatever the Claude opt-in says.
+    // Judged on the host the spawn will finally run on; the card stays pending.
+    if let (true, Some(host_id), Some(tool)) = (
+        input.approve,
+        host_choice.selected,
+        spawn_execution_tool(&approval.payload),
+    ) {
+        if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+            conn,
+            input.workspace_id,
+            host_id,
+            input.member_id,
+            tool,
+        )
+        .await
+        .map_err(control_failure)?
+        {
+            return Ok(Ok(refusal(
+                approval.id,
+                input.member_id,
+                momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL,
+                momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
+                StatusCode::FORBIDDEN,
+                now,
+            )));
+        }
+    }
+
     // #3431 (ADR-0193 D18) — a shared host (workspace-scoped or cloud) does not
     // run Claude Code while the Claude opt-in is off, whoever approves: any
     // channel member may decide work headed to a shared host, and the Claude

@@ -1322,6 +1322,60 @@ async fn inbox_read(
     // client was told was invalid.
     let cursor = optional_str(args, "cursor", MAX_CURSOR_BYTES)?.map(str::to_string);
     let limit = optional_i64(args, "limit")?.unwrap_or(HOSTED_INBOX_LIMIT_DEFAULT);
+    // ADR-0162 증보 10 D4 (#6856): an optional wait, 0..=25 s, measured from now. Absent or 0 is
+    // the read it always was; with the operator's switch off it is ignored.
+    let wait_seconds = optional_i64(args, "waitSeconds")?.unwrap_or(0);
+    if !(0..=crate::inbox_wait::WAIT_SECONDS_MAX).contains(&wait_seconds) {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let deadline =
+        tokio::time::Instant::now() + std::time::Duration::from_secs(wait_seconds.unsigned_abs());
+    let room = (wait_seconds > 0 && state.inbox_wait.config().enabled)
+        .then(|| std::sync::Arc::clone(&state.inbox_wait));
+
+    let (mut page, mut origins, place) =
+        inbox_read_once(state, caller, cursor.clone(), limit, room).await?;
+    if let Some(place) = place {
+        // Parked with no transaction open and no pool connection held. Nothing to read yet — and
+        // nothing more behind a hidden-only page — is the only reason to park.
+        while page.events.is_empty() && !page.has_more {
+            let end = place.wait(deadline).await;
+            // Every answer after a wait comes from a NEW transaction that proves the connection,
+            // its scope and its channel approvals again (a revoked connection gets the refusal, a
+            // withdrawn channel's rows are left out). Only shutdown answers the empty page held.
+            let recheck = !matches!(end, crate::inbox_wait::WaitEnd::ShuttingDown);
+            if !recheck {
+                break;
+            }
+            let (next, next_origins, _) =
+                inbox_read_once(state, caller, cursor.clone(), limit, None).await?;
+            page = next;
+            origins = next_origins;
+            if end == crate::inbox_wait::WaitEnd::TimedOut || !state.inbox_wait.is_listening() {
+                break;
+            }
+        }
+    }
+    Ok(project_inbox_page(page, &origins))
+}
+
+/// One inbox page in one tenant transaction (HAP-E4). With `room`, the connection's waiting place
+/// is taken inside that transaction **before** the page is read, so a row committed after the
+/// read's snapshot still wakes it (#6856); the place is `None` when it could not be taken.
+async fn inbox_read_once(
+    state: &AppState,
+    caller: HostedCaller,
+    cursor: Option<String>,
+    limit: i64,
+    room: Option<std::sync::Arc<crate::inbox_wait::InboxWaitHub>>,
+) -> Result<
+    (
+        momo_messaging::HostedInboxPage,
+        std::collections::BTreeMap<Uuid, MessageOrigin>,
+        Option<crate::inbox_wait::WaitSlot>,
+    ),
+    ToolFailure,
+> {
     let secret = state.agent_port.envelope_secret().to_string();
     let access_layer_enabled = state.channel_access_layer_enabled;
 
@@ -1332,6 +1386,8 @@ async fn inbox_read(
                     Ok(identity) => identity,
                     Err(failure) => return Ok(Err(failure)),
                 };
+            let place =
+                room.and_then(|room| room.try_enter(caller.workspace_id, identity.connection_id));
             // HAP-E4 answers a stale, forged or foreign cursor with the same
             // `Unavailable` an inactive connection gets. That is deliberate and
             // it is also the cursor-secret rotation contract: an agent whose
@@ -1379,13 +1435,19 @@ async fn inbox_read(
                 .collect();
             let origins =
                 list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
-            Ok(Ok((page, origins)))
+            Ok(Ok((page, origins, place)))
         })
     })
     .await
     .map_err(|error| internal("agent_port.inbox_read", error))?;
+    outcome
+}
 
-    let (page, origins) = outcome?;
+/// The wire shape of one inbox page — unchanged by #6856 (no waiting hint is added).
+fn project_inbox_page(
+    page: momo_messaging::HostedInboxPage,
+    origins: &std::collections::BTreeMap<Uuid, MessageOrigin>,
+) -> Value {
     let events: Vec<Value> = page
         .events
         .iter()
@@ -1412,11 +1474,11 @@ async fn inbox_read(
             Value::Object(projected)
         })
         .collect();
-    Ok(json!({
+    json!({
         "events": events,
         "nextCursor": page.next_cursor,
         "hasMore": page.has_more,
-    }))
+    })
 }
 
 // ---------------------------------------------------------------------------

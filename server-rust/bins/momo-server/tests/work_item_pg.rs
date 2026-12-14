@@ -17,7 +17,10 @@
 //! | `the_work_item_lockdown_is_one_text_in_three_files` (#6101, no DB) | the migration's block and both role files' blocks are one text, after every ALL TABLES grant | an edit to one copy only |
 //! | `a_demoted_assignee_and_a_caller_without_a_role_are_refused` (#6101) | an assignee demoted to guest neither closes nor hands on (403, row unmoved), an admin in the channel still hands it on; a caller with no workspace role cannot create (403, nothing written) | the guest arm of `may_steer_in_tx`; the allow-list shape of the create check |
 //! | `a_developer_token_and_a_signed_host_are_refused_at_their_doors` (#6101) | a real developer token and a real signed host, each valid elsewhere, are refused creating and listing by their own door; nothing written | a work-item row in the developer-token table or the signed-path list |
-//! | `creating_spends_its_own_per_member_budget` (#6101) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not | the `WorkItemCreate` route layer |
+//! | `editing_takes_four_fields_and_logs_each_change` (#7264) | PATCH: a person column or `state` beside a valid field is 400 with the row unmoved; 예정 ↔ 진행 중 by any non-guest who sees it, text fields by the assignee/creator/admin (else 403, guest 403); one `server` line per changed field (actor, code, no body); close clears the open status, a closed item is 409; the DB refuses an open status on a closed row and a `\r` in a description | `deny_unknown_fields` on `UpdateWorkItemRequest`; the text-field authority check; `open_status = NULL` in close; `work_item_open_status_ck` · `work_item_description_ck` |
+//! | `every_change_puts_one_thin_frame_without_the_title` (#7264) | create, edit, reassign and close each put exactly one `work_item.changed` frame on the home room, payload keys exactly id + number, no title or description, distinct idempotency keys | the frame call at any of the four sites; a widened payload |
+//! | `creating_spends_its_own_per_member_budget` (#6101, #7264) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not; the edit has its own key space with the same number | the `WorkItemCreate` / `WorkItemEdit` route layers |
+//! | `a_person_moving_an_item_does_not_use_up_the_agents_room` (#7264 M1) | four edit lines on top of 399 agent-side lines leave the 400th agent-side line open | the `HUMAN_EDIT_CODES` split in the cap count |
 //! | `filtered_rows_never_leak_through_the_cursor` (#7266) | `dot=working` one row a page: only the working items, every page full, counts agree; another query's cursor is 400 | moving a filter out of the SQL; the cursor fingerprint |
 //! | `an_approval_the_viewer_cannot_see_lights_no_dot` (#7266) | a pending card in a channel the viewer is not in, or on a run in such a channel, lights no `approval`; the owner sees `approval`; `doer` does not see a hidden run | either membership join in `ACTIVITY`; the `rm` join in `BY_AGENT` |
 //! | `an_unfinished_run_is_working_and_a_finished_one_is_not` (#7266) | queued · paused runs without a lease read `working`, succeeded · failed read `none` (ADR-0222 증보 H6) | the run status list in `ACTIVITY` |
@@ -914,6 +917,7 @@ async fn an_agent_bearer_cannot_create_and_nothing_is_written() {
             Method::PUT,
             format!("{}/assignee", item_url(&s.base, s.a.id, 1)),
         ),
+        (Method::PATCH, item_url(&s.base, s.a.id, 1)),
     ] {
         let (status, answer) = call(&s.http, method.clone(), &url, &bearer, Some(&json!({}))).await;
         assert_eq!(status, 403, "{method} {url}: {answer}");
@@ -1509,6 +1513,12 @@ async fn assert_hidden_like_unknown(s: &Stage, jwt: &str, number: i64, case: &st
             "/assignee",
             Some(json!({"memberId": s.other.id})),
         ),
+        (
+            "edit",
+            Method::PATCH,
+            "",
+            Some(json!({"openStatus": "in_progress"})),
+        ),
     ] {
         let hidden = call_bytes(
             &s.http,
@@ -2067,6 +2077,19 @@ async fn a_developer_token_and_a_signed_host_are_refused_at_their_doors() {
             403,
             "developer token is not allowed for this route",
         ),
+        (
+            "developer token, edit",
+            call_bytes(
+                &s.http,
+                Method::PATCH,
+                &item_url(&s.base, s.a.id, 1),
+                &developer,
+                Some(&json!({"openStatus": "in_progress"})),
+            )
+            .await,
+            403,
+            "developer token is not allowed for this route",
+        ),
     ];
     for (name, (status, body), want_status, want) in refusals {
         assert_eq!(status.as_u16(), want_status, "{name}: {body}");
@@ -2161,6 +2184,531 @@ async fn creating_spends_its_own_per_member_budget() {
         "다른 사람의 작업",
     )
     .await;
+
+    // #7264 M1: the edit has a budget of its own key space (the create budget is spent above).
+    let url = item_url(&base, s.a.id, 1);
+    for (i, title) in ["예산 안 고치기 1", "예산 안 고치기 2"]
+        .into_iter()
+        .enumerate()
+    {
+        let (status, body) = call(
+            &s.http,
+            Method::PATCH,
+            &url,
+            &s.member_jwt,
+            Some(&json!({"title": title})),
+        )
+        .await;
+        assert_eq!(status, 200, "edit {i}: {body}");
+    }
+    let response = s
+        .http
+        .patch(&url)
+        .bearer_auth(&s.member_jwt)
+        .json(&json!({"title": "예산 밖 고치기"}))
+        .send()
+        .await
+        .expect("third edit");
+    assert_eq!(response.status(), 429);
+    assert!(
+        response.headers().contains_key("retry-after"),
+        "429 carries Retry-After"
+    );
+    assert_eq!(
+        item_fields(&s.su, s.a.id, 1).await.0,
+        "예산 안 고치기 2",
+        "the refused edit wrote nothing"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #7264 (ADR-0222 증보 H5 · H7 · H10) — editing and the thin `work_item.changed` frame
+// ---------------------------------------------------------------------------
+
+async fn item_fields(
+    su: &PgPool,
+    ws: Uuid,
+    number: i64,
+) -> (String, Option<String>, Option<String>, String) {
+    sqlx::query_as(
+        "SELECT title, open_status, description, state FROM work_item WHERE workspace_id = $1 AND number = $2",
+    )
+    .bind(ws)
+    .bind(number)
+    .fetch_one(su)
+    .await
+    .unwrap()
+}
+
+/// The `work_item.changed` outbox payloads for one item, oldest first.
+async fn changed_frames(su: &PgPool, ws: Uuid, item_id: &str) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT payload FROM outbox WHERE workspace_id = $1 \
+            AND payload->'data'->>'type' = 'work_item.changed' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2 ORDER BY id",
+    )
+    .bind(ws)
+    .bind(item_id)
+    .fetch_all(su)
+    .await
+    .unwrap()
+}
+
+/// PATCH takes title, description, open status and due date only: a person column or `state` next to
+/// a valid field is a 400 with the row unmoved (so it cannot close or reassign); 예정 ↔ 진행 중 is any
+/// non-guest who sees the item, text fields the assignee / creator / admin; every changed field is
+/// one `server` line naming the field and its actor, never the text; old open rows read 「예정」.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn editing_takes_four_fields_and_logs_each_change() {
+    let _guard = test_lock().await;
+    let s = stage("edit").await;
+    let item = create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.member_jwt,
+        s.room,
+        "온보딩 문서",
+    )
+    .await;
+    let number = item["number"].as_i64().unwrap();
+    let url = item_url(&s.base, s.a.id, number);
+    assert_eq!(
+        item["openStatus"], "planned",
+        "a new item reads 예정: {item}"
+    );
+    let before = item_fields(&s.su, s.a.id, number).await;
+
+    // A forbidden field beside a valid one: 400, nothing written.
+    for body in [
+        json!({"title": "바뀐 제목", "assigneeMemberId": s.other.id}),
+        json!({"title": "바뀐 제목", "state": "done"}),
+        json!({"title": "바뀐 제목", "doerMemberId": s.a.agent}),
+        json!({"title": "바뀐 제목", "requestedByMemberId": s.other.id}),
+        json!({"title": "바뀐 제목", "createdVia": "dev"}),
+        json!({"openStatus": "done"}),
+        json!({"openStatus": "cancelled"}),
+        json!({"dueDate": "2026-13-01"}),
+        json!({"description": "줄\r바꿈"}),
+        json!({}),
+    ] {
+        let (status, answer) = call(&s.http, Method::PATCH, &url, &s.member_jwt, Some(&body)).await;
+        assert_eq!(status, 400, "{body}: {answer}");
+    }
+    assert_eq!(item_fields(&s.su, s.a.id, number).await, before);
+
+    // A non-assignee member moves 예정 → 진행 중, but cannot touch the text fields.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"openStatus": "in_progress"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["workItem"]["openStatus"], "in_progress");
+    for body in [
+        json!({"title": "남의 제목"}),
+        json!({"description": "남의 설명"}),
+        json!({"dueDate": "2026-12-31"}),
+    ] {
+        let (status, answer) = call(&s.http, Method::PATCH, &url, &s.other_jwt, Some(&body)).await;
+        assert_eq!(status, 403, "{body}: {answer}");
+    }
+    // A guest who sees the item moves nothing.
+    let guest = seed_human(&s.su, s.a.id, "guest", "손님").await;
+    join(&s.su, s.a.id, s.room, guest.id).await;
+    let guest_jwt = login(&s.http, &s.base, s.a.id, &guest).await;
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &guest_jwt,
+        Some(&json!({"openStatus": "planned"})),
+    )
+    .await;
+    assert_eq!(status, 403, "{answer}");
+
+    // The assignee edits the text fields; the description keeps its line break.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"title": "온보딩 문서 v2", "description": "첫 줄\n둘째 줄", "dueDate": "2026-12-31"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["workItem"]["title"], "온보딩 문서 v2");
+    assert_eq!(answer["workItem"]["description"], "첫 줄\n둘째 줄");
+    assert_eq!(answer["workItem"]["dueDate"], "2026-12-31");
+    assert_eq!(
+        answer["workItem"]["assigneeMemberId"],
+        s.a.member.id.to_string()
+    );
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.admin_jwt,
+        Some(&json!({"description": null, "dueDate": null})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(
+        answer["workItem"].get("description").is_none()
+            && answer["workItem"].get("dueDate").is_none(),
+        "{answer}"
+    );
+
+    // One server line per changed field: who and which field, no text.
+    let lines: Vec<(String, String, Option<Uuid>, Option<String>)> = sqlx::query_as(
+        "SELECT e.code, e.origin, e.actor_member_id, e.body FROM work_item_event e \
+           JOIN work_item w ON w.workspace_id = e.workspace_id AND w.id = e.work_item_id \
+          WHERE w.workspace_id = $1 AND w.number = $2 ORDER BY e.seq",
+    )
+    .bind(s.a.id)
+    .bind(number)
+    .fetch_all(&s.su)
+    .await
+    .unwrap();
+    let other = Some(s.other.id);
+    let member = Some(s.a.member.id);
+    let admin = Some(s.a.admin.id);
+    let want = [
+        ("work_item_status_in_progress", other),
+        ("work_item_title_changed", member),
+        ("work_item_description_changed", member),
+        ("work_item_due_date_changed", member),
+        ("work_item_description_changed", admin),
+        ("work_item_due_date_changed", admin),
+    ];
+    assert_eq!(lines.len(), want.len(), "{lines:?}");
+    for ((code, origin, actor, body), (want_code, want_actor)) in lines.iter().zip(want) {
+        assert_eq!(
+            (code.as_str(), origin.as_str(), *actor, body.as_deref()),
+            (want_code, "server", want_actor, None)
+        );
+    }
+
+    // Closing clears the open status; a closed item is not edited.
+    let (status, answer) = call(
+        &s.http,
+        Method::POST,
+        &format!("{url}/close"),
+        &s.member_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer["workItem"].get("openStatus").is_none(), "{answer}");
+    assert_eq!(item_fields(&s.su, s.a.id, number).await.1, None);
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"openStatus": "in_progress"})),
+    )
+    .await;
+    assert_eq!(status, 409, "{answer}");
+}
+
+/// Create, edit, reassign and close each put exactly one `work_item.changed` frame on the home
+/// channel's room: the id and the number only — never the title or the description.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn every_change_puts_one_thin_frame_without_the_title() {
+    let _guard = test_lock().await;
+    let s = stage("frame").await;
+    let title = "비밀-제목-7264";
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, title).await;
+    let id = item["id"].as_str().unwrap().to_string();
+    let url = item_url(&s.base, s.a.id, item["number"].as_i64().unwrap());
+    assert_eq!(changed_frames(&s.su, s.a.id, &id).await.len(), 1);
+    let (status, _) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"description": "비밀-설명-7264"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = call(
+        &s.http,
+        Method::PUT,
+        &format!("{url}/assignee"),
+        &s.member_jwt,
+        Some(&json!({"memberId": s.other.id})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = call(
+        &s.http,
+        Method::POST,
+        &format!("{url}/close"),
+        &s.other_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let frames = changed_frames(&s.su, s.a.id, &id).await;
+    assert_eq!(frames.len(), 4, "{frames:?}");
+    let room = format!(
+        "ch:ws{}.{}",
+        s.a.id.to_string().to_uppercase(),
+        s.room.to_string().to_uppercase()
+    );
+    for frame in &frames {
+        assert_eq!(frame["channel"], room.as_str(), "{frame}");
+        let keys: BTreeSet<&str> = frame["data"]["payload"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            BTreeSet::from(["work_item_id", "work_item_number"]),
+            "{frame}"
+        );
+        let text = frame.to_string();
+        assert!(
+            !text.contains("비밀-제목") && !text.contains("비밀-설명"),
+            "{frame}"
+        );
+    }
+    let keys: BTreeSet<String> = frames
+        .iter()
+        .map(|f| f["idempotency_key"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(keys.len(), 4, "each change has its own idempotency key");
+}
+
+/// 「칸 · 읽기」 on its own: the database keeps the open status with the open state and the
+/// description to its rule, whatever path writes (here the superuser, under every app check).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn the_database_keeps_the_open_status_with_the_open_state() {
+    let _guard = test_lock().await;
+    let s = stage("fields").await;
+    let closed = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "닫힐 것").await;
+    let number = closed["number"].as_i64().unwrap();
+    assert_eq!(
+        closed["openStatus"], "planned",
+        "an item with no stored status reads 예정"
+    );
+    let (status, answer) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/close", item_url(&s.base, s.a.id, number)),
+        &s.member_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer["workItem"].get("openStatus").is_none(), "{answer}");
+    // The database keeps the open status with the open state and the description to its rule
+    // (`number` is closed now, `open` is a second, open item).
+    let open = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "둘째").await["number"]
+        .as_i64()
+        .unwrap();
+    for (sql, target) in [
+        ("UPDATE work_item SET open_status = 'in_progress' WHERE workspace_id = $1 AND number = $2", number),
+        ("UPDATE work_item SET description = E'a\\rb' WHERE workspace_id = $1 AND number = $2", open),
+        ("UPDATE work_item SET open_status = 'done' WHERE workspace_id = $1 AND number = $2", open),
+        ("UPDATE work_item SET state = 'cancelled', closed_at = now(), closed_by_member_id = assignee_member_id, open_status = 'in_progress' WHERE workspace_id = $1 AND number = $2", open),
+    ] {
+        let err = sqlx::query(sql).bind(s.a.id).bind(target).execute(&s.su).await.expect_err(sql);
+        let code = err.as_database_error().and_then(|e| e.code()).map(|c| c.to_string());
+        assert_eq!(code.as_deref(), Some("23514"), "{sql}");
+    }
+    sqlx::query("UPDATE work_item SET open_status = 'in_progress', description = E'a\\nb' WHERE workspace_id = $1 AND number = $2")
+        .bind(s.a.id)
+        .bind(open)
+        .execute(&s.su)
+        .await
+        .expect("an open item takes 진행 중 and a two-line description");
+}
+
+/// The creator who is no longer the assignee still edits the text (the third arm); the server lines
+/// read back through the progress log with origin `server` and their actor; and when the log is full
+/// the edit is a 409 that takes the field change and the frame back with it (the savepoint).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn editing_reads_back_and_a_full_log_takes_the_change_back() {
+    let _guard = test_lock().await;
+    let s = stage("edit-cap").await;
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "원래 제목").await;
+    let id = item["id"].as_str().unwrap().to_string();
+    let number = item["number"].as_i64().unwrap();
+    let url = item_url(&s.base, s.a.id, number);
+    let (status, answer) = call(
+        &s.http,
+        Method::PUT,
+        &format!("{url}/assignee"),
+        &s.member_jwt,
+        Some(&json!({"memberId": s.other.id})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"title": "등록한 사람이 고친 제목"})),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "the creator edits after handing the item on: {answer}"
+    );
+
+    let (status, page) = call(
+        &s.http,
+        Method::GET,
+        &format!("{url}/events"),
+        &s.other_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{page}");
+    let lines: Vec<&Value> = page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["code"] == "work_item_title_changed")
+        .collect();
+    assert_eq!(lines.len(), 1, "{page}");
+    assert_eq!(lines[0]["origin"], "server");
+    assert_eq!(lines[0]["kind"], "action");
+    assert_eq!(lines[0]["actorMemberId"], s.a.member.id.to_string());
+    assert!(lines[0].get("body").is_none_or(Value::is_null), "{page}");
+
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         SELECT $1, $2, 1, 'action', 'server' FROM generate_series(1, 400)",
+    )
+    .bind(s.a.id)
+    .bind(Uuid::parse_str(&id).unwrap())
+    .execute(&s.su)
+    .await
+    .expect("fill the non-human part of the log");
+    // #7264 M1: the agents' and server lines' share is full, and a person still edits.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"title": "에이전트 몫이 찬 뒤"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+
+    // Only a full log on the person's side too (500 in all, 100+ on the person's side) refuses the
+    // edit, and the savepoint takes the field change and the frame back with it.
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin, actor_member_id, code) \
+         SELECT $1, $2, 1, 'action', 'server', $3, 'work_item_status_planned' FROM generate_series(1, 100)",
+    )
+    .bind(s.a.id)
+    .bind(Uuid::parse_str(&id).unwrap())
+    .bind(s.other.id)
+    .execute(&s.su)
+    .await
+    .expect("fill the person's side of the log");
+    let frames_before = changed_frames(&s.su, s.a.id, &id).await.len();
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"title": "꽉 찬 기록 뒤"})),
+    )
+    .await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(
+        item_fields(&s.su, s.a.id, number).await.0,
+        "에이전트 몫이 찬 뒤"
+    );
+    assert_eq!(
+        changed_frames(&s.su, s.a.id, &id).await.len(),
+        frames_before
+    );
+}
+
+/// #7264 M1: a person moving an item back and forth writes lines on the person's side of the cap, so
+/// the agents' and server lines' share (400) is still open after it.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_person_moving_an_item_does_not_use_up_the_agents_room() {
+    let _guard = test_lock().await;
+    let s = stage("edit-room").await;
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "왔다 갔다").await;
+    let id = Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+    let url = item_url(&s.base, s.a.id, item["number"].as_i64().unwrap());
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         SELECT $1, $2, 1, 'action', 'server' FROM generate_series(1, 399)",
+    )
+    .bind(s.a.id)
+    .bind(id)
+    .execute(&s.su)
+    .await
+    .expect("399 agent-side lines");
+    for status_value in ["in_progress", "planned", "in_progress", "planned"] {
+        let (status, answer) = call(
+            &s.http,
+            Method::PATCH,
+            &url,
+            &s.other_jwt,
+            Some(&json!({"openStatus": status_value})),
+        )
+        .await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    momo_server::routes::work_item_events::enforce_durable_event_cap_in_tx(
+        &mut tx,
+        s.a.id,
+        id,
+        momo_server::dto::EventOrigin::Server,
+        false,
+    )
+    .await
+    .expect("cap sql")
+    .expect("the 400th agent-side line still fits after four edit lines");
+    tx.rollback().await.unwrap();
+
+    // Negative pair: a 400th agent-side line (a server line with no code) does fill the share.
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         VALUES ($1, $2, 1, 'action', 'server')",
+    )
+    .bind(s.a.id)
+    .bind(id)
+    .execute(&s.su)
+    .await
+    .expect("the 400th agent-side line");
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    let refused = momo_server::routes::work_item_events::enforce_durable_event_cap_in_tx(
+        &mut tx,
+        s.a.id,
+        id,
+        momo_server::dto::EventOrigin::Server,
+        false,
+    )
+    .await
+    .expect("cap sql");
+    assert!(
+        refused.is_err(),
+        "400 agent-side lines fill the agents' share"
+    );
+    tx.rollback().await.unwrap();
 }
 
 // ---------------------------------------------------------------------------
