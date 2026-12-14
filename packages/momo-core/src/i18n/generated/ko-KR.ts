@@ -12148,6 +12148,33 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스"
     }
   ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "만료됨"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "약 "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분 뒤 만료"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "1분 안에 만료"
+    }
+  ],
   "cliLogin.failure.approveLead": [
     {
       "type": 0,
@@ -14177,6 +14204,42 @@ export const catalog: MessageCatalog = {
       "value": "세션"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "활성"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "상태 확인 실패"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "상태 확인 중"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "사용 중지"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "상태를 볼 수 없음"
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 0,
@@ -14201,6 +14264,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "정해진 말만 해요 · AI를 붙이면 깨어나요"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "시작"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "상태"
     }
   ],
   "directory.lifecycle.cancel": [
@@ -43015,6 +43096,201 @@ export const catalog: MessageCatalog = {
       "value": "불러오는 중이에요"
     }
   ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 승인을 기다려요."
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 일을 가져갔어요. 아직 보고는 없어요."
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 일을 아직 가져가지 않았어요."
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 작업 중이에요."
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 승인을 기다립니다."
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인을 기다립니다."
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 대기 중입니다."
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 대기 중입니다."
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 작업 중입니다."
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 작업 중입니다."
+    }
+  ],
   "sidebar.workspace.loading": [
     {
       "type": 0,
@@ -48037,6 +48313,48 @@ export const catalog: MessageCatalog = {
       "value": " 님의 승인을 기다려요"
     }
   ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "거부"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "끝"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "실행 중"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "생각 중"
+    }
+  ],
   "timeline.runException.open": [
     {
       "type": 1,
@@ -48051,6 +48369,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트 설정 열기"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "취소됨"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "신호 소실"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "시간 초과"
     }
   ],
   "timeline.send.cancel": [
@@ -50317,6 +50665,12 @@ export const catalog: MessageCatalog = {
       "value": "제목"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -50949,6 +51303,12 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어 지금은 바꿀 수 없어요."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "연결되면 할 수 있어요"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -51371,6 +51731,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이미 닫힌 업무예요."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
     }
   ],
   "workItems.write.forbidden": [

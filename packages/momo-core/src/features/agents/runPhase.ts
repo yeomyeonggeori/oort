@@ -1,4 +1,5 @@
 import type { MessageService } from "../../i18n/types";
+import type { PlainMessageKey } from "../../i18n/keys";
 import type {
   AgentRunPhase,
   AgentRunProgress,
@@ -177,6 +178,31 @@ export const REQUEST_WORD = {
   cancelled: "취소",
 } as const;
 
+export type RequestWordKey = keyof typeof REQUEST_WORD;
+
+/**
+ * 요청 고리 낱말의 사전 키 정본. 승인 필요는 사이드바 카드·채널 줄·허브·폰과 같은
+ * 키(`sidebar.now.awaitingApproval`)를 읽어 표면마다 같은 낱말로 말한다.
+ */
+export const REQUEST_WORD_KEYS: Readonly<Record<RequestWordKey, PlainMessageKey>> = {
+  thinking: "timeline.requestWord.thinking",
+  approval: "sidebar.now.awaitingApproval",
+  executing: "timeline.requestWord.executing",
+  done: "timeline.requestWord.done",
+  declined: "timeline.requestWord.declined",
+  expired: "timeline.requestWord.expired",
+  failed: "timeline.requestWord.failed",
+  cancelled: "timeline.requestWord.cancelled",
+};
+
+/** 요청 고리의 낱말. 사전 전달이 없으면 한국어 기본 정본. */
+export function requestWord(
+  state: RequestWordKey,
+  formatMessage?: MessageService["formatMessage"]
+): string {
+  return formatMessage ? formatMessage(REQUEST_WORD_KEYS[state]) : REQUEST_WORD[state];
+}
+
 export const APPROVAL_EXPIRED_SENTENCE_KEY = "timeline.agentCard.approvalExpiryNote";
 
 export function approvalEndState(code: string | undefined): "declined" | "expired" | null {
@@ -221,33 +247,41 @@ export function isSignalLostByServer(facts: ServerRunFacts): boolean {
  *   끝                  완료 / 실패 / 취소됨 / 시간 초과, 서버가 소식 끊김으로
  *                       끝냈으면 신호 소실
  */
-export function runPhaseLabel(facts: ServerRunFacts): string {
+export function runPhaseLabel(
+  facts: ServerRunFacts,
+  formatMessage?: MessageService["formatMessage"]
+): string {
   const approvalEnd = !isOpenRunPhase(facts.phase) ? approvalEndState(facts.endReason) : null;
-  if (approvalEnd !== null) return REQUEST_WORD[approvalEnd];
+  if (approvalEnd !== null) return requestWord(approvalEnd, formatMessage);
   switch (facts.phase) {
     case "queued":
-      return facts.queuePosition !== undefined
-        ? `대기 ${facts.queuePosition}번째`
-        : "대기 중";
+      if (facts.queuePosition !== undefined) {
+        return formatMessage
+          ? formatMessage("sidebar.now.queuedPosition", { position: facts.queuePosition })
+          : `대기 ${facts.queuePosition}번째`;
+      }
+      return formatMessage ? formatMessage("sidebar.now.queued") : "대기 중";
     case "claimed":
-      return "가져감";
+      return formatMessage ? formatMessage("sidebar.now.claimed") : "가져감";
     case "running":
       // 사이드바 알약·컴포저 줄이 이미 쓰는 「작업 중」과 같은 낱말이다. 같은
       // 상태를 표면마다 다른 낱말로 부르면 사람이 둘을 다른 상태로 읽는다
       // (design-review U1 M-3). 에이전트가 보고한 단계는 근거 줄이 말한다.
-      return "작업 중";
+      return formatMessage ? formatMessage("sidebar.now.working") : "작업 중";
     case "awaiting_approval":
-      return REQUEST_WORD.approval;
+      return requestWord("approval", formatMessage);
     case "paused":
-      return "일시 정지";
+      return formatMessage ? formatMessage("timeline.memberPanel.phasePaused") : "일시 정지";
     case "succeeded":
-      return "완료";
+      return formatMessage ? formatMessage("timeline.runPhase.succeeded") : "완료";
     case "failed":
-      return "실패";
+      return requestWord("failed", formatMessage);
     case "cancelled":
-      return "취소됨";
+      return formatMessage ? formatMessage("timeline.runPhase.cancelled") : "취소됨";
     case "timed_out":
-      return isSignalLostByServer(facts) ? "신호 소실" : "시간 초과";
+      return isSignalLostByServer(facts)
+        ? (formatMessage ? formatMessage("timeline.runPhase.signalLost") : "신호 소실")
+        : (formatMessage ? formatMessage("timeline.runPhase.timedOut") : "시간 초과");
   }
 }
 

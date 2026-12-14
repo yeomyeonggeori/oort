@@ -10,7 +10,7 @@ import {
   stringArrayField,
   WireShapeError,
 } from "../../lib/wire";
-import { DEFAULT_ROLE_LABELS, ROLE_KEYS, roleKeyLabel, type RoleKey } from "../directory/model";
+import { ROLE_KEYS, roleKeyLabel, type RoleKey } from "../directory/model";
 import { oauthRequestExpiry } from "../hostedAgents/oauthConsent";
 
 // 문구는 `i18n/catalogs/<언어>/cliLogin.json`에 있다. 여기는 어느 자리가 어느 키를 읽는지만 정하고, 문장은 화면이
@@ -97,8 +97,6 @@ export interface CliConsentPreview {
   memberDisplayName: string;
   /** 서버가 보낸 알려진 역할 키. 모르는 역할이면 null. 화면이 현재 언어로 푼다(`cliConsentRoleLabel`). */
   role: RoleKey | null;
-  /** 서버가 보낸 역할을 기본 한국어로 푼 것(하위 호환용). 모르는 역할이면 null(이름만 그린다). */
-  roleLabel: string | null;
   deviceName: string | null;
   /** 요청이 담은 범위(이 빌드가 아는 것만). 허용할 수 있는 범위의 상한이다. */
   requestedScopes: CliScope[];
@@ -143,17 +141,12 @@ function roleKeyOf(role: string | undefined): RoleKey | null {
   return (ROLE_KEYS as readonly string[]).includes(role) ? (role as RoleKey) : null;
 }
 
-function roleLabelOf(role: RoleKey | null): string | null {
-  return role === null ? null : DEFAULT_ROLE_LABELS[role];
-}
-
 /** 동의 화면의 역할 이름. 알려진 역할 키가 있으면 현재 언어 사전에서 푼다. */
 export function cliConsentRoleLabel(
-  preview: Pick<CliConsentPreview, "role" | "roleLabel">,
+  preview: Pick<CliConsentPreview, "role">,
   formatMessage?: FormatMessage
 ): string | null {
-  if (preview.role !== null) return roleKeyLabel(preview.role, undefined, formatMessage);
-  return preview.roleLabel;
+  return preview.role !== null ? roleKeyLabel(preview.role, undefined, formatMessage) : null;
 }
 
 /**
@@ -201,7 +194,6 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
     workspaceName,
     memberDisplayName,
     role,
-    roleLabel: roleLabelOf(role),
     deviceName:
       typeof rawDeviceName === "string" ? displayDeviceName(rawDeviceName) : null,
     requestedScopes,

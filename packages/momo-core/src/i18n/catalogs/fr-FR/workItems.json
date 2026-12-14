@@ -155,5 +155,8 @@
   "workItems.nav.menuHint": "Voir le travail prévu, en cours et terminé.",
   "workItems.empty.team": "Votre équipe n'a aucun travail.",
   "workItems.create.titleField": "Titre",
-  "workItems.create.failed": "Impossible de créer le travail."
+  "workItems.create.failed": "Impossible de créer le travail.",
+  "workItems.offline.writeLater": "Disponible une fois connecté",
+  "workItems.create.titleLabel": "Titre",
+  "workItems.write.failed": "Impossible d'appliquer la modification. Réessayez."
 }

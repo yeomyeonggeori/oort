@@ -61,5 +61,17 @@
   "timeline.sentPlaces.listLabel": "傳送位置",
   "timeline.sentPlaces.sentTo": "已傳送到{channel}",
   "timeline.sentPlaces.viewMessage": "查看訊息",
-  "timeline.sentPlaces.hidden": "無法查看的對話"
+  "timeline.sentPlaces.hidden": "無法查看的對話",
+  "timeline.requestWord.thinking": "思考中",
+  "timeline.requestWord.executing": "執行中",
+  "timeline.requestWord.done": "完成",
+  "timeline.requestWord.declined": "已拒絕",
+  "timeline.requestWord.expired": "已過期",
+  "timeline.requestWord.failed": "失敗",
+  "timeline.requestWord.cancelled": "已取消",
+  "timeline.runPhase.succeeded": "已完成",
+  "timeline.runPhase.cancelled": "已取消",
+  "timeline.runPhase.timedOut": "已逾時",
+  "timeline.runPhase.signalLost": "訊號遺失",
+  "timeline.runPhase.pausedCompact": "已暫停"
 }

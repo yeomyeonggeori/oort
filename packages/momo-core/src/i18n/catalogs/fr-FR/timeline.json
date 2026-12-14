@@ -61,5 +61,17 @@
   "timeline.sentPlaces.listLabel": "Lieux d'envoi",
   "timeline.sentPlaces.sentTo": "Envoyé dans {channel}",
   "timeline.sentPlaces.viewMessage": "Voir le message",
-  "timeline.sentPlaces.hidden": "Conversation indisponible"
+  "timeline.sentPlaces.hidden": "Conversation indisponible",
+  "timeline.requestWord.thinking": "Réflexion",
+  "timeline.requestWord.executing": "Exécution",
+  "timeline.requestWord.done": "Terminé",
+  "timeline.requestWord.declined": "Refusé",
+  "timeline.requestWord.expired": "Expiré",
+  "timeline.requestWord.failed": "Échec",
+  "timeline.requestWord.cancelled": "Annulé",
+  "timeline.runPhase.succeeded": "Terminé",
+  "timeline.runPhase.cancelled": "Annulé",
+  "timeline.runPhase.timedOut": "Délai dépassé",
+  "timeline.runPhase.signalLost": "Signal perdu",
+  "timeline.runPhase.pausedCompact": "En pause"
 }

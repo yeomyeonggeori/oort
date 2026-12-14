@@ -99,7 +99,6 @@ describe("parseCliConsentPreview", () => {
       workspaceName: "달무리 스튜디오",
       memberDisplayName: "이도현",
       role: "owner",
-      roleLabel: "소유자",
       deviceName: "oort CLI · macOS",
       requestedScopes: [...CLI_SCOPES],
       canSend: true,
@@ -196,14 +195,18 @@ describe("parseCliConsentPreview", () => {
     expect(parseCliConsentPreview(wire).deviceName).toBeNull();
   });
 
-  it("모르는 역할은 이름만 그리고 역할 말은 비운다", () => {
-    expect(parseCliConsentPreview(wirePreview({ role: "admin" })).roleLabel).toBe("관리자");
-    expect(parseCliConsentPreview(wirePreview({ role: "guest" })).roleLabel).toBe("게스트");
-    expect(parseCliConsentPreview(wirePreview({ role: "root" })).roleLabel).toBeNull();
-    expect(parseCliConsentPreview(wirePreview({ role: "__proto__" })).roleLabel).toBeNull();
+  it("모르는 역할은 role이 null이고 역할 말도 비운다", () => {
+    expect(parseCliConsentPreview(wirePreview({ role: "admin" })).role).toBe("admin");
+    expect(cliConsentRoleLabel(parseCliConsentPreview(wirePreview({ role: "admin" })))).toBe("관리자");
+    expect(parseCliConsentPreview(wirePreview({ role: "guest" })).role).toBe("guest");
+    expect(cliConsentRoleLabel(parseCliConsentPreview(wirePreview({ role: "guest" })))).toBe("게스트");
+    expect(parseCliConsentPreview(wirePreview({ role: "root" })).role).toBeNull();
+    expect(cliConsentRoleLabel(parseCliConsentPreview(wirePreview({ role: "root" })))).toBeNull();
+    expect(parseCliConsentPreview(wirePreview({ role: "__proto__" })).role).toBeNull();
     const wire = wirePreview();
     delete wire.role;
-    expect(parseCliConsentPreview(wire).roleLabel).toBeNull();
+    expect(parseCliConsentPreview(wire).role).toBeNull();
+    expect("roleLabel" in parseCliConsentPreview(wirePreview())).toBe(false);
   });
 });
 

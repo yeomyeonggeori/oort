@@ -1,6 +1,6 @@
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { AgentTurnState } from "./agentWorkingSignal";
-import { TURN_STALE_SENTENCE } from "./turnCopy";
 
 /**
  * A compact turn state whose color is evidence-sensitive.
@@ -22,11 +22,17 @@ export function AgentTurnBadge({
   live: boolean;
   testId?: string;
 }) {
-  const accessibleLabel = live ? label : `${label} ${TURN_STALE_SENTENCE}`;
+  const formatMessage = useFormatMessage();
+  const accessibleLabel = live
+    ? label
+    : formatMessage("sidebar.turn.staleAccessible", {
+        label,
+        stale: formatMessage("sidebar.now.stale"),
+      });
   return (
     <span
       className={cn(
-        "shrink-0 rounded-sm px-1 text-timestamp",
+        "shrink-0 whitespace-nowrap rounded-sm px-1 text-timestamp",
         !live && "text-ink-muted",
         // 띠(노을띠) 사이드바 안에서는 agent·agent-soft가 on-band와 띠 채움으로
         // 다시 묶인다(tokens.css 띠 범위, DS2-6). 띠 위에 옅은 파랑 그릇을 세우지

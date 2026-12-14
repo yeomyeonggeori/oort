@@ -792,5 +792,17 @@
   "timeline.sentPlaces.listLabel": "보낸 곳",
   "timeline.sentPlaces.sentTo": "{channel}에 보냈어요",
   "timeline.sentPlaces.viewMessage": "글 보기",
-  "timeline.sentPlaces.hidden": "볼 수 없는 대화"
+  "timeline.sentPlaces.hidden": "볼 수 없는 대화",
+  "timeline.requestWord.thinking": "생각 중",
+  "timeline.requestWord.executing": "실행 중",
+  "timeline.requestWord.done": "끝",
+  "timeline.requestWord.declined": "거부",
+  "timeline.requestWord.expired": "만료",
+  "timeline.requestWord.failed": "실패",
+  "timeline.requestWord.cancelled": "취소",
+  "timeline.runPhase.succeeded": "완료",
+  "timeline.runPhase.cancelled": "취소됨",
+  "timeline.runPhase.timedOut": "시간 초과",
+  "timeline.runPhase.signalLost": "신호 소실",
+  "timeline.runPhase.pausedCompact": "일시정지"
 }

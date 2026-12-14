@@ -1592,6 +1592,9 @@ export const messageKeys = [
   "cliLogin.consent.signinDetail",
   "cliLogin.consent.title",
   "cliLogin.consent.workspaceLabel",
+  "cliLogin.expiry.expired",
+  "cliLogin.expiry.inMinutes",
+  "cliLogin.expiry.underMinute",
   "cliLogin.failure.approveLead",
   "cliLogin.failure.busy",
   "cliLogin.failure.denyLead",
@@ -1898,8 +1901,17 @@ export const messageKeys = [
   "desktop.workSession.backToListLabel",
   "desktop.workSession.listTitle",
   "desktop.workSession.pageTitle",
+  "directory.agentLifecycle.active",
+  "directory.agentLifecycle.checkFailed",
+  "directory.agentLifecycle.checking",
+  "directory.agentLifecycle.disabled",
+  "directory.agentLifecycle.paused",
+  "directory.agentLifecycle.unreadable",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
+  "directory.hubDetail.model",
+  "directory.hubDetail.started",
+  "directory.hubDetail.status",
   "directory.lifecycle.cancel",
   "directory.lifecycle.errorForbidden",
   "directory.lifecycle.errorLastOwner",
@@ -5708,6 +5720,17 @@ export const messageKeys = [
   "sidebar.teamSessions.emptyAll",
   "sidebar.teamSessions.emptyFiltered",
   "sidebar.teamSessions.loading",
+  "sidebar.turn.hubApproval",
+  "sidebar.turn.hubClaimed",
+  "sidebar.turn.hubQueued",
+  "sidebar.turn.hubWorking",
+  "sidebar.turn.staleAccessible",
+  "sidebar.turn.summaryApprovalMany",
+  "sidebar.turn.summaryApprovalOne",
+  "sidebar.turn.summaryQueuedMany",
+  "sidebar.turn.summaryQueuedOne",
+  "sidebar.turn.summaryWorkingMany",
+  "sidebar.turn.summaryWorkingOne",
   "sidebar.workspace.loading",
   "teamAi.delegation.chipImage",
   "teamAi.delegation.chipSearch",
@@ -6345,8 +6368,20 @@ export const messageKeys = [
   "timeline.requestBundle.toolRunNamed",
   "timeline.requestBundle.waitingAdmin",
   "timeline.requestBundle.waitingNamed",
+  "timeline.requestWord.cancelled",
+  "timeline.requestWord.declined",
+  "timeline.requestWord.done",
+  "timeline.requestWord.executing",
+  "timeline.requestWord.expired",
+  "timeline.requestWord.failed",
+  "timeline.requestWord.thinking",
   "timeline.runException.open",
   "timeline.runException.settings",
+  "timeline.runPhase.cancelled",
+  "timeline.runPhase.pausedCompact",
+  "timeline.runPhase.signalLost",
+  "timeline.runPhase.succeeded",
+  "timeline.runPhase.timedOut",
   "timeline.send.cancel",
   "timeline.send.discard",
   "timeline.send.discardAll",
@@ -6620,6 +6655,7 @@ export const messageKeys = [
   "workItems.create.submit",
   "workItems.create.title",
   "workItems.create.titleField",
+  "workItems.create.titleLabel",
   "workItems.detail.crumbLabel",
   "workItems.detail.notFound",
   "workItems.detail.saveFailed",
@@ -6695,6 +6731,7 @@ export const messageKeys = [
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
+  "workItems.offline.writeLater",
   "workItems.origin.agentLink",
   "workItems.origin.agentReport",
   "workItems.origin.github",
@@ -6749,6 +6786,7 @@ export const messageKeys = [
   "workItems.tab.mine",
   "workItems.tab.team",
   "workItems.write.closed",
+  "workItems.write.failed",
   "workItems.write.forbidden",
   "workspace.add.accountBody",
   "workspace.add.back",
@@ -9085,6 +9123,11 @@ export const argumentSpecs = {
   "cliLogin.consent.signinDetail": {},
   "cliLogin.consent.title": {},
   "cliLogin.consent.workspaceLabel": {},
+  "cliLogin.expiry.expired": {},
+  "cliLogin.expiry.inMinutes": {
+    "minutes": "number"
+  },
+  "cliLogin.expiry.underMinute": {},
   "cliLogin.failure.approveLead": {},
   "cliLogin.failure.busy": {
     "wait": "string"
@@ -9453,11 +9496,20 @@ export const argumentSpecs = {
   "desktop.workSession.backToListLabel": {},
   "desktop.workSession.listTitle": {},
   "desktop.workSession.pageTitle": {},
+  "directory.agentLifecycle.active": {},
+  "directory.agentLifecycle.checkFailed": {},
+  "directory.agentLifecycle.checking": {},
+  "directory.agentLifecycle.disabled": {},
+  "directory.agentLifecycle.paused": {},
+  "directory.agentLifecycle.unreadable": {},
   "directory.count.summary": {
     "agents": "number",
     "people": "number"
   },
   "directory.defaultIdentity.asleep": {},
+  "directory.hubDetail.model": {},
+  "directory.hubDetail.started": {},
+  "directory.hubDetail.status": {},
   "directory.lifecycle.cancel": {},
   "directory.lifecycle.errorForbidden": {},
   "directory.lifecycle.errorLastOwner": {
@@ -14579,6 +14631,43 @@ export const argumentSpecs = {
   "sidebar.teamSessions.emptyAll": {},
   "sidebar.teamSessions.emptyFiltered": {},
   "sidebar.teamSessions.loading": {},
+  "sidebar.turn.hubApproval": {
+    "name": "string"
+  },
+  "sidebar.turn.hubClaimed": {
+    "name": "string"
+  },
+  "sidebar.turn.hubQueued": {
+    "name": "string"
+  },
+  "sidebar.turn.hubWorking": {
+    "name": "string"
+  },
+  "sidebar.turn.staleAccessible": {
+    "label": "string",
+    "stale": "string"
+  },
+  "sidebar.turn.summaryApprovalMany": {
+    "count": "number"
+  },
+  "sidebar.turn.summaryApprovalOne": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "sidebar.turn.summaryQueuedMany": {
+    "count": "number"
+  },
+  "sidebar.turn.summaryQueuedOne": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "sidebar.turn.summaryWorkingMany": {
+    "count": "number"
+  },
+  "sidebar.turn.summaryWorkingOne": {
+    "agent": "string",
+    "josa": "string"
+  },
   "sidebar.workspace.loading": {},
   "teamAi.delegation.chipImage": {
     "name": "string"
@@ -15527,10 +15616,22 @@ export const argumentSpecs = {
   "timeline.requestBundle.waitingNamed": {
     "name": "string"
   },
+  "timeline.requestWord.cancelled": {},
+  "timeline.requestWord.declined": {},
+  "timeline.requestWord.done": {},
+  "timeline.requestWord.executing": {},
+  "timeline.requestWord.expired": {},
+  "timeline.requestWord.failed": {},
+  "timeline.requestWord.thinking": {},
   "timeline.runException.open": {
     "text": "string"
   },
   "timeline.runException.settings": {},
+  "timeline.runPhase.cancelled": {},
+  "timeline.runPhase.pausedCompact": {},
+  "timeline.runPhase.signalLost": {},
+  "timeline.runPhase.succeeded": {},
+  "timeline.runPhase.timedOut": {},
   "timeline.send.cancel": {},
   "timeline.send.discard": {},
   "timeline.send.discardAll": {},
@@ -15978,6 +16079,7 @@ export const argumentSpecs = {
   "workItems.create.submit": {},
   "workItems.create.title": {},
   "workItems.create.titleField": {},
+  "workItems.create.titleLabel": {},
   "workItems.detail.crumbLabel": {
     "number": "string"
   },
@@ -16089,6 +16191,7 @@ export const argumentSpecs = {
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
+  "workItems.offline.writeLater": {},
   "workItems.origin.agentLink": {},
   "workItems.origin.agentReport": {},
   "workItems.origin.github": {},
@@ -16180,6 +16283,7 @@ export const argumentSpecs = {
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
   "workItems.write.closed": {},
+  "workItems.write.failed": {},
   "workItems.write.forbidden": {},
   "workspace.add.accountBody": {
     "server": "string"
@@ -17972,6 +18076,9 @@ export interface MessageArgs {
   "cliLogin.consent.signinDetail": Record<string, never>;
   "cliLogin.consent.title": Record<string, never>;
   "cliLogin.consent.workspaceLabel": Record<string, never>;
+  "cliLogin.expiry.expired": Record<string, never>;
+  "cliLogin.expiry.inMinutes": { minutes: number };
+  "cliLogin.expiry.underMinute": Record<string, never>;
   "cliLogin.failure.approveLead": Record<string, never>;
   "cliLogin.failure.busy": { wait: string };
   "cliLogin.failure.denyLead": Record<string, never>;
@@ -18278,8 +18385,17 @@ export interface MessageArgs {
   "desktop.workSession.backToListLabel": Record<string, never>;
   "desktop.workSession.listTitle": Record<string, never>;
   "desktop.workSession.pageTitle": Record<string, never>;
+  "directory.agentLifecycle.active": Record<string, never>;
+  "directory.agentLifecycle.checkFailed": Record<string, never>;
+  "directory.agentLifecycle.checking": Record<string, never>;
+  "directory.agentLifecycle.disabled": Record<string, never>;
+  "directory.agentLifecycle.paused": Record<string, never>;
+  "directory.agentLifecycle.unreadable": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
+  "directory.hubDetail.model": Record<string, never>;
+  "directory.hubDetail.started": Record<string, never>;
+  "directory.hubDetail.status": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;
   "directory.lifecycle.errorForbidden": Record<string, never>;
   "directory.lifecycle.errorLastOwner": { owner: string };
@@ -22088,6 +22204,17 @@ export interface MessageArgs {
   "sidebar.teamSessions.emptyAll": Record<string, never>;
   "sidebar.teamSessions.emptyFiltered": Record<string, never>;
   "sidebar.teamSessions.loading": Record<string, never>;
+  "sidebar.turn.hubApproval": { name: string };
+  "sidebar.turn.hubClaimed": { name: string };
+  "sidebar.turn.hubQueued": { name: string };
+  "sidebar.turn.hubWorking": { name: string };
+  "sidebar.turn.staleAccessible": { label: string; stale: string };
+  "sidebar.turn.summaryApprovalMany": { count: number };
+  "sidebar.turn.summaryApprovalOne": { agent: string; josa: string };
+  "sidebar.turn.summaryQueuedMany": { count: number };
+  "sidebar.turn.summaryQueuedOne": { agent: string; josa: string };
+  "sidebar.turn.summaryWorkingMany": { count: number };
+  "sidebar.turn.summaryWorkingOne": { agent: string; josa: string };
   "sidebar.workspace.loading": Record<string, never>;
   "teamAi.delegation.chipImage": { name: string };
   "teamAi.delegation.chipSearch": { name: string };
@@ -22725,8 +22852,20 @@ export interface MessageArgs {
   "timeline.requestBundle.toolRunNamed": { tool: string };
   "timeline.requestBundle.waitingAdmin": Record<string, never>;
   "timeline.requestBundle.waitingNamed": { name: string };
+  "timeline.requestWord.cancelled": Record<string, never>;
+  "timeline.requestWord.declined": Record<string, never>;
+  "timeline.requestWord.done": Record<string, never>;
+  "timeline.requestWord.executing": Record<string, never>;
+  "timeline.requestWord.expired": Record<string, never>;
+  "timeline.requestWord.failed": Record<string, never>;
+  "timeline.requestWord.thinking": Record<string, never>;
   "timeline.runException.open": { text: string };
   "timeline.runException.settings": Record<string, never>;
+  "timeline.runPhase.cancelled": Record<string, never>;
+  "timeline.runPhase.pausedCompact": Record<string, never>;
+  "timeline.runPhase.signalLost": Record<string, never>;
+  "timeline.runPhase.succeeded": Record<string, never>;
+  "timeline.runPhase.timedOut": Record<string, never>;
   "timeline.send.cancel": Record<string, never>;
   "timeline.send.discard": Record<string, never>;
   "timeline.send.discardAll": Record<string, never>;
@@ -23000,6 +23139,7 @@ export interface MessageArgs {
   "workItems.create.submit": Record<string, never>;
   "workItems.create.title": Record<string, never>;
   "workItems.create.titleField": Record<string, never>;
+  "workItems.create.titleLabel": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
   "workItems.detail.notFound": Record<string, never>;
   "workItems.detail.saveFailed": Record<string, never>;
@@ -23075,6 +23215,7 @@ export interface MessageArgs {
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;
+  "workItems.offline.writeLater": Record<string, never>;
   "workItems.origin.agentLink": Record<string, never>;
   "workItems.origin.agentReport": Record<string, never>;
   "workItems.origin.github": Record<string, never>;
@@ -23129,6 +23270,7 @@ export interface MessageArgs {
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
   "workItems.write.closed": Record<string, never>;
+  "workItems.write.failed": Record<string, never>;
   "workItems.write.forbidden": Record<string, never>;
   "workspace.add.accountBody": { server: string };
   "workspace.add.back": Record<string, never>;

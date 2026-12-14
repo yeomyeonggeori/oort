@@ -18,6 +18,7 @@ import {
   approvalEndState,
   APPROVAL_EXPIRED_SENTENCE_KEY,
   REQUEST_WORD,
+  requestWord,
 } from "../agents/runPhase";
 import {
   isParticipantConsent,
@@ -601,6 +602,7 @@ export function requestBundleModel(
     approvalId: card.approvalId,
     state,
     ...face,
+    word: requestWord(state, formatMessage),
     headline,
     sentence: resultLine ?? (codeKey === null ? sentences[state] : formatMessage(codeKey)),
     valueChips,

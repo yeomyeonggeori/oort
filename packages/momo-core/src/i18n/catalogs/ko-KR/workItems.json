@@ -155,5 +155,8 @@
   "workItems.nav.menuHint": "예정 · 진행 중 · 완료로 업무를 봐요.",
   "workItems.empty.team": "팀 업무가 없어요.",
   "workItems.create.titleField": "제목",
-  "workItems.create.failed": "업무를 만들지 못했어요."
+  "workItems.create.failed": "업무를 만들지 못했어요.",
+  "workItems.offline.writeLater": "연결되면 할 수 있어요",
+  "workItems.create.titleLabel": "제목",
+  "workItems.write.failed": "바꾸지 못했어요. 다시 시도해 주세요."
 }

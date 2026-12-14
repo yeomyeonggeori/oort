@@ -61,5 +61,17 @@
   "timeline.sentPlaces.listLabel": "送信先",
   "timeline.sentPlaces.sentTo": "{channel}に送信しました",
   "timeline.sentPlaces.viewMessage": "メッセージを見る",
-  "timeline.sentPlaces.hidden": "表示できない会話"
+  "timeline.sentPlaces.hidden": "表示できない会話",
+  "timeline.requestWord.thinking": "思考中",
+  "timeline.requestWord.executing": "実行中",
+  "timeline.requestWord.done": "完了",
+  "timeline.requestWord.declined": "拒否",
+  "timeline.requestWord.expired": "期限切れ",
+  "timeline.requestWord.failed": "失敗",
+  "timeline.requestWord.cancelled": "キャンセル",
+  "timeline.runPhase.succeeded": "完了",
+  "timeline.runPhase.cancelled": "キャンセル済み",
+  "timeline.runPhase.timedOut": "タイムアウト",
+  "timeline.runPhase.signalLost": "信号途絶",
+  "timeline.runPhase.pausedCompact": "一時停止"
 }
