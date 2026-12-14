@@ -293,16 +293,33 @@ describe("ListboxSelect H3 규격 (#6590)", () => {
 
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("data-state")).toBe("open");
     // 열려도 화살표 클래스에 회전이 붙지 않는다.
     expect(chevron.getAttribute("class") ?? "").not.toContain("rotate-180");
+    // 열림 표식(#6624): 단추는 투명 배경 유지, 목록 판이 surface-raised · border-line · shadow-lg로 뜬다.
+    const panel = document.querySelector<HTMLElement>("[data-radix-popper-content-wrapper] > *");
+    expect(panel).toBeTruthy();
+    expect((panel?.className ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining(["bg-surface-raised", "border-line", "shadow-lg"])
+    );
 
-    const css = await compileTokensCss(["px-3", "w-max", "listbox-panel-width"]);
+    const css = await compileTokensCss([
+      "px-3",
+      "w-max",
+      "listbox-panel-width",
+      "bg-surface-raised",
+      "border-line",
+      "shadow-lg",
+    ]);
     expect(css).toContain("--spacing-3: 12px");
     expect(css).toContain("--spacing-select-list-min: 240px");
     expect(css).toContain("--spacing-select-list-max: 360px");
     expect(css).toMatch(/\.px-3\s*\{[^}]*padding-inline:\s*var\(--spacing-3\)/);
     expect(css).toMatch(/\.listbox-panel-width\s*\{[^}]*min-inline-size:[^}]*--spacing-select-list-min/);
     expect(css).toMatch(/\.listbox-panel-width\s*\{[^}]*max-inline-size:[^}]*--spacing-select-list-max/);
+    expect(css).toMatch(/\.bg-surface-raised\s*\{[^}]*background-color:\s*var\(--surface-raised\)/);
+    expect(css).toMatch(/\.border-line\s*\{[^}]*border-color:\s*var\(--line\)/);
+    expect(css).toMatch(/\.shadow-lg\s*\{[^}]*box-shadow:/);
   });
 
   it("묶음 머리는 고를 수 없고 ↑↓ · Home · End · 글자 키가 건너뛰며 Esc · Tab 계약이 그대로다", () => {
@@ -397,7 +414,7 @@ describe("ListboxSelect H3 규격 (#6590)", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
-  it("읽기 전용 상태(readOnly)는 테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0이며 열리지 않는다", () => {
+  it("읽기 전용 상태(readOnly)는 테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0이며 키보드 초점과 이름 · 못 고침 상태를 말한다 (#6590 · #6624)", () => {
     const onValueChange = vi.fn();
     const { container } = render(
       <GroupedHarness initial="anthropic/sonnet" extra={{ readOnly: true }} onValueChange={onValueChange} />
@@ -405,10 +422,30 @@ describe("ListboxSelect H3 규격 (#6590)", () => {
     const el = box();
     expect(el.dataset.readonly).toBe("true");
     expect(el.tagName).toBe("SPAN");
-    expect(el.getAttribute("role")).toBeNull();
+    // 화면 낭독기에 이름과 「못 고침」 상태를 말하고 키보드 초점을 받는다(#6624).
+    expect(el.getAttribute("role")).toBe("textbox");
+    expect(el.getAttribute("aria-readonly")).toBe("true");
+    expect(el.tabIndex).toBe(0);
+    expect(screen.getByRole("textbox", { name: "모델" })).toBe(el);
     expect(el.textContent).toBe("Claude Sonnet 5.5 · Anthropic");
     // 브라우저 기본 툴팁(`title=`)은 쓰지 않고 공용 Tooltip으로 전체 값을 보여 준다(#5779).
     expect(el.getAttribute("title")).toBeNull();
+    // 키보드 초점(:focus-visible)에서도 공용 Tooltip이 즉시 뜬다(#6624).
+    const origMatches = el.matches.bind(el);
+    const matchSpy = vi
+      .spyOn(el, "matches")
+      .mockImplementation((sel) => (sel === ":focus-visible" ? true : origMatches(sel)));
+    try {
+      el.focus();
+      expect(document.activeElement).toBe(el);
+      fireEvent.focus(el);
+      expect(screen.getByTestId("tooltip").textContent).toBe("Claude Sonnet 5.5 · Anthropic");
+      fireEvent.blur(el);
+      expect(screen.queryByTestId("tooltip")).toBeNull();
+    } finally {
+      matchSpy.mockRestore();
+    }
+    // 포인터 올림에서도 지연 뒤 공용 Tooltip이 뜬다.
     vi.useFakeTimers();
     try {
       fireEvent.pointerEnter(el, { pointerType: "mouse" });
@@ -424,7 +461,9 @@ describe("ListboxSelect H3 규격 (#6590)", () => {
     const tokens = el.className.split(/\s+/);
     expect(tokens.filter((t) => /^border($|-)/.test(t))).toEqual([]);
     expect(tokens).not.toContain("underline");
+    expect(tokens).toContain("focus-visible:focus-ring");
     expect(container.querySelector("button")).toBeNull();
+    expect(container.querySelector('[role="combobox"]')).toBeNull();
     expect(container.querySelector("[data-listbox-chevron]")).toBeNull();
 
     fireEvent.click(el);
@@ -442,6 +481,9 @@ describe("ListboxSelect H3 규격 (#6590)", () => {
     expect(selectRow).toContain("ListboxSelect.test.tsx");
     expect(selectRow).toContain("listbox-select.browser.test.ts");
     expect(ledger).toContain("## 고르개 — 웹 규격");
+    expect(ledger).toContain("| 열림 표식 |");
+    expect(ledger).toContain('role="textbox"');
+    expect(ledger).toContain('aria-readonly="true"');
 
     const requiredKeys = [
       "common.listboxGallery.heading",

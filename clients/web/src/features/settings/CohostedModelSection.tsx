@@ -299,7 +299,8 @@ function ModelBody({
             <Button
               type="button"
               size="sm"
-              variant="ghost"
+              variant={showAll ? "secondary" : "ghost"}
+              className="tap-target"
               aria-pressed={showAll}
               onClick={() => setShowAll((on) => !on)}
               data-testid="ai-cohosted-model-toggle"
@@ -398,8 +399,8 @@ function ModelBody({
             <Button
               type="button"
               size="sm"
-              variant="ghost"
-              className="tap-target -ml-3"
+              variant={showAll ? "secondary" : "ghost"}
+              className="tap-target"
               aria-pressed={showAll}
               onClick={() => setShowAll((on) => !on)}
               data-testid="ai-cohosted-model-toggle"

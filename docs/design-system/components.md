@@ -276,12 +276,13 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 기본 단추(`field`) | 높이 36(`h-field`, 600 미만 `tap-target` 44) · 모서리 14(`rounded-lg`) · 테두리 1px `--line-strong` · 좌우 안쪽 여백 **12 · 12**(`px-3`) · 글자 14(`text-label`) · 틈 8(`gap-2`) | `variant="field"`(기본) · `px-3` |
 | 줄 안 단추(`inline`) | 높이 32(`h-control`, 600 미만 `tap-target` 44) · 모서리 10(`rounded-md`) · 테두리 0 · 좌우 안쪽 8(`px-2`) · 글자 14 굵게(`font-semibold`) · 틈 4(`gap-1`) | `variant="inline"` |
 | 화살표(`ChevronDown`) | 16 × 16(`size-4`) · `--ink-muted` · **열려도 회전 0**(`transform: none`, 아래 그대로) | `data-listbox-chevron` |
+| 열림 표식 | 화살표를 돌리지 않는 대신 단추 `aria-expanded="true"`(`data-state="open"`, 단추 배경 투명 그대로)와 단추에서 4px(`sideOffset=4`) 떨어져 뜨는 목록 판(면 `--surface-raised` · 테두리 1px `--line` · 그림자 `shadow-lg`, 초점은 `role="listbox"`로 이동)으로 열림을 알린다 | `aria-expanded="true"` · `PopoverContent` |
 | 열린 목록 판 | 면 `--surface-raised` · 테두리 1px `--line` · 그림자 `shadow-lg` · 모서리 14(`rounded-lg`) · 안쪽 4(`p-1`) · 열림 240ms / 닫힘 180ms(`POPOVER_MOTION`, README §2.18 D9 그대로) | `PopoverContent` |
 | 목록 폭 | **바닥 240(`--spacing-select-list-min`) · 천장 360(`--spacing-select-list-max`)**. 단추 폭과 항목 내용에 맞춰 자라고, 좁은 창에서는 가용 폭(`--radix-popover-content-available-width`) 안에서 멈춘다 | `w-max listbox-panel-width` |
 | 선택지 줄 | 최소 높이 32(`min-h-control`, 600 미만 `tap-target` 44) · 안쪽 `px-2 py-1` · 모서리 10(`rounded-md`) · 올림/활성 `--surface-hover` · 눌림 `--surface-pressed` · 긴 영문 id 칸 안 줄바꿈(`[overflow-wrap:anywhere]`) | `role="option"` |
 | 선택 표식 | 고른 줄 오른쪽 끝 `Check` 16 × 16(`size-4 shrink-0`, `aria-hidden="true"`, 시안 10b H11) | `aria-selected="true"` |
 | 묶음 머리 | 연속한 같은 `option.group`을 `role="group"` + `aria-labelledby`로 묶고 머리를 한 번만 세운다. 글자 12 중간(`text-meta font-medium text-ink-muted`) · 안쪽 `px-2 py-1` · 묶음 사이 1px `bg-line` 구분선. 닫힌 단추에서는 `hint`가 없을 때 `라벨 · 묶음`으로 함께 읽힌다 | `option.group` · `data-listbox-group-header` |
-| 읽기 전용 상태 | **테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0**. 현재 값(또는 안내 문구)만 줄 높이에 맞춰 보여 준다. 클릭 · 키보드로 열리지 않는다 | `readOnly` · `data-readonly="true"` |
+| 읽기 전용 상태 | **테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0**. 현재 값(또는 안내 문구)만 줄 높이에 맞춰 보여 준다. `role="textbox"` · `aria-readonly="true"` · `tabIndex=0` · `focus-visible:focus-ring`으로 키보드 초점을 받고(잘린 값의 공용 `Tooltip`이 초점에서도 뜸) 화면 낭독기에 이름과 「못 고침」 상태를 말한다. 클릭 · 키보드로 열리지 않는다 | `readOnly` · `data-readonly="true"` · `role="textbox"` · `aria-readonly="true"` |
 | 잠김 상태 | `disabled` · `aria-disabled`: 흐림 50%, 클릭 · 키보드로 열리지 않음. 열린 채 잠기면 즉시 닫힘 | `disabled` · `aria-disabled` |
 
 ### 키보드 계약
@@ -292,7 +293,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 ### 첫 적용 자리(모델 고르개) · 견본 · 시험
 
-- 모델 고르개(`features/settings/CohostedModelSection.tsx`): 공급자(`Anthropic` · `OpenAI Codex` 등)를 `option.group`으로 묶어 목록에서 공급자 이름 반복을 없애고, 모델 이름표(`modelPickerLabel`)를 한 꼴로 정리한다. 「전체 보기 / 추천만 보기」 단추에 밑줄을 두지 않는다(밑줄 단추 0).
+- 모델 고르개(`features/settings/CohostedModelSection.tsx`): 공급자(`Anthropic` · `OpenAI Codex` 등)를 `option.group`으로 묶어 목록에서 공급자 이름 반복을 없애고, 모델 이름표(`modelPickerLabel`)를 한 꼴로 정리한다. 「전체 보기 / 추천만 보기」 단추는 밑줄 없이 공용 `Button`(`size="sm"`, `press` 눌림, 쉼 `ghost` · 고른 상태 `aria-pressed="true"` `secondary`)으로 그린다.
 - 기본 AI 표(`features/settings/AiDefaultsTable.tsx`): 고를 수 없는 칸(`ReadOnlyBox`)을 공용 `<ListboxSelect readOnly />`로 그려 점선 테두리를 걷는다(테두리 0).
 - 견본: 웹 `#/design` 갤러리의 `ListboxSelect`(상태 행)와 `ListboxSelectGallery`(공급자 묶음 · 줄 안 · 읽기 전용 값 · 읽기 전용 안내).
 - 시험: `ListboxSelect.test.tsx`(오른쪽 안쪽 12 · 회전 0 · 폭 240~360 · 묶음 머리 건너뛰기/변조 감시 · 읽기 전용 테두리 0/밑줄 0 · 장부/7개 언어 대조), `listbox-select.browser.test.ts`(실제 브라우저 계산값 · 키보드 계약), `CohostedModelSection.test.tsx`, `AiDefaultsTable.test.tsx`, `gallery.test.tsx`, `designSystem.test.ts`, `controlBorders.test.ts`.
