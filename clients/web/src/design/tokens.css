@@ -3547,18 +3547,20 @@
   }
 }
 
-/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488 · #6528). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
+/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488 · #6528 · #6582). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
  * 스크롤바를 숨기는 대신 `tray-strip`(#5200)과 같은 `--strip-fade` 문법으로 넘치는 쪽
  * 가장자리만 흐린다(`data-fade="start|end|both"`). 넘치지 않으면 속성을 찍지 않아 흐림이 0이다.
  * 넘치는 쪽 끝 16px(`--strip-chevron: var(--spacing-4)`)은 꾸밈 갈매기(`w-4`) 자리로 완전 투명하게
  * 비워 뒤로 잘린 글자 조각이 비치지 않게 하고, 그 안쪽 8px(`--strip-fade: var(--spacing-6)` 24px까지)
- * 을 부드럽게 흐린다. 갈매기가 넘침 신호를 맡으므로 흐림 폭을 24px로 줄여 좁은 폭(320) 처음 자리의
- * 「챙길 것」 점 같은 상태 표시를 옅게 만들지 않는다. `scroll-padding-inline`도 `--strip-fade`를
- * 읽어 초점·선택 노출이 갈매기와 흐림 폭 밖까지 비켜 서게 맞춘다.
+ * 을 부드럽게 흐린다. 글꼴 · 글자 크기에 따라 「챙길 것」 점이 흐림 띠(16~24px)에 걸리면
+ * `data-fade-tight`가 해당 쪽 흐림만 `--strip-chevron`(16px)으로 한 단계 물려 점이 옅어지지 않게 한다.
+ * `scroll-padding-inline`도 `--strip-fade`를 읽어 초점·선택 노출이 갈매기와 흐림 폭 밖까지 비켜 서게 맞춘다.
  * `overscroll-behavior-x: contain`으로 끝까지 민 뒤의 제스처가 뒤로 가기로 새지 않게 한다. */
 @utility underline-tab-strip {
   --strip-chevron: var(--spacing-4);
   --strip-fade: var(--spacing-6);
+  --strip-fade-start: var(--strip-fade);
+  --strip-fade-end: var(--strip-fade);
   scroll-padding-inline: var(--strip-fade);
   overflow-x: auto;
   overflow-y: hidden;
@@ -3569,11 +3571,21 @@
     display: none;
   }
 
+  &[data-fade-tight="start"],
+  &[data-fade-tight="both"] {
+    --strip-fade-start: var(--strip-chevron);
+  }
+
+  &[data-fade-tight="end"],
+  &[data-fade-tight="both"] {
+    --strip-fade-end: var(--strip-chevron);
+  }
+
   &[data-fade="start"] {
     mask-image: linear-gradient(
       to right,
       transparent var(--strip-chevron),
-      var(--ink) var(--strip-fade)
+      var(--ink) var(--strip-fade-start)
     );
   }
 
@@ -3581,7 +3593,7 @@
     mask-image: linear-gradient(
       to left,
       transparent var(--strip-chevron),
-      var(--ink) var(--strip-fade)
+      var(--ink) var(--strip-fade-end)
     );
   }
 
@@ -3589,8 +3601,8 @@
     mask-image: linear-gradient(
       to right,
       transparent var(--strip-chevron),
-      var(--ink) var(--strip-fade),
-      var(--ink) calc(100% - var(--strip-fade)),
+      var(--ink) var(--strip-fade-start),
+      var(--ink) calc(100% - var(--strip-fade-end)),
       transparent calc(100% - var(--strip-chevron))
     );
   }
