@@ -22,8 +22,8 @@ import {useStyles} from '../design/theme';
 import {RUNNING_SESSION_PILL} from '@momo/core/features/agents/agentOps';
 import {
   agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from '@momo/core/features/agents/turnCopy';
 import {
   memberFor,
@@ -322,7 +322,7 @@ export default function AgentsScreen({
                   memberNameParts(
                     directoryQuery.directory,
                     memberId,
-                    UNKNOWN_AGENT_NAME,
+                    unknownAgentName(formatMessage),
                   ),
                 formatMessage,
               )}
@@ -377,7 +377,7 @@ function Row({
   const base = aliveText ? `${known}, ${aliveText}` : known;
   const label = turn
     ? `${base}, ${
-        railLive ? turn.label : `${turn.label} ${TURN_STALE_SENTENCE}`
+        railLive ? turn.label : `${turn.label} ${turnStaleSentence(formatMessage)}`
       }`
     : base;
   return (

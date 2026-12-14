@@ -1938,6 +1938,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -7503,6 +7509,48 @@ export const catalog: MessageCatalog = {
       "value": "Image animée"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "Ce thème comporte une bande latérale ; le fond d’écran n’apparaît donc que sur les bords."
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "La photo est fortement atténuée dans ce thème pour préserver la lisibilité du texte."
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "Redimensionnement de la photo…"
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer la photo sur cet appareil. Vérifiez l’espace disponible et réessayez."
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "Cette photo reste trop volumineuse après redimensionnement. Veuillez en choisir une autre."
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "Impossible de lire cette photo. Veuillez en choisir une autre."
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "Fond d’écran"
+    }
+  ],
   "settings.appearance.wallpaperMediaGroup": [
     {
       "type": 0,
@@ -7557,16 +7605,130 @@ export const catalog: MessageCatalog = {
       "value": "Désactiver l’animation"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "Le fond d’écran est masqué dans les fenêtres étroites. Élargissez la fenêtre pour le voir."
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "Utilise le fond propre au thème."
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car Augmenter le contraste est activé."
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car la photo enregistrée n’a pas pu être chargée."
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car Réduire la transparence est activé."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "Le fond d’écran est indisponible dans ce thème pour préserver la lisibilité du texte."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car les couleurs de ce thème n’ont pas pu être lues."
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "Ma photo"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "Choisir une autre photo ou image animée"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "Choisir une autre photo"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "Choisir une photo ou une image animée"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "Choisir une photo"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "Intégrés"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "Brume"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "Nuit"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "Perle"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "Crépuscule"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "Aube"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "Forêt"
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "Les photos sont enregistrées uniquement sur cet appareil et jamais envoyées au serveur."
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -7627,6 +7789,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les vidéos et formats non pris en charge ne peuvent pas servir d’arrière-plan. Choisissez une photo ou un GIF ou WebP animé."
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "Choisir un autre fond supprime la photo enregistrée sur cet appareil."
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "Couleurs unies"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "Ambre"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "Argile"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "Encre"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "Prune"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "Rose"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "Sauge"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "Ciel"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "Ardoise"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -8766,6 +8994,60 @@ export const catalog: MessageCatalog = {
       "value": "En cours"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " attend une approbation"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " est en file"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " répond"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.turn.hubApproval": [
     {
       "type": 0,
@@ -9636,10 +9918,158 @@ export const catalog: MessageCatalog = {
       "value": "Sera envoyé une fois la connexion rétablie"
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "La demande de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " a été refusée."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "La demande de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " a expiré."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "L'exécution de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " a échoué."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "L'exécution de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " s'est terminée par : "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "L'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " n'a pas pris la demande."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
       "value": "Nouveaux messages"
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "Silencieux"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "Rédaction en cours"
     }
   ],
   "workItems.activity.doing": [

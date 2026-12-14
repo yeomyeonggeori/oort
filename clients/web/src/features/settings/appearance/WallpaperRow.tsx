@@ -7,15 +7,17 @@ import {
 } from "@momo/core/design/animatedWallpaper";
 import { isWallpaperAnimationEnabled } from "@momo/core/design/appearance";
 import {
-  IMPORT_FAILURE_COPY,
+  IMPORT_FAILURE_COPY_KEYS,
   PRESET_IDS,
   SOLID_IDS,
-  WALLPAPER_BAND_COPY,
-  WALLPAPER_BLURRY_COPY,
-  WALLPAPER_COPY,
-  WALLPAPER_NARROW_COPY,
-  WALLPAPER_OFF_COPY,
+  WALLPAPER_BAND_COPY_KEY,
+  WALLPAPER_BLURRY_COPY_KEY,
+  WALLPAPER_COPY_KEYS,
+  WALLPAPER_NARROW_COPY_KEY,
+  WALLPAPER_OFF_COPY_KEYS,
+  WALLPAPER_PRESET_LABEL_KEYS,
   WALLPAPER_PRESETS,
+  WALLPAPER_SOLID_LABEL_KEYS,
   WALLPAPER_SOLIDS,
   isKnownWallpaper,
   type PresetId,
@@ -193,16 +195,16 @@ export function WallpaperRow() {
   // 지금 배경이 왜 안 보이는지, 또는 어떤 모습인지 한 줄. 위가 아래보다 먼저다.
   const status = (() => {
     if (notice !== null) return { text: notice, tone: "danger" as const };
-    if (photo.status === "missing") return { text: WALLPAPER_OFF_COPY["no-photo"], tone: "muted" as const };
+    if (photo.status === "missing") return { text: t(WALLPAPER_OFF_COPY_KEYS["no-photo"]), tone: "muted" as const };
     // 창 폭과 무관하게 참인 이유가 먼저다: 좁은 창에서 「대비 높이기」가 켜져 있는데 「넓은 창에서는 보여요」라고 하면, 창을 넓혀도
     // 안 보여서 거짓말이 된다(design-review 최종 L-2).
     const reason = plan.decision.reason;
-    if (reason !== null) return { text: WALLPAPER_OFF_COPY[reason], tone: "muted" as const };
-    if (unavailable) return { text: WALLPAPER_OFF_COPY.unavailable, tone: "muted" as const };
+    if (reason !== null) return { text: t(WALLPAPER_OFF_COPY_KEYS[reason]), tone: "muted" as const };
+    if (unavailable) return { text: t(WALLPAPER_OFF_COPY_KEYS.unavailable), tone: "muted" as const };
     // 아무것도 고르지 않았으면 안 보이는 것이 정상이다: 좁은 창을 말할 일이 없다.
-    if (narrow && chosen !== undefined) return { text: WALLPAPER_NARROW_COPY, tone: "muted" as const };
-    if (plan.decision.live && !plan.behindConversation && plan.hasBand) return { text: WALLPAPER_BAND_COPY, tone: "muted" as const };
-    if (plan.treatment?.verdict === "blurry") return { text: WALLPAPER_BLURRY_COPY, tone: "muted" as const };
+    if (narrow && chosen !== undefined) return { text: t(WALLPAPER_NARROW_COPY_KEY), tone: "muted" as const };
+    if (plan.decision.live && !plan.behindConversation && plan.hasBand) return { text: t(WALLPAPER_BAND_COPY_KEY), tone: "muted" as const };
+    if (plan.treatment?.verdict === "blurry") return { text: t(WALLPAPER_BLURRY_COPY_KEY), tone: "muted" as const };
     return null;
   })();
 
@@ -226,7 +228,7 @@ export function WallpaperRow() {
           setNotice(t(ANIMATED_WALLPAPER_REJECTION_COPY_KEYS[result.rejection]));
           setRejectedAnimated({ file, reason: result.rejection });
         } else {
-          setNotice(IMPORT_FAILURE_COPY[result.reason]);
+          setNotice(t(IMPORT_FAILURE_COPY_KEYS[result.reason]));
         }
       }
     } finally {
@@ -245,7 +247,7 @@ export function WallpaperRow() {
       if (!result.ok) {
         if (result.reason === "unsupported-format") setNotice(t(UNSUPPORTED_WALLPAPER_COPY_KEY));
         else if (result.reason === "animated-rejected") setNotice(t(ANIMATED_WALLPAPER_REJECTION_COPY_KEYS[result.rejection]));
-        else setNotice(IMPORT_FAILURE_COPY[result.reason]);
+        else setNotice(t(IMPORT_FAILURE_COPY_KEYS[result.reason]));
       }
     } finally {
       setBusy(false);
@@ -277,24 +279,28 @@ export function WallpaperRow() {
   const thumb = photo.status === "ready" ? photo.thumb : null;
   const mediaGroupTitle = ANIMATED_WALLPAPER_OPEN
     ? t("settings.appearance.wallpaperMediaGroup")
-    : WALLPAPER_COPY.photo;
+    : t(WALLPAPER_COPY_KEYS.photo);
   const pickMediaLabel = ANIMATED_WALLPAPER_OPEN
     ? photoChosen
       ? t("settings.appearance.wallpaperPickAnotherMedia")
       : t("settings.appearance.wallpaperPickMedia")
     : photoChosen
-      ? WALLPAPER_COPY.pickAnotherPhoto
-      : WALLPAPER_COPY.pickPhoto;
+      ? t(WALLPAPER_COPY_KEYS.pickAnotherPhoto)
+      : t(WALLPAPER_COPY_KEYS.pickPhoto);
   const tileLabel = isAnimatedPhoto
     ? t("settings.appearance.wallpaperAnimatedTileLabel")
-    : WALLPAPER_COPY.photo;
+    : t(WALLPAPER_COPY_KEYS.photo);
   const previewConversationPaint = plan.stillPaint ?? plan.paint;
+  const wallpaperLabelText = t(WALLPAPER_COPY_KEYS.label);
+  const wallpaperNoneText = t(WALLPAPER_COPY_KEYS.none);
+  const wallpaperSolidText = t(WALLPAPER_COPY_KEYS.solid);
+  const wallpaperPresetText = t(WALLPAPER_COPY_KEYS.preset);
 
   return (
     <>
       <SettingsRow
-        label={WALLPAPER_COPY.label}
-        description={t(WALLPAPER_COPY.descriptionKey)}
+        label={wallpaperLabelText}
+        description={t(WALLPAPER_COPY_KEYS.description)}
         labelId={labelId}
         descriptionId={descriptionId}
         testId="wallpaper-row"
@@ -309,7 +315,7 @@ export function WallpaperRow() {
           onClick={() => pick(() => store.reset())}
           data-testid="wallpaper-reset"
         >
-          {WALLPAPER_COPY.reset}
+          {t(WALLPAPER_COPY_KEYS.reset)}
         </Button>
       </SettingsRow>
       <div className="settings-row" data-stack="" data-align="start" data-testid="wallpaper-choices">
@@ -322,57 +328,63 @@ export function WallpaperRow() {
           aria-busy={busy}
           className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
         >
-          <legend className="sr-only">{WALLPAPER_COPY.label}</legend>
+          <legend className="sr-only">{wallpaperLabelText}</legend>
           {/* 「기본」은 단색이 아니다: 폰처럼 자기 줄로 맨 위에 둔다(패리티). */}
           <div className="flex min-w-0 flex-wrap items-start gap-4">
             <Choice
-              label={`${WALLPAPER_COPY.label} ${WALLPAPER_COPY.none}`}
+              label={`${wallpaperLabelText} ${wallpaperNoneText}`}
               name={GROUP_NAME}
               selected={chosen === undefined}
               onSelect={() => pick(() => store.reset())}
               testId="wallpaper-none"
               shape="circle"
               icon={<ImageOff className="size-4 text-ink-muted" aria-hidden="true" />}
-              caption={WALLPAPER_COPY.none}
+              caption={wallpaperNoneText}
             />
             <div className="flex min-h-control-lg items-center">
-              <p className="break-keep text-meta text-ink-muted">{WALLPAPER_COPY.noneDetail}</p>
+              <p className="break-keep text-meta text-ink-muted">{t(WALLPAPER_COPY_KEYS.noneDetail)}</p>
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
-            <p className="text-meta font-semibold text-ink-muted">{WALLPAPER_COPY.solid}</p>
+            <p className="text-meta font-semibold text-ink-muted">{wallpaperSolidText}</p>
             <div className="flex flex-wrap gap-4">
-              {SOLID_IDS.map((id: SolidId) => (
-                <Choice
-                  key={id}
-                  label={`${WALLPAPER_COPY.solid} ${WALLPAPER_SOLIDS[id].label}`}
-                  name={GROUP_NAME}
-                  selected={chosen?.kind === "solid" && chosen.id === id}
-                  onSelect={() => pick(() => store.choose({ kind: "solid", id }))}
-                  testId={`wallpaper-solid-${id}`}
-                  shape="circle"
-                  fill={{ color: WALLPAPER_SOLIDS[id].hex }}
-                  caption={WALLPAPER_SOLIDS[id].label}
-                />
-              ))}
+              {SOLID_IDS.map((id: SolidId) => {
+                const solidLabel = t(WALLPAPER_SOLID_LABEL_KEYS[id]);
+                return (
+                  <Choice
+                    key={id}
+                    label={`${wallpaperSolidText} ${solidLabel}`}
+                    name={GROUP_NAME}
+                    selected={chosen?.kind === "solid" && chosen.id === id}
+                    onSelect={() => pick(() => store.choose({ kind: "solid", id }))}
+                    testId={`wallpaper-solid-${id}`}
+                    shape="circle"
+                    fill={{ color: WALLPAPER_SOLIDS[id].hex }}
+                    caption={solidLabel}
+                  />
+                );
+              })}
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
-            <p className="text-meta font-semibold text-ink-muted">{WALLPAPER_COPY.preset}</p>
+            <p className="text-meta font-semibold text-ink-muted">{wallpaperPresetText}</p>
             <div className="flex flex-wrap gap-4">
-              {PRESET_IDS.map((id: PresetId) => (
-                <Choice
-                  key={id}
-                  label={`${WALLPAPER_COPY.preset} ${WALLPAPER_PRESETS[id].label}`}
-                  name={GROUP_NAME}
-                  selected={chosen?.kind === "preset" && chosen.id === id}
-                  onSelect={() => pick(() => store.choose({ kind: "preset", id }))}
-                  testId={`wallpaper-preset-${id}`}
-                  shape="tile"
-                  fill={{ color: WALLPAPER_PRESETS[id].fallback, image: WALLPAPER_PRESETS[id].gradient }}
-                  caption={WALLPAPER_PRESETS[id].label}
-                />
-              ))}
+              {PRESET_IDS.map((id: PresetId) => {
+                const presetLabel = t(WALLPAPER_PRESET_LABEL_KEYS[id]);
+                return (
+                  <Choice
+                    key={id}
+                    label={`${wallpaperPresetText} ${presetLabel}`}
+                    name={GROUP_NAME}
+                    selected={chosen?.kind === "preset" && chosen.id === id}
+                    onSelect={() => pick(() => store.choose({ kind: "preset", id }))}
+                    testId={`wallpaper-preset-${id}`}
+                    shape="tile"
+                    fill={{ color: WALLPAPER_PRESETS[id].fallback, image: WALLPAPER_PRESETS[id].gradient }}
+                    caption={presetLabel}
+                  />
+                );
+              })}
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
@@ -415,7 +427,7 @@ export function WallpaperRow() {
                   data-testid="wallpaper-pick-photo"
                 >
                   <ImagePlus aria-hidden="true" />
-                  {busy ? WALLPAPER_COPY.busyPhoto : pickMediaLabel}
+                  {busy ? t(WALLPAPER_COPY_KEYS.busyPhoto) : pickMediaLabel}
                 </Button>
               </div>
               <input
@@ -439,7 +451,7 @@ export function WallpaperRow() {
                 ? photoChosen
                   ? t("settings.appearance.wallpaperMediaPrivacyWithReplace")
                   : t("settings.appearance.wallpaperMediaPrivacy")
-                : `${WALLPAPER_COPY.privacy}${photoChosen ? ` ${WALLPAPER_COPY.replaceNote}` : ""}`}
+                : `${t(WALLPAPER_COPY_KEYS.privacy)}${photoChosen ? ` ${t(WALLPAPER_COPY_KEYS.replaceNote)}` : ""}`}
             </p>
           </div>
         </fieldset>
@@ -522,7 +534,7 @@ export function WallpaperRow() {
           keep
         >
           <Switch
-            checked={!reducedMotion && animateWallpaper}
+            checked={animateWallpaper}
             disabled={reducedMotion}
             labelledBy={motionLabelId}
             describedBy={motionDescriptionId}

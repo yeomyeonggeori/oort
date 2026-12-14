@@ -800,5 +800,16 @@
   "timeline.runPhase.cancelled": "취소됨",
   "timeline.runPhase.timedOut": "시간 초과",
   "timeline.runPhase.signalLost": "신호 소실",
-  "timeline.runPhase.pausedCompact": "일시정지"
+  "timeline.runPhase.pausedCompact": "일시정지",
+  "timeline.workLog.ended": "종료",
+  "timeline.workLog.quiet": "조용함",
+  "timeline.workLog.paused": "멈춤",
+  "timeline.workLog.streaming": "답을 쓰는 중",
+  "timeline.workLog.inProgress": "진행 중",
+  "timeline.triggerChip.whoOthers": "{name} 외 {count, number}명",
+  "timeline.triggerChip.labelDeclined": "{who} 에이전트의 요청이 거부됐어요.",
+  "timeline.triggerChip.labelExpired": "{who} 에이전트의 요청이 만료됐어요.",
+  "timeline.triggerChip.labelUncollected": "{who} 에이전트가 요청을 가져가지 않았어요.",
+  "timeline.triggerChip.labelTimedOut": "{who} 에이전트의 실행이 {status}로 끝났어요.",
+  "timeline.triggerChip.labelFailed": "{who} 에이전트의 실행이 실패했어요."
 }

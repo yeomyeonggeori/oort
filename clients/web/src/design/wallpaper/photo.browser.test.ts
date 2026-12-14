@@ -81,8 +81,8 @@ interface Page {
 }
 
 /** 브라우저의 캔버스로 만든 JPEG/PNG 픽스처. 소스에 색 리터럴을 적지 않는다(채널 값으로 칠한다). */
-async function makeImage(page: Page, spec: { kind: "arrow" | "noise" | "flat" | "alpha"; width: number; height: number; type: string; seed?: number }): Promise<Uint8Array> {
-  const bytes = await page.evaluate(
+async function renderImage(page: Page, spec: { kind: "arrow" | "noise" | "flat" | "alpha"; width: number; height: number; type: string; seed?: number; keepInPage?: boolean }): Promise<number[]> {
+  return page.evaluate(
     async (s) => {
       const canvas = document.createElement("canvas");
       canvas.width = s.width;
@@ -122,11 +122,35 @@ async function makeImage(page: Page, spec: { kind: "arrow" | "noise" | "flat" | 
         g.putImageData(image, 0, 0);
       }
       const blob: Blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b!), s.type, 0.92));
-      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+      const data = new Uint8Array(await blob.arrayBuffer());
+      // 큰 사진은 페이지 밖으로 내보내지 않는다: 수십 MB를 숫자 배열로 직렬화해 오가는 것이 느림의 주된 원인이었다.
+      if (s.keepInPage) {
+        (globalThis as unknown as { __fixture?: Uint8Array }).__fixture = data;
+        return [data.length];
+      }
+      return Array.from(data);
     },
     spec
   );
-  return Uint8Array.from(bytes);
+}
+
+type ImageSpec = Parameters<typeof renderImage>[1];
+
+async function makeImage(page: Page, spec: Omit<ImageSpec, "keepInPage">): Promise<Uint8Array> {
+  return Uint8Array.from(await renderImage(page, spec));
+}
+
+/** 픽스처를 페이지 안에만 두고 바이트 길이만 돌려준다. */
+async function makeKeptImage(page: Page, spec: Omit<ImageSpec, "keepInPage">): Promise<number> {
+  return (await renderImage(page, { ...spec, keepInPage: true }))[0]!;
+}
+
+/** `makeImage(..., keepInPage: true)`로 페이지 안에 남겨 둔 픽스처를 파이프라인에 넣는다(바이트가 경계를 넘지 않는다). */
+async function runKeptPipeline(page: Page, type: string): Promise<RunResult> {
+  return page.evaluate(async (mime) => {
+    const g = globalThis as unknown as { __fixture: Uint8Array; __wallpaperPhoto: { run(b: Uint8Array, t: string): Promise<RunResult> } };
+    return g.__wallpaperPhoto.run(g.__fixture, mime);
+  }, type);
 }
 
 async function runPipeline(page: Page, bytes: Uint8Array, type: string): Promise<RunResult> {
@@ -235,9 +259,9 @@ describe.skipIf(ENGINES.length === 0)("내 사진 처리: 진짜 브라우저에
 
     it("큰 잡음 사진은 계단을 내려가 긴 변 2560, 1.5MB 안에 든다", async () => {
       await withPage(async (page) => {
-        const noise = await makeImage(page, { kind: "noise", width: 4200, height: 2800, type: "image/jpeg", seed: 3 });
-        expect(noise.length, "전제: 원본이 상한을 훨씬 넘는다").toBeGreaterThan(PHOTO_MAX_BYTES * 2);
-        const out = await runPipeline(page, noise, "image/jpeg");
+        const noiseLength = await makeKeptImage(page, { kind: "noise", width: 4200, height: 2800, type: "image/jpeg", seed: 3 });
+        expect(noiseLength, "전제: 원본이 상한을 훨씬 넘는다").toBeGreaterThan(PHOTO_MAX_BYTES * 2);
+        const out = await runKeptPipeline(page, "image/jpeg");
         expect(out.ok, JSON.stringify({ ok: out.ok, reason: out.reason })).toBe(true);
         const info = inspectJpeg(Uint8Array.from(out.bytes!));
         expect(Math.max(info.width, info.height)).toBeLessThanOrEqual(PHOTO_MAX_LONG_SIDE);

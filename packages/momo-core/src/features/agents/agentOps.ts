@@ -112,12 +112,12 @@ export function agentProfileRead(
 export function agentStateLabel(
   agent: RosterMember,
   read: AgentProfileRead,
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): string {
   if (agent.status !== "active") return lifecycleLabel(agent, null, false, false, formatMessage);
   if (agent.paused !== undefined) return lifecycleLabel(agent, null, false, false, formatMessage);
   if (read.kind === "forbidden" || read.kind === "unread") {
-    return formatMessage ? formatMessage("directory.agentLifecycle.unreadable") : "상태를 볼 수 없음";
+    return formatMessage("directory.agentLifecycle.unreadable");
   }
   return lifecycleLabel(
     agent,

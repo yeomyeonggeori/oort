@@ -2,6 +2,8 @@
 // (`packages/momo-core/.../activityRail.test.ts`가 붙든다), 여기서는 폰이 그것을 **어떻게 세우는가**를 붙든다:
 // 칸의 예약 높이, 초 단위 갱신 없음, 국면이 바뀔 때만 낭독, 시트(중단·작업 기록·활동 보기).
 
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {activityRail, RAIL_WORD} from '@momo/core/features/agents/activityRail';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {TURN_STALE_SENTENCE, UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
@@ -89,7 +91,9 @@ const approval = (over: Partial<AgentWorkingSignal> = {}): AgentWorkingSignal =>
     ...over,
   });
 
-const railOf = (turns: readonly AgentWorkingSignal[], nowMs = NOW) => activityRail(turns, nameFor, nowMs);
+const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+const railOf = (turns: readonly AgentWorkingSignal[], nowMs = NOW) =>
+  activityRail(turns, nameFor, nowMs, {formatMessage: ko});
 
 const flat = (id: string) =>
   (StyleSheet.flatten(screen.getByTestId(id).props.style as never) ?? {}) as Record<string, unknown>;
