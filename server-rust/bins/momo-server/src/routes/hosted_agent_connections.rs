@@ -1257,7 +1257,7 @@ pub async fn put_teammate_call(
                         before,
                         cancelled_forwards,
                     } => {
-                        write_audit(
+                        let audit_id = write_audit(
                             conn,
                             &AuditEntry::new(
                                 workspace_id,
@@ -1278,6 +1278,30 @@ pub async fn put_teammate_call(
                             ),
                         )
                         .await?;
+                        // #7381 AC5 · AC6 (ADR-0196 증보 「허용 뒤 팀원 호출을 켬」):
+                        // When a granted personal agent's owner turns teammate calling on
+                        // (owner_only -> teammates/confirm_first), notify the granting admin once
+                        // in the same transaction. Re-saving the same value or turning off emits 0.
+                        let turned_on =
+                            before == momo_agent::teammate_call::TeammateCallValue::OwnerOnly
+                                && value != momo_agent::teammate_call::TeammateCallValue::OwnerOnly;
+                        if let Some(notice) =
+                            momo_agent::notify_granter_on_teammate_call_enabled_in_tx(
+                                conn,
+                                workspace_id,
+                                row.agent_member_id,
+                                actor,
+                                turned_on,
+                                &format!("channel:{channel_id}:{audit_id}"),
+                            )
+                            .await?
+                        {
+                            crate::routes::agent_team_memory_grants::emit_team_memory_admin_notification_frame_in_tx(
+                                conn,
+                                &notice,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(before))
                     }
                     SetValueOutcome::NotOwner => {
