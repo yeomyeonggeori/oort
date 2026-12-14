@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import { elapsedSpan, runPhaseLabel } from "./runPhase";
 import {
   RUN_STATUS_CLAIMED,
@@ -127,6 +128,8 @@ export interface ActivityRailOptions {
   routineFor?: (memberId: string) => RoutineHint | undefined;
   /** run별 깨우는 신호 사실(원장). 모르면 undefined: 그 run은 「받음」으로 말한다. */
   doorbellFor?: (runId: string) => DoorbellFact | null | undefined;
+  /** 접근성 이름 문장을 사전으로 말한다. 생략하면 한국어 그대로다. */
+  formatMessage?: MessageService["formatMessage"];
 }
 
 /**
@@ -280,7 +283,7 @@ export function activityRail(
     needsHuman: agents.some((agent) => agent.needsHuman),
     label: agents
       .map((agent) =>
-        turnHubSentence(agentLabel(agent.name), agent.state, agent.server)
+        turnHubSentence(agentLabel(agent.name), agent.state, agent.server, options.formatMessage)
       )
       .join(" "),
   };

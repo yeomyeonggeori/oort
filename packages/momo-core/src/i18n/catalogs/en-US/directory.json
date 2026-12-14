@@ -136,7 +136,7 @@
   "directory.liveness.shortResponsive": "Responded",
   "directory.liveness.shortAliveIdle": "Alive",
   "directory.liveness.shortWorkWaiting": "Work waiting",
-  "directory.liveness.shortWokenNotCollected": "Not picked up",
+  "directory.liveness.shortWokenNotCollected": "Woken, no pickup",
   "directory.liveness.shortUnresponsive": "No response",
   "directory.liveness.shortQuiet": "Quiet",
   "directory.liveness.shortError": "Rejected",
@@ -161,5 +161,14 @@
   "directory.wake.failureNotFound": "Couldn't wake it. This server may not use a doorbell, or you may not have permission to wake it.",
   "directory.wake.failureConflict": "Can't wake it. The connection is off or no doorbell is registered.",
   "directory.wake.failureForbidden": "You don't have permission to wake this agent.",
-  "directory.wake.failureUnknown": "Couldn't wake it again. Try again in a moment."
+  "directory.wake.failureUnknown": "Couldn't wake it again. Try again in a moment.",
+  "directory.agentLifecycle.active": "Active",
+  "directory.agentLifecycle.paused": "Paused",
+  "directory.agentLifecycle.disabled": "Disabled",
+  "directory.agentLifecycle.checking": "Checking status",
+  "directory.agentLifecycle.checkFailed": "Status check failed",
+  "directory.agentLifecycle.unreadable": "Status unavailable",
+  "directory.hubDetail.status": "Status",
+  "directory.hubDetail.started": "Started",
+  "directory.hubDetail.model": "Model"
 }

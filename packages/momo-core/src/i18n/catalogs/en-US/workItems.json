@@ -134,7 +134,10 @@
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
   "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "Doing",
+  "workItems.field.doerNone": "Waiting",
   "workItems.detail.notFound": "Work item not found.",
+  "workItems.person.unknown": "Former member",
   "workItems.status.closeRule": "Only the assignee or an admin in the home channel can complete or cancel.",
   "workItems.detail.saveFailed": "Couldn't save the change. Try again.",
   "workItems.event.prompt": "Note",
@@ -152,5 +155,8 @@
   "workItems.nav.menuHint": "See work items by planned, in progress and done.",
   "workItems.empty.team": "Your team has no work items.",
   "workItems.create.titleField": "Title",
-  "workItems.create.failed": "Couldn't create the work item."
+  "workItems.create.failed": "Couldn't create the work item.",
+  "workItems.offline.writeLater": "Available once you're connected",
+  "workItems.create.titleLabel": "Title",
+  "workItems.write.failed": "Couldn't make the change. Try again."
 }

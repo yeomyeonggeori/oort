@@ -117,7 +117,7 @@ export function RunListView({
                         >
                           {/* 머리 칩·홈 카드와 같은 낱말 고르기(`runStateWord`): 같은 run을 한 패널에서 두 낱말로
                               말하지 않는다(design-review #4285 r1 H5). */}
-                          {runStateWord(facts, nowMs)}
+                          {runStateWord(facts, nowMs, undefined, formatMessage)}
                         </span>
                       </span>
                       {detail !== undefined && (

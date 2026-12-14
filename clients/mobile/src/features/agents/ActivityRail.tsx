@@ -415,14 +415,16 @@ export function TurnsActivityRail({
   stopOutcome?: StopOutcome | null;
   onOpenActivity?: () => void;
 }): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const rail = useMemo(
     () =>
       activityRail(
         turns,
         memberId => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
         nowMs,
+        {formatMessage},
       ),
-    [turns, directory, nowMs],
+    [turns, directory, nowMs, formatMessage],
   );
   return (
     <ConversationActivityRail

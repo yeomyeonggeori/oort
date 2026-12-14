@@ -134,7 +134,10 @@
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
   "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "En cours",
+  "workItems.field.doerNone": "En attente",
   "workItems.detail.notFound": "Travail introuvable.",
+  "workItems.person.unknown": "Ancien membre",
   "workItems.status.closeRule": "Seul le responsable ou un admin du canal peut terminer ou annuler.",
   "workItems.detail.saveFailed": "Impossible d'enregistrer la modification. Réessayez.",
   "workItems.event.prompt": "Note",
@@ -152,5 +155,8 @@
   "workItems.nav.menuHint": "Voir le travail prévu, en cours et terminé.",
   "workItems.empty.team": "Votre équipe n'a aucun travail.",
   "workItems.create.titleField": "Titre",
-  "workItems.create.failed": "Impossible de créer le travail."
+  "workItems.create.failed": "Impossible de créer le travail.",
+  "workItems.offline.writeLater": "Disponible une fois connecté",
+  "workItems.create.titleLabel": "Titre",
+  "workItems.write.failed": "Impossible d'appliquer la modification. Réessayez."
 }

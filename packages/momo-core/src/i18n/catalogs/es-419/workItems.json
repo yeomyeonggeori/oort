@@ -134,7 +134,10 @@
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
   "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "En curso",
+  "workItems.field.doerNone": "En espera",
   "workItems.detail.notFound": "No se encontró el trabajo.",
+  "workItems.person.unknown": "Exmiembro",
   "workItems.status.closeRule": "Solo la persona responsable o un admin del canal puede completar o cancelar.",
   "workItems.detail.saveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
   "workItems.event.prompt": "Nota",
@@ -152,5 +155,8 @@
   "workItems.nav.menuHint": "Ve el trabajo por planificado, en curso y hecho.",
   "workItems.empty.team": "Tu equipo no tiene trabajos.",
   "workItems.create.titleField": "Título",
-  "workItems.create.failed": "No se pudo crear el trabajo."
+  "workItems.create.failed": "No se pudo crear el trabajo.",
+  "workItems.offline.writeLater": "Disponible cuando haya conexión",
+  "workItems.create.titleLabel": "Título",
+  "workItems.write.failed": "No se pudo hacer el cambio. Inténtalo de nuevo."
 }

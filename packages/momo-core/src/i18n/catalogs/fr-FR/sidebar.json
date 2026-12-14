@@ -1,11 +1,23 @@
 {
   "sidebar.destinations.agents": "Agents",
-  "sidebar.now.uncollected": "Pas encore pris en charge",
+  "sidebar.now.uncollected": "Pas encore pris",
   "sidebar.now.connectionMaybeOff": "La connexion est peut-être désactivée",
   "sidebar.now.queuedPosition": "En file n° {position, number}",
   "sidebar.now.queued": "En file",
-  "sidebar.now.claimed": "Pris en charge",
+  "sidebar.now.claimed": "Pris",
   "sidebar.now.awaitingApproval": "Approbation requise",
   "sidebar.now.stale": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché.",
-  "sidebar.action.openChannelList": "Ouvrir la liste des canaux"
+  "sidebar.action.openChannelList": "Ouvrir la liste des canaux",
+  "sidebar.now.working": "En cours",
+  "sidebar.turn.summaryWorkingOne": "{agent} est en cours.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryQueuedOne": "{agent} est en file.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryApprovalOne": "{agent} attend une approbation.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryWorkingMany": "{count, plural, one {# agent est} other {# agents sont}} en cours.",
+  "sidebar.turn.summaryQueuedMany": "{count, plural, one {# agent est} other {# agents sont}} en file.",
+  "sidebar.turn.summaryApprovalMany": "{count, plural, one {# agent attend} other {# agents attendent}} une approbation.",
+  "sidebar.turn.hubWorking": "L’agent {name} est en cours.",
+  "sidebar.turn.hubApproval": "L’agent {name} attend une approbation.",
+  "sidebar.turn.hubClaimed": "L’agent {name} a pris la tâche. Aucun rapport encore.",
+  "sidebar.turn.hubQueued": "L’agent {name} n’a pas encore pris la tâche.",
+  "sidebar.turn.staleAccessible": "{label} {stale}"
 }

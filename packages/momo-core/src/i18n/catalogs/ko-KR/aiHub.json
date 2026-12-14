@@ -360,5 +360,10 @@
   "aiHub.externalRow.externalAgentsSettingsLine": "에이전트 자격은 AI › 외부 연결의 「외부 에이전트 연결」로 옮겼어요.",
   "aiHub.externalRow.hostedBotInviteTitle": "호스티드 봇 초대",
   "aiHub.externalRow.hostedBotInviteSummary": "서버가 대신 돌려 주는 봇을 초대해요. 에이전트 만들기 목록에서도 열려요.",
-  "aiHub.externalRow.hostedBotInviteCount": "봇 {count, number}"
+  "aiHub.externalRow.hostedBotInviteCount": "봇 {count, number}",
+  "aiHub.command.agentsTitle": "AI 에이전트",
+  "aiHub.command.accountsStatus": "내 AI 계정으로 이동",
+  "aiHub.command.teamKeysStatus": "팀 AI 키로 이동",
+  "aiHub.command.agentsStatus": "AI 에이전트로 이동",
+  "aiHub.command.externalStatus": "외부 연결로 이동"
 }

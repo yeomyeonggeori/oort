@@ -360,5 +360,10 @@
   "aiHub.externalRow.externalAgentsSettingsLine": "Agent credentials moved to AI › External connections › External agent links.",
   "aiHub.externalRow.hostedBotInviteTitle": "Invite hosted bot",
   "aiHub.externalRow.hostedBotInviteSummary": "Invite a bot the server runs for you. It also opens from the Create agent list.",
-  "aiHub.externalRow.hostedBotInviteCount": "{count, plural, one {# bot} other {# bots}}"
+  "aiHub.externalRow.hostedBotInviteCount": "{count, plural, one {# bot} other {# bots}}",
+  "aiHub.command.agentsTitle": "AI agents",
+  "aiHub.command.accountsStatus": "Open My AI accounts",
+  "aiHub.command.teamKeysStatus": "Open Team AI key",
+  "aiHub.command.agentsStatus": "Open AI agents",
+  "aiHub.command.externalStatus": "Open External connections"
 }

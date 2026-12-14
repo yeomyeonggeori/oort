@@ -764,6 +764,9 @@
    * 빼고 남는 본문 1108 중 408을 쓰면 표가 700을 지킨다. 그보다 좁은 창은 드로어가 표를
    * 대신한다(`team-board-layout`). */
   --spacing-work-board-drawer: 408px;
+  /* 업무 상세의 오른쪽 칸 폭과 그 칸의 이름 열 (#7270, 업무 화면 시안 W7 `.dt` 236 · `.prp` 64). */
+  --spacing-work-item-props: 236px;
+  --spacing-work-item-key: 64px;
 
   /* Diff body measure (MOMO-620 / ADR-0126 D2). A diff scrolls INSIDE its card
    * at this height, the same 400px cap the mac card uses, so a 500 line change

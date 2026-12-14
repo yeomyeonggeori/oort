@@ -16,7 +16,7 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useMemoryNotice } from "@/features/memory/useMemory";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { resolveSettingsSection } from "@/features/settings/settingsNav";
 import {
   READ_ABSENT,
@@ -184,7 +184,7 @@ vi.mock("./AiTeamKeysPane", () => ({
     createElement(
       "div",
       { "data-testid": "ai-hub-pane-teamKeys" },
-      createElement("h2", null, glossaryEntry(aiHubSection("teamKeys").glossaryId).term),
+      createElement("h2", null, koreanFormatMessage(glossaryEntry(aiHubSection("teamKeys").glossaryId).termKey)),
       (cohosted ?? null) as never
     ),
 }));
@@ -516,7 +516,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     const teamKeysEl = await mountAt("/ai/team-keys");
     expect(teamKeysEl.querySelector('[data-testid="ai-hub-tab-teamKeys"]')?.textContent).toBe("모델과 키");
     expect(teamKeysEl.querySelector('[data-testid="ai-hub-pane-teamKeys"] h2')?.textContent).toBe("팀 AI 키");
-    expect(glossaryEntry("teamAiKey").term).toBe("팀 AI 키");
+    expect(koreanFormatMessage(glossaryEntry("teamAiKey").termKey)).toBe("팀 AI 키");
   });
 
   it("운영자의 가짜 서버 답에서 「같은 서버의 Hermes」 카드 수: 개요 1 · 모델과 키 1 · 에이전트 0 · 외부 연결 0 · 기억 0 · 내 도구 0", async () => {

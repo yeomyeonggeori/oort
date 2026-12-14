@@ -134,7 +134,10 @@
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
   "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "進行",
+  "workItems.field.doerNone": "待機中",
   "workItems.detail.notFound": "業務が見つかりません。",
+  "workItems.person.unknown": "退出したメンバー",
   "workItems.status.closeRule": "完了・取り消しは担当者かホームチャンネル内の管理者だけができます。",
   "workItems.detail.saveFailed": "変更できませんでした。もう一度お試しください。",
   "workItems.event.prompt": "メモ",
@@ -152,5 +155,8 @@
   "workItems.nav.menuHint": "予定・進行中・完了で業務を見ます。",
   "workItems.empty.team": "チームの業務はありません。",
   "workItems.create.titleField": "タイトル",
-  "workItems.create.failed": "業務を作成できませんでした。"
+  "workItems.create.failed": "業務を作成できませんでした。",
+  "workItems.offline.writeLater": "接続されると使えます",
+  "workItems.create.titleLabel": "タイトル",
+  "workItems.write.failed": "変更できませんでした。もう一度お試しください。"
 }
