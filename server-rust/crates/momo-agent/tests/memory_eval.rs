@@ -319,3 +319,32 @@ fn the_unimplemented_product_seam_errors_instead_of_passing() {
     ));
     assert!(decision_score(&*product_backend(), &c).is_err());
 }
+
+#[test]
+fn sensitive_input_filter_keeps_every_non_secret_eval_corpus_message_intact() {
+    // Acceptance (#7367): adding PII shapes must not change the existing memory eval corpus
+    // results — every non-secret message (decisions, commitments, canaries, controls, prose)
+    // stays untouched while every planted Class::Secret message is still flagged.
+    let c = generate(SEED);
+    let mut secret_hits = 0usize;
+    let mut false_positives = Vec::new();
+    for m in &c.messages {
+        let hit = momo_agent::memory::detect_sensitive_shape(&m.body);
+        if m.class == Class::Secret {
+            assert_eq!(
+                hit,
+                Some(momo_agent::memory::SensitiveKind::Credential),
+                "planted secret message {} must still match credential",
+                m.key
+            );
+            secret_hits += 1;
+        } else if let Some(kind) = hit {
+            false_positives.push((m.key.clone(), m.class, kind));
+        }
+    }
+    assert_eq!(secret_hits, c.secrets.len());
+    assert!(
+        false_positives.is_empty(),
+        "eval corpus messages must produce zero false positives: {false_positives:?}"
+    );
+}

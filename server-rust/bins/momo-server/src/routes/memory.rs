@@ -1986,7 +1986,19 @@ pub async fn edit_item(
                     Ok(id) => id,
                     Err(error) => {
                         return match map_item_write_error(&error) {
-                            Some(rejection) => Ok(Err(rejection)),
+                            Some(rejection) => {
+                                if let Some(sensitive_kind) =
+                                    momo_agent::memory::detect_sensitive_shape(&body)
+                                {
+                                    tracing::info!(
+                                        workspace_id = %workspace_id,
+                                        item_id = %item_id,
+                                        kind = sensitive_kind.as_str(),
+                                        "memory.edit_item: edit refused by sensitive input filter"
+                                    );
+                                }
+                                Ok(Err(rejection))
+                            }
                             None => Err(error),
                         }
                     }
