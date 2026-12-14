@@ -320,6 +320,11 @@ pub struct AppState {
     /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
     /// are mounted and all answer the same 404 as an unknown path.
     pub memory_topic_read_enabled: bool,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -537,6 +542,7 @@ impl AppState {
             )),
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
+            memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
             status: Arc::new(StatusSettings::default()),
@@ -1030,6 +1036,16 @@ impl AppState {
         self
     }
 
+    /// Set the memory read-tools and off-server-delivery operator switches (ADR-0196 증보 ·
+    /// ADR-0229 D3, #7377). Default: both off.
+    pub fn with_memory_operator_switches(
+        mut self,
+        switches: momo_agent::MemoryOperatorSwitches,
+    ) -> Self {
+        self.memory_operator_switches = switches;
+        self
+    }
+
     /// Attach the device-key settings (#3022). Default: no instance id and no
     /// host-registration signature requirement.
     pub fn with_device_keys(mut self, settings: DeviceKeySettings) -> Self {
@@ -1262,7 +1278,12 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
-            put(routes::messages::add_reaction).delete(routes::messages::remove_reaction),
+            // ADR-0216 증보 L10 · L11: a developer token sends the path and nothing else.
+            put(routes::messages::add_reaction)
+                .delete(routes::messages::remove_reaction)
+                .route_layer(axum::middleware::from_fn(
+                    dev_credential::dev_path_only_gate,
+                )),
         )
         // The cold-load counterpart of history: that returns messages, this
         // returns the reactions on them. Two calls rather than one join, exactly
@@ -2013,7 +2034,10 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/read-state",
-            put(routes::read_state::update),
+            // ADR-0216 증보 L13: a developer token's body carries `last_read_seq` only.
+            put(routes::read_state::update).route_layer(axum::middleware::from_fn(
+                routes::read_state::dev_read_state_body_gate,
+            )),
         )
         // presence heartbeat (ADR-0204 증보 3, #4018): "I have this channel on screen".
         .route(
@@ -2051,7 +2075,10 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/inbox/{item}/read",
-            put(routes::inbox::read_item),
+            // ADR-0216 증보 L14: a developer token sends the path and nothing else.
+            put(routes::inbox::read_item).route_layer(axum::middleware::from_fn(
+                dev_credential::dev_path_only_gate,
+            )),
         )
         // #6677 (ADR-0208 D10 증보 후속 ②): per-member message search budget ahead of query/cursor
         // parsing and Postgres (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30/60s).
@@ -3312,11 +3339,23 @@ mod tests {
             !state.memory_topic_read_enabled,
             "memory topic read routes must default off (ADR-0196 증보)"
         );
+        assert_eq!(
+            state.memory_operator_switches,
+            momo_agent::MemoryOperatorSwitches {
+                read_tools_enabled: false,
+                off_server_delivery_enabled: false,
+            },
+            "memory read-tools and off-server-delivery switches must default off (#7377)"
+        );
         let _router_off = build_app(state.clone());
         let _router_on = build_app(
             state
                 .with_group_dm_enabled(true)
-                .with_memory_topic_read_enabled(true),
+                .with_memory_topic_read_enabled(true)
+                .with_memory_operator_switches(momo_agent::MemoryOperatorSwitches {
+                    read_tools_enabled: true,
+                    off_server_delivery_enabled: true,
+                }),
         );
     }
 

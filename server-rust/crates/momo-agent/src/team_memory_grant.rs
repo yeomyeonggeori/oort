@@ -34,19 +34,22 @@
 //!    requests produce zero DB mutations and zero audit rows. Neither queries
 //!    nor responses nor audit payloads ever touch `mem_*` tables or carry
 //!    memory titles, bodies, or counts.
-//! 6. **Slice 1 scope boundary.** This module stores, reads, updates, and
-//!    judges the grant only; D7 automatic memory serving in `momo-agent-worker`
-//!    is not wired to this verdict in #6668.
+//! 6. **Serving judges the same row in SQL.** This module stores, reads,
+//!    updates, and judges the grant for the admin and owner routes. D7 automatic
+//!    memory serving judges the same row in SQL (`mem_run_team_memory_ok`, #7353);
+//!    `memory_team_memory_grant_serving_pg` keeps the two verdicts equal.
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
+use momo_wire::payload::BroadcastPayload;
+use serde_json::{json, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::classification::{
-    parse_stored_classification, resolve_agent_axes, AgentAxisInput, AgentClassification,
-    AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope, MemberQualificationFacts,
-    RegistrationCallerRole,
+    parse_stored_classification, resolve_agent_axes, AgentAuthLocation, AgentAxisInput,
+    AgentClassification, AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope,
+    MemberQualificationFacts, RegistrationCallerRole,
 };
 use crate::subscription::SubscriptionHarness;
 
@@ -64,6 +67,155 @@ pub const AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT: &str = "momo.memory.agent_grant.
 /// Closed 409 error code when an agent owner attempts to resume team memory
 /// reading without a currently live workspace administrator grant (ADR-0229 R56).
 pub const CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED: &str = "team_memory_admin_grant_required";
+
+/// Admin notification kind: first-time rollout notice per workspace when
+/// per-agent team memory gating is active (#7381, ADR-0196 증보 「배포 날의 자동 싣기」).
+pub const TEAM_MEMORY_NOTIF_KIND_ROLLOUT: &str = "rollout_required";
+/// Admin notification kind: a granted personal agent's owner turned on
+/// teammate calling (#7381, ADR-0196 증보 「허용 뒤 팀원 호출을 켬」).
+pub const TEAM_MEMORY_NOTIF_KIND_TEAMMATE_CALL: &str = "teammate_call_enabled";
+/// Deterministic dedup key for the one-time rollout notice per admin.
+pub const TEAM_MEMORY_ROLLOUT_DEDUP_KEY: &str = "rollout_v1";
+/// Thin realtime event emitted on the recipient admin's personal channel
+/// (`user:read-state#<ADMIN>`). Carries IDs and kind only — zero memory content.
+pub const TEAM_MEMORY_ADMIN_NOTIFIED_EVENT: &str = "memory.agent_grant.admin_notified";
+
+/// Closed four-state status of an agent's team-memory read grant (#7381 AC1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamMemoryGrantState {
+    /// Never granted by a workspace administrator (default off).
+    NotGranted,
+    /// Workspace admin grant is live and owner has not opted out.
+    Granted,
+    /// Workspace admin revoked a previous grant.
+    Revoked,
+    /// The agent's owner turned off team memory reading.
+    OwnerOptedOut,
+}
+
+impl TeamMemoryGrantState {
+    pub const ALL: [Self; 4] = [
+        Self::NotGranted,
+        Self::Granted,
+        Self::Revoked,
+        Self::OwnerOptedOut,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotGranted => "not_granted",
+            Self::Granted => "granted",
+            Self::Revoked => "revoked",
+            Self::OwnerOptedOut => "owner_opted_out",
+        }
+    }
+}
+
+/// Derive the closed four-state grant status from a stored grant row (#7381 AC1).
+pub fn resolve_grant_state(grant: Option<&AgentTeamMemoryGrant>) -> TeamMemoryGrantState {
+    let Some(grant) = grant else {
+        return TeamMemoryGrantState::NotGranted;
+    };
+    if grant.is_admin_grant_live() {
+        if grant.owner_opted_out {
+            TeamMemoryGrantState::OwnerOptedOut
+        } else {
+            TeamMemoryGrantState::Granted
+        }
+    } else if grant.revoked_at.is_some() {
+        TeamMemoryGrantState::Revoked
+    } else if grant.owner_opted_out {
+        TeamMemoryGrantState::OwnerOptedOut
+    } else {
+        TeamMemoryGrantState::NotGranted
+    }
+}
+
+/// Closed owner-class of the model license / credential paying for an agent
+/// (#7381 AC1, ADR-0228 D1 · D3). Never exposes secrets or key values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelLicenseOwner {
+    /// Agent owner's personal key, local subscription, or personal external connection.
+    Owner,
+    /// Workspace team key, team credit, or co-hosted team Hermes.
+    Team,
+    /// External runtime authenticating with its own provider credentials (team external connection).
+    ExternalRuntime,
+}
+
+impl ModelLicenseOwner {
+    pub const ALL: [Self; 3] = [Self::Owner, Self::Team, Self::ExternalRuntime];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Team => "team",
+            Self::ExternalRuntime => "external_runtime",
+        }
+    }
+}
+
+/// Derive model license owner strictly from stored agent columns and auth location
+/// (#7381 AC1, ADR-0228 D1 · D3).
+pub fn resolve_model_license_owner(
+    uses_owner_key: bool,
+    personal_agent: bool,
+    has_subscription_harness: bool,
+    has_personal_external_owner: bool,
+    auth_location: AgentAuthLocation,
+) -> ModelLicenseOwner {
+    if uses_owner_key || personal_agent || has_subscription_harness || has_personal_external_owner {
+        ModelLicenseOwner::Owner
+    } else if auth_location == AgentAuthLocation::ExternalProvider {
+        ModelLicenseOwner::ExternalRuntime
+    } else {
+        ModelLicenseOwner::Team
+    }
+}
+
+/// Closed summary of who can currently invoke an agent (#7381 AC1):
+/// `owner_only` (주인만) or `teammates` (팀원도).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamMemoryCallableBy {
+    OwnerOnly,
+    Teammates,
+}
+
+impl TeamMemoryCallableBy {
+    pub const ALL: [Self; 2] = [Self::OwnerOnly, Self::Teammates];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OwnerOnly => "owner_only",
+            Self::Teammates => "teammates",
+        }
+    }
+}
+
+/// Resolve who can currently invoke an agent across all execution places,
+/// including personal external connections whose per-channel values live in
+/// `hosted_channel_call_policy` / `approved_dm_channel_ids` (#7381 AC1).
+pub fn resolve_callable_by(
+    invocation_scope: AgentInvocationScope,
+    has_connector_owner: bool,
+    has_personal_external_owner: bool,
+    personal_external_teammates_open: bool,
+) -> TeamMemoryCallableBy {
+    if has_connector_owner {
+        return TeamMemoryCallableBy::OwnerOnly;
+    }
+    if has_personal_external_owner {
+        return if personal_external_teammates_open {
+            TeamMemoryCallableBy::Teammates
+        } else {
+            TeamMemoryCallableBy::OwnerOnly
+        };
+    }
+    match invocation_scope {
+        AgentInvocationScope::OwnerOnly => TeamMemoryCallableBy::OwnerOnly,
+        AgentInvocationScope::Workspace => TeamMemoryCallableBy::Teammates,
+    }
+}
 
 /// One stored row from `agent_team_memory_grant` keyed by `(workspace_id, agent_member_id)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -390,7 +542,11 @@ pub struct AgentTeamMemoryGrantView {
     pub classification_status: AgentClassificationStatus,
     pub owner: Option<(Uuid, String)>,
     pub invocation_scope: AgentInvocationScope,
+    pub callable_by: TeamMemoryCallableBy,
     pub execution_place: AgentExecutionPlace,
+    pub auth_location: AgentAuthLocation,
+    pub model_license_owner: ModelLicenseOwner,
+    pub grant_state: TeamMemoryGrantState,
     pub grant: Option<AgentTeamMemoryGrant>,
     pub can_read_team_memory: bool,
 }
@@ -568,7 +724,9 @@ pub async fn load_team_memory_grant_in_tx(
     row.as_ref().map(grant_from_table_row).transpose()
 }
 
-/// Single DB-backed verdict function for future memory tools and D7 serving
+/// DB-backed verdict for the admin/owner routes and future memory tools. D7
+/// serving uses its SQL twin `mem_run_team_memory_ok` (#7353), kept equal by
+/// `the_sql_verdict_matches_the_rust_verdict`.
 /// (ADR-0196 불변식 4).
 ///
 /// Must run inside a tenant-scoped transaction (`SET LOCAL app.workspace_id = $1`).
@@ -663,6 +821,30 @@ async fn load_views_in_tx(
                      ELSE NULL \
                 END AS active_co_managing_owner_id, \
                 a.base_url, COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
+                (a.personal_external_owner_id IS NOT NULL) AS has_personal_external_owner, \
+                (a.connector_owner_human_id IS NOT NULL) AS has_connector_owner, \
+                ( \
+                  EXISTS ( \
+                    SELECT 1 \
+                      FROM hosted_channel_call_policy hcp \
+                      JOIN hosted_agent_connection hc \
+                        ON hc.workspace_id = hcp.workspace_id \
+                       AND hc.agent_member_id = hcp.agent_member_id \
+                       AND hc.status = 'active' \
+                     WHERE hcp.workspace_id = m.workspace_id \
+                       AND hcp.agent_member_id = m.id \
+                       AND hcp.value IN ('teammates', 'confirm_first') \
+                       AND hcp.channel_id = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
+                  ) \
+                  OR EXISTS ( \
+                    SELECT 1 \
+                      FROM hosted_agent_connection hc \
+                     WHERE hc.workspace_id = m.workspace_id \
+                       AND hc.agent_member_id = m.id \
+                       AND hc.status = 'active' \
+                       AND cardinality(hc.approved_dm_channel_ids) > 0 \
+                  ) \
+                ) AS personal_external_teammates_open, \
                 EXISTS (SELECT 1 FROM agent_provider_pin p \
                          WHERE p.workspace_id = m.workspace_id \
                            AND p.agent_member_id = m.id \
@@ -732,6 +914,10 @@ async fn load_views_in_tx(
         let co_owner_display_name: Option<String> = row.try_get("co_owner_display_name")?;
         let base_url: String = row.try_get("base_url")?;
         let execution_mode: String = row.try_get("execution_mode")?;
+        let has_personal_external_owner: bool = row.try_get("has_personal_external_owner")?;
+        let has_connector_owner: bool = row.try_get("has_connector_owner")?;
+        let personal_external_teammates_open: bool =
+            row.try_get("personal_external_teammates_open")?;
         let has_operator_env_pin: bool = row.try_get("has_operator_env_pin")?;
         let has_connection: bool = row.try_get("has_connection")?;
         let is_card: bool = row.try_get("is_card")?;
@@ -769,6 +955,20 @@ async fn load_views_in_tx(
         });
 
         let grant = grant_from_joined_row(row, workspace_id, agent_member_id)?;
+        let grant_state = resolve_grant_state(grant.as_ref());
+        let model_license_owner = resolve_model_license_owner(
+            uses_owner_key,
+            personal_agent,
+            harness.is_some(),
+            has_personal_external_owner,
+            axes.auth_location,
+        );
+        let callable_by = resolve_callable_by(
+            axes.invocation_scope,
+            has_connector_owner,
+            has_personal_external_owner,
+            personal_external_teammates_open,
+        );
         let can_read_team_memory = can_agent_read_team_memory(
             workspace_id,
             agent_member_id,
@@ -785,7 +985,11 @@ async fn load_views_in_tx(
             classification_status: axes.classification_status,
             owner,
             invocation_scope: axes.invocation_scope,
+            callable_by,
             execution_place: axes.execution_place,
+            auth_location: axes.auth_location,
+            model_license_owner,
+            grant_state,
             grant,
             can_read_team_memory,
         });
@@ -980,6 +1184,453 @@ pub async fn apply_owner_team_memory_opt_out_in_tx(
     };
 
     Ok(Ok(TeamMemoryGrantMutationOutcome { view, audit_kind }))
+}
+
+// ---------------------------------------------------------------------------
+// Admin notifications: rollout-day notice & teammate-call-enabled notice (#7381)
+// ---------------------------------------------------------------------------
+
+/// One persisted admin notification row from `agent_team_memory_notification`.
+/// Surfaced to the recipient admin via the existing inbox read path (`GET …/inbox`),
+/// carrying only the agent name and the changed fact — never memory titles, bodies,
+/// or counts (#7381 AC4 · AC5 · AC6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamMemoryAdminNotice {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub recipient_member_id: Uuid,
+    pub kind: String,
+    pub agent_member_id: Option<Uuid>,
+    pub actor_member_id: Option<Uuid>,
+    pub summary_line: String,
+    pub created_at: DateTime<Utc>,
+    pub read_at: Option<DateTime<Utc>>,
+}
+
+/// Summary line for the one-time rollout-day notice to workspace admins
+/// (`<= 280` UTF-8 bytes, zero memory content).
+pub fn rollout_admin_notice_line() -> String {
+    "에이전트별 팀 기억 허용이 켜져 모든 에이전트가 팀 기억 없이 시작해요. 「허용할 에이전트」 목록에서 필요한 에이전트를 허용해 주세요".to_string()
+}
+
+/// Summary line when a granted personal agent's owner turns on teammate calling
+/// (`<= 280` UTF-8 bytes, strips control chars, carries ONLY the agent display
+/// name and the changed fact — zero memory content).
+pub fn teammate_call_enabled_admin_notice_line(agent_display_name: &str) -> String {
+    let cleaned: String = agent_display_name
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect();
+    let trimmed = cleaned.trim();
+    let short_name: String = if trimmed.is_empty() {
+        "개인 에이전트".to_string()
+    } else {
+        trimmed.chars().take(48).collect()
+    };
+    format!("개인 에이전트 「{short_name}」의 주인이 팀원 호출을 켰어요. 팀 기억 허용 상태를 확인해 주세요")
+}
+
+/// Pure verdict for whether turning on teammate calling on an agent should
+/// notify the workspace admin who granted its team memory reading (#7381 AC5).
+///
+/// Returns `Some(granted_by_member_id)` ONLY when:
+/// 1. `turned_on` is `true` (a real off -> on transition; re-saving the same
+///    value passes `false`),
+/// 2. the agent is classified `personal` and active, and
+/// 3. a workspace administrator team-memory grant is currently live
+///    (`granted_at` + `granted_by` present, `revoked_at` absent).
+pub fn decide_teammate_call_grant_notice(
+    is_personal: bool,
+    agent_is_active: bool,
+    grant: Option<&AgentTeamMemoryGrant>,
+    turned_on: bool,
+) -> Option<Uuid> {
+    if !turned_on || !is_personal || !agent_is_active {
+        return None;
+    }
+    let grant = grant?;
+    if !grant.is_admin_grant_live() {
+        return None;
+    }
+    grant.granted_by_member_id
+}
+
+/// Thin realtime broadcast payload for `user:read-state#<RECIPIENT>`.
+/// Carries IDs and kind only — zero summary text or memory content.
+pub fn team_memory_admin_notification_broadcast_payload(
+    personal_channel: String,
+    notice: &TeamMemoryAdminNotice,
+    timestamp_ms: i64,
+) -> Value {
+    let data = json!({
+        "type": TEAM_MEMORY_ADMIN_NOTIFIED_EVENT,
+        "v": 1,
+        "ts": timestamp_ms,
+        "payload": {
+            "workspace_id": notice.workspace_id.to_string(),
+            "notification_id": notice.id.to_string(),
+            "kind": notice.kind,
+            "agent_member_id": notice.agent_member_id.map(|id| id.to_string()),
+            "actor_member_id": notice.actor_member_id.map(|id| id.to_string()),
+        },
+    });
+    let envelope = BroadcastPayload {
+        idempotency_key: Some(format!(
+            "{personal_channel}:team_memory_admin_notice:{}",
+            notice.id
+        )),
+        channel: personal_channel,
+        data,
+        version: None,
+    };
+    serde_json::to_value(envelope).expect("team memory admin notice broadcast serializes")
+}
+
+fn notice_from_row(row: &sqlx::postgres::PgRow) -> Result<TeamMemoryAdminNotice, DbError> {
+    Ok(TeamMemoryAdminNotice {
+        id: row.try_get("id")?,
+        workspace_id: row.try_get("workspace_id")?,
+        recipient_member_id: row.try_get("recipient_member_id")?,
+        kind: row.try_get("kind")?,
+        agent_member_id: row.try_get("agent_member_id")?,
+        actor_member_id: row.try_get("actor_member_id")?,
+        summary_line: row.try_get("summary_line")?,
+        created_at: row.try_get("created_at")?,
+        read_at: row.try_get("read_at")?,
+    })
+}
+
+/// Cross-tenant **read-only** discovery of workspaces that have at least one
+/// non-deleted agent and have not yet recorded their one-time team-memory
+/// rollout notification (#7381 AC4).
+///
+/// Called on `momo_notifier`'s read pool (using `col-select` on
+/// `agent_team_memory_rollout.workspace_id`); writes ALWAYS happen per
+/// workspace on an RLS-bound `momo_app` connection via
+/// [`emit_team_memory_rollout_notices_in_tx`].
+pub async fn workspaces_pending_team_memory_rollout(
+    conn: &mut PgConnection,
+    batch: i64,
+) -> Result<Vec<Uuid>, DbError> {
+    let limit = batch.clamp(1, 500);
+    let rows = sqlx::query_scalar(
+        "SELECT DISTINCT m.workspace_id \
+           FROM member m \
+           JOIN agent a \
+             ON a.workspace_id = m.workspace_id \
+            AND a.member_id = m.id \
+          WHERE m.kind = 'agent' \
+            AND m.deleted_at IS NULL \
+            AND m.status::text <> 'deleted' \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM agent_team_memory_rollout r \
+               WHERE r.workspace_id = m.workspace_id \
+            ) \
+          ORDER BY m.workspace_id \
+          LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows)
+}
+
+/// Emit the one-time rollout-day notification to every active human workspace
+/// admin (`owner` / `admin`) in `workspace_id`, inside an **RLS-bound** tenant
+/// transaction (`SET LOCAL app.workspace_id`, never BYPASSRLS) (#7381 AC4).
+///
+/// * Workspaces with zero non-deleted agents receive 0 notifications.
+/// * Re-running after a deploy or worker restart finds the existing
+///   `agent_team_memory_rollout` row and produces 0 additional notifications.
+/// * Caller emits the personal-channel realtime broadcast frames for the
+///   returned notices in the same transaction.
+pub async fn emit_team_memory_rollout_notices_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Vec<TeamMemoryAdminNotice>, DbError> {
+    let has_agents: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM member m \
+             JOIN agent a \
+               ON a.workspace_id = m.workspace_id \
+              AND a.member_id = m.id \
+            WHERE m.workspace_id = $1 \
+              AND m.kind = 'agent' \
+              AND m.deleted_at IS NULL \
+              AND m.status::text <> 'deleted' \
+         )",
+    )
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !has_agents {
+        return Ok(Vec::new());
+    }
+
+    let admin_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT m.id \
+           FROM member m \
+           JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id \
+            AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 \
+            AND m.kind = 'human' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
+            AND wm.role IN ('owner', 'admin') \
+          ORDER BY m.id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let admin_count = i32::try_from(admin_ids.len()).unwrap_or(i32::MAX);
+    let claimed: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO agent_team_memory_rollout (workspace_id, notified_admin_count) \
+         VALUES ($1, $2) \
+         ON CONFLICT (workspace_id) DO NOTHING \
+         RETURNING workspace_id",
+    )
+    .bind(workspace_id)
+    .bind(admin_count)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if claimed.is_none() {
+        return Ok(Vec::new());
+    }
+
+    let summary_line = rollout_admin_notice_line();
+    let mut inserted = Vec::with_capacity(admin_ids.len());
+    for admin_id in admin_ids {
+        let row = sqlx::query(
+            "INSERT INTO agent_team_memory_notification \
+               (workspace_id, recipient_member_id, kind, agent_member_id, \
+                actor_member_id, dedup_key, summary_line) \
+             VALUES ($1, $2, $3, NULL, NULL, $4, $5) \
+             ON CONFLICT (workspace_id, recipient_member_id, kind, dedup_key) DO NOTHING \
+             RETURNING id, workspace_id, recipient_member_id, kind, \
+                       agent_member_id, actor_member_id, summary_line, created_at, read_at",
+        )
+        .bind(workspace_id)
+        .bind(admin_id)
+        .bind(TEAM_MEMORY_NOTIF_KIND_ROLLOUT)
+        .bind(TEAM_MEMORY_ROLLOUT_DEDUP_KEY)
+        .bind(&summary_line)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(row) = row {
+            inserted.push(notice_from_row(&row)?);
+        }
+    }
+    Ok(inserted)
+}
+
+/// Record one notification for the workspace administrator who granted team
+/// memory reading when the owner of a granted personal agent turns on teammate
+/// calling (#7381 AC5 · AC6).
+///
+/// Returns `Ok(Some(notice))` when a notification row was inserted (caller
+/// emits the personal-channel realtime broadcast in the same transaction), or
+/// `Ok(None)` when skipped (`!turned_on`, non-personal agent, no live admin
+/// grant, revoked grant, granter no longer an active workspace admin, or
+/// duplicate `dedup_event_key`).
+pub async fn notify_granter_on_teammate_call_enabled_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+    turned_on: bool,
+    dedup_event_key: &str,
+) -> Result<Option<TeamMemoryAdminNotice>, DbError> {
+    if !turned_on {
+        return Ok(None);
+    }
+
+    let row = sqlx::query(
+        "SELECT m.display_name, \
+                (m.status = 'active' AND m.deleted_at IS NULL) AS agent_active, \
+                a.classification, a.classification_status, \
+                g.workspace_id AS g_workspace_id, \
+                g.granted_by_member_id AS g_granted_by_member_id, \
+                g.granted_at AS g_granted_at, \
+                g.revoked_by_member_id AS g_revoked_by_member_id, \
+                g.revoked_at AS g_revoked_at, \
+                g.owner_opted_out AS g_owner_opted_out, \
+                g.owner_opted_out_by AS g_owner_opted_out_by, \
+                g.owner_opted_out_at AS g_owner_opted_out_at \
+           FROM member m \
+           JOIN agent a \
+             ON a.workspace_id = m.workspace_id \
+            AND a.member_id = m.id \
+           LEFT JOIN agent_team_memory_grant g \
+             ON g.workspace_id = m.workspace_id \
+            AND g.agent_member_id = m.id \
+          WHERE m.workspace_id = $1 \
+            AND m.id = $2 \
+            AND m.kind = 'agent' \
+            AND m.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let display_name: String = row.try_get("display_name")?;
+    let agent_active: bool = row.try_get("agent_active")?;
+    let stored_classification: Option<String> = row.try_get("classification")?;
+    let stored_status: String = row.try_get("classification_status")?;
+    let (classification, classification_status) =
+        parse_stored_classification(stored_classification.as_deref(), &stored_status);
+    let is_personal = classification_status == AgentClassificationStatus::Classified
+        && classification == Some(AgentClassification::Personal);
+    let grant = grant_from_joined_row(&row, workspace_id, agent_member_id)?;
+
+    let Some(granter_id) =
+        decide_teammate_call_grant_notice(is_personal, agent_active, grant.as_ref(), turned_on)
+    else {
+        return Ok(None);
+    };
+
+    // Only deliver if the granter is still an active non-deleted human workspace admin.
+    let granter_is_active_admin: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM member m \
+             JOIN workspace_membership wm \
+               ON wm.workspace_id = m.workspace_id \
+              AND wm.member_id = m.id \
+            WHERE m.workspace_id = $1 \
+              AND m.id = $2 \
+              AND m.kind = 'human' \
+              AND m.status = 'active' \
+              AND m.deleted_at IS NULL \
+              AND wm.role IN ('owner', 'admin') \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(granter_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !granter_is_active_admin {
+        return Ok(None);
+    }
+
+    let summary_line = teammate_call_enabled_admin_notice_line(&display_name);
+    let dedup_key = format!("teammate_call:{agent_member_id}:{dedup_event_key}");
+    let inserted = sqlx::query(
+        "INSERT INTO agent_team_memory_notification \
+           (workspace_id, recipient_member_id, kind, agent_member_id, \
+            actor_member_id, dedup_key, summary_line) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         ON CONFLICT (workspace_id, recipient_member_id, kind, dedup_key) DO NOTHING \
+         RETURNING id, workspace_id, recipient_member_id, kind, \
+                   agent_member_id, actor_member_id, summary_line, created_at, read_at",
+    )
+    .bind(workspace_id)
+    .bind(granter_id)
+    .bind(TEAM_MEMORY_NOTIF_KIND_TEAMMATE_CALL)
+    .bind(agent_member_id)
+    .bind(actor_member_id)
+    .bind(&dedup_key)
+    .bind(&summary_line)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    inserted.as_ref().map(notice_from_row).transpose()
+}
+
+/// Read the authenticated member's own team-memory admin notifications for
+/// merging into the existing inbox read path (`GET /v1/workspaces/{ws}/inbox`).
+/// Always binds `recipient_member_id = viewer_member_id`.
+pub async fn list_team_memory_admin_notices_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    limit: i64,
+) -> Result<Vec<TeamMemoryAdminNotice>, DbError> {
+    let rows = sqlx::query(
+        "SELECT id, workspace_id, recipient_member_id, kind, \
+                agent_member_id, actor_member_id, summary_line, created_at, read_at \
+           FROM agent_team_memory_notification \
+          WHERE workspace_id = $1 \
+            AND recipient_member_id = $2 \
+          ORDER BY created_at DESC, id DESC \
+          LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .bind(limit.clamp(1, 100))
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter().map(notice_from_row).collect()
+}
+
+/// Count unread team-memory admin notifications for `viewer_member_id`.
+pub async fn unread_team_memory_admin_notice_count_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+) -> Result<i64, DbError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) \
+           FROM agent_team_memory_notification \
+          WHERE workspace_id = $1 \
+            AND recipient_member_id = $2 \
+            AND read_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(count)
+}
+
+/// Idempotently mark one team-memory admin notification read for its recipient.
+/// Returns `Ok(None)` when no row matches `(workspace_id, viewer_member_id, notice_id)`.
+pub async fn mark_team_memory_admin_notice_read_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    notice_id: Uuid,
+) -> Result<Option<DateTime<Utc>>, DbError> {
+    let read_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "UPDATE agent_team_memory_notification \
+            SET read_at = COALESCE(read_at, GREATEST(now(), created_at)) \
+          WHERE workspace_id = $1 \
+            AND recipient_member_id = $2 \
+            AND id = $3 \
+          RETURNING read_at",
+    )
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .bind(notice_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(read_at)
+}
+
+/// Mark every unread team-memory admin notification read for `viewer_member_id`.
+pub async fn mark_all_team_memory_admin_notices_read_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+) -> Result<i64, DbError> {
+    let result = sqlx::query(
+        "UPDATE agent_team_memory_notification \
+            SET read_at = GREATEST(now(), created_at) \
+          WHERE workspace_id = $1 \
+            AND recipient_member_id = $2 \
+            AND read_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(i64::try_from(result.rows_affected()).unwrap_or(i64::MAX))
 }
 
 #[cfg(test)]
@@ -1463,5 +2114,184 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn grant_state_resolves_all_four_closed_states() {
+        assert_eq!(resolve_grant_state(None), TeamMemoryGrantState::NotGranted);
+
+        let live = live_grant(WS_A, AGENT_1);
+        assert_eq!(
+            resolve_grant_state(Some(&live)),
+            TeamMemoryGrantState::Granted
+        );
+
+        let mut owner_off = live.clone();
+        owner_off.owner_opted_out = true;
+        owner_off.owner_opted_out_by = Some(OWNER);
+        owner_off.owner_opted_out_at = Some(Utc::now());
+        assert_eq!(
+            resolve_grant_state(Some(&owner_off)),
+            TeamMemoryGrantState::OwnerOptedOut
+        );
+
+        let mut revoked = live.clone();
+        revoked.revoked_by_member_id = Some(ADMIN);
+        revoked.revoked_at = Some(Utc::now());
+        assert_eq!(
+            resolve_grant_state(Some(&revoked)),
+            TeamMemoryGrantState::Revoked
+        );
+
+        // Revoked takes precedence over owner opt-out because owner cannot resume.
+        let mut revoked_and_off = owner_off;
+        revoked_and_off.revoked_by_member_id = Some(ADMIN);
+        revoked_and_off.revoked_at = Some(Utc::now());
+        assert_eq!(
+            resolve_grant_state(Some(&revoked_and_off)),
+            TeamMemoryGrantState::Revoked
+        );
+
+        // Preemptive owner opt-out before any admin grant reports OwnerOptedOut.
+        let preemptive_off = AgentTeamMemoryGrant {
+            workspace_id: WS_A,
+            agent_member_id: AGENT_1,
+            granted_by_member_id: None,
+            granted_at: None,
+            revoked_by_member_id: None,
+            revoked_at: None,
+            owner_opted_out: true,
+            owner_opted_out_by: Some(OWNER),
+            owner_opted_out_at: Some(Utc::now()),
+        };
+        assert_eq!(
+            resolve_grant_state(Some(&preemptive_off)),
+            TeamMemoryGrantState::OwnerOptedOut
+        );
+    }
+
+    #[test]
+    fn model_license_owner_and_callable_by_cover_every_agent_shape() {
+        // Owner key / local alias / personal external -> Owner.
+        assert_eq!(
+            resolve_model_license_owner(true, false, false, false, AgentAuthLocation::ServerVault),
+            ModelLicenseOwner::Owner
+        );
+        assert_eq!(
+            resolve_model_license_owner(false, true, true, false, AgentAuthLocation::LocalDevice),
+            ModelLicenseOwner::Owner
+        );
+        assert_eq!(
+            resolve_model_license_owner(
+                false,
+                false,
+                false,
+                true,
+                AgentAuthLocation::ExternalProvider
+            ),
+            ModelLicenseOwner::Owner
+        );
+        // Team server vault / co-hosted Hermes -> Team.
+        assert_eq!(
+            resolve_model_license_owner(false, false, false, false, AgentAuthLocation::ServerVault),
+            ModelLicenseOwner::Team
+        );
+        assert_eq!(
+            resolve_model_license_owner(false, false, false, false, AgentAuthLocation::Hermes),
+            ModelLicenseOwner::Team
+        );
+        // Team external connection -> ExternalRuntime.
+        assert_eq!(
+            resolve_model_license_owner(
+                false,
+                false,
+                false,
+                false,
+                AgentAuthLocation::ExternalProvider
+            ),
+            ModelLicenseOwner::ExternalRuntime
+        );
+
+        // Callable-by: connector owner forces OwnerOnly; personal external reads per-channel/DM flag.
+        assert_eq!(
+            resolve_callable_by(AgentInvocationScope::Workspace, true, false, false),
+            TeamMemoryCallableBy::OwnerOnly
+        );
+        assert_eq!(
+            resolve_callable_by(AgentInvocationScope::Workspace, false, true, false),
+            TeamMemoryCallableBy::OwnerOnly
+        );
+        assert_eq!(
+            resolve_callable_by(AgentInvocationScope::Workspace, false, true, true),
+            TeamMemoryCallableBy::Teammates
+        );
+        assert_eq!(
+            resolve_callable_by(AgentInvocationScope::OwnerOnly, false, false, false),
+            TeamMemoryCallableBy::OwnerOnly
+        );
+        assert_eq!(
+            resolve_callable_by(AgentInvocationScope::Workspace, false, false, false),
+            TeamMemoryCallableBy::Teammates
+        );
+    }
+
+    #[test]
+    fn decide_teammate_call_grant_notice_fires_only_on_live_granted_personal_agent_turn_on() {
+        let live = live_grant(WS_A, AGENT_1);
+        assert_eq!(
+            decide_teammate_call_grant_notice(true, true, Some(&live), true),
+            Some(ADMIN)
+        );
+        // Same value re-save (turned_on = false) -> None.
+        assert_eq!(
+            decide_teammate_call_grant_notice(true, true, Some(&live), false),
+            None
+        );
+        // No grant -> None.
+        assert_eq!(
+            decide_teammate_call_grant_notice(true, true, None, true),
+            None
+        );
+        // Revoked grant -> None.
+        let mut revoked = live.clone();
+        revoked.revoked_by_member_id = Some(ADMIN);
+        revoked.revoked_at = Some(Utc::now());
+        assert_eq!(
+            decide_teammate_call_grant_notice(true, true, Some(&revoked), true),
+            None
+        );
+        // Team agent or inactive agent -> None.
+        assert_eq!(
+            decide_teammate_call_grant_notice(false, true, Some(&live), true),
+            None
+        );
+        assert_eq!(
+            decide_teammate_call_grant_notice(true, false, Some(&live), true),
+            None
+        );
+    }
+
+    #[test]
+    fn admin_notice_summary_lines_are_bounded_sanitized_and_free_of_memory_content() {
+        let rollout = rollout_admin_notice_line();
+        assert!(!rollout.is_empty());
+        assert!(
+            rollout.len() <= 280,
+            "rollout line bytes: {}",
+            rollout.len()
+        );
+        assert!(!rollout.chars().any(char::is_control));
+
+        let line = teammate_call_enabled_admin_notice_line("  내 비서\n\t봇  ");
+        assert!(!line.is_empty());
+        assert!(line.len() <= 280, "teammate line bytes: {}", line.len());
+        assert!(!line.chars().any(char::is_control));
+        assert!(line.contains("내 비서봇"), "{line}");
+
+        let long = teammate_call_enabled_admin_notice_line(&"가".repeat(200));
+        assert!(long.len() <= 280, "truncated line bytes: {}", long.len());
+
+        let blank = teammate_call_enabled_admin_notice_line("   ");
+        assert!(blank.contains("개인 에이전트"), "{blank}");
     }
 }

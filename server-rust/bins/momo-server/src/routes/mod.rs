@@ -14,6 +14,8 @@ pub mod agent_owner_notifications;
 /// ADR-0162 / HAP-E2 — stateless dual-era MCP Agent Port.
 pub mod agent_port;
 pub mod agent_port_events;
+/// ADR-0196 증보 2026-12-02 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ② (#7382) — Agent Port memory entry gate ①.
+pub mod agent_port_memory_gate;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
 pub mod agent_provider_pin;

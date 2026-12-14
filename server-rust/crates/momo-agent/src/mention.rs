@@ -354,10 +354,6 @@ pub async fn load_mention_candidates_in_tx(
             row.try_get("system_prompt").map_err(DbError::from)?;
         let is_external_runtime: bool =
             row.try_get("is_external_runtime").map_err(DbError::from)?;
-        // No profile row ⇒ no profile instructions at all (Swift's
-        // `profileVersion == nil ? nil : (profileInstructions ?? "")`): an agent
-        // nobody configured must not inherit an empty instruction section.
-        let profile_instructions = profile_version.map(|_| instructions.unwrap_or_default());
         let stored_classification: Option<String> =
             row.try_get("classification").map_err(DbError::from)?;
         let stored_status: String = row
@@ -379,10 +375,11 @@ pub async fn load_mention_candidates_in_tx(
             ),
             model_pref: row.try_get("model_pref").map_err(DbError::from)?,
             effort_pref: row.try_get("effort_pref").map_err(DbError::from)?,
-            system_prompt: effective_system_prompt(
+            system_prompt: compose_agent_system_prompt(
                 base_system_prompt.as_deref(),
-                profile_instructions.as_deref(),
-                !is_external_runtime,
+                profile_version,
+                instructions.as_deref(),
+                is_external_runtime,
             ),
             tool_schema: row.try_get("tool_schema").map_err(DbError::from)?,
             config: row.try_get("config").map_err(DbError::from)?,
@@ -520,6 +517,97 @@ fn owner_only_scope(
         reconnectable: row.try_get("hosted_reconnectable").map_err(DbError::from)?,
         uses_owner_key: row.try_get("uses_owner_key").map_err(DbError::from)?,
         personal_agent: row.try_get("personal_agent").map_err(DbError::from)?,
+    }))
+}
+
+/// Agent-level prompt and tool enablement re-read on a `resume_approval` turn (#7368).
+///
+/// Built from the exact same `agent` / `agent_profile` / `agent_card_registration`
+/// columns as [`load_mention_candidates_in_tx`] so a resumed reply carries the same
+/// system-prompt composition and profile tool directives as the first turn.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AgentResumeContext {
+    pub system_prompt: Option<String>,
+    pub enabled_tools: Option<Value>,
+}
+
+/// Shared system-prompt composition used by both first-turn mention loading
+/// ([`load_mention_candidates_in_tx`]) and approval-resume hydration
+/// ([`load_agent_resume_context_in_tx`]).
+///
+/// No profile row (`profile_version == None`) ⇒ no profile instructions at all
+/// (Swift's `profileVersion == nil ? nil : (profileInstructions ?? "")`): an agent
+/// nobody configured must not inherit an empty instruction section.
+pub(crate) fn compose_agent_system_prompt(
+    base_system_prompt: Option<&str>,
+    profile_version: Option<i32>,
+    instructions: Option<&str>,
+    is_external_runtime: bool,
+) -> Option<String> {
+    let profile_instructions = profile_version.map(|_| instructions.unwrap_or_default());
+    effective_system_prompt(
+        base_system_prompt,
+        profile_instructions,
+        !is_external_runtime,
+    )
+}
+
+/// Read one agent's current effective system prompt and profile `enabled_tools`
+/// for a `resume_approval` job (#7368).
+///
+/// Applies the same eligibility a first turn's [`load_mention_candidates_in_tx`] does: the agent
+/// must still be an active, undeleted agent member. Returns `None` when it is not (or the agent
+/// row is absent), so a resume never rebuilds a prompt for an agent that may no longer act.
+pub async fn load_agent_resume_context_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<AgentResumeContext>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.system_prompt, \
+                ap.instructions, \
+                ap.enabled_tools, \
+                ap.version AS profile_version, \
+                EXISTS ( \
+                  SELECT 1 FROM agent_card_registration acr \
+                   WHERE acr.workspace_id = a.workspace_id \
+                     AND acr.agent_member_id = a.member_id \
+                     AND acr.status = 'confirmed' \
+                ) AS is_external_runtime \
+           FROM agent a \
+           JOIN member m \
+             ON m.id = a.member_id \
+            AND m.workspace_id = a.workspace_id \
+            AND m.kind = 'agent' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
+           LEFT JOIN agent_profile ap \
+             ON ap.workspace_id = a.workspace_id AND ap.agent_member_id = a.member_id \
+          WHERE a.workspace_id = $1 \
+            AND a.member_id = $2 \
+          LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let base_system_prompt: Option<String> = row.try_get("system_prompt").map_err(DbError::from)?;
+    let profile_version: Option<i32> = row.try_get("profile_version").map_err(DbError::from)?;
+    let instructions: Option<String> = row.try_get("instructions").map_err(DbError::from)?;
+    let enabled_tools: Option<Value> = row.try_get("enabled_tools").map_err(DbError::from)?;
+    let is_external_runtime: bool = row.try_get("is_external_runtime").map_err(DbError::from)?;
+    Ok(Some(AgentResumeContext {
+        system_prompt: compose_agent_system_prompt(
+            base_system_prompt.as_deref(),
+            profile_version,
+            instructions.as_deref(),
+            is_external_runtime,
+        ),
+        enabled_tools,
     }))
 }
 
@@ -1455,6 +1543,28 @@ mod tests {
         assert!(
             !external.contains(AGENT_CONVERSATION_PREAMBLE),
             "{external}"
+        );
+    }
+
+    /// #7368: first-turn mention loading and approval-resume hydration share
+    /// `compose_agent_system_prompt`, so a missing profile row never injects an
+    /// empty profile section and an active profile produces the exact same prompt.
+    #[test]
+    fn t7368_compose_agent_system_prompt_matches_effective_system_prompt_rules() {
+        assert_eq!(
+            compose_agent_system_prompt(Some("base rule"), None, Some("ignored"), false),
+            effective_system_prompt(Some("base rule"), None, true),
+            "absent profile_version drops profile instructions"
+        );
+        assert_eq!(
+            compose_agent_system_prompt(Some("base rule"), Some(1), Some("profile rule"), false),
+            effective_system_prompt(Some("base rule"), Some("profile rule"), true),
+            "present profile_version composes base + profile with server preambles"
+        );
+        assert_eq!(
+            compose_agent_system_prompt(Some("base rule"), None, None, true),
+            Some("base rule".to_string()),
+            "external runtime without profile keeps base prompt verbatim"
         );
     }
 

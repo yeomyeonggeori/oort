@@ -2615,6 +2615,91 @@ async fn secret_shapes_prose_passwords_and_retired_items() {
             .unwrap();
         assert!(!hit, "SQL must not flag: {text}");
     }
+    // #7367: shared PII shapes (5 kinds x 5 positives + 20 lookalike negatives) agree with Rust.
+    let pii_kinds = [
+        ("rrn", "OR public.mem_looks_like_rrn(p_text)"),
+        ("frn", "OR public.mem_looks_like_frn(p_text)"),
+        (
+            "card_number",
+            "OR public.mem_looks_like_card_number(p_text)",
+        ),
+        (
+            "mobile_phone",
+            "OR public.mem_looks_like_mobile_phone(p_text)",
+        ),
+        (
+            "account_number",
+            "OR public.mem_looks_like_account_number(p_text)",
+        ),
+    ];
+    let pii_pos = shapes["pii_positives"].as_object().expect("pii_positives");
+    for (kind_key, _) in pii_kinds {
+        let samples = pii_pos[kind_key].as_array().expect("kind array");
+        assert!(samples.len() >= 5, "kind {kind_key} needs >= 5 positives");
+        for parts in samples {
+            let text: String = parts
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap())
+                .collect();
+            let hit: bool = sqlx::query_scalar("SELECT mem_looks_like_secret($1)")
+                .bind(&text)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            assert!(hit, "SQL must flag PII kind {kind_key}");
+        }
+    }
+    let pii_neg = shapes["pii_negatives"].as_array().expect("pii_negatives");
+    assert!(pii_neg.len() >= 20, "pii_negatives needs >= 20 samples");
+    for text in pii_neg {
+        let text = text.as_str().unwrap();
+        let hit: bool = sqlx::query_scalar("SELECT mem_looks_like_secret($1)")
+            .bind(text)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert!(!hit, "SQL must not flag PII negative: {text}");
+    }
+    // #7367 Acceptance #6 (SQL side): disabling one PII kind's predicate fails all 5 positives of
+    // that kind while leaving every other kind green.
+    for (kind_key, sql_clause) in pii_kinds {
+        let mut tx = sabotage_tx(
+            &su,
+            "public.mem_looks_like_secret(text)",
+            &[(sql_clause, "OR false")],
+        )
+        .await;
+        for (other_key, _) in pii_kinds {
+            for parts in pii_pos[other_key].as_array().unwrap() {
+                let text: String = parts
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p.as_str().unwrap())
+                    .collect();
+                let hit: bool = sqlx::query_scalar("SELECT mem_looks_like_secret($1)")
+                    .bind(&text)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .unwrap();
+                if other_key == kind_key {
+                    assert!(
+                        !hit,
+                        "RED {kind_key}: disabling its SQL clause must miss its positive"
+                    );
+                } else {
+                    assert!(
+                        hit,
+                        "disabling {kind_key} must not break SQL check for {other_key}"
+                    );
+                }
+            }
+        }
+        tx.rollback().await.ok();
+        eprintln!("RED SQL PII clause removed ({kind_key}): all 5 positives missed");
+    }
     // ... mem_add_item refuses prose passwords and URL credentials, in the body AND in subject_key.
     let m = say(&su, w.ws, w.general, w.alice, "비밀번호 얘기는 하지 않았다").await;
     let d = apply_digest(&wk, w.ws, w.general, &[m]).await;
@@ -2657,6 +2742,40 @@ async fn secret_shapes_prose_passwords_and_retired_items() {
         .await
         .map_err(|e| sqlstate(&e));
         assert_eq!(r, Err("23514".to_string()), "{label}");
+    }
+    // #7367: mem_add_item refuses all 5 PII kinds in both body and subject_key, and the DB error
+    // message never echoes any matched digits.
+    for (kind_key, _) in pii_kinds {
+        let first_parts = pii_pos[kind_key].as_array().unwrap()[0].as_array().unwrap();
+        let sample: String = first_parts.iter().map(|p| p.as_str().unwrap()).collect();
+        for (where_label, body, subject) in [
+            ("body", sample.as_str(), None),
+            ("subject_key", "무해한 본문", Some(sample.as_str())),
+        ] {
+            let mut tx = viewer_tx(&wk, w.ws, None).await;
+            let err = sqlx::query_scalar::<_, Option<Uuid>>(&format!(
+                "SELECT mem_add_item('{d}', 'fact', $1, $2, {}, 0.5::real, false, 'items-v1', 'm')",
+                arr(&[m.0])
+            ))
+            .bind(body)
+            .bind(subject)
+            .fetch_one(&mut *tx)
+            .await
+            .expect_err(&format!(
+                "mem_add_item must refuse PII {kind_key} in {where_label}"
+            ));
+            assert_eq!(sqlstate(&err), "23514", "PII {kind_key} in {where_label}");
+            let msg = err.to_string();
+            for p in first_parts {
+                let piece = p.as_str().unwrap();
+                if piece.chars().filter(char::is_ascii_digit).count() >= 4 {
+                    assert!(
+                        !msg.contains(piece),
+                        "DB error for {kind_key} must never echo PII value"
+                    );
+                }
+            }
+        }
     }
     // RED: the shared check neutralised -> the same calls succeed.
     let mut tx = sabotage_tx(
