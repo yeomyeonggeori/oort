@@ -2197,6 +2197,7 @@ async fn a_role_file_waits_behind_another_cluster_wide_role_change() {
             .join("../..")
             .join("..")
             .join(relative);
+        let app_name = format!("role-wait-7331-{}", Uuid::new_v4().simple());
         let mut child = Command::new(resolve_psql())
             .arg(database_url())
             .args(["-v", "ON_ERROR_STOP=1"])
@@ -2211,6 +2212,9 @@ async fn a_role_file_waits_behind_another_cluster_wide_role_change() {
             .env("RELAY_POSTGRES_PASSWORD", dev_password("momo_relay"))
             .env("WORKER_POSTGRES_PASSWORD", dev_password("momo_worker"))
             .env("NOTIFIER_POSTGRES_PASSWORD", dev_password("momo_notifier"))
+            // A name only this child carries: the security pack runs several targets at once, and
+            // another target's role-file session must not be mistaken for ours.
+            .env("PGAPPNAME", &app_name)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
@@ -2221,8 +2225,9 @@ async fn a_role_file_waits_behind_another_cluster_wide_role_change() {
         // only a wait inside the file's own first statement proves the file takes the lock itself.
         let waiting: Vec<String> = sqlx::query_scalar(
             "SELECT query FROM pg_stat_activity \
-              WHERE wait_event_type = 'Lock' AND application_name = 'psql' AND pid <> pg_backend_pid()",
+              WHERE wait_event_type = 'Lock' AND application_name = $1",
         )
+        .bind(&app_name)
         .fetch_all(&w.su)
         .await
         .expect("list waiting sessions");
