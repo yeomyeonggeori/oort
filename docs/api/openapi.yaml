@@ -9818,7 +9818,11 @@ paths:
       description: >
         Workspace row (defaults when never written: enabled, not paused, epoch 0),
         the rows of channels the caller can read, and the caller's own personal
-        pause. Rows are filtered by row-level security.
+        pause. Rows are filtered by row-level security. For active workspace owners
+        and admins only, `operatorSwitches` carries the two boolean operator switch
+        states (`readToolsEnabled`, `offServerDeliveryEnabled`) so the settings UI
+        can distinguish operator-disabled features; ordinary members (including
+        channel-only admins) and guests do not receive `operatorSwitches`.
       security:
         - bearerAuth: []
       parameters:
@@ -29045,6 +29049,22 @@ components:
       properties:
         paused: {type: boolean}
 
+    MemoryOperatorSwitches:
+      type: object
+      additionalProperties: false
+      description: >
+        Operator-level memory feature switches exposed to active workspace owners
+        and admins only (ADR-0196 증보 2026-12-02 · ADR-0229 D3, #7377). Omitted
+        for ordinary members and guests.
+      required: [readToolsEnabled, offServerDeliveryEnabled]
+      properties:
+        readToolsEnabled:
+          type: boolean
+          description: Whether `MEMORY_READ_TOOLS_ENABLED` is turned on (default false).
+        offServerDeliveryEnabled:
+          type: boolean
+          description: Whether `MEMORY_OFF_SERVER_DELIVERY_ENABLED` is turned on (default false).
+
     MemorySettingsResponse:
       type: object
       required: [workspace, channels, me]
@@ -29055,6 +29075,7 @@ components:
           description: Channels with an explicit row that the caller can read.
           items: {$ref: "#/components/schemas/ChannelMemorySettings"}
         me: {$ref: "#/components/schemas/MemberMemorySettings"}
+        operatorSwitches: {$ref: "#/components/schemas/MemoryOperatorSwitches"}
 
     MemoryNotice:
       type: object
