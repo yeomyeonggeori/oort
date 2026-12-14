@@ -2018,6 +2018,33 @@ export const catalog: MessageCatalog = {
       "value": " están escribiendo"
     }
   ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "Expirado"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "Expira en aprox. "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "Expira en menos de 1 min"
+    }
+  ],
   "common.action.cancel": [
     {
       "type": 0,
@@ -2582,10 +2609,64 @@ export const catalog: MessageCatalog = {
       "value": "Estrechar panel"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "Activo"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "Error al comprobar"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando estado"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "Desactivado"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "En pausa"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "Estado no disponible"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "Solo respuestas predefinidas · Conecta una IA para despertarlo"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "Modelo"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "Inicio"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "Estado"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2731,7 +2812,7 @@ export const catalog: MessageCatalog = {
   "directory.liveness.shortWokenNotCollected": [
     {
       "type": 0,
-      "value": "Sin tomar"
+      "value": "Activado, sin tomar"
     }
   ],
   "directory.liveness.shortWorkWaiting": [
@@ -8743,6 +8824,256 @@ export const catalog: MessageCatalog = {
       "value": "Aún sin tomar"
     }
   ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "Trabajando"
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 0,
+      "value": "El agente "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " espera aprobación."
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 0,
+      "value": "El agente "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " tomó el trabajo. Sin informe aún."
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 0,
+      "value": "El agente "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " aún no ha tomado el trabajo."
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 0,
+      "value": "El agente "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está trabajando."
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agente espera"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agentes esperan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " aprobación."
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " espera aprobación."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agente está"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agentes están"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " en cola."
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " está en cola."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agente está"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agentes están"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " trabajando."
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " está trabajando."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,
@@ -8983,6 +9314,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajando"
+    }
+  ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "Cancelado"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "Rechazado"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "Listo"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "Ejecutando"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "Expirado"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "Falló"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "Pensando"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "Cancelado"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "En pausa"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "Señal perdida"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "Completado"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "Tiempo agotado"
     }
   ],
   "timeline.send.cancel": [

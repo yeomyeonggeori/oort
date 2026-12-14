@@ -2393,8 +2393,9 @@ export default function ConversationScreen({
         railTurns,
         memberId => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
         evalNowMs,
+        {formatMessage},
       ),
-    [railTurns, directory, evalNowMs],
+    [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 결과 목록 면(#5364)이나 스레드 판(#5544). 덮여 있는 동안 틀은 화면 낭독에서 뺀다(아래 `conversation-layout-wrap`).

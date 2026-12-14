@@ -189,5 +189,16 @@
   "sidebar.now.queued": "대기 중",
   "sidebar.now.claimed": "가져감",
   "sidebar.now.awaitingApproval": "승인 필요",
-  "sidebar.now.stale": "연결이 끊겨 갱신이 멈췄어요. 마지막으로 확인된 상태예요."
+  "sidebar.now.stale": "연결이 끊겨 갱신이 멈췄어요. 마지막으로 확인된 상태예요.",
+  "sidebar.turn.summaryWorkingOne": "{agent}{josa, select, final {이} other {가}} 작업 중입니다.",
+  "sidebar.turn.summaryQueuedOne": "{agent}{josa, select, final {이} other {가}} 대기 중입니다.",
+  "sidebar.turn.summaryApprovalOne": "{agent}{josa, select, final {이} other {가}} 승인을 기다립니다.",
+  "sidebar.turn.summaryWorkingMany": "에이전트 {count, number}명이 작업 중입니다.",
+  "sidebar.turn.summaryQueuedMany": "에이전트 {count, number}명이 대기 중입니다.",
+  "sidebar.turn.summaryApprovalMany": "에이전트 {count, number}명이 승인을 기다립니다.",
+  "sidebar.turn.hubWorking": "{name} 에이전트가 작업 중이에요.",
+  "sidebar.turn.hubApproval": "{name} 에이전트가 승인을 기다려요.",
+  "sidebar.turn.hubClaimed": "{name} 에이전트가 일을 가져갔어요. 아직 보고는 없어요.",
+  "sidebar.turn.hubQueued": "{name} 에이전트가 일을 아직 가져가지 않았어요.",
+  "sidebar.turn.staleAccessible": "{label} {stale}"
 }

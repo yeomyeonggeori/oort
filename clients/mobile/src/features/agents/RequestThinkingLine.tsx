@@ -83,7 +83,10 @@ function thinkingActive(progress: AgentRunProgress): boolean {
   );
 }
 
-function requestThinkingWord(progress: AgentRunProgress): string {
+function requestThinkingWord(
+  progress: AgentRunProgress,
+  formatMessage: ReturnType<typeof useFormatMessage>,
+): string {
   if (progress.phase === 'queued') return RAIL_WORD.received;
   if (progress.phase === 'claimed') return RAIL_WORD.claimed;
   if (progress.phase === 'paused') return RAIL_WORD.paused;
@@ -91,7 +94,7 @@ function requestThinkingWord(progress: AgentRunProgress): string {
     progress.phase === 'timed_out' &&
     approvalEndState(progress.endReason) === null
   )
-    return runPhaseLabel(serverFactsOf(progress));
+    return runPhaseLabel(serverFactsOf(progress), formatMessage);
   return REQUEST_BUNDLE_FACE[
     requestBundleState({...runBundleSnapshot(progress), run: progress})
   ].word;
@@ -204,7 +207,7 @@ function ThinkingBody({
     ...runBundleSnapshot(progress),
     run: progress,
   });
-  const phaseWord = requestThinkingWord(progress);
+  const phaseWord = requestThinkingWord(progress, formatMessage);
   // 끝난 요청의 요약 칩(웹과 같은 말). 요약의 숫자는 에이전트가 말한 것만이다: 원장을 못 읽은 동안은 시간만 말한다.
   const chip = requestThinkingChip(
     progress,

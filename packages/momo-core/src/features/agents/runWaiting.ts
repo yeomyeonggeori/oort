@@ -199,10 +199,13 @@ export function isUncollected(
 export function runStateWord(
   facts: ServerRunFacts,
   nowMs?: number,
-  routine?: Pick<RoutineHint, "expectedCheckAtMs">
+  routine?: Pick<RoutineHint, "expectedCheckAtMs">,
+  formatMessage?: MessageService["formatMessage"]
 ): string {
-  if (nowMs !== undefined && isUncollected(facts, nowMs, routine)) return UNCOLLECTED_WORD;
-  return runPhaseLabel(facts);
+  if (nowMs !== undefined && isUncollected(facts, nowMs, routine)) {
+    return uncollectedWord(formatMessage);
+  }
+  return runPhaseLabel(facts, formatMessage);
 }
 
 /**
@@ -278,7 +281,7 @@ export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
     .join(" · ");
   return {
     uncollected,
-    word: uncollected ? uncollectedWord(formatMessage) : runPhaseLabel(facts),
+    word: uncollected ? uncollectedWord(formatMessage) : runPhaseLabel(facts, formatMessage),
     detail: detail === "" ? undefined : detail,
     reason: uncollected
       ? routine !== undefined

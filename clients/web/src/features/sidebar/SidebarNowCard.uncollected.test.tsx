@@ -345,12 +345,12 @@ describe("영어 화면 (#6473): 사이드바 지금 카드의 기다림·상태
     mount([queued()], liveness("woken_not_collected"), true, en, enDirectory);
     const card = screen.getByTestId("sidebar-now-card");
     expect(screen.getByTestId("sidebar-now-state").textContent).toBe("Not picked up yet");
-    expect(screen.getByTestId("sidebar-now-line").textContent).toBe("#general · Not picked up");
+    expect(screen.getByTestId("sidebar-now-line").textContent).toBe("#general · Woken, no pickup");
     expect(screen.getByTestId("sidebar-now-reason").textContent).toBe("Connection may be off");
     expect(card.textContent ?? "").not.toMatch(/[가-힣]/);
     const aria = card.getAttribute("aria-label") ?? "";
     expect(aria).toContain("Not picked up yet");
-    expect(aria).toContain("Not picked up");
+    expect(aria).toContain("Woken, no pickup");
     expect(aria).toContain("Connection may be off");
     expect(aria).not.toMatch(/[가-힣]/);
   });
