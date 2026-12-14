@@ -53,6 +53,10 @@ struct Fx {
 }
 
 async fn seed(su: &PgPool) -> Fx {
+    seed_with(su, true).await
+}
+
+async fn seed_with(su: &PgPool, team_memory_granted: bool) -> Fx {
     let ws = Uuid::new_v4();
     sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
         .bind(ws)
@@ -111,6 +115,41 @@ async fn seed(su: &PgPool) -> Fx {
     .execute(su)
     .await
     .expect("agent row");
+
+    // 팀 기억 허용(ADR-0229 R55): 관리자가 에이전트별로 허용한 뒤에야 서빙 입구가 기억을 싣는다
+    // (#7353 `mem_run_team_memory_ok`). 허용 행이 없으면 싣지도 기록하지도 않는다.
+    let admin = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human', 'active', '관리자', $3)",
+    )
+    .bind(admin)
+    .bind(ws)
+    .bind(format!("admin-{}", &admin.simple().to_string()[..8]))
+    .execute(su)
+    .await
+    .expect("admin member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'admin')",
+    )
+    .bind(ws)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("admin workspace_membership");
+    if team_memory_granted {
+        sqlx::query(
+            "INSERT INTO agent_team_memory_grant (workspace_id, agent_member_id, granted_by_member_id, granted_at) \
+             VALUES ($1, $2, $3, clock_timestamp())",
+        )
+        .bind(ws)
+        .bind(agent)
+        .bind(admin)
+        .execute(su)
+        .await
+        .expect("grant team memory to the agent");
+    }
 
     let channel = Uuid::new_v4();
     sqlx::query(
@@ -467,6 +506,63 @@ async fn turning_operator_switches_on_or_off_produces_byte_identical_reply_servi
                 ),
                 None => baseline_receipt = Some(receipt),
             }
+        }
+    }
+}
+
+/// Negative control for the fixture above: the same digest + item, same turn, but no admin grant
+/// for the agent. The serving entry must not load the memory block nor write a receipt — proving
+/// the passing test's block comes from the grant and not from a fixture that serves regardless.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn without_a_team_memory_grant_no_serving_block_and_no_receipt_under_any_switch() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let wp = momo_worker_pool().await;
+    let fx = seed_with(&su, false).await;
+    seed_digest_and_item(&wp, &fx).await;
+
+    for read_tools_enabled in [false, true] {
+        for off_server_delivery_enabled in [false, true] {
+            let switches = MemoryOperatorSwitches {
+                read_tools_enabled,
+                off_server_delivery_enabled,
+            };
+            let run_id = enqueue_turn(&wp, &fx, "@hermes 배포 일정 결정이 뭐였지?").await;
+            let provider = Arc::new(MockChatProvider::scripted([(
+                "",
+                "다음 주 화요일로 결정됐어요.",
+            )]));
+            let mut cfg =
+                WorkerConfig::for_target(database_url()).with_env_bearer("sk-test-7408-key");
+            cfg.claim_batch_size = 10;
+            cfg.utc_offset_minutes = 0;
+            cfg.memory.operator_switches = switches;
+            let worker =
+                AgentWorker::new(wp.clone(), provider.clone() as Arc<dyn ChatProvider>, cfg);
+            worker.drain_once().await.expect("drain_once");
+
+            let calls = provider.calls();
+            assert_eq!(calls.len(), 1, "expected 1 model call for {switches:?}");
+            assert!(
+                !calls[0]
+                    .messages
+                    .iter()
+                    .any(|m| m.content.contains("<기억 참고자료>")),
+                "an agent without a live team-memory grant must get no memory block ({switches:?})"
+            );
+            let receipts: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM mem_serving WHERE run_id = $1")
+                    .bind(run_id)
+                    .fetch_one(&su)
+                    .await
+                    .expect("count receipts");
+            assert_eq!(
+                receipts, 0,
+                "no serving receipt without a grant ({switches:?})"
+            );
         }
     }
 }
