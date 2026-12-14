@@ -44,6 +44,8 @@ pub mod host_platform;
 pub mod human_control;
 pub mod inbox_wait;
 mod livekit;
+// ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
+pub mod log_format;
 /// ADR-0113 D6 manifest admission (port of the retired Swift validator, #3859).
 pub mod plugin_manifest;
 /// ADR-0113 P3 (#3914): the registry's four writes as domain functions. The REST
@@ -334,6 +336,9 @@ pub struct AppState {
     /// ADR-0234 D1 · P1 (#6713) — short single-flight cache for unauthenticated `GET /v1/status`
     /// answers (default 5s) so external uptime polling does not amplify DB load.
     pub status_cache: Arc<routes::status::StatusCache>,
+    /// ADR-0234 D3 (#6857) — this process's request counters (route group × status class) for
+    /// `GET /metrics`. A fixed table: nothing keyed by request data.
+    pub http_metrics: Arc<routes::metrics::HttpMetrics>,
     /// #4443 (ADR-0151 증보 2 D4) — the workspaces whose attachment uploads this process has
     /// served since it started. `create_upload` fills it (from the principal's own workspace,
     /// never from a request body); the local-volume reclaim tick
@@ -536,6 +541,7 @@ impl AppState {
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
             status: Arc::new(StatusSettings::default()),
             status_cache: Arc::new(routes::status::StatusCache::new()),
+            http_metrics: Arc::new(routes::metrics::HttpMetrics::default()),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
                 status_reaction_sweep::StatusReactionTouched::default(),
@@ -2945,6 +2951,8 @@ pub fn build_app(state: AppState) -> Router {
     // boot error); `local` is allowed there because the bytes survive a restart.
     let accepts_stub_uploads = state.drive.accepts_stub_uploads();
     let status_enabled = state.status.enabled;
+    let metrics_mounted = state.status.metrics_mounted();
+    let http_metrics = Arc::clone(&state.http_metrics);
 
     let app = Router::new()
         .route("/healthz", get(routes::health::health))
@@ -2955,6 +2963,14 @@ pub fn build_app(state: AppState) -> Router {
     // answer the exact same 404 as an unknown path.
     let app = if status_enabled {
         app.route("/v1/status", get(routes::status::status))
+    } else {
+        app
+    };
+    // ADR-0234 D3 (#6857) — Prometheus text for the installation operator. Mounted only while
+    // `OORT_METRICS_ENABLED=true` and `OORT_STATUS_TOKEN` is set (default off): off, the path
+    // answers the same 404 as an unknown path. Every edge Caddyfile answers it 403.
+    let app = if metrics_mounted {
+        app.route(routes::metrics::METRICS_PATH, get(routes::metrics::metrics))
     } else {
         app
     };
@@ -3231,6 +3247,18 @@ pub fn build_app(state: AppState) -> Router {
         app
     };
     let app = app.with_state(state);
+    // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
+    // matched route template's group (`layer`, so the matched template is in the request
+    // extensions; never the request path). With metrics off the layer is not attached at all, so
+    // the default deployment's router is the same as before.
+    let app = if metrics_mounted {
+        app.layer(axum::middleware::from_fn_with_state(
+            http_metrics,
+            routes::metrics::count_http,
+        ))
+    } else {
+        app
+    };
 
     // MOMO-605 / ADR-0133 P2 — the desktop webview's cross-origin gate.
     //

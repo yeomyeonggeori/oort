@@ -361,6 +361,9 @@ assert "OORT_STATUS_ENABLED: ${OORT_STATUS_ENABLED:-}" in api_block, "api missin
 assert "OORT_STATUS_TOKEN: ${OORT_STATUS_TOKEN:-}" in api_block, "api missing optional OORT_STATUS_TOKEN"
 assert "OORT_STATUS_DISABLED_WORKERS: ${OORT_STATUS_DISABLED_WORKERS:-}" in api_block, "api missing optional OORT_STATUS_DISABLED_WORKERS"
 assert "OORT_STATUS_TOKEN" not in outside_api, "OORT_STATUS_TOKEN leaked outside api service"
+# #6857 (ADR-0234 D3): the metrics switch and the log format reach api as optional pass-throughs.
+assert "OORT_METRICS_ENABLED: ${OORT_METRICS_ENABLED:-}" in api_block, "api missing optional OORT_METRICS_ENABLED"
+assert "LOG_FORMAT: ${LOG_FORMAT:-}" in api_block, "api missing optional LOG_FORMAT"
 PY
 pass "OORT_STATUS_ENABLED and OORT_STATUS_TOKEN are optional pass-throughs on api only (#6713)"
 
