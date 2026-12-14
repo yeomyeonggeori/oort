@@ -792,6 +792,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "scripts/oort",
     ): "Printed only in scripts/self_host_env.sh operator guidance text",
     (
+        "self-host pg_dump operator contract",
+        "scripts/oort",
+    ): "Printed only in momo_t2_done_condition_line() inside scripts/lib/pg_dump_custom.sh; never opened or executed",
+    (
         "public edge contract (#2124)",
         "server-rust/Dockerfile",
     ): "Mentioned only in scripts/self_host_env.sh comments/guidance; not opened by test_public_edge.sh",
