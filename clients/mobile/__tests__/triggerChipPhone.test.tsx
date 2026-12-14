@@ -3,12 +3,24 @@
 // 어떤 낱말이 서도 같은 크기, 머리 줄이 이미 있는 행에만 서고 줄바꿈이 없다, 성공으로 끝나면 칩이 없고(#5382) 칩 자리가 비어도
 // 머리 줄의 모양이 그대로다.
 
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {
   TRIGGER_CHIP_FACES,
-  triggerChip,
+  triggerChip as rawTriggerChip,
   type TriggerChip,
+  type TriggerChipContext,
 } from '@momo/core/features/agents/triggerChip';
+import type {AgentNameLookup} from '@momo/core/features/agents/turnCopy';
 import type {AgentRunProgress, Message, RosterMember, ThreadRollup} from '@momo/core/lib/api';
+
+const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+const triggerChip = (
+  runs: readonly AgentRunProgress[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  context: Omit<TriggerChipContext, 'formatMessage'> = {},
+) => rawTriggerChip(runs, nameFor, nowMs, {formatMessage: ko, ...context});
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';

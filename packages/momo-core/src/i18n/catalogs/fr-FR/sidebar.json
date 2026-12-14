@@ -19,5 +19,8 @@
   "sidebar.turn.hubApproval": "L’agent {name} attend une approbation.",
   "sidebar.turn.hubClaimed": "L’agent {name} a pris la tâche. Aucun rapport encore.",
   "sidebar.turn.hubQueued": "L’agent {name} n’a pas encore pris la tâche.",
-  "sidebar.turn.staleAccessible": "{label} {stale}"
+  "sidebar.turn.staleAccessible": "{label} {stale}",
+  "sidebar.turn.activityApprovalSuffix": " attend une approbation{josa, select, final {} other {}}",
+  "sidebar.turn.activityRespondingSuffix": " répond{josa, select, final {} other {}}",
+  "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}"
 }

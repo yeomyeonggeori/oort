@@ -344,30 +344,32 @@ export interface OauthRequestExpiry {
  * 그리지 않는 이유는 pairing 만료(wizard.ts `pairingExpiry`)와 같다: 매초 바뀌는
  * 숫자는 사람을 재촉할 뿐이고 이 표면의 모션 규율과 어긋난다.
  */
+export function isOauthRequestExpired(expiresAtMs: number, nowMs: number): boolean {
+  return expiresAtMs - nowMs <= 0;
+}
+
 export function oauthRequestExpiry(
   expiresAtMs: number,
   nowMs: number,
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): OauthRequestExpiry {
   const remaining = expiresAtMs - nowMs;
   if (remaining <= 0) {
     return {
       expired: true,
-      label: formatMessage ? formatMessage("cliLogin.expiry.expired") : "만료됨",
+      label: formatMessage("cliLogin.expiry.expired"),
     };
   }
   const minutes = Math.floor(remaining / 60_000);
   if (minutes < 1) {
     return {
       expired: false,
-      label: formatMessage ? formatMessage("cliLogin.expiry.underMinute") : "1분 안에 만료",
+      label: formatMessage("cliLogin.expiry.underMinute"),
     };
   }
   return {
     expired: false,
-    label: formatMessage
-      ? formatMessage("cliLogin.expiry.inMinutes", { minutes })
-      : `약 ${minutes}분 뒤 만료`,
+    label: formatMessage("cliLogin.expiry.inMinutes", { minutes }),
   };
 }
 
@@ -514,7 +516,7 @@ export function oauthConsentScreen(
     };
   }
   if (input.data === null) return { kind: "loading" };
-  if (oauthRequestExpiry(input.data.expiresAtMs, input.nowMs).expired) {
+  if (isOauthRequestExpired(input.data.expiresAtMs, input.nowMs)) {
     return { kind: "expired" };
   }
   if (input.data.candidates.length === 0) return { kind: "no-candidate" };

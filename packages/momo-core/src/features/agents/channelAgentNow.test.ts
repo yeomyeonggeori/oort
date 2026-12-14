@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import {
   agentRunActivePageFromWire,
   fetchAllActiveAgentRuns,
@@ -6,9 +8,25 @@ import {
   type AgentRunProgress,
 } from "../../lib/api";
 import { WireShapeError } from "../../lib/wire";
-import { activityRail } from "./activityRail";
-import { channelAgentNow } from "./channelAgentNow";
+import { activityRail as rawActivityRail, type ActivityRailOptions } from "./activityRail";
+import { channelAgentNow as rawChannelAgentNow, type ChannelAgentNowOptions } from "./channelAgentNow";
 import { elapsedParts, elapsedSpan, signalFromProgress } from "./runPhase";
+import type { AgentNameLookup } from "./turnCopy";
+import type { AgentWorkingSignal } from "./workingSignal";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const activityRail = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  options: Omit<ActivityRailOptions, "formatMessage"> = {}
+) => rawActivityRail(turns, nameFor, nowMs, { formatMessage: ko, ...options });
+const channelAgentNow = (
+  runs: readonly AgentRunProgress[],
+  channelId: string,
+  nowMs: number,
+  options: Omit<ChannelAgentNowOptions, "formatMessage"> = {}
+) => rawChannelAgentNow(runs, channelId, nowMs, { formatMessage: ko, ...options });
 
 // =============================================================================
 // 채널 멤버 패널의 에이전트 한 줄 (#5686). 시험이 붙드는 것:

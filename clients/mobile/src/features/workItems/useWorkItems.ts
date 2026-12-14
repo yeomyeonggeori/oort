@@ -1,10 +1,9 @@
-import {workItemQueryKeys, type WorkItemListQuery} from '@momo/core/features/workItems/api';
+import {listWorkItems, workItemQueryKeys, type WorkItemListFilter, type WorkItemListQuery} from '@momo/core/features/workItems/api';
 import {
   activityViewPrefValue,
   parseActivityViewPref,
   WORK_ITEMS_ACTIVITY_VIEW_STORAGE_KEY,
 } from '@momo/core/features/workItems/activityView';
-import {listWorkItemsFiltered, type WorkItemListFilter} from '@momo/core/features/workItems/listFilter';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import {keepPreviousData, useInfiniteQuery} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -28,7 +27,7 @@ export function useWorkItemsGroup(
 ) {
   const result = useInfiniteQuery({
     queryKey: [...workItemQueryKeys.lists(workspaceId), query] as const,
-    queryFn: ({pageParam}) => listWorkItemsFiltered(workspaceId, {...query, cursor: pageParam, limit: PAGE}),
+    queryFn: ({pageParam}) => listWorkItems(workspaceId, {...query, cursor: pageParam, limit: PAGE}),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor,
     // 탭 · 거르기를 바꾸는 동안 앞 목록을 그대로 둔다(빈 「불러오는 중」으로 깜빡이지 않게).

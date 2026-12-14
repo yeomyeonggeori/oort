@@ -18,7 +18,7 @@ import {
   dmPeerStatusDot,
   type StatusDot as StatusDotModel,
 } from '@momo/core/features/presence/statusDot';
-import {TURN_STALE_SENTENCE} from '@momo/core/features/agents/turnCopy';
+import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
 import {coreSession} from '@momo/core/runtime/host';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -1805,7 +1805,7 @@ export function WorkingCard({
       ) : null}
       {card.live ? null : (
         <Sentence style={styles.cardStale} testID="home-working-stale">
-          {TURN_STALE_SENTENCE}
+          {turnStaleSentence(formatMessage)}
         </Sentence>
       )}
       <View style={styles.prog} testID={`home-working-steps-${card.step}`}>
