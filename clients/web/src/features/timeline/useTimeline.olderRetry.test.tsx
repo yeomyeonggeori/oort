@@ -189,6 +189,30 @@ describe("useTimeline.loadOlder: 실패 뒤에도 다시 읽는다 (#5662)", () 
     expect(t().state.oldestSeq).toBe(71);
   });
 
+  // 지키는 것(#7347): 앞 방문이 남긴 「다음 읽을 자리」는 대화를 바꿔도 · 돌아와도 새 방문에 새지 않는다(새 방문의 첫 옛 쪽은 자기 가장 옛 줄에서 나간다).
+  it("대화를 바꾸거나 돌아와도 앞 방문의 읽을 자리가 새지 않는다 (A → B → A)", async () => {
+    serve(async (before) => ({ messages: rows(CH, before - 10, before - 1), nextBefore: before - 10 }));
+    await mount(CH);
+    await act(async () => {
+      await t().loadOlder();
+    });
+    expect(t().state.oldestSeq).toBe(81);
+    for (const next of [CH2, CH]) {
+      await act(async () => {
+        root?.render(createElement(Probe, { channel: next }));
+      });
+      await act(async () => undefined);
+      expect(t().state.oldestSeq).toBe(91);
+      await act(async () => {
+        await t().loadOlder();
+      });
+    }
+    const befores = api.fetchMessages.mock.calls
+      .map((call) => (call[2] as { before?: number } | undefined)?.before)
+      .filter((before): before is number => before !== undefined);
+    expect(befores).toEqual([91, 91, 91]);
+  });
+
   // 지키는 것(#7347): 마지막 쪽(`nextBefore` 없음)을 합친 뒤 렌더 전의 부름은 더 읽지 않는다.
   it("마지막 쪽을 합친 뒤 렌더 전의 부름은 읽지 않는다", async () => {
     serve(async (before) => ({ messages: rows(CH, 1, before - 1) }));

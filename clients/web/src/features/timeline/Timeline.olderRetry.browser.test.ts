@@ -221,18 +221,21 @@ const setTop = (page: Page, value: number) =>
 
 const wait = (page: Page, ms: number) => page.waitForTimeout(ms);
 
-/** 「long 251」 줄(옛 쪽이 붙기 전 맨 위 줄)의 화면 위치(px, 창 기준 — 스크롤러째 밀려도 잡는다). 없으면 null. */
-const rowTop = (page: Page): Promise<number | null> =>
-  page.evaluate((selector) => {
-    const scroller = document.querySelector(selector);
-    if (!(scroller instanceof HTMLElement)) return null;
-    for (const item of scroller.querySelectorAll("[data-index]")) {
-      if ((item.textContent ?? "").includes("long 251")) {
-        return item.getBoundingClientRect().top;
+/** 「long <seq>」 줄(실패 줄이 서기 전 맨 위 줄 — 옛 쪽을 `n` 번 읽었으면 `251 - 50n`)의 화면 위치(px, 창 기준 — 스크롤러째 밀려도 잡는다). 없으면 null. */
+const rowTop = (page: Page, seq: number): Promise<number | null> =>
+  page.evaluate(
+    ({ selector, text }) => {
+      const scroller = document.querySelector(selector);
+      if (!(scroller instanceof HTMLElement)) return null;
+      for (const item of scroller.querySelectorAll("[data-index]")) {
+        if (new RegExp(`${text}(?!\\d)`).test(item.textContent ?? "")) {
+          return item.getBoundingClientRect().top;
+        }
       }
-    }
-    return null;
-  }, SCROLLER);
+      return null;
+    },
+    { selector: SCROLLER, text: `long ${seq}` }
+  );
 
 /** 옛 쪽 요청이 `count` 개가 되고 마지막 것이 끝날 때까지(최대 `ms`). 넘으면 그대로 돌려준다 — 단정은 부른 쪽이 한다. */
 async function waitRequests(page: Page, count: number, ms: number): Promise<OlderRequest[]> {
@@ -250,13 +253,24 @@ const label = (cell: (typeof cells)[number]) => `${cell.engine} ${cell.viewport.
 
 describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 직후 맨 위 (#5662)", () => {
   // 지키는 것 (가): 옛 쪽 읽기가 망 오류로 한 번 실패한 뒤 내렸다가 다시 맨 위에 닿으면 다시 읽는다 — 닿을 때 한 번.
-  it.each(cells)("(가) 실패 뒤 다시 맨 위에 닿으면 다시 읽는다 — $engine $viewport.width", async (cell) => {
+  // `priorReads`: 실패를 흉내 내기 전에 사람이 먼저 옛 쪽을 `n` 번 읽어 둔 경우(기록이 `n` 줄에서 시작 — 진입 중 읽기가 낀 기계와 같은 모양).
+  const failRetry = async (cell: (typeof cells)[number], priorReads: number): Promise<void> => {
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "long");
     try {
       await settleBottom(page, 10);
+      for (let n = 0; n < priorReads; n += 1) {
+        await setTop(page, 0);
+        await waitRequests(page, n + 1, 3_000);
+        await wait(page, 600);
+        await setTop(page, 1_500);
+        await wait(page, 400);
+      }
       // 이 단계에서 센 읽기만 본다: 진입 수렴 중의 읽기는 다음 시험이 지킨다(「긴 대화 진입은 옛 쪽을 읽지 않는다」). 여기서 그것을 세면
       // 늦은 기계에서 진입 읽기 하나가 「첫 읽기」 자리를 차지해 실패를 흉내 낼 읽기가 한 칸 밀린다(#7347).
-      const before = (await requests(page)).length;
+      // 떠 있는 읽기가 끝난 뒤에 센다 — 끝나기 전에 실패 카운터를 걸면 그 읽기가 먼저 소비한다.
+      const before = (await waitRequests(page, 0, 3_000)).length;
+      if (priorReads > 0) expect(before, `${label(cell)} 앞선 읽기 수`).toBeGreaterThanOrEqual(priorReads);
+      const anchor = 251 - 50 * before;
       await page.evaluate(() => window.__timelineOlder.failNextOlder(1));
       await setTop(page, 0);
       const first = (await waitRequests(page, before + 1, 3_000)).slice(before);
@@ -266,7 +280,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
         .getByTestId("timeline-older-error")
         .waitFor({ state: "visible", timeout: 1_000 })
         .then(() => true, () => false);
-      const topWithLine = await rowTop(page);
+      const topWithLine = await rowTop(page, anchor);
       // 연속 실패 간격(첫 실패 뒤 1초)을 넘긴 뒤 사람이 조금 내렸다가 다시 올린다.
       await wait(page, 1_100);
       await setTop(page, 1_500);
@@ -282,14 +296,21 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
       expect(lineShown, `${label(cell)} 실패 줄`).toBe(true);
       await page.getByTestId("timeline-older-error").waitFor({ state: "detached", timeout: 2_000 });
       // 실패 줄이 뜨고 진 것 · 옛 쪽이 붙은 것으로 보던 줄이 밀리지 않는다(떠 있는 한 줄 + 앞붙이기 보정, ≤ 2px).
-      const topAfter = await rowTop(page);
+      const topAfter = await rowTop(page, anchor);
       expect(topWithLine, `${label(cell)} 실패 줄이 선 동안 보던 줄`).not.toBeNull();
       expect(Math.abs((topAfter ?? Number.NaN) - (topWithLine ?? Number.NaN)), `${label(cell)} 보던 줄 이동 px`).toBeLessThanOrEqual(2);
       expect(errors).toEqual([]);
     } finally {
       await close();
     }
-  }, 30_000);
+  };
+  it.each(cells)("(가) 실패 뒤 다시 맨 위에 닿으면 다시 읽는다 — $engine $viewport.width", (cell) => failRetry(cell, 0), 30_000);
+  // 앞선 읽기가 이미 있던 경우(`before >= 1`)도 같은 약속이다 — 기준 줄이 옛 쪽만큼 밀린 자리에서 잰다(#7347).
+  it.each(cells.filter((cell) => cell.viewport.width === 390))(
+    "(가') 앞서 옛 쪽을 읽어 둔 뒤에도 실패 뒤 다시 읽는다 — $engine $viewport.width",
+    (cell) => failRetry(cell, 1),
+    40_000
+  );
 
   // 지키는 것 (나): 빈 대화(머리말 한 줄)에 머문 뒤 첫 쪽이 한 프레임 안에 오는 긴 대화로 가면, 그 대화의 맨 위에서도 읽는다.
   it.each(cells)("(나) 빈 대화 → 긴 대화: 맨 위에 닿으면 읽는다 — $engine $viewport.width", async (cell) => {

@@ -1039,11 +1039,21 @@ export function Timeline({
   const topCheckRef = useRef<number | null>(null);
   const checkTopSoon = useCallback(() => {
     if (topCheckRef.current !== null) window.clearTimeout(topCheckRef.current);
-    topCheckRef.current = window.setTimeout(() => {
-      topCheckRef.current = null;
-      const scroller = scrollerElRef.current;
-      if (atTopRef.current && scroller !== null && scroller.scrollTop <= 0) onStartReachedRef.current?.();
-    }, TOP_REACH_SETTLE_MS);
+    const arm = () => {
+      topCheckRef.current = window.setTimeout(() => {
+        topCheckRef.current = null;
+        const scroller = scrollerElRef.current;
+        if (!atTopRef.current || scroller === null) return;
+        // 진입 자리 잡기(`data-placed`, `entryReveal.ts`) 전의 맨 위는 바닥으로 가는 길의 맨 위다 — 느린 기계에서 200ms 가 먼저 지나면 거기서
+        // 옛 쪽을 읽어 버렸다(#7347). 자리 잡을 때까지 다시 본다(`entryReveal` 의 안전판이 반드시 `data-placed` 를 세운다).
+        if (!scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+          arm();
+          return;
+        }
+        if (scroller.scrollTop <= 0) onStartReachedRef.current?.();
+      }, TOP_REACH_SETTLE_MS);
+    };
+    arm();
   }, []);
   useEffect(
     () => () => {
