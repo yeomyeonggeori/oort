@@ -4197,7 +4197,7 @@ fn co_managing_owner_column_is_read_only_through_the_qualifying_predicate() {
 
 /// #6581 (static lockstep): each lockdown block that a migration carries is held
 /// byte-for-byte equal in both bootstrap role files (the backfill block in 210, the cleanup
-/// function block in 252). Loosening or dropping a revoke in one file turns this red.
+/// function block in 245). Loosening or dropping a revoke in one file turns this red.
 #[test]
 fn lockdown_blocks_in_migrations_match_the_bootstrap_role_files() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -4209,7 +4209,7 @@ fn lockdown_blocks_in_migrations_match_the_bootstrap_role_files() {
         ),
         (
             "agent-classification-cleanup-lockdown",
-            "server/Migrations/252_agent_classification_cleanup_function.sql",
+            "server/Migrations/245_agent_classification_cleanup_function.sql",
             "public.clear_unqualified_co_managing_owners(uuid)",
         ),
     ] {
