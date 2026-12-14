@@ -14,6 +14,7 @@
 //!   - `R35` (`r35_server_default_key_management_matrix`)
 //!   - `R42` (`r42_legacy_assigned_key_issue_and_list_matrix`)
 //!   - `R47` (`r47_workspace_app_install_toggle_uninstall_matrix`)
+//!   - `R55` (`r55_agent_team_memory_grant_list_and_write_matrix`, #7381)
 //!   - `R59` (`r59_work_item_read_matrix`)
 //!   - `R60` (`r60_work_item_create_matrix`)
 //!   - `R61` (`r61_open_work_item_reassign_and_close_matrix`)
@@ -3200,4 +3201,129 @@ async fn r57_team_memory_serving_follows_the_agent_grant() {
         }
     }
     assert_all_seven_roles_measured("R57", &tested);
+}
+
+// ===========================================================================
+// R55: 에이전트별 팀 기억 읽기 허용·회수 (○ × × × × × ×) — #7381 목록 읽기 + 허용·회수
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r55_agent_team_memory_grant_list_and_write_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R55", "r55_agent_team_memory_grant_list_and_write_matrix");
+    let rig = boot_rig("r55").await;
+    let ws = rig.actors.workspace;
+    let agent = rig.actors.self_agent.0;
+    let mut tested = BTreeSet::new();
+
+    // Seat channel_admin in a channel so their channel-admin role is real.
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r55-room",
+    )
+    .await;
+
+    let list_url = format!("{}/v1/workspaces/{ws}/memory/agent-grants", rig.base);
+    let grant_url = format!(
+        "{}/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+        rig.base
+    );
+
+    // × for all 6 non-workspace-admin roles (plus workspace-member operator and guest operator):
+    // list GET, grant PUT, and revoke DELETE are all 403 with 0 grant/audit writes.
+    for (role, token) in [
+        ("channel_admin", &rig.actors.channel_admin.1),
+        ("member", &rig.actors.member.1),
+        ("guest", &rig.actors.guest.1),
+        ("owner", &rig.actors.owner.1),
+        ("self_agent", &rig.actors.self_agent.1),
+        ("operator", &rig.actors.operator.1),
+    ] {
+        expect_verdict(&row, role, "×", &mut tested);
+        for (method, url) in [
+            (Method::GET, list_url.clone()),
+            (Method::PUT, grant_url.clone()),
+            (Method::DELETE, grant_url.clone()),
+        ] {
+            let (st, body) = call_json(&rig.http, method.clone(), url, token, None).await;
+            assert_eq!(st, 403, "R55 {role} {method} must be 403: {body}");
+            assert!(
+                body.get("agents").is_none(),
+                "R55 refused {role} must not receive agent rows"
+            );
+        }
+    }
+    for (label, token) in [
+        ("ws_member_operator", &rig.actors.ws_member_operator.1),
+        ("ws_guest_operator", &rig.actors.ws_guest_operator.1),
+    ] {
+        for (method, url) in [
+            (Method::GET, list_url.clone()),
+            (Method::PUT, grant_url.clone()),
+            (Method::DELETE, grant_url.clone()),
+        ] {
+            let (st, body) = call_json(&rig.http, method.clone(), url, token, None).await;
+            assert_eq!(st, 403, "R55 {label} {method} must be 403: {body}");
+        }
+    }
+    let grant_rows_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM agent_team_memory_grant WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&rig.su)
+            .await
+            .expect("count grants before");
+    assert_eq!(
+        grant_rows_before, 0,
+        "refused roles must write 0 grant rows"
+    );
+
+    // ○ for workspace_admin: list -> grant -> revoke all succeed 200 and reflect exact states.
+    expect_verdict(&row, "workspace_admin", "○", &mut tested);
+    let (st_list0, body_list0) = call_json(
+        &rig.http,
+        Method::GET,
+        list_url.clone(),
+        &rig.actors.workspace_admin.1,
+        None,
+    )
+    .await;
+    assert_eq!(st_list0, 200, "R55 admin list before grant: {body_list0}");
+    let agents0 = body_list0["agents"].as_array().expect("agents array");
+    let before_entry = agents0
+        .iter()
+        .find(|item| item["agentId"] == agent.to_string())
+        .expect("agent present in list");
+    assert_eq!(before_entry["grantState"], "not_granted");
+
+    let (st_grant, body_grant) = call_json(
+        &rig.http,
+        Method::PUT,
+        grant_url.clone(),
+        &rig.actors.workspace_admin.1,
+        None,
+    )
+    .await;
+    assert_eq!(st_grant, 200, "R55 admin grant: {body_grant}");
+    assert_eq!(body_grant["changed"], true);
+    assert_eq!(body_grant["grant"]["grantState"], "granted");
+    assert_eq!(body_grant["grant"]["canReadTeamMemory"], true);
+
+    let (st_revoke, body_revoke) = call_json(
+        &rig.http,
+        Method::DELETE,
+        grant_url,
+        &rig.actors.workspace_admin.1,
+        None,
+    )
+    .await;
+    assert_eq!(st_revoke, 200, "R55 admin revoke: {body_revoke}");
+    assert_eq!(body_revoke["changed"], true);
+    assert_eq!(body_revoke["grant"]["grantState"], "revoked");
+    assert_eq!(body_revoke["grant"]["canReadTeamMemory"], false);
+
+    assert_all_seven_roles_measured("R55", &tested);
 }

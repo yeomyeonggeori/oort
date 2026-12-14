@@ -10715,14 +10715,18 @@ paths:
       operationId: listAgentTeamMemoryGrants
       summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Full human
-        app session of an active workspace owner/admin only; all other roles
-        (non-admin agent owner, installation operator without target-workspace
-        admin role, ordinary member, channel admin, guest, agent bearer, admin
-        of another workspace) are refused with 403 and receive zero rows.
-        Returns each non-deleted agent's identity, classification, owner,
-        invocation scope, execution place, and current grant/opt-out state —
-        never memory titles, bodies, or counts.
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381). Full
+        human app session of an active workspace owner/admin only; all other
+        roles (non-admin agent owner, installation operator without
+        target-workspace admin role, ordinary member, channel admin, guest,
+        agent bearer, admin of another workspace) are refused with 403 and
+        receive zero rows. Returns each non-deleted agent's identity,
+        classification, owner, invocation scope, callable-by summary
+        (`owner_only` | `teammates`), execution place, auth location, model
+        license owner (`owner` | `team` | `external_runtime`), closed
+        four-state grant status (`not_granted` | `granted` | `revoked` |
+        `owner_opted_out`), and detailed grant/opt-out timestamps — never
+        memory titles, bodies, or counts.
       security:
         - bearerAuth: []
       parameters:
@@ -29186,7 +29190,11 @@ components:
         - status
         - classificationStatus
         - invocationScope
+        - callableBy
         - executionPlace
+        - authLocation
+        - modelLicenseOwner
+        - grantState
         - adminGranted
         - ownerOptedOut
         - canReadTeamMemory
@@ -29199,9 +29207,19 @@ components:
         classificationStatus: {type: string, enum: [classified, pending]}
         owner: {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
         invocationScope: {type: string, enum: [owner_only, workspace]}
+        callableBy: {type: string, enum: [owner_only, teammates]}
         executionPlace:
           type: string
           enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        authLocation:
+          type: string
+          enum: [local_device, hermes, server_vault, external_provider]
+        modelLicenseOwner:
+          type: string
+          enum: [owner, team, external_runtime]
+        grantState:
+          type: string
+          enum: [not_granted, granted, revoked, owner_opted_out]
         adminGranted: {type: boolean}
         grantedByMemberId: {type: string, format: uuid}
         grantedAtMs: {type: integer, format: int64}
@@ -29210,6 +29228,28 @@ components:
         ownerOptedOut: {type: boolean}
         ownerOptedOutAtMs: {type: integer, format: int64}
         canReadTeamMemory: {type: boolean}
+
+    TeamMemoryAdminNotice:
+      type: object
+      description: >
+        One team-memory administrator notification merged on the first page of
+        `GET /v1/workspaces/{workspaceId}/inbox` (`teamMemoryNotices`, full human
+        person session only; #7381). Carries only the agent name and the changed
+        fact — never memory titles, bodies, or counts.
+      required:
+        - id
+        - kind
+        - summaryLine
+        - createdAt
+        - readAt
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [rollout_required, teammate_call_enabled]}
+        agentMemberId: {type: string, format: uuid}
+        actorMemberId: {type: string, format: uuid}
+        summaryLine: {type: string, maxLength: 280}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
 
     AgentTeamMemoryGrantListResponse:
       type: object
