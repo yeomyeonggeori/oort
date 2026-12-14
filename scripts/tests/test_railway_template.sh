@@ -291,7 +291,10 @@ for mutation in start-bare-api start-bare-relay start-no-exec predeploy-raw \
   api-seal-auth-key-dropped worker-seal-auth-key-dropped api-seal-auth-key-reuses-master hermes-seal-auth-key \
   compose-api-seal-auth-key-dropped compose-worker-seal-auth-key-dropped compose-worker-seal-auth-key-differs \
   compose-worker-public-ports readme-row-missing-seal-origin \
-  readme-row-missing centrifugo-json-new-key; do
+  readme-row-missing centrifugo-json-new-key \
+  centrifugo-json-compression centrifugo-json-allowed-delta-types centrifugo-json-delta-publish \
+  compose-centrifugo-compression compose-centrifugo-allowed-delta-types compose-centrifugo-delta-publish \
+  railway-centrifugo-compression railway-centrifugo-allowed-delta-types railway-centrifugo-delta-publish; do
   grep -Fq "mutation ${mutation} RED" "$TMP_ROOT/catalog.out" || \
     fail "catalog checker missing mutation proof: ${mutation}"
 done
