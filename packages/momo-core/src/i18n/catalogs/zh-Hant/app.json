@@ -14,5 +14,12 @@
   "app.shortcut.primaryAction": "傳送或執行主要動作",
   "app.shortcut.huddleToggle": "開始、加入或離開群語音",
   "app.shortcut.huddleMute": "切換群語音麥克風",
-  "app.shortcut.rowActions": "移至訊息列的上一個或下一個動作"
+  "app.shortcut.rowActions": "移至訊息列的上一個或下一個動作",
+  "app.shortcutHelp.title": "鍵盤快速鍵",
+  "app.shortcutHelp.search": "搜尋快速鍵",
+  "app.shortcutHelp.change": "變更快速鍵",
+  "app.shortcutHelp.reopenHint": "按 {key} 可再次開啟",
+  "app.shortcutGroup.navigation": "導覽",
+  "app.shortcutGroup.actions": "撰寫與動作",
+  "app.shortcutGroup.rows": "訊息列"
 }

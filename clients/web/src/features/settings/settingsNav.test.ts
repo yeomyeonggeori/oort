@@ -48,6 +48,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       "명령줄·AI 도구",
       "AI",
     ]);
+    expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "shortcuts")!, english)).toBe("Shortcuts");
     expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "releaseNotes")!, english)).toBe("What's new");
     expect(settingsSectionLabel(SETTINGS_SECTIONS.find((item) => item.id === "memory")!, english)).toBe("Open Memory");
   });

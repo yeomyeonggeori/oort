@@ -94,19 +94,20 @@ interface DialogGeometry {
 
 async function openPage(
   rig: Rig,
-  options: { width: number; height: number; scheme: "light" | "dark"; text?: string }
+  options: { width: number; height: number; scheme: "light" | "dark"; text?: string; lang?: string }
 ): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const lang = options.lang ?? "ko-KR";
   const context = await rig.browser.newContext({
     viewport: { width: options.width, height: options.height },
     colorScheme: options.scheme,
-    locale: "ko-KR",
+    locale: lang,
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`${rig.origin}/__shortcut-help?lang=ko-KR`);
+  await page.goto(`${rig.origin}/__shortcut-help?lang=${lang}`);
   await page.locator('[data-testid="shortcut-help-trigger"]').waitFor();
   const rootFont = options.text ? `html{font-size:${options.text} !important}` : "";
   await page.addStyleTag({
@@ -379,6 +380,43 @@ describe("단축키 창 모양 · Esc 초점 · 조합 중 Esc (#6081, #6127)", 
           expect(errors, `${tag} pageerror`).toEqual([]);
         } finally {
           await close();
+        }
+      }
+    },
+    180_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "프랑스어 · 스페인어 화면에서 폭 480 포함 단축키 도움말의 가장 긴 행이 잘리지 않고 한글이 0자다 (#6608)",
+    async () => {
+      for (const rig of rigs) {
+        for (const lang of ["fr-FR", "es-419"] as const) {
+          for (const width of [480, 1024] as const) {
+            const { page, errors, close } = await openPage(rig, {
+              width,
+              height: 800,
+              scheme: "light",
+              lang,
+            });
+            try {
+              const tag = `[${rig.engine} ${lang} w=${width}]`;
+              await page.getByTestId("shortcut-help-trigger").click();
+              await page.getByTestId("shortcut-help-dialog").waitFor({ state: "visible" });
+              await frames(page, 2);
+
+              const geom = await measureDialog(page);
+              expect(geom.clipped, `${tag} clipped`).toEqual([]);
+              expect(geom.offscreen, `${tag} offscreen`).toBe(0);
+              expect(geom.dialogOverflowX, `${tag} dialogOverflowX`).toBeLessThanOrEqual(1);
+              expect(geom.docOverflowX, `${tag} docOverflowX`).toBeLessThanOrEqual(1);
+
+              const dialogText = (await page.getByTestId("shortcut-help-dialog").textContent()) ?? "";
+              expect(dialogText, `${tag} no Hangul`).not.toMatch(/[가-힣]/);
+              expect(errors, `${tag} pageerror`).toEqual([]);
+            } finally {
+              await close();
+            }
+          }
         }
       }
     },
