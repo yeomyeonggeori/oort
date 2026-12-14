@@ -432,6 +432,11 @@ services:
       # Workers this installation does not run (comma list: webhook-sender, notifier,
       # agent-worker; never relay). Their old heartbeat rows show as inactive, not an outage.
       OORT_STATUS_DISABLED_WORKERS: ${OORT_STATUS_DISABLED_WORKERS:-}
+      # ADR-0234 D3 (#6857) — `GET /metrics` (Prometheus text, default off). Mounts only together
+      # with OORT_STATUS_TOKEN (asked for without it, api refuses to boot); every edge answers 403.
+      OORT_METRICS_ENABLED: ${OORT_METRICS_ENABLED:-}
+      # ADR-0234 D3 (#6857) — `json` = one JSON object per log line; unset = the text format.
+      LOG_FORMAT: ${LOG_FORMAT:-}
       # ADR-0205 D2 / #3947 — the absolute https origin GitHub is told to call back
       # (webhook + manifest redirect). Optional `:-`: unset or non-https leaves the
       # GitHub 앱 만들기 flow answering 409 `public_address_required`; nothing else reads
