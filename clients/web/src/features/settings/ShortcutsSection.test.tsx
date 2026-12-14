@@ -51,6 +51,12 @@ function render(
   return host;
 }
 
+// 함수 안에서는 선언 형이 쓰여서, 앞선 `cleanup = null` 뒤의 좁혀진 `null` 형을 피한다.
+function disposeRendered() {
+  cleanup?.();
+  cleanup = null;
+}
+
 function click(el: Element | null) {
   expect(el).not.toBeNull();
   act(() => {
@@ -525,8 +531,7 @@ describe("설정 › 단축키 (#3281)", () => {
     expect(zhHansText).toContain("和");
     expect(zhHansText).not.toContain(", ");
     expect(zhHansText).not.toMatch(/[가-힣]/);
-    cleanup?.();
-    cleanup = null;
+    disposeRendered();
 
     // 중국어 번체(zh-Hant) 3건: 「、」와 「和」로 이어진다.
     localStorage.setItem(
