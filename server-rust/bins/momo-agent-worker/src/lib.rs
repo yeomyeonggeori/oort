@@ -6354,24 +6354,10 @@ mod tests {
                 "{label}: closed transport must be treated as unconfigured"
             );
 
-            // Guard parity with the turn gate (`lib.rs` `provider_is_configured`):
-            // reverting `cached_or_closed` `None` branch back to `env_transport()`
-            // opens this branch and makes `provider.calls().is_empty()` turn RED.
-            if worker.provider_is_configured(&transport) {
-                let req = provider::ChatRequest {
-                    provider: None,
-                    model: "gpt-4o-mini".to_string(),
-                    messages: vec![provider::ChatMessage::user("ping")],
-                    max_tokens: Some(16),
-                    tools: Vec::new(),
-                    momo_tools: Vec::new(),
-                };
-                let _ = worker.provider.complete(&transport.endpoint, &req).await;
-            }
-            assert!(
-                provider.calls().is_empty(),
-                "{label}: provider must be called 0 times on cold DB read error"
-            );
+            // #6623: the "0 provider calls" proof for a real turn lives in
+            // `model_vault_envelope_pg::worker_first_db_read_error_closes_without_env_fallback`
+            // (it drains a queued mention). A call made by this test itself behind
+            // `provider_is_configured` could never fire once the assertion above holds.
 
             // Summary resolver shares `resolve_transport()` and also stays closed.
             match worker.resolve_summary_model().await {

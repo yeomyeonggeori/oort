@@ -118,6 +118,36 @@ Missing `RAILWAY_PUBLIC_DOMAIN` or `DATABASE_URL` is a hard fail (the compose
    `check_railway_catalog.py` compares each service's names with its compose
    twin's `environment` keys plus the Railway-only extras it names.
 
+**`MOMO_INSTANCE_ID` is set once and never changes** (ADR-0228 D4). The model
+vault binds every new-format key to it; with a different value the keys sealed
+under the old one no longer open (the worker closes those calls instead of
+using the env key). Putting the old value back on `api` and `agent-worker`
+and redeploying both opens them again. Restore it before entering any key
+again: a key saved while the changed value was live is sealed to that value and
+has to be entered once more after the restore. Only a lost value means entering
+the model keys again. So:
+
+- Running the generator again prints a **new random** value for every generated
+  secret that is not exported — `MOMO_INSTANCE_ID` and the master keys included. Never
+  paste a fresh render over an existing project's Shared Variables: either
+  export every value in use first (`export MOMO_INSTANCE_ID='<the value in use>'`
+  and the rest, copied from Shared Variables, not printed) and check the output
+  still carries them (also `RAILWAY_PUBLIC_DOMAIN` and `DATABASE_URL`, which the
+  generator requires), or copy only the lines you are adding. Write the output
+  to a **new** file name (for example `railway-oort.new.env`), never over your
+  existing local copy: the shell empties a `>` target before the script runs.
+  Load values from a `0600` file instead of typing keys, so they stay out of
+  shell history.
+- Keep a copy of the shared variables (at least `MOMO_INSTANCE_ID` and the
+  master keys) in a **separate place** from your database backups (a secrets
+  manager or another encrypted location, never the dump's archive or bucket;
+  ADR-0228 D4); a restore needs the same values.
+- A project deployed before this variable existed: **create the shared variable
+  `MOMO_INSTANCE_ID` first** (the generator's `MOMO_INSTANCE_ID=` line, or
+  `inst-` followed by `openssl rand -hex 16`), **then update the `api` and
+  `agent-worker` services** so both carry
+  `MOMO_INSTANCE_ID` = `${{shared.MOMO_INSTANCE_ID}}`.
+
 ### Hand-mapped variables
 
 Compose renames, composes or hard-codes these; Railway does not, and the

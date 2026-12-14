@@ -43,8 +43,8 @@ use momo_settings::{
     MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE,
 };
 use momo_test_support::{
-    database_url, ensure_schema_and_roles, momo_app_pool, momo_relay_pool, momo_worker_pool,
-    superuser_pool, test_lock,
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_relay_pool, momo_worker_password,
+    momo_worker_pool, superuser_pool, test_lock,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -60,13 +60,79 @@ struct Fixture {
     personal_agent: Uuid,
 }
 
-async fn clear_model_vault_tables(su: &PgPool) {
-    // Ensure `momo_worker` can read `provider_link` even if an earlier test
-    // panicked while exercising the first-read DB error window (#6552).
-    sqlx::query("GRANT SELECT ON TABLE provider_link TO momo_worker")
+/// #6623: schema that shadows `provider_link` for ONE test pool only, so the
+/// first-read DB error test never changes a privilege another process sharing
+/// this database relies on. Named per process so two runs cannot collide.
+fn provider_link_read_fail_schema() -> String {
+    format!("vault_readfail_{}", std::process::id())
+}
+
+/// Shadow `provider_link` with a view whose read raises 42501, visible only to
+/// sessions whose `search_path` starts with [`provider_link_read_fail_schema`]
+/// (see [`momo_worker_pool_with_provider_link_read_failure`]). Every other
+/// table resolves to `public` as usual. The view filters each row through a
+/// function that raises, so the read fails while the singleton row exists.
+async fn install_provider_link_read_failure(su: &PgPool) {
+    let schema = provider_link_read_fail_schema();
+    let statements = [
+        format!("DROP SCHEMA IF EXISTS {schema} CASCADE"),
+        format!("CREATE SCHEMA {schema}"),
+        format!(
+            "CREATE FUNCTION {schema}.refuse_provider_link_read() RETURNS boolean \
+             LANGUAGE plpgsql VOLATILE AS $$ BEGIN \
+             RAISE EXCEPTION 'provider_link read refused (isolated test)' USING ERRCODE = '42501'; \
+             END $$"
+        ),
+        format!(
+            "CREATE VIEW {schema}.provider_link AS \
+             SELECT * FROM public.provider_link WHERE {schema}.refuse_provider_link_read()"
+        ),
+        format!("GRANT USAGE ON SCHEMA {schema} TO momo_worker"),
+        format!("GRANT SELECT ON {schema}.provider_link TO momo_worker"),
+    ];
+    for statement in statements {
+        sqlx::query(&statement)
+            .execute(su)
+            .await
+            .unwrap_or_else(|error| panic!("{statement}: {error}"));
+    }
+}
+
+/// Drop the shadow schema: sessions of the failing pool read `public.provider_link` again.
+async fn remove_provider_link_read_failure(su: &PgPool) {
+    let statement = format!(
+        "DROP SCHEMA IF EXISTS {} CASCADE",
+        provider_link_read_fail_schema()
+    );
+    sqlx::query(&statement)
         .execute(su)
         .await
-        .expect("restore momo_worker SELECT on provider_link");
+        .unwrap_or_else(|error| panic!("{statement}: {error}"));
+}
+
+/// A `momo_worker` pool whose sessions resolve `provider_link` to the shadow view first.
+async fn momo_worker_pool_with_provider_link_read_failure() -> PgPool {
+    let options: sqlx::postgres::PgConnectOptions = database_url()
+        .parse()
+        .expect("DATABASE_URL parses as a postgres connect string");
+    let search_path = format!("{},public", provider_link_read_fail_schema());
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(
+            options
+                .username("momo_worker")
+                .password(&momo_worker_password())
+                .options([("search_path", search_path.as_str())]),
+        )
+        .await
+        .expect("connect as momo_worker with the read-failure search_path")
+}
+
+async fn clear_model_vault_tables(su: &PgPool) {
+    // #6623: drop this process's shadow schema if a test in it panicked before
+    // removing it. A schema left by an earlier process stays (it is only seen
+    // through that process's search_path, so it is inert).
+    remove_provider_link_read_failure(su).await;
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
           WHERE kind = 'agent_job' AND status IN ('pending', 'processing')",
@@ -2509,17 +2575,35 @@ async fn worker_first_db_read_error_closes_without_env_fallback() {
         .expect("seed valid v2 primary");
     }
 
-    // Revoke SELECT on `provider_link` only so every other turn table
-    // (`outbox`, `agent`, `agent_run`, `agent_provider_pin`) works while
-    // `read_link(&mut conn)` inside `resolve_transport()` hits a real PG 42501 error.
-    sqlx::query("REVOKE SELECT ON TABLE provider_link FROM momo_worker")
-        .execute(&su)
-        .await
-        .expect("revoke SELECT on provider_link");
+    // #6623: fail `provider_link` reads for THESE workers only. Their pool
+    // resolves `provider_link` to a shadow view that raises 42501, while every
+    // other turn table (`outbox`, `agent`, `agent_run`, `agent_provider_pin`)
+    // resolves to `public`. No privilege of the shared `momo_worker` role
+    // changes, so another process on this database is never affected.
+    install_provider_link_read_failure(&su).await;
+    let failing_pool = momo_worker_pool_with_provider_link_read_failure().await;
+    {
+        let mut conn = failing_pool.acquire().await.expect("failing-pool conn");
+        let error = read_link(&mut conn)
+            .await
+            .expect_err("precondition: the failing pool cannot read provider_link");
+        assert!(
+            error.to_string().contains("provider_link read refused"),
+            "precondition: the read fails on the shadow view, not elsewhere: {error}"
+        );
+        let mut normal = worker_pool.acquire().await.expect("worker conn");
+        assert!(
+            read_link(&mut normal)
+                .await
+                .expect("normal pool reads")
+                .is_some(),
+            "control: the ordinary momo_worker pool still reads provider_link"
+        );
+    }
 
     let provider_with_mk = Arc::new(MockChatProvider::echo());
     let worker_with_mk = build_worker_with_provider(
-        worker_pool.clone(),
+        failing_pool.clone(),
         Arc::clone(&provider_with_mk),
         Some(MASTER_KEY),
         vault_cfg.clone(),
@@ -2527,7 +2611,7 @@ async fn worker_first_db_read_error_closes_without_env_fallback() {
     );
     let provider_without_mk = Arc::new(MockChatProvider::echo());
     let worker_without_mk = build_worker_with_provider(
-        worker_pool.clone(),
+        failing_pool.clone(),
         Arc::clone(&provider_without_mk),
         None,
         vault_cfg.clone(),
@@ -2556,12 +2640,9 @@ async fn worker_first_db_read_error_closes_without_env_fallback() {
     let _ = drain_worker_jobs(&worker_without_mk).await;
     let t_without_mk = worker_without_mk.resolve_transport().await;
 
-    // Restore privileges immediately BEFORE assertions so a failure can never
-    // leave `momo_worker` without SELECT on `provider_link`.
-    sqlx::query("GRANT SELECT ON TABLE provider_link TO momo_worker")
-        .execute(&su)
-        .await
-        .expect("restore SELECT on provider_link");
+    // Remove the shadow view BEFORE assertions so the recovery turn below reads
+    // the real table through the same pool.
+    remove_provider_link_read_failure(&su).await;
 
     for (label, transport, provider, run_id) in [
         ("with_master_key", t_with_mk, &provider_with_mk, run_with_mk),
@@ -2590,7 +2671,7 @@ async fn worker_first_db_read_error_closes_without_env_fallback() {
         assert_eq!(status, "failed", "{label}: run must settle failed");
     }
 
-    // Positive recovery control: after SELECT returns, the SAME worker (whose
+    // Positive recovery control: once the read works again, the SAME worker (whose
     // cache remained empty on cold DB error) opens the v2 row and answers once.
     let recovery_run = enqueue_agent_mention(
         &su,
