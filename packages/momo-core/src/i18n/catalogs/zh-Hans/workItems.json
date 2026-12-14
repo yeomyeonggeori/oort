@@ -155,5 +155,8 @@
   "workItems.nav.menuHint": "按计划中、进行中、已完成查看工作项。",
   "workItems.empty.team": "团队没有工作项。",
   "workItems.create.titleField": "标题",
-  "workItems.create.failed": "无法创建工作项。"
+  "workItems.create.failed": "无法创建工作项。",
+  "workItems.offline.writeLater": "连接后即可操作",
+  "workItems.create.titleLabel": "标题",
+  "workItems.write.failed": "无法更改。请重试。"
 }

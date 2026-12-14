@@ -54788,6 +54788,12 @@ export const catalog: MessageCatalog = {
       "value": "Title"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Title"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -55409,6 +55415,12 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so changes can't be made right now."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Available once you're connected"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -55823,6 +55835,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This work item is already closed."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't make the change. Try again."
     }
   ],
   "workItems.write.forbidden": [

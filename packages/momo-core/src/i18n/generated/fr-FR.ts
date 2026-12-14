@@ -9845,6 +9845,12 @@ export const catalog: MessageCatalog = {
       "value": "Titre"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Titre"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -10441,6 +10447,12 @@ export const catalog: MessageCatalog = {
       "value": "Hors ligne, impossible de modifier pour le moment."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Disponible une fois connecté"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -10855,6 +10867,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce travail est déjà fermé."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "Impossible d'appliquer la modification. Réessayez."
     }
   ],
   "workItems.write.forbidden": [

@@ -503,6 +503,13 @@ export function scanForForbiddenSamples(
   return hits;
 }
 
+// Known gaps, left open on purpose (false positives would cost more than they
+// catch; the map's own paths such as `commands/client/...` and API routes such
+// as `/users/me` look the same): relative paths with no root, lowercase home
+// shapes (`/users/...`), environment-variable shapes (`$HOME/...`,
+// `%USERPROFILE%\...`), and editor address shapes (`vscode://file/...`). The
+// map is built from fixed registries, so such values only appear if a registry
+// entry itself carries them; `file://` and rooted OS paths are caught above.
 const SUSPICIOUS_PATTERNS: readonly {
   readonly kind: MessengerMapPatternHit["kind"];
   readonly re: RegExp;

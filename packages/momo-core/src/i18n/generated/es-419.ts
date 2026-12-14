@@ -9897,6 +9897,12 @@ export const catalog: MessageCatalog = {
       "value": "Título"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Título"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -10493,6 +10499,12 @@ export const catalog: MessageCatalog = {
       "value": "Sin conexión, no se pueden hacer cambios ahora."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Disponible cuando haya conexión"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -10907,6 +10919,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este trabajo ya está cerrado."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo hacer el cambio. Inténtalo de nuevo."
     }
   ],
   "workItems.write.forbidden": [

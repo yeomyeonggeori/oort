@@ -50637,6 +50637,12 @@ export const catalog: MessageCatalog = {
       "value": "제목"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -51269,6 +51275,12 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어 지금은 바꿀 수 없어요."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "연결되면 할 수 있어요"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -51691,6 +51703,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이미 닫힌 업무예요."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
     }
   ],
   "workItems.write.forbidden": [

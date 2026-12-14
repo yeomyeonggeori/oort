@@ -9209,6 +9209,12 @@ export const catalog: MessageCatalog = {
       "value": "標題"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "標題"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -9805,6 +9811,12 @@ export const catalog: MessageCatalog = {
       "value": "目前離線,暫時無法變更。"
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "連線後即可操作"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -10231,6 +10243,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此工作項已關閉。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "無法變更。請再試一次。"
     }
   ],
   "workItems.write.forbidden": [
