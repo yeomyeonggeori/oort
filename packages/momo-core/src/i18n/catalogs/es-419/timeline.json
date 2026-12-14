@@ -73,5 +73,16 @@
   "timeline.runPhase.cancelled": "Cancelado",
   "timeline.runPhase.timedOut": "Tiempo agotado",
   "timeline.runPhase.signalLost": "Señal perdida",
-  "timeline.runPhase.pausedCompact": "En pausa"
+  "timeline.runPhase.pausedCompact": "En pausa",
+  "timeline.workLog.ended": "Finalizado",
+  "timeline.workLog.quiet": "En silencio",
+  "timeline.workLog.paused": "En pausa",
+  "timeline.workLog.streaming": "Escribiendo respuesta",
+  "timeline.workLog.inProgress": "En curso",
+  "timeline.triggerChip.whoOthers": "{name} y {count, plural, one {# más} other {# más}}",
+  "timeline.triggerChip.labelDeclined": "Se rechazó la solicitud del agente {who}.",
+  "timeline.triggerChip.labelExpired": "La solicitud del agente {who} venció.",
+  "timeline.triggerChip.labelUncollected": "El agente {who} no tomó la solicitud.",
+  "timeline.triggerChip.labelTimedOut": "La ejecución del agente {who} terminó como {status}.",
+  "timeline.triggerChip.labelFailed": "Falló la ejecución del agente {who}."
 }

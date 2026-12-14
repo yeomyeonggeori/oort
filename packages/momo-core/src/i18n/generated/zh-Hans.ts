@@ -1803,6 +1803,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -7047,6 +7053,48 @@ export const catalog: MessageCatalog = {
       "value": "动态图片"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "此主题侧边栏带有色带，壁纸仅在窗口边缘显示。"
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "为保证文字可读性，照片在此主题下会明显淡化。"
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "正在缩放照片"
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "无法将照片保存到此设备，请检查存储空间后重试。"
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "此照片缩放后仍然过大，请选择其他照片。"
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "无法读取此照片，请选择其他照片。"
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "壁纸"
+    }
+  ],
   "settings.appearance.wallpaperMediaGroup": [
     {
       "type": 0,
@@ -7101,16 +7149,130 @@ export const catalog: MessageCatalog = {
       "value": "关闭动态"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "窗口过窄，当前不显示壁纸。加宽窗口即可查看。"
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "默认"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "直接使用主题本身的背景。"
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "系统已开启增强对比度，当前显示默认背景。"
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "无法加载已保存的照片，当前显示默认背景。"
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "系统已开启降低透明度，当前显示默认背景。"
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "为保证文字可读性，此主题无法使用壁纸。"
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "无法读取此主题的颜色，当前显示默认背景。"
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "我的照片"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "选择其他照片 · 动态图片"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "选择其他照片"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "选择照片 · 动态图片"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "选择照片"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "内置"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "薄雾"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "夜晚"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "珍珠"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "晚霞"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "黎明"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "森林"
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "照片仅保存在此设备上，不会上传到服务器。"
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -7171,6 +7333,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "不支持将视频或此格式设为背景。请选择照片或动态 GIF · WebP。"
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "选择其他壁纸会删除保存在此设备上的照片。"
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "恢复默认"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "纯色"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "琥珀"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "陶土"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "墨黑"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "李子"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "玫瑰"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "鼠尾草"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "天空"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "板岩"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -8322,6 +8550,60 @@ export const catalog: MessageCatalog = {
       "value": "处理中"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " 正在等待批准"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " 正在排队"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " 正在回复"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.turn.hubApproval": [
     {
       "type": 1,
@@ -9028,10 +9310,137 @@ export const catalog: MessageCatalog = {
       "value": "查看消息"
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "智能体 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的请求已被拒绝。"
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "智能体 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的请求已过期。"
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "智能体 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的运行失败。"
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "智能体 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 的运行以“"
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "”结束。"
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "智能体 "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 未领取请求。"
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "等"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "位"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
       "value": "新消息"
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "已结束"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "安静"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "正在回复"
     }
   ],
   "workItems.activity.doing": [

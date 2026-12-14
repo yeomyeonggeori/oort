@@ -73,5 +73,16 @@
   "timeline.runPhase.cancelled": "已取消",
   "timeline.runPhase.timedOut": "已逾時",
   "timeline.runPhase.signalLost": "訊號遺失",
-  "timeline.runPhase.pausedCompact": "已暫停"
+  "timeline.runPhase.pausedCompact": "已暫停",
+  "timeline.workLog.ended": "已結束",
+  "timeline.workLog.quiet": "安靜",
+  "timeline.workLog.paused": "已暫停",
+  "timeline.workLog.streaming": "正在回覆",
+  "timeline.workLog.inProgress": "進行中",
+  "timeline.triggerChip.whoOthers": "{name}等{count, number}位",
+  "timeline.triggerChip.labelDeclined": "代理 {who} 的請求已被拒絕。",
+  "timeline.triggerChip.labelExpired": "代理 {who} 的請求已過期。",
+  "timeline.triggerChip.labelUncollected": "代理 {who} 未領取請求。",
+  "timeline.triggerChip.labelTimedOut": "代理 {who} 的執行以「{status}」結束。",
+  "timeline.triggerChip.labelFailed": "代理 {who} 的執行失敗。"
 }

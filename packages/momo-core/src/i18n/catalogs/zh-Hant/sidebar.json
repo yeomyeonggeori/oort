@@ -19,5 +19,8 @@
   "sidebar.turn.hubApproval": "{name} 智能體正在等待核准。",
   "sidebar.turn.hubClaimed": "{name} 智能體已領取任務，尚無進度回報。",
   "sidebar.turn.hubQueued": "{name} 智能體尚未領取任務。",
-  "sidebar.turn.staleAccessible": "{label} {stale}"
+  "sidebar.turn.staleAccessible": "{label} {stale}",
+  "sidebar.turn.activityApprovalSuffix": " 正在等待核准{josa, select, final {} other {}}",
+  "sidebar.turn.activityRespondingSuffix": " 正在回覆{josa, select, final {} other {}}",
+  "sidebar.turn.activityQueuedSuffix": " 正在排隊{josa, select, final {} other {}}"
 }

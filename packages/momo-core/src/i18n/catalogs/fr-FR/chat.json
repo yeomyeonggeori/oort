@@ -7,5 +7,6 @@
   "chat.row.reactionMore": "{count, plural, one {+#} other {+#}}",
   "chat.row.reactionMoreLabel": "{count, plural, one {Afficher # réaction de plus} other {Afficher # réactions de plus}}",
   "chat.row.reactionCollapse": "Réduire",
-  "chat.row.reactionCollapseLabel": "Réduire les réactions"
+  "chat.row.reactionCollapseLabel": "Réduire les réactions",
+  "chat.timeline.agentFallback": "Agent"
 }

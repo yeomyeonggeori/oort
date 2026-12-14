@@ -31,6 +31,8 @@ import {
 } from "@/app/keyboardShortcuts";
 import { resetShortcutBindingsForTest, setBinding } from "@/app/shortcutBindings";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { registerLocalCardHost } from "@/features/chat/localCards";
 import {
   PALETTE_STATUS_HOLD_MS,
@@ -234,7 +236,7 @@ function Host({ actionsResponse }: { actionsResponse?: unknown }) {
 }
 
 async function mount(
-  options: { path?: string; actionsResponse?: unknown } = {}
+  options: { path?: string; actionsResponse?: unknown; korean?: boolean } = {}
 ): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
@@ -266,8 +268,11 @@ async function mount(
       )
     )
   );
+  const koLocale = options.korean ? await koreanLocale() : null;
   await act(async () => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(
+      koLocale ? createElement(LocaleProvider, { locale: koLocale, children: tree }) : tree
+    );
     await Promise.resolve();
   });
   await settle();
@@ -1015,6 +1020,30 @@ describe("⌘K 걸러내기 (#4111)", () => {
     await mount({ path: `/c/${CH}` });
     await typeQuery("nav");
     expect(commandRows()).toEqual([]);
+  });
+
+  it("영어로 켠 ⌘K의 AI 화면 이동 명령 이름에 한글이 0이고, 한국어 별칭으로 그대로 찾아진다 (#6851)", async () => {
+    await mount({ path: `/c/${CH}` });
+    const aiSectionIds = ["nav.ai.accounts", "nav.ai.teamKeys", "nav.ai.agents", "nav.ai.external"];
+    const enLabels = aiSectionIds.map(
+      (id) => commandRows().find((row) => row.dataset.commandId === id)?.textContent?.trim() ?? ""
+    );
+    expect(enLabels).toEqual(["My AI accounts", "Team AI key", "AI agents", "External connections"]);
+    for (const label of enLabels) expect(label, label).not.toMatch(/[가-힣]/);
+    // 한국어 별칭으로 검색해도 그대로 찾아진다.
+    await typeQuery("구독");
+    expect(itemKeys()).toContain("nav.ai.accounts");
+    await typeQuery("웹훅");
+    expect(itemKeys()).toContain("nav.ai.external");
+  });
+
+  it("한국어로 켠 ⌘K의 AI 화면 이동 명령 이름은 예전과 글자째 같다 (#6851)", async () => {
+    await mount({ path: `/c/${CH}`, korean: true });
+    const aiSectionIds = ["nav.ai.accounts", "nav.ai.teamKeys", "nav.ai.agents", "nav.ai.external"];
+    const koLabels = aiSectionIds.map(
+      (id) => commandRows().find((row) => row.dataset.commandId === id)?.textContent?.trim() ?? ""
+    );
+    expect(koLabels).toEqual(["내 AI 계정", "팀 AI 키", "AI 에이전트", "외부 연결"]);
   });
 });
 

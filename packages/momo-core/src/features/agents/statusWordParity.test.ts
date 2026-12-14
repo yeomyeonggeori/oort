@@ -7,16 +7,29 @@ import { catalog as jaJPMessages } from "../../i18n/generated/ja-JP";
 import { catalog as koKRMessages } from "../../i18n/generated/ko-KR";
 import { catalog as zhHansMessages } from "../../i18n/generated/zh-Hans";
 import { catalog as zhHantMessages } from "../../i18n/generated/zh-Hant";
-import type { AgentRunStatus, RosterMember } from "../../lib/api";
+import type { AgentRunProgress, AgentRunStatus, RosterMember } from "../../lib/api";
 import { oauthRequestExpiry } from "../hostedAgents/oauthConsent";
-import { activityRail } from "./activityRail";
+import { adeItemsFromTurns } from "../work/adeControl";
+import { activityRail, RAIL_WORD, railWord, type RailPhase } from "./activityRail";
 import { agentStateLabel } from "./agentOps";
+import { channelAgentNow } from "./channelAgentNow";
 import { lifecycleLabel, runStatusLabel } from "./hubModel";
 import { livenessView } from "./liveness";
 import { REQUEST_WORD, requestWord, runPhaseLabel, type RequestWordKey } from "./runPhase";
-import { queuedWaitCopy, runStateWord, uncollectedWord } from "./runWaiting";
+import { queuedWaitCopy, runStateWord, UNCOLLECTED_WORD, uncollectedWord } from "./runWaiting";
+import { TRIGGER_CHIP_FACES, triggerChip, triggerChipFaces } from "./triggerChip";
 import { workLogStateLabel, workPhaseLabel } from "./workLog";
-import { agentTurnBadgeCopy, turnHubSentence, turnSummary, turnWord } from "./turnCopy";
+import {
+  activitySuffix,
+  agentTurnBadgeCopy,
+  TURN_STALE_SENTENCE,
+  turnHubSentence,
+  turnStaleSentence,
+  turnSummary,
+  turnWord,
+  UNKNOWN_AGENT_NAME,
+  unknownAgentName,
+} from "./turnCopy";
 import type { AgentWorkingSignal, ServerRunFacts } from "./workingSignal";
 
 const LOCALES = [
@@ -106,80 +119,207 @@ describe("한 상태 = 한 낱말 (#6524): 7개 언어에서 사이드바 카드
     expect(en("sidebar.now.claimed")).toBe("Picked up");
     expect(en("timeline.memberPanel.phaseClaimed")).toBe("Picked up");
     expect(en("directory.liveness.shortWokenNotCollected")).toBe("Woken, no pickup");
+
+    // #7317: 영어 같은 상태 두 낱말(Running/Working, Completed/Done)을 하나로 통일
+    expect(en("sidebar.now.working")).toBe("Working");
+    expect(en("timeline.memberPanel.phaseWorking")).toBe("Working");
+    expect(en("timeline.requestWord.executing")).toBe("Working");
+    expect(en("inbox.feedOutcome.executing")).toBe("Working");
+    expect(en("workItems.run.running")).toBe("Working");
+    expect(en("timeline.workLog.inProgress")).toBe("Working");
+    expect(requestWord("executing", en)).toBe("Working");
+    expect(runStatusLabel("running", en)).toBe("Working");
+
+    expect(en("timeline.requestWord.done")).toBe("Done");
+    expect(en("inbox.feedOutcome.done")).toBe("Done");
+    expect(en("timeline.runPhase.succeeded")).toBe("Done");
+    expect(en("timeline.agentCard.turnDone")).toBe("Done");
+    expect(en("inbox.feedRun.outcomeSucceeded")).toBe("Done");
+    expect(en("timeline.completion.outcomeClean")).toBe("Done");
+    expect(runPhaseLabel(facts({ phase: "succeeded" }), en)).toBe("Done");
+    expect(runStatusLabel("succeeded", en)).toBe("Done");
   });
 });
 
-describe("한국어 바이트째 일치 (#6524): 사전 전달(ko-KR) = 옮기기 전 고정 문구", () => {
+describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) = 옮기기 전 고정 문구", () => {
   it("requestWord · runPhaseLabel · runStateWord · turnWord · turnSummary · turnHubSentence · runStatusLabel · lifecycleLabel · oauthRequestExpiry", () => {
     for (const key of Object.keys(REQUEST_WORD) as RequestWordKey[]) {
-      expect(requestWord(key, ko)).toBe(requestWord(key));
+      expect(requestWord(key, ko)).toBe(REQUEST_WORD[key]);
     }
 
-    const phaseCases: ServerRunFacts[] = [
-      facts({ phase: "queued", queuePosition: 2 }),
-      facts({ phase: "queued" }),
-      facts({ phase: "claimed", leaseState: "live" }),
-      facts({ phase: "running" }),
-      facts({ phase: "awaiting_approval" }),
-      facts({ phase: "paused" }),
-      facts({ phase: "succeeded" }),
-      facts({ phase: "failed" }),
-      facts({ phase: "cancelled" }),
-      facts({ phase: "timed_out" }),
-      facts({ phase: "timed_out", endReason: "lease_abandoned" }),
-      facts({ phase: "failed", endReason: "approval_rejected" }),
-      facts({ phase: "timed_out", endReason: "approval_expired" }),
+    const phaseCases: [ServerRunFacts, string][] = [
+      [facts({ phase: "queued", queuePosition: 2 }), "대기 2번째"],
+      [facts({ phase: "queued" }), "대기 중"],
+      [facts({ phase: "claimed", leaseState: "live" }), "가져감"],
+      [facts({ phase: "running" }), "작업 중"],
+      [facts({ phase: "awaiting_approval" }), "승인 필요"],
+      [facts({ phase: "paused" }), "일시 정지"],
+      [facts({ phase: "succeeded" }), "완료"],
+      [facts({ phase: "failed" }), "실패"],
+      [facts({ phase: "cancelled" }), "취소됨"],
+      [facts({ phase: "timed_out" }), "시간 초과"],
+      [facts({ phase: "timed_out", endReason: "lease_abandoned" }), "신호 소실"],
+      [facts({ phase: "failed", endReason: "approval_rejected" }), "거부"],
+      [facts({ phase: "timed_out", endReason: "approval_expired" }), "만료"],
     ];
-    for (const f of phaseCases) {
-      expect(runPhaseLabel(f, ko)).toBe(runPhaseLabel(f));
+    for (const [f, expected] of phaseCases) {
+      expect(runPhaseLabel(f, ko)).toBe(expected);
     }
     const staleQueued = facts({ phase: "queued", queuedAtMs: NOW - 10 * 60_000 });
-    expect(runStateWord(staleQueued, NOW, undefined, ko)).toBe(runStateWord(staleQueued, NOW));
+    expect(runStateWord(staleQueued, NOW, undefined, ko)).toBe(UNCOLLECTED_WORD);
 
     const koNames = () => ({ name: "김인턴" });
-    const turnsCases: AgentWorkingSignal[][] = [
-      [signal({ state: "working" })],
-      [signal({ state: "awaiting_approval" })],
-      [signal({ state: "queued", server: facts({ phase: "queued", queuePosition: 3 }) })],
-      [signal({ state: "queued", server: facts({ phase: "claimed", leaseState: "live" }) })],
-      [signal({ state: "working" }), signal({ memberId: "agent-2", state: "awaiting_approval" })],
-    ];
-    for (const turns of turnsCases) {
-      expect(agentTurnBadgeCopy(turns, koNames, ko)).toEqual(agentTurnBadgeCopy(turns, koNames));
-      expect(turnSummary(turns, koNames, ko)).toBe(turnSummary(turns, koNames));
-    }
+    expect(agentTurnBadgeCopy([signal({ state: "working" })], koNames, ko)).toEqual({
+      text: "작업 중",
+      label: "김인턴이 작업 중입니다.",
+      state: "working",
+    });
+    expect(agentTurnBadgeCopy([signal({ state: "awaiting_approval" })], koNames, ko)).toEqual({
+      text: "승인 필요",
+      label: "김인턴이 승인을 기다립니다.",
+      state: "awaiting_approval",
+    });
+    expect(
+      agentTurnBadgeCopy([signal({ state: "queued", server: facts({ phase: "queued", queuePosition: 3 }) })], koNames, ko)?.text
+    ).toBe("대기 3번째");
+    expect(
+      agentTurnBadgeCopy([signal({ state: "queued", server: facts({ phase: "claimed", leaseState: "live" }) })], koNames, ko)?.text
+    ).toBe("가져감");
+    expect(
+      turnSummary(
+        [signal({ state: "working" }), signal({ memberId: "agent-2", state: "awaiting_approval" })],
+        koNames,
+        ko
+      )
+    ).toBe("김인턴이 승인을 기다립니다. 에이전트 1명이 작업 중입니다.");
 
-    expect(turnHubSentence("달무리봇", "working", undefined, ko)).toBe(turnHubSentence("달무리봇", "working"));
-    expect(turnHubSentence("달무리봇", "awaiting_approval", undefined, ko)).toBe(turnHubSentence("달무리봇", "awaiting_approval"));
+    expect(turnHubSentence("달무리봇", "working", undefined, ko)).toBe("달무리봇 에이전트가 작업 중이에요.");
+    expect(turnHubSentence("달무리봇", "awaiting_approval", undefined, ko)).toBe("달무리봇 에이전트가 승인을 기다려요.");
     expect(turnHubSentence("달무리봇", "queued", facts({ phase: "claimed" }), ko)).toBe(
-      turnHubSentence("달무리봇", "queued", facts({ phase: "claimed" }))
+      "달무리봇 에이전트가 일을 가져갔어요. 아직 보고는 없어요."
     );
     expect(turnHubSentence("달무리봇", "queued", facts({ phase: "queued" }), ko)).toBe(
-      turnHubSentence("달무리봇", "queued", facts({ phase: "queued" }))
+      "달무리봇 에이전트가 일을 아직 가져가지 않았어요."
     );
 
-    const statuses: AgentRunStatus[] = [
-      "queued", "running", "awaiting_approval", "paused",
-      "succeeded", "failed", "cancelled", "timed_out",
-    ];
-    for (const st of statuses) {
-      expect(runStatusLabel(st, ko)).toBe(runStatusLabel(st));
+    const statusExpected: Record<AgentRunStatus, string> = {
+      queued: "대기 중",
+      running: "실행 중",
+      awaiting_approval: "승인 필요",
+      paused: "일시정지",
+      succeeded: "완료",
+      failed: "실패",
+      cancelled: "취소됨",
+      timed_out: "시간 초과",
+    };
+    for (const [st, expected] of Object.entries(statusExpected) as [AgentRunStatus, string][]) {
+      expect(runStatusLabel(st, ko)).toBe(expected);
     }
 
     const activeAgent = { id: "a1", displayName: "달무리봇", handle: "bot", kind: "agent", role: "member", status: "active" } as RosterMember;
-    expect(lifecycleLabel(activeAgent, null, false, false, ko)).toBe(lifecycleLabel(activeAgent, null, false, false));
-    expect(lifecycleLabel({ ...activeAgent, status: "suspended" }, null, false, false, ko)).toBe(
-      lifecycleLabel({ ...activeAgent, status: "suspended" }, null, false, false)
-    );
-    expect(lifecycleLabel({ ...activeAgent, paused: true }, null, false, false, ko)).toBe(
-      lifecycleLabel({ ...activeAgent, paused: true }, null, false, false)
-    );
-    expect(lifecycleLabel(activeAgent, null, true, false, ko)).toBe(lifecycleLabel(activeAgent, null, true, false));
-    expect(lifecycleLabel(activeAgent, null, false, true, ko)).toBe(lifecycleLabel(activeAgent, null, false, true));
+    expect(lifecycleLabel(activeAgent, null, false, false, ko)).toBe("활성");
+    expect(lifecycleLabel({ ...activeAgent, status: "suspended" }, null, false, false, ko)).toBe("사용 중지");
+    expect(lifecycleLabel({ ...activeAgent, paused: true }, null, false, false, ko)).toBe("일시정지");
+    expect(lifecycleLabel(activeAgent, null, true, false, ko)).toBe("상태 확인 중");
+    expect(lifecycleLabel(activeAgent, null, false, true, ko)).toBe("상태 확인 실패");
 
-    expect(oauthRequestExpiry(1000, 2000, ko)).toEqual(oauthRequestExpiry(1000, 2000));
-    expect(oauthRequestExpiry(30_000, 0, ko)).toEqual(oauthRequestExpiry(30_000, 0));
-    expect(oauthRequestExpiry(9 * 60_000, 0, ko)).toEqual(oauthRequestExpiry(9 * 60_000, 0));
+    expect(oauthRequestExpiry(1000, 2000, ko)).toEqual({ expired: true, label: "만료됨" });
+    expect(oauthRequestExpiry(30_000, 0, ko)).toEqual({ expired: false, label: "1분 안에 만료" });
+    expect(oauthRequestExpiry(9 * 60_000, 0, ko)).toEqual({ expired: false, label: "약 9분 뒤 만료" });
+  });
+
+  it("#7317 새 자리(activitySuffix · RAIL_WORD · triggerChip · adeControl · workLog · TURN_STALE_SENTENCE · UNKNOWN_AGENT_NAME)가 기존 한국어와 바이트째 같다", () => {
+    expect(turnStaleSentence(ko)).toBe(TURN_STALE_SENTENCE);
+    expect(unknownAgentName(ko)).toBe(UNKNOWN_AGENT_NAME);
+
+    for (const phase of Object.keys(RAIL_WORD) as RailPhase[]) {
+      expect(railWord(phase, ko)).toBe(RAIL_WORD[phase]);
+    }
+    expect(triggerChipFaces(ko)).toEqual(TRIGGER_CHIP_FACES);
+
+    expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "awaiting_approval" }, ko)).toBe("이 승인을 기다립니다");
+    expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "working" }, ko)).toBe("이 답하는 중");
+    expect(activitySuffix({ key: "k", memberId: "a", name: { name: "허미" }, state: "working" }, ko)).toBe("가 답하는 중");
+    expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "queued" }, ko)).toBe("이 대기 중");
+    expect(
+      activitySuffix(
+        { key: "k", memberId: "a", name: { name: "김인턴" }, state: "queued", server: facts({ phase: "queued", queuePosition: 2 }) },
+        ko
+      )
+    ).toBe(": 대기 2번째");
+    expect(
+      activitySuffix(
+        { key: "k", memberId: "a", name: { name: "김인턴" }, state: "queued", server: facts({ phase: "queued", queuedAtMs: NOW - 10 * 60_000 }) },
+        ko,
+        NOW
+      )
+    ).toBe(": 아직 받지 않았어요");
+
+    const baseRun = {
+      id: "r1",
+      channelId: "ch1",
+      agentMemberId: "a1",
+      status: "failed",
+      phase: "failed",
+      leaseState: "none",
+      stepCount: 0,
+      ahead: [],
+      createdAtMs: NOW - 10 * 60_000,
+      updatedAtMs: NOW,
+    } as unknown as AgentRunProgress;
+    const koWho = (id: string) => ({ name: id === "a1" ? "달무리봇" : "구름봇" });
+    expect(triggerChip([baseRun], koWho, NOW, { formatMessage: ko })?.label).toBe("달무리봇 에이전트의 실행이 실패했어요.");
+    expect(triggerChip([baseRun, { ...baseRun, id: "r2", agentMemberId: "a2" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
+      "달무리봇 외 1명 에이전트의 실행이 실패했어요."
+    );
+    expect(triggerChip([{ ...baseRun, phase: "timed_out", status: "timed_out" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
+      "달무리봇 에이전트의 실행이 시간 초과로 끝났어요."
+    );
+    expect(triggerChip([{ ...baseRun, phase: "queued", status: "queued" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
+      "달무리봇 에이전트가 요청을 가져가지 않았어요."
+    );
+    expect(triggerChip([{ ...baseRun, phase: "cancelled", status: "cancelled", endReason: "approval_rejected" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
+      "달무리봇 에이전트의 요청이 거부됐어요."
+    );
+    expect(triggerChip([{ ...baseRun, phase: "timed_out", status: "timed_out", endReason: "approval_expired" }], koWho, NOW, { formatMessage: ko })?.label).toBe(
+      "달무리봇 에이전트의 요청이 만료됐어요."
+    );
+
+    const ade = adeItemsFromTurns(
+      [
+        signal({ memberId: "a1", state: "queued", server: facts({ phase: "claimed" }) }),
+        signal({ memberId: "a2", state: "queued" }),
+        signal({ memberId: "a3", state: "working" }),
+        signal({ memberId: "a4", state: "awaiting_approval" }),
+      ],
+      () => ({ name: "" }),
+      ko
+    );
+    expect(ade.map((i) => [i.title, i.detail])).toEqual([
+      ["에이전트", "가져감"],
+      ["에이전트", "대기 중"],
+      ["에이전트", "작업 중"],
+      ["에이전트", "승인 필요"],
+    ]);
+
+    expect(workLogStateLabel({ state: "working", closed: { runStatus: "succeeded", phase: "done" } } as never, "closed", null, undefined, ko)).toBe("완료");
+    expect(workLogStateLabel({ state: "working", closed: { runStatus: "failed", phase: "error" } } as never, "closed", null, undefined, ko)).toBe("실패");
+    expect(workLogStateLabel({ state: "working", closed: { runStatus: "cancelled", phase: "done" } } as never, "closed", null, undefined, ko)).toBe("취소됨");
+    expect(workLogStateLabel({ state: "working", closed: { runStatus: "timed_out", phase: "done" } } as never, "closed", null, undefined, ko)).toBe("시간 초과");
+    expect(workLogStateLabel({ state: "working", closed: { runStatus: "running", phase: "done" } } as never, "closed", null, undefined, ko)).toBe("종료");
+    expect(workLogStateLabel({ state: "working" } as never, "quiet", null, undefined, ko)).toBe("조용함");
+    expect(workLogStateLabel({ state: "working" } as never, "live", null, undefined, ko)).toBe("작업 중");
+
+    expect(workPhaseLabel({ terminal: true, runStatus: "succeeded", phase: "done" } as never, ko)).toBe("완료");
+    expect(workPhaseLabel({ terminal: true, runStatus: "failed", phase: "error" } as never, ko)).toBe("실패");
+    expect(workPhaseLabel({ terminal: true, runStatus: "cancelled", phase: "done" } as never, ko)).toBe("취소됨");
+    expect(workPhaseLabel({ terminal: true, runStatus: "timed_out", phase: "done" } as never, ko)).toBe("시간 초과");
+    expect(workPhaseLabel({ terminal: true, runStatus: "running", phase: "done" } as never, ko)).toBe("종료");
+    expect(workPhaseLabel({ terminal: false, runStatus: "paused", phase: "thinking" } as never, ko)).toBe("멈춤");
+    expect(workPhaseLabel({ terminal: false, runStatus: "queued", phase: "queued" } as never, ko)).toBe("대기 중");
+    expect(workPhaseLabel({ terminal: false, runStatus: "running", phase: "thinking" } as never, ko)).toBe("생각 중");
+    expect(workPhaseLabel({ terminal: false, runStatus: "running", phase: "streaming" } as never, ko)).toBe("답을 쓰는 중");
+    expect(workPhaseLabel({ terminal: false, runStatus: "running", phase: "tool_call" } as never, ko)).toBe("진행 중");
   });
 });
 
@@ -254,7 +394,92 @@ describe("영어 로케일에서 상태 낱말 함수를 부르는 호출처는 
         { formatMessage: fm }
       );
       expect(rail?.label).toBeDefined();
-      out.push(rail?.label ?? "");
+      out.push(rail?.label ?? "", rail?.text ?? "", ...(rail?.agents.map((a) => a.word) ?? []));
+
+      // #7317 새 자리: activitySuffix · RAIL_WORD · channelAgentNow · triggerChip · adeControl · workLog · TURN_STALE_SENTENCE · UNKNOWN_AGENT_NAME
+      out.push(turnStaleSentence(fm), unknownAgentName(fm));
+      for (const p of Object.keys(RAIL_WORD) as RailPhase[]) {
+        out.push(railWord(p, fm));
+      }
+      for (const face of triggerChipFaces(fm)) {
+        out.push(face.word);
+      }
+      out.push(
+        activitySuffix({ key: "k", memberId: "a", name: { name: "Atlas" }, state: "awaiting_approval" }, fm),
+        activitySuffix({ key: "k", memberId: "a", name: { name: "Atlas" }, state: "working" }, fm),
+        activitySuffix({ key: "k", memberId: "a", name: { name: "Atlas" }, state: "queued" }, fm),
+        activitySuffix({ key: "k", memberId: "a", name: { name: "Atlas" }, state: "queued", server: facts({ phase: "queued", queuePosition: 2 }) }, fm),
+        activitySuffix({ key: "k", memberId: "a", name: { name: "Atlas" }, state: "queued", server: facts({ phase: "queued", queuedAtMs: NOW - 10 * 60_000 }) }, fm, NOW)
+      );
+      const baseRun = {
+        id: "r1",
+        channelId: "chan-1",
+        agentMemberId: "a1",
+        status: "running",
+        phase: "running",
+        leaseState: "live",
+        stepCount: 0,
+        ahead: [],
+        createdAtMs: NOW - 10 * 60_000,
+        updatedAtMs: NOW,
+      } as unknown as AgentRunProgress;
+      const chipRuns: Partial<AgentRunProgress>[] = [
+        { phase: "queued", status: "queued", createdAtMs: NOW - 1_000 },
+        { phase: "claimed", status: "queued" },
+        { phase: "running", status: "running" },
+        { phase: "awaiting_approval", status: "awaiting_approval" },
+        { phase: "paused", status: "paused" },
+        { phase: "queued", status: "queued", createdAtMs: NOW - 10 * 60_000 },
+        { phase: "timed_out", status: "timed_out" },
+        { phase: "timed_out", status: "timed_out", endReason: "lease_abandoned" },
+        { phase: "failed", status: "failed" },
+        { phase: "cancelled", status: "cancelled", endReason: "approval_rejected" },
+        { phase: "timed_out", status: "timed_out", endReason: "approval_expired" },
+      ];
+      for (const patch of chipRuns) {
+        const chip = triggerChip([{ ...baseRun, ...patch }], nameFor, NOW, { formatMessage: fm });
+        if (chip) out.push(chip.word, chip.label);
+      }
+      const multiChip = triggerChip(
+        [{ ...baseRun, phase: "failed", status: "failed" }, { ...baseRun, id: "r2", agentMemberId: "a2", phase: "failed", status: "failed" }],
+        (id) => ({ name: id === "a1" ? "Atlas" : "Nova" }),
+        NOW,
+        { formatMessage: fm }
+      );
+      if (multiChip) out.push(multiChip.word, multiChip.label);
+
+      const nowMap = channelAgentNow([{ ...baseRun, phase: "running" }], "chan-1", NOW, { formatMessage: fm });
+      for (const row of nowMap.values()) out.push(row.word);
+
+      for (const item of adeItemsFromTurns(
+        [
+          signal({ state: "queued", server: facts({ phase: "claimed" }) }),
+          signal({ memberId: "a2", state: "queued" }),
+          signal({ memberId: "a3", state: "working" }),
+          signal({ memberId: "a4", state: "awaiting_approval" }),
+        ],
+        () => ({ name: "" }),
+        fm
+      )) {
+        out.push(item.title, item.detail ?? "");
+      }
+
+      for (const runStatus of ["succeeded", "failed", "cancelled", "timed_out", "running"] as const) {
+        out.push(
+          workLogStateLabel({ state: "working", closed: { runStatus, phase: runStatus === "failed" ? "error" : "done" } } as never, "closed", null, undefined, fm),
+          workPhaseLabel({ terminal: true, runStatus, phase: runStatus === "failed" ? "error" : "done" } as never, fm)
+        );
+      }
+      out.push(
+        workLogStateLabel({ state: "working" } as never, "quiet", null, undefined, fm),
+        workLogStateLabel({ state: "working" } as never, "live", null, undefined, fm),
+        workPhaseLabel({ terminal: false, runStatus: "paused", phase: "thinking" } as never, fm),
+        workPhaseLabel({ terminal: false, runStatus: "queued", phase: "queued" } as never, fm),
+        workPhaseLabel({ terminal: false, runStatus: "running", phase: "thinking" } as never, fm),
+        workPhaseLabel({ terminal: false, runStatus: "running", phase: "streaming" } as never, fm),
+        workPhaseLabel({ terminal: false, runStatus: "running", phase: "tool_call" } as never, fm)
+      );
+
       expect(out.filter((s) => NO_HANGUL.test(s)), code).toEqual([]);
     });
   }

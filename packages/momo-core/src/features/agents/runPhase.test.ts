@@ -5,12 +5,17 @@ import type { AgentRunProgress } from "../../lib/api";
 import { agentRunProgressFromWire, agentRunProgressPageFromWire } from "../../lib/api";
 import { asAgentRunEventFrame } from "../../lib/realtimeEvents";
 import { WireShapeError } from "../../lib/wire";
-import { activityLines, agentTurnBadgeCopy } from "./turnCopy";
+import {
+  activityLines as rawActivityLines,
+  agentTurnBadgeCopy as rawAgentTurnBadgeCopy,
+  type AgentLivenessLookup,
+  type AgentNameLookup,
+} from "./turnCopy";
 import {
   endReasonText,
   isOpenRunPhase,
   runPhaseDetail,
-  runPhaseLabel,
+  runPhaseLabel as rawRunPhaseLabel,
   serverFactsOf,
   signalFromProgress,
 } from "./runPhase";
@@ -19,15 +24,34 @@ import {
   isStaleSignal,
   mergeAgentWorkingSignals,
   resolveAgentWorkingSignals,
+  type AgentWorkingSignal,
+  type ServerRunFacts,
 } from "./workingSignal";
 import {
   appendProgress,
   openWorkLog,
   workLogLiveness,
-  workLogStateLabel,
+  workLogStateLabel as rawWorkLogStateLabel,
+  type WorkLog,
+  type WorkLogLiveness,
 } from "./workLog";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const runPhaseLabel = (facts: ServerRunFacts) => rawRunPhaseLabel(facts, ko);
+const agentTurnBadgeCopy = (turns: readonly AgentWorkingSignal[], nameFor: AgentNameLookup) =>
+  rawAgentTurnBadgeCopy(turns, nameFor, ko);
+const workLogStateLabel = (
+  log: WorkLog,
+  liveness: WorkLogLiveness,
+  server?: ServerRunFacts | null,
+  nowMs?: number
+) => rawWorkLogStateLabel(log, liveness, server, nowMs, ko);
+const activityLines = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  limit?: number,
+  livenessFor?: AgentLivenessLookup
+) => rawActivityLines(turns, nameFor, ko, limit, livenessFor);
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;

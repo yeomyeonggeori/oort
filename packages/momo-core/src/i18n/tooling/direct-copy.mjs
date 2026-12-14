@@ -34,6 +34,40 @@ export const ANCHOR_SEAL = '46ba42caa717a872cd05396f14a0fd7d42ca134f091202b774a9
 export const DIMENSIONS = Object.freeze(['ko', 'en', 'cat']);
 
 /**
+ * 화면에 그리지 않는 언어 자료(옛 말 표 · 금지 줄, ⌘K 검색 별칭 등)의 갈래(#6851).
+ * 화면에 나가는 글(`ko`/`en`/`cat`)과 따로 세어 상한(`max`)을 잠근다.
+ * 여기 든 상수 · 필드는 화면에 그리는 길이 없어야 하며, `findLanguageDataRenderViolations`가
+ * 모든 제품 소스에서 그 조건을 확인한다.
+ */
+export const LANGUAGE_DATA = Object.freeze({
+  'packages/momo-core/src/features/ai/aiHubModel.ts': Object.freeze({
+    LEGACY_TERM_MAP: Object.freeze({
+      max: 93,
+      kind: 'gate-data',
+      allowedProductFiles: Object.freeze(['packages/momo-core/src/features/ai/aiHubModel.ts']),
+    }),
+    AI_GLOSSARY_ABSORBS: Object.freeze({
+      max: 40,
+      kind: 'gate-data',
+      allowedProductFiles: Object.freeze(['packages/momo-core/src/features/ai/aiHubModel.ts']),
+    }),
+    AI_GLOSSARY_BANS: Object.freeze({
+      max: 1,
+      kind: 'gate-data',
+      allowedProductFiles: Object.freeze(['packages/momo-core/src/features/ai/aiHubModel.ts']),
+    }),
+    'AI_HUB_SECTIONS.keywords': Object.freeze({
+      max: 14,
+      kind: 'search-alias',
+      allowedProductFiles: Object.freeze([
+        'packages/momo-core/src/features/ai/aiHubModel.ts',
+        'packages/momo-core/src/features/commands/registry.ts',
+      ]),
+    }),
+  }),
+});
+
+/**
  * Every surface counts Korean anywhere and English only where it is copy (#5589 fix round 1: the
  * clients' old #4834 "any one-word literal" rule counted class names and state words — ~90% noise
  * that a strict ratchet turned into landing stops). The core excludes only the dictionary itself
@@ -112,14 +146,37 @@ const COMPARISON = new Set([
  * English copy, wherever it sits (`title: "releaseNotes.v0145.keptEmoticonsTitle"`, a key map) —
  * the exact catalog decides, never the dotted shape (#5589 r2 H1).
  */
-export function extractDirectCopy(file, source, knownKeys = []) {
-  const result = {ko: 0, en: 0, cat: 0, unknownKeys: []};
+function extractFileCounts(file, source, knownKeys = []) {
+  const result = {ko: 0, en: 0, cat: 0, langData: 0, langDataBySlot: {}, unknownKeys: []};
   if (!isProductSource(file)) return result;
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
     /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const keys = new Set(knownKeys);
+  const langSpec = LANGUAGE_DATA[file];
   const calleeOf = node => node.expression.getText(sf);
   const isFormatCall = node => ts.isCallExpression(node) && FORMAT_CALL.test(calleeOf(node));
+  /** 이 리터럴이 `LANGUAGE_DATA[file]`에 등록된 비렌더 언어 자료 슬롯 안에 있으면 그 슬롯 이름을 돌려준다. */
+  function languageDataSlot(node) {
+    if (!langSpec) return undefined;
+    const propNames = [];
+    for (let p = node.parent; p; p = p.parent) {
+      if (ts.isPropertyAssignment(p)) {
+        propNames.push(p.name.getText(sf).replace(/['"]/g, ''));
+      }
+      if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)
+        && ts.isVariableDeclarationList(p.parent) && ts.isVariableStatement(p.parent.parent)
+        && p.parent.parent.parent === sf) {
+        const declName = p.name.text;
+        if (Object.hasOwn(langSpec, declName)) return declName;
+        for (const prop of propNames) {
+          const dotted = `${declName}.${prop}`;
+          if (Object.hasOwn(langSpec, dotted)) return dotted;
+        }
+        return undefined;
+      }
+    }
+    return undefined;
+  }
   /**
    * `skip` — never copy (imports, types, console/logger/log calls, a message key or frame name);
    * `korean` — only Korean counts: an Error message (diagnostics are English, so Korean in one is
@@ -209,7 +266,13 @@ export function extractDirectCopy(file, source, knownKeys = []) {
       // A whole string literal equal to a catalog key names a message; JSX text and template parts are shown as written.
       const isKey = (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && keys.has(node.text);
       if (!isName && text && !(attribute && TECH_ATTRIBUTE.test(attribute))) {
-        if (HANGUL.test(text)) result.ko++;
+        const slot = languageDataSlot(node);
+        if (slot) {
+          if (HANGUL.test(text)) {
+            result.langData++;
+            result.langDataBySlot[slot] = (result.langDataBySlot[slot] ?? 0) + 1;
+          }
+        } else if (HANGUL.test(text)) result.ko++;
         else if (!exempt && !isKey && /[a-zA-Z]/.test(text) && (ts.isJsxText(node) || surfaceContext(node))) result.en++;
       }
     }
@@ -217,6 +280,17 @@ export function extractDirectCopy(file, source, knownKeys = []) {
   }
   visit(sf);
   return result;
+}
+
+export function extractDirectCopy(file, source, knownKeys = []) {
+  const {ko, en, cat, unknownKeys} = extractFileCounts(file, source, knownKeys);
+  return {ko, en, cat, unknownKeys};
+}
+
+/** 파일 안의 비렌더 언어 자료(`LANGUAGE_DATA`) 갈래 수를 따로 센다(#6851). */
+export function extractLanguageData(file, source, knownKeys = []) {
+  const {langData, langDataBySlot} = extractFileCounts(file, source, knownKeys);
+  return {total: langData, slots: langDataBySlot};
 }
 
 function filesUnder(root) {
@@ -260,15 +334,175 @@ export function messageKeys(root = ROOT) {
  */
 export function scanSurface(surface, {root = ROOT, readSource, files, keys = messageKeys(root)} = {}) {
   const counts = {};
+  const langData = {};
   const unknownKeys = [];
   const paths = (files ?? surfaceFiles(surface, root)).filter(file => isProductSource(file) && surfaceOf(file) === surface).sort();
   for (const file of paths) {
     const source = readSource ? readSource(file) : readFileSync(join(root, file), 'utf8');
-    const {unknownKeys: unknown, ...count} = extractDirectCopy(file, source, keys);
+    const {unknownKeys: unknown, langData: langTotal, langDataBySlot, ...count} = extractFileCounts(file, source, keys);
     if (DIMENSIONS.some(d => count[d])) counts[file] = count;
+    if (langTotal > 0) langData[file] = {total: langTotal, slots: langDataBySlot};
     unknownKeys.push(...unknown.map(key => `${file}: unknown message key ${key}`));
   }
-  return {counts, unknownKeys};
+  return {counts, langData, unknownKeys};
+}
+
+/** 언어 자료 갈래의 수가 선언된 상한(`LANGUAGE_DATA`)을 넘지 않는지 확인한다(#6851). */
+export function checkLanguageData(surface, langData) {
+  const failures = [];
+  for (const [file, slots] of Object.entries(LANGUAGE_DATA)) {
+    if (surfaceOf(file) !== surface) continue;
+    const scanned = langData[file]?.slots ?? {};
+    for (const [slot, spec] of Object.entries(slots)) {
+      const actual = scanned[slot] ?? 0;
+      if (actual > spec.max) {
+        failures.push(`${file} (${slot}): language-data ${spec.max} → ${actual}; language-data counts may not grow (#6851)`);
+      }
+    }
+  }
+  return failures;
+}
+
+/**
+ * 언어 자료 갈래에 든 상수 · 필드가 화면에 그려지는 길로 흘러가지 않는지 모든 제품 소스를 검사한다(#6851).
+ * - 상수 전체(`LEGACY_TERM_MAP` 등): `allowedProductFiles` 밖의 제품 파일이 참조하면 위반.
+ * - 필드(`AI_HUB_SECTIONS.keywords`): `allowedProductFiles` 밖에서 `.keywords`를 읽거나,
+ *   허용 파일 안에서도 `keywords` 속성 전달 외(예: JSX · title · status)로 쓰면 위반.
+ */
+export function findLanguageDataRenderViolations({root = ROOT, readSource, files} = {}) {
+  const violations = [];
+  const allFiles = (files ?? Object.keys(SURFACES).flatMap(surface => surfaceFiles(surface, root)))
+    .filter(file => isProductSource(file) && surfaceOf(file))
+    .sort();
+  const wholeSymbols = [];
+  const fieldSymbols = [];
+  for (const [ownerFile, slots] of Object.entries(LANGUAGE_DATA)) {
+    for (const [slot, spec] of Object.entries(slots)) {
+      const allowed = new Set(spec.allowedProductFiles ?? [ownerFile]);
+      const dot = slot.indexOf('.');
+      if (dot < 0) wholeSymbols.push({ownerFile, slot, allowed});
+      else fieldSymbols.push({ownerFile, slot, container: slot.slice(0, dot), prop: slot.slice(dot + 1), allowed});
+    }
+  }
+  const stringLiteralText = node => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : undefined);
+  for (const file of allFiles) {
+    const source = readSource ? readSource(file) : readFileSync(join(root, file), 'utf8');
+    const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
+      /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const isJsxDescendant = node => {
+      for (let p = node.parent; p; p = p.parent) {
+        if (ts.isJsxExpression(p) || ts.isJsxElement(p) || ts.isJsxSelfClosingElement(p)) return true;
+      }
+      return false;
+    };
+    const isKeywordsPassThrough = node => {
+      for (let p = node.parent; p; p = p.parent) {
+        if (ts.isPropertyAssignment(p) && p.name.getText(sf).replace(/['"]/g, '') === 'keywords') return true;
+      }
+      return false;
+    };
+    // 이 파일이 각 필드 컨테이너(예: AI_HUB_SECTIONS, aiHubSection)를 참조하는지 먼저 수집한다.
+    const referencedContainers = new Set();
+    const collectContainers = node => {
+      if (ts.isIdentifier(node)) {
+        for (const entry of fieldSymbols) {
+          if (node.text === entry.container || node.text === 'aiHubSection') referencedContainers.add(entry.slot);
+        }
+      }
+      ts.forEachChild(node, collectContainers);
+    };
+    collectContainers(sf);
+    // 허용된 비소유 파일(예: registry.ts)에서 `AI_HUB_SECTIONS.map(...)` 콜백의 파라미터/바인딩 이름을 추적한다.
+    const mappedParamsBySlot = new Map();
+    const collectMappedParams = node => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        && ts.isIdentifier(node.expression.expression) && node.expression.name.text === 'map') {
+        const target = node.expression.expression.text;
+        const cb = node.arguments[0];
+        if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters[0]) {
+          for (const entry of fieldSymbols) {
+            if (entry.container !== target) continue;
+            const set = mappedParamsBySlot.get(entry.slot) ?? new Set();
+            const paramName = cb.parameters[0].name;
+            if (ts.isIdentifier(paramName)) set.add(paramName.text);
+            else if (ts.isObjectBindingPattern(paramName)) {
+              for (const el of paramName.elements) {
+                const key = el.propertyName ? el.propertyName.getText(sf).replace(/['"]/g, '') : el.name.getText(sf);
+                if (key === entry.prop && ts.isIdentifier(el.name)) set.add(`__destructured__:${el.name.text}`);
+              }
+            }
+            mappedParamsBySlot.set(entry.slot, set);
+          }
+        }
+      }
+      ts.forEachChild(node, collectMappedParams);
+    };
+    collectMappedParams(sf);
+
+    const checkFieldUse = (node, entry, fromMapped = false) => {
+      if (!entry.allowed.has(file)) {
+        violations.push(`${file}: reads language-data field ${entry.slot} outside allowed search-alias path (#6851)`);
+      } else if (file !== entry.ownerFile && fromMapped && (!isKeywordsPassThrough(node) || isJsxDescendant(node))) {
+        violations.push(`${file}: uses language-data field ${entry.slot} outside a keywords pass-through (#6851)`);
+      }
+    };
+    const visit = node => {
+      if (ts.isIdentifier(node)) {
+        for (const entry of wholeSymbols) {
+          if (node.text !== entry.slot) continue;
+          if (!entry.allowed.has(file)) {
+            violations.push(`${file}: references language-data constant ${entry.slot} (non-rendered data only, #6851)`);
+          } else if (isJsxDescendant(node)) {
+            violations.push(`${file}: renders language-data constant ${entry.slot} inside JSX (#6851)`);
+          }
+        }
+        // 허용 파일에서 구조분해된 바인딩(예: `AI_HUB_SECTIONS.map(({ keywords }) => ...)`) 사용 추적
+        for (const entry of fieldSymbols) {
+          const params = mappedParamsBySlot.get(entry.slot);
+          if (params?.has(`__destructured__:${node.text}`) && !(ts.isBindingElement(node.parent) && node.parent.name === node)) {
+            checkFieldUse(node, entry, true);
+          }
+        }
+      }
+      if (ts.isElementAccessExpression(node)) {
+        const key = stringLiteralText(node.argumentExpression);
+        if (key) {
+          for (const entry of wholeSymbols) {
+            if (key === entry.slot && !entry.allowed.has(file)) {
+              violations.push(`${file}: references language-data constant ${entry.slot} via bracket access (#6851)`);
+            }
+          }
+          for (const entry of fieldSymbols) {
+            if (key !== entry.prop || !referencedContainers.has(entry.slot)) continue;
+            const exprText = node.expression.getText(sf);
+            const params = mappedParamsBySlot.get(entry.slot);
+            const fromMapped = exprText.includes(entry.container) || exprText.includes('aiHubSection') || Boolean(params?.has(exprText));
+            checkFieldUse(node, entry, fromMapped);
+          }
+        }
+      }
+      if (ts.isPropertyAccessExpression(node)) {
+        for (const entry of fieldSymbols) {
+          if (node.name.text !== entry.prop || !referencedContainers.has(entry.slot)) continue;
+          const exprText = node.expression.getText(sf);
+          const params = mappedParamsBySlot.get(entry.slot);
+          const fromMapped = exprText.includes(entry.container) || exprText.includes('aiHubSection') || Boolean(params?.has(exprText));
+          checkFieldUse(node, entry, fromMapped);
+        }
+      }
+      if (ts.isBindingElement(node)) {
+        const key = node.propertyName ? node.propertyName.getText(sf).replace(/['"]/g, '') : node.name.getText(sf);
+        for (const entry of fieldSymbols) {
+          if (key === entry.prop && referencedContainers.has(entry.slot) && !entry.allowed.has(file)) {
+            violations.push(`${file}: destructures language-data field ${entry.slot} outside allowed search-alias path (#6851)`);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return [...new Set(violations)];
 }
 
 // ---- ledger -------------------------------------------------------------------------------
@@ -388,9 +622,11 @@ export function readLedger(path = join(ROOT, LEDGER_PATH)) {
 export function checkSurface(surface, {root = ROOT, ledger = readLedger(join(root, LEDGER_PATH)), seal = ANCHOR_SEAL} = {}) {
   const problems = validateLedger(ledger, {seal});
   if (problems.length) throw new Error(`Direct UI copy guard (ledger):\n${problems.join('\n')}`);
-  const {counts, unknownKeys} = scanSurface(surface, {root});
+  const {counts, langData, unknownKeys} = scanSurface(surface, {root});
   const {increases, decreases} = compareSurface(ledger, surface, counts);
-  const failures = [...increases, ...decreases, ...unknownKeys];
+  const langFailures = checkLanguageData(surface, langData);
+  const renderViolations = findLanguageDataRenderViolations({root, files: surfaceFiles(surface, root)});
+  const failures = [...increases, ...decreases, ...langFailures, ...renderViolations, ...unknownKeys];
   if (failures.length) throw new Error(`Direct UI copy guard (${surface}):\n${failures.join('\n')}`);
   return counts;
 }
@@ -595,13 +831,15 @@ function scanCommit(commit) {
 
 function scanAll(root = ROOT) {
   const counts = {};
+  const langData = {};
   const unknownKeys = [];
   for (const surface of Object.keys(SURFACES)) {
     const result = scanSurface(surface, {root});
     Object.assign(counts, result.counts);
+    Object.assign(langData, result.langData);
     unknownKeys.push(...result.unknownKeys);
   }
-  return {counts, unknownKeys};
+  return {counts, langData, unknownKeys};
 }
 
 function totals(counts) {
@@ -637,9 +875,9 @@ function main(argv) {
     return;
   }
   if (action === 'report') {
-    const {counts} = scanAll();
+    const {counts, langData} = scanAll();
     const ledger = readLedger(ledgerFile);
-    console.log(JSON.stringify({scan: totals(counts), anchor: ledger.anchor ? totals(ledger.anchor) : undefined}, null, 2));
+    console.log(JSON.stringify({scan: totals(counts), langData, anchor: ledger.anchor ? totals(ledger.anchor) : undefined}, null, 2));
     return;
   }
   if (action === 'shrink') {

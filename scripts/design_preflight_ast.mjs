@@ -91,9 +91,11 @@ export const EMDASH_CATEGORY = {
  * 전에 그 판정을 실제로 하라. 항목: 생각(생각하는 중,
  * workSessionModel 의 think 국면. #1509 전수 조사도 이것을 위반으로 세지 않았다),
  * 말(말하는 중, 허들 참가자 판의 「말하는 중」 — 시안 19 U3 확정 낱말, #2765. 「말」은 한자어가 아니고
- * 「발언 중」은 같은 뜻의 다른 낱말이라 확정 문구를 바꾸는 일이 된다).
+ * 「발언 중」은 같은 뜻의 다른 낱말이라 확정 문구를 바꾸는 일이 된다),
+ * 답(답하는 중, 대화 컴포저 활동 줄의 「…이/가 답하는 중」 — #4020 owner 결재 문장 조각을 #7317에서
+ * ko-KR 사전으로 이관. 단음절 「답 중」은 성립하지 않고, 이전에는 turnCopy.ts의 design-preflight-allow였다).
  */
-export const NATIVE_HANEUN_STEMS = ["생각", "말"];
+export const NATIVE_HANEUN_STEMS = ["생각", "말", "답"];
 
 const NATIVE_HANEUN_RE = new RegExp(
   `(^|[^가-힣])(${NATIVE_HANEUN_STEMS.join("|")})하는 중…?$`
