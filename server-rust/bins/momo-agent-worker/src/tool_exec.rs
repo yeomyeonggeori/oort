@@ -324,6 +324,12 @@ async fn memory_suggest(
         ));
     };
 
+    let sensitive_kind = mem::detect_sensitive_shape(&suggestion.text).or_else(|| {
+        suggestion
+            .subject
+            .as_deref()
+            .and_then(mem::detect_sensitive_shape)
+    });
     let proposed = mem::with_memory_tx_bounded(pool, workspace_id, 2_000, 10_000, move |conn| {
         Box::pin(async move { ms::propose(conn, run_id, &suggestion, &evidence_ids).await })
     })
@@ -332,10 +338,22 @@ async fn memory_suggest(
         Ok(Some(_)) => Ok(ToolResult::ok(&call.call_id, ms::OUTPUT_PROPOSED)),
         Ok(None) => Ok(ToolResult::ok(&call.call_id, ms::OUTPUT_DUPLICATE)),
         Err(error) => match ms::Refusal::classify(&error) {
-            Some(refusal) => Ok(ToolResult::error(
-                &call.call_id,
-                ms::refusal_output(refusal),
-            )),
+            Some(refusal) => {
+                if refusal == ms::Refusal::Content {
+                    if let Some(kind) = sensitive_kind {
+                        tracing::info!(
+                            run_id = %run_id,
+                            channel_id = %channel_id,
+                            kind = kind.as_str(),
+                            "memory_suggest: proposal refused by sensitive input filter"
+                        );
+                    }
+                }
+                Ok(ToolResult::error(
+                    &call.call_id,
+                    ms::refusal_output(refusal),
+                ))
+            }
             None => Err(error),
         },
     }
