@@ -1039,11 +1039,21 @@ export function Timeline({
   const topCheckRef = useRef<number | null>(null);
   const checkTopSoon = useCallback(() => {
     if (topCheckRef.current !== null) window.clearTimeout(topCheckRef.current);
-    topCheckRef.current = window.setTimeout(() => {
-      topCheckRef.current = null;
-      const scroller = scrollerElRef.current;
-      if (atTopRef.current && scroller !== null && scroller.scrollTop <= 0) onStartReachedRef.current?.();
-    }, TOP_REACH_SETTLE_MS);
+    const arm = () => {
+      topCheckRef.current = window.setTimeout(() => {
+        topCheckRef.current = null;
+        const scroller = scrollerElRef.current;
+        if (!atTopRef.current || scroller === null) return;
+        // 진입 자리 잡기(`data-placed`, `entryReveal.ts`) 전의 맨 위는 바닥으로 가는 길의 맨 위다 — 느린 기계에서 200ms 가 먼저 지나면 거기서
+        // 옛 쪽을 읽어 버렸다(#7347). 자리 잡을 때까지 다시 본다(`entryReveal` 의 안전판이 반드시 `data-placed` 를 세운다).
+        if (!scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+          arm();
+          return;
+        }
+        if (scroller.scrollTop <= 0) onStartReachedRef.current?.();
+      }, TOP_REACH_SETTLE_MS);
+    };
+    arm();
   }, []);
   useEffect(
     () => () => {
@@ -1064,6 +1074,17 @@ export function Timeline({
     },
     [checkTopSoon]
   );
+  // 가상 목록의 `startReached`(200ms 조절)도 같은 문을 지난다(#7347): 진입 자리 잡기 전에 나가면 바닥으로 가는 길의 맨 위에서 옛 쪽을 읽으므로,
+  // 상자가 있고 아직 `data-placed` 가 없으면 바로 부르지 않고 닿음 확인에 넘긴다(자리 잡은 뒤에도 맨 위면 거기서 읽는다).
+  const onVirtuosoStartReached = useCallback(() => {
+    const scroller = scrollerElRef.current;
+    if (scroller !== null && !scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+      atTopRef.current = true;
+      checkTopSoon();
+      return;
+    }
+    onStartReachedRef.current?.();
+  }, [checkTopSoon]);
 
   // 불러오기가 실패했다(#5221). 받아 둔 글이 **없으면** 제목 + 이유 한 줄 + 다시 시도 상자, **있으면** 상자로 덮지 않고
   // 목록은 그대로 두고 위에 한 줄만 건다(읽을 것이 있는데 화면을 비우면 정보를 버리는 일이다). 이유는 실패가 말하는
@@ -1129,7 +1150,7 @@ export function Timeline({
         data-testid="timeline-virtuoso"
         alignToBottom
         followOutput={followOutput}
-        startReached={onStartReached}
+        startReached={onStartReached ? onVirtuosoStartReached : undefined}
         atTopStateChange={onAtTopChange}
         scrollerRef={onScrollerRef}
         rangeChanged={({ startIndex, endIndex }) => {

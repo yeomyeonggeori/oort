@@ -363,6 +363,9 @@ export function useTimeline(
   const olderVisitRef = useRef(0);
   // 이어진 옛 쪽 실패 수와 마지막 실패 시각 — 맨 위 닿음으로 다시 읽을 때의 간격(`olderRetryGapMs`).
   const olderFailuresRef = useRef({ count: 0, atMs: 0 });
+  // 이 방문에서 마지막으로 합친 옛 쪽의 다음 읽을 자리. 합친 쪽이 `state.oldestSeq` 에 비치는 것은 다음 렌더라, 읽기가 끝난 뒤 그 렌더
+  // 전에 오는 부름(타이머로 나가는 맨 위 닿음 · 가상 목록 `startReached`)은 앞 렌더의 `readOlder` 로 같은 쪽을 한 번 더 읽는다.
+  const olderCursorRef = useRef<{ visit: number; before: number | null } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   // B11. Kept beside the messages rather than inside them: a reaction changes
   // far more often than the message it annotates, and folding it into the row
@@ -923,6 +926,7 @@ export function useTimeline(
         setOlderFailed(false);
         olderFailuresRef.current = { count: 0, atMs: 0 };
         olderVisitRef.current += 1;
+        olderCursorRef.current = null;
       }
       setRecoveryMarkers([]);
       setResume({ lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 });
@@ -1212,8 +1216,14 @@ export function useTimeline(
     async (manual: boolean) => {
       const visit = olderVisitRef.current;
       if (!channelId || reachedStart || olderFlightRef.current === visit) return;
-      const oldest = state.oldestSeq;
+      let oldest = state.oldestSeq;
       if (oldest === null) return;
+      const cursor = olderCursorRef.current;
+      if (cursor !== null && cursor.visit === visit) {
+        // 더 읽을 쪽이 없다는 답을 합친 뒤(`reachedStart` 가 아직 렌더 전)에는 읽지 않는다.
+        if (cursor.before === null) return;
+        oldest = Math.min(oldest, cursor.before);
+      }
       const failures = olderFailuresRef.current;
       if (!manual && failures.count > 0 && Date.now() - failures.atMs < olderRetryGapMs(failures.count)) return;
       olderFlightRef.current = visit;
@@ -1226,6 +1236,7 @@ export function useTimeline(
         // 떠난 대화의 쪽은 지금 대화에 합치지 않는다(합치면 앞 대화 줄이 섞이고, 가장 옛 줄이 내려가 지금 대화의 그 사이를 건너뛴다).
         if (channelRef.current !== channelId || olderVisitRef.current !== visit) return;
         applyBatch(page.messages);
+        olderCursorRef.current = { visit, before: page.nextBefore ?? null };
         hydrateUnfurls(page.messages, channelId);
         if (page.nextBefore === undefined) setReachedStart(true);
         if (channelRef.current === channelId) {
