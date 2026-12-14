@@ -59,6 +59,8 @@ export interface KeyboardShortcut {
 export interface ShortcutHelpGroup {
   id: string;
   title: string;
+  /** 화면 언어를 따르는 묶음 이름 사전 키(#6608). 설정 › 단축키와 도움말 상자가 같은 키를 읽는다. */
+  titleKey: PlainMessageKey;
   shortcuts: readonly KeyboardShortcut[];
 }
 
@@ -239,6 +241,7 @@ export const SHORTCUT_HELP_GROUPS: readonly ShortcutHelpGroup[] = [
   {
     id: "navigation",
     title: "탐색",
+    titleKey: "app.shortcutGroup.navigation",
     shortcuts: [
       OPEN_QUICK_SWITCHER_SHORTCUT,
       OPEN_NEW_DM_SHORTCUT,
@@ -252,11 +255,13 @@ export const SHORTCUT_HELP_GROUPS: readonly ShortcutHelpGroup[] = [
   {
     id: "actions",
     title: "작성과 동작",
+    titleKey: "app.shortcutGroup.actions",
     shortcuts: [PRIMARY_ACTION_SHORTCUT, HUDDLE_TOGGLE_SHORTCUT, HUDDLE_MUTE_SHORTCUT],
   },
   {
     id: "rows",
     title: "메시지 행",
+    titleKey: "app.shortcutGroup.rows",
     shortcuts: [ROW_ACTIONS_SHORTCUT],
   },
 ];

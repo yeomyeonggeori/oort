@@ -174,4 +174,60 @@ describe('ADR-0213 compiled message service', () => {
       }
     }
   });
+
+  it('ships all #6608 shortcut help, settings, and terminal keys across all 7 locales without Hangul leaks', async () => {
+    const plainKeys = [
+      'app.shortcutHelp.title',
+      'app.shortcutHelp.search',
+      'app.shortcutHelp.change',
+      'app.shortcutGroup.navigation',
+      'app.shortcutGroup.actions',
+      'app.shortcutGroup.rows',
+      'settings.shortcuts.title',
+      'settings.shortcuts.introDesktop',
+      'settings.shortcuts.introWeb',
+      'settings.shortcuts.searchPlaceholder',
+      'settings.shortcuts.searchLabel',
+      'settings.shortcuts.resetAll',
+      'settings.shortcuts.storageFailed',
+      'settings.shortcuts.empty',
+      'settings.shortcuts.groupWorkspaceTerminal',
+      'settings.shortcuts.groupWorkspaceTerminalDescDesktop',
+      'settings.shortcuts.groupWorkspaceTerminalDescWeb',
+      'settings.shortcuts.statusDesktopOnlyFixed',
+      'settings.shortcuts.statusFixed',
+      'settings.shortcuts.statusCustomized',
+      'settings.shortcuts.statusDefault',
+      'settings.shortcuts.capturePrompt',
+      'settings.shortcuts.change',
+      'settings.shortcuts.cancel',
+      'settings.shortcuts.reset',
+      'settings.shortcuts.swap',
+      'settings.shortcuts.sidebarTerminalNote',
+      'settings.terminal.sectionTitle',
+      'settings.terminal.shortcutsTitle',
+      'settings.terminal.shortcutsDescDesktop',
+      'settings.terminal.shortcutsDescWeb',
+      'settings.terminal.bindingToggleDock',
+      'settings.terminal.bindingToggleSidebar',
+    ] as const;
+
+    const ko = createMessageService({ messageLocale: 'ko-KR', catalog: await loadMessageCatalog('ko-KR') });
+    expect(ko.formatMessage('app.shortcutHelp.title')).toBe('키보드 단축키');
+    expect(ko.formatMessage('settings.shortcuts.title')).toBe('단축키');
+    expect(ko.formatMessage('settings.shortcuts.resetAll')).toBe('모두 초기화');
+
+    for (const locale of ['en-US', 'ja-JP', 'zh-Hans', 'zh-Hant', 'es-419', 'fr-FR'] as const) {
+      const catalog = await loadMessageCatalog(locale);
+      const service = createMessageService({ messageLocale: locale, catalog });
+      for (const key of plainKeys) {
+        expect(Object.hasOwn(catalog, key), `${locale} missing ${key}`).toBe(true);
+        const value = service.formatMessage(key);
+        expect(value.trim().length, `${locale} blank ${key}`).toBeGreaterThan(0);
+        expect(value, `${locale} hangul in ${key}`).not.toMatch(/[가-힣]/);
+      }
+      expect(Object.hasOwn(catalog, 'app.shortcutHelp.reopenHint'), `${locale} missing reopenHint`).toBe(true);
+      expect(service.formatMessage('app.shortcutHelp.reopenHint', { key: '?' })).not.toMatch(/[가-힣]/);
+    }
+  });
 });
