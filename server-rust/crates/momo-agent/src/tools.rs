@@ -819,7 +819,9 @@ fn helper_card_suggest_description(
         (true, true) => HELPER_CARD_SUGGEST_DESCRIPTION_ALL,
         (true, false) => HELPER_CARD_SUGGEST_DESCRIPTION_WORK_REQUEST,
         (false, true) => HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE,
-        (false, false) => HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE,
+        (false, false) => unreachable!(
+            "card_suggest_definition filters to TEAM_AI_SUGGESTABLE_COMMAND_IDS (work.request.open + appearance.*) and returns None when empty"
+        ),
     }
 }
 
@@ -2078,5 +2080,11 @@ mod tests {
         let unreadable_advertised = TeamAiRoles::unreadable().advertised_command_ids();
         assert!(unreadable_advertised.is_empty());
         assert!(card_suggest_definition(&unreadable_advertised).is_none());
+    }
+
+    #[test]
+    #[should_panic(expected = "TEAM_AI_SUGGESTABLE_COMMAND_IDS")]
+    fn helper_card_suggest_description_unreachable_branch_panics() {
+        let _ = helper_card_suggest_description(&[]);
     }
 }

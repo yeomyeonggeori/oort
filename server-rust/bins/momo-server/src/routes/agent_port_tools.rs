@@ -6967,15 +6967,15 @@ mod tests {
         }
     }
 
-    /// #6481, #6543, #6570 (ADR-0174 M6): `momo.command_suggest` props assembly and wallpaper
-    /// provenance live in **one** transaction-scoped function
+    /// #6481, #6543, #6570, #6613 (ADR-0174 M6): `momo.command_suggest` props assembly and
+    /// wallpaper provenance live in **one** transaction-scoped function
     /// (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), enforced structurally
     /// by keeping `COMMAND_SUGGEST_PROPS_KEY`, `COMMAND_SUGGEST_VERSION`, `command_suggest_props`,
     /// and `PropsGateProof` module-private inside `momo-workspace-actions`, and by keeping every
     /// field of `ValidatedSuggestion` private inside `momo-agent`.
     ///
-    /// As a second layer, this test tokenizes every production Rust source under `server-rust/` and
-    /// checks:
+    /// As a second layer, this test tokenizes every production Rust source under `server-rust/`
+    /// (including decoding `\x..`, `\u{...}`, and line-continuation string escapes) and checks:
     /// 1. all three doors (hosted, worker, and team AI helper) call `command_suggest_props_in_tx`;
     /// 2. no production source outside `crates/momo-workspace-actions/src/card_suggest.rs` mentions
     ///    `command_suggest_props`, `PropsGateProof`, `COMMAND_SUGGEST_PROPS_KEY`,
@@ -6983,10 +6983,16 @@ mod tests {
     ///    split `command_suggest` key fragments), or calls `wallpaper_attachment_allowed_in_tx`;
     /// 3. the key-owning file itself (`crates/momo-workspace-actions/src/card_suggest.rs`) is NOT
     ///    blanket-exempted — its **only** visible (`pub` / `pub(...)`) item is
-    ///    `command_suggest_props_in_tx`, so adding a differently named public props assembler or
-    ///    widening the envelope constants turns this test red;
+    ///    `command_suggest_props_in_tx`, its occurrences of `COMMAND_SUGGEST_PROPS_KEY` (2),
+    ///    `COMMAND_SUGGEST_VERSION` (2), `command_suggest_props` (2), `PropsGateProof` (3), and
+    ///    envelope key string literals (1) are pinned, and it contains **zero** `impl ... for`
+    ///    trait implementations (which could expose an assembler without a `pub` keyword);
     /// 4. `ValidatedSuggestion` keeps every struct field private (zero `pub` tokens inside its
-    ///    struct definition) and is constructed only once in `momo-agent/src/card_suggest.rs`.
+    ///    struct definition), is constructed only once in `momo-agent/src/card_suggest.rs` (zero
+    ///    `Self { ... }` literals), has its derives pinned to `[Debug, Clone, PartialEq, Eq]` with
+    ///    no other outer attributes (catching `Default`, `Deserialize`, or `cfg_attr` derives),
+    ///    and only `validate_suggestion` / `validate_suggestion_among` return `Self` or
+    ///    `ValidatedSuggestion`.
     #[test]
     fn every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate() {
         #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6994,6 +7000,117 @@ mod tests {
             Ident(String),
             Str(String),
             Punct(char),
+        }
+
+        /// Read a Rust `"..."` (`allow_unicode = true`) or `b"..."` (`allow_unicode = false`)
+        /// literal starting immediately after the opening `"`, decoding `\n`/`\r`/`\t`/`\0`/
+        /// `\\`/`\"`/`\'`, line continuations (`\` + newline + whitespace), `\xHH`, and
+        /// `\u{H...}` (with optional `_` separators).
+        fn read_escaped_string(
+            src: &str,
+            bytes: &[u8],
+            i: &mut usize,
+            allow_unicode: bool,
+        ) -> String {
+            let mut content = String::new();
+            while *i < bytes.len() {
+                if bytes[*i] == b'\\' {
+                    match bytes.get(*i + 1) {
+                        Some(&b'n') => {
+                            content.push('\n');
+                            *i += 2;
+                        }
+                        Some(&b'r') => {
+                            content.push('\r');
+                            *i += 2;
+                        }
+                        Some(&b't') => {
+                            content.push('\t');
+                            *i += 2;
+                        }
+                        Some(&b'0') => {
+                            content.push('\0');
+                            *i += 2;
+                        }
+                        Some(&b'\\') => {
+                            content.push('\\');
+                            *i += 2;
+                        }
+                        Some(&b'"') => {
+                            content.push('"');
+                            *i += 2;
+                        }
+                        Some(&b'\'') => {
+                            content.push('\'');
+                            *i += 2;
+                        }
+                        Some(&b'\n') => {
+                            *i += 2;
+                            while *i < bytes.len()
+                                && matches!(bytes[*i], b' ' | b'\t' | b'\n' | b'\r')
+                            {
+                                *i += 1;
+                            }
+                        }
+                        Some(&b'\r') if bytes.get(*i + 2) == Some(&b'\n') => {
+                            *i += 3;
+                            while *i < bytes.len()
+                                && matches!(bytes[*i], b' ' | b'\t' | b'\n' | b'\r')
+                            {
+                                *i += 1;
+                            }
+                        }
+                        Some(&b'x') => {
+                            if let Some(hex) = src.get(*i + 2..*i + 4) {
+                                if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                                    content.push(byte as char);
+                                    *i += 4;
+                                    continue;
+                                }
+                            }
+                            content.push('x');
+                            *i += 2;
+                        }
+                        Some(&b'u') if allow_unicode && bytes.get(*i + 2) == Some(&b'{') => {
+                            let start = *i + 3;
+                            if let Some(rel_end) = bytes[start..].iter().position(|&b| b == b'}') {
+                                let end = start + rel_end;
+                                let hex: String =
+                                    src[start..end].chars().filter(|c| *c != '_').collect();
+                                if !hex.is_empty() && hex.len() <= 6 {
+                                    if let Some(ch) =
+                                        u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32)
+                                    {
+                                        content.push(ch);
+                                        *i = end + 1;
+                                        continue;
+                                    }
+                                }
+                            }
+                            content.push('u');
+                            *i += 2;
+                        }
+                        Some(&other) => {
+                            content.push(other as char);
+                            *i += 2;
+                        }
+                        None => {
+                            *i += 1;
+                        }
+                    }
+                } else if bytes[*i] == b'"' {
+                    *i += 1;
+                    break;
+                } else if allow_unicode {
+                    let ch = src[*i..].chars().next().unwrap();
+                    content.push(ch);
+                    *i += ch.len_utf8();
+                } else {
+                    content.push(bytes[*i] as char);
+                    *i += 1;
+                }
+            }
+            content
         }
 
         fn tokenize_rust(src: &str) -> Vec<Tok> {
@@ -7054,30 +7171,7 @@ mod tests {
                         if bytes[i] == b'b' && bytes.get(i + 1) == Some(&b'"') {
                             // Byte string `b"..."`.
                             i += 2;
-                            let mut content = String::new();
-                            while i < bytes.len() {
-                                if bytes[i] == b'\\' {
-                                    if let Some(&esc) = bytes.get(i + 1) {
-                                        content.push(match esc {
-                                            b'n' => '\n',
-                                            b'r' => '\r',
-                                            b't' => '\t',
-                                            b'0' => '\0',
-                                            other => other as char,
-                                        });
-                                        i += 2;
-                                    } else {
-                                        i += 1;
-                                    }
-                                } else if bytes[i] == b'"' {
-                                    i += 1;
-                                    break;
-                                } else {
-                                    content.push(bytes[i] as char);
-                                    i += 1;
-                                }
-                            }
-                            out.push(Tok::Str(content));
+                            out.push(Tok::Str(read_escaped_string(src, bytes, &mut i, false)));
                         } else {
                             let is_byte = bytes[i] == b'b';
                             let mut j = if is_byte { i + 2 } else { i + 1 };
@@ -7138,31 +7232,7 @@ mod tests {
                     // Regular string literal `"..."`.
                     b'"' => {
                         i += 1;
-                        let mut content = String::new();
-                        while i < bytes.len() {
-                            if bytes[i] == b'\\' {
-                                if let Some(&esc) = bytes.get(i + 1) {
-                                    content.push(match esc {
-                                        b'n' => '\n',
-                                        b'r' => '\r',
-                                        b't' => '\t',
-                                        b'0' => '\0',
-                                        other => other as char,
-                                    });
-                                    i += 2;
-                                } else {
-                                    i += 1;
-                                }
-                            } else if bytes[i] == b'"' {
-                                i += 1;
-                                break;
-                            } else {
-                                let ch = src[i..].chars().next().unwrap();
-                                content.push(ch);
-                                i += ch.len_utf8();
-                            }
-                        }
-                        out.push(Tok::Str(content));
+                        out.push(Tok::Str(read_escaped_string(src, bytes, &mut i, true)));
                     }
                     // Char literal `'a'` / `'\n'` / `'\''` vs lifetime `'a`.
                     b'\'' => {
@@ -7347,6 +7417,261 @@ mod tests {
             items
         }
 
+        /// Return `true` when `tokens[for_idx]` (`for`) starts a higher-ranked lifetime binder
+        /// `for<'a, ...>` (lifetimes are stripped by `tokenize_rust`, leaving only `,` inside `<...>`).
+        fn is_hrtb_for(tokens: &[Tok], for_idx: usize) -> bool {
+            if tokens.get(for_idx + 1) != Some(&Tok::Punct('<')) {
+                return false;
+            }
+            let mut k = for_idx + 2;
+            while let Some(tok) = tokens.get(k) {
+                match tok {
+                    Tok::Punct('>') => return true,
+                    Tok::Punct(',') => k += 1,
+                    _ => return false,
+                }
+            }
+            false
+        }
+
+        /// Count `impl ... for` trait implementations in `tokens` (#6613).
+        fn count_trait_impls(tokens: &[Tok]) -> usize {
+            let mut count = 0usize;
+            let mut i = 0;
+            while i < tokens.len() {
+                if tokens[i] == Tok::Ident("impl".into()) {
+                    let mut j = i + 1;
+                    let mut angle_depth = 0usize;
+                    while j < tokens.len() {
+                        match &tokens[j] {
+                            Tok::Punct('(') => j = skip_balanced(tokens, j, '(', ')'),
+                            Tok::Punct('[') => j = skip_balanced(tokens, j, '[', ']'),
+                            Tok::Punct('<') => {
+                                angle_depth += 1;
+                                j += 1;
+                            }
+                            Tok::Punct('>')
+                                if angle_depth > 0
+                                    && !matches!(
+                                        tokens.get(j.wrapping_sub(1)),
+                                        Some(Tok::Punct('-' | '='))
+                                    ) =>
+                            {
+                                angle_depth -= 1;
+                                j += 1;
+                            }
+                            Tok::Punct('{')
+                            | Tok::Punct(';')
+                            | Tok::Punct('=')
+                            | Tok::Punct(')')
+                            | Tok::Punct(',')
+                                if angle_depth == 0 =>
+                            {
+                                break;
+                            }
+                            Tok::Ident(id) if angle_depth == 0 && id == "where" => {
+                                break;
+                            }
+                            Tok::Ident(id)
+                                if angle_depth == 0 && id == "for" && !is_hrtb_for(tokens, j) =>
+                            {
+                                count += 1;
+                                break;
+                            }
+                            _ => j += 1,
+                        }
+                    }
+                }
+                i += 1;
+            }
+            count
+        }
+
+        /// Collect every `fn <name>` whose return type mentions `Self` or `ValidatedSuggestion` (#6613).
+        fn functions_returning_validated_or_self(tokens: &[Tok]) -> Vec<String> {
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < tokens.len() {
+                if tokens[i] == Tok::Ident("fn".into()) {
+                    let Some(Tok::Ident(name)) = tokens.get(i + 1) else {
+                        i += 1;
+                        continue;
+                    };
+                    let mut j = i + 2;
+                    if tokens.get(j) == Some(&Tok::Punct('<')) {
+                        let mut angle = 0usize;
+                        while j < tokens.len() {
+                            match tokens[j] {
+                                Tok::Punct('(') => {
+                                    j = skip_balanced(tokens, j, '(', ')');
+                                    continue;
+                                }
+                                Tok::Punct('[') => {
+                                    j = skip_balanced(tokens, j, '[', ']');
+                                    continue;
+                                }
+                                Tok::Punct('<') => angle += 1,
+                                Tok::Punct('>')
+                                    if !matches!(
+                                        tokens.get(j.wrapping_sub(1)),
+                                        Some(Tok::Punct('-' | '='))
+                                    ) =>
+                                {
+                                    angle -= 1;
+                                    if angle == 0 {
+                                        j += 1;
+                                        break;
+                                    }
+                                }
+                                _ => {}
+                            }
+                            j += 1;
+                        }
+                    }
+                    if tokens.get(j) != Some(&Tok::Punct('(')) {
+                        i += 1;
+                        continue;
+                    }
+                    j = skip_balanced(tokens, j, '(', ')');
+                    if tokens.get(j) == Some(&Tok::Punct('-'))
+                        && tokens.get(j + 1) == Some(&Tok::Punct('>'))
+                    {
+                        let ret_start = j + 2;
+                        let mut k = ret_start;
+                        let mut angle = 0usize;
+                        while k < tokens.len() {
+                            match &tokens[k] {
+                                Tok::Punct('(') => k = skip_balanced(tokens, k, '(', ')'),
+                                Tok::Punct('[') => k = skip_balanced(tokens, k, '[', ']'),
+                                Tok::Punct('<') => {
+                                    angle += 1;
+                                    k += 1;
+                                }
+                                Tok::Punct('>')
+                                    if angle > 0
+                                        && !matches!(
+                                            tokens.get(k.wrapping_sub(1)),
+                                            Some(Tok::Punct('-' | '='))
+                                        ) =>
+                                {
+                                    angle -= 1;
+                                    k += 1;
+                                }
+                                Tok::Punct('{') | Tok::Punct(';') if angle == 0 => break,
+                                Tok::Ident(id) if angle == 0 && id == "where" => break,
+                                _ => k += 1,
+                            }
+                        }
+                        let ret_tokens = &tokens[ret_start..k];
+                        if has_ident(ret_tokens, "ValidatedSuggestion")
+                            || has_ident(ret_tokens, "Self")
+                        {
+                            out.push(name.clone());
+                        }
+                    }
+                }
+                i += 1;
+            }
+            out
+        }
+
+        /// Collect every `#[derive(...)]` trait path and any non-derive outer attribute attached to
+        /// the `struct` at `struct_pos` (#6613).
+        fn struct_outer_attributes(
+            tokens: &[Tok],
+            struct_pos: usize,
+        ) -> (Vec<String>, Vec<String>) {
+            let mut item_start = struct_pos;
+            if item_start > 0 && tokens[item_start - 1] == Tok::Punct(')') {
+                let mut depth = 0usize;
+                let mut k = item_start;
+                while k > 0 {
+                    k -= 1;
+                    match tokens[k] {
+                        Tok::Punct(')') => depth += 1,
+                        Tok::Punct('(') => {
+                            depth -= 1;
+                            if depth == 0 {
+                                if k > 0 && tokens[k - 1] == Tok::Ident("pub".into()) {
+                                    item_start = k - 1;
+                                }
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            } else if item_start > 0 && tokens[item_start - 1] == Tok::Ident("pub".into()) {
+                item_start -= 1;
+            }
+
+            let mut attrs: Vec<&[Tok]> = Vec::new();
+            while item_start > 0 && tokens[item_start - 1] == Tok::Punct(']') {
+                let close = item_start - 1;
+                let mut depth = 0usize;
+                let mut open = None;
+                let mut k = close + 1;
+                while k > 0 {
+                    k -= 1;
+                    match tokens[k] {
+                        Tok::Punct(']') => depth += 1,
+                        Tok::Punct('[') => {
+                            depth -= 1;
+                            if depth == 0 {
+                                open = Some(k);
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let Some(open) = open else {
+                    break;
+                };
+                if open > 0 && tokens[open - 1] == Tok::Punct('#') {
+                    attrs.push(&tokens[open + 1..close]);
+                    item_start = open - 1;
+                } else {
+                    break;
+                }
+            }
+            attrs.reverse();
+
+            let mut derives = Vec::new();
+            let mut other_attrs = Vec::new();
+            for attr in attrs {
+                if attr.first() == Some(&Tok::Ident("derive".into()))
+                    && attr.get(1) == Some(&Tok::Punct('('))
+                    && attr.last() == Some(&Tok::Punct(')'))
+                {
+                    let inner = &attr[2..attr.len() - 1];
+                    for group in inner.split(|tok| *tok == Tok::Punct(',')) {
+                        if group.is_empty() {
+                            continue;
+                        }
+                        let mut path = String::new();
+                        for tok in group {
+                            match tok {
+                                Tok::Ident(id) => path.push_str(id),
+                                Tok::Punct(ch) => path.push(*ch),
+                                Tok::Str(s) => path.push_str(s),
+                            }
+                        }
+                        if !path.is_empty() {
+                            derives.push(path);
+                        }
+                    }
+                } else {
+                    let head = match attr.first() {
+                        Some(Tok::Ident(id)) => id.clone(),
+                        _ => "<unknown>".to_string(),
+                    };
+                    other_attrs.push(head);
+                }
+            }
+            (derives, other_attrs)
+        }
+
         fn check_sources(files: &[(String, String)]) -> Vec<String> {
             const GATE_FILE: &str = "crates/momo-workspace-actions/src/card_suggest.rs";
             const VALIDATED_FILE: &str = "crates/momo-agent/src/card_suggest.rs";
@@ -7384,6 +7709,26 @@ mod tests {
                     if count_ident(&tokens, "PropsGateProof") != 3 {
                         violations.push(format!(
                             "{rel}: PropsGateProof must appear only in its definition, parameter, and single construction inside command_suggest_props_in_tx"
+                        ));
+                    }
+                    // #6613 (Acceptance 1): pin envelope constant counts and forbid trait impls
+                    // (`impl ... for`), which expose methods without a `pub` keyword.
+                    let key_const_count = count_ident(&tokens, "COMMAND_SUGGEST_PROPS_KEY");
+                    if key_const_count != 2 {
+                        violations.push(format!(
+                            "{rel}: COMMAND_SUGGEST_PROPS_KEY must appear exactly twice (definition + command_suggest_props, found {key_const_count})"
+                        ));
+                    }
+                    let version_const_count = count_ident(&tokens, "COMMAND_SUGGEST_VERSION");
+                    if version_const_count != 2 {
+                        violations.push(format!(
+                            "{rel}: COMMAND_SUGGEST_VERSION must appear exactly twice (definition + command_suggest_props, found {version_const_count})"
+                        ));
+                    }
+                    let trait_impls = count_trait_impls(&tokens);
+                    if trait_impls != 0 {
+                        violations.push(format!(
+                            "{rel}: props gate file must contain zero `impl ... for` trait implementations (found {trait_impls})"
                         ));
                     }
                     let key_literals = tokens
@@ -7460,6 +7805,26 @@ mod tests {
                                     "{rel}: ValidatedSuggestion body braces not found"
                                 ));
                             }
+                            // #6613 (Acceptance 2): pin the derive list on `ValidatedSuggestion`
+                            // so `Default`, `Deserialize`, or `cfg_attr` derives cannot mint an
+                            // unvalidated value.
+                            let (derives, other_attrs) = struct_outer_attributes(&tokens, pos);
+                            let expected_derives = vec![
+                                "Debug".to_string(),
+                                "Clone".to_string(),
+                                "PartialEq".to_string(),
+                                "Eq".to_string(),
+                            ];
+                            if derives != expected_derives {
+                                violations.push(format!(
+                                    "{rel}: unexpected derive list on ValidatedSuggestion: {derives:?} (expected {expected_derives:?})"
+                                ));
+                            }
+                            if !other_attrs.is_empty() {
+                                violations.push(format!(
+                                    "{rel}: unexpected non-derive attributes on ValidatedSuggestion: {other_attrs:?}"
+                                ));
+                            }
                         }
                     }
                     let literal_constructions = tokens
@@ -7478,6 +7843,27 @@ mod tests {
                     if literal_constructions != 1 {
                         violations.push(format!(
                             "{rel}: ValidatedSuggestion must be constructed in exactly one place (found {literal_constructions})"
+                        ));
+                    }
+                    let self_literal_constructions = tokens
+                        .windows(2)
+                        .filter(|w| w[0] == Tok::Ident("Self".into()) && w[1] == Tok::Punct('{'))
+                        .count();
+                    if self_literal_constructions != 0 {
+                        violations.push(format!(
+                            "{rel}: unexpected `Self {{ ... }}` construction in ValidatedSuggestion file (found {self_literal_constructions})"
+                        ));
+                    }
+                    // #6613 (Acceptance 2): only the two validation entry points may return
+                    // `ValidatedSuggestion` or `Self` in this file.
+                    let ctors = functions_returning_validated_or_self(&tokens);
+                    let expected_ctors = vec![
+                        "validate_suggestion".to_string(),
+                        "validate_suggestion_among".to_string(),
+                    ];
+                    if ctors != expected_ctors {
+                        violations.push(format!(
+                            "{rel}: unexpected functions returning ValidatedSuggestion/Self: {ctors:?} (expected {expected_ctors:?})"
                         ));
                     }
                 }
@@ -7583,6 +7969,30 @@ mod tests {
                 "pub fn suggest() { let _ = concat!(\"momo.\", \"command_suggest\"); }",
             ),
             (
+                "unicode-escaped key literal",
+                "pub fn suggest() { let _ = serde_json::json!({\"\\u{6d}omo.command_suggest\": {}}); }",
+            ),
+            (
+                "underscore unicode-escaped key literal",
+                "pub fn suggest() { let _ = \"\\u{00_6d}omo.\\u{63}ommand_suggest\"; }",
+            ),
+            (
+                "hex-escaped key literal",
+                "pub fn suggest() { let _ = serde_json::json!({\"\\x6domo.command_suggest\": {}}); }",
+            ),
+            (
+                "hex-escaped byte string key literal",
+                "pub fn suggest() { let _ = b\"\\x6domo.\\x63ommand_suggest\"; }",
+            ),
+            (
+                "line-continuation escaped key literal",
+                "pub fn suggest() { let _ = \"momo.\\\n    command_suggest\"; }",
+            ),
+            (
+                "split escaped concat fragment",
+                "pub fn suggest() { let _ = concat!(\"momo.\", \"\\x63ommand_\\u{73}uggest\"); }",
+            ),
+            (
                 "imported key constant",
                 "use momo_workspace_actions::card_suggest::COMMAND_SUGGEST_PROPS_KEY as K; pub fn suggest() { let _ = K; }",
             ),
@@ -7673,6 +8083,45 @@ mod tests {
             );
         }
 
+        // #6613 (Acceptance 1 & 4): non-`pub` bypasses inside the key-owning file — trait impls
+        // (`impl ... for`) and extra uses of the envelope key/version constants — must be caught
+        // individually even without any `pub` token.
+        for (label, extra_item, expected_reason) in [
+            (
+                "trait impl assembling props without pub",
+                "\nimpl From<(&ValidatedSuggestion, Uuid)> for Value { fn from((s, m): (&ValidatedSuggestion, Uuid)) -> Value { command_suggest_props(s, m, PropsGateProof(())) } }\n",
+                "impl ... for",
+            ),
+            (
+                "isolated trait impl without touching constants or assembler",
+                "\nstruct Bypass; impl From<Bypass> for Value { fn from(_: Bypass) -> Value { Value::Null } }\n",
+                "impl ... for",
+            ),
+            (
+                "extra private reference to COMMAND_SUGGEST_PROPS_KEY",
+                "\nfn leak_key() -> &'static str { COMMAND_SUGGEST_PROPS_KEY }\n",
+                "COMMAND_SUGGEST_PROPS_KEY",
+            ),
+            (
+                "extra private reference to COMMAND_SUGGEST_VERSION",
+                "\nfn leak_version() -> i64 { COMMAND_SUGGEST_VERSION }\n",
+                "COMMAND_SUGGEST_VERSION",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            {
+                text.push_str(extra_item);
+            }
+            let found = check_sources(&mutated);
+            assert!(
+                found.iter().any(|v| v.contains(expected_reason)),
+                "adding {label} in the key-owning file must be caught by {expected_reason} (got {found:?})"
+            );
+        }
+
         // #6570 (Acceptance 2): widening any field of `ValidatedSuggestion` to `pub` must be caught.
         let mut with_pub_field = files.clone();
         if let Some((_, text)) = with_pub_field
@@ -7691,6 +8140,86 @@ mod tests {
             !check_sources(&with_pub_field).is_empty(),
             "making a ValidatedSuggestion field pub must be caught"
         );
+
+        // #6613 (Acceptance 2 & 4): adding any constructor returning `Self` or
+        // `ValidatedSuggestion` (inherent method, free function, or trait impl) must be caught.
+        for (label, extra_item, expected_reason) in [
+            (
+                "inherent constructor returning Self",
+                "\nimpl ValidatedSuggestion { pub fn from_raw(s: &ValidatedSuggestion) -> Self { s.clone() } }\n",
+                "returning ValidatedSuggestion/Self",
+            ),
+            (
+                "free constructor returning ValidatedSuggestion",
+                "\npub fn forged_suggestion(s: &ValidatedSuggestion) -> ValidatedSuggestion { s.clone() }\n",
+                "returning ValidatedSuggestion/Self",
+            ),
+            (
+                "trait impl Default returning Self",
+                "\nimpl Default for ValidatedSuggestion { fn default() -> Self { todo!() } }\n",
+                "returning ValidatedSuggestion/Self",
+            ),
+            (
+                "Self struct literal construction",
+                "\nimpl ValidatedSuggestion { fn touch(&self) { let _ = Self { command_id: self.command_id, args: self.args.clone(), label: self.label, body: self.body.clone() }; } }\n",
+                "Self { ... }",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+            {
+                text.push_str(extra_item);
+            }
+            let found = check_sources(&mutated);
+            assert!(
+                found.iter().any(|v| v.contains(expected_reason)),
+                "adding {label} in ValidatedSuggestion file must be caught by {expected_reason} (got {found:?})"
+            );
+        }
+
+        // #6613 (Acceptance 2 & 4): adding `Default`, `Deserialize`, a second `#[derive(...)]`,
+        // or a `#[cfg_attr(...)]` attribute on `ValidatedSuggestion` must be caught.
+        for (label, replacement, expected_reason) in [
+            (
+                "Default derive",
+                "#[derive(Debug, Clone, PartialEq, Eq, Default)]\npub struct ValidatedSuggestion {",
+                "derive list on ValidatedSuggestion",
+            ),
+            (
+                "Deserialize derive",
+                "#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]\npub struct ValidatedSuggestion {",
+                "derive list on ValidatedSuggestion",
+            ),
+            (
+                "second serde::Deserialize derive attribute",
+                "#[derive(serde::Deserialize)]\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ValidatedSuggestion {",
+                "derive list on ValidatedSuggestion",
+            ),
+            (
+                "cfg_attr derive bypass",
+                "#[cfg_attr(all(), derive(serde::Deserialize))]\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ValidatedSuggestion {",
+                "non-derive attributes on ValidatedSuggestion",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+            {
+                let original =
+                    "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ValidatedSuggestion {";
+                let replaced = text.replacen(original, replacement, 1);
+                assert_ne!(replaced, *text, "mutation must modify derive for {label}");
+                *text = replaced;
+            }
+            let found = check_sources(&mutated);
+            assert!(
+                found.iter().any(|v| v.contains(expected_reason)),
+                "adding {label} on ValidatedSuggestion must be caught by {expected_reason} (got {found:?})"
+            );
+        }
 
         let mut with_duplicate_check = files;
         with_duplicate_check.push((

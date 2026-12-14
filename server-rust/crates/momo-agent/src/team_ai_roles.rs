@@ -217,7 +217,7 @@ pub const BUNDLES: [RoleBundle; 7] = [
 ];
 
 /// `TeamAiRoles::off` is one `u8` of bits, one per row: an eighth switchable bundle must widen it
-/// (and `none_on`) first, instead of overflowing a shift.
+/// (and `all_off` / `unreadable`) first, instead of overflowing a shift.
 const _: () = assert!(
     BUNDLES.len() <= 8,
     "TeamAiRoles::off is a u8 bitmask: widen it for a ninth row"
@@ -337,13 +337,6 @@ impl TeamAiRoles {
             off: (1u8 << BUNDLES.len()) - 1,
             unreadable: true,
         }
-    }
-
-    /// Every switch off on an unreadable settings read — alias for [`Self::unreadable`]. What a
-    /// reader answers with when it could not read the settings and the answer decides a *refusal*
-    /// (the decision route): unreadable never reads as "on".
-    pub const fn none_on() -> Self {
-        Self::unreadable()
     }
 
     /// `true` when this value came from an unreadable settings source rather than a readable
@@ -820,7 +813,7 @@ mod tests {
     /// * the `code` bundle owns `work.request.open`, and nothing but `code` gates it;
     /// * the ten `appearance.*` commands belong to no bundle, so they stay advertised when every
     ///   switchable bundle is turned off on a readable settings row (`all_off()` / `off(ALL)`);
-    /// * an unreadable-settings turn (`unreadable()` / `none_on()`, or malformed settings) is a
+    /// * an unreadable-settings turn (`unreadable()`, or malformed settings) is a
     ///   distinct value that advertises **zero** commands and allows **zero** commands.
     #[test]
     fn the_work_request_card_follows_the_code_bundle_alone() {
@@ -850,14 +843,13 @@ mod tests {
         );
 
         // Unreadable settings never read as "on" — zero advertised commands and zero allowed.
-        assert!(TeamAiRoles::none_on().advertised_command_ids().is_empty());
         assert!(TeamAiRoles::unreadable()
             .advertised_command_ids()
             .is_empty());
         for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
             assert!(!TeamAiRoles::unreadable().command_allowed(id), "{id}");
         }
-        assert!(!TeamAiRoles::none_on().command_allowed("settings.open"));
+        assert!(!TeamAiRoles::unreadable().command_allowed("settings.open"));
 
         // A command the helper does not give is not advertised, bundle on or off; on a readable
         // turn, a command no bundle owns is not bundle-gated (the allow-list is the separate check).
@@ -893,11 +885,9 @@ mod tests {
         assert!(!all_off_const.is_settings_unreadable());
 
         let unreadable_const = TeamAiRoles::unreadable();
-        let unreadable_alias = TeamAiRoles::none_on();
         let unreadable_roles_value =
             TeamAiRoles::from_settings(&json!({"team_ai_roles": "broken"}));
         let unreadable_settings_bag = TeamAiRoles::from_settings(&json!("not-an-object"));
-        assert_eq!(unreadable_const, unreadable_alias);
         assert_eq!(unreadable_roles_value, unreadable_const);
         assert_eq!(unreadable_settings_bag, unreadable_const);
         assert!(unreadable_const.is_settings_unreadable());
@@ -989,13 +979,13 @@ mod tests {
     /// refusal: every switch off — `chat_read` is not a switch and stays on, and an action no
     /// bundle owns (the roles card) is not bundle-gated either way.
     #[test]
-    fn none_on_turns_every_switch_off() {
-        let none = TeamAiRoles::none_on();
-        assert_eq!(none.off_bundles(), SWITCHABLE_BUNDLES);
-        assert!(none.is_on(CHAT_READ));
-        assert!(!none.action_allowed(ACTION_CHANNEL_CREATE));
-        assert!(none.action_allowed(ACTION_TEAM_AI_ROLES_SET));
-        assert_ne!(none, TeamAiRoles::default());
+    fn unreadable_turns_every_switch_off() {
+        let unreadable = TeamAiRoles::unreadable();
+        assert_eq!(unreadable.off_bundles(), SWITCHABLE_BUNDLES);
+        assert!(unreadable.is_on(CHAT_READ));
+        assert!(!unreadable.action_allowed(ACTION_CHANNEL_CREATE));
+        assert!(unreadable.action_allowed(ACTION_TEAM_AI_ROLES_SET));
+        assert_ne!(unreadable, TeamAiRoles::default());
     }
 
     /// The checker that guards the names: a table whose `tool_names` carries a misspelling is
@@ -1029,7 +1019,7 @@ mod tests {
         assert!(all_on.tool_allowed(TASK_CONTINUE));
         let research_off = all_on.with(LONG_RESEARCH, false);
         assert!(!research_off.tool_allowed(TASK_CONTINUE));
-        assert!(!TeamAiRoles::none_on().tool_allowed(TASK_CONTINUE));
+        assert!(!TeamAiRoles::unreadable().tool_allowed(TASK_CONTINUE));
         for other in [WORKSPACE_ADMIN, INVITE_ACCESS, FILES, MEMORY, CODE] {
             assert!(
                 all_on.with(other, false).tool_allowed(TASK_CONTINUE),
@@ -1087,7 +1077,7 @@ mod tests {
         let all_on = TeamAiRoles::default();
         assert!(all_on.tool_allowed(ASK_HERMES));
         assert!(!all_on.with(HERMES, false).tool_allowed(ASK_HERMES));
-        assert!(!TeamAiRoles::none_on().tool_allowed(ASK_HERMES));
+        assert!(!TeamAiRoles::unreadable().tool_allowed(ASK_HERMES));
         for other in [
             WORKSPACE_ADMIN,
             INVITE_ACCESS,
