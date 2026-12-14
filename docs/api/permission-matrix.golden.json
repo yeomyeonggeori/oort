@@ -70,8 +70,8 @@
     "totalRows": 98,
     "roleCount": 7,
     "totalCells": 686,
-    "verifiedRows": 12,
-    "unverifiedRows": 86
+    "verifiedRows": 11,
+    "unverifiedRows": 87
   },
   "rows": [
     {
@@ -1349,12 +1349,10 @@
         "self_agent": "◐",
         "operator": "×"
       },
-      "status": "verified",
+      "status": "unverified",
       "ledger": {
-        "tests": [
-          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r57_team_memory_serving_follows_the_agent_grant"
-        ],
-        "evidence": "워커 서빙 입구(요약 후보 mem_serve_candidates · 항목 게이트 mem_serve_gate/mem_serve_query · 주제 mem_serve_topics · 서빙 기록 mem_record_serving)에서 자신 ◐: 허용 행 없음 · 관리자 회수 · 주인이 끔이면 0건이고 기록은 42501, 관리자 허용 + 주인이 끄지 않음이면 요약이 실리고 기록이 남음, 허용 중이어도 부른 사람이 채널을 떠나면 0건(호출자 범위). 공간 관리자 · 채널 관리자 · 멤버 · 게스트 · 주인 · 운영자 ×: 사람 요청이 쓰는 API 역할(momo_app)은 서빙 입구를 부를 수 없음(42501). 기억 도구 · 서버 밖 전달은 아직 구현 칸이 없어 이 줄의 자동 싣기 길만 잰다(#7353, 음성 · 양성 · 변조는 momo-agent-worker memory_team_memory_grant_serving_pg)"
+        "ownerSlot": "팀 이관·도우미·기억",
+        "evidence": "자동 싣기 길은 server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r57_team_memory_serving_follows_the_agent_grant 시험으로 잼(#7353: 자신 ◐ — 허용 행 없음 · 관리자 회수 · 주인이 끔이면 요약 · 항목 게이트 · 주제 0건과 서빙 기록 거절, 허용이면 실림, 허용 중이어도 부른 사람이 채널을 떠나면 0건 / 사람 · 운영자 × — 사람 요청이 쓰는 API 역할에는 서빙 입구 실행 권한이 없음). 기억 도구와 서버 밖 전달은 뒤 칸."
       }
     },
     {
