@@ -156,8 +156,9 @@ async function mount(options: { members?: RosterMember[]; dmAgent?: RosterMember
     mountedRoot?.render(
       createElement(
         LocaleProvider,
-        { locale: koLocale },
-        createElement(
+        {
+          locale: koLocale,
+          children: createElement(
         QueryClientProvider,
         { client },
         createElement(
@@ -184,7 +185,8 @@ async function mount(options: { members?: RosterMember[]; dmAgent?: RosterMember
             )
           )
         )
-        )
+          ),
+        }
       )
     );
   });

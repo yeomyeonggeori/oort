@@ -135,13 +135,15 @@ function mountView(
     root?.render(
       createElement(
         LocaleProvider,
-        { locale: koLocale },
-        createElement(ActivityRailView, {
-          rail,
-          live: options.live ?? true,
-          directory,
-          channelId: CH,
-        })
+        {
+          locale: koLocale,
+          children: createElement(ActivityRailView, {
+            rail,
+            live: options.live ?? true,
+            directory,
+            channelId: CH,
+          }),
+        }
       )
     )
   );
@@ -366,8 +368,9 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
       root?.render(
         createElement(
           LocaleProvider,
-          { locale: koLocale },
-          createElement(
+          {
+            locale: koLocale,
+            children: createElement(
             QueryClientProvider,
             { client },
             createElement(
@@ -380,7 +383,8 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
                 live: true,
               }))
             )
-          )
+          ),
+          }
         )
       )
     );

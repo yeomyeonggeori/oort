@@ -90,7 +90,7 @@ function render(node: ReturnType<typeof createElement>) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root?.render(createElement(LocaleProvider, { locale: koLocale }, node)));
+  act(() => root?.render(createElement(LocaleProvider, { locale: koLocale, children: node })));
   return host;
 }
 function unmount() {

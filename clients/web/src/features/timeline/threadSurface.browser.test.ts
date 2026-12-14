@@ -142,8 +142,9 @@ function html(node: ReactElement): string {
     root.render(
       createElement(
         LocaleProvider,
-        { locale: koLocale },
-        createElement(
+        {
+          locale: koLocale,
+          children: createElement(
           SessionProvider,
           { value: sessionValue() },
           createElement(
@@ -151,7 +152,8 @@ function html(node: ReactElement): string {
             { value: () => undefined },
             createElement(QueryClientProvider, { client }, node)
           )
-        )
+          ),
+        }
       )
     )
   );
