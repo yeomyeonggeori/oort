@@ -4,7 +4,8 @@ import { activityBucket, activityTimeMs, elapsedMinutes, groupByActivity, parseA
 import { workItemFrameInvalidation, workItemQueryKeys } from "./api";
 import { claimActions, planActions, requestMarker, rowAgents } from "./cards";
 import {
-  dotLabelKeys, groupByStatus, linkTagKey, originTagKey, workItemEventsFromWire, workItemListFromWire, type WorkItem,
+  checkWorkItemNote, dotLabelKeys, groupByStatus, linkTagKey, mergeWorkItemEventPages, originTagKey, WORK_ITEM_NOTE_MAX_CHARS,
+  workItemEventsFromWire, workItemLinkFromWire, workItemLinkTagKey, workItemListFromWire, type WorkItem, type WorkItemEvent, type WorkItemLink,
 } from "./model";
 
 const KO = ko as Record<string, string>;
@@ -131,5 +132,75 @@ describe("frames, request marker, cards", () => {
     expect(claimActions({ canAllow: true, canDeny: false })).toEqual(["allow"]);
     expect(claimActions({ canAllow: true, canDeny: true })).toEqual(["allow", "deny"]);
     expect(claimActions({ canAllow: false, canDeny: false })).toEqual([]);
+  });
+});
+
+describe("remaining paths (#7283)", () => {
+  const ev = (p: Partial<WorkItemEvent>): WorkItemEvent => ({
+    source: "work_item", seq: null, supersedesSeq: null, runEventKind: null, refApprovalId: null, kind: "action", origin: "server",
+    resultOrigin: null, isIntermediate: false, actorMemberId: null, runId: null, body: null, createdAtMs: 0, ...p,
+  });
+  const ids = (rows: WorkItemEvent[]) => rows.map((e) => (e.source === "work_item" ? `s${e.seq}` : `r${e.createdAtMs}`));
+
+  it("merges pages: late rows re-sorted, a repeated seq kept once, a superseded row dropped across pages", () => {
+    const page1 = [ev({ seq: 1, createdAtMs: 10 }), ev({ seq: 2, createdAtMs: 20, body: "draft" }), ev({ source: "agent_run", createdAtMs: 30 }), ev({ seq: 3, createdAtMs: 40 })];
+    const page2 = [
+      ev({ seq: 2, createdAtMs: 20, body: "draft" }),
+      ev({ source: "agent_run", createdAtMs: 15 }),
+      ev({ seq: 4, createdAtMs: 40, supersedesSeq: 2, body: "final" }),
+      ev({ seq: 3, createdAtMs: 40 }),
+    ];
+    expect(ids(mergeWorkItemEventPages([page1, page2]))).toEqual(["s1", "r15", "r30", "s3", "s4"]);
+    expect(ids(mergeWorkItemEventPages([page2, page1]))).toEqual(["s1", "r15", "r30", "s3", "s4"]);
+  });
+
+  it("lets a later replacement replace a replacement", () => {
+    const rows = [ev({ seq: 1, createdAtMs: 1 }), ev({ seq: 2, createdAtMs: 2, supersedesSeq: 1 }), ev({ seq: 3, createdAtMs: 3, supersedesSeq: 2 })];
+    expect(ids(mergeWorkItemEventPages([rows.slice(0, 2), rows.slice(2)]))).toEqual(["s3"]);
+  });
+
+  it("invalidates a changed item positively, and an in-between frame touches its progress log only", () => {
+    const changed = { type: "work_item.changed", payload: { work_item_id: "00000000-0000-7000-8000-000000000142", work_item_number: 142 } };
+    expect(workItemFrameInvalidation("ws", changed)).toEqual([
+      workItemQueryKeys.lists("ws"), workItemQueryKeys.one("ws", 142), workItemQueryKeys.events("ws", 142),
+    ]);
+    const between = { type: "work_item.event", payload: { work_item_number: 142, kind: "thought", origin: "agent", is_intermediate: true } };
+    expect(workItemFrameInvalidation("ws", between)).toEqual([workItemQueryKeys.events("ws", 142)]);
+    const durable = { type: "work_item.event", payload: { work_item_number: 142, kind: "action", origin: "agent", is_intermediate: false } };
+    expect(workItemFrameInvalidation("ws", durable)).toContainEqual(workItemQueryKeys.lists("ws"));
+  });
+
+  it("nests participants and links under the item key so the item frame reaches them", () => {
+    const one = workItemQueryKeys.one("ws", 7);
+    for (const key of [workItemQueryKeys.participants("ws", 7), workItemQueryKeys.links("ws", 7)]) expect(key.slice(0, one.length)).toEqual([...one]);
+  });
+
+  it("reads the open status into planned or in progress", () => {
+    const { items } = workItemListFromWire({
+      workItems: [row(1, "open", { openStatus: "in_progress" }), row(2, "open", { openStatus: "planned" }), row(3, "open"), row(4, "done", { openStatus: "in_progress" })],
+    });
+    expect(items.map((i) => i.status)).toEqual(["inProgress", "planned", "planned", "done"]);
+  });
+
+  it("caps a note at the server's 200 characters, counted after trimming, by code point", () => {
+    expect(WORK_ITEM_NOTE_MAX_CHARS).toBe(200);
+    expect(checkWorkItemNote("😀".repeat(200))).toEqual({ ok: true, body: "😀".repeat(200) });
+    expect(checkWorkItemNote("😀".repeat(201))).toEqual({ ok: false, reason: "tooLong" });
+    expect(checkWorkItemNote(`  ${"가".repeat(200)}\n`)).toEqual({ ok: true, body: "가".repeat(200) });
+    expect(checkWorkItemNote(" \n ")).toEqual({ ok: false, reason: "empty" });
+  });
+
+  it("tags an agent's link until a person confirms it, and an unstated link not at all", () => {
+    const base = workItemLinkFromWire({
+      id: "l", system: "github", kind: "pr", url: "https://github.com/o/r/pull/1", attachedByKind: "agent", attachedByMemberId: "a",
+      state: "merged", stateOrigin: "external", countsForSignal: false, createdAtMs: 1,
+    }) as WorkItemLink;
+    expect(label(workItemLinkTagKey(base))).toBe("에이전트가 붙인 링크");
+    expect(label(workItemLinkTagKey({ ...base, state: null, stateOrigin: null }))).toBe("에이전트가 붙인 링크");
+    expect(label(workItemLinkTagKey({ ...base, confirmedByMemberId: "h" }))).toBe("GitHub 기준");
+    expect(label(workItemLinkTagKey({ ...base, attachedByKind: "human", stateOrigin: "agent", state: "deployed" }))).toBe("에이전트 보고");
+    expect(workItemLinkTagKey({ ...base, attachedByKind: "human", state: null, stateOrigin: null })).toBeNull();
+    expect(workItemLinkFromWire({ ...base, kind: "wiki" })).toBeNull();
+    expect(workItemLinkFromWire({ ...base, state: "shipped" })?.state).toBeNull();
   });
 });

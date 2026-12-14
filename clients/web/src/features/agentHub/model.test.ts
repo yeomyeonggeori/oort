@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import type { AgentProfile, AgentRunSummary, RosterMember } from "@momo/core/lib/api";
 import type { AgentWorkingSignal } from "@/features/agents/agentWorkingSignal";
 import {
@@ -90,15 +91,15 @@ describe("프로필 카드", () => {
   it("상태는 멤버십 정지가 먼저이고, 못 읽은 것을 활성이라 하지 않는다", () => {
     const active = member("A", "agent", "김인턴");
     const suspended: RosterMember = { ...active, status: "suspended" };
-    expect(lifecycleLabel(suspended, profile({ paused: true }), false, false)).toBe(
+    expect(lifecycleLabel(suspended, profile({ paused: true }), false, false, koreanFormatMessage)).toBe(
       "사용 중지"
     );
-    expect(lifecycleLabel(active, null, true, false)).toBe("상태 확인 중");
-    expect(lifecycleLabel(active, null, false, true)).toBe("상태 확인 실패");
-    expect(lifecycleLabel(active, profile({ paused: true }), false, false)).toBe(
+    expect(lifecycleLabel(active, null, true, false, koreanFormatMessage)).toBe("상태 확인 중");
+    expect(lifecycleLabel(active, null, false, true, koreanFormatMessage)).toBe("상태 확인 실패");
+    expect(lifecycleLabel(active, profile({ paused: true }), false, false, koreanFormatMessage)).toBe(
       "일시정지"
     );
-    expect(lifecycleLabel(active, profile(), false, false)).toBe("활성");
+    expect(lifecycleLabel(active, profile(), false, false, koreanFormatMessage)).toBe("활성");
   });
 });
 

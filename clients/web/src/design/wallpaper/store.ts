@@ -228,23 +228,34 @@ export function createWallpaperStore<S, H, B>(deps: WallpaperStoreDeps<S, H, B>)
       }
       if (mine !== generation) return;
       // 끄는 상수가 닫혀 있으면 이미 저장된 움직이는 원본을 읽지 않고 멈춘 첫 장만 쓴다.
+      // 읽을 때도 idb 칸 검증에만 기대지 않고 코어 판정(`prepareAnimatedWallpaper`)을 한 번 더 거쳐,
+      // 변조·손상·형식 불일치 바이트는 거부하고 멈춘 첫 장으로 안전하게 물러난다(#6635).
       if (isAnimatedFeatureOpen() && stored.animated !== undefined) {
         let animatedDataUrl: string | null = null;
-        try {
-          animatedDataUrl = await deps.dataUrlOfBytes(stored.animated.bytes, stored.animated.type);
-        } catch {
-          animatedDataUrl = null;
+        let animatedFormat: AnimatedWallpaperFormat | null = null;
+        const rawAnimated = new Uint8Array(stored.animated.bytes);
+        const rechecked =
+          detectUnsupportedWallpaperBytes(rawAnimated) === null
+            ? prepareAnimatedWallpaper(rawAnimated)
+            : null;
+        if (rechecked !== null && rechecked.kind === "animated" && rechecked.format === stored.animated.format) {
+          try {
+            animatedDataUrl = await deps.dataUrlOfBytes(toOwnedArrayBuffer(rechecked.bytes), stored.animated.type);
+            animatedFormat = rechecked.format;
+          } catch {
+            animatedDataUrl = null;
+          }
         }
         if (mine !== generation) return;
         setView(
-          animatedDataUrl !== null
+          animatedDataUrl !== null && animatedFormat !== null
             ? {
                 status: "ready",
                 dataUrl,
                 thumb: stored.thumb,
                 rev: stored.rev,
                 animatedDataUrl,
-                animatedFormat: stored.animated.format,
+                animatedFormat,
               }
             : { status: "ready", dataUrl, thumb: stored.thumb, rev: stored.rev }
         );

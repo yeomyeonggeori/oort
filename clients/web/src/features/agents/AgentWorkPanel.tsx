@@ -36,8 +36,8 @@ import { runDurationBreakdown } from "@momo/core/features/agents/runDuration";
 import { workHealth, workHealthLine } from "@momo/core/features/agents/workHealth";
 import {
   agentLabel,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from "@momo/core/features/agents/turnCopy";
 import {
   RUN_LEDGER_KEPT_SENTENCE,
@@ -233,13 +233,14 @@ export function AgentWorkPanel() {
   // 이쪽도 받는다(리뷰 H1 ②: 600~899px에서 완전히 가려진 패널이 탭 순서에 남아
   // 있었다). 셸이 감싸는 상자를 세우는 대신 규칙만 나눠 쓰는 이유는
   // `useInertRefWhile` 주석에 있다.
+  const formatMessage = useFormatMessage();
   const coveredByAdeDrawer = useAdeDrawerOpen();
   useInertRefWhile(asideRef, coveredByAdeDrawer);
 
   if (target === null) return null;
 
   const name = agentLabel(
-    memberNameParts(directory, target.memberId, UNKNOWN_AGENT_NAME)
+    memberNameParts(directory, target.memberId, unknownAgentName(formatMessage))
   );
 
   return (
@@ -513,7 +514,7 @@ function PanelBody({
           className="break-keep border-b border-line px-4 py-2 text-meta text-warn"
           data-testid="agent-work-panel-stale"
         >
-          {TURN_STALE_SENTENCE}
+          {turnStaleSentence(formatMessage)}
         </p>
       )}
 

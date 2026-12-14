@@ -7,7 +7,7 @@ import {
 import {cancelWordingFor, type CancelOutcome} from '@momo/core/features/agents/runCancel';
 import {serverFactsOf} from '@momo/core/features/agents/runPhase';
 import {doorbellFactOf, wantsDoorbellFact} from '@momo/core/features/agents/runStatusLine';
-import {agentLabel, UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
+import {agentLabel, unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {memberFor, memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
 import {useQuery} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
@@ -221,7 +221,7 @@ function RunExceptionView({
     return null;
   }
   const name = agentLabel(
-    memberNameParts(directory, progress.agentMemberId, UNKNOWN_AGENT_NAME),
+    memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)),
   );
   const viewerRole = memberFor(directory, viewerId)?.role;
   const mayAct =

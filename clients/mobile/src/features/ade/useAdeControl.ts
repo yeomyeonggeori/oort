@@ -4,10 +4,11 @@ import {
   type AdeCounts,
   type AdeItem,
 } from '@momo/core/features/work/adeControl';
-import {UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
+import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isStaleSignal} from '@momo/core/features/agents/workingSignal';
 import {memberNameParts} from '@momo/core/features/workspace/directory';
 import {useCallback, useMemo} from 'react';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 import {useWorkHosts, useWorkSessions} from '../agents/queries';
 import {
@@ -110,6 +111,7 @@ export function useAdeControl(nowMs: number, withHosts: boolean): AdeControl {
   // 오래 말하는 쪽이다.
   const staleBucket = Math.ceil(nowMs / TURN_STALENESS_GRID_MS);
 
+  const formatMessage = useFormatMessage();
   const items = useMemo(() => {
     const staleAtMs = staleBucket * TURN_STALENESS_GRID_MS;
     // 스토어의 TTL 필터는 렌더 시점에 건다. 좀비 스윕(120초)과 TTL(90초) 사이의
@@ -119,10 +121,15 @@ export function useAdeControl(nowMs: number, withHosts: boolean): AdeControl {
     const turns = [...signals.values()].filter(
       signal => !isStaleSignal(signal, staleAtMs),
     );
-    return adeItems(sessions ?? [], hosts, turns, memberId =>
-      memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
+    const fallbackName = unknownAgentName(formatMessage);
+    return adeItems(
+      sessions ?? [],
+      hosts,
+      turns,
+      memberId => memberNameParts(directory, memberId, fallbackName),
+      formatMessage,
     );
-  }, [sessions, hosts, signals, directory, staleBucket]);
+  }, [sessions, hosts, signals, directory, staleBucket, formatMessage]);
 
   const refetch = sessionsQuery.refetch;
   const retrySessions = useCallback(() => void refetch(), [refetch]);
