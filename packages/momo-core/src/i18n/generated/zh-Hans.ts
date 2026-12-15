@@ -164,6 +164,78 @@ export const catalog: MessageCatalog = {
       "value": "查看智能体"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "AI 地址不是有效的 http(s) 地址。"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "AI 地址为空。"
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "AI 地址必须使用 https://。http:// 只能用于本地测试地址。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "没有 API 密钥。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "API 密钥是测试用的占位值，请换成真实的密钥。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "外部 AI 地址指向了服务器自身 (localhost)，只能在本地测试中使用。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "本地地址允许列表只能填写完整的主机名，不支持通配符或后缀。"
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "尚未确认此密钥的状态。请稍后再看，或重新保存密钥即可显示。"
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "外部 AI 连接指向了模拟回复服务器。"
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "AI 地址必须以 http:// 或 https:// 开头。"
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "此连接有需要确认的地方，请查看服务器日志。"
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "此服务器无法打开已保存的密钥，请重新保存密钥。"
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -632,6 +704,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "概览"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "仅限内部 · 无法新建"
     }
   ],
   "app.runtimeBadge.desktopTitle": [

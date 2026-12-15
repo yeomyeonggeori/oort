@@ -91,5 +91,18 @@
   "aiHub.external.collapse": "Contraer",
   "aiHub.external.codeHostTitle": "Hosts de ejecución de código",
   "aiHub.external.codeHostSummary": "Las Mac y los servidores donde corre Mi trabajo están en Configuración.",
-  "aiHub.external.listLabel": "Otras conexiones"
+  "aiHub.external.listLabel": "Otras conexiones",
+  "aiHub.teamKeys.legacyKey": "Interna · no se puede volver a crear",
+  "aiHub.linkDiagnostic.baseUrlMissing": "La dirección de la IA está vacía.",
+  "aiHub.linkDiagnostic.baseUrlInvalid": "La dirección de la IA no es una dirección http(s) válida.",
+  "aiHub.linkDiagnostic.httpsRequired": "La dirección de la IA debe usar https://. http:// solo sirve para direcciones de prueba locales.",
+  "aiHub.linkDiagnostic.localHostsExact": "La lista de direcciones locales permitidas solo acepta nombres de host exactos. No admite comodines ni sufijos.",
+  "aiHub.linkDiagnostic.schemeInvalid": "La dirección de la IA debe empezar con http:// o https://.",
+  "aiHub.linkDiagnostic.mockHost": "La conexión de IA externa apunta al servidor de respuestas simuladas.",
+  "aiHub.linkDiagnostic.localhost": "La dirección de la IA externa apunta al propio servidor (localhost). Solo sirve en pruebas locales.",
+  "aiHub.linkDiagnostic.keyMissing": "No hay una clave de API.",
+  "aiHub.linkDiagnostic.keyPlaceholder": "La clave de API es un valor de prueba. Cámbiala por una clave real.",
+  "aiHub.linkDiagnostic.vaultUnreadable": "Este servidor no puede abrir la clave guardada. Vuelve a guardar la clave.",
+  "aiHub.linkDiagnostic.maskMissing": "Aún no se revisó el estado de esta clave. Vuelve a mirar en un momento o guarda la clave otra vez para verlo.",
+  "aiHub.linkDiagnostic.unknown": "Hay algo que revisar en esta conexión. Consulta los registros del servidor."
 }

@@ -572,6 +572,51 @@ describe("auth.json 붙여넣기 제거 (#2877, 제안서 Q3)", () => {
   });
 });
 
+describe("진단 줄과 되살린 옛 OAuth 링크 (#7281)", () => {
+  it("서버의 영어 진단 문장은 나오지 않고, 아는 것은 사전 문장 · 모르는 것은 몇 개든 일반 문장 한 줄이다", async () => {
+    vi.mocked(fetchProviderLink).mockResolvedValue({
+      ...KEY_LINK,
+      diagnostics: ["model vault masked state not recorded", "provider exploded", "another new server sentence"],
+    });
+    mount();
+    await until("ai-link-row");
+    act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
+    const list = await until("ai-link-diagnostics");
+    // 이 시험 화면은 LocaleProvider(한국어)로 그린다.
+    expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "이 키의 상태를 아직 확인하지 못했어요. 잠시 뒤 다시 보거나 키를 다시 저장하면 보여요.",
+      "이 연결에 확인할 것이 있어요. 서버 기록을 확인해 주세요.",
+    ]);
+    const card = q("ai-link-card") as HTMLElement;
+    expect(card.textContent).not.toContain("model vault");
+    expect(card.textContent).not.toContain("provider exploded");
+    expect(card.textContent).not.toContain("another new server sentence");
+  });
+
+  it("가린 상태로 되살린 옛 OAuth 링크(계정 메타 없음): 「내부용 · 새로 만들 수 없음」 읽기 전용이고 끝자리 · 저장된 키 줄이 없다", async () => {
+    // #7248 뒤 서버 모양: 종류만 `oauth-openai`, 계정 메타 없음(끝자리가 남아 있어도 보이지 않아야 한다).
+    const refilled = {
+      ...KEY_LINK,
+      baseUrl: "https://chatgpt.com/backend-api/codex",
+      endpointLabel: "ChatGPT",
+      credentialKind: "oauth-openai",
+    };
+    vi.mocked(fetchProviderLink).mockResolvedValue(refilled);
+    mount();
+    const row = await until("ai-link-row");
+    expect(row.textContent).toContain("내부용");
+    expect(row.textContent).toContain("새로 만들 수 없음");
+    expect(row.textContent).toContain("읽기 전용");
+    expect(row.textContent).not.toContain("a4f2");
+    act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
+    const card = await until("ai-link-card");
+    expect(card.textContent).not.toContain("a4f2");
+    expect(card.textContent).not.toContain("저장된 키");
+    expect(q("ai-link-legacy-note")).not.toBeNull();
+    expect(q("ai-link-edit")).toBeNull();
+  });
+});
+
 describe("네 상태 (#2877 시안 §6)", () => {
   it("비어 있음: 내 계정은 한 줄 + [구독 추가], 팀 AI 키는 한 줄 + [API 키 추가]", async () => {
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);

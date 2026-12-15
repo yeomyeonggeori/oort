@@ -164,6 +164,78 @@ export const catalog: MessageCatalog = {
       "value": "檢視代理"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "AI 位址不是有效的 http(s) 位址。"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "AI 位址是空的。"
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "AI 位址必須使用 https://。http:// 只能用於本機測試位址。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "沒有 API 金鑰。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "API 金鑰是測試用的預留值，請換成真正的金鑰。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "外部 AI 位址指向了伺服器本身 (localhost)，只能在本機測試中使用。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "本機位址允許清單只能填寫完整的主機名稱，不支援萬用字元或後綴。"
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "尚未確認這把金鑰的狀態。請稍後再看，或重新儲存金鑰即可顯示。"
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "外部 AI 連線指向了模擬回覆伺服器。"
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "AI 位址必須以 http:// 或 https:// 開頭。"
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "這個連線有需要確認的地方，請查看伺服器記錄。"
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "這台伺服器無法開啟已儲存的金鑰，請重新儲存金鑰。"
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -632,6 +704,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "概覽"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "僅限內部 · 無法新建"
     }
   ],
   "app.runtimeBadge.desktopTitle": [
