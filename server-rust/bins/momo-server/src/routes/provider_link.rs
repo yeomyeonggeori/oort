@@ -25,18 +25,18 @@
 //!    position 0 with a 400, so the singleton has exactly one writer and the two
 //!    stores cannot drift into two records of the same hop.
 //!
-//! ## The live probe (#2960)
+//! ## The live probe (#2960, #7436)
 //!
 //! `POST /v1/provider/link/test` first decides everything that needs no socket
-//! — operator authorization, cascade resolution, and the three configuration
-//! verdicts Swift's `probeHop` reaches without calling anything (`hop_disabled`,
-//! `not_external_provider`, `provider_not_configured`). A hop that is enabled,
-//! external and usable is then **dialled**: one read-only GET through
-//! `momo_provider_probe` (ADR-0147 증보 2026-09-27 「연결 확인」) — `{base}/models`
-//! with the credential the sealed envelope's kind selects, or OpenRouter's
-//! `{base}/key`. The crate owns the HTTP client, so this binary still links no
-//! `reqwest` (invariant #2 as ADR-0149 narrowed it), and every call goes through
-//! the #2852 egress guard.
+//! — operator authorization, per-operator rate limit, and the three
+//! configuration verdicts (`hop_disabled`, `not_external_provider`,
+//! `provider_not_configured`) — without opening any model-key envelope. Hops
+//! that need a live read are delegated in one mutually-authenticated internal
+//! RPC (`POST /internal/v1/model-vault/probe`) to `momo-agent-worker`, which
+//! alone opens the sealed envelopes (ADR-0228 D4), runs one read-only GET
+//! through `momo_provider_probe` (ADR-0147 증보 2026-09-27 「연결 확인」), and
+//! caches per-link reports for [`PROBE_CACHE_TTL`]. Every call goes through the
+//! #2852 egress guard on the worker.
 //!
 //! What comes back per hop is a machine reason from the panel's existing
 //! vocabulary (`provider_auth_failed`, `provider_unreachable`,
@@ -48,9 +48,10 @@
 //! access token is refreshed by the worker, and no new such link can be made
 //! (ADR-0147 증보 2026-09-26).
 //!
-//! Two throttles bound what an operator can make this server send: a per-member
-//! window on the route (429 + `Retry-After`) and a per-link cache that reuses the
-//! last report for [`PROBE_CACHE_TTL`] instead of dialling again.
+//! Two throttles bound what an operator can make the server send: a per-member
+//! window on this route (429 + `Retry-After`) and a per-link cache on the
+//! worker that reuses the last report for [`PROBE_CACHE_TTL`] instead of
+//! dialling again.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -63,22 +64,18 @@ use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
-use momo_provider_probe::{
-    ModelVaultSealClient, ProbeCache, ProbeCredential, ProbeReport, ProbeTarget, ProviderProbe,
-    SealClientError,
-};
+use momo_provider_probe::{ModelVaultSealClient, ProviderProbe, SealClientError};
 use momo_settings::{
-    cascade_plan, classify_probe_reason, delete_all_chain_entries, delete_link,
-    known_envelope_format, masked_tail, read_chain, read_chain_masks, read_link, read_link_mask,
-    redacted_endpoint_label, requires_strict_external_provider, resolve_link, validated_base_url,
-    CascadeHop, CascadeSource, ChainEntryInput, DecryptedProviderLink, LinkCredential,
-    ModelCredentialPurpose, ModelEnvelopeColumns, ModelOpenError, ModelVaultConfig,
-    ModelVaultSealRequest, ModelVaultSealResponse, ProviderConfig, ProviderFormat, ProviderMode,
-    ProviderSource, ResolvedProvider, SealAuditContext, SealPayload, SealPlaintext,
-    SealedCredentialRef, SealedTeamChainEntryProjection, SealedTeamChainResult,
-    SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredChainEntry, StoredKeyMask,
-    StoredProviderLink, TeamFallbackSealEntry, ATTRIBUTION_NOTICE_KO, MAX_CHAIN_ENTRIES,
-    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, PROVIDER_PRESETS,
+    delete_all_chain_entries, delete_link, known_envelope_format, masked_tail, read_chain,
+    read_chain_masks, read_link, read_link_mask, redacted_endpoint_label,
+    requires_strict_external_provider, resolve_link, validated_base_url, CascadeSource,
+    ChainEntryInput, DecryptedProviderLink, LinkCredential, ModelCredentialPurpose,
+    ModelEnvelopeColumns, ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse,
+    ProbeDoorEntry, ProviderConfig, ProviderFormat, ProviderMode, ProviderSource, SealAuditContext,
+    SealPayload, SealPlaintext, SealedCredentialRef, SealedTeamChainEntryProjection,
+    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredChainEntry,
+    StoredKeyMask, StoredProviderLink, TeamFallbackSealEntry, ATTRIBUTION_NOTICE_KO,
+    MAX_CHAIN_ENTRIES, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, PROVIDER_PRESETS,
 };
 use uuid::Uuid;
 
@@ -97,11 +94,6 @@ const LINK_SCHEMA: &str = "momo.provider_link.v0";
 const CHAIN_SCHEMA: &str = "momo.provider_link.chain.v0";
 const TEST_SCHEMA: &str = "momo.provider_link.test.v0";
 
-/// The reason label for a hop this server does not dial (a legacy
-/// `oauth-openai` link — see the module docs). The client renders it as
-/// "확인이 끝나지 않았습니다", which is not a verdict about the provider.
-const PROBE_NOT_RUN: &str = "probe_not_run";
-
 /// Per-hop request timeout for the live probe.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a link's last report is reused instead of dialling again.
@@ -110,10 +102,12 @@ pub const PROBE_CACHE_TTL: Duration = Duration::from_secs(20);
 pub const OPERATOR_PROBES_PER_WINDOW: u32 = 6;
 pub const OPERATOR_PROBE_WINDOW: Duration = Duration::from_secs(60);
 
-/// The probe and its two throttles (see the module docs).
+/// The operator-side throttle state for connection checks. `probe` is retained so
+/// conformance harnesses that wire a test probe via `AppState::with_provider_probe`
+/// can hand it to the spawned worker door; `momo-server` itself never dials a
+/// provider directly (#7436).
 pub struct ProviderProbeState {
     probe: Arc<dyn ProviderProbe>,
-    cache: ProbeCache,
     operators: SlidingWindowRateLimiter,
 }
 
@@ -121,9 +115,12 @@ impl ProviderProbeState {
     pub fn new(probe: Arc<dyn ProviderProbe>) -> ProviderProbeState {
         ProviderProbeState {
             probe,
-            cache: ProbeCache::new(PROBE_CACHE_TTL),
             operators: SlidingWindowRateLimiter::new(),
         }
+    }
+
+    pub fn probe(&self) -> Arc<dyn ProviderProbe> {
+        Arc::clone(&self.probe)
     }
 }
 
@@ -252,10 +249,10 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
     }
 }
 
-/// The master key, for the two routes that still need it: the connection check
-/// (which still opens the stored envelopes until it moves to the worker) and the
-/// DELETE gate. The reads answer from recorded masked state and the writes go
-/// through the worker's seal door, so neither touches it (#6665, #7235).
+/// The master key, for the one remaining route gated on it until vault ②-3: the
+/// DELETE gate. Reads answer from recorded masked state, writes go through the
+/// worker's seal door, and connection checks go through the worker's probe door
+/// (#6665, #7235, #7436).
 fn master_key(state: &AppState) -> Result<&str, ApiError> {
     state
         .settings
@@ -431,130 +428,6 @@ fn requested_credential(request: &PutProviderLinkRequest) -> Result<LinkCredenti
             "new auth.json (oauth-openai) links are no longer accepted — connect with an API key \
              (ADR-0147, 2026-09-27)",
         )),
-    }
-}
-
-/// Everything the chain surfaces need, resolved once so a projection is
-/// internally consistent (Swift `resolvedCascade` :157-183).
-struct ResolvedCascade {
-    head: ResolvedProvider,
-    head_decrypted: Option<DecryptedProviderLink>,
-    head_vault_closed: bool,
-    enabled_chain_vault_closed: bool,
-    hops: Vec<CascadeHop>,
-}
-
-fn resolve_cascade(
-    state: &AppState,
-    master_key: &str,
-    stored_link: Option<&StoredProviderLink>,
-    stored_chain: &[StoredChainEntry],
-) -> ResolvedCascade {
-    resolve_cascade_with_vault(
-        &state.settings.env_provider,
-        state.model_vault.as_ref(),
-        master_key,
-        stored_link,
-        stored_chain,
-    )
-}
-
-fn resolve_cascade_with_vault(
-    env_provider: &ProviderConfig,
-    vault_cfg: &ModelVaultConfig,
-    master_key: &str,
-    stored_link: Option<&StoredProviderLink>,
-    stored_chain: &[StoredChainEntry],
-) -> ResolvedCascade {
-    let reader = vault_cfg.reader(master_key);
-    let mut head_vault_closed = false;
-    let head_decrypted = stored_link.and_then(|row| match &reader {
-        Ok(reader) => match momo_settings::decrypt_link_for_vault(row, reader) {
-            Ok(link) => Some(link),
-            Err(ModelOpenError::LegacyUnreadable(error)) => {
-                // Never silently erase a configured legacy row from the operator's view.
-                tracing::error!(%error, "provider_link cannot be decrypted");
-                None
-            }
-            Err(ModelOpenError::VaultClosed(error)) => {
-                tracing::error!(%error, "provider_link model vault envelope closed");
-                head_vault_closed = true;
-                None
-            }
-        },
-        Err(error) => {
-            tracing::error!(%error, "model vault reader unavailable for provider_link");
-            if !row.is_confirmed_unmigrated() {
-                head_vault_closed = true;
-            }
-            None
-        }
-    });
-
-    // ADR-0228 D4 / #6456 Acceptance #3: when the stored primary row fails with
-    // `VaultClosed`, NEVER fall back to `env_provider`.
-    let head = if head_vault_closed {
-        let row = stored_link.expect("head_vault_closed implies stored_link is Some");
-        ResolvedProvider {
-            config: ProviderConfig {
-                mode: ProviderMode::from_label(&row.mode).unwrap_or(ProviderMode::LocalMock),
-                base_url: row.base_url.clone(),
-                bearer: String::new(),
-                allow_local_loopback: env_provider.allow_local_loopback,
-            },
-            source: ProviderSource::Database,
-        }
-    } else {
-        resolve_link(env_provider, head_decrypted.as_ref())
-    };
-
-    let mut enabled_chain_vault_closed = false;
-    let mut decrypted_chain = Vec::with_capacity(stored_chain.len());
-    for row in stored_chain {
-        match &reader {
-            Ok(reader) => match momo_settings::decrypt_chain_entry_for_vault(row, reader) {
-                Ok(entry) => decrypted_chain.push(entry),
-                Err(ModelOpenError::LegacyUnreadable(_)) => {
-                    tracing::error!(
-                        position = row.position,
-                        "provider_link_chain hop cannot be decrypted"
-                    );
-                }
-                Err(ModelOpenError::VaultClosed(error)) => {
-                    tracing::error!(
-                        position = row.position,
-                        %error,
-                        "provider_link_chain hop model vault envelope closed"
-                    );
-                    if row.enabled {
-                        enabled_chain_vault_closed = true;
-                    }
-                }
-            },
-            Err(error) => {
-                tracing::error!(
-                    position = row.position,
-                    %error,
-                    "model vault reader unavailable for provider_link_chain hop"
-                );
-                if row.enabled && !row.is_confirmed_unmigrated() {
-                    enabled_chain_vault_closed = true;
-                }
-            }
-        }
-    }
-
-    let hops = if head_vault_closed || enabled_chain_vault_closed {
-        Vec::new()
-    } else {
-        cascade_plan(&head, &decrypted_chain)
-    };
-    ResolvedCascade {
-        head,
-        head_decrypted,
-        head_vault_closed,
-        enabled_chain_vault_closed,
-        hops,
     }
 }
 
@@ -934,15 +807,324 @@ pub async fn delete(
 // POST /v1/provider/link/test
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ProbePlanClosed;
+
+struct ProbeHeadMeta {
+    source: String,
+    mode: String,
+    endpoint_label: String,
+}
+
+enum PlannedHop {
+    Decided(Box<ProviderChainProbeDto>),
+    NeedsDoor(i32),
+}
+
+struct ProbePlan {
+    head: ProbeHeadMeta,
+    slots: Vec<PlannedHop>,
+    door_positions: Vec<i32>,
+}
+
+fn decided_hop(
+    position: i32,
+    source: CascadeSource,
+    mode: ProviderMode,
+    base_url: &str,
+    enabled: bool,
+    reason: &'static str,
+    disposition: &'static str,
+) -> ProviderChainProbeDto {
+    ProviderChainProbeDto {
+        position,
+        source: source.as_str().to_string(),
+        mode: mode.as_str().to_string(),
+        endpoint_label: redacted_endpoint_label(base_url),
+        enabled,
+        ok: false,
+        reason: Some(reason.to_string()),
+        disposition: disposition.to_string(),
+        probe: None,
+    }
+}
+
+/// Decide every configuration verdict that needs no socket (`hop_disabled`,
+/// `not_external_provider`, `provider_not_configured`) without opening any model
+/// envelope (#7436). Only hops that require a live provider check (or v2 vault
+/// verification) are placed in `door_positions`.
+fn plan_probe_hops(
+    env_provider: &ProviderConfig,
+    stored_link: Option<&StoredProviderLink>,
+    stored_chain: &[StoredChainEntry],
+) -> Result<ProbePlan, ProbePlanClosed> {
+    if stored_link.is_some_and(|row| !known_envelope_format(row))
+        || stored_chain.iter().any(|row| {
+            row.enabled
+                && !matches!(
+                    row.envelope.envelope_format,
+                    MODEL_ENVELOPE_FORMAT_LEGACY | MODEL_ENVELOPE_FORMAT_V2
+                )
+        })
+    {
+        return Err(ProbePlanClosed);
+    }
+
+    let mut slots = Vec::with_capacity(stored_chain.len() + 1);
+    let mut door_positions = Vec::with_capacity(stored_chain.len() + 1);
+
+    let env_head_plan = || {
+        let meta = ProbeHeadMeta {
+            source: ProviderSource::Environment.as_str().to_string(),
+            mode: env_provider.mode.as_str().to_string(),
+            endpoint_label: env_provider.endpoint_label(),
+        };
+        if env_provider.mode != ProviderMode::ExternalHermes {
+            (
+                meta,
+                PlannedHop::Decided(Box::new(decided_hop(
+                    0,
+                    CascadeSource::Environment,
+                    env_provider.mode,
+                    &env_provider.base_url,
+                    true,
+                    "not_external_provider",
+                    "propagate",
+                ))),
+            )
+        } else if env_provider.base_url.trim().is_empty() || env_provider.bearer.trim().is_empty() {
+            (
+                meta,
+                PlannedHop::Decided(Box::new(decided_hop(
+                    0,
+                    CascadeSource::Environment,
+                    env_provider.mode,
+                    &env_provider.base_url,
+                    true,
+                    "provider_not_configured",
+                    "propagate",
+                ))),
+            )
+        } else {
+            (meta, PlannedHop::NeedsDoor(0))
+        }
+    };
+
+    let (head, head_slot) = match stored_link {
+        Some(row) => {
+            let mode = ProviderMode::from_label(&row.mode).unwrap_or(ProviderMode::LocalMock);
+            if !row.base_url.trim().is_empty() {
+                let meta = ProbeHeadMeta {
+                    source: ProviderSource::Database.as_str().to_string(),
+                    mode: mode.as_str().to_string(),
+                    endpoint_label: redacted_endpoint_label(&row.base_url),
+                };
+                // A v2 envelope is never decided here, whatever mode the row states:
+                // only the worker opens it, and a broken header must still close as
+                // `503 model_vault_closed` (as before #7436), not as a 200 verdict.
+                if mode != ProviderMode::ExternalHermes
+                    && row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_V2
+                {
+                    (
+                        meta,
+                        PlannedHop::Decided(Box::new(decided_hop(
+                            0,
+                            CascadeSource::ProviderLink,
+                            mode,
+                            &row.base_url,
+                            true,
+                            "not_external_provider",
+                            "propagate",
+                        ))),
+                    )
+                } else {
+                    (meta, PlannedHop::NeedsDoor(0))
+                }
+            } else if row.envelope.envelope_format == MODEL_ENVELOPE_FORMAT_V2 {
+                let meta = ProbeHeadMeta {
+                    source: ProviderSource::Database.as_str().to_string(),
+                    mode: mode.as_str().to_string(),
+                    endpoint_label: redacted_endpoint_label(&row.base_url),
+                };
+                (meta, PlannedHop::NeedsDoor(0))
+            } else {
+                env_head_plan()
+            }
+        }
+        None => env_head_plan(),
+    };
+
+    if let PlannedHop::NeedsDoor(pos) = head_slot {
+        door_positions.push(pos);
+    }
+    slots.push(head_slot);
+
+    let mut sorted_chain: Vec<&StoredChainEntry> = stored_chain.iter().collect();
+    sorted_chain.sort_by_key(|row| row.position);
+    for row in sorted_chain {
+        let mode = ProviderMode::from_label(&row.mode).unwrap_or(ProviderMode::LocalMock);
+        let slot = if !row.enabled {
+            PlannedHop::Decided(Box::new(decided_hop(
+                row.position,
+                CascadeSource::Chain,
+                mode,
+                &row.base_url,
+                false,
+                "hop_disabled",
+                "skipped",
+            )))
+        } else if mode != ProviderMode::ExternalHermes
+            && row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_V2
+        {
+            // Enabled v2 hops go to the worker even when not external, so a broken
+            // header closes the whole probe (503 model_vault_closed) as before.
+            PlannedHop::Decided(Box::new(decided_hop(
+                row.position,
+                CascadeSource::Chain,
+                mode,
+                &row.base_url,
+                true,
+                "not_external_provider",
+                "propagate",
+            )))
+        } else if row.base_url.trim().is_empty() {
+            if row.envelope.envelope_format == MODEL_ENVELOPE_FORMAT_V2 {
+                PlannedHop::NeedsDoor(row.position)
+            } else {
+                PlannedHop::Decided(Box::new(decided_hop(
+                    row.position,
+                    CascadeSource::Chain,
+                    mode,
+                    &row.base_url,
+                    true,
+                    "provider_not_configured",
+                    "propagate",
+                )))
+            }
+        } else {
+            PlannedHop::NeedsDoor(row.position)
+        };
+        if let PlannedHop::NeedsDoor(pos) = slot {
+            door_positions.push(pos);
+        }
+        slots.push(slot);
+    }
+
+    Ok(ProbePlan {
+        head,
+        slots,
+        door_positions,
+    })
+}
+
+fn vault_closed_probe_error() -> ApiError {
+    ApiError::coded(
+        StatusCode::SERVICE_UNAVAILABLE,
+        MODEL_VAULT_CLOSED_CODE,
+        "모델 금고 봉투를 열 수 없어 연결 확인을 닫았어요. 키 상태를 확인해 주세요.",
+    )
+}
+
+fn probe_door_unavailable() -> ApiError {
+    ApiError::coded(
+        StatusCode::SERVICE_UNAVAILABLE,
+        MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+        "모델 호출 담당에 연결할 수 없어 연결 확인을 진행할 수 없어요.",
+    )
+}
+
+fn map_probe_client_error(error: SealClientError) -> ApiError {
+    match error {
+        SealClientError::WorkerRefused { code, .. } if code == MODEL_VAULT_CLOSED_CODE => {
+            vault_closed_probe_error()
+        }
+        SealClientError::WorkerRefused { code, .. }
+            if code == MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE =>
+        {
+            ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+                "MOMO_INSTANCE_ID가 설정되어 있지 않아 내부 모델 금고 연결 확인을 보낼 수 없어요.",
+            )
+        }
+        SealClientError::WorkerRefused { status, code, .. } => {
+            tracing::error!(
+                status,
+                code = %code,
+                "internal model vault probe worker refused request"
+            );
+            probe_door_unavailable()
+        }
+        other => {
+            let reason = match other {
+                SealClientError::Unreachable => "unreachable",
+                SealClientError::Unauthorized => "unauthorized",
+                SealClientError::InstallationMismatch => "installation_mismatch",
+                SealClientError::ResponseAuthFailed => "response_auth_failed",
+                SealClientError::BadResponse => "bad_response",
+                SealClientError::RequestPrepFailed => "request_prep_failed",
+                SealClientError::WorkerRefused { .. } => unreachable!(),
+            };
+            tracing::error!(reason, "internal model vault probe call failed");
+            probe_door_unavailable()
+        }
+    }
+}
+
+fn map_probe_door_entry(entry: ProbeDoorEntry) -> ProviderChainProbeDto {
+    ProviderChainProbeDto {
+        position: entry.position,
+        source: entry.source,
+        mode: entry.mode,
+        endpoint_label: entry.endpoint_label,
+        enabled: entry.enabled,
+        ok: entry.ok,
+        reason: entry.reason,
+        disposition: entry.disposition,
+        probe: entry.probe.map(|detail| ProviderProbeDetailDto {
+            outcome: detail.outcome.as_str(),
+            method: detail.method.as_str(),
+            http_status: detail.http_status,
+            latency_ms: detail.latency_ms,
+            model_count: detail.model_count,
+            model_ids: detail.model_ids,
+            model_ids_truncated: detail.model_ids_truncated,
+            rate_limit: detail.rate_limit.map(|limits| ProviderRateLimitDto {
+                source: limits.source.as_str(),
+                requests_limit: limits.requests_limit,
+                requests_remaining: limits.requests_remaining,
+                tokens_limit: limits.tokens_limit,
+                tokens_remaining: limits.tokens_remaining,
+            }),
+            retry_after_seconds: detail.retry_after_seconds,
+            credit: detail.credit.map(|credit| ProviderKeyCreditDto {
+                limit: credit.limit,
+                limit_remaining: credit.limit_remaining,
+                usage: credit.usage,
+                usage_monthly: credit.usage_monthly,
+                is_free_tier: credit.is_free_tier,
+            }),
+            account_credit: detail
+                .account_credit
+                .map(|account| ProviderAccountCreditDto {
+                    total_credits: account.total_credits,
+                    total_usage: account.total_usage,
+                }),
+            account_credit_needs_management_key: detail.account_credit_needs_management_key,
+            probed_at_ms: detail.probed_at_ms,
+            cached: detail.cached,
+        }),
+    }
+}
+
 pub async fn test(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
 ) -> Result<Response, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let key = master_key(&state)?.to_string();
 
     // Per-operator window, checked after authorization so a stranger cannot
-    // spend an operator's budget, and before any read or dial.
+    // spend an operator's budget, and before any read or worker call.
     let verdict = state.provider_probe.operators.check(
         &format!("provider_probe:operator:{}", principal.member_id),
         OPERATOR_PROBES_PER_WINDOW,
@@ -963,213 +1145,65 @@ pub async fn test(
         .await
         .map_err(|error| ApiError::internal("provider_link.test", error))?;
 
-    let resolved = resolve_cascade(&state, &key, stored_link.as_ref(), &stored_chain);
-    if resolved.head_vault_closed || resolved.enabled_chain_vault_closed {
-        return Err(ApiError::coded(
-            StatusCode::SERVICE_UNAVAILABLE,
-            MODEL_VAULT_CLOSED_CODE,
-            "모델 금고 봉투를 열 수 없어 연결 확인을 닫았어요. 키 상태를 확인해 주세요.",
-        ));
-    }
-    let head_credential = (resolved.head.source == ProviderSource::Database)
-        .then(|| {
-            resolved
-                .head_decrypted
-                .as_ref()
-                .map(|link| &link.credential)
-        })
-        .flatten();
+    let mut plan = plan_probe_hops(
+        &state.settings.env_provider,
+        stored_link.as_ref(),
+        &stored_chain,
+    )
+    .map_err(|ProbePlanClosed| vault_closed_probe_error())?;
 
-    // Decide what needs no socket; dial the rest concurrently so one dead hop
-    // does not serialise the route.
-    let mut entries: Vec<Option<ProviderChainProbeDto>> = Vec::with_capacity(resolved.hops.len());
-    let mut dials = tokio::task::JoinSet::new();
-    for (index, hop) in resolved.hops.iter().enumerate() {
-        let credential = if index == 0 {
-            hop_credential(hop, head_credential)
-        } else {
-            hop_credential(hop, None)
-        };
-        match configuration_verdict(hop, credential.as_ref()) {
-            Some(decided) => entries.push(Some(decided)),
-            None => {
-                entries.push(None);
-                let target = ProbeTarget {
-                    base_url: hop.base_url.clone(),
-                    credential: credential.expect("a dialled hop has a credential"),
-                };
-                let probe_state = state.provider_probe.clone();
-                let position = hop.position;
-                dials.spawn(async move {
-                    let (probed_at_ms, report, cached) =
-                        probe_through_cache(&probe_state, &target, position).await;
-                    (index, probed_at_ms, report, cached)
-                });
+    let mut door_entries: HashMap<i32, ProviderChainProbeDto> = HashMap::new();
+    if !plan.door_positions.is_empty() {
+        let door = state
+            .model_vault_sealer
+            .as_ref()
+            .ok_or_else(probe_door_unavailable)?;
+        let installation_id = require_seal_installation_id(&state)?;
+        let reply = door
+            .probe(&ModelVaultProbeRequest {
+                installation_id: installation_id.to_string(),
+                workspace_id: None,
+                positions: plan.door_positions,
+            })
+            .await
+            .map_err(map_probe_client_error)?;
+        if let Some(head_meta) = reply.head {
+            plan.head = ProbeHeadMeta {
+                source: head_meta.source,
+                mode: head_meta.mode,
+                endpoint_label: head_meta.endpoint_label,
+            };
+        }
+        for entry in reply.entries {
+            door_entries.insert(entry.position, map_probe_door_entry(entry));
+        }
+    }
+
+    let mut entries = Vec::with_capacity(plan.slots.len());
+    for slot in plan.slots {
+        match slot {
+            PlannedHop::Decided(decided) => entries.push(*decided),
+            PlannedHop::NeedsDoor(position) => {
+                if let Some(probed) = door_entries.remove(&position) {
+                    entries.push(probed);
+                }
             }
         }
     }
-    while let Some(joined) = dials.join_next().await {
-        let (index, probed_at_ms, report, cached) =
-            joined.map_err(|error| ApiError::internal("provider_link.test.probe", error))?;
-        entries[index] = Some(probed_entry(
-            &resolved.hops[index],
-            &report,
-            probed_at_ms,
-            cached,
-        ));
-    }
-    let entries: Vec<ProviderChainProbeDto> = entries.into_iter().flatten().collect();
     let head = entries.first();
 
     Ok(Json(ProviderLinkTestResponse {
         schema: TEST_SCHEMA,
         ok: head.is_some_and(|entry| entry.ok),
         reason: head.and_then(|entry| entry.reason.clone()),
-        source: resolved.head.source.as_str().to_string(),
-        mode: resolved.head.config.mode.as_str().to_string(),
-        endpoint_label: resolved.head.config.endpoint_label(),
+        source: plan.head.source,
+        mode: plan.head.mode,
+        endpoint_label: plan.head.endpoint_label,
         checked_at_ms: chrono::Utc::now().timestamp_millis(),
         cascade_ok: entries.iter().any(|entry| entry.ok),
         entries,
     })
     .into_response())
-}
-
-/// The credential a hop would present. Chain hops and the env tier carry a
-/// plain bearer; the stored head carries whatever its sealed envelope is, and
-/// that kind — never the URL — picks the header. `None` for a legacy
-/// `oauth-openai` head, which this route does not dial.
-fn hop_credential(hop: &CascadeHop, head: Option<&LinkCredential>) -> Option<ProbeCredential> {
-    match head {
-        Some(LinkCredential::AnthropicKey(key)) => Some(ProbeCredential::AnthropicKey(key.clone())),
-        Some(LinkCredential::OpenAiOAuth(_)) => None,
-        Some(LinkCredential::Bearer(_)) | None => Some(ProbeCredential::Bearer(hop.bearer.clone())),
-    }
-}
-
-/// Reuse the link's last report inside [`PROBE_CACHE_TTL`], else dial once.
-async fn probe_through_cache(
-    state: &ProviderProbeState,
-    target: &ProbeTarget,
-    position: i32,
-) -> (i64, ProbeReport, bool) {
-    let cache_key = target.cache_key(position);
-    if let Some((probed_at_ms, report)) = state.cache.get(&cache_key) {
-        return (probed_at_ms, report, true);
-    }
-    let report = state.probe.probe(target).await;
-    let probed_at_ms = chrono::Utc::now().timestamp_millis();
-    tracing::info!(
-        position,
-        endpoint = %redacted_endpoint_label(&target.base_url),
-        outcome = report.outcome.as_str(),
-        status = report.http_status,
-        "provider link probe"
-    );
-    state.cache.put(cache_key, probed_at_ms, report.clone());
-    (probed_at_ms, report, false)
-}
-
-fn disposition_for(reason: Option<&str>) -> &'static str {
-    match reason {
-        None => "ok",
-        Some(reason) => {
-            if classify_probe_reason(Some(reason)).is_fall_over() {
-                "fall_over"
-            } else {
-                "propagate"
-            }
-        }
-    }
-}
-
-/// The hops this server does not dial, decided as Swift's `probeHop` did
-/// without a socket. `None` means "dial it".
-fn configuration_verdict(
-    hop: &CascadeHop,
-    credential: Option<&ProbeCredential>,
-) -> Option<ProviderChainProbeDto> {
-    let (reason, disposition) = if !hop.enabled {
-        // A parked hop is never attempted, so it can neither serve nor fall
-        // over — it is simply skipped.
-        ("hop_disabled", "skipped")
-    } else if hop.mode != ProviderMode::ExternalHermes {
-        // Mock modes have no real provider to reach.
-        ("not_external_provider", "propagate")
-    } else if !hop.is_usable() {
-        ("provider_not_configured", "propagate")
-    } else if credential.is_none() {
-        // Legacy oauth-openai head: see the module docs.
-        (PROBE_NOT_RUN, disposition_for(Some(PROBE_NOT_RUN)))
-    } else {
-        return None;
-    };
-    Some(ProviderChainProbeDto {
-        position: hop.position,
-        source: hop.source.as_str().to_string(),
-        mode: hop.mode.as_str().to_string(),
-        endpoint_label: hop.endpoint_label(),
-        enabled: hop.enabled,
-        ok: false,
-        reason: Some(reason.to_string()),
-        disposition: disposition.to_string(),
-        probe: None,
-    })
-}
-
-/// A dialled hop's row: the verdict plus the provider-stated numbers.
-fn probed_entry(
-    hop: &CascadeHop,
-    report: &ProbeReport,
-    probed_at_ms: i64,
-    cached: bool,
-) -> ProviderChainProbeDto {
-    ProviderChainProbeDto {
-        position: hop.position,
-        source: hop.source.as_str().to_string(),
-        mode: hop.mode.as_str().to_string(),
-        endpoint_label: hop.endpoint_label(),
-        enabled: hop.enabled,
-        ok: report.reason.is_none(),
-        reason: report.reason.clone(),
-        disposition: disposition_for(report.reason.as_deref()).to_string(),
-        probe: Some(ProviderProbeDetailDto {
-            outcome: report.outcome.as_str(),
-            method: report.method.as_str(),
-            http_status: report.http_status,
-            latency_ms: report.latency_ms,
-            model_count: report.model_count,
-            model_ids: report.model_ids.clone(),
-            model_ids_truncated: report.model_ids_truncated,
-            rate_limit: report
-                .rate_limit
-                .as_ref()
-                .map(|limits| ProviderRateLimitDto {
-                    source: limits.source,
-                    requests_limit: limits.requests_limit,
-                    requests_remaining: limits.requests_remaining,
-                    tokens_limit: limits.tokens_limit,
-                    tokens_remaining: limits.tokens_remaining,
-                }),
-            retry_after_seconds: report.retry_after_seconds,
-            credit: report.credit.as_ref().map(|credit| ProviderKeyCreditDto {
-                limit: credit.limit,
-                limit_remaining: credit.limit_remaining,
-                usage: credit.usage,
-                usage_monthly: credit.usage_monthly,
-                is_free_tier: credit.is_free_tier,
-            }),
-            account_credit: report.account_credit.as_ref().map(|account| {
-                ProviderAccountCreditDto {
-                    total_credits: account.total_credits,
-                    total_usage: account.total_usage,
-                }
-            }),
-            account_credit_needs_management_key: report.account_credit_needs_management_key,
-            probed_at_ms,
-            cached,
-        }),
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1471,8 +1505,8 @@ mod tests {
     use super::*;
     use crate::dto::PutProviderChainEntry;
     use momo_settings::{
-        seal_bearer, seal_v2, ModelCredentialScope, ModelEnvelopeColumns, ModelVaultBinding,
-        MODEL_ENVELOPE_VERSION_V2,
+        ModelEnvelopeColumns, ProbeDoorDetail, ProbeDoorEntry, ProbeDoorMethod, ProbeDoorOutcome,
+        ProbeDoorRateLimit, ProbeDoorRateLimitSource,
     };
 
     fn validate(
@@ -1586,48 +1620,181 @@ mod tests {
         );
     }
 
-    /// Everything that needs no socket is decided here; a usable external hop
-    /// is handed to the dialler (`None`), and only a legacy OAuth head is still
-    /// reported as not run.
+    /// #7436 Acceptance #4: the three configuration verdicts (`hop_disabled`,
+    /// `not_external_provider`, `provider_not_configured`) are decided in the API with 0 worker
+    /// door requests; live hops are queued for the door; unknown formats close immediately.
     #[test]
-    fn configuration_verdicts_decide_what_is_not_dialled() {
-        let hop = |mode: ProviderMode, bearer: &str, enabled: bool| CascadeHop {
-            position: 1,
-            source: CascadeSource::Chain,
-            base_url: "https://api.example.com/v1".into(),
-            bearer: bearer.into(),
-            mode,
-            enabled,
+    fn plan_probe_hops_decides_three_verdicts_without_door_and_queues_live_hops() {
+        let chain_row =
+            |position: i32, mode: &str, base_url: &str, enabled: bool| StoredChainEntry {
+                id: Uuid::from_u128(position as u128),
+                position,
+                base_url: base_url.to_string(),
+                bearer_ciphertext: vec![1, 2, 3],
+                mode: mode.to_string(),
+                enabled,
+                provider_format: Some("openai".to_string()),
+                envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+                updated_by_member_id: None,
+                updated_at_ms: 1,
+            };
+
+        // 1. All three non-dialled verdicts -> door_positions is EMPTY (0 door requests).
+        let unconfigured_env = ProviderConfig {
+            mode: ProviderMode::ExternalHermes,
+            base_url: "https://env.example.com/v1".to_string(),
+            bearer: "   ".to_string(),
+            allow_local_loopback: false,
         };
-        let bearer = |value: &str| Some(ProbeCredential::Bearer(value.into()));
-
-        let parked_hop = hop(ProviderMode::ExternalHermes, "sk-live-abcdefgh", false);
-        let parked = configuration_verdict(&parked_hop, bearer("sk-live-abcdefgh").as_ref())
-            .expect("parked hops are decided");
-        assert_eq!(parked.disposition, "skipped");
-        assert_eq!(parked.reason.as_deref(), Some("hop_disabled"));
-
-        let mock_hop = hop(ProviderMode::LocalMock, "sk-live-abcdefgh", true);
-        let mock = configuration_verdict(&mock_hop, bearer("x").as_ref()).expect("decided");
-        assert_eq!(mock.reason.as_deref(), Some("not_external_provider"));
-        assert_eq!(mock.disposition, "propagate");
-
-        let blank_hop = hop(ProviderMode::ExternalHermes, "  ", true);
-        let blank = configuration_verdict(&blank_hop, bearer("  ").as_ref()).expect("decided");
-        assert_eq!(blank.reason.as_deref(), Some("provider_not_configured"));
-
-        let live = hop(ProviderMode::ExternalHermes, "sk-live-abcdefgh", true);
+        let plan = plan_probe_hops(
+            &unconfigured_env,
+            None,
+            &[
+                chain_row(1, "external-hermes", "https://parked.example.com/v1", false),
+                chain_row(2, "local-mock", "https://mock.example.com/v1", true),
+                chain_row(3, "external-hermes", "   ", true),
+            ],
+        )
+        .expect("three configuration verdicts succeed");
         assert!(
-            configuration_verdict(&live, bearer("sk-live-abcdefgh").as_ref()).is_none(),
-            "a usable external hop must be dialled, not labelled probe_not_run"
+            plan.door_positions.is_empty(),
+            "zero worker requests for disabled/non-external/unconfigured hops"
+        );
+        let verdicts: Vec<(&str, &str)> = plan
+            .slots
+            .iter()
+            .map(|slot| match slot {
+                PlannedHop::Decided(dto) => (
+                    dto.reason.as_deref().unwrap_or(""),
+                    dto.disposition.as_str(),
+                ),
+                PlannedHop::NeedsDoor(p) => panic!("unexpected door call for position {p}"),
+            })
+            .collect();
+        assert_eq!(
+            verdicts,
+            vec![
+                ("provider_not_configured", "propagate"),
+                ("hop_disabled", "skipped"),
+                ("not_external_provider", "propagate"),
+                ("provider_not_configured", "propagate"),
+            ]
         );
 
-        let oauth = configuration_verdict(&live, None).expect("legacy OAuth head is not dialled");
-        assert_eq!(oauth.reason.as_deref(), Some("probe_not_run"));
+        // 2. Non-external DB head -> decided locally (0 door calls).
+        let mock_head = StoredProviderLink {
+            credential_id: Uuid::from_u128(10),
+            base_url: "http://127.0.0.1:8088/v1".to_string(),
+            bearer_ciphertext: vec![1, 2, 3],
+            mode: "local-mock".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let mock_plan = plan_probe_hops(&unconfigured_env, Some(&mock_head), &[])
+            .expect("non-external DB head");
+        assert!(mock_plan.door_positions.is_empty());
+
+        // 3. Live head + parked hop + live backup -> door gets ONLY [0, 2].
+        let live_head = StoredProviderLink {
+            mode: "external-hermes".to_string(),
+            ..mock_head.clone()
+        };
+        let live_plan = plan_probe_hops(
+            &unconfigured_env,
+            Some(&live_head),
+            &[
+                chain_row(1, "external-hermes", "https://parked.example.com/v1", false),
+                chain_row(2, "external-hermes", "https://live.example.com/v1", true),
+            ],
+        )
+        .expect("live cascade");
+        assert_eq!(live_plan.door_positions, vec![0, 2]);
+
+        // 4. Unknown envelope format -> closed immediately (503 model_vault_closed).
+        let mut unknown_head = live_head;
+        unknown_head.envelope.envelope_format = 99;
+        assert!(plan_probe_hops(&unconfigured_env, Some(&unknown_head), &[]).is_err());
+    }
+
+    /// #7436 r1 Medium-3: a v2 envelope whose row states a non-external mode must still reach the
+    /// worker door (which opens it and closes as 503 `model_vault_closed` on a broken header)
+    /// instead of being decided locally as a 200 `not_external_provider`. A disabled v2 hop and a
+    /// legacy non-external row stay local, exactly as before.
+    #[test]
+    fn a_v2_envelope_with_a_non_external_mode_is_sent_to_the_door_not_decided_locally() {
+        let env = ProviderConfig {
+            mode: ProviderMode::ExternalHermes,
+            base_url: "https://env.example.com/v1".to_string(),
+            bearer: "x".to_string(),
+            allow_local_loopback: false,
+        };
+        let v2_columns = || {
+            let mut columns = ModelEnvelopeColumns::legacy_unmigrated();
+            columns.envelope_format = MODEL_ENVELOPE_FORMAT_V2;
+            columns
+        };
+        let head = |base_url: &str, envelope: ModelEnvelopeColumns| StoredProviderLink {
+            credential_id: Uuid::from_u128(20),
+            base_url: base_url.to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "local-mock".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope,
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let hop = |position: i32, enabled: bool, envelope: ModelEnvelopeColumns| StoredChainEntry {
+            id: Uuid::from_u128(position as u128),
+            position,
+            base_url: "https://mock.example.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "local-mock".to_string(),
+            enabled,
+            provider_format: Some("openai".to_string()),
+            envelope,
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+
+        for base_url in ["http://127.0.0.1:8088/v1", ""] {
+            let plan = plan_probe_hops(&env, Some(&head(base_url, v2_columns())), &[])
+                .expect("v2 head plans");
+            assert_eq!(
+                plan.door_positions,
+                vec![0],
+                "non-external v2 head (base_url {base_url:?}) must go to the door"
+            );
+        }
+
+        let plan = plan_probe_hops(
+            &env,
+            None,
+            &[
+                hop(1, true, v2_columns()),
+                hop(2, false, v2_columns()),
+                hop(3, true, ModelEnvelopeColumns::legacy_unmigrated()),
+            ],
+        )
+        .expect("chain plans");
         assert_eq!(
-            oauth.disposition, "propagate",
-            "an unknown reason must not claim the next provider would do better"
+            plan.door_positions,
+            vec![0, 1],
+            "env head (external, usable) + the enabled non-external v2 hop are sent; disabled and legacy hops stay local"
         );
+
+        // Legacy non-external head stays local (0 door calls), as before.
+        let legacy = plan_probe_hops(
+            &env,
+            Some(&head(
+                "http://127.0.0.1:8088/v1",
+                ModelEnvelopeColumns::legacy_unmigrated(),
+            )),
+            &[],
+        )
+        .expect("legacy head plans");
+        assert!(legacy.door_positions.is_empty());
     }
 
     /// #3040: the two refusals of a bearer-less hop keep their own status and
@@ -1654,270 +1821,84 @@ mod tests {
         );
     }
 
+    /// #7436 Acceptance #6: golden projection from worker door entry & closed error preserves
+    /// the exact status code and JSON vocabulary of `POST /v1/provider/link/test`.
     #[test]
-    fn dispositions_follow_the_cascade_table() {
-        assert_eq!(disposition_for(None), "ok");
-        assert_eq!(disposition_for(Some("provider_unreachable")), "fall_over");
-        assert_eq!(disposition_for(Some("provider_rate_limited")), "fall_over");
-        assert_eq!(disposition_for(Some("provider_status_503")), "fall_over");
-        assert_eq!(disposition_for(Some("provider_auth_failed")), "propagate");
-        assert_eq!(disposition_for(Some("provider_egress_denied")), "propagate");
-        assert_eq!(
-            disposition_for(Some("provider_invalid_response")),
-            "propagate"
-        );
-    }
-
-    /// ADR-0228 D4 / #6456 Acceptance #3: a v2 auth failure, unknown format, or
-    /// unknown generation on the primary link or an enabled backup hop MUST close
-    /// cascade resolution with 0 fallback to legacy column, env key, or backup hops.
-    #[test]
-    fn vault_closed_head_or_enabled_hop_never_falls_back_to_legacy_env_or_backup() {
-        let master = "provider-link-cascade-6456-master";
-        let env_provider = ProviderConfig {
-            mode: ProviderMode::ExternalHermes,
-            base_url: "https://env.example.com/v1".to_string(),
-            bearer: "sk-env-bait-must-never-be-used".to_string(),
-            allow_local_loopback: false,
-        };
-        let vault_cfg = ModelVaultConfig {
-            new_envelope_write_enabled: true,
-            installation_id: Some("inst-6456".to_string()),
-            master_key_ref: "master-v1".to_string(),
-            wrap_generation: 1,
-        };
-        let mk = vault_cfg.active_master_key(master).unwrap();
-        let valid_legacy_bait = seal_bearer("sk-legacy-bait", master).unwrap();
-
-        let backup_id = Uuid::from_u128(0x7001);
-        let backup_binding = ModelVaultBinding {
-            installation_id: "inst-6456".to_string(),
-            purpose: ModelCredentialPurpose::InstanceTeamFallback,
-            credential_row_id: backup_id,
-            provider: "openai".to_string(),
-            allowed_destination: "https://backup.example.com/v1".to_string(),
-            envelope_format: MODEL_ENVELOPE_VERSION_V2,
-            body_generation: 1,
-            scope: ModelCredentialScope::Installation,
-        };
-        let valid_backup = StoredChainEntry {
-            id: backup_id,
-            position: 1,
-            base_url: "https://backup.example.com/v1".to_string(),
-            bearer_ciphertext: Vec::new(),
+    fn probe_door_projection_and_closed_error_preserve_exact_vocabulary() {
+        let dto = map_probe_door_entry(ProbeDoorEntry {
+            position: 0,
+            source: "provider_link".to_string(),
             mode: "external-hermes".to_string(),
+            endpoint_label: "https://api.openai.com/v1".to_string(),
             enabled: true,
-            provider_format: Some("openai".to_string()),
-            envelope: seal_v2("sk-backup-bait", &backup_binding, &mk)
-                .unwrap()
-                .into_columns(),
-            updated_by_member_id: None,
-            updated_at_ms: 1,
-        };
-
-        let head_id = Uuid::from_u128(0x7000);
-        let head_binding = ModelVaultBinding {
-            installation_id: "inst-6456".to_string(),
-            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
-            credential_row_id: head_id,
-            provider: "openai".to_string(),
-            allowed_destination: "https://primary.example.com/v1".to_string(),
-            envelope_format: MODEL_ENVELOPE_VERSION_V2,
-            body_generation: 1,
-            scope: ModelCredentialScope::Installation,
-        };
-        let valid_head_env = seal_v2("sk-primary-real", &head_binding, &mk).unwrap();
-
-        // Positive control: valid v2 head + valid v2 backup opens cleanly.
-        let good_head = StoredProviderLink {
-            credential_id: head_id,
-            base_url: "https://primary.example.com/v1".to_string(),
-            bearer_ciphertext: valid_legacy_bait.clone(),
-            mode: "external-hermes".to_string(),
-            provider_format: Some("openai".to_string()),
-            envelope: valid_head_env.clone().into_columns(),
-            updated_by_member_id: None,
-            updated_at_ms: 1,
-        };
-        let ok = resolve_cascade_with_vault(
-            &env_provider,
-            &vault_cfg,
-            master,
-            Some(&good_head),
-            std::slice::from_ref(&valid_backup),
-        );
-        assert!(!ok.head_vault_closed);
-        assert!(!ok.enabled_chain_vault_closed);
-        assert_eq!(ok.head.config.bearer, "sk-primary-real");
-        assert_eq!(ok.hops.len(), 2);
-
-        // Tampered v2 auth, unknown format (99), unknown generation (99) — all beside VALID legacy + env + backup!
-        let mut tampered_bytes = valid_head_env.bytes.clone();
-        let last = tampered_bytes.len() - 1;
-        tampered_bytes[last] ^= 0x01;
-        let bad_cases = [
-            ModelEnvelopeColumns {
-                envelope_format: momo_settings::MODEL_ENVELOPE_FORMAT_V2,
-                body_generation: Some(1),
-                wrap_generation: Some(1),
-                master_key_ref: Some("master-v1".to_string()),
-                sealed_envelope: Some(tampered_bytes),
-            },
-            ModelEnvelopeColumns {
-                envelope_format: 99,
-                body_generation: Some(1),
-                wrap_generation: Some(1),
-                master_key_ref: Some("master-v1".to_string()),
-                sealed_envelope: Some(vec![99u8; 120]),
-            },
-            ModelEnvelopeColumns {
-                envelope_format: momo_settings::MODEL_ENVELOPE_FORMAT_V2,
-                body_generation: Some(1),
-                wrap_generation: Some(99),
-                master_key_ref: Some("master-v1".to_string()),
-                sealed_envelope: Some(
-                    seal_v2(
-                        "sk-future",
-                        &head_binding,
-                        &momo_settings::ModelVaultMasterKey::new("master-v1", 99, master).unwrap(),
-                    )
-                    .unwrap()
-                    .bytes,
-                ),
-            },
-        ];
-
-        for bad_envelope in bad_cases {
-            let bad_head = StoredProviderLink {
-                envelope: bad_envelope,
-                ..good_head.clone()
-            };
-            let res = resolve_cascade_with_vault(
-                &env_provider,
-                &vault_cfg,
-                master,
-                Some(&bad_head),
-                std::slice::from_ref(&valid_backup),
-            );
-            assert!(res.head_vault_closed, "head must close on vault error");
-            assert_eq!(res.head.source, ProviderSource::Database);
-            assert!(
-                res.head.config.bearer.is_empty(),
-                "must not leak env or legacy bearer"
-            );
-            assert!(res.head_decrypted.is_none());
-            assert!(
-                res.hops.is_empty(),
-                "must not cascade to env or backup hops"
-            );
-        }
-    }
-
-    /// Acceptance #5: canary markers in plaintext, DEK, and master key appear 0
-    /// times in `tracing` log output emitted during cascade decryption & failure.
-    #[test]
-    fn tracing_logs_emit_zero_plaintext_dek_or_master_canaries_on_vault_failure() {
-        use std::sync::Mutex;
-        use tracing::field::{Field, Visit};
-        use tracing::Subscriber;
-
-        const PT_CANARY: &str = "CANARY_LOG_PT_6456";
-        const MK_CANARY: &str = "CANARY_LOG_MK_6456_MASTER";
-        const DEK_CANARY: [u8; 32] = *b"CANARY_LOG_DEK_6456_NEVER_LEAK32";
-
-        struct CanaryRng(usize);
-        impl momo_settings::EntropySource for CanaryRng {
-            fn fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), momo_settings::VaultError> {
-                self.0 += 1;
-                match self.0 {
-                    1 => dest.copy_from_slice(&DEK_CANARY),
-                    2 => dest.fill(0x31),
-                    _ => dest.fill(0x62),
-                }
-                Ok(())
-            }
-        }
-
-        #[derive(Default)]
-        struct Capture(Arc<Mutex<String>>);
-        struct FieldBuf<'a>(&'a mut String);
-        impl Visit for FieldBuf<'_> {
-            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-                use std::fmt::Write as _;
-                let _ = write!(self.0, "{}={:?} ", field.name(), value);
-            }
-        }
-        impl Subscriber for Capture {
-            fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-                true
-            }
-            fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-                tracing::span::Id::from_u64(1)
-            }
-            fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-            fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-            fn event(&self, event: &tracing::Event<'_>) {
-                let mut guard = self.0.lock().unwrap();
-                event.record(&mut FieldBuf(&mut guard));
-                guard.push('\n');
-            }
-            fn enter(&self, _: &tracing::span::Id) {}
-            fn exit(&self, _: &tracing::span::Id) {}
-        }
-
-        let captured = Arc::new(Mutex::new(String::new()));
-        let subscriber = Capture(Arc::clone(&captured));
-        let vault_cfg = ModelVaultConfig {
-            new_envelope_write_enabled: true,
-            installation_id: Some("inst-log-6456".to_string()),
-            master_key_ref: "ref-public-log".to_string(),
-            wrap_generation: 1,
-        };
-        let mk = vault_cfg.active_master_key(MK_CANARY).unwrap();
-        let row_id = Uuid::from_u128(0x9100);
-        let binding = ModelVaultBinding {
-            installation_id: "inst-log-6456".to_string(),
-            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
-            credential_row_id: row_id,
-            provider: "openai".to_string(),
-            allowed_destination: "https://api.openai.com/v1".to_string(),
-            envelope_format: MODEL_ENVELOPE_VERSION_V2,
-            body_generation: 1,
-            scope: ModelCredentialScope::Installation,
-        };
-        let mut sealed =
-            momo_settings::seal_v2_with_rng(PT_CANARY, &binding, &mk, &mut CanaryRng(0)).unwrap();
-        // Flip the final byte so `resolve_cascade_with_vault` logs an error event.
-        let last = sealed.bytes.len() - 1;
-        sealed.bytes[last] ^= 0x01;
-
-        let bad_head = StoredProviderLink {
-            credential_id: row_id,
-            base_url: "https://api.openai.com/v1".to_string(),
-            bearer_ciphertext: Vec::new(),
-            mode: "external-hermes".to_string(),
-            provider_format: Some("openai".to_string()),
-            envelope: sealed.into_columns(),
-            updated_by_member_id: None,
-            updated_at_ms: 1,
-        };
-        let env_provider = ProviderConfig::default();
-        tracing::subscriber::with_default(subscriber, || {
-            let res = resolve_cascade_with_vault(
-                &env_provider,
-                &vault_cfg,
-                MK_CANARY,
-                Some(&bad_head),
-                &[],
-            );
-            assert!(res.head_vault_closed);
+            ok: true,
+            reason: None,
+            disposition: "ok".to_string(),
+            probe: Some(ProbeDoorDetail {
+                outcome: ProbeDoorOutcome::Ok,
+                method: ProbeDoorMethod::Models,
+                http_status: Some(200),
+                latency_ms: 42,
+                model_count: Some(2),
+                model_ids: Some(vec!["gpt-a".to_string(), "gpt-b".to_string()]),
+                model_ids_truncated: false,
+                rate_limit: Some(ProbeDoorRateLimit {
+                    source: ProbeDoorRateLimitSource::XRateLimit,
+                    requests_limit: Some(5000),
+                    requests_remaining: Some(4999),
+                    tokens_limit: None,
+                    tokens_remaining: None,
+                }),
+                retry_after_seconds: None,
+                credit: None,
+                account_credit: None,
+                account_credit_needs_management_key: false,
+                probed_at_ms: 1_700_000_000_000,
+                cached: false,
+            }),
         });
+        let value = serde_json::to_value(&dto).expect("serialize golden probe dto");
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "position": 0,
+                "source": "provider_link",
+                "mode": "external-hermes",
+                "endpointLabel": "https://api.openai.com/v1",
+                "enabled": true,
+                "ok": true,
+                "disposition": "ok",
+                "probe": {
+                    "outcome": "ok",
+                    "method": "models",
+                    "httpStatus": 200,
+                    "latencyMs": 42,
+                    "modelCount": 2,
+                    "modelIds": ["gpt-a", "gpt-b"],
+                    "rateLimit": {
+                        "source": "x-ratelimit",
+                        "requestsLimit": 5000,
+                        "requestsRemaining": 4999
+                    },
+                    "probedAtMs": 1_700_000_000_000i64,
+                    "cached": false
+                }
+            })
+        );
 
-        let logs = captured.lock().unwrap().clone();
-        assert!(!logs.is_empty(), "failure path must emit a diagnostic log");
-        let dek_utf8 = std::str::from_utf8(&DEK_CANARY).unwrap();
-        assert!(!logs.contains(PT_CANARY), "plaintext canary leaked: {logs}");
-        assert!(!logs.contains(MK_CANARY), "master canary leaked: {logs}");
-        assert!(!logs.contains(dek_utf8), "DEK canary leaked: {logs}");
+        let closed = map_probe_client_error(SealClientError::WorkerRefused {
+            status: 503,
+            code: MODEL_VAULT_CLOSED_CODE.to_string(),
+            message: "closed".to_string(),
+            position: None,
+            from: None,
+            to: None,
+        });
+        assert_eq!(closed.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(closed.code, Some(MODEL_VAULT_CLOSED_CODE));
+
+        let down = map_probe_client_error(SealClientError::Unreachable);
+        assert_eq!(down.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(down.code, Some(MODEL_VAULT_SEALER_UNAVAILABLE_CODE));
     }
 }

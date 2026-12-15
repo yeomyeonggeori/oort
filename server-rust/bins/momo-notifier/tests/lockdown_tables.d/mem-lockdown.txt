@@ -4,6 +4,7 @@ mem_%
 min-tables 17
 allow mem_% momo_app SELECT
 allow mem_settings momo_app SELECT,INSERT,UPDATE,DELETE
+allow mem_run_read_scope momo_app NONE
 allow mem_topic momo_app NONE
 allow mem_topic_summary momo_app NONE
 allow mem_run_stats momo_app NONE

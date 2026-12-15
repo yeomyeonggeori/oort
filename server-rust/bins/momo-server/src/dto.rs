@@ -581,7 +581,7 @@ pub struct QuotedMessageDto {
 /// (ADR-0226 D5, #6366). Carries only `id`, `role`, `kind` and `ordinal` (증보 E3: 0 is the
 /// origin row, 1 ~ 5 the `{{ref:N}}` a picked row answers) — never a target id, display name,
 /// channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRefStubDto {
     pub id: String,
@@ -4214,6 +4214,49 @@ pub struct RosterMemberDto {
     pub updated_at_ms: i64,
 }
 
+/// One of the five roster agent sections (ADR-0229 「아8·아9 · 명부」, #7424):
+/// `local_machine` (내 컴퓨터) · `our_space` (우리 공간) · `teammate_agents` (팀원의 에이전트) ·
+/// `team_agents` (팀 에이전트) · `external` (다른 곳).
+///
+/// `status` separates an empty list (`"ok"`, `count: 0`) from a permission refusal (`"forbidden"`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentSectionDto {
+    pub section: &'static str,
+    pub status: &'static str,
+    pub count: usize,
+    pub agent_member_ids: Vec<String>,
+}
+
+/// One card slot in the roster overview (ADR-0228 · ADR-0229 「아8·아9 · 명부」, #7424),
+/// ordered `mine` (내 것) → `team` (팀 것) → `teammates` (팀원의 것), capped at 3 unique agents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentOverviewItemDto {
+    pub agent_member_id: String,
+    pub group: &'static str,
+}
+
+/// One non-empty ownership group in the roster overview, ordered `mine` → `team` → `teammates`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentOverviewGroupDto {
+    pub group: &'static str,
+    pub count: usize,
+    pub agent_member_ids: Vec<String>,
+}
+
+/// Additive overview projection computed over the viewer's unique visible active agents (#7424).
+/// Never emitted for guest viewers so guest response fields do not grow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterAgentOverviewDto {
+    pub total_count: usize,
+    pub max_cards: usize,
+    pub items: Vec<RosterAgentOverviewItemDto>,
+    pub groups: Vec<RosterAgentOverviewGroupDto>,
+}
+
 /// Swift `WorkspaceRosterResponse` (`DTOs.swift:402-406`). The two counts are
 /// computed over the returned page, exactly as Swift computes them — they
 /// describe what was sent, not what exists.
@@ -4223,6 +4266,13 @@ pub struct WorkspaceRosterResponse {
     pub members: Vec<RosterMemberDto>,
     pub human_count: usize,
     pub agent_count: usize,
+    /// Additive five-section breakdown for non-guest roster views (#7424). Omitted for guests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_sections: Option<Vec<RosterAgentSectionDto>>,
+    /// Additive overview projection (`mine` → `team` → `teammates`, max 3 cards, #7424).
+    /// Omitted for guests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_overview: Option<RosterAgentOverviewDto>,
 }
 
 /// ADR-0216 증보 D28 · I-13: one row of the roster a **developer token** reads — an
@@ -4270,6 +4320,10 @@ pub struct RosterQuery {
     /// session; every other value is ignored.
     #[serde(default)]
     pub include: Option<String>,
+    /// #7424 (ADR-0229 「아8·아9 · 명부」): optional closed agent-section filter
+    /// (`local_machine` | `our_space` | `teammate_agents` | `team_agents` | `external`).
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

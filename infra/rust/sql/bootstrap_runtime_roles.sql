@@ -125,8 +125,11 @@ DECLARE
     'mem_item_readable_by(uuid, uuid)',
     'mem_items_to_embed(text, integer)',
     'mem_propose_item(uuid, text, text, text, uuid[])',
+    'mem_purge_expired_run_read_scope(integer, integer)',
     'mem_purge_expired_run_stats(integer, integer)',
     'mem_record_run_stats(uuid, integer, integer, integer, integer, integer, integer, integer, integer)',
+    'mem_record_run_tool_reads(uuid, text, uuid[])',
+    'mem_record_run_window_reads(uuid, uuid[])',
     'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer)',
     'mem_reserve_tokens(bigint, bigint)',
     'mem_run_read_tools_gate(uuid, boolean, boolean, uuid)',
@@ -165,8 +168,8 @@ BEGIN
       CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       IF r = 'momo_app' AND t = 'mem_settings' THEN
         EXECUTE format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', t, r);
-      ELSIF r = 'momo_app' AND t IN ('mem_topic', 'mem_topic_summary', 'mem_run_stats') THEN
-        -- #3172 B-4 / #7415: no API read route exists, so the API role has no SELECT on these tables either.
+      ELSIF r = 'momo_app' AND t IN ('mem_topic', 'mem_topic_summary', 'mem_run_read_scope', 'mem_run_stats') THEN
+        -- #3172 B-4 / #7380 / #7415: no API read route exists, so the API role has no SELECT on these tables either.
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
       ELSIF r = 'momo_app' THEN
         EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', t, r);
@@ -2819,6 +2822,40 @@ BEGIN
   END LOOP;
 END $$;
 -- END installation-alert-audit-lockdown
+
+-- BEGIN work-item-participant-lockdown (#7263; ADR-0222 증보 2026-12-14 H2 · H10). Identical in
+-- 256_work_item_participant.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
+-- Only the api (momo_app) reads, adds and removes work_item_participant rows (SELECT, INSERT, DELETE — no UPDATE:
+-- a row is a fact of who was added by whom and when; removing is a DELETE that leaves its trace in the work
+-- item's progress log). All other runtime roles (including BYPASSRLS roles and SET ROLE targets) and PUBLIC hold
+-- no privileges. A workspace cascade runs as the table owner and is not affected. Idempotent, and it fails
+-- loudly on any drift.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.work_item_participant') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.work_item_participant FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'DELETE'] ELSE ARRAY[]::text[] END;
+    EXECUTE format('REVOKE ALL ON TABLE public.work_item_participant FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.work_item_participant TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.work_item_participant', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on work_item_participant',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-item-participant-lockdown
 
 -- BEGIN registration-switch-definer-lockdown (#7144; ADR-0200 증보 3 E7 증보 · ADR-0162 증보 13).
 -- Identical in the notifier_registration_switch migration, infra/rust/sql/bootstrap_roles.sql and

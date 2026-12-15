@@ -583,6 +583,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 member_kind: None,
                 limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
                 include: None,
+                section: None,
             };
             let Json(page) = crate::routes::roster::dev_roster(
                 state,

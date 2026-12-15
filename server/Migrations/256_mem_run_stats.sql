@@ -304,7 +304,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- ── L-9: mem_definer 소유 SECURITY DEFINER 함수 허용 목록 (전체 시그니처; 254 것 88개 + 255 것 1개 + 이 파일 2개 = 91개) ──
+-- ── L-9: mem_definer 소유 SECURITY DEFINER 함수 허용 목록 (전체 시그니처; 254 것 88개 + 255 것 1개 + 257 것 3개 + 이 파일 2개 = 94개) ──
 DO $$
 DECLARE
   f text;
@@ -331,12 +331,15 @@ DECLARE
     'mem_item_guest_authored(uuid)', 'mem_item_live(uuid)', 'mem_item_readable_by(uuid,uuid)',
     'mem_items_to_embed(text,integer)', 'mem_message_changed()', 'mem_proposal_decider(uuid)',
     'mem_proposal_evidence_ok(uuid)', 'mem_propose_item(uuid,text,text,text,uuid[])',
+    'mem_purge_expired_run_read_scope(integer,integer)',
     'mem_purge_expired_run_stats(integer,integer)',
     'mem_read_topic_evidence(uuid,uuid,uuid)',
     'mem_read_topic_evidence_core(uuid,uuid,uuid,uuid,uuid,boolean)',
     'mem_read_topics(uuid,uuid,timestamp with time zone,uuid,integer)',
     'mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamp with time zone,uuid,integer)',
     'mem_record_run_stats(uuid,integer,integer,integer,integer,integer,integer,integer,integer)',
+    'mem_record_run_tool_reads(uuid,text,uuid[])',
+    'mem_record_run_window_reads(uuid,uuid[])',
     'mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)', 'mem_reject_proposal(uuid)',
     'mem_reset_workspace(bigint)', 'mem_summary_provider()',
     'mem_reserve_tokens(bigint,bigint)', 'mem_revert_consolidation(uuid)',

@@ -15,6 +15,12 @@ path = "src/lib.rs"
 name = "momo-server"
 path = "src/main.rs"
 
+[features]
+# #7263 (ADR-0222 증보 2026-12-14 H2): adding an agent to a work item stays closed until the plan
+# stage (the issue's third slice) and the remaining requester sites (H12-7, worker · gateway) land.
+# Only a test build turns it on, so the open path keeps its tests; no release build enables it.
+work-item-agent-participants = []
+
 [dependencies]
 # shared infrastructure + domain (B0/B1). The route layer consumes these public
 # APIs only — it owns no SQL of its own (D1 §3).

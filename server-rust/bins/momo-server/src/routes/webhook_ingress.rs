@@ -1037,9 +1037,14 @@ mod tests {
     /// REST-only strip, included — and the rest of its props still ride.
     #[test]
     fn a_webhook_cannot_write_a_server_only_kind() {
-        for kind in ["completion_report", "dm_agent_membership", "agent_invited"]
-            .into_iter()
-            .chain(crate::routes::messages::SERVER_ONLY_PROPS_KINDS)
+        for kind in [
+            "completion_report",
+            "dm_agent_membership",
+            "agent_invited",
+            "member_left",
+        ]
+        .into_iter()
+        .chain(crate::routes::messages::SERVER_ONLY_PROPS_KINDS)
         {
             let mut client = BTreeMap::new();
             client.insert("kind".to_string(), kind.to_string());
