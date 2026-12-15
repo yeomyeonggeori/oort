@@ -3,6 +3,7 @@
 - Status: **Accepted** (2026-07-13, 성재 — UI Wave 2(unread 배지·순회) 해금. 구현 티켓은 Wave 1 랜딩 후 발급)
 - 관련: UX 바이블 P6(부팅 최소 페이로드)·P7(unread가 곧 제품)·P8(알림 예산)·P11(키보드 순회), ADR-0110(roster/realtime 세션 발견), `schema_v0.sql` `read_state`
 - 소비처: UI 고도화 Wave 2 (unread 배지·순회 UI). Wave 1(셸/스위처/타임라인)은 이 ADR에 의존하지 않는다.
+- 포인터(2026-12-15, #7507, **Accepted**): 읽음 여부를 드러내지 않는 멘션 재알림 기준(D3 read receipt 비목표 유지)의 단일 정본은 [ADR-0199 증보 3](0199-inbox-projection.md#mention-renotify)이다.
 
 ## Context
 
@@ -108,3 +109,17 @@
 4. APNs 본문에는 `aps.badge`만 있고(헤더 `apns-push-type: alert`, `apns-priority: 5`) 글 내용 · 채널 이름 · 사람 이름 · `alert` · `sound` · `content-available` · `momo`는 0개.
 5. 다른 워크스페이스 · 다른 멤버 · macOS 토큰에는 0건(테넌트 경계 · RLS).
 6. 폰 포그라운드/알림 센터에서 배지 전용 푸시가 빈 알림을 남기지 않음(실기기는 `runtime-unverified`, owner 기기 확인).
+
+---
+
+# 증보 — 멘션 재알림과 D3 읽음 비공개 경계 (Accepted, #7507)
+
+- Status: **Accepted** (2026-12-15 밤 검수 장 Q-1 다 — 이번 승격에 재알림 · QA 진척 알림 둘 다 포함 및 원칙 승인: 보낸 사람이 자기 글에 한 번 · 작성 24시간 뒤 ~ 7일 · 안 읽은 사람 받은편지함에만 · 보낸 사람에게 읽음 여부를 알리지 않음. API · 저장 세부 계약은 [ADR-0199 증보 3](0199-inbox-projection.md#mention-renotify)의 구현 규칙이다. 본문 D1~D5와 D6의 Accepted 결정은 바꾸지 않는다.)
+- 단일 정본: [ADR-0199 증보 3](0199-inbox-projection.md#mention-renotify) (대상 자격 R1 · 횟수 상한 및 추론 방어 비교 표 R2 · 수신자 본인 조회 R3 · API R4 · 최소 저장/7일 보존/RLS FORCE R5 · 구버전 호환 및 비변경 축 R6 · 구현 검증 계약 R7 · ADR-0100 거버넌스 및 독립 검수 조건).
+
+## D3 경계 유지 (read receipt 비목표)
+
+- 본문 D3의 **타 멤버에게 읽음 여부 비공개(read receipt는 명시적 non-goal)** 원칙은 멘션 재알림에서도 예외 없이 유지한다.
+- 재알림 요청 쓰기(`POST /v1/workspaces/{ws}/messages/{messageId}/mention-renotify`)는 `read_state`를 읽지도 쓰지도 않으며, 수신자가 이미 읽었는지와 무관하게 객관적 원문 자격·한도만 확인해 저장하고 동일한 `202 Accepted`를 돌려준다.
+- `read_state.last_read_seq` 비교(`COALESCE(rs.last_read_seq, 0) < m.seq`)는 오직 **수신자 본인**의 받은함 조회(`GET /v1/workspaces/{ws}/inbox`)에서만 수행하며, 발신자·관리자·공개 타임라인에 결과를 노출하지 않는다.
+- `read_state.last_read_seq` · `mention_count` · 채널 배지 · D6 `badge_sync` 푸시는 멘션 재알림으로 변경하지 않는다.
