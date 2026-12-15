@@ -8,6 +8,7 @@ import {
   type Channel,
 } from "@momo/core/lib/api";
 import { verdictForRequestFailure, verdictForTransferFailure } from "@momo/core/features/connection/uploadFailure";
+import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/features/attachments/uploadTransport";
 
 // =============================================================================
@@ -108,10 +109,16 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
   if (attachmentId === undefined) {
     hooks.step("upload");
     try {
-      const { file } = attempt;
-      const session = await createAttachmentUpload(workspaceId, channel.id, { name: file.name, mime: file.type, size: file.size });
+      const sanitized = await sanitizeImageFile(attempt.file);
       if (hooks.cancelled()) return "cancelled";
-      const handle = putAttachmentBytes(session.uploadUrl, file, file.type, () => {});
+      if (!sanitized.ok) {
+        throw new Error(`image sanitize failed: ${sanitized.reason}`);
+      }
+      const file = sanitized.file;
+      const uploadMime = file.type === "" ? attempt.file.type : file.type;
+      const session = await createAttachmentUpload(workspaceId, channel.id, { name: file.name, mime: uploadMime, size: file.size });
+      if (hooks.cancelled()) return "cancelled";
+      const handle = putAttachmentBytes(session.uploadUrl, file, uploadMime, () => {});
       hooks.uploading(handle);
       const result = await handle.done;
       hooks.uploading(null);

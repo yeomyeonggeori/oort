@@ -235,6 +235,9 @@ describe("단축키 복귀 안내 두 창 실제 브라우저 동기화 및 영�
           expect(inboxRowLabel, `${tag} open-inbox row`).toBe("Open inbox");
           expect(inboxRowLabel, `${tag} no Hangul in row`).not.toMatch(/[가-힣]/);
 
+          const pageText = (await page.getByTestId("shortcuts-page").textContent()) ?? "";
+          expect(pageText, `${tag} no Hangul in entire shortcuts page`).not.toMatch(/[가-힣]/);
+
           if (captureDir && rig.engine === "chromium") {
             await frames(page, 2);
             await page.screenshot({ path: join(captureDir, "shortcuts-reset-en-light.png") });
@@ -243,6 +246,77 @@ describe("단축키 복귀 안내 두 창 실제 브라우저 동기화 및 영�
           expect(errors, `${tag} pageerror`).toEqual([]);
         } finally {
           await context.close();
+        }
+      }
+    },
+    180_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "프랑스어 · 스페인어 화면에서 폭 480 포함 설정 › 단축키의 가장 긴 행이 잘리지 않고 한글이 0자다 (#6608)",
+    async () => {
+      const captureDir = process.env.HUDDLE_CAPTURE_DIR;
+      if (captureDir) mkdirSync(captureDir, { recursive: true });
+
+      for (const rig of rigs) {
+        for (const lang of ["fr-FR", "es-419"] as const) {
+          for (const width of [480, 1024] as const) {
+            const context = await rig.browser.newContext({
+              viewport: { width, height: 800 },
+              colorScheme: "light",
+              locale: lang,
+              reducedMotion: "reduce",
+            });
+            const errors: string[] = [];
+            try {
+              const page = await context.newPage();
+              page.on("pageerror", (error) => errors.push(error.message));
+
+              await page.goto(`${rig.origin}/__shortcut-reset-notice?lang=${lang}&scheme=light`);
+              await page.getByTestId("shortcuts-page").waitFor({ state: "visible" });
+              await frames(page, 2);
+
+              const tag = `[${rig.engine} ${lang} w=${width}]`;
+              const pageText = (await page.getByTestId("shortcuts-page").textContent()) ?? "";
+              expect(pageText, `${tag} no Hangul`).not.toMatch(/[가-힣]/);
+
+              const metrics = await page.getByTestId("shortcuts-page").evaluate((root) => {
+                const clipped = [...root.querySelectorAll("p, h2, h3, button, kbd, .text-body, .text-meta")]
+                  .filter(
+                    (el) =>
+                      !el.classList.contains("sr-only") &&
+                      el.getClientRects().length > 0 &&
+                      el.scrollWidth > el.clientWidth + 1 &&
+                      getComputedStyle(el).overflowX !== "visible"
+                  )
+                  .map((el) => el.textContent?.trim().slice(0, 40) ?? "");
+                const rowRects = [...root.querySelectorAll("[data-shortcut-row], [data-testid='terminal-shortcut-row']")]
+                  .map((el) => el.getBoundingClientRect());
+                const offscreen = rowRects.filter(
+                  (b) => b.right > window.innerWidth + 1 || b.left < -1
+                ).length;
+                return {
+                  clipped,
+                  offscreen,
+                  docOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                };
+              });
+
+              expect(metrics.clipped, `${tag} clipped`).toEqual([]);
+              expect(metrics.offscreen, `${tag} offscreen`).toBe(0);
+              expect(metrics.docOverflowX, `${tag} docOverflowX`).toBeLessThanOrEqual(1);
+
+              if (captureDir && rig.engine === "chromium" && width === 480) {
+                await page.screenshot({
+                  path: join(captureDir, `shortcuts-${lang}-w480.png`),
+                  fullPage: true,
+                });
+              }
+              expect(errors, `${tag} pageerror`).toEqual([]);
+            } finally {
+              await context.close();
+            }
+          }
         }
       }
     },

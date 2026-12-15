@@ -10,6 +10,8 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { MessageRow } from "./MessageRow";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 실제 `MessageRow` 마크업을 실제 엔진에 올려 잰 칩의 기하 (#4619 B·planner 결정 2·6).
@@ -40,7 +42,10 @@ const MSG = "0199eeee-0000-7000-8000-000000000501";
 const T0 = new Date("2026-10-27T03:00:00Z").getTime();
 const MIN = 60_000;
 
-beforeAll(() => {
+let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -189,7 +194,7 @@ function rowHtml(options: { name: string; startsGroup: boolean; runs?: AgentRunP
       )
     )
   );
-  act(() => root.render(node));
+  act(() => root.render(createElement(LocaleProvider, { locale: koLocale, children: node })));
   const html = host.innerHTML;
   act(() => root.unmount());
   host.remove();

@@ -31,6 +31,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(HERE, "..", "..", "..");
 
 const NOW = new Date("2026-10-22T14:30:00+09:00").getTime();
+const YESTERDAY_9 = new Date("2026-10-21T09:00:00+09:00").getTime();
 const TOMORROW_9 = new Date("2026-10-23T09:00:00+09:00").getTime();
 
 function collectSourceClasses(): string[] {
@@ -51,6 +52,7 @@ function collectSourceClasses(): string[] {
     "text-signal",
     "border",
     "border-line-strong",
+    "border-danger",
     "focus-visible:focus-ring",
     "focus-ring-on-primary",
     "inset-ring",
@@ -69,8 +71,13 @@ function collectSourceClasses(): string[] {
   return [...tokens];
 }
 
-async function buildLiveHarnessJs(): Promise<string> {
+async function buildLiveHarnessJs(options?: {
+  initialAtMs?: number;
+  mode?: "create" | "rearm";
+}): Promise<string> {
   const esbuild = await import("esbuild");
+  const initialAtMs = options?.initialAtMs ?? TOMORROW_9;
+  const mode = options?.mode ?? "create";
   const entry = `
     import { createElement } from "react";
     import { createRoot } from "react-dom/client";
@@ -79,7 +86,7 @@ async function buildLiveHarnessJs(): Promise<string> {
     import { ScheduleDialog } from "@/features/scheduled/ScheduleDialog";
 
     const NOW = ${NOW};
-    const TOMORROW_9 = ${TOMORROW_9};
+    const INITIAL_AT = ${initialAtMs};
 
     (async () => {
       const ko = await koreanLocale();
@@ -91,11 +98,11 @@ async function buildLiveHarnessJs(): Promise<string> {
           children: createElement(ScheduleDialog, {
             open: true,
             onOpenChange: () => undefined,
-            mode: "create",
+            mode: ${JSON.stringify(mode)},
             opener: null,
             placeLabel: "#일반",
             preview: "내일 회의 전에 자료 올려 둘게요",
-            initialAtMs: TOMORROW_9,
+            initialAtMs: INITIAL_AT,
             pending: false,
             error: null,
             offline: false,
@@ -162,6 +169,10 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
     async () => {
       const css = await compileTokensCss(collectSourceClasses());
       const bundleJs = await buildLiveHarnessJs();
+      const dateErrorBundleJs = await buildLiveHarnessJs({
+        initialAtMs: YESTERDAY_9,
+        mode: "rearm",
+      });
       const playwright = await import("playwright");
 
       for (const engine of ENGINES) {
@@ -457,8 +468,143 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   null
               );
               expect(suppressAfterMove, `${label} hover suppression cleared after pointer move`).toBeNull();
+
+              // #6538 Acceptance 1·2: 오늘(2026-10-22)을 고르면 지난 시각 줄(14:30)이 지난 날(2026-10-21)과
+              // 같은 계산된 색 · 불투명도를 쓰고, 밝게 · 어둡게에서 대비가 「고를 수 있는 줄(15:00) > 지난 줄(14:30)」 차례를 지킨다.
+              await p.locator('[data-testid="schedule-dialog-preset-tomorrow"]').click();
+              await p.locator('[data-testid="schedule-dialog-day-2026-10-22"]').click();
+              const timeContrast = await p.evaluate(() => {
+                const parseRgb = (cssColor: string): [number, number, number] => {
+                  const m = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+                  if (!m) return [0, 0, 0];
+                  return [Number(m[1]), Number(m[2]), Number(m[3])];
+                };
+                const blend = (
+                  fg: [number, number, number],
+                  bg: [number, number, number],
+                  alpha: number
+                ): [number, number, number] => [
+                  fg[0] * alpha + bg[0] * (1 - alpha),
+                  fg[1] * alpha + bg[1] * (1 - alpha),
+                  fg[2] * alpha + bg[2] * (1 - alpha),
+                ];
+                const lum = ([r, g, b]: [number, number, number]) => {
+                  const ch = (v: number) => {
+                    const c = v / 255;
+                    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+                  };
+                  return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+                };
+                const contrast = (a: [number, number, number], b: [number, number, number]) => {
+                  const la = lum(a);
+                  const lb = lum(b);
+                  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+                };
+
+                const pastDay = document.querySelector<HTMLButtonElement>('[data-testid="schedule-dialog-day-2026-10-21"]')!;
+                const pastTime = document.querySelector<HTMLButtonElement>('[data-testid="schedule-dialog-time-option-14:30"]')!;
+                const enabledTime = document.querySelector<HTMLButtonElement>('[data-testid="schedule-dialog-time-option-15:00"]')!;
+                const list = document.querySelector<HTMLElement>('[data-testid="schedule-dialog-time-list"]')!;
+
+                const pastDayCs = getComputedStyle(pastDay);
+                const pastTimeCs = getComputedStyle(pastTime);
+                const enabledTimeCs = getComputedStyle(enabledTime);
+                const listBg = parseRgb(getComputedStyle(list).backgroundColor);
+
+                const pastEffective = blend(parseRgb(pastTimeCs.color), listBg, Number(pastTimeCs.opacity));
+                const enabledEffective = blend(parseRgb(enabledTimeCs.color), listBg, Number(enabledTimeCs.opacity));
+
+                return {
+                  pastDayColor: pastDayCs.color,
+                  pastDayOpacity: Number(pastDayCs.opacity),
+                  pastTimeColor: pastTimeCs.color,
+                  pastTimeOpacity: Number(pastTimeCs.opacity),
+                  pastContrast: contrast(pastEffective, listBg),
+                  enabledContrast: contrast(enabledEffective, listBg),
+                };
+              });
+              expect(timeContrast.pastTimeColor, `${label} past time color matches past day`).toBe(timeContrast.pastDayColor);
+              expect(timeContrast.pastTimeOpacity, `${label} past time opacity matches past day`).toBe(timeContrast.pastDayOpacity);
+              expect(timeContrast.pastTimeOpacity, `${label} past time opacity 0.5`).toBeCloseTo(0.5, 2);
+              expect(timeContrast.enabledContrast, `${label} enabled time > past time contrast`).toBeGreaterThan(
+                timeContrast.pastContrast
+              );
             } finally {
               await ctxWide.close();
+            }
+
+            // 1-b) #6538 Acceptance 3: 예약 상자 안에서 날짜 오류(`dateInvalid`)가 뜬 모양 실측 —
+            //      위험 테두리 1px + 안쪽 여백 8px(`p-2`)로 가장자리 열 원과 맞닿지 않고, 가로 넘침 · 겹침 0.
+            const ctxDateError = await browser.newContext({
+              viewport: { width: 1280, height: 900 },
+              colorScheme: theme,
+              reducedMotion: "reduce",
+            });
+            try {
+              const p = await ctxDateError.newPage();
+              await mountLivePage(p, css, dateErrorBundleJs, theme);
+              await p.locator('[data-testid="schedule-dialog-commit"]').click();
+              await p.locator('[data-testid="schedule-dialog-error"]').waitFor({ timeout: 5_000 });
+
+              const errMetrics = await p.evaluate(() => {
+                const probe = (cls: string, prop: "borderTopColor") => {
+                  const el = document.createElement("div");
+                  el.className = cls;
+                  document.body.append(el);
+                  const val = getComputedStyle(el)[prop];
+                  el.remove();
+                  return val;
+                };
+                const dialog = document.querySelector<HTMLElement>('[data-testid="schedule-dialog"]')!;
+                const calPanel = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-calendar-panel"]')!;
+                const timeList = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-time-list"]')!;
+                const errEl = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-error"]')!;
+                const calCs = getComputedStyle(calPanel);
+                const calRect = calPanel.getBoundingClientRect();
+                const timeRect = timeList.getBoundingClientRect();
+                const borderLeft = parseFloat(calCs.borderLeftWidth);
+                const borderRight = parseFloat(calCs.borderRightWidth);
+                const innerLeft = calRect.left + borderLeft;
+                const innerRight = calRect.right - borderRight;
+                const dayRects = [...dialog.querySelectorAll<HTMLElement>("button[data-calendar-day]")].map((b) =>
+                  b.getBoundingClientRect()
+                );
+                const minLeftGap = Math.min(...dayRects.map((r) => r.left - innerLeft));
+                const minRightGap = Math.min(...dayRects.map((r) => innerRight - r.right));
+
+                return {
+                  dataInvalid: calPanel.getAttribute("data-invalid"),
+                  borderTopWidth: parseFloat(calCs.borderTopWidth),
+                  borderTopColor: calCs.borderTopColor,
+                  dangerColor: probe("border border-danger", "borderTopColor"),
+                  paddingTop: parseFloat(calCs.paddingTop),
+                  paddingRight: parseFloat(calCs.paddingRight),
+                  paddingBottom: parseFloat(calCs.paddingBottom),
+                  paddingLeft: parseFloat(calCs.paddingLeft),
+                  minLeftGap,
+                  minRightGap,
+                  docOverflowX: document.documentElement.scrollWidth - window.innerWidth,
+                  dialogOverflowX: dialog.scrollWidth - dialog.clientWidth,
+                  noOverlapWithTime: calRect.right <= timeRect.left + 0.5,
+                  errorRole: errEl.getAttribute("role"),
+                };
+              });
+
+              expect(errMetrics.dataInvalid, `${label} calendar data-invalid`).toBe("true");
+              expect(errMetrics.borderTopWidth, `${label} calendar error border 1px`).toBe(1);
+              expect(errMetrics.borderTopColor, `${label} calendar error border-danger`).toBe(errMetrics.dangerColor);
+              expect(errMetrics.paddingTop, `${label} calendar error padT 8`).toBe(8);
+              expect(errMetrics.paddingRight, `${label} calendar error padR 8`).toBe(8);
+              expect(errMetrics.paddingBottom, `${label} calendar error padB 8`).toBe(8);
+              expect(errMetrics.paddingLeft, `${label} calendar error padL 8`).toBe(8);
+              expect(errMetrics.minLeftGap, `${label} edge day separated from left danger border`).toBeGreaterThanOrEqual(7.5);
+              expect(errMetrics.minRightGap, `${label} edge day separated from right danger border`).toBeGreaterThanOrEqual(7.5);
+              expect(errMetrics.docOverflowX, `${label} date-error doc overflowX`).toBeLessThanOrEqual(0);
+              expect(errMetrics.dialogOverflowX, `${label} date-error dialog overflowX`).toBeLessThanOrEqual(0);
+              expect(errMetrics.noOverlapWithTime, `${label} calendar error does not overlap TimePicker`).toBe(true);
+              expect(errMetrics.errorRole, `${label} error alert role`).toBe("alert");
+            } finally {
+              await ctxDateError.close();
             }
 
             // 2) H2 · M5: 720×600 · 1280×600에서 열린 직후 몸 scrollTop === 0 ·

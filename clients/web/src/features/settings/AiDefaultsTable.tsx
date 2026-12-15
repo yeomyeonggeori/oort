@@ -386,7 +386,11 @@ function DefaultRow({
     if (!canPick) {
       // 확인 전에는 고를 모델을 모른다. 지어낸 목록 대신 저장된 값과 할 일을 말한다.
       // 저장된 연결이 바뀌었으면 그 문장(밑)이 할 일까지 순서대로 말한다.
-      choice = <ReadOnlyBox hub={hub}>{teamChoiceText(id, saved)}</ReadOnlyBox>;
+      choice = (
+        <ReadOnlyBox hub={hub} labelledBy={titleId} describedBy={describedBy}>
+          {teamChoiceText(id, saved)}
+        </ReadOnlyBox>
+      );
       if (team.offline) {
         // 확인 버튼도 잠긴 동안에는 「연결 확인을 하면」을 말하지 않는다.
         lines.push({ key: "note", text: offlineNote, tone: "muted" });
@@ -443,6 +447,8 @@ function DefaultRow({
     choice = (
       <ReadOnlyBox
         hub={hub}
+        labelledBy={titleId}
+        describedBy={describedBy}
         locked={operator === false || row.id === "guardrail"}
         lockTestId={`ai-default-${row.id}-locked`}
       >
@@ -489,7 +495,7 @@ function DefaultRow({
         <div data-slot="choice" className="flex min-w-0 flex-col gap-1">
           {choice}
           <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-unset`}>
-            <b className="font-semibold text-ink">고르지 않으면 </b>
+            <b className="font-semibold text-ink">{formatMessage(AI_TEAM_KEYS_KEYS.defaultsColumns.unset)} </b>
             {formatMessage(defaultAiUnsetSentence(row.id, input.teamKey.status))}
           </span>
           {lines.map((line) => (
@@ -582,11 +588,15 @@ function optionText(option: Pick<AiDefaultOption, "name" | "source" | "unavailab
 function ReadOnlyBox({
   children,
   hub = false,
+  labelledBy,
+  describedBy,
   locked = false,
   lockTestId,
 }: {
   children: string;
   hub?: boolean;
+  labelledBy?: string;
+  describedBy?: string;
   locked?: boolean;
   lockTestId?: string;
 }) {
@@ -594,6 +604,8 @@ function ReadOnlyBox({
   const value = (
     <ListboxSelect
       readOnly
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       value=""
       options={[]}
       placeholder={children}

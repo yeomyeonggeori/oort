@@ -7,6 +7,9 @@ import type {
   ExpressionFixtureRequest,
   ExpressionFixtureResponse,
 } from '@momo/core/features/expressions/fixtureServer';
+import {discardTemporaryFile} from '../attachments/clipboardImage';
+import {sanitizePickedAttachment} from '../attachments/imageSanitize';
+import type {PickedAttachmentFile} from '../attachments/picker';
 
 /**
  * 올릴 그림 한 장. 바이트는 JS 로 읽지 않는다 — 네이티브 업로더가 이 주소에서 바로 읽는다
@@ -79,33 +82,51 @@ async function uploadFile(
   const giveUp = () => controller.abort();
   if (request.signal?.aborted) giveUp();
   else request.signal?.addEventListener('abort', giveUp);
-  const send = async () => {
-    const task = new File(picked.uri).createUploadTask(
-      `${apiBase()}${request.path}`,
-      {
-        httpMethod: method,
-        uploadType: UploadType.MULTIPART,
-        fieldName: 'file',
-        mimeType: picked.mime,
-        ...(request.body === undefined
-          ? {}
-          : {parameters: {metadata: JSON.stringify(request.body)}}),
-        headers: {
-          Authorization: `Bearer ${coreSession().getAccessToken() ?? ''}`,
-        },
-        sessionType: 'foreground',
-        signal: controller.signal,
-      },
-    );
-    try {
-      return await task.uploadAsync();
-    } finally {
-      task.release();
-    }
-  };
+  let sanitizedFile: PickedAttachmentFile | null = null;
   // 다시 보낼 때는 처음 보낸 세션으로만(#5816).
   const sentAs = sessionStamp();
   try {
+    // 앨범 사진을 서버·모델 제공자로 보내기 전에 위치 정보·메타데이터·꼬리 바이트를 지우고
+    // 카메라 사진 공통 규칙(#7344 · #7346)을 적용한다. 정리하지 못하면 요청 0건으로 실패한다.
+    const isScreenshot = /(?:screenshot|스크린샷)/i.test(picked.name);
+    const sanitized = await sanitizePickedAttachment({
+      uri: picked.uri,
+      name: picked.name,
+      mime: picked.mime,
+      sizeBytes: 0,
+      sizeKnown: false,
+      uploadSource: 'library',
+      ...(isScreenshot ? {isScreenshot: true} : {}),
+    });
+    if (!sanitized.ok) {
+      throw new Error(`Expression image sanitize failed: ${sanitized.reason}`);
+    }
+    if (sanitized.rewritten) sanitizedFile = sanitized.file;
+    const uploadTarget = sanitized.file;
+    const send = async () => {
+      const task = new File(uploadTarget.uri).createUploadTask(
+        `${apiBase()}${request.path}`,
+        {
+          httpMethod: method,
+          uploadType: UploadType.MULTIPART,
+          fieldName: 'file',
+          mimeType: uploadTarget.mime,
+          ...(request.body === undefined
+            ? {}
+            : {parameters: {metadata: JSON.stringify(request.body)}}),
+          headers: {
+            Authorization: `Bearer ${coreSession().getAccessToken() ?? ''}`,
+          },
+          sessionType: 'foreground',
+          signal: controller.signal,
+        },
+      );
+      try {
+        return await task.uploadAsync();
+      } finally {
+        task.release();
+      }
+    };
     let result = await send();
     if (
       result.status === 401 &&
@@ -119,6 +140,7 @@ async function uploadFile(
   } finally {
     clearTimeout(timer);
     request.signal?.removeEventListener('abort', giveUp);
+    if (sanitizedFile !== null) discardTemporaryFile(sanitizedFile);
   }
 }
 

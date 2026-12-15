@@ -12,7 +12,7 @@ import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { doorbellFactOf } from "@momo/core/features/agents/runStatusLine";
 import { cancelWordingFor } from "@momo/core/features/agents/runCancel";
-import { agentLabel, UNKNOWN_AGENT_NAME } from "@momo/core/features/agents/turnCopy";
+import { agentLabel, unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
@@ -202,9 +202,10 @@ function ExceptionLine({
   receipt: boolean;
   onSettled: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { connStatus } = useSession();
   const openAgentProfile = useContext(OpenAgentProfileContext);
-  const name = agentLabel(memberNameParts(directory, run.agentMemberId, UNKNOWN_AGENT_NAME));
+  const name = agentLabel(memberNameParts(directory, run.agentMemberId, unknownAgentName(formatMessage)));
   const text = runExceptionText(name, exception);
   // 사람 몫의 색은 하나다(`--warn`): 아직 받지 않았어요·깨우는 신호가 닿지 않음·시간 초과는 신호 없음이지
   // 오류가 아니다(ADR-0132: 부재를 오류로 올리지 않는다). 서버가 실패로 끝낸 것만 `--danger`다.

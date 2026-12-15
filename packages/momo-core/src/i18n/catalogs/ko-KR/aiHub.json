@@ -373,5 +373,10 @@
   "aiHub.linkDiagnostic.keyPlaceholder": "API 키가 시험용 임시 값이에요. 실제 키로 바꿔 주세요.",
   "aiHub.linkDiagnostic.vaultUnreadable": "이 서버가 저장된 키를 열지 못해요. 키를 다시 저장해 주세요.",
   "aiHub.linkDiagnostic.maskMissing": "이 키의 상태를 아직 확인하지 못했어요. 잠시 뒤 다시 보거나 키를 다시 저장하면 보여요.",
-  "aiHub.linkDiagnostic.unknown": "이 연결에 확인할 것이 있어요. 서버 기록을 확인해 주세요."
+  "aiHub.linkDiagnostic.unknown": "이 연결에 확인할 것이 있어요. 서버 기록을 확인해 주세요.",
+  "aiHub.command.agentsTitle": "AI 에이전트",
+  "aiHub.command.accountsStatus": "내 AI 계정으로 이동",
+  "aiHub.command.teamKeysStatus": "팀 AI 키로 이동",
+  "aiHub.command.agentsStatus": "AI 에이전트로 이동",
+  "aiHub.command.externalStatus": "외부 연결로 이동"
 }

@@ -57,11 +57,11 @@ export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
  */
 export const UNCOLLECTED_WORD = "아직 받지 않았어요";
 
-/** 「아직 받지 않았어요」. 사전 전달이 없으면 한국어 기본 상수. */
+/** 「아직 받지 않았어요」. */
 export function uncollectedWord(
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): string {
-  return formatMessage ? formatMessage("sidebar.now.uncollected") : UNCOLLECTED_WORD;
+  return formatMessage("sidebar.now.uncollected");
 }
 
 /**
@@ -198,11 +198,14 @@ export function isUncollected(
  */
 export function runStateWord(
   facts: ServerRunFacts,
-  nowMs?: number,
-  routine?: Pick<RoutineHint, "expectedCheckAtMs">
+  nowMs: number | undefined,
+  routine: Pick<RoutineHint, "expectedCheckAtMs"> | undefined,
+  formatMessage: MessageService["formatMessage"]
 ): string {
-  if (nowMs !== undefined && isUncollected(facts, nowMs, routine)) return UNCOLLECTED_WORD;
-  return runPhaseLabel(facts);
+  if (nowMs !== undefined && isUncollected(facts, nowMs, routine)) {
+    return uncollectedWord(formatMessage);
+  }
+  return runPhaseLabel(facts, formatMessage);
 }
 
 /**
@@ -278,7 +281,7 @@ export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
     .join(" · ");
   return {
     uncollected,
-    word: uncollected ? uncollectedWord(formatMessage) : runPhaseLabel(facts),
+    word: uncollected ? uncollectedWord(formatMessage) : runPhaseLabel(facts, formatMessage),
     detail: detail === "" ? undefined : detail,
     reason: uncollected
       ? routine !== undefined

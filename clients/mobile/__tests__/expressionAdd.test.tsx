@@ -15,6 +15,10 @@ import {
 } from '@testing-library/react-native';
 import {Animated, AppState, StyleSheet} from 'react-native';
 import * as api from '@momo/core/lib/api';
+import {
+  evaluateSanitizeResult,
+  inspectImageMarkers,
+} from '@momo/core/features/attachments/imageSanitizeInspect';
 import * as host from '@momo/core/runtime/host';
 import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -70,6 +74,16 @@ import {pinReduceMotion} from './fixtures/reduceMotion';
 // 규칙은 없다 — 한도·이름 규칙·요청 본문·실패 문장은 코어(와 웹)가 말한 값을 시험이 코어 함수로 다시 계산해 대조한다.
 
 const WEB = join(__dirname, '../../web/src/features/expressions');
+const sanitizeFixture = (name: string) =>
+  new Uint8Array(
+    readFileSync(
+      join(
+        __dirname,
+        '../../../packages/momo-core/src/features/attachments/__fixtures__/image-sanitize',
+        name,
+      ),
+    ),
+  );
 const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog});
 const root = `/v1/workspaces/${FIXTURE_WORKSPACE_ID}`;
 const imagePicker = jest.requireMock('expo-image-picker') as {
@@ -498,6 +512,10 @@ describe('AI와 만들기', () => {
   };
   const channel = {id: 'dm-1', kind: 'dm'} as unknown as api.Channel;
   function wire(sendResults: (Error | null)[] = [null]) {
+    // 올리기 전 정리(#7346)가 읽을 실제 바이트 — 고른 그림은 위치 정보 없는 PNG 한 장이다.
+    new File('file:///cache/ImagePicker/dance.png').write(
+      sanitizeFixture('clean/photo-clean.png'),
+    );
     const order: string[] = [];
     const sends: unknown[][] = [];
     const calls = {
@@ -595,6 +613,54 @@ describe('AI와 만들기', () => {
       '- 요청: 웃는 얼굴로',
     ]);
     expect(body).not.toContain('dance.png');
+  });
+
+  it('「AI와 만들기」 사진 길도 올리기 전에 정리한다: 위치 정보가 든 사진을 올려도 올라가는 바이트의 표지는 0건이고, 깨진 사진은 올리기 요청 0건으로 기존 실패 문장이 된다 (#7346)', async () => {
+    const {calls} = wire();
+    const uploaded: Uint8Array[] = [];
+    calls.put.mockImplementation(((_url: string, uri: string) => {
+      const done = new File(uri).bytes().then(bytes => {
+        uploaded.push(new Uint8Array(bytes));
+        return {ok: true as const};
+      });
+      return {done, abort: jest.fn()};
+    }) as never);
+    const gps = sanitizeFixture('photo-gps-meta.png');
+    expect(inspectImageMarkers(gps).count).toBeGreaterThan(0);
+    new File('file:///cache/ImagePicker/dance.png').write(gps);
+    await openMake();
+    await press('expression-make-chip-pulse');
+    album({fileSize: gps.length});
+    await press('expression-make-photo');
+    await press('expression-make-submit');
+    await waitFor(() => expect(screen.getByTestId('expression-make-sent')).toBeTruthy());
+    expect(uploaded).toHaveLength(1);
+    expect(inspectImageMarkers(uploaded[0]!).count).toBe(0);
+    expect(evaluateSanitizeResult(gps, uploaded[0]!).passed).toBe(true);
+    // 서버에 알린 크기는 올라가는 바이트의 크기다.
+    expect(calls.create.mock.calls[0]![2]).toEqual(
+      expect.objectContaining({size: uploaded[0]!.length}),
+    );
+  });
+
+  it('「AI와 만들기」 깨진 사진은 올릴 자리 만들기·올리기·보내기 요청이 0건이고 기존 사진 올리기 실패 문장을 쓴다 (#7346)', async () => {
+    const {calls} = wire();
+    new File('file:///cache/ImagePicker/dance.png').write(
+      sanitizeFixture('corrupt.jpg'),
+    );
+    await openMake();
+    await press('expression-make-chip-pulse');
+    album({});
+    await press('expression-make-photo');
+    await press('expression-make-submit');
+    await waitFor(() => expect(screen.getByTestId('expression-make-error')).toBeTruthy());
+    expect(text('expression-make-error')).toBe(
+      ko.formatMessage('expressions.make.failUpload'),
+    );
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.put).not.toHaveBeenCalled();
+    expect(calls.complete).not.toHaveBeenCalled();
+    expect(calls.send).not.toHaveBeenCalled();
   });
 
   it('다시 시도는 실패한 단계부터 같은 메시지로 이어 가고, 본문이 바뀌면 첨부를 다시 올린다', async () => {
@@ -1078,6 +1144,9 @@ describe('웹과 같은 문장·같은 전송', () => {
           }) as unknown as ReturnType<File['createUploadTask']>,
       );
     const body = {name: 'happy_dance', displayName: '신나는 춤', tags: [], subjectMemberId: null};
+    new File('file:///cache/ImagePicker/dance.png').write(
+      sanitizeFixture('clean/photo-clean.png'),
+    );
     const response = await expressionTransport.request({
       method: 'POST',
       path: `${root}/expressions/uploads`,
@@ -1107,5 +1176,161 @@ describe('웹과 같은 문장·같은 전송', () => {
     ).rejects.toThrow('Invalid expression path');
     expect(create).toHaveBeenCalledTimes(2);
     expect(FIXTURE_LIST.addPolicy).toBe('members');
+  });
+
+  it('표정 multipart 길(올리기 · 초안 파일 바꾸기 · 사진으로 만들기)은 위치 정보를 지운 바이트만 보내고 임시 정리본을 지운다 (#7365)', async () => {
+    const session = host.coreSession();
+    jest.spyOn(host, 'coreSession').mockReturnValue({
+      ...session,
+      getAccessToken: () => 'fixture-access-token',
+      getRefreshToken: () => 'fixture-refresh-token',
+    });
+    jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+
+    const sent: Array<{uri: string; bytes: Uint8Array}> = [];
+    jest.spyOn(File.prototype, 'createUploadTask').mockImplementation(
+      function (this: File) {
+        const uri = this.uri;
+        return {
+          uploadAsync: async () => {
+            sent.push({uri, bytes: new Uint8Array(await new File(uri).bytes())});
+            return {status: 201, body: JSON.stringify(FIXTURE_READY_DRAFT), headers: {}};
+          },
+          cancel: jest.fn(),
+          release: jest.fn(),
+        } as unknown as ReturnType<File['createUploadTask']>;
+      },
+    );
+
+    const cases: Array<{
+      method: 'POST' | 'PUT';
+      path: string;
+      fixture: string;
+      name: string;
+      mime: string;
+    }> = [
+      {
+        method: 'POST',
+        path: `${root}/expressions/uploads`,
+        fixture: 'photo-gps-meta.jpg',
+        name: 'trip.jpg',
+        mime: 'image/jpeg',
+      },
+      {
+        method: 'PUT',
+        path: `${root}/expression-drafts/${FIXTURE_READY_DRAFT.draftId}/file`,
+        fixture: 'photo-gps-meta.png',
+        name: 'replace.png',
+        mime: 'image/png',
+      },
+      {
+        method: 'POST',
+        path: `${root}/expressions/photo-drafts`,
+        fixture: 'photo-gps-meta.jpg',
+        name: 'selfie.jpg',
+        mime: 'image/jpeg',
+      },
+    ];
+
+    for (const [index, entry] of cases.entries()) {
+      const original = sanitizeFixture(entry.fixture);
+      expect(inspectImageMarkers(original).count).toBeGreaterThan(0);
+      const sourceUri = `file:///cache/ImagePicker/gps-${index}-${entry.name}`;
+      new File(sourceUri).write(original);
+
+      const response = await expressionTransport.request({
+        method: entry.method,
+        path: entry.path,
+        file: {uri: sourceUri, name: entry.name, mime: entry.mime},
+      });
+      expect(response.status).toBe(201);
+
+      const uploaded = sent[index]!;
+      expect(uploaded.uri).not.toBe(sourceUri);
+      expect(inspectImageMarkers(uploaded.bytes).count).toBe(0);
+      expect(evaluateSanitizeResult(original, uploaded.bytes).passed).toBe(true);
+      // 정리본 임시 파일은 전송이 끝난 뒤 지워지고, 원본은 그대로 둔다.
+      expect(new File(uploaded.uri).exists).toBe(false);
+      expect(new File(sourceUri).exists).toBe(true);
+    }
+    expect(sent).toHaveLength(cases.length);
+  });
+
+  it('표정 multipart 길에서 깨진 사진은 올리기 요청이 0건이고 각 화면의 기존 실패 처리로 간다 (#7365)', async () => {
+    const session = host.coreSession();
+    jest.spyOn(host, 'coreSession').mockReturnValue({
+      ...session,
+      getAccessToken: () => 'fixture-access-token',
+      getRefreshToken: () => 'fixture-refresh-token',
+    });
+    jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+
+    const create = jest.spyOn(File.prototype, 'createUploadTask');
+    const corruptUri = 'file:///cache/ImagePicker/corrupt-expr.jpg';
+    new File(corruptUri).write(sanitizeFixture('corrupt.jpg'));
+
+    // 1) 전송 직접 호출: 올리기 · 초안 파일 바꾸기 모두 요청 0건.
+    await expect(
+      expressionTransport.request({
+        method: 'POST',
+        path: `${root}/expressions/uploads`,
+        file: {uri: corruptUri, name: 'corrupt-expr.jpg', mime: 'image/jpeg'},
+      }),
+    ).rejects.toThrow();
+    await expect(
+      expressionTransport.request({
+        method: 'PUT',
+        path: `${root}/expression-drafts/${FIXTURE_READY_DRAFT.draftId}/file`,
+        file: {uri: corruptUri, name: 'corrupt-expr.jpg', mime: 'image/jpeg'},
+      }),
+    ).rejects.toThrow();
+    expect(create).not.toHaveBeenCalled();
+
+    // 2) 화면(가져오기 · 초안 파일 바꾸기): multipart 만 live 전송을 태워 기존 실패 문장을 확인한다(새 문구 0).
+    const fixture = createExpressionFixtureServer({
+      nowMs: Date.now(),
+      importFailure: 'source_blocked',
+    });
+    const hybridTransport = {
+      request: async (req: Parameters<typeof expressionTransport.request>[0]) =>
+        req.file ? expressionTransport.request(req) : fixture.request(req),
+    };
+    const store = createPhoneExpressionStore(
+      FIXTURE_WORKSPACE_ID,
+      FIXTURE_MEMBER_ID,
+      hybridTransport,
+      {write: (key: string) => `file:///fixture/${key}`, remove: jest.fn()},
+      {read: () => null, write: jest.fn()},
+    );
+    stores.push(store);
+    await store.refresh(true);
+    mount(store);
+
+    // 가져오기 화면: 깨진 사진 제출 → 요청 0건 + 기존 prepareFailed 문장.
+    await press('expression-add-menu');
+    await press('expression-add-import');
+    album({uri: corruptUri, fileName: 'corrupt-expr.jpg', mimeType: 'image/jpeg', fileSize: 64});
+    await press('expression-import-photo');
+    await type('expression-import-name', 'happy_dance');
+    await type('expression-import-display-name', '신나는 춤');
+    await type('expression-import-tags', '축하, 춤');
+    await press('expression-import-submit');
+    await waitFor(() => expect(screen.getByTestId('expression-import-error')).toBeTruthy());
+    expect(text('expression-import-error')).toBe(
+      ko.formatMessage('expressions.import.prepareFailed'),
+    );
+    expect(create).not.toHaveBeenCalled();
+
+    // 초안 파일 바꾸기: 링크로 받은 차단 초안에서 깨진 사진으로 교체 → 요청 0건 + 기존 replaceFailed 문장.
+    await type('expression-import-url', 'https://blocked.example/cat.png');
+    await press('expression-import-submit');
+    await waitFor(() => expect(screen.getByTestId('expression-draft-upload')).toBeTruthy());
+    album({uri: corruptUri, fileName: 'corrupt-expr.jpg', mimeType: 'image/jpeg', fileSize: 64});
+    await press('expression-draft-upload');
+    await waitFor(() => expect(screen.getByTestId('expression-draft-error')).toBeTruthy());
+    expect(text('expression-draft-error')).toBe(
+      ko.formatMessage('expressions.draft.replaceFailed'),
+    );
+    expect(create).not.toHaveBeenCalled();
   });
 });

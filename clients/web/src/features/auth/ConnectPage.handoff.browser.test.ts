@@ -242,6 +242,65 @@ describe.each(ENGINES.map((engine) => [engine] as const))("로그인 화면 첫 
       await context.close();
     }
   }, 60_000);
+
+  it.skipIf(ENGINES.length === 0)("좁은 폭(360px)에서 칸 아래 도움말이 한국어 낱말 가운데서 끊기지 않고 긴 무공백 토큰은 넘치지 않게 끊긴다 (#6555)", async () => {
+    const { context, page } = await openApp(rig(), { stored: A_SHAPES[0] });
+    try {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.getByTestId("onboarding-sign-in").waitFor({ state: "visible" });
+      await page.getByTestId("login-workspace-toggle").click();
+      await page.locator("#connect-workspace-hint").waitFor({ state: "visible" });
+
+      const result = await page.evaluate(() => {
+        const hint = document.getElementById("connect-workspace-hint")!;
+        const style = getComputedStyle(hint);
+        const textNode = hint.firstChild!;
+        const text = textNode.textContent ?? "";
+        const brokenWords: string[] = [];
+        for (const word of text.matchAll(/\S+/g)) {
+          if (!/[가-힣]/.test(word[0])) continue;
+          const range = document.createRange();
+          range.setStart(textNode, word.index!);
+          range.setEnd(textNode, word.index! + word[0].length);
+          const lines = new Set(
+            [...range.getClientRects()]
+              .filter((r) => r.width > 0)
+              .map((r) => Math.round(r.top))
+          );
+          if (lines.size > 1) brokenWords.push(word[0]);
+        }
+        const initialOverflow = hint.scrollWidth > hint.clientWidth + 1;
+
+        // 공백 없는 긴 토큰을 넣어도 컨테이너 폭(360px)을 넘지 않고 끊겨야 한다.
+        const original = hint.textContent;
+        hint.textContent = "a".repeat(80);
+        const longRect = hint.getBoundingClientRect();
+        const longOverflow = hint.scrollWidth > hint.clientWidth + 1;
+        const longWrapped = longRect.height > parseFloat(style.lineHeight) * 1.5;
+        hint.textContent = original;
+
+        return {
+          wordBreak: style.wordBreak,
+          overflowWrap: style.overflowWrap,
+          brokenWords,
+          initialOverflow,
+          longOverflow,
+          longWrapped,
+          longWidth: Math.round(longRect.width),
+        };
+      });
+
+      expect(result.wordBreak).toBe("keep-all");
+      expect(result.overflowWrap).toBe("anywhere");
+      expect(result.brokenWords).toEqual([]);
+      expect(result.initialOverflow).toBe(false);
+      expect(result.longOverflow).toBe(false);
+      expect(result.longWrapped).toBe(true);
+      expect(result.longWidth).toBeLessThanOrEqual(360);
+    } finally {
+      await context.close();
+    }
+  }, 60_000);
 });
 
 // 엔진이 하나도 없으면(CI 레인 · 에이전트 격리) 위 시험은 만들어지지 않는다: 빈 파일로 실패하지 않게 건너뜀 표시만 남긴다.

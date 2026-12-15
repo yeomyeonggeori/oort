@@ -53,6 +53,11 @@ export const messageKeys = [
   "aiHub.attention.toolLoginDetail",
   "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.command.accountsStatus",
+  "aiHub.command.agentsStatus",
+  "aiHub.command.agentsTitle",
+  "aiHub.command.externalStatus",
+  "aiHub.command.teamKeysStatus",
   "aiHub.create.audienceOperators",
   "aiHub.create.denied",
   "aiHub.create.description",
@@ -399,11 +404,15 @@ export const messageKeys = [
   "app.shortcut.primaryAction",
   "app.shortcut.rowActions",
   "app.shortcut.toggleSidebar",
+  "app.shortcutGroup.actions",
+  "app.shortcutGroup.navigation",
+  "app.shortcutGroup.rows",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
   "app.shortcutHelp.resultCount",
   "app.shortcutHelp.search",
+  "app.shortcutHelp.title",
   "app.shortcutHelp.tooltip",
   "attachments.action.attach",
   "attachments.action.clearAll",
@@ -582,6 +591,7 @@ export const messageKeys = [
   "auth.callReady.notDesktopApp",
   "auth.callReady.notSigningDevice",
   "auth.callReady.registeredElsewhere",
+  "auth.callReady.toolLogin",
   "auth.callReady.toolNotAllowed",
   "auth.claim.expired",
   "auth.claim.invalidLink",
@@ -1604,6 +1614,9 @@ export const messageKeys = [
   "cliLogin.consent.signinDetail",
   "cliLogin.consent.title",
   "cliLogin.consent.workspaceLabel",
+  "cliLogin.expiry.expired",
+  "cliLogin.expiry.inMinutes",
+  "cliLogin.expiry.underMinute",
   "cliLogin.failure.approveLead",
   "cliLogin.failure.busy",
   "cliLogin.failure.denyLead",
@@ -1910,8 +1923,17 @@ export const messageKeys = [
   "desktop.workSession.backToListLabel",
   "desktop.workSession.listTitle",
   "desktop.workSession.pageTitle",
+  "directory.agentLifecycle.active",
+  "directory.agentLifecycle.checkFailed",
+  "directory.agentLifecycle.checking",
+  "directory.agentLifecycle.disabled",
+  "directory.agentLifecycle.paused",
+  "directory.agentLifecycle.unreadable",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
+  "directory.hubDetail.model",
+  "directory.hubDetail.started",
+  "directory.hubDetail.status",
   "directory.lifecycle.cancel",
   "directory.lifecycle.errorForbidden",
   "directory.lifecycle.errorLastOwner",
@@ -3243,6 +3265,43 @@ export const messageKeys = [
   "memory.timeline.stateCurrent",
   "memory.timeline.stateDecayed",
   "memory.timeline.stateMerged",
+  "memoryGrants.action.grant",
+  "memoryGrants.action.ownerResume",
+  "memoryGrants.action.ownerTurnOff",
+  "memoryGrants.action.revoke",
+  "memoryGrants.callable.ownerOnly",
+  "memoryGrants.callable.teammates",
+  "memoryGrants.error.adminGrantRequired",
+  "memoryGrants.error.failed",
+  "memoryGrants.error.notProvided",
+  "memoryGrants.error.offline",
+  "memoryGrants.error.rateLimited",
+  "memoryGrants.error.unauthorized",
+  "memoryGrants.error.unavailableOrForbidden",
+  "memoryGrants.kind.pending",
+  "memoryGrants.kind.personal",
+  "memoryGrants.kind.team",
+  "memoryGrants.license.externalRuntime",
+  "memoryGrants.license.owner",
+  "memoryGrants.license.team",
+  "memoryGrants.place.dedicatedRunner",
+  "memoryGrants.place.externalConnection",
+  "memoryGrants.place.insideServer",
+  "memoryGrants.place.localMachine",
+  "memoryGrants.place.outsideServer",
+  "memoryGrants.place.sameServer",
+  "memoryGrants.place.sharedRunner",
+  "memoryGrants.screen.empty",
+  "memoryGrants.screen.lead",
+  "memoryGrants.screen.notProvided",
+  "memoryGrants.screen.ownerLead",
+  "memoryGrants.screen.ownerTitle",
+  "memoryGrants.screen.teammateCallNotice",
+  "memoryGrants.screen.title",
+  "memoryGrants.state.granted",
+  "memoryGrants.state.notGranted",
+  "memoryGrants.state.ownerOptedOut",
+  "memoryGrants.state.revoked",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -4011,6 +4070,8 @@ export const messageKeys = [
   "presence.pauseUntil.dndDescription",
   "presence.pauseUntil.dndPresetHint",
   "presence.pauseUntil.dndTitle",
+  "presence.pauseUntil.durationLabel",
+  "presence.pauseUntil.durationPlaceholder",
   "presence.pauseUntil.invalid",
   "presence.pauseUntil.labelWithChange",
   "presence.pauseUntil.none",
@@ -4022,6 +4083,7 @@ export const messageKeys = [
   "presence.pauseUntil.pauseDescription",
   "presence.pauseUntil.pausePresetHint",
   "presence.pauseUntil.pauseTitle",
+  "presence.pauseUntil.saving",
   "presence.pauseUntil.setAction",
   "presence.pauseUntil.untilDate",
   "presence.pauseUntil.untilToday",
@@ -4859,7 +4921,14 @@ export const messageKeys = [
   "settings.appearance.threadLayoutSplit",
   "settings.appearance.wallpaperAnimatedBadgeLabel",
   "settings.appearance.wallpaperAnimatedTileLabel",
+  "settings.appearance.wallpaperBand",
+  "settings.appearance.wallpaperBlurry",
+  "settings.appearance.wallpaperBusyPhoto",
   "settings.appearance.wallpaperDescription",
+  "settings.appearance.wallpaperImportSaveFailed",
+  "settings.appearance.wallpaperImportTooLarge",
+  "settings.appearance.wallpaperImportUnreadable",
+  "settings.appearance.wallpaperLabel",
   "settings.appearance.wallpaperMediaGroup",
   "settings.appearance.wallpaperMediaPrivacy",
   "settings.appearance.wallpaperMediaPrivacyWithReplace",
@@ -4869,10 +4938,29 @@ export const messageKeys = [
   "settings.appearance.wallpaperMotionLowPower",
   "settings.appearance.wallpaperMotionReducedMotion",
   "settings.appearance.wallpaperMotionTurnOff",
+  "settings.appearance.wallpaperNarrow",
+  "settings.appearance.wallpaperNone",
+  "settings.appearance.wallpaperNoneDetail",
+  "settings.appearance.wallpaperOffIncreaseContrast",
+  "settings.appearance.wallpaperOffNoPhoto",
+  "settings.appearance.wallpaperOffReduceTransparency",
+  "settings.appearance.wallpaperOffUnavailable",
+  "settings.appearance.wallpaperOffUnresolved",
+  "settings.appearance.wallpaperPhoto",
   "settings.appearance.wallpaperPickAnotherMedia",
+  "settings.appearance.wallpaperPickAnotherPhoto",
   "settings.appearance.wallpaperPickMedia",
+  "settings.appearance.wallpaperPickPhoto",
+  "settings.appearance.wallpaperPreset",
+  "settings.appearance.wallpaperPresetAngae",
+  "settings.appearance.wallpaperPresetBam",
+  "settings.appearance.wallpaperPresetJinju",
+  "settings.appearance.wallpaperPresetNoeul",
+  "settings.appearance.wallpaperPresetSaebyeok",
+  "settings.appearance.wallpaperPresetSup",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
+  "settings.appearance.wallpaperPrivacy",
   "settings.appearance.wallpaperRejectDimensionsTooLarge",
   "settings.appearance.wallpaperRejectDurationTooLong",
   "settings.appearance.wallpaperRejectFileTooLarge",
@@ -4883,6 +4971,17 @@ export const messageKeys = [
   "settings.appearance.wallpaperRejectTooManyFrames",
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
   "settings.appearance.wallpaperRejectUnsupported",
+  "settings.appearance.wallpaperReplaceNote",
+  "settings.appearance.wallpaperReset",
+  "settings.appearance.wallpaperSolid",
+  "settings.appearance.wallpaperSolidAmber",
+  "settings.appearance.wallpaperSolidClay",
+  "settings.appearance.wallpaperSolidInk",
+  "settings.appearance.wallpaperSolidPlum",
+  "settings.appearance.wallpaperSolidRose",
+  "settings.appearance.wallpaperSolidSage",
+  "settings.appearance.wallpaperSolidSky",
+  "settings.appearance.wallpaperSolidSlate",
   "settings.appearance.wallpaperUseAsStill",
   "settings.avatar.change",
   "settings.avatar.changeAria",
@@ -5310,10 +5409,78 @@ export const messageKeys = [
   "settings.quota.remaining",
   "settings.quota.resetPassed",
   "settings.quota.title",
+  "settings.shortcuts.cancel",
+  "settings.shortcuts.cancelAriaLabel",
+  "settings.shortcuts.captureAriaLabel",
+  "settings.shortcuts.capturePrompt",
+  "settings.shortcuts.change",
+  "settings.shortcuts.changeAriaLabel",
+  "settings.shortcuts.empty",
+  "settings.shortcuts.groupWorkspaceTerminal",
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop",
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb",
+  "settings.shortcuts.introDesktop",
+  "settings.shortcuts.introWeb",
+  "settings.shortcuts.liveAlreadyAssigned",
+  "settings.shortcuts.liveBlurCancelled",
+  "settings.shortcuts.liveCancelled",
+  "settings.shortcuts.liveChanged",
+  "settings.shortcuts.liveConflictNoSwap",
+  "settings.shortcuts.liveConflictSwap",
+  "settings.shortcuts.liveModifierRequired",
+  "settings.shortcuts.liveRejectedRetry",
+  "settings.shortcuts.liveResetAll",
+  "settings.shortcuts.liveResetOne",
+  "settings.shortcuts.liveStartCapture",
+  "settings.shortcuts.liveSwapped",
+  "settings.shortcuts.reset",
+  "settings.shortcuts.resetAll",
+  "settings.shortcuts.resetAriaLabel",
+  "settings.shortcuts.searchLabel",
+  "settings.shortcuts.searchPlaceholder",
+  "settings.shortcuts.sidebarTerminalNote",
+  "settings.shortcuts.statusCapturing",
+  "settings.shortcuts.statusCustomized",
+  "settings.shortcuts.statusDefault",
+  "settings.shortcuts.statusDesktopOnlyFixed",
+  "settings.shortcuts.statusFixed",
+  "settings.shortcuts.storageFailed",
+  "settings.shortcuts.swap",
+  "settings.shortcuts.title",
   "settings.sidebarColor.hint",
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
   "settings.sidebarColor.none",
+  "settings.terminal.bindingClose",
+  "settings.terminal.bindingFocusCycle",
+  "settings.terminal.bindingFocusDirection",
+  "settings.terminal.bindingFocusIndex",
+  "settings.terminal.bindingJumpPalette",
+  "settings.terminal.bindingNewSession",
+  "settings.terminal.bindingNewSessionNote",
+  "settings.terminal.bindingNextWaiting",
+  "settings.terminal.bindingSplitDown",
+  "settings.terminal.bindingSplitRight",
+  "settings.terminal.bindingToggleDock",
+  "settings.terminal.bindingToggleDockNote",
+  "settings.terminal.bindingToggleFullscreen",
+  "settings.terminal.bindingToggleFullscreenNote",
+  "settings.terminal.bindingToggleMaximize",
+  "settings.terminal.bindingToggleSidebar",
+  "settings.terminal.bindingToggleSidebarNote",
+  "settings.terminal.sectionTitle",
+  "settings.terminal.shortcutsDescDesktop",
+  "settings.terminal.shortcutsDescWeb",
+  "settings.terminal.shortcutsTitle",
+  "settings.terminal.themeApp",
+  "settings.terminal.themeAppDetail",
+  "settings.terminal.themeDark",
+  "settings.terminal.themeDarkDetail",
+  "settings.terminal.themeDeviceOnly",
+  "settings.terminal.themeLabel",
+  "settings.terminal.themeLight",
+  "settings.terminal.themeLightDetail",
+  "settings.terminal.themeStorageFailed",
   "settings.thisMac.changed",
   "settings.thisMac.orphanDetail",
   "settings.thisMac.otherAccountChip",
@@ -5720,6 +5887,20 @@ export const messageKeys = [
   "sidebar.teamSessions.emptyAll",
   "sidebar.teamSessions.emptyFiltered",
   "sidebar.teamSessions.loading",
+  "sidebar.turn.activityApprovalSuffix",
+  "sidebar.turn.activityQueuedSuffix",
+  "sidebar.turn.activityRespondingSuffix",
+  "sidebar.turn.hubApproval",
+  "sidebar.turn.hubClaimed",
+  "sidebar.turn.hubQueued",
+  "sidebar.turn.hubWorking",
+  "sidebar.turn.staleAccessible",
+  "sidebar.turn.summaryApprovalMany",
+  "sidebar.turn.summaryApprovalOne",
+  "sidebar.turn.summaryQueuedMany",
+  "sidebar.turn.summaryQueuedOne",
+  "sidebar.turn.summaryWorkingMany",
+  "sidebar.turn.summaryWorkingOne",
   "sidebar.workspace.loading",
   "teamAi.delegation.chipImage",
   "teamAi.delegation.chipSearch",
@@ -6357,8 +6538,20 @@ export const messageKeys = [
   "timeline.requestBundle.toolRunNamed",
   "timeline.requestBundle.waitingAdmin",
   "timeline.requestBundle.waitingNamed",
+  "timeline.requestWord.cancelled",
+  "timeline.requestWord.declined",
+  "timeline.requestWord.done",
+  "timeline.requestWord.executing",
+  "timeline.requestWord.expired",
+  "timeline.requestWord.failed",
+  "timeline.requestWord.thinking",
   "timeline.runException.open",
   "timeline.runException.settings",
+  "timeline.runPhase.cancelled",
+  "timeline.runPhase.pausedCompact",
+  "timeline.runPhase.signalLost",
+  "timeline.runPhase.succeeded",
+  "timeline.runPhase.timedOut",
   "timeline.send.cancel",
   "timeline.send.discard",
   "timeline.send.discardAll",
@@ -6388,6 +6581,10 @@ export const messageKeys = [
   "timeline.send.toThreadComposer",
   "timeline.send.toThreadComposerNamed",
   "timeline.send.waitingOnline",
+  "timeline.sentPlaces.hidden",
+  "timeline.sentPlaces.listLabel",
+  "timeline.sentPlaces.sentTo",
+  "timeline.sentPlaces.viewMessage",
   "timeline.spawnHost.candidateWithReason",
   "timeline.spawnHost.choiceLabel",
   "timeline.spawnHost.noEligibleHost",
@@ -6476,6 +6673,12 @@ export const messageKeys = [
   "timeline.thread.sendReply",
   "timeline.thread.title",
   "timeline.thread.unreadChip",
+  "timeline.triggerChip.labelDeclined",
+  "timeline.triggerChip.labelExpired",
+  "timeline.triggerChip.labelFailed",
+  "timeline.triggerChip.labelTimedOut",
+  "timeline.triggerChip.labelUncollected",
+  "timeline.triggerChip.whoOthers",
   "timeline.typing.many",
   "timeline.typing.one",
   "timeline.typing.two",
@@ -6503,6 +6706,11 @@ export const messageKeys = [
   "timeline.workHealth.quietShort",
   "timeline.workHealth.rejectedApprovals",
   "timeline.workHealth.retries",
+  "timeline.workLog.ended",
+  "timeline.workLog.inProgress",
+  "timeline.workLog.paused",
+  "timeline.workLog.quiet",
+  "timeline.workLog.streaming",
   "timeline.workPlan.button",
   "timeline.workPlan.buttonDone",
   "timeline.workPlan.maybeStale",
@@ -6601,6 +6809,166 @@ export const messageKeys = [
   "timeline.workTool.runComplete",
   "timeline.workTool.runEvent",
   "timeline.workTool.unknown",
+  "workItems.activity.doing",
+  "workItems.activity.earlier",
+  "workItems.activity.elapsedMinutes",
+  "workItems.activity.finished",
+  "workItems.activity.promote",
+  "workItems.activity.thisWeek",
+  "workItems.activity.withoutWorkItem",
+  "workItems.activity.yesterday",
+  "workItems.cancelConfirm.busy",
+  "workItems.cancelConfirm.description",
+  "workItems.cancelConfirm.keep",
+  "workItems.cancelConfirm.title",
+  "workItems.card.approvalAsk",
+  "workItems.card.approve",
+  "workItems.card.reject",
+  "workItems.card.until",
+  "workItems.claim.allow",
+  "workItems.claim.deny",
+  "workItems.claim.detail",
+  "workItems.claim.question",
+  "workItems.claim.title",
+  "workItems.create.cancel",
+  "workItems.create.descriptionPlaceholder",
+  "workItems.create.failed",
+  "workItems.create.submit",
+  "workItems.create.title",
+  "workItems.create.titleField",
+  "workItems.create.titleLabel",
+  "workItems.detail.crumbLabel",
+  "workItems.detail.notFound",
+  "workItems.detail.saveFailed",
+  "workItems.dot.approvalRequested",
+  "workItems.dot.inProgress",
+  "workItems.empty.mine",
+  "workItems.empty.team",
+  "workItems.error.load",
+  "workItems.error.loadPull",
+  "workItems.error.retry",
+  "workItems.event.action",
+  "workItems.event.elicitation",
+  "workItems.event.error",
+  "workItems.event.prompt",
+  "workItems.event.response",
+  "workItems.event.thought",
+  "workItems.field.assignee",
+  "workItems.field.assigneeNone",
+  "workItems.field.channel",
+  "workItems.field.createdAt",
+  "workItems.field.doer",
+  "workItems.field.doerNone",
+  "workItems.field.due",
+  "workItems.field.dueNone",
+  "workItems.field.participants",
+  "workItems.field.participantsMore",
+  "workItems.field.participantsNone",
+  "workItems.field.request",
+  "workItems.field.status",
+  "workItems.filter.assignee",
+  "workItems.filter.assigneeTeamOnly",
+  "workItems.filter.channel",
+  "workItems.filter.chip",
+  "workItems.filter.chipChannel",
+  "workItems.filter.clearAll",
+  "workItems.filter.doer",
+  "workItems.filter.doerAgent",
+  "workItems.filter.doerPerson",
+  "workItems.filter.dot",
+  "workItems.filter.due",
+  "workItems.filter.dueOverdue",
+  "workItems.filter.dueThisWeek",
+  "workItems.group.done",
+  "workItems.group.inProgress",
+  "workItems.group.planned",
+  "workItems.handoff.assigneeLeft",
+  "workItems.handoff.setAssignee",
+  "workItems.icon.activityView",
+  "workItems.icon.close",
+  "workItems.icon.filter",
+  "workItems.icon.search",
+  "workItems.link.confirm",
+  "workItems.link.pr",
+  "workItems.link.signal",
+  "workItems.link.signalMeta",
+  "workItems.linkStatus.ciFailed",
+  "workItems.linkStatus.ciPassed",
+  "workItems.linkStatus.closed",
+  "workItems.linkStatus.deployed",
+  "workItems.linkStatus.merged",
+  "workItems.linkStatus.open",
+  "workItems.linkStatus.reviewWaiting",
+  "workItems.list.new",
+  "workItems.log.agentTook",
+  "workItems.log.claimAllowed",
+  "workItems.log.createdUnassigned",
+  "workItems.log.expandIntermediate",
+  "workItems.log.leaveNote",
+  "workItems.log.planRevised",
+  "workItems.log.runFinished",
+  "workItems.log.showIntermediate",
+  "workItems.nav.menuHint",
+  "workItems.nav.title",
+  "workItems.offline.lastList",
+  "workItems.offline.writeBlocked",
+  "workItems.offline.writeLater",
+  "workItems.origin.agentLink",
+  "workItems.origin.agentReport",
+  "workItems.origin.github",
+  "workItems.participants.addTitle",
+  "workItems.participants.callNotice",
+  "workItems.participants.ownedBy",
+  "workItems.participants.ownedByShort",
+  "workItems.participants.sheetTitle",
+  "workItems.participants.teamAgent",
+  "workItems.person.left",
+  "workItems.person.me",
+  "workItems.person.unknown",
+  "workItems.picker.channelAgents",
+  "workItems.picker.channelPeople",
+  "workItems.picker.meBadge",
+  "workItems.picker.searchPeople",
+  "workItems.plan.deliverables",
+  "workItems.plan.goal",
+  "workItems.plan.ifBlocked",
+  "workItems.plan.oortToolsOnly",
+  "workItems.plan.proceed",
+  "workItems.plan.revise",
+  "workItems.plan.revision",
+  "workItems.plan.sourceChannel",
+  "workItems.plan.sourceMemory",
+  "workItems.plan.sourceRepo",
+  "workItems.plan.sources",
+  "workItems.plan.steps",
+  "workItems.plan.stop",
+  "workItems.plan.title",
+  "workItems.request.agentOpened",
+  "workItems.request.cli",
+  "workItems.request.onBehalf",
+  "workItems.request.signal",
+  "workItems.request.signalAssignee",
+  "workItems.row.awaitingApproval",
+  "workItems.row.moreAgents",
+  "workItems.row.unassignedAsking",
+  "workItems.run.paused",
+  "workItems.run.running",
+  "workItems.run.step",
+  "workItems.run.title",
+  "workItems.section.activity",
+  "workItems.section.activityAll",
+  "workItems.section.links",
+  "workItems.section.relatedRuns",
+  "workItems.section.relatedRunsEmpty",
+  "workItems.state.cancelled",
+  "workItems.status.cancel",
+  "workItems.status.change",
+  "workItems.status.closeRule",
+  "workItems.tab.mine",
+  "workItems.tab.team",
+  "workItems.write.closed",
+  "workItems.write.failed",
+  "workItems.write.forbidden",
   "workspace.add.accountBody",
   "workspace.add.back",
   "workspace.add.cancel",
@@ -6796,6 +7164,11 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.command.accountsStatus": {},
+  "aiHub.command.agentsStatus": {},
+  "aiHub.command.agentsTitle": {},
+  "aiHub.command.externalStatus": {},
+  "aiHub.command.teamKeysStatus": {},
   "aiHub.create.audienceOperators": {},
   "aiHub.create.denied": {},
   "aiHub.create.description": {},
@@ -7256,6 +7629,9 @@ export const argumentSpecs = {
   "app.shortcut.primaryAction": {},
   "app.shortcut.rowActions": {},
   "app.shortcut.toggleSidebar": {},
+  "app.shortcutGroup.actions": {},
+  "app.shortcutGroup.navigation": {},
+  "app.shortcutGroup.rows": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -7265,6 +7641,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "app.shortcutHelp.search": {},
+  "app.shortcutHelp.title": {},
   "app.shortcutHelp.tooltip": {},
   "attachments.action.attach": {},
   "attachments.action.clearAll": {},
@@ -7567,6 +7944,7 @@ export const argumentSpecs = {
   "auth.callReady.notDesktopApp": {},
   "auth.callReady.notSigningDevice": {},
   "auth.callReady.registeredElsewhere": {},
+  "auth.callReady.toolLogin": {},
   "auth.callReady.toolNotAllowed": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
@@ -8948,6 +9326,11 @@ export const argumentSpecs = {
   "cliLogin.consent.signinDetail": {},
   "cliLogin.consent.title": {},
   "cliLogin.consent.workspaceLabel": {},
+  "cliLogin.expiry.expired": {},
+  "cliLogin.expiry.inMinutes": {
+    "minutes": "number"
+  },
+  "cliLogin.expiry.underMinute": {},
   "cliLogin.failure.approveLead": {},
   "cliLogin.failure.busy": {
     "wait": "string"
@@ -9316,11 +9699,20 @@ export const argumentSpecs = {
   "desktop.workSession.backToListLabel": {},
   "desktop.workSession.listTitle": {},
   "desktop.workSession.pageTitle": {},
+  "directory.agentLifecycle.active": {},
+  "directory.agentLifecycle.checkFailed": {},
+  "directory.agentLifecycle.checking": {},
+  "directory.agentLifecycle.disabled": {},
+  "directory.agentLifecycle.paused": {},
+  "directory.agentLifecycle.unreadable": {},
   "directory.count.summary": {
     "agents": "number",
     "people": "number"
   },
   "directory.defaultIdentity.asleep": {},
+  "directory.hubDetail.model": {},
+  "directory.hubDetail.started": {},
+  "directory.hubDetail.status": {},
   "directory.lifecycle.cancel": {},
   "directory.lifecycle.errorForbidden": {},
   "directory.lifecycle.errorLastOwner": {
@@ -11142,6 +11534,43 @@ export const argumentSpecs = {
   "memory.timeline.stateCurrent": {},
   "memory.timeline.stateDecayed": {},
   "memory.timeline.stateMerged": {},
+  "memoryGrants.action.grant": {},
+  "memoryGrants.action.ownerResume": {},
+  "memoryGrants.action.ownerTurnOff": {},
+  "memoryGrants.action.revoke": {},
+  "memoryGrants.callable.ownerOnly": {},
+  "memoryGrants.callable.teammates": {},
+  "memoryGrants.error.adminGrantRequired": {},
+  "memoryGrants.error.failed": {},
+  "memoryGrants.error.notProvided": {},
+  "memoryGrants.error.offline": {},
+  "memoryGrants.error.rateLimited": {},
+  "memoryGrants.error.unauthorized": {},
+  "memoryGrants.error.unavailableOrForbidden": {},
+  "memoryGrants.kind.pending": {},
+  "memoryGrants.kind.personal": {},
+  "memoryGrants.kind.team": {},
+  "memoryGrants.license.externalRuntime": {},
+  "memoryGrants.license.owner": {},
+  "memoryGrants.license.team": {},
+  "memoryGrants.place.dedicatedRunner": {},
+  "memoryGrants.place.externalConnection": {},
+  "memoryGrants.place.insideServer": {},
+  "memoryGrants.place.localMachine": {},
+  "memoryGrants.place.outsideServer": {},
+  "memoryGrants.place.sameServer": {},
+  "memoryGrants.place.sharedRunner": {},
+  "memoryGrants.screen.empty": {},
+  "memoryGrants.screen.lead": {},
+  "memoryGrants.screen.notProvided": {},
+  "memoryGrants.screen.ownerLead": {},
+  "memoryGrants.screen.ownerTitle": {},
+  "memoryGrants.screen.teammateCallNotice": {},
+  "memoryGrants.screen.title": {},
+  "memoryGrants.state.granted": {},
+  "memoryGrants.state.notGranted": {},
+  "memoryGrants.state.ownerOptedOut": {},
+  "memoryGrants.state.revoked": {},
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -12210,6 +12639,8 @@ export const argumentSpecs = {
   "presence.pauseUntil.dndDescription": {},
   "presence.pauseUntil.dndPresetHint": {},
   "presence.pauseUntil.dndTitle": {},
+  "presence.pauseUntil.durationLabel": {},
+  "presence.pauseUntil.durationPlaceholder": {},
   "presence.pauseUntil.invalid": {},
   "presence.pauseUntil.labelWithChange": {
     "label": "string"
@@ -12226,6 +12657,7 @@ export const argumentSpecs = {
   "presence.pauseUntil.pauseDescription": {},
   "presence.pauseUntil.pausePresetHint": {},
   "presence.pauseUntil.pauseTitle": {},
+  "presence.pauseUntil.saving": {},
   "presence.pauseUntil.setAction": {},
   "presence.pauseUntil.untilDate": {
     "date": "string",
@@ -13341,7 +13773,14 @@ export const argumentSpecs = {
   "settings.appearance.threadLayoutSplit": {},
   "settings.appearance.wallpaperAnimatedBadgeLabel": {},
   "settings.appearance.wallpaperAnimatedTileLabel": {},
+  "settings.appearance.wallpaperBand": {},
+  "settings.appearance.wallpaperBlurry": {},
+  "settings.appearance.wallpaperBusyPhoto": {},
   "settings.appearance.wallpaperDescription": {},
+  "settings.appearance.wallpaperImportSaveFailed": {},
+  "settings.appearance.wallpaperImportTooLarge": {},
+  "settings.appearance.wallpaperImportUnreadable": {},
+  "settings.appearance.wallpaperLabel": {},
   "settings.appearance.wallpaperMediaGroup": {},
   "settings.appearance.wallpaperMediaPrivacy": {},
   "settings.appearance.wallpaperMediaPrivacyWithReplace": {},
@@ -13351,10 +13790,29 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperMotionLowPower": {},
   "settings.appearance.wallpaperMotionReducedMotion": {},
   "settings.appearance.wallpaperMotionTurnOff": {},
+  "settings.appearance.wallpaperNarrow": {},
+  "settings.appearance.wallpaperNone": {},
+  "settings.appearance.wallpaperNoneDetail": {},
+  "settings.appearance.wallpaperOffIncreaseContrast": {},
+  "settings.appearance.wallpaperOffNoPhoto": {},
+  "settings.appearance.wallpaperOffReduceTransparency": {},
+  "settings.appearance.wallpaperOffUnavailable": {},
+  "settings.appearance.wallpaperOffUnresolved": {},
+  "settings.appearance.wallpaperPhoto": {},
   "settings.appearance.wallpaperPickAnotherMedia": {},
+  "settings.appearance.wallpaperPickAnotherPhoto": {},
   "settings.appearance.wallpaperPickMedia": {},
+  "settings.appearance.wallpaperPickPhoto": {},
+  "settings.appearance.wallpaperPreset": {},
+  "settings.appearance.wallpaperPresetAngae": {},
+  "settings.appearance.wallpaperPresetBam": {},
+  "settings.appearance.wallpaperPresetJinju": {},
+  "settings.appearance.wallpaperPresetNoeul": {},
+  "settings.appearance.wallpaperPresetSaebyeok": {},
+  "settings.appearance.wallpaperPresetSup": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
+  "settings.appearance.wallpaperPrivacy": {},
   "settings.appearance.wallpaperRejectDimensionsTooLarge": {},
   "settings.appearance.wallpaperRejectDurationTooLong": {},
   "settings.appearance.wallpaperRejectFileTooLarge": {},
@@ -13365,6 +13823,17 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperRejectTooManyFrames": {},
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
   "settings.appearance.wallpaperRejectUnsupported": {},
+  "settings.appearance.wallpaperReplaceNote": {},
+  "settings.appearance.wallpaperReset": {},
+  "settings.appearance.wallpaperSolid": {},
+  "settings.appearance.wallpaperSolidAmber": {},
+  "settings.appearance.wallpaperSolidClay": {},
+  "settings.appearance.wallpaperSolidInk": {},
+  "settings.appearance.wallpaperSolidPlum": {},
+  "settings.appearance.wallpaperSolidRose": {},
+  "settings.appearance.wallpaperSolidSage": {},
+  "settings.appearance.wallpaperSolidSky": {},
+  "settings.appearance.wallpaperSolidSlate": {},
   "settings.appearance.wallpaperUseAsStill": {},
   "settings.avatar.change": {},
   "settings.avatar.changeAria": {},
@@ -13888,10 +14357,106 @@ export const argumentSpecs = {
   },
   "settings.quota.resetPassed": {},
   "settings.quota.title": {},
+  "settings.shortcuts.cancel": {},
+  "settings.shortcuts.cancelAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.captureAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.capturePrompt": {},
+  "settings.shortcuts.change": {},
+  "settings.shortcuts.changeAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.empty": {},
+  "settings.shortcuts.groupWorkspaceTerminal": {},
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": {},
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": {},
+  "settings.shortcuts.introDesktop": {},
+  "settings.shortcuts.introWeb": {},
+  "settings.shortcuts.liveAlreadyAssigned": {},
+  "settings.shortcuts.liveBlurCancelled": {},
+  "settings.shortcuts.liveCancelled": {},
+  "settings.shortcuts.liveChanged": {
+    "key": "string",
+    "name": "string"
+  },
+  "settings.shortcuts.liveConflictNoSwap": {
+    "message": "string"
+  },
+  "settings.shortcuts.liveConflictSwap": {
+    "message": "string"
+  },
+  "settings.shortcuts.liveModifierRequired": {
+    "modifier": "string"
+  },
+  "settings.shortcuts.liveRejectedRetry": {
+    "message": "string"
+  },
+  "settings.shortcuts.liveResetAll": {},
+  "settings.shortcuts.liveResetOne": {
+    "name": "string"
+  },
+  "settings.shortcuts.liveStartCapture": {
+    "name": "string"
+  },
+  "settings.shortcuts.liveSwapped": {
+    "first": "string",
+    "second": "string"
+  },
+  "settings.shortcuts.reset": {},
+  "settings.shortcuts.resetAll": {},
+  "settings.shortcuts.resetAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.searchLabel": {},
+  "settings.shortcuts.searchPlaceholder": {},
+  "settings.shortcuts.sidebarTerminalNote": {},
+  "settings.shortcuts.statusCapturing": {
+    "modifier": "string"
+  },
+  "settings.shortcuts.statusCustomized": {},
+  "settings.shortcuts.statusDefault": {},
+  "settings.shortcuts.statusDesktopOnlyFixed": {},
+  "settings.shortcuts.statusFixed": {},
+  "settings.shortcuts.storageFailed": {},
+  "settings.shortcuts.swap": {},
+  "settings.shortcuts.title": {},
   "settings.sidebarColor.hint": {},
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
   "settings.sidebarColor.none": {},
+  "settings.terminal.bindingClose": {},
+  "settings.terminal.bindingFocusCycle": {},
+  "settings.terminal.bindingFocusDirection": {},
+  "settings.terminal.bindingFocusIndex": {},
+  "settings.terminal.bindingJumpPalette": {},
+  "settings.terminal.bindingNewSession": {},
+  "settings.terminal.bindingNewSessionNote": {},
+  "settings.terminal.bindingNextWaiting": {},
+  "settings.terminal.bindingSplitDown": {},
+  "settings.terminal.bindingSplitRight": {},
+  "settings.terminal.bindingToggleDock": {},
+  "settings.terminal.bindingToggleDockNote": {},
+  "settings.terminal.bindingToggleFullscreen": {},
+  "settings.terminal.bindingToggleFullscreenNote": {},
+  "settings.terminal.bindingToggleMaximize": {},
+  "settings.terminal.bindingToggleSidebar": {},
+  "settings.terminal.bindingToggleSidebarNote": {},
+  "settings.terminal.sectionTitle": {},
+  "settings.terminal.shortcutsDescDesktop": {},
+  "settings.terminal.shortcutsDescWeb": {},
+  "settings.terminal.shortcutsTitle": {},
+  "settings.terminal.themeApp": {},
+  "settings.terminal.themeAppDetail": {},
+  "settings.terminal.themeDark": {},
+  "settings.terminal.themeDarkDetail": {},
+  "settings.terminal.themeDeviceOnly": {},
+  "settings.terminal.themeLabel": {},
+  "settings.terminal.themeLight": {},
+  "settings.terminal.themeLightDetail": {},
+  "settings.terminal.themeStorageFailed": {},
   "settings.thisMac.changed": {},
   "settings.thisMac.orphanDetail": {},
   "settings.thisMac.otherAccountChip": {
@@ -14442,6 +15007,52 @@ export const argumentSpecs = {
   "sidebar.teamSessions.emptyAll": {},
   "sidebar.teamSessions.emptyFiltered": {},
   "sidebar.teamSessions.loading": {},
+  "sidebar.turn.activityApprovalSuffix": {
+    "josa": "string"
+  },
+  "sidebar.turn.activityQueuedSuffix": {
+    "josa": "string"
+  },
+  "sidebar.turn.activityRespondingSuffix": {
+    "josa": "string"
+  },
+  "sidebar.turn.hubApproval": {
+    "name": "string"
+  },
+  "sidebar.turn.hubClaimed": {
+    "name": "string"
+  },
+  "sidebar.turn.hubQueued": {
+    "name": "string"
+  },
+  "sidebar.turn.hubWorking": {
+    "name": "string"
+  },
+  "sidebar.turn.staleAccessible": {
+    "label": "string",
+    "stale": "string"
+  },
+  "sidebar.turn.summaryApprovalMany": {
+    "count": "number"
+  },
+  "sidebar.turn.summaryApprovalOne": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "sidebar.turn.summaryQueuedMany": {
+    "count": "number"
+  },
+  "sidebar.turn.summaryQueuedOne": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "sidebar.turn.summaryWorkingMany": {
+    "count": "number"
+  },
+  "sidebar.turn.summaryWorkingOne": {
+    "agent": "string",
+    "josa": "string"
+  },
   "sidebar.workspace.loading": {},
   "teamAi.delegation.chipImage": {
     "name": "string"
@@ -15390,10 +16001,22 @@ export const argumentSpecs = {
   "timeline.requestBundle.waitingNamed": {
     "name": "string"
   },
+  "timeline.requestWord.cancelled": {},
+  "timeline.requestWord.declined": {},
+  "timeline.requestWord.done": {},
+  "timeline.requestWord.executing": {},
+  "timeline.requestWord.expired": {},
+  "timeline.requestWord.failed": {},
+  "timeline.requestWord.thinking": {},
   "timeline.runException.open": {
     "text": "string"
   },
   "timeline.runException.settings": {},
+  "timeline.runPhase.cancelled": {},
+  "timeline.runPhase.pausedCompact": {},
+  "timeline.runPhase.signalLost": {},
+  "timeline.runPhase.succeeded": {},
+  "timeline.runPhase.timedOut": {},
   "timeline.send.cancel": {},
   "timeline.send.discard": {},
   "timeline.send.discardAll": {},
@@ -15438,6 +16061,12 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.send.waitingOnline": {},
+  "timeline.sentPlaces.hidden": {},
+  "timeline.sentPlaces.listLabel": {},
+  "timeline.sentPlaces.sentTo": {
+    "channel": "string"
+  },
+  "timeline.sentPlaces.viewMessage": {},
   "timeline.spawnHost.candidateWithReason": {
     "name": "string",
     "reason": "string"
@@ -15589,6 +16218,26 @@ export const argumentSpecs = {
   "timeline.thread.unreadChip": {
     "count": "number"
   },
+  "timeline.triggerChip.labelDeclined": {
+    "who": "string"
+  },
+  "timeline.triggerChip.labelExpired": {
+    "who": "string"
+  },
+  "timeline.triggerChip.labelFailed": {
+    "who": "string"
+  },
+  "timeline.triggerChip.labelTimedOut": {
+    "status": "string",
+    "who": "string"
+  },
+  "timeline.triggerChip.labelUncollected": {
+    "who": "string"
+  },
+  "timeline.triggerChip.whoOthers": {
+    "count": "number",
+    "name": "string"
+  },
   "timeline.typing.many": {
     "count": "number",
     "name": "string"
@@ -15641,6 +16290,11 @@ export const argumentSpecs = {
   "timeline.workHealth.retries": {
     "count": "number"
   },
+  "timeline.workLog.ended": {},
+  "timeline.workLog.inProgress": {},
+  "timeline.workLog.paused": {},
+  "timeline.workLog.quiet": {},
+  "timeline.workLog.streaming": {},
   "timeline.workPlan.button": {
     "done": "number",
     "total": "number"
@@ -15798,6 +16452,249 @@ export const argumentSpecs = {
   "timeline.workTool.runComplete": {},
   "timeline.workTool.runEvent": {},
   "timeline.workTool.unknown": {},
+  "workItems.activity.doing": {},
+  "workItems.activity.earlier": {},
+  "workItems.activity.elapsedMinutes": {
+    "count": "number"
+  },
+  "workItems.activity.finished": {},
+  "workItems.activity.promote": {},
+  "workItems.activity.thisWeek": {},
+  "workItems.activity.withoutWorkItem": {},
+  "workItems.activity.yesterday": {},
+  "workItems.cancelConfirm.busy": {},
+  "workItems.cancelConfirm.description": {},
+  "workItems.cancelConfirm.keep": {},
+  "workItems.cancelConfirm.title": {},
+  "workItems.card.approvalAsk": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "workItems.card.approve": {},
+  "workItems.card.reject": {},
+  "workItems.card.until": {
+    "date": "string"
+  },
+  "workItems.claim.allow": {},
+  "workItems.claim.deny": {},
+  "workItems.claim.detail": {},
+  "workItems.claim.question": {},
+  "workItems.claim.title": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "workItems.create.cancel": {},
+  "workItems.create.descriptionPlaceholder": {},
+  "workItems.create.failed": {},
+  "workItems.create.submit": {},
+  "workItems.create.title": {},
+  "workItems.create.titleField": {},
+  "workItems.create.titleLabel": {},
+  "workItems.detail.crumbLabel": {
+    "number": "string"
+  },
+  "workItems.detail.notFound": {},
+  "workItems.detail.saveFailed": {},
+  "workItems.dot.approvalRequested": {},
+  "workItems.dot.inProgress": {},
+  "workItems.empty.mine": {},
+  "workItems.empty.team": {},
+  "workItems.error.load": {},
+  "workItems.error.loadPull": {},
+  "workItems.error.retry": {},
+  "workItems.event.action": {},
+  "workItems.event.elicitation": {},
+  "workItems.event.error": {},
+  "workItems.event.prompt": {},
+  "workItems.event.response": {},
+  "workItems.event.thought": {},
+  "workItems.field.assignee": {},
+  "workItems.field.assigneeNone": {},
+  "workItems.field.channel": {},
+  "workItems.field.createdAt": {},
+  "workItems.field.doer": {},
+  "workItems.field.doerNone": {},
+  "workItems.field.due": {},
+  "workItems.field.dueNone": {},
+  "workItems.field.participants": {},
+  "workItems.field.participantsMore": {
+    "count": "number",
+    "name": "string"
+  },
+  "workItems.field.participantsNone": {},
+  "workItems.field.request": {},
+  "workItems.field.status": {},
+  "workItems.filter.assignee": {},
+  "workItems.filter.assigneeTeamOnly": {},
+  "workItems.filter.channel": {},
+  "workItems.filter.chip": {
+    "field": "string",
+    "value": "string"
+  },
+  "workItems.filter.chipChannel": {
+    "channel": "string"
+  },
+  "workItems.filter.clearAll": {},
+  "workItems.filter.doer": {},
+  "workItems.filter.doerAgent": {},
+  "workItems.filter.doerPerson": {},
+  "workItems.filter.dot": {},
+  "workItems.filter.due": {},
+  "workItems.filter.dueOverdue": {},
+  "workItems.filter.dueThisWeek": {},
+  "workItems.group.done": {},
+  "workItems.group.inProgress": {},
+  "workItems.group.planned": {},
+  "workItems.handoff.assigneeLeft": {},
+  "workItems.handoff.setAssignee": {},
+  "workItems.icon.activityView": {},
+  "workItems.icon.close": {},
+  "workItems.icon.filter": {},
+  "workItems.icon.search": {},
+  "workItems.link.confirm": {},
+  "workItems.link.pr": {
+    "number": "string",
+    "title": "string"
+  },
+  "workItems.link.signal": {
+    "title": "string"
+  },
+  "workItems.link.signalMeta": {
+    "channel": "string",
+    "date": "string"
+  },
+  "workItems.linkStatus.ciFailed": {},
+  "workItems.linkStatus.ciPassed": {},
+  "workItems.linkStatus.closed": {},
+  "workItems.linkStatus.deployed": {},
+  "workItems.linkStatus.merged": {},
+  "workItems.linkStatus.open": {},
+  "workItems.linkStatus.reviewWaiting": {},
+  "workItems.list.new": {},
+  "workItems.log.agentTook": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "workItems.log.claimAllowed": {
+    "agent": "string",
+    "josa": "string",
+    "name": "string"
+  },
+  "workItems.log.createdUnassigned": {
+    "josa": "string",
+    "name": "string"
+  },
+  "workItems.log.expandIntermediate": {
+    "count": "number"
+  },
+  "workItems.log.leaveNote": {},
+  "workItems.log.planRevised": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "workItems.log.runFinished": {
+    "agent": "string",
+    "result": "string"
+  },
+  "workItems.log.showIntermediate": {},
+  "workItems.nav.menuHint": {},
+  "workItems.nav.title": {},
+  "workItems.offline.lastList": {},
+  "workItems.offline.writeBlocked": {},
+  "workItems.offline.writeLater": {},
+  "workItems.origin.agentLink": {},
+  "workItems.origin.agentReport": {},
+  "workItems.origin.github": {},
+  "workItems.participants.addTitle": {},
+  "workItems.participants.callNotice": {
+    "channel": "string"
+  },
+  "workItems.participants.ownedBy": {
+    "name": "string"
+  },
+  "workItems.participants.ownedByShort": {
+    "name": "string"
+  },
+  "workItems.participants.sheetTitle": {},
+  "workItems.participants.teamAgent": {},
+  "workItems.person.left": {
+    "name": "string"
+  },
+  "workItems.person.me": {
+    "name": "string"
+  },
+  "workItems.person.unknown": {},
+  "workItems.picker.channelAgents": {
+    "channel": "string"
+  },
+  "workItems.picker.channelPeople": {
+    "channel": "string"
+  },
+  "workItems.picker.meBadge": {},
+  "workItems.picker.searchPeople": {},
+  "workItems.plan.deliverables": {},
+  "workItems.plan.goal": {},
+  "workItems.plan.ifBlocked": {},
+  "workItems.plan.oortToolsOnly": {},
+  "workItems.plan.proceed": {},
+  "workItems.plan.revise": {},
+  "workItems.plan.revision": {
+    "revision": "number"
+  },
+  "workItems.plan.sourceChannel": {
+    "channel": "string",
+    "title": "string"
+  },
+  "workItems.plan.sourceMemory": {
+    "title": "string"
+  },
+  "workItems.plan.sourceRepo": {
+    "name": "string"
+  },
+  "workItems.plan.sources": {},
+  "workItems.plan.steps": {},
+  "workItems.plan.stop": {},
+  "workItems.plan.title": {
+    "agent": "string"
+  },
+  "workItems.request.agentOpened": {},
+  "workItems.request.cli": {},
+  "workItems.request.onBehalf": {
+    "name": "string"
+  },
+  "workItems.request.signal": {},
+  "workItems.request.signalAssignee": {
+    "name": "string"
+  },
+  "workItems.row.awaitingApproval": {},
+  "workItems.row.moreAgents": {
+    "count": "number"
+  },
+  "workItems.row.unassignedAsking": {},
+  "workItems.run.paused": {},
+  "workItems.run.running": {},
+  "workItems.run.step": {
+    "current": "number",
+    "total": "number"
+  },
+  "workItems.run.title": {
+    "agent": "string",
+    "title": "string"
+  },
+  "workItems.section.activity": {},
+  "workItems.section.activityAll": {},
+  "workItems.section.links": {},
+  "workItems.section.relatedRuns": {},
+  "workItems.section.relatedRunsEmpty": {},
+  "workItems.state.cancelled": {},
+  "workItems.status.cancel": {},
+  "workItems.status.change": {},
+  "workItems.status.closeRule": {},
+  "workItems.tab.mine": {},
+  "workItems.tab.team": {},
+  "workItems.write.closed": {},
+  "workItems.write.failed": {},
+  "workItems.write.forbidden": {},
   "workspace.add.accountBody": {
     "server": "string"
   },
@@ -16050,6 +16947,11 @@ export interface MessageArgs {
   "aiHub.attention.toolLoginDetail": Record<string, never>;
   "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.command.accountsStatus": Record<string, never>;
+  "aiHub.command.agentsStatus": Record<string, never>;
+  "aiHub.command.agentsTitle": Record<string, never>;
+  "aiHub.command.externalStatus": Record<string, never>;
+  "aiHub.command.teamKeysStatus": Record<string, never>;
   "aiHub.create.audienceOperators": Record<string, never>;
   "aiHub.create.denied": Record<string, never>;
   "aiHub.create.description": Record<string, never>;
@@ -16396,11 +17298,15 @@ export interface MessageArgs {
   "app.shortcut.primaryAction": Record<string, never>;
   "app.shortcut.rowActions": Record<string, never>;
   "app.shortcut.toggleSidebar": Record<string, never>;
+  "app.shortcutGroup.actions": Record<string, never>;
+  "app.shortcutGroup.navigation": Record<string, never>;
+  "app.shortcutGroup.rows": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
   "app.shortcutHelp.resultCount": { count: number };
   "app.shortcutHelp.search": Record<string, never>;
+  "app.shortcutHelp.title": Record<string, never>;
   "app.shortcutHelp.tooltip": Record<string, never>;
   "attachments.action.attach": Record<string, never>;
   "attachments.action.clearAll": Record<string, never>;
@@ -16579,6 +17485,7 @@ export interface MessageArgs {
   "auth.callReady.notDesktopApp": Record<string, never>;
   "auth.callReady.notSigningDevice": Record<string, never>;
   "auth.callReady.registeredElsewhere": Record<string, never>;
+  "auth.callReady.toolLogin": Record<string, never>;
   "auth.callReady.toolNotAllowed": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
@@ -17601,6 +18508,9 @@ export interface MessageArgs {
   "cliLogin.consent.signinDetail": Record<string, never>;
   "cliLogin.consent.title": Record<string, never>;
   "cliLogin.consent.workspaceLabel": Record<string, never>;
+  "cliLogin.expiry.expired": Record<string, never>;
+  "cliLogin.expiry.inMinutes": { minutes: number };
+  "cliLogin.expiry.underMinute": Record<string, never>;
   "cliLogin.failure.approveLead": Record<string, never>;
   "cliLogin.failure.busy": { wait: string };
   "cliLogin.failure.denyLead": Record<string, never>;
@@ -17907,8 +18817,17 @@ export interface MessageArgs {
   "desktop.workSession.backToListLabel": Record<string, never>;
   "desktop.workSession.listTitle": Record<string, never>;
   "desktop.workSession.pageTitle": Record<string, never>;
+  "directory.agentLifecycle.active": Record<string, never>;
+  "directory.agentLifecycle.checkFailed": Record<string, never>;
+  "directory.agentLifecycle.checking": Record<string, never>;
+  "directory.agentLifecycle.disabled": Record<string, never>;
+  "directory.agentLifecycle.paused": Record<string, never>;
+  "directory.agentLifecycle.unreadable": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
+  "directory.hubDetail.model": Record<string, never>;
+  "directory.hubDetail.started": Record<string, never>;
+  "directory.hubDetail.status": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;
   "directory.lifecycle.errorForbidden": Record<string, never>;
   "directory.lifecycle.errorLastOwner": { owner: string };
@@ -19240,6 +20159,43 @@ export interface MessageArgs {
   "memory.timeline.stateCurrent": Record<string, never>;
   "memory.timeline.stateDecayed": Record<string, never>;
   "memory.timeline.stateMerged": Record<string, never>;
+  "memoryGrants.action.grant": Record<string, never>;
+  "memoryGrants.action.ownerResume": Record<string, never>;
+  "memoryGrants.action.ownerTurnOff": Record<string, never>;
+  "memoryGrants.action.revoke": Record<string, never>;
+  "memoryGrants.callable.ownerOnly": Record<string, never>;
+  "memoryGrants.callable.teammates": Record<string, never>;
+  "memoryGrants.error.adminGrantRequired": Record<string, never>;
+  "memoryGrants.error.failed": Record<string, never>;
+  "memoryGrants.error.notProvided": Record<string, never>;
+  "memoryGrants.error.offline": Record<string, never>;
+  "memoryGrants.error.rateLimited": Record<string, never>;
+  "memoryGrants.error.unauthorized": Record<string, never>;
+  "memoryGrants.error.unavailableOrForbidden": Record<string, never>;
+  "memoryGrants.kind.pending": Record<string, never>;
+  "memoryGrants.kind.personal": Record<string, never>;
+  "memoryGrants.kind.team": Record<string, never>;
+  "memoryGrants.license.externalRuntime": Record<string, never>;
+  "memoryGrants.license.owner": Record<string, never>;
+  "memoryGrants.license.team": Record<string, never>;
+  "memoryGrants.place.dedicatedRunner": Record<string, never>;
+  "memoryGrants.place.externalConnection": Record<string, never>;
+  "memoryGrants.place.insideServer": Record<string, never>;
+  "memoryGrants.place.localMachine": Record<string, never>;
+  "memoryGrants.place.outsideServer": Record<string, never>;
+  "memoryGrants.place.sameServer": Record<string, never>;
+  "memoryGrants.place.sharedRunner": Record<string, never>;
+  "memoryGrants.screen.empty": Record<string, never>;
+  "memoryGrants.screen.lead": Record<string, never>;
+  "memoryGrants.screen.notProvided": Record<string, never>;
+  "memoryGrants.screen.ownerLead": Record<string, never>;
+  "memoryGrants.screen.ownerTitle": Record<string, never>;
+  "memoryGrants.screen.teammateCallNotice": Record<string, never>;
+  "memoryGrants.screen.title": Record<string, never>;
+  "memoryGrants.state.granted": Record<string, never>;
+  "memoryGrants.state.notGranted": Record<string, never>;
+  "memoryGrants.state.ownerOptedOut": Record<string, never>;
+  "memoryGrants.state.revoked": Record<string, never>;
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;
@@ -20008,6 +20964,8 @@ export interface MessageArgs {
   "presence.pauseUntil.dndDescription": Record<string, never>;
   "presence.pauseUntil.dndPresetHint": Record<string, never>;
   "presence.pauseUntil.dndTitle": Record<string, never>;
+  "presence.pauseUntil.durationLabel": Record<string, never>;
+  "presence.pauseUntil.durationPlaceholder": Record<string, never>;
   "presence.pauseUntil.invalid": Record<string, never>;
   "presence.pauseUntil.labelWithChange": { label: string };
   "presence.pauseUntil.none": Record<string, never>;
@@ -20019,6 +20977,7 @@ export interface MessageArgs {
   "presence.pauseUntil.pauseDescription": Record<string, never>;
   "presence.pauseUntil.pausePresetHint": Record<string, never>;
   "presence.pauseUntil.pauseTitle": Record<string, never>;
+  "presence.pauseUntil.saving": Record<string, never>;
   "presence.pauseUntil.setAction": Record<string, never>;
   "presence.pauseUntil.untilDate": { date: string; time: string };
   "presence.pauseUntil.untilToday": { time: string };
@@ -20856,7 +21815,14 @@ export interface MessageArgs {
   "settings.appearance.threadLayoutSplit": Record<string, never>;
   "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
   "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
+  "settings.appearance.wallpaperBand": Record<string, never>;
+  "settings.appearance.wallpaperBlurry": Record<string, never>;
+  "settings.appearance.wallpaperBusyPhoto": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
+  "settings.appearance.wallpaperImportSaveFailed": Record<string, never>;
+  "settings.appearance.wallpaperImportTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperImportUnreadable": Record<string, never>;
+  "settings.appearance.wallpaperLabel": Record<string, never>;
   "settings.appearance.wallpaperMediaGroup": Record<string, never>;
   "settings.appearance.wallpaperMediaPrivacy": Record<string, never>;
   "settings.appearance.wallpaperMediaPrivacyWithReplace": Record<string, never>;
@@ -20866,10 +21832,29 @@ export interface MessageArgs {
   "settings.appearance.wallpaperMotionLowPower": Record<string, never>;
   "settings.appearance.wallpaperMotionReducedMotion": Record<string, never>;
   "settings.appearance.wallpaperMotionTurnOff": Record<string, never>;
+  "settings.appearance.wallpaperNarrow": Record<string, never>;
+  "settings.appearance.wallpaperNone": Record<string, never>;
+  "settings.appearance.wallpaperNoneDetail": Record<string, never>;
+  "settings.appearance.wallpaperOffIncreaseContrast": Record<string, never>;
+  "settings.appearance.wallpaperOffNoPhoto": Record<string, never>;
+  "settings.appearance.wallpaperOffReduceTransparency": Record<string, never>;
+  "settings.appearance.wallpaperOffUnavailable": Record<string, never>;
+  "settings.appearance.wallpaperOffUnresolved": Record<string, never>;
+  "settings.appearance.wallpaperPhoto": Record<string, never>;
   "settings.appearance.wallpaperPickAnotherMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickAnotherPhoto": Record<string, never>;
   "settings.appearance.wallpaperPickMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickPhoto": Record<string, never>;
+  "settings.appearance.wallpaperPreset": Record<string, never>;
+  "settings.appearance.wallpaperPresetAngae": Record<string, never>;
+  "settings.appearance.wallpaperPresetBam": Record<string, never>;
+  "settings.appearance.wallpaperPresetJinju": Record<string, never>;
+  "settings.appearance.wallpaperPresetNoeul": Record<string, never>;
+  "settings.appearance.wallpaperPresetSaebyeok": Record<string, never>;
+  "settings.appearance.wallpaperPresetSup": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
+  "settings.appearance.wallpaperPrivacy": Record<string, never>;
   "settings.appearance.wallpaperRejectDimensionsTooLarge": Record<string, never>;
   "settings.appearance.wallpaperRejectDurationTooLong": Record<string, never>;
   "settings.appearance.wallpaperRejectFileTooLarge": Record<string, never>;
@@ -20880,6 +21865,17 @@ export interface MessageArgs {
   "settings.appearance.wallpaperRejectTooManyFrames": Record<string, never>;
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
   "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
+  "settings.appearance.wallpaperReplaceNote": Record<string, never>;
+  "settings.appearance.wallpaperReset": Record<string, never>;
+  "settings.appearance.wallpaperSolid": Record<string, never>;
+  "settings.appearance.wallpaperSolidAmber": Record<string, never>;
+  "settings.appearance.wallpaperSolidClay": Record<string, never>;
+  "settings.appearance.wallpaperSolidInk": Record<string, never>;
+  "settings.appearance.wallpaperSolidPlum": Record<string, never>;
+  "settings.appearance.wallpaperSolidRose": Record<string, never>;
+  "settings.appearance.wallpaperSolidSage": Record<string, never>;
+  "settings.appearance.wallpaperSolidSky": Record<string, never>;
+  "settings.appearance.wallpaperSolidSlate": Record<string, never>;
   "settings.appearance.wallpaperUseAsStill": Record<string, never>;
   "settings.avatar.change": Record<string, never>;
   "settings.avatar.changeAria": Record<string, never>;
@@ -21307,10 +22303,78 @@ export interface MessageArgs {
   "settings.quota.remaining": { percent: string };
   "settings.quota.resetPassed": Record<string, never>;
   "settings.quota.title": Record<string, never>;
+  "settings.shortcuts.cancel": Record<string, never>;
+  "settings.shortcuts.cancelAriaLabel": { name: string };
+  "settings.shortcuts.captureAriaLabel": { name: string };
+  "settings.shortcuts.capturePrompt": Record<string, never>;
+  "settings.shortcuts.change": Record<string, never>;
+  "settings.shortcuts.changeAriaLabel": { name: string };
+  "settings.shortcuts.empty": Record<string, never>;
+  "settings.shortcuts.groupWorkspaceTerminal": Record<string, never>;
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": Record<string, never>;
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": Record<string, never>;
+  "settings.shortcuts.introDesktop": Record<string, never>;
+  "settings.shortcuts.introWeb": Record<string, never>;
+  "settings.shortcuts.liveAlreadyAssigned": Record<string, never>;
+  "settings.shortcuts.liveBlurCancelled": Record<string, never>;
+  "settings.shortcuts.liveCancelled": Record<string, never>;
+  "settings.shortcuts.liveChanged": { key: string; name: string };
+  "settings.shortcuts.liveConflictNoSwap": { message: string };
+  "settings.shortcuts.liveConflictSwap": { message: string };
+  "settings.shortcuts.liveModifierRequired": { modifier: string };
+  "settings.shortcuts.liveRejectedRetry": { message: string };
+  "settings.shortcuts.liveResetAll": Record<string, never>;
+  "settings.shortcuts.liveResetOne": { name: string };
+  "settings.shortcuts.liveStartCapture": { name: string };
+  "settings.shortcuts.liveSwapped": { first: string; second: string };
+  "settings.shortcuts.reset": Record<string, never>;
+  "settings.shortcuts.resetAll": Record<string, never>;
+  "settings.shortcuts.resetAriaLabel": { name: string };
+  "settings.shortcuts.searchLabel": Record<string, never>;
+  "settings.shortcuts.searchPlaceholder": Record<string, never>;
+  "settings.shortcuts.sidebarTerminalNote": Record<string, never>;
+  "settings.shortcuts.statusCapturing": { modifier: string };
+  "settings.shortcuts.statusCustomized": Record<string, never>;
+  "settings.shortcuts.statusDefault": Record<string, never>;
+  "settings.shortcuts.statusDesktopOnlyFixed": Record<string, never>;
+  "settings.shortcuts.statusFixed": Record<string, never>;
+  "settings.shortcuts.storageFailed": Record<string, never>;
+  "settings.shortcuts.swap": Record<string, never>;
+  "settings.shortcuts.title": Record<string, never>;
   "settings.sidebarColor.hint": Record<string, never>;
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
   "settings.sidebarColor.none": Record<string, never>;
+  "settings.terminal.bindingClose": Record<string, never>;
+  "settings.terminal.bindingFocusCycle": Record<string, never>;
+  "settings.terminal.bindingFocusDirection": Record<string, never>;
+  "settings.terminal.bindingFocusIndex": Record<string, never>;
+  "settings.terminal.bindingJumpPalette": Record<string, never>;
+  "settings.terminal.bindingNewSession": Record<string, never>;
+  "settings.terminal.bindingNewSessionNote": Record<string, never>;
+  "settings.terminal.bindingNextWaiting": Record<string, never>;
+  "settings.terminal.bindingSplitDown": Record<string, never>;
+  "settings.terminal.bindingSplitRight": Record<string, never>;
+  "settings.terminal.bindingToggleDock": Record<string, never>;
+  "settings.terminal.bindingToggleDockNote": Record<string, never>;
+  "settings.terminal.bindingToggleFullscreen": Record<string, never>;
+  "settings.terminal.bindingToggleFullscreenNote": Record<string, never>;
+  "settings.terminal.bindingToggleMaximize": Record<string, never>;
+  "settings.terminal.bindingToggleSidebar": Record<string, never>;
+  "settings.terminal.bindingToggleSidebarNote": Record<string, never>;
+  "settings.terminal.sectionTitle": Record<string, never>;
+  "settings.terminal.shortcutsDescDesktop": Record<string, never>;
+  "settings.terminal.shortcutsDescWeb": Record<string, never>;
+  "settings.terminal.shortcutsTitle": Record<string, never>;
+  "settings.terminal.themeApp": Record<string, never>;
+  "settings.terminal.themeAppDetail": Record<string, never>;
+  "settings.terminal.themeDark": Record<string, never>;
+  "settings.terminal.themeDarkDetail": Record<string, never>;
+  "settings.terminal.themeDeviceOnly": Record<string, never>;
+  "settings.terminal.themeLabel": Record<string, never>;
+  "settings.terminal.themeLight": Record<string, never>;
+  "settings.terminal.themeLightDetail": Record<string, never>;
+  "settings.terminal.themeStorageFailed": Record<string, never>;
   "settings.thisMac.changed": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;
   "settings.thisMac.otherAccountChip": { account: string };
@@ -21717,6 +22781,20 @@ export interface MessageArgs {
   "sidebar.teamSessions.emptyAll": Record<string, never>;
   "sidebar.teamSessions.emptyFiltered": Record<string, never>;
   "sidebar.teamSessions.loading": Record<string, never>;
+  "sidebar.turn.activityApprovalSuffix": { josa: string };
+  "sidebar.turn.activityQueuedSuffix": { josa: string };
+  "sidebar.turn.activityRespondingSuffix": { josa: string };
+  "sidebar.turn.hubApproval": { name: string };
+  "sidebar.turn.hubClaimed": { name: string };
+  "sidebar.turn.hubQueued": { name: string };
+  "sidebar.turn.hubWorking": { name: string };
+  "sidebar.turn.staleAccessible": { label: string; stale: string };
+  "sidebar.turn.summaryApprovalMany": { count: number };
+  "sidebar.turn.summaryApprovalOne": { agent: string; josa: string };
+  "sidebar.turn.summaryQueuedMany": { count: number };
+  "sidebar.turn.summaryQueuedOne": { agent: string; josa: string };
+  "sidebar.turn.summaryWorkingMany": { count: number };
+  "sidebar.turn.summaryWorkingOne": { agent: string; josa: string };
   "sidebar.workspace.loading": Record<string, never>;
   "teamAi.delegation.chipImage": { name: string };
   "teamAi.delegation.chipSearch": { name: string };
@@ -22354,8 +23432,20 @@ export interface MessageArgs {
   "timeline.requestBundle.toolRunNamed": { tool: string };
   "timeline.requestBundle.waitingAdmin": Record<string, never>;
   "timeline.requestBundle.waitingNamed": { name: string };
+  "timeline.requestWord.cancelled": Record<string, never>;
+  "timeline.requestWord.declined": Record<string, never>;
+  "timeline.requestWord.done": Record<string, never>;
+  "timeline.requestWord.executing": Record<string, never>;
+  "timeline.requestWord.expired": Record<string, never>;
+  "timeline.requestWord.failed": Record<string, never>;
+  "timeline.requestWord.thinking": Record<string, never>;
   "timeline.runException.open": { text: string };
   "timeline.runException.settings": Record<string, never>;
+  "timeline.runPhase.cancelled": Record<string, never>;
+  "timeline.runPhase.pausedCompact": Record<string, never>;
+  "timeline.runPhase.signalLost": Record<string, never>;
+  "timeline.runPhase.succeeded": Record<string, never>;
+  "timeline.runPhase.timedOut": Record<string, never>;
   "timeline.send.cancel": Record<string, never>;
   "timeline.send.discard": Record<string, never>;
   "timeline.send.discardAll": Record<string, never>;
@@ -22385,6 +23475,10 @@ export interface MessageArgs {
   "timeline.send.toThreadComposer": Record<string, never>;
   "timeline.send.toThreadComposerNamed": { name: string };
   "timeline.send.waitingOnline": Record<string, never>;
+  "timeline.sentPlaces.hidden": Record<string, never>;
+  "timeline.sentPlaces.listLabel": Record<string, never>;
+  "timeline.sentPlaces.sentTo": { channel: string };
+  "timeline.sentPlaces.viewMessage": Record<string, never>;
   "timeline.spawnHost.candidateWithReason": { name: string; reason: string };
   "timeline.spawnHost.choiceLabel": Record<string, never>;
   "timeline.spawnHost.noEligibleHost": Record<string, never>;
@@ -22473,6 +23567,12 @@ export interface MessageArgs {
   "timeline.thread.sendReply": Record<string, never>;
   "timeline.thread.title": Record<string, never>;
   "timeline.thread.unreadChip": { count: number };
+  "timeline.triggerChip.labelDeclined": { who: string };
+  "timeline.triggerChip.labelExpired": { who: string };
+  "timeline.triggerChip.labelFailed": { who: string };
+  "timeline.triggerChip.labelTimedOut": { status: string; who: string };
+  "timeline.triggerChip.labelUncollected": { who: string };
+  "timeline.triggerChip.whoOthers": { count: number; name: string };
   "timeline.typing.many": { count: number; name: string };
   "timeline.typing.one": { name: string };
   "timeline.typing.two": { name: string; second: string };
@@ -22500,6 +23600,11 @@ export interface MessageArgs {
   "timeline.workHealth.quietShort": Record<string, never>;
   "timeline.workHealth.rejectedApprovals": { count: number };
   "timeline.workHealth.retries": { count: number };
+  "timeline.workLog.ended": Record<string, never>;
+  "timeline.workLog.inProgress": Record<string, never>;
+  "timeline.workLog.paused": Record<string, never>;
+  "timeline.workLog.quiet": Record<string, never>;
+  "timeline.workLog.streaming": Record<string, never>;
   "timeline.workPlan.button": { done: number; total: number };
   "timeline.workPlan.buttonDone": { total: number };
   "timeline.workPlan.maybeStale": Record<string, never>;
@@ -22598,6 +23703,166 @@ export interface MessageArgs {
   "timeline.workTool.runComplete": Record<string, never>;
   "timeline.workTool.runEvent": Record<string, never>;
   "timeline.workTool.unknown": Record<string, never>;
+  "workItems.activity.doing": Record<string, never>;
+  "workItems.activity.earlier": Record<string, never>;
+  "workItems.activity.elapsedMinutes": { count: number };
+  "workItems.activity.finished": Record<string, never>;
+  "workItems.activity.promote": Record<string, never>;
+  "workItems.activity.thisWeek": Record<string, never>;
+  "workItems.activity.withoutWorkItem": Record<string, never>;
+  "workItems.activity.yesterday": Record<string, never>;
+  "workItems.cancelConfirm.busy": Record<string, never>;
+  "workItems.cancelConfirm.description": Record<string, never>;
+  "workItems.cancelConfirm.keep": Record<string, never>;
+  "workItems.cancelConfirm.title": Record<string, never>;
+  "workItems.card.approvalAsk": { agent: string; josa: string };
+  "workItems.card.approve": Record<string, never>;
+  "workItems.card.reject": Record<string, never>;
+  "workItems.card.until": { date: string };
+  "workItems.claim.allow": Record<string, never>;
+  "workItems.claim.deny": Record<string, never>;
+  "workItems.claim.detail": Record<string, never>;
+  "workItems.claim.question": Record<string, never>;
+  "workItems.claim.title": { agent: string; josa: string };
+  "workItems.create.cancel": Record<string, never>;
+  "workItems.create.descriptionPlaceholder": Record<string, never>;
+  "workItems.create.failed": Record<string, never>;
+  "workItems.create.submit": Record<string, never>;
+  "workItems.create.title": Record<string, never>;
+  "workItems.create.titleField": Record<string, never>;
+  "workItems.create.titleLabel": Record<string, never>;
+  "workItems.detail.crumbLabel": { number: string };
+  "workItems.detail.notFound": Record<string, never>;
+  "workItems.detail.saveFailed": Record<string, never>;
+  "workItems.dot.approvalRequested": Record<string, never>;
+  "workItems.dot.inProgress": Record<string, never>;
+  "workItems.empty.mine": Record<string, never>;
+  "workItems.empty.team": Record<string, never>;
+  "workItems.error.load": Record<string, never>;
+  "workItems.error.loadPull": Record<string, never>;
+  "workItems.error.retry": Record<string, never>;
+  "workItems.event.action": Record<string, never>;
+  "workItems.event.elicitation": Record<string, never>;
+  "workItems.event.error": Record<string, never>;
+  "workItems.event.prompt": Record<string, never>;
+  "workItems.event.response": Record<string, never>;
+  "workItems.event.thought": Record<string, never>;
+  "workItems.field.assignee": Record<string, never>;
+  "workItems.field.assigneeNone": Record<string, never>;
+  "workItems.field.channel": Record<string, never>;
+  "workItems.field.createdAt": Record<string, never>;
+  "workItems.field.doer": Record<string, never>;
+  "workItems.field.doerNone": Record<string, never>;
+  "workItems.field.due": Record<string, never>;
+  "workItems.field.dueNone": Record<string, never>;
+  "workItems.field.participants": Record<string, never>;
+  "workItems.field.participantsMore": { count: number; name: string };
+  "workItems.field.participantsNone": Record<string, never>;
+  "workItems.field.request": Record<string, never>;
+  "workItems.field.status": Record<string, never>;
+  "workItems.filter.assignee": Record<string, never>;
+  "workItems.filter.assigneeTeamOnly": Record<string, never>;
+  "workItems.filter.channel": Record<string, never>;
+  "workItems.filter.chip": { field: string; value: string };
+  "workItems.filter.chipChannel": { channel: string };
+  "workItems.filter.clearAll": Record<string, never>;
+  "workItems.filter.doer": Record<string, never>;
+  "workItems.filter.doerAgent": Record<string, never>;
+  "workItems.filter.doerPerson": Record<string, never>;
+  "workItems.filter.dot": Record<string, never>;
+  "workItems.filter.due": Record<string, never>;
+  "workItems.filter.dueOverdue": Record<string, never>;
+  "workItems.filter.dueThisWeek": Record<string, never>;
+  "workItems.group.done": Record<string, never>;
+  "workItems.group.inProgress": Record<string, never>;
+  "workItems.group.planned": Record<string, never>;
+  "workItems.handoff.assigneeLeft": Record<string, never>;
+  "workItems.handoff.setAssignee": Record<string, never>;
+  "workItems.icon.activityView": Record<string, never>;
+  "workItems.icon.close": Record<string, never>;
+  "workItems.icon.filter": Record<string, never>;
+  "workItems.icon.search": Record<string, never>;
+  "workItems.link.confirm": Record<string, never>;
+  "workItems.link.pr": { number: string; title: string };
+  "workItems.link.signal": { title: string };
+  "workItems.link.signalMeta": { channel: string; date: string };
+  "workItems.linkStatus.ciFailed": Record<string, never>;
+  "workItems.linkStatus.ciPassed": Record<string, never>;
+  "workItems.linkStatus.closed": Record<string, never>;
+  "workItems.linkStatus.deployed": Record<string, never>;
+  "workItems.linkStatus.merged": Record<string, never>;
+  "workItems.linkStatus.open": Record<string, never>;
+  "workItems.linkStatus.reviewWaiting": Record<string, never>;
+  "workItems.list.new": Record<string, never>;
+  "workItems.log.agentTook": { agent: string; josa: string };
+  "workItems.log.claimAllowed": { agent: string; josa: string; name: string };
+  "workItems.log.createdUnassigned": { josa: string; name: string };
+  "workItems.log.expandIntermediate": { count: number };
+  "workItems.log.leaveNote": Record<string, never>;
+  "workItems.log.planRevised": { agent: string; josa: string };
+  "workItems.log.runFinished": { agent: string; result: string };
+  "workItems.log.showIntermediate": Record<string, never>;
+  "workItems.nav.menuHint": Record<string, never>;
+  "workItems.nav.title": Record<string, never>;
+  "workItems.offline.lastList": Record<string, never>;
+  "workItems.offline.writeBlocked": Record<string, never>;
+  "workItems.offline.writeLater": Record<string, never>;
+  "workItems.origin.agentLink": Record<string, never>;
+  "workItems.origin.agentReport": Record<string, never>;
+  "workItems.origin.github": Record<string, never>;
+  "workItems.participants.addTitle": Record<string, never>;
+  "workItems.participants.callNotice": { channel: string };
+  "workItems.participants.ownedBy": { name: string };
+  "workItems.participants.ownedByShort": { name: string };
+  "workItems.participants.sheetTitle": Record<string, never>;
+  "workItems.participants.teamAgent": Record<string, never>;
+  "workItems.person.left": { name: string };
+  "workItems.person.me": { name: string };
+  "workItems.person.unknown": Record<string, never>;
+  "workItems.picker.channelAgents": { channel: string };
+  "workItems.picker.channelPeople": { channel: string };
+  "workItems.picker.meBadge": Record<string, never>;
+  "workItems.picker.searchPeople": Record<string, never>;
+  "workItems.plan.deliverables": Record<string, never>;
+  "workItems.plan.goal": Record<string, never>;
+  "workItems.plan.ifBlocked": Record<string, never>;
+  "workItems.plan.oortToolsOnly": Record<string, never>;
+  "workItems.plan.proceed": Record<string, never>;
+  "workItems.plan.revise": Record<string, never>;
+  "workItems.plan.revision": { revision: number };
+  "workItems.plan.sourceChannel": { channel: string; title: string };
+  "workItems.plan.sourceMemory": { title: string };
+  "workItems.plan.sourceRepo": { name: string };
+  "workItems.plan.sources": Record<string, never>;
+  "workItems.plan.steps": Record<string, never>;
+  "workItems.plan.stop": Record<string, never>;
+  "workItems.plan.title": { agent: string };
+  "workItems.request.agentOpened": Record<string, never>;
+  "workItems.request.cli": Record<string, never>;
+  "workItems.request.onBehalf": { name: string };
+  "workItems.request.signal": Record<string, never>;
+  "workItems.request.signalAssignee": { name: string };
+  "workItems.row.awaitingApproval": Record<string, never>;
+  "workItems.row.moreAgents": { count: number };
+  "workItems.row.unassignedAsking": Record<string, never>;
+  "workItems.run.paused": Record<string, never>;
+  "workItems.run.running": Record<string, never>;
+  "workItems.run.step": { current: number; total: number };
+  "workItems.run.title": { agent: string; title: string };
+  "workItems.section.activity": Record<string, never>;
+  "workItems.section.activityAll": Record<string, never>;
+  "workItems.section.links": Record<string, never>;
+  "workItems.section.relatedRuns": Record<string, never>;
+  "workItems.section.relatedRunsEmpty": Record<string, never>;
+  "workItems.state.cancelled": Record<string, never>;
+  "workItems.status.cancel": Record<string, never>;
+  "workItems.status.change": Record<string, never>;
+  "workItems.status.closeRule": Record<string, never>;
+  "workItems.tab.mine": Record<string, never>;
+  "workItems.tab.team": Record<string, never>;
+  "workItems.write.closed": Record<string, never>;
+  "workItems.write.failed": Record<string, never>;
+  "workItems.write.forbidden": Record<string, never>;
   "workspace.add.accountBody": { server: string };
   "workspace.add.back": Record<string, never>;
   "workspace.add.cancel": Record<string, never>;

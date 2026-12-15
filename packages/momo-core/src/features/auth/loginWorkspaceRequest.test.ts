@@ -139,7 +139,40 @@ describe("signInFailureCopy (ADR-0227 D9 #6493)", () => {
       const webHint = svc.formatMessage("auth.signIn.workspaceNameHint", { defaultHint });
       expect(webHint.endsWith(defaultHint), `${locale} web hint should end with shared default hint`).toBe(true);
       expect(webHint.length, `${locale} web hint should include leading name sentence`).toBeGreaterThan(defaultHint.length);
+
+      // #6555: 400 오류 문장은 무엇이 틀렸는지만 말하고(비워 둘 때 안내 중복 없음),
+      // 칸을 부르는 낱말은 이름표와 같다.
+      const label = svc.formatMessage("auth.signIn.workspaceId");
+      const formatErr = svc.formatMessage("auth.signIn.workspaceIdFormat");
+      expect(formatErr.toLowerCase(), `${locale} 400 copy should match workspace label term`).toContain(
+        label.toLowerCase()
+      );
+      expect(formatErr, `${locale} 400 copy must not repeat empty-default guidance`).not.toMatch(
+        /비워 두면|Leave it empty|空のまま|留空|Déjalo vacío|Laissez vide/i
+      );
     }
+
+    // #6555: 영·스·프·중·일의 칸 설명 문장은 「영어로 된 이름」이 아니라 주소용 이름 뜻이다.
+    for (const locale of ["en-US", "es-419", "fr-FR", "zh-Hans", "zh-Hant"] as const) {
+      const svc = createMessageService({
+        messageLocale: locale,
+        catalog: await loadMessageCatalog(locale),
+      });
+      const hint = svc.formatMessage("auth.signIn.workspaceNameHint", {
+        defaultHint: svc.formatMessage("auth.signIn.defaultWorkspaceHint"),
+      });
+      expect(hint, `${locale} workspaceNameHint must not say English name`).not.toMatch(
+        /\bEnglish\b|en inglés|en anglais|英文/i
+      );
+    }
+    const en = createMessageService({
+      messageLocale: "en-US",
+      catalog: await loadMessageCatalog("en-US"),
+    });
+    const enDefaultHint = en.formatMessage("auth.signIn.defaultWorkspaceHint");
+    expect(en.formatMessage("auth.signIn.workspaceNameHint", { defaultHint: enDefaultHint })).toBe(
+      `This is the address name set when creating it (letters, numbers, and hyphens). ${enDefaultHint}`
+    );
 
     const ko = createMessageService({
       messageLocale: "ko-KR",
@@ -147,6 +180,9 @@ describe("signInFailureCopy (ADR-0227 D9 #6493)", () => {
     });
     expect(ko.formatMessage("auth.signIn.otherWorkspace")).toBe("다른 워크스페이스로 로그인");
     expect(ko.formatMessage("auth.signIn.workspaceId")).toBe("워크스페이스");
+    expect(ko.formatMessage("auth.signIn.workspaceIdFormat")).toBe(
+      "워크스페이스 이름 또는 ID 형식이 아니에요."
+    );
     const koDefaultHint = ko.formatMessage("auth.signIn.defaultWorkspaceHint");
     expect(koDefaultHint).toBe("비워 두면 이 서버의 기본 워크스페이스로 들어가요.");
     expect(ko.formatMessage("auth.signIn.workspaceNameHint", { defaultHint: koDefaultHint })).toBe(

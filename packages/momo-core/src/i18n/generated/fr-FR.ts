@@ -832,10 +832,48 @@ export const catalog: MessageCatalog = {
       "value": "Afficher ou masquer le panneau de navigation"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "Rédaction et actions"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "Navigation"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "Lignes de message"
+    }
+  ],
+  "app.shortcutHelp.change": [
+    {
+      "type": 0,
+      "value": "Modifier les raccourcis"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
       "value": "Aucun raccourci correspondant"
+    }
+  ],
+  "app.shortcutHelp.reopenHint": [
+    {
+      "type": 0,
+      "value": "Appuyez sur "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": " pour rouvrir"
     }
   ],
   "app.shortcutHelp.resultCount": [
@@ -868,6 +906,18 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "app.shortcutHelp.search": [
+    {
+      "type": 0,
+      "value": "Rechercher des raccourcis"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "Raccourcis clavier"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -910,6 +960,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce Mac est enregistré comme hôte de travail d'un autre compte ou espace de travail."
+    }
+  ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "Cet outil nécessite une connexion pour votre hôte de travail. Connectez-vous depuis l'emplacement propre à l'hôte de travail."
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -993,13 +1049,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide. Laissez vide pour vous connecter à l'espace par défaut."
+      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide."
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "C'est le nom en anglais défini lors de sa création. "
+      "value": "C'est le nom d'adresse défini lors de sa création (lettres, chiffres et tirets). "
     },
     {
       "type": 1,
@@ -2010,6 +2066,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2080,6 +2142,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " sont en train d'écrire"
+    }
+  ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "Expiré"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "Expire dans env. "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "Expire dans moins d’1 min"
+    }
+  ],
+  "common.action.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
     }
   ],
   "common.calendar.dateLabel": [
@@ -2640,10 +2735,64 @@ export const catalog: MessageCatalog = {
       "value": "Rétrécir le panneau"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "Actif"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "Échec vérification"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "Statut indisponible"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "Réponses prédéfinies uniquement · Connectez une IA pour le réveiller"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "Modèle"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "Début"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "Statut"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2789,7 +2938,7 @@ export const catalog: MessageCatalog = {
   "directory.liveness.shortWokenNotCollected": [
     {
       "type": 0,
-      "value": "Non pris"
+      "value": "Réveillé, non pris"
     }
   ],
   "directory.liveness.shortWorkWaiting": [
@@ -4923,6 +5072,228 @@ export const catalog: MessageCatalog = {
       "value": " · Votre demande"
     }
   ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "Autoriser"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "Reprendre"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "Désactiver la mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "Révoquer"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Propriétaire uniquement"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "Coéquipiers aussi"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez reprendre que tant qu’une autorisation d’administrateur est active."
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de terminer la demande. Réessayez dans un instant."
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge l’accès à la mémoire d’équipe par agent."
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne. Vérifiez votre connexion puis réessayez."
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Trop de demandes. Réessayez dans un instant."
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Reconnectez-vous puis réessayez."
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation ou cet agent est introuvable."
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "Classification en attente"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "Équipe"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "Licence externe"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "Licence du propriétaire"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "Licence d’équipe"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "Serveur dédié"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "Connexion externe"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "Dans le serveur"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "Ordinateur du propriétaire"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "Hors du serveur"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "Même serveur"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "Serveur partagé"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "Il n’y a pas encore d’agent à gérer."
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "Seuls les agents autorisés par un administrateur de l’espace peuvent lire la mémoire d’équipe."
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge l’accès à la mémoire d’équipe par agent."
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "Le propriétaire peut désactiver la lecture de la mémoire d’équipe à tout moment et ne peut la reprendre que tant qu’une autorisation d’administrateur est active."
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "Mémoire d’équipe de mon agent"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "Si le propriétaire active l’appel par les coéquipiers, les mémoires d’équipe lisibles par le coéquipier appelant sont aussi transmises."
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "Accès à la mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "Autorisé"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "Non autorisé"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Désactivé par le propriétaire"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "Révoqué"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,
@@ -7026,6 +7397,24 @@ export const catalog: MessageCatalog = {
       "value": "Moi seul"
     }
   ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "Durée"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choisir une durée"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "Enregistrement…"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 0,
@@ -7494,6 +7883,48 @@ export const catalog: MessageCatalog = {
       "value": "Image animée"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "Ce thème comporte une bande latérale ; le fond d’écran n’apparaît donc que sur les bords."
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "La photo est fortement atténuée dans ce thème pour préserver la lisibilité du texte."
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "Redimensionnement de la photo…"
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer la photo sur cet appareil. Vérifiez l’espace disponible et réessayez."
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "Cette photo reste trop volumineuse après redimensionnement. Veuillez en choisir une autre."
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "Impossible de lire cette photo. Veuillez en choisir une autre."
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "Fond d’écran"
+    }
+  ],
   "settings.appearance.wallpaperMediaGroup": [
     {
       "type": 0,
@@ -7548,16 +7979,130 @@ export const catalog: MessageCatalog = {
       "value": "Désactiver l’animation"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "Le fond d’écran est masqué dans les fenêtres étroites. Élargissez la fenêtre pour le voir."
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "Utilise le fond propre au thème."
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car Augmenter le contraste est activé."
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car la photo enregistrée n’a pas pu être chargée."
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car Réduire la transparence est activé."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "Le fond d’écran est indisponible dans ce thème pour préserver la lisibilité du texte."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "Le fond par défaut s’affiche car les couleurs de ce thème n’ont pas pu être lues."
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "Ma photo"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "Choisir une autre photo ou image animée"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "Choisir une autre photo"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "Choisir une photo ou une image animée"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "Choisir une photo"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "Intégrés"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "Brume"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "Nuit"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "Perle"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "Crépuscule"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "Aube"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "Forêt"
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "Les photos sont enregistrées uniquement sur cet appareil et jamais envoyées au serveur."
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -7618,6 +8163,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les vidéos et formats non pris en charge ne peuvent pas servir d’arrière-plan. Choisissez une photo ou un GIF ou WebP animé."
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "Choisir un autre fond supprime la photo enregistrée sur cet appareil."
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "Couleurs unies"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "Ambre"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "Argile"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "Encre"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "Prune"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "Rose"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "Sauge"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "Ciel"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "Ardoise"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -8662,6 +9273,330 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir Réglages Système"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "Annuler l'attribution pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "Appuyez sur une touche à attribuer à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "Appuyez sur une touche"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "Modifier"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "Modifier le raccourci de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "Aucun raccourci correspondant. Vérifiez le nom ou la touche."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "Espace de travail et terminal"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "Touches reçues par l'application même lorsque le focus est dans le terminal. Elles sont fixes et ne peuvent pas être attribuées à d'autres actions."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "Raccourcis de l'espace de travail et du terminal dans l'application de bureau. Ils ne fonctionnent pas dans ce navigateur."
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "Raccourcis clavier utilisés dans la messagerie et l'espace de travail de bureau. Les raccourcis personnalisés sont enregistrés uniquement sur cet appareil. Lorsque le focus est dans le terminal, le terminal reçoit les touches en priorité. Modifier les raccourcis ci-dessous n'ajoute pas de touches interceptées depuis le terminal."
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "Raccourcis clavier utilisés dans la messagerie. Les raccourcis personnalisés sont enregistrés uniquement dans ce navigateur. Les touches interceptées par le navigateur (nouvel onglet, rechargement, etc.) et les touches de mise en forme (gras, italique) ne peuvent pas être attribuées. Les raccourcis marqués Bureau uniquement ne fonctionnent que dans l'application de bureau."
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "Cette touche est déjà attribuée à cette action."
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "Attribution terminée suite au changement de focus. Le raccourci reste inchangé."
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "Attribution de touche annulée."
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "Raccourci de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " remplacé par "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Échange impossible, appuyez sur une autre touche."
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Échangez-les ou choisissez une autre touche."
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 0,
+      "value": "Appuyez avec "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": ". Une touche seule ne peut pas être distinguée de la saisie."
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Appuyez sur une autre touche ou Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "Tous les raccourcis ont été réinitialisés par défaut."
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "Raccourci par défaut rétabli pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "Appuyez sur une touche pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "Raccourcis de "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " échangés."
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "Tout réinitialiser"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "Réinitialiser le raccourci par défaut de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "Rechercher des raccourcis"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Rechercher par nom ou touche"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "Sur macOS, ⌘B affiche ou masque aussi le panneau depuis le terminal. Modifier cette touche ne change pas ce comportement dans le terminal. Sur les autres plateformes, Ctrl+B est transmis au terminal."
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 0,
+      "value": "Maintenez "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " et appuyez sur une touche. Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "Modifié"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "Bureau uniquement · Fixe"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "Fixe"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer sur cet appareil. Les raccourcis par défaut seront rétablis à la réouverture."
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "Échanger"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "Raccourcis"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -8684,6 +9619,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "Fermer le volet"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "Volet suivant ou précédent"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "Déplacer le focus par direction"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "Aller au volet par numéro"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "Ouvrir la liste des volets"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "Nouvelle session"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T fonctionne uniquement lorsque le focus est dans le panneau du terminal."
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "Aller au prochain « Réponse attendue »"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "Scinder en bas"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "Scinder à droite"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "Ouvrir ou fermer le panneau du terminal"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "Fonctionne avec la même touche physique même pendant la saisie IME."
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "Activer ou quitter le plein écran"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "Étend le panneau sur toute la zone principale."
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "Agrandir ou restaurer le volet"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "Afficher ou masquer le panneau de navigation"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "Fonctionne dans le terminal uniquement sur macOS. Sur les autres plateformes, Ctrl+B va au terminal (préfixe tmux)."
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Terminal local"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "Le terminal local ouvre des shells et des harnais sur cet appareil. La sortie reste locale et n'est pas enregistrée sur le serveur. Lorsque le focus est dans le terminal, seules les touches ci-dessous vont à l'application ; toutes les autres, y compris Échap, vont au terminal."
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "Le terminal local n'est pas disponible dans ce navigateur. Le terminal local et les raccourcis ci-dessous fonctionnent dans l'application de bureau oort."
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "Touches reçues par l'application dans le terminal"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "Suivre le thème de l'app"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "Clair lorsque l'application est claire, sombre lorsqu'elle est sombre."
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "Sombre"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "Par défaut. Utilise toujours un fond sombre quel que soit le thème de l'application. La plupart des invites shell et TUI supposent un fond sombre."
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Enregistré uniquement sur cet appareil. Les bordures et en-têtes suivent le thème de l'application."
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "Thème du terminal"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "Clair"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "Utilise toujours un fond clair quel que soit le thème de l'application. Les invites prévues pour un fond sombre peuvent être moins lisibles."
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer sur cet appareil. Le thème Sombre sera rétabli à la réouverture."
     }
   ],
   "settings.thisSetting.keptPhoto": [
@@ -8713,7 +9828,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.claimed": [
     {
       "type": 0,
-      "value": "Pris en charge"
+      "value": "Pris"
     }
   ],
   "sidebar.now.connectionMaybeOff": [
@@ -8748,7 +9863,311 @@ export const catalog: MessageCatalog = {
   "sidebar.now.uncollected": [
     {
       "type": 0,
-      "value": "Pas encore pris en charge"
+      "value": "Pas encore pris"
+    }
+  ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " attend une approbation"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " est en file"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " répond"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 0,
+      "value": "L’agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " attend une approbation."
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 0,
+      "value": "L’agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a pris la tâche. Aucun rapport encore."
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 0,
+      "value": "L’agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " n’a pas encore pris la tâche."
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 0,
+      "value": "L’agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " est en cours."
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent attend"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents attendent"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " une approbation."
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " attend une approbation."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent est"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents sont"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " en file."
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " est en file."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent est"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents sont"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " en cours."
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " est en cours."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [
@@ -8987,6 +10406,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En cours"
+    }
+  ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "Annulé"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "Refusé"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "Exécution"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "Expiré"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "Échec"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "Réflexion"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "Annulé"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "Signal perdu"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "Délai dépassé"
     }
   ],
   "timeline.send.cancel": [
@@ -9305,10 +10796,1425 @@ export const catalog: MessageCatalog = {
       "value": "Sera envoyé une fois la connexion rétablie"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "Conversation indisponible"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "Lieux d'envoi"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "Envoyé dans "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "Voir le message"
+    }
+  ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "La demande de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " a été refusée."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "La demande de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " a expiré."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "L'exécution de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " a échoué."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "L'exécution de l'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " s'est terminée par : "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "L'agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " n'a pas pris la demande."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
       "value": "Nouveaux messages"
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "Silencieux"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "Rédaction en cours"
+    }
+  ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "Plus tôt"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "En faire un travail"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "Cette semaine"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "Exécutions sans travail"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "Hier"
+    }
+  ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Annulation…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "Un travail annulé ne peut pas être rouvert."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Conserver"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "Annuler ce travail ?"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " demande une approbation"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "Refuser"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 0,
+      "value": "Jusqu'au "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "Autoriser"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "Non"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "Si vous l'autorisez, je lirai la mémoire liée, le contexte du canal et le code, puis je vous montrerai d'abord un brouillon de plan."
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "Ce travail n'a pas de responsable. Puis-je m'en charger ?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " demande"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Description (facultative)"
+    }
+  ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer le travail."
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "Créer"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "Nouveau travail"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Titre"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Titre"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "Travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Travail introuvable."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer la modification. Réessayez."
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "Approbation demandée"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "Vous n'avez aucun travail."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Votre équipe n'a aucun travail."
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "Impossible de charger le travail."
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "Impossible de charger le travail. Tirez vers le bas pour réessayer."
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Action"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Question"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Erreur"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Note"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Réponse"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Réflexion"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "Responsable"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "Sans responsable"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "Canal"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "Créé"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "Échéance"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "Aucune"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "Avec"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " autres"
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "Personne pour l'instant"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "Demande"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "Statut"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "Responsable"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "Travail de l'équipe uniquement"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "Canal"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "Canal : #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "Tout effacer"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "Fait par"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "Personnes"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "Indicateur"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "Échéance"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "En retard"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "Cette semaine"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "Prévu"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "Le responsable a quitté l'espace de travail."
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "Définir le responsable"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "Vue d'activité"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "Filtrer"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "Rechercher"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "Confirmer"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "Signal · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI échouée"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI réussie"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "Fermé"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "Déployé"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "Fusionné"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "Ouvert"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "En attente de relecture"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "Nouveau travail"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " s'en est chargé."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a autorisé "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " à s'en charger."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " l'a ajouté sans responsable."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 0,
+      "value": "Afficher "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " étapes intermédiaires"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "Laisser une note sur ce travail"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a révisé le plan."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a terminé. Résultat : "
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "Afficher les étapes intermédiaires"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "Voir le travail prévu, en cours et terminé."
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "Travail"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "Hors ligne. Voici la dernière liste reçue."
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "Hors ligne, impossible de modifier pour le moment."
+    }
+  ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Disponible une fois connecté"
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "Lien ajouté par un agent"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "Rapport de l'agent"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "Selon GitHub"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "Ajouter des personnes · agents"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "Un message pour les appeler sera publié dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 0,
+      "value": "Agent de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 0,
+      "value": "À "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "Personnes · agents"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "Équipe"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (parti)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (vous)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "Ancien membre"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "Agents dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "Personnes dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "Vous"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "Rechercher des personnes"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "Livrables"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "Objectif"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "En cas de blocage"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "Les limites de l'étape de plan ne s'appliquent qu'aux outils d'oort."
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "Corriger"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "Révision "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "Mémoire · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "Dépôt · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "Sources à lire"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "Étapes"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Brouillon de plan"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "Ouvert par un agent"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "Créé depuis la ligne de commande"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 0,
+      "value": "À la demande de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "Démarré depuis un signal"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "Responsable "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "En attente d'approbation"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "Sans responsable · un agent demande"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "Étape "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "Activité"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "Voir toute l'activité"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "Liens"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "Exécutions liées"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune exécution liée."
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "Annulé"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler le travail"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "Changer le statut"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Seul le responsable ou un admin du canal peut terminer ou annuler."
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "Mon travail"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "Travail de l'équipe"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "Ce travail est déjà fermé."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "Impossible d'appliquer la modification. Réessayez."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "Vous n'avez pas l'autorisation de modifier ce travail."
     }
   ],
   "workspace.add.accountBody": [

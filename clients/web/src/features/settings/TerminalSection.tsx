@@ -3,13 +3,16 @@ import {
   keyPlatformOf,
   type KeyPlatform,
 } from "@momo/core/features/workbench/keymap";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { isDesktop } from "@/lib/tauri";
 import {
   setTerminalTheme,
   useTerminalTheme,
   type TerminalThemeChoice,
 } from "@/features/workbench/local/terminalTheme";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SegmentedControl, type SegmentOption } from "@/design/ui/segmented-control";
+import { TERMINAL_BINDING_KEYS } from "./shortcutRows";
 import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
 
@@ -25,37 +28,39 @@ import { SettingsSection } from "./shell/SettingsSection";
 // 터미널 색(#2849)은 데스크탑에서만 고른다. 기본은 어둡게이고, 저장 버튼 없이
 // 누르는 즉시 열려 있는 칸이 바뀐다(설정 › 테마와 같은 이유).
 
-/** 첫 값이 기본이다. 순서는 core `TERMINAL_THEME_CHOICES`와 같다. */
-const TERMINAL_THEME_OPTIONS: SegmentOption<TerminalThemeChoice>[] = [
-  { value: "dark", label: "어둡게" },
-  { value: "app", label: "앱 테마 따르기" },
-  { value: "light", label: "밝게" },
-];
-
-const TERMINAL_THEME_DETAIL: Record<TerminalThemeChoice, string> = {
-  dark: "기본이에요. 앱 테마와 상관없이 어두운 바탕에 그려요. 셸 프롬프트와 TUI 대부분이 이 바탕을 전제로 색을 골라요.",
-  app: "앱이 라이트면 밝게, 다크면 어둡게 그려요.",
-  light: "앱 테마와 상관없이 밝은 바탕에 그려요. 어두운 바탕을 전제로 한 프롬프트는 덜 읽힐 수 있어요.",
+const TERMINAL_THEME_DETAIL_KEYS: Record<TerminalThemeChoice, PlainMessageKey> = {
+  dark: "settings.terminal.themeDarkDetail",
+  app: "settings.terminal.themeAppDetail",
+  light: "settings.terminal.themeLightDetail",
 };
 
 export function TerminalThemeChoiceGroup() {
+  const formatMessage = useFormatMessage();
   const { theme, storageFailed } = useTerminalTheme();
+  const options: SegmentOption<TerminalThemeChoice>[] = [
+    { value: "dark", label: formatMessage("settings.terminal.themeDark") },
+    { value: "app", label: formatMessage("settings.terminal.themeApp") },
+    { value: "light", label: formatMessage("settings.terminal.themeLight") },
+  ];
+  const themeLabel = formatMessage("settings.terminal.themeLabel");
   return (
     <SettingsRow
-      label="터미널 색"
+      label={themeLabel}
       description={
         <>
-          {TERMINAL_THEME_DETAIL[theme]}{" "}
-          {storageFailed
-            ? "이 기기에 저장하지 못했어요. 앱을 다시 열면 어둡게로 돌아가요."
-            : "이 기기에만 저장돼요. 칸 테두리와 머리 줄은 앱 테마를 따라요."}
+          {formatMessage(TERMINAL_THEME_DETAIL_KEYS[theme])}{" "}
+          {formatMessage(
+            storageFailed
+              ? "settings.terminal.themeStorageFailed"
+              : "settings.terminal.themeDeviceOnly"
+          )}
         </>
       }
     >
       <SegmentedControl
-        legend="터미널 색"
+        legend={themeLabel}
         name="terminal-theme"
-        options={TERMINAL_THEME_OPTIONS}
+        options={options}
         value={theme}
         onValueChange={setTerminalTheme}
         testId="terminal-theme-choice"
@@ -87,44 +92,53 @@ export function TerminalSection({
   desktop?: boolean;
   platform?: KeyPlatform;
 }) {
-  const description = desktop
-    ? "로컬 터미널은 이 기기에서 셸과 하네스를 열어요. 출력은 이 기기에만 있고 서버에 기록하지 않아요. 터미널에 포커스가 있으면 아래 표의 키만 앱이 받고, 나머지 키는 Esc를 포함해 모두 터미널로 가요."
-    : "이 브라우저에는 로컬 터미널이 없어요. 로컬 터미널과 아래 단축키는 oort 데스크탑 앱에서 써요.";
+  const formatMessage = useFormatMessage();
+  const description = formatMessage(
+    desktop ? "settings.terminal.shortcutsDescDesktop" : "settings.terminal.shortcutsDescWeb"
+  );
   return (
     <>
       {desktop ? (
-        <SettingsSection title="로컬 터미널" testId="terminal-theme-section">
+        <SettingsSection
+          title={formatMessage("settings.terminal.sectionTitle")}
+          testId="terminal-theme-section"
+        >
           <TerminalThemeChoiceGroup />
         </SettingsSection>
       ) : null}
       <SettingsSection
-        title="터미널에서 앱이 받는 키"
+        title={formatMessage("settings.terminal.shortcutsTitle")}
         description={description}
         testId="terminal-shortcut-table"
       >
-        {TERMINAL_APP_BINDINGS.map((binding) => (
-          <SettingsRow
-            key={binding.id}
-            label={binding.description}
-            description={binding.note ?? undefined}
-            testId="terminal-shortcut-row"
-            keep
-          >
-            <span className="flex flex-wrap justify-end gap-1">
-              {binding.keycaps.map((cap, i) => (
-                <span key={cap} className="flex items-center gap-1">
-                  {/* 번호 이동은 ⌃1부터 ⌃9까지의 범위다(두 키가 아니다). */}
-                  {binding.id === "focus-index" && i > 0 ? (
-                    <span aria-hidden className="text-meta text-ink-muted">…</span>
-                  ) : null}
-                  <kbd className="rounded-sm border border-line bg-surface-muted px-1 font-mono text-meta text-ink">
-                    {keycapLabel(platform, cap)}
-                  </kbd>
-                </span>
-              ))}
-            </span>
-          </SettingsRow>
-        ))}
+        {TERMINAL_APP_BINDINGS.map((binding) => {
+          const keys = TERMINAL_BINDING_KEYS[binding.id];
+          const label = keys ? formatMessage(keys.descriptionKey) : binding.description;
+          const note = keys?.noteKey ? formatMessage(keys.noteKey) : (binding.note ?? undefined);
+          return (
+            <SettingsRow
+              key={binding.id}
+              label={label}
+              description={note}
+              testId="terminal-shortcut-row"
+              keep
+            >
+              <span className="flex flex-wrap justify-end gap-1">
+                {binding.keycaps.map((cap, i) => (
+                  <span key={cap} className="flex items-center gap-1">
+                    {/* 번호 이동은 ⌃1부터 ⌃9까지의 범위다(두 키가 아니다). */}
+                    {binding.id === "focus-index" && i > 0 ? (
+                      <span aria-hidden className="text-meta text-ink-muted">…</span>
+                    ) : null}
+                    <kbd className="rounded-sm border border-line bg-surface-muted px-1 font-mono text-meta text-ink">
+                      {keycapLabel(platform, cap)}
+                    </kbd>
+                  </span>
+                ))}
+              </span>
+            </SettingsRow>
+          );
+        })}
       </SettingsSection>
     </>
   );

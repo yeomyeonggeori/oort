@@ -187,6 +187,9 @@ describe("영어 화면 (#6473): 승인 카드 역할 이름·403 안내에 한�
         },
       } as unknown as Message;
       const view = draw(pendingAction, enDir, enLocale);
+      const chip = view.getByTestId("request-bundle-state");
+      expect(chip.textContent).toBe("Approval needed");
+      expect(chip.textContent ?? "").not.toMatch(/[가-힣]/);
       const details = view.getByTestId("request-bundle-details") as HTMLDetailsElement;
       act(() => {
         details.open = true;

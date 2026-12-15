@@ -22,8 +22,8 @@ import {useStyles} from '../design/theme';
 import {RUNNING_SESSION_PILL} from '@momo/core/features/agents/agentOps';
 import {
   agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from '@momo/core/features/agents/turnCopy';
 import {
   memberFor,
@@ -151,8 +151,9 @@ export default function AgentsScreen({
         channels: channelsQuery.groups.channels,
         dms: channelsQuery.groups.dms,
         sessions: sessionsQuery.data,
+        formatMessage,
       }),
-    [members, channelsQuery.groups, sessionsQuery.data],
+    [members, channelsQuery.groups, sessionsQuery.data, formatMessage],
   );
 
   // The ROSTER is this list. Without it there are no rows at all, so its failure
@@ -321,8 +322,9 @@ export default function AgentsScreen({
                   memberNameParts(
                     directoryQuery.directory,
                     memberId,
-                    UNKNOWN_AGENT_NAME,
+                    unknownAgentName(formatMessage),
                   ),
+                formatMessage,
               )}
               railLive={railLive}
               onPress={() => onOpenAgent(item)}
@@ -375,7 +377,7 @@ function Row({
   const base = aliveText ? `${known}, ${aliveText}` : known;
   const label = turn
     ? `${base}, ${
-        railLive ? turn.label : `${turn.label} ${TURN_STALE_SENTENCE}`
+        railLive ? turn.label : `${turn.label} ${turnStaleSentence(formatMessage)}`
       }`
     : base;
   return (

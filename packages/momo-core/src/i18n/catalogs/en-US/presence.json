@@ -88,5 +88,8 @@
   "presence.pauseUntil.untilTomorrow": "Until tomorrow, {time}",
   "presence.pauseUntil.untilDate": "Until {date}, {time}",
   "presence.pauseUntil.currentNone": "Currently paused with no end time.",
-  "presence.pauseUntil.currentUntil": "Currently paused. {until}."
+  "presence.pauseUntil.currentUntil": "Currently paused. {until}.",
+  "presence.pauseUntil.durationLabel": "Duration",
+  "presence.pauseUntil.durationPlaceholder": "Choose a duration",
+  "presence.pauseUntil.saving": "Saving…"
 }

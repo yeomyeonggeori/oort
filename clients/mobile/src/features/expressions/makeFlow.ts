@@ -7,11 +7,14 @@ import {
   type Channel,
 } from '@momo/core/lib/api';
 import {issueForStatus} from '@momo/core/features/attachments/model';
+import {discardTemporaryFile} from '../attachments/clipboardImage';
+import {sanitizePickedAttachment} from '../attachments/imageSanitize';
 import {
   putAttachmentBytes,
   type UploadHandle,
   type UploadResult,
 } from '../attachments/uploadTransport';
+import type {PickedAttachmentFile} from '../attachments/picker';
 import type {PickedPhoto} from './photoPicker';
 import type {PlainMessageKey} from './useExpressionMessages';
 
@@ -103,6 +106,14 @@ export class MakeStepError extends Error {
   }
 }
 
+/** 올리기 전 사진 정리(#7346)가 끝나지 못했다 — 올리기 요청은 한 건도 나가지 않았고, 기존 「올리지 못함」 실패로 간다. */
+class SanitizeFailed extends Error {
+  constructor() {
+    super('photo could not be sanitized before upload');
+    this.name = 'SanitizeFailed';
+  }
+}
+
 /** PUT 이 끝나지 못했다. `status` 는 상대가 답한 코드. */
 class UploadFailed extends Error {
   readonly failure: UploadResult['failure'];
@@ -143,18 +154,33 @@ export async function runMakeAttempt(
   let attachmentId = attempt.attachmentId;
   if (attachmentId === undefined) {
     hooks.step('upload');
+    // 정리본이 만든 임시 파일은 어떤 끝이든 지운다(고른 원본은 건드리지 않는다).
+    let sanitizedFile: PickedAttachmentFile | null = null;
     try {
       const {photo} = attempt;
-      const session = await createAttachmentUpload(workspaceId, channel.id, {
+      // 첨부 트레이와 같은 정리 진입점(#7346): 위치 정보·꼬리 바이트를 지운 바이트만 올린다. 정리하지 못하면
+      // 올리기 요청(자리 만들기 포함)이 0건인 채 기존 업로드 실패로 간다.
+      const sanitized = await sanitizePickedAttachment({
+        uri: photo.uri,
         name: photo.name,
         mime: photo.mime,
-        size: photo.bytes ?? 0,
+        sizeBytes: photo.bytes ?? 0,
+        sizeKnown: photo.bytes !== null,
+        uploadSource: 'library',
+      });
+      if (!sanitized.ok) throw new SanitizeFailed();
+      if (sanitized.rewritten) sanitizedFile = sanitized.file;
+      if (hooks.cancelled()) return 'cancelled';
+      const session = await createAttachmentUpload(workspaceId, channel.id, {
+        name: sanitized.file.name,
+        mime: sanitized.file.mime,
+        size: sanitized.rewritten ? sanitized.file.sizeBytes : photo.bytes ?? 0,
       });
       if (hooks.cancelled()) return 'cancelled';
       const handle = putAttachmentBytes(
         session.uploadUrl,
-        photo.uri,
-        photo.mime,
+        sanitized.file.uri,
+        sanitized.file.mime,
         () => {},
       );
       hooks.uploading(handle);
@@ -170,6 +196,8 @@ export async function runMakeAttempt(
       attempt.attachmentId = attachmentId;
     } catch (cause) {
       throw new MakeStepError('upload', cause);
+    } finally {
+      if (sanitizedFile !== null) discardTemporaryFile(sanitizedFile);
     }
     if (hooks.cancelled()) return 'cancelled';
   }

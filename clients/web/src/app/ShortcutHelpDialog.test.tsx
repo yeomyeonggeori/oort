@@ -25,22 +25,20 @@ function LocationProbe() {
   return null;
 }
 
-async function mount() {
-  const locale = await koreanLocale();
+async function mount(useKorean = true) {
+  const locale = useKorean ? await koreanLocale() : null;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  const tree = createElement(
+    MemoryRouter,
+    { initialEntries: ["/c/general"] },
+    createElement(ShortcutHelpDialog),
+    createElement(LocationProbe)
+  );
   act(() =>
     root!.render(
-      createElement(LocaleProvider, {
-        locale,
-        children: createElement(
-          MemoryRouter,
-          { initialEntries: ["/c/general"] },
-          createElement(ShortcutHelpDialog),
-          createElement(LocationProbe)
-        ),
-      })
+      locale === null ? tree : createElement(LocaleProvider, { locale, children: tree })
     )
   );
   act(() => {
@@ -174,5 +172,26 @@ describe("단축키 창 찾기 (#6081)", () => {
     act(() => change.click());
     expect(path).toBe("/settings?section=shortcuts");
     expect(document.querySelector('[data-testid="shortcut-help-dialog"]')).toBeNull();
+  });
+
+  it("영어 화면에서는 단축키 도움말 제목 · 묶음 이름 · 행 · 검색이 영어로 서고 한글이 0자다 (#6608)", async () => {
+    await mount(false);
+    const dialog = document.querySelector<HTMLElement>('[data-testid="shortcut-help-dialog"]')!;
+    const trigger = document.querySelector<HTMLElement>('[data-testid="shortcut-help-trigger"]')!;
+    const text = dialog.textContent ?? "";
+    expect(text).toContain("Keyboard shortcuts");
+    expect(text).toContain("Navigation");
+    expect(text).toContain("Compose and actions");
+    expect(text).toContain("Message rows");
+    expect(text).not.toMatch(/[가-힣]/);
+    expect(search().getAttribute("aria-label")).toBe("Search shortcuts");
+    expect(search().getAttribute("placeholder")).toBe("Search shortcuts");
+    expect(trigger.getAttribute("aria-label") ?? "").not.toMatch(/[가-힣]/);
+
+    // 영어 묶음 이름으로 검색해도 맞는다.
+    type("Message rows");
+    expect(rowIds()).toEqual(["row-actions"]);
+    expect(status().textContent).toBe("1 shortcut");
+    expect(dialog.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 });

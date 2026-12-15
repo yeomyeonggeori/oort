@@ -4,8 +4,9 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TERMINAL_APP_BINDINGS } from "@momo/core/features/workbench/keymap";
+import { loadMessageCatalog } from "@momo/core/i18n";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { REGISTERED_SHORTCUTS } from "@/app/keyboardShortcuts";
 import {
@@ -48,6 +49,12 @@ function render(
     host.remove();
   };
   return host;
+}
+
+// 함수 안에서는 선언 형이 쓰여서, 앞선 `cleanup = null` 뒤의 좁혀진 `null` 형을 피한다.
+function disposeRendered() {
+  cleanup?.();
+  cleanup = null;
 }
 
 function click(el: Element | null) {
@@ -358,8 +365,43 @@ describe("설정 › 단축키 (#3281)", () => {
 
     const banner = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
     expect(banner).not.toBeNull();
-    expect(banner?.textContent).toContain("인박스 열기");
-    expect(banner?.textContent).toContain("설정 열기");
+    expect(banner?.textContent).toContain("설정 열기, 인박스 열기 단축키를 기본 키로 되돌렸어요.");
+    expect(banner?.textContent).not.toContain("및");
+  });
+
+  it("한국어 복귀 안내는 셋일 때도 「A, B, C」 쉼표 나열을 글자 그대로 유지한다 (#6608 M-1)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+          "open-quick-switcher": { code: "KeyH", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(ShortcutsSection, { desktop: false, platform: "mac" }),
+        })
+      )
+    );
+    cleanup = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    const text = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(text).toContain(
+      "허들 단축키와 겹치던 검색과 이동 열기, 설정 열기, 인박스 열기 단축키를 기본 키로 되돌렸어요."
+    );
+    expect(text).not.toContain("및");
   });
 
   it("영어 화면 안내는 과거 · 수동 꼴이고 단수 · 복수를 가르며 기능 이름에도 한글이 0자다 (#6468 M-1 · #6545)", () => {
@@ -406,11 +448,111 @@ describe("설정 › 단축키 (#3281)", () => {
     resetShortcutBindingsForTest();
     const hostPlural = render(false, "mac", null);
     const pluralText = hostPlural.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
-    expect(pluralText).toContain("Open inbox");
-    expect(pluralText).toContain("Open settings");
+    expect(pluralText).toContain("Open settings and Open inbox");
     expect(pluralText).toContain("were reset to their defaults because they overlapped a huddle shortcut.");
     expect(pluralText).not.toMatch(/^Reset\b/);
     expect(pluralText).not.toMatch(/[가-힣]/);
+  });
+
+  it("영어 화면에서 설정 › 단축키 전체(웹 · 데스크탑)의 본문 · 단추 · 접근성 라벨에 한글이 0자다 (#6608)", () => {
+    for (const desktop of [false, true]) {
+      const host = render(desktop, "mac", null);
+      const text = host.textContent ?? "";
+      expect(text, `desktop=${desktop} text`).toContain("Reset all");
+      expect(text, `desktop=${desktop} text`).toContain("Navigation");
+      expect(text, `desktop=${desktop} text`).toContain("Workspace and terminal");
+      expect(text, `desktop=${desktop} text`).toContain("Default");
+      expect(text, `desktop=${desktop} text`).toContain("Change");
+      expect(text, `desktop=${desktop} text`).not.toMatch(/[가-힣]/);
+
+      for (const el of host.querySelectorAll("[aria-label], [placeholder]")) {
+        const aria = el.getAttribute("aria-label") ?? "";
+        const placeholder = el.getAttribute("placeholder") ?? "";
+        expect(aria, `desktop=${desktop} aria-label`).not.toMatch(/[가-힣]/);
+        expect(placeholder, `desktop=${desktop} placeholder`).not.toMatch(/[가-힣]/);
+      }
+      cleanup?.();
+      cleanup = null;
+    }
+  });
+
+  it("단축키 복귀 안내의 기능 이름 목록은 화면 언어의 목록 꼴(Intl.ListFormat)을 따른다 (#6608)", async () => {
+    const makeLocale = (lang: "ja-JP" | "zh-Hans" | "zh-Hant") =>
+      createAppLocale(
+        {
+          readPreference: () => lang,
+          writePreference: () => {},
+          readDevice: () => ({ languages: [lang], timeZone: "Asia/Seoul" }),
+        },
+        {
+          applyLang: () => {},
+          pseudo: async () => ({ locale: lang, catalog: await loadMessageCatalog(lang) }),
+        }
+      );
+
+    // 일본어(ja-JP) 2건: 일본어 목록 구분 글자 「、」가 나오고 손으로 이어 붙인 ", "가 나오지 않는다.
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const ja = await makeLocale("ja-JP");
+    const hostJa = render(false, "mac", ja);
+    const jaText = hostJa.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(jaText).toContain("設定を開く、受信トレイを開く");
+    expect(jaText).not.toContain(", ");
+    expect(jaText).not.toMatch(/[가-힣]/);
+    cleanup?.();
+    cleanup = null;
+
+    // 중국어 간체(zh-Hans) 3건: 「、」와 「和」로 이어진다.
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+          "open-quick-switcher": { code: "KeyH", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const zhHans = await makeLocale("zh-Hans");
+    const hostZhHans = render(false, "mac", zhHans);
+    const zhHansText = hostZhHans.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(zhHansText).toContain("、");
+    expect(zhHansText).toContain("和");
+    expect(zhHansText).not.toContain(", ");
+    expect(zhHansText).not.toMatch(/[가-힣]/);
+    disposeRendered();
+
+    // 중국어 번체(zh-Hant) 3건: 「、」와 「和」로 이어진다.
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": { code: "Space", shift: true, alt: false },
+          "open-quick-switcher": { code: "KeyH", shift: true, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+    const zhHant = await makeLocale("zh-Hant");
+    const hostZhHant = render(false, "mac", zhHant);
+    const zhHantText = hostZhHant.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
+    expect(zhHantText).toContain("、");
+    expect(zhHantText).toContain("和");
+    expect(zhHantText).not.toContain(", ");
+    expect(zhHantText).not.toMatch(/[가-힣]/);
   });
 
   it("두 창 시험: 한 창에서 복귀 안내를 닫으면 이미 열린 다른 창의 안내도 걷힌다 (#6468)", async () => {

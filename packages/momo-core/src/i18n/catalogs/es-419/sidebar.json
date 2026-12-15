@@ -7,5 +7,20 @@
   "sidebar.now.claimed": "Tomado",
   "sidebar.now.awaitingApproval": "Requiere aprobación",
   "sidebar.now.stale": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido.",
-  "sidebar.action.openChannelList": "Abrir lista de canales"
+  "sidebar.action.openChannelList": "Abrir lista de canales",
+  "sidebar.now.working": "Trabajando",
+  "sidebar.turn.summaryWorkingOne": "{agent} está trabajando.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryQueuedOne": "{agent} está en cola.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryApprovalOne": "{agent} espera aprobación.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryWorkingMany": "{count, plural, one {# agente está} other {# agentes están}} trabajando.",
+  "sidebar.turn.summaryQueuedMany": "{count, plural, one {# agente está} other {# agentes están}} en cola.",
+  "sidebar.turn.summaryApprovalMany": "{count, plural, one {# agente espera} other {# agentes esperan}} aprobación.",
+  "sidebar.turn.hubWorking": "El agente {name} está trabajando.",
+  "sidebar.turn.hubApproval": "El agente {name} espera aprobación.",
+  "sidebar.turn.hubClaimed": "El agente {name} tomó el trabajo. Sin informe aún.",
+  "sidebar.turn.hubQueued": "El agente {name} aún no ha tomado el trabajo.",
+  "sidebar.turn.staleAccessible": "{label} {stale}",
+  "sidebar.turn.activityApprovalSuffix": " está esperando aprobación{josa, select, final {} other {}}",
+  "sidebar.turn.activityRespondingSuffix": " está respondiendo{josa, select, final {} other {}}",
+  "sidebar.turn.activityQueuedSuffix": " está en cola{josa, select, final {} other {}}"
 }

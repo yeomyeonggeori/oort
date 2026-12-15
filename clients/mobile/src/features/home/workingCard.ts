@@ -15,8 +15,6 @@ import {
   activityDetail,
   agentLabel,
   agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
 } from '@momo/core/features/agents/turnCopy';
 import {
   channelLabelParts,
@@ -204,10 +202,11 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
   const turn = open[0];
   if (turn === undefined) return null;
 
-  const parts = memberNameParts(directory, turn.memberId, UNKNOWN_AGENT_NAME);
+  const fallbackAgentName = formatMessage('directory.profile.kindAgent');
+  const parts = memberNameParts(directory, turn.memberId, fallbackAgentName);
   const nameFor = (memberId: string) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME);
-  const copy = agentTurnBadgeCopy([turn], nameFor);
+    memberNameParts(directory, memberId, fallbackAgentName);
+  const copy = agentTurnBadgeCopy([turn], nameFor, formatMessage);
   // 사람이 부른 요청을 아직 아무도 가져가지 않았다: 서버 생존 경고가 근거 줄 맨 앞에 서고, N분을
   // 넘으면 「대기 n번째」 대신 「아직 받지 않았어요」다. 가져간 run·다른 상태는 null이다.
   const wait =
@@ -265,7 +264,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
       ? formatMessage(WORKING_STEP_KEYS[0])
       : formatMessage('sidebar.now.progressAccessible', {step: String(step), status: formatMessage(WORKING_STEP_KEYS[step])}),
     others > 0 ? formatMessage('sidebar.now.otherWorkAccessible', {count: String(others)}) : null,
-    live ? null : TURN_STALE_SENTENCE,
+    live ? null : formatMessage('sidebar.now.stale'),
   ]
     .filter((piece): piece is string => piece !== null && piece !== '')
     .join(', ');

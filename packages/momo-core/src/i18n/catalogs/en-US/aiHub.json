@@ -373,5 +373,10 @@
   "aiHub.linkDiagnostic.keyPlaceholder": "The API key is a test placeholder. Replace it with a real key.",
   "aiHub.linkDiagnostic.vaultUnreadable": "This server can't open the saved key. Save the key again.",
   "aiHub.linkDiagnostic.maskMissing": "This key's status hasn't been checked yet. Look again in a moment, or save the key again to see it.",
-  "aiHub.linkDiagnostic.unknown": "Something about this connection needs a look. Check the server logs."
+  "aiHub.linkDiagnostic.unknown": "Something about this connection needs a look. Check the server logs.",
+  "aiHub.command.agentsTitle": "AI agents",
+  "aiHub.command.accountsStatus": "Open My AI accounts",
+  "aiHub.command.teamKeysStatus": "Open Team AI key",
+  "aiHub.command.agentsStatus": "Open AI agents",
+  "aiHub.command.externalStatus": "Open External connections"
 }

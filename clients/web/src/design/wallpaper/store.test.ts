@@ -493,4 +493,101 @@ describe("움직이는 배경화면 저장 · 거절 · 삭제 · 끄는 상수 
       rev: 77,
     });
   });
+
+  it("저장된 움직이는 그림을 읽을 때도 코어 판정을 다시 거쳐 변조·형식 불일치는 거절하고 멈춘 첫 장으로 물러난다(음성/양성 대조)", async () => {
+    const validGif = buildTestAnimatedGif({ width: 64, height: 48, frameCount: 2, delayCs: 5 });
+
+    // 양성 대조: 정상 움직이는 GIF는 코어 재판정을 통과해 animatedDataUrl이 올라온다.
+    const okWorld = animatedHarness({
+      wallpaper: { kind: "image", width: 64, height: 48, rev: 88 },
+    });
+    okWorld.photos.record = {
+      v: 1,
+      rev: 88,
+      type: "image/jpeg",
+      bytes: bytes(100),
+      width: 64,
+      height: 48,
+      thumb: "data:image/jpeg;base64,t",
+      animated: {
+        format: "gif",
+        type: "image/gif",
+        bytes: validGif.slice().buffer,
+        width: 64,
+        height: 48,
+        frameCount: 2,
+        durationMs: 100,
+      },
+    };
+    await okWorld.store.ensureLoaded();
+    expect(okWorld.store.getView()).toMatchObject({
+      status: "ready",
+      dataUrl: "data:image/jpeg;base64,len100",
+      animatedFormat: "gif",
+    });
+    expect(
+      okWorld.store.getView().status === "ready" ? (okWorld.store.getView() as { animatedDataUrl?: string | null }).animatedDataUrl : null
+    ).toBeTruthy();
+
+    // 음성 대조 1: format은 gif이지만 바이트가 SVG로 변조된 경우 → 멈춘 첫 장으로 물러난다.
+    const svgBytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    const tamperedSvg = animatedHarness({
+      wallpaper: { kind: "image", width: 64, height: 48, rev: 89 },
+    });
+    tamperedSvg.photos.record = {
+      v: 1,
+      rev: 89,
+      type: "image/jpeg",
+      bytes: bytes(100),
+      width: 64,
+      height: 48,
+      thumb: "data:image/jpeg;base64,t",
+      animated: {
+        format: "gif",
+        type: "image/gif",
+        bytes: svgBytes.slice().buffer,
+        width: 64,
+        height: 48,
+        frameCount: 2,
+        durationMs: 100,
+      },
+    };
+    await tamperedSvg.store.ensureLoaded();
+    expect(tamperedSvg.store.getView()).toEqual({
+      status: "ready",
+      dataUrl: "data:image/jpeg;base64,len100",
+      thumb: "data:image/jpeg;base64,t",
+      rev: 89,
+    });
+
+    // 음성 대조 2: format 필드가 webp인데 실제 바이트는 gif인 불일치 → 멈춘 첫 장으로 물러난다.
+    const mismatch = animatedHarness({
+      wallpaper: { kind: "image", width: 64, height: 48, rev: 90 },
+    });
+    mismatch.photos.record = {
+      v: 1,
+      rev: 90,
+      type: "image/jpeg",
+      bytes: bytes(100),
+      width: 64,
+      height: 48,
+      thumb: "data:image/jpeg;base64,t",
+      animated: {
+        format: "webp",
+        type: "image/webp",
+        bytes: validGif.slice().buffer,
+        width: 64,
+        height: 48,
+        frameCount: 2,
+        durationMs: 100,
+      },
+    };
+    await mismatch.store.ensureLoaded();
+    expect(mismatch.store.getView()).toEqual({
+      status: "ready",
+      dataUrl: "data:image/jpeg;base64,len100",
+      thumb: "data:image/jpeg;base64,t",
+      rev: 90,
+    });
+  });
 });

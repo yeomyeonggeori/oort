@@ -15,7 +15,7 @@ import {
   validateSendAt,
   type ScheduledTimeLocale,
 } from "./presets";
-import { formatCalendarTimeSlot } from "../../lib/calendar";
+import { formatCalendarTimeSlot, formatTimeValue, parseTimeValue } from "../../lib/calendar";
 import { SCHEDULED_MAX_LEAD_MS, SCHEDULED_MIN_LEAD_MS } from "./types";
 import { SCHEDULED_COPY, type ScheduledRef } from "./copy";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
@@ -496,6 +496,33 @@ describe("12-hour and 24-hour consistency, Intl draft clocks, and preset aria pa
       if (localeId === "fr-FR") {
         expect(atMorning12.time).not.toMatch(/matin|après-midi/i);
         expect(atAfternoon12.time).not.toMatch(/matin|après-midi/i);
+      }
+    }
+  });
+
+  it("round-trips formatScheduledClock through parseTimeValue across all seven locales and hour cycles", () => {
+    const hourCycles = ["h11", "h12", "h23", "h24"] as const;
+    const samples: ReadonlyArray<readonly [number, number]> = [
+      [0, 0],
+      [0, 30],
+      [9, 0],
+      [12, 0],
+      [15, 30],
+      [23, 59],
+    ];
+    for (const localeId of supportedLocales) {
+      for (const hourCycle of hourCycles) {
+        const locale = makeLocale(localeId, [localeId], hourCycle);
+        for (const [hour, minute] of samples) {
+          const displayed = formatScheduledClock(locale, hour, minute);
+          expect(
+            parseTimeValue(displayed, {
+              hourCycle: locale.context.hourCycle,
+              locale: locale.context.formatLocale,
+            }),
+            `${localeId} ${hourCycle} "${displayed}"`
+          ).toEqual({ hour, minute, value: formatTimeValue(hour, minute) });
+        }
       }
     }
   });

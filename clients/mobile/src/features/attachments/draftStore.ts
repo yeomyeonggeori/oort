@@ -30,7 +30,7 @@ import {
 } from '@momo/core/features/connection/uploadFailure';
 import {deviceOnlineNow} from '../connection/deviceOnline';
 import {discardTemporaryFile} from './clipboardImage';
-
+import {sanitizePickedAttachment} from './imageSanitize';
 import {measurePickedImage, type ImageSize} from './imageSize';
 import type {PickedAttachmentFile} from './picker';
 import {putAttachmentBytes, type UploadHandle} from './uploadTransport';
@@ -158,13 +158,66 @@ async function uploadOne(
     return;
   }
   update(key, list => beginUpload(list, draft.localId));
+
+  // 올리기 전에 사진을 정리·축소한다(#7346). 「파일」 길(`uploadSource: 'file'`)과 비이미지는
+  // 원본 그대로 통과한다. 깨졌거나 정리하지 못한 사진은 올리기 요청을 0건으로 막고 기존 실패 상태로 둔다.
+  const sanitized = await sanitizePickedAttachment(picked);
+  if (generation !== sessionGeneration) {
+    if (sanitized.ok && sanitized.rewritten) {
+      discardTemporaryFile(sanitized.file);
+    }
+    return;
+  }
+  if (!sanitized.ok) {
+    update(key, list => failUpload(list, draft.localId, 'unavailable'));
+    return;
+  }
+
+  let activePicked = picked;
+  let activeDraft = draft;
+  if (sanitized.rewritten) {
+    activePicked = sanitized.file;
+    // 사용자가 정리 도중 칩을 뺐으면 새 임시 파일을 남기지 않고 곧장 끝낸다.
+    if (!files.has(draft.localId)) {
+      discardTemporaryFile(sanitized.file);
+      return;
+    }
+    files.set(draft.localId, sanitized.file);
+    if (picked.uri !== sanitized.file.uri) {
+      discardTemporaryFile(picked);
+    }
+    activeDraft = {
+      ...draft,
+      name: sanitized.file.name,
+      mime: sanitized.file.mime,
+      sizeBytes: sanitized.file.sizeBytes,
+      sizeKnown: sanitized.file.sizeKnown,
+    };
+    update(key, list =>
+      list.map(item =>
+        item.localId === draft.localId
+          ? {
+              ...item,
+              name: activeDraft.name,
+              mime: activeDraft.mime,
+              sizeBytes: activeDraft.sizeBytes,
+              sizeKnown: activeDraft.sizeKnown,
+            }
+          : item,
+      ),
+    );
+  }
+
   // 사진·GIF 의 표시 크기는 올리는 동안 재 둔다(ADR-0151 증보 9 I7): 업로드가 끝날 때쯤 답이 이미 있어서 아래 선언이 기다리지 않는다.
   // **받는 쪽이 인라인 그림으로 그리는 사진만** 잰다: 닫힌 목록(JPEG·PNG·GIF·WebP) 안이고 인라인 미리보기 한도(`INLINE_PREVIEW_MAX_BYTES`, 받는 쪽
   // `showsInlinePreview` 와 같은 한도) 이하여야 한다. 그 위의 큰 사진은 받는 쪽이 파일 카드로 그리므로 아무도 안 그리는 칸을 재자고 디코드하지도,
   // 선언을 보내지도 않는다. 어떤 실패도 던지지 않는다(`null`).
   const measuring: Promise<ImageSize | null> | null =
-    canDeclareImageSize(draft.mime) && draft.sizeBytes <= INLINE_PREVIEW_MAX_BYTES
-      ? measurePickedImage(picked.uri, draft.mime)
+    canDeclareImageSize(activeDraft.mime) &&
+    activeDraft.sizeBytes <= INLINE_PREVIEW_MAX_BYTES
+      ? sanitized.declaredSize !== null
+        ? Promise.resolve(sanitized.declaredSize)
+        : measurePickedImage(activePicked.uri, activeDraft.mime)
       : null;
 
   let session;
@@ -173,9 +226,9 @@ async function uploadOne(
       target.workspaceId,
       target.channelId,
       {
-        name: draft.name,
-        mime: draft.mime,
-        size: draft.sizeBytes,
+        name: activeDraft.name,
+        mime: activeDraft.mime,
+        size: activeDraft.sizeBytes,
       },
     );
   } catch (error: unknown) {
@@ -196,8 +249,8 @@ async function uploadOne(
   try {
     handle = putAttachmentBytes(
       session.uploadUrl,
-      picked.uri,
-      draft.mime,
+      activePicked.uri,
+      activeDraft.mime,
       fraction =>
         update(key, list => progressUpload(list, draft.localId, fraction)),
     );
@@ -246,7 +299,7 @@ async function uploadOne(
           workspaceId: target.workspaceId,
           channelId: target.channelId,
           attachmentId: row.id,
-          mime: draft.mime,
+          mime: activeDraft.mime,
           measure: () => measuring,
         });
       } catch {

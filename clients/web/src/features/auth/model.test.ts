@@ -461,7 +461,9 @@ describe("failure copy", () => {
 
   // goal B13 R2 High 1 & ADR-0227 D9 (#6493): the server refuses a workspace
   // whose shape is neither a name nor an ID. The refusal names both shapes and
-  // says how to get past it.
+  // says how to get past it. #6555: the way past it (leave the field empty)
+  // is the default-workspace hint printed under the field, shown together with
+  // this refusal — not repeated inside it, so the form says it exactly once.
   it("translates the workspace refusal and says how to get past it", () => {
     const copy = signInFailureCopy(
       new ApiError(
@@ -471,7 +473,10 @@ describe("failure copy", () => {
     );
     expect(msg(copy)).toContain("이름 또는 ID 형식");
     expect(msg(copy)).not.toContain("워크스페이스 ID 형식");
-    expect(msg(copy)).toContain("비워 두면");
+    expect(copy.message.key).toBe("auth.signIn.workspaceIdFormat");
+    expect(msg(copy)).not.toContain("비워 두면");
+    // The way past it lives in the paired hint, which must keep saying it.
+    expect(formatMessage("auth.signIn.defaultWorkspaceHint")).toContain("비워 두면");
     expect(copy.retryable).toBe(false);
     expect(/[a-z]{4,}/.test(msg(copy))).toBe(false);
     // A 400 that is NOT about the workspace must not borrow that sentence.

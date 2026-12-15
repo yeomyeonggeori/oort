@@ -14,5 +14,12 @@
   "app.shortcut.primaryAction": "Enviar o ejecutar la acción principal",
   "app.shortcut.huddleToggle": "Iniciar, unirse o salir del huddle",
   "app.shortcut.huddleMute": "Silenciar o activar el micrófono del huddle",
-  "app.shortcut.rowActions": "Ir a la acción anterior o siguiente del mensaje"
+  "app.shortcut.rowActions": "Ir a la acción anterior o siguiente del mensaje",
+  "app.shortcutHelp.title": "Atajos de teclado",
+  "app.shortcutHelp.search": "Buscar atajos",
+  "app.shortcutHelp.change": "Cambiar atajos",
+  "app.shortcutHelp.reopenHint": "Presiona {key} para volver a abrir esto",
+  "app.shortcutGroup.navigation": "Navegación",
+  "app.shortcutGroup.actions": "Redacción y acciones",
+  "app.shortcutGroup.rows": "Filas de mensajes"
 }

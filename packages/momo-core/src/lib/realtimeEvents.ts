@@ -1211,6 +1211,11 @@ export interface RealtimeHandle {
        * A signal only, like `onShareChanged`: re-read the board.
        */
       onRunUpdated?: (frame: WorkRunUpdatedFrame) => void;
+      /**
+       * A work item thin frame (`work_item.event` · `work_item.changed`, ADR-0222 D3). A signal only: the
+       * caller turns it into query keys (`workItemFrameInvalidation`) and re-reads. Optional like the two above.
+       */
+      onWorkItem?: (frame: unknown) => void;
       /** A replayed or non-recovered (re)subscribe: heal from REST instead. */
       onResync: () => void;
     }
