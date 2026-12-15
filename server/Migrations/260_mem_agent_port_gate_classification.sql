@@ -396,7 +396,10 @@ DECLARE
     'mem_topic_revert(uuid)', 'mem_topic_set_summary(uuid,text,uuid[],text,text)',
     'mem_topic_split_apply(uuid,text[],uuid[],integer[],integer)',
     'mem_topic_split_candidates(uuid,integer,integer)', 'mem_topic_summary_ok(uuid)',
-    'mem_topic_summary_work(uuid,integer,integer,integer)', 'mem_topic_unassigned(uuid,integer)'
+    'mem_topic_summary_work(uuid,integer,integer,integer)', 'mem_topic_unassigned(uuid,integer)',
+    'mem_purge_expired_run_read_scope(integer,integer)', 'mem_purge_expired_run_stats(integer,integer)',
+    'mem_record_run_stats(uuid,integer,integer,integer,integer,integer,integer,integer,integer)',
+    'mem_record_run_tool_reads(uuid,text,uuid[])', 'mem_record_run_window_reads(uuid,uuid[])'
   ];
 BEGIN
   FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p
