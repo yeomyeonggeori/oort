@@ -5358,6 +5358,173 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/participants:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemParticipants
+      summary: The people and agents added to one work item (함께).
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). Visibility is identical to `getWorkItem` (one 404 for a
+        hidden, unknown or other-workspace number). A participant gains no authority over the item.
+        Only a person's full app session.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        "200":
+          description: The participants, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [participants]
+                properties:
+                  participants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkItemParticipant"
+        "403":
+          description: Not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown, hidden or another workspace's work item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [work-item]
+      operationId: addWorkItemParticipant
+      summary: Add a person or an agent to a work item.
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). The caller is an active non-guest person of the item's
+        home channel on their full app session; an agent bearer, a developer token and a guest are
+        refused. The target is an active non-guest member of the home channel the caller's roster
+        shows — anyone else (another channel's member, a guest, a hidden agent, an unknown id)
+        answers the same 404. Adding an agent makes the server post one fixed call in the caller's
+        name in the home channel (`Message.sentVia: server_template`, `props.serverTemplate:
+        work_item_participant_call`); the root run that call wakes carries the item
+        (`runId`), and its requester is none. Adding a member who is already a participant
+        writes and sends nothing and answers 200 with `created: false`. Each add writes one
+        `origin: server` progress-log line (`code: participant_added`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [memberId]
+              properties:
+                memberId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkItemParticipantResponse"
+        "200":
+          description: Already a participant; nothing written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkItemParticipantResponse"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a non-guest person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown work item, or a member who cannot be added (one body).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}:
+    delete:
+      tags: [work-item]
+      operationId: removeWorkItemParticipant
+      summary: Remove a person or an agent from a work item.
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). Same caller rule as `addWorkItemParticipant`. Writes one
+        `origin: server` progress-log line (`code: participant_removed`). A member who is not a
+        participant answers 404.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "403":
+          description: Not a non-guest person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown work item, or not a participant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/work-item-handoffs:
     get:
       tags: [work-item]
@@ -15806,6 +15973,54 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/inbox:
+    get:
+      tags: [messages]
+      operationId: listInbox
+      summary: One newest-first page of the signed-in person's inbox (ADR-0199 D6).
+      description: >
+        Humans only; the inbox owner is always the caller and no field names a member. Items are
+        re-judged at read time (left channels drop out, a deleted message is a placeholder with an
+        empty preview, muted channels are hidden unless `muted=show`). Reading marks nothing.
+        `approvalsPending` is filled on the first page only. A developer token with
+        `dev:inbox:read` (L7) reads the same page; see the developer table for its fields.
+
+
+        **`refs` (ADR-0226 증보 E6, #7237).** An item carries its message's reference stubs, the
+        same `MessageRefStub` a message projection carries — never `onBehalfOfMemberId`; a client
+        that draws the requester asks `resolveMessageRefs` with the message id. Omitted when empty,
+        for a deleted message, for a guest reader, and while `MOMO_MESSAGE_REFS_ENABLED` is off.
+        Every door that reads this page (app session, developer token, the people's MCP) gets stubs
+        only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: filter, in: query, required: false, schema: {type: string, enum: [all, unread, mention, reply, dm, thread]}}
+        - {name: cursor, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, description: 'Clamped to 1..100; unparsable is the default 30.', schema: {type: integer}}
+        - {name: muted, in: query, required: false, schema: {type: string, enum: [hide, show]}}
+      responses:
+        "200":
+          description: One page of inbox items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxPage"
+        "400":
+          description: Unknown `filter` or `muted` value, or a malformed cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active human member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:
       tags: [messages]
@@ -20099,8 +20314,8 @@ components:
         `dev:channels:read`. (L4, L5) `GET …/channels/{channelId}/messages` and
         `GET …/channels/{channelId}/messages/{rootId}/replies` need
         `dev:messages:read`. (L6) `POST …/channels/{channelId}/messages` needs
-        `dev:messages:write`. (L7) `GET …/inbox` needs `dev:inbox:read`; that route
-        is served but not described in this document yet. (L8) `POST /v1/mcp/me`
+        `dev:messages:write`. (L7) `GET …/inbox` needs `dev:inbox:read` (`listInbox`;
+        its items carry reference stubs only). (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
         needs the scope of the REST row it wraps. (L9) `GET …/search/messages` needs
         `dev:search` (ADR-0216 amendment D17 · D20): a channel-restricted token searches
@@ -25000,6 +25215,39 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkItemHandoffNotificationItem"
+    WorkItemParticipant:
+      type: object
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263) — one person or agent added to a work item. No time
+        spent, count, rank or last-activity field (H9 · H12-6).
+      required: [memberId, kind, addedByMemberId, addedAtMs]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [human, agent]
+        addedByMemberId:
+          type: string
+          format: uuid
+        addedAtMs:
+          type: integer
+          format: int64
+    AddWorkItemParticipantResponse:
+      type: object
+      required: [participant, created]
+      properties:
+        participant:
+          $ref: "#/components/schemas/WorkItemParticipant"
+        created:
+          type: boolean
+          description: "`false` when the member was already a participant: nothing was written or sent."
+        runId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The root run the server's call woke (an agent the caller could call), else null.
     WorkItemResponse:
       type: object
       required: [workItem]
@@ -33652,7 +33900,7 @@ components:
           $ref: "#/components/schemas/ThreadRollup"
         sentVia:
           type: string
-          enum: [dev]
+          enum: [dev, server_template]
           readOnly: true
           description: >
             ADR-0216 D8 (#4660) — how the message was sent, when the server has to
@@ -33669,7 +33917,11 @@ components:
             on every projection built from the stored row (send echo, history,
             thread replies, edits). The realtime `message.new` and
             `message.edited` payload carries the same marker under the snake_case
-            key `sent_via`, again only when there is one.
+            key `sent_via`, again only when there is one. `server_template`
+            (ADR-0222 증보 2026-12-14 H2, #7263) is a fixed text the server wrote in
+            the author's name — the call that brings an agent added to a work item
+            (`props.serverTemplate` names the template); a run it wakes has no
+            requester.
         runEnded:
           type: boolean
           enum: [true]
@@ -33722,6 +33974,64 @@ components:
             every narrow credential (developer token, agent bearer, push-fetch token, push-action
             token, signed work host), on send echoes, on edits, on realtime frames, and on
             tombstones.
+
+    InboxPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, unreadCount, approvalsPending]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/InboxItem"}
+        nextCursor: {type: string, nullable: true}
+        unreadCount: {type: integer, minimum: 0, maximum: 1000}
+        approvalsPending:
+          type: array
+          items: {$ref: "#/components/schemas/ApprovalProjection"}
+
+    InboxItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, reasons, channel, message, actorMemberId, createdAt, readAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [reply_to_me, mention, thread_reply, dm]}
+        reasons:
+          type: array
+          items: {type: string, enum: [reply_to_me, mention, thread_reply, dm]}
+        channel:
+          type: object
+          additionalProperties: false
+          required: [id, name, kind]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string, nullable: true}
+            kind: {type: string}
+        message: {$ref: "#/components/schemas/InboxMessage"}
+        quotedMessage: {$ref: "#/components/schemas/InboxMessage"}
+        rootId: {type: string, format: uuid}
+        actorMemberId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
+        refs:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/MessageRefStub"}
+          description: >
+            ADR-0226 증보 E6 (#7237) — the message's reference stubs in `ordinal` order. Omitted when
+            empty, for a deleted message, for a guest reader, or while the display switch is off.
+
+    InboxMessage:
+      type: object
+      additionalProperties: false
+      required: [id, authorMemberId, preview, deleted]
+      description: The item's message (`seq` set) or the message it quotes (no `seq`). Empty `preview` when deleted.
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        authorMemberId: {type: string, format: uuid}
+        preview: {type: string}
+        deleted: {type: boolean}
 
     MessageRefStub:
       type: object

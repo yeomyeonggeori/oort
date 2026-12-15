@@ -581,7 +581,7 @@ pub struct QuotedMessageDto {
 /// (ADR-0226 D5, #6366). Carries only `id`, `role`, `kind` and `ordinal` (증보 E3: 0 is the
 /// origin row, 1 ~ 5 the `{{ref:N}}` a picked row answers) — never a target id, display name,
 /// channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRefStubDto {
     pub id: String,
