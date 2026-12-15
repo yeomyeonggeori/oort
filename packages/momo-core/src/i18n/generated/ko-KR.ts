@@ -1433,6 +1433,78 @@ export const catalog: MessageCatalog = {
       "value": "팀 키"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "AI 주소가 올바른 http(s) 주소가 아니에요."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "AI 주소가 비어 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "AI 주소는 https://여야 해요. http://는 로컬 시험용 주소에만 쓸 수 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "API 키가 없어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "API 키가 시험용 임시 값이에요. 실제 키로 바꿔 주세요."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "외부 AI 주소가 서버 자신(localhost)을 가리키고 있어요. 로컬 시험에서만 쓸 수 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "로컬 주소 허용 목록에는 정확한 호스트 이름만 적을 수 있어요. * 표시나 끝부분만 적는 것은 안 돼요."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "이 키의 상태를 아직 확인하지 못했어요. 잠시 뒤 다시 보거나 키를 다시 저장하면 보여요."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "외부 AI 주소가 모의 응답 서버를 가리키고 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "AI 주소는 http:// 또는 https://로 시작해야 해요."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "이 연결에 확인할 것이 있어요. 서버 기록을 확인해 주세요."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "이 서버가 저장된 키를 열지 못해요. 키를 다시 저장해 주세요."
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -2906,6 +2978,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 화면에서는 아직 확인하지 않았어요"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "내부용 · 새로 만들 수 없음"
     }
   ],
   "aiHub.teamKeys.mockLine": [
@@ -24578,80 +24656,6 @@ export const catalog: MessageCatalog = {
       "value": "팀 기억 허용 확인 닫기"
     }
   ],
-  "memoryGrants.confirm.leadInside": [
-    {
-      "type": 0,
-      "value": "허용하면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
-    }
-  ],
-  "memoryGrants.confirm.leadOutside": [
-    {
-      "type": 0,
-      "value": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 이 자리와 모델로 전달돼요."
-    }
-  ],
-  "memoryGrants.confirm.leadOutsideLocalMachine": [
-    {
-      "type": 0,
-      "value": "이 에이전트는 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요."
-    }
-  ],
-  "memoryGrants.confirm.outsideOwnerOnly": [
-    {
-      "type": 0,
-      "value": "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요."
-    }
-  ],
-  "memoryGrants.confirm.outsideOwnerOnlyLater": [
-    {
-      "type": 0,
-      "value": "나중에 길이 열리면 주인이 직접 부른 일에만 보내요."
-    }
-  ],
-  "memoryGrants.confirm.outsideTeamAnyCaller": [
-    {
-      "type": 0,
-      "value": "팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요."
-    }
-  ],
-  "memoryGrants.confirm.outsideUnclassified": [
-    {
-      "type": 0,
-      "value": "이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요."
-    }
-  ],
-  "memoryGrants.confirm.personalAdminAlert": [
-    {
-      "type": 0,
-      "value": "주인이 그렇게 바꾸면 허용한 관리자에게 알림이 가고, 알림에서 허용을 거둘 수 있어요."
-    }
-  ],
-  "memoryGrants.confirm.personalNoLeakToOwner": [
-    {
-      "type": 0,
-      "value": "주인이 못 읽는 채널의 기억도 그 답에 쓰일 수 있지만, 내용이 주인에게 넘어가지는 않아요."
-    }
-  ],
-  "memoryGrants.confirm.personalOwnerOnlyNow": [
-    {
-      "type": 0,
-      "value": "지금은 주인만 부를 수 있어요."
-    }
-  ],
-  "memoryGrants.confirm.submit": [
-    {
-      "type": 0,
-      "value": "확인하고 켜기"
-    }
-  ],
   "memoryGrants.confirm.submitting": [
     {
       "type": 0,
@@ -24668,12 +24672,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
-    }
-  ],
-  "memoryGrants.error.grantFailed": [
-    {
-      "type": 0,
-      "value": "팀 기억을 켜지 못했어요."
     }
   ],
   "memoryGrants.error.notProvided": [
@@ -24694,12 +24692,6 @@ export const catalog: MessageCatalog = {
       "value": "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
-  "memoryGrants.error.revokeFailed": [
-    {
-      "type": 0,
-      "value": "팀 기억 허용을 거두지 못했어요."
-    }
-  ],
   "memoryGrants.error.unauthorized": [
     {
       "type": 0,
@@ -24710,36 +24702,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "권한이 없거나 찾을 수 없는 대상이에요."
-    }
-  ],
-  "memoryGrants.field.callableBy": [
-    {
-      "type": 0,
-      "value": "부를 수 있는 사람"
-    }
-  ],
-  "memoryGrants.field.destination": [
-    {
-      "type": 0,
-      "value": "받을 자리"
-    }
-  ],
-  "memoryGrants.field.model": [
-    {
-      "type": 0,
-      "value": "쓰는 모델"
-    }
-  ],
-  "memoryGrants.field.owner": [
-    {
-      "type": 0,
-      "value": "주인"
-    }
-  ],
-  "memoryGrants.field.place": [
-    {
-      "type": 0,
-      "value": "실행 자리"
     }
   ],
   "memoryGrants.kind.pending": [
@@ -24928,12 +24890,6 @@ export const catalog: MessageCatalog = {
       "value": "다시 시도"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
-    {
-      "type": 0,
-      "value": "나중에 주인이 팀원도 부를 수 있게 바꾸면, 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
-    }
-  ],
   "memoryGrants.screen.title": [
     {
       "type": 0,
@@ -24962,6 +24918,366 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "회수됨"
+    }
+  ],
+  "memoryGrantsAdmin.chip.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "주인이 꺼 둠"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descInside": [
+    {
+      "type": 0,
+      "value": "허용하면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutside": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리로 전달돼요. 모델 이용권은 아래와 같아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.offFooter": [
+    {
+      "type": 0,
+      "value": "꺼 두면 이 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
+    {
+      "type": 0,
+      "value": "나중에 길이 열리면 주인이 직접 부른 일에만 보내요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
+    {
+      "type": 0,
+      "value": "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요. 허용해 두면 운영자가 켠 뒤부터 전달돼요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "주인이 그렇게 바꾸면 허용한 관리자에게 알림이 가고, 알림에서 허용을 거둘 수 있어요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
+    {
+      "type": 0,
+      "value": "주인이 못 읽는 채널의 기억도 그 답에 쓰일 수 있지만, 내용이 주인에게 넘어가지는 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
+    {
+      "type": 0,
+      "value": "지금은 주인만 부를 수 있어요. 나중에 주인이 팀원도 부를 수 있게 바꾸면, 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
+    {
+      "type": 0,
+      "value": "지금은 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요. 나중에 주인이 팀원도 부를 수 있게 바꾸면, 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalTeammates": [
+    {
+      "type": 0,
+      "value": "지금은 팀원도 부를 수 있어요. 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.submit": [
+    {
+      "type": 0,
+      "value": "확인하고 켜기"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 팀 기억을 허용할까요?"
+    }
+  ],
+  "memoryGrantsAdmin.empty.detail": [
+    {
+      "type": 0,
+      "value": "에이전트를 만들거나 연결하면 여기에서 팀 기억 허용을 정할 수 있어요."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 팀 기억을 허용하지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "팀 기억 허용 목록을 불러오지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 팀 기억 허용을 거두지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offLead": [
+    {
+      "type": 0,
+      "value": "꺼진 에이전트는 팀 기억을 하나도 받지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.fact.offPersonal": [
+    {
+      "type": 0,
+      "value": "1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.fact.onScope": [
+    {
+      "type": 0,
+      "value": "켜면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
+    }
+  ],
+  "memoryGrantsAdmin.fact.ownerControl": [
+    {
+      "type": 0,
+      "value": "주인은 자기 에이전트의 팀 기억 받기를 따로 끌 수 있어요."
+    }
+  ],
+  "memoryGrantsAdmin.field.callableBy": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "memoryGrantsAdmin.field.destination": [
+    {
+      "type": 0,
+      "value": "받을 자리"
+    }
+  ],
+  "memoryGrantsAdmin.field.executionPlace": [
+    {
+      "type": 0,
+      "value": "실행 자리"
+    }
+  ],
+  "memoryGrantsAdmin.field.managedBy": [
+    {
+      "type": 0,
+      "value": "관리"
+    }
+  ],
+  "memoryGrantsAdmin.field.model": [
+    {
+      "type": 0,
+      "value": "모델 이용권"
+    }
+  ],
+  "memoryGrantsAdmin.field.owner": [
+    {
+      "type": 0,
+      "value": "주인"
+    }
+  ],
+  "memoryGrantsAdmin.operator.bothOff": [
+    {
+      "type": 0,
+      "value": "서버 운영자가 기억 도구와 서버 밖 전달을 아직 켜지 않았어요. 켜질 때까지 허용한 에이전트는 답에 실어 주는 기억만 받고, 서버 밖에서 도는 에이전트는 받지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.operator.offServerOff": [
+    {
+      "type": 0,
+      "value": "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요. 켜질 때까지 서버 밖에서 도는 에이전트는 팀 기억을 받지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.operator.readToolsOff": [
+    {
+      "type": 0,
+      "value": "서버 운영자가 기억 도구를 아직 켜지 않았어요. 켜질 때까지 허용한 에이전트는 답에 실어 주는 기억만 받아요."
+    }
+  ],
+  "memoryGrantsAdmin.section.description": [
+    {
+      "type": 0,
+      "value": "에이전트마다 팀 기억을 받을지 정해요. 처음에는 모두 꺼져 있어요."
+    }
+  ],
+  "memoryGrantsAdmin.section.title": [
+    {
+      "type": 0,
+      "value": "에이전트별 팀 기억"
+    }
+  ],
+  "memoryGrantsAdmin.status.grantedBy": [
+    {
+      "type": 0,
+      "value": "허용됨 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 켰어요"
+    }
+  ],
+  "memoryGrantsAdmin.status.notGranted": [
+    {
+      "type": 0,
+      "value": "아직 허용하지 않았어요"
+    }
+  ],
+  "memoryGrantsAdmin.status.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "관리자 허용은 켜져 있지만 주인이 꺼 둬서 지금은 받지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.status.revoked": [
+    {
+      "type": 0,
+      "value": "거뒀어요"
+    }
+  ],
+  "memoryGrantsAdmin.status.revokedBy": [
+    {
+      "type": 0,
+      "value": "거뒀어요 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 껐어요"
+    }
+  ],
+  "memoryGrantsAdmin.switch.ariaLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 팀 기억 허용"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableAnyone": [
+    {
+      "type": 0,
+      "value": "누구나"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableOnlyPerson": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "memoryGrantsAdmin.value.noOwner": [
+    {
+      "type": 0,
+      "value": "지정 안 됨"
+    }
+  ],
+  "memoryGrantsAdmin.value.ownerComputer": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 컴퓨터"
+    }
+  ],
+  "memoryGrantsAdmin.value.personName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님"
     }
   ],
   "mobile.addMember.addHint": [
@@ -36666,6 +36982,106 @@ export const catalog: MessageCatalog = {
       "value": "메시지는 2자 이상 입력하면 찾아요."
     }
   ],
+  "settings.agentCreds.disconnect": [
+    {
+      "type": 0,
+      "value": "해제"
+    }
+  ],
+  "settings.agentCreds.doorbellSettings": [
+    {
+      "type": 0,
+      "value": "도어벨 설정"
+    }
+  ],
+  "settings.agentCreds.emptyDetail": [
+    {
+      "type": 0,
+      "value": "연결 값을 발급하면 한 번 열려요. 그 값으로 에이전트가 연결돼요."
+    }
+  ],
+  "settings.agentCreds.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 연결된 에이전트가 없어요."
+    }
+  ],
+  "settings.agentCreds.introLine1": [
+    {
+      "type": 0,
+      "value": "다른 인프라에서 도는 에이전트를 이 워크스페이스에 들이는 연결이에요."
+    }
+  ],
+  "settings.agentCreds.introLine2": [
+    {
+      "type": 0,
+      "value": "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요."
+    }
+  ],
+  "settings.agentCreds.issueButton": [
+    {
+      "type": 0,
+      "value": "새 연결 값 발급"
+    }
+  ],
+  "settings.agentCreds.lastActivity": [
+    {
+      "type": 0,
+      "value": "마지막 활동"
+    }
+  ],
+  "settings.agentCreds.lastActivityTitle": [
+    {
+      "type": 0,
+      "value": "마지막 활동 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.agentCreds.loading": [
+    {
+      "type": 0,
+      "value": "연결 목록을 불러오는 중이에요."
+    }
+  ],
+  "settings.agentCreds.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "봐야 한다면 소유자·관리자에게 문의하세요."
+    }
+  ],
+  "settings.agentCreds.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "외부 에이전트 연결은 소유자·관리자만 볼 수 있어요."
+    }
+  ],
+  "settings.agentCreds.regenerate": [
+    {
+      "type": 0,
+      "value": "재발급"
+    }
+  ],
+  "settings.agentCreds.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.agentCreds.title": [
+    {
+      "type": 0,
+      "value": "에이전트 자격"
+    }
+  ],
+  "settings.agentCreds.viewRecord": [
+    {
+      "type": 0,
+      "value": "기록 보기"
+    }
+  ],
   "settings.agentUsage.cachedTokens": [
     {
       "type": 0,
@@ -36956,10 +37372,238 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.aiAccounts.addAnotherHint": [
+    {
+      "type": 0,
+      "value": "같은 CLI의 다른 계정도 이 맥에서 붙일 수 있어요."
+    }
+  ],
+  "settings.aiAccounts.addButton": [
+    {
+      "type": 0,
+      "value": "AI 계정 추가"
+    }
+  ],
+  "settings.aiAccounts.browserLine": [
+    {
+      "type": 0,
+      "value": "구독 계정은 데스크탑 앱에서만 연결하고 볼 수 있어요. 이 브라우저 탭에는 이 맥의 CLI가 없어요."
+    }
+  ],
+  "settings.aiAccounts.demoLabelPersonal": [
+    {
+      "type": 0,
+      "value": "개인"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWork": [
+    {
+      "type": 0,
+      "value": "회사"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWorkLong": [
+    {
+      "type": 0,
+      "value": "회사 메인 Pro 계정 (팀 공용 아님, 개인 결제)"
+    }
+  ],
+  "settings.aiAccounts.deniedDetail": [
+    {
+      "type": 0,
+      "value": "구독으로 쓰는 에이전트는 워크스페이스 소유자·관리자가 만들 수 있어요."
+    }
+  ],
+  "settings.aiAccounts.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Claude나 ChatGPT 구독이 있으면 이 맥의 공식 CLI로 붙일 수 있어요."
+    }
+  ],
+  "settings.aiAccounts.emptyLine": [
+    {
+      "type": 0,
+      "value": "아직 연결한 구독이 없어요."
+    }
+  ],
+  "settings.aiAccounts.listLabel": [
+    {
+      "type": 0,
+      "value": "이 맥의 구독 계정"
+    }
+  ],
+  "settings.aiAccounts.login": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "settings.aiAccounts.loginAriaLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.aiAccounts.moreLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 더 보기"
+    }
+  ],
+  "settings.aiAccounts.noCliInstalled": [
+    {
+      "type": 0,
+      "value": "이 맥에서 Claude Code나 Codex CLI 설치를 찾지 못했어요. 설치한 뒤 다시 열어 주세요."
+    }
+  ],
+  "settings.aiAccounts.offlineBannerBody": [
+    {
+      "type": 0,
+      "value": "팀 AI 키는 마지막으로 받은 값을 보여 주고, 바꾸기는 다시 연결된 뒤에 할 수 있어요. 내 계정(이 맥)은 그대로 쓸 수 있어요."
+    }
+  ],
+  "settings.aiAccounts.operatorOnly": [
+    {
+      "type": 0,
+      "value": "운영자만 바꿔요"
+    }
+  ],
+  "settings.aiAccounts.ownAccountFoot": [
+    {
+      "type": 0,
+      "value": "본인 계정만 추가하세요. 이 계정은 이 맥에서 나만 써요. 팀 에이전트는 이 계정을 쓰지 않아요."
+    }
+  ],
+  "settings.aiAccounts.scopeThisMac": [
+    {
+      "type": 0,
+      "value": "이 맥"
+    }
+  ],
+  "settings.aiAccounts.sourceSubscription": [
+    {
+      "type": 0,
+      "value": "구독"
+    }
+  ],
+  "settings.aiAccounts.title": [
+    {
+      "type": 0,
+      "value": "내 AI 계정"
+    }
+  ],
   "settings.aiAside.close": [
     {
       "type": 0,
       "value": "곁판 닫기"
+    }
+  ],
+  "settings.aiDefaults.changeInDesktop": [
+    {
+      "type": 0,
+      "value": "데스크탑에서 바꿔요"
+    }
+  ],
+  "settings.aiDefaults.checkingMacAccounts": [
+    {
+      "type": 0,
+      "value": "이 맥의 계정을 확인하고 있어요"
+    }
+  ],
+  "settings.aiDefaults.mySubscriptionPending": [
+    {
+      "type": 0,
+      "value": "내 구독 · 준비 중"
+    }
+  ],
+  "settings.aiDefaults.notInList": [
+    {
+      "type": 0,
+      "value": "목록에 없음"
+    }
+  ],
+  "settings.aiDefaults.noUsableCredential": [
+    {
+      "type": 0,
+      "value": "쓸 수 있는 자격이 없어요"
+    }
+  ],
+  "settings.aiDefaults.personalFoot": [
+    {
+      "type": 0,
+      "value": "내 구독은 나만 보는 결과에만 쓰여요. 팀 에이전트와 요약은 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "settings.aiDefaults.pickInDesktop": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱에서 고를 수 있어요"
+    }
+  ],
+  "settings.aiDefaults.saving": [
+    {
+      "type": 0,
+      "value": "저장하고 있어요"
+    }
+  ],
+  "settings.aiDefaults.selectPlaceholder": [
+    {
+      "type": 0,
+      "value": "선택하세요"
+    }
+  ],
+  "settings.aiDefaults.tableLabel": [
+    {
+      "type": 0,
+      "value": "기능마다 부를 AI"
+    }
+  ],
+  "settings.aiDefaults.teamFootMember": [
+    {
+      "type": 0,
+      "value": "팀 줄은 이 서버의 운영자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.aiDefaults.teamFootOperator": [
+    {
+      "type": 0,
+      "value": "팀 줄은 운영자만 바꿔요. 이 서버에서 팀 줄을 불러오지 못해 지금은 서버가 정한 값을 보여 줘요."
+    }
+  ],
+  "settings.aiDefaults.teamFootOperatorLoading": [
+    {
+      "type": 0,
+      "value": "팀 줄은 운영자만 바꿔요."
+    }
+  ],
+  "settings.aiDefaults.teamKeyOnlyNow": [
+    {
+      "type": 0,
+      "value": "지금은 팀 키만 써요"
+    }
+  ],
+  "settings.aiDefaults.whoMyAccount": [
+    {
+      "type": 0,
+      "value": "내 AI 계정"
+    }
+  ],
+  "settings.aiDefaults.whoOperator": [
+    {
+      "type": 0,
+      "value": "운영자"
     }
   ],
   "settings.aiLimits.ceilingDelegations": [
@@ -37486,6 +38130,561 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "한 달 금액(달러)"
+    }
+  ],
+  "settings.aiLink.accountUnlabeled": [
+    {
+      "type": 0,
+      "value": "라벨 없음"
+    }
+  ],
+  "settings.aiLink.addApiKey": [
+    {
+      "type": 0,
+      "value": "API 키 추가"
+    }
+  ],
+  "settings.aiLink.addTeamKeyTitle": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 추가"
+    }
+  ],
+  "settings.aiLink.apiKeySource": [
+    {
+      "type": 0,
+      "value": "API 키"
+    }
+  ],
+  "settings.aiLink.asideDetailLabel": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " 상세"
+    }
+  ],
+  "settings.aiLink.asideSubtitleAdd": [
+    {
+      "type": 0,
+      "value": "운영자만 · 서버에 저장해요"
+    }
+  ],
+  "settings.aiLink.asideSubtitleApiKey": [
+    {
+      "type": 0,
+      "value": "API 키 · 이 서버 · 팀 에이전트가 써요"
+    }
+  ],
+  "settings.aiLink.asideSubtitleLegacy": [
+    {
+      "type": 0,
+      "value": "내부용 연결 · 이 서버"
+    }
+  ],
+  "settings.aiLink.availabilityMock": [
+    {
+      "type": 0,
+      "value": "모의 응답"
+    }
+  ],
+  "settings.aiLink.busyReason": [
+    {
+      "type": 0,
+      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 바꾸거나 확인할 수 있어요."
+    }
+  ],
+  "settings.aiLink.chainAddAction": [
+    {
+      "type": 0,
+      "value": "예비 provider 추가"
+    }
+  ],
+  "settings.aiLink.chainBusyNote": [
+    {
+      "type": 0,
+      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 추가할 수 있어요."
+    }
+  ],
+  "settings.aiLink.chainClearAction": [
+    {
+      "type": 0,
+      "value": "예비 provider 전부 지우기"
+    }
+  ],
+  "settings.aiLink.chainClearConfirm": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.aiLink.chainClearing": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "settings.aiLink.chainClearQuestion": [
+    {
+      "type": 0,
+      "value": "저장된 예비 provider를 모두 지워요."
+    }
+  ],
+  "settings.aiLink.chainDisabled": [
+    {
+      "type": 0,
+      "value": "꺼둠"
+    }
+  ],
+  "settings.aiLink.chainFullNote": [
+    {
+      "type": 0,
+      "value": "예비 provider는 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개까지 둘 수 있어요. 하나를 뺀 뒤 추가하세요."
+    }
+  ],
+  "settings.aiLink.chainIntroBadRequest": [
+    {
+      "type": 0,
+      "value": "요청이 잘못되어 거절된 경우에는 넘기지 않아요. 두 번째 provider에서도 같은 이유로 실패하기 때문이에요."
+    }
+  ],
+  "settings.aiLink.chainIntroFailover": [
+    {
+      "type": 0,
+      "value": "첫 provider가 응답하지 않거나 한도를 넘으면 다음 예비 provider로 넘어가요."
+    }
+  ],
+  "settings.aiLink.chainOperatorOnly": [
+    {
+      "type": 0,
+      "value": "연결 순서는 이 서버의 운영자만 볼 수 있어요."
+    }
+  ],
+  "settings.aiLink.chainOrderRule": [
+    {
+      "type": 0,
+      "value": "새 provider는 목록 맨 아래에 붙어요. 저장된 키는 그 자리에 함께 보관되므로 순서만 따로 바꿀 수는 없고, 순서를 바꾸려면 해당 provider를 지운 뒤 키와 함께 다시 추가하세요."
+    }
+  ],
+  "settings.aiLink.chainRecordScope": [
+    {
+      "type": 0,
+      "value": "전환이 일어나면 그 실행 기록 아래에 한 줄로 남아요. 지금은 화면을 열어 둔 동안 도착한 전환만 남으므로, 줄이 없다고 전환이 없었다는 뜻은 아니에요."
+    }
+  ],
+  "settings.aiLink.chainSaveAction": [
+    {
+      "type": 0,
+      "value": "연결 순서 저장"
+    }
+  ],
+  "settings.aiLink.chainTitle": [
+    {
+      "type": 0,
+      "value": "연결 순서"
+    }
+  ],
+  "settings.aiLink.chainToggle": [
+    {
+      "type": 0,
+      "value": "예비 provider와 시도 순서"
+    }
+  ],
+  "settings.aiLink.chainUnsaved": [
+    {
+      "type": 0,
+      "value": "저장 전"
+    }
+  ],
+  "settings.aiLink.checkConnection": [
+    {
+      "type": 0,
+      "value": "연결 확인"
+    }
+  ],
+  "settings.aiLink.checkedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 확인"
+    }
+  ],
+  "settings.aiLink.credentialAbsent": [
+    {
+      "type": 0,
+      "value": "자격증명 없음"
+    }
+  ],
+  "settings.aiLink.credentialPresent": [
+    {
+      "type": 0,
+      "value": "자격증명 있음"
+    }
+  ],
+  "settings.aiLink.defaultBadge": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.aiLink.defaultsScope": [
+    {
+      "type": 0,
+      "value": "기능마다 부를 계정과 모델"
+    }
+  ],
+  "settings.aiLink.defaultsTitle": [
+    {
+      "type": 0,
+      "value": "기본 AI"
+    }
+  ],
+  "settings.aiLink.detailOffline": [
+    {
+      "type": 0,
+      "value": " · 마지막으로 받은 값"
+    }
+  ],
+  "settings.aiLink.detailSeparator": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.aiLink.disconnectAction": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
+    }
+  ],
+  "settings.aiLink.fieldAccount": [
+    {
+      "type": 0,
+      "value": "계정"
+    }
+  ],
+  "settings.aiLink.fieldAvailability": [
+    {
+      "type": 0,
+      "value": "가용성"
+    }
+  ],
+  "settings.aiLink.fieldLastChecked": [
+    {
+      "type": 0,
+      "value": "이 화면에서 마지막 확인"
+    }
+  ],
+  "settings.aiLink.fieldLastSaved": [
+    {
+      "type": 0,
+      "value": "마지막 저장"
+    }
+  ],
+  "settings.aiLink.fieldMethod": [
+    {
+      "type": 0,
+      "value": "등록 방식"
+    }
+  ],
+  "settings.aiLink.fieldSavedKey": [
+    {
+      "type": 0,
+      "value": "저장된 키"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider 주소"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlHint": [
+    {
+      "type": 0,
+      "value": "예: https://api.example.com/v1"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlLabel": [
+    {
+      "type": 0,
+      "value": "provider 주소"
+    }
+  ],
+  "settings.aiLink.hopEnabled": [
+    {
+      "type": 0,
+      "value": "사용"
+    }
+  ],
+  "settings.aiLink.hopEnabledLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider 사용"
+    }
+  ],
+  "settings.aiLink.hopGroupLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider"
+    }
+  ],
+  "settings.aiLink.hopKeyAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider 키"
+    }
+  ],
+  "settings.aiLink.hopKeyLabel": [
+    {
+      "type": 0,
+      "value": "키"
+    }
+  ],
+  "settings.aiLink.hopModeAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider 모드"
+    }
+  ],
+  "settings.aiLink.hopModeLabel": [
+    {
+      "type": 0,
+      "value": "모드"
+    }
+  ],
+  "settings.aiLink.hopRemoveAction": [
+    {
+      "type": 0,
+      "value": "삭제"
+    }
+  ],
+  "settings.aiLink.hopRemoveAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider 삭제"
+    }
+  ],
+  "settings.aiLink.hopRemoveConfirm": [
+    {
+      "type": 0,
+      "value": "빼기"
+    }
+  ],
+  "settings.aiLink.hopRemoveQuestion": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " provider를 목록에서 빼요."
+    }
+  ],
+  "settings.aiLink.legacyCannotCreate": [
+    {
+      "type": 0,
+      "value": "새로 만들 수 없음"
+    }
+  ],
+  "settings.aiLink.legacyNote": [
+    {
+      "type": 0,
+      "value": "ChatGPT auth.json을 붙여 만든 내부용 연결이에요. 이 방식으로는 새로 만들 수 없고, 끊은 뒤에는 API 키로 다시 연결하세요."
+    }
+  ],
+  "settings.aiLink.legacySource": [
+    {
+      "type": 0,
+      "value": "내부용"
+    }
+  ],
+  "settings.aiLink.moreLabel": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " 더 보기"
+    }
+  ],
+  "settings.aiLink.pageSubtitle": [
+    {
+      "type": 0,
+      "value": "내가 쓰는 구독과 팀이 함께 쓰는 API 키를 봐요. 로그인은 각 회사의 공식 CLI가 해요."
+    }
+  ],
+  "settings.aiLink.pageTitle": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.aiLink.probeCheckedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "에 확인했어요."
+    }
+  ],
+  "settings.aiLink.probeOrderPending": [
+    {
+      "type": 0,
+      "value": "이 순서는 서버에 저장된 순서예요. 아래 목록에는 아직 저장하지 않은 변경이 있어 번호가 서로 다를 수 있어요."
+    }
+  ],
+  "settings.aiLink.probeOrderSaved": [
+    {
+      "type": 0,
+      "value": "번호는 서버에 저장된 순서예요."
+    }
+  ],
+  "settings.aiLink.replaceKey": [
+    {
+      "type": 0,
+      "value": "키 바꾸기"
+    }
+  ],
+  "settings.aiLink.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "settings.aiLink.statusCardTitle": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "settings.aiLink.teamKeyEmpty": [
+    {
+      "type": 0,
+      "value": "아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요."
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyMock": [
+    {
+      "type": 0,
+      "value": "지금 팀 에이전트는 모의 응답으로만 대답해요."
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyUnavailable": [
+    {
+      "type": 0,
+      "value": "지금 팀 에이전트는 대답하지 못해요."
+    }
+  ],
+  "settings.aiLink.teamKeyOperatorOnly": [
+    {
+      "type": 0,
+      "value": "팀 AI 키는 이 서버의 운영자만 보고 바꿀 수 있어요. 필요하면 이 서버를 운영하는 사람에게 요청하세요."
+    }
+  ],
+  "settings.aiLink.teamKeyRowName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · 팀 AI 키"
+    }
+  ],
+  "settings.aiLink.teamKeyTitle": [
+    {
+      "type": 0,
+      "value": "팀 AI 키"
+    }
+  ],
+  "settings.aiLink.thisServer": [
+    {
+      "type": 0,
+      "value": "이 서버"
+    }
+  ],
+  "settings.aiLink.usagePendingNote": [
+    {
+      "type": 0,
+      "value": "사용량 표시는 준비 중이에요."
+    }
+  ],
+  "settings.aiLink.usagePendingShort": [
+    {
+      "type": 0,
+      "value": "사용량 표시 준비 중"
+    }
+  ],
+  "settings.aiLink.usedByTeamAgent": [
+    {
+      "type": 0,
+      "value": "팀 에이전트가 대답할 때 먼저 부르는 연결"
+    }
+  ],
+  "settings.aiLink.usedByTitle": [
+    {
+      "type": 0,
+      "value": "이 연결을 쓰는 곳"
     }
   ],
   "settings.appearance.behindBlurry": [
@@ -38046,6 +39245,102 @@ export const catalog: MessageCatalog = {
       "value": "멈춘 사진으로 쓰기"
     }
   ],
+  "settings.appearanceD.conversationPreviewDescription": [
+    {
+      "type": 0,
+      "value": "고른 글자 크기와 대화 밀도, 링크 카드가 이렇게 보여요."
+    }
+  ],
+  "settings.appearanceD.conversationPreviewLabel": [
+    {
+      "type": 0,
+      "value": "대화 미리보기"
+    }
+  ],
+  "settings.appearanceD.densityComfortable": [
+    {
+      "type": 0,
+      "value": "편하게"
+    }
+  ],
+  "settings.appearanceD.densityCompact": [
+    {
+      "type": 0,
+      "value": "촘촘하게"
+    }
+  ],
+  "settings.appearanceD.densityDescription": [
+    {
+      "type": 0,
+      "value": "메시지 사이와 메시지 안 문단·목록 사이의 간격이에요."
+    }
+  ],
+  "settings.appearanceD.densityLabel": [
+    {
+      "type": 0,
+      "value": "대화 밀도"
+    }
+  ],
+  "settings.appearanceD.densitySpacious": [
+    {
+      "type": 0,
+      "value": "여유롭게"
+    }
+  ],
+  "settings.appearanceD.displaySectionDescription": [
+    {
+      "type": 0,
+      "value": "이 선택은 서버의 링크 확인이나 다른 멤버의 화면에 영향을 주지 않아요."
+    }
+  ],
+  "settings.appearanceD.fontSectionDescription": [
+    {
+      "type": 0,
+      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+    }
+  ],
+  "settings.appearanceD.fontSizeDefault": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.appearanceD.fontSizeDescription": [
+    {
+      "type": 0,
+      "value": "대화와 화면의 글자에 모두 적용돼요."
+    }
+  ],
+  "settings.appearanceD.fontSizeLabel": [
+    {
+      "type": 0,
+      "value": "글자 크기"
+    }
+  ],
+  "settings.appearanceD.fontSizeLarger": [
+    {
+      "type": 0,
+      "value": "크게"
+    }
+  ],
+  "settings.appearanceD.fontSizeSmaller": [
+    {
+      "type": 0,
+      "value": "작게"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLabel": [
+    {
+      "type": 0,
+      "value": "링크 미리보기"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLegend": [
+    {
+      "type": 0,
+      "value": "링크 미리보기 모양"
+    }
+  ],
   "settings.avatar.change": [
     {
       "type": 0,
@@ -38582,6 +39877,670 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "복사"
+    }
+  ],
+  "settings.desktopNotif.approvalDesc": [
+    {
+      "type": 0,
+      "value": "에이전트가 허용을 기다려요."
+    }
+  ],
+  "settings.desktopNotif.approvalName": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "settings.desktopNotif.browserDefaultDetail": [
+    {
+      "type": 0,
+      "value": "탭이 가려져 있을 때 알려 주려면 알림을 켜세요. 누르면 브라우저가 허용 여부를 물어요."
+    }
+  ],
+  "settings.desktopNotif.browserDeniedMessage": [
+    {
+      "type": 0,
+      "value": "이 브라우저에서 oort의 알림이 막혀 있어요. 주소창 왼쪽의 사이트 설정(자물쇠)에서 알림을 허용한 뒤 이 페이지를 새로 고치세요."
+    }
+  ],
+  "settings.desktopNotif.browserGrantedDetail": [
+    {
+      "type": 0,
+      "value": "이 브라우저에서 알림을 보낼 수 있어요. 탭이 가려져 있을 때 알려요."
+    }
+  ],
+  "settings.desktopNotif.browserUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "이 브라우저는 알림을 지원하지 않아요. 데스크탑 앱이나 최신 브라우저를 쓰세요."
+    }
+  ],
+  "settings.desktopNotif.colDockBadge": [
+    {
+      "type": 0,
+      "value": "독 배지"
+    }
+  ],
+  "settings.desktopNotif.colKind": [
+    {
+      "type": 0,
+      "value": "종류"
+    }
+  ],
+  "settings.desktopNotif.colOsNotif": [
+    {
+      "type": 0,
+      "value": "OS 알림"
+    }
+  ],
+  "settings.desktopNotif.colPhonePush": [
+    {
+      "type": 0,
+      "value": "폰 푸시"
+    }
+  ],
+  "settings.desktopNotif.desktopDefaultDetail": [
+    {
+      "type": 0,
+      "value": "이 앱이 앞에 없을 때 알려 주려면 알림을 켜세요."
+    }
+  ],
+  "settings.desktopNotif.desktopDeniedMessage": [
+    {
+      "type": 0,
+      "value": "이 앱의 알림이 macOS에서 막혀 있어요. 시스템 설정 › 알림에서 oort를 허용하세요."
+    }
+  ],
+  "settings.desktopNotif.desktopGrantedDetail": [
+    {
+      "type": 0,
+      "value": "이 기기에서 데스크탑 알림을 보낼 수 있어요."
+    }
+  ],
+  "settings.desktopNotif.desktopOnly": [
+    {
+      "type": 0,
+      "value": "데스크탑 전용"
+    }
+  ],
+  "settings.desktopNotif.desktopUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "이 화면에서는 데스크탑 알림을 쓸 수 없어요. 데스크탑 앱을 쓰면 알림이 와요."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "탭이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 이 탭이 열려 있을 때만 와요. 탭 제목의 (숫자)는 알림 설정과 상관없이 항상 켜 있어요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "창이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 나중에 알림은 기한이 되면 앱이 앞에 있어도 알려요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionTitle": [
+    {
+      "type": 0,
+      "value": "이 기기 알림"
+    }
+  ],
+  "settings.desktopNotif.dmDesc": [
+    {
+      "type": 0,
+      "value": "1:1 대화의 새 글이에요."
+    }
+  ],
+  "settings.desktopNotif.dmName": [
+    {
+      "type": 0,
+      "value": "새 DM"
+    }
+  ],
+  "settings.desktopNotif.dockBadgeDesc": [
+    {
+      "type": 0,
+      "value": "나에게 필요한 일(승인, 응답 필요, 안 읽은 멘션)의 수를 독 아이콘에 그려요."
+    }
+  ],
+  "settings.desktopNotif.dockCounted": [
+    {
+      "type": 0,
+      "value": "수에 포함"
+    }
+  ],
+  "settings.desktopNotif.dockDmDesc": [
+    {
+      "type": 0,
+      "value": "DM의 새 글을 독 배지와 메뉴 막대 표시에 더해요."
+    }
+  ],
+  "settings.desktopNotif.dockDmLabel": [
+    {
+      "type": 0,
+      "value": "새 DM도 독 배지에 세기"
+    }
+  ],
+  "settings.desktopNotif.dockNotCounted": [
+    {
+      "type": 0,
+      "value": "세지 않아요"
+    }
+  ],
+  "settings.desktopNotif.dockOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "settings.desktopNotif.dockOffReason": [
+    {
+      "type": 0,
+      "value": "독 배지가 꺼져 있어서 종류별 독 배지 표시도 모두 쉬어요."
+    }
+  ],
+  "settings.desktopNotif.enableLabel": [
+    {
+      "type": 0,
+      "value": "알림 켜기"
+    }
+  ],
+  "settings.desktopNotif.extraLineBrowser": [
+    {
+      "type": 0,
+      "value": "폰 푸시 "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.extraLineDesktop": [
+    {
+      "type": 0,
+      "value": "독 배지 "
+    },
+    {
+      "type": 1,
+      "value": "dock"
+    },
+    {
+      "type": 0,
+      "value": " · 폰 푸시 "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.grantedLabel": [
+    {
+      "type": 0,
+      "value": "켜짐"
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "앱 안의 배지와 줄 표시는 항상 켜 있어요. 아래는 이 브라우저의 OS 알림만 정해요."
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "앱 안의 배지와 줄 표시는 항상 켜 있어요. 아래는 OS 알림과 독 배지만 정해요."
+    }
+  ],
+  "settings.desktopNotif.kindsSectionTitle": [
+    {
+      "type": 0,
+      "value": "종류별 알림"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionBrowser": [
+    {
+      "type": 0,
+      "value": "알림 종류별 OS 알림, 폰 푸시"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionDesktop": [
+    {
+      "type": 0,
+      "value": "알림 종류별 OS 알림, 독 배지, 폰 푸시"
+    }
+  ],
+  "settings.desktopNotif.kindsTableRegionLabel": [
+    {
+      "type": 0,
+      "value": "알림 종류별 설정 표"
+    }
+  ],
+  "settings.desktopNotif.mentionDesc": [
+    {
+      "type": 0,
+      "value": "나를 멘션한 메시지예요."
+    }
+  ],
+  "settings.desktopNotif.mentionName": [
+    {
+      "type": 0,
+      "value": "멘션"
+    }
+  ],
+  "settings.desktopNotif.notConnected": [
+    {
+      "type": 0,
+      "value": "연결 전"
+    }
+  ],
+  "settings.desktopNotif.osNotifSwitchAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " OS 알림"
+    }
+  ],
+  "settings.desktopNotif.paneWaitingDesc": [
+    {
+      "type": 0,
+      "value": "로컬 칸이 입력을 기다려요."
+    }
+  ],
+  "settings.desktopNotif.paneWaitingName": [
+    {
+      "type": 0,
+      "value": "응답 필요 (이 기기 세션)"
+    }
+  ],
+  "settings.desktopNotif.permissionLabel": [
+    {
+      "type": 0,
+      "value": "알림 권한"
+    }
+  ],
+  "settings.desktopNotif.phoneSoon": [
+    {
+      "type": 0,
+      "value": "곧 열려요"
+    }
+  ],
+  "settings.desktopNotif.reminderDesc": [
+    {
+      "type": 0,
+      "value": "잡아 둔 메시지 기한이 됐어요. 창이 가려져 있어도 이 기기가 확인해요."
+    }
+  ],
+  "settings.desktopNotif.reminderName": [
+    {
+      "type": 0,
+      "value": "나중에 알림"
+    }
+  ],
+  "settings.desktopNotif.requestingLabel": [
+    {
+      "type": 0,
+      "value": "요청 중"
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneDesc": [
+    {
+      "type": 0,
+      "value": "다른 사람의 세션이 끝났어요."
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneName": [
+    {
+      "type": 0,
+      "value": "팀 작업 끝남"
+    }
+  ],
+  "settings.desktopNotif.workMineDoneDesc": [
+    {
+      "type": 0,
+      "value": "이 기기에서 돌린 세션이 끝났어요."
+    }
+  ],
+  "settings.desktopNotif.workMineDoneName": [
+    {
+      "type": 0,
+      "value": "내 작업 끝남"
+    }
+  ],
+  "settings.devAccess.alreadyEndedNotice": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결은 이미 끝나 있었어요."
+    }
+  ],
+  "settings.devAccess.channelDm": [
+    {
+      "type": 0,
+      "value": "1:1 대화"
+    }
+  ],
+  "settings.devAccess.channelPrivate": [
+    {
+      "type": 0,
+      "value": "비공개 채널"
+    }
+  ],
+  "settings.devAccess.channelPublic": [
+    {
+      "type": 0,
+      "value": "공개 채널"
+    }
+  ],
+  "settings.devAccess.channelsCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 골랐어요. 최대 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "개까지 고를 수 있어요."
+    }
+  ],
+  "settings.devAccess.channelsEmpty": [
+    {
+      "type": 0,
+      "value": "들어가 있는 채널이 없어요. 채널에 들어간 뒤에 고를 수 있어요."
+    }
+  ],
+  "settings.devAccess.channelsLegend": [
+    {
+      "type": 0,
+      "value": "연결이 닿을 채널"
+    }
+  ],
+  "settings.devAccess.channelsLoading": [
+    {
+      "type": 0,
+      "value": "채널 목록을 불러오고 있어요."
+    }
+  ],
+  "settings.devAccess.commandLabel": [
+    {
+      "type": 0,
+      "value": "명령"
+    }
+  ],
+  "settings.devAccess.commandTabsLabel": [
+    {
+      "type": 0,
+      "value": "도구별 연결 방법"
+    }
+  ],
+  "settings.devAccess.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "settings.devAccess.createdAnnounce": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결을 만들었어요. 아래 목록에서 볼 수 있어요."
+    }
+  ],
+  "settings.devAccess.createSubmit": [
+    {
+      "type": 0,
+      "value": "연결 만들기"
+    }
+  ],
+  "settings.devAccess.createTitle": [
+    {
+      "type": 0,
+      "value": "새 연결 만들기"
+    }
+  ],
+  "settings.devAccess.creating": [
+    {
+      "type": 0,
+      "value": "만드는 중"
+    }
+  ],
+  "settings.devAccess.daysHint": [
+    {
+      "type": 0,
+      "value": "1일부터 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "일까지 정할 수 있어요."
+    }
+  ],
+  "settings.devAccess.expiryCustom": [
+    {
+      "type": 0,
+      "value": "직접 정하기"
+    }
+  ],
+  "settings.devAccess.factCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람"
+    }
+  ],
+  "settings.devAccess.factDevice": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "settings.devAccess.factKind": [
+    {
+      "type": 0,
+      "value": "종류"
+    }
+  ],
+  "settings.devAccess.factLastUsed": [
+    {
+      "type": 0,
+      "value": "마지막 사용"
+    }
+  ],
+  "settings.devAccess.factTool": [
+    {
+      "type": 0,
+      "value": "도구"
+    }
+  ],
+  "settings.devAccess.fieldCurrentPassword": [
+    {
+      "type": 0,
+      "value": "현재 비밀번호"
+    }
+  ],
+  "settings.devAccess.fieldExpiry": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "settings.devAccess.fieldExpiryDays": [
+    {
+      "type": 0,
+      "value": "만료 기간(일)"
+    }
+  ],
+  "settings.devAccess.fieldName": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.devAccess.fieldScope": [
+    {
+      "type": 0,
+      "value": "범위"
+    }
+  ],
+  "settings.devAccess.fieldTool": [
+    {
+      "type": 0,
+      "value": "쓰는 도구"
+    }
+  ],
+  "settings.devAccess.howToAddHeading": [
+    {
+      "type": 0,
+      "value": "도구에 넣는 방법"
+    }
+  ],
+  "settings.devAccess.intro": [
+    {
+      "type": 0,
+      "value": "터미널이나 Claude Code, Codex CLI 같은 도구가 내 계정으로 oort를 읽고 쓸 수 있게 연결을 만들어요. 연결마다 값이 한 번만 보여요."
+    }
+  ],
+  "settings.devAccess.listDescAll": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스 사람들이 만든 연결이에요. 다른 사람의 연결은 볼 수만 있고, 지우는 일은 만든 사람이 해요."
+    }
+  ],
+  "settings.devAccess.listDescMine": [
+    {
+      "type": 0,
+      "value": "내 계정으로 들어올 수 있는 연결이에요. 쓰지 않는 연결은 지워 두세요."
+    }
+  ],
+  "settings.devAccess.listEmptyAll": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에는 아직 만든 연결이 없어요."
+    }
+  ],
+  "settings.devAccess.listEmptyMine": [
+    {
+      "type": 0,
+      "value": "아직 만든 연결이 없어요."
+    }
+  ],
+  "settings.devAccess.listLoading": [
+    {
+      "type": 0,
+      "value": "연결 목록을 불러오고 있어요."
+    }
+  ],
+  "settings.devAccess.listScopeLegend": [
+    {
+      "type": 0,
+      "value": "목록 범위"
+    }
+  ],
+  "settings.devAccess.listTitle": [
+    {
+      "type": 0,
+      "value": "연결 목록"
+    }
+  ],
+  "settings.devAccess.memberMe": [
+    {
+      "type": 0,
+      "value": "나"
+    }
+  ],
+  "settings.devAccess.nameHint": [
+    {
+      "type": 0,
+      "value": "목록에서 이 연결을 알아볼 수 있는 이름이에요."
+    }
+  ],
+  "settings.devAccess.notesTitle": [
+    {
+      "type": 0,
+      "value": "연결 안내"
+    }
+  ],
+  "settings.devAccess.passwordHint": [
+    {
+      "type": 0,
+      "value": "연결을 만들 때마다 한 번 더 확인해요. 이 값은 저장하지 않아요."
+    }
+  ],
+  "settings.devAccess.policyLoading": [
+    {
+      "type": 0,
+      "value": "연결 권한을 불러오고 있어요."
+    }
+  ],
+  "settings.devAccess.removedNotice": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결을 지웠어요."
+    }
+  ],
+  "settings.devAccess.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.devAccess.revealDescription": [
+    {
+      "type": 0,
+      "value": "방금 만든 연결의 값이에요. 도구에 넣는 방법도 아래에 있어요."
+    }
+  ],
+  "settings.devAccess.revealTitle": [
+    {
+      "type": 0,
+      "value": "연결을 만들었어요"
+    }
+  ],
+  "settings.devAccess.revokeAction": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.devAccess.revoking": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "settings.devAccess.rosterLoading": [
+    {
+      "type": 0,
+      "value": "불러오는 중"
+    }
+  ],
+  "settings.devAccess.secretValueLabel": [
+    {
+      "type": 0,
+      "value": "연결 값"
     }
   ],
   "settings.deviceKeys.bindDelivered": [
@@ -39428,6 +41387,274 @@ export const catalog: MessageCatalog = {
       "value": "지시 권한 해제에 서명하지 못했어요. 연결을 끊으면 서버에서는 그 폰의 키도 함께 해제돼요."
     }
   ],
+  "settings.eventSub.busyRowReason": [
+    {
+      "type": 0,
+      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 멈추거나 지울 수 있어요."
+    }
+  ],
+  "settings.eventSub.copySecretAction": [
+    {
+      "type": 0,
+      "value": "서명 비밀 복사"
+    }
+  ],
+  "settings.eventSub.createAction": [
+    {
+      "type": 0,
+      "value": "구독 만들기"
+    }
+  ],
+  "settings.eventSub.createdOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 만듦"
+    }
+  ],
+  "settings.eventSub.createSubsectionTitle": [
+    {
+      "type": 0,
+      "value": "새 구독 만들기"
+    }
+  ],
+  "settings.eventSub.deleteAction": [
+    {
+      "type": 0,
+      "value": "구독 지우기"
+    }
+  ],
+  "settings.eventSub.deleteConfirmLabel": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.eventSub.deleteConfirmQuestion": [
+    {
+      "type": 0,
+      "value": "지우면 전송이 즉시 끊기고 되돌릴 수 없어요."
+    }
+  ],
+  "settings.eventSub.deletedAnnouncement": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " 구독을 지웠어요."
+    }
+  ],
+  "settings.eventSub.deleting": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "settings.eventSub.destinationHint": [
+    {
+      "type": 0,
+      "value": "운영 서버는 공개 https 주소만 받아요. 저장 전에 서버가 주소를 확인하며, 사내망이나 로컬 주소는 거절돼요."
+    }
+  ],
+  "settings.eventSub.destinationLabel": [
+    {
+      "type": 0,
+      "value": "받을 주소"
+    }
+  ],
+  "settings.eventSub.destinationPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://hooks.example.com/oort"
+    }
+  ],
+  "settings.eventSub.dismissSecretAria": [
+    {
+      "type": 0,
+      "value": "서명 비밀 닫기"
+    }
+  ],
+  "settings.eventSub.emptyDetail": [
+    {
+      "type": 0,
+      "value": "아래에서 받을 주소와 이벤트를 고르면 그때부터 전송이 시작돼요."
+    }
+  ],
+  "settings.eventSub.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "보내는 구독이 아직 없어요."
+    }
+  ],
+  "settings.eventSub.eventsHint": [
+    {
+      "type": 0,
+      "value": "고른 이벤트는 워크스페이스 밖으로 나가요. 받는 쪽을 믿을 수 있을 때만 만드세요."
+    }
+  ],
+  "settings.eventSub.eventsLabel": [
+    {
+      "type": 0,
+      "value": "보낼 이벤트"
+    }
+  ],
+  "settings.eventSub.eventsRequiredError": [
+    {
+      "type": 0,
+      "value": "보낼 이벤트를 하나 이상 고르세요."
+    }
+  ],
+  "settings.eventSub.introLine1": [
+    {
+      "type": 0,
+      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요."
+    }
+  ],
+  "settings.eventSub.introLine2": [
+    {
+      "type": 0,
+      "value": "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요."
+    }
+  ],
+  "settings.eventSub.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "외부로 보낼 이벤트가 필요하면 소유자·관리자에게 요청하세요."
+    }
+  ],
+  "settings.eventSub.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "밖으로 보내는 알림은 소유자·관리자만 만들고 지울 수 있어요."
+    }
+  ],
+  "settings.eventSub.pauseDelivery": [
+    {
+      "type": 0,
+      "value": "전송 멈추기"
+    }
+  ],
+  "settings.eventSub.pausing": [
+    {
+      "type": 0,
+      "value": "멈추는 중"
+    }
+  ],
+  "settings.eventSub.reloadListAction": [
+    {
+      "type": 0,
+      "value": "목록 다시 불러오기"
+    }
+  ],
+  "settings.eventSub.resumeDelivery": [
+    {
+      "type": 0,
+      "value": "다시 보내기"
+    }
+  ],
+  "settings.eventSub.resuming": [
+    {
+      "type": 0,
+      "value": "보내는 중"
+    }
+  ],
+  "settings.eventSub.rowActionAria": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.eventSub.secretCreatedLead": [
+    {
+      "type": 0,
+      "value": "구독을 만들었어요. 서명 비밀은 이 화면에서만 볼 수 있으니 지금 옮겨두세요."
+    }
+  ],
+  "settings.eventSub.secretFooterNote": [
+    {
+      "type": 0,
+      "value": "받는 쪽은 이 비밀로 요청 서명을 확인해요. 비밀 관리 도구에 넣은 뒤 이 블록을 닫으세요. 다시 볼 수 없으며, 잃어버리면 구독을 지우고 새로 만들어야 해요. 목록에는 주소와 상태만 남아요."
+    }
+  ],
+  "settings.eventSub.secretOnceHint": [
+    {
+      "type": 0,
+      "value": "만들면 서명 비밀이 한 번만 표시돼요."
+    }
+  ],
+  "settings.eventSub.signatureMethodLabel": [
+    {
+      "type": 0,
+      "value": "서명 방식"
+    }
+  ],
+  "settings.eventSub.signatureMethodValue": [
+    {
+      "type": 1,
+      "value": "algorithm"
+    },
+    {
+      "type": 0,
+      "value": ", 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.eventSub.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "서명 비밀"
+    }
+  ],
+  "settings.eventSub.subscriptionLabelPlaceholder": [
+    {
+      "type": 0,
+      "value": "예: 개인, 회사"
+    }
+  ],
+  "settings.eventSub.title": [
+    {
+      "type": 0,
+      "value": "이벤트 구독"
+    }
+  ],
+  "settings.fieldsD.copiedWithLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "됨"
+    }
+  ],
+  "settings.fieldsD.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "settings.fieldsD.loginUrlRefused": [
+    {
+      "type": 0,
+      "value": "서버가 준 주소를 열 수 없어요. 처음부터 다시 시작해 주세요."
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -39625,6 +41852,168 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "시스템 서체"
+    }
+  ],
+  "settings.fontRows.bodyDescription": [
+    {
+      "type": 0,
+      "value": "메시지와 설정 같은 앱 전체 글자에 써요. 기본은 시스템 서체예요."
+    }
+  ],
+  "settings.fontRows.bodyLabel": [
+    {
+      "type": 0,
+      "value": "본문 글꼴"
+    }
+  ],
+  "settings.fontRows.codeDescription": [
+    {
+      "type": 0,
+      "value": "코드 블록, 명령어, 숫자 열에 써요. 기본은 시스템 고정폭 서체예요."
+    }
+  ],
+  "settings.fontRows.codeLabel": [
+    {
+      "type": 0,
+      "value": "코드 글꼴"
+    }
+  ],
+  "settings.fontRows.installedLabel": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴"
+    }
+  ],
+  "settings.fontRows.loadFonts": [
+    {
+      "type": 0,
+      "value": "설치된 글꼴 불러오기"
+    }
+  ],
+  "settings.fontRows.previewDescription": [
+    {
+      "type": 0,
+      "value": "적용한 글꼴이 이렇게 보여요."
+    }
+  ],
+  "settings.fontRows.previewLabel": [
+    {
+      "type": 0,
+      "value": "미리보기"
+    }
+  ],
+  "settings.fontRows.previewSampleBody": [
+    {
+      "type": 0,
+      "value": "오늘 배포는 Friday 오후로 미뤘어요. QA 끝나면 release notes를 채널에 올려 줄래요?"
+    }
+  ],
+  "settings.fontRows.previewSampleCode": [
+    {
+      "type": 0,
+      "value": "git switch -c fix/3774-font-picker && npm test"
+    }
+  ],
+  "settings.fontRows.reloadFonts": [
+    {
+      "type": 0,
+      "value": "글꼴 목록 다시 불러오기"
+    }
+  ],
+  "settings.fontRows.resetButton": [
+    {
+      "type": 0,
+      "value": "기본으로 되돌리기"
+    }
+  ],
+  "settings.fontRows.resetDescription": [
+    {
+      "type": 0,
+      "value": "본문과 코드 글꼴을 시스템 서체로 되돌려요."
+    }
+  ],
+  "settings.fontRows.resetLabel": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "settings.glass.failed": [
+    {
+      "type": 0,
+      "value": "이 기기에서는 유리 배경을 켜지 못했어요. 스위치를 다시 눌러 볼 수 있어요."
+    }
+  ],
+  "settings.glass.label": [
+    {
+      "type": 0,
+      "value": "유리 배경"
+    }
+  ],
+  "settings.glass.opacityHint": [
+    {
+      "type": 0,
+      "value": "낮출수록 데스크탑이 더 비쳐요. 글자가 읽히도록 이 테마에서는 "
+    },
+    {
+      "type": 1,
+      "value": "min"
+    },
+    {
+      "type": 0,
+      "value": "% 아래로 내릴 수 없어요."
+    }
+  ],
+  "settings.glass.opacityLabel": [
+    {
+      "type": 0,
+      "value": "유리 불투명도"
+    }
+  ],
+  "settings.glass.reducedTransparency": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 투명 효과를 끄고 있어요."
+    }
+  ],
+  "settings.glass.reset": [
+    {
+      "type": 0,
+      "value": "기본값으로 되돌리기"
+    }
+  ],
+  "settings.glass.supported": [
+    {
+      "type": 0,
+      "value": "탐색 패널 뒤로 데스크탑이 흐리게 비치고, 대화 영역은 그대로 또렷해요."
+    }
+  ],
+  "settings.glass.unsupported": [
+    {
+      "type": 0,
+      "value": "macOS 데스크탑 앱에서 쓸 수 있어요."
+    }
+  ],
+  "settings.glass.unusable": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자가 읽히도록 유리 배경을 쓸 수 없어요."
+    }
+  ],
+  "settings.glass.valueText": [
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "% 불투명"
+    }
+  ],
+  "settings.glass.wallpaper": [
+    {
+      "type": 0,
+      "value": "배경화면이 켜져 있어서 유리 배경을 쓸 수 없어요. 배경화면을 끄면 다시 켤 수 있어요."
     }
   ],
   "settings.invite.copyCard": [
@@ -40005,6 +42394,290 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연결된 기기"
+    }
+  ],
+  "settings.macHost.adaptersLabel": [
+    {
+      "type": 0,
+      "value": "쓸 수 있는 도구"
+    }
+  ],
+  "settings.macHost.adaptersNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.macHost.description": [
+    {
+      "type": 0,
+      "value": "이 맥을 작업 호스트로 등록하면 폰이나 다른 기기에서 시킨 작업이 이 맥에서 돌아가요. 결정과 승인은 등록한 본인만 할 수 있어요."
+    }
+  ],
+  "settings.macHost.elsewhereChip": [
+    {
+      "type": 0,
+      "value": "다른 곳에 등록됨"
+    }
+  ],
+  "settings.macHost.elsewhereDetail": [
+    {
+      "type": 0,
+      "value": "여기서 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요. 다른 워크스페이스의 호스트 목록에는 남으니 그쪽에서 해지하세요."
+    }
+  ],
+  "settings.macHost.elsewhereHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥은 다른 워크스페이스나 서버의 호스트로 등록돼 있어요."
+    }
+  ],
+  "settings.macHost.forgetAction": [
+    {
+      "type": 0,
+      "value": "등록 정보 지우기"
+    }
+  ],
+  "settings.macHost.forgetConfirm": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.macHost.forgetQuestion": [
+    {
+      "type": 0,
+      "value": "이 맥의 호스트 키와 등록 정보를 지울까요? 되돌릴 수 없어요."
+    }
+  ],
+  "settings.macHost.forgetting": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "settings.macHost.loadError": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트 상태를 읽지 못했어요. 다시 확인하세요."
+    }
+  ],
+  "settings.macHost.loadErrorAction": [
+    {
+      "type": 0,
+      "value": "상태 다시 확인"
+    }
+  ],
+  "settings.macHost.nameHint": [
+    {
+      "type": 0,
+      "value": "폰과 다른 기기의 호스트 목록에 이 이름으로 보여요."
+    }
+  ],
+  "settings.macHost.nameLabel": [
+    {
+      "type": 0,
+      "value": "호스트 이름"
+    }
+  ],
+  "settings.macHost.nameRequired": [
+    {
+      "type": 0,
+      "value": "호스트 이름을 적어 주세요."
+    }
+  ],
+  "settings.macHost.nameTooLong": [
+    {
+      "type": 0,
+      "value": "호스트 이름은 80자 이하로 적어 주세요."
+    }
+  ],
+  "settings.macHost.noAdapterDetail": [
+    {
+      "type": 0,
+      "value": "등록하려면 ACP 어댑터(claude-agent-acp나 codex-acp)가 이 맥에 있어야 해요. 설치한 뒤 다시 확인하세요."
+    }
+  ],
+  "settings.macHost.noSidecarDetail": [
+    {
+      "type": 0,
+      "value": "배포된 oort 앱에는 들어 있어요. 개발 빌드라면 작업 호스트 프로그램을 함께 빌드한 뒤 앱을 다시 여세요."
+    }
+  ],
+  "settings.macHost.noSidecarHeadline": [
+    {
+      "type": 0,
+      "value": "이 빌드에는 작업 호스트 프로그램이 없어요."
+    }
+  ],
+  "settings.macHost.notRegisteredChip": [
+    {
+      "type": 0,
+      "value": "등록 안 됨"
+    }
+  ],
+  "settings.macHost.notRegisteredHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥은 아직 작업 호스트가 아니에요."
+    }
+  ],
+  "settings.macHost.recheck": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
+  "settings.macHost.registerAction": [
+    {
+      "type": 0,
+      "value": "이 맥을 호스트로 등록"
+    }
+  ],
+  "settings.macHost.registering": [
+    {
+      "type": 0,
+      "value": "등록 중"
+    }
+  ],
+  "settings.macHost.registerNote": [
+    {
+      "type": 0,
+      "value": "등록하면 내 계정으로 로그인한 모든 기기에 알림이 가요. 원격 작업은 작업 폴더 안에서만 돌아가요."
+    }
+  ],
+  "settings.macHost.restartAction": [
+    {
+      "type": 0,
+      "value": "작업 호스트 다시 켜기"
+    }
+  ],
+  "settings.macHost.restarting": [
+    {
+      "type": 0,
+      "value": "다시 켜는 중"
+    }
+  ],
+  "settings.macHost.revokedChip": [
+    {
+      "type": 0,
+      "value": "해지됨"
+    }
+  ],
+  "settings.macHost.revokedDetail": [
+    {
+      "type": 0,
+      "value": "해지된 호스트로는 작업이 오지 않아요. 다시 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요."
+    }
+  ],
+  "settings.macHost.revokedHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥의 호스트 등록이 해지됐어요."
+    }
+  ],
+  "settings.macHost.sentenceOnline": [
+    {
+      "type": 0,
+      "value": "작업을 받고 있어요. 앱을 닫으면 작업 호스트도 꺼져요."
+    }
+  ],
+  "settings.macHost.sentenceStopped": [
+    {
+      "type": 0,
+      "value": "등록돼 있지만 작업 호스트가 꺼져 있어 작업을 받지 않아요."
+    }
+  ],
+  "settings.macHost.sentenceUnreachable": [
+    {
+      "type": 0,
+      "value": "작업 호스트가 켜져 있지만 서버에 닿지 못하고 있어요."
+    }
+  ],
+  "settings.macHost.sentenceUnreachableWithLastSeen": [
+    {
+      "type": 0,
+      "value": "작업 호스트가 켜져 있지만 서버에 닿지 못하고 있어요. 마지막 연결 "
+    },
+    {
+      "type": 1,
+      "value": "lastSeen"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.macHost.startAction": [
+    {
+      "type": 0,
+      "value": "작업 호스트 켜기"
+    }
+  ],
+  "settings.macHost.starting": [
+    {
+      "type": 0,
+      "value": "켜는 중"
+    }
+  ],
+  "settings.macHost.statusOffline": [
+    {
+      "type": 0,
+      "value": "등록됨, 오프라인"
+    }
+  ],
+  "settings.macHost.statusOnline": [
+    {
+      "type": 0,
+      "value": "온라인"
+    }
+  ],
+  "settings.macHost.statusStopped": [
+    {
+      "type": 0,
+      "value": "등록됨, 꺼져 있음"
+    }
+  ],
+  "settings.macHost.stopAction": [
+    {
+      "type": 0,
+      "value": "작업 호스트 끄기"
+    }
+  ],
+  "settings.macHost.stopping": [
+    {
+      "type": 0,
+      "value": "끄는 중"
+    }
+  ],
+  "settings.macHost.title": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트"
+    }
+  ],
+  "settings.macHost.unregisterAction": [
+    {
+      "type": 0,
+      "value": "등록 해제"
+    }
+  ],
+  "settings.macHost.unregistering": [
+    {
+      "type": 0,
+      "value": "해제 중"
+    }
+  ],
+  "settings.macHost.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "서버에서 해지하고 이 맥의 호스트 키를 지울까요? 돌고 있는 원격 작업은 끝나요."
+    }
+  ],
+  "settings.macHost.workFolderLabel": [
+    {
+      "type": 0,
+      "value": "작업 폴더"
     }
   ],
   "settings.memory.backToMemory": [
@@ -40606,6 +43279,132 @@ export const catalog: MessageCatalog = {
       "value": "고친 색 없음"
     }
   ],
+  "settings.navD.groupApp": [
+    {
+      "type": 0,
+      "value": "앱·연결"
+    }
+  ],
+  "settings.navD.groupPersonal": [
+    {
+      "type": 0,
+      "value": "개인"
+    }
+  ],
+  "settings.navD.groupWorkspace": [
+    {
+      "type": 0,
+      "value": "워크스페이스"
+    }
+  ],
+  "settings.navD.scopeAccount": [
+    {
+      "type": 0,
+      "value": "내 계정"
+    }
+  ],
+  "settings.navD.scopeAccountDevice": [
+    {
+      "type": 0,
+      "value": "내 계정과 이 기기"
+    }
+  ],
+  "settings.navD.scopeDevice": [
+    {
+      "type": 0,
+      "value": "이 기기에만 저장돼요"
+    }
+  ],
+  "settings.navD.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "워크스페이스 전체"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMember": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 보여요"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMixed": [
+    {
+      "type": 0,
+      "value": "내 설정과 워크스페이스"
+    }
+  ],
+  "settings.navD.scopeWorkspaceReadable": [
+    {
+      "type": 0,
+      "value": "워크스페이스 · 누구나 볼 수 있어요"
+    }
+  ],
+  "settings.navD.sectionAiHub": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.navD.sectionAppearance": [
+    {
+      "type": 0,
+      "value": "모양"
+    }
+  ],
+  "settings.navD.sectionCode": [
+    {
+      "type": 0,
+      "value": "실행 호스트"
+    }
+  ],
+  "settings.navD.sectionDevices": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "settings.navD.sectionDevTools": [
+    {
+      "type": 0,
+      "value": "명령줄·AI 도구"
+    }
+  ],
+  "settings.navD.sectionMembers": [
+    {
+      "type": 0,
+      "value": "멤버와 초대"
+    }
+  ],
+  "settings.navD.sectionNotifications": [
+    {
+      "type": 0,
+      "value": "알림"
+    }
+  ],
+  "settings.navD.sectionProfile": [
+    {
+      "type": 0,
+      "value": "프로필"
+    }
+  ],
+  "settings.navD.sectionUpdates": [
+    {
+      "type": 0,
+      "value": "업데이트"
+    }
+  ],
+  "settings.navD.sectionUsage": [
+    {
+      "type": 0,
+      "value": "사용량"
+    }
+  ],
+  "settings.navD.sectionWorkspace": [
+    {
+      "type": 0,
+      "value": "워크스페이스"
+    }
+  ],
   "settings.notifications.alwaysDetail": [
     {
       "type": 0,
@@ -40682,6 +43481,212 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "참여한 스레드의 새 답글"
+    }
+  ],
+  "settings.notifRules.channelNote": [
+    {
+      "type": 0,
+      "value": "채널 하나만 조용히 하려면 그 채널 이름을 눌러 알림 끄기를 고르세요. 이 화면은 워크스페이스 전체에 걸리는 규칙만 다뤄요."
+    }
+  ],
+  "settings.notifRules.forbidden": [
+    {
+      "type": 0,
+      "value": "사람 멤버만 알림 규칙을 정할 수 있어요. 에이전트 계정이거나 이 워크스페이스의 멤버가 아니면 쓸 수 없어요. 멤버라면 워크스페이스에 다시 참여한 뒤 열어 보세요."
+    }
+  ],
+  "settings.notifRules.mentionOverridesMuteLabel": [
+    {
+      "type": 0,
+      "value": "알림을 끈 채널에서도 멘션은 받기"
+    }
+  ],
+  "settings.notifRules.muteChannelLabel": [
+    {
+      "type": 0,
+      "value": "채널 이름 메뉴에서 정해요"
+    }
+  ],
+  "settings.notifRules.muteChannelTitle": [
+    {
+      "type": 0,
+      "value": "채널 하나만 조용히"
+    }
+  ],
+  "settings.notifRules.pauseSaveFailed": [
+    {
+      "type": 0,
+      "value": "알림 일시 중지를 걸지 못했어요. 잠시 후 다시 시도하세요."
+    }
+  ],
+  "settings.notifRules.saveFailed": [
+    {
+      "type": 0,
+      "value": "규칙을 저장하지 못했어요. 잠시 후 다시 시도하세요."
+    }
+  ],
+  "settings.notifRules.title": [
+    {
+      "type": 0,
+      "value": "내 알림 규칙"
+    }
+  ],
+  "settings.oauthGrant.absent": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.oauthGrant.accessToken": [
+    {
+      "type": 0,
+      "value": "액세스 토큰"
+    }
+  ],
+  "settings.oauthGrant.accessTokenExpired": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "에 만료됨. 다음 턴에 서버가 갱신해요"
+    }
+  ],
+  "settings.oauthGrant.accessTokenIncluded": [
+    {
+      "type": 0,
+      "value": "함께 등록돼요"
+    }
+  ],
+  "settings.oauthGrant.accessTokenMissing": [
+    {
+      "type": 0,
+      "value": "없음. 다음 턴에 서버가 발급해요"
+    }
+  ],
+  "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
+    {
+      "type": 0,
+      "value": "보유 중 (만료 시각 미보고)"
+    }
+  ],
+  "settings.oauthGrant.accessTokenValidUntil": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지 유효"
+    }
+  ],
+  "settings.oauthGrant.accountId": [
+    {
+      "type": 0,
+      "value": "계정 ID"
+    }
+  ],
+  "settings.oauthGrant.accountLabelEmpty": [
+    {
+      "type": 0,
+      "value": "누구의 구독인지 적으세요. 이 연결이 쓰는 사용량은 그 사람의 한도에서 나가요."
+    }
+  ],
+  "settings.oauthGrant.baseUrlEmpty": [
+    {
+      "type": 0,
+      "value": "provider 주소를 입력하세요."
+    }
+  ],
+  "settings.oauthGrant.baseUrlInvalidScheme": [
+    {
+      "type": 0,
+      "value": "주소는 http:// 또는 https:// 로 시작해야 해요."
+    }
+  ],
+  "settings.oauthGrant.kindBearer": [
+    {
+      "type": 0,
+      "value": "키"
+    }
+  ],
+  "settings.oauthGrant.kindEnv": [
+    {
+      "type": 0,
+      "value": "서버 환경값"
+    }
+  ],
+  "settings.oauthGrant.kindOAuth": [
+    {
+      "type": 0,
+      "value": "ChatGPT 계정 (OAuth)"
+    }
+  ],
+  "settings.oauthGrant.oauthClient": [
+    {
+      "type": 0,
+      "value": "OAuth 클라이언트"
+    }
+  ],
+  "settings.oauthGrant.pasteEmpty": [
+    {
+      "type": 0,
+      "value": "auth.json 내용을 붙여넣으세요."
+    }
+  ],
+  "settings.oauthGrant.pasteInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON으로 읽지 못했어요. auth.json 파일 내용을 잘라내지 말고 그대로 붙여넣으세요."
+    }
+  ],
+  "settings.oauthGrant.pasteNotObject": [
+    {
+      "type": 0,
+      "value": "auth.json은 중괄호로 시작하는 객체여야 해요. 파일 전체를 붙여넣었는지 확인하세요."
+    }
+  ],
+  "settings.oauthGrant.pasteRefreshTokenMissing": [
+    {
+      "type": 0,
+      "value": "tokens.refresh_token이 없어요. Codex CLI 로그인을 마친 계정의 auth.json인지 확인하세요."
+    }
+  ],
+  "settings.oauthGrant.pasteTokensMissing": [
+    {
+      "type": 0,
+      "value": "tokens 객체가 없어요. ~/.codex/auth.json 파일 전체를 붙여넣었는지 확인하세요."
+    }
+  ],
+  "settings.oauthGrant.pasteTokensNotObject": [
+    {
+      "type": 0,
+      "value": "tokens 값이 객체가 아니에요. ~/.codex/auth.json 파일을 편집하지 말고 그대로 붙여넣으세요."
+    }
+  ],
+  "settings.oauthGrant.present": [
+    {
+      "type": 0,
+      "value": "확인됨"
+    }
+  ],
+  "settings.oauthGrant.refreshToken": [
+    {
+      "type": 0,
+      "value": "갱신 토큰"
+    }
+  ],
+  "settings.oauthGrant.refreshTokenRead": [
+    {
+      "type": 0,
+      "value": "읽었어요"
+    }
+  ],
+  "settings.oauthGrant.tokenEndpoint": [
+    {
+      "type": 0,
+      "value": "토큰 엔드포인트"
     }
   ],
   "settings.profile.accountDescription": [
@@ -40894,6 +43899,138 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "구독 잔여량"
+    }
+  ],
+  "settings.secretInput.hide": [
+    {
+      "type": 0,
+      "value": "키 가리기"
+    }
+  ],
+  "settings.secretInput.show": [
+    {
+      "type": 0,
+      "value": "키 보기"
+    }
+  ],
+  "settings.shellD.backToApp": [
+    {
+      "type": 0,
+      "value": "앱으로 돌아가기"
+    }
+  ],
+  "settings.shellD.errorBoundaryMessage": [
+    {
+      "type": 0,
+      "value": "서버에서 받은 설정을 읽지 못했어요."
+    }
+  ],
+  "settings.shellD.errorBoundaryTitle": [
+    {
+      "type": 0,
+      "value": "이 설정을 열지 못했어요"
+    }
+  ],
+  "settings.shellD.navAriaLabel": [
+    {
+      "type": 0,
+      "value": "설정 섹션"
+    }
+  ],
+  "settings.shellD.previewAgentHandle": [
+    {
+      "type": 0,
+      "value": "@kim"
+    }
+  ],
+  "settings.shellD.previewAgentInitial": [
+    {
+      "type": 0,
+      "value": "김"
+    }
+  ],
+  "settings.shellD.previewAgentOwner": [
+    {
+      "type": 0,
+      "value": "· 지후 님이 관리"
+    }
+  ],
+  "settings.shellD.previewAgentReply": [
+    {
+      "type": 0,
+      "value": "확인했어요. 바로 정리할게요.\n\n바뀐 곳은 두 군데예요.\n\n- 배포 노트 요약\n- 설정 기본값 정리"
+    }
+  ],
+  "settings.shellD.previewAuthorInitial": [
+    {
+      "type": 0,
+      "value": "지"
+    }
+  ],
+  "settings.shellD.previewAuthorName": [
+    {
+      "type": 0,
+      "value": "지후"
+    }
+  ],
+  "settings.shellD.previewBadge": [
+    {
+      "type": 0,
+      "value": "미리보기"
+    }
+  ],
+  "settings.shellD.previewLinkDesc": [
+    {
+      "type": 0,
+      "value": "이번 배포에서 바뀐 점을 정리했어요."
+    }
+  ],
+  "settings.shellD.previewLinkDomain": [
+    {
+      "type": 0,
+      "value": "example.com"
+    }
+  ],
+  "settings.shellD.previewLinkTitle": [
+    {
+      "type": 0,
+      "value": "v0.1.19 릴리스 노트"
+    }
+  ],
+  "settings.shellD.previewMessageFirst": [
+    {
+      "type": 0,
+      "value": "이번 주 배포 노트를 올렸어요."
+    }
+  ],
+  "settings.shellD.previewMessageLinkLead": [
+    {
+      "type": 0,
+      "value": "릴리스 노트는 여기 있어요."
+    }
+  ],
+  "settings.shellD.previewMessageSecond": [
+    {
+      "type": 0,
+      "value": "3쪽 숫자만 같이 봐 주세요."
+    }
+  ],
+  "settings.shellD.themePreviewMuted": [
+    {
+      "type": 0,
+      "value": "김인턴 답장"
+    }
+  ],
+  "settings.shellD.themePreviewPill": [
+    {
+      "type": 0,
+      "value": "새 글 3"
+    }
+  ],
+  "settings.shellD.themePreviewTitle": [
+    {
+      "type": 0,
+      "value": "오늘 배포"
     }
   ],
   "settings.shortcuts.cancel": [
@@ -41248,6 +44385,310 @@ export const catalog: MessageCatalog = {
       "value": "없음"
     }
   ],
+  "settings.teamKey.apiKeyLabel": [
+    {
+      "type": 0,
+      "value": "API 키"
+    }
+  ],
+  "settings.teamKey.apiKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "키를 붙여 넣으세요"
+    }
+  ],
+  "settings.teamKey.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.teamKey.confirmReplace": [
+    {
+      "type": 0,
+      "value": "지금 팀 AI 키("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": ")를 이 키로 바꿔요. 팀 에이전트는 바로 새 키로 대답해요. 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."
+    }
+  ],
+  "settings.teamKey.confirmReplaceFailed": [
+    {
+      "type": 0,
+      "value": "지금 팀 AI 키("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": ")를 이 키로 바꿔요. 팀 에이전트는 바로 새 키로 대답해요. 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustom": [
+    {
+      "type": 0,
+      "value": "지금 팀 AI 키("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": ")를 이 키로 바꿔요. 주소도 새로 넣은 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustomFailed": [
+    {
+      "type": 0,
+      "value": "지금 팀 AI 키("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": ")를 이 키로 바꿔요. 주소도 새로 넣은 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePreset": [
+    {
+      "type": 0,
+      "value": "지금 팀 AI 키("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": ")를 이 키로 바꿔요. 주소도 "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePresetFailed": [
+    {
+      "type": 0,
+      "value": "지금 팀 AI 키("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": ")를 이 키로 바꿔요. 주소도 "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
+    }
+  ],
+  "settings.teamKey.currentAddressChip": [
+    {
+      "type": 0,
+      "value": "지금 주소 · "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.teamKey.currentAddressNote": [
+    {
+      "type": 0,
+      "value": "지금 주소("
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": ")에 새 키를 넣어요."
+    }
+  ],
+  "settings.teamKey.customAddressChip": [
+    {
+      "type": 0,
+      "value": "직접 주소"
+    }
+  ],
+  "settings.teamKey.customUrlHint": [
+    {
+      "type": 0,
+      "value": "OpenAI 호환 주소만 받아요. 사내 프록시나 다른 provider를 쓸 때 넣어요."
+    }
+  ],
+  "settings.teamKey.customUrlLabel": [
+    {
+      "type": 0,
+      "value": "provider 주소"
+    }
+  ],
+  "settings.teamKey.customUrlPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://api.example.com/v1"
+    }
+  ],
+  "settings.teamKey.formLabel": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 넣기"
+    }
+  ],
+  "settings.teamKey.keyHint": [
+    {
+      "type": 0,
+      "value": "저장하면 다시 보이지 않아요. 마스킹 꼬리만 남아요. 이 칸의 값은 채팅·초안에 남지 않아요."
+    }
+  ],
+  "settings.teamKey.keyRequired": [
+    {
+      "type": 0,
+      "value": "키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요."
+    }
+  ],
+  "settings.teamKey.noPresets": [
+    {
+      "type": 0,
+      "value": "이 서버는 provider 목록을 주지 않아요. 주소는 AI의 팀 AI 키에서 넣어 주세요."
+    }
+  ],
+  "settings.teamKey.providerLegendCard": [
+    {
+      "type": 0,
+      "value": "API 제공자"
+    }
+  ],
+  "settings.teamKey.providerLegendSettings": [
+    {
+      "type": 0,
+      "value": "provider"
+    }
+  ],
+  "settings.teamKey.replaceSaveAndCheck": [
+    {
+      "type": 0,
+      "value": "바꿔 저장하고 확인"
+    }
+  ],
+  "settings.teamKey.saveAndCheck": [
+    {
+      "type": 0,
+      "value": "저장하고 확인"
+    }
+  ],
+  "settings.teamKey.saveErrorCleared": [
+    {
+      "type": 1,
+      "value": "error"
+    },
+    {
+      "type": 0,
+      "value": " 키는 칸에서 지웠으니 다시 붙여 넣어 주세요."
+    }
+  ],
+  "settings.teamKey.saving": [
+    {
+      "type": 0,
+      "value": "저장 중"
+    }
+  ],
+  "settings.teamKey.unlinkAgentPaused": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "settings.teamKey.unlinkAgentWherePaused": [
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": " · 일시정지"
+    }
+  ],
+  "settings.teamKey.unlinkConfirm": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
+    }
+  ],
+  "settings.teamKey.unlinking": [
+    {
+      "type": 0,
+      "value": "끊는 중"
+    }
+  ],
+  "settings.teamKey.unlinkLegacyNote": [
+    {
+      "type": 0,
+      "value": "내부용 연결이라 같은 방식으로는 다시 만들 수 없어요. 끊은 뒤에는 API 키로 연결하세요."
+    }
+  ],
+  "settings.teamKey.unlinkLoading": [
+    {
+      "type": 0,
+      "value": "이 키를 쓰는 팀 에이전트를 찾고 있어요."
+    }
+  ],
+  "settings.teamKey.unlinkLoadingReason": [
+    {
+      "type": 0,
+      "value": "영향 받는 에이전트를 불러오는 중이라 아직 끊을 수 없어요."
+    }
+  ],
+  "settings.teamRoles.hintWithAlwaysOn": [
+    {
+      "type": 1,
+      "value": "hint"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "alwaysOn"
+    }
+  ],
+  "settings.teamRoles.unavailableWithReason": [
+    {
+      "type": 1,
+      "value": "unavailable"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "settings.terminal.bindingClose": [
     {
       "type": 0,
@@ -41426,6 +44867,136 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 어둡게로 돌아가요."
+    }
+  ],
+  "settings.themeCard.accentDefault": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.themeCard.accentDescriptionDawnsky": [
+    {
+      "type": 0,
+      "value": "안 읽은 표시, 멘션, 선택 링에 쓰는 색이에요. 주 버튼의 색은 바뀌지 않아요. 기본은 새벽이에요."
+    }
+  ],
+  "settings.themeCard.accentDescriptionOther": [
+    {
+      "type": 0,
+      "value": "안 읽은 표시, 멘션, 선택 링에 쓰는 색이에요. 주 버튼의 색은 바뀌지 않아요. 기본은 이 테마의 색이에요."
+    }
+  ],
+  "settings.themeCard.accentLabel": [
+    {
+      "type": 0,
+      "value": "강조색"
+    }
+  ],
+  "settings.themeCard.accentUnavailableWithFallback": [
+    {
+      "type": 1,
+      "value": "reasons"
+    },
+    {
+      "type": 0,
+      "value": " 고른 강조색은 이 테마에서 쓸 수 없어 기본 색으로 보여요."
+    }
+  ],
+  "settings.themeCard.galleryHintDark": [
+    {
+      "type": 0,
+      "value": "다크가 있는 테마만 보여요. 라이트 전용 테마는 라이트에서 골라요."
+    }
+  ],
+  "settings.themeCard.galleryHintLight": [
+    {
+      "type": 0,
+      "value": "라이트가 있는 테마만 보여요. 다크 전용 테마는 다크에서 골라요."
+    }
+  ],
+  "settings.themeCard.galleryHintSystem": [
+    {
+      "type": 0,
+      "value": "라이트와 다크를 모두 가진 테마만 보여요. 한쪽만 있는 테마는 라이트나 다크에서 골라요."
+    }
+  ],
+  "settings.themeCard.modeDark": [
+    {
+      "type": 0,
+      "value": "다크"
+    }
+  ],
+  "settings.themeCard.modeHintDark": [
+    {
+      "type": 0,
+      "value": "기기 설정과 상관없이 어두운 하늘로 고정해요."
+    }
+  ],
+  "settings.themeCard.modeHintLight": [
+    {
+      "type": 0,
+      "value": "기기 설정과 상관없이 밝은 종이로 고정해요."
+    }
+  ],
+  "settings.themeCard.modeHintSystemDark": [
+    {
+      "type": 0,
+      "value": "이 기기의 라이트/다크 설정을 그대로 써요. 지금 이 기기의 시스템은 다크예요."
+    }
+  ],
+  "settings.themeCard.modeHintSystemLight": [
+    {
+      "type": 0,
+      "value": "이 기기의 라이트/다크 설정을 그대로 써요. 지금 이 기기의 시스템은 라이트예요."
+    }
+  ],
+  "settings.themeCard.modeLabel": [
+    {
+      "type": 0,
+      "value": "색 모드"
+    }
+  ],
+  "settings.themeCard.modeLight": [
+    {
+      "type": 0,
+      "value": "라이트"
+    }
+  ],
+  "settings.themeCard.modeSystem": [
+    {
+      "type": 0,
+      "value": "시스템"
+    }
+  ],
+  "settings.themeCard.previewDescription": [
+    {
+      "type": 0,
+      "value": "고른 테마·색 모드·강조색으로 앱이 이렇게 보여요."
+    }
+  ],
+  "settings.themeCard.previewLabel": [
+    {
+      "type": 0,
+      "value": "미리보기"
+    }
+  ],
+  "settings.themeCard.styleDescription": [
+    {
+      "type": 0,
+      "value": "앱 전체에 쓰는 색 조합이에요. 라이트와 다크를 모두 가진 테마는 색 모드에 맞춰 바뀌어요."
+    }
+  ],
+  "settings.themeCard.styleLabel": [
+    {
+      "type": 0,
+      "value": "테마 스타일"
+    }
+  ],
+  "settings.themeCard.styleUnavailable": [
+    {
+      "type": 0,
+      "value": "테마 목록을 불러오지 못했어요. 앱을 새로 고치면 다시 불러와요."
     }
   ],
   "settings.thisMac.changed": [
@@ -42639,6 +46210,350 @@ export const catalog: MessageCatalog = {
       "value": "30일로 보기"
     }
   ],
+  "settings.webhook.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 만들 수 있어요."
+    }
+  ],
+  "settings.webhook.busyRowReason": [
+    {
+      "type": 0,
+      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 회전하거나 폐기할 수 있어요."
+    }
+  ],
+  "settings.webhook.channelLabel": [
+    {
+      "type": 0,
+      "value": "받을 채널"
+    }
+  ],
+  "settings.webhook.channelNotFound": [
+    {
+      "type": 0,
+      "value": "채널을 찾을 수 없음"
+    }
+  ],
+  "settings.webhook.channelRequiredError": [
+    {
+      "type": 0,
+      "value": "받을 채널을 먼저 고르세요."
+    }
+  ],
+  "settings.webhook.copyReceiveUrlAction": [
+    {
+      "type": 0,
+      "value": "수신 URL 복사"
+    }
+  ],
+  "settings.webhook.copySecretAction": [
+    {
+      "type": 0,
+      "value": "서명 비밀 복사"
+    }
+  ],
+  "settings.webhook.createAction": [
+    {
+      "type": 0,
+      "value": "주소 만들기"
+    }
+  ],
+  "settings.webhook.createSubsectionLine": [
+    {
+      "type": 0,
+      "value": "발급된 비밀값은 이 화면을 벗어나면 다시 볼 수 없어요."
+    }
+  ],
+  "settings.webhook.emptyDetail": [
+    {
+      "type": 0,
+      "value": "아래에서 받을 채널과 수신 방식을 정하면 수신 주소가 발급돼요."
+    }
+  ],
+  "settings.webhook.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 만든 주소가 없어요."
+    }
+  ],
+  "settings.webhook.introLine1": [
+    {
+      "type": 0,
+      "value": "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 수신 주소를 발급해요."
+    }
+  ],
+  "settings.webhook.introLine2": [
+    {
+      "type": 0,
+      "value": "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요."
+    }
+  ],
+  "settings.webhook.modeLegend": [
+    {
+      "type": 0,
+      "value": "수신 방식"
+    }
+  ],
+  "settings.webhook.nameHint": [
+    {
+      "type": 0,
+      "value": "목록에서 이 주소를 구별하는 값이에요. "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "자까지."
+    }
+  ],
+  "settings.webhook.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.webhook.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "배포 알림 (GitHub Actions)"
+    }
+  ],
+  "settings.webhook.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "받을 수 있는 채널이 없어요"
+    }
+  ],
+  "settings.webhook.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "받을 수 있는 채널이 없어 아직 만들 수 없어요. 채널을 하나 만든 뒤 여기로 돌아오세요."
+    }
+  ],
+  "settings.webhook.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "수신 주소가 필요하면 소유자·관리자에게 요청하세요."
+    }
+  ],
+  "settings.webhook.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "채널로 들어오는 주소는 소유자·관리자만 만들고 폐기할 수 있어요."
+    }
+  ],
+  "settings.webhook.receiveUrlLabel": [
+    {
+      "type": 0,
+      "value": "수신 URL"
+    }
+  ],
+  "settings.webhook.revealDoneAction": [
+    {
+      "type": 0,
+      "value": "저장했어요"
+    }
+  ],
+  "settings.webhook.revokeAction": [
+    {
+      "type": 0,
+      "value": "폐기"
+    }
+  ],
+  "settings.webhook.revoking": [
+    {
+      "type": 0,
+      "value": "폐기 중"
+    }
+  ],
+  "settings.webhook.rotateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "회전"
+    }
+  ],
+  "settings.webhook.rotateOverlapNote": [
+    {
+      "type": 0,
+      "value": "이전 비밀값은 아래 만료 시각까지 계속 받아요. 보내는 쪽을 그 전에 바꾸세요."
+    }
+  ],
+  "settings.webhook.rotateSecretAction": [
+    {
+      "type": 0,
+      "value": "비밀값 회전"
+    }
+  ],
+  "settings.webhook.rotating": [
+    {
+      "type": 0,
+      "value": "회전 중"
+    }
+  ],
+  "settings.webhook.rowActionAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.webhook.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "서명 비밀"
+    }
+  ],
+  "settings.webhook.title": [
+    {
+      "type": 0,
+      "value": "웹훅"
+    }
+  ],
+  "settings.workHost.checkingAccount": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "」 계정을 확인하고 있어요."
+    }
+  ],
+  "settings.workHost.copyIdLabel": [
+    {
+      "type": 0,
+      "value": "호스트 ID 복사"
+    }
+  ],
+  "settings.workHost.copyIdSubject": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 끝자리 "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.description": [
+    {
+      "type": 0,
+      "value": "에이전트가 실제로 명령을 돌리는 자리예요. 데스크탑 앱은 설정의 「기기」에서 이 맥을 등록하고, 리눅스 서버의 workd 데몬은 스스로 등록해요. 온라인 여부는 서버가 정하고 30초마다 다시 읽어요. 호스트 키는 그 호스트를 떠나지 않아요."
+    }
+  ],
+  "settings.workHost.emptyDetail": [
+    {
+      "type": 0,
+      "value": "oort 데스크탑 앱의 설정 「기기」에서 이 맥을 등록하면 여기에 나타나고, 리눅스 서버는 workd 데몬이 켜질 때 스스로 등록해요."
+    }
+  ],
+  "settings.workHost.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "등록된 호스트가 아직 없어요."
+    }
+  ],
+  "settings.workHost.hostIdTail": [
+    {
+      "type": 0,
+      "value": "ID "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.lastSeenSince": [
+    {
+      "type": 0,
+      "value": "마지막 연결 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "초대가 아직 처리되지 않았는지 워크스페이스 관리자에게 확인하세요."
+    }
+  ],
+  "settings.workHost.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "등록된 호스트 목록은 이 워크스페이스의 멤버만 볼 수 있어요."
+    }
+  ],
+  "settings.workHost.otherPersonalDesc": [
+    {
+      "type": 0,
+      "value": "다른 멤버의 개인 호스트예요."
+    }
+  ],
+  "settings.workHost.refreshLabel": [
+    {
+      "type": 0,
+      "value": "등록 목록 다시 불러오기"
+    }
+  ],
+  "settings.workHost.reloading": [
+    {
+      "type": 0,
+      "value": "다시 불러오는 중"
+    }
+  ],
+  "settings.workHost.revokedCountLabel": [
+    {
+      "type": 0,
+      "value": ", 해지"
+    }
+  ],
+  "settings.workHost.revokedSince": [
+    {
+      "type": 0,
+      "value": "해지 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.thisServer": [
+    {
+      "type": 0,
+      "value": "이 서버"
+    }
+  ],
+  "settings.workHost.title": [
+    {
+      "type": 0,
+      "value": "등록된 호스트"
+    }
+  ],
+  "settings.workHost.usableCountLabel": [
+    {
+      "type": 0,
+      "value": "사용 가능"
+    }
+  ],
   "settings.workspace.avatarChange": [
     {
       "type": 0,
@@ -42917,6 +46832,200 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 이름"
+    }
+  ],
+  "settings.workTier.cloudTarget": [
+    {
+      "type": 0,
+      "value": "oort Cloud"
+    }
+  ],
+  "settings.workTier.hostsLoadError": [
+    {
+      "type": 0,
+      "value": "등록된 호스트를 불러오지 못해 지금은 대상을 고를 수 없어요. 잠시 뒤 다시 확인하세요."
+    }
+  ],
+  "settings.workTier.hostsLoading": [
+    {
+      "type": 0,
+      "value": "등록된 호스트를 불러오는 중이에요. 목록이 도착하면 대상을 고를 수 있어요."
+    }
+  ],
+  "settings.workTier.inheritedHint": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본값을 상속 중이에요. 다른 값을 골라 저장하면 내 정책이 돼요."
+    }
+  ],
+  "settings.workTier.loadPolicyError": [
+    {
+      "type": 0,
+      "value": "정책을 불러오지 못했어요. 기존 세션은 그대로 유지돼요."
+    }
+  ],
+  "settings.workTier.loadWorkspaceError": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본값을 불러오지 못했어요."
+    }
+  ],
+  "settings.workTier.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "초대가 아직 처리되지 않았는지 워크스페이스 관리자에게 확인하세요."
+    }
+  ],
+  "settings.workTier.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "내 정책은 이 워크스페이스의 멤버만 보고 바꿀 수 있어요."
+    }
+  ],
+  "settings.workTier.myPolicyTitle": [
+    {
+      "type": 0,
+      "value": "내 정책"
+    }
+  ],
+  "settings.workTier.needsTargetHint": [
+    {
+      "type": 0,
+      "value": "자동 재개는 재개 대상을 고른 뒤에 저장돼요."
+    }
+  ],
+  "settings.workTier.onlyCloudAvailable": [
+    {
+      "type": 0,
+      "value": "등록된 호스트 중 고를 수 있는 것이 없어 oort Cloud만 고를 수 있어요."
+    }
+  ],
+  "settings.workTier.pickTarget": [
+    {
+      "type": 0,
+      "value": "대상 고르기"
+    }
+  ],
+  "settings.workTier.policyDescription": [
+    {
+      "type": 0,
+      "value": "세션을 돌리던 호스트를 잃었을 때 무엇을 할지 정해요. 이미 돌고 있는 세션은 이 값을 바꿔도 그대로예요."
+    }
+  ],
+  "settings.workTier.policyTitle": [
+    {
+      "type": 0,
+      "value": "호스트 상실 시 재개"
+    }
+  ],
+  "settings.workTier.reloadPolicy": [
+    {
+      "type": 0,
+      "value": "정책 다시 불러오기"
+    }
+  ],
+  "settings.workTier.reloadWorkspaceDefaults": [
+    {
+      "type": 0,
+      "value": "기본값 다시 불러오기"
+    }
+  ],
+  "settings.workTier.resumeTarget": [
+    {
+      "type": 0,
+      "value": "재개 대상"
+    }
+  ],
+  "settings.workTier.resumeTargetAriaLabel": [
+    {
+      "type": 1,
+      "value": "scopeTitle"
+    },
+    {
+      "type": 0,
+      "value": " 재개 대상"
+    }
+  ],
+  "settings.workTier.revert": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "settings.workTier.revertAriaLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 되돌리기"
+    }
+  ],
+  "settings.workTier.saveMyPolicy": [
+    {
+      "type": 0,
+      "value": "내 정책 저장"
+    }
+  ],
+  "settings.workTier.saveWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본 저장"
+    }
+  ],
+  "settings.workTier.savingHint": [
+    {
+      "type": 0,
+      "value": "정책을 저장하는 중이에요."
+    }
+  ],
+  "settings.workTier.staleIneligible": [
+    {
+      "type": 0,
+      "value": "지금 저장된 대상은 이 정책이 쓸 수 없는 호스트여서 이 정책은 실행되지 않아요. 다른 대상을 고른 뒤 저장하세요."
+    }
+  ],
+  "settings.workTier.staleMissing": [
+    {
+      "type": 0,
+      "value": "지금 저장된 대상이 등록 목록에 없어 이 정책은 실행되지 않아요. 다른 대상을 고른 뒤 저장하세요."
+    }
+  ],
+  "settings.workTier.staleRevoked": [
+    {
+      "type": 0,
+      "value": "지금 저장된 대상은 해지된 호스트여서 이 정책은 실행되지 않아요. 다른 대상을 고른 뒤 저장하세요."
+    }
+  ],
+  "settings.workTier.unsavedHint": [
+    {
+      "type": 0,
+      "value": "아직 저장되지 않았어요. 저장 버튼을 눌러야 적용돼요."
+    }
+  ],
+  "settings.workTier.workspaceDefaultDenied": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본값은 소유자나 관리자만 보고 바꿔요. 내 정책은 그 기본값 위에 얹혀요."
+    }
+  ],
+  "settings.workTier.workspaceDefaultDesc": [
+    {
+      "type": 0,
+      "value": "내 정책을 따로 정하지 않은 멤버에게 적용돼요. 내 정책은 설정의 기기에서 정해요."
+    }
+  ],
+  "settings.workTier.workspaceDefaultShortTitle": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본"
+    }
+  ],
+  "settings.workTier.workspaceDefaultTitle": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본 재개 정책"
     }
   ],
   "sidebar.action.acknowledge": [

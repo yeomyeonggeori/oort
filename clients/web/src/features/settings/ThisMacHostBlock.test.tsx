@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider, type UseQueryResult } from "@tanstack
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkHost } from "@momo/core/features/settings/api";
 import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // #2778 설정 › 기기 › 이 맥의 작업 호스트 (#3578 S4가 코드 실행 호스트에서 옮겼다).
@@ -101,9 +104,11 @@ function row(over: Partial<WorkHost> = {}): WorkHost {
 
 let root: Root;
 let container: HTMLDivElement;
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -129,11 +134,14 @@ async function render(status: LocalWorkHostStatus, hosts: WorkHost[] | undefined
   const query = { data: hosts } as UseQueryResult<WorkHost[], unknown>;
   await act(async () => {
     root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(ThisMacHostBlock, { workspaceId, hosts: query, offline })
-      )
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(ThisMacHostBlock, { workspaceId, hosts: query, offline })
+        ),
+      })
     );
   });
   await act(async () => {

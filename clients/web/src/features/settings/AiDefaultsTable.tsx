@@ -77,15 +77,6 @@ import { useBlockedReason } from "@/features/common/BlockedReason";
 /** 허브 표의 묶음 차례(시안 10 H4): 「팀 모두」 → 「나만」. 줄의 묶음은 코어 `AI_HUB_DEFAULT_ROWS`의 `serves`가 정한다. */
 const HUB_GROUPS = ["team", "me"] as const;
 
-/** 운영자, 팀 줄을 아직 읽는 중. 실패라고 말하지 않는다(design-review #3042 H1). */
-const TEAM_FOOT_OPERATOR_LOADING = "팀 줄은 운영자만 바꿔요.";
-/** 운영자인데 팀 줄을 읽지 못했다(옛 서버 404·오류). 저장 칸이 없다는 사실만. */
-const TEAM_FOOT_OPERATOR =
-  "팀 줄은 운영자만 바꿔요. 이 서버에서 팀 줄을 불러오지 못해 지금은 서버가 정한 값을 보여 줘요.";
-const TEAM_FOOT_MEMBER = "팀 줄은 이 서버의 운영자만 바꿀 수 있어요.";
-const PERSONAL_FOOT =
-  "내 구독은 나만 보는 결과에만 쓰여요. 팀 에이전트와 요약은 내 구독으로 넘어가지 않아요.";
-
 /**
  * 팀 줄의 서버 값(#3042). `ready` = default-ai GET 200(운영자), `hidden` = 403,
  * `error` = 그 밖(옛 서버 404 포함), `loading` = 아직 모름.
@@ -207,7 +198,11 @@ export function AiDefaultsTable({
           })}
         </div>
       ) : (
-        <ul className="flex min-w-0 flex-col" aria-label="기능마다 부를 AI" data-testid="ai-defaults-table">
+        <ul
+          className="flex min-w-0 flex-col"
+          aria-label={formatMessage("settings.aiDefaults.tableLabel")}
+          data-testid="ai-defaults-table"
+        >
           {tableRows.map((row, index) => (
             <DefaultRow
               key={row.id}
@@ -225,21 +220,25 @@ export function AiDefaultsTable({
           ))}
         </ul>
       )}
-      <AiFoot>{variant === "hub" ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootPersonal) : PERSONAL_FOOT}</AiFoot>
+      <AiFoot>
+        {variant === "hub"
+          ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootPersonal)
+          : formatMessage("settings.aiDefaults.personalFoot")}
+      </AiFoot>
       {operator !== null && (
         <AiFoot>
           <span data-testid="ai-defaults-team-foot" data-operator={operator ? "yes" : "no"}>
             {!operator
               ? variant === "hub"
                 ? formatMessage("aiHub.modelsKeys.readOnlyFoot")
-                : TEAM_FOOT_MEMBER
+                : formatMessage("settings.aiDefaults.teamFootMember")
               : team?.status === "ready"
                 ? variant === "hub"
                   ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootTeam)
                   : TEAM_DEFAULTS_APPLIED
                 : team?.status === "error"
-                  ? TEAM_FOOT_OPERATOR
-                  : TEAM_FOOT_OPERATOR_LOADING}
+                  ? formatMessage("settings.aiDefaults.teamFootOperator")
+                  : formatMessage("settings.aiDefaults.teamFootOperatorLoading")}
           </span>
         </AiFoot>
       )}
@@ -282,8 +281,8 @@ function DefaultRow({
   const describedBy = ["model", "note", "fallback", "saved", "error"].map(lineId).join(" ");
 
   let choice;
-  // 허브 「바꾸는 사람」 칸의 개인 줄 문장. 칸이 잠겨 있으면 「내가 바꿔요」라고 말하지 않는다.
-  let personalWho = "내가 바꿔요";
+  // 허브 「바꾸는 사람」 칸의 잠긴 개인 줄 문장. 바꿀 수 있으면 null(표시하지 않는다).
+  let personalWho: string | null = null;
   // 운영자에게 열린 팀 줄: 「운영자」 표지에 자물쇠를 달지 않는다(잠김이 아니다).
   let teamEditable = false;
   const formatMessage = useFormatMessage();
@@ -293,20 +292,20 @@ function DefaultRow({
     if (id !== "appCommand" && input.browserTab) {
       choice = (
         <ReadOnlyBox hub={hub} locked lockTestId={`ai-default-${row.id}-locked`}>
-          데스크탑 앱에서 고를 수 있어요
+          {formatMessage("settings.aiDefaults.pickInDesktop")}
         </ReadOnlyBox>
       );
-      personalWho = "데스크탑에서 바꿔요";
+      personalWho = formatMessage("settings.aiDefaults.changeInDesktop");
     } else if (id !== "appCommand" && !accountsKnown) {
-      choice = <ReadOnlyBox hub={hub}>이 맥의 계정을 확인하고 있어요</ReadOnlyBox>;
+      choice = <ReadOnlyBox hub={hub}>{formatMessage("settings.aiDefaults.checkingMacAccounts")}</ReadOnlyBox>;
     } else if (id === "appCommand" && input.teamKey.status !== "present") {
       // 팀 키가 있다고 읽은 때만 고르는 칸이다. 그 밖에는 이유를 적은 읽기 전용 칸.
       choice = (
         <ReadOnlyBox hub={hub} locked lockTestId={`ai-default-${row.id}-locked`}>
-          {resolved.state === "blocked" ? "쓸 수 있는 자격이 없어요" : resolved.using}
+          {resolved.state === "blocked" ? formatMessage("settings.aiDefaults.noUsableCredential") : resolved.using}
         </ReadOnlyBox>
       );
-      personalWho = "지금은 팀 키만 써요";
+      personalWho = formatMessage("settings.aiDefaults.teamKeyOnlyNow");
     } else {
       const options = optionsFor(id, input);
       // 저장한 계정이 목록에서 사라졌으면 그 값을 선택지로 남겨 둔다: 칸이 다른 값을
@@ -317,7 +316,7 @@ function DefaultRow({
               key: credentialKey(saved),
               name: credentialName(saved, input.teamKey),
               source: credentialSource(saved),
-              unavailable: "목록에 없음",
+              unavailable: formatMessage("settings.aiDefaults.notInList"),
             }
           : null;
       const value = saved ? credentialKey(saved) : id === "appCommand" ? "teamKey" : "";
@@ -331,13 +330,21 @@ function DefaultRow({
           aria-describedby={describedBy}
           value={value}
           title={fullText}
-          placeholder={id === "appCommand" ? "선택하세요" : AI_DEFAULT_UNSET_LABEL[id]}
+          placeholder={
+            id === "appCommand" ? formatMessage("settings.aiDefaults.selectPlaceholder") : AI_DEFAULT_UNSET_LABEL[id]
+          }
           options={[
             ...(id !== "appCommand" ? [{ value: "", label: AI_DEFAULT_UNSET_LABEL[id] }] : []),
             ...options.map((option) => ({ value: option.key, label: optionText(option) })),
             ...(orphan ? [{ value: orphan.key, label: optionText(orphan) }] : []),
             ...(id === "appCommand"
-              ? [{ value: "profile-pending", label: "내 구독 · 준비 중", disabled: true }]
+              ? [
+                  {
+                    value: "profile-pending",
+                    label: formatMessage("settings.aiDefaults.mySubscriptionPending"),
+                    disabled: true,
+                  },
+                ]
               : []),
           ]}
           className={cn(hub ? "h-field" : "h-control", "rounded-md text-meta")}
@@ -409,7 +416,7 @@ function DefaultRow({
           aria-describedby={describedBy}
           value={value}
           title={current?.text}
-          placeholder="선택하세요"
+          placeholder={formatMessage("settings.aiDefaults.selectPlaceholder")}
           options={options.map((option) => ({ value: option.key, label: option.text }))}
           className={cn(
             hub ? "h-field" : "h-control",
@@ -431,7 +438,7 @@ function DefaultRow({
       if (note) lines.push({ key: "model", text: note, tone: "muted" });
     }
     if (pending !== undefined) {
-      lines.push({ key: "saved", text: "저장하고 있어요", tone: "muted" });
+      lines.push({ key: "saved", text: formatMessage("settings.aiDefaults.saving"), tone: "muted" });
     }
     if (saved && !saved.linkResolved && pending === undefined) {
       lines.push({ key: "saved", text: linkUnresolvedSentence(saved, canPick), tone: "warn" });
@@ -510,7 +517,7 @@ function DefaultRow({
             </span>
           ))}
           {/* 잠긴 내 줄의 까닭(앱 명령은 팀 키만). 브라우저 탭 줄은 값 자체가 「데스크탑 앱에서 고를 수 있어요」라 되풀이하지 않는다. */}
-          {personal && personalWho !== "내가 바꿔요" && !(row.id !== "appCommand" && input.browserTab) ? (
+          {personal && personalWho !== null && !(row.id !== "appCommand" && input.browserTab) ? (
             <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-who`}>
               {personalWho}
             </span>
@@ -561,13 +568,13 @@ function DefaultRow({
       </div>
       <span data-slot="who" className="flex h-control items-center text-meta">
         {personal ? (
-          <span className="text-agent">내 AI 계정</span>
+          <span className="text-agent">{formatMessage("settings.aiDefaults.whoMyAccount")}</span>
         ) : teamEditable ? (
-          <span className="text-ink-muted">운영자</span>
+          <span className="text-ink-muted">{formatMessage("settings.aiDefaults.whoOperator")}</span>
         ) : (
           <span className="inline-flex items-center gap-1 text-ink-muted">
             <Lock className="size-3 shrink-0" aria-hidden="true" />
-            운영자
+            {formatMessage("settings.aiDefaults.whoOperator")}
           </span>
         )}
       </span>

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   acknowledgeReady,
   dispositionChoices,
@@ -348,7 +349,10 @@ describe("RED PROOF ③ 컴포넌트는 얇고 조용하다", () => {
     // 이 줄은 **호출자가 busyLabel 을 넘기지 않는다**는 사실과 그 기본값이
     // 관측 갈래의 낱말과 같다는 사실을 함께 잰다.
     const settings = source("../settings/SettingsFields.tsx");
-    const fallback = settings.match(/busyLabel = "([^"]+)"/)?.[1];
+    // 기본값은 이제 사전 키에서 온다(#7422): 소스는 키를 부르고, 한국어 사전이 「저장 중」을 든다.
+    const fallbackKey = settings.match(/busyLabel \?\? formatMessage\("([^"]+)"\)/)?.[1];
+    expect(fallbackKey).toBe("common.state.saving");
+    const fallback = koreanFormatMessage(fallbackKey as "common.state.saving");
     expect(fallback).toBe("저장 중");
     expect(row).toContain(`{saving ? "${fallback}" : CLEANUP_SAVE_LABEL}`);
     expect(confirmButtonProps(row)).not.toContain("busyLabel=");

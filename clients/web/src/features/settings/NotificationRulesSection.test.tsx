@@ -459,7 +459,7 @@ describe("NotificationRulesSection DND regression", () => {
   it("기한을 거는 쓰기가 실패하면 다이얼로그가 이유를 말하고 스위치는 꺼진 채다", async () => {
     freezeClock();
     patchNotificationRules.mockRejectedValue(new ApiError(500, "boom"));
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-dnd"]')).not.toBeNull();
     });
@@ -505,7 +505,7 @@ describe("NotificationRulesSection DND regression", () => {
   });
 
   it("names the server-vs-device split in copy", async () => {
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(
         host.querySelector('[data-testid="notification-rules"]')
@@ -533,7 +533,7 @@ describe("NotificationRulesSection DND regression", () => {
   // 붙이지 않고, 다시 시도해도 실패가 보장된 단추도 없다.
   it("403이면 사람 멤버만 정할 수 있다고 말하고 다시 시도 단추를 두지 않는다", async () => {
     fetchNotificationRules.mockRejectedValue(new ApiError(403, "active human membership required"));
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-error"]')).not.toBeNull();
     });

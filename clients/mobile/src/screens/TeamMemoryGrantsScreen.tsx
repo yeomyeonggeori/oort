@@ -2,10 +2,10 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
-  agentTeamMemoryGrantErrorKey,
   agentTeamMemoryGrantStateKey,
+  agentTeamMemoryWriteErrorReasonKey,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
   deriveAdminTeamMemoryGrantsEntry,
@@ -162,11 +162,14 @@ export default function TeamMemoryGrantsScreen({
           );
         },
         onError: error => {
-          const key = agentTeamMemoryGrantErrorKey(error);
+          const key = agentTeamMemoryWriteErrorReasonKey(error);
           setActionError({agentId: grant.agentId, key});
-          const lead = formatMessage(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS.revoke);
-          const reason = formatMessage(key);
-          AccessibilityInfo.announceForAccessibility?.([lead, reason].join(' '));
+          AccessibilityInfo.announceForAccessibility?.(
+            formatMessage(AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS.revoke, {
+              name: grant.displayName,
+              reason: formatMessage(key),
+            }),
+          );
         },
         onSettled: () => {
           setBusyAgentId(null);
@@ -192,7 +195,7 @@ export default function TeamMemoryGrantsScreen({
         restoreFocusToRow(targetId);
       },
       onError: error => {
-        setConfirmErrorKey(agentTeamMemoryGrantErrorKey(error));
+        setConfirmErrorKey(agentTeamMemoryWriteErrorReasonKey(error));
       },
       onSettled: () => {
         setBusyAgentId(null);
@@ -312,12 +315,14 @@ export default function TeamMemoryGrantsScreen({
               return (
                 <View key={grant.agentId} testID={`agent-grant-row-group-${grant.agentId}`}>
                   {row}
-                  {/* 무엇을 못 했는지(거두지 못했어요) + 까닭, 두 문장을 따로 — 줄 바로 밑. */}
+                  {/* 어느 에이전트의 무엇을 못 했는지 + 까닭 — 웹과 같은 한 문장, 줄 바로 밑. */}
                   <View style={styles.rowError} testID={`agent-grant-row-error-${grant.agentId}`}>
                     <SettingsNote tone="danger">
-                      {formatMessage(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS.revoke)}
+                      {formatMessage(AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS.revoke, {
+                        name: grant.displayName,
+                        reason: formatMessage(rowError),
+                      })}
                     </SettingsNote>
-                    <SettingsNote tone="danger">{formatMessage(rowError)}</SettingsNote>
                   </View>
                 </View>
               );

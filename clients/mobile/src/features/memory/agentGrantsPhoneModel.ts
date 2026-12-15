@@ -5,15 +5,14 @@ import type {MembershipRole} from '@momo/core/lib/api';
 import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import {
   AGENT_TEAM_MEMORY_CALLABLE_EXTRA_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY,
-  AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
+  AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS,
   agentTeamMemoryCallableByKey,
   agentTeamMemoryClassificationKey,
+  agentTeamMemoryExecutionPlaceDisplayKey,
   agentTeamMemoryExecutionPlaceSummaryKey,
   agentTeamMemoryGrantStateKey,
   agentTeamMemoryModelLicenseOwnerKey,
+  agentTeamMemoryOutsideNoticeKind,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
   agentExecutionSide,
@@ -76,8 +75,11 @@ export function formatPhoneGrantRowDetail(
     formatMessage(agentTeamMemoryClassificationKey(grant)),
   ];
   if (grant.owner !== undefined) {
-    const ownerLabel = formatMessage(AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS.owner);
-    parts.push(`${ownerLabel} ${grant.owner.displayName}`);
+    const ownerLabel = formatMessage('memoryGrantsAdmin.field.owner');
+    const ownerName = formatMessage('memoryGrantsAdmin.value.personName', {
+      name: grant.owner.displayName,
+    });
+    parts.push(`${ownerLabel} ${ownerName}`);
   }
   parts.push(
     formatMessage(agentTeamMemoryExecutionPlaceSummaryKey(grant.executionPlace)),
@@ -109,42 +111,10 @@ export interface AgentGrantConfirmView {
   noticeValues: Partial<Record<MessageKey, {name: string}>>;
 }
 
-export type OutsideGrantKind =
-  | 'personal_external'
-  | 'personal_local_machine'
-  | 'team_external'
-  | 'unclassified_external';
-
-/**
- * Which "outside the server" sentence set applies: execution place × classification × status.
- * Fail-closed: no settled classification is always `unclassified_external`, whatever the place.
- * A personal agent on the owner's computer needs the owner's name for its lead line; without an
- * owner the line cannot be written truthfully, so it falls back to the generic personal wording.
- */
-export function classifyOutsideGrant(
-  grant: Pick<
-    AgentTeamMemoryGrant,
-    'classification' | 'classificationStatus' | 'executionPlace' | 'owner'
-  >,
-): OutsideGrantKind {
-  if (
-    grant.classification === undefined ||
-    grant.classificationStatus !== 'classified'
-  ) {
-    return 'unclassified_external';
-  }
-  if (grant.classification === 'team') return 'team_external';
-  if (grant.executionPlace === 'local_machine' && grant.owner !== undefined) {
-    return 'personal_local_machine';
-  }
-  return 'personal_external';
-}
-
-const LEAD_OUTSIDE_LOCAL_MACHINE = AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY;
-
 /**
  * Builds the confirmation bottom-sheet content (scene G6 ③) using the same
- * dictionary keys as the web confirmation dialog (scene G2).
+ * dictionary keys and the same judgement (`agentTeamMemoryOutsideNoticeKind`) as the web
+ * confirmation dialog (scene G2, #7410), so the two surfaces cannot say different things.
  */
 export function buildAgentGrantConfirmView(
   grant: AgentTeamMemoryGrant,
@@ -152,72 +122,75 @@ export function buildAgentGrantConfirmView(
 ): AgentGrantConfirmView {
   const isOutsideServer = agentExecutionSide(grant.executionPlace) === 'outside_server';
   const isPersonal = grant.classification === 'personal';
+  const ownerName = grant.owner?.displayName;
 
   const summaryRows: ConfirmSummaryRow[] = [];
   if (isOutsideServer) {
-    const placeText = formatMessage(
-      agentTeamMemoryExecutionPlaceSummaryKey(grant.executionPlace),
-    );
     const destinationValue =
-      grant.executionPlace === 'local_machine' && grant.owner !== undefined
-        ? [grant.owner.displayName, placeText].join(' · ')
-        : placeText;
+      grant.executionPlace === 'local_machine' && ownerName !== undefined
+        ? formatMessage('memoryGrantsAdmin.value.ownerComputer', {name: ownerName})
+        : formatMessage(agentTeamMemoryExecutionPlaceDisplayKey(grant.executionPlace));
     summaryRows.push({
       key: 'destination',
-      labelKey: AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS.destination,
+      labelKey: 'memoryGrantsAdmin.field.destination',
       value: destinationValue,
     });
   }
 
   summaryRows.push({
     key: 'model',
-    labelKey: AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS.model,
+    labelKey: 'memoryGrantsAdmin.field.model',
     value: formatMessage(agentTeamMemoryModelLicenseOwnerKey(grant.modelLicenseOwner)),
   });
 
-  const callableLabel = formatMessage(agentTeamMemoryCallableByKey(grant.callableBy));
   const callableValue =
-    grant.callableBy === 'owner_only' && grant.owner !== undefined
-      ? [grant.owner.displayName, callableLabel].join(' · ')
-      : callableLabel;
+    grant.callableBy === 'teammates'
+      ? formatMessage('memoryGrantsAdmin.value.callableAnyone')
+      : ownerName !== undefined
+        ? formatMessage('memoryGrantsAdmin.value.callableOnlyPerson', {name: ownerName})
+        : formatMessage(agentTeamMemoryCallableByKey(grant.callableBy));
   summaryRows.push({
     key: 'callableBy',
-    labelKey: AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS.callableBy,
+    labelKey: 'memoryGrantsAdmin.field.callableBy',
     value: callableValue,
   });
 
   const noticeKeys: MessageKey[] = [];
   const noticeValues: AgentGrantConfirmView['noticeValues'] = {};
+  const withName = (key: MessageKey) => {
+    noticeKeys.push(key);
+    if (ownerName !== undefined) noticeValues[key] = {name: ownerName};
+  };
 
   if (isOutsideServer) {
-    const kind = classifyOutsideGrant(grant);
-    if (kind === 'personal_local_machine' && grant.owner !== undefined) {
-      noticeKeys.push(LEAD_OUTSIDE_LOCAL_MACHINE);
-      noticeValues[LEAD_OUTSIDE_LOCAL_MACHINE] = {name: grant.owner.displayName};
-      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideOwnerOnlyLater);
-    } else {
-      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.leadOutside);
-      noticeKeys.push(
-        kind === 'team_external'
-          ? AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideTeamAnyCaller
-          : kind === 'unclassified_external'
-            ? AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideUnclassified
-            : AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideOwnerOnly,
-      );
+    const kind = agentTeamMemoryOutsideNoticeKind(grant);
+    if (kind === 'personal_local') {
+      withName('memoryGrantsAdmin.confirm.descOutsideLocal');
+    } else if (kind !== 'unconfirmed_external') {
+      // 분류 확인 전에는 「전달돼요」 첫 문장을 붙이지 않는다 — 아래 「보내지 않아요」 문장과 어긋난다(#7411 M2).
+      noticeKeys.push('memoryGrantsAdmin.confirm.descOutside');
     }
+    if (kind !== null) noticeKeys.push(AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS[kind]);
   } else {
-    noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.leadInside);
+    noticeKeys.push('memoryGrantsAdmin.confirm.descInside');
     if (isPersonal) {
-        if (grant.callableBy === 'owner_only') {
-        noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalOwnerOnlyNow);
+      // 웹 확인 창과 같은 가름: 이미 팀원도 부를 수 있으면 「지금은 팀원도 부를 수 있어요」, 아니면 주인 이름 유무.
+      if (grant.callableBy === 'teammates') {
+        noticeKeys.push('memoryGrantsAdmin.confirm.personalTeammates');
+      } else if (ownerName !== undefined) {
+        withName('memoryGrantsAdmin.confirm.personalOwnerOnlyBy');
+      } else {
+        noticeKeys.push('memoryGrantsAdmin.confirm.personalOwnerOnly');
       }
-      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.teammateCallNotice);
-      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalNoLeakToOwner);
-      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalAdminAlert);
+      noticeKeys.push('memoryGrantsAdmin.confirm.personalHiddenChannel');
+      // 알림은 주인이 나중에 바꿀 때 가는 것이라 owner_only 에서만 말한다.
+      if (grant.callableBy === 'owner_only') {
+        noticeKeys.push('memoryGrantsAdmin.confirm.personalAdminAlert');
+      }
     }
   }
 
-  noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.offNoMemory);
+  noticeKeys.push('memoryGrantsAdmin.confirm.offFooter');
 
   return {
     isOutsideServer,

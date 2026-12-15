@@ -91,5 +91,18 @@
   "aiHub.external.collapse": "收合",
   "aiHub.external.codeHostTitle": "程式碼執行主機",
   "aiHub.external.codeHostSummary": "執行「我的工作」的 Mac 與伺服器在設定裡。",
-  "aiHub.external.listLabel": "其他連線"
+  "aiHub.external.listLabel": "其他連線",
+  "aiHub.teamKeys.legacyKey": "僅限內部 · 無法新建",
+  "aiHub.linkDiagnostic.baseUrlMissing": "AI 位址是空的。",
+  "aiHub.linkDiagnostic.baseUrlInvalid": "AI 位址不是有效的 http(s) 位址。",
+  "aiHub.linkDiagnostic.httpsRequired": "AI 位址必須使用 https://。http:// 只能用於本機測試位址。",
+  "aiHub.linkDiagnostic.localHostsExact": "本機位址允許清單只能填寫完整的主機名稱，不支援萬用字元或後綴。",
+  "aiHub.linkDiagnostic.schemeInvalid": "AI 位址必須以 http:// 或 https:// 開頭。",
+  "aiHub.linkDiagnostic.mockHost": "外部 AI 連線指向了模擬回覆伺服器。",
+  "aiHub.linkDiagnostic.localhost": "外部 AI 位址指向了伺服器本身 (localhost)，只能在本機測試中使用。",
+  "aiHub.linkDiagnostic.keyMissing": "沒有 API 金鑰。",
+  "aiHub.linkDiagnostic.keyPlaceholder": "API 金鑰是測試用的預留值，請換成真正的金鑰。",
+  "aiHub.linkDiagnostic.vaultUnreadable": "這台伺服器無法開啟已儲存的金鑰，請重新儲存金鑰。",
+  "aiHub.linkDiagnostic.maskMissing": "尚未確認這把金鑰的狀態。請稍後再看，或重新儲存金鑰即可顯示。",
+  "aiHub.linkDiagnostic.unknown": "這個連線有需要確認的地方，請查看伺服器記錄。"
 }

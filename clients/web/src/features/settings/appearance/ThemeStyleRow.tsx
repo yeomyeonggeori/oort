@@ -1,4 +1,5 @@
 import { Suspense, lazy } from "react";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 
 // 테마 스타일 행: 늘 펴진 갤러리 격자 (AP-1a #4186 자리표시, AP-1b #4188이 채우고, #5783이 접힌 행을 걷었다).
@@ -12,16 +13,16 @@ import { SettingsRow } from "../shell/SettingsRow";
 /** 이 행을 열었다(AP-1b). 슬롯 시험(`appearanceSlots.test.tsx`)의 「아무것도 안 그린다」 단정에서 빠진다. */
 export const THEME_STYLE_ROW_OPEN: boolean = true;
 
-/** 행의 라벨과 설명. 갤러리(지연 청크)도 같은 글을 쓰려고 내보낸다(두 곳에서 어긋나지 않게). */
-export const ROW_LABEL = "테마 스타일";
-export const ROW_DESCRIPTION =
-  "앱 전체에 쓰는 색 조합이에요. 라이트와 다크를 모두 가진 테마는 색 모드에 맞춰 바뀌어요.";
+/** 행의 라벨과 설명 키. 갤러리(지연 청크)도 같은 글을 쓰려고 내보낸다(두 곳에서 어긋나지 않게). */
+export const ROW_LABEL_KEY = "settings.themeCard.styleLabel" as const;
+export const ROW_DESCRIPTION_KEY = "settings.themeCard.styleDescription" as const;
 
 function Pending() {
+  const formatMessage = useFormatMessage();
   return (
     <SettingsRow
-      label={ROW_LABEL}
-      description={<span className="block text-balance">{ROW_DESCRIPTION}</span>}
+      label={formatMessage(ROW_LABEL_KEY)}
+      description={<span className="block text-balance">{formatMessage(ROW_DESCRIPTION_KEY)}</span>}
       testId="theme-style-row-pending"
       stack
     >
@@ -35,10 +36,11 @@ function Pending() {
 }
 
 function Unavailable() {
+  const formatMessage = useFormatMessage();
   return (
     <SettingsRow
-      label={ROW_LABEL}
-      description="테마 목록을 불러오지 못했어요. 앱을 새로 고치면 다시 불러와요."
+      label={formatMessage(ROW_LABEL_KEY)}
+      description={formatMessage("settings.themeCard.styleUnavailable")}
       role="alert"
       testId="theme-style-row-failed"
     />

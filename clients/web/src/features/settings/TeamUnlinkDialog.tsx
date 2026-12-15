@@ -20,6 +20,7 @@ import { Skeleton } from "@/features/common/States";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 팀 키 「연결 끊기」 확인 창 (#2880 AA-7, 시안 §3 오른쪽).
@@ -103,6 +104,7 @@ function UnlinkBody({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
   const hosted = useQuery(hostedListQuery(workspaceId));
   const channels = useChannels(workspaceId);
@@ -124,11 +126,11 @@ function UnlinkBody({
     <>
       <DialogTitle className="shrink-0 text-title font-bold [overflow-wrap:anywhere]">{teamUnlinkTitle(rowName)}</DialogTitle>
       <DialogDescription className="shrink-0 break-keep text-body text-ink-muted" data-testid="ai-link-unlink-body">
-        {loading ? "이 키를 쓰는 팀 에이전트를 찾고 있어요." : teamUnlinkBody(affected)}
+        {loading ? formatMessage("settings.teamKey.unlinkLoading") : teamUnlinkBody(affected)}
       </DialogDescription>
       {legacy && (
         <p className="break-keep text-meta text-ink-muted">
-          내부용 연결이라 같은 방식으로는 다시 만들 수 없어요. 끊은 뒤에는 API 키로 연결하세요.
+          {formatMessage("settings.teamKey.unlinkLegacyNote")}
         </p>
       )}
       {loading ? (
@@ -151,7 +153,11 @@ function UnlinkBody({
                 {(agent.where || agent.paused) && (
                   <span className="text-ink-muted">
                     {" "}
-                    ({[agent.where, agent.paused ? "일시정지" : null].filter(Boolean).join(" · ")})
+                    (
+                    {agent.where && agent.paused
+                      ? formatMessage("settings.teamKey.unlinkAgentWherePaused", { where: agent.where })
+                      : agent.where || formatMessage("settings.teamKey.unlinkAgentPaused")}
+                    )
                   </span>
                 )}
               </li>
@@ -180,12 +186,12 @@ function UnlinkBody({
       )}
       {loading && !offline && (
         <p id={LOADING_REASON_ID} className="sr-only">
-          영향 받는 에이전트를 불러오는 중이라 아직 끊을 수 없어요.
+          {formatMessage("settings.teamKey.unlinkLoadingReason")}
         </p>
       )}
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1">
         <Button type="button" variant="ghost" size="sm" className="tap-target" onClick={onCancel} data-testid="ai-link-unlink-cancel">
-          취소
+          {formatMessage("settings.teamKey.cancel")}
         </Button>
         <Button
           type="button"
@@ -201,7 +207,7 @@ function UnlinkBody({
           }}
           data-testid="ai-link-unlink-confirm"
         >
-          {busy ? "끊는 중" : "연결 끊기"}
+          {formatMessage(busy ? "settings.teamKey.unlinking" : "settings.teamKey.unlinkConfirm")}
         </Button>
       </div>
     </>

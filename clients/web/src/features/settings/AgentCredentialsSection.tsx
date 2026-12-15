@@ -135,11 +135,11 @@ function ActivityFacts({ updatedAtMs }: { updatedAtMs: number }) {
   const absolute = formatMoment(updatedAtMs);
   return (
     <dl className="min-w-0 shrink-0">
-      <dt className="sr-only">마지막 활동</dt>
+      <dt className="sr-only">{formatMessage("settings.agentCreds.lastActivity")}</dt>
       <dd className="text-meta text-ink-muted">
         <time
           dateTime={new Date(updatedAtMs).toISOString()}
-          title={`마지막 활동 ${absolute}`}
+          title={formatMessage("settings.agentCreds.lastActivityTitle", { time: absolute })}
           data-testid="agent-credentials-row-time"
           className="whitespace-nowrap"
         >
@@ -318,7 +318,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
       }}
       data-testid={testId}
     >
-      새 연결 값 발급
+      {formatMessage("settings.agentCreds.issueButton")}
     </Button>
   );
 
@@ -335,30 +335,30 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
   return (
     <div data-testid="agent-credentials-section">
       <SectionShell
-        title="에이전트 자격"
+        title={formatMessage("settings.agentCreds.title")}
         lines={[
-          "다른 인프라에서 도는 에이전트를 이 워크스페이스에 들이는 연결이에요.",
-          "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요.",
+          formatMessage("settings.agentCreds.introLine1"),
+          formatMessage("settings.agentCreds.introLine2"),
         ]}
       >
         {list.isPending && (
           <div role="status" data-testid="agent-credentials-loading">
-            <span className="sr-only">연결 목록을 불러오는 중이에요.</span>
+            <span className="sr-only">{formatMessage("settings.agentCreds.loading")}</span>
             <Skeleton ready={false} rows={3} className="p-0" />
           </div>
         )}
 
         {list.isError && isHostedOperatorDenied(list.error) && (
           <OperatorNotice
-            who="외부 에이전트 연결은 소유자·관리자만 볼 수 있어요."
-            contact="봐야 한다면 소유자·관리자에게 문의하세요."
+            who={formatMessage("settings.agentCreds.operatorOnlyWho")}
+            contact={formatMessage("settings.agentCreds.operatorOnlyContact")}
           />
         )}
 
         {list.isError && !isHostedOperatorDenied(list.error) && (
           <InlineBanner
             message={hostedFailureMessage(formatMessage, "list", list.error)}
-            actionLabel="다시 시도"
+            actionLabel={formatMessage("settings.agentCreds.retry")}
             onAction={() => void list.refetch()}
             className="px-0"
             testId="agent-credentials-error"
@@ -368,8 +368,8 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
         {list.isSuccess && rows.length === 0 && (
           <div className="flex min-w-0 flex-col gap-2">
             <EmptyInvite
-              headline="아직 연결된 에이전트가 없어요."
-              detail="연결 값을 발급하면 한 번 열려요. 그 값으로 에이전트가 연결돼요."
+              headline={formatMessage("settings.agentCreds.emptyHeadline")}
+              detail={formatMessage("settings.agentCreds.emptyDetail")}
               className="px-0"
               actions={issueButton("agent-credentials-issue")}
               testId="agent-credentials-empty"
@@ -465,7 +465,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                     }}
                     data-testid="agent-credentials-regenerate"
                   >
-                    재발급
+                    {formatMessage("settings.agentCreds.regenerate")}
                   </Button>
                 );
                 const lockedReason = regenerateLocked && (
@@ -555,7 +555,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                               onClick={() => openLedger(row, "disconnect")}
                               data-testid="agent-credentials-disconnect"
                             >
-                              해제
+                              {formatMessage("settings.agentCreds.disconnect")}
                             </Button>
                           )}
                           {offersDoorbell(row.status) && (
@@ -566,7 +566,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                               onClick={() => openLedger(row, "doorbell")}
                               data-testid="agent-credentials-doorbell"
                             >
-                              도어벨 설정
+                              {formatMessage("settings.agentCreds.doorbellSettings")}
                             </Button>
                           )}
                           {offersRecord(row.status) && (
@@ -577,7 +577,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                               onClick={() => openLedger(row, "record")}
                               data-testid="agent-credentials-record"
                             >
-                              기록 보기
+                              {formatMessage("settings.agentCreds.viewRecord")}
                             </Button>
                           )}
                           {regenerateControl}

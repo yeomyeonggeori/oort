@@ -58,6 +58,7 @@ import {
 } from "@momo/core/features/workbench/dockStore";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import { desktopStart, detectLocalHarnesses, type PtyProgram } from "@/lib/tauri";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { readAiDefaults, useAiDefaults } from "@/features/settings/aiDefaultsStore";
 import {
   checkingAccountLine,
@@ -237,6 +238,7 @@ export function LocalTerminalDock({
   const pickedRef = useRef(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [harnesses, setHarnesses] = useState<LocalHarnessProbe[]>([]);
+  const formatMessage = useFormatMessage();
   const aiPrefs = useAiDefaults();
   const launchSourceRef = useRef(launchSource);
   launchSourceRef.current = launchSource;
@@ -501,7 +503,7 @@ export function LocalTerminalDock({
       try {
         const saved = (launchSourceRef.current?.deps.prefs ?? readAiDefaults)().localTerminal;
         if (saved?.kind === "profile" && saved.harness === id && saved.label !== null) {
-          setNotice(checkingAccountLine(saved));
+          setNotice(checkingAccountLine(formatMessage, saved));
         }
         const launch = await resolveLocalTerminalLaunch(
           id,

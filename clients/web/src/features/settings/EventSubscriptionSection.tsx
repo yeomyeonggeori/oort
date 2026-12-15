@@ -66,11 +66,6 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // read swaps in the operator notice rather than a form whose save must fail.
 // =============================================================================
 
-const LINES = [
-  "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요.",
-  "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요.",
-];
-
 type RowIssue = { id: string; message: string };
 
 export function EventSubscriptionSection({
@@ -81,6 +76,10 @@ export function EventSubscriptionSection({
   offline: boolean;
 }) {
   const formatMessage = useFormatMessage();
+  const lines = [
+    formatMessage("settings.eventSub.introLine1"),
+    formatMessage("settings.eventSub.introLine2"),
+  ];
   const client = useQueryClient();
   const queryKey = ["settings", "event-subscriptions", workspaceId];
   const subscriptions = useQuery({
@@ -175,7 +174,11 @@ export function EventSubscriptionSection({
       // Nothing on screen says an irreversible thing succeeded — the row simply
       // stops being there, which a screen reader does not narrate. Say it, and
       // name the row that went so it is not confusable with any other delete.
-      setRemoved(`${rowSubject(subscription)} 구독을 지웠어요.`);
+      setRemoved(
+        formatMessage("settings.eventSub.deletedAnnouncement", {
+          subject: rowSubject(subscription),
+        })
+      );
       const rows = subscriptions.data ?? [];
       const gone = rows.findIndex((row) => row.id === subscription.id);
       const next = rows[gone + 1] ?? rows[gone - 1];
@@ -194,10 +197,10 @@ export function EventSubscriptionSection({
   // saying who can.
   if (subscriptions.isError && isOperatorDenied(subscriptions.error)) {
     return (
-      <SectionShell title="이벤트 구독" lines={LINES}>
+      <SectionShell title={formatMessage("settings.eventSub.title")} lines={lines}>
         <OperatorNotice
-          who="밖으로 보내는 알림은 소유자·관리자만 만들고 지울 수 있어요."
-          contact="외부로 보낼 이벤트가 필요하면 소유자·관리자에게 요청하세요."
+          who={formatMessage("settings.eventSub.operatorOnlyWho")}
+          contact={formatMessage("settings.eventSub.operatorOnlyContact")}
         />
       </SectionShell>
     );
@@ -230,20 +233,20 @@ export function EventSubscriptionSection({
   // the form away leaves a panel with no action on it at all. It also stops the
   // panel from jumping a form's height when three skeleton rows resolve.
   return (
-    <SectionShell title="이벤트 구독" lines={LINES}>
+    <SectionShell title={formatMessage("settings.eventSub.title")} lines={lines}>
       {subscriptions.isPending ? (
         <Skeleton ready={false} rows={3} />
       ) : subscriptions.isError ? (
         <InlineBanner
           message={eventSubscriptionErrorMessage(formatMessage, "load", subscriptions.error)}
-          actionLabel="다시 불러오기"
+          actionLabel={formatMessage("common.action.reload")}
           onAction={() => void subscriptions.refetch()}
           testId="event-subscription-error"
         />
       ) : rows.length === 0 ? (
         <EmptyInvite
-          headline="보내는 구독이 아직 없어요."
-          detail="아래에서 받을 주소와 이벤트를 고르면 그때부터 전송이 시작돼요."
+          headline={formatMessage("settings.eventSub.emptyHeadline")}
+          detail={formatMessage("settings.eventSub.emptyDetail")}
           className="px-0"
           testId="event-subscription-empty"
         />
@@ -294,7 +297,7 @@ export function EventSubscriptionSection({
       {/* The form is a second thing this panel governs, not more of the list.
           Without a heading the only word marking the boundary was the commit
           button's label, at the very bottom (design review #1203 N2). */}
-      <Subsection title="새 구독 만들기">
+      <Subsection title={formatMessage("settings.eventSub.createSubsectionTitle")}>
         <CreateForm
           workspaceId={workspaceId}
           offline={offline}
@@ -322,22 +325,6 @@ export function EventSubscriptionSection({
 // --- 목록 --------------------------------------------------------------------
 
 const OFFLINE_ROW_REASON: BlockedFrame = "stopOrDelete";
-
-/**
- * 형제 쓰기로 잠긴 줄들이 가리키는 두 번째 사유 (#1542).
- *
- * 위 문장과 **같은 자리**에 서고 한 번에 하나만 선다. 잠기는 사실이 둘인데 문장이
- * 하나뿐이던 동안, 이웃 줄의 회색은 아무 말도 하지 않았다 — 잠긴 컨트롤이
- * `aria-disabled` 로 tab order 에 남게 된 뒤로 그 침묵은 더 크게 들린다: 초점은
- * 닿는데 왜 못 하는지는 화면 어디에도 없다.
- *
- * 낱말이 「지우기」나 「멈추기」가 아니라 「누른 것」인 이유는
- * `CLEANUP_BUSY_NOTE` 가 적어 둔 것과 같다: 이 잠금을 켜는 쓰기는 둘이고(켜고
- * 끄기, 지우기) 그중 무엇이 날고 있는지 이 문장은 알지 못한다. 뒷문장은 위
- * 오프라인 문장의 동사를 그대로 받는다 — 같은 목록의 같은 두 행동이다.
- */
-const BUSY_ROW_REASON =
-  "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 멈추거나 지울 수 있어요.";
 
 /**
  * What tells two rows apart, and therefore what every per-row control has to
@@ -388,6 +375,7 @@ function SubscriptionRow({
   onToggle: (enabled: boolean) => void;
   onDelete: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const status = eventSubscriptionStatus(subscription);
   const state = eventSubscriptionState(subscription);
   const reason = disabledReasonLine(subscription);
@@ -426,11 +414,11 @@ function SubscriptionRow({
   // 깨진다). 낱말꼴은 #1501 정본 — 멈추다·보내다는 고유어라 「-는 중」이다.
   const toggleText = toggling
     ? subscription.enabled
-      ? "멈추는 중"
-      : "보내는 중"
+      ? formatMessage("settings.eventSub.pausing")
+      : formatMessage("settings.eventSub.resuming")
     : subscription.enabled
-      ? "전송 멈추기"
-      : "다시 보내기";
+      ? formatMessage("settings.eventSub.pauseDelivery")
+      : formatMessage("settings.eventSub.resumeDelivery");
 
   return (
     <li
@@ -445,7 +433,9 @@ function SubscriptionRow({
         </span>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
         <span className="text-meta text-ink-muted" data-numeric>
-          {formatDay(subscription.createdAtMs)} 만듦
+          {formatMessage("settings.eventSub.createdOn", {
+            date: formatDay(subscription.createdAtMs),
+          })}
         </span>
       </div>
 
@@ -508,7 +498,10 @@ function SubscriptionRow({
           size="sm"
           aria-disabled={toggleLocked || undefined}
           aria-busy={toggling || undefined}
-          aria-label={`${subject} ${toggleText}`}
+          aria-label={formatMessage("settings.eventSub.rowActionAria", {
+            subject,
+            action: toggleText,
+          })}
           aria-describedby={lockReason(toggling)}
           className={cn(toggleLocked && "opacity-50")}
           onClick={() => {
@@ -520,17 +513,17 @@ function SubscriptionRow({
           {toggleText}
         </Button>
         <ConfirmButton
-          label="구독 지우기"
+          label={formatMessage("settings.eventSub.deleteAction")}
           subject={subject}
           describedBy={lockReason(removing)}
-          question="지우면 전송이 즉시 끊기고 되돌릴 수 없어요."
-          confirmLabel="지우기"
+          question={formatMessage("settings.eventSub.deleteConfirmQuestion")}
+          confirmLabel={formatMessage("settings.eventSub.deleteConfirmLabel")}
           disabled={offline || (busy && !removing)}
           busy={removing}
           // 한자어 동작명사가 없는 자리라 고유어 동사가 「-는 중」을 쓴다 (#1501).
           // `subject` 가 함께 서 있으므로 목록 한복판에서도 낭독은 「…구독 지우는
           // 중」 — 어느 줄이 지워지는 중인지가 남는다.
-          busyLabel="지우는 중"
+          busyLabel={formatMessage("settings.eventSub.deleting")}
           onConfirm={onDelete}
           onAskingChange={setConfirming}
           testId="event-subscription-delete"
@@ -568,7 +561,7 @@ function SubscriptionRow({
             className="break-keep text-meta text-ink-muted"
             data-testid="event-subscription-row-busy"
           >
-            {BUSY_ROW_REASON}
+            {formatMessage("settings.eventSub.busyRowReason")}
           </span>
         )}
       </div>
@@ -652,9 +645,9 @@ function CreateForm({
       data-testid="event-subscription-create-form"
     >
       <Field
-        label="받을 주소"
+        label={formatMessage("settings.eventSub.destinationLabel")}
         htmlFor={urlFieldId}
-        hint="운영 서버는 공개 https 주소만 받아요. 저장 전에 서버가 주소를 확인하며, 사내망이나 로컬 주소는 거절돼요."
+        hint={formatMessage("settings.eventSub.destinationHint")}
         error={attempted ? urlProblem : null}
       >
         <Input
@@ -665,7 +658,7 @@ function CreateForm({
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
-          placeholder="https://hooks.example.com/oort"
+          placeholder={formatMessage("settings.eventSub.destinationPlaceholder")}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
           className="font-mono"
@@ -679,7 +672,9 @@ function CreateForm({
         aria-describedby={`${kindsId}-hint`}
         data-testid="event-subscription-kinds"
       >
-        <legend className="pb-1 text-meta text-ink-muted">보낼 이벤트</legend>
+        <legend className="pb-1 text-meta text-ink-muted">
+          {formatMessage("settings.eventSub.eventsLabel")}
+        </legend>
         {/* Native checkboxes in one bordered group: this bundle carries no Radix
             Checkbox, and the platform control already gives the space toggle,
             the group a screen reader announces, and a focus ring. A card per
@@ -747,12 +742,11 @@ function CreateForm({
           })}
         </div>
         <p id={`${kindsId}-hint`} className="break-keep text-meta text-ink-muted">
-          고른 이벤트는 워크스페이스 밖으로 나가요. 받는 쪽을 믿을 수 있을 때만
-          만드세요.
+          {formatMessage("settings.eventSub.eventsHint")}
         </p>
         {attempted && noKinds && (
           <p className="text-meta text-danger" role="alert">
-            보낼 이벤트를 하나 이상 고르세요.
+            {formatMessage("settings.eventSub.eventsRequiredError")}
           </p>
         )}
       </fieldset>
@@ -780,7 +774,7 @@ function CreateForm({
               onClick={onReloadList}
               data-testid="event-subscription-create-reload"
             >
-              목록 다시 불러오기
+              {formatMessage("settings.eventSub.reloadListAction")}
             </Button>
           )}
         </div>
@@ -802,7 +796,9 @@ function CreateForm({
           className={cn(offline && "opacity-50")}
           data-testid="event-subscription-create"
         >
-          {create.isPending ? "만드는 중" : "구독 만들기"}
+          {create.isPending
+            ? formatMessage("common.state.creating")
+            : formatMessage("settings.eventSub.createAction")}
         </Button>
         {/* The button is disabled offline, so the reason has to be next to it:
             a control that went grey with no sentence reads as "you may not do
@@ -815,7 +811,7 @@ function CreateForm({
             announces reliably, and it says nothing at all while online. */}
         {!offline && (
           <span className="break-keep text-meta text-ink-muted">
-            만들면 서명 비밀이 한 번만 표시돼요.
+            {formatMessage("settings.eventSub.secretOnceHint")}
           </span>
         )}
         {/* 「다시 연결되면 그대로 보내집니다」였다 — 지키지 못하는 약속이다
@@ -863,6 +859,7 @@ function OneTimeSecret({
   created: CreatedEventSubscription;
   onDismiss: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div
       ref={focusRef}
@@ -872,22 +869,32 @@ function OneTimeSecret({
       data-testid="event-subscription-secret"
     >
       <p className="break-keep text-body text-ink">
-        구독을 만들었어요. 서명 비밀은 이 화면에서만 볼 수 있으니 지금
-        옮겨두세요.
+        {formatMessage("settings.eventSub.secretCreatedLead")}
       </p>
 
       <KeyValueRows
         rows={[
-          { key: "서명 비밀", value: created.secret, numeric: true },
-          { key: "받을 주소", value: created.eventSubscription.url, numeric: true },
           {
-            key: "보낼 이벤트",
+            key: formatMessage("settings.eventSub.signingSecretLabel"),
+            value: created.secret,
+            numeric: true,
+          },
+          {
+            key: formatMessage("settings.eventSub.destinationLabel"),
+            value: created.eventSubscription.url,
+            numeric: true,
+          },
+          {
+            key: formatMessage("settings.eventSub.eventsLabel"),
             value: eventKindsLabel(created.eventSubscription.eventKinds),
             prose: true,
           },
           {
-            key: "서명 방식",
-            value: `${created.algorithm}, 버전 ${created.signatureVersion}`,
+            key: formatMessage("settings.eventSub.signatureMethodLabel"),
+            value: formatMessage("settings.eventSub.signatureMethodValue", {
+              algorithm: created.algorithm,
+              version: created.signatureVersion,
+            }),
             numeric: true,
           },
         ]}
@@ -896,7 +903,7 @@ function OneTimeSecret({
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton
           value={created.secret}
-          label="서명 비밀 복사"
+          label={formatMessage("settings.eventSub.copySecretAction")}
           subject={created.eventSubscription.url}
           testId="event-subscription-copy-secret"
         />
@@ -910,18 +917,16 @@ function OneTimeSecret({
           type="button"
           variant="ghost"
           size="sm"
-          aria-label="서명 비밀 닫기"
+          aria-label={formatMessage("settings.eventSub.dismissSecretAria")}
           onClick={onDismiss}
           data-testid="event-subscription-secret-dismiss"
         >
-          닫기
+          {formatMessage("common.action.close")}
         </Button>
       </div>
 
       <p className="break-keep text-meta text-ink-muted">
-        받는 쪽은 이 비밀로 요청 서명을 확인해요. 비밀 관리 도구에 넣은 뒤 이
-        블록을 닫으세요. 다시 볼 수 없으며, 잃어버리면 구독을 지우고 새로
-        만들어야 해요. 목록에는 주소와 상태만 남아요.
+        {formatMessage("settings.eventSub.secretFooterNote")}
       </p>
     </div>
   );

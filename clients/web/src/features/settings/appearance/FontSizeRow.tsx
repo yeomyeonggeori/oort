@@ -1,6 +1,7 @@
 import { DEFAULT_FONT_SIZE_ID, type FontSizeId } from "@momo/core/design/appearance";
 import { updateAppearance, useAppearance } from "@/design/theme";
 import { SegmentedControl, type SegmentOption } from "@/design/ui/segmented-control";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 
 // 글자 크기: 작게·기본·크게 (AP-2a #4189, ADR-0189 증보 1 D2 · 증보 3 D8).
@@ -22,25 +23,25 @@ import { SettingsRow } from "../shell/SettingsRow";
  */
 export const FONT_SIZE_ROW_OPEN: boolean = true;
 
-const OPTIONS: readonly SegmentOption<FontSizeId>[] = [
-  { value: "smaller", label: "작게" },
-  { value: "default", label: "기본" },
-  { value: "larger", label: "크게" },
-];
-
 export function FontSizeRow() {
+  const formatMessage = useFormatMessage();
   const { fontSize } = useAppearance();
+  const options: readonly SegmentOption<FontSizeId>[] = [
+    { value: "smaller", label: formatMessage("settings.appearanceD.fontSizeSmaller") },
+    { value: "default", label: formatMessage("settings.appearanceD.fontSizeDefault") },
+    { value: "larger", label: formatMessage("settings.appearanceD.fontSizeLarger") },
+  ];
   return (
     <SettingsRow
-      label="글자 크기"
-      description="대화와 화면의 글자에 모두 적용돼요."
+      label={formatMessage("settings.appearanceD.fontSizeLabel")}
+      description={formatMessage("settings.appearanceD.fontSizeDescription")}
       labelId="appearance-font-size-label"
       testId="font-size-row"
     >
       <SegmentedControl
-        legend="글자 크기"
+        legend={formatMessage("settings.appearanceD.fontSizeLabel")}
         name="font-size"
-        options={OPTIONS}
+        options={options}
         value={fontSize ?? DEFAULT_FONT_SIZE_ID}
         onValueChange={(next) => updateAppearance({ fontSize: next })}
         testId="font-size-choice"

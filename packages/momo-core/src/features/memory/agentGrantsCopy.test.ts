@@ -6,10 +6,18 @@ import jaCatalog from "../../i18n/catalogs/ja-JP/memoryGrants.json";
 import koCatalog from "../../i18n/catalogs/ko-KR/memoryGrants.json";
 import zhHansCatalog from "../../i18n/catalogs/zh-Hans/memoryGrants.json";
 import zhHantCatalog from "../../i18n/catalogs/zh-Hant/memoryGrants.json";
+import enAdminCatalog from "../../i18n/catalogs/en-US/memoryGrantsAdmin.json";
+import esAdminCatalog from "../../i18n/catalogs/es-419/memoryGrantsAdmin.json";
+import frAdminCatalog from "../../i18n/catalogs/fr-FR/memoryGrantsAdmin.json";
+import jaAdminCatalog from "../../i18n/catalogs/ja-JP/memoryGrantsAdmin.json";
+import koAdminCatalog from "../../i18n/catalogs/ko-KR/memoryGrantsAdmin.json";
+import zhHansAdminCatalog from "../../i18n/catalogs/zh-Hans/memoryGrantsAdmin.json";
+import zhHantAdminCatalog from "../../i18n/catalogs/zh-Hant/memoryGrantsAdmin.json";
 import { loadMessageCatalog } from "../../i18n/catalogs";
 import { supportedLocales } from "../../i18n/locale";
 import { createMessageService } from "../../i18n/service";
 import type { MessageDiagnostic } from "../../i18n/types";
+import type { MessageKey } from "../../i18n/generated/messages";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { ApiError } from "../../lib/api";
 import { findLegacyTerms } from "../ai/aiHubModel";
@@ -17,26 +25,27 @@ import {
   AGENT_TEAM_MEMORY_CALLABLE_BY_KEYS,
   AGENT_TEAM_MEMORY_CALLABLE_EXTRA_KEYS,
   AGENT_TEAM_MEMORY_CLASSIFICATION_KEYS,
+  AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS,
   AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS,
   AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY,
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS,
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
   AGENT_TEAM_MEMORY_GRANT_STATE_KEYS,
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
+  AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS,
   agentTeamMemoryCallableByKey,
   agentTeamMemoryClassificationKey,
+  agentTeamMemoryExecutionPlaceDisplayKey,
   agentTeamMemoryExecutionPlaceKey,
   agentTeamMemoryExecutionPlaceSummaryKey,
   agentTeamMemoryExecutionSideKey,
   agentTeamMemoryGrantErrorKey,
   agentTeamMemoryGrantStateKey,
   agentTeamMemoryModelLicenseOwnerKey,
+  agentTeamMemoryOperatorNoticeKey,
 } from "./agentGrantsCopyKeys";
 import {
   AGENT_TEAM_MEMORY_CALLABLE_BY,
@@ -102,9 +111,7 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
         onDiagnostic: (entry) => diagnostics.push(entry),
       });
       for (const key of keys) {
-        const formatted = (key as string) === AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY
-          ? service.formatMessage(key, { name: locale === "ko-KR" ? "구성원" : "Bo" } as never)
-          : service.formatMessage(key);
+        const formatted = service.formatMessage(key);
         expect(formatted.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
         if (locale === "ko-KR") {
           expect(formatted, `ko-KR formatted ${key}`).not.toMatch(/[A-Za-z]/);
@@ -129,11 +136,8 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
       ...Object.values(AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS),
-      ...Object.values(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS),
-      ...Object.values(AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS),
-      AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY,
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS),
     ]);
 
@@ -198,5 +202,105 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
     expect(agentTeamMemoryGrantErrorKey(new ApiError(403, "forbidden"))).toBe(
       "memoryGrants.error.unavailableOrForbidden"
     );
+  });
+});
+
+const ALL_ADMIN_CATALOGS: Readonly<Record<string, Record<string, string>>> = {
+  "ko-KR": koAdminCatalog,
+  "en-US": enAdminCatalog,
+  "ja-JP": jaAdminCatalog,
+  "zh-Hans": zhHansAdminCatalog,
+  "zh-Hant": zhHantAdminCatalog,
+  "es-419": esAdminCatalog,
+  "fr-FR": frAdminCatalog,
+};
+
+describe("team-memory grants admin 7-language dictionary parity (#7410)", () => {
+  it("ships identical non-empty keys across all seven locales with confirmed Korean vocabulary", () => {
+    expect(Object.keys(ALL_ADMIN_CATALOGS).sort()).toEqual([...supportedLocales].sort());
+    const expectedKeys = Object.keys(enAdminCatalog).sort();
+    expect(expectedKeys.length).toBeGreaterThanOrEqual(35);
+
+    for (const [locale, catalog] of Object.entries(ALL_ADMIN_CATALOGS)) {
+      const keys = Object.keys(catalog).sort();
+      expect(keys, `${locale} admin key set`).toEqual(expectedKeys);
+      for (const key of expectedKeys) {
+        const value = catalog[key];
+        expect(value?.trim().length, `${locale}:${key} non-empty`).toBeGreaterThan(0);
+        expect(value, `${locale}:${key} no em-dash`).not.toMatch(/[—–]/);
+      }
+    }
+
+    // Confirmed Korean vocabulary (2026-12-14): no 「팀원 호출」, 「외부 연결」 instead of 「바깥 연결」.
+    expect(koCatalog["memoryGrants.place.externalConnection"]).toBe("외부 연결");
+    for (const [key, value] of [...Object.entries(koCatalog), ...Object.entries(koAdminCatalog)]) {
+      expect(value, `ko-KR:${key} must not use forbidden term`).not.toContain("팀원 호출");
+      const withoutPlaceholders = value.replace(/\{[a-zA-Z0-9]+\}/g, "");
+      expect(withoutPlaceholders, `ko-KR:${key} must contain zero English letters`).not.toMatch(
+        /[A-Za-z]/
+      );
+      expect(findLegacyTerms(withoutPlaceholders), `ko-KR:${key} legacy terms`).toEqual([]);
+      expect(value, `ko-KR:${key} progress word`).not.toMatch(/[가-힣]하는 중…?$/);
+    }
+
+    for (const [locale, catalog] of Object.entries(ALL_ADMIN_CATALOGS)) {
+      if (locale === "ko-KR") continue;
+      for (const [key, value] of Object.entries(catalog)) {
+        expect(value, `${locale}:${key} must contain zero Hangul`).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
+      }
+    }
+  });
+
+  it("formats every memoryGrantsAdmin key across all seven locales without diagnostics and wires helper keys", async () => {
+    const keys = Object.keys(enAdminCatalog) as MessageKey[];
+    for (const locale of supportedLocales) {
+      const catalog = await loadMessageCatalog(locale);
+      const diagnostics: MessageDiagnostic[] = [];
+      const service = createMessageService({
+        messageLocale: locale,
+        catalog,
+        onDiagnostic: (entry) => diagnostics.push(entry),
+      });
+      for (const key of keys) {
+        const template = enAdminCatalog[key as keyof typeof enAdminCatalog];
+        const needsName = template.includes("{name}");
+        const needsReason = template.includes("{reason}");
+        const formatted =
+          needsName || needsReason
+            ? service.formatMessage(
+                key as never,
+                {
+                  ...(needsName ? { name: "도구" } : {}),
+                  ...(needsReason ? { reason: "까닭" } : {}),
+                } as never
+              )
+            : service.formatMessage(key as PlainMessageKey);
+        expect(formatted.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+      }
+      expect(diagnostics, `${locale} admin diagnostics`).toEqual([]);
+    }
+
+    expect(agentTeamMemoryExecutionPlaceDisplayKey("same_server")).toBe(
+      AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS.inside_server
+    );
+    expect(agentTeamMemoryExecutionPlaceDisplayKey("local_machine")).toBe(
+      AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS.local_machine
+    );
+    expect(agentTeamMemoryExecutionPlaceDisplayKey("external_connection")).toBe(
+      AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUP_KEYS.external_connection
+    );
+    expect(agentTeamMemoryOperatorNoticeKey(undefined)).toBeNull();
+    expect(
+      agentTeamMemoryOperatorNoticeKey({ readToolsEnabled: false, offServerDeliveryEnabled: false })
+    ).toBe(AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS.both_off);
+    expect(
+      agentTeamMemoryOperatorNoticeKey({ readToolsEnabled: false, offServerDeliveryEnabled: true })
+    ).toBe(AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS.read_tools_off);
+    expect(
+      agentTeamMemoryOperatorNoticeKey({ readToolsEnabled: true, offServerDeliveryEnabled: false })
+    ).toBe(AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS.off_server_off);
+    expect(
+      agentTeamMemoryOperatorNoticeKey({ readToolsEnabled: true, offServerDeliveryEnabled: true })
+    ).toBeNull();
   });
 });

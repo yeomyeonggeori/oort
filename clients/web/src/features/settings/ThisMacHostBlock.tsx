@@ -52,10 +52,6 @@ import { THIS_MAC_QUERY_KEY } from "./deviceKeysShared";
 /** The shell answers from local files and one socket call; cheap to poll. */
 const LOCAL_POLL_MS = 15_000;
 
-const TITLE = "이 맥의 작업 호스트";
-const DESCRIPTION =
-  "이 맥을 작업 호스트로 등록하면 폰이나 다른 기기에서 시킨 작업이 이 맥에서 돌아가요. 결정과 승인은 등록한 본인만 할 수 있어요.";
-
 function useErrorText() {
   const format = useFormatMessage();
   return (error: unknown) => thisMacErrorMessage(String(error), format);
@@ -81,6 +77,9 @@ export function ThisMacHostBlock({
   hosts: UseQueryResult<WorkHost[], unknown>;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
+  const title = formatMessage("settings.macHost.title");
+  const description = formatMessage("settings.macHost.description");
   const client = useQueryClient();
   const local = useQuery({
     queryKey: THIS_MAC_QUERY_KEY,
@@ -104,7 +103,7 @@ export function ThisMacHostBlock({
 
   if (local.isPending) {
     return (
-      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+      <SettingsSection title={title} description={description} testId="this-mac-card">
         <CardBody>
           <Skeleton ready={false} rows={2} />
         </CardBody>
@@ -113,11 +112,11 @@ export function ThisMacHostBlock({
   }
   if (local.isError) {
     return (
-      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+      <SettingsSection title={title} description={description} testId="this-mac-card">
         <CardBody>
           <InlineBanner
-            message="이 맥의 작업 호스트 상태를 읽지 못했어요. 다시 확인하세요."
-            actionLabel="상태 다시 확인"
+            message={formatMessage("settings.macHost.loadError")}
+            actionLabel={formatMessage("settings.macHost.loadErrorAction")}
             onAction={() => void local.refetch()}
             separator={false}
             className="px-0"
@@ -142,7 +141,7 @@ export function ThisMacHostBlock({
   // clearing it is the way on.
   if (ownership.kind === "unreadable") {
     return (
-      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+      <SettingsSection title={title} description={description} testId="this-mac-card">
         <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="unreadable">
           <UnreadableForget settle={settle} hostId={local.data.registered?.hostId} />
         </div>
@@ -151,7 +150,7 @@ export function ThisMacHostBlock({
   }
   if (ownership.kind === "other") {
     return (
-      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+      <SettingsSection title={title} description={description} testId="this-mac-card">
         <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="other_account">
           <OtherAccount slot={ownership.slot} />
         </div>
@@ -172,7 +171,7 @@ export function ThisMacHostBlock({
     : undefined;
 
   return (
-    <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+    <SettingsSection title={title} description={description} testId="this-mac-card">
       {/* 카드의 자식 사이에 선이 서므로(`settings-card`), 한 겹 감싼 이 상자가 같은 선을
           행 사이에 이어 준다. 상태는 이 상자의 속성이 말한다. */}
       <div
@@ -218,9 +217,10 @@ function OtherAccount({ slot }: { slot: number | null }) {
 }
 
 function RecheckButton({ recheck }: { recheck: () => void }) {
+  const formatMessage = useFormatMessage();
   return (
     <Button variant="secondary" size="sm" onClick={recheck} data-testid="this-mac-recheck">
-      다시 확인
+      {formatMessage("settings.macHost.recheck")}
     </Button>
   );
 }
@@ -245,13 +245,14 @@ function ThisMacBody({
   recheck: () => void;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
+  const formatMessage = useFormatMessage();
   switch (state.kind) {
     case "no_sidecar":
       return (
         <EmptyInvite
           className="px-4"
-          headline="이 빌드에는 작업 호스트 프로그램이 없어요."
-          detail="배포된 oort 앱에는 들어 있어요. 개발 빌드라면 작업 호스트 프로그램을 함께 빌드한 뒤 앱을 다시 여세요."
+          headline={formatMessage("settings.macHost.noSidecarHeadline")}
+          detail={formatMessage("settings.macHost.noSidecarDetail")}
           actions={<RecheckButton recheck={recheck} />}
           testId="this-mac-no-sidecar"
         />
@@ -273,7 +274,7 @@ function ThisMacBody({
           <NotRegisteredRow />
           <div className="flex min-w-0 flex-col items-start gap-2 p-4" data-testid="this-mac-no-adapter">
             <p className="break-keep text-meta text-ink-muted">
-              등록하려면 ACP 어댑터(claude-agent-acp나 codex-acp)가 이 맥에 있어야 해요. 설치한 뒤 다시 확인하세요.
+              {formatMessage("settings.macHost.noAdapterDetail")}
             </p>
             <RecheckButton recheck={recheck} />
           </div>
@@ -282,9 +283,9 @@ function ThisMacBody({
     case "elsewhere":
       return (
         <ForgetOnly
-          headline="이 맥은 다른 워크스페이스나 서버의 호스트로 등록돼 있어요."
-          chip="다른 곳에 등록됨"
-          detail="여기서 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요. 다른 워크스페이스의 호스트 목록에는 남으니 그쪽에서 해지하세요."
+          headline={formatMessage("settings.macHost.elsewhereHeadline")}
+          chip={formatMessage("settings.macHost.elsewhereChip")}
+          detail={formatMessage("settings.macHost.elsewhereDetail")}
           settle={settle}
           orphan={orphan}
           hostId={local.registered?.hostId}
@@ -294,9 +295,9 @@ function ThisMacBody({
     case "revoked":
       return (
         <ForgetOnly
-          headline="이 맥의 호스트 등록이 해지됐어요."
-          chip="해지됨"
-          detail="해지된 호스트로는 작업이 오지 않아요. 다시 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요."
+          headline={formatMessage("settings.macHost.revokedHeadline")}
+          chip={formatMessage("settings.macHost.revokedChip")}
+          detail={formatMessage("settings.macHost.revokedDetail")}
           settle={settle}
           orphan={orphan}
           hostId={local.registered?.hostId}
@@ -322,32 +323,36 @@ function ThisMacBody({
 }
 
 function NotRegisteredRow() {
+  const formatMessage = useFormatMessage();
   return (
     <SettingsRow
       keep
       label={
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span>이 맥은 아직 작업 호스트가 아니에요.</span>
-          <StatusChip tone="muted">등록 안 됨</StatusChip>
+          <span>{formatMessage("settings.macHost.notRegisteredHeadline")}</span>
+          <StatusChip tone="muted">{formatMessage("settings.macHost.notRegisteredChip")}</StatusChip>
         </span>
       }
     />
   );
 }
 
-function adapterSummary(local: LocalWorkHostStatus): string {
+function adapterSummary(local: LocalWorkHostStatus, noneLabel: string): string {
   const found = local.adapters.filter((adapter) => adapter.found).map((adapter) => adapter.key);
-  return found.length > 0 ? found.join(", ") : "없음";
+  return found.length > 0 ? found.join(", ") : noneLabel;
 }
 
 /** 도구와 작업 폴더: 등록 전·후 두 장면이 같은 두 행을 쓴다. 경로는 길어서 아래로 내려 쓴다. */
 function LocalFacts({ local }: { local: LocalWorkHostStatus }) {
+  const formatMessage = useFormatMessage();
   return (
     <>
-      <SettingsRow label="쓸 수 있는 도구" keep>
-        <span className="text-body text-ink">{adapterSummary(local)}</span>
+      <SettingsRow label={formatMessage("settings.macHost.adaptersLabel")} keep>
+        <span className="text-body text-ink">
+          {adapterSummary(local, formatMessage("settings.macHost.adaptersNone"))}
+        </span>
       </SettingsRow>
-      <SettingsRow label="작업 폴더" stack>
+      <SettingsRow label={formatMessage("settings.macHost.workFolderLabel")} stack>
         <span className="break-all text-body text-ink">{local.workFolder}</span>
       </SettingsRow>
     </>
@@ -365,6 +370,7 @@ function RegisterForm({
   offline: boolean;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
+  const formatMessage = useFormatMessage();
   const nameId = useId();
   const reasonId = useId();
   const [name, setName] = useState(local.displayNameSuggestion);
@@ -374,9 +380,9 @@ function RegisterForm({
   const trimmed = name.trim();
   const nameError =
     trimmed.length === 0
-      ? "호스트 이름을 적어 주세요."
+      ? formatMessage("settings.macHost.nameRequired")
       : [...trimmed].length > 80
-        ? "호스트 이름은 80자 이하로 적어 주세요."
+        ? formatMessage("settings.macHost.nameTooLong")
         : null;
 
   const errorText = useErrorText();
@@ -411,9 +417,9 @@ function RegisterForm({
       <LocalFacts local={local} />
       <div className="flex min-w-0 flex-col gap-3 p-4">
         <Field
-          label="호스트 이름"
+          label={formatMessage("settings.macHost.nameLabel")}
           htmlFor={nameId}
-          hint="폰과 다른 기기의 호스트 목록에 이 이름으로 보여요."
+          hint={formatMessage("settings.macHost.nameHint")}
           error={nameError}
         >
           <Input
@@ -442,7 +448,9 @@ function RegisterForm({
             }}
             data-testid="this-mac-register-submit"
           >
-            {register.isPending ? "등록 중" : "이 맥을 호스트로 등록"}
+            {register.isPending
+              ? formatMessage("settings.macHost.registering")
+              : formatMessage("settings.macHost.registerAction")}
           </Button>
           {offline && (
             <span id={reasonId} className="text-meta text-ink-muted">
@@ -451,7 +459,7 @@ function RegisterForm({
           )}
         </div>
         <p className="break-keep text-meta text-ink-muted">
-          등록하면 내 계정으로 로그인한 모든 기기에 알림이 가요. 원격 작업은 작업 폴더 안에서만 돌아가요.
+          {formatMessage("settings.macHost.registerNote")}
         </p>
       </div>
     </>
@@ -475,6 +483,7 @@ function Registered({
 }) {
   // As the account on screen, for the registration drawn here (ADR-0227 마3-23):
   // the shell checks it is the registering one and that registration still.
+  const formatMessage = useFormatMessage();
   const hostId = local.registered?.hostId;
   const errorText = useErrorText();
   const start = useMutation({ mutationFn: () => desktopWorkHost.start(claimFor(hostId)), onSuccess: settle });
@@ -501,20 +510,22 @@ function Registered({
 
   const chip =
     state.kind === "online" ? (
-      <StatusChip tone="ok">온라인</StatusChip>
+      <StatusChip tone="ok">{formatMessage("settings.macHost.statusOnline")}</StatusChip>
     ) : state.reason === "stopped" ? (
-      <StatusChip tone="warn">등록됨, 꺼져 있음</StatusChip>
+      <StatusChip tone="warn">{formatMessage("settings.macHost.statusStopped")}</StatusChip>
     ) : (
-      <StatusChip tone="warn">등록됨, 오프라인</StatusChip>
+      <StatusChip tone="warn">{formatMessage("settings.macHost.statusOffline")}</StatusChip>
     );
   const sentence =
     state.kind === "online"
-      ? "작업을 받고 있어요. 앱을 닫으면 작업 호스트도 꺼져요."
+      ? formatMessage("settings.macHost.sentenceOnline")
       : state.reason === "stopped"
-        ? "등록돼 있지만 작업 호스트가 꺼져 있어 작업을 받지 않아요."
-        : `작업 호스트가 켜져 있지만 서버에 닿지 못하고 있어요.${
-            state.lastSeenAtMs ? ` 마지막 연결 ${relativeSince(state.lastSeenAtMs)}.` : ""
-          }`;
+        ? formatMessage("settings.macHost.sentenceStopped")
+        : state.lastSeenAtMs
+          ? formatMessage("settings.macHost.sentenceUnreachableWithLastSeen", {
+              lastSeen: relativeSince(state.lastSeenAtMs),
+            })
+          : formatMessage("settings.macHost.sentenceUnreachable");
 
   return (
     <>
@@ -538,7 +549,9 @@ function Registered({
               }}
               data-testid="this-mac-start"
             >
-              {start.isPending ? "켜는 중" : "작업 호스트 켜기"}
+              {start.isPending
+                ? formatMessage("settings.macHost.starting")
+                : formatMessage("settings.macHost.startAction")}
             </Button>
           )}
           {state.kind === "offline" && state.reason === "not_reaching_server" && (
@@ -550,7 +563,9 @@ function Registered({
               }}
               data-testid="this-mac-restart"
             >
-              {restart.isPending ? "다시 켜는 중" : "작업 호스트 다시 켜기"}
+              {restart.isPending
+                ? formatMessage("settings.macHost.restarting")
+                : formatMessage("settings.macHost.restartAction")}
             </Button>
           )}
           {state.kind === "online" && (
@@ -563,7 +578,9 @@ function Registered({
               }}
               data-testid="this-mac-stop"
             >
-              {stop.isPending ? "끄는 중" : "작업 호스트 끄기"}
+              {stop.isPending
+                ? formatMessage("settings.macHost.stopping")
+                : formatMessage("settings.macHost.stopAction")}
             </Button>
           )}
         </SettingsRow>
@@ -578,12 +595,12 @@ function Registered({
           </p>
         )}
         <ConfirmButton
-          label="등록 해제"
+          label={formatMessage("settings.macHost.unregisterAction")}
           subject={name}
-          question="서버에서 해지하고 이 맥의 호스트 키를 지울까요? 돌고 있는 원격 작업은 끝나요."
-          confirmLabel="등록 해제"
+          question={formatMessage("settings.macHost.unregisterQuestion")}
+          confirmLabel={formatMessage("settings.macHost.unregisterAction")}
           busy={unregister.isPending}
-          busyLabel="해제 중"
+          busyLabel={formatMessage("settings.macHost.unregistering")}
           disabled={offline}
           describedBy={offline ? offlineReasonId : undefined}
           onConfirm={() => unregister.mutate()}
@@ -650,6 +667,7 @@ function ForgetOnly({
   hostId: string | undefined;
   testId: string;
 }) {
+  const formatMessage = useFormatMessage();
   const errorText = useErrorText();
   const forget = useMutation({
     mutationFn: () => orphan ? desktopWorkHost.forget(currentAccountClaim(), true, hostId) : desktopWorkHost.forget(claimFor(hostId), false),
@@ -677,11 +695,11 @@ function ForgetOnly({
         )}
         <div>
           <ConfirmButton
-            label="등록 정보 지우기"
-            question="이 맥의 호스트 키와 등록 정보를 지울까요? 되돌릴 수 없어요."
-            confirmLabel="지우기"
+            label={formatMessage("settings.macHost.forgetAction")}
+            question={formatMessage("settings.macHost.forgetQuestion")}
+            confirmLabel={formatMessage("settings.macHost.forgetConfirm")}
             busy={forget.isPending}
-            busyLabel="지우는 중"
+            busyLabel={formatMessage("settings.macHost.forgetting")}
             onConfirm={() => forget.mutate()}
             testId={`${testId}-forget`}
           />

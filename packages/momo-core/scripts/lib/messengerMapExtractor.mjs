@@ -1442,7 +1442,24 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
   const settingsCatalogRaw = read(REGISTRY_FILES.settingsKoCatalog);
   const settingsCatalog = JSON.parse(settingsCatalogRaw);
 
-  const scopeLabels = getConstValue(settingsSf, settingsConsts, "SCOPE_LABELS").value;
+  const scopeLabelKeys = getConstValue(settingsSf, settingsConsts, "SCOPE_LABEL_KEYS").value;
+  const scopeLabels = Object.fromEntries(
+    Object.entries(scopeLabelKeys).map(([k, key]) => {
+      if (typeof key !== "string" || !Object.prototype.hasOwnProperty.call(settingsCatalog, key)) {
+        throw new Error(`Unknown SCOPE_LABEL_KEYS["${k}"] "${key}" at ${settingsFile}`);
+      }
+      return [k, settingsCatalog[key]];
+    })
+  );
+  const groupLabelKeys = getConstValue(settingsSf, settingsConsts, "SETTINGS_GROUP_KEYS").value;
+  const groupLabels = Object.fromEntries(
+    Object.entries(groupLabelKeys).map(([k, key]) => {
+      if (typeof key !== "string" || !Object.prototype.hasOwnProperty.call(settingsCatalog, key)) {
+        throw new Error(`Unknown SETTINGS_GROUP_KEYS["${k}"] "${key}" at ${settingsFile}`);
+      }
+      return [k, settingsCatalog[key]];
+    })
+  );
   const legacyAliasMap = getConstValue(settingsSf, settingsConsts, "LEGACY_SECTION_ALIAS").value;
   const aliasesByTarget = new Map();
   for (const [alias, target] of Object.entries(legacyAliasMap)) {
@@ -1526,7 +1543,8 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
           ? "/memory/settings"
           : `/settings?section=${val.id}`;
     const linkTarget = val.link === "ai-hub" ? "screens/app/ai" : null;
-    const summary = scopeLabel ?? val.group ?? title;
+    const groupLabel = val.group ? (groupLabels[val.group] ?? val.group) : null;
+    const summary = scopeLabel ?? groupLabel ?? title;
 
     screens.push({
       path: `screens/settings/${val.id}`,
@@ -1537,7 +1555,7 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
       origin: "settings_nav",
       parentPath: "screens/app/settings",
       route,
-      group: val.group ?? null,
+      group: groupLabel,
       scope,
       scopeLabel,
       desktopOnly: val.desktopOnly === true,
@@ -1547,7 +1565,7 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
       isLink,
       linkTarget,
       legacyAliases: aliasesByTarget.get(val.id) ?? [],
-      keywords: [val.id, title, val.group ?? "", ...(aliasesByTarget.get(val.id) ?? [])].filter(Boolean),
+      keywords: [val.id, title, groupLabel ?? "", ...(aliasesByTarget.get(val.id) ?? [])].filter(Boolean),
       sources,
     });
   }

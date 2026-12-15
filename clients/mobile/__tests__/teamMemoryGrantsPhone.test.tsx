@@ -1,4 +1,5 @@
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
+import {agentTeamMemoryOutsideNoticeKind} from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
   AGENT_TEAM_MEMORY_GRANTS_LIST_SCHEMA,
   AGENT_TEAM_MEMORY_GRANT_SCHEMA,
@@ -20,7 +21,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {AccessibilityInfo} from 'react-native';
+import {AccessibilityInfo, Dimensions} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -28,7 +29,6 @@ import '../src/boot/coreHost';
 import {
   buildAgentGrantConfirmView,
   canShowTeamMemoryNoticeEntry,
-  classifyOutsideGrant,
   filterVisibleTeamMemoryNotices,
   formatPhoneGrantRowDetail,
 } from '../src/features/memory/agentGrantsPhoneModel';
@@ -444,8 +444,8 @@ describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
 
   it('줄 보조 문구는 개인/팀 · 주인 · 실행 자리 3갈래만 보이고 없는 분류는 지어내지 않는다', () => {
     expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[0], koFormat)).toBe('팀 · 서버 안 · 누구나 불러요');
-    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[1], koFormat)).toBe('개인 · 주인 구성원B · 서버 안');
-    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[2], koFormat)).toBe('개인 · 주인 구성원B · 주인 컴퓨터');
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[1], koFormat)).toBe('개인 · 주인 구성원B 님 · 서버 안');
+    expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[2], koFormat)).toBe('개인 · 주인 구성원B 님 · 주인 컴퓨터');
     expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[3], koFormat)).toBe('팀 · 외부 연결 · 누구나 불러요');
 
     const pending = makeGrant({
@@ -462,23 +462,23 @@ describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
     const personalIn = buildAgentGrantConfirmView(SAMPLE_GRANTS[1], koFormat);
     expect(personalIn.isOutsideServer).toBe(false);
     expect(personalIn.summaryRows.map(r => r.key)).toEqual(['model', 'callableBy']);
-    expect(personalIn.noticeKeys).toContain('memoryGrants.screen.teammateCallNotice');
-    expect(personalIn.noticeKeys).toContain('memoryGrants.confirm.personalNoLeakToOwner');
-    expect(personalIn.noticeKeys).toContain('memoryGrants.confirm.personalAdminAlert');
-    expect(personalIn.noticeKeys).toContain('memoryGrants.screen.offNoMemory');
+    expect(personalIn.noticeKeys).toContain('memoryGrantsAdmin.confirm.personalOwnerOnlyBy');
+    expect(personalIn.noticeKeys).toContain('memoryGrantsAdmin.confirm.personalHiddenChannel');
+    expect(personalIn.noticeKeys).toContain('memoryGrantsAdmin.confirm.personalAdminAlert');
+    expect(personalIn.noticeKeys).toContain('memoryGrantsAdmin.confirm.offFooter');
 
     const outside = buildAgentGrantConfirmView(SAMPLE_GRANTS[2], koFormat);
     expect(outside.isOutsideServer).toBe(true);
     expect(outside.summaryRows.map(r => r.key)).toEqual(['destination', 'model', 'callableBy']);
-    expect(outside.noticeKeys).toContain('memoryGrants.confirm.leadOutsideLocalMachine');
-    expect(outside.noticeKeys).toContain('memoryGrants.confirm.outsideOwnerOnlyLater');
-    expect(outside.noticeKeys).not.toContain('memoryGrants.confirm.leadOutside');
-    expect(outside.noticeKeys).not.toContain('memoryGrants.confirm.outsideOwnerOnly');
-    expect(outside.noticeKeys).not.toContain('memoryGrants.confirm.personalNoLeakToOwner');
+    expect(outside.noticeKeys).toContain('memoryGrantsAdmin.confirm.descOutsideLocal');
+    expect(outside.noticeKeys).toContain('memoryGrantsAdmin.confirm.outsideLocalLater');
+    expect(outside.noticeKeys).not.toContain('memoryGrantsAdmin.confirm.descOutside');
+    expect(outside.noticeKeys).not.toContain('memoryGrantsAdmin.confirm.outsideOwnerOnly');
+    expect(outside.noticeKeys).not.toContain('memoryGrantsAdmin.confirm.personalHiddenChannel');
 
     const teamIn = buildAgentGrantConfirmView(SAMPLE_GRANTS[0], koFormat);
-    expect(teamIn.noticeKeys).not.toContain('memoryGrants.screen.teammateCallNotice');
-    expect(teamIn.noticeKeys).toContain('memoryGrants.confirm.leadInside');
+    expect(teamIn.noticeKeys).not.toContain('memoryGrantsAdmin.confirm.personalOwnerOnlyBy');
+    expect(teamIn.noticeKeys).toContain('memoryGrantsAdmin.confirm.descInside');
   });
 
   it('서버 밖 안내 문장은 실행 자리 × 분류 × 분류 상태로 갈린다(표 시험)', () => {
@@ -494,39 +494,45 @@ describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
         name: '개인 + 외부 연결',
         over: {classification: 'personal', owner, executionPlace: 'external_connection'},
         kind: 'personal_external',
-        keys: ['memoryGrants.confirm.leadOutside', 'memoryGrants.confirm.outsideOwnerOnly'],
+        keys: ['memoryGrantsAdmin.confirm.descOutside', 'memoryGrantsAdmin.confirm.outsideOwnerOnly'],
       },
       {
         name: '개인 + 주인 컴퓨터',
         over: {classification: 'personal', owner, executionPlace: 'local_machine'},
-        kind: 'personal_local_machine',
-        keys: ['memoryGrants.confirm.leadOutsideLocalMachine', 'memoryGrants.confirm.outsideOwnerOnlyLater'],
+        kind: 'personal_local',
+        keys: ['memoryGrantsAdmin.confirm.descOutsideLocal', 'memoryGrantsAdmin.confirm.outsideLocalLater'],
       },
       {
         name: '팀 + 외부 연결',
         over: {classification: 'team', executionPlace: 'external_connection'},
         kind: 'team_external',
-        keys: ['memoryGrants.confirm.leadOutside', 'memoryGrants.confirm.outsideTeamAnyCaller'],
+        keys: ['memoryGrantsAdmin.confirm.descOutside', 'memoryGrantsAdmin.confirm.outsideTeam'],
       },
       {
         name: '분류 확인 전 + 외부 연결',
         over: {classification: undefined, classificationStatus: 'pending', executionPlace: 'external_connection'},
-        kind: 'unclassified_external',
-        keys: ['memoryGrants.confirm.leadOutside', 'memoryGrants.confirm.outsideUnclassified'],
+        kind: 'unconfirmed_external',
+        // 분류 확인 전: 「전달돼요」 첫 문장 없이 「보내지 않아요」 한 문장만(웹과 같은 키, #7411 M2).
+        keys: ['memoryGrantsAdmin.confirm.outsideUnconfirmed'],
       },
       {
-        name: '분류 확인 전 + 주인 컴퓨터는 컴퓨터를 단정하지 않는다',
+        name: '분류 확인 전 + 주인 컴퓨터는 웹과 같이 「전달되지 않아요」 갈래다(보내는 길이 없다)',
         over: {classification: undefined, classificationStatus: 'pending', executionPlace: 'local_machine', owner},
-        kind: 'unclassified_external',
-        keys: ['memoryGrants.confirm.leadOutside', 'memoryGrants.confirm.outsideUnclassified'],
+        kind: 'personal_local',
+        keys: ['memoryGrantsAdmin.confirm.descOutsideLocal', 'memoryGrantsAdmin.confirm.outsideLocalLater'],
       },
     ];
     for (const row of rows) {
       const grant = makeGrant({...base, ...row.over});
-      expect(classifyOutsideGrant(grant)).toBe(row.kind);
+      expect(agentTeamMemoryOutsideNoticeKind(grant)).toBe(row.kind);
       const view = buildAgentGrantConfirmView(grant, koFormat);
-      expect(view.noticeKeys.slice(0, 2)).toEqual(row.keys);
-      expect(view.noticeKeys).toContain('memoryGrants.screen.offNoMemory');
+      expect(view.noticeKeys.slice(0, row.keys.length)).toEqual(row.keys);
+      expect(view.noticeKeys).toContain('memoryGrantsAdmin.confirm.offFooter');
+      if (row.kind === 'unconfirmed_external') {
+        // 같은 시트에 「전달돼요」류 첫 문장이 함께 서지 않는다.
+        expect(view.noticeKeys).not.toContain('memoryGrantsAdmin.confirm.descOutside');
+        expect(view.noticeKeys).not.toContain('memoryGrantsAdmin.confirm.descOutsideLocal');
+      }
       expect(view.summaryRows.map(r => r.key)).toEqual(['destination', 'model', 'callableBy']);
     }
   });
@@ -534,7 +540,7 @@ describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
   it('개인 + 주인 컴퓨터 문장은 주인 이름을 넣고 「아래 자리로 전달돼요」를 띄우지 않는다', () => {
     const grant = SAMPLE_GRANTS[2];
     const view = buildAgentGrantConfirmView(grant, koFormat);
-    expect(view.noticeValues['memoryGrants.confirm.leadOutsideLocalMachine']).toEqual({name: '구성원B'});
+    expect(view.noticeValues['memoryGrantsAdmin.confirm.descOutsideLocal']).toEqual({name: '구성원B'});
     const lines = view.noticeKeys.map(k => koFormat(k, view.noticeValues[k] as never));
     expect(lines[0]).toBe(
       '이 에이전트는 구성원B 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요.',
@@ -561,7 +567,8 @@ describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
       }),
       koFormat,
     );
-    expect(koFormat(pending.noticeKeys[1] as never)).toBe(
+    expect(pending.noticeKeys.slice(0, 1)).toEqual(['memoryGrantsAdmin.confirm.outsideUnconfirmed']);
+    expect(koFormat(pending.noticeKeys[0] as never)).toBe(
       '이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요.',
     );
   });
@@ -609,10 +616,10 @@ describe('인박스 알림 줄 -> 허용 목록 페이지 & 역할별 입구 경
       // 목록 줄과 확정 안내 문구 확인
       expect(screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`)).toHaveTextContent(/팀 · 서버 안 · 누구나 불러요/);
       expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`)).toHaveTextContent(
-        /개인 · 주인 구성원B · 서버 안/,
+        /개인 · 주인 구성원B 님 · 서버 안/,
       );
       expect(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`)).toHaveTextContent(
-        /개인 · 주인 구성원B · 주인 컴퓨터/,
+        /개인 · 주인 구성원B 님 · 주인 컴퓨터/,
       );
       expect(screen.getByTestId(`agent-grant-row-${AGENT_EXTERNAL}`)).toHaveTextContent(
         /팀 · 외부 연결 · 누구나 불러요/,
@@ -751,15 +758,15 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
     fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
     const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
     expect(within(sheet).getByTestId('agent-grant-confirm-title')).toHaveTextContent('개인 도우미');
-    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/쓰는 모델/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/모델 이용권/);
     expect(within(sheet).getByTestId('agent-grant-confirm-row-callableBy')).toHaveTextContent(/부를 수 있는 사람/);
-    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.screen.teammateCallNotice')).toHaveTextContent(
-      /팀원도 부를 수 있게 바꾸면/,
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.personalOwnerOnlyBy')).toHaveTextContent(
+      /지금은 구성원B 님만 부를 수 있어요\. 나중에 주인이 팀원도 부를 수 있게 바꾸면/,
     );
-    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.confirm.personalNoLeakToOwner')).toHaveTextContent(
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.personalHiddenChannel')).toHaveTextContent(
       /내용이 주인에게 넘어가지는 않아요/,
     );
-    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.screen.offNoMemory')).toHaveTextContent(
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.offFooter')).toHaveTextContent(
       /1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요/,
     );
     expect(
@@ -809,21 +816,99 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
     const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
     expect(within(sheet).getByTestId('agent-grant-confirm-row-destination')).toHaveTextContent(/받을 자리/);
     expect(within(sheet).getByTestId('agent-grant-confirm-row-destination')).toHaveTextContent(/외부 연결/);
-    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/쓰는 모델/);
+    expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/모델 이용권/);
     expect(within(sheet).getByTestId('agent-grant-confirm-row-model')).toHaveTextContent(/외부 실행 이용권/);
-    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.confirm.leadOutside')).toHaveTextContent(
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.descOutside')).toHaveTextContent(
       /서버 밖에서 돌아요/,
     );
-    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrants.confirm.outsideTeamAnyCaller')).toHaveTextContent(
+    expect(within(sheet).getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.outsideTeam')).toHaveTextContent(
       '팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요.',
     );
-    expect(within(sheet).queryByTestId('agent-grant-confirm-note-memoryGrants.confirm.outsideOwnerOnly')).toBeNull();
+    expect(within(sheet).queryByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.outsideOwnerOnly')).toBeNull();
 
     // 알림 새 입구 방송에 확인 시트가 걷힌다
     act(() => {
       dismissTemporarySurfaces();
     });
     await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull());
+  });
+
+  it('이미 팀원도 부를 수 있는 개인 에이전트: 「지금은 팀원도 부를 수 있어요」를 말하고 「나중에 바꾸면」 · 알림 문장은 뺀다(r1 H1)', async () => {
+    const grants = [
+      makeGrant({
+        agentId: AGENT_PERSONAL_IN,
+        displayName: '공유 개인 도우미',
+        classification: 'personal',
+        owner: {id: PEER_ID, displayName: '구성원B'},
+        invocationScope: 'workspace',
+        callableBy: 'teammates',
+        executionPlace: 'shared_runner',
+        modelLicenseOwner: 'owner',
+      }),
+    ];
+    await renderGrantsPage({role: 'owner', grants});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {timeout: 10_000});
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
+    const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
+    expect(
+      within(sheet).getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.personalTeammates'),
+    ).toHaveTextContent('지금은 팀원도 부를 수 있어요. 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요.');
+    expect(within(sheet).queryByText(/나중에/)).toBeNull();
+    expect(within(sheet).queryByText(/알림이 가고/)).toBeNull();
+    expect(
+      within(sheet).queryByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.personalOwnerOnlyBy'),
+    ).toBeNull();
+    expect(
+      within(sheet).queryByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.personalAdminAlert'),
+    ).toBeNull();
+  });
+
+  describe('요약 칸 값은 줄 수 때문에 잘리지 않는다(r1 H2)', () => {
+    const BASE_WINDOW = Dimensions.get('window');
+    afterEach(() => {
+      Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
+    });
+    const NAMES = ['구성원B', '프로덕트 디자인 리드 박서연', '프로덕트디자인챕터 Alexandria Montgomery-Hartwell'];
+    // 기본 글자(1) · 가장 큰 일반 글자(1.4, 접근성 크기 1.5 미만) · 접근성 크기에서 값이 쌓이는 경계(1.5)
+    for (const fontScale of [1, 1.4, 1.5]) {
+      for (const name of NAMES) {
+        it(`글자 배율 ${fontScale} · 주인 이름 「${name}」: 「님의 컴퓨터」 · 「님만」이 줄 수에 막히지 않고 서 있다`, async () => {
+          const window = {...BASE_WINDOW, fontScale};
+          Dimensions.set({window, screen: window});
+          const grants = [
+            makeGrant({
+              agentId: AGENT_PERSONAL_OUT,
+              displayName: '로컬 도우미',
+              classification: 'personal',
+              owner: {id: PEER_ID, displayName: name},
+              invocationScope: 'owner_only',
+              callableBy: 'owner_only',
+              executionPlace: 'local_machine',
+              modelLicenseOwner: 'owner',
+              grantState: 'not_granted',
+              adminGranted: false,
+            }),
+          ];
+          await renderGrantsPage({role: 'owner', grants});
+          await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+            timeout: 10_000,
+          });
+          fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`));
+          const sheet = await waitFor(() => screen.getByTestId('agent-grant-confirm-sheet'));
+          for (const [row, tail] of [
+            ['destination', '님의 컴퓨터'],
+            ['callableBy', '님만'],
+          ] as const) {
+            const value = within(sheet).getByTestId(`agent-grant-confirm-row-${row}-value`, {
+              includeHiddenElements: true,
+            });
+            expect(value).toHaveTextContent(new RegExp(`${name}.*${tail}`));
+            // 줄 수 제한이 없어야 끝의 낱말이 말줄임으로 사라지지 않는다(0 = 제한 없음).
+            expect(value.props.numberOfLines ?? 0).toBe(0);
+          }
+        });
+      }
+    }
   });
 
   it('켜진 스위치를 끌 때는 확인 시트 없이 즉시 DELETE로 회수한다', async () => {
@@ -869,8 +954,8 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
       const errorNode = await waitFor(() => screen.getByTestId('agent-grant-confirm-error'), {
         timeout: 10_000,
       });
-      // 무엇을 못 했는지(켜지 못했어요)가 까닭과 따로 한 문장으로 서고, 시트 안(눌린 자리 곁)에 선다.
-      expect(errorNode).toHaveTextContent(/팀 기억을 켜지 못했어요\./);
+      // 어느 에이전트의 무엇을 못 했는지 + 까닭이 웹과 같은 한 문장으로 서고, 시트 안(눌린 자리 곁)에 선다.
+      expect(errorNode).toHaveTextContent(/^팀 도우미의 팀 기억을 허용하지 못했어요\./);
       expect(errorNode).toHaveTextContent(/권한이 없거나 찾을 수 없는 대상이에요\./);
       expect(within(screen.getByTestId('agent-grant-confirm-sheet')).getByTestId('agent-grant-confirm-error')).toBe(
         errorNode,
@@ -933,8 +1018,8 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
         c => String(c[0]).includes(`/agents/${AGENT_PERSONAL_OUT}/team-memory-grant`) && c[1]?.method === 'DELETE',
       ),
     ).toBe(true);
-    expect(errorNode).toHaveTextContent(/팀 기억 허용을 거두지 못했어요\./);
-    expect(errorNode).toHaveTextContent(/처리하지 못했어요\. 잠시 뒤에 다시 시도해 주세요\./);
+    expect(errorNode).toHaveTextContent(/의 팀 기억 허용을 거두지 못했어요\./);
+    expect(errorNode).toHaveTextContent(/잠시 뒤에 다시 시도해 주세요\./);
     expect(errorNode).not.toHaveTextContent(/secret-500/);
     // 줄 곁: 같은 카드 안에서 그 줄 바로 다음 자리에 선다(목록 맨 위·맨 아래의 한 곳이 아니다).
     const card = screen.getByTestId('team-memory-grants-card-card');
@@ -1077,7 +1162,7 @@ describe('네 상태(불러오는 중 · 빈 · 오류 · 연결 없음) · 옛 
     expect(sheetHw.checked).toBeGreaterThanOrEqual(6);
     expect(sheetHw.missing).toEqual([]);
     const sheetNoteLh = sweepLineHeadroom(
-      screen.getByTestId('agent-grant-confirm-note-memoryGrants.screen.teammateCallNotice') as unknown as Walkable,
+      screen.getByTestId('agent-grant-confirm-note-memoryGrantsAdmin.confirm.personalOwnerOnlyBy') as unknown as Walkable,
     );
     expect(sheetNoteLh.checked).toBeGreaterThanOrEqual(1);
     expect(sheetNoteLh.exposed).toEqual([]);

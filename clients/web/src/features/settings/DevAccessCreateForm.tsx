@@ -69,10 +69,6 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 const OFFLINE_NOTE_ID = "dev-access-create-offline-note";
 const OFFLINE_CREATE_REASON: BlockedFrame = "createDevAccess";
 
-const NAME_HINT = "목록에서 이 연결을 알아볼 수 있는 이름이에요.";
-const PASSWORD_HINT = "연결을 만들 때마다 한 번 더 확인해요. 이 값은 저장하지 않아요.";
-const DAYS_HINT = `1일부터 ${DEV_EXPIRY_MAX_DAYS}일까지 정할 수 있어요.`;
-
 const DAYS_FIELD_ID = "dev-access-days";
 const PASSWORD_FIELD_ID = "dev-access-password";
 const CHANNEL_ERROR_ID = "dev-access-channels-error-text";
@@ -263,7 +259,7 @@ export function DevAccessCreateForm({
       const choice = devExpiryChoiceMessage(days);
       return { id: String(days), label: formatMessage(choice.key, choice.values as never) };
     }),
-    { id: CUSTOM_EXPIRY, label: "직접 정하기" },
+    { id: CUSTOM_EXPIRY, label: formatMessage("settings.devAccess.expiryCustom") },
   ];
   const toolOptions = DEV_TOOL_CHOICES.map((choice) => ({
     value: choice,
@@ -277,14 +273,14 @@ export function DevAccessCreateForm({
 
   return (
     <>
-      <SettingsSection title="새 연결 만들기" description={gateText} testId="dev-access-create-card">
+      <SettingsSection title={formatMessage("settings.devAccess.createTitle")} description={gateText} testId="dev-access-create-card">
         <form
           className="flex min-w-0 flex-col divide-y divide-line"
           onSubmit={submit}
           data-testid="dev-access-create-form"
         >
           <div className="px-4 py-3">
-            <Field label="이름" htmlFor={nameFieldId} hint={NAME_HINT} error={nameError}>
+            <Field label={formatMessage("settings.devAccess.fieldName")} htmlFor={nameFieldId} hint={formatMessage("settings.devAccess.nameHint")} error={nameError}>
               <Input
                 id={nameFieldId}
                 name="devAccessName"
@@ -305,10 +301,10 @@ export function DevAccessCreateForm({
           <div className="flex min-w-0 flex-col gap-2 px-4 py-3">
             {/* 눈에 보이는 이름표다. 낭독은 아래 그룹의 `legend`가 하므로 겹쳐 읽지 않게 숨긴다. */}
             <p aria-hidden="true" className="text-meta text-ink-muted">
-              쓰는 도구
+              {formatMessage("settings.devAccess.fieldTool")}
             </p>
             <SegmentedControl
-              legend="쓰는 도구"
+              legend={formatMessage("settings.devAccess.fieldTool")}
               name="dev-access-tool"
               options={toolOptions}
               value={tool}
@@ -323,7 +319,7 @@ export function DevAccessCreateForm({
           <div className="p-4">
             <ChoiceRadios
               name="dev-access-preset"
-              legend="범위"
+              legend={formatMessage("settings.devAccess.fieldScope")}
               choices={presetChoices}
               value={preset}
               onChange={(id) => setPreset(id === "read_write" ? "read_write" : "read")}
@@ -374,7 +370,7 @@ export function DevAccessCreateForm({
           <div className="flex min-w-0 flex-col gap-3 px-4 py-3">
             <SelectField
               id="dev-access-expiry"
-              label="만료"
+              label={formatMessage("settings.devAccess.fieldExpiry")}
               // `SelectField`의 힌트 문단은 어절 끊기가 없어 한국어가 음절 중간에서 꺾인다(390px 실측).
               hint={
                 <span className="break-keep">
@@ -390,7 +386,12 @@ export function DevAccessCreateForm({
               testId="dev-access-expiry"
             />
             {expiry === CUSTOM_EXPIRY && (
-              <Field label="만료 기간(일)" htmlFor={DAYS_FIELD_ID} hint={DAYS_HINT} error={daysError}>
+              <Field
+                label={formatMessage("settings.devAccess.fieldExpiryDays")}
+                htmlFor={DAYS_FIELD_ID}
+                hint={formatMessage("settings.devAccess.daysHint", { max: String(DEV_EXPIRY_MAX_DAYS) })}
+                error={daysError}
+              >
                 <Input
                   id={DAYS_FIELD_ID}
                   name="devAccessDays"
@@ -411,9 +412,9 @@ export function DevAccessCreateForm({
 
           <div className="px-4 py-3">
             <Field
-              label="현재 비밀번호"
+              label={formatMessage("settings.devAccess.fieldCurrentPassword")}
               htmlFor={PASSWORD_FIELD_ID}
-              hint={PASSWORD_HINT}
+              hint={formatMessage("settings.devAccess.passwordHint")}
               error={passwordError}
             >
               <SecretInput
@@ -466,7 +467,9 @@ export function DevAccessCreateForm({
               className={cn(offline && "opacity-50")}
               data-testid="dev-access-create"
             >
-              {create.isPending ? "만드는 중" : "연결 만들기"}
+              {create.isPending
+                ? formatMessage("settings.devAccess.creating")
+                : formatMessage("settings.devAccess.createSubmit")}
             </Button>
           </div>
         </form>

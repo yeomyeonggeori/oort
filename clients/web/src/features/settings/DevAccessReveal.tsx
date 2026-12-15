@@ -58,8 +58,7 @@ import { CopyButton, KeyValueRows } from "./SettingsFields";
 // 만들지 않는다: 프로세스 목록과 셸 기록에 값이 남는다(ADR-0190 D3-h).
 // =============================================================================
 
-const COMMAND_TABS_BASE: Omit<FilterTabsSpec<DevTool>, "labelFor"> = {
-  label: "도구별 연결 방법",
+const COMMAND_TABS_BASE: Omit<FilterTabsSpec<DevTool>, "label" | "labelFor"> = {
   values: DEV_TOOL_CHOICES,
   tabId: (tool) => `dev-command-tab-${tool}`,
   panelId: (tool) => `dev-command-panel-${tool}`,
@@ -86,6 +85,7 @@ export function DevAccessReveal({
   const formatMessage = useFormatMessage();
   const commandTabs: FilterTabsSpec<DevTool> = {
     ...COMMAND_TABS_BASE,
+    label: formatMessage("settings.devAccess.commandTabsLabel"),
     labelFor: (value) => formatMessage(devToolLabelKey(value)),
   };
   const [tool, setTool] = useState<DevTool>(() => initialTool(created.tool));
@@ -138,9 +138,9 @@ export function DevAccessReveal({
         data-testid="dev-access-reveal"
       >
         <div className="flex min-w-0 flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>연결을 만들었어요</DialogTitle>
+          <DialogTitle>{formatMessage("settings.devAccess.revealTitle")}</DialogTitle>
           <DialogDescription className="break-keep">
-            방금 만든 연결의 값이에요. 도구에 넣는 방법도 아래에 있어요.
+            {formatMessage("settings.devAccess.revealDescription")}
           </DialogDescription>
         </div>
 
@@ -148,14 +148,18 @@ export function DevAccessReveal({
           <KeyValueRows
             rows={[
               {
-                key: "이름",
+                key: formatMessage("settings.devAccess.fieldName"),
                 value: <span className="break-words">{created.name}</span>,
                 prose: true,
               },
-              { key: "쓰는 도구", value: formatMessage(devToolLabelKey(created.tool)), prose: true },
-              { key: "범위", value: scope, prose: true },
               {
-                key: "만료",
+                key: formatMessage("settings.devAccess.fieldTool"),
+                value: formatMessage(devToolLabelKey(created.tool)),
+                prose: true,
+              },
+              { key: formatMessage("settings.devAccess.fieldScope"), value: scope, prose: true },
+              {
+                key: formatMessage("settings.devAccess.fieldExpiry"),
                 value: formatMessage("auth.devAccessReveal.expiryWithDate", {
                   expiry: formatMessage(expiry.message.key, expiry.message.values as never),
                   date: formatDay(created.expiresAtMs),
@@ -166,12 +170,12 @@ export function DevAccessReveal({
           />
 
           <OneTimeSecretCard
-            headline="연결 값"
+            headline={formatMessage("settings.devAccess.secretValueLabel")}
             warning={formatMessage(DEV_ONE_TIME_COPY.warningKey)}
             notes={[formatMessage(DEV_ONE_TIME_COPY.cautionKey)]}
-            secretLabel="연결 값"
+            secretLabel={formatMessage("settings.devAccess.secretValueLabel")}
             secret={created.token}
-            copyLabel="복사"
+            copyLabel={formatMessage("settings.devAccess.copy")}
             onDone={onDone}
             doneLabel={formatMessage(DEV_ONE_TIME_COPY.confirmKey)}
             testId="dev-access-secret"
@@ -183,7 +187,7 @@ export function DevAccessReveal({
             data-testid="dev-access-commands"
           >
             <h3 id="dev-command-heading" className="text-body font-semibold text-ink">
-              도구에 넣는 방법
+              {formatMessage("settings.devAccess.howToAddHeading")}
             </h3>
             <FilterTabs spec={commandTabs} value={tool} onChange={setTool} />
             <div
@@ -229,7 +233,7 @@ function CommandOption({ option }: { option: DevCommandOption }) {
         codeIndex += 1;
         const labelText =
           step.label === undefined
-            ? "명령"
+            ? formatMessage("settings.devAccess.commandLabel")
             : step.label.kind === "terminal"
               ? formatMessage(DEV_TERMINAL_LABEL_KEY)
               : step.label.path;
@@ -256,11 +260,12 @@ function CodeStep({
   labelText: string;
   subject: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="dev-command-code">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <p className="min-w-0 break-keep text-meta text-ink-muted">{labelText}</p>
-        <CopyButton value={step.text} label="복사" subject={subject} />
+        <CopyButton value={step.text} label={formatMessage("settings.devAccess.copy")} subject={subject} />
       </div>
       <pre
         tabIndex={0}

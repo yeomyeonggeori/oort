@@ -2,7 +2,7 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {
   AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import type {AgentTeamMemoryGrant} from '@momo/core/features/memory/agentGrantsModel';
 import React, {useEffect, useMemo, useState} from 'react';
@@ -58,15 +58,19 @@ export function AgentGrantConfirmSheet({
     return () => clearTimeout(timer);
   }, []);
 
-  // 무엇을 못 했는지(켜지 못했어요) + 까닭, 두 문장을 따로 — 확정 단추 곁(시트 안)에 선다.
-  const errorLead =
-    errorKey === null ? null : formatMessage(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS.grant);
-  const errorReason = errorKey === null ? null : formatMessage(errorKey);
+  // 어느 에이전트의 무엇을 못 했는지 + 까닭 — 웹과 같은 한 문장(`memoryGrantsAdmin.error.grantFailed`), 확정 단추 곁(시트 안)에 선다.
+  const errorText =
+    errorKey === null
+      ? null
+      : formatMessage(AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS.grant, {
+          name: grant.displayName,
+          reason: formatMessage(errorKey),
+        });
   useEffect(() => {
-    if (errorLead !== null && errorReason !== null) {
-      AccessibilityInfo.announceForAccessibility?.([errorLead, errorReason].join(' '));
+    if (errorText !== null) {
+      AccessibilityInfo.announceForAccessibility?.(errorText);
     }
-  }, [errorLead, errorReason]);
+  }, [errorText]);
 
   return (
     <PageSheet
@@ -93,6 +97,8 @@ export function AgentGrantConfirmSheet({
                 key={row.key}
                 title={formatMessage(row.labelKey)}
                 value={row.value}
+                // 값은 줄 수를 막지 않는다 — 「이름 · 사실」 값이 말줄임으로 잘리면 읽어야 할 「주인 컴퓨터」 · 「주인만」이 사라진다(r1 H2).
+                valueLines={0}
                 testID={`agent-grant-confirm-row-${row.key}`}
               />
             ))}
@@ -115,16 +121,15 @@ export function AgentGrantConfirmSheet({
             </SettingsNote>
           ) : null}
 
-          {errorLead !== null && errorReason !== null ? (
+          {errorText !== null ? (
             <View testID="agent-grant-confirm-error">
-              <SettingsNote tone="danger">{errorLead}</SettingsNote>
-              <SettingsNote tone="danger">{errorReason}</SettingsNote>
+              <SettingsNote tone="danger">{errorText}</SettingsNote>
             </View>
           ) : null}
 
           <View style={styles.actions}>
             <PrimaryButton
-              label={formatMessage(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.submit)}
+              label={formatMessage('memoryGrantsAdmin.confirm.submit')}
               busyLabel={formatMessage(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.submitting)}
               busy={busy}
               disabled={!online || busy}
