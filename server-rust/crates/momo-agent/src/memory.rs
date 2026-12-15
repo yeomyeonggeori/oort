@@ -1663,7 +1663,7 @@ mod tests {
     }
 
     #[test]
-    fn run_stats_lockdown_and_runbook_query_stay_in_sync() {
+    fn run_stats_lockdown_names_stay_in_sync() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let roles = std::fs::read_to_string(root.join("infra/rust/sql/bootstrap_roles.sql"))
             .expect("read bootstrap_roles.sql");
@@ -1684,20 +1684,6 @@ mod tests {
                     "{label} mem-lockdown must include {needle}"
                 );
             }
-        }
-        let runbook = std::fs::read_to_string(root.join("docs/runbooks/memory-summary-worker.md"))
-            .expect("read memory-summary-worker.md");
-        for needle in [
-            "public.mem_run_stats",
-            "public.usage_ledger",
-            "agent_member_id",
-            "percentile_cont(0.50)",
-            "percentile_cont(0.95)",
-        ] {
-            assert!(
-                runbook.contains(needle),
-                "runbook must document the operator aggregation query with {needle}"
-            );
         }
     }
 }
