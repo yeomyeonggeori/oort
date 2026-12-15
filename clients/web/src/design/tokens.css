@@ -8949,10 +8949,23 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   color: var(--ink);
   word-break: keep-all;
   overflow-wrap: anywhere;
+  /* 알림 자리를 미리 두 줄로 잡아 알림 유무로 카드 높이가 변하지 않는다(M3). */
+  min-block-size: calc(var(--text-meta--line-height) * 2);
 }
 
-.onboarding-access-notice:empty {
-  margin-block-start: calc(var(--spacing-3) * -1);
+.onboarding-access-prep,
+.onboarding-access-row-warning {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 줄(flex-wrap) 안에서 한 줄 전체를 쓴다. */
+.onboarding-access-row-warning {
+  flex: 1 1 100%;
 }
 
 .onboarding-access-notice[data-tone="error"] {

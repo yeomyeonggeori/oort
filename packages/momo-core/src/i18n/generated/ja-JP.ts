@@ -6600,6 +6600,12 @@ export const catalog: MessageCatalog = {
       "value": "Mac アプリで利用できます"
     }
   ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Codex CLI は実行前に ~/.codex/config.toml を必ずバックアップしてください。codex mcp add がこのファイルを書き直し、無関係な行が消えたことがあります。"
+    }
+  ],
   "onboarding.access.commandClaude": [
     {
       "type": 0,
@@ -6642,6 +6648,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "コピーできませんでした"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "コピーする前に: 設定で接続を作成し、ターミナルで read -rs OORT_TOKEN && export OORT_TOKEN を実行して値を入れ、同じターミナルからツールを起動してください。コピーした文の <server-url> は、チームの oort サーバーアドレスに置き換えてください。"
     }
   ],
   "onboarding.access.copyPrompt": [

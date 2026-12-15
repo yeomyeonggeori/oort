@@ -97,6 +97,8 @@
   "onboarding.access.detail": "この Mac のコーディングツールを oort に連携できます。",
   "onboarding.access.toolsHeading": "コーディングツールに oort を連携",
   "onboarding.access.toolsDetail": "この Mac で見つかったツールに貼り付けるコマンドとプロンプトをコピーできます。",
+  "onboarding.access.copyPrep": "コピーする前に: 設定で接続を作成し、ターミナルで read -rs OORT_TOKEN && export OORT_TOKEN を実行して値を入れ、同じターミナルからツールを起動してください。コピーした文の '<'server-url> は、チームの oort サーバーアドレスに置き換えてください。",
+  "onboarding.access.codexBackupWarning": "Codex CLI は実行前に ~/.codex/config.toml を必ずバックアップしてください。codex mcp add がこのファイルを書き直し、無関係な行が消えたことがあります。",
   "onboarding.access.rescan": "再検索",
   "onboarding.access.rescanning": "確認中",
   "onboarding.access.statusChecking": "確認中",

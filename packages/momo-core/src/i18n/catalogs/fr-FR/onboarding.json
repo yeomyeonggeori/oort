@@ -97,6 +97,8 @@
   "onboarding.access.detail": "Connectez les outils de développement de ce Mac à oort.",
   "onboarding.access.toolsHeading": "Connecter oort aux outils de développement",
   "onboarding.access.toolsDetail": "Copiez une commande ou un prompt pour les outils détectés sur ce Mac.",
+  "onboarding.access.copyPrep": "Avant de copier : créez une connexion dans Réglages, saisissez la valeur dans votre terminal avec read -rs OORT_TOKEN && export OORT_TOKEN, puis lancez l’outil depuis ce même terminal. Dans le texte copié, remplacez '<'server-url> par l’adresse du serveur oort de votre équipe.",
+  "onboarding.access.codexBackupWarning": "Pour Codex CLI, sauvegardez ~/.codex/config.toml avant toute commande. codex mcp add a déjà réécrit ce fichier en supprimant des lignes sans rapport.",
   "onboarding.access.rescan": "Rechercher à nouveau",
   "onboarding.access.rescanning": "Recherche en cours",
   "onboarding.access.statusChecking": "Vérification",

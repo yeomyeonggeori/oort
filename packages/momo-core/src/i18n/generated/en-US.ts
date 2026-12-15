@@ -30475,6 +30475,12 @@ export const catalog: MessageCatalog = {
       "value": "Available in the Mac app"
     }
   ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "For Codex CLI, back up ~/.codex/config.toml before running anything. codex mcp add has rewritten this file and dropped unrelated lines."
+    }
+  ],
   "onboarding.access.commandClaude": [
     {
       "type": 0,
@@ -30525,6 +30531,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Could not copy"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "Before you copy: create a connection in Settings, enter the value in your terminal with read -rs OORT_TOKEN && export OORT_TOKEN, and start the tool from that same terminal. In the copied text, replace <server-url> with your team's oort server address."
     }
   ],
   "onboarding.access.copyPrompt": [

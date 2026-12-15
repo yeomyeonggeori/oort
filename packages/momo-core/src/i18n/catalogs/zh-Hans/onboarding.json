@@ -97,6 +97,8 @@
   "onboarding.access.detail": "将此 Mac 上的编程工具连接到 oort。",
   "onboarding.access.toolsHeading": "将 oort 连接到编程工具",
   "onboarding.access.toolsDetail": "可为此 Mac 上找到的工具复制配置命令和提示词。",
+  "onboarding.access.copyPrep": "复制前：先在设置中创建连接，在终端运行 read -rs OORT_TOKEN && export OORT_TOKEN 输入值，并在同一个终端启动工具。请把复制内容中的 '<'server-url> 替换为你团队的 oort 服务器地址。",
+  "onboarding.access.codexBackupWarning": "使用 Codex CLI 前，请先备份 ~/.codex/config.toml。codex mcp add 曾重写此文件并删除无关的行。",
   "onboarding.access.rescan": "重新查找",
   "onboarding.access.rescanning": "正在查找",
   "onboarding.access.statusChecking": "正在检查",

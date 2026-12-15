@@ -3711,12 +3711,14 @@ export const messageKeys = [
   "notifications.tap.threadRootNotLoaded",
   "notifications.tap.unreadable",
   "onboarding.access.browserOnly",
+  "onboarding.access.codexBackupWarning",
   "onboarding.access.commandClaude",
   "onboarding.access.commandCodex",
   "onboarding.access.copiedCommand",
   "onboarding.access.copiedPrompt",
   "onboarding.access.copyCommand",
   "onboarding.access.copyFailed",
+  "onboarding.access.copyPrep",
   "onboarding.access.copyPrompt",
   "onboarding.access.detail",
   "onboarding.access.emptyMessage",
@@ -12219,6 +12221,7 @@ export const argumentSpecs = {
   "notifications.tap.threadRootNotLoaded": {},
   "notifications.tap.unreadable": {},
   "onboarding.access.browserOnly": {},
+  "onboarding.access.codexBackupWarning": {},
   "onboarding.access.commandClaude": {},
   "onboarding.access.commandCodex": {},
   "onboarding.access.copiedCommand": {
@@ -12229,6 +12232,7 @@ export const argumentSpecs = {
   },
   "onboarding.access.copyCommand": {},
   "onboarding.access.copyFailed": {},
+  "onboarding.access.copyPrep": {},
   "onboarding.access.copyPrompt": {},
   "onboarding.access.detail": {},
   "onboarding.access.emptyMessage": {},
@@ -20783,12 +20787,14 @@ export interface MessageArgs {
   "notifications.tap.threadRootNotLoaded": Record<string, never>;
   "notifications.tap.unreadable": Record<string, never>;
   "onboarding.access.browserOnly": Record<string, never>;
+  "onboarding.access.codexBackupWarning": Record<string, never>;
   "onboarding.access.commandClaude": Record<string, never>;
   "onboarding.access.commandCodex": Record<string, never>;
   "onboarding.access.copiedCommand": { tool: string };
   "onboarding.access.copiedPrompt": { tool: string };
   "onboarding.access.copyCommand": Record<string, never>;
   "onboarding.access.copyFailed": Record<string, never>;
+  "onboarding.access.copyPrep": Record<string, never>;
   "onboarding.access.copyPrompt": Record<string, never>;
   "onboarding.access.detail": Record<string, never>;
   "onboarding.access.emptyMessage": Record<string, never>;

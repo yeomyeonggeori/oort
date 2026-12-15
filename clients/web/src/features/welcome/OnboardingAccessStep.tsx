@@ -257,6 +257,11 @@ export function OnboardingAccessStep({
                 {formatMessage("onboarding.access.emptyMessage")}
               </p>
             )}
+            {cardState === "ready" && (
+              <p className="onboarding-access-prep" data-testid="onboarding-access-copy-prep">
+                {formatMessage("onboarding.access.copyPrep")}
+              </p>
+            )}
             <ul className="onboarding-access-list" data-testid="onboarding-access-tool-list">
               {ONBOARDING_CODING_TOOL_LIST.map((spec) => {
                 const toolName = LOCAL_TOOL_NAME[spec.id];
@@ -355,6 +360,14 @@ export function OnboardingAccessStep({
                         )}
                       </div>
                     )}
+                    {installed && spec.warningKey !== null && (
+                      <p
+                        className="onboarding-access-row-warning"
+                        data-testid={`onboarding-access-warning-${spec.id}`}
+                      >
+                        {formatMessage(spec.warningKey)}
+                      </p>
+                    )}
                   </li>
                 );
               })}
@@ -370,7 +383,8 @@ export function OnboardingAccessStep({
           data-testid="onboarding-access-notice"
           data-tone={notice?.tone}
         >
-          {notice?.text ?? ""}
+          {/* 같은 글이어도 seq가 바뀌면 노드가 새로 만들어져 화면 낭독이 다시 읽는다. */}
+          {notice ? <span key={notice.seq}>{notice.text}</span> : null}
         </p>
       </div>
     </section>

@@ -96,6 +96,38 @@ describe("코딩 도구 명령 · 프롬프트 정본 ↔ 사이트 문서 글�
     }
   });
 
+  it("문서가 설정 파일 손상을 경고한 도구(Codex)에는 백업 경고가 서고, 문서와 같은 파일 · 같은 조치를 가리킨다", () => {
+    const cases = [
+      {
+        locale: "ko" as const,
+        svc: createMessageService({ messageLocale: "ko-KR", catalog: koKR }),
+        docNote: /`~\/\.codex\/config\.toml`을 백업/,
+        screenBackup: "백업",
+      },
+      {
+        locale: "en" as const,
+        svc: createMessageService({ messageLocale: "en-US", catalog: enUS }),
+        docNote: /back up `~\/\.codex\/config\.toml`/,
+        screenBackup: "back up",
+      },
+    ];
+    // 경고 없이 복사를 건네는 길은 닫혀 있다: 명령을 복사하게 하는 도구 중 Codex에는 경고 키가 반드시 있다.
+    expect(ONBOARDING_CODING_TOOLS.codex.copy).not.toBeNull();
+    expect(ONBOARDING_CODING_TOOLS.codex.warningKey).not.toBeNull();
+    expect(ONBOARDING_CODING_TOOLS.claude.warningKey).toBeNull();
+    for (const c of cases) {
+      const doc = readFileSync(
+        resolve(REPO_ROOT, `clients/site/docs/${c.locale}/coding-tools.md`),
+        "utf8"
+      );
+      expect(doc, `${c.locale} doc backup note`).toMatch(c.docNote);
+      const warning = c.svc.formatMessage(ONBOARDING_CODING_TOOLS.codex.warningKey!);
+      expect(warning).toContain("~/.codex/config.toml");
+      expect(warning).toContain(c.screenBackup);
+      expect(warning).toContain("codex mcp add");
+    }
+  });
+
   it("도구 넷 × 두 종류(명령 · 프롬프트) × 두 언어 모두 비밀 값 모양이 0건이다", () => {
     const services = [
       createMessageService({ messageLocale: "ko-KR", catalog: koKR }),

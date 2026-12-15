@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -241,6 +243,52 @@ describe("온보딩 O3 「연동과 권한」 — 코딩 도구 1단계 (#7438)"
       })
     );
     expect(notice?.textContent).toContain("복사했어요");
+  });
+
+  it("Codex 줄에는 설정 파일 백업 경고가, 복사 단추 옆에 항상 서고 Claude 줄에는 서지 않는다", async () => {
+    tauriMocks.probeLocalTools.mockResolvedValue({
+      ok: true,
+      probes: probesWith(["claude", "codex"]),
+    });
+    mount(true);
+    await flush();
+
+    const warning = byId("onboarding-access-warning-codex");
+    expect(warning?.textContent).toContain("~/.codex/config.toml");
+    expect(warning?.textContent).toContain("백업");
+    expect(byId("onboarding-access-row-codex")?.contains(warning)).toBe(true);
+    expect(byId("onboarding-access-warning-claude")).toBeNull();
+    // 복사 전에 「서버 주소 바꾸기 · 토큰 환경 변수」 선행 안내가 선다.
+    const prep = byId("onboarding-access-copy-prep")?.textContent ?? "";
+    expect(prep).toContain("OORT_TOKEN");
+    expect(prep).toContain("서버 주소");
+  });
+
+  it("같은 복사를 두 번 눌러도 알림 노드가 새로 만들어져 화면 낭독이 다시 읽는다", async () => {
+    tauriMocks.probeLocalTools.mockResolvedValue({ ok: true, probes: probesWith(["claude"]) });
+    mount(true);
+    await flush();
+
+    await act(async () => {
+      byId("onboarding-access-copy-command-claude")?.click();
+      await Promise.resolve();
+    });
+    const first = byId("onboarding-access-notice")?.firstElementChild;
+    expect(first?.textContent).toContain("복사했어요");
+    await act(async () => {
+      byId("onboarding-access-copy-command-claude")?.click();
+      await Promise.resolve();
+    });
+    const second = byId("onboarding-access-notice")?.firstElementChild;
+    expect(second?.textContent).toBe(first?.textContent);
+    expect(second).not.toBe(first);
+  });
+
+  it("알림 자리는 미리 잡혀 있어 알림 유무로 카드 높이가 변하지 않는다(음수 여백 방식 없음)", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/design/tokens.css"), "utf8");
+    expect(css).not.toContain(".onboarding-access-notice:empty");
+    const block = css.match(/\.onboarding-access-notice \{[^}]*\}/)?.[0] ?? "";
+    expect(block).toMatch(/min-block-size:\s*calc\(var\(--text-meta--line-height\) \* 2\)/);
   });
 
   it("「다시 찾기」: 도구를 깐 뒤 누르면 그 줄이 「깔려 있음」으로 바뀐다", async () => {

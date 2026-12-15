@@ -30,6 +30,11 @@ export interface OnboardingCodingToolSpec {
   readonly guideUrl: string;
   /** 지금 안내하는 도구면 명령 · 프롬프트 사전 키, 아직 안내하지 않으면 null. */
   readonly copy: CodingToolCopyKeys | null;
+  /**
+   * 복사 줄 바로 아래에 늘 보이는 경고 사전 키. 사이트 문서가 「설정 파일을 다시 써 무관한 줄이 지워진 일이
+   * 관측됐으니 먼저 백업하라」고 적은 도구(Codex CLI)만 가지며, 문서와 같은 뜻인지 시험이 대조한다.
+   */
+  readonly warningKey: PlainMessageKey | null;
 }
 
 /** 도구 넷의 연결 안내 한 표. 순서는 `LOCAL_TOOL_IDS`와 같다. */
@@ -42,6 +47,7 @@ export const ONBOARDING_CODING_TOOLS: Readonly<Record<LocalToolId, OnboardingCod
       commandKey: "onboarding.access.commandClaude",
       promptKey: "onboarding.access.promptWithoutCli",
     },
+    warningKey: null,
   },
   codex: {
     id: "codex",
@@ -51,18 +57,21 @@ export const ONBOARDING_CODING_TOOLS: Readonly<Record<LocalToolId, OnboardingCod
       commandKey: "onboarding.access.commandCodex",
       promptKey: "onboarding.access.promptWithoutCli",
     },
+    warningKey: "onboarding.access.codexBackupWarning",
   },
   grok: {
     id: "grok",
     markKey: INSTALL_ONLY_TOOL_SPECS.grok.markKey,
     guideUrl: INSTALL_ONLY_TOOL_GUIDE_URL.grok,
     copy: null,
+    warningKey: null,
   },
   antigravity: {
     id: "antigravity",
     markKey: INSTALL_ONLY_TOOL_SPECS.antigravity.markKey,
     guideUrl: INSTALL_ONLY_TOOL_GUIDE_URL.antigravity,
     copy: null,
+    warningKey: null,
   },
 };
 

@@ -378,6 +378,8 @@
   "onboarding.access.detail": "Connect coding tools on this Mac to oort.",
   "onboarding.access.toolsHeading": "Connect oort to coding tools",
   "onboarding.access.toolsDetail": "Copy a setup command or prompt for tools found on this Mac.",
+  "onboarding.access.copyPrep": "Before you copy: create a connection in Settings, enter the value in your terminal with read -rs OORT_TOKEN && export OORT_TOKEN, and start the tool from that same terminal. In the copied text, replace '<'server-url> with your team's oort server address.",
+  "onboarding.access.codexBackupWarning": "For Codex CLI, back up ~/.codex/config.toml before running anything. codex mcp add has rewritten this file and dropped unrelated lines.",
   "onboarding.access.rescan": "Scan again",
   "onboarding.access.rescanning": "Scanning",
   "onboarding.access.statusChecking": "Checking",

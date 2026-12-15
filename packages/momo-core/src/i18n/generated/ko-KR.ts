@@ -27840,6 +27840,12 @@ export const catalog: MessageCatalog = {
       "value": "맥 앱에서 할 수 있어요"
     }
   ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Codex CLI는 실행 전에 ~/.codex/config.toml을 먼저 백업해 두세요. codex mcp add가 이 파일을 다시 써서 다른 줄이 지워진 적이 있어요."
+    }
+  ],
   "onboarding.access.commandClaude": [
     {
       "type": 0,
@@ -27882,6 +27888,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "복사하지 못했어요"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "복사하기 전에: 설정 › 앱·연결 › 명령줄·AI 도구에서 연결을 만들고, 터미널에서 read -rs OORT_TOKEN && export OORT_TOKEN으로 값을 넣은 뒤 그 터미널에서 도구를 실행해요. 복사한 글의 <서버 주소> 자리는 우리 팀 oort 서버 주소로 바꿔 주세요."
     }
   ],
   "onboarding.access.copyPrompt": [

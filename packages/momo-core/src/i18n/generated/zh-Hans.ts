@@ -6684,6 +6684,12 @@ export const catalog: MessageCatalog = {
       "value": "可在 Mac 应用中使用"
     }
   ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "使用 Codex CLI 前，请先备份 ~/.codex/config.toml。codex mcp add 曾重写此文件并删除无关的行。"
+    }
+  ],
   "onboarding.access.commandClaude": [
     {
       "type": 0,
@@ -6734,6 +6740,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "复制失败"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "复制前：先在设置中创建连接，在终端运行 read -rs OORT_TOKEN && export OORT_TOKEN 输入值，并在同一个终端启动工具。请把复制内容中的 <server-url> 替换为你团队的 oort 服务器地址。"
     }
   ],
   "onboarding.access.copyPrompt": [
