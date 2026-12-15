@@ -34,9 +34,12 @@ use apps_pg::{
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use momo_auth::{
-    issue_dev_login_with_policy_in_tx, load_workspace_dev_access_policy_in_tx, DevAccessPolicy,
-    DevTool, NewDevLogin, WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ,
-    SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
+    issue_dev_login_with_policy_in_tx, load_workspace_dev_access_policy_in_tx,
+    preview_workspace_dev_access_policy_in_tx, DevAccessPolicy, DevTool, NewDevLogin,
+    WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
+    SCOPE_DEV_INBOX_READ, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_READ,
+    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
+    SCOPE_DEV_SEARCH,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::{with_tenant_tx, DbError, PgPool};
@@ -327,6 +330,16 @@ impl World {
         self.send(
             Method::PATCH,
             &dev_path(self.ws, ""),
+            Some(bearer),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn preview_policy(&self, bearer: &str, body: Value) -> Reply {
+        self.send(
+            Method::POST,
+            &dev_path(self.ws, "/preview"),
             Some(bearer),
             Some(body),
         )
@@ -2591,5 +2604,628 @@ async fn narrowing_to_admins_sweeps_guest_connections_for_good() {
         &w.whoami(&guest_card.secret).await,
         401,
         "the guest's card stays dead",
+    );
+}
+
+/// #7445 (ADR-0216 D13 · D16 · D29): proves that existing read responses (`GET …/dev-access` and
+/// `GET …/dev-access/credentials[?scope=all]`) cannot reliably derive policy-change impact counts
+/// on their own (no owner role on credentials, login session collapses 2 token rows into 1 row,
+/// and caller-only list is a subset), and that `POST …/dev-access/preview` supplies the exact
+/// missing counts.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7445)"]
+async fn existing_read_responses_cannot_derive_policy_impact_without_role_and_token_row_counts() {
+    let _guard = test_lock().await;
+    let w = World::boot_with_dev_oauth().await;
+    let owner = w.person("owner", "이도현").await;
+    let member = w.person("member", "최민수").await;
+    let guest = w.person("guest", "정유진").await;
+
+    let _owner_card = w
+        .must_issue_card(&owner, "도현-카드", &read_only_scopes())
+        .await;
+    let _guest_card = w
+        .must_issue_card(&guest, "유진-카드", &read_only_scopes())
+        .await;
+
+    // Member holds 1 browser-login session lineage (= 1 credential row in the list, 2 token rows).
+    let ws_id = w.ws;
+    let member_id = member.id;
+    let _member_login = with_tenant_tx(&w.app, ws_id, move |conn| {
+        Box::pin(async move {
+            let new_login = NewDevLogin {
+                label: "민수-세션".to_string(),
+                tool: DevTool::Cli,
+                client: CLIENT_ID.to_string(),
+                device_name: Some("민수-맥북".to_string()),
+                scopes: read_only_scopes().into_iter().map(str::to_string).collect(),
+                channel_ids: None,
+            };
+            Ok::<_, DbError>(
+                issue_dev_login_with_policy_in_tx(
+                    conn,
+                    ws_id,
+                    member_id,
+                    &new_login,
+                    &WorkspaceDevAccessPolicy::default_unconfigured(),
+                )
+                .await?,
+            )
+        })
+    })
+    .await
+    .expect("issue login tx")
+    .expect("member login issued");
+
+    // Existing list responses lack owner role and collapse the 2-row session into 1 entry.
+    let list_mine = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    expect_status(&list_mine, 200, "list mine");
+    assert_eq!(
+        list_mine.json()["credentials"]
+            .as_array()
+            .expect("array")
+            .len(),
+        1,
+        "default list is only caller's subset, not workspace total"
+    );
+
+    let list_all = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    expect_status(&list_all, 200, "list all");
+    let creds = list_all.json()["credentials"]
+        .as_array()
+        .expect("credentials array")
+        .clone();
+    assert_eq!(creds.len(), 3, "2 cards + 1 collapsed session lineage");
+    for cred in &creds {
+        let obj = cred.as_object().expect("credential object");
+        assert!(
+            !obj.contains_key("role") && !obj.contains_key("memberRole"),
+            "existing credential DTO omits owner role, so guest vs member vs owner cannot be inferred from it"
+        );
+    }
+
+    // Preview fills the exact gap: 3 connections revoked, 4 token rows (2 cards + access + refresh).
+    let preview = w.preview_policy(&owner.jwt, json!({"policy": "off"})).await;
+    expect_status(&preview, 200, "preview off");
+    assert_eq!(preview.json()["totalConnections"].as_u64(), Some(3));
+    assert_eq!(preview.json()["revokedConnections"].as_u64(), Some(3));
+    assert_eq!(preview.json()["revokedTokens"].as_u64(), Some(4));
+
+    let applied = w.patch_policy(&owner.jwt, json!({"policy": "off"})).await;
+    expect_status(&applied, 200, "apply off");
+    assert_eq!(
+        applied.json()["revokedTokens"].as_u64(),
+        preview.json()["revokedTokens"].as_u64(),
+        "preview revokedTokens matches PATCH revokedTokens (4 != collapsed list length 3)"
+    );
+}
+
+/// #7445 (ADR-0216 D13 · D16 · D29): preview vs actual apply parity across all three required
+/// scenarios — (1) 읽기 해제와 딸린 범위 (partially blocked, multi-scope dedup = 1 per connection),
+/// (2) 게스트 끔 (suspended without revocation), and (3) 전체 끔 (revoked, matching `revokedTokens`
+/// and pending OAuth logins) — while proving preview performs zero writes, revocations, or audits.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7445)"]
+async fn policy_preview_matches_applied_impact_across_read_off_guest_off_and_all_off() {
+    let _guard = test_lock().await;
+    let w = World::boot_with_dev_oauth().await;
+    let owner = w.person("owner", "이도현").await;
+    let admin = w.person("admin", "박서연").await;
+    let member = w.person("member", "최민수").await;
+    let guest = w.person("guest", "정유진").await;
+
+    // 1) Owner card: read + 2 dependent scopes (5 scopes will be capped at once -> count 1).
+    let owner_card = w
+        .must_issue_card(
+            &owner,
+            "도현-읽기쓰기검색",
+            &[
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_INBOX_READ,
+                SCOPE_DEV_MESSAGES_WRITE,
+                SCOPE_DEV_SEARCH,
+            ],
+        )
+        .await;
+
+    // 2) Admin browser-login session (1 connection, 2 token rows: access + refresh) holding
+    //    read + reactions + read-state.
+    let ws_id = w.ws;
+    let admin_id = admin.id;
+    let admin_login = with_tenant_tx(&w.app, ws_id, move |conn| {
+        Box::pin(async move {
+            let new_login = NewDevLogin {
+                label: "서연-세션".to_string(),
+                tool: DevTool::Cli,
+                client: CLIENT_ID.to_string(),
+                device_name: Some("서연-맥북".to_string()),
+                scopes: vec![
+                    SCOPE_DEV_IDENTITY.to_string(),
+                    SCOPE_DEV_CHANNELS_READ.to_string(),
+                    SCOPE_DEV_MESSAGES_READ.to_string(),
+                    SCOPE_DEV_INBOX_READ.to_string(),
+                    SCOPE_DEV_REACTIONS_WRITE.to_string(),
+                    SCOPE_DEV_READ_STATE_WRITE.to_string(),
+                ],
+                channel_ids: None,
+            };
+            Ok::<_, DbError>(
+                issue_dev_login_with_policy_in_tx(
+                    conn,
+                    ws_id,
+                    admin_id,
+                    &new_login,
+                    &WorkspaceDevAccessPolicy::default_unconfigured(),
+                )
+                .await?,
+            )
+        })
+    })
+    .await
+    .expect("issue admin login tx")
+    .expect("admin login issued");
+
+    // 3) Member card holding ONLY `dev:members:read` (+ implicit `dev:identity`) — unaffected
+    //    when read + read-dependent scopes are turned off.
+    let member_card = w
+        .must_issue_card(&member, "민수-명부만", &[SCOPE_DEV_MEMBERS_READ])
+        .await;
+
+    // 4) Guest card holding read-only scopes.
+    let guest_card = w
+        .must_issue_card(&guest, "유진-읽기", &read_only_scopes())
+        .await;
+
+    // 5) Approved-but-unexchanged pending browser-login authorization for member.
+    let verifier = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let authz_query = format!(
+        "response_type=code&client_id={}&redirect_uri={}&scope={}&resource={}&state=p1&code_challenge={}&code_challenge_method=S256",
+        pct(CLIENT_ID),
+        pct(REDIRECT_URI),
+        pct("dev:identity dev:channels:read"),
+        pct(DEV_RESOURCE),
+        pct(&challenge),
+    );
+    let authz = w
+        .send(
+            Method::GET,
+            &format!("/v1/oauth/authorize?{authz_query}"),
+            None,
+            None,
+        )
+        .await;
+    expect_status(&authz, 302, "authorize redirect");
+    let signed_req =
+        query_param(authz.header("location").expect("location"), "request").expect("request");
+    let approve = w
+        .send(
+            Method::POST,
+            &dev_path(w.ws, "/authorization-requests/approve"),
+            Some(&member.jwt),
+            Some(json!({
+                "request": signed_req,
+                "currentPassword": PASSWORD,
+            })),
+        )
+        .await;
+    expect_status(&approve, 200, "member approves pending login");
+
+    // Baseline counts before any preview call.
+    let policy_rows_before: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM workspace_dev_access_policy WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count policy rows before");
+    let audit_rows_before: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM audit_log \
+          WHERE workspace_id = $1 AND action LIKE 'dev_token.%'",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count dev_token audit rows before");
+
+    // Preview all three scenarios first and verify ZERO mutations / revocations / audits.
+    let read_off_body = json!({"allowedScopes": [SCOPE_DEV_IDENTITY, SCOPE_DEV_MEMBERS_READ]});
+    let preview_read_off = w.preview_policy(&owner.jwt, read_off_body.clone()).await;
+    expect_status(&preview_read_off, 200, "preview read+dependents off");
+    assert_eq!(preview_read_off.header("cache-control"), Some("no-store"));
+    assert_eq!(
+        preview_read_off.json(),
+        json!({
+            "current": {
+                "policy": "members",
+                "allowedScopes": all_scopes(),
+                "guestsAllowed": true,
+            },
+            "proposed": {
+                "policy": "members",
+                "allowedScopes": [SCOPE_DEV_IDENTITY, SCOPE_DEV_MEMBERS_READ],
+                "guestsAllowed": true,
+            },
+            "totalConnections": 4,
+            "unchangedConnections": 1,
+            "partiallyBlockedConnections": 3,
+            "suspendedConnections": 0,
+            "revokedConnections": 0,
+            "revokedTokens": 0,
+            "revokedPendingLogins": 0,
+        })
+    );
+
+    let guest_off_body = json!({"guestsAllowed": false});
+    let preview_guest_off = w.preview_policy(&owner.jwt, guest_off_body.clone()).await;
+    expect_status(&preview_guest_off, 200, "preview guests off");
+    assert_eq!(
+        preview_guest_off.json(),
+        json!({
+            "current": {
+                "policy": "members",
+                "allowedScopes": all_scopes(),
+                "guestsAllowed": true,
+            },
+            "proposed": {
+                "policy": "members",
+                "allowedScopes": all_scopes(),
+                "guestsAllowed": false,
+            },
+            "totalConnections": 4,
+            "unchangedConnections": 3,
+            "partiallyBlockedConnections": 0,
+            "suspendedConnections": 1,
+            "revokedConnections": 0,
+            "revokedTokens": 0,
+            "revokedPendingLogins": 0,
+        })
+    );
+
+    let all_off_body = json!({"policy": "off"});
+    let preview_all_off = w.preview_policy(&owner.jwt, all_off_body.clone()).await;
+    expect_status(&preview_all_off, 200, "preview all off");
+    assert_eq!(
+        preview_all_off.json(),
+        json!({
+            "current": {
+                "policy": "members",
+                "allowedScopes": all_scopes(),
+                "guestsAllowed": true,
+            },
+            "proposed": {
+                "policy": "off",
+                "allowedScopes": all_scopes(),
+                "guestsAllowed": true,
+            },
+            "totalConnections": 4,
+            "unchangedConnections": 0,
+            "partiallyBlockedConnections": 0,
+            "suspendedConnections": 0,
+            "revokedConnections": 4,
+            "revokedTokens": 5,
+            "revokedPendingLogins": 1,
+        })
+    );
+
+    // Zero writes / revocations / audits from the three previews.
+    let policy_rows_after_preview: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM workspace_dev_access_policy WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count policy rows after preview");
+    assert_eq!(policy_rows_after_preview, policy_rows_before);
+    let audit_rows_after_preview: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM audit_log \
+          WHERE workspace_id = $1 AND action LIKE 'dev_token.%'",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count dev_token audit rows after preview");
+    assert_eq!(audit_rows_after_preview, audit_rows_before);
+    for id in [
+        owner_card.id,
+        admin_login.access_token_id,
+        admin_login.refresh_token_id,
+        member_card.id,
+        guest_card.id,
+    ] {
+        assert!(
+            !w.is_token_revoked(id).await,
+            "preview must revoke 0 tokens"
+        );
+    }
+    let pending_status: String = sqlx::query_scalar(
+        "SELECT status FROM dev_login_authorization WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(member.id)
+    .fetch_one(&w.su)
+    .await
+    .expect("pending login status");
+    assert_eq!(pending_status, "approved", "preview burns 0 pending logins");
+
+    // --- Apply Scenario 1: 읽기 해제와 딸린 범위 ---
+    let applied_read_off = w.patch_policy(&owner.jwt, read_off_body).await;
+    expect_status(&applied_read_off, 200, "apply read+dependents off");
+    assert_eq!(applied_read_off.json()["revokedTokens"].as_u64(), Some(0));
+
+    let mut applied_unchanged = 0u64;
+    let mut applied_partial = 0u64;
+    for secret in [
+        owner_card.secret.as_str(),
+        admin_login.access.as_str(),
+        member_card.secret.as_str(),
+        guest_card.secret.as_str(),
+    ] {
+        let who = w.whoami(secret).await;
+        expect_status(&who, 200, "whoami after cap narrowing");
+        if who.json()["cappedScopes"]
+            .as_array()
+            .expect("cappedScopes")
+            .is_empty()
+        {
+            applied_unchanged += 1;
+        } else {
+            applied_partial += 1;
+        }
+    }
+    assert_eq!(
+        applied_unchanged,
+        preview_read_off.json()["unchangedConnections"]
+            .as_u64()
+            .unwrap()
+    );
+    assert_eq!(
+        applied_partial,
+        preview_read_off.json()["partiallyBlockedConnections"]
+            .as_u64()
+            .unwrap()
+    );
+
+    // Restore full scope cap before Scenario 2.
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"allowedScopes": all_scopes()}))
+            .await,
+        200,
+        "restore all scopes",
+    );
+
+    // --- Apply Scenario 2: 게스트 끔 ---
+    let applied_guest_off = w.patch_policy(&owner.jwt, guest_off_body).await;
+    expect_status(&applied_guest_off, 200, "apply guests off");
+    assert_eq!(applied_guest_off.json()["revokedTokens"].as_u64(), Some(0));
+
+    let mut guest_off_unchanged = 0u64;
+    let mut guest_off_suspended = 0u64;
+    for secret in [
+        owner_card.secret.as_str(),
+        admin_login.access.as_str(),
+        member_card.secret.as_str(),
+        guest_card.secret.as_str(),
+    ] {
+        let who = w.whoami(secret).await;
+        if who.status == 200 {
+            guest_off_unchanged += 1;
+        } else {
+            expect_code(&who, 403, "dev_access_denied", "suspended guest connection");
+            guest_off_suspended += 1;
+        }
+    }
+    assert!(!w.is_token_revoked(guest_card.id).await);
+    assert_eq!(
+        guest_off_unchanged,
+        preview_guest_off.json()["unchangedConnections"]
+            .as_u64()
+            .unwrap()
+    );
+    assert_eq!(
+        guest_off_suspended,
+        preview_guest_off.json()["suspendedConnections"]
+            .as_u64()
+            .unwrap()
+    );
+
+    // Restore guestsAllowed = true before Scenario 3.
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"guestsAllowed": true}))
+            .await,
+        200,
+        "restore guestsAllowed",
+    );
+
+    // --- Apply Scenario 3: 전체 끔 ---
+    let applied_all_off = w.patch_policy(&owner.jwt, all_off_body).await;
+    expect_status(&applied_all_off, 200, "apply all off");
+    assert_eq!(
+        applied_all_off.json()["revokedTokens"].as_u64(),
+        preview_all_off.json()["revokedTokens"].as_u64(),
+        "applied revokedTokens must match preview revokedTokens (5)"
+    );
+    let mut all_off_revoked = 0u64;
+    for secret in [
+        owner_card.secret.as_str(),
+        admin_login.access.as_str(),
+        member_card.secret.as_str(),
+        guest_card.secret.as_str(),
+    ] {
+        expect_status(&w.whoami(secret).await, 401, "revoked connection");
+        all_off_revoked += 1;
+    }
+    assert_eq!(
+        all_off_revoked,
+        preview_all_off.json()["revokedConnections"]
+            .as_u64()
+            .unwrap()
+    );
+    let policy_audits = w.audit_rows("dev_token.policy_updated").await;
+    let last_audit = policy_audits.last().expect("policy_updated audit");
+    assert_eq!(
+        last_audit["revoked_tokens"].as_u64(),
+        preview_all_off.json()["revokedTokens"].as_u64()
+    );
+    assert_eq!(
+        last_audit["revoked_pending_logins"].as_u64(),
+        preview_all_off.json()["revokedPendingLogins"].as_u64()
+    );
+}
+
+/// #7445 (ADR-0216 D13 · D16 · D29): authorization and tenant-isolation walls on
+/// `POST …/dev-access/preview` — non-admins, guests, foreign workspaces, developer tokens,
+/// narrow push tokens, and agents get 0 successes; owner/admin succeed and see only their
+/// own workspace's connections; unbound/mismatched `app.workspace_id` fails closed.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7445)"]
+async fn policy_preview_blocks_non_admins_foreign_workspaces_and_unbound_tenant_reads() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let admin = w.person("admin", "박서연").await;
+    let member = w.person("member", "최민수").await;
+    let guest = w.person("guest", "정유진").await;
+    let other_ws = seed_workspace(&w.su).await;
+    let foreign_owner = w.person_in(other_ws, "owner", "타공간소유자").await;
+
+    let owner_card = w
+        .must_issue_card(&owner, "도현-카드", &read_only_scopes())
+        .await;
+    let _member_card = w
+        .must_issue_card(&member, "민수-카드", &read_only_scopes())
+        .await;
+    // Issue 1 card in workspace B so cross-tenant leakage would change totalConnections.
+    let foreign_card_reply = w
+        .send(
+            Method::POST,
+            &dev_path(other_ws, "/credentials"),
+            Some(&foreign_owner.jwt),
+            Some(json!({
+                "name": "타공간-카드",
+                "tool": "cli",
+                "scopes": read_only_scopes(),
+                "currentPassword": PASSWORD,
+            })),
+        )
+        .await;
+    expect_status(&foreign_card_reply, 201, "issue card in workspace B");
+
+    let ch = seed_channel(&w.su, w.ws, "public", &[owner.id]).await;
+    let agent = seed_hosted_agent(&w.su, w.ws, owner.id, "bot", &[ch], true, false).await;
+    let agent_bearer = agent.bearer.as_deref().expect("hosted agent bearer");
+    let push_token = w.mint_push_token(&owner, "push-fetch-token").await;
+    let body = json!({"policy": "admins"});
+
+    // Negative controls: 0 successes for member, guest, foreign owner, dev token, push token, agent.
+    expect_status(
+        &w.preview_policy(&member.jwt, body.clone()).await,
+        403,
+        "member cannot preview",
+    );
+    expect_status(
+        &w.preview_policy(&guest.jwt, body.clone()).await,
+        403,
+        "guest cannot preview",
+    );
+    expect_status(
+        &w.preview_policy(&foreign_owner.jwt, body.clone()).await,
+        403,
+        "foreign workspace owner cannot preview",
+    );
+    expect_code(
+        &w.preview_policy(&owner_card.secret, body.clone()).await,
+        403,
+        "dev_route_not_allowed",
+        "developer token cannot preview",
+    );
+    expect_status(
+        &w.preview_policy(&push_token, body.clone()).await,
+        403,
+        "narrow push token cannot preview",
+    );
+    expect_status(
+        &w.preview_policy(agent_bearer, body.clone()).await,
+        403,
+        "agent bearer cannot preview",
+    );
+
+    // Positive controls: owner and admin succeed and count ONLY workspace A's 2 cards (never B's).
+    for (who, label) in [(&owner, "owner"), (&admin, "admin")] {
+        let ok = w.preview_policy(&who.jwt, body.clone()).await;
+        expect_status(&ok, 200, &format!("{label} can preview"));
+        assert_eq!(ok.json()["totalConnections"].as_u64(), Some(2), "{label}");
+        assert_eq!(
+            ok.json()["unchangedConnections"].as_u64(),
+            Some(1),
+            "{label}"
+        );
+        assert_eq!(ok.json()["revokedConnections"].as_u64(), Some(1), "{label}");
+        assert_eq!(ok.json()["revokedTokens"].as_u64(), Some(1), "{label}");
+    }
+
+    // Foreign owner previews workspace B and sees ONLY workspace B's 1 card (never A's).
+    let ws_b_preview = w
+        .send(
+            Method::POST,
+            &dev_path(other_ws, "/preview"),
+            Some(&foreign_owner.jwt),
+            Some(json!({"policy": "off"})),
+        )
+        .await;
+    expect_status(&ws_b_preview, 200, "foreign owner previews own workspace");
+    assert_eq!(ws_b_preview.json()["totalConnections"].as_u64(), Some(1));
+    assert_eq!(ws_b_preview.json()["revokedConnections"].as_u64(), Some(1));
+
+    // Unbound or mismatched `app.workspace_id` fails closed at the domain helper.
+    let mut unbound_tx = w.app.begin().await.expect("begin unbound tx");
+    let unbound_err = preview_workspace_dev_access_policy_in_tx(
+        &mut unbound_tx,
+        w.ws,
+        Some(DevAccessPolicy::Off),
+        None,
+        None,
+    )
+    .await
+    .expect_err("unbound tenant must fail closed");
+    assert!(
+        unbound_err.to_string().contains("app.workspace_id"),
+        "unexpected error: {unbound_err}"
+    );
+    let _ = unbound_tx.rollback().await;
+
+    let mismatch_err = with_tenant_tx(&w.app, other_ws, move |conn| {
+        Box::pin(async move {
+            preview_workspace_dev_access_policy_in_tx(
+                conn,
+                w.ws,
+                Some(DevAccessPolicy::Off),
+                None,
+                None,
+            )
+            .await
+            .map_err(DbError::from)
+        })
+    })
+    .await
+    .expect_err("mismatched tenant binding must fail closed");
+    assert!(
+        mismatch_err.to_string().contains("app.workspace_id"),
+        "unexpected error: {mismatch_err}"
     );
 }
