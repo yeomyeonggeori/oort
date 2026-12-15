@@ -735,8 +735,10 @@ function SheetFrame({
   const travel = useRef(new Animated.Value(height)).current;
   // 높이 단 전환(`fit` ↔ `large` 등) 전용 이동 값(#6151). 닫기·끌기(`travel`)와 따로 두어
   // 단이 바뀌는 동안 뒤 어둠(`scrimOpacityValue`)의 불투명도가 흔들리지 않는다.
-  // 단 전환마다 **새 값**을 만든다: 출발 오프셋(delta)을 높이가 바뀌는 바로 그 렌더에서 값의 초기값으로 심어, 새 높이와 같은 커밋으로
-  // 네이티브에 붙게 한다. 예전에는 커밋 뒤 `useLayoutEffect` 에서 `setValue(delta)` 를 보내 새 높이보다 먼저(또는 늦게) 적용돼
+  // 단 전환마다 **새 값**을 만든다: 출발 오프셋(delta)을 높이가 바뀌는 바로 그 렌더에서 값의 초기값으로 심어, 새 높이와 같은 커밋에
+  // 실린다. 이 값은 네이티브 값이 없는 감싸개(`page-sheet-step`)에만 쓰고 JS 로 움직인다 — 시트 자신의 변환에 두면 `travel`(네이티브)과 함께
+  // 네이티브 모듈로 올라가 커밋보다 먼저 그려졌다(r2 실측, JSX 의 감싸개 머리말).
+  // 예전에는 커밋 뒤 `useLayoutEffect` 에서 `setValue(delta)` 를 보내 새 높이보다 먼저(또는 늦게) 적용돼
   // 첫 프레임에 시트가 반대쪽으로 튀었다(#6151 H1). 위 끝 = 바닥 기준 (높이 − 이동) 이라, 새 높이 + 출발 오프셋이 한 커밋이면
   // 첫 프레임의 위 끝은 직전 프레임과 같은 자리다.
   const stepPlanRef = useRef<{
@@ -746,10 +748,14 @@ function SheetFrame({
     active: boolean;
   } | null>(null);
   const stepAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  // 단 움직임의 시작을 미뤄 둔 화면 프레임 콜백(아래 단 전환 이펙트). 시작 전에 단이 또 바뀌거나 시트가 사라지면 지운다.
+  const stepFrameRef = useRef<number | null>(null);
   const prevStepRef = useRef(sheetHeight);
   const sheetHeightRef = useRef(sheetHeight);
   sheetHeightRef.current = sheetHeight;
-  const lastMeasuredByStep = useRef<Partial<Record<SheetHeight, number>>>({});
+  // 내용 맞춤 단의 잰 높이는 **바닥 자리(키보드로 뜬 높이)마다** 따로 둔다 — 키보드가 떠 있는 동안의 높이는 큰 단의 위 끝에 눌려 줄어 있어서,
+  // 키보드 없이 돌아오는 전환(글 칸 키보드 → 이모지 칸 → X)이 그 값을 쓰면 출발 오프셋이 커져 첫 프레임에 위로 튄다(r3 실측 한 프레임).
+  const fitHeightByLift = useRef(new Map<number, number>());
   // `prevH`/`nextLifted`: 단이 바뀐 순간의 이전 시트 높이와 새 단의 바닥 자리(키보드로 뜬 높이).
   const pendingStepRef = useRef<{
     prevH: number;
@@ -796,10 +802,8 @@ function SheetFrame({
       measuredRef.current > 0
         ? measuredRef.current
         : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLiftedRef.current), height);
-    const nextH =
-      sheetHeight === 'fit' && (lastMeasuredByStep.current.fit ?? 0) > 0
-        ? lastMeasuredByStep.current.fit!
-        : estimatedSheetHeight(frame, height);
+    const fitMeasured = sheetHeight === 'fit' ? (fitHeightByLift.current.get(lifted) ?? 0) : 0;
+    const nextH = fitMeasured > 0 ? fitMeasured : estimatedSheetHeight(frame, height);
     // 위 끝의 화면 바닥 기준 높이 = 바닥 자리(키보드로 뜬 높이) + 시트 높이. 키보드가 떠 있는 채 `fit`(바닥이 키보드 윗면)
     // ↔ `large`(바닥 0)로 바뀌면 높이 차뿐 아니라 바닥 자리 차이도 위 끝 출발 오프셋에 들어간다(#6151 M1).
     const delta = reduceMotion.current ? 0 : sheetStepDelta(prevH + prevLiftedRef.current, nextH + lifted);
@@ -843,6 +847,8 @@ function SheetFrame({
         : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLifted), height);
     stepAnimRef.current?.stop();
     stepAnimRef.current = null;
+    if (stepFrameRef.current !== null) cancelAnimationFrame(stepFrameRef.current);
+    stepFrameRef.current = null;
     pendingStepRef.current = null;
     if (reduceMotion.current || delta === 0) {
       stepShift.setValue(0);
@@ -864,20 +870,30 @@ function SheetFrame({
       toValue: 0,
       duration: SHEET_STEP_MS,
       easing: EASE_OUT,
-      useNativeDriver: true,
+      // JS 구동(#6151 H1) — 네이티브로 올리면 출발 오프셋이 새 높이를 실은 커밋보다 먼저 화면에 닿는다(JSX 의 감싸개 머리말).
+      useNativeDriver: false,
     });
     stepAnimRef.current = anim;
-    anim.start(({finished}) => {
-      if (stepAnimRef.current === anim) {
-        stepAnimRef.current = null;
-        pendingStepRef.current = null;
-        if (finished) {
-          stepShift.setValue(0);
-          plan.active = false;
-          setStepSkirt(0);
+    const pending = pendingStepRef.current;
+    // 시계는 새 높이가 화면에 붙은 **뒤에** 건다(#6151 H1 r3). 무거운 본문(처음 여는 고르개)은 커밋 뒤 마운트가 100ms 남짓 걸리고, 그동안 이
+    // 시계가 돌면 첫 프레임이 이미 끝자리 가까이라 260ms 움직임 없이 한 번에 건너뛴다(r3 실측 211 → 79pt). 다음 화면 프레임 콜백은 그 마운트가
+    // 끝난 뒤에 온다 — 그때까지 시트는 출발 오프셋(직전 자리)에 서 있다.
+    const frame = requestAnimationFrame(() => {
+      if (stepAnimRef.current !== anim) return;
+      if (pending !== null && pendingStepRef.current === pending) pending.startedAt = Date.now();
+      anim.start(({finished}) => {
+        if (stepAnimRef.current === anim) {
+          stepAnimRef.current = null;
+          pendingStepRef.current = null;
+          if (finished) {
+            stepShift.setValue(0);
+            plan.active = false;
+            setStepSkirt(0);
+          }
         }
-      }
+      });
     });
+    stepFrameRef.current = frame;
     // `sheetHeight` 가 바뀔 때만 발화한다 — 키보드 높이·창 크기 변화에 단 전환을 오작동시키지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetHeight, reduceMotion]);
@@ -892,6 +908,8 @@ function SheetFrame({
     () => () => {
       stepAnimRef.current?.stop();
       stepAnimRef.current = null;
+      if (stepFrameRef.current !== null) cancelAnimationFrame(stepFrameRef.current);
+      stepFrameRef.current = null;
     },
     [],
   );
@@ -1183,7 +1201,8 @@ function SheetFrame({
       const step = sheetHeightRef.current;
       const plan = stepPlanRef.current!;
       const stepShift = plan.value;
-      lastMeasuredByStep.current[step] = next;
+      // 이 레이아웃이 그려진 커밋의 바닥 자리(`prevLiftedRef` 는 매 커밋 레이아웃 이펙트가 적는다).
+      if (step === 'fit') fitHeightByLift.current.set(prevLiftedRef.current, next);
       const pending = pendingStepRef.current;
       if (pending && step === 'fit' && !closing.current) {
         pendingStepRef.current = null;
@@ -1202,7 +1221,8 @@ function SheetFrame({
               toValue: 0,
               duration: remaining,
               easing: EASE_OUT,
-              useNativeDriver: true,
+              // 감싸개(`page-sheet-step`)의 값은 네이티브로 올리지 않는다 — 새 높이와 같은 커밋에 실려야 한다(JSX 의 감싸개 머리말).
+              useNativeDriver: false,
             });
             stepAnimRef.current = anim;
             anim.start(({finished}) => {
@@ -1242,43 +1262,57 @@ function SheetFrame({
           testID={scrimTestID}
         />
       </Animated.View>
+      {/*
+        높이 단 전환의 출발 오프셋(`stepPlan.value`)은 시트가 아니라 이 감싸개에 둔다(#6151 H1). 시트의 변환에는 네이티브로 구동되는
+        `travel`(열림 · 끌기 · 닫기)이 있어, 같은 변환 배열에 든 값은 붙는 순간 네이티브 움직임 모듈로 올라가 새 높이를 실은 Fabric 커밋보다
+        먼저 화면에 닿는다(옛 높이 + 새 오프셋 = 커질 때 아래로 떨어짐 · 줄 때 위로 튐, 무거운 고르개를 처음 열 때는 70~132ms). 이 감싸개에는
+        네이티브 값이 하나도 없으므로 출발 오프셋은 보통 prop 으로 새 높이와 **같은 커밋**에 실려 한 프레임에 함께 그려진다. 그래서 단 움직임은
+        JS 구동이다(`useNativeDriver: false` — Fabric 에서 프레임마다 `setNativeProps`, 역시 같은 커밋 길). 스크림의 형제는 이 감싸개라
+        `accessibilityViewIsModal` 을 여기에도 둔다(스크림이 낭독에서 빠지는 것은 그대로).
+      */}
       <Animated.View
         accessibilityViewIsModal
-        accessibilityLabel={accessibilityLabel}
-        onAccessibilityEscape={close}
-        onLayout={onSheetLayout}
-        style={[styles.sheet, frame, {transform: [{translateY: travel}, {translateY: stepPlan.value}]}]}
-        testID="page-sheet">
-        <View {...headerPan.panHandlers} style={styles.handleZone} testID="page-sheet-handle">
-          <View style={styles.grab} />
-        </View>
-        <SheetControlContext.Provider value={control}>
-          <SheetScrollContext.Provider value={scrollPort}>
+        pointerEvents="box-none"
+        style={[StyleSheet.absoluteFill, {transform: [{translateY: stepPlan.value}]}]}
+        testID="page-sheet-step">
+        <Animated.View
+          accessibilityViewIsModal
+          accessibilityLabel={accessibilityLabel}
+          onAccessibilityEscape={close}
+          onLayout={onSheetLayout}
+          style={[styles.sheet, frame, {transform: [{translateY: travel}]}]}
+          testID="page-sheet">
+          <View {...headerPan.panHandlers} style={styles.handleZone} testID="page-sheet-handle">
+            <View style={styles.grab} />
+          </View>
+          <SheetControlContext.Provider value={control}>
+            <SheetScrollContext.Provider value={scrollPort}>
+              <View
+                {...bodyPan.panHandlers}
+                style={sheetHeight === 'fit' ? styles.bodyFit : styles.body}
+                testID="page-sheet-body">
+                {children}
+              </View>
+            </SheetScrollContext.Provider>
+          </SheetControlContext.Provider>
+          {stepSkirtNow > 0 ? (
+            // 높이 단이 줄어드는 동안(`stepShift < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메운다(#6151).
             <View
-              {...bodyPan.panHandlers}
-              style={sheetHeight === 'fit' ? styles.bodyFit : styles.body}
-              testID="page-sheet-body">
-              {children}
-            </View>
-          </SheetScrollContext.Provider>
-        </SheetControlContext.Provider>
-        {stepSkirtNow > 0 ? (
-          // 높이 단이 줄어드는 동안(`stepShift < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메운다(#6151).
-          <View
-            pointerEvents="none"
-            style={[styles.stepSkirt, {bottom: -stepSkirtNow, height: stepSkirtNow}]}
-            testID="page-sheet-step-skirt"
-          />
-        ) : null}
-        {lifted > 0 ? (
-          // 키보드 윗변은 모서리가 둥글다 — 시트 바닥(= 키보드 윗면) 바깥 좌우로 스크림이 쐐기 모양으로 비친다.
-          // 시트 바탕을 키보드 뒤로 더 깔아 가린다(시트와 같이 미끄러져 나가도록 시트의 자식이다).
-          <View pointerEvents="none" style={styles.keyboardCorner} testID="page-sheet-keyboard-corner" />
-        ) : (
-          // 위로 고무줄이 늘어나면 시트 바닥이 떠서 그 밑으로 스크림이 비친다. 늘어나는 상한만큼 시트 바탕을 밑에 깐다.
-          // 평소에는 화면 밖이라 보이지 않는다.
-          <View pointerEvents="none" style={styles.rubberSkirt} testID="page-sheet-skirt" />
-        )}
+              pointerEvents="none"
+              style={[styles.stepSkirt, {bottom: -stepSkirtNow, height: stepSkirtNow}]}
+              testID="page-sheet-step-skirt"
+            />
+          ) : null}
+          {lifted > 0 ? (
+            // 키보드 윗변은 모서리가 둥글다 — 시트 바닥(= 키보드 윗면) 바깥 좌우로 스크림이 쐐기 모양으로 비친다.
+            // 시트 바탕을 키보드 뒤로 더 깔아 가린다(시트와 같이 미끄러져 나가도록 시트의 자식이다).
+            <View pointerEvents="none" style={styles.keyboardCorner} testID="page-sheet-keyboard-corner" />
+          ) : (
+            // 위로 고무줄이 늘어나면 시트 바닥이 떠서 그 밑으로 스크림이 비친다. 늘어나는 상한만큼 시트 바탕을 밑에 깐다.
+            // 평소에는 화면 밖이라 보이지 않는다.
+            <View pointerEvents="none" style={styles.rubberSkirt} testID="page-sheet-skirt" />
+          )}
+        </Animated.View>
       </Animated.View>
     </View>
   );

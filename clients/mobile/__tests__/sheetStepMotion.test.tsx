@@ -110,7 +110,8 @@ const flat = (testID: string) =>
   StyleSheet.flatten(screen.getByTestId(testID, {includeHiddenElements: true}).props.style);
 
 const travelY = (): number => flat('page-sheet').transform[0].translateY;
-const stepY = (): number => flat('page-sheet').transform[1].translateY;
+// 단 전환의 출발 오프셋은 시트가 아니라 네이티브 값이 없는 감싸개(`page-sheet-step`)에 있다(#6151 H1 r2).
+const stepY = (): number => flat('page-sheet-step').transform[0].translateY;
 const scrimAlpha = (fadeId = 'page-sheet-scrim-fade'): number => flat(fadeId).opacity;
 
 type Handlers = Record<string, (event: unknown) => unknown>;
@@ -262,7 +263,8 @@ describe('시트 그릇 높이 단 전환 — 260ms 위 끝 · 180ms 본문 교�
     const growConfigs = timing.mock.calls.map(call => call[1] as {duration?: number; toValue?: number; easing?: unknown; useNativeDriver?: boolean});
     const growStep = growConfigs.find(c => c.duration === SHEET_STEP_MS);
     const growFades = growConfigs.filter(c => c.duration === SHEET_CROSSFADE_MS);
-    expect(growStep).toMatchObject({toValue: 0, duration: 260, easing: EASE_OUT, useNativeDriver: true});
+    // 단 움직임은 JS 구동이다 — 네이티브로 올리면 출발 오프셋이 새 높이를 실은 커밋보다 먼저 그려진다(#6151 H1 r2).
+    expect(growStep).toMatchObject({toValue: 0, duration: 260, easing: EASE_OUT, useNativeDriver: false});
     expect(growFades).toHaveLength(2);
     expect(growFades.map(c => c.toValue).sort()).toEqual([0, 1]);
     for (const c of growFades) {
@@ -299,7 +301,7 @@ describe('시트 그릇 높이 단 전환 — 260ms 위 끝 · 180ms 본문 교�
     const shrinkConfigs = timing.mock.calls.map(call => call[1] as {duration?: number; toValue?: number; easing?: unknown; useNativeDriver?: boolean});
     const shrinkStep = shrinkConfigs.find(c => c.duration === SHEET_STEP_MS);
     const shrinkFades = shrinkConfigs.filter(c => c.duration === SHEET_CROSSFADE_MS);
-    expect(shrinkStep).toMatchObject({toValue: 0, duration: 260, easing: EASE_OUT, useNativeDriver: true});
+    expect(shrinkStep).toMatchObject({toValue: 0, duration: 260, easing: EASE_OUT, useNativeDriver: false});
     expect(shrinkFades).toHaveLength(2);
     expect(shrinkFades.map(c => c.toValue).sort()).toEqual([0, 1]);
     // 줄어드는 동안 위 끝은 음수 오프셋(380 - 808 = -428)에서 출발하고, 바닥 치마가 같은 높이로 선다.
@@ -316,6 +318,8 @@ describe('시트 그릇 높이 단 전환 — 260ms 위 끝 · 180ms 본문 교�
 
     // 애니메이션이 끝나면 바닥 치마와 나가는 본문 층이 정리된다.
     act(() => {
+      // 단 움직임의 시작은 다음 화면 프레임이다 — 그 프레임을 흘린 뒤 완료를 부른다.
+      jest.advanceTimersByTime(16);
       for (const cb of callbacks) cb();
     });
     expect(screen.queryByTestId('page-sheet-step-skirt')).toBeNull();
@@ -582,6 +586,33 @@ describe('키보드가 떠 있는 채 단이 바뀔 때 위 끝 출발 오프셋
     expect(capturedStart).not.toBe(808 - 380);
   });
 
+  // r3 실측: 내용 맞춤 단의 잰 높이를 하나만 기억하면, 키보드가 떠 있을 때(큰 단의 위 끝에 눌려) 잰 높이로 키보드 없이 돌아오는
+  // 전환(글 칸 키보드 → 이모지 칸 → X)의 출발 오프셋을 셈해 첫 프레임에 위로 튀었다. 잰 높이는 바닥 자리마다 따로다.
+  it('내용 맞춤 단의 잰 높이는 바닥 자리마다 따로 — 키보드 없이 돌아오는 줄어듦은 키보드 없을 때 잰 높이(380)로 출발한다', async () => {
+    setWindow(402, 874);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    const hold = holdTiming();
+    // 키보드 없이 잰 높이 380, 키보드(336)가 뜬 채 잰 높이 300(눌린 높이).
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    act(() => {
+      emitter().emit('keyboardWillShow', keyboardFrame(336, 874));
+    });
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 300}}});
+    fireEvent.press(screen.getByTestId('to-large'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    hold.settle();
+    act(() => {
+      emitter().emit('keyboardWillHide', keyboardFrame(0, 874));
+    });
+    expect(stepY()).toBe(0);
+
+    fireEvent.press(screen.getByTestId('to-fit'));
+    // 키보드 없는 도착점의 높이는 380 — 눌린 300 을 쓰면 808 - 300 = 508 만큼 위로 출발해 80pt 위로 튄다.
+    expect(stepY()).toBe(380 - 808);
+    expect(stepY()).not.toBe(300 - 808);
+  });
+
   it('large(바닥 0) -> fit(키보드 윗면): 오프셋이 (380 + 336) - (808 + 0) 이고 치마 높이도 그에 맞다', async () => {
     setWindow(402, 874);
     useInsets(62, 34);
@@ -704,6 +735,8 @@ function holdTiming() {
   return {
     settle() {
       act(() => {
+        // 단 움직임은 새 높이가 화면에 붙은 다음 프레임에 시작한다(`requestAnimationFrame`) — 그 프레임을 먼저 흘린다.
+        jest.advanceTimersByTime(16);
         for (const run of pending.splice(0)) run();
       });
     },
@@ -793,6 +826,87 @@ describe('단이 바뀐 첫 프레임에 위 끝이 직전 자리를 지킨다 (
     expect(flat('page-sheet-step-skirt').height).toBe(808 - 380);
     expect(travelY()).toBe(0);
     expect(scrimAlpha()).toBe(1);
+  });
+
+  // r2 실측: 출발 오프셋을 네이티브 값(`travel`)과 같은 변환 배열에 두면, 붙는 순간 네이티브 움직임 모듈로 올라가 새 높이를 실은 커밋보다
+  // 먼저 그려졌다(옛 높이 + 새 오프셋). jsdom 은 프레임 차례를 못 보니 구조를 못 박는다 — 시트의 변환은 `travel` 하나뿐이고, 출발 오프셋을
+  // 든 값은 감싸개에만 있으며 어떤 길(단 전환 · fit 실측 재조정)에서도 네이티브 구동으로 움직이지 않는다.
+  it('출발 오프셋은 네이티브 값이 있는 시트의 변환이 아니라 감싸개에 있고, 그 값은 어떤 길에서도 네이티브로 구동되지 않는다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    const timing = jest.spyOn(Animated, 'timing');
+    timing.mockClear();
+
+    fireEvent.press(screen.getByTestId('to-large'));
+    const sheetTransform = flat('page-sheet').transform as Array<Record<string, unknown>>;
+    expect(sheetTransform).toHaveLength(1);
+    expect(sheetTransform[0]).toEqual({translateY: travelY()});
+    const wrapper = flat('page-sheet-step');
+    expect(wrapper.transform).toEqual([{translateY: 808 - 380}]);
+    expect(wrapper.position).toBe('absolute');
+    expect(screen.getByTestId('page-sheet-step', {includeHiddenElements: true}).props.pointerEvents).toBe('box-none');
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 20);
+    });
+
+    // 줄어듦: 작은 단의 실측이 어림과 달라 재조정 길(`onSheetLayout`)까지 탄다.
+    fireEvent.press(screen.getByTestId('to-fit'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 300}}});
+    // 교차(180ms)를 뺀 나머지가 모두 위 끝 움직임이다(열림 슬라이드는 위에서 비웠다).
+    const stepRuns = timing.mock.calls.filter(call => (call[1] as {duration: number}).duration !== SHEET_CROSSFADE_MS);
+    // 커짐 1 · 줄어듦 1 · 실측 재조정 1
+    expect(stepRuns).toHaveLength(3);
+    for (const call of stepRuns) {
+      expect((call[1] as {useNativeDriver?: boolean}).useNativeDriver).toBe(false);
+    }
+    expect(flat('page-sheet').transform).toHaveLength(1);
+  });
+
+  // r3 실측: 처음 여는 고르개는 커밋 뒤 마운트가 100ms 남짓이라, 시계를 커밋에서 걸면 첫 그려진 프레임이 이미 끝자리 가까이였다(211 → 79pt 한 번에).
+  // 시작은 다음 화면 프레임(마운트가 끝난 뒤)이고, 그때까지 값은 출발 오프셋 그대로다. 시작 전에 단이 또 바뀌면 옛 시작은 버려진다.
+  it('단 움직임은 커밋이 아니라 다음 화면 프레임에 시작하고, 그 전에는 출발 오프셋(직전 자리)에 서 있다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    const starts: Array<{duration: number; from: number}> = [];
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+      const duration = (config as {duration: number}).duration;
+      return {
+        start: () => {
+          starts.push({duration, from: (value as unknown as {__getValue: () => number}).__getValue()});
+        },
+        stop: jest.fn(),
+        reset: jest.fn(),
+      } as unknown as Animated.CompositeAnimation;
+    });
+    const before = topOf(380);
+
+    fireEvent.press(screen.getByTestId('to-large'));
+    expect(starts.filter(s => s.duration === SHEET_STEP_MS)).toEqual([]);
+    expect(stepY()).toBe(808 - 380);
+    expect(topOf(808)).toBe(before);
+
+    act(() => {
+      jest.advanceTimersByTime(16);
+    });
+    expect(starts.filter(s => s.duration === SHEET_STEP_MS)).toEqual([{duration: SHEET_STEP_MS, from: 808 - 380}]);
+
+    // 시작 전에 단이 다시 바뀌면(X → + 아주 빠르게, 새 높이가 한 번도 안 그려짐) 옛 시작(줄어듦, 출발 380 - 808)은 버려진다.
+    // 돌아온 단은 직전에 그려진 높이(808)와 같아 출발 오프셋 0 — 움직일 것이 없고 시트는 제자리다.
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    starts.length = 0;
+    fireEvent.press(screen.getByTestId('to-fit'));
+    expect(stepY()).toBe(380 - 808);
+    fireEvent.press(screen.getByTestId('to-large'));
+    act(() => {
+      jest.advanceTimersByTime(16);
+    });
+    expect(starts.filter(s => s.duration === SHEET_STEP_MS)).toEqual([]);
+    expect(stepY()).toBe(0);
   });
 
   it('연속으로 단을 바꿔도(커짐 → 줄어듦 → 커짐) 매번 첫 프레임의 위 끝이 직전과 같다', async () => {
