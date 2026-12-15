@@ -22219,6 +22219,75 @@ export const catalog: MessageCatalog = {
       "value": "인박스"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "승인 요청 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "이모티콘 세트 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "업무 · 나에게 맡겨짐"
+    }
+  ],
   "inbox.source.channelUnknown": [
     {
       "type": 0,
@@ -36750,6 +36819,12 @@ export const catalog: MessageCatalog = {
       "value": " 채널"
     }
   ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
   "search.row.fallbackTitle": [
     {
       "type": 0,
@@ -36826,6 +36901,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 비공개 채널"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "비공개 채널"
     }
   ],
   "search.scope.all": [

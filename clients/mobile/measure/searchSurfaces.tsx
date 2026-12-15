@@ -2,6 +2,8 @@ import type {Channel, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory, memberNameParts} from '@momo/core/features/workspace/directory';
 import React from 'react';
 import {Screen} from '../src/design/atoms';
+import {feedChannelSource} from '../src/design/feedRowParts';
+import {useFormatMessage} from '../src/i18n/useFormatMessage';
 import {ConversationPickerSheet, type PickerItem} from '../src/features/search/ConversationPickerSheet';
 import {matchChannels, matchPeople, type SearchKind} from '../src/features/search/localSearch';
 import {ResultRow, type RecentSearchRow, type RecentTile} from '../src/features/search/SearchRows';
@@ -121,12 +123,7 @@ const HITS: MessageSearchHit[] = [
   hit(5, LUNA_PROJECT.id, HARU, 3, '다음 주 루나 데모 준비는 제가 맡을게요.'),
 ];
 
-const TITLES = new Map<string, string>([
-  ...CHANNELS.map(c => [c.id, c.name ?? ''] as const),
-  [DMS[0].id, '김인턴'],
-  [DMS[1].id, '하루'],
-  [DMS[2].id, '다온'],
-]);
+const ALL_CHANNELS = [...CHANNELS, ...DMS];
 
 function messageSearch(
   query: string,
@@ -171,6 +168,7 @@ export type SearchSurfaceWhich =
 
 /** `which` 장면 하나. 어느 것이든 같은 `SearchView` 를 그린다 — 다른 것은 데이터뿐이다. */
 export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const home = which === 'home';
   const query = home ? '' : which === 'empty' ? '없는말' : '루나';
   const kind: SearchKind = which === 'messages' || which === 'picker' ? 'messages' : 'all';
@@ -216,8 +214,12 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
               key={item.messageId}
               hit={item}
               query={query}
-              channelTitle={TITLES.get(item.channelId) ?? ''}
+              channelTitle={feedChannelSource({
+                channel: ALL_CHANNELS.find(c => c.id === item.channelId),
+                formatMessage,
+              })}
               authorName={memberNameParts(DIRECTORY, item.authorMemberId, '').name}
+              directory={DIRECTORY}
               onPress={() => {}}
             />
           )}

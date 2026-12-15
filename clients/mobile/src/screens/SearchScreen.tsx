@@ -17,6 +17,7 @@ import {
   Screen,
   Sentence,
 } from '../design/atoms';
+import {feedChannelSource} from '../design/feedRowParts';
 import {SHELL_ICONS} from '../design/icons';
 import {CloseCircle} from '../design/SheetChrome';
 import {InputPill} from '../design/sheetParts';
@@ -151,6 +152,17 @@ export default function SearchScreen({
         : formatMessage('search.row.fallbackTitle');
     },
     [groups, directory, member.id, formatMessage],
+  );
+
+  // 검색 결과 줄의 출처 낱말은 인박스와 같은 공용 줄 함수(`feedChannelSource`)로 만든다(#7511).
+  const sourceFor = useCallback(
+    (channelId: string) => {
+      const channel = [...groups.channels, ...groups.dms].find(candidate =>
+        uuidEq(candidate.id, channelId),
+      );
+      return feedChannelSource({channel, formatMessage});
+    },
+    [groups, formatMessage],
   );
 
   const trimmed = search.query.trim();
@@ -305,7 +317,7 @@ export default function SearchScreen({
         key={hit.messageId}
         hit={hit}
         query={search.settledQuery}
-        channelTitle={titleFor(hit.channelId)}
+        channelTitle={sourceFor(hit.channelId)}
         authorName={
           memberNameParts(
             directory,
@@ -313,10 +325,11 @@ export default function SearchScreen({
             formatMessage(missingMemberLabelKey(directory)),
           ).name
         }
+        directory={directory}
         onPress={() => openMessage(hit)}
       />
     ),
-    [search.settledQuery, titleFor, directory, formatMessage, openMessage],
+    [search.settledQuery, sourceFor, directory, formatMessage, openMessage],
   );
 
   return (

@@ -156,13 +156,15 @@ export interface FeedItem {
   kind: "approval" | "mention" | "run";
   tone: FeedTone;
   /**
-   * Who acted, as a display token (`@handle` for agents, the name for people).
+   * Who acted, as a display name (`actorToken`, #7511).
    * It is a separate field, not glued into the sentence, for two reasons: the
    * agent identity color (design-taste-web §9) applies to this token alone, and
-   * a Korean subject particle that follows an arbitrary handle would have to be
+   * a Korean subject particle that follows an arbitrary name would have to be
    * guessed. Every `predicate` below therefore starts after the subject.
    */
   actor: string;
+  /** 글쓴이/요청자 멤버 id. 폰 인박스 줄이 44pt 아바타를 그릴 때 읽는다(#7511). */
+  actorMemberId?: string;
   actorIsAgent: boolean;
   /** "{verb} {object}", ending in a finished Korean sentence. */
   predicate: string;
@@ -341,8 +343,15 @@ export interface ActorNames {
   ownerName?: string;
 }
 
-/** Agents are addressed by handle, people by name (R-1 §3 row anatomy). */
+/**
+ * 에이전트 · 사람 모두 표시 이름으로 부른다(Q6 · #7511).
+ *
+ * 핸들이 있어도 표시 이름을 가리지 않으며, 에이전트 정체는 아바타 모양 · 색 · 표식이
+ * 말한다. 명부에 없을 때의 대체 문구도 `name`으로 들어오므로 그대로 남는다.
+ */
 export function actorToken(actor: ActorNames): string {
+  const trimmed = actor.name.trim();
+  if (trimmed.length > 0) return actor.name;
   return actor.isAgent && actor.handle ? `@${actor.handle}` : actor.name;
 }
 
@@ -382,6 +391,7 @@ export function mentionItem(
     kind: "mention",
     tone: "accent",
     actor: actorToken(actor),
+    actorMemberId: message.authorMemberId,
     actorIsAgent: actor.isAgent,
     predicate: formatMessage("inbox.feedMention.predicate"),
     detail: body.length > 0 ? body : undefined,
@@ -463,6 +473,7 @@ export function approvalItem(
       : {}),
     tone: pending ? "warn" : "muted",
     actor: actorToken(actor),
+    actorMemberId: approval.requestedBy,
     actorIsAgent: actor.isAgent,
     predicate: formatMessage("inbox.feedApproval.predicate", {
       action: approvalActionLabel(
@@ -559,8 +570,8 @@ export function runItem(
     kind: "run",
     tone: "agent",
     actor: actorToken(actor),
+    actorMemberId: run.agentMemberId,
     actorIsAgent: actor.isAgent,
-    // The title is quoted BEFORE 작업 so the particle stays fixed (작업을).
     predicate: title
       ? formatMessage("inbox.feedRun.predicateTitled", { title })
       : formatMessage("inbox.feedRun.predicateUntitled"),

@@ -1,0 +1,1050 @@
+import {
+  mailboxSourceLine,
+  type InboxRequester,
+} from '@momo/core/features/inbox/source';
+import type {Directory} from '@momo/core/features/workspace/directory';
+import type {LocaleService} from '@momo/core/i18n/context';
+import type {Channel} from '@momo/core/lib/api';
+import React, {createContext, useContext, useState} from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ImageSourcePropType,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+
+import {Avatar} from '../features/conversation/Avatar';
+import {
+  AVATAR_INITIAL_MAX_SCALE,
+  BAR_CONTROL_MAX_SCALE,
+  STACK_PILL_SCALE,
+} from './atoms';
+import {HOME_ICONS, SHEET_ICONS} from './icons';
+import {
+  FEED_BADGE_ICONS,
+  FEED_TILE_ICONS,
+  type FeedBadgeKind,
+  type FeedTileIconName,
+} from './icons/feedRowIcons';
+import {useStyles} from './theme';
+import {FEED_ROW, font, line, radius, slopTo, type Palette} from './tokens';
+
+// =============================================================================
+// 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 부품 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
+//
+// 모달 M2 「바탕 묶음」 문법(구분선 대신 바탕 카드 · 여백, 상태는 칩 · 색 타일, 단추는
+// 테두리 없는 알약)과 카카오톡 목록 감각(얼굴 44 · 두 줄 · 오른쪽 시각과 점)을 한 벌로
+// 제공한다. 색은 전부 기존 `Palette` 역할만, 글자 크기는 기존 `font` · `line` 표만 쓴다.
+// =============================================================================
+
+const FeedWellContext = createContext(false);
+
+/**
+ * 인박스 · 검색 공용 줄의 대화 출처 낱말(#7511).
+ *
+ * 채널은 `#이름`(이름 없으면 `inbox.source.channelUnknown`), DM 은 상대 이름 반복을 피하고
+ * `DM`(`inbox.source.dmUnknown`) 한 가지로 맞춘다. `mailboxSourceLine` 과 같은 원천을 쓴다.
+ */
+export function feedChannelSource(input: {
+  channel?: Pick<Channel, 'kind' | 'name'>;
+  fallbackChannelName?: string;
+  formatMessage: LocaleService['formatMessage'];
+  requester?: InboxRequester | null;
+}): string {
+  const {channel, fallbackChannelName, formatMessage, requester} = input;
+  if (channel?.kind === 'dm') {
+    return mailboxSourceLine(
+      {kind: 'place', place: {kind: 'dm', names: []}},
+      formatMessage,
+      requester,
+    );
+  }
+  const raw = (channel?.name ?? fallbackChannelName ?? '').trim();
+  const normalized = raw.startsWith('#') ? raw.slice(1).trim() : raw;
+  return mailboxSourceLine(
+    {
+      kind: 'place',
+      place: {kind: 'channel', name: normalized === '' ? null : normalized},
+    },
+    formatMessage,
+    requester,
+  );
+}
+
+export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'neutral';
+
+export type FeedLeadSpec =
+  | {kind: 'member'; directory: Directory; memberId: string}
+  | {
+      kind: 'group';
+      directory: Directory;
+      memberIds: readonly string[];
+      fallbackInitials?: readonly string[];
+    }
+  | {kind: 'channel'; isPrivate: boolean}
+  | {kind: 'tile'; icon: FeedTileIconName; tone: FeedTileTone}
+  | {kind: 'fallback'; isAgent?: boolean; initial?: string};
+
+/**
+ * 바탕 카드(시안 `.well`). 일반 줄 · 발췌 줄 · 단추 줄 3종을 구분선 없이 담는다.
+ * 카드 안의 `FeedListRow`는 자동으로 사방 12pt 여백으로 전환된다.
+ */
+export function FeedWell({
+  children,
+  variant = 'elevated',
+  style,
+  testID,
+}: {
+  children: React.ReactNode;
+  variant?: 'elevated' | 'flat';
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <FeedWellContext.Provider value={true}>
+      <View
+        style={[
+          styles.well,
+          variant === 'flat' ? styles.wellFlat : styles.wellElevated,
+          style,
+        ]}
+        testID={testID}>
+        {children}
+      </View>
+    </FeedWellContext.Provider>
+  );
+}
+
+/** 가로 칩 줄(시안 `.chips`). */
+export function FeedChipRow({
+  children,
+  scrollable = false,
+  accessibilityLabel,
+  accessibilityRole = 'tablist',
+  style,
+  testID,
+}: {
+  children: React.ReactNode;
+  scrollable?: boolean;
+  accessibilityLabel?: string;
+  accessibilityRole?: 'tablist' | 'none';
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (scrollable) {
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
+        accessibilityLabel={accessibilityLabel}
+        style={[styles.chipsScroll, style]}
+        contentContainerStyle={styles.chipsContent}
+        testID={testID}>
+        {children}
+      </ScrollView>
+    );
+  }
+  return (
+    <View
+      accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.chipsContent, style]}
+      testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+/**
+ * 공용 알약 칩(시안 `.cp`). 보이는 높이 36pt, 누름 영역은 `slopTo` 로 44pt 를 지킨다.
+ * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시를 지원한다.
+ */
+export function FeedChip({
+  label,
+  count,
+  selected = false,
+  tone = 'default',
+  leadingIcon,
+  trailingIcon,
+  shrink = false,
+  onPress,
+  accessibilityRole = 'tab',
+  accessibilityLabel,
+  testID,
+  countTestID,
+}: {
+  label: string;
+  count?: number;
+  selected?: boolean;
+  tone?: 'default' | 'signal';
+  leadingIcon?: ImageSourcePropType;
+  trailingIcon?: ImageSourcePropType;
+  shrink?: boolean;
+  onPress: () => void;
+  accessibilityRole?: 'tab' | 'button';
+  accessibilityLabel?: string;
+  testID?: string;
+  countTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const showCount = count !== undefined && count > 0;
+  const isSignal = tone === 'signal';
+  const iconStyle = selected
+    ? styles.chipIconSelected
+    : isSignal
+      ? styles.chipIconSignal
+      : styles.chipIconDefault;
+
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{selected}}
+      hitSlop={slopTo(FEED_ROW.chipHeight)}
+      onPress={onPress}
+      style={({pressed}) => [
+        styles.chip,
+        shrink && styles.chipShrink,
+        isSignal && styles.chipSignal,
+        selected && !isSignal && styles.chipSelected,
+        pressed && !selected && styles.rowPressed,
+      ]}
+      testID={testID}>
+      {leadingIcon !== undefined ? (
+        <Image source={leadingIcon} style={[styles.chipIcon, iconStyle]} accessibilityElementsHidden />
+      ) : null}
+      <Text
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        numberOfLines={1}
+        style={[
+          styles.chipLabel,
+          shrink && styles.chipLabelShrink,
+          isSignal && styles.chipLabelSignal,
+          selected && !isSignal && styles.chipLabelSelected,
+        ]}>
+        {label}
+      </Text>
+      {showCount ? (
+        <View testID={countTestID}>
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+            style={[
+              styles.chipCount,
+              selected && !isSignal && styles.chipCountSelected,
+            ]}>
+            {count > 99 ? '99+' : String(count)}
+          </Text>
+        </View>
+      ) : null}
+      {trailingIcon !== undefined ? (
+        <Image source={trailingIcon} style={[styles.chipIcon, iconStyle]} accessibilityElementsHidden />
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** 44pt 얼굴 · 타일 + 오른쪽 아래 20pt 종류 배지(안쪽 12pt 글리프). */
+export function FeedLead({
+  lead,
+  badge,
+  inCard,
+  testID,
+}: {
+  lead: FeedLeadSpec;
+  badge?: FeedBadgeKind;
+  inCard?: boolean;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const cardContext = useContext(FeedWellContext);
+  const onSurface = inCard ?? cardContext;
+
+  const renderFace = () => {
+    switch (lead.kind) {
+      case 'member':
+        return (
+          <Avatar
+            directory={lead.directory}
+            memberId={lead.memberId}
+            size={FEED_ROW.face}
+            squareRadius={FEED_ROW.tileRadius}
+            ground="muted"
+          />
+        );
+      case 'group': {
+        const ids = lead.memberIds.slice(0, 2);
+        const initials = lead.fallbackInitials ?? [];
+        const rimStyle = onSurface ? styles.groupRimCard : styles.groupRimCanvas;
+        const renderCircle = (index: 0 | 1) => {
+          const memberId = ids[index];
+          const fallback = initials[index] ?? '';
+          return (
+            <View
+              key={index}
+              style={[
+                styles.groupCircle,
+                index === 0 ? styles.groupCircleFirst : styles.groupCircleSecond,
+                rimStyle,
+              ]}
+              testID={`feed-lead-group-${index}`}>
+              {memberId !== undefined ? (
+                <Avatar
+                  directory={lead.directory}
+                  memberId={memberId}
+                  size={FEED_ROW.groupFace}
+                  ground="muted"
+                />
+              ) : (
+                <Text
+                  maxFontSizeMultiplier={AVATAR_INITIAL_MAX_SCALE}
+                  style={styles.groupInitial}>
+                  {fallback}
+                </Text>
+              )}
+            </View>
+          );
+        };
+        return (
+          <View style={styles.groupBox} testID="feed-lead-group">
+            {renderCircle(0)}
+            {renderCircle(1)}
+          </View>
+        );
+      }
+      case 'channel':
+        return (
+          <View style={styles.channelTile} testID="feed-lead-channel">
+            <Image
+              source={lead.isPrivate ? HOME_ICONS.lock : HOME_ICONS.hash}
+              style={styles.channelIcon}
+              accessibilityElementsHidden
+            />
+          </View>
+        );
+      case 'tile': {
+        const toneBox =
+          lead.tone === 'signal'
+            ? styles.tileSignal
+            : lead.tone === 'warn'
+              ? styles.tileWarn
+              : lead.tone === 'agent'
+                ? styles.tileAgent
+                : lead.tone === 'ok'
+                  ? styles.tileOk
+                  : styles.tileNeutral;
+        const toneIcon =
+          lead.tone === 'signal'
+            ? styles.tileIconSignal
+            : lead.tone === 'warn'
+              ? styles.tileIconWarn
+              : lead.tone === 'agent'
+                ? styles.tileIconAgent
+                : lead.tone === 'ok'
+                  ? styles.tileIconOk
+                  : styles.tileIconNeutral;
+        return (
+          <View style={[styles.tile, toneBox]} testID={`feed-lead-tile-${lead.icon}`}>
+            <Image
+              source={FEED_TILE_ICONS[lead.icon]}
+              style={[styles.tileIcon, toneIcon]}
+              accessibilityElementsHidden
+            />
+          </View>
+        );
+      }
+      case 'fallback':
+        return (
+          <View
+            style={[
+              styles.fallbackFace,
+              lead.isAgent ? styles.fallbackAgent : styles.fallbackHuman,
+            ]}
+            testID="feed-lead-fallback">
+            {lead.initial ? (
+              <Text
+                maxFontSizeMultiplier={AVATAR_INITIAL_MAX_SCALE}
+                style={[styles.fallbackInitial, lead.isAgent && styles.fallbackInitialAgent]}>
+                {lead.initial}
+              </Text>
+            ) : null}
+          </View>
+        );
+    }
+  };
+
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.lead}
+      testID={testID ?? 'feed-lead'}>
+      {renderFace()}
+      {badge !== undefined ? (
+        <View
+          style={[
+            styles.badge,
+            badge === 'mention' ? styles.badgeMention : styles.badgeNeutral,
+          ]}
+          testID={`feed-badge-${badge}`}>
+          <Image
+            source={FEED_BADGE_ICONS[badge]}
+            style={[
+              styles.badgeIcon,
+              badge === 'mention' ? styles.badgeIconMention : styles.badgeIconNeutral,
+            ]}
+            accessibilityElementsHidden
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 인박스 · 검색 공용 줄(시안 `.ir`).
+ *
+ * 3종(일반 줄 · 출처와 발췌 줄 · 단추 줄)을 같은 틀로 그리고, 바탕 카드(`FeedWell`) 안팎을
+ * 모두 지원한다. 안 읽음은 8pt 점 1개 + 굵은 이름 + 진한 본문만 쓰고, 줄별 안 읽은 수
+ * 알약은 그리지 않는다(Q7 가 · #7511).
+ */
+export function FeedListRow({
+  lead,
+  badge,
+  title,
+  source,
+  time,
+  preview,
+  previewLines = 1,
+  unread = false,
+  chevron = false,
+  actions,
+  footnote,
+  trailingAction,
+  onPress,
+  pressed: forcedPressed = false,
+  accessibilityLabel,
+  accessibilityHint,
+  testID,
+  pressTestID,
+  headTestID,
+  titleTestID,
+  sourceTestID,
+  timeTestID,
+  previewTestID,
+  actionsTestID,
+  unreadTestID,
+}: {
+  lead: FeedLeadSpec;
+  badge?: FeedBadgeKind;
+  title: string | React.ReactNode;
+  source?: string | React.ReactNode;
+  time?: string;
+  preview?: string | React.ReactNode;
+  previewLines?: 1 | 2;
+  unread?: boolean;
+  chevron?: boolean;
+  actions?: React.ReactNode;
+  footnote?: React.ReactNode;
+  trailingAction?: React.ReactNode;
+  onPress?: () => void;
+  /** 눌림 상태 표본(R17) 등 정적 캡처용. 누른 줄 1개만 눌림 바탕을 쓴다. */
+  pressed?: boolean;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  testID?: string;
+  pressTestID?: string;
+  headTestID?: string;
+  titleTestID?: string;
+  sourceTestID?: string;
+  timeTestID?: string;
+  previewTestID?: string;
+  actionsTestID?: string;
+  unreadTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const inCard = useContext(FeedWellContext);
+  const [localPressed, setLocalPressed] = useState(false);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+
+  const hasPreview = preview !== undefined && preview !== null && preview !== '';
+  const hasActions = actions !== undefined && actions !== null;
+  const hasFootnote = footnote !== undefined && footnote !== null;
+  const hasTrailingAction = trailingAction !== undefined && trailingAction !== null;
+  const singleLine = !hasPreview && !hasActions && !hasFootnote;
+  const hasNestedControls = hasActions || hasTrailingAction;
+
+  const renderTitle = () => {
+    if (typeof title === 'string') {
+      return (
+        <Text
+          lineBreakStrategyIOS="hangul-word"
+          numberOfLines={largeType ? 2 : 1}
+          style={[
+            largeType ? styles.titleStacked : styles.title,
+            unread && styles.titleUnread,
+          ]}
+          testID={titleTestID}>
+          {title}
+        </Text>
+      );
+    }
+    return (
+      <View style={largeType ? styles.titleNodeStacked : styles.titleNode} testID={titleTestID}>
+        {title}
+      </View>
+    );
+  };
+
+  const renderSource = () => {
+    if (source === undefined || source === null || source === '') return null;
+    const resolvedSourceTestID = sourceTestID ?? 'feed-row-source';
+    if (typeof source === 'string') {
+      return (
+        <Text
+          lineBreakStrategyIOS="hangul-word"
+          numberOfLines={largeType ? undefined : 1}
+          style={largeType ? styles.sourceStacked : styles.source}
+          testID={resolvedSourceTestID}>
+          {source}
+        </Text>
+      );
+    }
+    return (
+      <View
+        style={largeType ? styles.sourceNodeStacked : styles.sourceNode}
+        testID={resolvedSourceTestID}>
+        {source}
+      </View>
+    );
+  };
+
+  const renderPreview = () => {
+    if (!hasPreview) return null;
+    return (
+      <View style={styles.row2}>
+        {typeof preview === 'string' ? (
+          <Text
+            lineBreakStrategyIOS="hangul-word"
+            numberOfLines={largeType ? previewLines + 1 : previewLines}
+            style={[styles.preview, unread && styles.previewUnread]}
+            testID={previewTestID}>
+            {preview}
+          </Text>
+        ) : (
+          <View style={styles.previewNode} testID={previewTestID}>
+            {preview}
+          </View>
+        )}
+        {unread ? (
+          <View
+            style={styles.unreadDot}
+            testID={unreadTestID ?? 'feed-row-unread'}
+          />
+        ) : null}
+        {chevron ? (
+          <Image
+            source={SHEET_ICONS.chevron}
+            style={styles.chevron}
+            accessibilityElementsHidden
+            testID="feed-row-chevron"
+          />
+        ) : null}
+      </View>
+    );
+  };
+
+  const body = (
+    <View style={styles.body}>
+      <View
+        style={largeType ? styles.row1Stacked : styles.row1}
+        testID={headTestID ?? 'feed-row-head'}>
+        {renderTitle()}
+        {renderSource()}
+        {time !== undefined && time !== '' ? (
+          <Text
+            numberOfLines={largeType ? undefined : 1}
+            style={largeType ? styles.timeStacked : styles.time}
+            testID={timeTestID ?? 'feed-row-time'}>
+            {time}
+          </Text>
+        ) : null}
+      </View>
+      {renderPreview()}
+      {!hasPreview && (unread || chevron) ? (
+        <View style={styles.row1Trailing}>
+          {unread ? (
+            <View
+              style={styles.unreadDot}
+              testID={unreadTestID ?? 'feed-row-unread'}
+            />
+          ) : null}
+          {chevron ? (
+            <Image
+              source={SHEET_ICONS.chevron}
+              style={styles.chevron}
+              accessibilityElementsHidden
+              testID="feed-row-chevron"
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {hasFootnote ? <View style={styles.footnote}>{footnote}</View> : null}
+    </View>
+  );
+
+  const paddingStyle = inCard ? styles.padInCard : styles.padStandalone;
+
+  if (!hasNestedControls) {
+    if (!onPress) {
+      return (
+        <View
+          accessible
+          accessibilityLabel={accessibilityLabel}
+          style={[
+            styles.row,
+            paddingStyle,
+            singleLine && styles.rowCenter,
+            forcedPressed && styles.rowPressed,
+          ]}
+          testID={testID}>
+          <FeedLead lead={lead} badge={badge} inCard={inCard} />
+          {body}
+        </View>
+      );
+    }
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        onPress={onPress}
+        style={({pressed}) => [
+          styles.row,
+          paddingStyle,
+          singleLine && styles.rowCenter,
+          (pressed || forcedPressed) && styles.rowPressed,
+        ]}
+        testID={testID}>
+        <FeedLead lead={lead} badge={badge} inCard={inCard} />
+        {body}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.rowGroup,
+        paddingStyle,
+        (localPressed || forcedPressed) && styles.rowPressed,
+      ]}
+      testID={testID}>
+      <View
+        style={[
+          styles.rowTopLine,
+          largeType && hasTrailingAction && styles.rowTopLineStacked,
+        ]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          disabled={onPress === undefined}
+          onPress={onPress}
+          onPressIn={() => setLocalPressed(true)}
+          onPressOut={() => setLocalPressed(false)}
+          style={[
+            styles.rowMainPress,
+            largeType && hasTrailingAction && styles.rowMainPressStacked,
+            singleLine && styles.rowCenter,
+          ]}
+          testID={pressTestID}>
+          <FeedLead lead={lead} badge={badge} inCard={inCard} />
+          {body}
+        </Pressable>
+        {hasTrailingAction ? (
+          <View
+            style={[
+              styles.trailingAction,
+              largeType && styles.trailingActionStacked,
+            ]}>
+            {trailingAction}
+          </View>
+        ) : null}
+      </View>
+      {hasActions ? (
+        <View style={styles.actions} testID={actionsTestID ?? 'feed-row-actions'}>
+          {actions}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const buildStyles = (color: Palette) =>
+  StyleSheet.create({
+    well: {
+      marginHorizontal: FEED_ROW.cardMarginX,
+      borderRadius: FEED_ROW.cardRadius,
+      backgroundColor: color.surface,
+      overflow: 'hidden',
+    },
+    wellElevated: {
+      boxShadow: color.elevationRest,
+    },
+    wellFlat: {
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    chipsScroll: {flexGrow: 0},
+    chipsContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.chipsGap,
+      paddingHorizontal: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: FEED_ROW.chipGap,
+      minHeight: FEED_ROW.chipHeight,
+      paddingHorizontal: FEED_ROW.chipPadX,
+      borderRadius: radius.pill,
+      backgroundColor: color.surface,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    chipShrink: {flexShrink: 1},
+    chipSelected: {
+      backgroundColor: color.primary,
+      borderColor: color.primary,
+    },
+    chipSignal: {
+      backgroundColor: color.accentSurface,
+      borderColor: color.accentSurface,
+    },
+    chipLabel: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.text,
+    },
+    chipLabelShrink: {flexShrink: 1},
+    chipLabelSelected: {color: color.onPrimary},
+    chipLabelSignal: {color: color.accentText},
+    chipCount: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '700',
+      color: color.accentText,
+      fontVariant: ['tabular-nums'],
+    },
+    chipCountSelected: {
+      color: color.onPrimary,
+      opacity: FEED_ROW.chipCountOnOpacity,
+    },
+    chipIcon: {
+      width: FEED_ROW.chipIcon,
+      height: FEED_ROW.chipIcon,
+    },
+    chipIconDefault: {tintColor: color.icon},
+    chipIconSelected: {tintColor: color.onPrimary},
+    chipIconSignal: {tintColor: color.accentText},
+    lead: {
+      width: FEED_ROW.face,
+      height: FEED_ROW.face,
+      position: 'relative',
+      flexShrink: 0,
+    },
+    groupBox: {
+      width: FEED_ROW.face,
+      height: FEED_ROW.face,
+      position: 'relative',
+    },
+    groupCircle: {
+      position: 'absolute',
+      width: FEED_ROW.groupFace,
+      height: FEED_ROW.groupFace,
+      borderRadius: radius.pill,
+      borderWidth: FEED_ROW.groupRim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+      backgroundColor: color.surfaceMuted,
+    },
+    groupCircleFirst: {left: 0, top: 0},
+    groupCircleSecond: {right: 0, bottom: 0},
+    groupRimCanvas: {borderColor: color.bg},
+    groupRimCard: {borderColor: color.surface},
+    groupInitial: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      fontWeight: '600',
+      color: color.text,
+    },
+    channelTile: {
+      width: FEED_ROW.face,
+      height: FEED_ROW.face,
+      borderRadius: FEED_ROW.tileRadius,
+      backgroundColor: color.surface,
+      borderWidth: 1,
+      borderColor: color.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    channelIcon: {
+      width: FEED_ROW.tileIcon,
+      height: FEED_ROW.tileIcon,
+      tintColor: color.icon,
+    },
+    tile: {
+      width: FEED_ROW.face,
+      height: FEED_ROW.face,
+      borderRadius: FEED_ROW.tileRadius,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tileSignal: {backgroundColor: color.accentSurface},
+    tileWarn: {backgroundColor: color.warnSurface},
+    tileAgent: {backgroundColor: color.agentSurface},
+    tileOk: {backgroundColor: color.okSurface},
+    tileNeutral: {backgroundColor: color.surfaceMuted},
+    tileIcon: {
+      width: FEED_ROW.tileIcon,
+      height: FEED_ROW.tileIcon,
+    },
+    tileIconSignal: {tintColor: color.accentText},
+    tileIconWarn: {tintColor: color.warn},
+    tileIconAgent: {tintColor: color.agent},
+    tileIconOk: {tintColor: color.ok},
+    tileIconNeutral: {tintColor: color.textMuted},
+    fallbackFace: {
+      width: FEED_ROW.face,
+      height: FEED_ROW.face,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    fallbackHuman: {
+      borderRadius: radius.pill,
+      backgroundColor: color.surfaceMuted,
+    },
+    fallbackAgent: {
+      borderRadius: FEED_ROW.tileRadius,
+      backgroundColor: color.agentSurface,
+    },
+    fallbackInitial: {
+      fontSize: font.heading,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    fallbackInitialAgent: {color: color.agent},
+    badge: {
+      position: 'absolute',
+      right: FEED_ROW.badgeOffset,
+      bottom: FEED_ROW.badgeOffset,
+      width: FEED_ROW.badgeSize,
+      height: FEED_ROW.badgeSize,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badgeMention: {
+      backgroundColor: color.accent,
+      borderWidth: FEED_ROW.badgeSignalRim,
+      borderColor: color.surface,
+    },
+    badgeNeutral: {
+      backgroundColor: color.surface,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    badgeIcon: {
+      width: FEED_ROW.badgeIcon,
+      height: FEED_ROW.badgeIcon,
+    },
+    badgeIconMention: {tintColor: color.onAccent},
+    badgeIconNeutral: {tintColor: color.text},
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: FEED_ROW.leadGap,
+      minHeight: FEED_ROW.minHeight,
+    },
+    rowCenter: {alignItems: 'center'},
+    rowGroup: {
+      minHeight: FEED_ROW.minHeight,
+    },
+    rowTopLine: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: FEED_ROW.previewGap,
+    },
+    rowTopLineStacked: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+    },
+    rowMainPress: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: FEED_ROW.leadGap,
+    },
+    rowMainPressStacked: {
+      flex: 0,
+    },
+    padStandalone: {
+      paddingHorizontal: FEED_ROW.padX,
+      paddingVertical: FEED_ROW.padY,
+    },
+    padInCard: {
+      padding: FEED_ROW.cardPad,
+    },
+    rowPressed: {
+      backgroundColor: color.surfacePressed,
+    },
+    body: {
+      flex: 1,
+      minWidth: 0,
+      gap: FEED_ROW.bodyGap,
+    },
+    row1: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: FEED_ROW.headGap,
+      minWidth: 0,
+    },
+    row1Stacked: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+      gap: FEED_ROW.bodyGap,
+      minWidth: 0,
+    },
+    title: {
+      flexShrink: 1,
+      fontSize: font.body,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    titleStacked: {
+      fontSize: font.body,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    titleUnread: {
+      fontWeight: '700',
+    },
+    titleNode: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    titleNodeStacked: {
+      minWidth: 0,
+    },
+    source: {
+      flex: 1,
+      minWidth: FEED_ROW.sourceMinWidth,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
+    sourceStacked: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
+    sourceNode: {
+      flex: 1,
+      minWidth: FEED_ROW.sourceMinWidth,
+    },
+    sourceNodeStacked: {
+      minWidth: 0,
+    },
+    time: {
+      flexShrink: 0,
+      marginLeft: 'auto',
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      fontVariant: ['tabular-nums'],
+    },
+    timeStacked: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      fontVariant: ['tabular-nums'],
+    },
+    row2: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.previewGap,
+      minWidth: 0,
+    },
+    row1Trailing: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.previewGap,
+    },
+    preview: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: font.label,
+      lineHeight: line.label,
+      color: color.textMuted,
+    },
+    previewUnread: {
+      color: color.text,
+    },
+    previewNode: {
+      flex: 1,
+      minWidth: 0,
+    },
+    unreadDot: {
+      width: FEED_ROW.dot,
+      height: FEED_ROW.dot,
+      borderRadius: radius.pill,
+      backgroundColor: color.accent,
+      flexShrink: 0,
+    },
+    chevron: {
+      width: FEED_ROW.chevron,
+      height: FEED_ROW.chevron,
+      tintColor: color.icon,
+      flexShrink: 0,
+    },
+    actions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: FEED_ROW.actionsGap,
+      marginTop: FEED_ROW.actionsTop,
+      paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
+    },
+    footnote: {
+      marginTop: FEED_ROW.bodyGap,
+    },
+    trailingAction: {
+      flexShrink: 0,
+      justifyContent: 'center',
+    },
+    trailingActionStacked: {
+      paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
+      alignItems: 'flex-start',
+    },
+  });

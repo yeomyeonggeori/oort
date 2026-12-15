@@ -855,3 +855,65 @@ export const phoneEntry = {
   label: {fontSize: 14, lineHeight: 20},
   body: {fontSize: 15, lineHeight: 22},
 } as const;
+
+/**
+ * 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 규격 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const FEED_ROW = {
+  /** 기본 글자에서 줄의 최소 높이(pt). */
+  minHeight: 64,
+  /** 바탕 카드 바깥 일반 줄의 좌우·상하 여백(pt): 시안 `.ir { padding: 10px 20px }`. */
+  padX: 20,
+  padY: 10,
+  /** 바탕 카드 안 줄의 사방 여백(pt): 시안 `.well .ir { padding: 12px }`. */
+  cardPad: space.md,
+  /** 얼굴과 본문 사이 간격(pt): 시안 `.ir { gap: 12px }`. */
+  leadGap: space.md,
+  /** 얼굴 한 변(pt): 시안 `.lead` · `.av` 44pt. */
+  face: TOUCH_TARGET,
+  /** 처리할 일 · 에이전트 · 채널 타일 반경(pt): 시안 반경 13pt. */
+  tileRadius: 13,
+  /** 타일 안 아이콘 크기(pt): 시안 `.av .ico` 22pt. */
+  tileIcon: 22,
+  /** 그룹 DM 겹친 원 지름(pt): 시안 `.av.grp span` 28pt. */
+  groupFace: 28,
+  /** 그룹 DM 겹친 원 테두리 두께(pt): 시안 2pt. */
+  groupRim: 2,
+  /** 종류 배지 지름(pt) · 안쪽 글리프(pt) · 돌출 오프셋(pt) · 멘션 테두리(pt). */
+  badgeSize: 20,
+  badgeIcon: 12,
+  badgeOffset: -space.xs,
+  badgeSignalRim: 2,
+  /** 본문 줄 사이 세로 틈(pt): 시안 `.rb { gap: 2px }`. */
+  bodyGap: 2,
+  /** 첫 줄(이름 · 출처 · 시각) 조각 사이 가로 틈(pt): 시안 `.r1 { gap: 6px }`. */
+  headGap: 6,
+  /** 출처 최소 폭(pt) — 긴 이름 옆에서도 출처가 완전히 사라지지 않게: 시안 `.src { min-width: 56px }`. */
+  sourceMinWidth: 56,
+  /** 둘째 줄 미리보기와 오른쪽 표시 사이 간격(pt): 시안 `.r2 { gap: 8px }`. */
+  previewGap: space.sm,
+  /** 안 읽음 점 지름(pt): 시안 `.dot` 8pt. */
+  dot: space.sm,
+  /** 이동 줄 오른쪽 셰브런(pt): 시안 `.chev .ico` 18pt. */
+  chevron: 18,
+  /** 단추 줄 위 간격 · 단추 사이 간격(pt): 시안 `.acts` 8pt. */
+  actionsGap: space.sm,
+  actionsTop: space.sm,
+  /** 바탕 카드 양옆 바깥 여백(pt)과 반경(pt): 시안 `.well` 12pt · 반경 20pt. */
+  cardMarginX: space.md,
+  cardRadius: radius.card,
+  /** 칩 보이는 높이(pt) · 좌우 여백(pt) · 조각 간격(pt) · 아이콘(pt): 시안 `.cp` 36 · 14 · 5 · 16. */
+  chipHeight: 36,
+  chipPadX: 14,
+  chipGap: 5,
+  chipIcon: 16,
+  /** 고른 칩 안 개수의 투명도: 시안 `.cp.on .n` 0.72. */
+  chipCountOnOpacity: 0.72,
+  /** 칩 줄 간격 · 여백(pt): 시안 `.chips` gap 8 · padding 12 16 4. */
+  chipsGap: space.sm,
+  chipsPadX: SAFE_GUTTER,
+  chipsPadTop: space.md,
+  chipsPadBottom: space.xs,
+} as const;
