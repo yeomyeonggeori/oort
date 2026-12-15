@@ -18,6 +18,7 @@
 - 증보: **증보 14 — 바깥 연결을 대화에서 시작하는 입구 · 코메토 카드의 명령 하나 (2026-12-11, `#6889`) · Accepted (2026-12-11 owner 확정 — 입구 덧장 시안 E-1 ~ E-7, 물음 둘은 추천대로 · 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 이 입구 묶음의 화면 · 서버 칸의 머지 조건이 충족됨).** 같은 걸음(2판 X-1 ~ X-5)을 여는 대화 안의 입구 다섯과 폰, 넣지 않은 넷, 대화에서 만든 연결은 늘 개인 연결이고 채널에는 요청으로만 들어감, 게스트 · 등록이 꺼진 공간의 모습, 그리고 제안 카드의 허용 목록에 클라이언트 명령 하나(「내 에이전트 연결 걸음 열기」 — [ADR-0186](0186-agent-workspace-actions.md) G2 · [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) B8의 목록). 증보 13 PX1 끝 문장의 「후속 칸」이 가리키는 곳을 이 절의 서버 칸으로 고쳤고, 개인 OAuth 연결의 동의는 채널을 고르지 않는다(PX2 첫 줄을 그 연결에 한해 좁힌다 — EN3). 파일 끝 「증보 14」 절.
 - 증보: **증보 15 — 꺼진 서버의 만들기 400에 안정 코드 (2026-12-12, `#6958`) · Accepted (owner 승인, 2026-12-13).** 주소 연결이 꺼진 서버에서 관리자의 `static_bearer` 아닌 만들기 요청의 400에 `error.code` `hosted_oauth_disabled`를, 이름 · 핸들 형식 거절에 `display_name_invalid` · `handle_invalid`를 싣는다. 증보 11 「byte 동일」 ① · OA-T1을 좁힌다(같은 값끼리는 응답 바이트가 같고, 관리자가 아닌 사람의 403 차례와 쓰인 줄 0은 그대로). 개인 갈래와 확인(confirm) 라우트에는 코드를 싣지 않는다. 파일 끝 「증보 15」 절.
 - 증보: **증보 16 — 일감 스냅샷 `work.recentMessages`는 `messages:read`가 있을 때만 (2026-12-12, `#7030`) · Accepted (owner 승인, 2026-12-13 — 지금 구현 그대로 좁은 쪽).** 증보 4 J5의 끝 문장(「`messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다」)을 바꾼다. 트리거 글(`work.prompt`)은 그대로 실린다. 새 scope · 도구 · 마이그레이션 없음. 파일 끝 「증보 16」 절. 본문(J5 줄)은 끝에 「증보 16이 바꿈」 표시만 달았다.
+- 증보: **증보 17 — 이미 연결한 팀 에이전트를 일감 없이 한 채널에 추가하는 승인 규칙 (2026-12-15, `#7504`, `AI-D1`) · Accepted (2026-12-15 owner 승인 — 밤 검수 장 I-1 ~ I-4 가: 이번 승격 · 팀용 추가 + 개인용 요청 · 되는 것만 · 뮤즈 먼저).** 활성·증명된 확정 팀 연결만, 해당 채널의 활성 멤버인 공간 관리자만(`FullPersonSession`), 현재 일반 채널 하나만 명시적 미리 보기 스냅샷 확인(도메인 분리 HMAC-SHA256 · 5분 유효 · `jti` 1회용 다시 쓰기 금지) 뒤 단일 트랜잭션으로 소비 기록·승인 집합·멤버십·감사를 적는다(일감 0 · 기존 대기 일 자동 실행 0 · 새로 부여하는 토큰 범위/기억/과거 글 읽기/팀원 호출 권한 0). 이미 멤버인 연결에 살아 있는 저장 읽기 단계(②/③)가 있으면 미리 보기와 확인 표지에 그 실제 읽기 단계를 사실대로 표시하고, 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다. 게스트가 있는 방·기밀·보관·DM·전달 꺼짐은 제외하고, 개인 연결은 기존 주인 요청(`R91`) + 다른 관리자 결정(`R92`)만 쓴다. 기존 ADR 충돌과 owner 결정 필요 항목(`OD-Q1`~`OD-Q4`)을 표시하며, 독립 문서·보안 검수와 채택(머지) 전에는 새 API 구현(`AI-E1`)을 열지 않는다. 파일 끝 [「증보 17」](#team-channel-quick-add) 절. 본문은 고치지 않았다.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-11-12 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보(#5687) E3이 채널 승인의 쓰임 한 가지를 더한다. 에이전트가 방금 만든 새 채널(글 0건, 서버가 판정)에 이미 워크스페이스 멤버인 다른 에이전트를 넣을 때, 그 에이전트 connection의 승인 채널에 그 채널 하나를 올린다. 「채널 승인 권한 주체는 관리자」는 그대로다(관리자가 직접 부른 run 안이거나 관리자가 카드로 승인할 때만 실행된다. 앞의 경우 관리자는 그 넣기를 따로 확인하지 않는다). confirm·DM 승인·승인 scope는 건드리지 않고, 「새 채널」 판정에 맞지 않는 채널로 넓히는 길은 열지 않는다. owner 확인을 기다리는 줄이고(그 절의 「결재 기록」), owner가 확인하기 전에는 구현하지 않는다. 본문은 바꾸지 않았다.
@@ -1567,3 +1568,321 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 - Hermes 어댑터 · 모의 Hermes · 서버 안 관리형 워커는 REST 게이트웨이나 일감 payload의 `recent_messages`를 읽는다. Agent Port 길이 아니라 이 증보와 닿지 않는다.
 - **합쳐진 글이 스냅샷으로만 가는 길이 셋 있다.** ① 1:1 DM에서 수령 전에 잇따라 보낸 글은 한 턴으로 합쳐지고(감사 `agent.dm.coalesced`), ② 증보 5 W2의 스레드 답글 합치기(감사 `agent.thread_wake.coalesced`)도 그렇다. ③ 증보 5 G2의 승인 카드 대기 중 합치기(감사 `agent.hosted_grant_card.coalesced`)도 스냅샷에 기댄다(2026-12-13 코드로 확인): 대기 중의 다시 부름은 감사 1행만 남기고 run · job을 만들지 않으며(`agent_mentions.rs`의 `in_place_grant_card`), 승인 때 만드는 일감은 `prompt`를 처음 부른 글로 두고 최근 대화를 승인 시점의 방에서 새로 읽어 스냅샷에 넣는다(같은 파일의 `enqueue_granted_mention_job_in_tx`, 시험 `hosted_inplace_grant_conformance_pg.rs`의 「the coalesced call is read on the first turn」). 세 경우 모두 일감의 `prompt`는 첫 글이고, 뒤 글은 큐 스냅샷(과 J3 게이트의 `conversation`)에만 있다. 받은함 이벤트에는 id만 있다. 그래서 `messages:read`가 없는 연결은 이 증보 뒤로 합쳐진 뒤 글을 받지 못한다(전에는 스냅샷으로 받았다). 증보 5 W2의 「수령 때 최근 대화(J5)로 함께 읽힌다」와 G2의 「그 멘션은 승인 뒤 첫 job의 최근 대화(J5)로 읽힌다」는 `messages:read`가 있는 연결에서만 참이 된다. 합쳐진 글을 트리거처럼 늘 남기지는 않는다 — owner가 지금 구현 그대로 더 좁은 쪽을 승인했다(2026-12-13).
 - 저장소 밖에서 Agent Port를 쓰는 에이전트가 `messages:read` 없이 `work.recentMessages`에 기대고 있었는지는 저장소로 알 수 없다. 그런 연결은 `work.prompt`만 받는다.
+
+---
+
+<a id="team-channel-quick-add"></a>
+
+## 증보 17 (2026-12-15, #7504) — 이미 연결한 팀 에이전트를 일감 없이 한 채널에 추가하는 승인 규칙 (`AI-D1`)
+
+- Status: **Accepted (2026-12-15 owner 승인)** — 묶음 `v0.1.48`, 이슈 `#7504`, 계획 칸 `AI-D1`. 근거는 2026-12-15 owner 모바일 초대 간소화 요청(장면 I1~I5)과 밤 검수 장 I-1 ~ I-4 가(이번 승격 · 팀용 추가 + 개인용 요청 · 되는 것만 · 뮤즈 먼저) 승인이다.
+- **채택과 구현 개방 경계([ADR-0100](0100-decision-governance.md)):** 공개 API 표면과 호스티드 채널 승인 경계를 정하는 문서다. 큰 방향과 본체 승인 규칙은 2026-12-15 owner 승인으로 채택됐으며, 기존 ADR과 충돌하거나 세부 갈림길이 남는 네 항목(`OD-Q1`~`OD-Q4`)은 아래 표에서 가장 좁은 쪽을 기본안으로 두고 별도 표시한다. 이 문서의 **독립 코드·문서 검수 1회 · 독립 보안 검수 1회(Blocker 0 · High 0)와 채택(PR 머지) 전에는 후속 새 API 구현(`AI-E1`)을 열지 않는다.**
+- 관계: 이 문서 D3 · D4 · D6 · 증보 2(B1~B6-1) · 증보 5(G1~G6) · 증보 9(N1 · N2) · 증보 11(OA1) · 증보 13(PX1~PX6) · 증보 14(EN1~EN5) · 증보 16(S1~S3), [ADR-0100](0100-decision-governance.md), [ADR-0186](0186-agent-workspace-actions.md) V5 · V8-2, [ADR-0216](0216-oort-cli-terminal-access.md) D4 · R3, [ADR-0219](0219-workspace-guests.md) D8, [ADR-0224](0224-public-channel-browse-and-self-join.md) D13, [ADR-0229](0229-who-can-do-what.md) `R04` · `R22` · `R24` · `R25` · `R30` · `R91` · `R92` · `R97`, [ADR-0231](0231-file-collections-and-confidential-channels.md) D5.
+- 코드 기준 `[V]`: `track/engine` `e7ae11f54`. 이 문서는 결정 문서이며 서버 · 화면 코드, OpenAPI, migration, 권한 표 파일을 바꾸지 않는다.
+
+### 맥락 `[V]`
+
+1. 지금 이미 연결해 증명까지 마친 팀 바깥 연결(호스티드 에이전트)을 새 채널에 추가하려면 세 길뿐이다. ① `confirm` · OAuth `consent`는 연결을 처음 활성화할 때만 1회 실행된다(`hosted_connection.rs:793`, `hosted_oauth.rs:356`). ② 증보 5 G1~G3의 그 자리 승인 카드는 채널에서 사람이 먼저 `@멘션`해야 뜨고, 승인하면 **대기하던 멘션 `agent_run`을 `queued`로 되살려 `agent_job` 1개를 즉시 실행**한다(`agent_mentions.rs:534-564`, `:1594-1720`). ③ 일반 멤버 추가 `POST .../channels/{ch}/members`(`channels.rs:1444-1502`)는 멤버십 행만 쓰고 `approved_channel_ids`를 건드리지 않아(ADR-0186 V8-2) 채널에 들어가도 호출·읽기·쓰기가 열리지 않는다.
+2. 모바일과 웹의 채널 멤버 추가 입구(장면 I1~I5)에서는 공간 관리자가 **일감을 일으키지 않고** 이미 연결한 팀 에이전트를 현재 일반 채널 하나에 명시적으로 승인해 추가할 수 있어야 한다.
+3. 동시에 개인 바깥 연결은 증보 13 PX2(`R91` · `R92`, 자기 승인 0)의 다른 관리자 승인 규칙을 그대로 지켜야 하며, 빠른 추가가 토큰 범위 확대 · 과거 글 읽기 확대 · 팀 기억 부여 · 게스트/기밀 방 우회 · 낡은 화면 승인의 통로가 되어서는 안 된다.
+
+### 결정
+
+#### QA1 · 허용 조건과 빠른 추가 제외 대상
+
+관리자가 현재 채널에서 팀 에이전트를 일감 없이 추가하는 동작은 **명시적 채널 승인**이다. 아래 세 축의 조건을 **모두** 만족할 때만 허용하며, 하나라도 빠지면 후보 목록에서 제외하고 쓰기 요청은 거절한다.
+
+| 축 | 허용 조건 (모두 AND) | 제외 / 거절 대상 |
+|---|---|---|
+| **연결 · 에이전트** | ① `hosted_agent_connection.status = 'active'` AND `proved_at IS NOT NULL` AND `active_token_id IS NOT NULL` (유효 · 미폐기 · 미만료 `hosted_active` 또는 `hosted_oauth_access` 자격 결속). ② 전용 에이전트 멤버가 같은 공간의 활성 · 미삭제 에이전트(`member.kind = 'agent'`, `status = 'active'`, `deleted_at IS NULL`, 활성 `workspace_membership`)이고 `agent_profile.paused = false` · 미보관. ③ **확정된 팀 연결만**: `agent.classification_status = 'classified'` AND `agent.classification = 'team'` AND `personal_external_owner_id IS NULL` AND 구독 `owner_only` 아님 AND 앱 소유자 전용(`connector_owner_human_id IS NOT NULL`, ADR-0113 증보 2 E3) 아님. ④ QA2의 허용 기존 권한 조합 충족 및 `messages:read` 보유 시 해당 채널의 실제 읽기 단계가 닫힌 셋(`①`/`②`/`③`)으로 확정 판별 가능(불확실·깨진 행 없음). ⑤ 승인 후 `cardinality(approved_channel_ids) <= 50`(`MAX_HOSTED_APPROVED_CHANNELS`) | `pairing_pending` · `detected` · `expired` · `cleanup_pending` · `disconnected`, 미증명 · 자격 만료/폐기, `paused = true` · 보관/정지 에이전트, `classification_status = 'pending'`(분류 보류), **개인 연결 전부**(`classification = 'personal'` 또는 `personal_external_owner_id IS NOT NULL`), 구독 `owner_only`, 앱 소유자 전용, QA2 비허용 권한 조합, **읽기 단계 판별 불가(기존 승인 길로)**, 50개 상한 도달 |
+| **승인자 (호출자)** | ① 앱의 완전 사람 세션(`PrincipalKind::Human` + `FullPersonSession`). ② 같은 공간의 활성 · 미삭제 인간(`kind = 'human'`, `status = 'active'`, `deleted_at IS NULL`). ③ 공간 관리자(`workspace_membership.role IN ('owner', 'admin')`). ④ **대상 채널의 현재 활성 멤버**(`membership.left_at IS NULL`) | 일반 멤버 · 게스트 · **채널 관리자 역할만 가진 멤버**(승인자 확대 금지, 증보 5 G2 · G3 유지), **대상 채널 밖 공간 관리자**(비공개 채널 존재 숨김 404), 개발자 토큰 · CLI([ADR-0216](0216-oort-cli-terminal-access.md) D4 · R3), 에이전트 자격, 푸시 액션 토큰, 웹훅, 타 공간 호출자 |
+| **대상 방** | 요청 1건당 정확히 **현재 일반 채널 하나**(`channel.workspace_id = $ws`, `channel.kind IN ('public', 'private')`). 배열 · 와일드카드 · 다중 채널 지정 금지(증보 5 G5 유지) | 아래 5가지 제외 대상 전부, 다른 공간 채널, 없는 채널 |
+
+**빠른 추가에서 제외하는 5가지 방 · 상태 (읽기 후보 0 · 쓰기 거절):**
+
+| # | 제외 대상 | 판정 기준 | 처리 · 근거 |
+|---|---|---|---|
+| 1 | **게스트가 있는 방** | 해당 채널에 `left_at IS NULL`이면서 `membership.role = 'guest'` 또는 `workspace_membership.role = 'guest'`인 멤버가 1명 이상 존재(`has_guests = true`, `teammate_call.rs:1347-1352` `[V]`와 같은 판정) | 빠른 추가 제외(후보 0 · 쓰기 409). 게스트 방의 바깥 반출 주의와 ADR-0219 D8 제한을 단축 흐름으로 넘기지 않는다. 제외 판정은 승인 순간 기준이며, 승인 뒤에 게스트가 들어오는 경우는 기존 [ADR-0219](0219-workspace-guests.md) D8이 집행한다 |
+| 2 | **기밀 채널** | [ADR-0231](0231-file-collections-and-confidential-channels.md) D5의 기밀 채널(`is_confidential = true`) | 빠른 추가 제외(후보 0 · 쓰기 409). `[V]` 현재 `channel` 표에 기밀 열이 아직 착륙하지 않았으므로(`installations.rs:248-249`), 구현 칸은 단일 채널 자격 술어에 기밀 검사를 필수로 묶어 두고 기밀 스키마 착륙 PR이 실제 열 검사를 함께 켠다(fail-closed 계약) |
+| 3 | **보관된 채널** | `channel.archived_at IS NOT NULL` | 빠른 추가 제외(후보 0 · 쓰기 409, ADR-0229 R22 — 보관 중 새 승인 · 호출 금지) |
+| 4 | **DM · 그룹 DM** | `channel.kind = 'dm'` (1:1 DM · 그룹 DM 모두) | 빠른 추가 제외(후보 0 · 쓰기 409). 1:1 DM은 증보 2 B1~B6-1, 그룹 DM은 [ADR-0217](0217-consented-agent-group-dm.md) · [ADR-0221](0221-group-dm.md) 참여자 전원 동의가 전담한다 |
+| 5 | **전달 꺼짐** | 서버 호스티드 전달 스위치 `MOMO_HOSTED_DELIVERY_ENABLED = false` (`state.agent_port.config.hosted_delivery_enabled`) 또는 빠른 추가 전용 스위치 꺼짐(`OD-Q4`) | 빠른 추가 전체 닫힘(후보 0 · 쓰기 `409 hosted_delivery_disabled`). 전달되지 않을 연결을 미리 채널 승인 집합에 올리지 않는다 |
+
+- 비공개 채널과 `browse_listed = false` 공개 채널의 빠른 추가 허용 여부는 `ADR-0224 D13`과 맞물리는 항목(`OD-Q1`)이다. 아래 QA5에 충돌과 기본안(가장 좁은 쪽 vs 채널 안 관리자 예외)을 따로 명시한다.
+
+#### QA2 · 승인 전 미리 보기, 허용 권한 조합, 추가 부여 0, 범위 변경 거절
+
+**1. 승인 전에 보여 줄 내용 (서버 계산 스냅샷 표):**
+
+승인 확인 화면은 클라이언트가 조합한 텍스트가 아니라 **서버가 현재 DB 상태에서 계산한 값**만 보여 준다. 외부 에이전트가 제출한 `clientInfo`는 표시 근거로 쓰지 않는다(D6 · `hosted_connection.rs:501-502` `[V]`).
+
+| 영역 | 승인 전에 반드시 보여 줄 항목 | 출처 · 표시 규칙 |
+|---|---|---|
+| **계정 (에이전트 · 연결)** | 에이전트 표시 이름(`agentDisplayName`), 핸들(`@handle`), 에이전트 ID(`agentMemberId`), 연결 ID(`connectionId`), 분류(`team` 고정), 실행 자리(`external_connection` — 서버 밖 바깥 실행), 인증 방식(`static_bearer` \| `oauth`), 현재 승인 채널 수 → 승인 뒤 수(`approvedChannelCountBefore` → `+1`, 상한 `50`) | DB `member` · `agent` · `hosted_agent_connection`. 표시 이름은 `inert_display_name`을 거치며, 서버가 검증한 브랜드 배지는 `null`(도입 안 함, 제품명 사칭 방어 QA4) |
+| **방 (현재 채널)** | 채널 ID(`channelId`), 채널 이름(`channelName`), 공개 범위(`public` \| `private`), 둘러보기 표시 여부(`browseListed`), 현재 활성 멤버 수(`memberCount`), 제외 조건 통과 사실(`hasGuests: false`, `isConfidential: false`, `archived: false`) | DB `channel` · `membership`. 호출자가 현재 활성 멤버인 채널 1개만 |
+| **실제 읽기와 쓰기 범위** | ① **실효 범위 목록** `effectiveScopes = approved_scopes ∩ active_token.scopes` (사람 말 설명 포함). ② **실제 대화 읽기 범위** `effectiveReadTier` · `effectiveReadScope` (서버가 `load_channel_read_grant_state_in_tx` · `agent_port_read_floor` `channel_read_grant.rs:527-532`, `:676-694` `[V]`와 같은 판정으로 계산): `messages:read` 없음 → `none`(`대화 읽기 없음(부른 글 prompt만)`). `messages:read` 있음 + 살아 있는 저장 행(`agent_channel_read_grant`, `revoked_at IS NULL`) 존재 시 접근 층 스위치와 무관하게 저장된 실제 단계를 그대로 표시 — ① `mention_thread`(`부른 글과 그 스레드만 — 이 채널의 지난 글은 읽지 않아요`), ② `since_approved`(`이 채널의 승인 시점 이후 글도 읽어요` + `effectiveReadGrantId` · `effectiveReadApprovedAtMs`), ③ `history`(`이 채널의 지난 글도 모두 읽어요` + `effectiveReadGrantId` · `effectiveReadApprovedAtMs`). 살아 있는 행 없고 회수 행만 있음 → ① `mention_thread`. 저장 행 전혀 없음(`never_tiered`) + 접근 층 켜짐 → ① `mention_thread`(접근 층 꺼짐은 QA2 §3 제외 1). **저장된 행의 단계를 알 수 없거나 ②/③인데 `approved_at IS NULL`인 등 판별 불가 상태는 후보에서 제외하고 쓰기도 거절(`409 read_tier_unresolvable`)해 기존 승인 길로 넘긴다.** ③ **실제 쓰기 범위**: `messages:write` 있음 → `이 채널에 글 · 스레드 답글 게시`, `agent:runs:callback` 있음 → `맡은 일감 결과 보고`. ④ **부름 · 일감 받기**: `agent:inbox:read` · `agent:jobs:read` 보유 여부. ⑤ **제안 권한**: `workspace:propose` 보유 시 `워크스페이스 변경 승인 카드 제안 가능(실행은 사람 승인)` 고지. ⑥ **기존 팀 기억 허용 상태**: `existingTeamMemoryGrant` (`true` \| `false` — 기존 상태를 사실대로 고지하되 새로 부여하지 않음) | DB `hosted_agent_connection.approved_scopes` ∩ `token.scopes`, `agent_channel_read_grant`, `state.channel_access_layer_enabled`, `agent_team_memory_grant`. **이미 멤버인 연결에 살아 있는 ②/③ 행이 있으면 「과거 글 읽기 0」이라 쓰지 않고 실제 읽기 단계(「이 채널의 지난 글도 읽어요」 등)를 사실대로 표시한다. 실제로 열리는 범위보다 좁게 말하지 않는다** |
+| **추가 부여 0 고지** | 이번 승인으로 **새로 부여하는** 토큰 범위 0개 · 팀 기억 허용 0개 · 과거 글 읽기(`②`/`③` · 파일 묶음) 0개 · 팀원 호출 권한 0개, **자동 실행되는 일감 0건** (기존에 이미 저장된 팀 기억 허용 또는 ②/③ 읽기 단계가 있으면 위 칸에 사실대로 표시하며, 새로 올리거나 되살리지 않음) | 서버 불변식 고정 값. 쓰기 경로가 이 표들을 새로 쓰거나 넓히지 않는다 |
+| **확인 표지** | 서버 발급 짧은 수명 1회용 서명 표지 `previewToken` (도메인 분리 `HMAC-SHA256`, 유효 시간 5분 · 만료 시각 `expiresAtMs`, `jti` 다시 쓰기 금지) | 쓰기 요청 시 필수 제출(QA2 §4 · QA4) |
+
+**2. 추가로 부여하는 권한은 모두 0개다:**
+
+| 권한 · 표 | 빠른 추가가 새로 부여하는 수 | 불변 계약 |
+|---|---|---|
+| 토큰 · 연결 범위 (`hosted_agent_connection.approved_scopes` · `token.scopes` · `active_token_id`) | **0개** | 기존 승인 범위와 활성 자격을 수정 · 재발급 · 확장하지 않는다 |
+| 팀 기억 읽기 허용 (`agent_team_memory_grant`) | **0개** | 허용 행을 생성 · 수정하지 않는다(기존 허용/미허용 상태 유지) |
+| 과거 글 읽기 · 파일 묶음 (`agent_channel_read_grant` ② · ③ · ADR-0231 파일 묶음 승인) | **0개** | `agent_channel_read_grant`에 새 행을 쓰거나 기존 단계를 올리지 않는다(`R30`의 `readTier` 입력 자체를 받지 않음). 단, 일반 멤버 추가(`R30`) 등으로 이미 살아 있는 ② · ③ 행이 있는 연결은 `agent_port_read_floor`가 그 단계를 그대로 집행하므로(`channel_read_grant.rs:676-678` `[V]`) 미리 보기와 `previewToken`에 실제 읽기 단계를 사실대로 싣는다. 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다 |
+| 팀원 호출 권한 (`hosted_channel_call_policy` · 개인→팀 승격) | **0개** | 팀 연결 전용이며 개인 연결 정책 표 · 분류 열을 건드리지 않는다 |
+| DM 승인 (`approved_dm_channel_ids`) · `confirmed_by` · `confirmed_at` | **0개** | 증보 2 B6 · ADR-0186 V5 그대로 불변 |
+
+**3. 허용하는 기존 권한 조합 표 (`effective_scopes = approved_scopes ∩ active_token.scopes`):**
+
+owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 글 읽기 0」을 함께 만족시키기 위해, 빠른 추가는 아래 조합만 허용한다.
+
+| 구분 | 기존 실효 권한 조합 (`effective_scopes`) | 서버 환경 조건 | 빠른 추가 허용 | 까닭 |
+|---|---|---|---|---|
+| **허용 A (기본 대화형)** | `agent:port:connect` + (`agent:inbox:read` 또는 `agent:jobs:read`) + `messages:write` (선택: `agent:runs:callback`, `workspace:propose`) | `messages:read` 없음이면 접근 층 무관 | **허용** | `DEFAULT_HOSTED_SCOPES`(`approval.ts:148-152` `[V]`)를 포함해 채널에서 부르고 답할 수 있는 최소 실용 조합. 과거 글 읽기 0 |
+| **허용 B (일감 수행형)** | `agent:port:connect` + `agent:jobs:read` + `agent:runs:callback` (선택: `agent:inbox:read`, `messages:write`, `workspace:propose`) | `messages:read` 없음이면 접근 층 무관 | **허용** | 멘션으로 생성된 일감을 claim해 `oort_run_complete`로 결과 글을 게시할 수 있는 실용 조합. 과거 글 읽기 0 |
+| **허용 A/B + `messages:read`** | 위 허용 A 또는 B에 `messages:read`가 이미 포함 | 살아 있는 저장 행(`①`/`②`/`③`, `approved_at` 유효) 또는 회수 행만 있음(스위치 무관), 또는 저장 행 없음(`never_tiered`) + **`channel_access_layer_enabled = true`** | **조건부 허용 (`OD-Q2`)** | `agent_port_read_floor`(`channel_read_grant.rs:676-694` `[V]`)가 실제로 집행하는 읽기 단계를 미리 보기와 `previewToken`에 그대로 싣는다. 저장 행 없는 새 자리는 접근 층 켜짐 때 ①로 잠기고, 이미 살아 있는 ②/③ 행이 있으면 「이 채널의 승인 시점 이후/지난 글도 읽어요」로 사실대로 고지한다(새 행 쓰기 0) |
+| **제외 1 (접근 층 꺼짐 + 저장 행 없음 + `messages:read`)** | `messages:read` 포함 + 해당 채널에 `agent_channel_read_grant` 행 전혀 없음(`never_tiered`) | `channel_access_layer_enabled = false` | **제외 (`OD-Q2` 기본안)** | `[V]` `channel_read_grant.rs:680`대로 접근 층이 꺼져 있고 행이 전혀 없으면 `oort_conversation_read`가 채널 과거 글까지 읽게 된다. 새로 여는 자리에서 과거 글이 묵시적으로 열리는 일을 막기 위해 빠른 추가에서 제외한다 |
+| **제외 2 (무기능 · 부름 수신 불가)** | `agent:port:connect` 단독, 또는 `agent:inbox:read` · `agent:jobs:read` 둘 다 없음 | 무관 | **제외** | 채널에 추가해도 부름 · 일감을 받을 수 없어 「되는 것만」 기준에 맞지 않는다 |
+| **제외 3 (쓰기 · 보고 불가 / 읽기 전용)** | `messages:write` · `agent:runs:callback` 둘 다 없음 (`messages:read`만 있는 연결 포함) | 무관 | **제외** | 채널에서 답이나 결과 보고를 못 하고 읽기 표면만 넓히므로 빠른 추가 대상이 아니다 |
+| **제외 4 (`workspace:initiate` 포함)** | `workspace:initiate` 포함 | 무관 | **제외 (`OD-Q3` 기본안)** | 부르지 않아도 먼저 승인 카드를 올릴 수 있는 비기본 고권한(ADR-0186 v5 U-b). 단축 흐름이 아니라 기존 관리 화면에서 판단한다 |
+| **제외 5 (비정상 범위)** | `agent:port:connect` 누락, `HOSTED_AGENT_SCOPES` 밖 알 수 없는 범위, 또는 `token.scopes`가 `approved_scopes`에 없는 범위를 포함 | 무관 | **거절 (fail-closed)** | D3 불변식 위반 상태이므로 채널을 확장하지 않는다 |
+| **제외 6 (읽기 단계 판별 불가)** | `messages:read` 포함 + 해당 채널 `agent_channel_read_grant`의 살아 있는 행이 닫힌 셋(`mention_thread` \| `since_approved` \| `history`) 밖이거나 ②/③인데 `approved_at IS NULL` 등 실제 읽기 단계를 확정할 수 없음 | 무관 | **제외 · 거절 (`409 read_tier_unresolvable`, 기존 승인 길로)** | 실제 읽기 범위를 사실대로 확정해 보여 줄 수 없으므로 한 번 누르기 후보에서 빼고 기존 승인 길로 넘긴다(fail-closed) |
+
+**4. `previewToken` 서명 사양과 미리 보기 뒤 범위 · 상태 변경 거절 표:**
+
+`AI-E1`이 구현할 `previewToken` 서명 · 검증 사양은 아래 다섯 항으로 닫는다(열린 구현 재량 0):
+
+- **알고리즘 · 형식:** `HMAC-SHA256` (32바이트 MAC, 상수 시간 비교), `qapv1.<payload_b64url>.<mac_b64url>` (`[제안 형식]`, 패딩 없는 base64url).
+- **키 출처 · 용도 분리 · 키 교체 시 거절:** 서버 전용 환경 변수 `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` (`[제안 이름]`, 32바이트 이상)을 쓰며, 미설정 시 `JWT_HMAC` (`server-rust/bins/momo-server/src/config.rs:4074` `[V]`)을 **직접 재사용하지 않고** `HKDF-SHA256(ikm = JWT_HMAC, info = "oort.hosted_quick_add.preview_token.v1")`로 도메인 분리 파생한 전용 32바이트 키만 쓴다. 전용 키 지정 시 `JWT_HMAC` · 웹훅 마스터키와 동일 값이면 부팅을 거절한다(`config.rs:3222-3224`, `:3975-3977` `[V]`와 같은 키 분리 규칙). 앱 JWT(`access`/`refresh`) · `push_action` · `push_fetch` · OAuth · 웹훅 키와 키·용도를 절대 공유하지 않는다. 키를 교체하면 구 키로 서명된 표지는 즉시 검증 거절(`409 approval_preview_stale`, 구 키 병행 허용 없음)한다.
+- **서명에 들어가는 닫힌 필드 목록 (정규화 바이트 → MAC 결속):**
+  1. 버전 태그 `v` (`1`) · 용도 도메인 `purpose` (`"hosted_quick_add_preview"`)
+  2. 고유 표지 ID `jti` (128비트 UUIDv4 — 다시 쓰기 금지 추적 키)
+  3. 발급 시각 `issued_at_ms` · 만료 시각 `expires_at_ms` (`issued_at_ms + 300_000`)
+  4. 5중 결속: `workspace_id`, `channel_id`, `connection_id`, `agent_member_id`, `approver_member_id`
+  5. `snapshot_sha256` (32바이트): 아래 스냅샷 전 항목을 정렬 · 길이 접두 정규화 바이트로 직렬화한 SHA-256 해시 — `active_token_id`, 정렬된 `effective_scopes`, `channel_access_layer_enabled`, `hosted_delivery_enabled`, **실제 읽기 단계 3-튜플(`effective_read_tier`, `effective_read_grant_id`, `effective_read_approved_at_ms`)**, `existing_team_memory_grant`, 채널 상태(`channel_kind`, `browse_listed`, `archived`, `has_guests`, `is_confidential`), `approved_channel_count_before`, 연결/에이전트 상태(`connection_status`, `auth_mode`, `agent_classification`, `agent_paused`).
+  - MAC은 위 1~5 전체의 정규화 페이로드 바이트에 대해 계산한다.
+- **유효 시간:** **5분(300초, `300_000ms`)**. 서버 시각 기준 `now > expires_at_ms` 또는 비정상 미래 시각(`issued_at_ms > now + 5_000ms`)이면 `409 approval_preview_expired`로 거절한다(갱신 · 연장 없음).
+- **다시 쓰기 금지 (1회용 · 재전송 차단):** 각 `previewToken`은 단 1회 승인 성공에만 쓸 수 있다. 승인 성공 트랜잭션 안에서 `(workspace_id, jti, expires_at)`를 Postgres 소비 원장(RLS FORCE + `SET LOCAL app.workspace_id`, 만료 행 정기 정리)에 `INSERT ... ON CONFLICT DO NOTHING RETURNING jti`로 원자 기록한다. 이미 소비된 `jti`가 다시 들어오면(예: 승인 → 채널 제거 → 5분 안에 같은 표지 재제출) 주 트랜잭션을 롤백하고 `409 approval_preview_reused` `[제안 이름]`으로 거절한다. 메모리 캐시 단독으로 구현하지 않는다(서버 재시작 · 다중 인스턴스에서도 다시 쓰기 금지 유지).
+
+쓰기 트랜잭션은 QA3 §2의 잠금 뒤 현재 DB와 스위치 상태에서 `snapshot_sha256`과 전체 조건을 다시 계산해 상수 시간 비교한다. 아래 어느 하나라도 달라지면 **주 승인 트랜잭션은 쓰기 0건으로 롤백**하고, 거절 감사 1행(`hosted_agent.quick_add.refused`)은 **별도의 짧은 테넌트 트랜잭션**에서 **멤버 · 시간당 상한** 안에서 기록한다(QA3 §2).
+
+| # | 미리 보기 이후 바뀐 항목 | 거절 응답 | 까닭 |
+|---|---|---|---|
+| S1 | `approved_scopes`, `active_token_id`, 또는 활성 `token.scopes` 변경 | `409 approval_preview_stale` | 승인자가 확인한 실효 읽기 · 쓰기 · 제안 범위와 달라짐 |
+| S2 | `channel_access_layer_enabled` 변경(특히 켜짐 → 꺼짐) 또는 `hosted_delivery_enabled` 꺼짐 | `409 approval_preview_stale` (전달 꺼짐은 `409 hosted_delivery_disabled`) | `messages:read`의 실제 과거 글 읽기 경계가 달라지거나 전달이 닫힘 |
+| S3 | `agent_team_memory_grant` 허용 상태 변경(꺼짐 → 켜짐 포함) | `409 approval_preview_stale` | 승인자가 본 팀 기억 반출 여부와 달라짐 |
+| S4 | 연결 상태(`status != 'active'`, `proved_at IS NULL`), 에이전트 `paused = true` · 비활성 · 분류 변경(`team` 아님 / `pending`) | `409 connection_not_ready` / `409 classification_pending` (삭제 · 타 공간 · 타인 개인 연결 전환은 `404` 선행) | 활성 · 증명된 팀 연결 조건 상실 |
+| S5 | 대상 채널의 `archived_at` 설정, `has_guests` 켜짐, `is_confidential` 켜짐, `kind` 또는 `browse_listed` 변경 | `409 channel_not_eligible_quick_add` / `409 approval_preview_stale` | 방의 성격 · 제외 조건이 승인 전 화면과 달라짐 |
+| S6 | `approved_channel_count` 변경(다른 승인 · 회수가 먼저 반영됨) | `409 approval_preview_stale` (50개 도달 시 `409 channel_limit_reached`) | 화면의 `N개 → N+1개` 안내가 낡아짐 |
+| S7 | 호출자의 공간 관리자 자격 상실 또는 대상 채널 탈퇴 | `403` (비관리자) / `404` (채널 밖 관리자) | 승인자 자격 상실 |
+| S8 | `previewToken`의 서명 검증 실패(키 교체 포함) · 용도/버전 불일치 · 5중 결속(`workspace_id` · `channel_id` · `connection_id` · `agent_member_id` · `approver_member_id`) 불일치 · 5분 만료 · `jti` 다시 쓰기 | `409 approval_preview_expired` (만료) / `409 approval_preview_reused` (이미 소비된 `jti` 재제출) / `409 approval_preview_stale` (서명 · 키 교체 · 결속 불일치, 타 공간 · 타 채널 밖은 `404` 선행) | 낡은 화면 · 타 공간 · 타 관리자 · 키 교체 · 재전송(replay) 표지 차단 |
+| S9 | 대상 채널의 `agent_channel_read_grant` 살아 있는 행 생성 · 단계 변경(예: 미리 보기 뒤 다른 관리자가 ②/③ 부여 또는 하향 · 회수) · `approved_at` 변경 또는 판별 불가 전환 | `409 approval_preview_stale` (판별 불가 전환 시 `409 read_tier_unresolvable`) | 승인자가 확인한 실제 채널 읽기 단계(①/②/③)와 달라짐 |
+
+#### QA3 · 기존 멘션 일감 실행과의 구분 · 단일 트랜잭션 · 충돌 결과
+
+**1. 관리자 빠른 추가 vs 기존 멘션 그 자리 승인 카드(증보 5 G1~G3) 대조:**
+
+| 구분 | 증보 5 G1~G3 (그 자리 채널 승인 카드) | 증보 17 (관리자 채널 빠른 추가) |
+|---|---|---|
+| **촉발** | 채널에서 사람이 에이전트를 명시적으로 `@멘션` | 공간 관리자가 현재 채널의 추가 입구에서 직접 선택 → 미리 보기 확인 → 승인 버튼 클릭 |
+| **승인 대상** | 대기 `approval` 행(`hosted.channels.grant`, `origin = "server_in_place"`) | `(connectionId, channelId)` + 서버 발급 `previewToken` |
+| **만드는 일감** | 승인 tx에서 `awaiting_approval` run을 `queued`로 되살리고 `agent_job` **정확히 1개** 생성 + 도어벨 | **`agent_run` 0 · `agent_job` 0 · `hosted_inbox` 0 · 도어벨 0 · 사건 신호 0** |
+| **기존 대기 일** | 해당 카드에 묶인 대기 run 1건만 실행 | **절대 자동 실행하지 않음** (보류 중인 승인이 있으면 충돌 거절) |
+| **감사 기록 `via`** | `hosted_connection.channels_granted` (`via: "in_place_card"`) | `hosted_connection.channels_granted` (`via: "admin_channel_quick_add"`) |
+| **`approved_channel_ids` 쓰기** | `momo-auth` 단일 쓰기 함수(`grant_hosted_channels_in_tx`) | 같은 `momo-auth` 단일 쓰기 경로(`append_approved_channels_in_tx` 계열) 재사용 |
+
+**2. 단일 트랜잭션 원자성 · 잠금 순서 · 거절 감사의 별도 트랜잭션과 상한:**
+
+승인 성공 쓰기는 하나의 테넌트 트랜잭션(`SET LOCAL app.workspace_id = $ws`, `BYPASSRLS` 금지)에서 아래 순서로 실행하며, 어느 한 단계라도 실패하면 주 승인 트랜잭션 전체를 롤백한다(쓰기 0건).
+
+1. **잠금 순서 (기존 멤버 직접 추가 R30 경로와 동일 방향 — 교착 방지):**
+   - 기준 경로 `[V]`: 기존 멤버 직접 추가 R30(`channels::add_member`, `server-rust/bins/momo-server/src/routes/channels.rs:1505` `// Lock order: workspace_membership -> channel -> member/agent -> grant.`, 구체적으로 호출자 `workspace_membership FOR UPDATE` `:1506-1510` → `channel FOR UPDATE OF c` `:1522-1553` → 대상 `member`/`agent FOR SHARE OF m` `:1595-1610` → 살아 있는 `agent_channel_read_grant FOR UPDATE` `:1649` → `membership` 쓰기 `:1686`; 같은 파일 `downgrade_channel_read_grant` `:1906-1952`도 동일 방향). 동시에 호스티드 연결 경로(`server-rust/crates/momo-auth/src/hosted_connection.rs:917-918`, `:1314-1317`, `:1388-1439` `hosted_agent_connection FOR UPDATE → token → 대상 member → 대상 workspace_membership → agent_profile → membership`)는 `hosted_agent_connection` 뒤에서 호출자 `workspace_membership`이나 `channel FOR UPDATE`를 잡지 않으므로, 아래 순서가 두 경로 모두와 부분 순서가 일치한다.
+   - ① **호출자 `workspace_membership` `FOR UPDATE`** (`channels.rs:1506-1510`, `active_workspace_role_for_update`) — 호출자 관리자 자격 고정.
+   - ② **대상 `channel` `FOR UPDATE OF c`** (`channels.rs:1522-1553`) — 보관 · 기밀 · 게스트 · 종류 변경과 직렬화.
+   - ③ **대상 `hosted_agent_connection` `FOR UPDATE`** (`hosted_connection.rs:1388-1391`) **+ `momo_agent::in_place_grant::lock_in_place_grant_slot_in_tx(connection_id)`** (`server-rust/crates/momo-agent/src/in_place_grant.rs:222`, 그 자리 카드 생산자와 직렬화 — 카드 생산자는 `in_place_grant.rs:283-290`대로 `channel`/`hosted_agent_connection` 행 잠금을 잡지 않고 빠른 추가는 `channel_seq`를 잡지 않으므로 교착 없음).
+   - ④ **대상 `member` / `agent` `FOR SHARE OF m`** (`channels.rs:1595-1610`, `hosted_connection.rs:917-918`과 같은 방향 — `hosted_agent_connection` 뒤에서 대상 `member`를 잠금).
+   - ⑤ **대상 채널의 살아 있는 `agent_channel_read_grant` `FOR SHARE` (또는 `FOR UPDATE`)** (`channels.rs:1649`, `lock_live_channel_read_grant_in_tx`) — 미리 보기 이후 다른 관리자의 읽기 단계 부여 · 하향 · 회수와 직렬화.
+2. **재검증:** QA1(호출자 · 연결 · 방 · 제외 5종) + QA2(허용 권한 조합 · `agent_port_read_floor` 실제 읽기 단계 확정 판별 · `previewToken` 서명/만료/`jti` 미소비 및 `snapshot_sha256` 재계산 상수 시간 일치) + 충돌 검사(보류 중인 승인 · 이미 참여 · 50개 상한).
+3. **원자 쓰기 넷 (성공 시 단일 tx 커밋 · 실패 시 전부 롤백):**
+   - **`jti` 1회용 소비 기록:** Postgres 소비 원장에 `(workspace_id, jti, expires_at)`를 `INSERT ... ON CONFLICT DO NOTHING RETURNING jti`로 기록(충돌 시 `409 approval_preview_reused`로 전체 롤백).
+   - **승인 집합:** `hosted_agent_connection.approved_channel_ids`에 현재 `channelId` 1개를 합집합(상한 50). `confirmed_by` · `confirmed_at` · `active_token_id` · `approved_scopes` · `approved_dm_channel_ids`는 건드리지 않는다.
+   - **멤버십:** `membership`에 `(workspace_id, channel_id, agent_member_id, role = 'member')`를 삽입하거나 `left_at = NULL`로 복원한다(이미 `left_at IS NULL`인 살아 있는 행의 `role`은 덮어쓰지 않는다).
+   - **성공 감사:** `audit_log`에 `hosted_connection.channels_granted` 1행을 같은 트랜잭션에 쓴다(`.by(actor)`, `.about(agent_member_id)`, `.target("hosted_connection", connection_id)`, `.via_token(via_token_id)`, `detail`: `{connection_id, channel_id, via: "admin_channel_quick_add", re_seated, approved_count_before, approved_count_after, effective_scopes, effective_read_tier, effective_read_grant_id}` — 비밀 · 글 본문 0).
+4. **쓰지 않는 것:** `agent_run` 0, `agent_job` 0, `hosted_inbox` 0, `agent_channel_read_grant` 0, `agent_team_memory_grant` 0, `hosted_channel_call_policy` 0, 도어벨/사건 신호 0.
+5. **거절 감사의 별도 트랜잭션과 상한 (단일 tx 롤백과 무모순):**
+   - 거절(`approval_preview_expired` · `approval_preview_stale` · `approval_preview_reused` · `personal_connection_requires_seat_request` · `read_tier_unresolvable`)이 발생하면 주 승인 트랜잭션은 **쓰기 0건으로 롤백**(또는 커밋 없이 종료)한다.
+   - 거절 감사 1행(`hosted_agent.quick_add.refused`)은 주 트랜잭션 밖에서 **별도의 짧은 테넌트 트랜잭션**(`with_tenant_tx` + `SET LOCAL app.workspace_id`, `BYPASSRLS` 0 — 기존 개발자 토큰 거절 감사 패턴 `server-rust/bins/momo-server/src/dev_access.rs:805-835` `[V]`와 동일)으로 기록한다. 별도 감사 트랜잭션이 실패해도 `409` 거절 응답과 주 tx 쓰기 0건은 그대로 유지된다.
+   - **감사 폭주 방어 상한:** 관리자 1명이 연타해 `audit_log`를 부풀리지 못하도록 **`(workspace_id, approver_member_id)`당 시간당 최대 30행** 상한과, 같은 `(workspace_id, approver_member_id, channel_id, connection_id, refusal_code)` 묶음의 **60초 창당 1행 합치기**(`agent_port.limiter.check_at` 패턴 `dev_access.rs:810-816` `[V]`)를 적용한다. 상한을 넘기면 초과 감사 행만 생략(경고 로그)하고 `409` 거절과 쓰기 0은 그대로 집행한다. `already_seated` · `pending_approval_exists`는 감사 0을 유지한다.
+
+**3. 중복 · 이미 참여 · 탈퇴 · 보류 중인 승인과의 충돌 결과 표:**
+
+| 상황 | 서버 판정 · 응답 | 승인 집합 · 멤버십 · 감사 · 일감 |
+|---|---|---|
+| **동시 중복 요청 / 버튼 연타** | `FOR UPDATE` 잠금으로 직렬화. 첫 트랜잭션만 `200 OK`, 뒤따른 트랜잭션은 이미 승인+활성 멤버가 되어 `409 already_seated` | 첫 건만 승인 1 · 멤버십 1 · 감사 1 · 일감 0. 두 번째 건 쓰기 0 · 중복 감사 0 · 일감 0 |
+| **이미 참여 (승인 집합 O + 활성 멤버십 O)** | 후보 목록에서 제외. 직접 쓰기 호출 시 `409 already_seated` | 쓰기 0 · 감사 0 · 일감 0 |
+| **멤버십만 O + 승인 집합 X** (일반 `POST .../members`로 먼저 들어온 팀 연결) | 아직 채널 승인이 없어 호출 불가 상태이므로 **후보 포함 · 빠른 추가 허용** (`200 OK`). 단, 그 자리에 살아 있는 `agent_channel_read_grant` ②/③ 행이 이미 있으면 미리 보기와 `previewToken`이 **그 실제 읽기 단계**(「이 채널의 승인 시점 이후/지난 글도 읽어요」)를 사실대로 표시해야 하며 「과거 글 읽기 0」이라 쓰지 않는다. 저장된 단계를 알 수 없으면 후보 제외 · `409 read_tier_unresolvable`로 기존 승인 길로 넘긴다 | `approved_channel_ids`에 1개 추가 · 기존 살아 있는 멤버십 역할 및 기존 읽기 단계 행 보존(새 읽기 행 쓰기 0) · 감사 1(`re_seated: false`, 실제 `effective_read_tier` 기록) · 일감 0 |
+| **채널 탈퇴 · 제거 뒤 재추가** (`membership.left_at IS NOT NULL`, `channels.rs:2160-2173` `[V]`처럼 `approved_channel_ids`가 남아 있거나 없는 두 경우 모두) | **후보 포함 · 빠른 추가 허용** (`200 OK`). `remove_member`가 회수한 `agent_channel_read_grant`는 되살리지 않으므로 읽기 단계 ① 유지 | `membership.left_at = NULL` (`role = 'member'`) 복원 + `approved_channel_ids` 포함 보장(50개 상한 확인) + 감사 1(`re_seated: true`) · 일감 0 |
+| **에이전트 공간 퇴장 · 정지 · 보관 또는 연결 비활성** | `409 connection_not_ready` (삭제 · 미존재 · 타 공간은 `404`) | 쓰기 0 · 일감 0 |
+| **승인자 채널 탈퇴 또는 관리자 권한 상실** | 채널 밖 관리자 `404`, 비관리자 `403` | 쓰기 0 · 일감 0 |
+| **보류 중인 승인 존재** (같은 `(connection, channel)`에 미결 · 미만료 `pending` `hosted.channels.grant` — 증보 5 G2 `server_in_place` 카드 또는 ADR-0186 V5 에이전트 제안 카드 — 또는 방어적 `pending` `hosted_seat_request`) | **`409 pending_approval_exists` 거절** (후보 목록에도 `pendingApproval: true` / 추가 불가로 표시하거나 후보 제외). 기존 대기 `awaiting_approval` run · 승인 카드 상태를 건드리지 않는다 | **쓰기 0 · 기존 대기 일 자동 실행 0 · 대기 카드 임의 취소 0** |
+| **50개 승인 채널 상한 도달** (`cardinality(approved_channel_ids) >= 50`이고 새 채널) | `409 channel_limit_reached` | 쓰기 0 · 일감 0 |
+
+- **보류 중인 승인을 `409 pending_approval_exists`로 막고 기각한 대안:** ① 대기 run을 함께 실행하면 「기존 대기 일을 자동 실행하지 않아요」 원칙 위반. ② `approved_channel_ids`만 먼저 넣고 대기 카드를 남겨 두면, 뒤늦게 카드를 누를 때 `action_resolve.rs:3505-3515` (`new_channels.is_empty()`)가 409로 깨지고 대기 run이 만료까지 고아로 남는다. ③ 대기 카드를 빠른 추가가 임의로 취소하면 채널에서 먼저 부른 사람의 요청을 카드 내용도 보지 않고 닫게 된다. 따라서 `409 pending_approval_exists`로 막아 기존 카드를 먼저 결정하게 하는 편이 유일하게 무모순이다.
+
+#### QA4 · 개인 연결 분리(PX2 유지)와 읽기 · 쓰기 계약 · 실패 응답
+
+**1. 개인 바깥 연결은 기존 경로만 쓴다 (PX2 불변):**
+
+- 개인 연결(`classification = 'personal'` 또는 `personal_external_owner_id IS NOT NULL`)은 이 빠른 추가의 읽기 후보 목록에 **0건**이며, 쓰기 요청에 연결 ID를 보내도 **절대 승인되지 않는다.**
+- 개인 연결을 채널에 앉히는 유일한 경로는 증보 13 PX2의 기존 계약 그대로다:
+  - 주인 본인의 요청: `POST /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests` (`R91`, `hosted_agent_connections.rs:1583`)
+  - 주인 본인의 내 요청 읽기: `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests` (`R97`, `hosted_agent_connections.rs:1703`)
+  - 해당 채널의 활성 멤버인 **다른 공간 관리자**의 결정: `POST /v1/workspaces/{ws}/hosted-seat-requests/{request}/decision` (`R92`, `hosted_agent_connections.rs:1760`, 자기 승인 거절 `seat_request_self_approval`).
+- 공간 관리자가 자기 개인 연결을 빠른 추가 길로 자기 승인하는 우회는 0건이다.
+
+**2. 읽기와 쓰기 계약 (4대 위협 방어):**
+
+- **읽기 입구 `[제안 경로]`:** `GET /v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/addable`
+  - **인증 · 권한:** `PrincipalKind::Human` + `FullPersonSession` + 공간 관리자(`owner` | `admin`) + 해당 채널의 활성 멤버(`left_at IS NULL`). 정렬 · 집계 · 응답 조립 **전에** 검사한다. `Cache-Control: no-store`.
+  - **응답:** 현재 채널 정보(QA2 방 칸)와 빠른 추가 가능한 확정 팀 연결 후보 목록(QA2 계정 · 실제 읽기/쓰기 범위 — `effectiveReadTier`, 살아 있는 ②/③ 행이 있으면 `effectiveReadGrantId` · `effectiveReadApprovedAtMs` 포함 · 추가 부여 0 표지 · 후보별 `previewToken` · `expiresAtMs`). 제외된 연결(개인 연결 · 비활성 · 분류 보류 · 비허용 권한 조합 · 읽기 단계 판별 불가 · 이미 참여 · 상한 도달)의 내부 상태 · 개수 · 비밀값(`token`, `pairing_challenge`, `doorbell_secret`, `clientInfo`)은 싣지 않는다.
+- **쓰기 입구 `[제안 경로]`:** `POST /v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve`
+  - **요청 본문:** 닫힌 객체(`additionalProperties: false`) — 필수 키 `previewToken` 1개만 허용. `scopes` · `readTier` · `displayName` · `productName` · `runPendingJobs` · `channelIds` 등 어떤 추가 키도 `400 Bad Request`로 거절한다.
+  - **인증 · 권한 · 실행:** 읽기와 같은 `FullPersonSession` + 공간 관리자 + 채널 활성 멤버 검증 → QA3 단일 트랜잭션 실행 → `200 OK` (`Cache-Control: no-store`, 승인된 `connectionId` · `channelId` · `agentMemberId` · `approvedChannelCount` · `effectiveReadTier` · `jobsEnqueued: 0`).
+
+| 방어할 위협 | 읽기 · 쓰기 계약의 방어 장치 |
+|---|---|
+| **① 권한 없는 목록 노출** | `FullPersonSession` 없는 자격(개발자 토큰/CLI · 에이전트 · 푸시 토큰) 및 비관리자(멤버 · 채널 관리자만 · 게스트)는 목록 조회 전에 `403`(후보 0). 채널 밖 공간 관리자는 비공개 채널 존재 유출을 막기 위해 없는 채널과 동일한 `404`(증보 5 G6 ⑤ · `R92`). 타인 개인 연결은 목록 0건이며 쓰기에서 타인 개인 연결 ID를 찍어도 없는 연결과 같은 `404`(`R04` 비존재 오라클 방어) |
+| **② 제품명 사칭** | `detect_pairing_in_tx`가 외부 `clientInfo.name`/`version`을 저장하지 않는 불변식(`hosted_connection.rs:501-502` `[V]`)을 유지한다. 미리 보기에 외부 제출 문자열을 싣지 않고, `agentDisplayName`(`inert_display_name` 정제, 기존 예약어 차단 ADR-0186 V4 · ADR-0201 B10-5 유지) + `@handle`을 서버 고정 enum(`classification: "team"`, `executionPlace: "external_connection"`, `verifiedBrandBadge: null`)과 분리해 내려 준다. 화면은 서버 enum에서 사전 키로 파생한 「바깥 연결 · 팀 에이전트」를 함께 보이고 공식 제품 배지를 그리지 않는다. 쓰기 본문에 이름 · 제품명 입력 키가 없다 |
+| **③ 공간 간 · 용도 간 재사용 및 재전송** | 모든 쿼리는 `SET LOCAL app.workspace_id` + RLS FORCE 대상 표에서만 동작한다(`BYPASSRLS` 0). `previewToken`은 도메인 분리 전용 키의 `HMAC-SHA256`으로 `(v, purpose, jti, issued_at_ms, expires_at_ms, workspace_id, channel_id, connection_id, agent_member_id, approver_member_id, snapshot_sha256)` 바이트 전체를 결속한다. 다른 공간 · 다른 채널 · 다른 연결 · 다른 관리자의 표지, 앱 JWT 등 타 용도 표지, 키 교체 이전 표지, 그리고 이미 승인에 소비된 `jti`의 재전송(예: 승인 → 제거 → 5분 안 재제출)을 모두 차단한다 |
+| **④ 낡은 화면에서의 승인** | 쓰기 요청에 서버 발급 1회용 `previewToken`을 필수로 두고 수명을 5분(300초)으로 제한한다. 쓰기 tx의 잠금(QA3 §2) 뒤 현재 DB · 스위치 상태로 `snapshot_sha256` 전 항목(활성 토큰 ID · 실효 범위 · 접근 층 · **실제 읽기 단계 3-튜플** · 팀 기억 · 채널 상태 · 승인 채널 수)을 재계산해 상수 시간 비교하고, 1항목이라도 달라지면 주 tx 쓰기 0건으로 롤백하고 `409 approval_preview_stale`(별도 tx 거절 감사 1, 멤버·시간당 상한 적용)로 거절한다 |
+
+**3. 실패 응답 표 (모든 실패에서 승인 집합 쓰기 0 · 멤버십 쓰기 0 · 일감 0 · 도어벨/신호 0):**
+
+| HTTP | 닫힌 오류 코드 `[제안 이름]` | 발생 조건 | 존재 숨김 · 감사 |
+|---|---|---|---|
+| `400` | `invalid_request` | 잘못된 UUID, `previewToken` 누락/형식 오류, 허용 외 본문 키(`additionalProperties: false`) | DB 트랜잭션 진입 전 거절 |
+| `401` | `unauthorized` | 미인증 또는 만료된 세션 | — |
+| `403` | `forbidden` | 비인간 자격, `FullPersonSession` 없는 자격(개발자 토큰/CLI · 푸시 토큰), 게스트, 일반 멤버, 채널 관리자 단독 | 채널 · 연결 존재 여부 미노출 |
+| `404` | `not_found` | 없는 채널, 타 공간 채널, **채널 밖 공간 관리자**(공개 · 비공개 모두), 없는 연결, 타 공간 연결, **타인의 개인 연결** | 비공개 채널 · 타인 개인 연결 존재 숨김(`R04` · `R92` 동일) |
+| `409` | `hosted_delivery_disabled` | `MOMO_HOSTED_DELIVERY_ENABLED = false` 또는 빠른 추가 스위치 꺼짐(`OD-Q4`) | 쓰기 0 |
+| `409` | `channel_not_eligible_quick_add` | 게스트가 있는 방, 기밀 채널, 보관된 채널, DM · 그룹 DM (호출자가 그 방 멤버인 경우; 채널 밖은 `404` 선행) | 쓰기 0 |
+| `409` | `personal_connection_requires_seat_request` | 호출자(관리자)가 **본인 소유 개인 연결**을 빠른 추가 쓰기에 제출한 경우(타인 개인 연결은 위 `404`) | 주 tx 쓰기 0 · 별도 tx 감사 1(`refused`, 멤버·시간당 상한) |
+| `409` | `classification_pending` | 대상 에이전트가 분류 보류(`classification_status = 'pending'`, 기존 `CODE_CLASSIFICATION_PENDING` 재사용) | 쓰기 0 |
+| `409` | `connection_not_ready` | 연결이 `active`+증명됨이 아님, 활성 토큰 무효, 에이전트 `paused = true` · 보관 · 정지, 앱 소유자 전용 · 구독 `owner_only` | 쓰기 0 |
+| `409` | `scope_combination_not_eligible` | QA2 표의 제외 권한 조합(접속 단독, 부름/일감 수신 불가, 쓰기/보고 불가, `workspace:initiate` 포함, 저장 행 없음 + 접근 층 꺼짐 + `messages:read`, 비정상 범위) | 쓰기 0 |
+| `409` | `read_tier_unresolvable` | `messages:read` 보유 연결의 `agent_channel_read_grant` 행이 닫힌 셋 밖이거나 ②/③인데 `approved_at IS NULL` 등 실제 읽기 단계를 확정할 수 없음(기존 승인 길로) | 주 tx 쓰기 0 · 별도 tx 감사 1(`refused`, 멤버·시간당 상한) |
+| `409` | `already_seated` | 이미 `approved_channel_ids` 포함 AND 활성 채널 멤버(`left_at IS NULL`) — 동시 중복 요청의 두 번째 건 포함 | 쓰기 0 · 중복 감사 0 |
+| `409` | `channel_limit_reached` | 승인 채널 수 50개 상한(`MAX_HOSTED_APPROVED_CHANNELS`) 도달 | 쓰기 0 |
+| `409` | `pending_approval_exists` | 같은 `(connection, channel)`에 미결 · 미만료 `hosted.channels.grant` 카드(그 자리 카드 · 에이전트 제안) 또는 `hosted_seat_request` 존재 | 쓰기 0 · 감사 0 · **기존 대기 일 자동 실행 0** |
+| `409` | `approval_preview_expired` | `previewToken` 5분 수명 만료 또는 비정상 미래 발급 시각 | 주 tx 쓰기 0 · 별도 tx 감사 1(`refused`, 멤버·시간당 상한) |
+| `409` | `approval_preview_reused` | 이미 승인 성공에 소비된 `previewToken` `jti` 재제출(예: 승인 → 제거 → 5분 안 재전송) | 주 tx 쓰기 0 · 별도 tx 감사 1(`refused`, 멤버·시간당 상한) |
+| `409` | `approval_preview_stale` | 미리 보기 이후 범위 · 토큰 · 실제 읽기 단계 행 · 팀 기억 · 채널 상태 · 승인 채널 수 · 서버 스위치 변경, 서명/키 교체 불일치, 또는 5중 결속 불일치 | 주 tx 쓰기 0 · 별도 tx 감사 1(`refused`, 멤버·시간당 상한) |
+
+#### QA5 · 기존 ADR 충돌, owner 결정 필요 항목, planner 세부값, 채택 근거
+
+**1. 기존 ADR과의 충돌 · 조정 표:**
+
+| # | 기존 ADR · 조항 | 충돌 · 접점 | 이 증보의 조정 |
+|---|---|---|---|
+| C1 | **[ADR-0224](0224-public-channel-browse-and-self-join.md) D13** (호스티드 채널 승인의 `channel_open_to_member_sql`, `hosted_connection.rs:1405` `[V]`) | `grant_hosted_channels_in_tx`는 `channel_open_to_member_sql("c", agent_member_id)`를 요구해, 에이전트가 아직 멤버가 아닌 **비공개 채널**과 **`browse_listed = false` 공개 채널**을 거절한다 | 에이전트 제안(`hosted.channels.grant`) · `confirm` · OAuth `consent`의 D13 규칙은 불변이다. 채널 활성 멤버인 공간 관리자가 현재 방을 직접 지정해 승인하는 빠른 추가에 한해 비공개 · 미게시 공개 채널을 열지 여부는 **`OD-Q1`** 으로 owner 결정을 표시한다(미확정 시 `browse_listed = true` 공개 채널 + 이미 멤버인 채널만 여는 D13 그대로가 가장 좁은 쪽이다) |
+| C2 | **ADR-0162 증보 5 G5 · [ADR-0186](0186-agent-workspace-actions.md) V5 · V8-2** (쓰기 경로 셋 · 멤버십 != 승인 채널) | 승인 집합(`approved_channel_ids`) 쓰기 경로는 `confirm · consent · grant` 셋으로 고정돼 있고, 일반 멤버 추가(`POST .../members`)는 승인 집합을 건드리지 않는다 | 새 별도 SQL `UPDATE`를 만들지 않고 `momo-auth`의 기존 `grant_hosted_channels_in_tx` / `append_approved_channels_in_tx` 단일 쓰기 함수 계열을 재사용한다. 일반 `POST .../members`(V8-2)는 계속 `approved_channel_ids`를 건드리지 않는다 |
+| C3 | **ADR-0162 증보 9 N2 · [ADR-0229](0229-who-can-do-what.md) `R30`** (`channels.rs:1504-1726`, `channel_read_grant.rs:676-694` `[V]`) | `R30`은 팀 에이전트 직접 추가 시 ② · ③ 읽기 단계를 고를 수 있고, 살아 있는 저장 행은 접근 층 스위치와 무관하게 그대로 집행된다. 또 `channel_access_layer_enabled = false`에서 저장 행이 전혀 없으면 `messages:read` 보유 연결이 과거 글을 읽을 수 있다 | 빠른 추가는 `readTier`를 받지 않으며 `agent_channel_read_grant`를 새로 쓰지 않는다(추가 부여 0). 이미 멤버인 연결에 살아 있는 ② · ③ 행이 있으면 미리 보기와 `previewToken`에 실제 읽기 단계(「이 채널의 승인 시점 이후/지난 글도 읽어요」)를 사실대로 표시하고, 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다. 저장 행이 전혀 없고 접근 층이 꺼진 경우의 `messages:read` 보유 연결 처리는 **`OD-Q2`** 로 표시한다(기본 가장 좁은 쪽: 빠른 추가 제외) |
+| C4 | **ADR-0162 증보 5 G1~G3** (보류 중인 그 자리 승인 카드) | 멘션으로 생긴 `pending` 그 자리 카드(`awaiting_approval` run)가 있을 때 관리자가 빠른 추가를 누르면 자동 실행도 카드 방치도 모순된다 | 같은 `(connection, channel)`에 `pending` 승인이 있으면 `409 pending_approval_exists`로 거절해(쓰기 0 · 자동 실행 0) 기존 카드 수명주기를 보존한다 |
+| C5 | **[ADR-0231](0231-file-collections-and-confidential-channels.md) D5** (기밀 채널 스키마 미착륙) | `[V]` `channel` 테이블에 기밀 표시 열이 아직 없다(`installations.rs:248-249`) | 단일 채널 자격 술어에 `is_confidential` 차단을 계약으로 못박고, 기밀 스키마 PR이 같은 술어에 열 검사를 묶도록 의무화한다 |
+
+**2. owner 결정이 필요한 항목 (채택된 큰 방향 안의 세부 갈림길 — 미확정 시 가장 좁은 쪽을 기본으로 둔다):**
+
+| # | 물음 | 기본값 (가장 좁은 쪽) | 대안 | 영향 |
+|---|---|---|---|---|
+| `OD-Q1` | 비공개 채널과 `browse_listed = false` 공개 채널을 빠른 추가에 열까 (`ADR-0224 D13` 접점) | **D13 유지 (`browse_listed = true` 공개 채널 또는 에이전트가 이미 멤버인 채널만)** | 채널의 활성 멤버인 공간 관리자가 현재 방을 직접 승인하는 경우에 한해 비공개 · 미게시 공개 채널도 단일 tx로 허용(권장안 — 모바일 비공개 팀 채널 초대 시나리오 충족) | 대안 채택 시 `ADR-0224 D13` 표 4번째 줄에 「채널 안 공간 관리자의 직접 빠른 추가 1건」 좁은 예외를 명시한다. 에이전트 제안 · `confirm` · `consent`의 D13은 불변 |
+| `OD-Q2` | `channel_access_layer_enabled = false`일 때 저장 행이 전혀 없는(`never_tiered`) `messages:read` 보유 팀 연결을 빠른 추가에 열까 | **제외** (저장 행 없는 새 자리에서 과거 글이 묵시적으로 열리는 일을 막음; 이미 살아 있는 저장 행이나 회수 행만 있는 연결은 스위치와 무관하게 실제 읽기 단계 표시) | 빠른 추가 tx에서 `agent_channel_read_grant` ①(`mention_thread`) 행을 함께 기록해 열기(접근 층 스위치의 「신규 발급 게이트」 `channels.rs:1464` 예외 필요) | 기본값은 스위치 계약과 묵시적 과거 글 열림 방지를 동시에 지킨다. 접근 층이 켜진 환경에서는 저장 행 없는 `messages:read` 보유 연결도 ①로 열린다 |
+| `OD-Q3` | `workspace:initiate`(먼저 제안) 권한을 가진 팀 연결을 빠른 추가에 열까 | **제외** (기존 관리 화면에서만 채널 확장) | 경고 표시와 함께 허용 | 비기본 고권한 연결의 단축 채널 확장을 막는다 |
+| `OD-Q4` | 빠른 추가 전용 운영 스위치(`MOMO_HOSTED_QUICK_ADD_ENABLED` `[제안 이름]`)를 따로 둘까 | **전용 스위치 추가 · 기본 꺼짐** (`hosted_delivery_enabled = true`와 AND로 둘 다 켜져야 열림) | `MOMO_HOSTED_DELIVERY_ENABLED`만 따름 | 기본 꺼짐이면 단계적 배포 · 즉시 되돌리기가 가능하다 |
+
+**3. planner가 정한 세부값 (owner 결정과 섞지 않는다):**
+
+| # | 정한 것 | 값 · 규칙 |
+|---|---|---|
+| `QA-P1` | `previewToken` 서명 · 수명 · 1회용 | 도메인 분리 `HMAC-SHA256` · 5분(300초) · Postgres `jti` 1회용 소비 원장(다시 쓰기 금지, QA2 §4). 만료 시 `409 approval_preview_expired`, 재제출 시 `409 approval_preview_reused` |
+| `QA-P2` | 감사 `detail.via` 값 | `"admin_channel_quick_add"` (`in_place_card`와 구분) |
+| `QA-P3` | 타인 개인 연결 ID 제출 시 응답 | 없는 연결과 같은 `404`(존재 숨김). 본인 소유 개인 연결만 `409 personal_connection_requires_seat_request` |
+| `QA-P4` | 보류 중인 승인 충돌 처리 | `409 pending_approval_exists` (쓰기 0 · 감사 0 · 자동 실행 0 · 대기 카드 무변경) |
+| `QA-P5` | 읽기 · 쓰기 경로와 오류 코드 이름 | `[제안 이름]`으로 표시한 경로 · 코드는 `AI-E1` 구현 칸이 OpenAPI 계약과 맞춰 확정하되, 의미 · 상태 코드 · 존재 숨김 규칙은 유지한다 |
+| `QA-P6` | 거절 감사 별도 tx와 상한 | 거절 감사(`hosted_agent.quick_add.refused`)는 주 tx 롤백 뒤 별도 짧은 테넌트 tx로 기록하며, `(workspace_id, approver_member_id)`당 시간당 30행 + 같은 `(workspace_id, approver_member_id, channel_id, connection_id, refusal_code)` 60초 창당 1행 합치기를 적용한다(초과분 감사만 생략 · `409`와 쓰기 0 불변) |
+
+**4. 채택 여부와 근거:**
+
+- **채택 상태:** **Accepted (2026-12-15 owner 승인)** — 근거: 2026-12-15 owner 모바일 초대 간소화 요청(장면 I1~I5)과 밤 검수 장 I-1 ~ I-4 가(이번 승격 · 팀용 추가 + 개인용 요청 · 되는 것만 · 뮤즈 먼저).
+- **권한 표 영향 ([ADR-0229](0229-who-can-do-what.md)):** 새 역할 0개 · 새 권한 행 0개(7역할 · 98줄 · 686칸 그대로, `docs/api/permission-matrix.golden.json` 불변). 승인자는 기존 `R30` · 증보 5 G2 · G3의 「채널 안 공간 관리자」 그대로이며, 개인 연결은 기존 `R91` · `R92` · `R97`을 유지한다.
+- **구현 개방 조건:** 이 문서의 독립 코드·문서 검수 1회 · 독립 보안 검수 1회(Blocker 0 · High 0)와 PR 채택(머지) 전에는 후속 새 API 구현(`AI-E1`)을 열지 않는다. `OD-Q1`~`OD-Q4`가 별도 결정되기 전에는 가장 좁은 기본값만 적용한다.
+
+### 하지 않는 것 (Out of scope)
+
+- 서버 · 웹 · 데스크탑 · 모바일 구현, OpenAPI 수정, migration 생성(채택 뒤 `AI-E1` 몫).
+- 신규 OAuth 설치 · 페어링 흐름 변경 · 토큰 범위 변경/재발급.
+- 공식 브랜드 자산 · 인증 배지 도입.
+- 승인자 확대(채널 관리자 단독 · 일반 멤버 · 게스트에게 빠른 추가 권한 부여 금지).
+- 개인 바깥 연결의 빠른 추가 · 자기 승인 · 개인→팀 승격.
+- 여러 채널 한꺼번에 승인 · 와일드카드 승인 · 과거 글 읽기(②/③ · 파일 묶음) **신규 부여** · 팀 기억 허용 신규 부여 · 대기 일감 자동 실행.
+
+### 불변식
+
+1. 활성 · 증명된 확정 팀 연결(`classified` + `team` + `active` + `proved_at IS NOT NULL` + `paused = false`) 밖의 연결은 빠른 추가 읽기 후보 0건 · 쓰기 승인 0건이다.
+2. 개인 바깥 연결은 빠른 추가 읽기 후보 0건 · 쓰기 승인 0건이며, 주인 요청(`R91`)과 다른 채널 안 공간 관리자의 결정(`R92`, 자기 승인 0)으로만 채널에 앉는다.
+3. 승인자는 `FullPersonSession`을 가진 해당 채널의 활성 멤버인 공간 관리자뿐이다. 개발자 토큰/CLI · 에이전트 · 게스트 · 일반 멤버 · 채널 관리자 단독은 403, 채널 밖 공간 관리자는 404다.
+4. 게스트가 있는 방 · 기밀 채널 · 보관된 채널 · DM/그룹 DM · 전달 꺼짐에서는 빠른 추가 후보 0건 · 쓰기 승인 0건이다.
+5. 빠른 추가는 1회당 현재 일반 채널 정확히 1개만 다루며, **새로 부여하는** 토큰 범위 · 팀 기억 허용 · 과거 글 읽기(②/③ · 파일 묶음) · 팀원 호출 권한은 모두 0개다. 이미 멤버인 연결에 살아 있는 저장 읽기 단계(②/③)가 있으면 미리 보기와 `previewToken`이 그 실제 읽기 단계를 사실대로 표시하며, 단계를 알 수 없으면 후보에서 빼고 쓰기도 거절해 기존 승인 길로 넘긴다.
+6. 빠른 추가 승인 트랜잭션이 만드는 `agent_run` · `agent_job` · `hosted_inbox` · 도어벨 · 사건 신호는 모두 0건이며, 기존 `pending` 대기 일을 자동 실행하지 않는다.
+7. 승인 성공 시 `jti` 1회용 소비 기록 · 승인 집합(`approved_channel_ids`) · 멤버십(`membership`) · 성공 감사(`hosted_connection.channels_granted`, `via: "admin_channel_quick_add"`)는 단일 테넌트 트랜잭션(`SET LOCAL app.workspace_id`, `BYPASSRLS` 0)에서 기존 멤버 추가 경로(`channels.rs:1505`)와 같은 잠금 순서로 모두 커밋되거나 모두 롤백된다. 거절 감사(`hosted_agent.quick_add.refused`)는 주 트랜잭션 롤백 뒤 별도 테넌트 트랜잭션에서 멤버 · 시간당 상한(시간당 30행 · 같은 사유 60초 합치기) 안에서만 기록한다.
+8. 미리 보기 뒤 범위 · 활성 토큰 · 실제 읽기 단계 행(`agent_channel_read_grant`) · 팀 기억 · 채널 상태 · 승인 채널 수 · 서버 스위치 중 하나라도 바뀌거나 `previewToken`이 만료 · 서명/키 불일치 · 결속 불일치 · 이미 소비된 `jti` 재제출이면 주 tx 쓰기 0건(`409`)으로 거절한다.
+9. 외부 `clientInfo`는 저장 · 표시하지 않으며, 승인 전 미리 보기는 서버가 DB와 `agent_port_read_floor`에서 계산한 실제 읽기/쓰기 범위와 고정 분류만 내려 준다.
+10. 일반 멤버 추가 `POST .../members`(ADR-0186 V8-2)는 여전히 `approved_channel_ids`를 건드리지 않으며, 승인 집합 쓰기 경로는 `momo-auth`의 기존 단일 쓰기 경로(`confirm · consent · grant`) 밖으로 새지 않는다.
+
+### 되돌리기
+
+- 빠른 추가 전용 스위치(`MOMO_HOSTED_QUICK_ADD_ENABLED`, `OD-Q4`) 또는 `MOMO_HOSTED_DELIVERY_ENABLED`를 끄면 읽기 · 쓰기 입구가 즉시 닫힌다(`409 hosted_delivery_disabled`, 후보 0 · 쓰기 0). 이미 승인된 채널과 감사 기록은 보존된다.
+- 결정을 뒤집으면 이 절의 Status와 파일 머리의 증보 17 줄, 교차 포인터(`ADR-0186` · `ADR-0216` · `ADR-0224` · `ADR-0229`)를 함께 고친다.
+
+### 수용 기준 — 시험표 (구현 칸 `AI-E1`이 잴 것 · 되돌리면 빨개지는 것)
+
+| # | 시험 (음성 대조 + 양성 대조) | 되돌리면 빨개지는 곳 |
+|---|---|---|
+| `QA-T1` | **승인자 경계 (권한 없는 목록 노출 · 쓰기 차단):** (음성) 일반 멤버 · 채널 관리자 단독 · 게스트 · 에이전트 자격 · `FullPersonSession` 없는 개발자 토큰/CLI(`ADR-0216`) · 푸시 액션 토큰의 읽기/쓰기 → 모두 `403`(후보 0 · 쓰기 0). 채널 밖 공간 관리자(공개 · 비공개 모두) → 없는 채널과 같은 `404`(후보 0 · 쓰기 0). (양성) 해당 채널의 활성 멤버인 공간 관리자의 `FullPersonSession` → 읽기 `200` · 쓰기 `200` | 역할 검사 · `FullPersonSession` 검사 · 채널 멤버십 검사 · 채널 밖 `404` 중 하나를 빼면 빨강 |
+| `QA-T2` | **연결 자격 경계:** (음성) `pairing_pending` · `detected` · `expired` · `cleanup_pending` · `disconnected` · `proved_at IS NULL` · `paused = true` · `classification_status = 'pending'`(`409 classification_pending`) · 구독 `owner_only` · 앱 소유자 전용 연결 → 읽기 후보 0 · 쓰기 `409`(쓰기 0). (양성) 활성 · 증명된 확정 팀 연결 → 후보 포함 · 쓰기 `200` | 상태 · 증명 · 분류 · 정지 술어 중 하나를 빼면 빨강 |
+| `QA-T3` | **방 · 스위치 제외 5종:** (음성) 게스트가 1명이라도 있는 채널 · 기밀 채널(스키마 착륙 시 실 DB, 착륙 전 술어 단위 시험) · 보관된 채널 · 1:1 DM · 그룹 DM · `hosted_delivery_enabled = false` · 전용 스위치 꺼짐 → 읽기 후보 0 · 쓰기 `409`(쓰기 0). (양성) 게스트 0 · 비기밀 · 미보관 일반 채널 + 스위치 켜짐 → `200` | 제외 술어 5개 중 하나라도 빼면 빨강 |
+| `QA-T4` | **허용 권한 조합 · 실제 읽기 단계 사실 표시 · 추가 부여 0:** (음성) `agent:port:connect` 단독 · 부름/일감 수신 불가 조합 · 읽기 전용(`messages:write`·`agent:runs:callback` 모두 없음) · `workspace:initiate` 포함 · 저장 행 없음(`never_tiered`) + `channel_access_layer_enabled = false` + `messages:read` 포함 연결 → 후보 0 · 쓰기 `409 scope_combination_not_eligible`. **읽기 단계 판별 불가 음성:** `messages:read` 보유 + 깨진 `agent_channel_read_grant` 행(알 수 없는 `tier` 또는 ②/③인데 `approved_at IS NULL`) → 후보 0 · 쓰기 `409 read_tier_unresolvable`(기존 승인 길로). **멤버십 선행 + ②/③ 저장 행 사실 표시:** 일반 멤버 추가(`R30`)로 이미 살아 있는 ②(`since_approved`) 또는 ③(`history`) 행이 있는 팀 연결(`messages:read` 보유) → 미리 보기와 `previewToken`이 「과거 글 읽기 0」이 아니라 실제 단계(`effectiveReadTier = "since_approved"` \| `"history"`, `effectiveReadGrantId`, `effectiveReadApprovedAtMs`, 「이 채널의 승인 시점 이후/지난 글도 읽어요」)를 사실대로 내려 주고, 승인 감사에도 실제 `effective_read_tier`를 적으며 `agent_channel_read_grant`에 새 행 쓰기 0. (양성) 저장 행 없는 새 자리에서 `DEFAULT_HOSTED_SCOPES` 조합 및 `channel_access_layer_enabled = true` + `messages:read` 조합 → `200`, 승인 직후 `approved_scopes` · `token.scopes` · `agent_team_memory_grant` · `agent_channel_read_grant`(②/③ 신규 0행) · `hosted_channel_call_policy` · `approved_dm_channel_ids` · `confirmed_by` 변화 0, `oort_conversation_read`로 과거 글 0건 | 권한 조합 필터 · `agent_port_read_floor` 연동 · ②/③ 사실 표시 · 판별 불가 fail-closed 중 하나를 빼면 빨강 |
+| `QA-T5` | **단일 트랜잭션 원자성과 일감 0:** (양성) 승인 성공 시 같은 tx에 `jti` 1회용 소비 기록 1 · `approved_channel_ids` +1 · `membership`(`left_at IS NULL`) 1 · `audit_log`(`hosted_connection.channels_granted`, `via: "admin_channel_quick_add"`) 1이 함께 커밋되고, `agent_run` 0 · `agent_job` 0 · `hosted_inbox` 0 · 도어벨 0 · 사건 신호 0. (음성) 50개 상한 도달(`409 channel_limit_reached`) 또는 감사/멤버십/소비 기록 단계 실패 시 `jti` 소비 · `approved_channel_ids` · `membership` 변화 모두 0(롤백) | 일감을 만들거나 원자 트랜잭션을 쪼개면 빨강 |
+| `QA-T6` | **동시 중복 · 이미 참여 · 멤버십 선행 · 탈퇴 재추가:** (a) 같은 `(connection, channel)` 동시 요청 2건 → 정확히 1건 `200`, 1건 `409 already_seated`, 감사 정확히 1행, 일감 0. (b) 이미 승인+활성 멤버 → `409 already_seated`, 쓰기 0 · 감사 0. (c) 일반 `POST .../members`로 먼저 넣은 팀 연결(멤버십 O · 승인 X) → `200`, 승인 집합 +1, 기존 살아 있는 멤버십 역할 유지, 일감 0. (d) `remove_member` 뒤 재추가(`left_at IS NOT NULL`) → `200`, `left_at = NULL` 복원, 회수된 `agent_channel_read_grant` 미복원(① 유지), 감사 `re_seated: true`, 일감 0 | 잠금 직렬화 · `already_seated` 검사 · 재추가 복원 · 읽기 단계 미복원 중 하나를 깨면 빨강 |
+| `QA-T7` | **보류 중인 승인 충돌과 기존 대기 일 미실행:** (음성) 같은 `(connection, channel)`에 증보 5 G2의 `pending` `server_in_place` 카드(`awaiting_approval` run 포함) 또는 에이전트 제안 `pending` `hosted.channels.grant` 카드가 있을 때 빠른 추가 → `409 pending_approval_exists`, `approved_channel_ids` 변화 0, `membership` 변화 0, 기존 `awaiting_approval` run 상태 불변, `agent_job` 0, 대기 카드 불변. (양성) 그 카드가 거절 · 만료된 뒤 빠른 추가 → `200`, 일감 0 | 대기 승인 검사나 자동 실행 차단을 빼면 빨강 |
+| `QA-T8` | **개인 연결 완전 분리 (PX2 불변):** (음성) 다른 멤버의 개인 연결 ID로 빠른 추가 쓰기 → `404`(존재 숨김, 쓰기 0). 공간 관리자 본인 소유의 개인 연결 ID로 빠른 추가 쓰기 → `409 personal_connection_requires_seat_request`(쓰기 0). 읽기 후보 목록에 개인 연결 0건. (양성) 같은 개인 연결은 기존 `R91` 요청 + 다른 채널 안 공간 관리자의 `R92` 결정으로만 앉고, 주인 본인 `R92` 결정은 `403 seat_request_self_approval` 유지 | 개인 연결 분기나 비존재 오라클 `404`를 빼면 빨강 |
+| `QA-T9` | **낡은 화면 · 범위/읽기 단계 변경 거절 (TOCTOU) · 별도 tx 거절 감사와 상한:** 미리 보기 발급 뒤 각각 ① `approved_scopes` 또는 `active_token_id` 변경, ② `channel_access_layer_enabled` 변경, ③ `agent_team_memory_grant` 켜짐, ④ 채널에 게스트 추가 또는 보관, ⑤ 다른 채널 추가(승인 채널 수 변경), ⑥ `previewToken` 5분 경과, ⑦ **다른 관리자가 해당 채널에 `agent_channel_read_grant` ②/③ 행을 부여 · 하향 · 회수(S9)** → 모두 `409 approval_preview_stale` / `409 approval_preview_expired` / `409 channel_not_eligible_quick_add`, 주 tx 쓰기 0(롤백), 별도 tx 거절 감사 1(`hosted_agent.quick_add.refused` 실제 DB 커밋 확인). 같은 관리자가 같은 사유를 60초 안에 연타하거나 시간당 30행을 넘기면 초과 감사 행은 억제되되 `409`와 쓰기 0은 불변. (양성) 변경 없음 + 5분 이내 → `200` | `snapshot_sha256` 비교 항목(특히 `effective_read_tier`/`grant_id`) · TTL 검사 · 별도 tx 감사 · 멤버/시간당 상한 중 하나를 빼면 빨강 |
+| `QA-T10` | **표지 서명 · 용도 분리 · 키 교체 · 다시 쓰기 금지 · 공간/관리자 결속:** (a) 공간 A의 `previewToken` · `connectionId` · `channelId`를 공간 B에서 제출 → `404`(RLS + workspace 결속, 쓰기 0). 관리자 A의 표지를 관리자 B가 제출, 또는 채널 A의 표지를 채널 B에 제출 → `409 approval_preview_stale`(쓰기 0). (b) **다시 쓰기 금지(replay):** `previewToken` T로 승인 성공(`200`) → `remove_member`로 채널 제거 → 5분 안에 같은 표지 T 재제출 → `409 approval_preview_reused`(주 tx 쓰기 0 · 별도 tx 거절 감사 1). (c) **키 교체 · 용도 분리:** 서명 키 교체 뒤 구 키 표지 제출 · 앱 JWT/`push_action` 토큰을 `previewToken` 자리에 제출 → 모두 `409 approval_preview_stale`(쓰기 0). 전용 키가 `JWT_HMAC`/웹훅 마스터키와 같으면 부팅 거절 | `jti` 1회용 원장 · 도메인 분리 HMAC · 키 교체 거절 · 5중 결속 중 하나를 빼면 빨강 |
+| `QA-T11` | **제품명 사칭 방어:** (a) 외부 클라이언트가 `clientInfo.name = "oort Official"`을 보내 페어링해도 미리 보기 응답에 `clientInfo` 원문이 0건이고 `verifiedBrandBadge`가 `null`이며 고정 `classification: "team"`, `executionPlace: "external_connection"`이 내려온다. (b) 쓰기 요청 본문에 `displayName` · `productName` · `scopes` · `readTier` · `runPendingJobs`를 실으면 `400 Bad Request`(쓰기 0) | `additionalProperties: false`나 `clientInfo` 비노출을 깨면 빨강 |
+| `QA-T12` | **일반 `POST .../members` 비승인 불변 (ADR-0186 V8-2):** 일반 `POST .../channels/{ch}/members`로 팀 호스티드 에이전트를 추가해도 `approved_channel_ids`는 여전히 변하지 않는다(0건 추가) | 일반 멤버 추가가 `approved_channel_ids`를 쓰게 하면 빨강 |
+| `QA-T13` | **`ADR-0224 D13` 경계 시험 (`OD-Q1` 확정 반영):** (a) `OD-Q1` 기본안(D13 유지)이면 `browse_listed = false` 공개 채널과 미참여 비공개 채널은 거절 · `browse_listed = true` 공개 채널은 `200`. (b) `OD-Q1` 대안(채널 안 관리자 예외) 채택 시에는 채널 안 관리자의 비공개 · 미게시 공개 채널 빠른 추가는 `200`이되, 에이전트 제안 `hosted.channels.grant` · `confirm` · `consent`의 기존 D13 음성 시험은 모두 그대로 빨강 방어 유지 | 에이전트 경로의 `channel_open_to_member_sql`이 풀리면 빨강 |
+| `QA-T14` | **`Cache-Control: no-store` 및 응답 비밀 0:** 읽기 · 쓰기 성공/실패 응답 모두 `Cache-Control: no-store` 헤더가 있고 토큰 · 페어링 비밀 · 도어벨 비밀 원문이 0건이다 | 헤더나 비밀 배제를 빼면 빨강 |
+
+### 코드 사실 `[V]` — `track/engine` `e7ae11f54`에서 직접 읽은 줄
+
+| # | 사실 | 자리 |
+|---|---|---|
+| `F17-1` | 호스티드 부여 가능 범위는 닫힌 8종(`HOSTED_AGENT_SCOPES`)이고, 기본 범위(`DEFAULT_HOSTED_SCOPES`)는 `agent:port:connect` · `agent:inbox:read` · `messages:write` 3종이다 | `server-rust/crates/momo-auth/src/hosted_connection.rs:44-53`, `packages/momo-core/src/features/hostedAgents/approval.ts:148-152` |
+| `F17-2` | `detect_pairing_in_tx`는 외부 클라이언트의 `client_name` · `client_version`을 저장하지 않고 `None`으로 기록한다 | `server-rust/crates/momo-auth/src/hosted_connection.rs:501-502` |
+| `F17-3` | `grant_hosted_channels_in_tx`는 `MAX_HOSTED_APPROVED_CHANNELS = 50` 상한과 `channel_open_to_member_sql("c", "$3")`(`agent_member_id`)를 검사하고, `append_approved_channels_in_tx`로 합집합을 쓴 뒤 `membership`을 `left_at = NULL`로 갱신한다 | `server-rust/crates/momo-auth/src/hosted_connection.rs:1307`, `:1381-1481`, `server-rust/crates/momo-auth/src/channel_open.rs:19-32` |
+| `F17-4` | 승인 집합(`approved_channel_ids`) 쓰기 경로는 `confirm_hosted_connection_in_tx` · `approve_hosted_oauth_request_in_tx` · `grant_hosted_channels_in_tx` 셋뿐이다 | `server-rust/crates/momo-auth/src/hosted_connection.rs:793-899`, `:1381-1481`, `server-rust/crates/momo-auth/src/hosted_oauth.rs:356-487` |
+| `F17-5` | 연결 관리 게이트(`require_hosted_connection_manager_in_tx`)는 개인=주인만 · 팀=관리자만으로 가르고 비존재 오라클을 방어한다. 개인 앉히기 요청(`R91`) · 내 요청 읽기(`R97`) · 결정(`R92`, 자기 승인 0)은 이미 별도 라우트로 존재한다 | `server-rust/bins/momo-server/src/routes/hosted_agent_connections.rs:471-537`, `:1583-1894`, `server-rust/crates/momo-agent/src/teammate_call.rs:1324-1540` |
+| `F17-6` | 그 자리 승인 카드(`in_place_grant_card`)는 `lock_in_place_grant_slot_in_tx` advisory lock과 `pending_in_place_grant_in_tx`로 `(connection, channel)` 대기 카드를 직렬화 · 조회하며, `hosted_delivery_enabled = false`이면 전달 게이트에서 차단된다 | `server-rust/crates/momo-agent/src/in_place_grant.rs:222-260`, `server-rust/bins/momo-server/src/routes/agent_mentions.rs:534-564`, `:913-933`, `:1594-1720` |
+| `F17-7` | `channels::add_member`의 `R30` 직접 추가는 `FullPersonSession`과 `channel_access_layer_enabled`를 검사하며 잠금 순서는 `workspace_membership(호출자, FOR UPDATE) → channel(FOR UPDATE OF c) → member/agent(FOR SHARE OF m) → live agent_channel_read_grant(FOR UPDATE) → membership`이다(`downgrade_channel_read_grant`도 같은 방향). `channels::remove_member`는 `left_at` 설정과 `revoke_channel_read_grant_in_tx`만 수행하고 `approved_channel_ids`는 제거하지 않는다 | `server-rust/bins/momo-server/src/routes/channels.rs:1444-1728` (Lock order `:1505`, `:1506-1510`, `:1522-1553`, `:1595-1610`, `:1649`, `:1686`), `:1906-1952`, `:2124-2190` |
+| `F17-8` | `agent_port_read_floor`는 살아 있는 `agent_channel_read_grant` 행이 있으면 `channel_access_layer_enabled`와 무관하게 저장된 단계(③→`None` 채널 전체 · ②→`MentionThreadsOrSince(approved_at)` · ①→`MentionThreads`)를 집행하고, 회수된 행만 있으면 ①, 저장된 행이 전혀 없을 때만 `channel_access_layer_enabled = false` → `None` · `true` → ①로 갈린다 | `server-rust/crates/momo-agent/src/channel_read_grant.rs:527-532`, `:675-694`, `server-rust/bins/momo-server/src/routes/agent_port_tools.rs:1725-1802` |
+| `F17-9` | `hosted.channels.grant` 결정 리졸버는 개인 연결을 `PERSONAL_CONNECTION_SEAT_IS_A_REQUEST`로 거절하고, 이미 승인된 채널만 남으면 `new_channels.is_empty()`로 409 거절한다 | `server-rust/crates/momo-workspace-actions/src/action_resolve.rs:3452-3531` |
+| `F17-10` | `channel` 테이블의 기밀 채널 열(ADR-0231)은 아직 착륙하지 않아 웹훅 설치 술어도 향후 착륙 시 같은 술어에 결합하도록 주석으로 고정해 두고 있다 | `server-rust/crates/momo-webhook/src/installations.rs:248-249` |
+| `F17-11` | `momo-server`는 거절 감사를 주 경로와 분리된 짧은 `with_tenant_tx` + `agent_port.limiter.check_at` 상한으로 기록하는 패턴과, 전용 비밀 키가 `JWT_HMAC`/웹훅 키와 동일하면 부팅을 거절하는 키 분리 규칙을 이미 사용한다 | `server-rust/bins/momo-server/src/dev_access.rs:805-835`, `server-rust/bins/momo-server/src/config.rs:3222-3224`, `:3975-3977`, `:4074` |
+
+### 미확인 · 남는 위험(보안)
+
+- **미확인 (구현 칸 `AI-E1`이 실측):** 기밀 채널 스키마 PR(ADR-0231)의 정확한 착륙 시점과 열 이름(착륙 전에는 단일 술어의 자리표시 + 단위 시험으로 잠근다).
+- **남는 위험 1 (채널 추가 뒤 사후 게스트 초대 · 기밀 전환):** 빠른 추가 시점에는 게스트 0 · 비기밀임을 확인하지만, 추가된 **뒤에** 관리자가 그 채널에 게스트를 초대하거나 기밀로 바꿀 수 있다. 이 경우는 빠른 추가가 아니라 기존 런타임 경계(ADR-0219 D8 게스트 제한 · ADR-0231 D5 기밀 전환 시 닫힘)가 그대로 집행한다.
+- **남는 위험 2 (이미 허용된 팀 기억 · 이미 저장된 ②/③ 읽기 단계):** 빠른 추가는 팀 기억이나 ②/③ 읽기 단계를 새로 부여하지 않지만, 연결에 **이미** 붙어 있던 팀 기억 허용(`R55`)은 새 채널 답에서도 기존 `R57` 범위 안에서 동작할 수 있고, 이미 멤버인 연결에 저장돼 있던 ②/③ `agent_channel_read_grant` 행은 승인 직후 그대로 집행된다(`channel_read_grant.rs:676-678`). 그래서 QA2 미리 보기와 `previewToken`에 `existingTeamMemoryGrant`와 실제 `effectiveReadTier`(②/③이면 「이 채널의 승인 시점 이후/지난 글도 읽어요」 · `grantId` · `approvedAtMs`)를 사실대로 결속하고, 미리 보기 이후 변경 시 `409 approval_preview_stale`(S3 · S9), 단계 판별 불가 시 후보 제외 · `409 read_tier_unresolvable`로 막는다.
+- **남는 위험 3 (`OD-Q1` 대안 채택 시 비공개 채널 확장):** 비공개 채널을 빠른 추가에 열면 관리자가 멤버십 선행 없이 1회 승인만으로 팀 에이전트를 비공개 채널에 넣을 수 있다. 단, 호출자가 **그 비공개 채널의 현재 활성 멤버인 공간 관리자**이고 명시적 미리 보기 확인 + 단일 채널 1개 + 감사 1행을 거치므로, 채널 밖 관리자의 비공개 채널 열람·확장 길은 열리지 않는다.
