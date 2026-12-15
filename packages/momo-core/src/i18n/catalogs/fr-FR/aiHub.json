@@ -91,5 +91,18 @@
   "aiHub.external.collapse": "Replier",
   "aiHub.external.codeHostTitle": "Hôtes d'exécution de code",
   "aiHub.external.codeHostSummary": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages.",
-  "aiHub.external.listLabel": "Autres connexions"
+  "aiHub.external.listLabel": "Autres connexions",
+  "aiHub.teamKeys.legacyKey": "Interne · ne peut plus être créée",
+  "aiHub.linkDiagnostic.baseUrlMissing": "L'adresse de l'IA est vide.",
+  "aiHub.linkDiagnostic.baseUrlInvalid": "L'adresse de l'IA n'est pas une adresse http(s) valide.",
+  "aiHub.linkDiagnostic.httpsRequired": "L'adresse de l'IA doit utiliser https://. http:// ne sert que pour les adresses de test locales.",
+  "aiHub.linkDiagnostic.localHostsExact": "La liste des adresses locales autorisées n'accepte que des noms d'hôte exacts. Pas de caractères génériques ni de suffixes.",
+  "aiHub.linkDiagnostic.schemeInvalid": "L'adresse de l'IA doit commencer par http:// ou https://.",
+  "aiHub.linkDiagnostic.mockHost": "La connexion IA externe pointe vers le serveur de réponses simulées.",
+  "aiHub.linkDiagnostic.localhost": "L'adresse de l'IA externe pointe vers le serveur lui-même (localhost). Cela ne fonctionne qu'en test local.",
+  "aiHub.linkDiagnostic.keyMissing": "Aucune clé d'API.",
+  "aiHub.linkDiagnostic.keyPlaceholder": "La clé d'API est une valeur de test. Remplacez-la par une vraie clé.",
+  "aiHub.linkDiagnostic.vaultUnreadable": "Ce serveur ne peut pas ouvrir la clé enregistrée. Enregistrez la clé à nouveau.",
+  "aiHub.linkDiagnostic.maskMissing": "L'état de cette clé n'a pas encore été vérifié. Revenez dans un instant ou enregistrez la clé à nouveau pour le voir.",
+  "aiHub.linkDiagnostic.unknown": "Un point de cette connexion est à vérifier. Consultez les journaux du serveur."
 }

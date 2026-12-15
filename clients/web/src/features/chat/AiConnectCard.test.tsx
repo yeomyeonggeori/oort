@@ -405,6 +405,17 @@ describe("같은 입력 → 같은 알약: 설정 × 카드 (#2941·#2944)", () 
     expect(pillOf(settingsRow.querySelector("[data-slot='state']") as HTMLElement)).toEqual(pillOf(cardRow));
   });
 
+  it("팀 줄: 내부용 연결의 키 칸은 끝자리 없이 「내부용 · 새로 만들 수 없음」 한 줄(#7281)", async () => {
+    vi.mocked(fetchProviderLink).mockResolvedValue({ ...KEY_LINK, credentialKind: "oauth-openai" } as ProviderLink);
+    koreanMode = true;
+    const card = mountCard();
+    const cardRow = await until(card, "ai-connect-card-team");
+    expect(cardRow.textContent).toContain("내부용 · 새로 만들 수 없음");
+    expect(cardRow.textContent).not.toContain("a4f2");
+    expect(cardRow.textContent).not.toContain("저장된 키 없음");
+    expect(cardRow.querySelector(".font-mono")).toBeNull();
+  });
+
   it("팀 줄: 빈 서버(설정은 줄 없이 「API 키 추가」)는 카드가 코어 판정 그대로", async () => {
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     const card = mountCard();

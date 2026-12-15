@@ -164,6 +164,78 @@ export const catalog: MessageCatalog = {
       "value": "エージェントを見る"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "AI のアドレスが正しい http(s) アドレスではありません。"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "AI のアドレスが空です。"
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "AI のアドレスは https:// にしてください。http:// はローカルのテスト用アドレスでのみ使えます。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "API キーがありません。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "API キーがテスト用の仮の値です。実際のキーに置き換えてください。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "外部 AI のアドレスがサーバー自身 (localhost) を指しています。ローカルのテストでのみ使えます。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "ローカルアドレスの許可リストには正確なホスト名だけを書けます。ワイルドカードや接尾辞は使えません。"
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "このキーの状態はまだ確認できていません。少ししてからもう一度見るか、キーをもう一度保存すると表示されます。"
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "外部 AI 接続がモック応答サーバーを指しています。"
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "AI のアドレスは http:// または https:// で始めてください。"
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "この接続に確認が必要な点があります。サーバーのログを確認してください。"
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "このサーバーは保存されたキーを開けません。キーをもう一度保存してください。"
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -632,6 +704,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "概要"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "内部用 · 新規作成不可"
     }
   ],
   "app.runtimeBadge.desktopTitle": [

@@ -43,6 +43,8 @@ import {
   parseProbeEntries,
 } from "@momo/core/features/settings/chainModel";
 import { arrayField } from "@momo/core/lib/wire";
+import { providerLinkDiagnosticLines } from "@momo/core/features/settings/linkDiagnostics";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { KeyValueRows, type KeyValue } from "./SettingsFields";
 import { AiLinkChain, ChainProbeResult } from "./AiLinkChain";
 import {
@@ -821,9 +823,9 @@ function TeamLinkDetail({
 }) {
   const kind = credentialKind(link);
   const meta = credentialMeta(link);
-  const diagnostics = (arrayField(link, "diagnostics") ?? []).filter(
-    (line): line is string => typeof line === "string"
-  );
+  const formatMessage = useFormatMessage();
+  // 서버 진단은 영어 운영 문장이라 그대로 내지 않는다: 사전 문장으로, 모르는 것은 일반 문장 한 줄(#7281).
+  const diagnostics = providerLinkDiagnosticLines(formatMessage, arrayField(link, "diagnostics"));
 
   // 연결 헬스는 한 줄씩 붙는 목록이지 고정 슬롯이 아니다. 행은 조건부 push로
   // 쌓는다 - 나중에 한 줄을 받는 데 구조 변경이 필요 없다.
@@ -853,7 +855,8 @@ function TeamLinkDetail({
           token.text
         ),
     });
-  } else {
+  } else if (!legacy) {
+    // 내부용 연결에는 끝자리가 없다(#7248: 도는 액세스 토큰의 꼬리는 키에 대한 사실이 아니다).
     rows.push({ key: "저장된 키", value: maskedBearer(link.bearerLast4), numeric: true });
   }
   rows.push({ key: "가용성", value: availabilityLabel(link.availability) });
@@ -890,10 +893,10 @@ function TeamLinkDetail({
           </p>
         )}
         {diagnostics.length > 0 && (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1" data-testid="ai-link-diagnostics">
             {diagnostics.map((line) => (
-              <li key={line} className="text-meta text-warn">
-                {line}
+              <li key={line.key} className="text-meta text-warn">
+                {line.text}
               </li>
             ))}
           </ul>
