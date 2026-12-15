@@ -1430,7 +1430,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.keyPlaceholder": [
     {
       "type": 0,
-      "value": "API 키가 시험용 자리 값이에요. 실제 키로 바꿔 주세요."
+      "value": "API 키가 시험용 임시 값이에요. 실제 키로 바꿔 주세요."
     }
   ],
   "aiHub.linkDiagnostic.localhost": [
@@ -1442,7 +1442,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.localHostsExact": [
     {
       "type": 0,
-      "value": "로컬 주소 허용 목록에는 정확한 호스트 이름만 적을 수 있어요. 와일드카드나 접미사는 안 돼요."
+      "value": "로컬 주소 허용 목록에는 정확한 호스트 이름만 적을 수 있어요. * 표시나 끝부분만 적는 것은 안 돼요."
     }
   ],
   "aiHub.linkDiagnostic.maskMissing": [
