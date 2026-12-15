@@ -4339,6 +4339,20 @@ export const catalog: MessageCatalog = {
       "value": "이 기기에만 적용돼요."
     }
   ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음 · 이 기기에만"
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 0,
@@ -41774,7 +41788,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.tryOnBeamLabel": [
     {
       "type": 0,
-      "value": "입어 보기 안내 열기 · "
+      "value": "입어 보기 안내 · "
     },
     {
       "type": 1,
@@ -41791,6 +41805,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 남음"
+    }
+  ],
+  "settings.thisSetting.tryOnPillStatus": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
     }
   ],
   "settings.thisSetting.tryOnRemaining": [

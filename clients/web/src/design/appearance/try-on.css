@@ -1,39 +1,164 @@
 /* =============================================================================
- * 세팅 입어 보기 빛줄기와 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 · 시안 20 S5).
+ * 세팅 입어 보기 빛줄기와 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 · 시안 8b C20 · 시안 20 S5).
  *
- * - 창 위쪽 가장자리를 따라 빛줄기가 흐르며, 누르면 이름 · 남은 시간 · 적용 · 되돌리기가 든 알약이 열리거나 접힌다.
- * - 동작 줄이기(prefers-reduced-motion: reduce)에서는 움직이지 않는 옅은 고정 테두리로 물러난다.
- * - 모든 색과 시간은 디자인 토큰만 쓴다(원색 · 숫자 ms 리터럴 0건).
+ * - 창 네 가장자리를 따라 빛줄기가 한 바퀴(3.8초) 돌며, 가장자리를 누르면 알약이 열리거나 접힌다.
+ * - 동작 줄이기(prefers-reduced-motion: reduce)에서는 움직이지 않는 옅은 고정 테두리(2px)로 물러난다.
+ * - 알약과 되돌리기 줄은 셸 위의 in-flow 자리(.try-on-dock)에 서서 관제 요약 줄(대기 중인 작업)과
+ *   대화 머리를 어느 폭(1280 · 900 · 390)에서도 덮지 않는다.
+ * - 모든 색 · 간격 · 층은 디자인 토큰만 쓴다(원색 · 임의 z-index · ms 리터럴 0건).
  * ============================================================================= */
 
-@keyframes try-on-beam-shimmer {
-  0%,
-  100% {
-    opacity: 0.72;
+@property --try-on-beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes try-on-beam-travel {
+  from {
+    --try-on-beam-angle: 0deg;
   }
-  50% {
-    opacity: 1;
+  to {
+    --try-on-beam-angle: 360deg;
   }
 }
 
-.try-on-beam {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--signal) 45%, transparent),
-    var(--signal),
-    color-mix(in srgb, var(--signal) 45%, transparent)
+/* 창 네 가장자리를 도는 빛줄기(시안 8b C20 · 시안 20 S5 그대로: 두께 3px(--spacing-meter), 한 바퀴 3.8초).
+ * 마스크는 알파만 읽으므로 불투명 정지점에 currentcolor를 써 원색을 두지 않는다(theme-gallery.css와 같은 방식). */
+.try-on-beam-frame {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-content-float);
+  pointer-events: none;
+  padding: var(--spacing-meter);
+  background: conic-gradient(
+    from var(--try-on-beam-angle),
+    transparent 0turn 0.64turn,
+    var(--signal-soft) 0.76turn,
+    var(--signal) 0.94turn,
+    var(--signal) 0.99turn,
+    transparent 1turn
   );
-  animation: try-on-beam-shimmer var(--motion-arrival) var(--motion-ease-standard) infinite alternate;
+  -webkit-mask:
+    linear-gradient(currentcolor 0 0) content-box,
+    linear-gradient(currentcolor 0 0);
+  mask:
+    linear-gradient(currentcolor 0 0) content-box,
+    linear-gradient(currentcolor 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: try-on-beam-travel 3.8s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .try-on-beam {
-    background: color-mix(in srgb, var(--signal) 55%, transparent);
+  .try-on-beam-frame {
     animation: none;
+    background: var(--signal);
+    opacity: 0.4;
+    padding: var(--spacing-marker);
   }
 }
 
-/* 눌림은 스케일이 아니라 채움이다(전폭 띠, B4-3): 눌린 동안 띠가 눌림 면으로 바뀐다. */
-.try-on-beam:active {
+/* 창 위쪽 가장자리 빛줄기 누름 띠(고정 간격 토큰 --spacing-2 = 8px).
+ * 키보드 초점이 가면 8px 띠 전체에 신호 톤과 안쪽 초점 고리가 함께 보여 초점 자리가 늘 눈에 띈다.
+ * 눌림은 스케일이 아니라 채움이다(전폭 띠, B4-3). */
+.try-on-beam-hit {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-start: 0;
+  z-index: var(--layer-content-float);
+  display: block;
+  inline-size: 100%;
+  block-size: var(--spacing-2);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+:root:not([data-focus-modality="pointer"]) .try-on-beam-hit:focus-visible {
+  background: var(--signal-soft);
+}
+
+.try-on-beam-hit:active {
   background: var(--surface-pressed);
+}
+
+/* 나머지 세 가장자리(오른쪽 · 아래 · 왼쪽) 포인터 누름 띠(시안 8b C20: 어느 가장자리를 눌러도 알약 여닫기).
+ * <button>의 자식으로 두어 별도 Tab 정거장을 만들지 않고 클릭만 단추로 올린다. */
+.try-on-beam-side {
+  position: fixed;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.try-on-beam-side-right {
+  inset-block: var(--spacing-2) 0;
+  inset-inline-end: 0;
+  inline-size: var(--spacing-1);
+}
+
+.try-on-beam-side-bottom {
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--spacing-1);
+}
+
+.try-on-beam-side-left {
+  inset-block: var(--spacing-2) 0;
+  inset-inline-start: 0;
+  inline-size: var(--spacing-1);
+}
+
+/* 알약 · 되돌리기 줄 자리: 앱 바깥 flex 열에 in-flow로 서서 관제 요약 줄(대기 중인 작업)과 대화 머리를 덮지 않는다.
+ * 위쪽 여백은 빛줄기 누름 띠(--spacing-2 = 8px)만큼 비워 빛줄기와 겹치지 않는다. */
+.try-on-dock {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-1);
+  padding-block: var(--spacing-2) var(--spacing-1);
+  padding-inline: var(--spacing-3);
+  background-color: var(--band, var(--canvas-top));
+}
+
+@media (width < 600px) {
+  .try-on-dock {
+    align-items: center;
+    padding-inline: var(--spacing-2);
+    background-color: var(--sheet);
+    border-block-end: 1px solid var(--line);
+  }
+}
+
+.try-on-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-3) var(--spacing-1);
+}
+
+.try-on-pill-notice {
+  padding-inline: var(--spacing-3);
+}
+
+.try-on-pill-subject {
+  min-inline-size: 0;
+  max-inline-size: var(--spacing-pane-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.try-on-undo-label {
+  min-inline-size: 0;
+  max-inline-size: var(--spacing-action-band);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { flushSync } from "react-dom";
 import { MoreHorizontal, Plus, RotateCcw } from "lucide-react";
 import type { SignalChoice } from "@momo/core/design/appearance";
-import type { PlainMessageKey } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import { parseHex } from "@momo/core/design/color";
 import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { DEFAULT_THEME_ID, THEME_LABELS, isThemeId, type Mode } from "@momo/core/design/themes";
@@ -47,6 +47,7 @@ import {
   type StoreUserThemeRefusal,
 } from "@/design/userThemesWrite";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
 import { bandNextKey } from "./bandNext";
 import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
@@ -87,23 +88,24 @@ type Bases = Partial<Record<Mode, UserModeResult>>;
 
 const sameHex = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
-function formatOriginDate(ms: number): string {
+function formatOriginDate(locale: LocaleService, ms: number): string {
   try {
-    return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }).format(new Date(ms));
+    return locale.formatDate(ms, { month: "short", day: "numeric" });
   } catch {
-    return new Date(ms).toISOString().slice(0, 10);
+    return new Date(ms).toISOString().slice(5, 10);
   }
 }
 
 function originLine(
   origin: UserThemeOrigin | undefined,
+  locale: LocaleService,
   t: ReturnType<typeof useFormatMessage>
 ): string | null {
   if (!origin) return null;
   if (origin.kind === "received") {
     return origin.edited
       ? t("settings.myTheme.originStartedFrom", { name: origin.from })
-      : t("settings.myTheme.originReceived", { name: origin.from, date: formatOriginDate(origin.receivedAtMs) });
+      : t("settings.myTheme.originReceived", { name: origin.from, date: formatOriginDate(locale, origin.receivedAtMs) });
   }
   return origin.edited ? t("settings.myTheme.originMine") : t("settings.myTheme.originFile", { file: origin.fileName });
 }
@@ -601,6 +603,7 @@ function RenameDialog({
 
 export default function MyThemesBody() {
   const t = useFormatMessage();
+  const locale = useLocaleService();
   const themes = useUserThemes();
   const appearance = useAppearance();
   const groupName = useId();
@@ -713,67 +716,69 @@ export default function MyThemesBody() {
             <legend className="sr-only">{t("settings.myTheme.title")}</legend>
             <div className="theme-gallery-grid" data-count={themes.length + 1} data-tile-names="two-lines">
               {themes.map((theme) => {
-                const origin = originLine(theme.origin, t);
+                const origin = originLine(theme.origin, locale, t);
                 return (
-                // 메뉴 단추는 타일 옆, 이름 줄 높이에 선다(미리보기의 강조색 칩을 가리지 않는다).
-                <div key={theme.id} className="flex min-w-0 items-end gap-1">
-                  <div className="min-w-0 flex-1">
-                  <ThemeTile
-                    // 같은 id를 고쳐 저장하면 타일이 새 색으로 다시 칠해진다(미리보기 계산이 참조 · 강조색만 보기 때문).
-                    key={serializeUserTheme(theme)}
-                    tile={{ ref: userThemeRef(theme.id), label: theme.name, kind: tileKind(theme) }}
-                    selected={activeId === theme.id}
-                    signal={theme.signal}
-                    name={groupName}
-                    onSelect={() => updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal })}
-                  />
+                <div key={theme.id} className="flex min-w-0 flex-col gap-1">
+                  {/* 메뉴 단추는 타일 옆, 이름 줄 높이에 선다(미리보기의 강조색 칩을 가리지 않는다). */}
+                  <div className="flex min-w-0 items-end gap-1">
+                    <div className="min-w-0 flex-1">
+                      <ThemeTile
+                        // 같은 id를 고쳐 저장하면 타일이 새 색으로 다시 칠해진다(미리보기 계산이 참조 · 강조색만 보기 때문).
+                        key={serializeUserTheme(theme)}
+                        tile={{ ref: userThemeRef(theme.id), label: theme.name, kind: tileKind(theme) }}
+                        selected={activeId === theme.id}
+                        signal={theme.signal}
+                        name={groupName}
+                        onSelect={() => updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal })}
+                      />
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          ref={(node) => {
+                            if (node) menuTriggers.current.set(theme.id, node);
+                            else menuTriggers.current.delete(theme.id);
+                          }}
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0"
+                          aria-label={t("settings.myTheme.menu", { name: theme.name })}
+                          data-testid={`my-theme-menu-${theme.id}`}
+                        >
+                          <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        onCloseAutoFocus={(event) => {
+                          if (!editPicked.current) return;
+                          editPicked.current = false;
+                          // 메뉴는 닫힌 뒤(편집기가 선 뒤) 초점을 돌려준다: 그 자리를 이름 칸으로 바꾼다(메뉴 항목은 사라졌다).
+                          event.preventDefault();
+                          editorName.current?.focus();
+                        }}
+                      >
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            editPicked.current = true;
+                            setEditing(startFrom(theme, false));
+                          }}
+                        >
+                          {t("settings.myTheme.edit")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => { openFrom(theme.id); setRenaming(theme); }}>{t("settings.myTheme.rename")}</DropdownMenuItem>
+                        <DropdownMenuItem tone="danger" onSelect={() => { openFrom(theme.id); setDeleteError(null); setDeleting(theme); }}>
+                          {t("settings.myTheme.delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                   {origin ? (
-                    <p className="mt-0.5 truncate text-meta text-ink-muted" data-testid={`my-theme-origin-${theme.id}`}>
+                    <p className="break-keep break-words text-meta text-ink-muted" data-testid={`my-theme-origin-${theme.id}`}>
                       {origin}
                     </p>
                   ) : null}
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        ref={(node) => {
-                          if (node) menuTriggers.current.set(theme.id, node);
-                          else menuTriggers.current.delete(theme.id);
-                        }}
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="shrink-0"
-                        aria-label={t("settings.myTheme.menu", { name: theme.name })}
-                        data-testid={`my-theme-menu-${theme.id}`}
-                      >
-                        <MoreHorizontal aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      onCloseAutoFocus={(event) => {
-                        if (!editPicked.current) return;
-                        editPicked.current = false;
-                        // 메뉴는 닫힌 뒤(편집기가 선 뒤) 초점을 돌려준다: 그 자리를 이름 칸으로 바꾼다(메뉴 항목은 사라졌다).
-                        event.preventDefault();
-                        editorName.current?.focus();
-                      }}
-                    >
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          editPicked.current = true;
-                          setEditing(startFrom(theme, false));
-                        }}
-                      >
-                        {t("settings.myTheme.edit")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => { openFrom(theme.id); setRenaming(theme); }}>{t("settings.myTheme.rename")}</DropdownMenuItem>
-                      <DropdownMenuItem tone="danger" onSelect={() => { openFrom(theme.id); setDeleteError(null); setDeleting(theme); }}>
-                        {t("settings.myTheme.delete")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
                 </div>
                 );
               })}

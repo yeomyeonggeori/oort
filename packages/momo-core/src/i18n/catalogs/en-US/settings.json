@@ -375,6 +375,7 @@
   "settings.thisSetting.reverted": "Reverted to your previous look",
   "settings.thisSetting.tryingOn": "Trying on {name}",
   "settings.thisSetting.tryOnBeamLabel": "Toggle try-on bar · {name} · {remaining} left",
+  "settings.thisSetting.tryOnPillStatus": "Trying on · {remaining}",
   "settings.thisSetting.tryOnRemaining": "{remaining} left",
   "settings.thisSetting.tryOnAppliedUndo": "Applied {name}",
   "settings.myTheme.originReceived": "From {name} · {date}",

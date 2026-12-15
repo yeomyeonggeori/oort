@@ -541,6 +541,7 @@ export const messageKeys = [
   "attachments.themeCard.summary",
   "attachments.themeCard.summaryEdited",
   "attachments.themeCard.thisDevice",
+  "attachments.themeCard.tryingOnFoot",
   "attachments.tray.countLabel",
   "attachments.tray.folderRejected",
   "attachments.tray.noticeDismiss",
@@ -5543,6 +5544,7 @@ export const messageKeys = [
   "settings.thisSetting.tryOn",
   "settings.thisSetting.tryOnAppliedUndo",
   "settings.thisSetting.tryOnBeamLabel",
+  "settings.thisSetting.tryOnPillStatus",
   "settings.thisSetting.tryOnRemaining",
   "settings.thisSetting.unreadable",
   "settings.updates.appLabel",
@@ -7861,6 +7863,9 @@ export const argumentSpecs = {
     "count": "number"
   },
   "attachments.themeCard.thisDevice": {},
+  "attachments.themeCard.tryingOnFoot": {
+    "remaining": "string"
+  },
   "attachments.tray.countLabel": {
     "count": "number"
   },
@@ -14556,6 +14561,9 @@ export const argumentSpecs = {
     "name": "string",
     "remaining": "string"
   },
+  "settings.thisSetting.tryOnPillStatus": {
+    "remaining": "string"
+  },
   "settings.thisSetting.tryOnRemaining": {
     "remaining": "string"
   },
@@ -17447,6 +17455,7 @@ export interface MessageArgs {
   "attachments.themeCard.summary": { base: string };
   "attachments.themeCard.summaryEdited": { base: string; count: number };
   "attachments.themeCard.thisDevice": Record<string, never>;
+  "attachments.themeCard.tryingOnFoot": { remaining: string };
   "attachments.tray.countLabel": { count: number };
   "attachments.tray.folderRejected": Record<string, never>;
   "attachments.tray.noticeDismiss": Record<string, never>;
@@ -22449,6 +22458,7 @@ export interface MessageArgs {
   "settings.thisSetting.tryOn": Record<string, never>;
   "settings.thisSetting.tryOnAppliedUndo": { name: string };
   "settings.thisSetting.tryOnBeamLabel": { name: string; remaining: string };
+  "settings.thisSetting.tryOnPillStatus": { remaining: string };
   "settings.thisSetting.tryOnRemaining": { remaining: string };
   "settings.thisSetting.unreadable": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;

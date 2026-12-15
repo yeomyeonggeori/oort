@@ -13,10 +13,12 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import "@/design/appearance/try-on.css";
 
 // =============================================================================
-// 세팅 입어 보기 빛줄기 + 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 · 시안 20 S5).
+// 세팅 입어 보기 빛줄기 + 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 · 시안 8b C20 · 시안 20 S5).
 //
 // 앱 바깥(`main.tsx`)에 달려 있어 채널을 옮기거나 설정을 닫아도 빛줄기와 알약이 따라온다.
-// 입어 보기 중이 아니고 전역 되돌리기 안내도 없으면 아무것도 그리지 않는다(평소 DOM 0).
+// 빛줄기는 창 네 가장자리를 도는 고정 테두리이고, 알약은 앱 위의 in-flow 자리(.try-on-dock)에
+// 서서 관제 요약 줄(대기 중인 작업)이나 대화 머리 단추를 덮지 않는다.
+// 입어 보기 중이 아니고 전역 되돌리기 안내도 없으면 아무것도 그리지 않는다(평소 DOM 0 · Tab 정거장 0).
 // =============================================================================
 
 export function ThemeTryOnBar() {
@@ -47,6 +49,11 @@ export function ThemeTryOnBar() {
 
   if (tryOn !== null) {
     const remaining = formatTryOnRemaining(tryOnRemainingMs(tryOn.expiresAtMs, nowMs)).text;
+    // 시안 20 S5 · S3: 대화 카드에서 시작했으면 「○○ 님의 세팅」, 내 파일 가져오기면 세팅 이름.
+    const subject =
+      tryOn.source.origin.kind === "received"
+        ? t("attachments.themeCard.from", { name: tryOn.source.origin.from })
+        : tryOn.name;
     const apply = async () => {
       if (busy) return;
       setBusy(true);
@@ -61,54 +68,68 @@ export function ThemeTryOnBar() {
     };
 
     return (
-      <div className="pointer-events-none fixed inset-x-0 top-0 layer-content-float flex flex-col items-center" data-testid="theme-try-on-root">
-        {/* 전폭 얇은 띠라 눌림은 스케일이 아니라 띠 자신의 반짝임이다: Button 의 press 스케일을 받지 않는 맨 button. */}
+      <div className="shrink-0" data-testid="theme-try-on-root">
+        {/* 창 네 가장자리를 도는 빛줄기(시안 8b C20 · 시안 20 S5). */}
+        <div aria-hidden="true" className="try-on-beam-frame" data-testid="theme-try-on-beam-frame" />
+        {/* 전폭 얇은 띠라 눌림은 스케일이 아니라 띠 자신의 채움이다: Button 의 press 스케일을 받지 않는 맨 button. */}
         <button
           type="button"
           onClick={() => toggleTryOnPill()}
           aria-expanded={tryOn.pillOpen}
-          aria-label={t("settings.thisSetting.tryOnBeamLabel", { name: tryOn.name, remaining })}
+          aria-label={t("settings.thisSetting.tryOnBeamLabel", { name: subject, remaining })}
           data-testid="theme-try-on-beam"
-          className="try-on-beam pointer-events-auto block h-1.5 min-h-0 w-full cursor-pointer rounded-none border-0 p-0 active:bg-surface-pressed focus-visible:focus-ring"
-        />
+          className="try-on-beam-hit h-2 active:bg-surface-pressed focus-visible:focus-ring"
+        >
+          <span aria-hidden="true" className="try-on-beam-side try-on-beam-side-right" />
+          <span aria-hidden="true" className="try-on-beam-side try-on-beam-side-bottom" />
+          <span aria-hidden="true" className="try-on-beam-side try-on-beam-side-left" />
+        </button>
         {tryOn.pillOpen ? (
-          <div
-            role="region"
-            aria-label={t("settings.thisSetting.tryingOn", { name: tryOn.name })}
-            data-testid="theme-try-on-pill"
-            className="pointer-events-auto mt-2 flex max-w-full flex-wrap items-center gap-2 rounded-full border border-line bg-surface-raised px-3 py-1.5 shadow-lg"
-          >
-            <span className="max-w-44 truncate text-meta font-semibold text-ink" data-testid="theme-try-on-name">
-              {t("settings.thisSetting.tryingOn", { name: tryOn.name })}
-            </span>
-            <span className="text-meta text-ink-muted" data-numeric="" data-testid="theme-try-on-remaining">
-              {t("settings.thisSetting.tryOnRemaining", { remaining })}
-            </span>
-            {error ? (
-              <span role="alert" className="text-meta text-danger" data-testid="theme-try-on-error">
-                {error}
+          <div className="try-on-dock" data-testid="theme-try-on-dock">
+            <div
+              role="region"
+              aria-label={t("settings.thisSetting.tryingOn", { name: subject })}
+              data-testid="theme-try-on-pill"
+              className="try-on-pill rounded-full border border-line bg-surface shadow-lg"
+            >
+              <span className="flex min-w-0 flex-1 items-baseline gap-1 text-meta">
+                <strong className="try-on-pill-subject font-semibold text-ink" data-testid="theme-try-on-name">
+                  {subject}
+                </strong>
+                <span className="shrink-0 whitespace-nowrap text-ink-muted" data-numeric="" data-testid="theme-try-on-remaining">
+                  {t("settings.thisSetting.tryOnPillStatus", { remaining })}
+                </span>
               </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="tap-target"
+                  disabled={busy}
+                  aria-busy={busy || undefined}
+                  onClick={() => void apply()}
+                  data-testid="theme-try-on-apply"
+                >
+                  {t("settings.thisSetting.apply")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="tap-target"
+                  disabled={busy}
+                  onClick={() => endThemeTryOn()}
+                  data-testid="theme-try-on-revert"
+                >
+                  {t("settings.thisSetting.revert")}
+                </Button>
+              </span>
+            </div>
+            {error ? (
+              <p role="alert" className="break-keep text-meta text-danger" data-testid="theme-try-on-error">
+                {error}
+              </p>
             ) : null}
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy}
-              aria-busy={busy || undefined}
-              onClick={() => void apply()}
-              data-testid="theme-try-on-apply"
-            >
-              {t("settings.thisSetting.apply")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => endThemeTryOn()}
-              data-testid="theme-try-on-revert"
-            >
-              {t("settings.thisSetting.revert")}
-            </Button>
           </div>
         ) : null}
       </div>
@@ -117,34 +138,38 @@ export function ThemeTryOnBar() {
 
   if (undo !== null && undo.showBar) {
     return (
-      <div className="pointer-events-none fixed inset-x-0 top-0 layer-content-float flex flex-col items-center" data-testid="theme-undo-bar">
+      <div className="try-on-dock" data-testid="theme-undo-bar">
         <div
           role="status"
-          className="pointer-events-auto mt-2 flex max-w-full flex-wrap items-center gap-2 rounded-full border border-line bg-surface-raised px-3 py-1.5 shadow-lg"
+          className="try-on-pill rounded-full border border-line bg-surface shadow-lg"
         >
-          <span className="max-w-52 truncate text-meta text-ink">
+          <span className="try-on-undo-label text-meta text-ink">
             {t("settings.thisSetting.tryOnAppliedUndo", { name: undo.appliedName })}
           </span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (undoLastAppliedTheme()) setRevertedNotice(true);
-            }}
-            data-testid="theme-undo-bar-revert"
-          >
-            {t("settings.thisSetting.revert")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => clearAppliedUndo()}
-            data-testid="theme-undo-bar-close"
-          >
-            {t("common.action.close")}
-          </Button>
+          <span className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="tap-target"
+              onClick={() => {
+                if (undoLastAppliedTheme()) setRevertedNotice(true);
+              }}
+              data-testid="theme-undo-bar-revert"
+            >
+              {t("settings.thisSetting.revert")}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="tap-target"
+              onClick={() => clearAppliedUndo()}
+              data-testid="theme-undo-bar-close"
+            >
+              {t("common.action.close")}
+            </Button>
+          </span>
         </div>
       </div>
     );
@@ -152,8 +177,8 @@ export function ThemeTryOnBar() {
 
   if (revertedNotice) {
     return (
-      <div className="pointer-events-none fixed inset-x-0 top-0 layer-content-float flex flex-col items-center" data-testid="theme-reverted-bar">
-        <div role="status" className="pointer-events-auto mt-2 rounded-full border border-line bg-surface-raised px-3 py-1.5 text-meta text-ink shadow-lg">
+      <div className="try-on-dock" data-testid="theme-reverted-bar">
+        <div role="status" className="try-on-pill try-on-pill-notice rounded-full border border-line bg-surface text-meta text-ink shadow-lg">
           {t("settings.thisSetting.reverted")}
         </div>
       </div>
