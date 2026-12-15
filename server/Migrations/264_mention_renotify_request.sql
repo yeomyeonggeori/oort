@@ -1,4 +1,4 @@
--- 263_mention_renotify_request.sql — #7508 A1: 원글 재알림 요청 표(append-only, RLS FORCE, 24시간 유효 · 7일 보존) (ADR-0199 증보 3)
+-- 264_mention_renotify_request.sql — #7508 A1: 원글 재알림 요청 표(append-only, RLS FORCE, 24시간 유효 · 7일 보존) (ADR-0199 증보 3)
 --
 -- Privacy-preserving mention re-notification requests.
 --
