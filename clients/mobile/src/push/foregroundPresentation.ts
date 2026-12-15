@@ -103,7 +103,43 @@ export type ForegroundDecision =
         | 'other-thread'
         | 'approval';
     }
-  | {show: false; why: 'viewing'};
+  | {show: false; why: 'viewing' | 'silent-badge'};
+
+/**
+ * 숫자만 바꾸는 조용한 배지 동기화 푸시인가 (ADR-0109 D6, #7494).
+ *
+ * 릴레이가 보내는 APNs 본문은 `{"aps":{"badge":N,"content-available":1}}` 뿐이라
+ * `alert`·`sound`·`momo`가 없고, 정상 경로에서는 iOS가 `willPresent`를 부르지 않는다.
+ * 그래도 어떤 경로로든 포그라운드 처리기에 닿았을 때 `unreadable`로 오인해 빈 배너나
+ * 알림 센터 항목을 띄우지 않도록 여기서 숨긴다.
+ */
+function isSilentBadgePayload(payload: unknown): boolean {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return false;
+  }
+  const root = payload as Record<string, unknown>;
+  const aps = root.aps;
+  if (typeof aps !== 'object' || aps === null || Array.isArray(aps)) {
+    return false;
+  }
+  const apsObj = aps as Record<string, unknown>;
+  const momo = root.momo;
+  if (
+    typeof momo === 'object' &&
+    momo !== null &&
+    !Array.isArray(momo) &&
+    (momo as Record<string, unknown>).reason === 'badge_sync'
+  ) {
+    return true;
+  }
+  const hasBadge =
+    typeof apsObj.badge === 'number' &&
+    Number.isFinite(apsObj.badge) &&
+    apsObj.badge >= 0;
+  const hasAlert = apsObj.alert !== undefined && apsObj.alert !== null;
+  const hasSound = apsObj.sound !== undefined && apsObj.sound !== null;
+  return hasBadge && !hasAlert && !hasSound;
+}
 
 /**
  * 알림 한 건을 보일지. 순수하다 — 화면 상태는 인자로 받는다.
@@ -114,6 +150,7 @@ export function decideForeground(
   payload: unknown,
   viewing: ViewedConversation | null,
 ): ForegroundDecision {
+  if (isSilentBadgePayload(payload)) return {show: false, why: 'silent-badge'};
   const envelope = parsePushEnvelope(payload);
   if (envelope === null) return {show: true, why: 'unreadable'};
   if (viewing === null) return {show: true, why: 'not-viewing'};

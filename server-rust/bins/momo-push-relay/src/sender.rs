@@ -222,14 +222,19 @@ impl LiveApnsSender {
         );
         let payload = serde_json::to_vec(&ApnsPayload::from_dispatch(dispatch))
             .map_err(|error| SenderError::Transport(error.to_string()))?;
+        let (push_type, priority, apns_collapse_id) = if dispatch.is_silent_badge() {
+            ("background", "5", format!("b:{}", dispatch.device_id))
+        } else {
+            ("alert", "10", dispatch.collapse_id.clone())
+        };
         let response = self
             .client
             .post(url)
             .header("authorization", format!("bearer {provider_token}"))
             .header("apns-topic", &dispatch.apns_topic)
-            .header("apns-push-type", "alert")
-            .header("apns-priority", "10")
-            .header("apns-collapse-id", &dispatch.collapse_id)
+            .header("apns-push-type", push_type)
+            .header("apns-priority", priority)
+            .header("apns-collapse-id", &apns_collapse_id)
             .header("content-type", "application/json")
             .body(payload)
             .send()
@@ -398,6 +403,73 @@ mod tests {
         assert_eq!(object["aps"]["sound"], "default");
         let text = String::from_utf8_lossy(&body);
         assert!(!text.contains("apns_token"));
+        let _ = std::fs::remove_file(&key_path);
+    }
+
+    /// ADR-0109 D6 (#7494): a `badge_sync` dispatch goes to APNs with `apns-push-type: background`,
+    /// `apns-priority: 5`, `apns-collapse-id: b:<device_id>`, and a body containing only
+    /// `{"aps":{"badge":N,"content-available":1}}` (no alert, no sound, no `momo`).
+    #[tokio::test]
+    async fn live_sender_sends_silent_badge_with_background_headers_and_badge_only_body() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (seen_tx, seen_rx) = tokio::sync::oneshot::channel::<(String, Vec<u8>)>();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let n = stream.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..n]).to_string();
+            let split = request.find("\r\n\r\n").unwrap_or(request.len());
+            let headers = request[..split].to_ascii_lowercase();
+            let body = request.as_bytes()[(split + 4).min(n)..].to_vec();
+            let _ = seen_tx.send((headers, body));
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\napns-id: mock-badge-id\r\n\r\n",
+                )
+                .await
+                .unwrap();
+        });
+
+        let key_path = temp_p8();
+        let sender = LiveApnsSender::new_with_endpoint(
+            format!("http://{addr}"),
+            ApnsEnvironment::Sandbox,
+            key_path.to_str().unwrap(),
+            "ABCD123456".into(),
+            "TEAM123456".into(),
+        )
+        .unwrap();
+        let nil = "00000000-0000-0000-0000-000000000000";
+        let badge_json = TEST_DISPATCH_JSON
+            .replace("\"reason\":\"mention\"", "\"reason\":\"badge_sync\"")
+            .replace(
+                "\"category\":\"momo.mention\"",
+                "\"category\":\"momo.system\"",
+            )
+            .replace("\"badge\":1", "\"badge\":4")
+            .replace("33333333-3333-3333-3333-333333333333", nil)
+            .replace("44444444-4444-4444-4444-444444444444", nil);
+        let dispatch = PushDispatch::decode_closed(badge_json.as_bytes()).unwrap();
+        let result = sender.send(&dispatch).await.unwrap();
+        assert_eq!(result.status, 200);
+
+        let (headers, body) = seen_rx.await.unwrap();
+        assert!(
+            headers.contains("apns-push-type: background"),
+            "headers: {headers}"
+        );
+        assert!(headers.contains("apns-priority: 5"), "headers: {headers}");
+        assert!(
+            headers.contains("apns-collapse-id: b:22222222-2222-2222-2222-222222222222"),
+            "headers: {headers}"
+        );
+        let object: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            object,
+            serde_json::json!({ "aps": { "badge": 4, "content-available": 1 } })
+        );
         let _ = std::fs::remove_file(&key_path);
     }
 

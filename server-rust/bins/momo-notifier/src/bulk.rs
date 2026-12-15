@@ -106,7 +106,7 @@ impl Cause {
 /// Seconds since the epoch. Replaceable so a test can hold or move the minute.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
-fn system_clock() -> Clock {
+pub(crate) fn system_clock() -> Clock {
     Arc::new(|| {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
