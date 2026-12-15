@@ -156,6 +156,11 @@ const GRAB = {width: 38, height: 5} as const;
  * 한두 프레임 안에 온다. 이 시간이 지나면 행동을 부른다: 늦게라도 열리는 편이 영영 안 열리는 것보다 낫다.
  */
 export const HANDOFF_WATCHDOG_MS = 2000;
+/**
+ * 놓고 제자리로 돌아가는 스프링(`settle`). 끌어내려 놓아 단이 바뀌는 길(#6151 H1 r4)에서는 `travel`(네이티브)과 단 오프셋(JS)이 **이 같은 설정**으로 같은 JS
+ * 블록에서 함께 출발한다 — 속도 0 에서 출발한 같은 스프링은 출발값에 비례해 움직이므로(선형) 둘의 합(위 끝)이 한 곡선 · 한 방향이다.
+ */
+const SETTLE_SPRING = {toValue: 0, useNativeDriver: true, bounciness: 0} as const;
 /** `Modal` 의 `onDismiss`(iOS 가 Modal 을 다 내렸다는 신호)는 iOS 만 부른다. */
 const HAS_DISMISS_SIGNAL = Platform.select({ios: true, default: false});
 
@@ -763,9 +768,18 @@ function SheetFrame({
     nextLifted: number;
     appliedDelta: number;
     startedAt: number;
+    /** 끌어 놓은 `travel` 과 함께 출발할 단 움직임(아래 `releaseHold`). 출발 전의 실측 재조정은 값만 고치고, 출발한 뒤에는 고치지 않는다(`travel` 과 짝). */
+    joined?: boolean;
   } | null>(null);
   const [stepSkirt, setStepSkirt] = useState(0);
   const closing = useRef(false);
+  // 끌어내려 놓아 단이 바뀌는 길(#6151 H1 r4 — 짧게 튕기거나 닫힘 문턱을 갓 넘겨 놓아 목록으로). 예전에는 놓는 순간 `travel` 스프링(네이티브, 위로)이
+  // 출발하고 단 오프셋(JS, `EASE_OUT`, 아래로)이 따로 돌아 **두 시계**가 반대로 갔다 — 출발이 빠른 단 오프셋이 이겨 시트가 놓은 자리보다 35~44pt 가라앉았다가
+  // 올라왔고(9/9), JS 가 멈추면 긴 놓기도 되돌아갔다. 이제 놓을 때 `travel` 을 **움직이지 않고 붙잡는다**(`held`). 새 높이는 출발 오프셋을 실은 새 값과 한 커밋에
+  // 그려지니(놓은 자리 그대로), 그다음 프레임에 단 오프셋과 `travel` 을 같은 스프링(`SETTLE_SPRING`)으로 같은 JS 블록에서 함께 보낸다 — 한 곡선.
+  // 놓은 뒤 새 높이가 그려질 때까지 JS 가 멈추는 동안에는 시트가 놓은 자리에 서 있을 뿐 반대로 가지 않는다. `claimed` 는 단 전환 이펙트가 그 일을 맡았다는 뜻이고, 맡지 않으면(단이 그대로인
+  // 되돌아가기) 다음 프레임에 보통 `settle` 로 돌아간다.
+  const releaseHold = useRef({held: false, claimed: false});
   // 시트가 사라졌는가. 부모가 슬라이드 없이 시트를 걷어 버리면(`closing` 이 거짓인 채로) 언마운트만 남으므로 따로 센다.
   // 값을 읽는 쪽은 `usePageSheetGone` — 닫는 슬라이드가 도는 동안과 사라진 뒤를 함께 말한다.
   const gone = useRef(false);
@@ -850,10 +864,18 @@ function SheetFrame({
     if (stepFrameRef.current !== null) cancelAnimationFrame(stepFrameRef.current);
     stepFrameRef.current = null;
     pendingStepRef.current = null;
+    // 끌어 놓은 `travel` 이 붙잡혀 기다리고 있으면 이 단 전환이 함께 데려간다(`releaseHold` 머리말).
+    const joined = releaseHold.current.held;
+    if (joined) releaseHold.current.claimed = true;
     if (reduceMotion.current || delta === 0) {
       stepShift.setValue(0);
       plan.active = false;
       setStepSkirt(0);
+      if (joined) {
+        releaseHold.current = {held: false, claimed: false};
+        if (reduceMotion.current) travel.setValue(0);
+        else Animated.spring(travel, SETTLE_SPRING).start();
+      }
       return;
     }
     setStepSkirt(sheetStepSkirtHeight(delta));
@@ -864,15 +886,21 @@ function SheetFrame({
         nextLifted: lifted,
         appliedDelta: delta,
         startedAt: Date.now(),
+        joined,
       };
     }
-    const anim = Animated.timing(stepShift, {
-      toValue: 0,
-      duration: SHEET_STEP_MS,
-      easing: EASE_OUT,
-      // JS 구동(#6151 H1) — 네이티브로 올리면 출발 오프셋이 새 높이를 실은 커밋보다 먼저 화면에 닿는다(JSX 의 감싸개 머리말).
-      useNativeDriver: false,
-    });
+    // 붙잡힌 `travel` 과 함께 가는 단 움직임은 놓기 스프링과 **같은 설정**이다(`EASE_OUT` 260ms 가 아니다). 구동만 JS 로 둔다 — 이 값을 출발 때 네이티브로
+    // 올리면 그 감싸개가 네이티브에 이어지는 첫 프레임에 변환이 0 으로 한 번 그려졌다(시뮬레이터 실측, 놓은 자리 +145pt 한 프레임 7/7). 그 밖의 단 전환은
+    // 그대로 JS 구동 `EASE_OUT` 260ms 다.
+    const anim = joined
+      ? Animated.spring(stepShift, {...SETTLE_SPRING, useNativeDriver: false})
+      : Animated.timing(stepShift, {
+          toValue: 0,
+          duration: SHEET_STEP_MS,
+          easing: EASE_OUT,
+          // JS 구동(#6151 H1) — 네이티브로 올리면 출발 오프셋이 새 높이를 실은 커밋보다 먼저 화면에 닿는다(JSX 의 감싸개 머리말).
+          useNativeDriver: false,
+        });
     stepAnimRef.current = anim;
     const pending = pendingStepRef.current;
     // 시계는 새 높이가 화면에 붙은 **뒤에** 건다(#6151 H1 r3). 무거운 본문(처음 여는 고르개)은 커밋 뒤 마운트가 100ms 남짓 걸리고, 그동안 이
@@ -880,8 +908,16 @@ function SheetFrame({
     // 끝난 뒤에 온다 — 그때까지 시트는 출발 오프셋(직전 자리)에 서 있다.
     const frame = requestAnimationFrame(() => {
       if (stepAnimRef.current !== anim) return;
-      if (pending !== null && pendingStepRef.current === pending) pending.startedAt = Date.now();
-      anim.start(({finished}) => {
+      if (pending !== null && pendingStepRef.current === pending) {
+        pending.startedAt = Date.now();
+        // 함께 가는 움직임은 출발하면 `travel` 과 짝이다 — 뒤늦은 실측 재조정으로 단 오프셋만 따로 고치지 않는다.
+        if (joined) pendingStepRef.current = null;
+      }
+      // 같은 스프링 설정으로 같은 JS 블록에서 출발시킨다 — 둘이 같은 프레임에 시작해 출발값에 비례해 함께 줄어든다.
+      // 그 사이 손가락이 다시 잡았으면(`held` 풀림) `travel` 은 손가락의 것이라 단 움직임만 간다.
+      const withTravel = joined && releaseHold.current.held;
+      if (joined) releaseHold.current = {held: false, claimed: false};
+      const run = () => anim.start(({finished}) => {
         if (stepAnimRef.current === anim) {
           stepAnimRef.current = null;
           pendingStepRef.current = null;
@@ -891,6 +927,17 @@ function SheetFrame({
             setStepSkirt(0);
           }
         }
+      });
+      if (!withTravel) {
+        run();
+        return;
+      }
+      // `travel`(네이티브)은 다음 화면 프레임부터 움직이고 JS 로 그리는 단 오프셋은 이 프레임에 바로 닿는다 — 같이 출발시키면 단 오프셋이 한 프레임 앞서
+      // 시트가 놓은 자리보다 3~7pt 가라앉았다(시뮬레이터 실측). 단 오프셋을 한 화면 프레임 늦게 출발시켜 `travel` 이 앞서게 한다(같은 스프링, 셈: 되돌아감 ≤ 1.2pt).
+      Animated.spring(travel, SETTLE_SPRING).start();
+      stepFrameRef.current = requestAnimationFrame(() => {
+        stepFrameRef.current = null;
+        if (stepAnimRef.current === anim) run();
       });
     });
     stepFrameRef.current = frame;
@@ -924,6 +971,8 @@ function SheetFrame({
     (after?: () => void, release?: {offset: number; velocity: number}, afterDismissed = false) => {
       if (closing.current) return;
       closing.current = true;
+      // 붙잡힌 `travel` 은 이제 닫는 슬라이드의 것이다.
+      releaseHold.current = {held: false, claimed: false};
       const stepRunning = stepAnimRef.current !== null;
       if (stepRunning) {
         stepAnimRef.current?.stop();
@@ -1016,16 +1065,26 @@ function SheetFrame({
 
   // 제자리로. 동작 줄이기가 켜져 있으면 미끄러지지 않고 바로 선다.
   const settle = useCallback(() => {
+    releaseHold.current = {held: false, claimed: false};
     if (reduceMotion.current) {
       travel.setValue(0);
       return;
     }
-    Animated.spring(travel, {
-      toValue: 0,
-      useNativeDriver: true,
-      bounciness: 0,
-    }).start();
+    Animated.spring(travel, SETTLE_SPRING).start();
   }, [reduceMotion, travel]);
+  // 끌어 놓아 되돌아가기(`onNavigateBack`) — 단이 바뀔 수 있는 놓기. `travel` 을 놓은 자리에 붙잡아 두고 단 전환과 한 시계로 데려가게 한다(`releaseHold`).
+  // 단 전환 이펙트가 맡지 않으면(단이 그대로) 다음 화면 프레임에 보통 `settle` 이다. 동작 줄이기면 바로 선다.
+  const holdForStep = useCallback(() => {
+    if (reduceMotion.current) {
+      settle();
+      return;
+    }
+    const hold = {held: true, claimed: false};
+    releaseHold.current = hold;
+    requestAnimationFrame(() => {
+      if (releaseHold.current === hold && hold.held && !hold.claimed) settle();
+    });
+  }, [reduceMotion, settle]);
 
   // 끌기 응답자 둘: 가져가는 조건(`claimsSheetDrag`·`claimsSheetTouchStart`)만 다르고 따라가기·놓기는 같다. 응답자를 쥐는 길은 둘이다.
   //
@@ -1070,6 +1129,8 @@ function SheetFrame({
           scrollOffsets: [...scrolls.values()],
         });
       const engage = (g: {dy: number}) => {
+        // 손가락이 다시 잡았다 — 붙잡혀 기다리던 `travel` 은 이제 손가락의 것이다.
+        releaseHold.current = {held: false, claimed: false};
         state.engaged = true;
         state.dyBase = travelled(g);
         setFrozen(true);
@@ -1145,7 +1206,7 @@ function SheetFrame({
           }
           // 저장 안 한 입력이 있으면 제자리로 돌아온 뒤에 묻는다.
           if (backRef.current) {
-            settle();
+            holdForStep();
             if (keyboardRef.current > 0) keyboardDismissing.current = true;
             Keyboard.dismiss();
             backRef.current();
@@ -1168,7 +1229,7 @@ function SheetFrame({
         },
       });
     },
-    [askDiscard, overflows, scrolls, settle, slideOut, travel],
+    [askDiscard, holdForStep, overflows, scrolls, settle, slideOut, travel],
   );
   const headerPan = useMemo(() => makePan('header'), [makePan]);
   const bodyPan = useMemo(() => makePan('body'), [makePan]);
@@ -1207,7 +1268,12 @@ function SheetFrame({
       if (pending && step === 'fit' && !closing.current) {
         pendingStepRef.current = null;
         const trueDelta = sheetStepDelta(pending.prevH + pending.prevLifted, next + pending.nextLifted);
-        if (Math.abs(trueDelta - pending.appliedDelta) > 1 && !reduceMotion.current) {
+        if (pending.joined && Math.abs(trueDelta - pending.appliedDelta) > 1 && !reduceMotion.current) {
+          // 끌어 놓은 `travel` 과 함께 출발하기 전이다(출발하면 `pendingStepRef` 가 비워진다) — 출발값만 실측으로 고친다. 시계는 그대로 하나다.
+          stepShift.setValue(trueDelta);
+          plan.delta = trueDelta;
+          setStepSkirt(sheetStepSkirtHeight(trueDelta));
+        } else if (Math.abs(trueDelta - pending.appliedDelta) > 1 && !reduceMotion.current) {
           const elapsed = Math.max(0, Date.now() - pending.startedAt);
           const remaining = Math.max(0, SHEET_STEP_MS - elapsed);
           stepAnimRef.current?.stop();

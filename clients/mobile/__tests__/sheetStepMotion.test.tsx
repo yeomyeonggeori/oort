@@ -1051,3 +1051,121 @@ describe('찾기 칸 키보드가 뜬 채 X: 키보드 내림과 단 전환이 �
     expect(flat('page-sheet').bottom).toBe(336);
   });
 });
+
+// 디자인 검수 r4 H1 (#6151): 짧게 튕기거나 닫힘 문턱을 갓 넘겨 놓아 목록으로 돌아갈 때, 놓기 스프링(travel, 네이티브, 멈춘 채 출발 · 위로)과 단 오프셋
+// (JS, EASE_OUT · 아래로)이 **두 시계**로 반대로 돌아 시트가 놓은 자리보다 35~44pt 가라앉았다가 올라왔다(9/9). JS 가 멈추면 긴 놓기도 되돌아갔다.
+// 이제 놓을 때 travel 을 붙잡아 두고(새 높이 커밋에서 위 끝 = 놓은 자리), 그다음 프레임에 단 오프셋과 travel 이 **같은 스프링 설정 · 같은 JS 블록**에서
+// 함께 출발한다. jsdom 은 프레임을 못 보니 짜임을 못 박는다 — 놓을 때 스프링 0, 다음 프레임에 같은 설정의 스프링 둘(travel · 단 오프셋), 단 오프셋의
+// JS EASE_OUT 260ms 0.
+describe('끌어 놓아 단이 바뀌면 travel 과 단 오프셋이 한 시계로 간다 (#6151 H1 r4)', () => {
+  const WINDOW_H = 874;
+  const val = (value: unknown): number => (value as {__getValue: () => number}).__getValue();
+
+  function SameHeightBack({onBack}: {onBack: () => void}) {
+    return (
+      <PageSheet height="large" onClose={() => {}} onNavigateBack={onBack} accessibilityLabel="같은 단 시트">
+        <SheetHeader title="같은 단" closeLabel="같은 단 닫기" />
+      </PageSheet>
+    );
+  }
+
+  it('놓을 때는 travel 이 놓은 자리에 서 있고, 새 높이 커밋에서 위 끝이 그대로이며, 다음 프레임에 같은 스프링 둘이 함께 출발한다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost withBack initialHeight="fit" />);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    fireEvent.press(screen.getByTestId('to-large'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 40);
+    });
+    expect(stepY()).toBe(0);
+
+    const springs: Array<{at: number; value: unknown; config: Record<string, unknown>}> = [];
+    const timings: Array<{at: number; config: Record<string, unknown>}> = [];
+    let frame = 0;
+    const realSpring = Animated.spring;
+    const realTiming = Animated.timing;
+    // 만든 때가 아니라 **출발한 때**(`start`)를 적는다 — 그 프레임에 무엇이 움직이기 시작했는가가 시계다.
+    const onStart = <T extends Animated.CompositeAnimation>(anim: T, note: () => void): T => {
+      const start = anim.start.bind(anim);
+      anim.start = cb => {
+        note();
+        start(cb);
+      };
+      return anim;
+    };
+    jest.spyOn(Animated, 'spring').mockImplementation((value, config) =>
+      onStart(realSpring(value, config), () =>
+        springs.push({at: frame, value: val(value), config: {...config} as Record<string, unknown>}),
+      ),
+    );
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) =>
+      onStart(realTiming(value, config), () => timings.push({at: frame, config: {...config} as Record<string, unknown>})),
+    );
+
+    // 큰 단(위 끝 66)을 손잡이로 끌어내려 놓는다 — 닫힘 판정을 넘으니 되돌아가기(onNavigateBack)로 작은 단이 된다.
+    dragHandle([
+      [20, 100],
+      [140, 200],
+      [260, 300],
+    ]);
+    expect(screen.getByTestId('step-fit-view')).toBeTruthy();
+    const released = travelY();
+    expect(released).toBeGreaterThan(0);
+    // 놓은 그 렌더(새 높이 커밋): 스프링도 단 움직임도 아직 없다 — 시트는 놓은 자리에 서 있다(JS 가 멈춰도 첫 프레임이 놓은 자리).
+    expect(springs).toHaveLength(0);
+    expect(timings.filter(t => t.config.duration === SHEET_STEP_MS)).toHaveLength(0);
+    // 위 끝 = 창 − 새 높이(380) + 단 오프셋 + travel = 놓기 직전의 위 끝(창 − 808 + travel).
+    expect(WINDOW_H - 380 + stepY() + travelY()).toBe(WINDOW_H - 808 + released);
+    expect(stepY()).toBe(-(808 - 380));
+
+    // 다음 화면 프레임: 같은 설정의 네이티브 스프링 둘이 같은 블록에서 출발한다 — travel(놓은 자리에서) · 단 오프셋(출발 오프셋에서).
+    frame = 1;
+    act(() => {
+      jest.advanceTimersByTime(16);
+    });
+    const started = springs.filter(s => s.at === 1);
+    expect(started).toHaveLength(2);
+    const starts = started.map(s => s.value as number).sort((a, b) => a - b);
+    expect(starts).toEqual([-(808 - 380), released].sort((a, b) => a - b));
+    // 같은 스프링(toValue 0 · bounciness 0) — travel 은 네이티브, 단 오프셋은 새 높이와 같은 커밋 길(JS).
+    const byStart = new Map(started.map(s => [s.value as number, s.config]));
+    expect(byStart.get(released)).toEqual({toValue: 0, useNativeDriver: true, bounciness: 0});
+    expect(byStart.get(-(808 - 380))).toEqual({toValue: 0, useNativeDriver: false, bounciness: 0});
+    // 두 시계의 원인이던 단 오프셋의 JS EASE_OUT 260ms 는 이 길에 없다.
+    expect(timings.filter(t => t.config.duration === SHEET_STEP_MS)).toHaveLength(0);
+  });
+
+  it('단이 그대로인 되돌아가기는 다음 프레임에 travel 만 보통 스프링으로 돌아간다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    const onBack = jest.fn();
+    await mount(<SameHeightBack onBack={onBack} />);
+    const springs: Array<{value: number; config: Record<string, unknown>}> = [];
+    const realSpring = Animated.spring;
+    jest.spyOn(Animated, 'spring').mockImplementation((value, config) => {
+      const anim = realSpring(value, config);
+      const start = anim.start.bind(anim);
+      anim.start = cb => {
+        springs.push({value: val(value), config: {...config} as Record<string, unknown>});
+        start(cb);
+      };
+      return anim;
+    });
+    dragHandle([
+      [20, 100],
+      [140, 200],
+      [260, 300],
+    ]);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    const released = travelY();
+    expect(springs).toHaveLength(0);
+    act(() => {
+      jest.advanceTimersByTime(16);
+    });
+    expect(springs).toHaveLength(1);
+    expect(springs[0].value).toBe(released);
+    expect(springs[0].config).toEqual({toValue: 0, useNativeDriver: true, bounciness: 0});
+  });
+});
