@@ -41,6 +41,7 @@ call	-	bins/momo-server/src/routes/member_avatar.rs::content	reader:members_visi
 call	-	bins/momo-server/src/routes/agent_mentions.rs::route_agent_mentions_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_owner_notifications.rs::list	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/usage.rs::load_visibility	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/work_item_participants.rs::eligible_target_kind_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_members	reader:members_visible_to_viewer_in_tx
 call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_agent_runs	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:caller's own app runtimes
