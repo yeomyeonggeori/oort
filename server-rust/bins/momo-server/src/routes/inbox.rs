@@ -34,8 +34,9 @@ use momo_agent::{
 use momo_auth::Principal;
 use momo_messaging::{
     clamp_inbox_limit, inbox_item_reachable_in_tx, inbox_unread_count_in_tx,
-    inbox_unread_count_within_in_tx, list_inbox_within_in_tx, mark_inbox_item_read_in_tx,
-    mark_inbox_read_all_in_tx, ChannelRestriction, InboxCursor, InboxFilter, InboxItemView,
+    inbox_unread_count_within_in_tx, latest_valid_mention_renotify_in_tx, list_inbox_within_in_tx,
+    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, ChannelRestriction, InboxCursor,
+    InboxFilter, InboxItemView, MentionRenotifyView,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -143,6 +144,19 @@ pub struct TeamMemoryAdminNoticeDto {
     pub read_at: Option<String>,
 }
 
+/// One latest valid mention re-notification surfaced only on the recipient's
+/// own first-page full-person `GET /v1/workspaces/{ws}/inbox` (ADR-0199 증보 3 R3 · R4, #7508).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionRenotifyDto {
+    pub inbox_item_id: String,
+    pub message_id: String,
+    pub channel_id: String,
+    pub requester_member_id: String,
+    pub requested_at: String,
+    pub expires_at: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxPageDto {
@@ -155,6 +169,9 @@ pub struct InboxPageDto {
     /// First page of a full person session only (#7381 AC6); omitted when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub team_memory_notices: Vec<TeamMemoryAdminNoticeDto>,
+    /// First page of a full person session only (ADR-0199 증보 3 R3 · R4, #7508); omitted when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mention_renotify: Option<MentionRenotifyDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,6 +229,17 @@ fn team_memory_notice_dto(notice: &TeamMemoryAdminNotice) -> TeamMemoryAdminNoti
         summary_line: notice.summary_line.clone(),
         created_at: iso(notice.created_at),
         read_at: notice.read_at.map(iso),
+    }
+}
+
+fn mention_renotify_dto(view: MentionRenotifyView) -> MentionRenotifyDto {
+    MentionRenotifyDto {
+        inbox_item_id: view.inbox_item_id.to_string(),
+        message_id: view.message_id.to_string(),
+        channel_id: view.channel_id.to_string(),
+        requester_member_id: view.requester_member_id.to_string(),
+        requested_at: iso(view.requested_at),
+        expires_at: iso(view.expires_at),
     }
 }
 
@@ -283,71 +311,94 @@ pub async fn list(
     // ADR-0226 D10 · 증보 E6 (#7237) — stubs only, for every door that reads this page.
     let with_refs = state.message_refs_enabled;
 
-    let outcome: DbRejectable<(
-        momo_messaging::InboxPage,
-        Vec<ApprovalDto>,
-        Vec<TeamMemoryAdminNoticeDto>,
-        i64,
-    )> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            if !is_active_human_member_in_tx(conn, member_id).await? {
-                return Ok(Err(ApiError::forbidden(
-                    "not an active human workspace member",
-                )));
-            }
-            let page = list_inbox_within_in_tx(
-                conn,
-                workspace_id,
-                member_id,
-                filter,
-                cursor,
-                limit,
-                show_muted,
-                ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
-                with_refs,
-            )
-            .await?;
-            let approvals = if with_approvals {
-                list_approvals_in_tx(
-                    conn,
-                    workspace_id,
-                    member_id,
-                    "pending",
-                    APPROVALS_PENDING_LIMIT,
-                )
-                .await?
-                .iter()
-                .map(approval_dto)
-                .collect()
-            } else {
-                Vec::new()
-            };
-            let team_memory_notices = if with_approvals {
-                list_team_memory_admin_notices_in_tx(
-                    conn,
-                    workspace_id,
-                    member_id,
-                    TEAM_MEMORY_NOTICES_LIMIT,
-                )
-                .await?
-                .iter()
-                .map(team_memory_notice_dto)
-                .collect()
-            } else {
-                Vec::new()
-            };
-            let unread_notices = if is_person_session {
-                unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id).await?
-            } else {
-                0
-            };
-            Ok(Ok((page, approvals, team_memory_notices, unread_notices)))
-        })
-    })
-    .await;
+    struct InboxListLoaded {
+        page: momo_messaging::InboxPage,
+        approvals_pending: Vec<ApprovalDto>,
+        team_memory_notices: Vec<TeamMemoryAdminNoticeDto>,
+        mention_renotify: Option<MentionRenotifyDto>,
+        unread_notices: i64,
+    }
 
-    let (page, approvals_pending, team_memory_notices, unread_notices) =
-        settle_db("inbox.list", outcome)?;
+    let outcome: DbRejectable<InboxListLoaded> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if !is_active_human_member_in_tx(conn, member_id).await? {
+                    return Ok(Err(ApiError::forbidden(
+                        "not an active human workspace member",
+                    )));
+                }
+                let page = list_inbox_within_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    filter,
+                    cursor,
+                    limit,
+                    show_muted,
+                    ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
+                    with_refs,
+                )
+                .await?;
+                let approvals_pending = if with_approvals {
+                    list_approvals_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        "pending",
+                        APPROVALS_PENDING_LIMIT,
+                    )
+                    .await?
+                    .iter()
+                    .map(approval_dto)
+                    .collect()
+                } else {
+                    Vec::new()
+                };
+                let team_memory_notices = if with_approvals {
+                    list_team_memory_admin_notices_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        TEAM_MEMORY_NOTICES_LIMIT,
+                    )
+                    .await?
+                    .iter()
+                    .map(team_memory_notice_dto)
+                    .collect()
+                } else {
+                    Vec::new()
+                };
+                let mention_renotify = if with_approvals {
+                    latest_valid_mention_renotify_in_tx(conn, workspace_id, member_id)
+                        .await?
+                        .map(mention_renotify_dto)
+                } else {
+                    None
+                };
+                let unread_notices = if is_person_session {
+                    unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
+                        .await?
+                } else {
+                    0
+                };
+                Ok(Ok(InboxListLoaded {
+                    page,
+                    approvals_pending,
+                    team_memory_notices,
+                    mention_renotify,
+                    unread_notices,
+                }))
+            })
+        })
+        .await;
+
+    let InboxListLoaded {
+        page,
+        approvals_pending,
+        team_memory_notices,
+        mention_renotify,
+        unread_notices,
+    } = settle_db("inbox.list", outcome)?;
     let unread_count = page
         .unread_count
         .saturating_add(unread_notices)
@@ -358,6 +409,7 @@ pub async fn list(
         unread_count,
         approvals_pending,
         team_memory_notices,
+        mention_renotify,
     }))
 }
 

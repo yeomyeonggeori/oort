@@ -16510,6 +16510,16 @@ paths:
         for a deleted message, for a guest reader, and while `MOMO_MESSAGE_REFS_ENABLED` is off.
         Every door that reads this page (app session, developer token, the people's MCP) gets stubs
         only.
+
+
+        **`mentionRenotify` (ADR-0199 증보 3, #7508).** Optional single latest valid mention
+        re-notification request surfaced only on the first page (`cursor` absent) of a full human
+        app session (omitted on continuation pages, developer tokens, or when no valid request
+        exists). Re-evaluated at read time against the 24-hour display window, live message/channel/
+        membership integrity, existing `mention` inbox item, unread item + channel read cursor, and
+        recipient notification rules (DND, work hours, channel mute + `mention_overrides_mute`,
+        `kinds.mentionHuman`). Pure read: never mutates `items`, `nextCursor`, `unreadCount`, or
+        read state, and never notifies the requester.
       security:
         - bearerAuth: []
       parameters:
@@ -16736,6 +16746,74 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/workspaces/{workspaceId}/messages/{messageId}/mention-renotify:
+    post:
+      tags: [messages]
+      operationId: requestMentionRenotify
+      summary: Request a privacy-preserving mention re-notification for an authored message (ADR-0199 증보 3, #7508).
+      description: >
+        Full human app session only (`FullPersonSession`); agent bearers, developer tokens,
+        push tokens, and signed work hosts are refused with 403. Validates only the caller's
+        channel membership and authorship, objective source-message facts (non-archived public or
+        private channel root text message, unedited, undeleted, no quote reply, no group mention
+        or unresolved `@` token, exactly one human mention target other than the author, age
+        between 24 hours inclusive and 7 days exclusive), per-message once uniqueness, and
+        per-workspace/requester rolling 24-hour cap of 3. Never reads or branches on the target's
+        read state, inbox items, notification rules, or presence; identical 202 response, quota
+        consumption, and audit shape regardless of whether the target already read or muted the
+        message. Emits zero messages, outbox events, pushes, or webhooks.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: messageId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentionRenotifyRequest"}
+      responses:
+        "202":
+          description: Request accepted (or idempotently replayed for the same messageId and clientRequestId).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentionRenotifyResponse"}
+        "400":
+          description: Malformed UUID, malformed JSON, or unknown request field (`error.code = invalid_request`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a full active human session, workspace scope mismatch, or not the message author (`error.code = forbidden`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: Message not found, deleted, in another workspace, or caller is not an active channel member (`error.code = message_not_found`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            Message is ineligible (`renotify_ineligible`), already requested (`already_requested`),
+            or `clientRequestId` was already used for another message (`request_id_conflict`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429":
+          description: Per-workspace requester 24-hour limit (3) exceeded (`error.code = rate_limit_exceeded`, with `Retry-After` header).
+          headers:
+            Retry-After:
+              description: Whole seconds until the oldest request in the 24-hour window expires.
+              schema: {type: integer, minimum: 1, maximum: 86400}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
 
   /v1/workspaces/{workspaceId}/messages/{messageId}/push-reply:
     post:
@@ -34735,6 +34813,37 @@ components:
         approvalsPending:
           type: array
           items: {$ref: "#/components/schemas/ApprovalProjection"}
+        mentionRenotify:
+          $ref: "#/components/schemas/MentionRenotifyView"
+
+    MentionRenotifyRequest:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+
+    MentionRenotifyResponse:
+      type: object
+      additionalProperties: false
+      required: [status, messageId, requestedAt, expiresAt]
+      properties:
+        status: {type: string, enum: [accepted]}
+        messageId: {type: string, format: uuid}
+        requestedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+
+    MentionRenotifyView:
+      type: object
+      additionalProperties: false
+      required: [inboxItemId, messageId, channelId, requesterMemberId, requestedAt, expiresAt]
+      properties:
+        inboxItemId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        requesterMemberId: {type: string, format: uuid}
+        requestedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
 
     InboxItem:
       type: object
