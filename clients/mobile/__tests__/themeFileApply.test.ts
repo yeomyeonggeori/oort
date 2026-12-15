@@ -1,7 +1,7 @@
 import {exportWebThemeFile, readThemeFile, type ThemeFileLook} from '@momo/core/design/themeFile';
 import refusedThemeFileColors from '@momo/core/design/__fixtures__/themeFileColors.json';
 import {DEFAULT_APPEARANCE} from '@momo/core/design/appearance';
-import {applyPhoneThemeFile, type PhoneThemePorts} from '../src/design/themeFileApply';
+import {applyPhoneThemeFile, capturePhoneThemeSnapshot, restorePhoneThemeSnapshot, type PhoneThemePorts} from '../src/design/themeFileApply';
 
 // 폰이 세팅 파일을 입는 길(#6243, C10-26 폰 칸): 고친 색이 든 파일은 조작 0개, 없으면 아는 칸만 바뀌고 건너뛴 칸 이름이 남는다.
 
@@ -60,5 +60,18 @@ describe('폰이 세팅 파일을 입는 길', () => {
     const result = applyPhoneThemeFile(lookOf({wallpaper: {kind: 'solid', id: 'sage'}}), value);
     expect(result).toMatchObject({kind: 'applied', keptPhoto: true});
     expect(calls.some(call => call.startsWith('background:'))).toBe(false);
+  });
+
+  it('스냅샷을 뜬 뒤 되돌리면 적용 전 폰 모양(테마 · 색 모드 · 강조색 · 배경)으로 한 번에 돌아온다', () => {
+    const {value, calls} = ports({choice: 'dark', signal: {preset: 'seongun'}, background: {kind: 'solid', id: 'sage'}});
+    const before = capturePhoneThemeSnapshot('graphite', value);
+    applyPhoneThemeFile(lookOf({theme: 'noeul', scheme: 'light', signal: {preset: 'hongyeom'}, wallpaper: {kind: 'none'}}), value);
+    calls.length = 0;
+    restorePhoneThemeSnapshot(before, value);
+    expect(calls).toEqual([
+      'theme:graphite:dark',
+      'signal:{"preset":"seongun"}',
+      'background:{"kind":"solid","id":"sage"}',
+    ]);
   });
 });

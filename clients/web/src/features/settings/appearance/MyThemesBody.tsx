@@ -17,6 +17,7 @@ import {
   userThemeRef,
   type UserTheme,
   type UserThemeBase,
+  type UserThemeOrigin,
   type UserThemeOverrideKey,
   type UserThemeRole,
 } from "@momo/core/design/userTheme";
@@ -85,6 +86,27 @@ let draftSerial = 0;
 type Bases = Partial<Record<Mode, UserModeResult>>;
 
 const sameHex = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+function formatOriginDate(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
+
+function originLine(
+  origin: UserThemeOrigin | undefined,
+  t: ReturnType<typeof useFormatMessage>
+): string | null {
+  if (!origin) return null;
+  if (origin.kind === "received") {
+    return origin.edited
+      ? t("settings.myTheme.originStartedFrom", { name: origin.from })
+      : t("settings.myTheme.originReceived", { name: origin.from, date: formatOriginDate(origin.receivedAtMs) });
+  }
+  return origin.edited ? t("settings.myTheme.originMine") : t("settings.myTheme.originFile", { file: origin.fileName });
+}
 
 const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: PlainMessageKey; hint: PlainMessageKey }>> = {
   signal: { label: "settings.myTheme.roleSignal", hint: "settings.myTheme.roleSignalHint" },
@@ -690,7 +712,9 @@ export default function MyThemesBody() {
           <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="my-themes-group">
             <legend className="sr-only">{t("settings.myTheme.title")}</legend>
             <div className="theme-gallery-grid" data-count={themes.length + 1} data-tile-names="two-lines">
-              {themes.map((theme) => (
+              {themes.map((theme) => {
+                const origin = originLine(theme.origin, t);
+                return (
                 // 메뉴 단추는 타일 옆, 이름 줄 높이에 선다(미리보기의 강조색 칩을 가리지 않는다).
                 <div key={theme.id} className="flex min-w-0 items-end gap-1">
                   <div className="min-w-0 flex-1">
@@ -703,6 +727,11 @@ export default function MyThemesBody() {
                     name={groupName}
                     onSelect={() => updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal })}
                   />
+                  {origin ? (
+                    <p className="mt-0.5 truncate text-meta text-ink-muted" data-testid={`my-theme-origin-${theme.id}`}>
+                      {origin}
+                    </p>
+                  ) : null}
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -746,7 +775,8 @@ export default function MyThemesBody() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              ))}
+                );
+              })}
               <div className="flex min-h-control-lg items-start">
                 <Button ref={createRef} type="button" variant="secondary" onClick={create} data-testid={MY_THEMES_CARD_TEST_ID.create}>
                   <Plus aria-hidden="true" />

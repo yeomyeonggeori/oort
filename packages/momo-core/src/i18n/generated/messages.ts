@@ -5304,6 +5304,10 @@ export const messageKeys = [
   "settings.myTheme.modeLight",
   "settings.myTheme.name",
   "settings.myTheme.nameInvalid",
+  "settings.myTheme.originFile",
+  "settings.myTheme.originMine",
+  "settings.myTheme.originReceived",
+  "settings.myTheme.originStartedFrom",
   "settings.myTheme.preview",
   "settings.myTheme.previewHint",
   "settings.myTheme.reasonBand",
@@ -5511,6 +5515,8 @@ export const messageKeys = [
   "settings.thisSetting.nameInvalid",
   "settings.thisSetting.photoLeftOut",
   "settings.thisSetting.received",
+  "settings.thisSetting.revert",
+  "settings.thisSetting.reverted",
   "settings.thisSetting.saved",
   "settings.thisSetting.saveToMine",
   "settings.thisSetting.share",
@@ -5533,6 +5539,11 @@ export const messageKeys = [
   "settings.thisSetting.summaryPlain",
   "settings.thisSetting.title",
   "settings.thisSetting.tooLarge",
+  "settings.thisSetting.tryingOn",
+  "settings.thisSetting.tryOn",
+  "settings.thisSetting.tryOnAppliedUndo",
+  "settings.thisSetting.tryOnBeamLabel",
+  "settings.thisSetting.tryOnRemaining",
   "settings.thisSetting.unreadable",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
@@ -14226,6 +14237,17 @@ export const argumentSpecs = {
   "settings.myTheme.modeLight": {},
   "settings.myTheme.name": {},
   "settings.myTheme.nameInvalid": {},
+  "settings.myTheme.originFile": {
+    "file": "string"
+  },
+  "settings.myTheme.originMine": {},
+  "settings.myTheme.originReceived": {
+    "date": "string",
+    "name": "string"
+  },
+  "settings.myTheme.originStartedFrom": {
+    "name": "string"
+  },
   "settings.myTheme.preview": {},
   "settings.myTheme.previewHint": {
     "base": "string"
@@ -14488,6 +14510,8 @@ export const argumentSpecs = {
   "settings.thisSetting.nameInvalid": {},
   "settings.thisSetting.photoLeftOut": {},
   "settings.thisSetting.received": {},
+  "settings.thisSetting.revert": {},
+  "settings.thisSetting.reverted": {},
   "settings.thisSetting.saved": {
     "file": "string"
   },
@@ -14521,6 +14545,20 @@ export const argumentSpecs = {
   },
   "settings.thisSetting.title": {},
   "settings.thisSetting.tooLarge": {},
+  "settings.thisSetting.tryingOn": {
+    "name": "string"
+  },
+  "settings.thisSetting.tryOn": {},
+  "settings.thisSetting.tryOnAppliedUndo": {
+    "name": "string"
+  },
+  "settings.thisSetting.tryOnBeamLabel": {
+    "name": "string",
+    "remaining": "string"
+  },
+  "settings.thisSetting.tryOnRemaining": {
+    "remaining": "string"
+  },
   "settings.thisSetting.unreadable": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
@@ -22172,6 +22210,10 @@ export interface MessageArgs {
   "settings.myTheme.modeLight": Record<string, never>;
   "settings.myTheme.name": Record<string, never>;
   "settings.myTheme.nameInvalid": Record<string, never>;
+  "settings.myTheme.originFile": { file: string };
+  "settings.myTheme.originMine": Record<string, never>;
+  "settings.myTheme.originReceived": { date: string; name: string };
+  "settings.myTheme.originStartedFrom": { name: string };
   "settings.myTheme.preview": Record<string, never>;
   "settings.myTheme.previewHint": { base: string };
   "settings.myTheme.reasonBand": Record<string, never>;
@@ -22379,6 +22421,8 @@ export interface MessageArgs {
   "settings.thisSetting.nameInvalid": Record<string, never>;
   "settings.thisSetting.photoLeftOut": Record<string, never>;
   "settings.thisSetting.received": Record<string, never>;
+  "settings.thisSetting.revert": Record<string, never>;
+  "settings.thisSetting.reverted": Record<string, never>;
   "settings.thisSetting.saved": { file: string };
   "settings.thisSetting.saveToMine": Record<string, never>;
   "settings.thisSetting.share": Record<string, never>;
@@ -22401,6 +22445,11 @@ export interface MessageArgs {
   "settings.thisSetting.summaryPlain": { base: string };
   "settings.thisSetting.title": Record<string, never>;
   "settings.thisSetting.tooLarge": Record<string, never>;
+  "settings.thisSetting.tryingOn": { name: string };
+  "settings.thisSetting.tryOn": Record<string, never>;
+  "settings.thisSetting.tryOnAppliedUndo": { name: string };
+  "settings.thisSetting.tryOnBeamLabel": { name: string; remaining: string };
+  "settings.thisSetting.tryOnRemaining": { remaining: string };
   "settings.thisSetting.unreadable": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };

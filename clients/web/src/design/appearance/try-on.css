@@ -1,0 +1,34 @@
+/* =============================================================================
+ * 세팅 입어 보기 빛줄기와 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 · 시안 20 S5).
+ *
+ * - 창 위쪽 가장자리를 따라 빛줄기가 흐르며, 누르면 이름 · 남은 시간 · 적용 · 되돌리기가 든 알약이 열리거나 접힌다.
+ * - 동작 줄이기(prefers-reduced-motion: reduce)에서는 움직이지 않는 옅은 고정 테두리로 물러난다.
+ * - 모든 색과 시간은 디자인 토큰만 쓴다(원색 · 숫자 ms 리터럴 0건).
+ * ============================================================================= */
+
+@keyframes try-on-beam-shimmer {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.try-on-beam {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--signal) 45%, transparent),
+    var(--signal),
+    color-mix(in srgb, var(--signal) 45%, transparent)
+  );
+  animation: try-on-beam-shimmer var(--motion-arrival) var(--motion-ease-standard) infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .try-on-beam {
+    background: color-mix(in srgb, var(--signal) 55%, transparent);
+    animation: none;
+  }
+}
