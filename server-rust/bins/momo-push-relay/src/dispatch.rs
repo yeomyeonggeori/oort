@@ -212,7 +212,7 @@ pub(crate) const TEST_DISPATCH_JSON: &str = r#"{"schema":"momo.push.dispatch.v2"
 
 impl PushDispatch {
     /// True when this dispatch is a silent iOS app-icon badge update (ADR-0109 D6, #7494):
-    /// `apns-push-type: background`, `apns-priority: 5`, and `{"aps":{"badge":N,"content-available":1}}`
+    /// `apns-push-type: alert` (no text), `apns-priority: 5`, and `{"aps":{"badge":N}}`
     /// with no alert, no sound, no `mutable-content`, and no `momo` envelope.
     pub fn is_silent_badge(&self) -> bool {
         self.reason == BADGE_SYNC_REASON
@@ -324,8 +324,9 @@ impl PushDispatch {
 ///
 /// * `Alert` — static placeholder alert + id-only `momo` envelope; the device NSE fetches the real
 ///   content from its own server.
-/// * `SilentBadge` — ADR-0109 D6 (#7494): `badge_sync` carries only `aps.badge` and
-///   `aps.content-available: 1` (no alert, no sound, no `mutable-content`, no `momo` object).
+/// * `SilentBadge` — ADR-0109 D6 (#7494): `badge_sync` is a badge-only push (`apns-push-type: alert`,
+///   no text) carrying only `aps.badge` (no alert, no sound, no `content-available`, no
+///   `mutable-content`, no `momo` object).
 #[derive(Debug, Serialize)]
 pub struct AlertApnsPayload {
     pub aps: Aps,
@@ -342,8 +343,6 @@ pub enum ApnsPayload {
 #[derive(Debug, Serialize)]
 pub struct SilentBadgeAps {
     pub badge: i64,
-    #[serde(rename = "content-available")]
-    pub content_available: u8,
 }
 
 #[derive(Debug, Serialize)]
@@ -388,7 +387,6 @@ impl ApnsPayload {
             return ApnsPayload::SilentBadge {
                 aps: SilentBadgeAps {
                     badge: dispatch.badge,
-                    content_available: 1,
                 },
             };
         }
@@ -920,8 +918,8 @@ mod tests {
         }
     }
 
-    /// ADR-0109 D6 (#7494): `badge_sync` produces a silent APNs payload with ONLY `aps.badge` and
-    /// `aps.content-available: 1` — zero alert, zero sound, zero `mutable-content`, zero `momo`
+    /// ADR-0109 D6 (#7494): `badge_sync` produces a badge-only APNs payload with ONLY `aps.badge`
+    /// — zero alert, zero sound, zero `content-available`, zero `mutable-content`, zero `momo`
     /// envelope, zero message/channel/person content. Non-iOS, wrong category, or non-nil ids are
     /// refused (fail-closed).
     #[test]
@@ -949,15 +947,15 @@ mod tests {
         let aps_keys: BTreeSet<&str> = aps.keys().map(String::as_str).collect();
         assert_eq!(
             aps_keys,
-            BTreeSet::from(["badge", "content-available"]),
-            "silent badge `aps` must carry only badge and content-available"
+            BTreeSet::from(["badge"]),
+            "badge-only `aps` must carry only badge"
         );
         assert_eq!(aps["badge"], 0);
-        assert_eq!(aps["content-available"], 1);
         let text = String::from_utf8(encoded).unwrap();
         for forbidden in [
             "alert",
             "sound",
+            "content-available",
             "title",
             "body",
             "mutable-content",

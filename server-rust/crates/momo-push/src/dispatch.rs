@@ -85,8 +85,8 @@ pub enum PushReason {
     /// #7494): the tenth wire reason, under `momo.system`. **Judgment never selects it** —
     /// [`PushReason::from_db`] does not know the label — because it is produced only by the
     /// `push_system` feed when `read_state.last_read_seq` advances. The relay converts this reason
-    /// into a silent `apns-push-type: background` / `apns-priority: 5` APNs payload carrying only
-    /// `{"aps":{"badge":N,"content-available":1}}` (no alert, no sound, no `momo` object).
+    /// into a badge-only `apns-push-type: alert` / `apns-priority: 5` APNs payload carrying only
+    /// `{"aps":{"badge":N}}` (no alert, no sound, no content-available, no `momo` object).
     ///
     /// **Deploy order (ADR-0120 A-6):** the relay first, then the notifier, then the server, then
     /// the app.

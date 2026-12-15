@@ -105,13 +105,26 @@ export type ForegroundDecision =
     }
   | {show: false; why: 'viewing' | 'silent-badge'};
 
+/** 보일 글(비어 있지 않은 문자열, 또는 title/body 중 비어 있지 않은 것)이 있는가. */
+function hasAlertText(alert: unknown): boolean {
+  if (alert === undefined || alert === null) return false;
+  if (typeof alert === 'string') return alert.trim() !== '';
+  if (typeof alert === 'object' && !Array.isArray(alert)) {
+    const a = alert as Record<string, unknown>;
+    return ['title', 'subtitle', 'body'].some(
+      k => typeof a[k] === 'string' && (a[k] as string).trim() !== '',
+    ) || ['title-loc-key', 'loc-key'].some(k => a[k] !== undefined && a[k] !== null);
+  }
+  return true;
+}
+
 /**
  * 숫자만 바꾸는 조용한 배지 동기화 푸시인가 (ADR-0109 D6, #7494).
  *
- * 릴레이가 보내는 APNs 본문은 `{"aps":{"badge":N,"content-available":1}}` 뿐이라
- * `alert`·`sound`·`momo`가 없고, 정상 경로에서는 iOS가 `willPresent`를 부르지 않는다.
- * 그래도 어떤 경로로든 포그라운드 처리기에 닿았을 때 `unreadable`로 오인해 빈 배너나
- * 알림 센터 항목을 띄우지 않도록 여기서 숨긴다.
+ * 릴레이가 보내는 APNs 본문은 `{"aps":{"badge":N}}` 뿐이다(`apns-push-type: alert`, 글 없음 —
+ * 배경 푸시는 아이콘 숫자를 바꾸는 데 쓰이지 않는다는 Apple 안내를 따른다). alert 종류라
+ * 앞에 떠 있으면 iOS가 `willPresent`를 부르므로, 본문이 비고 badge만 있는 푸시는 여기서 숨겨
+ * 빈 배너 · 소리 · 알림 센터 항목이 생기지 않게 한다. (예전 `content-available` 동반 모양도 같은 규칙으로 숨는다.)
  */
 function isSilentBadgePayload(payload: unknown): boolean {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
@@ -136,7 +149,7 @@ function isSilentBadgePayload(payload: unknown): boolean {
     typeof apsObj.badge === 'number' &&
     Number.isFinite(apsObj.badge) &&
     apsObj.badge >= 0;
-  const hasAlert = apsObj.alert !== undefined && apsObj.alert !== null;
+  const hasAlert = hasAlertText(apsObj.alert);
   const hasSound = apsObj.sound !== undefined && apsObj.sound !== null;
   return hasBadge && !hasAlert && !hasSound;
 }

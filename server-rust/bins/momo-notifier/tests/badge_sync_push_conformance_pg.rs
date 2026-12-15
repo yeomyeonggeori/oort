@@ -645,14 +645,14 @@ async fn real_relay_apns_payload_carries_only_badge_and_zero_content_channel_or_
     assert_eq!(top_keys, BTreeSet::from(["aps"]));
     let aps = object["aps"].as_object().unwrap();
     let aps_keys: BTreeSet<&str> = aps.keys().map(String::as_str).collect();
-    assert_eq!(aps_keys, BTreeSet::from(["badge", "content-available"]));
+    assert_eq!(aps_keys, BTreeSet::from(["badge"]));
     assert_eq!(aps["badge"], 1);
-    assert_eq!(aps["content-available"], 1);
 
     for forbidden in [
         marker(),
         "alert",
         "sound",
+        "content-available",
         "momo",
         "mutable-content",
         "channel",

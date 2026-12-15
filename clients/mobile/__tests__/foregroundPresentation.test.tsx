@@ -424,8 +424,11 @@ describe('결정: 봉투를 못 읽으면 보인다 — 숨기는 쪽으로 실�
   // 어떤 경로로든 포그라운드 처리기에 닿아도 빈 배너나 알림 센터 항목을 남기지 않도록 숨긴다.
   describe('숫자만 바꾸는 조용한 배지 동기화 푸시는 알림 센터에 남기지 않는다 (#7494)', () => {
     it.each([
-      ['badge 0 (모두 읽음)', {aps: {badge: 0, 'content-available': 1}}],
-      ['badge 3 (일부 읽음)', {aps: {badge: 3, 'content-available': 1}}],
+      ['badge 0 (모두 읽음)', {aps: {badge: 0}}],
+      ['badge 3 (일부 읽음)', {aps: {badge: 3}}],
+      ['예전 모양(content-available 동반)', {aps: {badge: 3, 'content-available': 1}}],
+      ['빈 alert 문자열', {aps: {badge: 2, alert: ''}}],
+      ['빈 alert 객체', {aps: {badge: 2, alert: {title: '', body: ''}}}],
       ['badge_sync 이유 봉투', relayPayload({channelId: DESIGN, category: 'momo.system', reason: 'badge_sync'})],
     ])('어느 화면에서도 숨긴다 — %s', async (_label, payload) => {
       expect(decideForeground(payload, null)).toEqual({show: false, why: 'silent-badge'});

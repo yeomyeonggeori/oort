@@ -117,8 +117,8 @@ export const PUSH_ENVELOPE_SCHEMA = 'momo.push.notification.v2';
  *  channel or DM, category `momo.message`, id-only envelope naming that channel and its
  *  record message; a tap opens the channel without auto-joining.
  *
- *  Ten since ADR-0109 D6 (#7494): `badge_sync` is a silent badge-only APNs push
- *  (`apns-push-type: background`, `{"aps":{"badge":N,"content-available":1}}`) sent when
+ *  Ten since ADR-0109 D6 (#7494): `badge_sync` is a badge-only APNs push (alert type,
+ *  no text: `apns-push-type: alert`, `{"aps":{"badge":N}}`) sent when
  *  another device reads messages so the iOS home-screen icon badge stays in sync. */
 export const PUSH_REASONS = [
   'dm',

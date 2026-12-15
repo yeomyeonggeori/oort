@@ -223,7 +223,7 @@ impl LiveApnsSender {
         let payload = serde_json::to_vec(&ApnsPayload::from_dispatch(dispatch))
             .map_err(|error| SenderError::Transport(error.to_string()))?;
         let (push_type, priority, apns_collapse_id) = if dispatch.is_silent_badge() {
-            ("background", "5", format!("b:{}", dispatch.device_id))
+            ("alert", "5", format!("b:{}", dispatch.device_id))
         } else {
             ("alert", "10", dispatch.collapse_id.clone())
         };
@@ -406,11 +406,11 @@ mod tests {
         let _ = std::fs::remove_file(&key_path);
     }
 
-    /// ADR-0109 D6 (#7494): a `badge_sync` dispatch goes to APNs with `apns-push-type: background`,
-    /// `apns-priority: 5`, `apns-collapse-id: b:<device_id>`, and a body containing only
-    /// `{"aps":{"badge":N,"content-available":1}}` (no alert, no sound, no `momo`).
+    /// ADR-0109 D6 (#7494): a `badge_sync` dispatch goes to APNs as a badge-only push with
+    /// `apns-push-type: alert`, `apns-priority: 5`, `apns-collapse-id: b:<device_id>`, and a body
+    /// containing only `{"aps":{"badge":N}}` (no alert, no sound, no content-available, no `momo`).
     #[tokio::test]
-    async fn live_sender_sends_silent_badge_with_background_headers_and_badge_only_body() {
+    async fn live_sender_sends_badge_only_push_with_alert_type_low_priority_and_badge_only_body() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (seen_tx, seen_rx) = tokio::sync::oneshot::channel::<(String, Vec<u8>)>();
@@ -457,7 +457,11 @@ mod tests {
 
         let (headers, body) = seen_rx.await.unwrap();
         assert!(
-            headers.contains("apns-push-type: background"),
+            headers.contains("apns-push-type: alert"),
+            "headers: {headers}"
+        );
+        assert!(
+            !headers.contains("apns-push-type: background"),
             "headers: {headers}"
         );
         assert!(headers.contains("apns-priority: 5"), "headers: {headers}");
@@ -466,10 +470,7 @@ mod tests {
             "headers: {headers}"
         );
         let object: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(
-            object,
-            serde_json::json!({ "aps": { "badge": 4, "content-available": 1 } })
-        );
+        assert_eq!(object, serde_json::json!({ "aps": { "badge": 4 } }));
         let _ = std::fs::remove_file(&key_path);
     }
 
