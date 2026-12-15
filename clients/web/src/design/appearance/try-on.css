@@ -1,12 +1,78 @@
 /* =============================================================================
  * 세팅 입어 보기 빛줄기와 알약 (#6245, ADR-0186 C10-3 9 · C10-22 3 · 시안 8b C20 · 시안 20 S5).
  *
- * - 창 네 가장자리를 따라 빛줄기가 한 바퀴(3.8초) 돌며, 가장자리를 누르면 알약이 열리거나 접힌다.
- * - 동작 줄이기(prefers-reduced-motion: reduce)에서는 움직이지 않는 옅은 고정 테두리(2px)로 물러난다.
- * - 알약과 되돌리기 줄은 셸 위의 in-flow 자리(.try-on-dock)에 서서 관제 요약 줄(대기 중인 작업)과
- *   대화 머리를 어느 폭(1280 · 900 · 390)에서도 덮지 않는다.
- * - 모든 색 · 간격 · 층은 디자인 토큰만 쓴다(원색 · 임의 z-index · ms 리터럴 0건).
+ * - 창 네 가장자리를 따라 빛줄기가 한 바퀴(3.8초, 시안 C20 고정값) 돌며, 가장자리를 누르면 알약이 열리거나 접힌다.
+ * - 동작 줄이기(prefers-reduced-motion: reduce)에서는 움직이지 않는 옅은 고정 테두리(2px, opacity 0.4)로 물러난다.
+ * - 알약과 되돌리기 줄(.try-on-dock)은 확정 장면 「가」대로 앱 레이아웃을 밀지 않는 고정 떠 있음(position: fixed)으로 서고,
+ *   관제 요약 줄(대기 중인 작업) · 대화 머리 · 설정 탭 줄 아래에 자리해 어느 폭(1280 · 900 · 390)에서도 겹치지 않는다.
+ * - 600px 미만 폰 폭에서는 보이는 빛줄기 모양(3px 테두리)은 그대로 두고, 다시 여는 누름 영역(.try-on-beam-hit)을
+ *   최소 터치 크기(--tap-target = 44px)로 넓힌다.
+ * - 색 · 간격 · 층은 디자인 토큰을 쓴다(원색 · 임의 z-index · ms 리터럴 0건).
  * ============================================================================= */
+
+:root {
+  --try-on-shell-offset: var(--spacing-0);
+  --try-on-dock-top: var(--spacing-4);
+}
+
+@media (width >= 600px) {
+  :root {
+    --try-on-shell-offset: var(--spacing-0);
+    --try-on-dock-top: calc(var(--spacing-4) + var(--try-on-shell-offset));
+  }
+
+  /* 데스크탑 셸 · 접힌 사이드바 · 「내 작업」은 본문 판이 상단 줄(40px) 아래에서 시작한다(tokens.css app-shell). */
+  :root:has(
+    .app-shell:is([data-desktop-shell], [data-sidebar-collapsed], [data-work-rail]):not(
+      [data-settings-surface]
+    )
+  ) {
+    --try-on-shell-offset: var(--spacing-8);
+  }
+
+  /* 관제 요약 줄(대기 중인 작업) · 대화 머리 아래로 띄워 두 줄의 글과 단추를 덮지 않는다. */
+  :root:has([data-testid="ade-summary"]) {
+    --try-on-dock-top: calc(var(--spacing-control-lg) + var(--spacing-3) + var(--try-on-shell-offset));
+  }
+
+  :root:has(.channel-head) {
+    --try-on-dock-top: calc(var(--spacing-control-lg) + var(--spacing-field) + var(--try-on-shell-offset));
+  }
+
+  :root:has([data-testid="ade-summary"]):has(.channel-head) {
+    --try-on-dock-top: calc(
+      var(--spacing-control-lg) + var(--spacing-control-lg) + var(--spacing-8) +
+        var(--try-on-shell-offset)
+    );
+  }
+}
+
+@media (width < 600px) {
+  :root {
+    --try-on-dock-top: calc(var(--spacing-3) + env(safe-area-inset-top, 0px));
+  }
+
+  :root:has([data-testid="ade-summary"]) {
+    --try-on-dock-top: calc(var(--tap-target) + var(--spacing-2) + env(safe-area-inset-top, 0px));
+  }
+
+  :root:has(.settings-nav) {
+    --try-on-dock-top: calc(var(--tap-target) + var(--spacing-3) + env(safe-area-inset-top, 0px));
+  }
+
+  :root:has(.channel-head) {
+    --try-on-dock-top: calc(
+      var(--spacing-control-lg) + var(--spacing-6) + env(safe-area-inset-top, 0px)
+    );
+  }
+
+  :root:has([data-testid="ade-summary"]):has(.channel-head) {
+    --try-on-dock-top: calc(
+      var(--tap-target) + var(--spacing-control-lg) + var(--spacing-6) + var(--spacing-1) +
+        env(safe-area-inset-top, 0px)
+    );
+  }
+}
 
 @property --try-on-beam-angle {
   syntax: "<angle>";
@@ -59,8 +125,8 @@
   }
 }
 
-/* 창 위쪽 가장자리 빛줄기 누름 띠(고정 간격 토큰 --spacing-2 = 8px).
- * 키보드 초점이 가면 8px 띠 전체에 신호 톤과 안쪽 초점 고리가 함께 보여 초점 자리가 늘 눈에 띈다.
+/* 창 위쪽 가장자리 빛줄기 누름 띠(넓은 창: 고정 간격 토큰 --spacing-2 = 8px).
+ * 키보드 초점이 가면 띠 전체에 신호 톤과 안쪽 초점 고리가 함께 보여 초점 자리가 늘 눈에 띈다.
  * 눌림은 스케일이 아니라 채움이다(전폭 띠, B4-3). */
 .try-on-beam-hit {
   position: fixed;
@@ -85,12 +151,16 @@
   background: var(--surface-pressed);
 }
 
-/* 나머지 세 가장자리(오른쪽 · 아래 · 왼쪽) 포인터 누름 띠(시안 8b C20: 어느 가장자리를 눌러도 알약 여닫기).
+/* 나머지 가장자리 포인터 누름 띠(시안 8b C20: 어느 가장자리를 눌러도 알약 여닫기).
  * <button>의 자식으로 두어 별도 Tab 정거장을 만들지 않고 클릭만 단추로 올린다. */
 .try-on-beam-side {
   position: fixed;
   pointer-events: auto;
   cursor: pointer;
+}
+
+.try-on-beam-side-top {
+  display: none;
 }
 
 .try-on-beam-side-right {
@@ -111,29 +181,69 @@
   inline-size: var(--spacing-1);
 }
 
-/* 알약 · 되돌리기 줄 자리: 앱 바깥 flex 열에 in-flow로 서서 관제 요약 줄(대기 중인 작업)과 대화 머리를 덮지 않는다.
- * 위쪽 여백은 빛줄기 누름 띠(--spacing-2 = 8px)만큼 비워 빛줄기와 겹치지 않는다. */
+/* 폰 폭(600px 미만): 보이는 3px 빛줄기는 그대로 두고, 누름 영역만 44px(--tap-target) 이상으로 넓힌다.
+ * 머리 줄(대기 중인 작업 · 대화 머리 · 설정 탭) 아래 오른쪽 가장자리에 놓아 머리 조작을 가로채지 않는다. */
+@media (width < 600px) {
+  .try-on-beam-hit {
+    inset-inline: auto 0;
+    inset-block-start: var(--try-on-dock-top);
+    inline-size: var(--tap-target);
+    block-size: var(--tap-target);
+    min-inline-size: var(--tap-target);
+    min-block-size: var(--tap-target);
+  }
+
+  .try-on-beam-hit[aria-expanded="true"] {
+    inset-block-start: calc(var(--try-on-dock-top) + var(--tap-target) + var(--spacing-4));
+  }
+
+  .try-on-beam-side-top {
+    display: block;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: var(--spacing-1);
+  }
+
+  .try-on-beam-side-right {
+    inset-block: var(--spacing-1) 0;
+  }
+
+  .try-on-beam-side-left {
+    inset-block: var(--spacing-1) 0;
+  }
+}
+
+/* 알약 · 되돌리기 줄 자리(시안 20 S5 확정 장면 「가」): 앱 레이아웃을 밀지 않는 고정 떠 있음(position: fixed).
+ * 컨테이너는 pointer-events: none 이고 안쪽 알약(.try-on-pill) · 오류 줄(.try-on-error)만 클릭을 받는다. */
 .try-on-dock {
+  position: fixed;
+  inset-block-start: var(--try-on-dock-top);
+  inset-inline: 0;
+  z-index: var(--layer-content-float);
+  pointer-events: none;
   display: flex;
-  flex-shrink: 0;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--spacing-1);
-  padding-block: var(--spacing-2) var(--spacing-1);
-  padding-inline: var(--spacing-3);
-  background-color: var(--band, var(--canvas-top));
+  padding-inline: var(--spacing-4);
+}
+
+@media (width >= 600px) {
+  /* 사이드바가 열려 있을 때는 본문 판 폭 안쪽에만 알약이 머물도록 왼쪽 시작선을 사이드바 너비만큼 비운다. */
+  :root:has(.app-shell:not([data-sidebar-collapsed]):not([data-settings-surface])) .try-on-dock {
+    padding-inline: calc(var(--w-sidebar) + var(--spacing-3)) var(--spacing-4);
+  }
 }
 
 @media (width < 600px) {
   .try-on-dock {
     align-items: center;
     padding-inline: var(--spacing-2);
-    background-color: var(--sheet);
-    border-block-end: 1px solid var(--line);
   }
 }
 
 .try-on-pill {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
@@ -147,6 +257,11 @@
   padding-inline: var(--spacing-3);
 }
 
+.try-on-error {
+  pointer-events: auto;
+  max-inline-size: 100%;
+}
+
 .try-on-pill-subject {
   min-inline-size: 0;
   max-inline-size: var(--spacing-pane-sm);
@@ -155,9 +270,13 @@
   white-space: nowrap;
 }
 
+/* 적용 뒤 되돌리기 줄: 이름 칸(.try-on-undo-name)만 줄임표를 받고, 「적용했어요」 동사와 단추는 줄지 않는다. */
 .try-on-undo-label {
   min-inline-size: 0;
-  max-inline-size: var(--spacing-action-band);
+}
+
+.try-on-undo-name {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

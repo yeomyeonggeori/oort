@@ -7,7 +7,7 @@ import { USER_THEME_MAX, serializeUserThemes, WEB_USER_THEMES_ENTRY, type UserTh
 import { installWebLocks, uninstallTabLocks } from "@/design/tabLockTestKit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import {
   APPEARANCE_STORAGE_KEY,
   getAppearance,
@@ -180,7 +180,7 @@ describe("세팅 입어 보기 · 되돌리기 · 출처 (#6245)", () => {
     expect(screen.getByTestId("theme-try-on-remaining").textContent).toContain("입어 보는 중 ·");
   });
 
-  it("초점 순서 · 겹침 없음 · 터치 크기: 입어 보기가 꺼져 있으면 빛줄기 초점 정거장이 0이고, 켜면 in-flow 자리로 대기 중인 작업 줄 위에 선다", async () => {
+  it("초점 순서 · 레이아웃 밀림 0 · 터치 크기: 입어 보기가 꺼져 있으면 초점 정거장이 0이고, 켜면 떠 있는 알약으로 앱을 밀지 않는다", async () => {
     const inspected = inspectThemeText(SAMPLE_FILE, "sea.oort-theme.json", SAMPLE_FILE.length, { keepFontSize: true });
     if (inspected.kind !== "ready") throw new Error("expected ready");
 
@@ -209,7 +209,8 @@ describe("세팅 입어 보기 · 되돌리기 · 출처 (#6245)", () => {
     expect(screen.queryByTestId("theme-try-on-beam")).toBeNull();
     expect(focusableIds()).toEqual(["ade-summary", "sidebar-toggle"]);
 
-    // 입어 보기 시작: 빛줄기(높이 h-2) + 알약 단추(tap-target)가 초점 순서 앞에 서고, in-flow dock이 앱 본문(ade-summary) 앞에 온다.
+    // 입어 보기 시작: 빛줄기(tap-target + 4가장자리) + 알약 단추(tap-target)가 초점 순서 앞에 서고,
+    // 루트 래퍼와 .try-on-dock은 고정 떠 있음으로 앱 본문을 밀어 내리지 않는다(레이아웃 밀림 0).
     act(() => {
       startThemeTryOn(inspected.plan, inspected.look.name, {
         key: "card:att-order",
@@ -229,32 +230,126 @@ describe("세팅 입어 보기 · 되돌리기 · 출처 (#6245)", () => {
       "sidebar-toggle",
     ]);
 
+    const root = screen.getByTestId("theme-try-on-root");
     const dock = screen.getByTestId("theme-try-on-dock");
+    const beam = screen.getByTestId("theme-try-on-beam");
     const appBody = screen.getByTestId("app-body");
+    expect(root.className).not.toContain("shrink-0");
     expect(dock.className).toContain("try-on-dock");
-    expect(dock.className).not.toContain("fixed");
     expect(dock.compareDocumentPosition(appBody) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
+    // 390px 폰 폭에서도 접은 알약을 다시 여는 빛줄기 단추와 알약 단추가 모두 44px(tap-target)을 확보한다.
+    expect(beam.className).toContain("tap-target");
+    expect(beam.querySelectorAll(".try-on-beam-side")).toHaveLength(4);
     expect(screen.getByTestId("theme-try-on-apply").className).toContain("tap-target");
     expect(screen.getByTestId("theme-try-on-revert").className).toContain("tap-target");
 
-    // 빛줄기로 알약을 접으면 알약 단추는 초점에서 빠지고, 보이는 빛줄기는 남아 다시 열 수 있다.
-    fireEvent.click(screen.getByTestId("theme-try-on-beam"));
+    // 위쪽 · 오른쪽 가장자리 띠 클릭도 단추로 올라가 알약을 접고 다시 연다(별도 Tab 정거장 0).
+    const topSide = beam.querySelector<HTMLElement>(".try-on-beam-side-top");
+    const rightSide = beam.querySelector<HTMLElement>(".try-on-beam-side-right");
+    expect(topSide).not.toBeNull();
+    expect(rightSide).not.toBeNull();
+    fireEvent.click(topSide!);
+    expect(screen.queryByTestId("theme-try-on-pill")).toBeNull();
+    expect(beam.getAttribute("aria-expanded")).toBe("false");
     expect(focusableIds()).toEqual(["theme-try-on-beam", "ade-summary", "sidebar-toggle"]);
 
-    // 다시 열고 적용하면 in-flow 되돌리기 줄이 서고, 되돌리기 · 닫기 단추도 tap-target을 갖는다.
-    fireEvent.click(screen.getByTestId("theme-try-on-beam"));
+    fireEvent.click(rightSide!);
+    expect(screen.getByTestId("theme-try-on-pill")).toBeTruthy();
+    expect(beam.getAttribute("aria-expanded")).toBe("true");
+
+    // 적용하면 떠 있는 되돌리기 줄(.try-on-dock)이 서고, 되돌리기 · 닫기 단추도 tap-target을 갖는다.
     fireEvent.click(screen.getByTestId("theme-try-on-apply"));
     await waitFor(() => {
       expect(screen.getByTestId("theme-undo-bar")).toBeTruthy();
     });
     const undoBar = screen.getByTestId("theme-undo-bar");
     expect(undoBar.className).toContain("try-on-dock");
-    expect(undoBar.className).not.toContain("fixed");
     expect(undoBar.compareDocumentPosition(appBody) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId("theme-undo-bar-revert").className).toContain("tap-target");
     expect(screen.getByTestId("theme-undo-bar-close").className).toContain("tap-target");
     expect(screen.queryByTestId("theme-try-on-beam")).toBeNull();
+  });
+
+  it("긴 이름(28자, TRY_NIGHT)을 적용한 되돌리기 줄은 이름 칸만 줄이고 「적용했어요」 동사와 단추는 줄이지 않는다(한/영)", async () => {
+    const LONG_NAME = "밤바다 Night Sea for 디자인팀 겨울 회의";
+    expect(LONG_NAME.length).toBe(28);
+    const LONG_FILE = JSON.stringify({
+      format: "oort-theme",
+      version: 1,
+      id: "night-sea",
+      name: LONG_NAME,
+      extends: "oort:graphite",
+      scheme: "dark",
+      overrides: { dark: { ink: hex(0xf1, 0xf3, 0xf7) } },
+      text: { density: "compact" },
+    });
+
+    const inspected = inspectThemeText(LONG_FILE, "night.oort-theme.json", LONG_FILE.length, { keepFontSize: true });
+    if (inspected.kind !== "ready") throw new Error("expected ready");
+
+    const { rerender } = render(wrap(<ThemeTryOnBar />));
+
+    act(() => {
+      startThemeTryOn(inspected.plan, inspected.look.name, {
+        key: "card:att-long",
+        text: LONG_FILE,
+        fileName: "night.oort-theme.json",
+        bytes: LONG_FILE.length,
+        keepFontSize: true,
+        origin: { kind: "received", from: "박지훈", receivedAtMs: 1_700_000_000_000 },
+      });
+    });
+
+    fireEvent.click(screen.getByTestId("theme-try-on-apply"));
+    await waitFor(() => {
+      expect(screen.getByTestId("theme-undo-bar")).toBeTruthy();
+    });
+
+    // 한국어: 이름 칸(.try-on-undo-name)과 동사 칸(「적용했어요」, shrink-0 whitespace-nowrap)이 분리된다.
+    const koLabel = screen.getByTestId("theme-undo-bar-label");
+    const koName = screen.getByTestId("theme-undo-bar-name");
+    const koStatus = screen.getByTestId("theme-undo-bar-status");
+    expect(koLabel.className).toContain("min-w-0");
+    expect(koLabel.className).toContain("flex-1");
+    expect(koLabel.textContent).toBe(`${LONG_NAME} 적용했어요`);
+    expect(koName.textContent).toBe(LONG_NAME);
+    expect(koName.className).toContain("try-on-undo-name");
+    expect(koStatus.textContent).toBe("적용했어요");
+    expect(koStatus.className).toContain("shrink-0");
+    expect(koStatus.className).toContain("whitespace-nowrap");
+    // 동사가 이름 뒤(오른쪽)에 온다.
+    expect(koName.compareDocumentPosition(koStatus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // 단추 묶음도 shrink-0으로 절대 줄지 않는다.
+    const actionsWrap = screen.getByTestId("theme-undo-bar-revert").parentElement!;
+    expect(actionsWrap.className).toContain("shrink-0");
+    expect(actionsWrap.contains(screen.getByTestId("theme-undo-bar-close"))).toBe(true);
+
+    // 영어: 「Applied」가 이름 앞에 오되 역시 shrink-0 whitespace-nowrap으로 분리된다.
+    const enLocale = await createAppLocale(
+      {
+        readPreference: () => "en-US",
+        writePreference: () => {},
+        readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+      },
+      { applyLang: () => {} }
+    );
+    rerender(
+      <LocaleProvider locale={enLocale}>
+        <ThemeTryOnBar />
+      </LocaleProvider>
+    );
+    const enLabel = screen.getByTestId("theme-undo-bar-label");
+    const enName = screen.getByTestId("theme-undo-bar-name");
+    const enStatus = screen.getByTestId("theme-undo-bar-status");
+    expect(enLabel.textContent).toBe(`Applied ${LONG_NAME}`);
+    expect(enStatus.textContent).toBe("Applied");
+    expect(enStatus.className).toContain("shrink-0");
+    expect(enStatus.className).toContain("whitespace-nowrap");
+    expect(enName.textContent).toBe(LONG_NAME);
+    expect(enName.className).toContain("try-on-undo-name");
+    expect(enStatus.compareDocumentPosition(enName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("입어 보기 알약에서 적용 뒤 「되돌리기」 한 번으로 적용 전 모양이 돌아오고 저장한 내 테마는 남는다", async () => {
