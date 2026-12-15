@@ -15956,6 +15956,54 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/inbox:
+    get:
+      tags: [messages]
+      operationId: listInbox
+      summary: One newest-first page of the signed-in person's inbox (ADR-0199 D6).
+      description: >
+        Humans only; the inbox owner is always the caller and no field names a member. Items are
+        re-judged at read time (left channels drop out, a deleted message is a placeholder with an
+        empty preview, muted channels are hidden unless `muted=show`). Reading marks nothing.
+        `approvalsPending` is filled on the first page only. A developer token with
+        `dev:inbox:read` (L7) reads the same page; see the developer table for its fields.
+
+
+        **`refs` (ADR-0226 증보 E6, #7237).** An item carries its message's reference stubs, the
+        same `MessageRefStub` a message projection carries — never `onBehalfOfMemberId`; a client
+        that draws the requester asks `resolveMessageRefs` with the message id. Omitted when empty,
+        for a deleted message, for a guest reader, and while `MOMO_MESSAGE_REFS_ENABLED` is off.
+        Every door that reads this page (app session, developer token, the people's MCP) gets stubs
+        only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: filter, in: query, required: false, schema: {type: string, enum: [all, unread, mention, reply, dm, thread]}}
+        - {name: cursor, in: query, required: false, schema: {type: string}}
+        - {name: limit, in: query, required: false, description: 'Clamped to 1..100; unparsable is the default 30.', schema: {type: integer}}
+        - {name: muted, in: query, required: false, schema: {type: string, enum: [hide, show]}}
+      responses:
+        "200":
+          description: One page of inbox items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxPage"
+        "400":
+          description: Unknown `filter` or `muted` value, or a malformed cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active human member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:
       tags: [messages]
@@ -20249,8 +20297,8 @@ components:
         `dev:channels:read`. (L4, L5) `GET …/channels/{channelId}/messages` and
         `GET …/channels/{channelId}/messages/{rootId}/replies` need
         `dev:messages:read`. (L6) `POST …/channels/{channelId}/messages` needs
-        `dev:messages:write`. (L7) `GET …/inbox` needs `dev:inbox:read`; that route
-        is served but not described in this document yet. (L8) `POST /v1/mcp/me`
+        `dev:messages:write`. (L7) `GET …/inbox` needs `dev:inbox:read` (`listInbox`;
+        its items carry reference stubs only). (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
         needs the scope of the REST row it wraps. (L9) `GET …/search/messages` needs
         `dev:search` (ADR-0216 amendment D17 · D20): a channel-restricted token searches
@@ -33832,6 +33880,64 @@ components:
             every narrow credential (developer token, agent bearer, push-fetch token, push-action
             token, signed work host), on send echoes, on edits, on realtime frames, and on
             tombstones.
+
+    InboxPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, unreadCount, approvalsPending]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/InboxItem"}
+        nextCursor: {type: string, nullable: true}
+        unreadCount: {type: integer, minimum: 0, maximum: 1000}
+        approvalsPending:
+          type: array
+          items: {$ref: "#/components/schemas/ApprovalProjection"}
+
+    InboxItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, reasons, channel, message, actorMemberId, createdAt, readAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [reply_to_me, mention, thread_reply, dm]}
+        reasons:
+          type: array
+          items: {type: string, enum: [reply_to_me, mention, thread_reply, dm]}
+        channel:
+          type: object
+          additionalProperties: false
+          required: [id, name, kind]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string, nullable: true}
+            kind: {type: string}
+        message: {$ref: "#/components/schemas/InboxMessage"}
+        quotedMessage: {$ref: "#/components/schemas/InboxMessage"}
+        rootId: {type: string, format: uuid}
+        actorMemberId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
+        refs:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/MessageRefStub"}
+          description: >
+            ADR-0226 증보 E6 (#7237) — the message's reference stubs in `ordinal` order. Omitted when
+            empty, for a deleted message, for a guest reader, or while the display switch is off.
+
+    InboxMessage:
+      type: object
+      additionalProperties: false
+      required: [id, authorMemberId, preview, deleted]
+      description: The item's message (`seq` set) or the message it quotes (no `seq`). Empty `preview` when deleted.
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        authorMemberId: {type: string, format: uuid}
+        preview: {type: string}
+        deleted: {type: boolean}
 
     MessageRefStub:
       type: object
