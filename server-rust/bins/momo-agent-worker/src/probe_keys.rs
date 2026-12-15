@@ -652,6 +652,107 @@ mod tests {
         assert!(res.hops.is_empty());
     }
 
+    /// #7436 r1 Medium-3: the vault closes on a broken v2 header whatever mode the row states —
+    /// a `local-mock` head or enabled hop with a tampered v2 envelope is closed (503
+    /// `model_vault_closed` at the API), never a `not_external_provider` verdict.
+    #[test]
+    fn broken_v2_header_closes_even_when_the_row_states_a_non_external_mode() {
+        let master = "provider-link-cascade-7436-mode-master";
+        let env_provider = ProviderConfig::default();
+        let vault_cfg = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-7436".to_string()),
+            master_key_ref: "master-v1".to_string(),
+            wrap_generation: 1,
+        };
+        let mk = vault_cfg.active_master_key(master).unwrap();
+        let binding = |id: Uuid, purpose| ModelVaultBinding {
+            installation_id: "inst-7436".to_string(),
+            purpose,
+            credential_row_id: id,
+            provider: "openai".to_string(),
+            allowed_destination: "https://mock.example.com/v1".to_string(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let head_id = Uuid::from_u128(0x7436_1000);
+        let hop_id = Uuid::from_u128(0x7436_1001);
+        let sealed = |id, purpose, broken: bool| {
+            let mut sealed = seal_v2("sk-mode-test", &binding(id, purpose), &mk).unwrap();
+            if broken {
+                let last = sealed.bytes.len() - 1;
+                sealed.bytes[last] ^= 0x01;
+            }
+            sealed.into_columns()
+        };
+        let head = |broken| StoredProviderLink {
+            credential_id: head_id,
+            base_url: "https://mock.example.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "local-mock".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope: sealed(head_id, ModelCredentialPurpose::InstanceTeamPrimary, broken),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let hop = |broken, enabled| StoredChainEntry {
+            id: hop_id,
+            position: 1,
+            base_url: "https://mock.example.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "local-mock".to_string(),
+            enabled,
+            provider_format: Some("openai".to_string()),
+            envelope: sealed(hop_id, ModelCredentialPurpose::InstanceTeamFallback, broken),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+
+        // Positive control: intact non-external v2 rows open cleanly.
+        let ok = resolve_cascade_with_vault(
+            &env_provider,
+            &vault_cfg,
+            Some(master),
+            Some(&head(false)),
+            &[hop(false, true)],
+        )
+        .expect("intact cascade");
+        assert!(!ok.head_vault_closed && !ok.enabled_chain_vault_closed);
+
+        let broken_head = resolve_cascade_with_vault(
+            &env_provider,
+            &vault_cfg,
+            Some(master),
+            Some(&head(true)),
+            &[],
+        )
+        .expect("closed cascade");
+        assert!(broken_head.head_vault_closed);
+        assert!(broken_head.hops.is_empty());
+
+        let broken_hop = resolve_cascade_with_vault(
+            &env_provider,
+            &vault_cfg,
+            Some(master),
+            Some(&head(false)),
+            &[hop(true, true)],
+        )
+        .expect("closed cascade");
+        assert!(broken_hop.enabled_chain_vault_closed);
+
+        // A disabled broken hop does not close (unchanged behaviour).
+        let parked = resolve_cascade_with_vault(
+            &env_provider,
+            &vault_cfg,
+            Some(master),
+            Some(&head(false)),
+            &[hop(true, false)],
+        )
+        .expect("parked hop");
+        assert!(!parked.enabled_chain_vault_closed);
+    }
+
     /// Acceptance #10: canary markers in plaintext, DEK, and master key appear 0 times in
     /// `tracing` log output emitted during cascade decryption & failure.
     #[test]

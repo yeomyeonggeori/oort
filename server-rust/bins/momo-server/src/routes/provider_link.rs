@@ -919,7 +919,12 @@ fn plan_probe_hops(
                     mode: mode.as_str().to_string(),
                     endpoint_label: redacted_endpoint_label(&row.base_url),
                 };
-                if mode != ProviderMode::ExternalHermes {
+                // A v2 envelope is never decided here, whatever mode the row states:
+                // only the worker opens it, and a broken header must still close as
+                // `503 model_vault_closed` (as before #7436), not as a 200 verdict.
+                if mode != ProviderMode::ExternalHermes
+                    && row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_V2
+                {
                     (
                         meta,
                         PlannedHop::Decided(Box::new(decided_hop(
@@ -968,7 +973,11 @@ fn plan_probe_hops(
                 "hop_disabled",
                 "skipped",
             )))
-        } else if mode != ProviderMode::ExternalHermes {
+        } else if mode != ProviderMode::ExternalHermes
+            && row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_V2
+        {
+            // Enabled v2 hops go to the worker even when not external, so a broken
+            // header closes the whole probe (503 model_vault_closed) as before.
             PlannedHop::Decided(Box::new(decided_hop(
                 row.position,
                 CascadeSource::Chain,
@@ -1707,6 +1716,85 @@ mod tests {
         let mut unknown_head = live_head;
         unknown_head.envelope.envelope_format = 99;
         assert!(plan_probe_hops(&unconfigured_env, Some(&unknown_head), &[]).is_err());
+    }
+
+    /// #7436 r1 Medium-3: a v2 envelope whose row states a non-external mode must still reach the
+    /// worker door (which opens it and closes as 503 `model_vault_closed` on a broken header)
+    /// instead of being decided locally as a 200 `not_external_provider`. A disabled v2 hop and a
+    /// legacy non-external row stay local, exactly as before.
+    #[test]
+    fn a_v2_envelope_with_a_non_external_mode_is_sent_to_the_door_not_decided_locally() {
+        let env = ProviderConfig {
+            mode: ProviderMode::ExternalHermes,
+            base_url: "https://env.example.com/v1".to_string(),
+            bearer: "x".to_string(),
+            allow_local_loopback: false,
+        };
+        let v2_columns = || {
+            let mut columns = ModelEnvelopeColumns::legacy_unmigrated();
+            columns.envelope_format = MODEL_ENVELOPE_FORMAT_V2;
+            columns
+        };
+        let head = |base_url: &str, envelope: ModelEnvelopeColumns| StoredProviderLink {
+            credential_id: Uuid::from_u128(20),
+            base_url: base_url.to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "local-mock".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope,
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let hop = |position: i32, enabled: bool, envelope: ModelEnvelopeColumns| StoredChainEntry {
+            id: Uuid::from_u128(position as u128),
+            position,
+            base_url: "https://mock.example.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "local-mock".to_string(),
+            enabled,
+            provider_format: Some("openai".to_string()),
+            envelope,
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+
+        for base_url in ["http://127.0.0.1:8088/v1", ""] {
+            let plan = plan_probe_hops(&env, Some(&head(base_url, v2_columns())), &[])
+                .expect("v2 head plans");
+            assert_eq!(
+                plan.door_positions,
+                vec![0],
+                "non-external v2 head (base_url {base_url:?}) must go to the door"
+            );
+        }
+
+        let plan = plan_probe_hops(
+            &env,
+            None,
+            &[
+                hop(1, true, v2_columns()),
+                hop(2, false, v2_columns()),
+                hop(3, true, ModelEnvelopeColumns::legacy_unmigrated()),
+            ],
+        )
+        .expect("chain plans");
+        assert_eq!(
+            plan.door_positions,
+            vec![0, 1],
+            "env head (external, usable) + the enabled non-external v2 hop are sent; disabled and legacy hops stay local"
+        );
+
+        // Legacy non-external head stays local (0 door calls), as before.
+        let legacy = plan_probe_hops(
+            &env,
+            Some(&head(
+                "http://127.0.0.1:8088/v1",
+                ModelEnvelopeColumns::legacy_unmigrated(),
+            )),
+            &[],
+        )
+        .expect("legacy head plans");
+        assert!(legacy.door_positions.is_empty());
     }
 
     /// #3040: the two refusals of a bearer-less hop keep their own status and
