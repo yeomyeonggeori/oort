@@ -62,14 +62,14 @@ export function ThemeTryOnBar() {
 
     return (
       <div className="pointer-events-none fixed inset-x-0 top-0 layer-content-float flex flex-col items-center" data-testid="theme-try-on-root">
-        <Button
+        {/* 전폭 얇은 띠라 눌림은 스케일이 아니라 띠 자신의 반짝임이다: Button 의 press 스케일을 받지 않는 맨 button. */}
+        <button
           type="button"
-          variant="ghost"
           onClick={() => toggleTryOnPill()}
           aria-expanded={tryOn.pillOpen}
           aria-label={t("settings.thisSetting.tryOnBeamLabel", { name: tryOn.name, remaining })}
           data-testid="theme-try-on-beam"
-          className="try-on-beam pointer-events-auto block h-1.5 min-h-0 w-full rounded-none border-0 p-0 hover:bg-transparent"
+          className="try-on-beam pointer-events-auto block h-1.5 min-h-0 w-full cursor-pointer rounded-none border-0 p-0 active:bg-surface-pressed focus-visible:focus-ring"
         />
         {tryOn.pillOpen ? (
           <div

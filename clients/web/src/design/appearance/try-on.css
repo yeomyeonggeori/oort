@@ -32,3 +32,8 @@
     animation: none;
   }
 }
+
+/* 눌림은 스케일이 아니라 채움이다(전폭 띠, B4-3): 눌린 동안 띠가 눌림 면으로 바뀐다. */
+.try-on-beam:active {
+  background: var(--surface-pressed);
+}
