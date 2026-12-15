@@ -107,7 +107,7 @@ pub use config::{NotifierConfig, PushConfig, SigningPosture};
 pub use provider::{
     AdapterError, FixedAdapterResolver, ProviderAdapterResolver, RegistryAdapterResolver,
 };
-pub use push::{DrainStats, PushDrain};
+pub use push::{DrainStats, PushDrain, BADGE_SYNC_COALESCE_WINDOW_SECS};
 pub use push_relay::RelayHttpDispatcher;
 
 #[derive(Debug, thiserror::Error)]

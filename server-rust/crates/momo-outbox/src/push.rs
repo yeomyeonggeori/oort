@@ -287,18 +287,24 @@ pub enum PushSystemReason {
     /// A member pressed 「시험 알림」 (`POST …/notification-diagnostics/test`). It bypasses the push
     /// judgment on purpose: the question it answers is whether the delivery path works at all.
     TestNotification,
+    /// A member's read cursor advanced (`read_state.last_read_seq`), so their iOS app icon badge
+    /// should move to the server's new `unread_badge` via a silent badge-only push (ADR-0109 D6,
+    /// #7494).
+    BadgeSync,
 }
 
 impl PushSystemReason {
     pub fn as_str(self) -> &'static str {
         match self {
             PushSystemReason::TestNotification => "test_notification",
+            PushSystemReason::BadgeSync => "badge_sync",
         }
     }
 
     pub fn from_label(raw: &str) -> Option<Self> {
         match raw {
             "test_notification" => Some(PushSystemReason::TestNotification),
+            "badge_sync" => Some(PushSystemReason::BadgeSync),
             _ => None,
         }
     }
@@ -490,6 +496,36 @@ pub async fn claim_push_system_batch(
     Ok(rows)
 }
 
+/// Hand a claimed `push_system` row back to `pending` until `now() + delay_secs` **without
+/// spending a retry** (ADR-0109 D6, #7494): a `badge_sync` row arrived inside the member's
+/// coalescing window, so one trailing row is deferred to the end of the window to converge the
+/// phone icon to the final `unread_badge`.
+///
+/// Uses PostgreSQL's own `now()` so the delay matches `claim_push_system_batch`'s
+/// `available_at <= now()` predicate regardless of host clock skew. Only a row this process still
+/// holds (`processing`) is touched; returns whether one was.
+pub async fn defer_push_system(
+    pool: &PgPool,
+    id: i64,
+    delay_secs: i64,
+) -> Result<bool, sqlx::Error> {
+    let clamped_secs = delay_secs.max(1) as f64;
+    let done = sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', \
+                available_at = now() + make_interval(secs => $2::double precision), \
+                attempts = GREATEST(attempts - 1, 0) \
+          WHERE id = $1 \
+            AND kind = 'push_system' \
+            AND status = 'processing'",
+    )
+    .bind(id)
+    .bind(clamped_secs)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
 /// Return `push_system` rows stuck in `processing` to `pending`, once per boot, before the drain
 /// loop starts. Safe for the same reason as [`reclaim_stuck_push_candidates`]: the dispatch is
 /// claimed in `push_dispatch_log` first, so a reclaimed row skips every target already settled.
@@ -616,6 +652,12 @@ mod tests {
             )
         };
         assert!(PushSystemPayload::decode(&ok("", "test_notification", "t:x")).is_ok());
+        assert_eq!(
+            PushSystemPayload::decode(&ok("", "badge_sync", "b:x"))
+                .expect("badge_sync decodes")
+                .reason,
+            PushSystemReason::BadgeSync
+        );
         for extra in [
             r#","display_name":"Kim""#,
             r#","body":"hello""#,

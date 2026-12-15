@@ -103,7 +103,56 @@ export type ForegroundDecision =
         | 'other-thread'
         | 'approval';
     }
-  | {show: false; why: 'viewing'};
+  | {show: false; why: 'viewing' | 'silent-badge'};
+
+/** 보일 글(비어 있지 않은 문자열, 또는 title/body 중 비어 있지 않은 것)이 있는가. */
+function hasAlertText(alert: unknown): boolean {
+  if (alert === undefined || alert === null) return false;
+  if (typeof alert === 'string') return alert.trim() !== '';
+  if (typeof alert === 'object' && !Array.isArray(alert)) {
+    const a = alert as Record<string, unknown>;
+    return ['title', 'subtitle', 'body'].some(
+      k => typeof a[k] === 'string' && (a[k] as string).trim() !== '',
+    ) || ['title-loc-key', 'loc-key'].some(k => a[k] !== undefined && a[k] !== null);
+  }
+  return true;
+}
+
+/**
+ * 숫자만 바꾸는 조용한 배지 동기화 푸시인가 (ADR-0109 D6, #7494).
+ *
+ * 릴레이가 보내는 APNs 본문은 `{"aps":{"badge":N}}` 뿐이다(`apns-push-type: alert`, 글 없음 —
+ * 배경 푸시는 아이콘 숫자를 바꾸는 데 쓰이지 않는다는 Apple 안내를 따른다). alert 종류라
+ * 앞에 떠 있으면 iOS가 `willPresent`를 부르므로, 본문이 비고 badge만 있는 푸시는 여기서 숨겨
+ * 빈 배너 · 소리 · 알림 센터 항목이 생기지 않게 한다. (예전 `content-available` 동반 모양도 같은 규칙으로 숨는다.)
+ */
+function isSilentBadgePayload(payload: unknown): boolean {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return false;
+  }
+  const root = payload as Record<string, unknown>;
+  const aps = root.aps;
+  if (typeof aps !== 'object' || aps === null || Array.isArray(aps)) {
+    return false;
+  }
+  const apsObj = aps as Record<string, unknown>;
+  const momo = root.momo;
+  if (
+    typeof momo === 'object' &&
+    momo !== null &&
+    !Array.isArray(momo) &&
+    (momo as Record<string, unknown>).reason === 'badge_sync'
+  ) {
+    return true;
+  }
+  const hasBadge =
+    typeof apsObj.badge === 'number' &&
+    Number.isFinite(apsObj.badge) &&
+    apsObj.badge >= 0;
+  const hasAlert = hasAlertText(apsObj.alert);
+  const hasSound = apsObj.sound !== undefined && apsObj.sound !== null;
+  return hasBadge && !hasAlert && !hasSound;
+}
 
 /**
  * 알림 한 건을 보일지. 순수하다 — 화면 상태는 인자로 받는다.
@@ -114,6 +163,7 @@ export function decideForeground(
   payload: unknown,
   viewing: ViewedConversation | null,
 ): ForegroundDecision {
+  if (isSilentBadgePayload(payload)) return {show: false, why: 'silent-badge'};
   const envelope = parsePushEnvelope(payload);
   if (envelope === null) return {show: true, why: 'unreadable'};
   if (viewing === null) return {show: true, why: 'not-viewing'};

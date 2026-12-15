@@ -482,6 +482,7 @@ mod tests {
             PushReason::WorkRunDone,
             PushReason::TestNotification,
             PushReason::HuddleStart,
+            PushReason::BadgeSync,
         ] {
             assert!(!is_delayable_reason(urgent), "{urgent:?}");
         }

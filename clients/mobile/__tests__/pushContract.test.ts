@@ -166,6 +166,8 @@ describe('the JS push contract matches the Swift the extension runs', () => {
     expect(PUSH_REASONS).toContain('test_notification');
     // ADR-0206 증보 6 HN1·HN7 (#2767): a huddle started in a channel or DM.
     expect(PUSH_REASONS).toContain('huddle_start');
+    // ADR-0109 D6 (#7494): silent iOS app-icon badge sync after reading on another device.
+    expect(PUSH_REASONS).toContain('badge_sync');
   });
 
   it('names the same reasons as the relay and the server that sends them (ADR-0206 증보 6 HN7)', () => {
