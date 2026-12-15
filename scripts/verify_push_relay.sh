@@ -69,7 +69,7 @@ MOMO_APNS_ALLOW_STUB=1 \
 MOMO_APNS_STUB_STATUS=410 \
 MOMO_APNS_STUB_REASON=Unregistered \
 MOMO_APNS_STUB_CAPTURE_PATH="$CAPTURE" \
-MOMO_PUSH_RELAY_RATE_LIMIT_PER_MINUTE=11 \
+MOMO_PUSH_RELAY_RATE_LIMIT_PER_MINUTE=12 \
 MOMO_PUSH_RELAY_HOST=127.0.0.1 \
 MOMO_PUSH_RELAY_PORT="$PORT" \
 "$BIN" >"$TMP_ROOT/relay.log" 2>&1 &
@@ -168,18 +168,30 @@ test "$STATUS" = 400
 # the window's eleven slots (the first body above used one more), so the rate-limit
 # step below still sees exactly one slot left for its accepted body and the one after
 # it is the 429.
+# ADR-0109 D6 (#7494) adds `badge_sync` (silent badge-only iOS sync under `momo.system`
+# with nil-UUID sentinels). The ten accepted bodies use ten of the window's twelve slots
+# (the first body above used one more), so the rate-limit step below still sees exactly one
+# slot left for its accepted body and the one after it is the 429.
 reason_n=0
 for pair in "dm momo.message" "mention momo.mention" "approval_request momo.approval" \
             "approval_request momo.approval.open" \
             "resume_offer momo.work" "work_session_idle momo.work" \
             "thread_reply momo.message" "test_notification momo.system" \
-            "huddle_start momo.message"; do
+            "huddle_start momo.message" "badge_sync momo.system"; do
   reason="${pair% *}"; category="${pair#* }"
   reason_n=$((reason_n + 1))
-  msg_id="55555555-5555-5555-5555-55555555555${reason_n}"
+  msg_id="$(printf '55555555-5555-5555-5555-5555555555%02d' "$reason_n")"
   RBODY="$TMP_ROOT/reason-$reason.json"
   jq -c --arg r "$reason" --arg c "$category" --arg id "$msg_id" \
-    '.reason=$r | .category=$c | .message_id=$id | .collapse_id=("m-"+$id)
+    '.reason=$r | .category=$c | .collapse_id=("m-"+$id)
+     | if $r == "badge_sync" then
+         .channel_id="00000000-0000-0000-0000-000000000000"
+         | .message_id="00000000-0000-0000-0000-000000000000"
+         | .thread_id="00000000-0000-0000-0000-000000000000"
+         | .badge=0
+       else
+         .message_id=$id
+       end
      | if ($c == "momo.approval" or $c == "momo.approval.open") then .approval_id="66666666-6666-6666-6666-666666666666" else . end' \
     "$BODY" >"$RBODY"
   STATUS="$(curl -sS -o /dev/null -w '%{http_code}' \
@@ -272,12 +284,20 @@ test "$(jq -s -r 'map(select(.aps.category == "momo.approval.open"))
 
 # ADR-0206 D14 (#4341): the system category reaches APNs with the static body of its
 # reason — 「시험 알림이에요」, not the default 「새 알림」 — the same sound as the rest, and
-# no approval id (only the two approval categories name one). Every other captured
+# no approval id (only the two approval categories name one). Every other alerting captured
 # dispatch keeps the default body.
 test "$(jq -s -r 'map(select(.aps.category == "momo.system"))
                   | map(.aps.alert.body + "|" + .aps.sound + "|" + .momo.reason) | join(",")' "$CAPTURE")" \
   = "시험 알림이에요|default|test_notification"
-test "$(jq -s -r 'map(select(.aps.category != "momo.system" and .aps.alert.body != "새 알림")) | length' "$CAPTURE")" = "0"
+test "$(jq -s -r 'map(select((.aps | has("alert")) and .aps.category != "momo.system" and .aps.alert.body != "새 알림")) | length' "$CAPTURE")" = "0"
+
+# ADR-0109 D6 (#7494): the silent `badge_sync` dispatch reaches APNs with ONLY `aps.badge` and
+# `aps.content-available: 1` — zero alert, zero sound, zero `momo` object.
+test "$(jq -s -r 'map(select((.aps | has("alert")) | not)) | length' "$CAPTURE")" = "1"
+test "$(jq -s -r 'map(select((.aps | has("alert")) | not)) | .[0] | keys | sort | join(",")' "$CAPTURE")" = "aps"
+test "$(jq -s -r 'map(select((.aps | has("alert")) | not)) | .[0].aps | keys | sort | join(",")' "$CAPTURE")" = "badge,content-available"
+test "$(jq -s -r 'map(select((.aps | has("alert")) | not)) | .[0].aps.badge' "$CAPTURE")" = "0"
+test "$(jq -s -r 'map(select((.aps | has("alert")) | not)) | .[0].aps["content-available"]' "$CAPTURE")" = "1"
 
 # Capture assertions finished — stop the listener so boot-refusal processes
 # cannot collide on the same port if a config check ever reached bind.

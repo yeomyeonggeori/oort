@@ -115,7 +115,11 @@ export const PUSH_ENVELOPE_SCHEMA = 'momo.push.notification.v2';
  *
  *  Nine since ADR-0206 증보 6 HN1·HN7 (#2767): `huddle_start` is a huddle started in a
  *  channel or DM, category `momo.message`, id-only envelope naming that channel and its
- *  record message; a tap opens the channel without auto-joining. */
+ *  record message; a tap opens the channel without auto-joining.
+ *
+ *  Ten since ADR-0109 D6 (#7494): `badge_sync` is a badge-only APNs push (alert type,
+ *  no text: `apns-push-type: alert`, `{"aps":{"badge":N}}`) sent when
+ *  another device reads messages so the iOS home-screen icon badge stays in sync. */
 export const PUSH_REASONS = [
   'dm',
   'mention',
@@ -126,6 +130,7 @@ export const PUSH_REASONS = [
   'thread_reply',
   'test_notification',
   'huddle_start',
+  'badge_sync',
 ] as const;
 
 export type PushReason = (typeof PUSH_REASONS)[number];

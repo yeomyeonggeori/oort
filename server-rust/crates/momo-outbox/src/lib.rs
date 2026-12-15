@@ -79,7 +79,7 @@ pub use gateway::{
     TEAMMATE_CALL_JOB_LAST_ERROR,
 };
 pub use push::{
-    claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate,
+    claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate, defer_push_system,
     emit_approval_settled_push_candidate, emit_push_system, emit_stream_closed_push_candidate,
     push_system_payload, reclaim_stuck_push_candidates, reclaim_stuck_push_system,
     stream_closed_candidate_payload, ClaimedPushCandidate, ClaimedPushSystem,

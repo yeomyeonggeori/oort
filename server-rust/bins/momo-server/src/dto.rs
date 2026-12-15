@@ -9338,6 +9338,46 @@ pub struct UpdateDevAccessPolicyResponse {
     pub revoked_tokens: u64,
 }
 
+/// Policy snapshot (`policy` + effective `allowedScopes` + `guestsAllowed`) carried by
+/// `POST …/dev-access/preview` for both the current and proposed states.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevAccessPolicySnapshotDto {
+    pub policy: &'static str,
+    pub allowed_scopes: Vec<String>,
+    pub guests_allowed: bool,
+}
+
+/// `POST …/dev-access/preview` 200 response: read-only impact preview comparing the
+/// workspace's current policy against a proposed `PATCH …/dev-access` update
+/// (ADR-0216 D13 · D16 · D29). Carries only policy snapshots and aggregate counts —
+/// never secrets, credential ids, member ids, or channel ids.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevAccessPolicyPreviewResponse {
+    pub current: DevAccessPolicySnapshotDto,
+    pub proposed: DevAccessPolicySnapshotDto,
+    /// Total live developer connections (`card` + `session` lineages) evaluated across
+    /// the whole workspace.
+    pub total_connections: u64,
+    /// Live connections with no access loss under the proposed policy.
+    pub unchanged_connections: u64,
+    /// Live connections that stay admitted but lose one or more currently-effective scopes.
+    /// A connection losing multiple scopes is counted once.
+    pub partially_blocked_connections: u64,
+    /// Live connections that become denied on next request without being revoked
+    /// (e.g., guests when `guestsAllowed` turns off).
+    pub suspended_connections: u64,
+    /// Live connections that would be permanently revoked on switch narrowing.
+    pub revoked_connections: u64,
+    /// Exact count of developer `token` rows (`card`, `access`, `refresh`) that
+    /// `PATCH …/dev-access` would revoke in the same transaction (matches `revokedTokens`).
+    pub revoked_tokens: u64,
+    /// Exact count of approved, unconsumed `dev_login_authorization` codes that
+    /// `PATCH …/dev-access` would burn in the same transaction.
+    pub revoked_pending_logins: u64,
+}
+
 /// `POST …/dev-access/credentials` (D6-가). Closed: any other key is a 400.
 ///
 /// The three optional fields tell "omitted" (the default) from an explicit `null` (a 400):

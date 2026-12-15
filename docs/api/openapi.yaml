@@ -3043,6 +3043,73 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/dev-access/preview:
+    post:
+      tags: [dev-access]
+      operationId: previewDevAccessPolicy
+      summary: Read-only impact preview for a proposed workspace developer-access policy change.
+      description: >
+        ADR-0216 D13 · amendment D16 · D29 (#7445). Read-only companion to
+        `PATCH /v1/workspaces/{workspaceId}/dev-access` taking the exact same
+        closed partial update body (`UpdateDevAccessPolicyRequest`) and enforcing
+        the exact same authorization walls (workspace owner or admin on a full
+        person app session only; refused for members, guests, foreign workspaces,
+        developer tokens with `dev_route_not_allowed`, agents, signed work hosts,
+        and narrow push tokens). Runs inside a `REPEATABLE READ, READ ONLY` tenant
+        transaction, mutates zero rows, revokes zero credentials, and evaluates
+        every live developer connection in the workspace without truncation,
+        classifying each into `unchangedConnections`,
+        `partiallyBlockedConnections` (a connection losing multiple scopes counts
+        once), `suspendedConnections`, or `revokedConnections`, alongside the
+        exact `revokedTokens` and `revokedPendingLogins` counts `PATCH …/dev-access`
+        would produce on the same snapshot.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDevAccessPolicyRequest"
+      responses:
+        "200":
+          description: Read-only impact counts for the proposed policy update.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+            Pragma:
+              description: Always `no-cache`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevAccessPolicyPreviewResponse"
+        "400":
+          description: >
+            Invalid workspace id, empty/malformed body, unknown field, invalid
+            policy value, unknown scope, or an `allowedScopes` list that omits
+            `dev:identity`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not an active workspace owner/admin with a full person app
+            session, belongs to another workspace, or used a developer token
+            (`error.code` `dev_route_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/dev-access/credentials:
     post:
       tags: [dev-access]
@@ -23221,6 +23288,99 @@ components:
           description: >
             Number of developer token rows revoked in the same transaction because
             the switch narrowed or turned off (0 when the switch did not narrow).
+
+    DevAccessPolicySnapshot:
+      type: object
+      additionalProperties: false
+      required: [policy, allowedScopes, guestsAllowed]
+      description: >
+        One workspace developer-access policy snapshot (`policy`, effective
+        `allowedScopes`, and `guestsAllowed`), used for `current` and `proposed`
+        in `DevAccessPolicyPreviewResponse`.
+      properties:
+        policy:
+          type: string
+          enum: [admins, members, "off"]
+        allowedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+        guestsAllowed:
+          type: boolean
+
+    DevAccessPolicyPreviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          current,
+          proposed,
+          totalConnections,
+          unchangedConnections,
+          partiallyBlockedConnections,
+          suspendedConnections,
+          revokedConnections,
+          revokedTokens,
+          revokedPendingLogins,
+        ]
+      description: >
+        Read-only impact preview for `POST /v1/workspaces/{workspaceId}/dev-access/preview`
+        (ADR-0216 D13 · amendment D16 · D29, #7445). Aggregate counts only — no
+        secrets, credential ids, member ids, or channel ids. The four connection
+        buckets partition `totalConnections`.
+      properties:
+        current:
+          $ref: "#/components/schemas/DevAccessPolicySnapshot"
+        proposed:
+          $ref: "#/components/schemas/DevAccessPolicySnapshot"
+        totalConnections:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Total live developer connections (`card` + `session` lineages) across the workspace.
+        unchangedConnections:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Live connections with no access loss under `proposed`.
+        partiallyBlockedConnections:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Live connections that stay admitted but lose one or more
+            currently-effective scopes under `proposed` (counted once per
+            connection even when multiple scopes become blocked).
+        suspendedConnections:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Live connections newly refused on their next request without being
+            revoked (for example, guests when `guestsAllowed` turns off).
+        revokedConnections:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Live connections permanently revoked in the same transaction when
+            `proposed.policy` narrows below `current.policy`.
+        revokedTokens:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Exact count of developer `token` rows (`card`, `access`, `refresh`)
+            `PATCH …/dev-access` would revoke in the same transaction; matches
+            `UpdateDevAccessPolicyResponse.revokedTokens`.
+        revokedPendingLogins:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Exact count of approved, unconsumed browser-login codes
+            (`dev_login_authorization`) `PATCH …/dev-access` would burn in the
+            same transaction.
 
     CreateDevCredentialRequest:
       type: object

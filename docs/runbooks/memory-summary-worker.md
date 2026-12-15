@@ -202,3 +202,61 @@ SELECT
 - **ONNX Runtime**: 정적 링크가 아니라 실행 시 `ORT_DYLIB_PATH`(이미지에서는 `/opt/momo/lib/libonnxruntime.so`, Microsoft 공식 1.28.2, sha256 고정)로 적재한다. 못 올리면 오류로 돌려받아 키워드 전용으로 서빙한다(패닉 없음). 로컬 개발에서 모델을 돌리려면 Microsoft 릴리스의 `libonnxruntime.dylib/.so`를 받아 `ORT_DYLIB_PATH`를 지정한다(`cargo build/test`는 필요 없다).
 - **이미지 검증**: `momo-agent-worker --embed-check`(모델 로드 + 문장 하나 임베딩 + 모양 검사)를 이미지 빌드가 돌린다. 실행 중 상태는 로그 `memory embedder loaded` / `memory embedding sweep`, 그리고 워크스페이스별 `mem_embedding_stats(model)`(살아 있는 항목 수 / 임베딩된 수)로 본다.
 - **알려진 한계(runtime-unverified)**: x86 Linux(Railway)에서의 지연·RSS는 재지 않았다(스파이크: ARM 맥에서 질의 3~5ms, 프로세스 최대 RSS ≈ 1 GB @ 배치 32 — 여기 기본 배치 16). int8 파일 이름의 `avx512_vnni`는 CPU 요구가 아니라 양자화 대상 이름이다(ARM 맥에서도 돈다). 색인(HNSW)은 만들지 않았다: 워크스페이스당 수만 행을 넘으면 `hnsw.iterative_scan`과 함께 도입한다.
+
+## 실행별 문맥 · 기억 서빙 숫자 표 (#7415, ADR-0196 D28)
+- **무엇을 남기나**: 에이전트 실행(`run_id`)마다 `public.mem_run_stats`에 숫자 한 줄만 남긴다(재시도에도 `ON CONFLICT (workspace_id, run_id) DO UPDATE`로 한 줄 유지):
+  - `window_message_count`(창에 든 글 수) · `dropped_turn_count`(잘려 나간 턴 수) · `context_chars`(문맥 글자 수)
+  - `served_digest_count` / `served_digest_chars`(실은 요약 건수 · 글자 수) · `served_item_count` / `served_item_chars`(실은 항목 건수 · 글자 수)
+  - `memory_tool_call_count`(기억 도구 호출 수) · `recorded_at`(기록 시각)
+- **담지 않는 것**: 본문 · 검색어 · 채널 이름 · 가려진 수 · 토큰(토큰은 `public.usage_ledger`와 `(workspace_id, run_id)`로 이어 본다).
+- **실패 격리 · 보존**: 쓰기는 `momo_memory`(`NOBYPASSRLS`)로 `mem_record_run_stats`를 부르며, 쓰기 오류나 시간 초과가 나도 경고 한 줄(`memory run stats write failed; reply continues`)만 남기고 답을 막지 않는다. 워커의 보존 루프가 1시간마다 `mem_purge_expired_run_stats(90, 1000)`으로 90일 지난 행을 정리한다.
+- **기록 범위(의도)**: 한 줄은 성공 응답·도구 호출 길에서만 남는다(`record_run_stats_best_effort` 호출 지점). 제공자 오류나 일찍 실패하는 길에는 행이 없으므로 이 집계는 성공 실행 쪽으로 치우친다 — 실패율 계산에 쓰지 않는다.
+- **권한 경계**: 사람 · API 역할(`momo_app`) · `momo_worker` · `PUBLIC` 모두 테이블 권한 0 + `FORCE RLS`(`current_user = 'mem_definer'`). 운영 조회만 읽기 전용 `BYPASSRLS` 역할 또는 슈퍼유저 `psql`의 `BEGIN READ ONLY; ... ROLLBACK;`에서 실행한다.
+
+### 운영 조회문 (기간 · 에이전트별 합계와 분포, 사용량 원장 연결)
+아래 조회문에서 기간(`interval '7 days'`)과 워크스페이스 조건(`workspace_id`)을 원하는 범위로 바꿔 실행한다.
+
+```sql
+BEGIN READ ONLY;
+
+WITH run_tokens AS (
+  SELECT workspace_id,
+         run_id,
+         SUM(prompt_tokens)::bigint     AS prompt_tokens,
+         SUM(completion_tokens)::bigint AS completion_tokens
+    FROM public.usage_ledger
+   WHERE created_at >= now() - interval '7 days'
+   GROUP BY workspace_id, run_id
+)
+SELECT s.workspace_id,
+       s.agent_member_id,
+       COUNT(*)::bigint                                                        AS runs,
+       COUNT(*) FILTER (WHERE s.dropped_turn_count > 0)::bigint                AS trimmed_runs,
+       SUM(s.window_message_count)::bigint                                     AS sum_window_messages,
+       SUM(s.dropped_turn_count)::bigint                                       AS sum_dropped_turns,
+       SUM(s.context_chars)::bigint                                            AS sum_context_chars,
+       SUM(s.served_digest_count)::bigint                                      AS sum_served_digests,
+       SUM(s.served_digest_chars)::bigint                                      AS sum_served_digest_chars,
+       SUM(s.served_item_count)::bigint                                        AS sum_served_items,
+       SUM(s.served_item_chars)::bigint                                        AS sum_served_item_chars,
+       SUM(s.memory_tool_call_count)::bigint                                   AS sum_memory_tool_calls,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY s.context_chars)           AS p50_context_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.context_chars)           AS p95_context_chars,
+       MAX(s.context_chars)::bigint                                            AS max_context_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.dropped_turn_count)      AS p95_dropped_turns,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY s.served_digest_chars)     AS p50_served_digest_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.served_digest_chars)     AS p95_served_digest_chars,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY s.served_item_chars)       AS p50_served_item_chars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.served_item_chars)       AS p95_served_item_chars,
+       COALESCE(SUM(t.prompt_tokens), 0)::bigint                               AS sum_prompt_tokens,
+       COALESCE(SUM(t.completion_tokens), 0)::bigint                           AS sum_completion_tokens
+  FROM public.mem_run_stats s
+  LEFT JOIN run_tokens t
+    ON t.workspace_id = s.workspace_id
+   AND t.run_id = s.run_id
+ WHERE s.recorded_at >= now() - interval '7 days'
+ GROUP BY s.workspace_id, s.agent_member_id
+ ORDER BY runs DESC, s.workspace_id, s.agent_member_id;
+
+ROLLBACK;
+```
