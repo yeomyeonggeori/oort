@@ -51,13 +51,16 @@ describe("기본 AI 표의 「고르지 않으면」 문장은 코어 판정과 
     expect(ids).toEqual(["appCommand", "guardrail", "localTerminal", "remoteWork", "summary", "teamAgent"]);
   });
 
-  it("개인 줄: 코어가 말하는 기본값 이름이 문장에 들어 있다", () => {
-    for (const id of ["localTerminal", "remoteWork"] as const) {
-      const resolved = resolveRow(id, {}, input(PRESENT));
-      expect(resolved.state).toBe("ok");
-      expect(resolved.using).toBe(AI_DEFAULT_UNSET_LABEL[id]);
-      expect(defaultAiUnsetSentence(id, "present")).toContain(AI_DEFAULT_UNSET_LABEL[id]);
-    }
+  it("개인 줄: 코어가 말하는 기본값 동작이 문장에 들어 있다", () => {
+    const localResolved = resolveRow("localTerminal", {}, input(PRESENT));
+    expect(localResolved.state).toBe("ok");
+    expect(localResolved.using).toBe(AI_DEFAULT_UNSET_LABEL.localTerminal);
+    expect(defaultAiUnsetSentence("localTerminal", "present")).toContain(AI_DEFAULT_UNSET_LABEL.localTerminal);
+
+    const remoteResolved = resolveRow("remoteWork", {}, input(PRESENT));
+    expect(remoteResolved.state).toBe("ok");
+    expect(remoteResolved.using).toBe(AI_DEFAULT_UNSET_LABEL.remoteWork);
+    expect(defaultAiUnsetSentence("remoteWork", "present")).toBe("매번 어떤 계정을 쓸지 물어봐요.");
   });
 
   it("앱 명령: 코어가 막으면(팀 키 없음) 문장도 쓸 수 없다고 말한다", () => {
@@ -66,34 +69,34 @@ describe("기본 AI 표의 「고르지 않으면」 문장은 코어 판정과 
       expect(defaultAiUnsetSentence("appCommand", status)).toContain("쓸 수 없어요");
     }
     expect(resolveRow("appCommand", {}, input(PRESENT)).state).toBe("ok");
-    expect(defaultAiUnsetSentence("appCommand", "present")).toContain("팀 AI 키");
+    expect(defaultAiUnsetSentence("appCommand", "present")).toContain("팀 API 키");
   });
 
-  it("팀 에이전트: 키가 없으면 코어처럼 대답하지 못하거나 모의 응답, 내 구독으로 넘어가지 않는다", () => {
+  it("팀 에이전트: 키가 없으면 코어처럼 답할 수 없거나 예시 답변, 내 구독은 쓰지 않는다", () => {
     const absent = resolveRow("teamAgent", {}, input(STATES.absent));
     expect(absent.state).toBe("blocked");
-    expect(defaultAiUnsetSentence("teamAgent", "absent")).toContain("대답하지 못해요");
+    expect(defaultAiUnsetSentence("teamAgent", "absent")).toContain("답할 수 없어요");
     const mock = resolveRow("teamAgent", {}, input(STATES.mock));
     expect(mock.using).toBe("모의 응답");
-    expect(defaultAiUnsetSentence("teamAgent", "mock")).toContain("모의 응답");
+    expect(defaultAiUnsetSentence("teamAgent", "mock")).toContain("예시 답변");
     for (const status of ["absent", "mock", "present"] as const) {
-      expect(defaultAiUnsetSentence("teamAgent", status)).toContain("내 구독으로 넘어가지 않아요");
+      expect(defaultAiUnsetSentence("teamAgent", status)).toContain("내 구독은 쓰지 않아요");
     }
-    // 키가 있으면 팀 AI 키로 답한다.
-    expect(defaultAiUnsetSentence("teamAgent", "present")).toContain("팀 AI 키 맨 위 키");
+    // 키가 있으면 팀 API 키로 답한다.
+    expect(defaultAiUnsetSentence("teamAgent", "present")).toContain("목록 맨 위의 팀 API 키");
   });
 
   it("첫 인사 · 채널 요약: 키가 없으면 코어 문장과 같고, 키가 있어도 채널 요약은 돌지 않는다고 말한다", () => {
     const coreAbsent = resolveRow("summary", {}, input(STATES.absent));
     expect(coreAbsent.state).toBe("fallback");
     const sentence = defaultAiUnsetSentence("summary", "absent");
-    expect(sentence).toContain("요약은 쉬고");
+    expect(sentence).toContain("요약은 만들지 않아요");
     expect(sentence).toContain("정해진 문구");
     const withKey = defaultAiUnsetSentence("summary", "present");
-    expect(withKey).toContain("첫 인사는 팀 AI 키 맨 위 키로");
-    expect(withKey).toContain("채널 요약은 여기서 고를 때까지 만들지 않아요");
+    expect(withKey).toContain("첫 인사는 목록 맨 위의 팀 API 키로");
+    expect(withKey).toContain("채널 요약은 여기서 AI를 고를 때까지 만들지 않아요");
     // 채널 요약이 팀 키로 답한다는 말이 어디에도 없다.
-    expect(withKey).not.toMatch(/채널 요약[^.]*팀 AI 키로 (답|나)/);
+    expect(withKey).not.toMatch(/채널 요약[^.]*팀 API 키로 (답|만들|나)/);
   });
 
   it("모르는 상태(hidden·loading·error)에서는 키가 있다 없다를 단정하지 않는다", () => {
@@ -153,7 +156,7 @@ describe("문구 규칙", () => {
     walk(AI_TEAM_KEYS_KEYS);
     for (let i = 0; i < texts.length; i += 1) texts[i] = ko(texts[i]!);
     for (const row of AI_HUB_DEFAULT_ROWS) texts.push(ko(row.featureKey), ko(row.hintKey), ko(row.servesTextKey));
-    expect(texts).toContain("아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요.");
+    expect(texts).toContain("아직 팀 API 키가 없어요. 팀 에이전트가 답하려면 API 키가 필요해요.");
     for (const id of rows) {
       for (const status of Object.keys(STATES) as AiDefaultsTeamKey["status"][]) texts.push(defaultAiUnsetSentence(id, status));
     }

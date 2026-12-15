@@ -92,5 +92,15 @@
   "onboarding.startCards.close": "关闭“{title}”卡片",
   "onboarding.startCards.sidebarAgents": "智能体",
   "onboarding.startCards.sidebarOnlyMe": "仅自己",
-  "onboarding.startCards.sidebarConnect": "连接智能体"
+  "onboarding.startCards.sidebarConnect": "连接智能体",
+  "onboarding.phoneAiTeam.heading": "团队 API 密钥 · 此服务器",
+  "onboarding.phoneAiTeam.loading": "正在加载团队 API 密钥…",
+  "onboarding.phoneAiTeam.operatorOnly": "只有服务器运营者可以更改团队 API 密钥或检查其连接。",
+  "onboarding.phoneAiTeam.keyName": "团队 API 密钥",
+  "onboarding.phoneAiTeam.empty": "还没有团队 API 密钥。团队代理需要密钥才能回复。",
+  "onboarding.phoneAiTeam.offline": "你处于离线状态，无法检查团队 API 密钥。",
+  "onboarding.phoneAiCard.foot": "请在 Mac 或网页端输入 API 密钥。",
+  "onboarding.phoneAiTeam.loadFailed": "无法加载团队 API 密钥。{reason}",
+  "onboarding.phoneAiTeam.changeOnMac": "{reason} 请在 Mac 或网页端更改 API 密钥。",
+  "onboarding.phoneAiTeam.configuredName": "{endpoint} · 团队 API 密钥"
 }

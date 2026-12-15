@@ -5,6 +5,7 @@ import {
   AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import type {AgentTeamMemoryGrant} from '@momo/core/features/memory/agentGrantsModel';
+import type {MemoryOperatorSwitches} from '@momo/core/features/memory/model';
 import React, {useEffect, useMemo, useState} from 'react';
 import {AccessibilityInfo, StyleSheet, View} from 'react-native';
 
@@ -31,6 +32,7 @@ export function AgentGrantConfirmSheet({
   online,
   busy,
   errorKey,
+  operatorSwitches,
   onConfirm,
   onClose,
 }: {
@@ -38,14 +40,15 @@ export function AgentGrantConfirmSheet({
   online: boolean;
   busy: boolean;
   errorKey: PlainMessageKey | null;
+  operatorSwitches?: MemoryOperatorSwitches;
   onConfirm: () => void;
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const view = useMemo(
-    () => buildAgentGrantConfirmView(grant, formatMessage),
-    [grant, formatMessage],
+    () => buildAgentGrantConfirmView(grant, formatMessage, operatorSwitches),
+    [grant, formatMessage, operatorSwitches],
   );
   const closeLabel = formatMessage(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.closeLabel);
 

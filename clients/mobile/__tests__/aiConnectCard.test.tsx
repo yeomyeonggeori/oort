@@ -193,7 +193,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     });
     const result = await screen.findByTestId('ai-connect-card-team-result');
     expect(String(result.props.children)).toContain('provider가 키를 거절했어요.');
-    expect(String(result.props.children)).toContain('키는 맥·웹에서 바꿀 수 있어요.');
+    expect(String(result.props.children)).toContain('API 키는 맥이나 웹에서 바꿀 수 있어요.');
     expect(pillText()).toBe(
       `상태 ${linkPill({link: LINK, offline: false, probe: PROBE_FAIL}).text}`,
     );
@@ -397,7 +397,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     card();
     await screen.findByTestId('ai-connect-card-team-error');
     const text = screen.getByText(
-      `팀 AI 키를 불러오지 못했어요. ${ERROR_MESSAGE_FALLBACK}`,
+      `팀 API 키를 불러오지 못했어요. ${ERROR_MESSAGE_FALLBACK}`,
     );
     expect(String(text.props.children)).not.toMatch(/습니다|하세요/);
   });

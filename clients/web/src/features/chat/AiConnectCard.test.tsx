@@ -374,7 +374,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
     const host = mountCard();
     const line = await until(host, "ai-connect-card-browser");
     expect(line.textContent).toBe(
-      "구독 계정은 데스크탑 앱에서만 연결하고 볼 수 있어요. 이 브라우저 탭에는 이 맥의 CLI가 없어요."
+      "구독 계정을 보거나 연결하려면 데스크탑 앱을 열어 주세요. 웹에서는 이 맥의 명령줄 도구를 쓸 수 없어요."
     );
   });
 });
@@ -768,7 +768,7 @@ describe("흐름 ② 팀 키 (운영자) · 비밀값", () => {
     await until(host, "ai-connect-card-key-input");
     act(() => (q(host, "ai-connect-card-key-save") as HTMLButtonElement).click());
     expect(putProviderLink).not.toHaveBeenCalled();
-    expect(q(host, "ai-connect-card-key-form")?.textContent).toContain("키를 붙여 넣으세요");
+    expect(q(host, "ai-connect-card-key-form")?.textContent).toContain("API 키를 붙여 넣어 주세요");
   });
 
   it("Esc 는 폼을 먼저 닫고, 카드는 그다음이다", async () => {

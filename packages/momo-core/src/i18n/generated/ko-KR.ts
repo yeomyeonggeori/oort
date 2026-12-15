@@ -81,13 +81,13 @@ export const catalog: MessageCatalog = {
   "aiHub.accounts.claudeDrivePausedDetail": [
     {
       "type": 0,
-      "value": "Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+      "value": "Anthropic에 확인하는 동안 oort는 Claude Code 구독으로 에이전트를 실행하지 않아요. 내 맥 터미널에서는 그대로 쓸 수 있어요."
     }
   ],
   "aiHub.accounts.desktopSubtitle": [
     {
       "type": 0,
-      "value": "이 맥에 로그인한 구독이에요. 나만 쓰고, 로그인은 각 회사의 공식 CLI가 해요."
+      "value": "이 맥에서 나만 쓰는 구독이에요. 각 서비스의 공식 명령줄 도구로 로그인해요."
     }
   ],
   "aiHub.accounts.line": [
@@ -317,25 +317,25 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요."
+      "value": "@로 부르는 AI 멤버예요. 에이전트를 누르면 프로필과 이력을 볼 수 있어요."
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "채널 요약과 팀 기억의 새 요약을 만들지 않아요."
+      "value": "채널 요약과 팀 기억 요약을 새로 만들지 않아요."
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "요약에 쓸 AI가 비어 있어요."
+      "value": "요약에 쓸 AI를 아직 고르지 않았어요."
     }
   ],
   "aiHub.attention.title": [
     {
       "type": 0,
-      "value": "챙길 것"
+      "value": "확인할 일"
     }
   ],
   "aiHub.attention.toolLoginDetail": [
@@ -387,7 +387,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "팀 AI 키로 이동"
+      "value": "팀 API 키로 이동"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalTitle": [
     {
       "type": 0,
-      "value": "다른 곳에서 도는 에이전트"
+      "value": "외부에서 실행하는 에이전트"
     }
   ],
   "aiHub.create.pending": [
@@ -441,13 +441,13 @@ export const catalog: MessageCatalog = {
   "aiHub.create.serverOff": [
     {
       "type": 0,
-      "value": "이 서버에서는 꺼져 있어요. 운영자에게 요청하세요."
+      "value": "이 서버에서 꺼져 있어요. 서버 운영자에게 요청해 주세요."
     }
   ],
   "aiHub.create.teamDescription": [
     {
       "type": 0,
-      "value": "팀 AI 키로 답해요. 누구나 부르고, 비용은 팀 몫이에요."
+      "value": "팀원 누구나 부를 수 있어요. 팀 API 키로 답하고 비용은 팀이 내요."
     }
   ],
   "aiHub.create.teamTitle": [
@@ -471,13 +471,13 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.columnFeature": [
     {
       "type": 0,
-      "value": "이 기능은"
+      "value": "기능"
     }
   ],
   "aiHub.defaults.columnServes": [
     {
       "type": 0,
-      "value": "누구를 위해"
+      "value": "쓰는 사람"
     }
   ],
   "aiHub.defaults.columnUnset": [
@@ -489,7 +489,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.columnUses": [
     {
       "type": 0,
-      "value": "이 AI로"
+      "value": "먼저 쓸 AI"
     }
   ],
   "aiHub.defaults.featureGuardrail": [
@@ -525,13 +525,13 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.footPersonal": [
     {
       "type": 0,
-      "value": "내 줄은 내 구독을 고를 수 있어요. 팀 에이전트는 내 구독으로 넘어가지 않아요."
+      "value": "개인용 기능에는 내 구독을 고를 수 있어요. 팀 에이전트는 내 구독을 쓰지 않아요."
     }
   ],
   "aiHub.defaults.footTeam": [
     {
       "type": 0,
-      "value": "팀 줄은 운영자가 바꿔요. 모델을 직접 고른 에이전트는 자기 모델을 써요."
+      "value": "서버 운영자가 팀 설정을 바꿔요. 모델을 따로 고른 에이전트는 그 모델을 써요."
     }
   ],
   "aiHub.defaults.hintAppCommand": [
@@ -543,7 +543,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.hintGuardrail": [
     {
       "type": 0,
-      "value": "가드레일"
+      "value": "승인 필요 여부 확인"
     }
   ],
   "aiHub.defaults.hintLocalTerminal": [
@@ -585,19 +585,19 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetAppCommandNoKey": [
     {
       "type": 0,
-      "value": "팀 AI 키가 없어 쓸 수 없어요."
+      "value": "팀 API 키가 없어 쓸 수 없어요."
     }
   ],
   "aiHub.defaults.unsetAppCommandTopKey": [
     {
       "type": 0,
-      "value": "팀 AI 키 맨 위 키로 답해요."
+      "value": "목록 맨 위의 팀 API 키로 답해요."
     }
   ],
   "aiHub.defaults.unsetAskEachTime": [
     {
       "type": 0,
-      "value": "매번 묻기로 해요. 어떤 계정으로 할지 그때 골라요."
+      "value": "매번 어떤 계정을 쓸지 물어봐요."
     }
   ],
   "aiHub.defaults.unsetMacDefaultLogin": [
@@ -615,31 +615,31 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryNoKey": [
     {
       "type": 0,
-      "value": "팀 AI 키가 없어 요약은 쉬고, 첫 인사는 정해진 문구로 나가요."
+      "value": "팀 API 키가 없어 요약은 만들지 않아요. 첫 인사는 정해진 문구를 보내요."
     }
   ],
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "첫 인사는 팀 AI 키 맨 위 키로 나가요. 채널 요약은 여기서 고를 때까지 만들지 않아요."
+      "value": "첫 인사는 목록 맨 위의 팀 API 키로 만들어요. 채널 요약은 여기서 AI를 고를 때까지 만들지 않아요."
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [
     {
       "type": 0,
-      "value": "팀 AI 키가 없어 대답하지 못해요. 내 구독으로 넘어가지 않아요."
+      "value": "팀 API 키가 없어 답할 수 없어요. 내 구독은 쓰지 않아요."
     }
   ],
   "aiHub.defaults.unsetTeamAgentMock": [
     {
       "type": 0,
-      "value": "저장된 키가 없어 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요."
+      "value": "저장한 키가 없어 예시 답변만 보내요. 내 구독은 쓰지 않아요."
     }
   ],
   "aiHub.defaults.unsetTeamAgentTopKey": [
     {
       "type": 0,
-      "value": "팀 AI 키 맨 위 키와 서버 기본 모델로 답해요. 내 구독으로 넘어가지 않아요."
+      "value": "목록 맨 위의 팀 API 키와 서버 기본 모델로 답해요. 내 구독은 쓰지 않아요."
     }
   ],
   "aiHub.external.codeHostAction": [
@@ -651,13 +651,13 @@ export const catalog: MessageCatalog = {
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "「내 작업」이 도는 맥 · 서버라 설정에 있어요."
+      "value": "「내 작업」을 실행하는 맥이나 서버는 설정에서 관리해요."
     }
   ],
   "aiHub.external.codeHostText": [
     {
       "type": 0,
-      "value": "코드 실행 호스트(내 작업이 도는 맥·서버)는 「내 작업」 관련이라 설정에 있어요."
+      "value": "「내 작업」을 실행하는 맥이나 서버는 설정에서 관리해요."
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -739,13 +739,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.externalAgentsDetail1": [
     {
       "type": 0,
-      "value": "다른 인프라에서 도는 에이전트를 이 워크스페이스의 멤버로 들이는 연결이에요."
+      "value": "외부에서 실행하는 에이전트를 이 워크스페이스에 멤버로 추가해요."
     }
   ],
   "aiHub.externalRow.externalAgentsDetail2": [
     {
       "type": 0,
-      "value": "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요."
+      "value": "연결 정보는 발급 직후 한 번만 보여요. 서버가 연결 해제를 확인해야 해제가 끝나요."
     }
   ],
   "aiHub.externalRow.externalAgentsDetailLegacy": [
@@ -769,7 +769,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.externalAgentsSummary": [
     {
       "type": 0,
-      "value": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요."
+      "value": "외부에서 실행하는 에이전트를 멤버로 추가해요. 연결 정보는 발급 직후 한 번만 보여요."
     }
   ],
   "aiHub.externalRow.externalAgentsTitle": [
@@ -916,7 +916,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "이벤트 구독은 AI › 외부 연결의 「밖으로 보내는 알림」으로 옮겼어요."
+      "value": "이벤트 구독은 AI › 외부 연결의 「외부로 보내는 알림」으로 옮겼어요."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
@@ -928,13 +928,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "밖으로 보내는 알림"
+      "value": "외부로 보내는 알림"
     }
   ],
   "aiHub.glossary.agentMeaning": [
     {
       "type": 0,
-      "value": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요."
+      "value": "@로 부르는 AI 멤버예요. 개인 구독, 개인 API 키, 팀 API 키 또는 외부 서비스를 써요."
     }
   ],
   "aiHub.glossary.agentTerm": [
@@ -946,7 +946,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.callableByMeaning": [
     {
       "type": 0,
-      "value": "누구나 또는 한 사람만. 에이전트마다 하나예요."
+      "value": "에이전트마다 팀원 누구나 부를 수 있거나 한 사람만 부를 수 있어요."
     }
   ],
   "aiHub.glossary.callableByTerm": [
@@ -958,7 +958,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.costMeaning": [
     {
       "type": 0,
-      "value": "답할 때 나가는 돈이 누구 몫인지: 내 구독, 팀, 외부 운영자."
+      "value": "답변 비용을 누가 부담하는지 보여 줘요. 개인 구독이나 개인 API 키, 팀 또는 외부 서비스 운영자로 표시해요."
     }
   ],
   "aiHub.glossary.costTerm": [
@@ -970,7 +970,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.defaultAiMeaning": [
     {
       "type": 0,
-      "value": "기능마다 먼저 쓸 AI. 표에서 기능별로 골라요."
+      "value": "기능별로 먼저 쓸 AI예요. 표에서 골라요."
     }
   ],
   "aiHub.glossary.defaultAiTerm": [
@@ -982,7 +982,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결."
+      "value": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -1018,25 +1018,25 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.personalKeyMeaning": [
     {
       "type": 0,
-      "value": "운영자가 한 사람에게 발급한 API 키. 그 사람의 본인 전용 에이전트만 써요."
+      "value": "워크스페이스 소유자나 관리자가 한 사람에게 발급한 API 키예요. 그 사람만 부를 수 있는 에이전트가 써요."
     }
   ],
   "aiHub.glossary.personalKeyTerm": [
     {
       "type": 0,
-      "value": "개인 키 · 나만"
+      "value": "개인 API 키"
     }
   ],
   "aiHub.glossary.teamAiKeyMeaning": [
     {
       "type": 0,
-      "value": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요."
+      "value": "서버 운영자가 등록한 API 키예요. 팀이 함께 쓰고 비용도 팀이 내요."
     }
   ],
   "aiHub.glossary.teamAiKeyTerm": [
     {
       "type": 0,
-      "value": "팀 AI 키"
+      "value": "팀 API 키"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -1062,13 +1062,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "외부"
+      "value": "외부 서비스"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "개인 키"
+      "value": "개인 API 키"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -1080,19 +1080,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "팀 AI 키"
+      "value": "팀 API 키"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
-      "value": "같은 서버에서 돌아요 · 팀이 함께 써요"
+      "value": "같은 서버에서 실행돼요 · 팀이 함께 써요"
     }
   ],
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "바꾸면 다음 답부터 새 모델로 나가요."
+      "value": "다음 답부터 새 모델을 써요."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -1116,7 +1116,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "어떤 모델로 답하는지는 운영자가 정해요."
+      "value": "답변에 쓸 모델은 서버 운영자가 정해요."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -1140,7 +1140,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.defaultAiDescription": [
     {
       "type": 0,
-      "value": "기능마다 먼저 쓸 AI를 골라요. 고르지 않으면 팀 AI 키로 답해요. 내 구독은 내 줄에서만 고를 수 있고, 팀 에이전트는 내 구독을 쓰지 않아요."
+      "value": "기능별로 먼저 쓸 AI를 골라요. 고르지 않았을 때의 동작은 기능마다 달라요. 내 구독은 개인용 기능에서만 고를 수 있어요. 팀 에이전트는 내 구독을 쓰지 않아요."
     }
   ],
   "aiHub.hub.loginNotStored": [
@@ -1158,19 +1158,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.subtitle": [
     {
       "type": 0,
-      "value": "누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요."
+      "value": "에이전트마다 쓰는 AI와 부를 수 있는 사람, 비용을 내는 쪽을 확인해요."
     }
   ],
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Claude Code·Codex CLI 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
+      "value": "Claude Code와 Codex CLI는 데스크탑 앱에서 로그인해 주세요. 로그인 정보가 브라우저에 전달되지 않도록 맥의 공식 명령줄 도구만 써요."
     }
   ],
   "aiHub.labels.anyone": [
     {
       "type": 0,
-      "value": "누구나"
+      "value": "팀원 누구나"
     }
   ],
   "aiHub.labels.callableOnlyMe": [
@@ -1198,13 +1198,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.costExternal": [
     {
       "type": 0,
-      "value": "외부 운영자"
+      "value": "외부 서비스 운영자"
     }
   ],
   "aiHub.labels.costOwnerCreator": [
     {
       "type": 0,
-      "value": "만든 사람 구독"
+      "value": "만든 사람의 구독"
     }
   ],
   "aiHub.labels.costOwnerNamed": [
@@ -1214,7 +1214,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님 구독"
+      "value": " 님의 구독"
     }
   ],
   "aiHub.labels.costTeam": [
@@ -1226,13 +1226,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.external": [
     {
       "type": 0,
-      "value": "외부"
+      "value": "외부 서비스"
     }
   ],
   "aiHub.labels.externalSelfRun": [
     {
       "type": 0,
-      "value": "외부 (직접 운영)"
+      "value": "외부 서비스(직접 운영)"
     }
   ],
   "aiHub.labels.macOff": [
@@ -1244,7 +1244,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.macOffDetail": [
     {
       "type": 0,
-      "value": "켜지면 답해요. 팀 키로 대신하지 않아요."
+      "value": "맥이 켜지면 답해요. 팀 API 키로 대신 답하지 않아요."
     }
   ],
   "aiHub.labels.macOn": [
@@ -1362,7 +1362,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.ownerSubscriptionCreator": [
     {
       "type": 0,
-      "value": "만든 사람 개인 구독"
+      "value": "만든 사람의 개인 구독"
     }
   ],
   "aiHub.labels.ownerSubscriptionNamed": [
@@ -1372,7 +1372,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님 개인 구독"
+      "value": " 님의 개인 구독"
     }
   ],
   "aiHub.labels.pausedDetail": [
@@ -1384,7 +1384,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.personalKey": [
     {
       "type": 0,
-      "value": "개인 키"
+      "value": "개인 API 키"
     }
   ],
   "aiHub.labels.personalSubscription": [
@@ -1410,13 +1410,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.teamAiKey": [
     {
       "type": 0,
-      "value": "팀 AI 키"
+      "value": "팀 API 키"
     }
   ],
   "aiHub.labels.teamAiKeyProvider": [
     {
       "type": 0,
-      "value": "팀 AI 키 ("
+      "value": "팀 API 키 ("
     },
     {
       "type": 1,
@@ -1430,7 +1430,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.teamKey": [
     {
       "type": 0,
-      "value": "팀 키"
+      "value": "팀 API 키"
     }
   ],
   "aiHub.linkDiagnostic.baseUrlInvalid": [
@@ -1526,7 +1526,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "요약에 쓸 AI가 비어 있어 새 요약을 만들지 않아요."
+      "value": "요약에 쓸 AI를 고를 때까지 새 요약을 만들지 않아요."
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -1574,7 +1574,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "요약 쉬는 중"
+      "value": "새 요약 중지"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -1610,7 +1610,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "팀 기억의 지금 상태를 확인하고, 기억 보기나 설정으로 갈 수 있어요."
+      "value": "팀 기억 상태를 확인하고 기억이나 설정을 열 수 있어요."
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -1622,7 +1622,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "운영자가 정한 AI를 써요"
+      "value": "서버 운영자가 정한 AI를 써요"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -1670,25 +1670,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "기억해 두기로 한 것"
+      "value": "팀이 기억하기로 한 내용"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "켜기 · 멈춤 · 초기화는 설정 › 기억에서"
+      "value": "설정 › 기억에서 켜거나 멈추고 초기화할 수 있어요."
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "사람끼리의 DM은 기본으로 빠짐"
+      "value": "사람끼리 나눈 DM은 기본적으로 제외해요."
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "무엇이 기억되나"
+      "value": "무엇을 기억하나요?"
     }
   ],
   "aiHub.mention.lockedHint": [
@@ -1731,25 +1731,25 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요."
+      "value": "팀 설정은 볼 수만 있어요. 서버 운영자만 바꿀 수 있어요."
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "채널 요약은 여기서 AI를 고를 때까지 만들지 않아요. 팀 기억도 새 요약을 쌓지 않아요."
+      "value": "여기서 AI를 고를 때까지 채널 요약과 팀 기억 요약을 새로 만들지 않아요."
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "기능마다 먼저 쓸 AI예요. 고르지 않으면 어떻게 되는지는 줄마다 적혀 있어요."
+      "value": "기능별로 먼저 쓸 AI와 고르지 않았을 때의 동작을 확인해요."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "무엇에 어느 AI를 쓰나"
+      "value": "기능별 AI 설정"
     }
   ],
   "aiHub.nav.agentsPageLine": [
@@ -1773,7 +1773,7 @@ export const catalog: MessageCatalog = {
   "aiHub.nav.paneNote": [
     {
       "type": 0,
-      "value": "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요."
+      "value": "기존 설정을 그대로 보여 드려요. 곧 이 화면에 맞게 바꿀 예정이에요."
     }
   ],
   "aiHub.notice.composerNonOwnerCreator": [
@@ -2035,13 +2035,13 @@ export const catalog: MessageCatalog = {
   "aiHub.notice.hostOfflineCreator": [
     {
       "type": 0,
-      "value": "만든 사람 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+      "value": "만든 사람의 맥이 꺼져 있어요. 켜지면 답해요. 팀 API 키로 대신 답하지 않아요."
     }
   ],
   "aiHub.notice.hostOfflineMine": [
     {
       "type": 0,
-      "value": "내 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+      "value": "내 맥이 꺼져 있어요. 켜지면 답해요. 팀 API 키로 대신 답하지 않아요."
     }
   ],
   "aiHub.notice.hostOfflineNamed": [
@@ -2051,7 +2051,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+      "value": " 님의 맥이 꺼져 있어요. 켜지면 답해요. 팀 API 키로 대신 답하지 않아요."
     }
   ],
   "aiHub.notice.nonOwnerCreator": [
@@ -2083,7 +2083,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 만든 사람 "
+      "value": " 만든 사람만 부를 수 있어요. 만든 사람의 "
     },
     {
       "type": 5,
@@ -2093,7 +2093,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 키라서"
+              "value": "개인 API 키를"
             }
           ]
         },
@@ -2101,7 +2101,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 구독이라"
+              "value": "개인 구독을"
             }
           ]
         }
@@ -2109,7 +2109,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 만든 사람만 부를 수 있어요."
+      "value": " 써요."
     }
   ],
   "aiHub.notice.nonOwnerNamed": [
@@ -2149,7 +2149,15 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님 "
+      "value": " 님만 부를 수 있어요. "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 "
     },
     {
       "type": 5,
@@ -2159,7 +2167,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 키라서"
+              "value": "개인 API 키를"
             }
           ]
         },
@@ -2167,7 +2175,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 구독이라"
+              "value": "개인 구독을"
             }
           ]
         }
@@ -2175,15 +2183,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " 님만 부를 수 있어요."
+      "value": " 써요."
     }
   ],
   "aiHub.notice.nonOwnerTeamCreator": [
@@ -2215,7 +2215,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 만든 사람 "
+      "value": " 만든 사람만 부를 수 있어요. 만든 사람의 "
     },
     {
       "type": 5,
@@ -2225,7 +2225,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 키라서"
+              "value": "개인 API 키를"
             }
           ]
         },
@@ -2233,7 +2233,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 구독이라"
+              "value": "개인 구독을"
             }
           ]
         }
@@ -2241,7 +2241,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 만든 사람만 부를 수 있어요. 팀 키로 답하는 @"
+      "value": " 써요. 팀 API 키를 쓰는 @"
     },
     {
       "type": 1,
@@ -2249,7 +2249,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에게 물어보거나, 만든 사람에게 부탁해 보세요."
+      "value": "에게 물어보거나 만든 사람에게 부탁해 보세요."
     }
   ],
   "aiHub.notice.nonOwnerTeamNamed": [
@@ -2289,7 +2289,15 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님 "
+      "value": " 님만 부를 수 있어요. "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 "
     },
     {
       "type": 5,
@@ -2299,7 +2307,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 키라서"
+              "value": "개인 API 키를"
             }
           ]
         },
@@ -2307,7 +2315,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "개인 구독이라"
+              "value": "개인 구독을"
             }
           ]
         }
@@ -2315,15 +2323,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " 님만 부를 수 있어요. 팀 키로 답하는 @"
+      "value": " 써요. 팀 API 키를 쓰는 @"
     },
     {
       "type": 1,
@@ -2331,7 +2331,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에게 물어보거나, "
+      "value": "에게 물어보거나 "
     },
     {
       "type": 1,
@@ -2357,23 +2357,31 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "누구나 부름 "
+      "value": "팀원 누구나 부를 수 있어요 · "
     },
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "한 사람만 "
+      "value": "한 사람만 부를 수 있어요 · "
     },
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "aiHub.overview.chipChecking": [
@@ -2391,24 +2399,28 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.chipEveryone": [
     {
       "type": 0,
-      "value": "모두 부름"
+      "value": "팀원 누구나 부를 수 있어요"
     }
   ],
   "aiHub.overview.chipKindNotKnown": [
     {
       "type": 0,
-      "value": "쓰는 AI를 아직 몰라요"
+      "value": "쓰는 AI를 확인하지 못했어요"
     }
   ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "쓰는 AI를 아직 몰라요 "
+      "value": "쓰는 AI를 확인하지 못했어요 · "
     },
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "aiHub.overview.chipLoginNeeded": [
@@ -2426,7 +2438,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.chipOnlyMe": [
     {
       "type": 0,
-      "value": "나만 부름"
+      "value": "나만 부를 수 있어요"
     }
   ],
   "aiHub.overview.chipOperatorOnly": [
@@ -2519,7 +2531,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "oort 밖과 주고받는 통로예요."
+      "value": "oort와 연결한 앱과 외부 서비스를 확인해요."
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -2531,13 +2543,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "밖으로 보내는 알림"
+      "value": "외부로 보내는 알림"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "팀이 같이 쓰는 API 키와, 무엇에 어느 AI를 쓰는지예요."
+      "value": "팀 API 키와 기능별로 쓰는 AI를 확인해요."
     }
   ],
   "aiHub.overview.nextGoMyTools": [
@@ -2561,7 +2573,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude Code나 Codex CLI 구독을 쓰려면 먼저 다시 인증해 주세요."
+      "value": "Claude Code나 Codex CLI 구독을 쓰려면 다시 로그인해 주세요."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -2607,7 +2619,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.openTeamKeys": [
     {
       "type": 0,
-      "value": "팀 AI 키 열기"
+      "value": "팀 API 키 열기"
     }
   ],
   "aiHub.overview.personalOnly": [
@@ -2635,13 +2647,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.webNote": [
     {
       "type": 0,
-      "value": "웹에서도 같은 화면이 열려요. 로그인이 필요한 줄만 「데스크탑 앱에서 해요」로 바뀌어요."
+      "value": "웹에서도 같은 화면을 볼 수 있어요. 로그인이 필요한 곳에는 데스크탑 앱 안내가 나와요."
     }
   ],
   "aiHub.personalKeys.columnCompany": [
     {
       "type": 0,
-      "value": "AI 회사"
+      "value": "AI 서비스"
     }
   ],
   "aiHub.personalKeys.columnHolder": [
@@ -2665,13 +2677,13 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.empty": [
     {
       "type": 0,
-      "value": "아직 발급한 개인 키가 없어요. 사람마다 한 개씩 줄 수 있어요."
+      "value": "아직 발급한 개인 API 키가 없어요. 한 사람에게 하나씩 발급할 수 있어요."
     }
   ],
   "aiHub.personalKeys.formAddressFixed": [
     {
       "type": 0,
-      "value": "AI 회사는 발급한 뒤 바꿀 수 없어요. 바꾸려면 회수하고 새로 발급해요."
+      "value": "발급 후에는 AI 서비스를 바꿀 수 없어요. 바꾸려면 키를 회수하고 다시 발급해 주세요."
     }
   ],
   "aiHub.personalKeys.formHolder": [
@@ -2707,7 +2719,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formKeyHint": [
     {
       "type": 0,
-      "value": "발급하면 다시 볼 수 없어요. 키 값은 이 화면에도 남지 않아요."
+      "value": "발급한 뒤에는 키를 다시 볼 수 없어요. 이 화면에서도 키를 지워요."
     }
   ],
   "aiHub.personalKeys.formKeyPlaceholder": [
@@ -2719,7 +2731,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formKeyRequired": [
     {
       "type": 0,
-      "value": "키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요."
+      "value": "API 키를 붙여 넣어 주세요. 저장한 키는 다시 볼 수 없어 매번 입력해야 해요."
     }
   ],
   "aiHub.personalKeys.formLabel": [
@@ -2737,19 +2749,19 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formNoHolder": [
     {
       "type": 0,
-      "value": "발급할 수 있는 멤버가 없어요. 이미 키가 있는 사람은 먼저 회수해야 해요."
+      "value": "지금은 키를 받을 멤버가 없어요. 이미 키가 있다면 기존 키를 먼저 회수해 주세요."
     }
   ],
   "aiHub.personalKeys.formNoProviders": [
     {
       "type": 0,
-      "value": "이 서버는 AI 회사 목록을 주지 않아요. 팀 AI 키 설정을 먼저 확인하세요."
+      "value": "이 서버에서 AI 서비스 목록을 제공하지 않아요. 팀 API 키 설정을 먼저 확인해 주세요."
     }
   ],
   "aiHub.personalKeys.formProvider": [
     {
       "type": 0,
-      "value": "AI 회사"
+      "value": "AI 서비스"
     }
   ],
   "aiHub.personalKeys.formSubmit": [
@@ -2767,7 +2779,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formTitle": [
     {
       "type": 0,
-      "value": "개인 키 발급"
+      "value": "개인 API 키 발급"
     }
   ],
   "aiHub.personalKeys.heading": [
@@ -2785,31 +2797,31 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.issue": [
     {
       "type": 0,
-      "value": "개인 키 발급"
+      "value": "개인 API 키 발급"
     }
   ],
   "aiHub.personalKeys.loadFailed": [
     {
       "type": 0,
-      "value": "개인 키를 불러오지 못했어요."
+      "value": "개인 API 키를 불러오지 못했어요."
     }
   ],
   "aiHub.personalKeys.operatorBody": [
     {
       "type": 0,
-      "value": "사람마다 하나씩 발급해요. 발급받은 사람의 본인 전용 에이전트만 이 키로 대답하고, 팀 키로 대신 대답하지 않아요."
+      "value": "한 사람에게 하나씩 발급해요. 받은 사람만 부를 수 있는 에이전트가 이 키를 써요. 팀 API 키로 대신 답하지 않아요."
     }
   ],
   "aiHub.personalKeys.operatorOnly": [
     {
       "type": 0,
-      "value": "소유자·관리자만 개인 키를 발급하고 회수해요. 지금 계정은 그 권한이 없어요."
+      "value": "워크스페이스 소유자와 관리자만 개인 API 키를 발급하거나 회수할 수 있어요. 지금 계정에는 권한이 없어요."
     }
   ],
   "aiHub.personalKeys.operatorScope": [
     {
       "type": 0,
-      "value": "운영자만 발급하고 회수해요"
+      "value": "워크스페이스 소유자와 관리자만 발급하거나 회수할 수 있어요"
     }
   ],
   "aiHub.personalKeys.revoke": [
@@ -2857,7 +2869,7 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "AI 구획"
+      "value": "AI 메뉴"
     }
   ],
   "aiHub.tabs.overview": [
@@ -2887,13 +2899,13 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
-      "value": "연결 확인을 하면 줄마다 고를 수 있는 모델이 보여요."
+      "value": "연결을 확인하면 기능별로 고를 수 있는 모델이 보여요."
     }
   ],
   "aiHub.teamKeys.columnCompany": [
     {
       "type": 0,
-      "value": "AI 회사"
+      "value": "AI 서비스"
     }
   ],
   "aiHub.teamKeys.columnKey": [
@@ -2917,7 +2929,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
-      "value": "아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요."
+      "value": "아직 팀 API 키가 없어요. 팀 에이전트가 답하려면 API 키가 필요해요."
     }
   ],
   "aiHub.teamKeys.fallbackBadge": [
@@ -2971,7 +2983,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
-      "value": "넣어 둔 키"
+      "value": "저장한 API 키"
     }
   ],
   "aiHub.teamKeys.lastCheckUnknown": [
@@ -2989,7 +3001,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.mockLine": [
     {
       "type": 0,
-      "value": "지금 팀 에이전트는 모의 응답으로만 대답해요."
+      "value": "지금은 팀 에이전트가 예시 답변만 보내요."
     }
   ],
   "aiHub.teamKeys.modelsClaude": [
@@ -3013,13 +3025,13 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.operatorOnly": [
     {
       "type": 0,
-      "value": "팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요."
+      "value": "서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 서버 운영자에게 요청해 주세요."
     }
   ],
   "aiHub.teamKeys.operatorOnlyNamed": [
     {
       "type": 0,
-      "value": "팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 "
+      "value": "서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 "
     },
     {
       "type": 1,
@@ -3027,7 +3039,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님에게 요청하세요."
+      "value": " 님에게 요청해 주세요."
     }
   ],
   "aiHub.teamKeys.requestDm": [
@@ -3043,19 +3055,19 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
-      "value": "운영자에게 요청"
+      "value": "팀 API 키 문의"
     }
   ],
   "aiHub.teamKeys.requestHint": [
     {
       "type": 0,
-      "value": "키를 넣거나 바꾸는 일은 운영자가 해요."
+      "value": "서버 운영자가 팀 API 키를 추가하거나 바꿔요."
     }
   ],
   "aiHub.teamKeys.requestNoOperator": [
     {
       "type": 0,
-      "value": "이 워크스페이스의 운영자를 찾지 못했어요. 이 서버를 운영하는 사람에게 요청하세요."
+      "value": "연락할 워크스페이스 소유자를 찾지 못했어요. 서버 운영자에게 요청해 주세요."
     }
   ],
   "aiHub.teamKeys.unknownAddress": [
@@ -18991,13 +19003,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "멤버의 개인 바깥 연결 등록이 꺼져 있어요. 켜면 나와 멤버가 자기 에이전트를 연결할 수 있어요."
+      "value": "멤버의 개인용 외부 에이전트 연결이 꺼져 있어요. 켜면 나와 다른 멤버가 각자 에이전트를 연결할 수 있어요."
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀어요. 소유자·관리자가 켜면 연결할 수 있어요."
+      "value": "지금은 멤버가 개인용 외부 에이전트를 연결할 수 없어요. 워크스페이스 소유자나 관리자가 허용하면 연결할 수 있어요."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -19281,7 +19293,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님의 개인 에이전트 · 주인만 요청할 수 있어요"
+      "value": " 님의 개인 에이전트 · 에이전트 소유자만 요청할 수 있어요"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -19417,7 +19429,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "멤버의 개인 바깥 연결 등록"
+      "value": "멤버가 개인용 외부 에이전트를 연결하도록 허용"
     }
   ],
   "hostedAgents.entry.request": [
@@ -19579,7 +19591,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "켜는 자리로 가기"
+      "value": "연결 설정 열기"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -24611,7 +24623,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.ownerResume": [
     {
       "type": 0,
-      "value": "다시 받기"
+      "value": "다시 켜기"
     }
   ],
   "memoryGrants.action.ownerTurnOff": [
@@ -24623,25 +24635,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "회수"
+      "value": "허용 취소"
     }
   ],
   "memoryGrants.callable.everyoneCalls": [
     {
       "type": 0,
-      "value": "누구나 불러요"
+      "value": "팀원 누구나 부를 수 있어요"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "주인만"
+      "value": "에이전트 소유자만"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "누구나"
+      "value": "팀원 누구나"
     }
   ],
   "memoryGrants.confirm.cancel": [
@@ -24665,7 +24677,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "공간 관리자의 허용이 남아 있을 때만 다시 받을 수 있어요."
+      "value": "워크스페이스 소유자나 관리자가 허용한 상태에서만 다시 켤 수 있어요."
     }
   ],
   "memoryGrants.error.failed": [
@@ -24701,49 +24713,49 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "권한이 없거나 찾을 수 없는 대상이에요."
+      "value": "권한이 없거나 대상을 찾을 수 없어요."
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "분류 확인 전"
+      "value": "개인용인지 팀용인지 미확인"
     }
   ],
   "memoryGrants.kind.personal": [
     {
       "type": 0,
-      "value": "개인"
+      "value": "개인용"
     }
   ],
   "memoryGrants.kind.team": [
     {
       "type": 0,
-      "value": "팀"
+      "value": "팀용"
     }
   ],
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "외부 실행 이용권"
+      "value": "에이전트를 실행하는 외부 서비스"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "주인 이용권"
+      "value": "에이전트 소유자"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "팀 이용권"
+      "value": "팀"
     }
   ],
   "memoryGrants.notice.rolloutPreview": [
     {
       "type": 0,
-      "value": "팀 기억을 받을 에이전트를 골라 주세요. 지금은 모든 에이전트의 팀 기억이 꺼져 있어요."
+      "value": "지금은 모든 에이전트의 팀 기억이 꺼져 있어요. 팀 기억을 읽을 에이전트를 골라 주세요."
     }
   ],
   "memoryGrants.notice.sender": [
@@ -24761,7 +24773,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.notice.teammateCallPreview": [
     {
       "type": 0,
-      "value": "팀원도 부를 수 있게 바뀌었어요. 이제 팀원이 부른 답에도 그 팀원이 읽을 수 있는 팀 기억이 실려요."
+      "value": "이제 팀원도 부를 수 있어요. 팀원이 부르면 그 팀원이 볼 수 있는 팀 기억만 답에 써요."
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -24773,25 +24785,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "외부 연결"
+      "value": "에이전트를 실행하는 외부 서비스"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "서버 안"
+      "value": "oort 서버 안"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "주인 컴퓨터"
+      "value": "에이전트 소유자의 컴퓨터"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "서버 밖"
+      "value": "oort 서버 밖"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -24821,7 +24833,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "에이전트마다 팀 기억을 받을지 정해요. 처음에는 모두 꺼져 있어요."
+      "value": "팀 기억을 읽을 에이전트를 골라요. 처음에는 모두 꺼져 있어요."
     }
   ],
   "memoryGrants.screen.loadError": [
@@ -24851,19 +24863,19 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.offNoMemory": [
     {
       "type": 0,
-      "value": "꺼진 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+      "value": "끄면 팀 기억을 전혀 받지 않아요. 1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요."
     }
   ],
   "memoryGrants.screen.onReadsSummary": [
     {
       "type": 0,
-      "value": "켜면 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
+      "value": "켜면 기억 항목과 요약을 읽어요. 근거가 된 메시지 원문은 채널에서 허용한 범위까지만 읽어요."
     }
   ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "주인은 언제든 팀 기억 읽기를 끌 수 있고, 관리자 허용이 남아 있을 때만 다시 받을 수 있어요."
+      "value": "내 에이전트의 팀 기억은 언제든 끌 수 있어요. 워크스페이스 소유자나 관리자가 계속 허용한 경우에만 다시 켤 수 있어요."
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -24881,7 +24893,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.phoneDesktopOnlyNote": [
     {
       "type": 0,
-      "value": "주인의 끄기와 다시 허용은 웹이나 데스크탑에서 해요."
+      "value": "내 에이전트의 팀 기억을 끄거나 다시 켜려면 웹이나 데스크탑 앱을 이용해 주세요."
     }
   ],
   "memoryGrants.screen.retry": [
@@ -24911,31 +24923,31 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "주인이 끔"
+      "value": "에이전트 소유자가 끔"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "회수됨"
+      "value": "허용 취소됨"
     }
   ],
   "memoryGrantsAdmin.chip.ownerOptedOut": [
     {
       "type": 0,
-      "value": "주인이 꺼 둠"
+      "value": "에이전트 소유자가 끔"
     }
   ],
   "memoryGrantsAdmin.confirm.descInside": [
     {
       "type": 0,
-      "value": "허용하면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
+      "value": "답할 때 부른 사람이 볼 수 있는 기억 항목과 요약만 읽어요. 근거가 된 메시지 원문은 채널에서 허용한 범위까지만 읽어요."
     }
   ],
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리로 전달돼요. 모델 이용권은 아래와 같아요."
+      "value": "이 에이전트는 oort 서버 밖에서 실행돼요. 허용 후 전송 조건이 맞으면 아래에 표시된 곳으로 기억 항목과 요약, 근거가 된 메시지를 보내요."
     }
   ],
   "memoryGrantsAdmin.confirm.descOutsideLocal": [
@@ -24949,61 +24961,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요."
+      "value": " 님의 컴퓨터에서 실행돼요. 지금은 허용해도 이 컴퓨터로 팀 기억을 보낼 수 없어요."
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
-      "value": "꺼 두면 이 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+      "value": "끄면 팀 기억을 전혀 받지 않아요. 1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "나중에 길이 열리면 주인이 직접 부른 일에만 보내요."
+      "value": "나중에 전송이 가능해져도 에이전트 소유자가 직접 부를 때만 보내요."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
-      "value": "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요. 허용해 두면 운영자가 켠 뒤부터 전달돼요."
+      "value": "서버 운영자가 외부 전송을 꺼 둔 상태예요. 지금 허용해도 운영자가 켜고 다른 조건도 맞아야 팀 기억을 보내요."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
     {
       "type": 0,
-      "value": "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요."
+      "value": "에이전트 소유자가 직접 부를 때만 팀 기억을 외부로 보내요. 다른 팀원이 부르면 보내지 않아요."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideTeam": [
     {
       "type": 0,
-      "value": "팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요."
+      "value": "팀용 에이전트에는 개인 소유자가 없어요. 채널에서 누가 불러도 그 사람이 볼 수 있는 팀 기억만 외부로 보내요."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
     {
       "type": 0,
-      "value": "이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요."
+      "value": "아직 개인용인지 팀용인지 확인되지 않았어요. 확인될 때까지 팀 기억을 외부로 보내지 않아요."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [
     {
       "type": 0,
-      "value": "주인이 그렇게 바꾸면 허용한 관리자에게 알림이 가고, 알림에서 허용을 거둘 수 있어요."
+      "value": "에이전트 소유자가 팀원도 부를 수 있게 바꾸면 허용한 관리자에게 알려요. 관리자는 알림에서 허용을 취소할 수 있어요."
     }
   ],
   "memoryGrantsAdmin.confirm.personalHiddenChannel": [
     {
       "type": 0,
-      "value": "주인이 못 읽는 채널의 기억도 그 답에 쓰일 수 있지만, 내용이 주인에게 넘어가지는 않아요."
+      "value": "에이전트 소유자가 볼 수 없는 채널의 기억도 답에 쓰일 수 있어요. 그 내용은 소유자에게 전달되지 않아요."
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnly": [
     {
       "type": 0,
-      "value": "지금은 주인만 부를 수 있어요. 나중에 주인이 팀원도 부를 수 있게 바꾸면, 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+      "value": "지금은 에이전트 소유자만 부를 수 있어요. 소유자가 팀원도 부를 수 있게 바꾸면 각 팀원이 볼 수 있는 팀 기억만 그 팀원의 답에 써요."
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
@@ -25017,19 +25029,19 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님만 부를 수 있어요. 나중에 주인이 팀원도 부를 수 있게 바꾸면, 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+      "value": " 님만 부를 수 있어요. 소유자가 팀원도 부를 수 있게 바꾸면 각 팀원이 볼 수 있는 팀 기억만 그 팀원의 답에 써요."
     }
   ],
   "memoryGrantsAdmin.confirm.personalTeammates": [
     {
       "type": 0,
-      "value": "지금은 팀원도 부를 수 있어요. 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+      "value": "지금은 팀원도 부를 수 있어요. 팀원이 부르면 그 팀원이 볼 수 있는 팀 기억만 답에 써요."
     }
   ],
   "memoryGrantsAdmin.confirm.submit": [
     {
       "type": 0,
-      "value": "확인하고 켜기"
+      "value": "팀 기억 허용"
     }
   ],
   "memoryGrantsAdmin.confirm.title": [
@@ -25039,7 +25051,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에게 팀 기억을 허용할까요?"
+      "value": "에게 팀 기억 읽기를 허용할까요?"
     }
   ],
   "memoryGrantsAdmin.empty.detail": [
@@ -25085,7 +25097,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 팀 기억 허용을 거두지 못했어요. "
+      "value": "의 팀 기억 허용을 취소하지 못했어요. "
     },
     {
       "type": 1,
@@ -25095,25 +25107,25 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.fact.offLead": [
     {
       "type": 0,
-      "value": "꺼진 에이전트는 팀 기억을 하나도 받지 않아요."
+      "value": "끄면 에이전트는 팀 기억을 전혀 받지 않아요."
     }
   ],
   "memoryGrantsAdmin.fact.offPersonal": [
     {
       "type": 0,
-      "value": "1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+      "value": "1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요."
     }
   ],
   "memoryGrantsAdmin.fact.onScope": [
     {
       "type": 0,
-      "value": "켜면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
+      "value": "켜면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약만 읽어요. 근거가 된 메시지 원문은 채널에서 허용한 범위까지만 읽어요."
     }
   ],
   "memoryGrantsAdmin.fact.ownerControl": [
     {
       "type": 0,
-      "value": "주인은 자기 에이전트의 팀 기억 받기를 따로 끌 수 있어요."
+      "value": "에이전트 소유자는 자기 에이전트의 팀 기억을 따로 끌 수 있어요."
     }
   ],
   "memoryGrantsAdmin.field.callableBy": [
@@ -25125,55 +25137,55 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.destination": [
     {
       "type": 0,
-      "value": "받을 자리"
+      "value": "팀 기억을 보내는 곳"
     }
   ],
   "memoryGrantsAdmin.field.executionPlace": [
     {
       "type": 0,
-      "value": "실행 자리"
+      "value": "실행 위치"
     }
   ],
   "memoryGrantsAdmin.field.managedBy": [
     {
       "type": 0,
-      "value": "관리"
+      "value": "관리하는 사람"
     }
   ],
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "모델 이용권"
+      "value": "누구의 권한으로 AI를 쓰나요?"
     }
   ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
-      "value": "주인"
+      "value": "에이전트 소유자"
     }
   ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
-      "value": "서버 운영자가 기억 도구와 서버 밖 전달을 아직 켜지 않았어요. 켜질 때까지 허용한 에이전트는 답에 실어 주는 기억만 받고, 서버 밖에서 도는 에이전트는 받지 않아요."
+      "value": "서버 운영자가 기억을 따로 읽는 도구와 외부 전송을 꺼 뒀어요. oort 서버 안에서는 허용된 에이전트도 답할 때 함께 받은 기억만 써요. 서버 밖에서는 팀 기억을 받지 못해요."
     }
   ],
   "memoryGrantsAdmin.operator.offServerOff": [
     {
       "type": 0,
-      "value": "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요. 켜질 때까지 서버 밖에서 도는 에이전트는 팀 기억을 받지 않아요."
+      "value": "서버 운영자가 외부 전송을 꺼 뒀어요. 다시 켤 때까지 oort 서버 밖에서 실행되는 에이전트는 팀 기억을 받지 못해요."
     }
   ],
   "memoryGrantsAdmin.operator.readToolsOff": [
     {
       "type": 0,
-      "value": "서버 운영자가 기억 도구를 아직 켜지 않았어요. 켜질 때까지 허용한 에이전트는 답에 실어 주는 기억만 받아요."
+      "value": "서버 운영자가 기억을 따로 읽는 도구를 꺼 뒀어요. 켤 때까지 허용된 에이전트도 답할 때 함께 받은 기억만 써요."
     }
   ],
   "memoryGrantsAdmin.section.description": [
     {
       "type": 0,
-      "value": "에이전트마다 팀 기억을 받을지 정해요. 처음에는 모두 꺼져 있어요."
+      "value": "팀 기억을 읽을 에이전트를 골라요. 처음에는 모두 꺼져 있어요."
     }
   ],
   "memoryGrantsAdmin.section.title": [
@@ -25184,16 +25196,12 @@ export const catalog: MessageCatalog = {
   ],
   "memoryGrantsAdmin.status.grantedBy": [
     {
-      "type": 0,
-      "value": "허용됨 · "
-    },
-    {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": " 님이 켰어요"
+      "value": " 님이 허용했어요"
     }
   ],
   "memoryGrantsAdmin.status.notGranted": [
@@ -25205,27 +25213,23 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.ownerOptedOut": [
     {
       "type": 0,
-      "value": "관리자 허용은 켜져 있지만 주인이 꺼 둬서 지금은 받지 않아요."
+      "value": "관리자가 허용했지만 에이전트 소유자가 꺼서 지금은 팀 기억을 받지 않아요."
     }
   ],
   "memoryGrantsAdmin.status.revoked": [
     {
       "type": 0,
-      "value": "거뒀어요"
+      "value": "허용을 취소했어요"
     }
   ],
   "memoryGrantsAdmin.status.revokedBy": [
-    {
-      "type": 0,
-      "value": "거뒀어요 · "
-    },
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": " 님이 껐어요"
+      "value": " 님이 허용을 취소했어요"
     }
   ],
   "memoryGrantsAdmin.switch.ariaLabel": [
@@ -25241,7 +25245,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.value.callableAnyone": [
     {
       "type": 0,
-      "value": "누구나"
+      "value": "팀원 누구나"
     }
   ],
   "memoryGrantsAdmin.value.callableOnlyPerson": [
@@ -29538,7 +29542,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiCard.foot": [
     {
       "type": 0,
-      "value": "키 입력은 맥·웹에서 해요"
+      "value": "API 키는 맥이나 웹에서 입력해 주세요."
     }
   ],
   "onboarding.phoneAiCard.mineHead": [
@@ -29578,7 +29582,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 키는 맥·웹에서 바꿀 수 있어요."
+      "value": " API 키는 맥이나 웹에서 바꿀 수 있어요."
     }
   ],
   "onboarding.phoneAiTeam.check": [
@@ -29594,13 +29598,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 팀 AI 키"
+      "value": " · 팀 API 키"
     }
   ],
   "onboarding.phoneAiTeam.empty": [
     {
       "type": 0,
-      "value": "아직 없어요. 팀 에이전트가 대답하려면 키가 필요해요"
+      "value": "아직 팀 API 키가 없어요. 팀 에이전트가 답하려면 키가 필요해요."
     }
   ],
   "onboarding.phoneAiTeam.env": [
@@ -29612,13 +29616,13 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.heading": [
     {
       "type": 0,
-      "value": "팀 AI 키 · 이 서버"
+      "value": "팀 API 키 · 이 서버"
     }
   ],
   "onboarding.phoneAiTeam.keyName": [
     {
       "type": 0,
-      "value": "팀 AI 키"
+      "value": "팀 API 키"
     }
   ],
   "onboarding.phoneAiTeam.lastReceived": [
@@ -29640,7 +29644,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.loadFailed": [
     {
       "type": 0,
-      "value": "팀 AI 키를 불러오지 못했어요. "
+      "value": "팀 API 키를 불러오지 못했어요. "
     },
     {
       "type": 1,
@@ -29650,19 +29654,19 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.loading": [
     {
       "type": 0,
-      "value": "팀 AI 키를 불러오는 중이에요."
+      "value": "팀 API 키를 불러오고 있어요."
     }
   ],
   "onboarding.phoneAiTeam.offline": [
     {
       "type": 0,
-      "value": "연결이 끊겨 지금은 팀 AI 키를 확인할 수 없어요."
+      "value": "연결이 끊겨 팀 API 키를 확인할 수 없어요."
     }
   ],
   "onboarding.phoneAiTeam.operatorOnly": [
     {
       "type": 0,
-      "value": "팀 키는 운영자만 바꾸고 확인할 수 있어요."
+      "value": "서버 운영자만 팀 API 키를 바꾸거나 연결을 확인할 수 있어요."
     }
   ],
   "onboarding.phoneAiTeam.savedDate": [
@@ -36997,7 +37001,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyDetail": [
     {
       "type": 0,
-      "value": "연결 값을 발급하면 한 번 열려요. 그 값으로 에이전트가 연결돼요."
+      "value": "연결 정보는 발급 직후 한 번만 보여요. 이 정보로 에이전트를 연결해요."
     }
   ],
   "settings.agentCreds.emptyHeadline": [
@@ -37009,19 +37013,19 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.introLine1": [
     {
       "type": 0,
-      "value": "다른 인프라에서 도는 에이전트를 이 워크스페이스에 들이는 연결이에요."
+      "value": "외부에서 실행하는 에이전트를 이 워크스페이스에 멤버로 추가해요."
     }
   ],
   "settings.agentCreds.introLine2": [
     {
       "type": 0,
-      "value": "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요."
+      "value": "연결 정보는 발급 직후 한 번만 보여요. 서버가 연결 해제를 확인해야 해제가 끝나요."
     }
   ],
   "settings.agentCreds.issueButton": [
     {
       "type": 0,
-      "value": "새 연결 값 발급"
+      "value": "새 연결 정보 발급"
     }
   ],
   "settings.agentCreds.lastActivity": [
@@ -37073,7 +37077,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.title": [
     {
       "type": 0,
-      "value": "에이전트 자격"
+      "value": "외부 에이전트 연결"
     }
   ],
   "settings.agentCreds.viewRecord": [
@@ -37375,7 +37379,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.addAnotherHint": [
     {
       "type": 0,
-      "value": "같은 CLI의 다른 계정도 이 맥에서 붙일 수 있어요."
+      "value": "이 맥에서 같은 명령줄 도구에 다른 계정도 연결할 수 있어요."
     }
   ],
   "settings.aiAccounts.addButton": [
@@ -37387,7 +37391,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.browserLine": [
     {
       "type": 0,
-      "value": "구독 계정은 데스크탑 앱에서만 연결하고 볼 수 있어요. 이 브라우저 탭에는 이 맥의 CLI가 없어요."
+      "value": "구독 계정을 보거나 연결하려면 데스크탑 앱을 열어 주세요. 웹에서는 이 맥의 명령줄 도구를 쓸 수 없어요."
     }
   ],
   "settings.aiAccounts.demoLabelPersonal": [
@@ -37417,7 +37421,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyDetail": [
     {
       "type": 0,
-      "value": "Claude나 ChatGPT 구독이 있으면 이 맥의 공식 CLI로 붙일 수 있어요."
+      "value": "Claude나 ChatGPT 구독이 있으면 이 맥의 공식 명령줄 도구로 연결할 수 있어요."
     }
   ],
   "settings.aiAccounts.emptyLine": [
@@ -37471,13 +37475,13 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.offlineBannerBody": [
     {
       "type": 0,
-      "value": "팀 AI 키는 마지막으로 받은 값을 보여 주고, 바꾸기는 다시 연결된 뒤에 할 수 있어요. 내 계정(이 맥)은 그대로 쓸 수 있어요."
+      "value": "팀 API 키는 마지막으로 받은 정보를 보여 드려요. 다시 연결하면 바꿀 수 있어요. 이 맥의 내 계정은 계속 쓸 수 있어요."
     }
   ],
   "settings.aiAccounts.operatorOnly": [
     {
       "type": 0,
-      "value": "운영자만 바꿔요"
+      "value": "서버 운영자만 바꿀 수 있어요"
     }
   ],
   "settings.aiAccounts.ownAccountFoot": [
@@ -37507,7 +37511,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "곁판 닫기"
+      "value": "AI 상세 화면 닫기"
     }
   ],
   "settings.aiDefaults.changeInDesktop": [
@@ -37537,13 +37541,13 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.noUsableCredential": [
     {
       "type": 0,
-      "value": "쓸 수 있는 자격이 없어요"
+      "value": "쓸 수 있는 인증 정보가 없어요"
     }
   ],
   "settings.aiDefaults.personalFoot": [
     {
       "type": 0,
-      "value": "내 구독은 나만 보는 결과에만 쓰여요. 팀 에이전트와 요약은 내 구독으로 넘어가지 않아요."
+      "value": "내 구독은 나만 보는 결과에만 써요. 팀 에이전트와 요약에는 내 구독을 쓰지 않아요."
     }
   ],
   "settings.aiDefaults.pickInDesktop": [
@@ -37567,31 +37571,31 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.tableLabel": [
     {
       "type": 0,
-      "value": "기능마다 부를 AI"
+      "value": "기능별 AI 설정"
     }
   ],
   "settings.aiDefaults.teamFootMember": [
     {
       "type": 0,
-      "value": "팀 줄은 이 서버의 운영자만 바꿀 수 있어요."
+      "value": "서버 운영자만 팀 설정을 바꿀 수 있어요."
     }
   ],
   "settings.aiDefaults.teamFootOperator": [
     {
       "type": 0,
-      "value": "팀 줄은 운영자만 바꿔요. 이 서버에서 팀 줄을 불러오지 못해 지금은 서버가 정한 값을 보여 줘요."
+      "value": "서버 운영자만 팀 설정을 바꿀 수 있어요. 팀 설정을 불러오지 못해 지금은 서버 기본값을 보여 드려요."
     }
   ],
   "settings.aiDefaults.teamFootOperatorLoading": [
     {
       "type": 0,
-      "value": "팀 줄은 운영자만 바꿔요."
+      "value": "서버 운영자만 팀 설정을 바꿀 수 있어요."
     }
   ],
   "settings.aiDefaults.teamKeyOnlyNow": [
     {
       "type": 0,
-      "value": "지금은 팀 키만 써요"
+      "value": "지금은 팀 API 키만 써요"
     }
   ],
   "settings.aiDefaults.whoMyAccount": [
@@ -37603,7 +37607,7 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.whoOperator": [
     {
       "type": 0,
-      "value": "운영자"
+      "value": "서버 운영자"
     }
   ],
   "settings.aiLimits.ceilingDelegations": [
@@ -37666,7 +37670,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.delegationsLabel": [
     {
       "type": 0,
-      "value": "하루 Hermes 맡기기"
+      "value": "하루에 Hermes에 맡길 수 있는 횟수"
     }
   ],
   "settings.aiLimits.delegationsToday": [
@@ -37698,7 +37702,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "도우미가 쓰는 양에 거는 한도예요. 기본은 제한 없음이고, 팀 키로 쓰는 만큼 팀이 정해요. 원하면 하루나 한 달 한도를 켤 수 있어요."
+      "value": "팀 API 키를 쓰는 도우미의 사용 한도를 팀이 정해요. 기본은 제한 없음이에요. 하루나 한 달 단위로 한도를 정할 수 있어요."
     }
   ],
   "settings.aiLimits.errorEmpty": [
@@ -38054,7 +38058,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdInactive": [
     {
       "type": 0,
-      "value": "지금 쓰는 모델의 단가를 몰라 이 금액 한도는 걸리지 않아요. 토큰 한도를 함께 써 보세요."
+      "value": "현재 모델의 가격을 알 수 없어 금액 한도가 적용되지 않아요. 토큰 한도도 설정해 보세요."
     }
   ],
   "settings.aiLimits.usdLabel": [
@@ -38066,7 +38070,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdModelUnpriced": [
     {
       "type": 0,
-      "value": "지금 쓰는 모델의 단가를 몰라 금액 한도를 켤 수 없어요. 토큰 한도를 써 보세요."
+      "value": "현재 모델의 가격을 알 수 없어 금액 한도를 켤 수 없어요. 토큰 한도를 써 보세요."
     }
   ],
   "settings.aiLimits.usdNoUsageYet": [
@@ -38114,7 +38118,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdUnpricedRuns": [
     {
       "type": 0,
-      "value": "단가를 모르는 모델로 한 요청 "
+      "value": "모델 가격을 알 수 없는 요청 "
     },
     {
       "type": 2,
@@ -38123,7 +38127,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "건은 금액에 넣지 않았어요."
+      "value": "건은 합계에서 뺐어요."
     }
   ],
   "settings.aiLimits.usdValueLabel": [
@@ -38147,7 +38151,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.addTeamKeyTitle": [
     {
       "type": 0,
-      "value": "팀 AI 키 추가"
+      "value": "팀 API 키 추가"
     }
   ],
   "settings.aiLink.apiKeySource": [
@@ -38169,7 +38173,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.asideSubtitleAdd": [
     {
       "type": 0,
-      "value": "운영자만 · 서버에 저장해요"
+      "value": "서버 운영자 전용 · 서버에 저장해요"
     }
   ],
   "settings.aiLink.asideSubtitleApiKey": [
@@ -38187,31 +38191,31 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.availabilityMock": [
     {
       "type": 0,
-      "value": "모의 응답"
+      "value": "예시 답변"
     }
   ],
   "settings.aiLink.busyReason": [
     {
       "type": 0,
-      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 바꾸거나 확인할 수 있어요."
+      "value": "이전 작업이 끝나면 바꾸거나 확인할 수 있어요."
     }
   ],
   "settings.aiLink.chainAddAction": [
     {
       "type": 0,
-      "value": "예비 provider 추가"
+      "value": "예비 AI 서비스 추가"
     }
   ],
   "settings.aiLink.chainBusyNote": [
     {
       "type": 0,
-      "value": "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 추가할 수 있어요."
+      "value": "이전 작업이 끝나면 추가할 수 있어요."
     }
   ],
   "settings.aiLink.chainClearAction": [
     {
       "type": 0,
-      "value": "예비 provider 전부 지우기"
+      "value": "예비 AI 서비스 모두 삭제"
     }
   ],
   "settings.aiLink.chainClearConfirm": [
@@ -38229,7 +38233,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainClearQuestion": [
     {
       "type": 0,
-      "value": "저장된 예비 provider를 모두 지워요."
+      "value": "저장한 예비 AI 서비스를 모두 삭제할까요?"
     }
   ],
   "settings.aiLink.chainDisabled": [
@@ -38241,7 +38245,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainFullNote": [
     {
       "type": 0,
-      "value": "예비 provider는 "
+      "value": "예비 AI 서비스는 최대 "
     },
     {
       "type": 2,
@@ -38250,37 +38254,37 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개까지 둘 수 있어요. 하나를 뺀 뒤 추가하세요."
+      "value": "개예요. 하나를 삭제한 뒤 추가해 주세요."
     }
   ],
   "settings.aiLink.chainIntroBadRequest": [
     {
       "type": 0,
-      "value": "요청이 잘못되어 거절된 경우에는 넘기지 않아요. 두 번째 provider에서도 같은 이유로 실패하기 때문이에요."
+      "value": "요청에 문제가 있어 거절되면 다음 서비스도 같은 이유로 실패하므로 다시 시도하지 않아요."
     }
   ],
   "settings.aiLink.chainIntroFailover": [
     {
       "type": 0,
-      "value": "첫 provider가 응답하지 않거나 한도를 넘으면 다음 예비 provider로 넘어가요."
+      "value": "첫 AI 서비스가 응답하지 않거나 한도를 넘으면 다음 예비 AI 서비스를 써요."
     }
   ],
   "settings.aiLink.chainOperatorOnly": [
     {
       "type": 0,
-      "value": "연결 순서는 이 서버의 운영자만 볼 수 있어요."
+      "value": "서버 운영자만 연결 순서를 볼 수 있어요."
     }
   ],
   "settings.aiLink.chainOrderRule": [
     {
       "type": 0,
-      "value": "새 provider는 목록 맨 아래에 붙어요. 저장된 키는 그 자리에 함께 보관되므로 순서만 따로 바꿀 수는 없고, 순서를 바꾸려면 해당 provider를 지운 뒤 키와 함께 다시 추가하세요."
+      "value": "새 AI 서비스는 맨 아래에 추가돼요. 키도 순서에 맞춰 저장돼요. 순서를 바꾸려면 서비스를 삭제한 뒤 키와 함께 다시 추가해 주세요."
     }
   ],
   "settings.aiLink.chainRecordScope": [
     {
       "type": 0,
-      "value": "전환이 일어나면 그 실행 기록 아래에 한 줄로 남아요. 지금은 화면을 열어 둔 동안 도착한 전환만 남으므로, 줄이 없다고 전환이 없었다는 뜻은 아니에요."
+      "value": "다른 서비스로 바뀌면 실행 기록에 표시돼요. 이 화면을 열어 둔 동안 받은 기록만 보여요. 기록이 없어도 서비스가 바뀌었을 수 있어요."
     }
   ],
   "settings.aiLink.chainSaveAction": [
@@ -38298,7 +38302,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainToggle": [
     {
       "type": 0,
-      "value": "예비 provider와 시도 순서"
+      "value": "예비 AI 서비스와 시도 순서"
     }
   ],
   "settings.aiLink.chainUnsaved": [
@@ -38326,13 +38330,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.credentialAbsent": [
     {
       "type": 0,
-      "value": "자격증명 없음"
+      "value": "인증 정보 없음"
     }
   ],
   "settings.aiLink.credentialPresent": [
     {
       "type": 0,
-      "value": "자격증명 있음"
+      "value": "인증 정보 있음"
     }
   ],
   "settings.aiLink.defaultBadge": [
@@ -38344,7 +38348,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.defaultsScope": [
     {
       "type": 0,
-      "value": "기능마다 부를 계정과 모델"
+      "value": "기능별로 쓸 계정과 모델"
     }
   ],
   "settings.aiLink.defaultsTitle": [
@@ -38384,7 +38388,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.fieldAvailability": [
     {
       "type": 0,
-      "value": "가용성"
+      "value": "사용 가능 여부"
     }
   ],
   "settings.aiLink.fieldLastChecked": [
@@ -38418,7 +38422,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 주소"
+      "value": " AI 서비스 주소"
     }
   ],
   "settings.aiLink.hopBaseUrlHint": [
@@ -38430,7 +38434,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopBaseUrlLabel": [
     {
       "type": 0,
-      "value": "provider 주소"
+      "value": "AI 서비스 주소"
     }
   ],
   "settings.aiLink.hopEnabled": [
@@ -38446,7 +38450,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 사용"
+      "value": " AI 서비스 사용"
     }
   ],
   "settings.aiLink.hopGroupLabel": [
@@ -38456,7 +38460,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI 서비스"
     }
   ],
   "settings.aiLink.hopKeyAriaLabel": [
@@ -38466,7 +38470,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 키"
+      "value": " AI 서비스 키"
     }
   ],
   "settings.aiLink.hopKeyLabel": [
@@ -38482,7 +38486,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 모드"
+      "value": " AI 서비스 모드"
     }
   ],
   "settings.aiLink.hopModeLabel": [
@@ -38504,7 +38508,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 삭제"
+      "value": " AI 서비스 삭제"
     }
   ],
   "settings.aiLink.hopRemoveConfirm": [
@@ -38520,7 +38524,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider를 목록에서 빼요."
+      "value": " AI 서비스를 목록에서 뺄까요?"
     }
   ],
   "settings.aiLink.legacyCannotCreate": [
@@ -38554,7 +38558,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.pageSubtitle": [
     {
       "type": 0,
-      "value": "내가 쓰는 구독과 팀이 함께 쓰는 API 키를 봐요. 로그인은 각 회사의 공식 CLI가 해요."
+      "value": "내 구독과 팀 API 키를 확인해요. 각 서비스의 공식 명령줄 도구로 로그인해요."
     }
   ],
   "settings.aiLink.pageTitle": [
@@ -38576,7 +38580,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.probeOrderPending": [
     {
       "type": 0,
-      "value": "이 순서는 서버에 저장된 순서예요. 아래 목록에는 아직 저장하지 않은 변경이 있어 번호가 서로 다를 수 있어요."
+      "value": "서버에 저장한 순서예요. 아래 목록은 아직 저장하지 않아 번호가 다를 수 있어요."
     }
   ],
   "settings.aiLink.probeOrderSaved": [
@@ -38620,13 +38624,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyEmpty": [
     {
       "type": 0,
-      "value": "아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요."
+      "value": "아직 팀 API 키가 없어요. 팀 에이전트가 답하려면 API 키가 필요해요."
     }
   ],
   "settings.aiLink.teamKeyEmptyMock": [
     {
       "type": 0,
-      "value": "지금 팀 에이전트는 모의 응답으로만 대답해요."
+      "value": "지금은 팀 에이전트가 예시 답변만 보내요."
     }
   ],
   "settings.aiLink.teamKeyEmptyUnavailable": [
@@ -38638,7 +38642,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyOperatorOnly": [
     {
       "type": 0,
-      "value": "팀 AI 키는 이 서버의 운영자만 보고 바꿀 수 있어요. 필요하면 이 서버를 운영하는 사람에게 요청하세요."
+      "value": "서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 서버 운영자에게 요청해 주세요."
     }
   ],
   "settings.aiLink.teamKeyRowName": [
@@ -38648,13 +38652,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 팀 AI 키"
+      "value": " · 팀 API 키"
     }
   ],
   "settings.aiLink.teamKeyTitle": [
     {
       "type": 0,
-      "value": "팀 AI 키"
+      "value": "팀 API 키"
     }
   ],
   "settings.aiLink.thisServer": [
@@ -38678,7 +38682,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.usedByTeamAgent": [
     {
       "type": 0,
-      "value": "팀 에이전트가 대답할 때 먼저 부르는 연결"
+      "value": "팀 에이전트가 답할 때 먼저 쓰는 연결"
     }
   ],
   "settings.aiLink.usedByTitle": [
@@ -43550,7 +43554,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 만료됨. 다음 턴에 서버가 갱신해요"
+      "value": "에 만료됐어요. 다음 요청 때 서버가 갱신해요."
     }
   ],
   "settings.oauthGrant.accessTokenIncluded": [
@@ -43562,13 +43566,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accessTokenMissing": [
     {
       "type": 0,
-      "value": "없음. 다음 턴에 서버가 발급해요"
+      "value": "아직 없어요. 다음 요청 때 서버가 발급해요."
     }
   ],
   "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
     {
       "type": 0,
-      "value": "보유 중 (만료 시각 미보고)"
+      "value": "토큰 있음 · 만료 시각 미확인"
     }
   ],
   "settings.oauthGrant.accessTokenValidUntil": [
@@ -43590,13 +43594,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accountLabelEmpty": [
     {
       "type": 0,
-      "value": "누구의 구독인지 적으세요. 이 연결이 쓰는 사용량은 그 사람의 한도에서 나가요."
+      "value": "구독한 사람을 적어 주세요. 이 연결을 쓰면 그 사람의 구독 한도에서 차감돼요."
     }
   ],
   "settings.oauthGrant.baseUrlEmpty": [
     {
       "type": 0,
-      "value": "provider 주소를 입력하세요."
+      "value": "AI 서비스 주소를 입력해 주세요."
     }
   ],
   "settings.oauthGrant.baseUrlInvalidScheme": [
@@ -43686,7 +43690,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.tokenEndpoint": [
     {
       "type": 0,
-      "value": "토큰 엔드포인트"
+      "value": "토큰 발급 주소"
     }
   ],
   "settings.profile.accountDescription": [
@@ -43852,13 +43856,13 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "이 서버가 연결한 AI 구독에 지금 남은 비율이에요. 아래 비용 집계와는 다른 값이에요."
+      "value": "이 서버에 연결한 AI 구독의 남은 사용량을 비율로 보여 드려요. 아래에는 비용을 따로 표시해요."
     }
   ],
   "settings.quota.emptyDetail": [
     {
       "type": 0,
-      "value": "이 서버가 AI 제공자에게서 잔여량을 받아오면 제공자별로 단기와 주간 남은 비율이 여기에 보여요."
+      "value": "AI 서비스에서 남은 사용량을 알려 주면 서비스별로 단기 한도와 주간 한도가 얼마나 남았는지 보여 드려요."
     }
   ],
   "settings.quota.emptyHeadline": [
@@ -44406,7 +44410,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.confirmReplace": [
     {
       "type": 0,
-      "value": "지금 팀 AI 키("
+      "value": "팀 API 키("
     },
     {
       "type": 1,
@@ -44414,13 +44418,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")를 이 키로 바꿔요. 팀 에이전트는 바로 새 키로 대답해요. 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."
+      "value": ")를 새 키로 바꿔요. 팀 에이전트는 바로 새 키를 써요. 저장한 뒤에 확인하므로 키가 틀리면 팀 에이전트가 멈춰요."
     }
   ],
   "settings.teamKey.confirmReplaceFailed": [
     {
       "type": 0,
-      "value": "지금 팀 AI 키("
+      "value": "팀 API 키("
     },
     {
       "type": 1,
@@ -44428,13 +44432,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")를 이 키로 바꿔요. 팀 에이전트는 바로 새 키로 대답해요. 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
+      "value": ")를 새 키로 바꿔요. 팀 에이전트는 바로 새 키를 써요. 기존 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustom": [
     {
       "type": 0,
-      "value": "지금 팀 AI 키("
+      "value": "팀 API 키("
     },
     {
       "type": 1,
@@ -44442,13 +44446,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")를 이 키로 바꿔요. 주소도 새로 넣은 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."
+      "value": ")를 새 키로 바꿔요. 주소도 방금 입력한 주소로 바뀌어요. 팀 에이전트는 바로 새 키를 써요. 저장한 뒤에 확인하므로 키가 틀리면 팀 에이전트가 멈춰요."
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustomFailed": [
     {
       "type": 0,
-      "value": "지금 팀 AI 키("
+      "value": "팀 API 키("
     },
     {
       "type": 1,
@@ -44456,13 +44460,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")를 이 키로 바꿔요. 주소도 새로 넣은 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
+      "value": ")를 새 키로 바꿔요. 주소도 방금 입력한 주소로 바뀌어요. 팀 에이전트는 바로 새 키를 써요. 기존 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
     }
   ],
   "settings.teamKey.confirmReplaceMovePreset": [
     {
       "type": 0,
-      "value": "지금 팀 AI 키("
+      "value": "팀 API 키("
     },
     {
       "type": 1,
@@ -44470,7 +44474,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")를 이 키로 바꿔요. 주소도 "
+      "value": ")를 새 키로 바꿔요. 주소도 "
     },
     {
       "type": 1,
@@ -44478,13 +44482,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."
+      "value": " 주소로 바뀌어요. 팀 에이전트는 바로 새 키를 써요. 저장한 뒤에 확인하므로 키가 틀리면 팀 에이전트가 멈춰요."
     }
   ],
   "settings.teamKey.confirmReplaceMovePresetFailed": [
     {
       "type": 0,
-      "value": "지금 팀 AI 키("
+      "value": "팀 API 키("
     },
     {
       "type": 1,
@@ -44492,7 +44496,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")를 이 키로 바꿔요. 주소도 "
+      "value": ")를 새 키로 바꿔요. 주소도 "
     },
     {
       "type": 1,
@@ -44500,7 +44504,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 주소로 바뀌어요. 팀 에이전트는 바로 새 키로 대답해요. 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
+      "value": " 주소로 바뀌어요. 팀 에이전트는 바로 새 키를 써요. 기존 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
     }
   ],
   "settings.teamKey.currentAddressChip": [
@@ -44536,13 +44540,13 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.customUrlHint": [
     {
       "type": 0,
-      "value": "OpenAI 호환 주소만 받아요. 사내 프록시나 다른 provider를 쓸 때 넣어요."
+      "value": "OpenAI와 호환되는 주소만 쓸 수 있어요. 사내 프록시나 다른 AI 서비스를 쓸 때 입력해 주세요."
     }
   ],
   "settings.teamKey.customUrlLabel": [
     {
       "type": 0,
-      "value": "provider 주소"
+      "value": "AI 서비스 주소"
     }
   ],
   "settings.teamKey.customUrlPlaceholder": [
@@ -44554,37 +44558,37 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.formLabel": [
     {
       "type": 0,
-      "value": "팀 AI 키 넣기"
+      "value": "팀 API 키 추가"
     }
   ],
   "settings.teamKey.keyHint": [
     {
       "type": 0,
-      "value": "저장하면 다시 보이지 않아요. 마스킹 꼬리만 남아요. 이 칸의 값은 채팅·초안에 남지 않아요."
+      "value": "저장하면 키의 끝부분만 보여요. 입력한 키는 채팅이나 초안에 남지 않아요."
     }
   ],
   "settings.teamKey.keyRequired": [
     {
       "type": 0,
-      "value": "키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요."
+      "value": "API 키를 붙여 넣어 주세요. 저장한 키는 다시 볼 수 없어 매번 입력해야 해요."
     }
   ],
   "settings.teamKey.noPresets": [
     {
       "type": 0,
-      "value": "이 서버는 provider 목록을 주지 않아요. 주소는 AI의 팀 AI 키에서 넣어 주세요."
+      "value": "이 서버에서 AI 서비스 목록을 제공하지 않아요. AI 화면의 팀 API 키 설정에서 주소를 입력해 주세요."
     }
   ],
   "settings.teamKey.providerLegendCard": [
     {
       "type": 0,
-      "value": "API 제공자"
+      "value": "AI 서비스"
     }
   ],
   "settings.teamKey.providerLegendSettings": [
     {
       "type": 0,
-      "value": "provider"
+      "value": "AI 서비스"
     }
   ],
   "settings.teamKey.replaceSaveAndCheck": [
@@ -44658,7 +44662,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.unlinkLoadingReason": [
     {
       "type": 0,
-      "value": "영향 받는 에이전트를 불러오는 중이라 아직 끊을 수 없어요."
+      "value": "이 키를 쓰는 에이전트를 확인한 뒤 연결을 끊을 수 있어요."
     }
   ],
   "settings.teamRoles.hintWithAlwaysOn": [
@@ -45995,7 +45999,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.allSettledNote": [
     {
       "type": 0,
-      "value": "AI 제공자가 확정한 청구 값이에요."
+      "value": "AI 서비스에서 확정한 청구 금액이에요."
     }
   ],
   "settings.usage.bucketLabel": [
@@ -46093,7 +46097,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyDetail": [
     {
       "type": 0,
-      "value": "에이전트가 실행되면 모델별, 에이전트별 비용이 여기에 쌓여요."
+      "value": "에이전트가 실행되면 모델별, 에이전트별 비용을 볼 수 있어요."
     }
   ],
   "settings.usage.emptyHeadline": [
@@ -46129,7 +46133,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.partlyEstimatedNote": [
     {
       "type": 0,
-      "value": "AI 제공자가 아직 확정하지 않은 부분이 있어 두 값을 나눠 적었어요."
+      "value": "AI 서비스에서 아직 확정하지 않은 금액이 있어 확정 금액과 예상 금액을 나눠 보여 드려요."
     }
   ],
   "settings.usage.peakDay": [

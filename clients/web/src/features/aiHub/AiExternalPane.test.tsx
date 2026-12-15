@@ -82,7 +82,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(cards.map((c) => c.querySelector("h3")?.textContent)).toEqual([
       "앱",
       "채널로 들어오는 주소",
-      "밖으로 보내는 알림",
+      "외부로 보내는 알림",
       "외부 에이전트 연결",
     ]);
     // 구획 카드는 공용 카드 면이고 두 칸 격자 안에 선다.
@@ -121,7 +121,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(el.textContent).not.toMatch(/MCP|Agent Port/);
     expect(el.textContent).not.toContain("합류");
     expect(el.querySelector('[data-testid="ai-external-permission"]')?.getAttribute("data-permission-scope")).toBe("workspaceAdmin");
-    expect(el.querySelector('[data-testid="ai-external-description"]')?.textContent).toBe("oort 밖과 주고받는 통로예요.");
+    expect(el.querySelector('[data-testid="ai-external-description"]')?.textContent).toBe("oort와 연결한 앱과 외부 서비스를 확인해요.");
     // 밑줄 글 링크 0: 「열기」 · 「설정에서 열기」는 조용한 단추다.
     expect([...el.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
     for (const a of el.querySelectorAll("a")) expect(a.className).toContain("rounded-button");
@@ -155,7 +155,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
     expect(cards.map((r) => r.querySelector("h3")?.textContent)).toEqual([
       "채널로 들어오는 주소",
-      "밖으로 보내는 알림",
+      "외부로 보내는 알림",
       "외부 에이전트 연결",
     ]);
     expect(el.querySelectorAll('[data-external-kind="row"]')).toHaveLength(3);
@@ -204,7 +204,7 @@ describe("외부 연결 상세 (AIH-8)", () => {
   it.each([
     ["/apps", "apps", "앱"],
     ["/incoming", "incoming", "채널로 들어오는 주소"],
-    ["/outgoing", "outgoing", "밖으로 보내는 알림"],
+    ["/outgoing", "outgoing", "외부로 보내는 알림"],
     ["/agents", "agents", "외부 에이전트 연결"],
     ["/github", "github", "GitHub 알림"],
   ])("%s 는 본문을 그대로 세우고 머리는 용어집 이름이다", async (path, id, title) => {

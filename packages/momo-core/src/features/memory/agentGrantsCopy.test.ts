@@ -86,8 +86,11 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
 
   it("keeps Korean free of English letters and legacy terms, and English (and other non-Korean locales) free of Hangul", () => {
     for (const [key, value] of Object.entries(koCatalog)) {
-      // ICU placeholders (`{name}`) are code, not copy.
-      expect(value.replace(/\{[^}]*\}/g, ""), `ko-KR:${key} must contain zero English letters`).not.toMatch(/[A-Za-z]/);
+      // ICU placeholders (`{name}`) and approved brand/AI terms (`oort`, `AI`) are not leaked English prose.
+      expect(
+        value.replace(/\{[^}]*\}/g, "").replace(/\b(?:oort|AI)\b/g, ""),
+        `ko-KR:${key} must contain zero unexpected English letters`
+      ).not.toMatch(/[A-Za-z]/);
       expect(findLegacyTerms(value), `ko-KR:${key} legacy terms`).toEqual([]);
       expect(value, `ko-KR:${key} progress word`).not.toMatch(/[가-힣]하는 중…?$/);
     }
@@ -114,7 +117,7 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
         const formatted = service.formatMessage(key);
         expect(formatted.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
         if (locale === "ko-KR") {
-          expect(formatted, `ko-KR formatted ${key}`).not.toMatch(/[A-Za-z]/);
+          expect(formatted.replace(/\b(?:oort|AI)\b/g, ""), `ko-KR formatted ${key}`).not.toMatch(/[A-Za-z]/);
         }
         if (locale === "en-US") {
           expect(formatted, `en-US formatted ${key}`).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
@@ -231,14 +234,15 @@ describe("team-memory grants admin 7-language dictionary parity (#7410)", () => 
       }
     }
 
-    // Confirmed Korean vocabulary (2026-12-14): no 「팀원 호출」, 「외부 연결」 instead of 「바깥 연결」.
-    expect(koCatalog["memoryGrants.place.externalConnection"]).toBe("외부 연결");
+    // Confirmed Korean vocabulary (2026-12-15): no 「팀원 호출」, 「에이전트를 실행하는 외부 서비스」 for externalConnection.
+    expect(koCatalog["memoryGrants.place.externalConnection"]).toBe("에이전트를 실행하는 외부 서비스");
     for (const [key, value] of [...Object.entries(koCatalog), ...Object.entries(koAdminCatalog)]) {
       expect(value, `ko-KR:${key} must not use forbidden term`).not.toContain("팀원 호출");
       const withoutPlaceholders = value.replace(/\{[a-zA-Z0-9]+\}/g, "");
-      expect(withoutPlaceholders, `ko-KR:${key} must contain zero English letters`).not.toMatch(
-        /[A-Za-z]/
-      );
+      expect(
+        withoutPlaceholders.replace(/\b(?:oort|AI)\b/g, ""),
+        `ko-KR:${key} must contain zero unexpected English letters`
+      ).not.toMatch(/[A-Za-z]/);
       expect(findLegacyTerms(withoutPlaceholders), `ko-KR:${key} legacy terms`).toEqual([]);
       expect(value, `ko-KR:${key} progress word`).not.toMatch(/[가-힣]하는 중…?$/);
     }

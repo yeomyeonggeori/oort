@@ -201,7 +201,7 @@ export function agentTeamMemoryOperatorNoticeKey(
  *  - `personal_external`: 외부 연결 + 분류 「개인」 확정 → 주인이 직접 부른 일에만
  *  - `personal_local`: 주인 컴퓨터(`local_machine`) + 주인 표시 → 전달하는 길 없음
  *  - `team_external`: 외부 연결 + 분류 「팀」 확정 → 누가 불러도, 부른 사람이 읽을 수 있는 범위까지
- *  - `unconfirmed_external`: 그 밖의 모든 경우(분류 확인 전 · 값 누락) → 서버 밖 0 (닫는 쪽)
+ *  - `unconfirmed_external`: 그 밖의 모든 경우(개인용·팀용 미확인 · 값 누락) → 서버 밖 0 (닫는 쪽)
  * 서버 안 자리는 이 안내를 쓰지 않으므로 `null`.
  */
 export type AgentTeamMemoryOutsideNoticeKind =

@@ -248,7 +248,7 @@ describe("buildOAuthLinkBody", () => {
     expect(built.ok).toBe(false);
     if (built.ok) return;
     expect(built.error.field).toBe("accountLabel");
-    expect(built.error.message).toContain("누구의 구독인지");
+    expect(built.error.message).toContain("구독한 사람을 적어 주세요");
   });
 
   // H5: one address rule for both registration methods. When the key form kept
@@ -256,9 +256,9 @@ describe("buildOAuthLinkBody", () => {
   // screen depending on which radio was selected, and only one of the two was
   // bound to its input for a screen reader.
   it.each([
-    ["빈 주소", "", "provider 주소를 입력하세요."],
+    ["빈 주소", "", "AI 서비스 주소를 입력해 주세요."],
     ["스킴 없음", "chatgpt.com/backend-api/codex", "주소는 http:// 또는 https:// 로 시작해야 해요."],
-    ["공백뿐", "   ", "provider 주소를 입력하세요."],
+    ["공백뿐", "   ", "AI 서비스 주소를 입력해 주세요."],
   ])("validateBaseUrl 이 두 방식의 유일한 주소 규칙이다: %s", (_name, baseUrl, message) => {
     const error = validateBaseUrl(baseUrl, ko.service.formatMessage);
     expect(error).not.toBeNull();
@@ -272,7 +272,7 @@ describe("buildOAuthLinkBody", () => {
   });
 
   it.each([
-    ["빈 주소", "", "provider 주소를 입력하세요."],
+    ["빈 주소", "", "AI 서비스 주소를 입력해 주세요."],
     ["스킴 없음", "chatgpt.com/backend-api/codex", "주소는 http:// 또는 https:// 로 시작해야 해요."],
   ])("주소 오류: %s", (_name, baseUrl, message) => {
     const built = buildOAuthLinkBody(
@@ -372,7 +372,7 @@ describe("연결 상태 표면 (Goal 2)", () => {
 
     it("a freshly registered grant with no token is normal, not a failure", () => {
       expect(accessTokenStatus({ accessTokenPresent: false }, now, ko.service.formatMessage)).toEqual({
-        text: "없음. 다음 턴에 서버가 발급해요",
+        text: "아직 없어요. 다음 요청 때 서버가 발급해요.",
         tone: "muted",
       });
     });
@@ -384,7 +384,7 @@ describe("연결 상태 표면 (Goal 2)", () => {
         ko.service.formatMessage
       );
       expect(status.tone).toBe("warn");
-      expect(status.text).toContain("다음 턴에 서버가 갱신해요");
+      expect(status.text).toContain("다음 요청 때 서버가 갱신해요.");
     });
 
     it("a live token reports its deadline", () => {
@@ -399,7 +399,7 @@ describe("연결 상태 표면 (Goal 2)", () => {
 
     it("a token with no reported deadline says so instead of guessing one", () => {
       expect(accessTokenStatus({ accessTokenPresent: true }, now, ko.service.formatMessage)).toEqual({
-        text: "보유 중 (만료 시각 미보고)",
+        text: "토큰 있음 · 만료 시각 미확인",
         tone: "ok",
       });
     });
