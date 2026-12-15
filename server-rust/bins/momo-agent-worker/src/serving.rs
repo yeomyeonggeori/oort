@@ -472,6 +472,20 @@ pub async fn read_topics(
     .await
 }
 
+/// Result of automatic memory serving for one run (#7415, ADR-0196 D28).
+///
+/// Counts and character lengths reflect only what was actually committed on the
+/// receipt and handed to the model — when serving is disabled, returns empty,
+/// fails, or times out, every counter is `0` and `block` is `None`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServedMemory {
+    pub block: Option<String>,
+    pub digest_count: usize,
+    pub digest_chars: usize,
+    pub item_count: usize,
+    pub item_chars: usize,
+}
+
 /// The memory block for `run_id`'s answer, or `None`. Never fails; see the module header.
 ///
 /// Only the read + pack half is under `cfg.serve_timeout` (the block is not decided before then).
@@ -494,8 +508,35 @@ pub async fn serve(
     payload_channel: Uuid,
     window_from_seq: Option<i64>,
 ) -> Option<String> {
+    serve_with_stats(
+        pool,
+        cfg,
+        embed,
+        utc_offset_minutes,
+        workspace_id,
+        run_id,
+        payload_channel,
+        window_from_seq,
+    )
+    .await
+    .block
+}
+
+/// Like [`serve`], returning both the rendered memory block and the exact served
+/// digest/item counts and character lengths for `mem_run_stats` (#7415, ADR-0196 D28).
+#[allow(clippy::too_many_arguments)]
+pub async fn serve_with_stats(
+    pool: &PgPool,
+    cfg: &MemoryConfig,
+    embed: &EmbedService,
+    utc_offset_minutes: i32,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    payload_channel: Uuid,
+    window_from_seq: Option<i64>,
+) -> ServedMemory {
     if !cfg.serve_enabled {
-        return None;
+        return ServedMemory::default();
     }
     let prepared = tokio::time::timeout(
         cfg.serve_timeout,
@@ -513,14 +554,14 @@ pub async fn serve(
     .await;
     let prepared = match prepared {
         Ok(Ok(Some(prepared))) => prepared,
-        Ok(Ok(None)) => return None,
+        Ok(Ok(None)) => return ServedMemory::default(),
         Ok(Err(error)) => {
             tracing::warn!(
                 run_id = %run_id,
                 error = %error,
                 "memory serving failed; the reply goes out without memory"
             );
-            return None;
+            return ServedMemory::default();
         }
         Err(_) => {
             tracing::warn!(
@@ -528,21 +569,80 @@ pub async fn serve(
                 timeout_ms = cfg.serve_timeout.as_millis() as u64,
                 "memory serving timed out; the reply goes out without memory"
             );
-            return None;
+            return ServedMemory::default();
         }
     };
     match record(pool, cfg, workspace_id, run_id, &prepared).await {
-        Ok(true) => prepared.block(),
-        Ok(false) => None,
+        Ok(true) => prepared.to_served_memory(),
+        Ok(false) => ServedMemory::default(),
         Err(error) => {
             tracing::warn!(
                 run_id = %run_id,
                 error = %error,
                 "memory receipt failed; the reply goes out without memory"
             );
-            None
+            ServedMemory::default()
         }
     }
+}
+
+/// Write (or update on retry) one numeric stats row for `run_id` via `momo_memory` (`NOBYPASSRLS`)
+/// (#7415, ADR-0196 D28). Callers treat errors as best-effort so stats never block a reply.
+pub async fn record_run_stats(
+    pool: &PgPool,
+    cfg: &MemoryConfig,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    stats: &mem::RunContextStats,
+) -> Result<(), momo_db::DbError> {
+    let (lock_ms, stmt_ms) = tx_bounds(cfg);
+    let stats = *stats;
+    mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
+        Box::pin(async move { mem::record_run_stats(conn, run_id, &stats).await })
+    })
+    .await
+}
+
+/// Purge expired `mem_run_stats` rows older than `retention_days` across every workspace through
+/// `momo_memory` (`NOBYPASSRLS`) in bounded batches (#7415, ADR-0196 D28).
+pub async fn purge_expired_run_stats_once(
+    pool: &PgPool,
+    cfg: &MemoryConfig,
+    retention_days: i32,
+    batch_limit: i32,
+) -> Result<u64, momo_db::DbError> {
+    let (lock_ms, stmt_ms) = tx_bounds(cfg);
+    let mut after: Option<Uuid> = None;
+    let mut total: u64 = 0;
+    loop {
+        let workspaces = mem::workspace_ids(pool, after, 200).await?;
+        if workspaces.is_empty() {
+            break;
+        }
+        after = workspaces.last().copied();
+        for workspace_id in workspaces {
+            loop {
+                let deleted = mem::with_memory_tx_bounded(
+                    pool,
+                    workspace_id,
+                    lock_ms,
+                    stmt_ms,
+                    move |conn| {
+                        Box::pin(async move {
+                            mem::purge_expired_run_stats(conn, retention_days, batch_limit).await
+                        })
+                    },
+                )
+                .await?;
+                let deleted_u64 = u64::try_from(deleted.max(0)).unwrap_or(0);
+                total = total.saturating_add(deleted_u64);
+                if deleted < batch_limit {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(total)
 }
 
 struct Prepared {
@@ -580,6 +680,16 @@ impl Prepared {
     fn used_chars(&self) -> usize {
         self.packed.as_ref().map_or(0, |p| p.used_chars)
             + self.items.as_ref().map_or(0, |i| i.used_chars)
+    }
+
+    fn to_served_memory(&self) -> ServedMemory {
+        ServedMemory {
+            block: self.block(),
+            digest_count: self.packed.as_ref().map_or(0, |p| p.digest_ids.len()),
+            digest_chars: self.packed.as_ref().map_or(0, |p| p.used_chars),
+            item_count: self.items.as_ref().map_or(0, |i| i.item_ids.len()),
+            item_chars: self.items.as_ref().map_or(0, |i| i.used_chars),
+        }
     }
 }
 
@@ -1181,5 +1291,45 @@ mod tests {
         assert!(packed.block.contains("다른 채널"));
         let labels = packed.block.lines().filter(|l| l.starts_with('[')).count();
         assert_eq!(labels, 1, "only one server label: {}", packed.block);
+    }
+
+    #[test]
+    fn t7415_served_memory_stats_match_packed_digest_and_item_sections_and_omit_withheld() {
+        let ch = Uuid::from_u128(1);
+        let packed = pack(&[digest(10, "window", &"요".repeat(220))], ch, 3_000, 540).unwrap();
+        let items = pack_items(
+            &[
+                item(20, "decision", "confirmed", &"항".repeat(90)),
+                item(21, "fact", "extracted", &"목".repeat(90)),
+            ],
+            ch,
+            3_000,
+            540,
+        )
+        .unwrap();
+        let prepared = Prepared {
+            requester: Uuid::from_u128(99),
+            withheld: 5,
+            packed: Some(packed.clone()),
+            items: Some(items.clone()),
+        };
+        let served = prepared.to_served_memory();
+        assert!(served.block.is_some());
+        assert_eq!(served.digest_count, 1);
+        assert_eq!(served.digest_chars, packed.used_chars);
+        assert_eq!(served.item_count, 2);
+        assert_eq!(served.item_chars, items.used_chars);
+        assert_eq!(
+            served.digest_chars + served.item_chars,
+            prepared.used_chars()
+        );
+
+        let withheld_only = Prepared {
+            requester: Uuid::from_u128(99),
+            withheld: 4,
+            packed: None,
+            items: None,
+        };
+        assert_eq!(withheld_only.to_served_memory(), ServedMemory::default());
     }
 }

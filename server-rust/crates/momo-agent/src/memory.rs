@@ -862,6 +862,89 @@ pub async fn record_serving(
     )
 }
 
+/// Retention window for per-run context and memory serving statistics (#7415, ADR-0196 D28).
+pub const RUN_STATS_RETENTION_DAYS: i32 = 90;
+
+/// Numeric-only context and memory serving counts for one agent run (#7415, ADR-0196 D28).
+///
+/// Carries zero message bodies, search queries, channel names, withheld counts, or token counts
+/// (token usage lives in `usage_ledger` and joins by `run_id`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunContextStats {
+    pub window_message_count: i32,
+    pub dropped_turn_count: i32,
+    pub context_chars: i32,
+    pub served_digest_count: i32,
+    pub served_digest_chars: i32,
+    pub served_item_count: i32,
+    pub served_item_chars: i32,
+    pub memory_tool_call_count: i32,
+}
+
+impl RunContextStats {
+    /// Convert non-negative `usize` counters into `i32` without wrapping negative on overflow.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_counts(
+        window_message_count: usize,
+        dropped_turn_count: usize,
+        context_chars: usize,
+        served_digest_count: usize,
+        served_digest_chars: usize,
+        served_item_count: usize,
+        served_item_chars: usize,
+        memory_tool_call_count: usize,
+    ) -> Self {
+        let clamp = |v: usize| i32::try_from(v).unwrap_or(i32::MAX);
+        Self {
+            window_message_count: clamp(window_message_count),
+            dropped_turn_count: clamp(dropped_turn_count),
+            context_chars: clamp(context_chars),
+            served_digest_count: clamp(served_digest_count),
+            served_digest_chars: clamp(served_digest_chars),
+            served_item_count: clamp(served_item_count),
+            served_item_chars: clamp(served_item_chars),
+            memory_tool_call_count: clamp(memory_tool_call_count),
+        }
+    }
+}
+
+/// Record (or update on retry) one numeric stats row for `run_id` through `mem_record_run_stats`
+/// (#7415, ADR-0196 D28). Runs inside a `momo_memory` transaction (`NOBYPASSRLS`).
+pub async fn record_run_stats(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    stats: &RunContextStats,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT public.mem_record_run_stats($1, $2, $3, $4, $5, $6, $7, $8, $9)")
+        .bind(run_id)
+        .bind(stats.window_message_count)
+        .bind(stats.dropped_turn_count)
+        .bind(stats.context_chars)
+        .bind(stats.served_digest_count)
+        .bind(stats.served_digest_chars)
+        .bind(stats.served_item_count)
+        .bind(stats.served_item_chars)
+        .bind(stats.memory_tool_call_count)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Delete one bounded batch of `mem_run_stats` rows older than `retention_days` in the current
+/// workspace through `mem_purge_expired_run_stats` (#7415, ADR-0196 D28).
+pub async fn purge_expired_run_stats(
+    conn: &mut PgConnection,
+    retention_days: i32,
+    batch_limit: i32,
+) -> Result<i32, DbError> {
+    let deleted: i32 = sqlx::query_scalar("SELECT public.mem_purge_expired_run_stats($1, $2)")
+        .bind(retention_days)
+        .bind(batch_limit)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(deleted)
+}
+
 /// One piece of evidence with the `edited_at` the worker saw when it read the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EvidenceRef {
@@ -1480,5 +1563,62 @@ mod tests {
             }]
         );
         assert!(parse_serve_topic_evidence(&serde_json::json!([{"itemId": "bad"}])).is_err());
+    }
+
+    #[test]
+    fn run_context_stats_clamps_counts_and_keeps_90_day_retention_contract() {
+        assert_eq!(RUN_STATS_RETENTION_DAYS, 90);
+        let stats = RunContextStats::from_counts(9, 3, 1_234, 1, 442, 2, 510, 2);
+        assert_eq!(stats.window_message_count, 9);
+        assert_eq!(stats.dropped_turn_count, 3);
+        assert_eq!(stats.context_chars, 1_234);
+        assert_eq!(stats.served_digest_count, 1);
+        assert_eq!(stats.served_digest_chars, 442);
+        assert_eq!(stats.served_item_count, 2);
+        assert_eq!(stats.served_item_chars, 510);
+        assert_eq!(stats.memory_tool_call_count, 2);
+
+        let saturated = RunContextStats::from_counts(usize::MAX, 0, usize::MAX, 0, 0, 0, 0, 0);
+        assert_eq!(saturated.window_message_count, i32::MAX);
+        assert_eq!(saturated.context_chars, i32::MAX);
+    }
+
+    #[test]
+    fn run_stats_lockdown_and_runbook_query_stay_in_sync() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let roles = std::fs::read_to_string(root.join("infra/rust/sql/bootstrap_roles.sql"))
+            .expect("read bootstrap_roles.sql");
+        let runtime =
+            std::fs::read_to_string(root.join("infra/rust/sql/bootstrap_runtime_roles.sql"))
+                .expect("read bootstrap_runtime_roles.sql");
+        for (label, sql) in [
+            ("bootstrap_roles.sql", roles),
+            ("bootstrap_runtime_roles.sql", runtime),
+        ] {
+            for needle in [
+                "'mem_run_stats'",
+                "'mem_purge_expired_run_stats(integer, integer)'",
+                "'mem_record_run_stats(uuid, integer, integer, integer, integer, integer, integer, integer, integer)'",
+            ] {
+                assert!(
+                    sql.contains(needle),
+                    "{label} mem-lockdown must include {needle}"
+                );
+            }
+        }
+        let runbook = std::fs::read_to_string(root.join("docs/runbooks/memory-summary-worker.md"))
+            .expect("read memory-summary-worker.md");
+        for needle in [
+            "public.mem_run_stats",
+            "public.usage_ledger",
+            "agent_member_id",
+            "percentile_cont(0.50)",
+            "percentile_cont(0.95)",
+        ] {
+            assert!(
+                runbook.contains(needle),
+                "runbook must document the operator aggregation query with {needle}"
+            );
+        }
     }
 }

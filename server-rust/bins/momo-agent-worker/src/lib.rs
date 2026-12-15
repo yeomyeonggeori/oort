@@ -1550,8 +1550,8 @@ impl AgentWorker {
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
         // #3163 — team memory. The database decides who asked and what may ride this answer;
-        // any error or timeout here yields `None` and the reply is built exactly as before.
-        let memory_block = serving::serve(
+        // any error or timeout here yields empty counts and `None`, and the reply is built as before.
+        let served_memory = serving::serve_with_stats(
             &self.pool,
             &self.config.memory,
             &self.embed,
@@ -1614,7 +1614,7 @@ impl AgentWorker {
                 // #4820 C2b 2부 (G6): the door's instruction rides a door turn and no other.
                 hosted_expression: door_turn
                     .map(|_| momo_workspace_actions::hosted_expression::DIRECTIVE),
-                memory: memory_block.as_deref(),
+                memory: served_memory.block.as_deref(),
             },
             self.config.max_context_chars,
         );
@@ -1628,6 +1628,8 @@ impl AgentWorker {
             );
         }
 
+        let window_message_count = assembled.window_message_count;
+        let dropped_turn_count = assembled.dropped_count;
         let mut messages = assembled.messages;
         if let Some(note) = &resumed_tool_note {
             // The tool's own words, handed back as the last thing the model saw.
@@ -1636,6 +1638,26 @@ impl AgentWorker {
             // Responses wire maps a `tool` role to nothing at all.
             messages.push(provider::ChatMessage::user(note.clone()));
         }
+        let context_chars: usize = if resumed_tool_note.is_some() {
+            messages
+                .iter()
+                .map(|message| message.content.chars().count())
+                .sum()
+        } else {
+            assembled.context_chars
+        };
+        let build_run_stats = |memory_tool_call_count: usize| {
+            momo_agent::memory::RunContextStats::from_counts(
+                window_message_count,
+                dropped_turn_count,
+                context_chars,
+                served_memory.digest_count,
+                served_memory.digest_chars,
+                served_memory.item_count,
+                served_memory.item_chars,
+                memory_tool_call_count,
+            )
+        };
 
         let mut request = ChatRequest {
             provider: pinned_route.map(|route| route.provider),
@@ -1681,6 +1703,7 @@ impl AgentWorker {
         let loop_token_cap = self.config.private_tool_loop_max_tokens;
         let mut loop_usage = private_tools::LoopUsage::default();
         let mut private_calls_used: usize = 0;
+        let mut memory_tool_calls: usize = 0;
         let mut cumulative_result_chars: usize = 0;
         let mut used_private_tool = false;
         let mut cap_notice_sent = false;
@@ -2089,6 +2112,12 @@ impl AgentWorker {
                     if cap_notice_sent {
                         // Model ignored the cap refusal and issued yet another
                         // private tool call: stop the loop cleanly.
+                        self.record_run_stats_best_effort(
+                            job.workspace_id,
+                            run_id,
+                            &build_run_stats(memory_tool_calls),
+                        )
+                        .await;
                         return self
                             .finish_tool_turn(
                                 &job,
@@ -2218,6 +2247,7 @@ impl AgentWorker {
                         ..
                     } => {
                         private_calls_used += 1;
+                        memory_tool_calls += 1;
                         let remaining = PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS
                             .saturating_sub(cumulative_result_chars);
                         let (clipped, was_clipped) =
@@ -2261,6 +2291,12 @@ impl AgentWorker {
                     run_id = %run_id,
                     "ordinary tool call after private tool refused"
                 );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
                 return self
                     .finish_tool_turn(
                         &job,
@@ -2297,6 +2333,12 @@ impl AgentWorker {
                 // and the approval this turn is about must not fail for it.
                 tracing::debug!(run_id = %run_id, error = %error, "tool-call partial failed");
             }
+            self.record_run_stats_best_effort(
+                job.workspace_id,
+                run_id,
+                &build_run_stats(memory_tool_calls),
+            )
+            .await;
             return self
                 .handle_tool_call(
                     &job,
@@ -2308,6 +2350,13 @@ impl AgentWorker {
                 )
                 .await;
         };
+
+        self.record_run_stats_best_effort(
+            job.workspace_id,
+            run_id,
+            &build_run_stats(memory_tool_calls),
+        )
+        .await;
 
         let usage = loop_usage.total_usage();
         let props = success_props(&payload, run_id);
@@ -6141,9 +6190,69 @@ impl AgentWorker {
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),
+            self.run_stats_retention_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    /// #7415 (ADR-0196 D28): best-effort per-run context/serving stats write.
+    /// Any DB error or timeout emits one warning (never body/prompt text) and never blocks the reply.
+    async fn record_run_stats_best_effort(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        stats: &momo_agent::memory::RunContextStats,
+    ) {
+        if let Err(error) =
+            serving::record_run_stats(&self.pool, &self.config.memory, workspace_id, run_id, stats)
+                .await
+        {
+            tracing::warn!(
+                run_id = %run_id,
+                error = %error,
+                "memory run stats write failed; reply continues"
+            );
+        }
+    }
+
+    /// #7415 (ADR-0196 D28): run one 90-day retention sweep of `mem_run_stats` across every
+    /// workspace through `momo_memory` (`NOBYPASSRLS`).
+    pub async fn purge_expired_run_stats_once(&self) -> Result<u64, DbError> {
+        serving::purge_expired_run_stats_once(
+            &self.pool,
+            &self.config.memory,
+            momo_agent::memory::RUN_STATS_RETENTION_DAYS,
+            1_000,
+        )
+        .await
+    }
+
+    /// #7415 (ADR-0196 D28): hourly retention loop keeping `mem_run_stats` bounded to 90 days.
+    async fn run_stats_retention_loop(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let period = Duration::from_secs(3_600);
+        loop {
+            match self.purge_expired_run_stats_once().await {
+                Ok(0) => {}
+                Ok(deleted) => {
+                    tracing::info!(
+                        deleted,
+                        retention_days = momo_agent::memory::RUN_STATS_RETENTION_DAYS,
+                        "memory run stats retention sweep deleted expired rows"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        "memory run stats retention sweep failed"
+                    );
+                }
+            }
+            tokio::select! {
+                _ = stop_rx.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(period) => {}
+            }
+        }
     }
 
     /// #7248: once after start, fill the masked state of team keys sealed before migration 238,

@@ -1799,8 +1799,8 @@ const DEFINER_ONLY_TABLES: [&str; 4] = [
     "mem_cons_state",
     "mem_cons_pair",
 ];
-/// #3172 B-4: tables no runtime role may read until a read route exists (asserted: momo_app has no SELECT either).
-const NO_READ_TABLES: [&str; 2] = ["mem_topic", "mem_topic_summary"];
+/// #3172 B-4 / #7415: tables no runtime role may read (asserted: momo_app has no SELECT either).
+const NO_READ_TABLES: [&str; 3] = ["mem_topic", "mem_topic_summary", "mem_run_stats"];
 const RUNTIME_ROLES: [&str; 5] = [
     "momo_app",
     "momo_relay",
@@ -2462,13 +2462,13 @@ fn worker_migration_path() -> PathBuf {
         .filter(|path| {
             path.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with("_mem_agent_port_gate.sql"))
+                .is_some_and(|n| n.ends_with("_mem_run_stats.sql"))
         })
         .collect();
     matches.sort();
     matches.pop().unwrap_or_else(|| {
         panic!(
-            "expected a *_mem_agent_port_gate.sql migration in {}",
+            "expected a *_mem_run_stats.sql migration in {}",
             dir.display()
         )
     })
@@ -2651,7 +2651,7 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 88] = [
+const DEFINER_ALLOW_LIST: [&str; 90] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
@@ -2701,10 +2701,12 @@ const DEFINER_ALLOW_LIST: [&str; 88] = [
     "mem_proposal_decider(uuid)",
     "mem_proposal_evidence_ok(uuid)",
     "mem_propose_item(uuid,text,text,text,uuid[])",
+    "mem_purge_expired_run_stats(integer,integer)",
     "mem_read_topic_evidence(uuid,uuid,uuid)",
     "mem_read_topic_evidence_core(uuid,uuid,uuid,uuid,uuid,boolean)",
     "mem_read_topics(uuid,uuid,timestamp with time zone,uuid,integer)",
     "mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamp with time zone,uuid,integer)",
+    "mem_record_run_stats(uuid,integer,integer,integer,integer,integer,integer,integer,integer)",
     "mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)",
     "mem_reject_proposal(uuid)",
     "mem_reset_workspace(bigint)",
