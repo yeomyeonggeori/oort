@@ -413,14 +413,14 @@ describe("소스 규율", () => {
       /agent-credentials-row-body[\s\S]{0,220}bg-accent-soft/
     );
     expect(source).not.toContain("border-l-2");
-    expect(source).toMatch(/<dt className="sr-only">마지막 활동<\/dt>/);
+    expect(source).toMatch(/<dt className="sr-only">\{formatMessage\("settings\.agentCreds\.lastActivity"\)\}<\/dt>/);
     expect(source).not.toMatch(
       /agent-credentials-row-actions[\s\S]{0,220}bg-accent-soft/
     );
     expect(source).toContain("border-line/50");
     expect(source).not.toContain("hidden sm:block");
     expect(source).toContain("mx-1 flex min-w-0 flex-wrap");
-    expect(source).toContain("기록 보기");
+    expect(source).toContain('formatMessage("settings.agentCreds.viewRecord")');
     expect(source).toContain("relativeLabel");
     expect(source).not.toContain("agent-credentials-row-select");
     expect(source).toContain("hostedPresetIdForMember");
@@ -441,8 +441,8 @@ describe("소스 규율", () => {
     expect(source).toContain('"min-w-0 flex-1"');
     expect(source).toContain("credentials-row-name-fold");
     expect(source).not.toContain("hover:bg-surface-hover");
-    expect(source).toContain("도어벨 설정");
-    expect(source).toContain("마지막 활동");
+    expect(source).toContain('formatMessage("settings.agentCreds.doorbellSettings")');
+    expect(source).toContain('formatMessage("settings.agentCreds.lastActivity")');
     expect(source).toContain("offersDoorbell");
     expect(source).toContain("offersRecord");
     expect(source).toContain('openLedger(row, "record")');
@@ -469,7 +469,7 @@ describe("목록 네 상태", () => {
 
   it("빈 목록은 발급 초대를 연다", async () => {
     vi.mocked(listHostedConnections).mockResolvedValue({ connections: [] });
-    const host = mountSection();
+    const host = mountSection(false, true);
     await waitFor(
       () => host.querySelector('[data-testid="agent-credentials-empty"]') !== null,
       "empty"
@@ -477,7 +477,7 @@ describe("목록 네 상태", () => {
     expect(host.textContent).toContain("아직 연결된 에이전트가 없어요");
     expect(
       host.querySelector('[data-testid="agent-credentials-issue"]')?.textContent
-    ).toBe("새 연결 값 발급");
+    ).toBe("새 연결 정보 발급");
   });
 
   it("오류는 자리의 배너다", async () => {
@@ -1306,7 +1306,7 @@ describe("여섯 상태는 빈 액션 칸이 없다", () => {
         })
       )
     );
-    const host = mountSection();
+    const host = mountSection(false, true);
     await waitFor(
       () =>
         host.querySelectorAll('[data-testid="agent-credentials-row"]').length ===

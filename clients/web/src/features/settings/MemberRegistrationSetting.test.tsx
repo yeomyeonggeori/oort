@@ -124,7 +124,7 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     const view = await mount();
     expect(card(view)).not.toBeNull();
     expect(checked(view)).toBe("false");
-    expect(card(view)?.textContent).toContain("멤버의 개인 바깥 연결 등록");
+    expect(card(view)?.textContent).toContain("멤버가 개인용 외부 에이전트를 연결하도록 허용");
   });
 
   it("가방의 값이 참일 때만 켜짐, 불리언이 아닌 값은 꺼짐으로 그려요", async () => {

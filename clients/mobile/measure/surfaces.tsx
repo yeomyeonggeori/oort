@@ -181,6 +181,7 @@ import type {DeviceKey} from '@momo/core/features/auth/deviceKeys';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {NoticeBlock} from '../src/design/atoms';
 import {SearchSurface} from './searchSurfaces';
+import {FeedRowSurface} from './feedRowSurfaces';
 import SidebarScreen, {
   SearchEntryAction,
   SearchFallthrough,
@@ -4923,6 +4924,14 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <SearchSurface which="empty" />;
     case 'search-error':
       return <SearchSurface which="error" />;
+    // #7511 IFS-1: 인박스 · 검색 공용 줄 표본 (R1~R17 · S1~S3 · 칩 · 바탕 카드 · 눌림)
+    case 'feedrows':
+    case 'feedrows-all':
+      return <FeedRowSurface which="all" />;
+    case 'feedrows-compact':
+      return <FeedRowSurface which="compact" />;
+    case 'feedrows-search':
+      return <FeedRowSurface which="search" />;
     // ---- #1210 D2: 되돌릴 수 없는 확정 버튼 ----------------------------------
     //
     // 이 제품에서 **파괴 채움이 실제로 그려지는 유일한 화면**이고, 그동안 한 번도

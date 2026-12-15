@@ -81,13 +81,13 @@ export const catalog: MessageCatalog = {
   "aiHub.accounts.claudeDrivePausedDetail": [
     {
       "type": 0,
-      "value": "While we check with Anthropic, oort doesn't run agents on your Claude Code subscription. Sign-in in your Mac's terminal still works."
+      "value": "While we check with Anthropic, oort won’t run agents on a Claude Code subscription. You can still use it in Terminal on your Mac."
     }
   ],
   "aiHub.accounts.desktopSubtitle": [
     {
       "type": 0,
-      "value": "Subscriptions signed in on this Mac. Only you use them, and each vendor's official CLI handles sign-in."
+      "value": "Only you use these subscriptions on this Mac. Sign in with each service’s official command-line tool."
     }
   ],
   "aiHub.accounts.line": [
@@ -317,19 +317,19 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "AI members you call with @. Select a row to open that agent's profile and history."
+      "value": "Call AI members with @. Select an agent to see its profile and history."
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "Channel summaries and new team memory summaries are not being created."
+      "value": "New channel and team memory summaries won’t be created."
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "No AI is chosen for summaries."
+      "value": "No AI selected for summaries."
     }
   ],
   "aiHub.attention.title": [
@@ -387,7 +387,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Open Team AI key"
+      "value": "Go to team API keys"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalTitle": [
     {
       "type": 0,
-      "value": "Agent running elsewhere"
+      "value": "Externally run agent"
     }
   ],
   "aiHub.create.pending": [
@@ -441,13 +441,13 @@ export const catalog: MessageCatalog = {
   "aiHub.create.serverOff": [
     {
       "type": 0,
-      "value": "This is turned off on this server. Ask an operator."
+      "value": "Disabled on this server. Ask the server operator for help."
     }
   ],
   "aiHub.create.teamDescription": [
     {
       "type": 0,
-      "value": "Answers with the team AI key. Anyone can call it, and the team pays."
+      "value": "Any teammate can call it. It uses a team API key and the team pays."
     }
   ],
   "aiHub.create.teamTitle": [
@@ -471,13 +471,13 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.columnFeature": [
     {
       "type": 0,
-      "value": "This feature"
+      "value": "Feature"
     }
   ],
   "aiHub.defaults.columnServes": [
     {
       "type": 0,
-      "value": "For whom"
+      "value": "Who uses it"
     }
   ],
   "aiHub.defaults.columnUnset": [
@@ -489,7 +489,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.columnUses": [
     {
       "type": 0,
-      "value": "Uses this AI"
+      "value": "First choice"
     }
   ],
   "aiHub.defaults.featureGuardrail": [
@@ -525,13 +525,13 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.footPersonal": [
     {
       "type": 0,
-      "value": "Your rows can use your subscription. Team agents never fall back to it."
+      "value": "You can select your subscription for personal features. Team agents never use it."
     }
   ],
   "aiHub.defaults.footTeam": [
     {
       "type": 0,
-      "value": "Operators change team rows. Agents with their own model choice use that model."
+      "value": "Server operators manage team settings. Agents with a specific model selected use that model."
     }
   ],
   "aiHub.defaults.hintAppCommand": [
@@ -543,7 +543,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.hintGuardrail": [
     {
       "type": 0,
-      "value": "Guardrail"
+      "value": "Approval check"
     }
   ],
   "aiHub.defaults.hintLocalTerminal": [
@@ -585,19 +585,19 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetAppCommandNoKey": [
     {
       "type": 0,
-      "value": "Not available without a team AI key."
+      "value": "Unavailable without a team API key."
     }
   ],
   "aiHub.defaults.unsetAppCommandTopKey": [
     {
       "type": 0,
-      "value": "Answers with the top team AI key."
+      "value": "Uses the first team API key on the list."
     }
   ],
   "aiHub.defaults.unsetAskEachTime": [
     {
       "type": 0,
-      "value": "Asks every time. You choose the account then."
+      "value": "You’ll choose an account each time."
     }
   ],
   "aiHub.defaults.unsetMacDefaultLogin": [
@@ -615,31 +615,31 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryNoKey": [
     {
       "type": 0,
-      "value": "Without a team AI key, summaries pause and the first greeting uses fixed text."
+      "value": "Without a team API key, summaries stop and greetings use preset text."
     }
   ],
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "The first greeting uses the top team AI key. Channel summaries aren't made until you choose here."
+      "value": "Greetings use the first team API key. Channel summaries wait until you select an AI here."
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [
     {
       "type": 0,
-      "value": "No team AI key, so it can't answer. It doesn't fall back to your subscription."
+      "value": "No team API key, so the agent can’t reply. Your subscription isn’t used."
     }
   ],
   "aiHub.defaults.unsetTeamAgentMock": [
     {
       "type": 0,
-      "value": "No saved key, so it answers with mock replies only. It doesn't fall back to your subscription."
+      "value": "No saved key. Only sample replies are sent. Your subscription isn’t used."
     }
   ],
   "aiHub.defaults.unsetTeamAgentTopKey": [
     {
       "type": 0,
-      "value": "Answers with the top team AI key and the server's default model. It doesn't fall back to your subscription."
+      "value": "Uses the first team API key and the server’s default model. Your subscription isn’t used."
     }
   ],
   "aiHub.external.codeHostAction": [
@@ -651,13 +651,13 @@ export const catalog: MessageCatalog = {
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "The Macs and servers where My work runs live in Settings."
+      "value": "Manage the Mac or server that runs My Work in Settings."
     }
   ],
   "aiHub.external.codeHostText": [
     {
       "type": 0,
-      "value": "Code hosts (the Macs and servers where your work runs) belong to My work, so they're in Settings."
+      "value": "Manage the Mac or server that runs My Work in Settings."
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -781,13 +781,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.externalAgentsDetail1": [
     {
       "type": 0,
-      "value": "A connection that brings agents running on other infrastructure into this workspace as members."
+      "value": "Add an externally run agent to this workspace as a member."
     }
   ],
   "aiHub.externalRow.externalAgentsDetail2": [
     {
       "type": 0,
-      "value": "The connection value is shown only once, right after it's issued. Removal finishes only after the server confirms the disconnect."
+      "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
     }
   ],
   "aiHub.externalRow.externalAgentsDetailLegacy": [
@@ -811,7 +811,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.externalAgentsSummary": [
     {
       "type": 0,
-      "value": "Brings agents running elsewhere in as members. The connection value is shown only once when issued."
+      "value": "Add an externally run agent as a member. Connection details appear only once, right after issue."
     }
   ],
   "aiHub.externalRow.externalAgentsTitle": [
@@ -1021,7 +1021,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Event subscriptions moved to AI › External connections › Outgoing alerts."
+      "value": "Event subscriptions moved to AI › External connections › Outgoing notifications."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
@@ -1033,13 +1033,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Outgoing alerts"
+      "value": "Outgoing notifications"
     }
   ],
   "aiHub.glossary.agentMeaning": [
     {
       "type": 0,
-      "value": "AI members you call with @. Each one uses your subscription, a team key, or an external service."
+      "value": "An AI member you call with @. It uses a personal subscription, a personal API key, a team API key or an external service."
     }
   ],
   "aiHub.glossary.agentTerm": [
@@ -1051,7 +1051,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.callableByMeaning": [
     {
       "type": 0,
-      "value": "Anyone, or one person only. Each agent has one."
+      "value": "Each agent can be called by any teammate or by one person only."
     }
   ],
   "aiHub.glossary.callableByTerm": [
@@ -1063,7 +1063,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.costMeaning": [
     {
       "type": 0,
-      "value": "Who pays when it answers: your subscription, the team, or an external operator."
+      "value": "Shows how replies are paid for. The label can be a personal subscription, personal API key, team or external service operator."
     }
   ],
   "aiHub.glossary.costTerm": [
@@ -1075,7 +1075,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.defaultAiMeaning": [
     {
       "type": 0,
-      "value": "The AI each feature tries first. Choose per feature in the table."
+      "value": "The AI each feature tries first. Choose it in the table."
     }
   ],
   "aiHub.glossary.defaultAiTerm": [
@@ -1087,7 +1087,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Paths between oort and the outside: apps · addresses that post into channels · outgoing alerts · external agent links."
+      "value": "Connections between oort and other services include apps, incoming channel URLs, outgoing notifications and external agents."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -1123,25 +1123,25 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.personalKeyMeaning": [
     {
       "type": 0,
-      "value": "An API key an operator issued to one person. Only that person's own agent uses it."
+      "value": "A workspace owner or admin issues this API key to one person. Only agents restricted to that person use it."
     }
   ],
   "aiHub.glossary.personalKeyTerm": [
     {
       "type": 0,
-      "value": "Personal key · Only me"
+      "value": "Personal API key"
     }
   ],
   "aiHub.glossary.teamAiKeyMeaning": [
     {
       "type": 0,
-      "value": "API keys an operator added. The team shares them, and the team pays."
+      "value": "The server operator adds this API key. The team shares it and pays for usage."
     }
   ],
   "aiHub.glossary.teamAiKeyTerm": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -1167,13 +1167,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "External"
+      "value": "External service"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "Personal key"
+      "value": "Personal API key"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -1185,19 +1185,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
-      "value": "Runs on this server · Shared with the team"
+      "value": "Runs on the same server · Shared by the team"
     }
   ],
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "Changes take effect on the next reply."
+      "value": "The new model takes effect on the next reply."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -1221,7 +1221,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "The operator chooses which model replies."
+      "value": "The server operator chooses the model for replies."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -1245,7 +1245,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.defaultAiDescription": [
     {
       "type": 0,
-      "value": "Choose which AI each feature uses first. If you don't choose, the team AI key answers. Your subscription can only be chosen on your own rows, and team agents never use it."
+      "value": "Choose the first AI for each feature. Defaults vary by feature. Your subscription is only available for personal features. Team agents never use it."
     }
   ],
   "aiHub.hub.loginNotStored": [
@@ -1263,19 +1263,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.subtitle": [
     {
       "type": 0,
-      "value": "See who uses which AI, who can call it, and who pays, all in one place."
+      "value": "See which AI each agent uses, who can call it and who pays."
     }
   ],
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Sign in to Claude Code and Codex CLI in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
+      "value": "Sign in to Claude Code and Codex CLI in the desktop app. Only official Mac command-line tools are used to keep login details out of the browser."
     }
   ],
   "aiHub.labels.anyone": [
     {
       "type": 0,
-      "value": "Anyone"
+      "value": "Any teammate"
     }
   ],
   "aiHub.labels.callableOnlyMe": [
@@ -1307,13 +1307,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.costExternal": [
     {
       "type": 0,
-      "value": "External operator"
+      "value": "External service operator"
     }
   ],
   "aiHub.labels.costOwnerCreator": [
     {
       "type": 0,
-      "value": "Creator's subscription"
+      "value": "Creator’s subscription"
     }
   ],
   "aiHub.labels.costOwnerNamed": [
@@ -1323,7 +1323,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s subscription"
+      "value": "’s subscription"
     }
   ],
   "aiHub.labels.costTeam": [
@@ -1335,13 +1335,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.external": [
     {
       "type": 0,
-      "value": "External"
+      "value": "External service"
     }
   ],
   "aiHub.labels.externalSelfRun": [
     {
       "type": 0,
-      "value": "External (self-run)"
+      "value": "Self-managed external service"
     }
   ],
   "aiHub.labels.macOff": [
@@ -1353,7 +1353,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.macOffDetail": [
     {
       "type": 0,
-      "value": "It answers once the Mac is on. The team key won't answer instead."
+      "value": "It replies when the Mac is on. It won’t use a team API key instead."
     }
   ],
   "aiHub.labels.macOn": [
@@ -1471,7 +1471,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.ownerSubscriptionCreator": [
     {
       "type": 0,
-      "value": "Creator's personal subscription"
+      "value": "Creator’s personal subscription"
     }
   ],
   "aiHub.labels.ownerSubscriptionNamed": [
@@ -1481,7 +1481,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s personal subscription"
+      "value": "’s personal subscription"
     }
   ],
   "aiHub.labels.pausedDetail": [
@@ -1493,7 +1493,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.personalKey": [
     {
       "type": 0,
-      "value": "Personal key"
+      "value": "Personal API key"
     }
   ],
   "aiHub.labels.personalSubscription": [
@@ -1519,13 +1519,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.teamAiKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "aiHub.labels.teamAiKeyProvider": [
     {
       "type": 0,
-      "value": "Team AI key ("
+      "value": "Team API key ("
     },
     {
       "type": 1,
@@ -1539,7 +1539,79 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.teamKey": [
     {
       "type": 0,
-      "value": "Team key"
+      "value": "Team API key"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "The AI address isn't a valid http(s) address."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "The AI address is empty."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "The AI address must use https://. http:// works only for local test addresses."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "There's no API key."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "The API key is a test placeholder. Replace it with a real key."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "The external AI address points at the server itself (localhost). That works only in local testing."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "The local address allow list takes exact host names only. Wildcards and suffixes don't work."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "This key's status hasn't been checked yet. Look again in a moment, or save the key again to see it."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "The external AI connection points at the mock reply server."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "The AI address must start with http:// or https://."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "Something about this connection needs a look. Check the server logs."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "This server can't open the saved key. Save the key again."
     }
   ],
   "aiHub.memory.actionOpenSettings": [
@@ -1563,7 +1635,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "No AI is chosen for summaries, so new summaries are not being created."
+      "value": "New summaries are paused until an AI is selected."
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -1611,7 +1683,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "Summary paused"
+      "value": "New summaries paused"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -1647,7 +1719,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "Check the current state of team memory and jump to Memory or its settings."
+      "value": "Check team memory status and open memory or settings."
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -1659,7 +1731,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "Managed by server operator"
+      "value": "Uses the AI chosen by the server operator"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -1707,25 +1779,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "Things saved to remember"
+      "value": "Items the team chose to remember"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "Turn on, pause, or reset in Settings › Memory"
+      "value": "Turn memory on, pause it or reset it in Settings › Memory."
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "Direct messages between people are excluded by default"
+      "value": "Direct messages between people are excluded by default."
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "What is remembered"
+      "value": "What gets remembered?"
     }
   ],
   "aiHub.mention.lockedHint": [
@@ -1789,25 +1861,25 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "Team rows are view-only. Only the operator can change them."
+      "value": "You can view team settings. Only the server operator can change them."
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either."
+      "value": "Choose an AI here to start creating new channel and team memory summaries."
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "The AI each feature tries first. Each row says what happens if you don't choose one."
+      "value": "See which AI each feature tries first and what happens if none is selected."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "Which AI does what"
+      "value": "AI by feature"
     }
   ],
   "aiHub.nav.agentsPageLine": [
@@ -1831,7 +1903,7 @@ export const catalog: MessageCatalog = {
   "aiHub.nav.paneNote": [
     {
       "type": 0,
-      "value": "This screen shows your current settings as they are. It will be reworked for this place soon."
+      "value": "These are your existing settings. We plan to update this view soon."
     }
   ],
   "aiHub.notice.composerNonOwnerCreator": [
@@ -2005,13 +2077,13 @@ export const catalog: MessageCatalog = {
   "aiHub.notice.hostOfflineCreator": [
     {
       "type": 0,
-      "value": "The creator's Mac is off. It answers once the Mac is on. The team key won't answer instead."
+      "value": "The creator’s Mac is off. The agent will reply when it’s on. It won’t use a team API key instead."
     }
   ],
   "aiHub.notice.hostOfflineMine": [
     {
       "type": 0,
-      "value": "Your Mac is off. It answers once the Mac is on. The team key won't answer instead."
+      "value": "Your Mac is off. The agent will reply when it’s on. It won’t use a team API key instead."
     }
   ],
   "aiHub.notice.hostOfflineNamed": [
@@ -2021,17 +2093,21 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s Mac is off. It answers once the Mac is on. The team key won't answer instead."
+      "value": "’s Mac is off. The agent will reply when it’s on. It won’t use a team API key instead."
     }
   ],
   "aiHub.notice.nonOwnerCreator": [
     {
+      "type": 0,
+      "value": "Only the creator can call "
+    },
+    {
       "type": 1,
       "value": "agent"
     },
     {
       "type": 0,
-      "value": " uses its creator's "
+      "value": ". It uses the creator’s "
     },
     {
       "type": 5,
@@ -2041,7 +2117,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "personal key"
+              "value": "personal API key"
             }
           ]
         },
@@ -2054,206 +2130,6 @@ export const catalog: MessageCatalog = {
           ]
         }
       }
-    },
-    {
-      "type": 0,
-      "value": ", so only the creator can call it."
-    },
-    {
-      "type": 5,
-      "value": "josa",
-      "options": {
-        "final": {
-          "value": []
-        },
-        "other": {
-          "value": []
-        }
-      }
-    }
-  ],
-  "aiHub.notice.nonOwnerNamed": [
-    {
-      "type": 1,
-      "value": "agent"
-    },
-    {
-      "type": 0,
-      "value": " uses "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": "'s "
-    },
-    {
-      "type": 5,
-      "value": "kind",
-      "options": {
-        "personalKey": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal key"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal subscription"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ", so only "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " can call it."
-    },
-    {
-      "type": 5,
-      "value": "josa",
-      "options": {
-        "final": {
-          "value": []
-        },
-        "other": {
-          "value": []
-        }
-      }
-    }
-  ],
-  "aiHub.notice.nonOwnerTeamCreator": [
-    {
-      "type": 1,
-      "value": "agent"
-    },
-    {
-      "type": 0,
-      "value": " uses its creator's "
-    },
-    {
-      "type": 5,
-      "value": "kind",
-      "options": {
-        "personalKey": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal key"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal subscription"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ", so only the creator can call it. Ask @"
-    },
-    {
-      "type": 1,
-      "value": "team"
-    },
-    {
-      "type": 0,
-      "value": ", which answers with the team key, or ask the creator."
-    },
-    {
-      "type": 5,
-      "value": "josa",
-      "options": {
-        "final": {
-          "value": []
-        },
-        "other": {
-          "value": []
-        }
-      }
-    }
-  ],
-  "aiHub.notice.nonOwnerTeamNamed": [
-    {
-      "type": 1,
-      "value": "agent"
-    },
-    {
-      "type": 0,
-      "value": " uses "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": "'s "
-    },
-    {
-      "type": 5,
-      "value": "kind",
-      "options": {
-        "personalKey": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal key"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal subscription"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ", so only "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " can call it. Ask @"
-    },
-    {
-      "type": 1,
-      "value": "team"
-    },
-    {
-      "type": 0,
-      "value": ", which answers with the team key, or ask "
-    },
-    {
-      "type": 1,
-      "value": "owner"
     },
     {
       "type": 0,
@@ -2272,6 +2148,226 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". It uses "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "’s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal API key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 0,
+      "value": "Only the creator can call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". It uses the creator’s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal API key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ask @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", which uses a team API key, or ask the creator."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". It uses "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "’s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal API key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ask @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", which uses a team API key, or ask "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "aiHub.notice.willNotAnswer": [
     {
       "type": 0,
@@ -2287,7 +2383,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "Anyone can call "
+      "value": "Any teammate can call · "
     },
     {
       "type": 2,
@@ -2298,7 +2394,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "One person only "
+      "value": "Only one person can call · "
     },
     {
       "type": 2,
@@ -2321,19 +2417,19 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.chipEveryone": [
     {
       "type": 0,
-      "value": "Everyone"
+      "value": "Any teammate can call it"
     }
   ],
   "aiHub.overview.chipKindNotKnown": [
     {
       "type": 0,
-      "value": "AI not known yet"
+      "value": "AI unknown"
     }
   ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "AI unknown "
+      "value": "AI unknown · "
     },
     {
       "type": 2,
@@ -2356,7 +2452,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.chipOnlyMe": [
     {
       "type": 0,
-      "value": "Only me"
+      "value": "Only I can call it"
     }
   ],
   "aiHub.overview.chipOperatorOnly": [
@@ -2491,7 +2587,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "Connections between oort and external tools."
+      "value": "Review apps and external services connected to oort."
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -2503,13 +2599,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Outgoing alerts"
+      "value": "Outgoing notifications"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "Shared team API keys and which AI handles each task."
+      "value": "Review team API keys and the AI used for each feature."
     }
   ],
   "aiHub.overview.nextGoMyTools": [
@@ -2579,7 +2675,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.openTeamKeys": [
     {
       "type": 0,
-      "value": "Open team AI key"
+      "value": "Open team API keys"
     }
   ],
   "aiHub.overview.personalOnly": [
@@ -2607,13 +2703,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.webNote": [
     {
       "type": 0,
-      "value": "The same screen opens on the web. Only rows that need sign-in change to \"Sign in on the desktop app.\""
+      "value": "The same view is available on the web. Steps that require sign-in direct you to the desktop app."
     }
   ],
   "aiHub.personalKeys.columnCompany": [
     {
       "type": 0,
-      "value": "AI provider"
+      "value": "AI service"
     }
   ],
   "aiHub.personalKeys.columnHolder": [
@@ -2637,13 +2733,13 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.empty": [
     {
       "type": 0,
-      "value": "No personal keys issued yet. You can give one to each person."
+      "value": "No personal API keys yet. You can issue one per person."
     }
   ],
   "aiHub.personalKeys.formAddressFixed": [
     {
       "type": 0,
-      "value": "The AI provider can't be changed after issuing. To change it, revoke the key and issue a new one."
+      "value": "To change the AI service after issue, revoke the key and issue a new one."
     }
   ],
   "aiHub.personalKeys.formHolder": [
@@ -2679,7 +2775,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formKeyHint": [
     {
       "type": 0,
-      "value": "You can't view the key again after issuing it. Its value isn't kept on this screen either."
+      "value": "After issue, the key is cleared from this screen and can’t be viewed again."
     }
   ],
   "aiHub.personalKeys.formKeyPlaceholder": [
@@ -2691,7 +2787,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formKeyRequired": [
     {
       "type": 0,
-      "value": "Paste the key. Saved keys are never sent back, so enter it each time."
+      "value": "Paste the API key. Saved keys can’t be viewed again, so enter it each time."
     }
   ],
   "aiHub.personalKeys.formLabel": [
@@ -2709,19 +2805,19 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formNoHolder": [
     {
       "type": 0,
-      "value": "No members can receive a key. Anyone who already has one needs it revoked first."
+      "value": "No members are eligible. Revoke a member’s existing key before issuing another."
     }
   ],
   "aiHub.personalKeys.formNoProviders": [
     {
       "type": 0,
-      "value": "This server doesn't provide a list of AI providers. Check the team AI key settings first."
+      "value": "This server provides no AI service list. Check team API key settings first."
     }
   ],
   "aiHub.personalKeys.formProvider": [
     {
       "type": 0,
-      "value": "AI provider"
+      "value": "AI service"
     }
   ],
   "aiHub.personalKeys.formSubmit": [
@@ -2739,7 +2835,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formTitle": [
     {
       "type": 0,
-      "value": "Issue personal key"
+      "value": "Issue personal API key"
     }
   ],
   "aiHub.personalKeys.heading": [
@@ -2757,31 +2853,31 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.issue": [
     {
       "type": 0,
-      "value": "Issue personal key"
+      "value": "Issue personal API key"
     }
   ],
   "aiHub.personalKeys.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn't load personal keys."
+      "value": "Couldn’t load personal API keys."
     }
   ],
   "aiHub.personalKeys.operatorBody": [
     {
       "type": 0,
-      "value": "Issue one per person. Only that person's own agent replies with this key, and the team key never replies in its place."
+      "value": "Issue one key per person. Only agents restricted to that person use it. They never fall back to a team API key."
     }
   ],
   "aiHub.personalKeys.operatorOnly": [
     {
       "type": 0,
-      "value": "Only owners and admins can issue and revoke personal keys. This account doesn't have that permission."
+      "value": "Only workspace owners and admins can issue or revoke personal API keys. Your account lacks this permission."
     }
   ],
   "aiHub.personalKeys.operatorScope": [
     {
       "type": 0,
-      "value": "Only operators issue and revoke these"
+      "value": "Only workspace owners and admins can issue or revoke keys"
     }
   ],
   "aiHub.personalKeys.revoke": [
@@ -2829,7 +2925,7 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "AI sections"
+      "value": "AI menu"
     }
   ],
   "aiHub.tabs.overview": [
@@ -2859,13 +2955,13 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
-      "value": "Check the connection to see which models each row can use."
+      "value": "Check the connection to see available models for each feature."
     }
   ],
   "aiHub.teamKeys.columnCompany": [
     {
       "type": 0,
-      "value": "AI provider"
+      "value": "AI service"
     }
   ],
   "aiHub.teamKeys.columnKey": [
@@ -2889,7 +2985,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
-      "value": "No team AI key yet. Team agents need an API key to answer."
+      "value": "No team API key yet. Team agents need one to reply."
     }
   ],
   "aiHub.teamKeys.fallbackBadge": [
@@ -2943,7 +3039,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
-      "value": "Saved keys"
+      "value": "Saved API keys"
     }
   ],
   "aiHub.teamKeys.lastCheckUnknown": [
@@ -2952,10 +3048,16 @@ export const catalog: MessageCatalog = {
       "value": "Not checked on this screen yet"
     }
   ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "Internal · can't be created again"
+    }
+  ],
   "aiHub.teamKeys.mockLine": [
     {
       "type": 0,
-      "value": "Team agents are answering with mock replies only right now."
+      "value": "Team agents currently send only sample replies."
     }
   ],
   "aiHub.teamKeys.modelsClaude": [
@@ -2979,13 +3081,13 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.operatorOnly": [
     {
       "type": 0,
-      "value": "Only operators can view and change the team key. Ask an operator if you need a change."
+      "value": "Only server operators can view or change team API key settings. Ask a server operator for help."
     }
   ],
   "aiHub.teamKeys.operatorOnlyNamed": [
     {
       "type": 0,
-      "value": "Only operators can view and change the team key. Ask "
+      "value": "Only server operators can view or change team API key settings. Ask "
     },
     {
       "type": 1,
@@ -2993,7 +3095,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " if you need a change."
+      "value": " for help."
     }
   ],
   "aiHub.teamKeys.requestDm": [
@@ -3009,19 +3111,19 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
-      "value": "Ask an operator"
+      "value": "Team API key requests"
     }
   ],
   "aiHub.teamKeys.requestHint": [
     {
       "type": 0,
-      "value": "Operators add or change keys."
+      "value": "Server operators add or change team API keys."
     }
   ],
   "aiHub.teamKeys.requestNoOperator": [
     {
       "type": 0,
-      "value": "Couldn't find an operator for this workspace. Ask the person who runs this server."
+      "value": "No workspace owner is available to contact. Ask the server operator for help."
     }
   ],
   "aiHub.teamKeys.unknownAddress": [
@@ -8000,13 +8102,13 @@ export const catalog: MessageCatalog = {
   "blocked.changeTeamAiKey.offline": [
     {
       "type": 0,
-      "value": "You're offline, so you can't check or change the team AI key right now."
+      "value": "You're offline, so you can't check or change the team API key right now."
     }
   ],
   "blocked.changeTeamAiKey.serverUnreachable": [
     {
       "type": 0,
-      "value": "We can't reach the server, so you can't check or change the team AI key right now."
+      "value": "We can't reach the server, so you can't check or change the team API key right now."
     }
   ],
   "blocked.confirmDisconnect.offline": [
@@ -10653,7 +10755,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn't load the team AI key. "
+      "value": "Couldn't load the team API key. "
     },
     {
       "type": 1,
@@ -10781,7 +10883,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.teamKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "chat.aiCard.teamKeyNamed": [
@@ -10791,13 +10893,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Team AI key"
+      "value": " · Team API key"
     }
   ],
   "chat.aiCard.teamTitle": [
     {
       "type": 0,
-      "value": "Team AI key · This server"
+      "value": "Team API key · This server"
     }
   ],
   "chat.aiCard.title": [
@@ -20912,13 +21014,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "Personal external connections are disabled for members. Enable them so you and other members can connect your own agents."
+      "value": "Personal external agent connections are off. Turn them on so you and other members can each connect your own agent."
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "This workspace has disabled personal external connections for members. You can connect once an owner or admin enables them."
+      "value": "Members can connect their own external agents once a workspace owner or admin allows it."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -21162,16 +21264,12 @@ export const catalog: MessageCatalog = {
   ],
   "hostedAgents.entry.otherOwner": [
     {
-      "type": 0,
-      "value": "Personal agent of "
-    },
-    {
       "type": 1,
       "value": "owner"
     },
     {
       "type": 0,
-      "value": " · Only the owner can request addition"
+      "value": "’s personal agent · Only the agent owner can request access"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -21302,7 +21400,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Personal external connections for members"
+      "value": "Allow members to connect their own external agents"
     }
   ],
   "hostedAgents.entry.request": [
@@ -21437,7 +21535,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "Go to settings to enable"
+      "value": "Open connection settings"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -24416,6 +24514,96 @@ export const catalog: MessageCatalog = {
       "value": "Inbox"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "Agent · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "Approval request · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "Emoticon set · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "Work · Assigned to me"
+    }
+  ],
   "inbox.source.channelUnknown": [
     {
       "type": 0,
@@ -27047,7 +27235,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.ownerResume": [
     {
       "type": 0,
-      "value": "Resume"
+      "value": "Turn back on"
     }
   ],
   "memoryGrants.action.ownerTurnOff": [
@@ -27059,25 +27247,49 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "Revoke"
+      "value": "Revoke access"
+    }
+  ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "Any teammate can call it"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "Owner only"
+      "value": "Agent owner only"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "Teammates too"
+      "value": "Any teammate"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "Close team memory confirmation"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "Allowing"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "You can resume only while a workspace admin grant is active."
+      "value": "You can turn this back on only while a workspace owner or admin allows it."
     }
   ],
   "memoryGrants.error.failed": [
@@ -27113,13 +27325,13 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "You don’t have permission or this agent couldn’t be found."
+      "value": "You may lack access, or the item may be unavailable."
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "Pending classification"
+      "value": "Personal or team use unconfirmed"
     }
   ],
   "memoryGrants.kind.personal": [
@@ -27137,19 +27349,43 @@ export const catalog: MessageCatalog = {
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "External runtime license"
+      "value": "External service running the agent"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "Owner license"
+      "value": "Agent owner"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "Team license"
+      "value": "Team"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "Team memory is off for all agents. Choose which agents can read it."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "Team memory"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "Action needed · Team memory access"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "Teammates can now call this agent. It uses only team memory the caller can see."
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -27161,25 +27397,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "External connection"
+      "value": "External service running the agent"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "Inside server"
+      "value": "On the oort server"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "Owner computer"
+      "value": "Agent owner’s computer"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "Outside server"
+      "value": "Outside the oort server"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -27200,10 +27436,28 @@ export const catalog: MessageCatalog = {
       "value": "There are no agents to manage yet."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Once this workspace has agents, you can allow team memory for them here."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Only agents allowed by a workspace admin can read team memory."
+      "value": "Choose which agents can read team memory. All start with access off."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the access list."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "Loading agent list"
     }
   ],
   "memoryGrants.screen.notProvided": [
@@ -27212,10 +27466,28 @@ export const catalog: MessageCatalog = {
       "value": "This server doesn’t support per-agent team memory access yet."
     }
   ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. Reconnect to change team memory access."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "When off, the agent gets no team memory. Even in a one-on-one chat, it gets none of the caller’s personal memory."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "When enabled, agents read memory items and summaries. They can read original messages only as far as the channel allows."
+    }
+  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "Owners can turn off team memory reading anytime and can resume only while an admin grant is active."
+      "value": "You can turn off team memory for your agent anytime. You can turn it back on only while a workspace owner or admin allows it."
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -27224,10 +27496,22 @@ export const catalog: MessageCatalog = {
       "value": "Team memory for my agent"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "If the owner turns on teammate calling, team memories readable by the calling teammate are included too."
+      "value": "Close team memory access"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "Use the web or desktop app to turn team memory off or back on for your agent."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
     }
   ],
   "memoryGrants.screen.title": [
@@ -27251,13 +27535,373 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Turned off by owner"
+      "value": "Turned off by agent owner"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "Revoked"
+      "value": "Access revoked"
+    }
+  ],
+  "memoryGrantsAdmin.chip.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Turned off by agent owner"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descInside": [
+    {
+      "type": 0,
+      "value": "For replies, the agent reads only memory items and summaries the caller can see. Access to original messages follows channel limits."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutside": [
+    {
+      "type": 0,
+      "value": "This agent runs outside the oort server. Once you allow access and delivery conditions are met, memory items, summaries and source messages go to the destination shown below."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "This agent runs on "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s computer. Team memory can’t be sent there yet, even if you allow access."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.offFooter": [
+    {
+      "type": 0,
+      "value": "When off, the agent gets no team memory. Even in a one-on-one chat, it gets none of the caller’s personal memory."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
+    {
+      "type": 0,
+      "value": "If delivery becomes available, team memory will go there only when the agent owner calls it directly."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
+    {
+      "type": 0,
+      "value": "External delivery is off. Even if you allow access now, the server operator must enable delivery and other conditions must be met first."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Team memory goes outside oort only when the agent owner calls the agent directly. Other teammates’ requests send none."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "Team agents have no individual owner. Whoever calls one in a channel, only team memory that person can see goes outside oort."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "We don’t know yet if this agent is for personal or team use. No team memory goes outside oort until that’s confirmed."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "If the agent owner lets teammates call it, the admin who granted access gets a notification and can revoke access there."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
+    {
+      "type": 0,
+      "value": "Replies may use memory from channels the agent owner can’t see. That content isn’t shared with the owner."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Only the agent owner can call it now. If the owner lets teammates call it, replies use only team memory each caller can see."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " can call it now. If the owner lets teammates call it, replies use only team memory each caller can see."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalTeammates": [
+    {
+      "type": 0,
+      "value": "Teammates can call it now. Replies use only team memory the caller can see."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.submit": [
+    {
+      "type": 0,
+      "value": "Allow team memory"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.title": [
+    {
+      "type": 0,
+      "value": "Allow "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to read team memory?"
+    }
+  ],
+  "memoryGrantsAdmin.empty.detail": [
+    {
+      "type": 0,
+      "value": "Create or connect an agent to manage team memory access here."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t allow team memory for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the team memory access list. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "Try again shortly."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t revoke team memory access for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offLead": [
+    {
+      "type": 0,
+      "value": "When off, the agent gets no team memory."
+    }
+  ],
+  "memoryGrantsAdmin.fact.offPersonal": [
+    {
+      "type": 0,
+      "value": "Even in a one-on-one chat, it gets none of the caller’s personal memory."
+    }
+  ],
+  "memoryGrantsAdmin.fact.onScope": [
+    {
+      "type": 0,
+      "value": "When enabled, the agent reads only memory items and summaries the caller can see. Access to original messages follows channel limits."
+    }
+  ],
+  "memoryGrantsAdmin.fact.ownerControl": [
+    {
+      "type": 0,
+      "value": "Agent owners can turn off team memory for their own agents."
+    }
+  ],
+  "memoryGrantsAdmin.field.callableBy": [
+    {
+      "type": 0,
+      "value": "Who can call"
+    }
+  ],
+  "memoryGrantsAdmin.field.destination": [
+    {
+      "type": 0,
+      "value": "Where team memory goes"
+    }
+  ],
+  "memoryGrantsAdmin.field.executionPlace": [
+    {
+      "type": 0,
+      "value": "Runs on"
+    }
+  ],
+  "memoryGrantsAdmin.field.managedBy": [
+    {
+      "type": 0,
+      "value": "Managed by"
+    }
+  ],
+  "memoryGrantsAdmin.field.model": [
+    {
+      "type": 0,
+      "value": "Whose AI access is used?"
+    }
+  ],
+  "memoryGrantsAdmin.field.owner": [
+    {
+      "type": 0,
+      "value": "Agent owner"
+    }
+  ],
+  "memoryGrantsAdmin.operator.bothOff": [
+    {
+      "type": 0,
+      "value": "The server operator disabled memory read tools and external delivery. On the oort server, approved agents get only memory supplied with a request. Agents outside it get no team memory."
+    }
+  ],
+  "memoryGrantsAdmin.operator.offServerOff": [
+    {
+      "type": 0,
+      "value": "The server operator disabled external delivery. Agents outside the oort server get no team memory until it’s enabled."
+    }
+  ],
+  "memoryGrantsAdmin.operator.readToolsOff": [
+    {
+      "type": 0,
+      "value": "The server operator disabled memory read tools. Until enabled, approved agents get only memory supplied with a request."
+    }
+  ],
+  "memoryGrantsAdmin.section.description": [
+    {
+      "type": 0,
+      "value": "Choose which agents can read team memory. All start with access off."
+    }
+  ],
+  "memoryGrantsAdmin.section.title": [
+    {
+      "type": 0,
+      "value": "Team memory by agent"
+    }
+  ],
+  "memoryGrantsAdmin.status.grantedBy": [
+    {
+      "type": 0,
+      "value": "Allowed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.status.notGranted": [
+    {
+      "type": 0,
+      "value": "Not allowed yet"
+    }
+  ],
+  "memoryGrantsAdmin.status.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "An admin allowed access, but the agent owner turned it off. The agent gets no team memory now."
+    }
+  ],
+  "memoryGrantsAdmin.status.revoked": [
+    {
+      "type": 0,
+      "value": "Access revoked"
+    }
+  ],
+  "memoryGrantsAdmin.status.revokedBy": [
+    {
+      "type": 0,
+      "value": "Access revoked by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.switch.ariaLabel": [
+    {
+      "type": 0,
+      "value": "Allow team memory for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableAnyone": [
+    {
+      "type": 0,
+      "value": "Any teammate"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableOnlyPerson": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.noOwner": [
+    {
+      "type": 0,
+      "value": "Not assigned"
+    }
+  ],
+  "memoryGrantsAdmin.value.ownerComputer": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s computer"
+    }
+  ],
+  "memoryGrantsAdmin.value.personName": [
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "mobile.addMember.addHint": [
@@ -31658,7 +32302,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiCard.foot": [
     {
       "type": 0,
-      "value": "Enter keys on Mac or web"
+      "value": "Enter the API key on a Mac or on the web."
     }
   ],
   "onboarding.phoneAiCard.mineHead": [
@@ -31698,7 +32342,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " You can change the key on Mac or web."
+      "value": " Change the API key on a Mac or on the web."
     }
   ],
   "onboarding.phoneAiTeam.check": [
@@ -31714,13 +32358,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Team AI key"
+      "value": " · Team API key"
     }
   ],
   "onboarding.phoneAiTeam.empty": [
     {
       "type": 0,
-      "value": "No key yet. Team agents need a key to answer"
+      "value": "No team API key yet. Team agents need one to reply."
     }
   ],
   "onboarding.phoneAiTeam.env": [
@@ -31732,13 +32376,13 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.heading": [
     {
       "type": 0,
-      "value": "Team AI key · this server"
+      "value": "Team API key · This server"
     }
   ],
   "onboarding.phoneAiTeam.keyName": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "onboarding.phoneAiTeam.lastReceived": [
@@ -31760,7 +32404,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn’t load the team AI key. "
+      "value": "Couldn’t load the team API key. "
     },
     {
       "type": 1,
@@ -31770,19 +32414,19 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.loading": [
     {
       "type": 0,
-      "value": "Loading the team AI key."
+      "value": "Loading team API key…"
     }
   ],
   "onboarding.phoneAiTeam.offline": [
     {
       "type": 0,
-      "value": "You’re offline, so the team AI key can’t be checked right now."
+      "value": "You’re offline. The team API key can’t be checked."
     }
   ],
   "onboarding.phoneAiTeam.operatorOnly": [
     {
       "type": 0,
-      "value": "Only server operators can change or check the team key."
+      "value": "Only server operators can change the team API key or check its connection."
     }
   ],
   "onboarding.phoneAiTeam.savedDate": [
@@ -34977,7 +35621,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0142.agentsLine14": [
     {
       "type": 0,
-      "value": "Admins pick the team AI key, helper name and abilities in onboarding and settings, and can switch abilities by chat."
+      "value": "Admins pick the team API key, helper name and abilities in onboarding and settings, and can switch abilities by chat."
     }
   ],
   "releaseNotes.v0142.agentsLine15": [
@@ -38938,6 +39582,12 @@ export const catalog: MessageCatalog = {
       "value": " channel"
     }
   ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
   "search.row.fallbackTitle": [
     {
       "type": 0,
@@ -39014,6 +39664,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " private channel"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "Private channel"
     }
   ],
   "search.scope.all": [
@@ -39180,6 +39836,106 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Messages are searched from 2 characters."
+    }
+  ],
+  "settings.agentCreds.disconnect": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.agentCreds.doorbellSettings": [
+    {
+      "type": 0,
+      "value": "Doorbell settings"
+    }
+  ],
+  "settings.agentCreds.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Connection details appear only once, right after issue. Use them to connect the agent."
+    }
+  ],
+  "settings.agentCreds.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No connected agents yet."
+    }
+  ],
+  "settings.agentCreds.introLine1": [
+    {
+      "type": 0,
+      "value": "Add an externally run agent to this workspace as a member."
+    }
+  ],
+  "settings.agentCreds.introLine2": [
+    {
+      "type": 0,
+      "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
+    }
+  ],
+  "settings.agentCreds.issueButton": [
+    {
+      "type": 0,
+      "value": "Issue new connection details"
+    }
+  ],
+  "settings.agentCreds.lastActivity": [
+    {
+      "type": 0,
+      "value": "Last activity"
+    }
+  ],
+  "settings.agentCreds.lastActivityTitle": [
+    {
+      "type": 0,
+      "value": "Last activity "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.agentCreds.loading": [
+    {
+      "type": 0,
+      "value": "Loading connections."
+    }
+  ],
+  "settings.agentCreds.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Contact an owner or admin if you need access."
+    }
+  ],
+  "settings.agentCreds.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can view external agent connections."
+    }
+  ],
+  "settings.agentCreds.regenerate": [
+    {
+      "type": 0,
+      "value": "Reissue"
+    }
+  ],
+  "settings.agentCreds.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "settings.agentCreds.title": [
+    {
+      "type": 0,
+      "value": "External agent connections"
+    }
+  ],
+  "settings.agentCreds.viewRecord": [
+    {
+      "type": 0,
+      "value": "View record"
     }
   ],
   "settings.agentUsage.cachedTokens": [
@@ -39582,10 +40338,238 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.aiAccounts.addAnotherHint": [
+    {
+      "type": 0,
+      "value": "Connect another account to the same command-line tool on this Mac."
+    }
+  ],
+  "settings.aiAccounts.addButton": [
+    {
+      "type": 0,
+      "value": "Add AI account"
+    }
+  ],
+  "settings.aiAccounts.browserLine": [
+    {
+      "type": 0,
+      "value": "Open the desktop app to view or connect subscriptions. The web app can’t use this Mac’s command-line tools."
+    }
+  ],
+  "settings.aiAccounts.demoLabelPersonal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWork": [
+    {
+      "type": 0,
+      "value": "Work"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWorkLong": [
+    {
+      "type": 0,
+      "value": "Work main Pro account (not team-shared, personal billing)"
+    }
+  ],
+  "settings.aiAccounts.deniedDetail": [
+    {
+      "type": 0,
+      "value": "Only workspace owners and admins can create agents that use a subscription."
+    }
+  ],
+  "settings.aiAccounts.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Connect a Claude or ChatGPT subscription using its official command-line tool on this Mac."
+    }
+  ],
+  "settings.aiAccounts.emptyLine": [
+    {
+      "type": 0,
+      "value": "No subscription connected yet."
+    }
+  ],
+  "settings.aiAccounts.listLabel": [
+    {
+      "type": 0,
+      "value": "Subscription accounts on this Mac"
+    }
+  ],
+  "settings.aiAccounts.login": [
+    {
+      "type": 0,
+      "value": "Sign in"
+    }
+  ],
+  "settings.aiAccounts.loginAriaLabel": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": " for "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "settings.aiAccounts.moreLabel": [
+    {
+      "type": 0,
+      "value": "More options for "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "settings.aiAccounts.noCliInstalled": [
+    {
+      "type": 0,
+      "value": "Could not find a Claude Code or Codex CLI installation on this Mac. Install one and reopen this screen."
+    }
+  ],
+  "settings.aiAccounts.offlineBannerBody": [
+    {
+      "type": 0,
+      "value": "Showing the last known team API key details. Reconnect to make changes. You can still use your account on this Mac."
+    }
+  ],
+  "settings.aiAccounts.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Only server operators can make changes"
+    }
+  ],
+  "settings.aiAccounts.ownAccountFoot": [
+    {
+      "type": 0,
+      "value": "Add only your own account. Only you use this account on this Mac. Team agents do not use it."
+    }
+  ],
+  "settings.aiAccounts.scopeThisMac": [
+    {
+      "type": 0,
+      "value": "This Mac"
+    }
+  ],
+  "settings.aiAccounts.sourceSubscription": [
+    {
+      "type": 0,
+      "value": "Subscription"
+    }
+  ],
+  "settings.aiAccounts.title": [
+    {
+      "type": 0,
+      "value": "My AI accounts"
+    }
+  ],
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "Close detail panel"
+      "value": "Close AI details"
+    }
+  ],
+  "settings.aiDefaults.changeInDesktop": [
+    {
+      "type": 0,
+      "value": "Change in desktop app"
+    }
+  ],
+  "settings.aiDefaults.checkingMacAccounts": [
+    {
+      "type": 0,
+      "value": "Checking accounts on this Mac"
+    }
+  ],
+  "settings.aiDefaults.mySubscriptionPending": [
+    {
+      "type": 0,
+      "value": "My subscription · Coming soon"
+    }
+  ],
+  "settings.aiDefaults.notInList": [
+    {
+      "type": 0,
+      "value": "Not in list"
+    }
+  ],
+  "settings.aiDefaults.noUsableCredential": [
+    {
+      "type": 0,
+      "value": "No usable credentials"
+    }
+  ],
+  "settings.aiDefaults.personalFoot": [
+    {
+      "type": 0,
+      "value": "Your subscription is only for results you alone see. Team agents and summaries never use it."
+    }
+  ],
+  "settings.aiDefaults.pickInDesktop": [
+    {
+      "type": 0,
+      "value": "Choose in the desktop app"
+    }
+  ],
+  "settings.aiDefaults.saving": [
+    {
+      "type": 0,
+      "value": "Saving"
+    }
+  ],
+  "settings.aiDefaults.selectPlaceholder": [
+    {
+      "type": 0,
+      "value": "Select"
+    }
+  ],
+  "settings.aiDefaults.tableLabel": [
+    {
+      "type": 0,
+      "value": "AI by feature"
+    }
+  ],
+  "settings.aiDefaults.teamFootMember": [
+    {
+      "type": 0,
+      "value": "Only server operators can change team settings."
+    }
+  ],
+  "settings.aiDefaults.teamFootOperator": [
+    {
+      "type": 0,
+      "value": "Only server operators can change team settings. Team settings couldn’t load, so server defaults are shown."
+    }
+  ],
+  "settings.aiDefaults.teamFootOperatorLoading": [
+    {
+      "type": 0,
+      "value": "Only server operators can change team settings."
+    }
+  ],
+  "settings.aiDefaults.teamKeyOnlyNow": [
+    {
+      "type": 0,
+      "value": "Only team API keys are used for now"
+    }
+  ],
+  "settings.aiDefaults.whoMyAccount": [
+    {
+      "type": 0,
+      "value": "My AI account"
+    }
+  ],
+  "settings.aiDefaults.whoOperator": [
+    {
+      "type": 0,
+      "value": "Server operator"
     }
   ],
   "settings.aiLimits.ceilingDelegations": [
@@ -39648,7 +40632,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.delegationsLabel": [
     {
       "type": 0,
-      "value": "Daily Hermes requests"
+      "value": "Daily handoffs to Hermes"
     }
   ],
   "settings.aiLimits.delegationsToday": [
@@ -39680,7 +40664,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "Limits on what the helper uses. There is no limit by default, because your team pays for its own key and decides. You can turn on a daily or monthly limit."
+      "value": "The team sets daily or monthly limits for the assistant using its team API key. The default is unlimited."
     }
   ],
   "settings.aiLimits.errorEmpty": [
@@ -40024,7 +41008,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdInactive": [
     {
       "type": 0,
-      "value": "The model in use has no known price, so this spending limit is not being applied. Consider a token limit as well."
+      "value": "Pricing is unknown for this model, so the spending limit doesn’t apply. Consider adding a token limit."
     }
   ],
   "settings.aiLimits.usdLabel": [
@@ -40036,7 +41020,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdModelUnpriced": [
     {
       "type": 0,
-      "value": "The model in use has no known price, so a spending limit can't be turned on. Try a token limit."
+      "value": "Pricing is unknown for this model, so a spending limit isn’t available. Try a token limit."
     }
   ],
   "settings.aiLimits.usdNoUsageYet": [
@@ -40083,72 +41067,590 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.usdUnpricedRuns": [
     {
-      "type": 6,
+      "type": 0,
+      "value": "Requests excluded from the total due to unknown model pricing: "
+    },
+    {
+      "type": 2,
       "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " request"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " requests"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "style": null
     },
     {
       "type": 0,
-      "value": " on a model with no known price "
-    },
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "is"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "are"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " not counted in the amount."
+      "value": "."
     }
   ],
   "settings.aiLimits.usdValueLabel": [
     {
       "type": 0,
       "value": "Amount per month (USD)"
+    }
+  ],
+  "settings.aiLink.accountUnlabeled": [
+    {
+      "type": 0,
+      "value": "No label"
+    }
+  ],
+  "settings.aiLink.addApiKey": [
+    {
+      "type": 0,
+      "value": "Add API key"
+    }
+  ],
+  "settings.aiLink.addTeamKeyTitle": [
+    {
+      "type": 0,
+      "value": "Add team API key"
+    }
+  ],
+  "settings.aiLink.apiKeySource": [
+    {
+      "type": 0,
+      "value": "API key"
+    }
+  ],
+  "settings.aiLink.asideDetailLabel": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " details"
+    }
+  ],
+  "settings.aiLink.asideSubtitleAdd": [
+    {
+      "type": 0,
+      "value": "Server operators only · Saved on the server"
+    }
+  ],
+  "settings.aiLink.asideSubtitleApiKey": [
+    {
+      "type": 0,
+      "value": "API key · This server · Used by team agents"
+    }
+  ],
+  "settings.aiLink.asideSubtitleLegacy": [
+    {
+      "type": 0,
+      "value": "Internal connection · This server"
+    }
+  ],
+  "settings.aiLink.availabilityMock": [
+    {
+      "type": 0,
+      "value": "Sample reply"
+    }
+  ],
+  "settings.aiLink.busyReason": [
+    {
+      "type": 0,
+      "value": "Wait for the current task to finish before making changes or checking the connection."
+    }
+  ],
+  "settings.aiLink.chainAddAction": [
+    {
+      "type": 0,
+      "value": "Add backup AI service"
+    }
+  ],
+  "settings.aiLink.chainBusyNote": [
+    {
+      "type": 0,
+      "value": "You can add another service when the current task finishes."
+    }
+  ],
+  "settings.aiLink.chainClearAction": [
+    {
+      "type": 0,
+      "value": "Remove all backup AI services"
+    }
+  ],
+  "settings.aiLink.chainClearConfirm": [
+    {
+      "type": 0,
+      "value": "Clear"
+    }
+  ],
+  "settings.aiLink.chainClearing": [
+    {
+      "type": 0,
+      "value": "Clearing"
+    }
+  ],
+  "settings.aiLink.chainClearQuestion": [
+    {
+      "type": 0,
+      "value": "Remove all saved backup AI services?"
+    }
+  ],
+  "settings.aiLink.chainDisabled": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "settings.aiLink.chainFullNote": [
+    {
+      "type": 0,
+      "value": "Backup AI service limit reached ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "). Remove one before adding another."
+    }
+  ],
+  "settings.aiLink.chainIntroBadRequest": [
+    {
+      "type": 0,
+      "value": "If the request itself is invalid, the next service would reject it too, so it won’t be tried."
+    }
+  ],
+  "settings.aiLink.chainIntroFailover": [
+    {
+      "type": 0,
+      "value": "If the first AI service doesn’t respond or reaches its limit, the next backup is tried."
+    }
+  ],
+  "settings.aiLink.chainOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only server operators can view the connection order."
+    }
+  ],
+  "settings.aiLink.chainOrderRule": [
+    {
+      "type": 0,
+      "value": "New AI services go last. Keys are stored by position. To change the order, remove the service and add it again with its key."
+    }
+  ],
+  "settings.aiLink.chainRecordScope": [
+    {
+      "type": 0,
+      "value": "Switches appear in the run history. Only updates received while this view is open are shown. A switch may have occurred even if none appears."
+    }
+  ],
+  "settings.aiLink.chainSaveAction": [
+    {
+      "type": 0,
+      "value": "Save connection order"
+    }
+  ],
+  "settings.aiLink.chainTitle": [
+    {
+      "type": 0,
+      "value": "Connection order"
+    }
+  ],
+  "settings.aiLink.chainToggle": [
+    {
+      "type": 0,
+      "value": "Backup AI services and retry order"
+    }
+  ],
+  "settings.aiLink.chainUnsaved": [
+    {
+      "type": 0,
+      "value": "Unsaved"
+    }
+  ],
+  "settings.aiLink.checkConnection": [
+    {
+      "type": 0,
+      "value": "Check connection"
+    }
+  ],
+  "settings.aiLink.checkedAt": [
+    {
+      "type": 0,
+      "value": "Checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.aiLink.credentialAbsent": [
+    {
+      "type": 0,
+      "value": "No credentials"
+    }
+  ],
+  "settings.aiLink.credentialPresent": [
+    {
+      "type": 0,
+      "value": "Credentials present"
+    }
+  ],
+  "settings.aiLink.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.aiLink.defaultsScope": [
+    {
+      "type": 0,
+      "value": "Account and model for each feature"
+    }
+  ],
+  "settings.aiLink.defaultsTitle": [
+    {
+      "type": 0,
+      "value": "Default AI"
+    }
+  ],
+  "settings.aiLink.detailOffline": [
+    {
+      "type": 0,
+      "value": " · Last received value"
+    }
+  ],
+  "settings.aiLink.detailSeparator": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.aiLink.disconnectAction": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.aiLink.fieldAccount": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "settings.aiLink.fieldAvailability": [
+    {
+      "type": 0,
+      "value": "Availability"
+    }
+  ],
+  "settings.aiLink.fieldLastChecked": [
+    {
+      "type": 0,
+      "value": "Last checked on this screen"
+    }
+  ],
+  "settings.aiLink.fieldLastSaved": [
+    {
+      "type": 0,
+      "value": "Last saved"
+    }
+  ],
+  "settings.aiLink.fieldMethod": [
+    {
+      "type": 0,
+      "value": "Method"
+    }
+  ],
+  "settings.aiLink.fieldSavedKey": [
+    {
+      "type": 0,
+      "value": "Saved key"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service URL"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlHint": [
+    {
+      "type": 0,
+      "value": "e.g., https://api.example.com/v1"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlLabel": [
+    {
+      "type": 0,
+      "value": "AI service URL"
+    }
+  ],
+  "settings.aiLink.hopEnabled": [
+    {
+      "type": 0,
+      "value": "Enable"
+    }
+  ],
+  "settings.aiLink.hopEnabledLabel": [
+    {
+      "type": 0,
+      "value": "Enable "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service"
+    }
+  ],
+  "settings.aiLink.hopGroupLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service"
+    }
+  ],
+  "settings.aiLink.hopKeyAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service key"
+    }
+  ],
+  "settings.aiLink.hopKeyLabel": [
+    {
+      "type": 0,
+      "value": "Key"
+    }
+  ],
+  "settings.aiLink.hopModeAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service mode"
+    }
+  ],
+  "settings.aiLink.hopModeLabel": [
+    {
+      "type": 0,
+      "value": "Mode"
+    }
+  ],
+  "settings.aiLink.hopRemoveAction": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "settings.aiLink.hopRemoveAriaLabel": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service"
+    }
+  ],
+  "settings.aiLink.hopRemoveConfirm": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "settings.aiLink.hopRemoveQuestion": [
+    {
+      "type": 0,
+      "value": "Remove the "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AI service from the list?"
+    }
+  ],
+  "settings.aiLink.legacyCannotCreate": [
+    {
+      "type": 0,
+      "value": "Cannot create new"
+    }
+  ],
+  "settings.aiLink.legacyNote": [
+    {
+      "type": 0,
+      "value": "This internal connection was created from ChatGPT auth.json. New ones cannot be created this way; after disconnecting, reconnect with an API key."
+    }
+  ],
+  "settings.aiLink.legacySource": [
+    {
+      "type": 0,
+      "value": "Internal"
+    }
+  ],
+  "settings.aiLink.moreLabel": [
+    {
+      "type": 0,
+      "value": "More for "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.aiLink.pageSubtitle": [
+    {
+      "type": 0,
+      "value": "Review your subscriptions and team API keys. Sign in with each service’s official command-line tool."
+    }
+  ],
+  "settings.aiLink.pageTitle": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.aiLink.probeCheckedAt": [
+    {
+      "type": 0,
+      "value": "Checked at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.aiLink.probeOrderPending": [
+    {
+      "type": 0,
+      "value": "This is the saved order. Unsaved changes may give the list below different numbers."
+    }
+  ],
+  "settings.aiLink.probeOrderSaved": [
+    {
+      "type": 0,
+      "value": "Numbers reflect the order saved on the server."
+    }
+  ],
+  "settings.aiLink.replaceKey": [
+    {
+      "type": 0,
+      "value": "Replace key"
+    }
+  ],
+  "settings.aiLink.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    }
+  ],
+  "settings.aiLink.statusCardTitle": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "settings.aiLink.teamKeyEmpty": [
+    {
+      "type": 0,
+      "value": "No team API key yet. Team agents need one to reply."
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyMock": [
+    {
+      "type": 0,
+      "value": "Team agents currently send only sample replies."
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyUnavailable": [
+    {
+      "type": 0,
+      "value": "Team agents cannot reply right now."
+    }
+  ],
+  "settings.aiLink.teamKeyOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only server operators can view or change team API key settings. Ask a server operator for help."
+    }
+  ],
+  "settings.aiLink.teamKeyRowName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · Team API key"
+    }
+  ],
+  "settings.aiLink.teamKeyTitle": [
+    {
+      "type": 0,
+      "value": "Team API key"
+    }
+  ],
+  "settings.aiLink.thisServer": [
+    {
+      "type": 0,
+      "value": "This server"
+    }
+  ],
+  "settings.aiLink.usagePendingNote": [
+    {
+      "type": 0,
+      "value": "Usage display is coming soon."
+    }
+  ],
+  "settings.aiLink.usagePendingShort": [
+    {
+      "type": 0,
+      "value": "Usage display coming soon"
+    }
+  ],
+  "settings.aiLink.usedByTeamAgent": [
+    {
+      "type": 0,
+      "value": "First connection used for team agent replies"
+    }
+  ],
+  "settings.aiLink.usedByTitle": [
+    {
+      "type": 0,
+      "value": "Where this connection is used"
     }
   ],
   "settings.appearance.behindBlurry": [
@@ -40709,6 +42211,102 @@ export const catalog: MessageCatalog = {
       "value": "Use as still photo"
     }
   ],
+  "settings.appearanceD.conversationPreviewDescription": [
+    {
+      "type": 0,
+      "value": "Preview of your chosen text size, conversation density, and link cards."
+    }
+  ],
+  "settings.appearanceD.conversationPreviewLabel": [
+    {
+      "type": 0,
+      "value": "Conversation preview"
+    }
+  ],
+  "settings.appearanceD.densityComfortable": [
+    {
+      "type": 0,
+      "value": "Comfortable"
+    }
+  ],
+  "settings.appearanceD.densityCompact": [
+    {
+      "type": 0,
+      "value": "Compact"
+    }
+  ],
+  "settings.appearanceD.densityDescription": [
+    {
+      "type": 0,
+      "value": "Spacing between messages and between paragraphs or lists within messages."
+    }
+  ],
+  "settings.appearanceD.densityLabel": [
+    {
+      "type": 0,
+      "value": "Conversation density"
+    }
+  ],
+  "settings.appearanceD.densitySpacious": [
+    {
+      "type": 0,
+      "value": "Spacious"
+    }
+  ],
+  "settings.appearanceD.displaySectionDescription": [
+    {
+      "type": 0,
+      "value": "This choice does not affect link checks on the server or what other members see."
+    }
+  ],
+  "settings.appearanceD.fontSectionDescription": [
+    {
+      "type": 0,
+      "value": "Choose a font installed on this device to display the app in that font. The app does not download fonts, and falls back to the system font if a chosen font is unavailable on this device."
+    }
+  ],
+  "settings.appearanceD.fontSizeDefault": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.appearanceD.fontSizeDescription": [
+    {
+      "type": 0,
+      "value": "Applies to both conversations and interface text."
+    }
+  ],
+  "settings.appearanceD.fontSizeLabel": [
+    {
+      "type": 0,
+      "value": "Text size"
+    }
+  ],
+  "settings.appearanceD.fontSizeLarger": [
+    {
+      "type": 0,
+      "value": "Large"
+    }
+  ],
+  "settings.appearanceD.fontSizeSmaller": [
+    {
+      "type": 0,
+      "value": "Small"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLabel": [
+    {
+      "type": 0,
+      "value": "Link previews"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLegend": [
+    {
+      "type": 0,
+      "value": "Link preview style"
+    }
+  ],
   "settings.avatar.change": [
     {
       "type": 0,
@@ -41267,6 +42865,682 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Copy"
+    }
+  ],
+  "settings.desktopNotif.approvalDesc": [
+    {
+      "type": 0,
+      "value": "An agent is waiting for your approval."
+    }
+  ],
+  "settings.desktopNotif.approvalName": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "settings.desktopNotif.browserDefaultDetail": [
+    {
+      "type": 0,
+      "value": "Turn on notifications to be alerted when this tab is hidden. Clicking asks your browser for permission."
+    }
+  ],
+  "settings.desktopNotif.browserDeniedMessage": [
+    {
+      "type": 0,
+      "value": "Notifications for oort are blocked in this browser. Allow notifications in site settings (lock icon left of the address bar), then reload this page."
+    }
+  ],
+  "settings.desktopNotif.browserGrantedDetail": [
+    {
+      "type": 0,
+      "value": "This browser can send notifications when this tab is hidden."
+    }
+  ],
+  "settings.desktopNotif.browserUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "This browser doesn't support notifications. Use the desktop app or a modern browser."
+    }
+  ],
+  "settings.desktopNotif.colDockBadge": [
+    {
+      "type": 0,
+      "value": "Dock badge"
+    }
+  ],
+  "settings.desktopNotif.colKind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "settings.desktopNotif.colOsNotif": [
+    {
+      "type": 0,
+      "value": "OS notifications"
+    }
+  ],
+  "settings.desktopNotif.colPhonePush": [
+    {
+      "type": 0,
+      "value": "Phone push"
+    }
+  ],
+  "settings.desktopNotif.desktopDefaultDetail": [
+    {
+      "type": 0,
+      "value": "Turn on notifications to be alerted when this app isn't in front."
+    }
+  ],
+  "settings.desktopNotif.desktopDeniedMessage": [
+    {
+      "type": 0,
+      "value": "Notifications for this app are blocked in macOS. Allow oort in System Settings › Notifications."
+    }
+  ],
+  "settings.desktopNotif.desktopGrantedDetail": [
+    {
+      "type": 0,
+      "value": "This device can send desktop notifications."
+    }
+  ],
+  "settings.desktopNotif.desktopOnly": [
+    {
+      "type": 0,
+      "value": "Desktop only"
+    }
+  ],
+  "settings.desktopNotif.desktopUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "Desktop notifications aren't available on this screen. Use the desktop app to receive them."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "You won't be notified while this tab is active and the item is visible on screen. Consecutive alerts of the same type are grouped. Alerts arrive only while this tab is open. The count in the tab title is always on regardless of notification settings. Per-type OS notification toggles are saved only on this device."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "You won't be notified while the window is active and the item is visible on screen. Consecutive alerts of the same type are grouped. Reminders still alert when due even if the app is in front. Per-type OS notification toggles are saved only on this device."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionTitle": [
+    {
+      "type": 0,
+      "value": "This device notifications"
+    }
+  ],
+  "settings.desktopNotif.dmDesc": [
+    {
+      "type": 0,
+      "value": "New message in a 1:1 conversation."
+    }
+  ],
+  "settings.desktopNotif.dmName": [
+    {
+      "type": 0,
+      "value": "New DM"
+    }
+  ],
+  "settings.desktopNotif.dockBadgeDesc": [
+    {
+      "type": 0,
+      "value": "Show the count of items needing your attention (approvals, responses needed, unread mentions) on the Dock icon."
+    }
+  ],
+  "settings.desktopNotif.dockCounted": [
+    {
+      "type": 0,
+      "value": "Counted"
+    }
+  ],
+  "settings.desktopNotif.dockDmDesc": [
+    {
+      "type": 0,
+      "value": "Include new DM messages in the Dock badge and menu bar indicator."
+    }
+  ],
+  "settings.desktopNotif.dockDmLabel": [
+    {
+      "type": 0,
+      "value": "Count new DMs in Dock badge"
+    }
+  ],
+  "settings.desktopNotif.dockNotCounted": [
+    {
+      "type": 0,
+      "value": "Not counted"
+    }
+  ],
+  "settings.desktopNotif.dockOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "settings.desktopNotif.dockOffReason": [
+    {
+      "type": 0,
+      "value": "The Dock badge is off, so per-type Dock badge counts are also paused."
+    }
+  ],
+  "settings.desktopNotif.enableLabel": [
+    {
+      "type": 0,
+      "value": "Turn on notifications"
+    }
+  ],
+  "settings.desktopNotif.extraLineBrowser": [
+    {
+      "type": 0,
+      "value": "Phone push "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.extraLineDesktop": [
+    {
+      "type": 0,
+      "value": "Dock badge "
+    },
+    {
+      "type": 1,
+      "value": "dock"
+    },
+    {
+      "type": 0,
+      "value": " · Phone push "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.grantedLabel": [
+    {
+      "type": 0,
+      "value": "On"
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "In-app badges and row indicators are always on. Below controls OS notifications for this browser only."
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "In-app badges and row indicators are always on. Below controls OS notifications and the Dock badge only."
+    }
+  ],
+  "settings.desktopNotif.kindsSectionTitle": [
+    {
+      "type": 0,
+      "value": "Notifications by type"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionBrowser": [
+    {
+      "type": 0,
+      "value": "OS notifications and phone push by notification type"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionDesktop": [
+    {
+      "type": 0,
+      "value": "OS notifications, Dock badge, and phone push by notification type"
+    }
+  ],
+  "settings.desktopNotif.kindsTableRegionLabel": [
+    {
+      "type": 0,
+      "value": "Notification settings by type"
+    }
+  ],
+  "settings.desktopNotif.mentionDesc": [
+    {
+      "type": 0,
+      "value": "A message that mentions you."
+    }
+  ],
+  "settings.desktopNotif.mentionName": [
+    {
+      "type": 0,
+      "value": "Mentions"
+    }
+  ],
+  "settings.desktopNotif.notConnected": [
+    {
+      "type": 0,
+      "value": "Not connected"
+    }
+  ],
+  "settings.desktopNotif.osNotifSwitchAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " OS notifications"
+    }
+  ],
+  "settings.desktopNotif.paneWaitingDesc": [
+    {
+      "type": 0,
+      "value": "A local pane is waiting for input."
+    }
+  ],
+  "settings.desktopNotif.paneWaitingName": [
+    {
+      "type": 0,
+      "value": "Response needed (this device session)"
+    }
+  ],
+  "settings.desktopNotif.permissionLabel": [
+    {
+      "type": 0,
+      "value": "Notification permission"
+    }
+  ],
+  "settings.desktopNotif.phoneSoon": [
+    {
+      "type": 0,
+      "value": "Coming soon"
+    }
+  ],
+  "settings.desktopNotif.reminderDesc": [
+    {
+      "type": 0,
+      "value": "A saved message reminder is due. This device checks even when the window is hidden."
+    }
+  ],
+  "settings.desktopNotif.reminderName": [
+    {
+      "type": 0,
+      "value": "Reminders"
+    }
+  ],
+  "settings.desktopNotif.requestingLabel": [
+    {
+      "type": 0,
+      "value": "Requesting"
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneDesc": [
+    {
+      "type": 0,
+      "value": "Someone else's session finished."
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneName": [
+    {
+      "type": 0,
+      "value": "Team work finished"
+    }
+  ],
+  "settings.desktopNotif.workMineDoneDesc": [
+    {
+      "type": 0,
+      "value": "A session you ran on this device finished."
+    }
+  ],
+  "settings.desktopNotif.workMineDoneName": [
+    {
+      "type": 0,
+      "value": "My work finished"
+    }
+  ],
+  "settings.devAccess.alreadyEndedNotice": [
+    {
+      "type": 0,
+      "value": "Connection "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " had already ended."
+    }
+  ],
+  "settings.devAccess.channelDm": [
+    {
+      "type": 0,
+      "value": "Direct message"
+    }
+  ],
+  "settings.devAccess.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Private channel"
+    }
+  ],
+  "settings.devAccess.channelPublic": [
+    {
+      "type": 0,
+      "value": "Public channel"
+    }
+  ],
+  "settings.devAccess.channelsCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " selected. You can select up to "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.devAccess.channelsEmpty": [
+    {
+      "type": 0,
+      "value": "You haven't joined any channels yet. Join a channel first to select it."
+    }
+  ],
+  "settings.devAccess.channelsLegend": [
+    {
+      "type": 0,
+      "value": "Channels this connection can access"
+    }
+  ],
+  "settings.devAccess.channelsLoading": [
+    {
+      "type": 0,
+      "value": "Loading channels."
+    }
+  ],
+  "settings.devAccess.commandLabel": [
+    {
+      "type": 0,
+      "value": "Command"
+    }
+  ],
+  "settings.devAccess.commandTabsLabel": [
+    {
+      "type": 0,
+      "value": "Setup instructions by tool"
+    }
+  ],
+  "settings.devAccess.copy": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "settings.devAccess.createdAnnounce": [
+    {
+      "type": 0,
+      "value": "Created connection "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". You can see it in the list below."
+    }
+  ],
+  "settings.devAccess.createSubmit": [
+    {
+      "type": 0,
+      "value": "Create connection"
+    }
+  ],
+  "settings.devAccess.createTitle": [
+    {
+      "type": 0,
+      "value": "Create new connection"
+    }
+  ],
+  "settings.devAccess.creating": [
+    {
+      "type": 0,
+      "value": "Creating"
+    }
+  ],
+  "settings.devAccess.daysHint": [
+    {
+      "type": 0,
+      "value": "Enter between 1 and "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " days."
+    }
+  ],
+  "settings.devAccess.expiryCustom": [
+    {
+      "type": 0,
+      "value": "Custom"
+    }
+  ],
+  "settings.devAccess.factCreator": [
+    {
+      "type": 0,
+      "value": "Created by"
+    }
+  ],
+  "settings.devAccess.factDevice": [
+    {
+      "type": 0,
+      "value": "Device"
+    }
+  ],
+  "settings.devAccess.factKind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "settings.devAccess.factLastUsed": [
+    {
+      "type": 0,
+      "value": "Last used"
+    }
+  ],
+  "settings.devAccess.factTool": [
+    {
+      "type": 0,
+      "value": "Tool"
+    }
+  ],
+  "settings.devAccess.fieldCurrentPassword": [
+    {
+      "type": 0,
+      "value": "Current password"
+    }
+  ],
+  "settings.devAccess.fieldExpiry": [
+    {
+      "type": 0,
+      "value": "Expiration"
+    }
+  ],
+  "settings.devAccess.fieldExpiryDays": [
+    {
+      "type": 0,
+      "value": "Expiration (days)"
+    }
+  ],
+  "settings.devAccess.fieldName": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "settings.devAccess.fieldScope": [
+    {
+      "type": 0,
+      "value": "Scope"
+    }
+  ],
+  "settings.devAccess.fieldTool": [
+    {
+      "type": 0,
+      "value": "Tool"
+    }
+  ],
+  "settings.devAccess.howToAddHeading": [
+    {
+      "type": 0,
+      "value": "How to add to your tool"
+    }
+  ],
+  "settings.devAccess.intro": [
+    {
+      "type": 0,
+      "value": "Create connections so tools like your terminal, Claude Code, or Codex CLI can read and write to oort as your account. Each connection's value is shown only once."
+    }
+  ],
+  "settings.devAccess.listDescAll": [
+    {
+      "type": 0,
+      "value": "Connections created by members of this workspace. You can only view others' connections; only the creator can revoke them."
+    }
+  ],
+  "settings.devAccess.listDescMine": [
+    {
+      "type": 0,
+      "value": "Connections that can access your account. Revoke any connections you no longer use."
+    }
+  ],
+  "settings.devAccess.listEmptyAll": [
+    {
+      "type": 0,
+      "value": "No connections have been created in this workspace yet."
+    }
+  ],
+  "settings.devAccess.listEmptyMine": [
+    {
+      "type": 0,
+      "value": "No connections created yet."
+    }
+  ],
+  "settings.devAccess.listLoading": [
+    {
+      "type": 0,
+      "value": "Loading connections."
+    }
+  ],
+  "settings.devAccess.listScopeLegend": [
+    {
+      "type": 0,
+      "value": "List scope"
+    }
+  ],
+  "settings.devAccess.listTitle": [
+    {
+      "type": 0,
+      "value": "Connections"
+    }
+  ],
+  "settings.devAccess.memberMe": [
+    {
+      "type": 0,
+      "value": "Me"
+    }
+  ],
+  "settings.devAccess.nameHint": [
+    {
+      "type": 0,
+      "value": "A name to help you recognize this connection in the list."
+    }
+  ],
+  "settings.devAccess.notesTitle": [
+    {
+      "type": 0,
+      "value": "Connection guide"
+    }
+  ],
+  "settings.devAccess.passwordHint": [
+    {
+      "type": 0,
+      "value": "Confirmed each time you create a connection. This value is not stored."
+    }
+  ],
+  "settings.devAccess.policyLoading": [
+    {
+      "type": 0,
+      "value": "Loading connection permissions."
+    }
+  ],
+  "settings.devAccess.removedNotice": [
+    {
+      "type": 0,
+      "value": "Deleted connection "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.devAccess.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "settings.devAccess.revealDescription": [
+    {
+      "type": 0,
+      "value": "Here is the credential for the connection you just created. Setup steps for your tool are below."
+    }
+  ],
+  "settings.devAccess.revealTitle": [
+    {
+      "type": 0,
+      "value": "Connection created"
+    }
+  ],
+  "settings.devAccess.revokeAction": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "settings.devAccess.revoking": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "settings.devAccess.rosterLoading": [
+    {
+      "type": 0,
+      "value": "Loading"
+    }
+  ],
+  "settings.devAccess.secretValueLabel": [
+    {
+      "type": 0,
+      "value": "Connection credential"
     }
   ],
   "settings.deviceKeys.bindDelivered": [
@@ -42197,6 +44471,278 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't sign the instruction permission removal. When you disconnect, the server also removes that phone's key."
     }
   ],
+  "settings.eventSub.busyRowReason": [
+    {
+      "type": 0,
+      "value": "Your previous action is still finishing. Once it finishes, you can pause or delete again."
+    }
+  ],
+  "settings.eventSub.copySecretAction": [
+    {
+      "type": 0,
+      "value": "Copy signing secret"
+    }
+  ],
+  "settings.eventSub.createAction": [
+    {
+      "type": 0,
+      "value": "Create subscription"
+    }
+  ],
+  "settings.eventSub.createdOn": [
+    {
+      "type": 0,
+      "value": "Created "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.eventSub.createSubsectionTitle": [
+    {
+      "type": 0,
+      "value": "Create new subscription"
+    }
+  ],
+  "settings.eventSub.deleteAction": [
+    {
+      "type": 0,
+      "value": "Delete subscription"
+    }
+  ],
+  "settings.eventSub.deleteConfirmLabel": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "settings.eventSub.deleteConfirmQuestion": [
+    {
+      "type": 0,
+      "value": "Deleting stops delivery immediately and cannot be undone."
+    }
+  ],
+  "settings.eventSub.deletedAnnouncement": [
+    {
+      "type": 0,
+      "value": "Deleted subscription "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.eventSub.deleting": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "settings.eventSub.destinationHint": [
+    {
+      "type": 0,
+      "value": "Production servers only accept public HTTPS URLs. The server verifies the address before saving, and private or local addresses are rejected."
+    }
+  ],
+  "settings.eventSub.destinationLabel": [
+    {
+      "type": 0,
+      "value": "Destination URL"
+    }
+  ],
+  "settings.eventSub.destinationPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://hooks.example.com/oort"
+    }
+  ],
+  "settings.eventSub.dismissSecretAria": [
+    {
+      "type": 0,
+      "value": "Dismiss signing secret"
+    }
+  ],
+  "settings.eventSub.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Choose a destination URL and events below to start delivering."
+    }
+  ],
+  "settings.eventSub.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No outbound subscriptions yet."
+    }
+  ],
+  "settings.eventSub.eventsHint": [
+    {
+      "type": 0,
+      "value": "Selected events leave this workspace. Only create a subscription if you trust the receiver."
+    }
+  ],
+  "settings.eventSub.eventsLabel": [
+    {
+      "type": 0,
+      "value": "Events to send"
+    }
+  ],
+  "settings.eventSub.eventsRequiredError": [
+    {
+      "type": 0,
+      "value": "Select at least one event to send."
+    }
+  ],
+  "settings.eventSub.introLine1": [
+    {
+      "type": 0,
+      "value": "Send workspace activity to an external HTTPS URL. Use this to connect Slack alerts, internal dashboards, or automation scripts."
+    }
+  ],
+  "settings.eventSub.introLine2": [
+    {
+      "type": 0,
+      "value": "Subscriptions apply to the entire workspace. You cannot limit them to a single channel."
+    }
+  ],
+  "settings.eventSub.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Ask an owner or admin if you need outbound events."
+    }
+  ],
+  "settings.eventSub.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can create or delete outbound notifications."
+    }
+  ],
+  "settings.eventSub.pauseDelivery": [
+    {
+      "type": 0,
+      "value": "Pause delivery"
+    }
+  ],
+  "settings.eventSub.pausing": [
+    {
+      "type": 0,
+      "value": "Pausing"
+    }
+  ],
+  "settings.eventSub.reloadListAction": [
+    {
+      "type": 0,
+      "value": "Reload list"
+    }
+  ],
+  "settings.eventSub.resumeDelivery": [
+    {
+      "type": 0,
+      "value": "Resume delivery"
+    }
+  ],
+  "settings.eventSub.resuming": [
+    {
+      "type": 0,
+      "value": "Resuming"
+    }
+  ],
+  "settings.eventSub.rowActionAria": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.eventSub.secretCreatedLead": [
+    {
+      "type": 0,
+      "value": "Subscription created. The signing secret is only shown here, so save it now."
+    }
+  ],
+  "settings.eventSub.secretFooterNote": [
+    {
+      "type": 0,
+      "value": "The receiver uses this secret to verify request signatures. Store it in a secret manager, then close this block. It cannot be viewed again, if lost, delete the subscription and create a new one. Only the URL and status remain in the list."
+    }
+  ],
+  "settings.eventSub.secretOnceHint": [
+    {
+      "type": 0,
+      "value": "The signing secret is shown only once after creation."
+    }
+  ],
+  "settings.eventSub.signatureMethodLabel": [
+    {
+      "type": 0,
+      "value": "Signature method"
+    }
+  ],
+  "settings.eventSub.signatureMethodValue": [
+    {
+      "type": 1,
+      "value": "algorithm"
+    },
+    {
+      "type": 0,
+      "value": ", version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.eventSub.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "Signing secret"
+    }
+  ],
+  "settings.eventSub.subscriptionLabelPlaceholder": [
+    {
+      "type": 0,
+      "value": "e.g. Personal, Work"
+    }
+  ],
+  "settings.eventSub.title": [
+    {
+      "type": 0,
+      "value": "Event subscriptions"
+    }
+  ],
+  "settings.fieldsD.copiedWithLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " (copied)"
+    }
+  ],
+  "settings.fieldsD.copy": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "settings.fieldsD.loginUrlRefused": [
+    {
+      "type": 0,
+      "value": "Can't open the URL from the server. Please start over from the beginning."
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -42394,6 +44940,168 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "System font"
+    }
+  ],
+  "settings.fontRows.bodyDescription": [
+    {
+      "type": 0,
+      "value": "Used for text across the app, such as messages and settings. Defaults to the system font."
+    }
+  ],
+  "settings.fontRows.bodyLabel": [
+    {
+      "type": 0,
+      "value": "Body font"
+    }
+  ],
+  "settings.fontRows.codeDescription": [
+    {
+      "type": 0,
+      "value": "Used for code blocks, commands, and numeric columns. Defaults to the system monospace font."
+    }
+  ],
+  "settings.fontRows.codeLabel": [
+    {
+      "type": 0,
+      "value": "Code font"
+    }
+  ],
+  "settings.fontRows.installedLabel": [
+    {
+      "type": 0,
+      "value": "Installed fonts"
+    }
+  ],
+  "settings.fontRows.loadFonts": [
+    {
+      "type": 0,
+      "value": "Load installed fonts"
+    }
+  ],
+  "settings.fontRows.previewDescription": [
+    {
+      "type": 0,
+      "value": "This is how the selected fonts look."
+    }
+  ],
+  "settings.fontRows.previewLabel": [
+    {
+      "type": 0,
+      "value": "Preview"
+    }
+  ],
+  "settings.fontRows.previewSampleBody": [
+    {
+      "type": 0,
+      "value": "Today's release moved to Friday afternoon. Could you post the release notes in the channel after QA finishes?"
+    }
+  ],
+  "settings.fontRows.previewSampleCode": [
+    {
+      "type": 0,
+      "value": "git switch -c fix/3774-font-picker && npm test"
+    }
+  ],
+  "settings.fontRows.reloadFonts": [
+    {
+      "type": 0,
+      "value": "Reload font list"
+    }
+  ],
+  "settings.fontRows.resetButton": [
+    {
+      "type": 0,
+      "value": "Reset to defaults"
+    }
+  ],
+  "settings.fontRows.resetDescription": [
+    {
+      "type": 0,
+      "value": "Reset both body and code fonts to the system defaults."
+    }
+  ],
+  "settings.fontRows.resetLabel": [
+    {
+      "type": 0,
+      "value": "Reset"
+    }
+  ],
+  "settings.glass.failed": [
+    {
+      "type": 0,
+      "value": "Could not enable glass background on this device. You can try toggling the switch again."
+    }
+  ],
+  "settings.glass.label": [
+    {
+      "type": 0,
+      "value": "Glass background"
+    }
+  ],
+  "settings.glass.opacityHint": [
+    {
+      "type": 0,
+      "value": "Lower values let more of the desktop show through. To keep text readable, this theme cannot go below "
+    },
+    {
+      "type": 1,
+      "value": "min"
+    },
+    {
+      "type": 0,
+      "value": "%."
+    }
+  ],
+  "settings.glass.opacityLabel": [
+    {
+      "type": 0,
+      "value": "Glass opacity"
+    }
+  ],
+  "settings.glass.reducedTransparency": [
+    {
+      "type": 0,
+      "value": "System settings have reduced transparency enabled."
+    }
+  ],
+  "settings.glass.reset": [
+    {
+      "type": 0,
+      "value": "Reset to default"
+    }
+  ],
+  "settings.glass.supported": [
+    {
+      "type": 0,
+      "value": "Your desktop shows softly blurred behind the navigation panel while the conversation area stays crisp."
+    }
+  ],
+  "settings.glass.unsupported": [
+    {
+      "type": 0,
+      "value": "Available in the macOS desktop app."
+    }
+  ],
+  "settings.glass.unusable": [
+    {
+      "type": 0,
+      "value": "Glass background is unavailable in this theme to keep text readable."
+    }
+  ],
+  "settings.glass.valueText": [
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "% opaque"
+    }
+  ],
+  "settings.glass.wallpaper": [
+    {
+      "type": 0,
+      "value": "Glass background cannot be used while wallpaper is enabled. Turn off wallpaper to enable it again."
     }
   ],
   "settings.invite.copyCard": [
@@ -42828,6 +45536,290 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Linked devices"
+    }
+  ],
+  "settings.macHost.adaptersLabel": [
+    {
+      "type": 0,
+      "value": "Available tools"
+    }
+  ],
+  "settings.macHost.adaptersNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.macHost.description": [
+    {
+      "type": 0,
+      "value": "Register this Mac as a work host to run tasks started from your phone or other devices here. Only you can make decisions and approve actions."
+    }
+  ],
+  "settings.macHost.elsewhereChip": [
+    {
+      "type": 0,
+      "value": "Registered elsewhere"
+    }
+  ],
+  "settings.macHost.elsewhereDetail": [
+    {
+      "type": 0,
+      "value": "To use it here, clear this Mac's registration and register again. It remains in the other workspace's host list, so revoke it there."
+    }
+  ],
+  "settings.macHost.elsewhereHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac is registered as a host for another workspace or server."
+    }
+  ],
+  "settings.macHost.forgetAction": [
+    {
+      "type": 0,
+      "value": "Clear registration"
+    }
+  ],
+  "settings.macHost.forgetConfirm": [
+    {
+      "type": 0,
+      "value": "Clear"
+    }
+  ],
+  "settings.macHost.forgetQuestion": [
+    {
+      "type": 0,
+      "value": "Clear this Mac's host key and registration? This cannot be undone."
+    }
+  ],
+  "settings.macHost.forgetting": [
+    {
+      "type": 0,
+      "value": "Clearing"
+    }
+  ],
+  "settings.macHost.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn't read this Mac's work host status. Try checking again."
+    }
+  ],
+  "settings.macHost.loadErrorAction": [
+    {
+      "type": 0,
+      "value": "Check status again"
+    }
+  ],
+  "settings.macHost.nameHint": [
+    {
+      "type": 0,
+      "value": "Shown under this name in the host list on your phone and other devices."
+    }
+  ],
+  "settings.macHost.nameLabel": [
+    {
+      "type": 0,
+      "value": "Host name"
+    }
+  ],
+  "settings.macHost.nameRequired": [
+    {
+      "type": 0,
+      "value": "Enter a host name."
+    }
+  ],
+  "settings.macHost.nameTooLong": [
+    {
+      "type": 0,
+      "value": "Host name must be 80 characters or fewer."
+    }
+  ],
+  "settings.macHost.noAdapterDetail": [
+    {
+      "type": 0,
+      "value": "An ACP adapter (claude-agent-acp or codex-acp) must be installed on this Mac to register. Install one and check again."
+    }
+  ],
+  "settings.macHost.noSidecarDetail": [
+    {
+      "type": 0,
+      "value": "It is included in released oort builds. If this is a dev build, build the work host program together and reopen the app."
+    }
+  ],
+  "settings.macHost.noSidecarHeadline": [
+    {
+      "type": 0,
+      "value": "This build doesn't include the work host program."
+    }
+  ],
+  "settings.macHost.notRegisteredChip": [
+    {
+      "type": 0,
+      "value": "Not registered"
+    }
+  ],
+  "settings.macHost.notRegisteredHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac isn't a work host yet."
+    }
+  ],
+  "settings.macHost.recheck": [
+    {
+      "type": 0,
+      "value": "Check again"
+    }
+  ],
+  "settings.macHost.registerAction": [
+    {
+      "type": 0,
+      "value": "Register this Mac as a host"
+    }
+  ],
+  "settings.macHost.registering": [
+    {
+      "type": 0,
+      "value": "Registering"
+    }
+  ],
+  "settings.macHost.registerNote": [
+    {
+      "type": 0,
+      "value": "All devices signed in to your account will be notified when you register. Remote tasks run only inside the work folder."
+    }
+  ],
+  "settings.macHost.restartAction": [
+    {
+      "type": 0,
+      "value": "Restart work host"
+    }
+  ],
+  "settings.macHost.restarting": [
+    {
+      "type": 0,
+      "value": "Restarting"
+    }
+  ],
+  "settings.macHost.revokedChip": [
+    {
+      "type": 0,
+      "value": "Revoked"
+    }
+  ],
+  "settings.macHost.revokedDetail": [
+    {
+      "type": 0,
+      "value": "Revoked hosts don't receive tasks. To use this Mac again, clear its registration and register again."
+    }
+  ],
+  "settings.macHost.revokedHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac's host registration was revoked."
+    }
+  ],
+  "settings.macHost.sentenceOnline": [
+    {
+      "type": 0,
+      "value": "Accepting tasks. Closing the app also stops the work host."
+    }
+  ],
+  "settings.macHost.sentenceStopped": [
+    {
+      "type": 0,
+      "value": "Registered, but the work host is turned off and not accepting tasks."
+    }
+  ],
+  "settings.macHost.sentenceUnreachable": [
+    {
+      "type": 0,
+      "value": "The work host is running, but can't reach the server."
+    }
+  ],
+  "settings.macHost.sentenceUnreachableWithLastSeen": [
+    {
+      "type": 0,
+      "value": "The work host is running, but can't reach the server. Last connected "
+    },
+    {
+      "type": 1,
+      "value": "lastSeen"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.macHost.startAction": [
+    {
+      "type": 0,
+      "value": "Turn on work host"
+    }
+  ],
+  "settings.macHost.starting": [
+    {
+      "type": 0,
+      "value": "Starting"
+    }
+  ],
+  "settings.macHost.statusOffline": [
+    {
+      "type": 0,
+      "value": "Registered, offline"
+    }
+  ],
+  "settings.macHost.statusOnline": [
+    {
+      "type": 0,
+      "value": "Online"
+    }
+  ],
+  "settings.macHost.statusStopped": [
+    {
+      "type": 0,
+      "value": "Registered, off"
+    }
+  ],
+  "settings.macHost.stopAction": [
+    {
+      "type": 0,
+      "value": "Turn off work host"
+    }
+  ],
+  "settings.macHost.stopping": [
+    {
+      "type": 0,
+      "value": "Stopping"
+    }
+  ],
+  "settings.macHost.title": [
+    {
+      "type": 0,
+      "value": "Work host on this Mac"
+    }
+  ],
+  "settings.macHost.unregisterAction": [
+    {
+      "type": 0,
+      "value": "Unregister"
+    }
+  ],
+  "settings.macHost.unregistering": [
+    {
+      "type": 0,
+      "value": "Unregistering"
+    }
+  ],
+  "settings.macHost.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "Revoke on the server and delete this Mac's host key? Running remote tasks will end."
+    }
+  ],
+  "settings.macHost.workFolderLabel": [
+    {
+      "type": 0,
+      "value": "Work folder"
     }
   ],
   "settings.memory.backToMemory": [
@@ -43429,6 +46421,132 @@ export const catalog: MessageCatalog = {
       "value": "No colors changed"
     }
   ],
+  "settings.navD.groupApp": [
+    {
+      "type": 0,
+      "value": "App & connections"
+    }
+  ],
+  "settings.navD.groupPersonal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "settings.navD.groupWorkspace": [
+    {
+      "type": 0,
+      "value": "Workspace"
+    }
+  ],
+  "settings.navD.scopeAccount": [
+    {
+      "type": 0,
+      "value": "My account"
+    }
+  ],
+  "settings.navD.scopeAccountDevice": [
+    {
+      "type": 0,
+      "value": "My account & this device"
+    }
+  ],
+  "settings.navD.scopeDevice": [
+    {
+      "type": 0,
+      "value": "Saved on this device only"
+    }
+  ],
+  "settings.navD.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "Entire workspace"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMember": [
+    {
+      "type": 0,
+      "value": "Visible in this workspace"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMixed": [
+    {
+      "type": 0,
+      "value": "My settings & workspace"
+    }
+  ],
+  "settings.navD.scopeWorkspaceReadable": [
+    {
+      "type": 0,
+      "value": "Workspace · visible to everyone"
+    }
+  ],
+  "settings.navD.sectionAiHub": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.navD.sectionAppearance": [
+    {
+      "type": 0,
+      "value": "Appearance"
+    }
+  ],
+  "settings.navD.sectionCode": [
+    {
+      "type": 0,
+      "value": "Work hosts"
+    }
+  ],
+  "settings.navD.sectionDevices": [
+    {
+      "type": 0,
+      "value": "Devices"
+    }
+  ],
+  "settings.navD.sectionDevTools": [
+    {
+      "type": 0,
+      "value": "CLI & AI tools"
+    }
+  ],
+  "settings.navD.sectionMembers": [
+    {
+      "type": 0,
+      "value": "Members & invites"
+    }
+  ],
+  "settings.navD.sectionNotifications": [
+    {
+      "type": 0,
+      "value": "Notifications"
+    }
+  ],
+  "settings.navD.sectionProfile": [
+    {
+      "type": 0,
+      "value": "Profile"
+    }
+  ],
+  "settings.navD.sectionUpdates": [
+    {
+      "type": 0,
+      "value": "Updates"
+    }
+  ],
+  "settings.navD.sectionUsage": [
+    {
+      "type": 0,
+      "value": "Usage"
+    }
+  ],
+  "settings.navD.sectionWorkspace": [
+    {
+      "type": 0,
+      "value": "Workspace"
+    }
+  ],
   "settings.notifications.alwaysDetail": [
     {
       "type": 0,
@@ -43505,6 +46623,216 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "New replies in followed threads"
+    }
+  ],
+  "settings.notifRules.channelNote": [
+    {
+      "type": 0,
+      "value": "To mute a single channel, click its name and choose mute. This screen only covers workspace-wide rules."
+    }
+  ],
+  "settings.notifRules.forbidden": [
+    {
+      "type": 0,
+      "value": "Only human members can set notification rules. Agent accounts and non-members can't use this. If you're a member, rejoin the workspace and try again."
+    }
+  ],
+  "settings.notifRules.mentionOverridesMuteLabel": [
+    {
+      "type": 0,
+      "value": "Still notify for mentions in muted channels"
+    }
+  ],
+  "settings.notifRules.muteChannelLabel": [
+    {
+      "type": 0,
+      "value": "Set from the channel name menu"
+    }
+  ],
+  "settings.notifRules.muteChannelTitle": [
+    {
+      "type": 0,
+      "value": "Mute a single channel"
+    }
+  ],
+  "settings.notifRules.pauseSaveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't pause notifications. Try again in a moment."
+    }
+  ],
+  "settings.notifRules.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't save rules. Try again in a moment."
+    }
+  ],
+  "settings.notifRules.title": [
+    {
+      "type": 0,
+      "value": "My notification rules"
+    }
+  ],
+  "settings.oauthGrant.absent": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.oauthGrant.accessToken": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "settings.oauthGrant.accessTokenExpired": [
+    {
+      "type": 0,
+      "value": "Expired at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". The server will renew it on the next request."
+    }
+  ],
+  "settings.oauthGrant.accessTokenIncluded": [
+    {
+      "type": 0,
+      "value": "Will be registered together"
+    }
+  ],
+  "settings.oauthGrant.accessTokenMissing": [
+    {
+      "type": 0,
+      "value": "None yet. The server will issue one on the next request."
+    }
+  ],
+  "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
+    {
+      "type": 0,
+      "value": "Token present · Expiry unknown"
+    }
+  ],
+  "settings.oauthGrant.accessTokenValidUntil": [
+    {
+      "type": 0,
+      "value": "Valid until "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.oauthGrant.accountId": [
+    {
+      "type": 0,
+      "value": "Account ID"
+    }
+  ],
+  "settings.oauthGrant.accountLabelEmpty": [
+    {
+      "type": 0,
+      "value": "Enter the subscriber’s name. Usage counts against that person’s subscription limit."
+    }
+  ],
+  "settings.oauthGrant.baseUrlEmpty": [
+    {
+      "type": 0,
+      "value": "Enter the AI service URL."
+    }
+  ],
+  "settings.oauthGrant.baseUrlInvalidScheme": [
+    {
+      "type": 0,
+      "value": "The URL must start with http:// or https://."
+    }
+  ],
+  "settings.oauthGrant.kindBearer": [
+    {
+      "type": 0,
+      "value": "Key"
+    }
+  ],
+  "settings.oauthGrant.kindEnv": [
+    {
+      "type": 0,
+      "value": "Server environment"
+    }
+  ],
+  "settings.oauthGrant.kindOAuth": [
+    {
+      "type": 0,
+      "value": "ChatGPT account (OAuth)"
+    }
+  ],
+  "settings.oauthGrant.oauthClient": [
+    {
+      "type": 0,
+      "value": "OAuth client"
+    }
+  ],
+  "settings.oauthGrant.pasteEmpty": [
+    {
+      "type": 0,
+      "value": "Paste the contents of auth.json."
+    }
+  ],
+  "settings.oauthGrant.pasteInvalidJson": [
+    {
+      "type": 0,
+      "value": "Could not parse as JSON. Paste the full auth.json file without truncating it."
+    }
+  ],
+  "settings.oauthGrant.pasteNotObject": [
+    {
+      "type": 0,
+      "value": "auth.json must be a JSON object starting with a curly brace. Make sure you pasted the entire file."
+    }
+  ],
+  "settings.oauthGrant.pasteRefreshTokenMissing": [
+    {
+      "type": 0,
+      "value": "tokens.refresh_token is missing. Make sure this auth.json is from an account signed in with Codex CLI."
+    }
+  ],
+  "settings.oauthGrant.pasteTokensMissing": [
+    {
+      "type": 0,
+      "value": "The tokens object is missing. Make sure you pasted the entire ~/.codex/auth.json file."
+    }
+  ],
+  "settings.oauthGrant.pasteTokensNotObject": [
+    {
+      "type": 0,
+      "value": "The tokens value is not an object. Paste ~/.codex/auth.json without editing it."
+    }
+  ],
+  "settings.oauthGrant.present": [
+    {
+      "type": 0,
+      "value": "Verified"
+    }
+  ],
+  "settings.oauthGrant.refreshToken": [
+    {
+      "type": 0,
+      "value": "Refresh token"
+    }
+  ],
+  "settings.oauthGrant.refreshTokenRead": [
+    {
+      "type": 0,
+      "value": "Read"
+    }
+  ],
+  "settings.oauthGrant.tokenEndpoint": [
+    {
+      "type": 0,
+      "value": "Token endpoint"
     }
   ],
   "settings.profile.accountDescription": [
@@ -43674,13 +47002,13 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "How much of the AI subscriptions this server connected is left right now. This is separate from the cost totals below."
+      "value": "See the percentage left on AI subscriptions connected to this server. Costs are shown separately below."
     }
   ],
   "settings.quota.emptyDetail": [
     {
       "type": 0,
-      "value": "When this server gets remaining amounts from AI providers, the short-term and weekly remaining share for each provider shows here."
+      "value": "When AI services report usage, you’ll see the percentage left for each short-term and weekly limit."
     }
   ],
   "settings.quota.emptyHeadline": [
@@ -43721,6 +47049,138 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Subscription remaining"
+    }
+  ],
+  "settings.secretInput.hide": [
+    {
+      "type": 0,
+      "value": "Hide key"
+    }
+  ],
+  "settings.secretInput.show": [
+    {
+      "type": 0,
+      "value": "Show key"
+    }
+  ],
+  "settings.shellD.backToApp": [
+    {
+      "type": 0,
+      "value": "Back to app"
+    }
+  ],
+  "settings.shellD.errorBoundaryMessage": [
+    {
+      "type": 0,
+      "value": "Couldn't read the settings received from the server."
+    }
+  ],
+  "settings.shellD.errorBoundaryTitle": [
+    {
+      "type": 0,
+      "value": "Couldn't open this setting"
+    }
+  ],
+  "settings.shellD.navAriaLabel": [
+    {
+      "type": 0,
+      "value": "Settings sections"
+    }
+  ],
+  "settings.shellD.previewAgentHandle": [
+    {
+      "type": 0,
+      "value": "@kim"
+    }
+  ],
+  "settings.shellD.previewAgentInitial": [
+    {
+      "type": 0,
+      "value": "K"
+    }
+  ],
+  "settings.shellD.previewAgentOwner": [
+    {
+      "type": 0,
+      "value": "· Managed by Jihu"
+    }
+  ],
+  "settings.shellD.previewAgentReply": [
+    {
+      "type": 0,
+      "value": "Got it. I'll summarize it right away.\n\nThere are two changes:\n\n- Release notes summary\n- Settings defaults cleanup"
+    }
+  ],
+  "settings.shellD.previewAuthorInitial": [
+    {
+      "type": 0,
+      "value": "J"
+    }
+  ],
+  "settings.shellD.previewAuthorName": [
+    {
+      "type": 0,
+      "value": "Jihu"
+    }
+  ],
+  "settings.shellD.previewBadge": [
+    {
+      "type": 0,
+      "value": "Preview"
+    }
+  ],
+  "settings.shellD.previewLinkDesc": [
+    {
+      "type": 0,
+      "value": "Summary of what changed in this release."
+    }
+  ],
+  "settings.shellD.previewLinkDomain": [
+    {
+      "type": 0,
+      "value": "example.com"
+    }
+  ],
+  "settings.shellD.previewLinkTitle": [
+    {
+      "type": 0,
+      "value": "v0.1.19 release notes"
+    }
+  ],
+  "settings.shellD.previewMessageFirst": [
+    {
+      "type": 0,
+      "value": "I posted this week's release notes."
+    }
+  ],
+  "settings.shellD.previewMessageLinkLead": [
+    {
+      "type": 0,
+      "value": "Here are the release notes."
+    }
+  ],
+  "settings.shellD.previewMessageSecond": [
+    {
+      "type": 0,
+      "value": "Could you check the numbers on page 3?"
+    }
+  ],
+  "settings.shellD.themePreviewMuted": [
+    {
+      "type": 0,
+      "value": "Kim Intern replied"
+    }
+  ],
+  "settings.shellD.themePreviewPill": [
+    {
+      "type": 0,
+      "value": "3 new"
+    }
+  ],
+  "settings.shellD.themePreviewTitle": [
+    {
+      "type": 0,
+      "value": "Today's release"
     }
   ],
   "settings.shortcuts.cancel": [
@@ -44075,6 +47535,310 @@ export const catalog: MessageCatalog = {
       "value": "None"
     }
   ],
+  "settings.teamKey.apiKeyLabel": [
+    {
+      "type": 0,
+      "value": "API key"
+    }
+  ],
+  "settings.teamKey.apiKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "Paste your key"
+    }
+  ],
+  "settings.teamKey.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.teamKey.confirmReplace": [
+    {
+      "type": 0,
+      "value": "Replace the team API key ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). Team agents use the new key immediately. It’s checked after saving, so an invalid key stops team agents."
+    }
+  ],
+  "settings.teamKey.confirmReplaceFailed": [
+    {
+      "type": 0,
+      "value": "Replace the team API key ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). Team agents use the new key immediately. The current key just failed its check. The new one is also checked after saving."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustom": [
+    {
+      "type": 0,
+      "value": "Replace the team API key ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). The URL also changes to the one you entered. Team agents use the new key immediately. It’s checked after saving, so an invalid key stops team agents."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustomFailed": [
+    {
+      "type": 0,
+      "value": "Replace the team API key ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). The URL also changes to the one you entered. Team agents use the new key immediately. The current key just failed its check. The new one is also checked after saving."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePreset": [
+    {
+      "type": 0,
+      "value": "Replace the team API key ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). The URL also changes to the "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " URL. Team agents use the new key immediately. It’s checked after saving, so an invalid key stops team agents."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePresetFailed": [
+    {
+      "type": 0,
+      "value": "Replace the team API key ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). The URL also changes to the "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " URL. Team agents use the new key immediately. The current key just failed its check. The new one is also checked after saving."
+    }
+  ],
+  "settings.teamKey.currentAddressChip": [
+    {
+      "type": 0,
+      "value": "Current address · "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.teamKey.currentAddressNote": [
+    {
+      "type": 0,
+      "value": "Adds a new key for the current address ("
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "settings.teamKey.customAddressChip": [
+    {
+      "type": 0,
+      "value": "Custom URL"
+    }
+  ],
+  "settings.teamKey.customUrlHint": [
+    {
+      "type": 0,
+      "value": "Enter an OpenAI-compatible URL for an internal proxy or another AI service."
+    }
+  ],
+  "settings.teamKey.customUrlLabel": [
+    {
+      "type": 0,
+      "value": "AI service URL"
+    }
+  ],
+  "settings.teamKey.customUrlPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://api.example.com/v1"
+    }
+  ],
+  "settings.teamKey.formLabel": [
+    {
+      "type": 0,
+      "value": "Add team API key"
+    }
+  ],
+  "settings.teamKey.keyHint": [
+    {
+      "type": 0,
+      "value": "Only the end of the key is visible after saving. The key won’t remain in chat or drafts."
+    }
+  ],
+  "settings.teamKey.keyRequired": [
+    {
+      "type": 0,
+      "value": "Paste the API key. Saved keys can’t be viewed again, so enter it each time."
+    }
+  ],
+  "settings.teamKey.noPresets": [
+    {
+      "type": 0,
+      "value": "This server provides no AI service list. Enter the URL in team API key settings under AI."
+    }
+  ],
+  "settings.teamKey.providerLegendCard": [
+    {
+      "type": 0,
+      "value": "AI service"
+    }
+  ],
+  "settings.teamKey.providerLegendSettings": [
+    {
+      "type": 0,
+      "value": "AI service"
+    }
+  ],
+  "settings.teamKey.replaceSaveAndCheck": [
+    {
+      "type": 0,
+      "value": "Replace, save, and check"
+    }
+  ],
+  "settings.teamKey.saveAndCheck": [
+    {
+      "type": 0,
+      "value": "Save and check"
+    }
+  ],
+  "settings.teamKey.saveErrorCleared": [
+    {
+      "type": 1,
+      "value": "error"
+    },
+    {
+      "type": 0,
+      "value": " The key was cleared from the field, please paste it again."
+    }
+  ],
+  "settings.teamKey.saving": [
+    {
+      "type": 0,
+      "value": "Saving"
+    }
+  ],
+  "settings.teamKey.unlinkAgentPaused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "settings.teamKey.unlinkAgentWherePaused": [
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": " · Paused"
+    }
+  ],
+  "settings.teamKey.unlinkConfirm": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.teamKey.unlinking": [
+    {
+      "type": 0,
+      "value": "Disconnecting"
+    }
+  ],
+  "settings.teamKey.unlinkLegacyNote": [
+    {
+      "type": 0,
+      "value": "This is an internal connection and cannot be recreated the same way. After disconnecting, reconnect with an API key."
+    }
+  ],
+  "settings.teamKey.unlinkLoading": [
+    {
+      "type": 0,
+      "value": "Finding team agents that use this key."
+    }
+  ],
+  "settings.teamKey.unlinkLoadingReason": [
+    {
+      "type": 0,
+      "value": "You can disconnect once we’ve checked which agents use this key."
+    }
+  ],
+  "settings.teamRoles.hintWithAlwaysOn": [
+    {
+      "type": 1,
+      "value": "hint"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "alwaysOn"
+    }
+  ],
+  "settings.teamRoles.unavailableWithReason": [
+    {
+      "type": 1,
+      "value": "unavailable"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "settings.terminal.bindingClose": [
     {
       "type": 0,
@@ -44253,6 +48017,136 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Could not save on this device. It will return to Dark when you reopen the app."
+    }
+  ],
+  "settings.themeCard.accentDefault": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.themeCard.accentDescriptionDawnsky": [
+    {
+      "type": 0,
+      "value": "Used for unread indicators, mentions, and focus rings. Primary button colors stay unchanged. The default is Dawn."
+    }
+  ],
+  "settings.themeCard.accentDescriptionOther": [
+    {
+      "type": 0,
+      "value": "Used for unread indicators, mentions, and focus rings. Primary button colors stay unchanged. The default is this theme's color."
+    }
+  ],
+  "settings.themeCard.accentLabel": [
+    {
+      "type": 0,
+      "value": "Accent color"
+    }
+  ],
+  "settings.themeCard.accentUnavailableWithFallback": [
+    {
+      "type": 1,
+      "value": "reasons"
+    },
+    {
+      "type": 0,
+      "value": " Your selected accent color is unavailable in this theme, so the default color is shown."
+    }
+  ],
+  "settings.themeCard.galleryHintDark": [
+    {
+      "type": 0,
+      "value": "Showing only themes with a dark variant. Pick light-only themes under Light."
+    }
+  ],
+  "settings.themeCard.galleryHintLight": [
+    {
+      "type": 0,
+      "value": "Showing only themes with a light variant. Pick dark-only themes under Dark."
+    }
+  ],
+  "settings.themeCard.galleryHintSystem": [
+    {
+      "type": 0,
+      "value": "Showing only themes that include both light and dark variants. Pick single-mode themes under Light or Dark."
+    }
+  ],
+  "settings.themeCard.modeDark": [
+    {
+      "type": 0,
+      "value": "Dark"
+    }
+  ],
+  "settings.themeCard.modeHintDark": [
+    {
+      "type": 0,
+      "value": "Always uses the dark appearance regardless of device settings."
+    }
+  ],
+  "settings.themeCard.modeHintLight": [
+    {
+      "type": 0,
+      "value": "Always uses the light appearance regardless of device settings."
+    }
+  ],
+  "settings.themeCard.modeHintSystemDark": [
+    {
+      "type": 0,
+      "value": "Follows your device's light/dark setting. Your system is currently set to Dark."
+    }
+  ],
+  "settings.themeCard.modeHintSystemLight": [
+    {
+      "type": 0,
+      "value": "Follows your device's light/dark setting. Your system is currently set to Light."
+    }
+  ],
+  "settings.themeCard.modeLabel": [
+    {
+      "type": 0,
+      "value": "Color mode"
+    }
+  ],
+  "settings.themeCard.modeLight": [
+    {
+      "type": 0,
+      "value": "Light"
+    }
+  ],
+  "settings.themeCard.modeSystem": [
+    {
+      "type": 0,
+      "value": "System"
+    }
+  ],
+  "settings.themeCard.previewDescription": [
+    {
+      "type": 0,
+      "value": "Preview of the app with your chosen theme, color mode, and accent color."
+    }
+  ],
+  "settings.themeCard.previewLabel": [
+    {
+      "type": 0,
+      "value": "Preview"
+    }
+  ],
+  "settings.themeCard.styleDescription": [
+    {
+      "type": 0,
+      "value": "Color palette used across the app. Themes with both light and dark variants switch with your color mode."
+    }
+  ],
+  "settings.themeCard.styleLabel": [
+    {
+      "type": 0,
+      "value": "Theme style"
+    }
+  ],
+  "settings.themeCard.styleUnavailable": [
+    {
+      "type": 0,
+      "value": "Could not load the theme list. Refresh the app to try again."
     }
   ],
   "settings.thisMac.changed": [
@@ -45385,7 +49279,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.allSettledNote": [
     {
       "type": 0,
-      "value": "Billed amounts the AI provider has finalized."
+      "value": "The AI service confirmed this charge."
     }
   ],
   "settings.usage.bucketLabel": [
@@ -45483,7 +49377,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyDetail": [
     {
       "type": 0,
-      "value": "When agents run, costs by model and by agent build up here."
+      "value": "Once agents run, you can see costs by model and agent."
     }
   ],
   "settings.usage.emptyHeadline": [
@@ -45519,7 +49413,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.partlyEstimatedNote": [
     {
       "type": 0,
-      "value": "Part of this isn't finalized by the AI provider yet, so the two amounts are shown separately."
+      "value": "Some charges are pending, so confirmed and estimated amounts appear separately."
     }
   ],
   "settings.usage.peakDay": [
@@ -45598,6 +49492,350 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "View 30 days"
+    }
+  ],
+  "settings.webhook.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "Your previous action is still finishing. Once it finishes, you can create another URL."
+    }
+  ],
+  "settings.webhook.busyRowReason": [
+    {
+      "type": 0,
+      "value": "Your previous action is still finishing. Once it finishes, you can rotate or revoke again."
+    }
+  ],
+  "settings.webhook.channelLabel": [
+    {
+      "type": 0,
+      "value": "Destination channel"
+    }
+  ],
+  "settings.webhook.channelNotFound": [
+    {
+      "type": 0,
+      "value": "Channel not found"
+    }
+  ],
+  "settings.webhook.channelRequiredError": [
+    {
+      "type": 0,
+      "value": "Choose a destination channel first."
+    }
+  ],
+  "settings.webhook.copyReceiveUrlAction": [
+    {
+      "type": 0,
+      "value": "Copy receive URL"
+    }
+  ],
+  "settings.webhook.copySecretAction": [
+    {
+      "type": 0,
+      "value": "Copy signing secret"
+    }
+  ],
+  "settings.webhook.createAction": [
+    {
+      "type": 0,
+      "value": "Create URL"
+    }
+  ],
+  "settings.webhook.createSubsectionLine": [
+    {
+      "type": 0,
+      "value": "Once you leave this screen, the issued secret cannot be viewed again."
+    }
+  ],
+  "settings.webhook.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Choose a destination channel and mode below to issue a receive URL."
+    }
+  ],
+  "settings.webhook.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No webhook URLs yet."
+    }
+  ],
+  "settings.webhook.introLine1": [
+    {
+      "type": 0,
+      "value": "Issue a receive URL so external services can post alerts to a channel in this workspace."
+    }
+  ],
+  "settings.webhook.introLine2": [
+    {
+      "type": 0,
+      "value": "The secret is shown only once right after creation. The server does not store the plaintext value."
+    }
+  ],
+  "settings.webhook.modeLegend": [
+    {
+      "type": 0,
+      "value": "Receive mode"
+    }
+  ],
+  "settings.webhook.nameHint": [
+    {
+      "type": 0,
+      "value": "Identifies this URL in the list. Up to "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " characters."
+    }
+  ],
+  "settings.webhook.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "settings.webhook.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "Deploy alerts (GitHub Actions)"
+    }
+  ],
+  "settings.webhook.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "No channels available"
+    }
+  ],
+  "settings.webhook.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "You cannot create a URL yet because no channels are available. Create a channel first, then come back here."
+    }
+  ],
+  "settings.webhook.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Ask an owner or admin if you need a receive URL."
+    }
+  ],
+  "settings.webhook.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can create or revoke incoming channel URLs."
+    }
+  ],
+  "settings.webhook.receiveUrlLabel": [
+    {
+      "type": 0,
+      "value": "Receive URL"
+    }
+  ],
+  "settings.webhook.revealDoneAction": [
+    {
+      "type": 0,
+      "value": "I've saved it"
+    }
+  ],
+  "settings.webhook.revokeAction": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "settings.webhook.revoking": [
+    {
+      "type": 0,
+      "value": "Revoking"
+    }
+  ],
+  "settings.webhook.rotateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "Rotate"
+    }
+  ],
+  "settings.webhook.rotateOverlapNote": [
+    {
+      "type": 0,
+      "value": "The previous secret stays valid until the expiry time below. Update the sender before then."
+    }
+  ],
+  "settings.webhook.rotateSecretAction": [
+    {
+      "type": 0,
+      "value": "Rotate secret"
+    }
+  ],
+  "settings.webhook.rotating": [
+    {
+      "type": 0,
+      "value": "Rotating"
+    }
+  ],
+  "settings.webhook.rowActionAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.webhook.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "Signing secret"
+    }
+  ],
+  "settings.webhook.title": [
+    {
+      "type": 0,
+      "value": "Webhooks"
+    }
+  ],
+  "settings.workHost.checkingAccount": [
+    {
+      "type": 0,
+      "value": "Checking account \""
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "\"."
+    }
+  ],
+  "settings.workHost.copyIdLabel": [
+    {
+      "type": 0,
+      "value": "Copy host ID"
+    }
+  ],
+  "settings.workHost.copyIdSubject": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ending in "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.description": [
+    {
+      "type": 0,
+      "value": "Where agents actually run commands. Register this Mac in Settings › Devices on the desktop app, while Linux servers register themselves when the workd daemon starts. Online status is determined by the server and refreshed every 30 seconds. Host keys never leave their host."
+    }
+  ],
+  "settings.workHost.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves when the workd daemon starts."
+    }
+  ],
+  "settings.workHost.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No hosts registered yet."
+    }
+  ],
+  "settings.workHost.hostIdTail": [
+    {
+      "type": 0,
+      "value": "ID "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.lastSeenSince": [
+    {
+      "type": 0,
+      "value": "Last connected "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "Check with a workspace admin if your invitation is still pending."
+    }
+  ],
+  "settings.workHost.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "Only workspace members can view the registered host list."
+    }
+  ],
+  "settings.workHost.otherPersonalDesc": [
+    {
+      "type": 0,
+      "value": "Another member's personal host."
+    }
+  ],
+  "settings.workHost.refreshLabel": [
+    {
+      "type": 0,
+      "value": "Reload host list"
+    }
+  ],
+  "settings.workHost.reloading": [
+    {
+      "type": 0,
+      "value": "Reloading"
+    }
+  ],
+  "settings.workHost.revokedCountLabel": [
+    {
+      "type": 0,
+      "value": ", revoked"
+    }
+  ],
+  "settings.workHost.revokedSince": [
+    {
+      "type": 0,
+      "value": "Revoked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.thisServer": [
+    {
+      "type": 0,
+      "value": "This server"
+    }
+  ],
+  "settings.workHost.title": [
+    {
+      "type": 0,
+      "value": "Registered hosts"
+    }
+  ],
+  "settings.workHost.usableCountLabel": [
+    {
+      "type": 0,
+      "value": "Available"
     }
   ],
   "settings.workspace.avatarChange": [
@@ -45882,6 +50120,200 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Workspace name"
+    }
+  ],
+  "settings.workTier.cloudTarget": [
+    {
+      "type": 0,
+      "value": "oort Cloud"
+    }
+  ],
+  "settings.workTier.hostsLoadError": [
+    {
+      "type": 0,
+      "value": "Couldn't load registered hosts, so you can't pick a target right now. Check again shortly."
+    }
+  ],
+  "settings.workTier.hostsLoading": [
+    {
+      "type": 0,
+      "value": "Loading registered hosts. You can pick a target once the list arrives."
+    }
+  ],
+  "settings.workTier.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Inheriting workspace default. Pick another option and save to set your own policy."
+    }
+  ],
+  "settings.workTier.loadPolicyError": [
+    {
+      "type": 0,
+      "value": "Couldn't load the policy. Existing sessions remain unaffected."
+    }
+  ],
+  "settings.workTier.loadWorkspaceError": [
+    {
+      "type": 0,
+      "value": "Couldn't load workspace defaults."
+    }
+  ],
+  "settings.workTier.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "Check with a workspace admin to see if your invitation is still pending."
+    }
+  ],
+  "settings.workTier.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "Only members of this workspace can view and change their own policy."
+    }
+  ],
+  "settings.workTier.myPolicyTitle": [
+    {
+      "type": 0,
+      "value": "My policy"
+    }
+  ],
+  "settings.workTier.needsTargetHint": [
+    {
+      "type": 0,
+      "value": "Select a resume target before saving auto-resume."
+    }
+  ],
+  "settings.workTier.onlyCloudAvailable": [
+    {
+      "type": 0,
+      "value": "No eligible registered hosts are available, so only oort Cloud can be selected."
+    }
+  ],
+  "settings.workTier.pickTarget": [
+    {
+      "type": 0,
+      "value": "Pick a target"
+    }
+  ],
+  "settings.workTier.policyDescription": [
+    {
+      "type": 0,
+      "value": "Choose what happens if the host running a session is lost. Changing this doesn't affect sessions already running."
+    }
+  ],
+  "settings.workTier.policyTitle": [
+    {
+      "type": 0,
+      "value": "Resume on host loss"
+    }
+  ],
+  "settings.workTier.reloadPolicy": [
+    {
+      "type": 0,
+      "value": "Reload policy"
+    }
+  ],
+  "settings.workTier.reloadWorkspaceDefaults": [
+    {
+      "type": 0,
+      "value": "Reload defaults"
+    }
+  ],
+  "settings.workTier.resumeTarget": [
+    {
+      "type": 0,
+      "value": "Resume target"
+    }
+  ],
+  "settings.workTier.resumeTargetAriaLabel": [
+    {
+      "type": 1,
+      "value": "scopeTitle"
+    },
+    {
+      "type": 0,
+      "value": " resume target"
+    }
+  ],
+  "settings.workTier.revert": [
+    {
+      "type": 0,
+      "value": "Revert"
+    }
+  ],
+  "settings.workTier.revertAriaLabel": [
+    {
+      "type": 0,
+      "value": "Revert "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "settings.workTier.saveMyPolicy": [
+    {
+      "type": 0,
+      "value": "Save my policy"
+    }
+  ],
+  "settings.workTier.saveWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "Save workspace default"
+    }
+  ],
+  "settings.workTier.savingHint": [
+    {
+      "type": 0,
+      "value": "Saving policy."
+    }
+  ],
+  "settings.workTier.staleIneligible": [
+    {
+      "type": 0,
+      "value": "The saved target isn't eligible for this policy, so it won't run. Pick another target and save."
+    }
+  ],
+  "settings.workTier.staleMissing": [
+    {
+      "type": 0,
+      "value": "The saved target is no longer in the registry, so this policy won't run. Pick another target and save."
+    }
+  ],
+  "settings.workTier.staleRevoked": [
+    {
+      "type": 0,
+      "value": "The saved target is a revoked host, so this policy won't run. Pick another target and save."
+    }
+  ],
+  "settings.workTier.unsavedHint": [
+    {
+      "type": 0,
+      "value": "Not saved yet. Press Save to apply."
+    }
+  ],
+  "settings.workTier.workspaceDefaultDenied": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can view and change workspace defaults. Your own policy overrides this default."
+    }
+  ],
+  "settings.workTier.workspaceDefaultDesc": [
+    {
+      "type": 0,
+      "value": "Applies to members who haven't set their own policy. Set your own policy under Settings > Devices."
+    }
+  ],
+  "settings.workTier.workspaceDefaultShortTitle": [
+    {
+      "type": 0,
+      "value": "Workspace default"
+    }
+  ],
+  "settings.workTier.workspaceDefaultTitle": [
+    {
+      "type": 0,
+      "value": "Workspace default resume policy"
     }
   ],
   "sidebar.action.acknowledge": [
@@ -48367,7 +52799,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.keyLine": [
     {
       "type": 0,
-      "value": "Add a team AI key?"
+      "value": "Add a team API key?"
     }
   ],
   "teamAi.stage.later": [
@@ -48403,7 +52835,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.notOperatorLine": [
     {
       "type": 0,
-      "value": "The server operator adds the team AI key."
+      "value": "The server operator adds the team API key."
     }
   ],
   "teamAi.stage.reentry": [
@@ -50851,13 +55283,13 @@ export const catalog: MessageCatalog = {
   "timeline.commandSuggest.teamClose": [
     {
       "type": 0,
-      "value": "Hide team AI key"
+      "value": "Hide team API key"
     }
   ],
   "timeline.commandSuggest.teamOpen": [
     {
       "type": 0,
-      "value": "Show team AI key"
+      "value": "Show team API key"
     }
   ],
   "timeline.completion.checkDetailSpoken": [

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { firstPartyGlassSources, type GlassSource, type GlassSources } from "@momo/core/design/glass";
@@ -15,7 +15,10 @@ import {
   updateAppearance,
 } from "@/design/theme";
 import { GLASS_ROWS_OPEN, GlassRows } from "./GlassRows";
-import { GLASS_COPY } from "./glassCopy";
+import { createGlassCopy } from "./glassCopy";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import type { AppLocale } from "@/i18n/localeStore";
 import {
   createDesktopEffects,
   setDesktopEffectsForTest,
@@ -38,8 +41,13 @@ let host: HTMLElement | null = null;
 let effects: DesktopEffects | null = null;
 let stopEffects: (() => void) | null = null;
 
-beforeAll(() => {
+let ko: AppLocale;
+let GLASS_COPY: ReturnType<typeof createGlassCopy>;
+
+beforeAll(async () => {
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
+  GLASS_COPY = createGlassCopy(ko.service.formatMessage);
 });
 
 beforeEach(() => {
@@ -99,7 +107,7 @@ function mount(env: Env = {}): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   mounted = createRoot(host);
-  act(() => mounted?.render(createElement(GlassRows)));
+  act(() => mounted?.render(<LocaleProvider locale={ko}><GlassRows /></LocaleProvider>));
   stopEffects = effects.start();
   return host;
 }

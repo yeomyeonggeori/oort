@@ -66,8 +66,8 @@ function limitTestIds(base: string) {
     save: `${base}-save`,
     error: `${base}-error`,
     status: `${base}-status`,
-    headline: `${base}-headline`,
-    detail: `${base}-detail`,
+    headlineTestId: `${base}-headline`,
+    detailTestId: `${base}-detail`,
     resets: `${base}-resets`,
   };
 }
@@ -234,12 +234,12 @@ function LimitItem({
       ) : null}
 
       {copy.headline !== null ? (
-        <p className="break-keep text-meta font-semibold text-ink" data-numeric data-testid={ids.headline}>
+        <p className="break-keep text-meta font-semibold text-ink" data-numeric data-testid={ids.headlineTestId}>
           {copy.headline}
         </p>
       ) : null}
       {copy.detail !== null ? (
-        <p className="break-keep text-meta text-ink-muted" data-numeric data-testid={ids.detail}>
+        <p className="break-keep text-meta text-ink-muted" data-numeric data-testid={ids.detailTestId}>
           {copy.detail}
         </p>
       ) : null}

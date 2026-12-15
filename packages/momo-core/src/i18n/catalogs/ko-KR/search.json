@@ -89,5 +89,7 @@
   "search.page.failed": "검색하지 못했습니다. 잠시 뒤 다시 시도하세요.",
   "search.entry.phoneTitle": "메시지 검색",
   "search.entry.mentionedClosed": "''{query}''이 오간 {search}",
-  "search.entry.mentionedOpen": "''{query}''가 오간 {search}"
+  "search.entry.mentionedOpen": "''{query}''가 오간 {search}",
+  "search.row.channelSubtitle": "채널",
+  "search.row.privateChannelSubtitle": "비공개 채널"
 }

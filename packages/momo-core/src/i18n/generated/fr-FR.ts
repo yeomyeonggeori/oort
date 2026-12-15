@@ -2,22 +2,34 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "Pendant notre vérification avec Anthropic, oort n’exécute pas d’agents avec un abonnement Claude Code. Vous pouvez toujours l’utiliser dans Terminal sur votre Mac."
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "Vous seul utilisez ces abonnements sur ce Mac. Connectez-vous avec l’outil officiel en ligne de commande de chaque service."
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "Les membres IA que vous appelez avec @. Sélectionnez une ligne pour ouvrir le profil et l'historique de cet agent."
+      "value": "Appelez les membres IA avec @. Sélectionnez un agent pour voir son profil et son historique."
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "Les résumés de canal et les nouveaux résumés de la mémoire d'équipe ne sont pas créés."
+      "value": "Aucun nouveau résumé de canal ni de mémoire d’équipe ne sera créé."
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "Aucune AI n'est choisie pour les résumés."
+      "value": "Aucune IA sélectionnée pour les résumés."
     }
   ],
   "aiHub.attention.title": [
@@ -48,10 +60,124 @@ export const catalog: MessageCatalog = {
       "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
     }
   ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "Aller aux clés API d’équipe"
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "Agent exécuté à l’externe"
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "Désactivé sur ce serveur. Demandez de l’aide à l’opérateur du serveur."
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "Tout coéquipier peut l’appeler. Il utilise une clé API d’équipe et l’équipe paie."
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "Fonctionnalité"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "Utilisé par"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "Premier choix"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "Vous pouvez sélectionner votre abonnement pour les fonctionnalités personnelles. Les agents d’équipe ne l’utilisent jamais."
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "Les opérateurs du serveur gèrent les paramètres d’équipe. Les agents ayant un modèle précis sélectionné utilisent ce modèle."
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "Vérification d’approbation"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "Indisponible sans clé API d’équipe."
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "Utilise la première clé API d’équipe de la liste."
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "Vous choisirez un compte à chaque fois."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "Sans clé API d’équipe, les résumés s’arrêtent et les messages de bienvenue utilisent un texte prédéfini."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "Les messages de bienvenue utilisent la première clé API d’équipe. Les résumés de canal attendent qu’une IA soit sélectionnée ici."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "Aucune clé API d’équipe ; l’agent ne peut donc pas répondre. Votre abonnement n’est pas utilisé."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "Aucune clé enregistrée. Seules des réponses d’exemple sont envoyées. Votre abonnement n’est pas utilisé."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "Utilise la première clé API d’équipe et le modèle par défaut du serveur. Votre abonnement n’est pas utilisé."
+    }
+  ],
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages."
+      "value": "Gérez le Mac ou le serveur qui exécute Mon travail dans Paramètres."
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "Gérez le Mac ou le serveur qui exécute Mon travail dans Paramètres."
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -70,6 +196,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Autres connexions"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "Ajoutez un agent exécuté à l’externe comme membre de cet espace."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "Les informations de connexion n’apparaissent qu’une seule fois, juste après émission. La déconnexion n’est terminée que lorsque le serveur la confirme."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "Ajoutez un agent exécuté à l’externe comme membre. Les informations de connexion n’apparaissent qu’une seule fois, juste après émission."
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Les abonnements aux événements ont été déplacés dans IA › Connexions externes › Notifications sortantes."
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "Notifications sortantes"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "Un membre IA que vous appelez avec @. Il utilise un abonnement personnel, une clé API personnelle, une clé API d’équipe ou un service externe."
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "Chaque agent peut être appelé par tout coéquipier ou par une seule personne."
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "Indique comment les réponses sont payées : abonnement personnel, clé API personnelle, équipe ou opérateur du service externe."
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "L’IA que chaque fonctionnalité essaie en premier. Choisissez-la dans le tableau."
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "Les connexions entre oort et d’autres services incluent les applications, les URL entrantes de canal, les notifications sortantes et les agents externes."
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "Un propriétaire ou administrateur de l’espace émet cette clé API pour une personne. Seuls les agents réservés à cette personne l’utilisent."
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "Clé API personnelle"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "L’opérateur du serveur ajoute cette clé API. L’équipe la partage et paie son utilisation."
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -95,13 +305,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "Externe"
+      "value": "Service externe"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "Clé personnelle"
+      "value": "Clé API personnelle"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -113,19 +323,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "Clé AI d'équipe"
+      "value": "Clé API d’équipe"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
-      "value": "Exécuté sur ce serveur · Partagé avec l'équipe"
+      "value": "S’exécute sur le même serveur · Partagé par l’équipe"
     }
   ],
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "Le changement s'applique dès la réponse suivante."
+      "value": "Le nouveau modèle prendra effet dès la prochaine réponse."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -149,7 +359,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "L'opérateur choisit le modèle utilisé pour répondre."
+      "value": "L’opérateur du serveur choisit le modèle utilisé pour les réponses."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -162,6 +372,190 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Voir l'agent"
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "Choisissez l’IA prioritaire pour chaque fonctionnalité. Le comportement par défaut varie selon la fonctionnalité. Votre abonnement n’est disponible que pour les fonctionnalités personnelles. Les agents d’équipe ne l’utilisent jamais."
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "Voyez quelle IA utilise chaque agent, qui peut l’appeler et qui paie."
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Connectez-vous à Claude Code et Codex CLI dans l’application ordinateur. Seuls les outils officiels en ligne de commande sur Mac sont utilisés afin que vos identifiants ne passent pas par le navigateur."
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "Tout coéquipier"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "Opérateur du service externe"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Abonnement du créateur"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Abonnement de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "Service externe"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "Service externe autogéré"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "L’agent répondra lorsque le Mac sera allumé. Il n’utilisera pas de clé API d’équipe à la place."
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "Abonnement personnel du créateur"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 0,
+      "value": "Abonnement personnel de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "Clé API personnelle"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA n'est pas une adresse http(s) valide."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA est vide."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA doit utiliser https://. http:// ne sert que pour les adresses de test locales."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "Aucune clé d'API."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "La clé d'API est une valeur de test. Remplacez-la par une vraie clé."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA externe pointe vers le serveur lui-même (localhost). Cela ne fonctionne qu'en test local."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "La liste des adresses locales autorisées n'accepte que des noms d'hôte exacts. Pas de caractères génériques ni de suffixes."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "L'état de cette clé n'a pas encore été vérifié. Revenez dans un instant ou enregistrez la clé à nouveau pour le voir."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "La connexion IA externe pointe vers le serveur de réponses simulées."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA doit commencer par http:// ou https://."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "Un point de cette connexion est à vérifier. Consultez les journaux du serveur."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas ouvrir la clé enregistrée. Enregistrez la clé à nouveau."
     }
   ],
   "aiHub.memory.actionOpenSettings": [
@@ -185,7 +579,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "Aucune AI n'est choisie pour les résumés, aucun nouveau résumé n'est donc créé."
+      "value": "Les nouveaux résumés sont en pause tant qu’aucune IA n’est sélectionnée."
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -233,7 +627,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "Résumés en pause"
+      "value": "Nouveaux résumés en pause"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -269,7 +663,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "Consultez l'état actuel de la mémoire d'équipe et accédez à Mémoire ou à ses paramètres."
+      "value": "Vérifiez l’état de la mémoire d’équipe et ouvrez la mémoire ou les paramètres."
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -281,7 +675,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "Gérée par l'opérateur du serveur"
+      "value": "Utilise l’IA choisie par l’opérateur du serveur"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -329,25 +723,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "Éléments enregistrés pour mémoire"
+      "value": "Éléments que l’équipe a choisi de mémoriser"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "Activer, mettre en pause ou réinitialiser dans Paramètres › Mémoire"
+      "value": "Activez, mettez en pause ou réinitialisez la mémoire dans Paramètres › Mémoire."
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "Les messages directs entre personnes sont exclus par défaut"
+      "value": "Les messages privés entre personnes sont exclus par défaut."
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "Ce qui est mémorisé"
+      "value": "Qu’est-ce qui est mémorisé ?"
     }
   ],
   "aiHub.modelsKeys.groupMineNote": [
@@ -365,25 +759,329 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "Les lignes de l'équipe sont en lecture seule. Seul l'opérateur peut les modifier."
+      "value": "Vous pouvez consulter les paramètres d’équipe. Seul l’opérateur du serveur peut les modifier."
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "Les résumés de canal ne sont pas créés tant qu'aucune AI n'est choisie ici. La mémoire d'équipe n'ajoute pas non plus de nouveaux résumés."
+      "value": "Choisissez une IA ici pour commencer à créer de nouveaux résumés de canal et de mémoire d’équipe."
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "L'AI que chaque fonction utilise en premier. Chaque ligne indique ce qui se passe si vous n'en choisissez pas."
+      "value": "Consultez l’IA utilisée en priorité par chaque fonctionnalité et ce qui se passe si aucune n’est sélectionnée."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "Quelle AI pour quoi"
+      "value": "IA par fonctionnalité"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "Voici vos paramètres actuels. Nous prévoyons de mettre à jour cette vue prochainement."
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "Le Mac du créateur est éteint. L’agent répondra lorsqu’il sera allumé. Il n’utilisera pas de clé API d’équipe à la place."
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "Votre Mac est éteint. L’agent répondra lorsqu’il sera allumé. Il n’utilisera pas de clé API d’équipe à la place."
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 0,
+      "value": "Le Mac de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " est éteint. L’agent répondra lorsqu’il sera allumé. Il n’utilisera pas de clé API d’équipe à la place."
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Seul le créateur peut appeler "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Il utilise "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "la clé API personnelle"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "l’abonnement personnel"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " du créateur."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Seul "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " peut appeler "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Il utilise "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "la clé API personnelle"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "l’abonnement personnel"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 0,
+      "value": "Seul le créateur peut appeler "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Il utilise "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "la clé API personnelle"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "l’abonnement personnel"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " du créateur."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Demandez à @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", qui utilise une clé API d’équipe, ou demandez au créateur."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 0,
+      "value": "Seul "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " peut appeler "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Il utilise "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "la clé API personnelle"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "l’abonnement personnel"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Demandez à @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", qui utilise une clé API d’équipe, ou demandez à "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -395,7 +1093,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "Tout le monde peut appeler "
+      "value": "Tout coéquipier peut appeler · "
     },
     {
       "type": 2,
@@ -406,7 +1104,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "Une seule personne "
+      "value": "Une seule personne peut appeler · "
     },
     {
       "type": 2,
@@ -426,10 +1124,22 @@ export const catalog: MessageCatalog = {
       "value": "Connectez-vous dans l'app de bureau"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "Tout coéquipier peut l’appeler"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "IA inconnue"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "AI inconnue "
+      "value": "IA inconnue · "
     },
     {
       "type": 2,
@@ -441,6 +1151,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Pas encore configuré"
+    }
+  ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "Moi seul peux l’appeler"
     }
   ],
   "aiHub.overview.chipReadFailed": [
@@ -563,7 +1279,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "Connexions entre oort et les outils externes."
+      "value": "Consultez les applications et services externes connectés à oort."
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -575,13 +1291,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Alertes sortantes"
+      "value": "Notifications sortantes"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "Clés API partagées de l'équipe et choix de l'AI par usage."
+      "value": "Consultez les clés API d’équipe et l’IA utilisée pour chaque fonctionnalité."
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -618,6 +1334,12 @@ export const catalog: MessageCatalog = {
       "value": "title"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "Ouvrir les clés API d’équipe"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
@@ -632,6 +1354,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "La même vue est disponible sur le web. Les étapes nécessitant une connexion vous renvoient vers l’application ordinateur."
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "Service d’IA"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "Aucune clé API personnelle pour le moment. Vous pouvez en émettre une par personne."
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "Pour changer le service d’IA après émission, révoquez la clé et émettez-en une nouvelle."
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "Après émission, la clé est effacée de cet écran et ne peut plus être affichée."
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "Collez la clé API. Les clés enregistrées ne peuvent plus être affichées ; saisissez-la à chaque fois."
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "Aucun membre éligible. Révoquez la clé existante d’un membre avant d’en émettre une autre."
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne fournit pas de liste de services d’IA. Vérifiez d’abord les paramètres des clés API d’équipe."
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "Service d’IA"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "Émettre une clé API personnelle"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "Émettre une clé API personnelle"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les clés API personnelles."
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "Émettez une clé par personne. Seuls les agents réservés à cette personne l’utilisent. Ils ne basculent jamais sur une clé API d’équipe."
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs de l’espace peuvent émettre ou révoquer des clés API personnelles. Votre compte ne dispose pas de cette autorisation."
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs de l’espace peuvent émettre ou révoquer des clés"
     }
   ],
   "aiHub.tabs.agents": [
@@ -667,13 +1479,87 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "Sections AI"
+      "value": "Menu IA"
     }
   ],
   "aiHub.tabs.overview": [
     {
       "type": 0,
       "value": "Aperçu"
+    }
+  ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "Vérifiez la connexion pour voir les modèles disponibles pour chaque fonctionnalité."
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "Service d’IA"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "Aucune clé API d’équipe pour le moment. Les agents d’équipe en ont besoin pour répondre."
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "Clés API enregistrées"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "Interne · ne peut plus être créée"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "Les agents d’équipe n’envoient actuellement que des réponses d’exemple."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent voir ou modifier les paramètres des clés API d’équipe. Demandez de l’aide à un opérateur du serveur."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent voir ou modifier les paramètres des clés API d’équipe. Demandez de l’aide à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "Demandes de clé API d’équipe"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "Les opérateurs du serveur ajoutent ou modifient les clés API d’équipe."
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "Aucun propriétaire d’espace n’est disponible pour être contacté. Demandez de l’aide à l’opérateur du serveur."
     }
   ],
   "app.runtimeBadge.desktopTitle": [
@@ -3376,13 +4262,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "Les connexions externes personnelles sont désactivées. Activez-les pour que vous et les autres membres puissiez connecter vos agents."
+      "value": "Les connexions d’agents externes personnels sont désactivées. Activez-les pour que vous et les autres membres puissiez connecter votre propre agent."
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "Les connexions externes personnelles sont désactivées dans cet espace. Un propriétaire ou administrateur peut les activer."
+      "value": "Les membres peuvent connecter leurs propres agents externes lorsqu’un propriétaire ou administrateur de l’espace l’autorise."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3635,7 +4521,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Seul son propriétaire peut faire la demande"
+      "value": " · Seul le propriétaire de l’agent peut demander l’accès"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -3766,7 +4652,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Connexions externes personnelles des membres"
+      "value": "Autoriser les membres à connecter leurs propres agents externes"
     }
   ],
   "hostedAgents.entry.request": [
@@ -3901,7 +4787,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "Accéder au réglage d’activation"
+      "value": "Ouvrir les paramètres de connexion"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -4960,6 +5846,96 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "Agent · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "Demande d'approbation · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "Pack d'émoticônes · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "Tâche · Assignée à moi"
+    }
+  ],
   "inbox.source.requested": [
     {
       "type": 1,
@@ -5003,7 +5979,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.ownerResume": [
     {
       "type": 0,
-      "value": "Reprendre"
+      "value": "Réactiver"
     }
   ],
   "memoryGrants.action.ownerTurnOff": [
@@ -5015,25 +5991,49 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "Révoquer"
+      "value": "Révoquer l’accès"
+    }
+  ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "Tout coéquipier peut l’appeler"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "Propriétaire uniquement"
+      "value": "Propriétaire de l’agent uniquement"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "Coéquipiers aussi"
+      "value": "Tout coéquipier"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "Fermer la confirmation de mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "Autorisation en cours"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "Vous ne pouvez reprendre que tant qu’une autorisation d’administrateur est active."
+      "value": "Vous ne pouvez réactiver l’accès que tant qu’un propriétaire ou administrateur de l’espace l’autorise."
     }
   ],
   "memoryGrants.error.failed": [
@@ -5069,13 +6069,13 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "Vous n’avez pas l’autorisation ou cet agent est introuvable."
+      "value": "Vous n’avez peut-être pas accès, ou cet élément n’est pas disponible."
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "Classification en attente"
+      "value": "Usage personnel ou d’équipe non confirmé"
     }
   ],
   "memoryGrants.kind.personal": [
@@ -5093,19 +6093,43 @@ export const catalog: MessageCatalog = {
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "Licence externe"
+      "value": "Service externe exécutant l’agent"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "Licence du propriétaire"
+      "value": "Propriétaire de l’agent"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "Licence d’équipe"
+      "value": "Équipe"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "La mémoire d’équipe est désactivée pour tous les agents. Choisissez quels agents peuvent la lire."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "Mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "Action requise · Accès à la mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "Les coéquipiers peuvent désormais appeler cet agent. Il n’utilise que la mémoire d’équipe visible par l’appelant."
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -5117,25 +6141,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "Connexion externe"
+      "value": "Service externe exécutant l’agent"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "Dans le serveur"
+      "value": "Sur le serveur oort"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "Ordinateur du propriétaire"
+      "value": "Ordinateur du propriétaire de l’agent"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "Hors du serveur"
+      "value": "Hors du serveur oort"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -5156,10 +6180,28 @@ export const catalog: MessageCatalog = {
       "value": "Il n’y a pas encore d’agent à gérer."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Dès que cet espace aura des agents, vous pourrez autoriser la mémoire d’équipe ici."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Seuls les agents autorisés par un administrateur de l’espace peuvent lire la mémoire d’équipe."
+      "value": "Choisissez quels agents peuvent lire la mémoire d’équipe. Tous commencent désactivés."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des accès."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "Chargement de la liste des agents"
     }
   ],
   "memoryGrants.screen.notProvided": [
@@ -5168,10 +6210,28 @@ export const catalog: MessageCatalog = {
       "value": "Ce serveur ne prend pas encore en charge l’accès à la mémoire d’équipe par agent."
     }
   ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne. Reconnectez-vous pour modifier l’accès à la mémoire d’équipe."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "S’il est désactivé, l’agent ne reçoit aucune mémoire d’équipe. Même en discussion privée, il ne reçoit pas la mémoire personnelle de l’appelant."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "Une fois activé, les agents lisent les éléments de mémoire et les résumés. Ils ne peuvent lire les messages d’origine que dans les limites autorisées par le canal."
+    }
+  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "Le propriétaire peut désactiver la lecture de la mémoire d’équipe à tout moment et ne peut la reprendre que tant qu’une autorisation d’administrateur est active."
+      "value": "Vous pouvez désactiver la mémoire d’équipe de votre agent à tout moment. Vous ne pouvez la réactiver que tant qu’un propriétaire ou administrateur de l’espace l’autorise."
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -5180,10 +6240,22 @@ export const catalog: MessageCatalog = {
       "value": "Mémoire d’équipe de mon agent"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "Si le propriétaire active l’appel par les coéquipiers, les mémoires d’équipe lisibles par le coéquipier appelant sont aussi transmises."
+      "value": "Fermer l’accès à la mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "Utilisez l’application web ou ordinateur pour désactiver ou réactiver la mémoire d’équipe de votre agent."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
     }
   ],
   "memoryGrants.screen.title": [
@@ -5207,13 +6279,373 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Désactivé par le propriétaire"
+      "value": "Désactivé par le propriétaire de l’agent"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "Révoqué"
+      "value": "Accès révoqué"
+    }
+  ],
+  "memoryGrantsAdmin.chip.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Désactivé par le propriétaire de l’agent"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descInside": [
+    {
+      "type": 0,
+      "value": "Pour ses réponses, l’agent ne lit que les éléments de mémoire et les résumés visibles par l’appelant. L’accès aux messages d’origine suit les limites du canal."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutside": [
+    {
+      "type": 0,
+      "value": "Cet agent s’exécute hors du serveur oort. Une fois l’accès autorisé et les conditions d’envoi remplies, les éléments de mémoire, résumés et messages sources sont envoyés à la destination indiquée ci-dessous."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "Cet agent s’exécute sur l’ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". La mémoire d’équipe ne peut pas encore y être envoyée, même si vous autorisez l’accès."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.offFooter": [
+    {
+      "type": 0,
+      "value": "S’il est désactivé, l’agent ne reçoit aucune mémoire d’équipe. Même en discussion privée, il ne reçoit pas la mémoire personnelle de l’appelant."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
+    {
+      "type": 0,
+      "value": "Si l’envoi devient disponible, la mémoire d’équipe n’y sera envoyée que lorsque le propriétaire de l’agent l’appelle directement."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
+    {
+      "type": 0,
+      "value": "L’envoi externe est désactivé. Même si vous autorisez l’accès maintenant, l’opérateur du serveur doit activer l’envoi et d’autres conditions doivent être remplies avant tout envoi."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "La mémoire d’équipe ne sort d’oort que lorsque le propriétaire de l’agent l’appelle directement. Les demandes d’autres coéquipiers n’en envoient aucune."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "Les agents d’équipe n’ont pas de propriétaire individuel. Quel que soit l’appelant dans un canal, seule la mémoire d’équipe que cette personne peut voir sort d’oort."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Nous ne savons pas encore si cet agent est destiné à un usage personnel ou d’équipe. Aucune mémoire d’équipe ne sort d’oort tant que ce n’est pas confirmé."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "Si le propriétaire de l’agent autorise les coéquipiers à l’appeler, l’administrateur qui a accordé l’accès reçoit une notification et peut révoquer l’accès depuis celle-ci."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
+    {
+      "type": 0,
+      "value": "Les réponses peuvent utiliser la mémoire de canaux que le propriétaire de l’agent ne peut pas voir. Ce contenu n’est pas partagé avec le propriétaire."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Seul le propriétaire de l’agent peut l’appeler pour le moment. S’il autorise les coéquipiers à l’appeler, les réponses n’utilisent que la mémoire d’équipe visible par chaque appelant."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
+    {
+      "type": 0,
+      "value": "Seul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " peut l’appeler pour le moment. Si le propriétaire autorise les coéquipiers à l’appeler, les réponses n’utilisent que la mémoire d’équipe visible par chaque appelant."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalTeammates": [
+    {
+      "type": 0,
+      "value": "Les coéquipiers peuvent l’appeler maintenant. Les réponses n’utilisent que la mémoire d’équipe visible par l’appelant."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.submit": [
+    {
+      "type": 0,
+      "value": "Autoriser la mémoire d’équipe"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.title": [
+    {
+      "type": 0,
+      "value": "Autoriser "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " à lire la mémoire d’équipe ?"
+    }
+  ],
+  "memoryGrantsAdmin.empty.detail": [
+    {
+      "type": 0,
+      "value": "Créez ou connectez un agent pour gérer ici son accès à la mémoire d’équipe."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’autoriser la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des autorisations de mémoire d’équipe. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "Réessayez dans un instant."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de révoquer l’accès à la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offLead": [
+    {
+      "type": 0,
+      "value": "S’il est désactivé, l’agent ne reçoit aucune mémoire d’équipe."
+    }
+  ],
+  "memoryGrantsAdmin.fact.offPersonal": [
+    {
+      "type": 0,
+      "value": "Même en discussion privée, il ne reçoit pas la mémoire personnelle de l’appelant."
+    }
+  ],
+  "memoryGrantsAdmin.fact.onScope": [
+    {
+      "type": 0,
+      "value": "Une fois activé, l’agent ne lit que les éléments de mémoire et les résumés visibles par l’appelant. L’accès aux messages d’origine suit les limites du canal."
+    }
+  ],
+  "memoryGrantsAdmin.fact.ownerControl": [
+    {
+      "type": 0,
+      "value": "Les propriétaires d’agents peuvent désactiver la mémoire d’équipe pour leurs propres agents."
+    }
+  ],
+  "memoryGrantsAdmin.field.callableBy": [
+    {
+      "type": 0,
+      "value": "Qui peut appeler"
+    }
+  ],
+  "memoryGrantsAdmin.field.destination": [
+    {
+      "type": 0,
+      "value": "Où va la mémoire d’équipe"
+    }
+  ],
+  "memoryGrantsAdmin.field.executionPlace": [
+    {
+      "type": 0,
+      "value": "S’exécute sur"
+    }
+  ],
+  "memoryGrantsAdmin.field.managedBy": [
+    {
+      "type": 0,
+      "value": "Géré par"
+    }
+  ],
+  "memoryGrantsAdmin.field.model": [
+    {
+      "type": 0,
+      "value": "Avec quel accès l’IA est-elle utilisée ?"
+    }
+  ],
+  "memoryGrantsAdmin.field.owner": [
+    {
+      "type": 0,
+      "value": "Propriétaire de l’agent"
+    }
+  ],
+  "memoryGrantsAdmin.operator.bothOff": [
+    {
+      "type": 0,
+      "value": "L’opérateur du serveur a désactivé les outils de lecture de mémoire et l’envoi externe. Sur le serveur oort, les agents autorisés ne reçoivent que la mémoire fournie avec une demande. Les agents hors serveur ne reçoivent aucune mémoire d’équipe."
+    }
+  ],
+  "memoryGrantsAdmin.operator.offServerOff": [
+    {
+      "type": 0,
+      "value": "L’opérateur du serveur a désactivé l’envoi externe. Les agents hors du serveur oort ne reçoivent aucune mémoire d’équipe tant qu’il n’est pas activé."
+    }
+  ],
+  "memoryGrantsAdmin.operator.readToolsOff": [
+    {
+      "type": 0,
+      "value": "L’opérateur du serveur a désactivé les outils de lecture de mémoire. Tant qu’ils ne sont pas activés, les agents autorisés ne reçoivent que la mémoire fournie avec une demande."
+    }
+  ],
+  "memoryGrantsAdmin.section.description": [
+    {
+      "type": 0,
+      "value": "Choisissez quels agents peuvent lire la mémoire d’équipe. Tous commencent désactivés."
+    }
+  ],
+  "memoryGrantsAdmin.section.title": [
+    {
+      "type": 0,
+      "value": "Mémoire d’équipe par agent"
+    }
+  ],
+  "memoryGrantsAdmin.status.grantedBy": [
+    {
+      "type": 0,
+      "value": "Autorisé par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.status.notGranted": [
+    {
+      "type": 0,
+      "value": "Pas encore autorisé"
+    }
+  ],
+  "memoryGrantsAdmin.status.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Un administrateur a autorisé l’accès, mais le propriétaire de l’agent l’a désactivé. L’agent ne reçoit aucune mémoire d’équipe pour le moment."
+    }
+  ],
+  "memoryGrantsAdmin.status.revoked": [
+    {
+      "type": 0,
+      "value": "Accès révoqué"
+    }
+  ],
+  "memoryGrantsAdmin.status.revokedBy": [
+    {
+      "type": 0,
+      "value": "Accès révoqué par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.switch.ariaLabel": [
+    {
+      "type": 0,
+      "value": "Autoriser la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableAnyone": [
+    {
+      "type": 0,
+      "value": "Tout coéquipier"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableOnlyPerson": [
+    {
+      "type": 0,
+      "value": "Uniquement "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.noOwner": [
+    {
+      "type": 0,
+      "value": "Non attribué"
+    }
+  ],
+  "memoryGrantsAdmin.value.ownerComputer": [
+    {
+      "type": 0,
+      "value": "Ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.personName": [
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "mobile.attachmentSave.savedToFiles": [
@@ -7137,6 +8569,78 @@ export const catalog: MessageCatalog = {
       "value": "Choisir une apparence"
     }
   ],
+  "onboarding.phoneAiCard.foot": [
+    {
+      "type": 0,
+      "value": "Saisissez la clé API sur un Mac ou sur le web."
+    }
+  ],
+  "onboarding.phoneAiTeam.changeOnMac": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " Modifiez la clé API sur un Mac ou sur le web."
+    }
+  ],
+  "onboarding.phoneAiTeam.configuredName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · Clé API d’équipe"
+    }
+  ],
+  "onboarding.phoneAiTeam.empty": [
+    {
+      "type": 0,
+      "value": "Aucune clé API d’équipe pour le moment. Les agents d’équipe en ont besoin pour répondre."
+    }
+  ],
+  "onboarding.phoneAiTeam.heading": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe · Ce serveur"
+    }
+  ],
+  "onboarding.phoneAiTeam.keyName": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe"
+    }
+  ],
+  "onboarding.phoneAiTeam.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la clé API d’équipe. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "onboarding.phoneAiTeam.loading": [
+    {
+      "type": 0,
+      "value": "Chargement de la clé API d’équipe…"
+    }
+  ],
+  "onboarding.phoneAiTeam.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne. Impossible de vérifier la clé API d’équipe."
+    }
+  ],
+  "onboarding.phoneAiTeam.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent modifier la clé API d’équipe ou vérifier sa connexion."
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,
@@ -7721,10 +9225,968 @@ export const catalog: MessageCatalog = {
       "value": "Programmer l'envoi"
     }
   ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "Canal"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "Canal privé"
+    }
+  ],
+  "settings.agentCreds.disconnect": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "settings.agentCreds.doorbellSettings": [
+    {
+      "type": 0,
+      "value": "Paramètres de sonnette"
+    }
+  ],
+  "settings.agentCreds.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Les informations de connexion n’apparaissent qu’une seule fois, juste après émission. Utilisez-les pour connecter l’agent."
+    }
+  ],
+  "settings.agentCreds.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucun agent connecté pour le moment."
+    }
+  ],
+  "settings.agentCreds.introLine1": [
+    {
+      "type": 0,
+      "value": "Ajoutez un agent exécuté à l’externe comme membre de cet espace."
+    }
+  ],
+  "settings.agentCreds.introLine2": [
+    {
+      "type": 0,
+      "value": "Les informations de connexion n’apparaissent qu’une seule fois, juste après émission. La déconnexion n’est terminée que lorsque le serveur la confirme."
+    }
+  ],
+  "settings.agentCreds.issueButton": [
+    {
+      "type": 0,
+      "value": "Émettre de nouvelles informations de connexion"
+    }
+  ],
+  "settings.agentCreds.lastActivity": [
+    {
+      "type": 0,
+      "value": "Dernière activité"
+    }
+  ],
+  "settings.agentCreds.lastActivityTitle": [
+    {
+      "type": 0,
+      "value": "Dernière activité "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.agentCreds.loading": [
+    {
+      "type": 0,
+      "value": "Chargement de la liste des connexions."
+    }
+  ],
+  "settings.agentCreds.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Contactez un propriétaire ou un administrateur si vous devez y accéder."
+    }
+  ],
+  "settings.agentCreds.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent voir les connexions d'agents externes."
+    }
+  ],
+  "settings.agentCreds.regenerate": [
+    {
+      "type": 0,
+      "value": "Réémettre"
+    }
+  ],
+  "settings.agentCreds.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.agentCreds.title": [
+    {
+      "type": 0,
+      "value": "Connexions d’agents externes"
+    }
+  ],
+  "settings.agentCreds.viewRecord": [
+    {
+      "type": 0,
+      "value": "Voir le journal"
+    }
+  ],
+  "settings.aiAccounts.addAnotherHint": [
+    {
+      "type": 0,
+      "value": "Connectez un autre compte au même outil en ligne de commande sur ce Mac."
+    }
+  ],
+  "settings.aiAccounts.addButton": [
+    {
+      "type": 0,
+      "value": "Ajouter un compte IA"
+    }
+  ],
+  "settings.aiAccounts.browserLine": [
+    {
+      "type": 0,
+      "value": "Ouvrez l’application ordinateur pour voir ou connecter des abonnements. L’application web ne peut pas utiliser les outils en ligne de commande de ce Mac."
+    }
+  ],
+  "settings.aiAccounts.demoLabelPersonal": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWork": [
+    {
+      "type": 0,
+      "value": "Travail"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWorkLong": [
+    {
+      "type": 0,
+      "value": "Compte Pro principal travail (non partagé, paiement personnel)"
+    }
+  ],
+  "settings.aiAccounts.deniedDetail": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs de l'espace de travail peuvent créer des agents utilisant un abonnement."
+    }
+  ],
+  "settings.aiAccounts.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Connectez un abonnement Claude ou ChatGPT avec son outil officiel en ligne de commande sur ce Mac."
+    }
+  ],
+  "settings.aiAccounts.emptyLine": [
+    {
+      "type": 0,
+      "value": "Aucun abonnement connecté pour l'instant."
+    }
+  ],
+  "settings.aiAccounts.listLabel": [
+    {
+      "type": 0,
+      "value": "Comptes par abonnement sur ce Mac"
+    }
+  ],
+  "settings.aiAccounts.login": [
+    {
+      "type": 0,
+      "value": "Se connecter"
+    }
+  ],
+  "settings.aiAccounts.loginAriaLabel": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": " pour "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "settings.aiAccounts.moreLabel": [
+    {
+      "type": 0,
+      "value": "Plus d'options pour "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "settings.aiAccounts.noCliInstalled": [
+    {
+      "type": 0,
+      "value": "Impossible de trouver Claude Code ou Codex CLI sur ce Mac. Installez-en un puis rouvrez cet écran."
+    }
+  ],
+  "settings.aiAccounts.offlineBannerBody": [
+    {
+      "type": 0,
+      "value": "Affichage des dernières informations connues sur la clé API d’équipe. Reconnectez-vous pour effectuer des modifications. Vous pouvez toujours utiliser votre compte sur ce Mac."
+    }
+  ],
+  "settings.aiAccounts.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent faire des modifications"
+    }
+  ],
+  "settings.aiAccounts.ownAccountFoot": [
+    {
+      "type": 0,
+      "value": "N'ajoutez que votre propre compte. Vous seul utilisez ce compte sur ce Mac. Les agents d'équipe ne l'utilisent pas."
+    }
+  ],
+  "settings.aiAccounts.scopeThisMac": [
+    {
+      "type": 0,
+      "value": "Ce Mac"
+    }
+  ],
+  "settings.aiAccounts.sourceSubscription": [
+    {
+      "type": 0,
+      "value": "Abonnement"
+    }
+  ],
+  "settings.aiAccounts.title": [
+    {
+      "type": 0,
+      "value": "Mes comptes IA"
+    }
+  ],
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "Fermer le panneau de détails"
+      "value": "Fermer les détails IA"
+    }
+  ],
+  "settings.aiDefaults.changeInDesktop": [
+    {
+      "type": 0,
+      "value": "Modifier dans l'app de bureau"
+    }
+  ],
+  "settings.aiDefaults.checkingMacAccounts": [
+    {
+      "type": 0,
+      "value": "Vérification des comptes sur ce Mac"
+    }
+  ],
+  "settings.aiDefaults.mySubscriptionPending": [
+    {
+      "type": 0,
+      "value": "Mon abonnement · Bientôt disponible"
+    }
+  ],
+  "settings.aiDefaults.notInList": [
+    {
+      "type": 0,
+      "value": "Absent de la liste"
+    }
+  ],
+  "settings.aiDefaults.noUsableCredential": [
+    {
+      "type": 0,
+      "value": "Aucun identifiant utilisable"
+    }
+  ],
+  "settings.aiDefaults.personalFoot": [
+    {
+      "type": 0,
+      "value": "Votre abonnement sert uniquement aux résultats que vous seul voyez. Les agents d’équipe et les résumés ne l’utilisent jamais."
+    }
+  ],
+  "settings.aiDefaults.pickInDesktop": [
+    {
+      "type": 0,
+      "value": "À choisir dans l'application de bureau"
+    }
+  ],
+  "settings.aiDefaults.saving": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "settings.aiDefaults.selectPlaceholder": [
+    {
+      "type": 0,
+      "value": "Sélectionner"
+    }
+  ],
+  "settings.aiDefaults.tableLabel": [
+    {
+      "type": 0,
+      "value": "IA par fonctionnalité"
+    }
+  ],
+  "settings.aiDefaults.teamFootMember": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent modifier les paramètres d’équipe."
+    }
+  ],
+  "settings.aiDefaults.teamFootOperator": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent modifier les paramètres d’équipe. Impossible de charger les paramètres d’équipe ; les valeurs par défaut du serveur sont affichées."
+    }
+  ],
+  "settings.aiDefaults.teamFootOperatorLoading": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent modifier les paramètres d’équipe."
+    }
+  ],
+  "settings.aiDefaults.teamKeyOnlyNow": [
+    {
+      "type": 0,
+      "value": "Seules les clés API d’équipe sont utilisées pour le moment"
+    }
+  ],
+  "settings.aiDefaults.whoMyAccount": [
+    {
+      "type": 0,
+      "value": "Mon compte IA"
+    }
+  ],
+  "settings.aiDefaults.whoOperator": [
+    {
+      "type": 0,
+      "value": "Opérateur du serveur"
+    }
+  ],
+  "settings.aiLimits.delegationsLabel": [
+    {
+      "type": 0,
+      "value": "Transferts quotidiens vers Hermes"
+    }
+  ],
+  "settings.aiLimits.description": [
+    {
+      "type": 0,
+      "value": "L’équipe définit des limites quotidiennes ou mensuelles pour l’assistant utilisant sa clé API d’équipe. Par défaut, il n’y a aucune limite."
+    }
+  ],
+  "settings.aiLimits.usdInactive": [
+    {
+      "type": 0,
+      "value": "La tarification de ce modèle est inconnue ; la limite de dépense ne s’applique donc pas. Envisagez d’ajouter une limite de jetons."
+    }
+  ],
+  "settings.aiLimits.usdModelUnpriced": [
+    {
+      "type": 0,
+      "value": "La tarification de ce modèle est inconnue ; aucune limite de dépense n’est donc disponible. Essayez une limite de jetons."
+    }
+  ],
+  "settings.aiLimits.usdUnpricedRuns": [
+    {
+      "type": 0,
+      "value": "Requêtes exclues du total en raison d’une tarification de modèle inconnue : "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.aiLink.accountUnlabeled": [
+    {
+      "type": 0,
+      "value": "Sans étiquette"
+    }
+  ],
+  "settings.aiLink.addApiKey": [
+    {
+      "type": 0,
+      "value": "Ajouter une clé API"
+    }
+  ],
+  "settings.aiLink.addTeamKeyTitle": [
+    {
+      "type": 0,
+      "value": "Ajouter une clé API d’équipe"
+    }
+  ],
+  "settings.aiLink.apiKeySource": [
+    {
+      "type": 0,
+      "value": "Clé API"
+    }
+  ],
+  "settings.aiLink.asideDetailLabel": [
+    {
+      "type": 0,
+      "value": "Détails de "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.aiLink.asideSubtitleAdd": [
+    {
+      "type": 0,
+      "value": "Opérateurs du serveur uniquement · Enregistré sur le serveur"
+    }
+  ],
+  "settings.aiLink.asideSubtitleApiKey": [
+    {
+      "type": 0,
+      "value": "Clé API · Ce serveur · Utilisée par les agents d’équipe"
+    }
+  ],
+  "settings.aiLink.asideSubtitleLegacy": [
+    {
+      "type": 0,
+      "value": "Connexion interne · Ce serveur"
+    }
+  ],
+  "settings.aiLink.availabilityMock": [
+    {
+      "type": 0,
+      "value": "Réponse d’exemple"
+    }
+  ],
+  "settings.aiLink.busyReason": [
+    {
+      "type": 0,
+      "value": "Attendez la fin de la tâche en cours avant de faire des modifications ou de vérifier la connexion."
+    }
+  ],
+  "settings.aiLink.chainAddAction": [
+    {
+      "type": 0,
+      "value": "Ajouter un service d’IA de secours"
+    }
+  ],
+  "settings.aiLink.chainBusyNote": [
+    {
+      "type": 0,
+      "value": "Vous pourrez ajouter un autre service une fois la tâche en cours terminée."
+    }
+  ],
+  "settings.aiLink.chainClearAction": [
+    {
+      "type": 0,
+      "value": "Supprimer tous les services d’IA de secours"
+    }
+  ],
+  "settings.aiLink.chainClearConfirm": [
+    {
+      "type": 0,
+      "value": "Effacer"
+    }
+  ],
+  "settings.aiLink.chainClearing": [
+    {
+      "type": 0,
+      "value": "Effacement"
+    }
+  ],
+  "settings.aiLink.chainClearQuestion": [
+    {
+      "type": 0,
+      "value": "Supprimer tous les services d’IA de secours enregistrés ?"
+    }
+  ],
+  "settings.aiLink.chainDisabled": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "settings.aiLink.chainFullNote": [
+    {
+      "type": 0,
+      "value": "Limite de services d’IA de secours atteinte ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "). Supprimez-en un avant d’en ajouter un autre."
+    }
+  ],
+  "settings.aiLink.chainIntroBadRequest": [
+    {
+      "type": 0,
+      "value": "Si la requête elle-même est invalide, le service suivant la rejetterait aussi ; elle ne sera donc pas réessayée."
+    }
+  ],
+  "settings.aiLink.chainIntroFailover": [
+    {
+      "type": 0,
+      "value": "Si le premier service d’IA ne répond pas ou atteint sa limite, le service de secours suivant est essayé."
+    }
+  ],
+  "settings.aiLink.chainOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent consulter l’ordre de connexion."
+    }
+  ],
+  "settings.aiLink.chainOrderRule": [
+    {
+      "type": 0,
+      "value": "Les nouveaux services d’IA sont ajoutés à la fin. Les clés sont enregistrées selon leur position. Pour changer l’ordre, supprimez le service puis ajoutez-le à nouveau avec sa clé."
+    }
+  ],
+  "settings.aiLink.chainRecordScope": [
+    {
+      "type": 0,
+      "value": "Les bascules apparaissent dans l’historique d’exécution. Seules les mises à jour reçues pendant que cette vue est ouverte sont affichées. Une bascule peut avoir eu lieu même si aucune n’apparaît."
+    }
+  ],
+  "settings.aiLink.chainSaveAction": [
+    {
+      "type": 0,
+      "value": "Enregistrer l’ordre de connexion"
+    }
+  ],
+  "settings.aiLink.chainTitle": [
+    {
+      "type": 0,
+      "value": "Ordre de connexion"
+    }
+  ],
+  "settings.aiLink.chainToggle": [
+    {
+      "type": 0,
+      "value": "Services d’IA de secours et ordre de réessai"
+    }
+  ],
+  "settings.aiLink.chainUnsaved": [
+    {
+      "type": 0,
+      "value": "Non enregistré"
+    }
+  ],
+  "settings.aiLink.checkConnection": [
+    {
+      "type": 0,
+      "value": "Vérifier la connexion"
+    }
+  ],
+  "settings.aiLink.checkedAt": [
+    {
+      "type": 0,
+      "value": "Vérifié à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.aiLink.credentialAbsent": [
+    {
+      "type": 0,
+      "value": "Aucun identifiant"
+    }
+  ],
+  "settings.aiLink.credentialPresent": [
+    {
+      "type": 0,
+      "value": "Identifiants présents"
+    }
+  ],
+  "settings.aiLink.defaultBadge": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.aiLink.defaultsScope": [
+    {
+      "type": 0,
+      "value": "Compte et modèle pour chaque fonctionnalité"
+    }
+  ],
+  "settings.aiLink.defaultsTitle": [
+    {
+      "type": 0,
+      "value": "IA par défaut"
+    }
+  ],
+  "settings.aiLink.detailOffline": [
+    {
+      "type": 0,
+      "value": " · Dernière valeur reçue"
+    }
+  ],
+  "settings.aiLink.detailSeparator": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.aiLink.disconnectAction": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "settings.aiLink.fieldAccount": [
+    {
+      "type": 0,
+      "value": "Compte"
+    }
+  ],
+  "settings.aiLink.fieldAvailability": [
+    {
+      "type": 0,
+      "value": "Disponibilité"
+    }
+  ],
+  "settings.aiLink.fieldLastChecked": [
+    {
+      "type": 0,
+      "value": "Dernière vérification sur cet écran"
+    }
+  ],
+  "settings.aiLink.fieldLastSaved": [
+    {
+      "type": 0,
+      "value": "Dernier enregistrement"
+    }
+  ],
+  "settings.aiLink.fieldMethod": [
+    {
+      "type": 0,
+      "value": "Mode d’enregistrement"
+    }
+  ],
+  "settings.aiLink.fieldSavedKey": [
+    {
+      "type": 0,
+      "value": "Clé enregistrée"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlAriaLabel": [
+    {
+      "type": 0,
+      "value": "URL du "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlHint": [
+    {
+      "type": 0,
+      "value": "Ex. : https://api.example.com/v1"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlLabel": [
+    {
+      "type": 0,
+      "value": "URL du service d’IA"
+    }
+  ],
+  "settings.aiLink.hopEnabled": [
+    {
+      "type": 0,
+      "value": "Activer"
+    }
+  ],
+  "settings.aiLink.hopEnabledLabel": [
+    {
+      "type": 0,
+      "value": "Activer le "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA"
+    }
+  ],
+  "settings.aiLink.hopGroupLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA"
+    }
+  ],
+  "settings.aiLink.hopKeyAriaLabel": [
+    {
+      "type": 0,
+      "value": "Clé du "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA"
+    }
+  ],
+  "settings.aiLink.hopKeyLabel": [
+    {
+      "type": 0,
+      "value": "Clé"
+    }
+  ],
+  "settings.aiLink.hopModeAriaLabel": [
+    {
+      "type": 0,
+      "value": "Mode du "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA"
+    }
+  ],
+  "settings.aiLink.hopModeLabel": [
+    {
+      "type": 0,
+      "value": "Mode"
+    }
+  ],
+  "settings.aiLink.hopRemoveAction": [
+    {
+      "type": 0,
+      "value": "Supprimer"
+    }
+  ],
+  "settings.aiLink.hopRemoveAriaLabel": [
+    {
+      "type": 0,
+      "value": "Supprimer le "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA"
+    }
+  ],
+  "settings.aiLink.hopRemoveConfirm": [
+    {
+      "type": 0,
+      "value": "Retirer"
+    }
+  ],
+  "settings.aiLink.hopRemoveQuestion": [
+    {
+      "type": 0,
+      "value": "Retirer le "
+    },
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " service d’IA de la liste ?"
+    }
+  ],
+  "settings.aiLink.legacyCannotCreate": [
+    {
+      "type": 0,
+      "value": "Création impossible"
+    }
+  ],
+  "settings.aiLink.legacyNote": [
+    {
+      "type": 0,
+      "value": "Il s’agit d’une connexion interne créée à partir d’un fichier auth.json ChatGPT. Il n’est plus possible d’en créer ainsi ; après déconnexion, reconnectez-vous avec une clé API."
+    }
+  ],
+  "settings.aiLink.legacySource": [
+    {
+      "type": 0,
+      "value": "Interne"
+    }
+  ],
+  "settings.aiLink.moreLabel": [
+    {
+      "type": 0,
+      "value": "Plus d’options pour "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.aiLink.pageSubtitle": [
+    {
+      "type": 0,
+      "value": "Consultez vos abonnements et clés API d’équipe. Connectez-vous avec l’outil officiel en ligne de commande de chaque service."
+    }
+  ],
+  "settings.aiLink.pageTitle": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.aiLink.probeCheckedAt": [
+    {
+      "type": 0,
+      "value": "Vérifié à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.aiLink.probeOrderPending": [
+    {
+      "type": 0,
+      "value": "Voici l’ordre enregistré. Les modifications non enregistrées peuvent donner des numéros différents dans la liste ci-dessous."
+    }
+  ],
+  "settings.aiLink.probeOrderSaved": [
+    {
+      "type": 0,
+      "value": "Les numéros correspondent à l’ordre enregistré sur le serveur."
+    }
+  ],
+  "settings.aiLink.replaceKey": [
+    {
+      "type": 0,
+      "value": "Remplacer la clé"
+    }
+  ],
+  "settings.aiLink.shortDate": [
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    }
+  ],
+  "settings.aiLink.statusCardTitle": [
+    {
+      "type": 0,
+      "value": "État"
+    }
+  ],
+  "settings.aiLink.teamKeyEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune clé API d’équipe pour le moment. Les agents d’équipe en ont besoin pour répondre."
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyMock": [
+    {
+      "type": 0,
+      "value": "Les agents d’équipe n’envoient actuellement que des réponses d’exemple."
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyUnavailable": [
+    {
+      "type": 0,
+      "value": "Les agents d’équipe ne peuvent pas répondre pour le moment."
+    }
+  ],
+  "settings.aiLink.teamKeyOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les opérateurs du serveur peuvent voir ou modifier les paramètres des clés API d’équipe. Demandez de l’aide à un opérateur du serveur."
+    }
+  ],
+  "settings.aiLink.teamKeyRowName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · Clé API d’équipe"
+    }
+  ],
+  "settings.aiLink.teamKeyTitle": [
+    {
+      "type": 0,
+      "value": "Clé API d’équipe"
+    }
+  ],
+  "settings.aiLink.thisServer": [
+    {
+      "type": 0,
+      "value": "Ce serveur"
+    }
+  ],
+  "settings.aiLink.usagePendingNote": [
+    {
+      "type": 0,
+      "value": "L’affichage de l’utilisation arrive bientôt."
+    }
+  ],
+  "settings.aiLink.usagePendingShort": [
+    {
+      "type": 0,
+      "value": "Affichage de l’utilisation bientôt disponible"
+    }
+  ],
+  "settings.aiLink.usedByTeamAgent": [
+    {
+      "type": 0,
+      "value": "Première connexion utilisée pour les réponses des agents d’équipe"
+    }
+  ],
+  "settings.aiLink.usedByTitle": [
+    {
+      "type": 0,
+      "value": "Où cette connexion est utilisée"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -8159,6 +10621,102 @@ export const catalog: MessageCatalog = {
       "value": "Utiliser comme photo fixe"
     }
   ],
+  "settings.appearanceD.conversationPreviewDescription": [
+    {
+      "type": 0,
+      "value": "Aperçu de la taille du texte, de la densité des conversations et des cartes de lien choisies."
+    }
+  ],
+  "settings.appearanceD.conversationPreviewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu de conversation"
+    }
+  ],
+  "settings.appearanceD.densityComfortable": [
+    {
+      "type": 0,
+      "value": "Confortable"
+    }
+  ],
+  "settings.appearanceD.densityCompact": [
+    {
+      "type": 0,
+      "value": "Compacte"
+    }
+  ],
+  "settings.appearanceD.densityDescription": [
+    {
+      "type": 0,
+      "value": "Espacement entre les messages ainsi qu'entre les paragraphes et listes dans les messages."
+    }
+  ],
+  "settings.appearanceD.densityLabel": [
+    {
+      "type": 0,
+      "value": "Densité des conversations"
+    }
+  ],
+  "settings.appearanceD.densitySpacious": [
+    {
+      "type": 0,
+      "value": "Aérée"
+    }
+  ],
+  "settings.appearanceD.displaySectionDescription": [
+    {
+      "type": 0,
+      "value": "Ce choix n'affecte ni la vérification des liens sur le serveur ni l'affichage des autres membres."
+    }
+  ],
+  "settings.appearanceD.fontSectionDescription": [
+    {
+      "type": 0,
+      "value": "Choisissez une police installée sur cet appareil pour l'utiliser dans l'application. L'application ne télécharge pas de polices et utilise la police système si la police choisie est absente de cet appareil."
+    }
+  ],
+  "settings.appearanceD.fontSizeDefault": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.appearanceD.fontSizeDescription": [
+    {
+      "type": 0,
+      "value": "S'applique aux conversations et à tout le texte de l'interface."
+    }
+  ],
+  "settings.appearanceD.fontSizeLabel": [
+    {
+      "type": 0,
+      "value": "Taille du texte"
+    }
+  ],
+  "settings.appearanceD.fontSizeLarger": [
+    {
+      "type": 0,
+      "value": "Grande"
+    }
+  ],
+  "settings.appearanceD.fontSizeSmaller": [
+    {
+      "type": 0,
+      "value": "Petite"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu des liens"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLegend": [
+    {
+      "type": 0,
+      "value": "Style d'aperçu des liens"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -8383,6 +10941,954 @@ export const catalog: MessageCatalog = {
       "value": "Attention"
     }
   ],
+  "settings.desktopNotif.approvalDesc": [
+    {
+      "type": 0,
+      "value": "Un agent attend votre approbation."
+    }
+  ],
+  "settings.desktopNotif.approvalName": [
+    {
+      "type": 0,
+      "value": "Approbation requise"
+    }
+  ],
+  "settings.desktopNotif.browserDefaultDetail": [
+    {
+      "type": 0,
+      "value": "Activez les notifications pour être alerté lorsque cet onglet est masqué. Le navigateur vous demandera l'autorisation."
+    }
+  ],
+  "settings.desktopNotif.browserDeniedMessage": [
+    {
+      "type": 0,
+      "value": "Les notifications pour oort sont bloquées dans ce navigateur. Autorisez-les dans les paramètres du site (icône de cadenas à gauche de la barre d'adresse), puis actualisez cette page."
+    }
+  ],
+  "settings.desktopNotif.browserGrantedDetail": [
+    {
+      "type": 0,
+      "value": "Ce navigateur peut envoyer des notifications lorsque cet onglet est masqué."
+    }
+  ],
+  "settings.desktopNotif.browserUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "Ce navigateur ne prend pas en charge les notifications. Utilisez l'application de bureau ou un navigateur récent."
+    }
+  ],
+  "settings.desktopNotif.colDockBadge": [
+    {
+      "type": 0,
+      "value": "Badge du Dock"
+    }
+  ],
+  "settings.desktopNotif.colKind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "settings.desktopNotif.colOsNotif": [
+    {
+      "type": 0,
+      "value": "Notifications système"
+    }
+  ],
+  "settings.desktopNotif.colPhonePush": [
+    {
+      "type": 0,
+      "value": "Push mobile"
+    }
+  ],
+  "settings.desktopNotif.desktopDefaultDetail": [
+    {
+      "type": 0,
+      "value": "Activez les notifications pour être alerté lorsque l'application n'est pas au premier plan."
+    }
+  ],
+  "settings.desktopNotif.desktopDeniedMessage": [
+    {
+      "type": 0,
+      "value": "Les notifications de cette application sont bloquées dans macOS. Autorisez oort dans Réglages Système › Notifications."
+    }
+  ],
+  "settings.desktopNotif.desktopGrantedDetail": [
+    {
+      "type": 0,
+      "value": "Cet appareil peut envoyer des notifications de bureau."
+    }
+  ],
+  "settings.desktopNotif.desktopOnly": [
+    {
+      "type": 0,
+      "value": "Bureau uniquement"
+    }
+  ],
+  "settings.desktopNotif.desktopUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "Les notifications de bureau ne sont pas disponibles sur cet écran. Utilisez l'application de bureau pour les recevoir."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "Aucune alerte n'est envoyée si l'onglet est actif et l'élément visible à l'écran. Les alertes consécutives du même type sont regroupées. Elles n'arrivent que tant que cet onglet est ouvert. Le compteur dans le titre de l'onglet reste toujours actif. Les réglages de notifications système par type sont enregistrés uniquement sur cet appareil."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "Aucune alerte n'est envoyée si la fenêtre est active et l'élément visible à l'écran. Les alertes consécutives du même type sont regroupées. Les rappels s'affichent à l'échéance même si l'application est au premier plan. Les réglages de notifications système par type sont enregistrés uniquement sur cet appareil."
+    }
+  ],
+  "settings.desktopNotif.deviceSectionTitle": [
+    {
+      "type": 0,
+      "value": "Notifications de cet appareil"
+    }
+  ],
+  "settings.desktopNotif.dmDesc": [
+    {
+      "type": 0,
+      "value": "Nouveau message dans une conversation en tête-à-tête."
+    }
+  ],
+  "settings.desktopNotif.dmName": [
+    {
+      "type": 0,
+      "value": "Nouveau MP"
+    }
+  ],
+  "settings.desktopNotif.dockBadgeDesc": [
+    {
+      "type": 0,
+      "value": "Affiche sur l'icône du Dock le nombre d'éléments nécessitant votre attention (approbations, réponses attendues, mentions non lues)."
+    }
+  ],
+  "settings.desktopNotif.dockCounted": [
+    {
+      "type": 0,
+      "value": "Comptabilisé"
+    }
+  ],
+  "settings.desktopNotif.dockDmDesc": [
+    {
+      "type": 0,
+      "value": "Ajoute les nouveaux MP au badge du Dock et à la barre de menus."
+    }
+  ],
+  "settings.desktopNotif.dockDmLabel": [
+    {
+      "type": 0,
+      "value": "Compter les nouveaux MP dans le badge du Dock"
+    }
+  ],
+  "settings.desktopNotif.dockNotCounted": [
+    {
+      "type": 0,
+      "value": "Non comptabilisé"
+    }
+  ],
+  "settings.desktopNotif.dockOff": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "settings.desktopNotif.dockOffReason": [
+    {
+      "type": 0,
+      "value": "Le badge du Dock est désactivé ; le comptage par type est donc également suspendu."
+    }
+  ],
+  "settings.desktopNotif.enableLabel": [
+    {
+      "type": 0,
+      "value": "Activer les notifications"
+    }
+  ],
+  "settings.desktopNotif.extraLineBrowser": [
+    {
+      "type": 0,
+      "value": "Push mobile "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.extraLineDesktop": [
+    {
+      "type": 0,
+      "value": "Badge du Dock "
+    },
+    {
+      "type": 1,
+      "value": "dock"
+    },
+    {
+      "type": 0,
+      "value": " · Push mobile "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.grantedLabel": [
+    {
+      "type": 0,
+      "value": "Activé"
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "Les badges et indicateurs dans l'application sont toujours actifs. Ci-dessous, vous réglez uniquement les notifications système de ce navigateur."
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "Les badges et indicateurs dans l'application sont toujours actifs. Ci-dessous, vous réglez uniquement les notifications système et le badge du Dock."
+    }
+  ],
+  "settings.desktopNotif.kindsSectionTitle": [
+    {
+      "type": 0,
+      "value": "Notifications par type"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionBrowser": [
+    {
+      "type": 0,
+      "value": "Notifications système et push mobile par type de notification"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionDesktop": [
+    {
+      "type": 0,
+      "value": "Notifications système, badge du Dock et push mobile par type de notification"
+    }
+  ],
+  "settings.desktopNotif.kindsTableRegionLabel": [
+    {
+      "type": 0,
+      "value": "Tableau des notifications par type"
+    }
+  ],
+  "settings.desktopNotif.mentionDesc": [
+    {
+      "type": 0,
+      "value": "Un message qui vous mentionne."
+    }
+  ],
+  "settings.desktopNotif.mentionName": [
+    {
+      "type": 0,
+      "value": "Mentions"
+    }
+  ],
+  "settings.desktopNotif.notConnected": [
+    {
+      "type": 0,
+      "value": "Non connecté"
+    }
+  ],
+  "settings.desktopNotif.osNotifSwitchAria": [
+    {
+      "type": 0,
+      "value": "Notifications système pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.desktopNotif.paneWaitingDesc": [
+    {
+      "type": 0,
+      "value": "Un volet local attend une saisie."
+    }
+  ],
+  "settings.desktopNotif.paneWaitingName": [
+    {
+      "type": 0,
+      "value": "Réponse attendue (session sur cet appareil)"
+    }
+  ],
+  "settings.desktopNotif.permissionLabel": [
+    {
+      "type": 0,
+      "value": "Autorisation des notifications"
+    }
+  ],
+  "settings.desktopNotif.phoneSoon": [
+    {
+      "type": 0,
+      "value": "Bientôt disponible"
+    }
+  ],
+  "settings.desktopNotif.reminderDesc": [
+    {
+      "type": 0,
+      "value": "L'échéance d'un message enregistré est arrivée. Cet appareil vérifie même lorsque la fenêtre est masquée."
+    }
+  ],
+  "settings.desktopNotif.reminderName": [
+    {
+      "type": 0,
+      "value": "Rappels"
+    }
+  ],
+  "settings.desktopNotif.requestingLabel": [
+    {
+      "type": 0,
+      "value": "Demande en cours"
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneDesc": [
+    {
+      "type": 0,
+      "value": "La session d'un autre membre est terminée."
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneName": [
+    {
+      "type": 0,
+      "value": "Tâche d'équipe terminée"
+    }
+  ],
+  "settings.desktopNotif.workMineDoneDesc": [
+    {
+      "type": 0,
+      "value": "Une session lancée sur cet appareil est terminée."
+    }
+  ],
+  "settings.desktopNotif.workMineDoneName": [
+    {
+      "type": 0,
+      "value": "Ma tâche terminée"
+    }
+  ],
+  "settings.devAccess.alreadyEndedNotice": [
+    {
+      "type": 0,
+      "value": "La connexion "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " était déjà terminée."
+    }
+  ],
+  "settings.devAccess.channelDm": [
+    {
+      "type": 0,
+      "value": "Message direct"
+    }
+  ],
+  "settings.devAccess.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privé"
+    }
+  ],
+  "settings.devAccess.channelPublic": [
+    {
+      "type": 0,
+      "value": "Canal public"
+    }
+  ],
+  "settings.devAccess.channelsCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " sélectionnés. Vous pouvez en sélectionner jusqu'à "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.devAccess.channelsEmpty": [
+    {
+      "type": 0,
+      "value": "Vous n'êtes membre d'aucun canal. Rejoignez un canal avant de pouvoir le sélectionner."
+    }
+  ],
+  "settings.devAccess.channelsLegend": [
+    {
+      "type": 0,
+      "value": "Canaux accessibles par cette connexion"
+    }
+  ],
+  "settings.devAccess.channelsLoading": [
+    {
+      "type": 0,
+      "value": "Chargement de la liste des canaux."
+    }
+  ],
+  "settings.devAccess.commandLabel": [
+    {
+      "type": 0,
+      "value": "Commande"
+    }
+  ],
+  "settings.devAccess.commandTabsLabel": [
+    {
+      "type": 0,
+      "value": "Méthode de connexion par outil"
+    }
+  ],
+  "settings.devAccess.copy": [
+    {
+      "type": 0,
+      "value": "Copier"
+    }
+  ],
+  "settings.devAccess.createdAnnounce": [
+    {
+      "type": 0,
+      "value": "Connexion "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " créée. Vous pouvez la voir dans la liste ci-dessous."
+    }
+  ],
+  "settings.devAccess.createSubmit": [
+    {
+      "type": 0,
+      "value": "Créer la connexion"
+    }
+  ],
+  "settings.devAccess.createTitle": [
+    {
+      "type": 0,
+      "value": "Créer une connexion"
+    }
+  ],
+  "settings.devAccess.creating": [
+    {
+      "type": 0,
+      "value": "Création en cours"
+    }
+  ],
+  "settings.devAccess.daysHint": [
+    {
+      "type": 0,
+      "value": "Vous pouvez choisir entre 1 et "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " jours."
+    }
+  ],
+  "settings.devAccess.expiryCustom": [
+    {
+      "type": 0,
+      "value": "Personnalisé"
+    }
+  ],
+  "settings.devAccess.factCreator": [
+    {
+      "type": 0,
+      "value": "Créé par"
+    }
+  ],
+  "settings.devAccess.factDevice": [
+    {
+      "type": 0,
+      "value": "Appareil"
+    }
+  ],
+  "settings.devAccess.factKind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "settings.devAccess.factLastUsed": [
+    {
+      "type": 0,
+      "value": "Dernière utilisation"
+    }
+  ],
+  "settings.devAccess.factTool": [
+    {
+      "type": 0,
+      "value": "Outil"
+    }
+  ],
+  "settings.devAccess.fieldCurrentPassword": [
+    {
+      "type": 0,
+      "value": "Mot de passe actuel"
+    }
+  ],
+  "settings.devAccess.fieldExpiry": [
+    {
+      "type": 0,
+      "value": "Expiration"
+    }
+  ],
+  "settings.devAccess.fieldExpiryDays": [
+    {
+      "type": 0,
+      "value": "Expiration (jours)"
+    }
+  ],
+  "settings.devAccess.fieldName": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "settings.devAccess.fieldScope": [
+    {
+      "type": 0,
+      "value": "Portée"
+    }
+  ],
+  "settings.devAccess.fieldTool": [
+    {
+      "type": 0,
+      "value": "Outil utilisé"
+    }
+  ],
+  "settings.devAccess.howToAddHeading": [
+    {
+      "type": 0,
+      "value": "Comment l'ajouter à votre outil"
+    }
+  ],
+  "settings.devAccess.intro": [
+    {
+      "type": 0,
+      "value": "Créez des connexions pour permettre à des outils comme le terminal, Claude Code ou Codex CLI de lire et d'écrire dans oort avec votre compte. La valeur de chaque connexion n'est affichée qu'une seule fois."
+    }
+  ],
+  "settings.devAccess.listDescAll": [
+    {
+      "type": 0,
+      "value": "Connexions créées par les membres de cet espace de travail. Vous pouvez seulement consulter celles des autres ; seul leur créateur peut les supprimer."
+    }
+  ],
+  "settings.devAccess.listDescMine": [
+    {
+      "type": 0,
+      "value": "Connexions pouvant accéder à votre compte. Supprimez celles que vous n'utilisez plus."
+    }
+  ],
+  "settings.devAccess.listEmptyAll": [
+    {
+      "type": 0,
+      "value": "Aucune connexion n'a encore été créée dans cet espace de travail."
+    }
+  ],
+  "settings.devAccess.listEmptyMine": [
+    {
+      "type": 0,
+      "value": "Aucune connexion créée pour le moment."
+    }
+  ],
+  "settings.devAccess.listLoading": [
+    {
+      "type": 0,
+      "value": "Chargement de la liste des connexions."
+    }
+  ],
+  "settings.devAccess.listScopeLegend": [
+    {
+      "type": 0,
+      "value": "Portée de la liste"
+    }
+  ],
+  "settings.devAccess.listTitle": [
+    {
+      "type": 0,
+      "value": "Liste des connexions"
+    }
+  ],
+  "settings.devAccess.memberMe": [
+    {
+      "type": 0,
+      "value": "Moi"
+    }
+  ],
+  "settings.devAccess.nameHint": [
+    {
+      "type": 0,
+      "value": "Un nom pour reconnaître cette connexion dans la liste."
+    }
+  ],
+  "settings.devAccess.notesTitle": [
+    {
+      "type": 0,
+      "value": "Guide des connexions"
+    }
+  ],
+  "settings.devAccess.passwordHint": [
+    {
+      "type": 0,
+      "value": "Confirmé à chaque création de connexion. Cette valeur n'est pas enregistrée."
+    }
+  ],
+  "settings.devAccess.policyLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des autorisations de connexion."
+    }
+  ],
+  "settings.devAccess.removedNotice": [
+    {
+      "type": 0,
+      "value": "Connexion "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " supprimée."
+    }
+  ],
+  "settings.devAccess.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.devAccess.revealDescription": [
+    {
+      "type": 0,
+      "value": "Voici la valeur de la connexion que vous venez de créer. Les étapes d'ajout à votre outil figurent ci-dessous."
+    }
+  ],
+  "settings.devAccess.revealTitle": [
+    {
+      "type": 0,
+      "value": "Connexion créée"
+    }
+  ],
+  "settings.devAccess.revokeAction": [
+    {
+      "type": 0,
+      "value": "Supprimer"
+    }
+  ],
+  "settings.devAccess.revoking": [
+    {
+      "type": 0,
+      "value": "Suppression en cours"
+    }
+  ],
+  "settings.devAccess.rosterLoading": [
+    {
+      "type": 0,
+      "value": "Chargement"
+    }
+  ],
+  "settings.devAccess.secretValueLabel": [
+    {
+      "type": 0,
+      "value": "Valeur de connexion"
+    }
+  ],
+  "settings.eventSub.busyRowReason": [
+    {
+      "type": 0,
+      "value": "Votre action précédente est encore en cours. Une fois terminée, vous pourrez à nouveau mettre en pause ou supprimer."
+    }
+  ],
+  "settings.eventSub.copySecretAction": [
+    {
+      "type": 0,
+      "value": "Copier le secret de signature"
+    }
+  ],
+  "settings.eventSub.createAction": [
+    {
+      "type": 0,
+      "value": "Créer un abonnement"
+    }
+  ],
+  "settings.eventSub.createdOn": [
+    {
+      "type": 0,
+      "value": "Créé le "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.eventSub.createSubsectionTitle": [
+    {
+      "type": 0,
+      "value": "Créer un nouvel abonnement"
+    }
+  ],
+  "settings.eventSub.deleteAction": [
+    {
+      "type": 0,
+      "value": "Supprimer l’abonnement"
+    }
+  ],
+  "settings.eventSub.deleteConfirmLabel": [
+    {
+      "type": 0,
+      "value": "Supprimer"
+    }
+  ],
+  "settings.eventSub.deleteConfirmQuestion": [
+    {
+      "type": 0,
+      "value": "La suppression arrête immédiatement l’envoi et est irréversible."
+    }
+  ],
+  "settings.eventSub.deletedAnnouncement": [
+    {
+      "type": 0,
+      "value": "Abonnement "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " supprimé."
+    }
+  ],
+  "settings.eventSub.deleting": [
+    {
+      "type": 0,
+      "value": "Suppression"
+    }
+  ],
+  "settings.eventSub.destinationHint": [
+    {
+      "type": 0,
+      "value": "Les serveurs de production n’acceptent que les URL HTTPS publiques. Le serveur vérifie l’adresse avant l’enregistrement et rejette les adresses privées ou locales."
+    }
+  ],
+  "settings.eventSub.destinationLabel": [
+    {
+      "type": 0,
+      "value": "URL de destination"
+    }
+  ],
+  "settings.eventSub.destinationPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://hooks.example.com/oort"
+    }
+  ],
+  "settings.eventSub.dismissSecretAria": [
+    {
+      "type": 0,
+      "value": "Fermer le secret de signature"
+    }
+  ],
+  "settings.eventSub.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Choisissez une URL de destination et des événements ci-dessous pour démarrer l’envoi."
+    }
+  ],
+  "settings.eventSub.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucun abonnement sortant pour le moment."
+    }
+  ],
+  "settings.eventSub.eventsHint": [
+    {
+      "type": 0,
+      "value": "Les événements sélectionnés quittent cet espace de travail. Ne créez un abonnement que si vous faites confiance au destinataire."
+    }
+  ],
+  "settings.eventSub.eventsLabel": [
+    {
+      "type": 0,
+      "value": "Événements à envoyer"
+    }
+  ],
+  "settings.eventSub.eventsRequiredError": [
+    {
+      "type": 0,
+      "value": "Sélectionnez au moins un événement à envoyer."
+    }
+  ],
+  "settings.eventSub.introLine1": [
+    {
+      "type": 0,
+      "value": "Envoyez l’activité de l’espace de travail vers une URL HTTPS externe. Utile pour connecter des alertes Slack, des tableaux de bord internes ou des scripts d’automatisation."
+    }
+  ],
+  "settings.eventSub.introLine2": [
+    {
+      "type": 0,
+      "value": "Les abonnements s’appliquent à tout l’espace de travail. Vous ne pouvez pas les limiter à un seul canal."
+    }
+  ],
+  "settings.eventSub.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Demandez à un propriétaire ou à un administrateur si vous avez besoin d’événements sortants."
+    }
+  ],
+  "settings.eventSub.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et les administrateurs peuvent créer ou supprimer des notifications sortantes."
+    }
+  ],
+  "settings.eventSub.pauseDelivery": [
+    {
+      "type": 0,
+      "value": "Mettre en pause"
+    }
+  ],
+  "settings.eventSub.pausing": [
+    {
+      "type": 0,
+      "value": "Mise en pause"
+    }
+  ],
+  "settings.eventSub.reloadListAction": [
+    {
+      "type": 0,
+      "value": "Recharger la liste"
+    }
+  ],
+  "settings.eventSub.resumeDelivery": [
+    {
+      "type": 0,
+      "value": "Reprendre l’envoi"
+    }
+  ],
+  "settings.eventSub.resuming": [
+    {
+      "type": 0,
+      "value": "Reprise"
+    }
+  ],
+  "settings.eventSub.rowActionAria": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.eventSub.secretCreatedLead": [
+    {
+      "type": 0,
+      "value": "Abonnement créé. Le secret de signature n’est affiché qu’ici, enregistrez-le maintenant."
+    }
+  ],
+  "settings.eventSub.secretFooterNote": [
+    {
+      "type": 0,
+      "value": "Le destinataire utilise ce secret pour vérifier les signatures des requêtes. Enregistrez-le dans un gestionnaire de secrets puis fermez ce bloc. Il ne pourra plus être affiché ; en cas de perte, supprimez l’abonnement et créez-en un nouveau. Seuls l’URL et l’état restent dans la liste."
+    }
+  ],
+  "settings.eventSub.secretOnceHint": [
+    {
+      "type": 0,
+      "value": "Le secret de signature n’est affiché qu’une seule fois après la création."
+    }
+  ],
+  "settings.eventSub.signatureMethodLabel": [
+    {
+      "type": 0,
+      "value": "Méthode de signature"
+    }
+  ],
+  "settings.eventSub.signatureMethodValue": [
+    {
+      "type": 1,
+      "value": "algorithm"
+    },
+    {
+      "type": 0,
+      "value": ", version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.eventSub.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "Secret de signature"
+    }
+  ],
+  "settings.eventSub.subscriptionLabelPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ex. : Personnel, Travail"
+    }
+  ],
+  "settings.eventSub.title": [
+    {
+      "type": 0,
+      "value": "Abonnements aux événements"
+    }
+  ],
+  "settings.fieldsD.copiedWithLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " (copié)"
+    }
+  ],
+  "settings.fieldsD.copy": [
+    {
+      "type": 0,
+      "value": "Copier"
+    }
+  ],
+  "settings.fieldsD.loginUrlRefused": [
+    {
+      "type": 0,
+      "value": "Impossible d'ouvrir l'URL fournie par le serveur. Veuillez recommencer depuis le début."
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -8578,6 +12084,168 @@ export const catalog: MessageCatalog = {
       "value": "Police système"
     }
   ],
+  "settings.fontRows.bodyDescription": [
+    {
+      "type": 0,
+      "value": "Utilisée pour le texte de toute l'application, comme les messages et les paramètres. Par défaut, la police système est utilisée."
+    }
+  ],
+  "settings.fontRows.bodyLabel": [
+    {
+      "type": 0,
+      "value": "Police du texte"
+    }
+  ],
+  "settings.fontRows.codeDescription": [
+    {
+      "type": 0,
+      "value": "Utilisée pour les blocs de code, les commandes et les colonnes numériques. Par défaut, la police à chasse fixe du système est utilisée."
+    }
+  ],
+  "settings.fontRows.codeLabel": [
+    {
+      "type": 0,
+      "value": "Police de code"
+    }
+  ],
+  "settings.fontRows.installedLabel": [
+    {
+      "type": 0,
+      "value": "Polices installées"
+    }
+  ],
+  "settings.fontRows.loadFonts": [
+    {
+      "type": 0,
+      "value": "Charger les polices installées"
+    }
+  ],
+  "settings.fontRows.previewDescription": [
+    {
+      "type": 0,
+      "value": "Voici l'aspect des polices appliquées."
+    }
+  ],
+  "settings.fontRows.previewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "settings.fontRows.previewSampleBody": [
+    {
+      "type": 0,
+      "value": "La mise en ligne d'aujourd'hui est reportée à vendredi après-midi. Pourras-tu publier les release notes dans le canal après la QA ?"
+    }
+  ],
+  "settings.fontRows.previewSampleCode": [
+    {
+      "type": 0,
+      "value": "git switch -c fix/3774-font-picker && npm test"
+    }
+  ],
+  "settings.fontRows.reloadFonts": [
+    {
+      "type": 0,
+      "value": "Recharger la liste des polices"
+    }
+  ],
+  "settings.fontRows.resetButton": [
+    {
+      "type": 0,
+      "value": "Rétablir par défaut"
+    }
+  ],
+  "settings.fontRows.resetDescription": [
+    {
+      "type": 0,
+      "value": "Rétablit les polices de texte et de code aux polices système."
+    }
+  ],
+  "settings.fontRows.resetLabel": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.glass.failed": [
+    {
+      "type": 0,
+      "value": "Impossible d'activer l'arrière-plan en verre sur cet appareil. Vous pouvez réessayer en actionnant l'interrupteur."
+    }
+  ],
+  "settings.glass.label": [
+    {
+      "type": 0,
+      "value": "Arrière-plan en verre"
+    }
+  ],
+  "settings.glass.opacityHint": [
+    {
+      "type": 0,
+      "value": "Plus la valeur est basse, plus le bureau transparaît. Pour garder le texte lisible, ce thème ne peut pas descendre sous "
+    },
+    {
+      "type": 1,
+      "value": "min"
+    },
+    {
+      "type": 0,
+      "value": " %."
+    }
+  ],
+  "settings.glass.opacityLabel": [
+    {
+      "type": 0,
+      "value": "Opacité du verre"
+    }
+  ],
+  "settings.glass.reducedTransparency": [
+    {
+      "type": 0,
+      "value": "Les réglages système désactivent les effets de transparence."
+    }
+  ],
+  "settings.glass.reset": [
+    {
+      "type": 0,
+      "value": "Rétablir la valeur par défaut"
+    }
+  ],
+  "settings.glass.supported": [
+    {
+      "type": 0,
+      "value": "Le bureau apparaît légèrement flouté derrière le panneau de navigation tandis que la zone de conversation reste parfaitement nette."
+    }
+  ],
+  "settings.glass.unsupported": [
+    {
+      "type": 0,
+      "value": "Disponible dans l'application de bureau macOS."
+    }
+  ],
+  "settings.glass.unusable": [
+    {
+      "type": 0,
+      "value": "L'arrière-plan en verre n'est pas disponible dans ce thème afin de préserver la lisibilité du texte."
+    }
+  ],
+  "settings.glass.valueText": [
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " % opaque"
+    }
+  ],
+  "settings.glass.wallpaper": [
+    {
+      "type": 0,
+      "value": "Impossible d'utiliser l'arrière-plan en verre lorsque le fond d'écran est activé. Désactivez le fond d'écran pour le réactiver."
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -8588,6 +12256,290 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lit et écrit dans les canaux."
+    }
+  ],
+  "settings.macHost.adaptersLabel": [
+    {
+      "type": 0,
+      "value": "Outils disponibles"
+    }
+  ],
+  "settings.macHost.adaptersNone": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "settings.macHost.description": [
+    {
+      "type": 0,
+      "value": "Enregistrez ce Mac comme hôte de travail pour exécuter ici les tâches lancées depuis votre téléphone ou d'autres appareils. Vous seul pouvez décider et approuver."
+    }
+  ],
+  "settings.macHost.elsewhereChip": [
+    {
+      "type": 0,
+      "value": "Enregistré ailleurs"
+    }
+  ],
+  "settings.macHost.elsewhereDetail": [
+    {
+      "type": 0,
+      "value": "Pour l'utiliser ici, effacez l'enregistrement de ce Mac et enregistrez-le à nouveau. Il reste dans la liste des hôtes de l'autre espace de travail ; révoquez-le là-bas."
+    }
+  ],
+  "settings.macHost.elsewhereHeadline": [
+    {
+      "type": 0,
+      "value": "Ce Mac est enregistré comme hôte pour un autre espace de travail ou serveur."
+    }
+  ],
+  "settings.macHost.forgetAction": [
+    {
+      "type": 0,
+      "value": "Effacer l'enregistrement"
+    }
+  ],
+  "settings.macHost.forgetConfirm": [
+    {
+      "type": 0,
+      "value": "Effacer"
+    }
+  ],
+  "settings.macHost.forgetQuestion": [
+    {
+      "type": 0,
+      "value": "Effacer la clé d'hôte et l'enregistrement de ce Mac ? Cette action est irréversible."
+    }
+  ],
+  "settings.macHost.forgetting": [
+    {
+      "type": 0,
+      "value": "Effacement"
+    }
+  ],
+  "settings.macHost.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de lire l'état de l'hôte de travail de ce Mac. Réessayez."
+    }
+  ],
+  "settings.macHost.loadErrorAction": [
+    {
+      "type": 0,
+      "value": "Vérifier à nouveau"
+    }
+  ],
+  "settings.macHost.nameHint": [
+    {
+      "type": 0,
+      "value": "Affiché sous ce nom dans la liste des hôtes sur votre téléphone et vos autres appareils."
+    }
+  ],
+  "settings.macHost.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nom de l'hôte"
+    }
+  ],
+  "settings.macHost.nameRequired": [
+    {
+      "type": 0,
+      "value": "Saisissez un nom d'hôte."
+    }
+  ],
+  "settings.macHost.nameTooLong": [
+    {
+      "type": 0,
+      "value": "Le nom d'hôte doit contenir 80 caractères ou moins."
+    }
+  ],
+  "settings.macHost.noAdapterDetail": [
+    {
+      "type": 0,
+      "value": "Un adaptateur ACP (claude-agent-acp ou codex-acp) doit être installé sur ce Mac pour l'enregistrer. Installez-en un puis vérifiez à nouveau."
+    }
+  ],
+  "settings.macHost.noSidecarDetail": [
+    {
+      "type": 0,
+      "value": "Il est inclus dans les versions distribuées d'oort. Pour une compilation de développement, compilez aussi le programme d'hôte de travail puis rouvrez l'application."
+    }
+  ],
+  "settings.macHost.noSidecarHeadline": [
+    {
+      "type": 0,
+      "value": "Cette compilation n'inclut pas le programme d'hôte de travail."
+    }
+  ],
+  "settings.macHost.notRegisteredChip": [
+    {
+      "type": 0,
+      "value": "Non enregistré"
+    }
+  ],
+  "settings.macHost.notRegisteredHeadline": [
+    {
+      "type": 0,
+      "value": "Ce Mac n'est pas encore un hôte de travail."
+    }
+  ],
+  "settings.macHost.recheck": [
+    {
+      "type": 0,
+      "value": "Vérifier à nouveau"
+    }
+  ],
+  "settings.macHost.registerAction": [
+    {
+      "type": 0,
+      "value": "Enregistrer ce Mac comme hôte"
+    }
+  ],
+  "settings.macHost.registering": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "settings.macHost.registerNote": [
+    {
+      "type": 0,
+      "value": "Tous les appareils connectés à votre compte seront notifiés. Les tâches à distance s'exécutent uniquement dans le dossier de travail."
+    }
+  ],
+  "settings.macHost.restartAction": [
+    {
+      "type": 0,
+      "value": "Redémarrer l'hôte de travail"
+    }
+  ],
+  "settings.macHost.restarting": [
+    {
+      "type": 0,
+      "value": "Redémarrage"
+    }
+  ],
+  "settings.macHost.revokedChip": [
+    {
+      "type": 0,
+      "value": "Révoqué"
+    }
+  ],
+  "settings.macHost.revokedDetail": [
+    {
+      "type": 0,
+      "value": "Les hôtes révoqués ne reçoivent plus de tâches. Pour réutiliser ce Mac, effacez son enregistrement et enregistrez-le à nouveau."
+    }
+  ],
+  "settings.macHost.revokedHeadline": [
+    {
+      "type": 0,
+      "value": "L'enregistrement de ce Mac comme hôte a été révoqué."
+    }
+  ],
+  "settings.macHost.sentenceOnline": [
+    {
+      "type": 0,
+      "value": "Accepte les tâches. Fermer l'application arrête aussi l'hôte de travail."
+    }
+  ],
+  "settings.macHost.sentenceStopped": [
+    {
+      "type": 0,
+      "value": "Enregistré, mais l'hôte de travail est arrêté et n'accepte pas de tâches."
+    }
+  ],
+  "settings.macHost.sentenceUnreachable": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail est actif, mais ne parvient pas à joindre le serveur."
+    }
+  ],
+  "settings.macHost.sentenceUnreachableWithLastSeen": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail est actif, mais ne parvient pas à joindre le serveur. Dernière connexion "
+    },
+    {
+      "type": 1,
+      "value": "lastSeen"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.macHost.startAction": [
+    {
+      "type": 0,
+      "value": "Démarrer l'hôte de travail"
+    }
+  ],
+  "settings.macHost.starting": [
+    {
+      "type": 0,
+      "value": "Démarrage"
+    }
+  ],
+  "settings.macHost.statusOffline": [
+    {
+      "type": 0,
+      "value": "Enregistré, hors ligne"
+    }
+  ],
+  "settings.macHost.statusOnline": [
+    {
+      "type": 0,
+      "value": "En ligne"
+    }
+  ],
+  "settings.macHost.statusStopped": [
+    {
+      "type": 0,
+      "value": "Enregistré, arrêté"
+    }
+  ],
+  "settings.macHost.stopAction": [
+    {
+      "type": 0,
+      "value": "Arrêter l'hôte de travail"
+    }
+  ],
+  "settings.macHost.stopping": [
+    {
+      "type": 0,
+      "value": "Arrêt"
+    }
+  ],
+  "settings.macHost.title": [
+    {
+      "type": 0,
+      "value": "Hôte de travail sur ce Mac"
+    }
+  ],
+  "settings.macHost.unregisterAction": [
+    {
+      "type": 0,
+      "value": "Supprimer l'enregistrement"
+    }
+  ],
+  "settings.macHost.unregistering": [
+    {
+      "type": 0,
+      "value": "Suppression"
+    }
+  ],
+  "settings.macHost.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "Révoquer sur le serveur et supprimer la clé d'hôte de ce Mac ? Les tâches à distance en cours s'arrêteront."
+    }
+  ],
+  "settings.macHost.workFolderLabel": [
+    {
+      "type": 0,
+      "value": "Dossier de travail"
     }
   ],
   "settings.memory.backToMemory": [
@@ -9189,10 +13141,490 @@ export const catalog: MessageCatalog = {
       "value": "Aucune couleur modifiée"
     }
   ],
+  "settings.navD.groupApp": [
+    {
+      "type": 0,
+      "value": "App et connexions"
+    }
+  ],
+  "settings.navD.groupPersonal": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "settings.navD.groupWorkspace": [
+    {
+      "type": 0,
+      "value": "Espace de travail"
+    }
+  ],
+  "settings.navD.scopeAccount": [
+    {
+      "type": 0,
+      "value": "Mon compte"
+    }
+  ],
+  "settings.navD.scopeAccountDevice": [
+    {
+      "type": 0,
+      "value": "Mon compte et cet appareil"
+    }
+  ],
+  "settings.navD.scopeDevice": [
+    {
+      "type": 0,
+      "value": "Enregistré sur cet appareil uniquement"
+    }
+  ],
+  "settings.navD.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "Tout l'espace de travail"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMember": [
+    {
+      "type": 0,
+      "value": "Visible dans cet espace de travail"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMixed": [
+    {
+      "type": 0,
+      "value": "Mes paramètres et l'espace de travail"
+    }
+  ],
+  "settings.navD.scopeWorkspaceReadable": [
+    {
+      "type": 0,
+      "value": "Espace de travail · visible par tous"
+    }
+  ],
+  "settings.navD.sectionAiHub": [
+    {
+      "type": 0,
+      "value": "IA"
+    }
+  ],
+  "settings.navD.sectionAppearance": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "settings.navD.sectionCode": [
+    {
+      "type": 0,
+      "value": "Hôtes d'exécution"
+    }
+  ],
+  "settings.navD.sectionDevices": [
+    {
+      "type": 0,
+      "value": "Appareils"
+    }
+  ],
+  "settings.navD.sectionDevTools": [
+    {
+      "type": 0,
+      "value": "CLI et outils IA"
+    }
+  ],
+  "settings.navD.sectionMembers": [
+    {
+      "type": 0,
+      "value": "Membres et invitations"
+    }
+  ],
+  "settings.navD.sectionNotifications": [
+    {
+      "type": 0,
+      "value": "Notifications"
+    }
+  ],
+  "settings.navD.sectionProfile": [
+    {
+      "type": 0,
+      "value": "Profil"
+    }
+  ],
+  "settings.navD.sectionUpdates": [
+    {
+      "type": 0,
+      "value": "Mises à jour"
+    }
+  ],
+  "settings.navD.sectionUsage": [
+    {
+      "type": 0,
+      "value": "Utilisation"
+    }
+  ],
+  "settings.navD.sectionWorkspace": [
+    {
+      "type": 0,
+      "value": "Espace de travail"
+    }
+  ],
   "settings.notifications.openSystemSettings": [
     {
       "type": 0,
       "value": "Ouvrir Réglages Système"
+    }
+  ],
+  "settings.notifRules.channelNote": [
+    {
+      "type": 0,
+      "value": "Pour couper le son d'un seul canal, cliquez sur son nom et choisissez de le mettre en sourdine. Cet écran gère uniquement les règles de tout l'espace de travail."
+    }
+  ],
+  "settings.notifRules.forbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les membres humains peuvent définir des règles de notification. Les comptes d'agent et les non-membres ne peuvent pas utiliser cette option. Si vous êtes membre, rejoignez à nouveau l'espace de travail puis réessayez."
+    }
+  ],
+  "settings.notifRules.mentionOverridesMuteLabel": [
+    {
+      "type": 0,
+      "value": "Recevoir les mentions même dans les canaux en sourdine"
+    }
+  ],
+  "settings.notifRules.muteChannelLabel": [
+    {
+      "type": 0,
+      "value": "Se règle depuis le menu du nom du canal"
+    }
+  ],
+  "settings.notifRules.muteChannelTitle": [
+    {
+      "type": 0,
+      "value": "Mettre un seul canal en sourdine"
+    }
+  ],
+  "settings.notifRules.pauseSaveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de suspendre les notifications. Réessayez dans un instant."
+    }
+  ],
+  "settings.notifRules.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer les règles. Réessayez dans un instant."
+    }
+  ],
+  "settings.notifRules.title": [
+    {
+      "type": 0,
+      "value": "Mes règles de notification"
+    }
+  ],
+  "settings.oauthGrant.absent": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "settings.oauthGrant.accessToken": [
+    {
+      "type": 0,
+      "value": "Jeton d’accès"
+    }
+  ],
+  "settings.oauthGrant.accessTokenExpired": [
+    {
+      "type": 0,
+      "value": "Expiré à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Le serveur le renouvellera lors de la prochaine requête."
+    }
+  ],
+  "settings.oauthGrant.accessTokenIncluded": [
+    {
+      "type": 0,
+      "value": "Sera enregistré ensemble"
+    }
+  ],
+  "settings.oauthGrant.accessTokenMissing": [
+    {
+      "type": 0,
+      "value": "Aucun pour l’instant. Le serveur en émettra un lors de la prochaine requête."
+    }
+  ],
+  "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
+    {
+      "type": 0,
+      "value": "Jeton présent · Expiration inconnue"
+    }
+  ],
+  "settings.oauthGrant.accessTokenValidUntil": [
+    {
+      "type": 0,
+      "value": "Valide jusqu’au "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.oauthGrant.accountId": [
+    {
+      "type": 0,
+      "value": "ID de compte"
+    }
+  ],
+  "settings.oauthGrant.accountLabelEmpty": [
+    {
+      "type": 0,
+      "value": "Saisissez le nom de l’abonné. L’utilisation est décomptée de sa limite d’abonnement."
+    }
+  ],
+  "settings.oauthGrant.baseUrlEmpty": [
+    {
+      "type": 0,
+      "value": "Saisissez l’URL du service d’IA."
+    }
+  ],
+  "settings.oauthGrant.baseUrlInvalidScheme": [
+    {
+      "type": 0,
+      "value": "L’URL doit commencer par http:// ou https://."
+    }
+  ],
+  "settings.oauthGrant.kindBearer": [
+    {
+      "type": 0,
+      "value": "Clé"
+    }
+  ],
+  "settings.oauthGrant.kindEnv": [
+    {
+      "type": 0,
+      "value": "Environnement du serveur"
+    }
+  ],
+  "settings.oauthGrant.kindOAuth": [
+    {
+      "type": 0,
+      "value": "Compte ChatGPT (OAuth)"
+    }
+  ],
+  "settings.oauthGrant.oauthClient": [
+    {
+      "type": 0,
+      "value": "Client OAuth"
+    }
+  ],
+  "settings.oauthGrant.pasteEmpty": [
+    {
+      "type": 0,
+      "value": "Collez le contenu de auth.json."
+    }
+  ],
+  "settings.oauthGrant.pasteInvalidJson": [
+    {
+      "type": 0,
+      "value": "Impossible de lire en JSON. Collez le contenu complet de auth.json sans le tronquer."
+    }
+  ],
+  "settings.oauthGrant.pasteNotObject": [
+    {
+      "type": 0,
+      "value": "auth.json doit être un objet JSON commençant par une accolade. Vérifiez que vous avez collé tout le fichier."
+    }
+  ],
+  "settings.oauthGrant.pasteRefreshTokenMissing": [
+    {
+      "type": 0,
+      "value": "tokens.refresh_token est manquant. Vérifiez que ce fichier auth.json provient d’un compte connecté à Codex CLI."
+    }
+  ],
+  "settings.oauthGrant.pasteTokensMissing": [
+    {
+      "type": 0,
+      "value": "L’objet tokens est manquant. Vérifiez que vous avez collé l’intégralité du fichier ~/.codex/auth.json."
+    }
+  ],
+  "settings.oauthGrant.pasteTokensNotObject": [
+    {
+      "type": 0,
+      "value": "La valeur de tokens n’est pas un objet. Collez ~/.codex/auth.json tel quel sans le modifier."
+    }
+  ],
+  "settings.oauthGrant.present": [
+    {
+      "type": 0,
+      "value": "Vérifié"
+    }
+  ],
+  "settings.oauthGrant.refreshToken": [
+    {
+      "type": 0,
+      "value": "Jeton d’actualisation"
+    }
+  ],
+  "settings.oauthGrant.refreshTokenRead": [
+    {
+      "type": 0,
+      "value": "Lu"
+    }
+  ],
+  "settings.oauthGrant.tokenEndpoint": [
+    {
+      "type": 0,
+      "value": "URL d’émission de jetons"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "Consultez le pourcentage restant sur les abonnements IA connectés à ce serveur. Les coûts sont affichés séparément ci-dessous."
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Lorsque les services d’IA signalent l’utilisation, vous voyez le pourcentage restant pour chaque limite à court terme et hebdomadaire."
+    }
+  ],
+  "settings.secretInput.hide": [
+    {
+      "type": 0,
+      "value": "Masquer la clé"
+    }
+  ],
+  "settings.secretInput.show": [
+    {
+      "type": 0,
+      "value": "Afficher la clé"
+    }
+  ],
+  "settings.shellD.backToApp": [
+    {
+      "type": 0,
+      "value": "Retour à l'application"
+    }
+  ],
+  "settings.shellD.errorBoundaryMessage": [
+    {
+      "type": 0,
+      "value": "Impossible de lire les paramètres reçus du serveur."
+    }
+  ],
+  "settings.shellD.errorBoundaryTitle": [
+    {
+      "type": 0,
+      "value": "Impossible d'ouvrir ce paramètre"
+    }
+  ],
+  "settings.shellD.navAriaLabel": [
+    {
+      "type": 0,
+      "value": "Sections des paramètres"
+    }
+  ],
+  "settings.shellD.previewAgentHandle": [
+    {
+      "type": 0,
+      "value": "@kim"
+    }
+  ],
+  "settings.shellD.previewAgentInitial": [
+    {
+      "type": 0,
+      "value": "K"
+    }
+  ],
+  "settings.shellD.previewAgentOwner": [
+    {
+      "type": 0,
+      "value": "· Géré par Jihu"
+    }
+  ],
+  "settings.shellD.previewAgentReply": [
+    {
+      "type": 0,
+      "value": "Compris. Je résume tout de suite.\n\nIl y a deux changements :\n\n- Résumé des notes de version\n- Nettoyage des valeurs par défaut"
+    }
+  ],
+  "settings.shellD.previewAuthorInitial": [
+    {
+      "type": 0,
+      "value": "J"
+    }
+  ],
+  "settings.shellD.previewAuthorName": [
+    {
+      "type": 0,
+      "value": "Jihu"
+    }
+  ],
+  "settings.shellD.previewBadge": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "settings.shellD.previewLinkDesc": [
+    {
+      "type": 0,
+      "value": "Résumé des changements de cette version."
+    }
+  ],
+  "settings.shellD.previewLinkDomain": [
+    {
+      "type": 0,
+      "value": "example.com"
+    }
+  ],
+  "settings.shellD.previewLinkTitle": [
+    {
+      "type": 0,
+      "value": "Notes de version v0.1.19"
+    }
+  ],
+  "settings.shellD.previewMessageFirst": [
+    {
+      "type": 0,
+      "value": "J'ai publié les notes de version de cette semaine."
+    }
+  ],
+  "settings.shellD.previewMessageLinkLead": [
+    {
+      "type": 0,
+      "value": "Voici les notes de version."
+    }
+  ],
+  "settings.shellD.previewMessageSecond": [
+    {
+      "type": 0,
+      "value": "Peux-tu vérifier les chiffres de la page 3 ?"
+    }
+  ],
+  "settings.shellD.themePreviewMuted": [
+    {
+      "type": 0,
+      "value": "Réponse de Kim Stagiaire"
+    }
+  ],
+  "settings.shellD.themePreviewPill": [
+    {
+      "type": 0,
+      "value": "3 nouveaux"
+    }
+  ],
+  "settings.shellD.themePreviewTitle": [
+    {
+      "type": 0,
+      "value": "Sortie du jour"
     }
   ],
   "settings.shortcuts.cancel": [
@@ -9543,6 +13975,310 @@ export const catalog: MessageCatalog = {
       "value": "Aucune"
     }
   ],
+  "settings.teamKey.apiKeyLabel": [
+    {
+      "type": 0,
+      "value": "Clé API"
+    }
+  ],
+  "settings.teamKey.apiKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "Collez votre clé"
+    }
+  ],
+  "settings.teamKey.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.teamKey.confirmReplace": [
+    {
+      "type": 0,
+      "value": "Remplacez la clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). Les agents d’équipe utilisent immédiatement la nouvelle clé. Elle est vérifiée après l’enregistrement ; une clé invalide arrête les agents d’équipe."
+    }
+  ],
+  "settings.teamKey.confirmReplaceFailed": [
+    {
+      "type": 0,
+      "value": "Remplacez la clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). Les agents d’équipe utilisent immédiatement la nouvelle clé. La clé actuelle vient d’échouer à sa vérification. La nouvelle est également vérifiée après l’enregistrement."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustom": [
+    {
+      "type": 0,
+      "value": "Remplacez la clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). L’URL change aussi pour celle que vous avez saisie. Les agents d’équipe utilisent immédiatement la nouvelle clé. Elle est vérifiée après l’enregistrement ; une clé invalide arrête les agents d’équipe."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustomFailed": [
+    {
+      "type": 0,
+      "value": "Remplacez la clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). L’URL change aussi pour celle que vous avez saisie. Les agents d’équipe utilisent immédiatement la nouvelle clé. La clé actuelle vient d’échouer à sa vérification. La nouvelle est également vérifiée après l’enregistrement."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePreset": [
+    {
+      "type": 0,
+      "value": "Remplacez la clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). L’URL change aussi pour l’URL de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Les agents d’équipe utilisent immédiatement la nouvelle clé. Elle est vérifiée après l’enregistrement ; une clé invalide arrête les agents d’équipe."
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePresetFailed": [
+    {
+      "type": 0,
+      "value": "Remplacez la clé API d’équipe ("
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "). L’URL change aussi pour l’URL de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Les agents d’équipe utilisent immédiatement la nouvelle clé. La clé actuelle vient d’échouer à sa vérification. La nouvelle est également vérifiée après l’enregistrement."
+    }
+  ],
+  "settings.teamKey.currentAddressChip": [
+    {
+      "type": 0,
+      "value": "Adresse actuelle · "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.teamKey.currentAddressNote": [
+    {
+      "type": 0,
+      "value": "Ajoute une nouvelle clé pour l'adresse actuelle ("
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "settings.teamKey.customAddressChip": [
+    {
+      "type": 0,
+      "value": "URL personnalisée"
+    }
+  ],
+  "settings.teamKey.customUrlHint": [
+    {
+      "type": 0,
+      "value": "Saisissez une URL compatible OpenAI pour un proxy interne ou un autre service d’IA."
+    }
+  ],
+  "settings.teamKey.customUrlLabel": [
+    {
+      "type": 0,
+      "value": "URL du service d’IA"
+    }
+  ],
+  "settings.teamKey.customUrlPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://api.example.com/v1"
+    }
+  ],
+  "settings.teamKey.formLabel": [
+    {
+      "type": 0,
+      "value": "Ajouter une clé API d’équipe"
+    }
+  ],
+  "settings.teamKey.keyHint": [
+    {
+      "type": 0,
+      "value": "Seule la fin de la clé reste visible après l’enregistrement. La clé ne reste ni dans les discussions ni dans les brouillons."
+    }
+  ],
+  "settings.teamKey.keyRequired": [
+    {
+      "type": 0,
+      "value": "Collez la clé API. Les clés enregistrées ne peuvent plus être affichées ; saisissez-la à chaque fois."
+    }
+  ],
+  "settings.teamKey.noPresets": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne fournit pas de liste de services d’IA. Saisissez l’URL dans les paramètres de clé API d’équipe sous IA."
+    }
+  ],
+  "settings.teamKey.providerLegendCard": [
+    {
+      "type": 0,
+      "value": "Service d’IA"
+    }
+  ],
+  "settings.teamKey.providerLegendSettings": [
+    {
+      "type": 0,
+      "value": "Service d’IA"
+    }
+  ],
+  "settings.teamKey.replaceSaveAndCheck": [
+    {
+      "type": 0,
+      "value": "Remplacer, enregistrer et vérifier"
+    }
+  ],
+  "settings.teamKey.saveAndCheck": [
+    {
+      "type": 0,
+      "value": "Enregistrer et vérifier"
+    }
+  ],
+  "settings.teamKey.saveErrorCleared": [
+    {
+      "type": 1,
+      "value": "error"
+    },
+    {
+      "type": 0,
+      "value": " La clé a été effacée du champ, veuillez la coller à nouveau."
+    }
+  ],
+  "settings.teamKey.saving": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "settings.teamKey.unlinkAgentPaused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "settings.teamKey.unlinkAgentWherePaused": [
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": " · En pause"
+    }
+  ],
+  "settings.teamKey.unlinkConfirm": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "settings.teamKey.unlinking": [
+    {
+      "type": 0,
+      "value": "Déconnexion"
+    }
+  ],
+  "settings.teamKey.unlinkLegacyNote": [
+    {
+      "type": 0,
+      "value": "Il s'agit d'une connexion interne qui ne peut pas être recréée de la même manière. Après la déconnexion, reconnectez-vous avec une clé API."
+    }
+  ],
+  "settings.teamKey.unlinkLoading": [
+    {
+      "type": 0,
+      "value": "Recherche des agents d'équipe qui utilisent cette clé."
+    }
+  ],
+  "settings.teamKey.unlinkLoadingReason": [
+    {
+      "type": 0,
+      "value": "Vous pourrez vous déconnecter dès que nous aurons vérifié quels agents utilisent cette clé."
+    }
+  ],
+  "settings.teamRoles.hintWithAlwaysOn": [
+    {
+      "type": 1,
+      "value": "hint"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "alwaysOn"
+    }
+  ],
+  "settings.teamRoles.unavailableWithReason": [
+    {
+      "type": 1,
+      "value": "unavailable"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "settings.terminal.bindingClose": [
     {
       "type": 0,
@@ -9723,10 +14459,696 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d'enregistrer sur cet appareil. Le thème Sombre sera rétabli à la réouverture."
     }
   ],
+  "settings.themeCard.accentDefault": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.themeCard.accentDescriptionDawnsky": [
+    {
+      "type": 0,
+      "value": "Utilisée pour les indicateurs de non-lus, les mentions et les anneaux de focus. La couleur des boutons principaux ne change pas. La couleur par défaut est Aube."
+    }
+  ],
+  "settings.themeCard.accentDescriptionOther": [
+    {
+      "type": 0,
+      "value": "Utilisée pour les indicateurs de non-lus, les mentions et les anneaux de focus. La couleur des boutons principaux ne change pas. La couleur par défaut est celle de ce thème."
+    }
+  ],
+  "settings.themeCard.accentLabel": [
+    {
+      "type": 0,
+      "value": "Couleur d'accentuation"
+    }
+  ],
+  "settings.themeCard.accentUnavailableWithFallback": [
+    {
+      "type": 1,
+      "value": "reasons"
+    },
+    {
+      "type": 0,
+      "value": " La couleur d'accentuation choisie n'est pas disponible dans ce thème ; la couleur par défaut est affichée."
+    }
+  ],
+  "settings.themeCard.galleryHintDark": [
+    {
+      "type": 0,
+      "value": "Seuls les thèmes disposant d'une variante sombre sont affichés. Choisissez les thèmes clairs uniquement dans Clair."
+    }
+  ],
+  "settings.themeCard.galleryHintLight": [
+    {
+      "type": 0,
+      "value": "Seuls les thèmes disposant d'une variante claire sont affichés. Choisissez les thèmes sombres uniquement dans Sombre."
+    }
+  ],
+  "settings.themeCard.galleryHintSystem": [
+    {
+      "type": 0,
+      "value": "Seuls les thèmes disposant des variantes claire et sombre sont affichés. Choisissez les thèmes à mode unique dans Clair ou Sombre."
+    }
+  ],
+  "settings.themeCard.modeDark": [
+    {
+      "type": 0,
+      "value": "Sombre"
+    }
+  ],
+  "settings.themeCard.modeHintDark": [
+    {
+      "type": 0,
+      "value": "Force toujours l'apparence sombre quels que soient les réglages de l'appareil."
+    }
+  ],
+  "settings.themeCard.modeHintLight": [
+    {
+      "type": 0,
+      "value": "Force toujours l'apparence claire quels que soient les réglages de l'appareil."
+    }
+  ],
+  "settings.themeCard.modeHintSystemDark": [
+    {
+      "type": 0,
+      "value": "Suit le réglage clair/sombre de cet appareil. Votre système est actuellement en mode Sombre."
+    }
+  ],
+  "settings.themeCard.modeHintSystemLight": [
+    {
+      "type": 0,
+      "value": "Suit le réglage clair/sombre de cet appareil. Votre système est actuellement en mode Clair."
+    }
+  ],
+  "settings.themeCard.modeLabel": [
+    {
+      "type": 0,
+      "value": "Mode de couleur"
+    }
+  ],
+  "settings.themeCard.modeLight": [
+    {
+      "type": 0,
+      "value": "Clair"
+    }
+  ],
+  "settings.themeCard.modeSystem": [
+    {
+      "type": 0,
+      "value": "Système"
+    }
+  ],
+  "settings.themeCard.previewDescription": [
+    {
+      "type": 0,
+      "value": "Aperçu de l'application avec le thème, le mode de couleur et la couleur d'accentuation choisis."
+    }
+  ],
+  "settings.themeCard.previewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "settings.themeCard.styleDescription": [
+    {
+      "type": 0,
+      "value": "Palette de couleurs utilisée dans toute l'application. Les thèmes disposant des variantes claire et sombre s'adaptent au mode de couleur."
+    }
+  ],
+  "settings.themeCard.styleLabel": [
+    {
+      "type": 0,
+      "value": "Style de thème"
+    }
+  ],
+  "settings.themeCard.styleUnavailable": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des thèmes. Actualisez l'application pour réessayer."
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "Votre photo d’arrière-plan reste telle quelle."
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "Le service d’IA a confirmé ce montant facturé."
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Une fois que les agents s’exécutent, vous pouvez voir les coûts par modèle et par agent."
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "Certains frais sont en attente ; les montants confirmés et estimés sont donc affichés séparément."
+    }
+  ],
+  "settings.webhook.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "Votre action précédente est encore en cours. Une fois terminée, vous pourrez créer une autre URL."
+    }
+  ],
+  "settings.webhook.busyRowReason": [
+    {
+      "type": 0,
+      "value": "Votre action précédente est encore en cours. Une fois terminée, vous pourrez à nouveau faire pivoter ou révoquer."
+    }
+  ],
+  "settings.webhook.channelLabel": [
+    {
+      "type": 0,
+      "value": "Canal de destination"
+    }
+  ],
+  "settings.webhook.channelNotFound": [
+    {
+      "type": 0,
+      "value": "Canal introuvable"
+    }
+  ],
+  "settings.webhook.channelRequiredError": [
+    {
+      "type": 0,
+      "value": "Choisissez d’abord un canal de destination."
+    }
+  ],
+  "settings.webhook.copyReceiveUrlAction": [
+    {
+      "type": 0,
+      "value": "Copier l’URL de réception"
+    }
+  ],
+  "settings.webhook.copySecretAction": [
+    {
+      "type": 0,
+      "value": "Copier le secret de signature"
+    }
+  ],
+  "settings.webhook.createAction": [
+    {
+      "type": 0,
+      "value": "Créer une URL"
+    }
+  ],
+  "settings.webhook.createSubsectionLine": [
+    {
+      "type": 0,
+      "value": "Une fois cet écran quitté, le secret généré ne pourra plus être affiché."
+    }
+  ],
+  "settings.webhook.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Choisissez un canal de destination et un mode ci-dessous pour générer une URL de réception."
+    }
+  ],
+  "settings.webhook.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucune URL de webhook pour le moment."
+    }
+  ],
+  "settings.webhook.introLine1": [
+    {
+      "type": 0,
+      "value": "Générez une URL de réception pour permettre à des services externes d’envoyer des alertes vers un canal de cet espace de travail."
+    }
+  ],
+  "settings.webhook.introLine2": [
+    {
+      "type": 0,
+      "value": "Le secret n’est affiché qu’une seule fois juste après la création. Le serveur ne conserve pas la valeur en clair."
+    }
+  ],
+  "settings.webhook.modeLegend": [
+    {
+      "type": 0,
+      "value": "Mode de réception"
+    }
+  ],
+  "settings.webhook.nameHint": [
+    {
+      "type": 0,
+      "value": "Permet d’identifier cette URL dans la liste. Jusqu’à "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " caractères."
+    }
+  ],
+  "settings.webhook.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "settings.webhook.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "Alertes de déploiement (GitHub Actions)"
+    }
+  ],
+  "settings.webhook.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "Aucun canal disponible"
+    }
+  ],
+  "settings.webhook.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "Impossible de créer une URL car aucun canal n’est disponible. Créez d’abord un canal, puis revenez ici."
+    }
+  ],
+  "settings.webhook.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Demandez à un propriétaire ou à un administrateur si vous avez besoin d’une URL de réception."
+    }
+  ],
+  "settings.webhook.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et les administrateurs peuvent créer ou révoquer des URL entrantes de canal."
+    }
+  ],
+  "settings.webhook.receiveUrlLabel": [
+    {
+      "type": 0,
+      "value": "URL de réception"
+    }
+  ],
+  "settings.webhook.revealDoneAction": [
+    {
+      "type": 0,
+      "value": "Je l’ai enregistré"
+    }
+  ],
+  "settings.webhook.revokeAction": [
+    {
+      "type": 0,
+      "value": "Révoquer"
+    }
+  ],
+  "settings.webhook.revoking": [
+    {
+      "type": 0,
+      "value": "Révocation"
+    }
+  ],
+  "settings.webhook.rotateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "Faire pivoter"
+    }
+  ],
+  "settings.webhook.rotateOverlapNote": [
+    {
+      "type": 0,
+      "value": "L’ancien secret reste valide jusqu’à l’heure d’expiration ci-dessous. Mettez à jour l’expéditeur avant cette échéance."
+    }
+  ],
+  "settings.webhook.rotateSecretAction": [
+    {
+      "type": 0,
+      "value": "Faire pivoter le secret"
+    }
+  ],
+  "settings.webhook.rotating": [
+    {
+      "type": 0,
+      "value": "Rotation en cours"
+    }
+  ],
+  "settings.webhook.rowActionAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.webhook.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "Secret de signature"
+    }
+  ],
+  "settings.webhook.title": [
+    {
+      "type": 0,
+      "value": "Webhooks"
+    }
+  ],
+  "settings.workHost.checkingAccount": [
+    {
+      "type": 0,
+      "value": "Vérification du compte « "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " »."
+    }
+  ],
+  "settings.workHost.copyIdLabel": [
+    {
+      "type": 0,
+      "value": "Copier l'ID de l'hôte"
+    }
+  ],
+  "settings.workHost.copyIdSubject": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se terminant par "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.description": [
+    {
+      "type": 0,
+      "value": "Endroit où les agents exécutent réellement les commandes. Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau ; les serveurs Linux s'enregistrent automatiquement au démarrage du démon workd. Le serveur détermine l'état en ligne et l'actualise toutes les 30 secondes. Les clés d'hôte ne quittent jamais leur hôte."
+    }
+  ],
+  "settings.workHost.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau oort pour le voir apparaître ici. Les serveurs Linux s'enregistrent automatiquement au démarrage du démon workd."
+    }
+  ],
+  "settings.workHost.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucun hôte enregistré pour le moment."
+    }
+  ],
+  "settings.workHost.hostIdTail": [
+    {
+      "type": 0,
+      "value": "ID "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.lastSeenSince": [
+    {
+      "type": 0,
+      "value": "Dernière connexion "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "Vérifiez auprès d'un administrateur de l'espace de travail si votre invitation est toujours en attente."
+    }
+  ],
+  "settings.workHost.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de cet espace de travail peuvent voir la liste des hôtes enregistrés."
+    }
+  ],
+  "settings.workHost.otherPersonalDesc": [
+    {
+      "type": 0,
+      "value": "Hôte personnel d'un autre membre."
+    }
+  ],
+  "settings.workHost.refreshLabel": [
+    {
+      "type": 0,
+      "value": "Recharger la liste des hôtes"
+    }
+  ],
+  "settings.workHost.reloading": [
+    {
+      "type": 0,
+      "value": "Rechargement"
+    }
+  ],
+  "settings.workHost.revokedCountLabel": [
+    {
+      "type": 0,
+      "value": ", révoqués"
+    }
+  ],
+  "settings.workHost.revokedSince": [
+    {
+      "type": 0,
+      "value": "Révoqué "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.thisServer": [
+    {
+      "type": 0,
+      "value": "Ce serveur"
+    }
+  ],
+  "settings.workHost.title": [
+    {
+      "type": 0,
+      "value": "Hôtes enregistrés"
+    }
+  ],
+  "settings.workHost.usableCountLabel": [
+    {
+      "type": 0,
+      "value": "Disponibles"
+    }
+  ],
+  "settings.workTier.cloudTarget": [
+    {
+      "type": 0,
+      "value": "oort Cloud"
+    }
+  ],
+  "settings.workTier.hostsLoadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les hôtes enregistrés, vous ne pouvez donc pas choisir de cible pour le moment. Réessayez bientôt."
+    }
+  ],
+  "settings.workTier.hostsLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des hôtes enregistrés. Vous pourrez choisir une cible une fois la liste chargée."
+    }
+  ],
+  "settings.workTier.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Hérite des valeurs par défaut de l'espace de travail. Choisissez une autre option et enregistrez pour définir votre propre politique."
+    }
+  ],
+  "settings.workTier.loadPolicyError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la politique. Les sessions existantes restent intactes."
+    }
+  ],
+  "settings.workTier.loadWorkspaceError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les valeurs par défaut de l'espace de travail."
+    }
+  ],
+  "settings.workTier.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "Vérifiez auprès d'un administrateur de l'espace de travail si votre invitation est toujours en attente."
+    }
+  ],
+  "settings.workTier.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de cet espace de travail peuvent consulter et modifier leur propre politique."
+    }
+  ],
+  "settings.workTier.myPolicyTitle": [
+    {
+      "type": 0,
+      "value": "Ma politique"
+    }
+  ],
+  "settings.workTier.needsTargetHint": [
+    {
+      "type": 0,
+      "value": "Choisissez une cible de reprise avant d'enregistrer la reprise automatique."
+    }
+  ],
+  "settings.workTier.onlyCloudAvailable": [
+    {
+      "type": 0,
+      "value": "Aucun hôte enregistré éligible n'est disponible ; seul oort Cloud peut être sélectionné."
+    }
+  ],
+  "settings.workTier.pickTarget": [
+    {
+      "type": 0,
+      "value": "Choisir une cible"
+    }
+  ],
+  "settings.workTier.policyDescription": [
+    {
+      "type": 0,
+      "value": "Choisissez quoi faire si l'hôte exécutant une session est perdu. Modifier cette valeur n'affecte pas les sessions déjà en cours."
+    }
+  ],
+  "settings.workTier.policyTitle": [
+    {
+      "type": 0,
+      "value": "Reprise en cas de perte d'hôte"
+    }
+  ],
+  "settings.workTier.reloadPolicy": [
+    {
+      "type": 0,
+      "value": "Recharger la politique"
+    }
+  ],
+  "settings.workTier.reloadWorkspaceDefaults": [
+    {
+      "type": 0,
+      "value": "Recharger les valeurs par défaut"
+    }
+  ],
+  "settings.workTier.resumeTarget": [
+    {
+      "type": 0,
+      "value": "Cible de reprise"
+    }
+  ],
+  "settings.workTier.resumeTargetAriaLabel": [
+    {
+      "type": 0,
+      "value": "Cible de reprise pour "
+    },
+    {
+      "type": 1,
+      "value": "scopeTitle"
+    }
+  ],
+  "settings.workTier.revert": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.workTier.revertAriaLabel": [
+    {
+      "type": 0,
+      "value": "Annuler "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "settings.workTier.saveMyPolicy": [
+    {
+      "type": 0,
+      "value": "Enregistrer ma politique"
+    }
+  ],
+  "settings.workTier.saveWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "Enregistrer le défaut de l'espace de travail"
+    }
+  ],
+  "settings.workTier.savingHint": [
+    {
+      "type": 0,
+      "value": "Enregistrement de la politique."
+    }
+  ],
+  "settings.workTier.staleIneligible": [
+    {
+      "type": 0,
+      "value": "La cible enregistrée n'est pas éligible pour cette politique ; elle ne s'exécutera donc pas. Choisissez une autre cible et enregistrez."
+    }
+  ],
+  "settings.workTier.staleMissing": [
+    {
+      "type": 0,
+      "value": "La cible enregistrée ne figure plus dans le registre ; cette politique ne s'exécutera donc pas. Choisissez une autre cible et enregistrez."
+    }
+  ],
+  "settings.workTier.staleRevoked": [
+    {
+      "type": 0,
+      "value": "La cible enregistrée est un hôte révoqué ; cette politique ne s'exécutera donc pas. Choisissez une autre cible et enregistrez."
+    }
+  ],
+  "settings.workTier.unsavedHint": [
+    {
+      "type": 0,
+      "value": "Pas encore enregistré. Cliquez sur Enregistrer pour appliquer."
+    }
+  ],
+  "settings.workTier.workspaceDefaultDenied": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent consulter et modifier les valeurs par défaut de l'espace de travail. Votre politique personnelle prévaut sur ces valeurs."
+    }
+  ],
+  "settings.workTier.workspaceDefaultDesc": [
+    {
+      "type": 0,
+      "value": "S'applique aux membres qui n'ont pas défini leur propre politique. Définissez la vôtre dans Paramètres > Appareils."
+    }
+  ],
+  "settings.workTier.workspaceDefaultShortTitle": [
+    {
+      "type": 0,
+      "value": "Défaut de l'espace de travail"
+    }
+  ],
+  "settings.workTier.workspaceDefaultTitle": [
+    {
+      "type": 0,
+      "value": "Politique de reprise par défaut de l'espace de travail"
     }
   ],
   "sidebar.action.openChannelList": [

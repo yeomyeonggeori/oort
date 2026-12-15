@@ -178,5 +178,11 @@
   "inbox.feedOutcome.declined": "Declined",
   "inbox.feedOutcome.expired": "Expired",
   "inbox.feedOutcome.failed": "Failed",
-  "inbox.feedOutcome.cancelled": "Cancelled"
+  "inbox.feedOutcome.cancelled": "Cancelled",
+  "inbox.row.dmGroupTitle": "{names} and {count, plural, one {# other} other {# others}}",
+  "inbox.row.previewAuthor": "{author}: {text}",
+  "inbox.row.sourceApproval": "Approval request · {channel}",
+  "inbox.row.sourceExpressionSet": "Emoticon set · {channel}",
+  "inbox.row.sourceAgent": "Agent · {channel}",
+  "inbox.row.sourceWorkAssigned": "Work · Assigned to me"
 }

@@ -590,7 +590,6 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
     'design/atoms.tsx': 3,
     'features/conversation/MessageEditorSheet.tsx': 2,
     'screens/AgentDetailScreen.tsx': 2,
-    'screens/InboxScreen.tsx': 1,
   };
 
   it('fontSize 가 font.<역할> 이 아닌 자리가 허용 목록 안에 있다', () => {

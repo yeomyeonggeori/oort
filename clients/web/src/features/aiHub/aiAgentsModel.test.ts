@@ -31,7 +31,7 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
 
   it("팀 키는 누구나 · 팀 비용", () => {
     const r = by(rows, "김인턴");
-    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["팀 AI 키", "누구나", "팀"]);
+    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["팀 API 키", "팀원 누구나", "팀"]);
     expect(r.status).toMatchObject({ label: "활성", tone: "ok" });
   });
 
@@ -44,16 +44,16 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
 
   it("남의 구독은 소유자 이름으로 잠기고 맥 꺼짐은 팀 키 대신 답하지 않는다고 말한다", () => {
     const r = by(rows, "서연-codex");
-    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["개인 구독", "서연 님만", "서연 님 구독"]);
+    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["개인 구독", "서연 님만", "서연 님의 구독"]);
     expect(r.labels.lockedForViewer).toBe(true);
     expect(r.status).toMatchObject({ label: "맥 꺼짐", tone: "warn" });
-    expect(r.status?.detail).toContain("팀 키로 대신하지 않아요");
+    expect(r.status?.detail).toContain("팀 API 키로 대신 답하지 않아요");
   });
 
   it("개인 키는 「개인 키 · 나만」이지 구독이 아니다", () => {
     const r = by(rows, "지후-키");
-    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["개인 키", "나만", "개인 키"]);
-    expect(r.labels.mentionLine).toBe("개인 키 · 나만");
+    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["개인 API 키", "나만", "개인 API 키"]);
+    expect(r.labels.mentionLine).toBe("개인 API 키 · 나만");
     expect(r.status).toMatchObject({ label: "활성" });
   });
 
@@ -66,7 +66,7 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
 
   it("외부는 누구나 · 외부 운영자 비용", () => {
     const r = by(rows, "hermes");
-    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["외부 (직접 운영)", "누구나", "외부 운영자"]);
+    expect([r.labels.brain, r.labels.callable, r.labels.cost]).toEqual(["외부 서비스(직접 운영)", "팀원 누구나", "외부 서비스 운영자"]);
   });
 
   it("사람 멤버는 표에 없다", () => {
@@ -96,7 +96,7 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
     ] as never;
     const known = agentTableRows(koreanFormatMessage, old, conns, ME);
     expect(by(known, "옛구독").labels.brain).toBe("내 구독 (Codex CLI)");
-    expect(by(known, "옛팀").labels.brain).toBe("팀 AI 키");
+    expect(by(known, "옛팀").labels.brain).toBe("팀 API 키");
     const unknown = agentTableRows(koreanFormatMessage, old, null, ME);
     expect(by(unknown, "옛팀").labels.brain).toBeNull();
     expect(by(unknown, "옛팀").labels.callable).toBeNull();

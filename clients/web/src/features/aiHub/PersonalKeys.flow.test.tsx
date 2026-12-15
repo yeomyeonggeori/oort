@@ -312,7 +312,7 @@ describe("운영자: 발급", () => {
     pickHolder(SEOYEON);
     click("ai-personal-issue-submit");
     expect(issuePersonalKey).not.toHaveBeenCalled();
-    expect(document.querySelector("[role='alert']")?.textContent).toContain("키를 붙여 넣으세요");
+    expect(document.querySelector("[role='alert']")?.textContent).toContain("API 키를 붙여 넣어 주세요");
   });
 
   it("사용 중인 키가 있는 사람은 받는 사람 목록에서 빠진다", async () => {
@@ -341,12 +341,12 @@ describe("영어로 켠 운영자 구획 (#6831)", () => {
     vi.mocked(listPersonalKeys).mockResolvedValue([]);
     mount("operator", ME, { locale: enLocale });
     const section = await until("ai-personal-keys");
-    await waitFor(() => expect(section.textContent).toContain("No personal keys issued yet"));
+    await waitFor(() => expect(section.textContent).toContain("No personal API keys yet"));
     expect(section.textContent).toContain("Personal API keys");
     expect(section.textContent).not.toMatch(/[가-힣]/);
     click("ai-personal-issue");
     const dialog = await until("ai-personal-issue-dialog");
-    expect(dialog.textContent).toContain("Issue personal key");
+    expect(dialog.textContent).toContain("Issue personal API key");
     expect(dialog.textContent).not.toMatch(/[가-힣]/);
     click("ai-personal-issue-submit");
     await waitFor(() => expect(dialog.textContent).toContain("Choose a recipient."));
@@ -403,7 +403,7 @@ describe("권한 어긋남(403)과 응답 없음", () => {
     vi.mocked(listPersonalKeys).mockRejectedValue(new ApiError(403, "forbidden"));
     mount("operator");
     const note = await until("ai-personal-keys-forbidden");
-    expect(note.textContent).toContain("소유자·관리자만");
+    expect(note.textContent).toContain("소유자와 관리자만");
     expect(byId("ai-personal-keys-error")).toBeNull();
     expect(byId("ai-personal-issue")).toBeNull();
   });

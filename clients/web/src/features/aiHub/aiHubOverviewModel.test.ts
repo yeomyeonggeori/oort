@@ -107,7 +107,7 @@ describe("팀 AI 키 카드", () => {
     const card = teamKeysCard({ state: "denied" }, koreanFormatMessage);
     expect(card.chips).toEqual([]);
     expect(card.permission).toBe("operator");
-    expect(card.note).toContain("운영자만 보고 바꿀 수 있어요");
+    expect(card.note).toContain("서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요");
   });
   it("연결됨과 없음", () => {
     expect(texts(teamKeysCard({ state: "ok", value: { configured: true, format: "anthropic" } }, koreanFormatMessage))).toEqual(["Anthropic 연결됨"]);
@@ -143,19 +143,19 @@ describe("에이전트 카드", () => {
     };
     const koCard = agentsCard(input, koreanFormatMessage);
     expect(koCard.badge).toBe("3명");
-    expect(texts(koCard)).toEqual(["누구나 부름 2", "한 사람만 1"]);
+    expect(texts(koCard)).toEqual(["팀원 누구나 부를 수 있어요 · 2개", "한 사람만 부를 수 있어요 · 1개"]);
 
     const enCard = agentsCard(input, englishFormatMessage);
     expect(enCard.badge).toBe("3 agents");
-    expect(texts(enCard)).toEqual(["Anyone can call 2", "One person only 1"]);
+    expect(texts(enCard)).toEqual(["Any teammate can call · 2", "Only one person can call · 1"]);
   });
 
   it("연결 목록을 못 읽으면 누가 부르는지 모르고, 모두 부름으로 세지 않는다", () => {
     const card = agentsCard({ roster, connections: { state: "denied" } }, koreanFormatMessage);
-    expect(texts(card)).toEqual(["쓰는 AI를 아직 몰라요 3"]);
+    expect(texts(card)).toEqual(["쓰는 AI를 확인하지 못했어요 · 3개"]);
 
     const enCard = agentsCard({ roster, connections: { state: "denied" } }, englishFormatMessage);
-    expect(texts(enCard)).toEqual(["AI unknown 3"]);
+    expect(texts(enCard)).toEqual(["AI unknown · 3"]);
     expect(texts(enCard).join(" ")).not.toMatch(/[가-힣]/);
   });
 
@@ -182,9 +182,9 @@ describe("답하는 에이전트 줄 (머리 카드 공용)", () => {
       formatMessage: koreanFormatMessage,
     });
     expect(memberView.map((item) => item.label)).toEqual([
-      "hermes · 팀 AI 키",
-      "helper-a · 팀 AI 키",
-      "helper-b · 외부",
+      "hermes · 팀 API 키",
+      "helper-a · 팀 API 키",
+      "helper-b · 외부 서비스",
     ]);
 
     const otherView = respondingAgentsList({
@@ -194,8 +194,8 @@ describe("답하는 에이전트 줄 (머리 카드 공용)", () => {
       formatMessage: koreanFormatMessage,
     });
     expect(otherView.map((item) => item.label)).toEqual([
-      "helper-a · 팀 AI 키",
-      "helper-b · 외부",
+      "helper-a · 팀 API 키",
+      "helper-b · 외부 서비스",
     ]);
 
     const deniedView = respondingAgentsList({
@@ -212,7 +212,7 @@ describe("외부 연결 카드", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
     const card = externalCard({ apps: ok(2), incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) }, koreanFormatMessage);
     expect(card.badge).toBe("6개");
-    expect(texts(card)).toEqual(["앱 2", "채널로 들어오는 주소 1", "밖으로 보내는 알림 2", "외부 에이전트 연결 1"]);
+    expect(texts(card)).toEqual(["앱 2", "채널로 들어오는 주소 1", "외부로 보내는 알림 2", "외부 에이전트 연결 1"]);
   });
 
   it("권한 없음과 못 읽음은 0이 아니고 합계도 막으며 워크스페이스 권한 표시를 세운다", () => {
@@ -223,14 +223,14 @@ describe("외부 연결 카드", () => {
     );
     expect(card.badge).toBeNull();
     expect(card.permission).toBe("workspaceAdmin");
-    expect(texts(card)).toEqual(["앱 2", "밖으로 보내는 알림 읽지 못했어요", "외부 에이전트 연결 확인하는 중이에요"]);
+    expect(texts(card)).toEqual(["앱 2", "외부로 보내는 알림 읽지 못했어요", "외부 에이전트 연결 확인하는 중이에요"]);
   });
 
   it("서버가 앱 목록을 싣지 않으면 「앱」 칩이 서지 않고 합계는 나머지 셋으로 낸다 (#3860)", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
     const card = externalCard({ apps: READ_ABSENT, incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) }, koreanFormatMessage);
     // 「읽지 못했어요」가 아니다: 이 서버는 몇 번을 다시 물어도 같은 답을 한다.
-    expect(texts(card)).toEqual(["채널로 들어오는 주소 1", "밖으로 보내는 알림 2", "외부 에이전트 연결 1"]);
+    expect(texts(card)).toEqual(["채널로 들어오는 주소 1", "외부로 보내는 알림 2", "외부 에이전트 연결 1"]);
     expect(card.badge).toBe("4개");
   });
 
@@ -262,7 +262,7 @@ describe("외부 연결 카드", () => {
       englishFormatMessage
     );
     expect(full.badge).toBe("3 items");
-    expect(texts(full)).toEqual(["Apps 2", "Incoming addresses 0", "Outgoing alerts 0", "External agent links 1"]);
+    expect(texts(full)).toEqual(["Apps 2", "Incoming addresses 0", "Outgoing notifications 0", "External agent links 1"]);
     expect([full.title, full.meaning, full.badge ?? "", full.linkLabel, ...texts(full)].join(" ")).not.toMatch(
       /[가-힣]/
     );
@@ -271,7 +271,7 @@ describe("외부 연결 카드", () => {
       { apps: ok(2), incoming: { state: "denied" }, outgoing: { state: "error" }, externalAgents: READ_LOADING },
       englishFormatMessage
     );
-    expect(texts(partial)).toEqual(["Apps 2", "Outgoing alerts Could not load", "External agent links Checking"]);
+    expect(texts(partial)).toEqual(["Apps 2", "Outgoing notifications Could not load", "External agent links Checking"]);
     expect(texts(partial).join(" ")).not.toMatch(/[가-힣]/);
   });
 });
@@ -299,7 +299,7 @@ describe("기억 카드", () => {
   it("켜짐 · 멈춤 · 꺼짐 × 요약 있음 · 없음 여섯 조합의 칩과 /ai/memory 링크를 만든다", () => {
     const cases: ReadonlyArray<[{ enabled: boolean; paused: boolean; configured: boolean }, string[]]> = [
       [{ enabled: true, paused: false, configured: true }, ["켜짐"]],
-      [{ enabled: true, paused: false, configured: false }, ["켜짐", "요약 쉬는 중"]],
+      [{ enabled: true, paused: false, configured: false }, ["켜짐", "새 요약 중지"]],
       [{ enabled: true, paused: true, configured: true }, ["멈춤"]],
       [{ enabled: true, paused: true, configured: false }, ["멈춤"]],
       [{ enabled: false, paused: false, configured: true }, ["꺼짐"]],
@@ -332,7 +332,7 @@ describe("기억 카드", () => {
     expect(card.title).toBe("Memory");
     expect(card.meaning).not.toMatch(/[가-힣]/);
     expect(card.linkLabel).toBe("Open memory");
-    expect(texts(card)).toEqual(["On", "Summary paused"]);
+    expect(texts(card)).toEqual(["On", "New summaries paused"]);
   });
 });
 
@@ -347,7 +347,7 @@ describe("영어로 켠 개요 (#6831)", () => {
       externalCard({ apps: ok(1), incoming: ok(0), outgoing: ok(0), externalAgents: ok(0) }, englishFormatMessage),
     ];
     const texts = cards.flatMap((card) => [card.title, card.meaning, card.badge ?? "", card.note ?? "", card.linkLabel, ...texts_(card)]);
-    expect(cards[1]!.note).toBe("Only operators can view and change the team key. Ask an operator if you need a change.");
+    expect(cards[1]!.note).toBe("Only server operators can view or change team API key settings. Ask a server operator for help.");
     for (const text of texts) expect(text, text).not.toMatch(/[가-힣]/);
   });
 });

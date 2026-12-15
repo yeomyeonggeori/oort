@@ -136,9 +136,9 @@ describe("운영자 구획 문구(사전으로 옮긴 한국어 그대로, #6831
     const K = PERSONAL_KEYS_OPERATOR_KEYS;
     expect(koCatalog[K.heading]).toBe("개인 API 키");
     expect(koCatalog[K.operatorBody]).toBe(
-      "사람마다 하나씩 발급해요. 발급받은 사람의 본인 전용 에이전트만 이 키로 대답하고, 팀 키로 대신 대답하지 않아요."
+      "한 사람에게 하나씩 발급해요. 받은 사람만 부를 수 있는 에이전트가 이 키를 써요. 팀 API 키로 대신 답하지 않아요."
     );
-    expect(koCatalog[K.form.keyRequired]).toBe("키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요.");
+    expect(koCatalog[K.form.keyRequired]).toBe("API 키를 붙여 넣어 주세요. 저장한 키는 다시 볼 수 없어 매번 입력해야 해요.");
     expect(koCatalog[K.form.cancel]).toBe("취소");
     const keys: string[] = [];
     const walkKeys = (v: unknown): void => {

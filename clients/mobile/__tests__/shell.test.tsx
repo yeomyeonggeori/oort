@@ -686,9 +686,10 @@ describe('the 인박스 tab', () => {
     fireEvent.press(screen.getByTestId('inbox-tab-mentions'));
 
     await waitFor(() => expect(screen.getByTestId('inbox-list')).toBeTruthy());
-    // The sentence is the core's: actor, then predicate, then the quoted body.
-    expect(screen.getByText('@kim-intern')).toBeTruthy();
-    expect(screen.getByText(' 나를 불렀어요')).toBeTruthy();
+    // #7511: 에이전트도 핸들이 아니라 표시 이름을 쓰고, 공용 줄에 출처(#general)와 본문을 세운다.
+    expect(screen.getByText('김인턴')).toBeTruthy();
+    expect(screen.queryByText('@kim-intern')).toBeNull();
+    expect(screen.getByText('#general')).toBeTruthy();
     expect(screen.getByText('이거 확인 부탁드립니다')).toBeTruthy();
   });
 

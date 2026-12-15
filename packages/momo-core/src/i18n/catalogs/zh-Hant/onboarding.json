@@ -92,5 +92,15 @@
   "onboarding.startCards.close": "關閉「{title}」卡片",
   "onboarding.startCards.sidebarAgents": "智慧代理",
   "onboarding.startCards.sidebarOnlyMe": "僅自己",
-  "onboarding.startCards.sidebarConnect": "連線智慧代理"
+  "onboarding.startCards.sidebarConnect": "連線智慧代理",
+  "onboarding.phoneAiTeam.heading": "團隊 API 金鑰 · 此伺服器",
+  "onboarding.phoneAiTeam.loading": "正在載入團隊 API 金鑰…",
+  "onboarding.phoneAiTeam.operatorOnly": "只有伺服器營運者可以變更團隊 API 金鑰或檢查其連線。",
+  "onboarding.phoneAiTeam.keyName": "團隊 API 金鑰",
+  "onboarding.phoneAiTeam.empty": "還沒有團隊 API 金鑰。團隊代理需要金鑰才能回覆。",
+  "onboarding.phoneAiTeam.offline": "你處於離線狀態，無法檢查團隊 API 金鑰。",
+  "onboarding.phoneAiCard.foot": "請在 Mac 或網頁版輸入 API 金鑰。",
+  "onboarding.phoneAiTeam.loadFailed": "無法載入團隊 API 金鑰。{reason}",
+  "onboarding.phoneAiTeam.changeOnMac": "{reason} 請在 Mac 或網頁版變更 API 金鑰。",
+  "onboarding.phoneAiTeam.configuredName": "{endpoint} · 團隊 API 金鑰"
 }

@@ -337,7 +337,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     const navs = [...el.querySelectorAll("nav")];
     expect(navs).toHaveLength(1);
     expect(el.querySelector('[data-testid="ai-hub-top-tabs"]')).toBeNull();
-    expect(navs[0]?.getAttribute("aria-label")).toBe("AI 구획");
+    expect(navs[0]?.getAttribute("aria-label")).toBe("AI 메뉴");
 
     const tabs = [...el.querySelectorAll<HTMLAnchorElement>('[data-testid="ai-hub-tabs"] a[data-underline-tab]')];
     expect(tabs).toHaveLength(6);
@@ -413,11 +413,11 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     memoryApi.getMemoryNotice.mockResolvedValue(makeNotice({ enabled: true, paused: false, configured: false }));
     const unsetOverview = await mountAt("/ai");
     await waitFor(() =>
-      expect(unsetOverview.querySelector('[data-testid="ai-hub-card-memory"]')?.textContent).toContain("요약 쉬는 중")
+      expect(unsetOverview.querySelector('[data-testid="ai-hub-card-memory"]')?.textContent).toContain("새 요약 중지")
     );
     expect(unsetOverview.querySelectorAll('[data-testid="ai-hub-tab-memory"] [data-underline-tab-dot]')).toHaveLength(1);
     expect(unsetOverview.querySelector('[data-testid="ai-hub-tab-memory"] .sr-only')?.textContent).toContain(
-      "요약 쉬는 중"
+      "새 요약 중지"
     );
 
     act(() => root?.unmount());
@@ -427,7 +427,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
 
     const unsetMemoryPane = await mountAt("/ai/memory");
     await waitFor(() =>
-      expect(unsetMemoryPane.querySelector('[data-testid="ai-memory-chips"]')?.textContent).toContain("요약 쉬는 중")
+      expect(unsetMemoryPane.querySelector('[data-testid="ai-memory-chips"]')?.textContent).toContain("새 요약 중지")
     );
     expect(unsetMemoryPane.querySelectorAll('[data-testid="ai-hub-tab-memory"] [data-underline-tab-dot]')).toHaveLength(1);
     expect(unsetMemoryPane.querySelector('[data-testid="ai-memory-summary-banner"]')).not.toBeNull();
@@ -444,7 +444,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
       expect(configuredOverview.querySelector('[data-testid="ai-hub-card-memory"]')?.textContent).toContain("켜짐")
     );
     expect(configuredOverview.querySelector('[data-testid="ai-hub-card-memory"]')?.textContent).not.toContain(
-      "요약 쉬는 중"
+      "새 요약 중지"
     );
     expect(configuredOverview.querySelectorAll('[data-testid="ai-hub-tab-memory"] [data-underline-tab-dot]')).toHaveLength(0);
 
@@ -458,7 +458,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
       expect(configuredMemoryPane.querySelector('[data-testid="ai-memory-chips"]')?.textContent).toContain("켜짐")
     );
     expect(configuredMemoryPane.querySelector('[data-testid="ai-memory-chips"]')?.textContent).not.toContain(
-      "요약 쉬는 중"
+      "새 요약 중지"
     );
     expect(configuredMemoryPane.querySelectorAll('[data-testid="ai-hub-tab-memory"] [data-underline-tab-dot]')).toHaveLength(0);
     expect(configuredMemoryPane.querySelector('[data-testid="ai-memory-summary-banner"]')).toBeNull();
@@ -470,7 +470,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     await waitFor(() =>
       expect(unset.querySelectorAll('[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]')).toHaveLength(1)
     );
-    expect(unset.querySelector('[data-testid="ai-hub-tab-teamKeys"] .sr-only')?.textContent).toContain("요약 쉬는 중");
+    expect(unset.querySelector('[data-testid="ai-hub-tab-teamKeys"] .sr-only')?.textContent).toContain("새 요약 중지");
 
     act(() => root?.unmount());
     unset.remove();
@@ -512,11 +512,11 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     expect(memoryApi.getMemoryNotice).not.toHaveBeenCalled();
   });
 
-  it("탭 이름은 「모델과 키」이고 그 탭 안 카드 제목 「팀 AI 키」와 용어집 낱말은 그대로다", async () => {
+  it("탭 이름은 「모델과 키」이고 그 탭 안 카드 제목 「팀 API 키」와 용어집 낱말은 그대로다", async () => {
     const teamKeysEl = await mountAt("/ai/team-keys");
     expect(teamKeysEl.querySelector('[data-testid="ai-hub-tab-teamKeys"]')?.textContent).toBe("모델과 키");
-    expect(teamKeysEl.querySelector('[data-testid="ai-hub-pane-teamKeys"] h2')?.textContent).toBe("팀 AI 키");
-    expect(koreanFormatMessage(glossaryEntry("teamAiKey").termKey)).toBe("팀 AI 키");
+    expect(teamKeysEl.querySelector('[data-testid="ai-hub-pane-teamKeys"] h2')?.textContent).toBe("팀 API 키");
+    expect(koreanFormatMessage(glossaryEntry("teamAiKey").termKey)).toBe("팀 API 키");
   });
 
   it("운영자의 가짜 서버 답에서 「같은 서버의 Hermes」 카드 수: 개요 1 · 모델과 키 1 · 에이전트 0 · 외부 연결 0 · 기억 0 · 내 도구 0", async () => {
@@ -655,7 +655,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     expect(select.getAttribute("aria-label")).toBe("답하는 모델 고르기");
     expect(el.querySelector('[data-testid="ai-cohosted-model-permission"]')?.textContent).toBe("운영자만 바꿔요");
     expect(el.querySelector('[data-testid="ai-cohosted-model-help"]')?.textContent).toBe(
-      "바꾸면 다음 답부터 새 모델로 나가요."
+      "다음 답부터 새 모델을 써요."
     );
     expect(el.querySelector('[data-testid="ai-cohosted-other-agents"]')?.textContent).toContain("다른 에이전트");
     expect(el.querySelector('[data-testid="ai-cohosted-other-agents"]')?.textContent).toContain("팀 도우미");
@@ -691,7 +691,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     expect(memberHero.textContent).toContain("Hermes");
     expect(memberHero.textContent).toContain("팀 도우미");
     expect(el.querySelector('[data-testid="ai-hub-hero-operator-note"]')?.textContent).toBe(
-      "어떤 모델로 답하는지는 운영자가 정해요."
+      "답변에 쓸 모델은 서버 운영자가 정해요."
     );
 
     // 권한 표시 낱말이 자리마다 맞다(서버 몫 = 운영자만 바꿔요, 워크스페이스 몫 = 소유자·관리자만 바꿔요, 뒤바뀐 자리 0)
@@ -740,7 +740,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
   it("영어 화면의 「내 도구」 및 「기억」 경로에서 탭과 낭독 이름에 한글이 없다", async () => {
     const el = await mountAt("/ai/accounts", enLocale);
     const nav = el.querySelector('[data-testid="ai-hub-tabs"]');
-    expect(nav?.getAttribute("aria-label")).toBe("AI sections");
+    expect(nav?.getAttribute("aria-label")).toBe("AI menu");
     expect(tabLabels(el)).toEqual([
       "Overview",
       "Agents",

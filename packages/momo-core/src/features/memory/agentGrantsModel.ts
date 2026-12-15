@@ -9,6 +9,7 @@ import {
   WireShapeError,
 } from "../../lib/wire";
 import { serverSaysAbsent } from "../capabilities/serverSurfaces";
+import type { MemoryOperatorSwitches } from "./model";
 
 // =============================================================================
 // Per-agent team-memory read grants (ADR-0196 증보 2026-12-02 · ADR-0229 D2 · D3,
@@ -145,6 +146,59 @@ export function agentExecutionSide(
     case "external_connection":
       return "outside_server";
   }
+}
+
+/**
+ * Three-way display grouping confirmed by owner (2026-12-14, G1):
+ * server-hosted places render as 「서버 안」, local machines as 「주인 컴퓨터」,
+ * and external connections as 「외부 연결」.
+ */
+export const AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUPS = [
+  "inside_server",
+  "local_machine",
+  "external_connection",
+] as const;
+export type AgentTeamMemoryExecutionPlaceGroup =
+  (typeof AGENT_TEAM_MEMORY_EXECUTION_PLACE_GROUPS)[number];
+
+export function agentExecutionPlaceGroup(
+  place: AgentTeamMemoryExecutionPlace
+): AgentTeamMemoryExecutionPlaceGroup {
+  switch (place) {
+    case "same_server":
+    case "shared_runner":
+    case "dedicated_runner":
+      return "inside_server";
+    case "local_machine":
+      return "local_machine";
+    case "external_connection":
+      return "external_connection";
+  }
+}
+
+export const MEMORY_OPERATOR_SWITCH_NOTICE_KINDS = [
+  "both_off",
+  "read_tools_off",
+  "off_server_off",
+] as const;
+export type MemoryOperatorSwitchNoticeKind =
+  (typeof MEMORY_OPERATOR_SWITCH_NOTICE_KINDS)[number];
+
+/**
+ * Returns which operator-disabled notice line to display to workspace admins,
+ * or `null` when both operator switches are on or when the server did not send
+ * `operatorSwitches` (never invents an off-state for older servers).
+ */
+export function deriveMemoryOperatorSwitchNotice(
+  switches: MemoryOperatorSwitches | undefined
+): MemoryOperatorSwitchNoticeKind | null {
+  if (switches === undefined) return null;
+  if (!switches.readToolsEnabled && !switches.offServerDeliveryEnabled) {
+    return "both_off";
+  }
+  if (!switches.readToolsEnabled) return "read_tools_off";
+  if (!switches.offServerDeliveryEnabled) return "off_server_off";
+  return null;
 }
 
 export type AgentTeamMemoryClassificationDisplay =

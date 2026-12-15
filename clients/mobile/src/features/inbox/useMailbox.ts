@@ -12,6 +12,7 @@ import {apiBase} from '@momo/core/runtime/host';
 import type {
   InboxServerFilter,
   ServerInboxPage,
+  TeamMemoryAdminNotice,
 } from '@momo/core/features/inbox/serverInbox';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
@@ -85,6 +86,8 @@ export type MailboxSource = 'probing' | 'server' | 'composed';
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 투영 첫 페이지의 팀 기억 관리자 알림(#7381 · #7411). 구 서버·비어 있으면 `[]`. */
+  teamMemoryNotices: TeamMemoryAdminNotice[];
   hasMore: boolean;
   isFetchingMore: boolean;
   fetchMore: () => void;
@@ -197,6 +200,11 @@ export function useMailbox(
     return [...orderMailbox(tasks), ...server];
   }, [needsAction.items, query.data, context, nowMs, readStates.byChannel, formatMessage]);
 
+  const teamMemoryNotices = useMemo<TeamMemoryAdminNotice[]>(
+    () => query.data?.pages?.[0]?.teamMemoryNotices ?? [],
+    [query.data],
+  );
+
   const refetch = useCallback((): Promise<unknown> => {
     return Promise.all([
       surface.isError ? surface.refetch() : query.refetch(),
@@ -210,6 +218,7 @@ export function useMailbox(
     source: serverOn ? 'server' : 'probing',
     // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
     entries: serverOn && !(query.isError && !query.data) ? entries : [],
+    teamMemoryNotices: serverOn && !(query.isError && !query.data) ? teamMemoryNotices : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     fetchMore: () => void query.fetchNextPage(),
@@ -248,6 +257,24 @@ export function useMarkInboxItemRead() {
     (entry: MailboxEntry) => {
       if (entry.itemId === undefined || !entry.unread) return;
       void markInboxItemRead(workspaceId, entry.itemId)
+        .then(() => invalidateMailbox())
+        .catch(() => undefined);
+    },
+    [workspaceId, invalidateMailbox],
+  );
+}
+
+/**
+ * 팀 기억 관리자 알림 줄을 눌렀을 때 서버에 읽음으로 보낸다(#7381 · #7411).
+ * 실패해도 허용 목록 페이지는 열린다: 읽음은 다음 조회가 바로잡는다.
+ */
+export function useMarkTeamMemoryNoticeRead() {
+  const {workspaceId} = useSession();
+  const invalidateMailbox = useInvalidateMailbox();
+  return useCallback(
+    (notice: TeamMemoryAdminNotice) => {
+      if (notice.readAtMs !== null) return;
+      void markInboxItemRead(workspaceId, notice.id)
         .then(() => invalidateMailbox())
         .catch(() => undefined);
     },
@@ -486,6 +513,7 @@ function useComposedMailbox(
     isFetchingMore: false,
     fetchMore: () => undefined,
     entries,
+    teamMemoryNotices: [],
     isLoading:
       enabled &&
       (context.isLoading ||

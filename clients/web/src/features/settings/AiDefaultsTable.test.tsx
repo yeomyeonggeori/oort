@@ -21,6 +21,7 @@ import { koreanLocale } from "@/testing/koLocale";
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
+let defaultKo: AppLocale;
 
 const TEAM: AiDefaultsTeamKey = { status: "present", name: "https://api.openai.com/v1", failed: false, modelCount: 12 };
 
@@ -28,8 +29,16 @@ function render<P extends object>(node: (props: P) => ReturnType<typeof AiDefaul
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root?.render(createElement(node, props)));
+  act(() =>
+    root?.render(
+      createElement(LocaleProvider, { locale: defaultKo, children: createElement(node, props) })
+    )
+  );
 }
+
+beforeAll(async () => {
+  defaultKo = await koreanLocale();
+});
 
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
@@ -86,7 +95,7 @@ describe("기본 AI 표 화면", () => {
     // 앱 명령은 팀 키 하나 + 준비 중인 내 구독(고를 수 없음).
     const app = q("ai-default-appCommand-select") as HTMLElement;
     expect(listboxChoices(app).map((o) => [o.label, o.disabled])).toEqual([
-      ["팀 AI 키 · api.openai.com", false],
+      ["팀 API 키 · api.openai.com", false],
       ["내 구독 · 준비 중", true],
     ]);
     // 앱 명령의 모델 줄은 한 번만 선다(저장 값이 팀 키여도).
@@ -131,17 +140,17 @@ describe("기본 AI 표 화면", () => {
   it("운영자 판정은 서버 답을 따른다: 403이면 운영자만 바꿀 수 있다는 줄", () => {
     render(AiDefaultsTable, { teamKey: { status: "hidden" }, operator: false, browserTab: false });
     expect(q("ai-defaults-team-foot")?.dataset.operator).toBe("no");
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 이 서버의 운영자만 바꿀 수 있어요.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("서버 운영자만 팀 설정을 바꿀 수 있어요.");
     // 팀 키가 있다고 단정하지 않는다: 앱 명령은 고르는 칸이 아니라 이유 칸.
     expect(q("ai-default-appCommand-select")).toBeNull();
-    expect(q("ai-default-appCommand")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
+    expect(q("ai-default-appCommand")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
   });
 
   it("팀 키가 없으면 앱 명령·팀 에이전트는 막히고 이유를 말한다", () => {
     render(AiDefaultsTable, { teamKey: { status: "absent" }, operator: true, browserTab: false });
     expect(q("ai-default-appCommand-select")).toBeNull();
-    expect(q("ai-default-appCommand-fallback")?.textContent).toContain("운영자가 팀 AI 키를 넣으면 쓸 수 있어요");
+    expect(q("ai-default-appCommand-fallback")?.textContent).toContain("운영자가 팀 API 키를 넣으면 쓸 수 있어요");
     expect(q("ai-default-teamAgent-fallback")?.textContent).toContain("내 구독으로 넘어가지 않아요");
   });
 
@@ -306,7 +315,7 @@ describe("기본 AI 표 팀 줄 저장 (#3042)", () => {
 describe("팀 줄 상태 (design-review #3042)", () => {
   it("읽는 중에는 불러오지 못했다고 말하지 않는다", () => {
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ status: "loading", value: null }) });
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 운영자만 바꿔요.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("서버 운영자만 팀 설정을 바꿀 수 있어요.");
     act(() => root?.unmount());
     host?.remove();
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ status: "error", value: null }) });
@@ -317,13 +326,13 @@ describe("팀 줄 상태 (design-review #3042)", () => {
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ offline: true }) });
     const select = q("ai-default-teamAgent-select") as HTMLSelectElement;
     expect(select.disabled).toBe(true);
-    expect(q("ai-default-teamAgent-note")?.textContent).toBe("You're offline, so you can't change this right now.");
+    expect(q("ai-default-teamAgent-note")?.textContent).toBe("오프라인이라 지금은 바꿀 수 없어요.");
     expect(select.getAttribute("aria-describedby")).toContain("ai-default-teamAgent-note");
     act(() => root?.unmount());
     host?.remove();
     // 확인 전에도: 잠긴 확인 버튼을 누르라고 하지 않는다.
     render(AiDefaultsTable, { teamKey: TEAM, operator: true, browserTab: false, team: teamState({ offline: true, links: [] }) });
-    expect(q("ai-default-teamAgent-note")?.textContent).toBe("You're offline, so you can't change this right now.");
+    expect(q("ai-default-teamAgent-note")?.textContent).toBe("오프라인이라 지금은 바꿀 수 없어요.");
     expect(q("ai-default-teamAgent-model")).toBeNull();
   });
 
@@ -496,9 +505,9 @@ describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 �
     expect(me!.querySelector('[data-testid="ai-default-localTerminal-select"]')?.getAttribute("role")).toBe("combobox");
     expect(me!.querySelector('[data-testid="ai-default-remoteWork-select"]')?.getAttribute("role")).toBe("combobox");
     // 팀 키를 읽을 수 없는 사람에게 앱 명령은 잠긴 내 줄이다.
-    expect(q("ai-default-appCommand-who")?.textContent).toBe("지금은 팀 키만 써요");
+    expect(q("ai-default-appCommand-who")?.textContent).toBe("지금은 팀 API 키만 써요");
     // 표 아래 문장은 옛 표 이름(「기본 AI」)으로 부르지 않는다.
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 설정은 볼 수만 있어요. 서버 운영자만 바꿀 수 있어요.");
   });
 
   it("「나만」 줄의 값은 설정 판과 같은 저장 칸(이 기기)에 같은 모양으로 저장된다", () => {
@@ -523,12 +532,11 @@ describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 �
     expect(chips).toHaveLength(1);
     expect(chips[0]?.getAttribute("data-status-chip")).toBe("warn");
     expect(chips[0]?.closest('[data-testid="ai-default-summary"]')).not.toBeNull();
-    expect(chips[0]?.textContent).toBe("요약 쉬는 중");
+    expect(chips[0]?.textContent).toBe("새 요약 중지");
     const bands = document.querySelectorAll('[data-testid$="-resting-band"]');
     expect(bands).toHaveLength(1);
     expect(bands[0]?.closest('[data-testid="ai-default-summary"]')).not.toBeNull();
-    expect(bands[0]?.textContent).toContain("채널 요약은 여기서 AI를 고를 때까지 만들지 않아요.");
-    expect(bands[0]?.textContent).toContain("팀 기억도 새 요약을 쌓지 않아요.");
+    expect(bands[0]?.textContent).toContain("여기서 AI를 고를 때까지 채널 요약과 팀 기억 요약을 새로 만들지 않아요.");
     act(() => root?.unmount());
     host?.remove();
     render(HubKo, {

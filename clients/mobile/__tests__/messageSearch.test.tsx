@@ -337,7 +337,7 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
         return dmGate.then(() => jsonResponse(200, {channel: DM_LUNA, created: false}));
       }
       if (url.includes('/channels')) {
-        return jsonResponse(200, {channels: [CH_PROJECT, CH_DESIGN, CH_LAUNCH]});
+        return jsonResponse(200, {channels: [CH_PROJECT, CH_DESIGN, CH_LAUNCH, DM_LUNA]});
       }
       return undefined;
     });
@@ -418,6 +418,23 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
       'search-group-messages',
     ].map(id => JSON.stringify(screen.toJSON()).indexOf(id));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('#7511 검색 결과 출처는 인박스와 같은 공용 줄 규칙을 쓴다 — 채널은 #이름, DM 은 상대 이름을 반복하지 않고 DM', async () => {
+    searchMessages.mockResolvedValue({
+      hits: [hit(1, CH_LAUNCH.id), hit(2, DM_LUNA.id)],
+    });
+    await mountSearch();
+    press('search-kind-messages');
+    enter('루나');
+    await searched();
+
+    const rows = screen.getAllByTestId('search-result');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByTestId('feed-row-source')).toHaveTextContent('#출시-준비');
+    // DM 안의 글: 제목이 「루나」일 때 출처는 「루나」를 반복하지 않고 「DM」이다.
+    expect(within(rows[1]).getByTestId('feed-row-source')).toHaveTextContent('DM');
+    expect(within(rows[1]).getByTestId('feed-row-source')).not.toHaveTextContent('루나');
   });
 
   it('칩이 종류를 좁힌다 — 「전체」의 메시지 묶음은 셋까지이고 「더 보기」는 「메시지」 칩으로, 「채널」·「사람」은 서버를 다시 부르지 않는다', async () => {

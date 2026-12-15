@@ -21,6 +21,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 import { useWorkHosts } from "./workHostsQuery";
 import { CardBody, WorkspaceTierPolicySection } from "./workTierPolicy";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 설정 > 실행 호스트 (#3578 S4; R-1 §5 + AX-6a / MOMO-617). 워크스페이스에 등록된
@@ -35,13 +36,6 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 //
 // 카드마다 자기 질의를 들어서, 운영자 전용 403이 다른 카드를 비우지 않는다.
 // =============================================================================
-
-/** Shared by every state of 등록된 호스트 so the verb never changes on the reader. */
-const REGISTRY_REFRESH_LABEL = "등록 목록 다시 불러오기";
-
-const REGISTRY_TITLE = "등록된 호스트";
-const REGISTRY_DESCRIPTION =
-  "에이전트가 실제로 명령을 돌리는 자리예요. 데스크탑 앱은 설정의 「기기」에서 이 맥을 등록하고, 리눅스 서버의 workd 데몬은 스스로 등록해요. 온라인 여부는 서버가 정하고 30초마다 다시 읽어요. 호스트 키는 그 호스트를 떠나지 않아요.";
 
 export function WorkHostSection({
   workspaceId,
@@ -95,6 +89,7 @@ function RegistryRefreshButton({
   // minute on its own is a moving target in the tab order and a flicker nobody
   // asked for. The label is the accessible name, so it moves only when the
   // person moved it.
+  const formatMessage = useFormatMessage();
   const [reloading, setReloading] = useState(false);
 
   async function reload() {
@@ -116,7 +111,9 @@ function RegistryRefreshButton({
       onClick={() => void reload()}
       data-testid="work-hosts-refresh"
     >
-      {reloading ? "다시 불러오는 중" : REGISTRY_REFRESH_LABEL}
+      {reloading
+        ? formatMessage("settings.workHost.reloading")
+        : formatMessage("settings.workHost.refreshLabel")}
     </Button>
   );
 }
@@ -139,7 +136,12 @@ function RegistryBlock({
   memberId: string;
   offline: boolean;
 }) {
-  const frame = { title: REGISTRY_TITLE, description: REGISTRY_DESCRIPTION, testId: "work-hosts-card" };
+  const formatMessage = useFormatMessage();
+  const frame = {
+    title: formatMessage("settings.workHost.title"),
+    description: formatMessage("settings.workHost.description"),
+    testId: "work-hosts-card",
+  };
 
   if (hosts.isPending) {
     return (
@@ -162,8 +164,8 @@ function RegistryBlock({
           {isOperatorDenied(hosts.error) ? (
             <OperatorNotice
               bare
-              who="등록된 호스트 목록은 이 워크스페이스의 멤버만 볼 수 있어요."
-              contact="초대가 아직 처리되지 않았는지 워크스페이스 관리자에게 확인하세요."
+              who={formatMessage("settings.workHost.memberOnlyWho")}
+              contact={formatMessage("settings.workHost.memberOnlyContact")}
             />
           ) : offline ? (
             /* Offline is the fourth state here too. A retry button while the
@@ -178,7 +180,7 @@ function RegistryBlock({
           ) : (
             <InlineBanner
               message={workHostRegistryMessage()}
-              actionLabel={REGISTRY_REFRESH_LABEL}
+              actionLabel={formatMessage("settings.workHost.refreshLabel")}
               onAction={() => void hosts.refetch()}
               separator={false}
               className="px-0"
@@ -198,8 +200,8 @@ function RegistryBlock({
             one thing a person who just started a host actually wants: look
             again. The copy names the app and the moment that creates the row. */}
         <EmptyInvite
-          headline="등록된 호스트가 아직 없어요."
-          detail="oort 데스크탑 앱의 설정 「기기」에서 이 맥을 등록하면 여기에 나타나고, 리눅스 서버는 workd 데몬이 켜질 때 스스로 등록해요."
+          headline={formatMessage("settings.workHost.emptyHeadline")}
+          detail={formatMessage("settings.workHost.emptyDetail")}
           actions={<RegistryRefreshButton hosts={hosts} offline={offline} />}
           testId="work-hosts-empty"
         />
@@ -224,13 +226,13 @@ function RegistryBlock({
           좁은 열로 눌린다. */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3">
         <p className="text-meta text-ink-muted" data-testid="work-host-count">
-          사용 가능{" "}
+          {formatMessage("settings.workHost.usableCountLabel")}{" "}
           <span className="font-mono text-ink" data-numeric>
             {counts.usable}
           </span>
           {counts.revoked > 0 && (
             <>
-              , 해지{" "}
+              {formatMessage("settings.workHost.revokedCountLabel")}{" "}
               <span className="font-mono text-ink" data-numeric>
                 {counts.revoked}
               </span>
@@ -253,13 +255,22 @@ function RegistryBlock({
 }
 
 function HostRow({ host }: { host: WorkHost }) {
+  const formatMessage = useFormatMessage();
   const status = workHostStatus(host);
   const revoked = Boolean(host.revokedAtMs);
   const facts = [workHostTypeLabel(host.type), workHostScopeLabel(host.scope)];
   if (host.revokedAtMs) {
-    facts.push(`해지 ${relativeSince(host.revokedAtMs)}`);
+    facts.push(
+      formatMessage("settings.workHost.revokedSince", {
+        time: relativeSince(host.revokedAtMs),
+      })
+    );
   } else if (host.lastSeenAtMs) {
-    facts.push(`마지막 연결 ${relativeSince(host.lastSeenAtMs)}`);
+    facts.push(
+      formatMessage("settings.workHost.lastSeenSince", {
+        time: relativeSince(host.lastSeenAtMs),
+      })
+    );
   }
   const tail = workHostIdTail(host.id);
 
@@ -286,15 +297,18 @@ function HostRow({ host }: { host: WorkHost }) {
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">
             <span className="min-w-0 break-words">{facts.join(", ")}</span>
             <span className="font-mono" data-numeric>
-              ID {tail}
+              {formatMessage("settings.workHost.hostIdTail", { tail })}
             </span>
           </span>
         }
       >
         <CopyButton
           value={host.id}
-          label="호스트 ID 복사"
-          subject={`${host.displayName} 끝자리 ${tail}`}
+          label={formatMessage("settings.workHost.copyIdLabel")}
+          subject={formatMessage("settings.workHost.copyIdSubject", {
+            name: host.displayName,
+            tail,
+          })}
           testId="work-host-copy-id"
         />
       </SettingsRow>
@@ -304,11 +318,12 @@ function HostRow({ host }: { host: WorkHost }) {
 
 /** 다른 멤버의 개인 맥: 이름과 「개인」만. 상태·ID·복사는 그 사람의 것이다. */
 function OtherPersonalHostRow({ host }: { host: WorkHost }) {
+  const formatMessage = useFormatMessage();
   return (
     <li data-testid="work-host-row" data-host-status="other-personal">
       <SettingsRow
         label={<span className="min-w-0 break-words text-ink-muted">{host.displayName}</span>}
-        description="다른 멤버의 개인 호스트예요."
+        description={formatMessage("settings.workHost.otherPersonalDesc")}
       />
     </li>
   );

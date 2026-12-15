@@ -98,7 +98,7 @@ function ContextRow({
   targetRef: React.MutableRefObject<HTMLLIElement | null>;
 }) {
   const formatMessage = useFormatMessage();
-  // 목록 줄과 같은 해석(`actorNamesIn`): 에이전트는 타임라인처럼 `@핸들`이다.
+  // 목록 줄과 같은 해석(`actorNamesIn` · `actorToken`, #7511): 에이전트도 표시 이름으로 맞춘다.
   const actor = actorNamesIn(formatMessage, directory, message.authorMemberId);
   const member = memberFor(directory, message.authorMemberId);
   const name = actorToken(actor);

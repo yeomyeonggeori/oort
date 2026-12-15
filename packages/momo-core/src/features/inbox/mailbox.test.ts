@@ -152,7 +152,7 @@ describe("threadEntry", () => {
       readState: rs({ channelId: CH, lastReadSeq: 5 }),
       lastReply: msg({ seq: 9, authorMemberId: BOT, body: "끝났어요" }),
     });
-    expect(e).toMatchObject({ kind: "thread", unread: true, preview: "끝났어요", actor: "@kim-intern", rootId: root().id, seq: 9 });
+    expect(e).toMatchObject({ kind: "thread", unread: true, preview: "끝났어요", actor: "김인턴", actorIsAgent: true, rootId: root().id, seq: 9 });
   });
 
   it("이미 읽은 답글이면 항목이 아니다", () => {
@@ -364,14 +364,25 @@ describe("contextWindow: 패널은 항목 메시지를 중심으로 연다(#3694
   });
 });
 
-describe("resolveActorNames: 목록과 패널이 쓰는 글쓴이 해석 한 곳(#3694)", () => {
-  it("에이전트는 연결 이름이 아니라 @핸들로 부른다", () => {
+describe("resolveActorNames: 목록과 패널이 쓰는 글쓴이 해석 한 곳(#3694 · #7511)", () => {
+  it("에이전트도 핸들이 아닌 표시 이름으로 부르며 에이전트 표식은 남긴다", () => {
     const actor = resolveActorNames(
       { kind: "agent", displayName: "grok", handle: "grokbot" },
       "알 수 없음"
     );
-    expect(actorToken(actor)).toBe("@grokbot");
+    expect(actorToken(actor)).toBe("grok");
+    expect(actorToken(actor)).not.toBe("@grokbot");
     expect(actor.isAgent).toBe(true);
+    expect(actor.handle).toBe("grokbot");
+  });
+
+  it("표시 이름이 비었을 때만 에이전트 핸들로 물러난다", () => {
+    const emptyName = resolveActorNames(
+      { kind: "agent", displayName: "  ", handle: "grokbot" },
+      "알 수 없음"
+    );
+    expect(actorToken(emptyName)).toBe("@grokbot");
+    expect(emptyName.isAgent).toBe(true);
   });
 
   it("사람은 이름이고, 명부에 없으면 받은 대체 문구다", () => {

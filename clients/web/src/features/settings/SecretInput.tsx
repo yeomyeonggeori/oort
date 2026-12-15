@@ -3,6 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Input } from "@/design/ui/input";
 import { IconButton } from "@/design/ui/icon-button";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // 키·토큰을 붙여 넣는 칸 (#3885). 평소엔 가려진 password 칸이고, 오른쪽 눈 버튼으로
 // 지금 치고 있는(붙여 넣은) 값만 확인한다.
@@ -25,6 +26,7 @@ export type SecretInputProps = Omit<
 
 export const SecretInput = React.forwardRef<HTMLInputElement, SecretInputProps>(
   ({ className, disabled, revealTestId, ...props }, forwardedRef) => {
+    const formatMessage = useFormatMessage();
     const [shown, setShown] = React.useState(false);
     const inputRef = React.useRef<HTMLInputElement | null>(null);
     const caretRef = React.useRef<{ start: number; end: number } | null>(null);
@@ -83,7 +85,7 @@ export const SecretInput = React.forwardRef<HTMLInputElement, SecretInputProps>(
       setShown((value) => !value);
     }
 
-    const label = shown ? "키 가리기" : "키 보기";
+    const label = formatMessage(shown ? "settings.secretInput.hide" : "settings.secretInput.show");
     const Icon = shown ? EyeOff : Eye;
     return (
       <div className="relative flex min-w-0 items-center">

@@ -664,7 +664,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 개요 맨 위 「챙길 것」
                   const summary = m.bands[0]!;
                   expect(summary.testId).toBe("ai-hub-attention-summary");
                   expect(summary.tone).toBe("warn");
-                  expect(summary.message).toBe("요약에 쓸 AI가 비어 있어요.");
+                  expect(summary.message).toBe("요약에 쓸 AI를 아직 고르지 않았어요.");
                   expect(summary.buttons.map((b) => b.text), `${tag} summary action`).toEqual(
                     role === "operator" ? ["AI 고르기"] : []
                   );
