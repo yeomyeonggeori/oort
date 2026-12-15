@@ -397,7 +397,7 @@ export function usePageSheetKeyboard(): number {
  *
  * - 길이: `SHEET_CROSSFADE_MS`(180ms), 곡선 `EASE_OUT`, `useNativeDriver: true`(불투명도만).
  * - 「동작 줄이기」에서는 나가는 층을 세우지 않고 0ms 로 바로 바뀐다.
- * - 각 층을 자기 `viewKey` 로 같은 부모 아래 유지해 나가는 쪽이 리마운트되지 않고 상태 그대로 옅어진다.
+ * - 각 층을 자기 `viewKey` 를 키로 한 배열에 담아 나가는 쪽이 리마운트되지 않고 상태(찾기 글 · 스크롤) 그대로 옅어진다.
  * - 나가는 층은 `SheetScrollContext` 를 끊고(`null`) 터치·접근성에서 숨겨 끌기 판정과 낭독을 건드리지 않는다.
  */
 export function SheetCrossfade({
@@ -409,22 +409,36 @@ export function SheetCrossfade({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const sheetHeight = useContext(SheetControlContext)?.sheetHeight ?? 'large';
+  const inheritedScroll = useContext(SheetScrollContext);
   const reduceMotion = useReduceMotionRef();
-  const enteringOpacity = useRef(new Animated.Value(1)).current;
   const animRef = useRef<Animated.CompositeAnimation | null>(null);
   const genRef = useRef(0);
   const committedRef = useRef<{key: string; node: React.ReactNode}>({key: viewKey, node: children});
   if (committedRef.current.key === viewKey) {
     committedRef.current.node = children;
   }
-  // 나가는 층마다 전용 `Animated.Value(1)` 을 만들어 붙인다 — 이전 전환에서 언마운트된
-  // `Animated.View` 의 `AnimatedProps` 가 다음 전환의 네이티브 구동 값에 남아 충돌하지 않는다.
-  const [leaving, setLeaving] = useState<{
-    key: string;
-    node: React.ReactNode;
-    gen: number;
-    opacity: Animated.Value;
-  } | null>(null);
+  // 층마다 자기 `viewKey` 로 전용 `Animated.Value` 를 쥔다. 한 층이 들어오는 쪽에서 나가는 쪽으로 바뀌어도
+  // 같은 `Animated.View` 가 같은 값을 계속 쓰므로 네이티브 구동 값이 바뀌지 않는다.
+  const opacities = useRef(new Map<string, Animated.Value>()).current;
+  const opacityOf = (key: string, initial: number): Animated.Value => {
+    let value = opacities.get(key);
+    if (!value) {
+      value = new Animated.Value(initial);
+      opacities.set(key, value);
+    }
+    return value;
+  };
+  const [leaving, setLeaving] = useState<{key: string; node: React.ReactNode; gen: number} | null>(null);
+
+  // 키가 막 바뀐 렌더(레이아웃 이펙트가 상태를 올리기 전)에도 나가는 층을 **같은 자리(키)** 로 계속 그려
+  // 언마운트·리마운트가 없게 한다. 「동작 줄이기」에서는 나가는 층을 세우지 않는다.
+  const switching = committedRef.current.key !== viewKey && !reduceMotion.current;
+  const outgoingLayer = switching
+    ? committedRef.current
+    : leaving !== null && leaving.key !== viewKey
+      ? leaving
+      : null;
+  const enteringOpacity = opacityOf(viewKey, switching ? 0 : 1);
 
   useLayoutEffect(() => {
     const outgoing = committedRef.current;
@@ -434,28 +448,31 @@ export function SheetCrossfade({
     animRef.current = null;
     genRef.current += 1;
     const gen = genRef.current;
+    for (const key of [...opacities.keys()]) {
+      if (key !== viewKey && key !== outgoing.key) opacities.delete(key);
+    }
     if (reduceMotion.current) {
+      opacities.delete(outgoing.key);
+      opacityOf(viewKey, 1).setValue(1);
       setLeaving(null);
-      enteringOpacity.setValue(1);
       return;
     }
-    enteringOpacity.setValue(0);
-    setLeaving({...outgoing, gen, opacity: new Animated.Value(1)});
+    setLeaving({key: outgoing.key, node: outgoing.node, gen});
     // `children` 은 같은 `viewKey` 안에서 매 렌더마다 바뀌므로 의존성에 넣지 않는다 — `viewKey` 가 바뀔 때만 교차한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewKey, enteringOpacity, reduceMotion]);
+  }, [viewKey, reduceMotion]);
 
   useEffect(() => {
     if (leaving === null) return;
-    const {gen, opacity} = leaving;
+    const {gen, key} = leaving;
     const anim = Animated.parallel([
-      Animated.timing(opacity, {
+      Animated.timing(opacityOf(key, 1), {
         toValue: 0,
         duration: SHEET_CROSSFADE_MS,
         easing: EASE_OUT,
         useNativeDriver: true,
       }),
-      Animated.timing(enteringOpacity, {
+      Animated.timing(opacityOf(viewKey, 0), {
         toValue: 1,
         duration: SHEET_CROSSFADE_MS,
         easing: EASE_OUT,
@@ -466,9 +483,11 @@ export function SheetCrossfade({
     anim.start(() => {
       if (genRef.current !== gen) return;
       animRef.current = null;
+      opacities.delete(key);
       setLeaving(null);
     });
-  }, [leaving, enteringOpacity]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving]);
 
   useEffect(
     () => () => {
@@ -479,28 +498,38 @@ export function SheetCrossfade({
   );
 
   const bodyStyle = sheetHeight === 'fit' ? styles.bodyFit : styles.body;
-  const showLeaving = leaving !== null && leaving.key !== viewKey;
 
-  return (
-    <View style={bodyStyle}>
-      {showLeaving ? (
-        <Animated.View
-          key={`out-${leaving.gen}`}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[StyleSheet.absoluteFill, styles.crossfadeOut, {opacity: leaving.opacity}]}
-          testID="page-sheet-content-out">
-          <SheetScrollContext.Provider value={null}>{leaving.node}</SheetScrollContext.Provider>
-        </Animated.View>
-      ) : null}
+  // 층은 `key={viewKey}` 로 같은 부모(`View`) 아래 이어진다 — 들어오는 층이던 것이 나가는 층이 돼도
+  // `Animated.View` · `Provider` · 본문의 자리가 그대로라 React 가 본문을 다시 마운트하지 않는다(찾기 글 · 스크롤 보존).
+  const layer = (
+    key: string,
+    node: React.ReactNode,
+    role: 'in' | 'out',
+    opacity: Animated.Value,
+  ): React.JSX.Element =>
+    role === 'out' ? (
       <Animated.View
-        style={[bodyStyle, {opacity: enteringOpacity}]}
-        testID="page-sheet-content-in">
-        {children}
+        key={key}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[StyleSheet.absoluteFill, styles.crossfadeOut, {opacity}]}
+        testID="page-sheet-content-out">
+        <SheetScrollContext.Provider value={null}>{node}</SheetScrollContext.Provider>
       </Animated.View>
-    </View>
-  );
+    ) : (
+      <Animated.View key={key} style={[bodyStyle, {opacity}]} testID="page-sheet-content-in">
+        <SheetScrollContext.Provider value={inheritedScroll}>{node}</SheetScrollContext.Provider>
+      </Animated.View>
+    );
+
+  // 한 배열(같은 슬롯)에 두 층을 담아야 키로 짝지어진다 — 따로 두 슬롯에 두면 자리가 바뀔 때 다시 마운트된다.
+  const layers: React.JSX.Element[] = [];
+  if (outgoingLayer) {
+    layers.push(layer(outgoingLayer.key, outgoingLayer.node, 'out', opacityOf(outgoingLayer.key, 1)));
+  }
+  layers.push(layer(viewKey, children, 'in', enteringOpacity));
+  return <View style={bodyStyle}>{layers}</View>;
 }
 
 /**
@@ -704,7 +733,14 @@ function SheetFrame({
   const sheetHeightRef = useRef(sheetHeight);
   sheetHeightRef.current = sheetHeight;
   const lastMeasuredByStep = useRef<Partial<Record<SheetHeight, number>>>({});
-  const pendingStepRef = useRef<{prevH: number; appliedDelta: number; startedAt: number} | null>(null);
+  // `prevH`/`nextLifted`: 단이 바뀐 순간의 이전 시트 높이와 새 단의 바닥 자리(키보드로 뜬 높이).
+  const pendingStepRef = useRef<{
+    prevH: number;
+    prevLifted: number;
+    nextLifted: number;
+    appliedDelta: number;
+    startedAt: number;
+  } | null>(null);
   const [stepSkirt, setStepSkirt] = useState(0);
   const closing = useRef(false);
   // 시트가 사라졌는가. 부모가 슬라이드 없이 시트를 걷어 버리면(`closing` 이 거짓인 채로) 언마운트만 남으므로 따로 센다.
@@ -756,21 +792,20 @@ function SheetFrame({
   // `travel` 과 분리돼 있어 스크림 불투명도는 변하지 않는다. 「동작 줄이기」에서는 0ms.
   useLayoutEffect(() => {
     const prevStep = prevStepRef.current;
-    if (prevStep === sheetHeight) {
-      prevLiftedRef.current = lifted;
-      return;
-    }
+    if (prevStep === sheetHeight) return;
     prevStepRef.current = sheetHeight;
     const prevH =
       measuredRef.current > 0
         ? measuredRef.current
         : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLiftedRef.current), height);
-    prevLiftedRef.current = lifted;
+    const prevLifted = prevLiftedRef.current;
     const nextH =
       sheetHeight === 'fit' && (lastMeasuredByStep.current.fit ?? 0) > 0
         ? lastMeasuredByStep.current.fit!
         : estimatedSheetHeight(frame, height);
-    const delta = sheetStepDelta(prevH, nextH);
+    // 위 끝의 화면 바닥 기준 높이 = 바닥 자리(키보드로 뜬 높이) + 시트 높이. 키보드가 떠 있는 채 `fit`(바닥이 키보드 윗면)
+    // ↔ `large`(바닥 0)로 바뀌면 높이 차뿐 아니라 바닥 자리 차이도 위 끝 출발 오프셋에 들어간다(#6151 M1).
+    const delta = sheetStepDelta(prevH + prevLifted, nextH + lifted);
     stepAnimRef.current?.stop();
     stepAnimRef.current = null;
     pendingStepRef.current = null;
@@ -782,7 +817,13 @@ function SheetFrame({
     stepShift.setValue(delta);
     setStepSkirt(sheetStepSkirtHeight(delta));
     if (sheetHeight === 'fit') {
-      pendingStepRef.current = {prevH, appliedDelta: delta, startedAt: Date.now()};
+      pendingStepRef.current = {
+        prevH,
+        prevLifted,
+        nextLifted: lifted,
+        appliedDelta: delta,
+        startedAt: Date.now(),
+      };
     }
     const anim = Animated.timing(stepShift, {
       toValue: 0,
@@ -804,6 +845,12 @@ function SheetFrame({
     // `sheetHeight` 가 바뀔 때만 발화한다 — 키보드 높이·창 크기 변화에 단 전환을 오작동시키지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetHeight, reduceMotion, stepShift]);
+
+  // 바닥 자리(키보드로 뜬 높이)를 **매 커밋** 기록한다 — 단 전환 이펙트가 「직전 커밋의 값」을 읽도록 그 뒤에 둔다.
+  // (단이 안 바뀐 채 키보드만 오르내린 값도 담겨야 키보드가 떠 있는 채 바뀌는 단 전환의 출발 오프셋이 맞다.)
+  useLayoutEffect(() => {
+    prevLiftedRef.current = lifted;
+  });
 
   useEffect(
     () => () => {
@@ -1098,7 +1145,7 @@ function SheetFrame({
       const pending = pendingStepRef.current;
       if (pending && step === 'fit' && !closing.current) {
         pendingStepRef.current = null;
-        const trueDelta = sheetStepDelta(pending.prevH, next);
+        const trueDelta = sheetStepDelta(pending.prevH + pending.prevLifted, next + pending.nextLifted);
         if (Math.abs(trueDelta - pending.appliedDelta) > 1 && !reduceMotion.current) {
           const elapsed = Math.max(0, Date.now() - pending.startedAt);
           const remaining = Math.max(0, SHEET_STEP_MS - elapsed);

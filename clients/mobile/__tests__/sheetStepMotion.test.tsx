@@ -8,6 +8,7 @@ import {
   Keyboard,
   Pressable,
   StyleSheet,
+  TextInput,
   Text,
   View,
 } from 'react-native';
@@ -551,5 +552,131 @@ describe('고르개 찾기 칸 키보드 올림(어긋남 0pt)과 메시지 액�
     expect(timing).not.toHaveBeenCalled();
     expect(stepY()).toBe(0);
     expect(flat('page-sheet').bottom).toBe(336);
+  });
+});
+
+describe('키보드가 떠 있는 채 단이 바뀔 때 위 끝 출발 오프셋에 바닥 자리 차이가 든다 (#6151 M1)', () => {
+  it('fit(바닥이 키보드 윗면) -> large(바닥 0): 오프셋이 높이 차가 아니라 (808 + 0) - (380 + 336) 이다', async () => {
+    setWindow(402, 874);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    act(() => {
+      emitter().emit('keyboardWillShow', keyboardFrame(336, 874));
+    });
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+
+    const realTiming = Animated.timing;
+    let capturedStart: number | null = null;
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+      if ((config as {duration?: number}).duration === SHEET_STEP_MS) {
+        capturedStart = (value as unknown as {__getValue: () => number}).__getValue();
+        return {start: jest.fn(), stop: jest.fn(), reset: jest.fn()} as unknown as Animated.CompositeAnimation;
+      }
+      return realTiming(value, config);
+    });
+
+    fireEvent.press(screen.getByTestId('to-large'));
+    // 높이 차만 쓰면 428 — 키보드 높이(336)만큼 튄다. 바닥 자리 차이를 넣으면 808 - (380 + 336) = 92.
+    expect(capturedStart).toBe(808 - (380 + 336));
+    expect(capturedStart).not.toBe(808 - 380);
+  });
+
+  it('large(바닥 0) -> fit(키보드 윗면): 오프셋이 (380 + 336) - (808 + 0) 이고 치마 높이도 그에 맞다', async () => {
+    setWindow(402, 874);
+    useInsets(62, 34);
+    await mount(<StepHost initialHeight="large" />);
+    act(() => {
+      emitter().emit('keyboardWillShow', keyboardFrame(336, 874));
+    });
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    // 작은 단의 실제 높이(380)를 아는 상태로 시작하기 위해 한 번 다녀온다.
+    fireEvent.press(screen.getByTestId('to-fit'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 20);
+    });
+    fireEvent.press(screen.getByTestId('to-large'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 20);
+    });
+
+    const realTiming = Animated.timing;
+    let capturedStart: number | null = null;
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+      if ((config as {duration?: number}).duration === SHEET_STEP_MS) {
+        capturedStart = (value as unknown as {__getValue: () => number}).__getValue();
+        return {start: jest.fn(), stop: jest.fn(), reset: jest.fn()} as unknown as Animated.CompositeAnimation;
+      }
+      return realTiming(value, config);
+    });
+    fireEvent.press(screen.getByTestId('to-fit'));
+    expect(capturedStart).toBe(380 + 336 - 808);
+    expect(flat('page-sheet-step-skirt').height).toBe(808 - (380 + 336));
+  });
+});
+
+describe('나가는 본문은 리마운트되지 않고 상태 그대로 옅어진다 (#6151 M2)', () => {
+  const mounts = jest.fn();
+  const unmounts = jest.fn();
+
+  function Probe() {
+    const [text, setText] = useState('');
+    React.useEffect(() => {
+      mounts();
+      return () => unmounts();
+    }, []);
+    return <TextInput testID="probe-input" value={text} onChangeText={setText} />;
+  }
+
+  function ProbeHost() {
+    const [step, setStep] = useState<SheetHeight>('fit');
+    return (
+      <PageSheet height={step} onClose={() => {}} accessibilityLabel="탐침 시트" testID="step-sheet">
+        <SheetCrossfade viewKey={step}>
+          {step === 'fit' ? (
+            <View testID="probe-fit">
+              <Probe />
+              <Pressable testID="probe-to-large" onPress={() => setStep('large')}>
+                <Text>키우기</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View testID="probe-large">
+              <Pressable testID="probe-to-fit" onPress={() => setStep('fit')}>
+                <Text>줄이기</Text>
+              </Pressable>
+            </View>
+          )}
+        </SheetCrossfade>
+      </PageSheet>
+    );
+  }
+
+  it('교차 중 나가는 층의 본문이 같은 인스턴스로 남고(마운트 1 · 언마운트 0) 쓰던 글이 보존되며, 끝나면 정리된다', async () => {
+    mounts.mockClear();
+    unmounts.mockClear();
+    setWindow(402, 874);
+    useInsets(62, 34);
+    await mount(<ProbeHost />);
+    expect(mounts).toHaveBeenCalledTimes(1);
+    fireEvent.changeText(screen.getByTestId('probe-input'), '찾는 글');
+
+    fireEvent.press(screen.getByTestId('probe-to-large'));
+
+    // 나가는 층 안에 같은 입력칸이 같은 글을 든 채 있다 — 다시 마운트되었다면 글이 비고 mounts 가 2 가 된다.
+    const out = screen.getByTestId('page-sheet-content-out', {includeHiddenElements: true});
+    expect(out).toBeTruthy();
+    expect(screen.getByTestId('probe-input', {includeHiddenElements: true}).props.value).toBe('찾는 글');
+    expect(mounts).toHaveBeenCalledTimes(1);
+    expect(unmounts).not.toHaveBeenCalled();
+    expect(screen.getByTestId('probe-large')).toBeTruthy();
+
+    // 교차가 끝나면 나가는 층(과 그 본문)만 정리된다.
+    act(() => {
+      jest.advanceTimersByTime(SHEET_CROSSFADE_MS + 20);
+    });
+    expect(screen.queryByTestId('page-sheet-content-out', {includeHiddenElements: true})).toBeNull();
+    expect(unmounts).toHaveBeenCalledTimes(1);
   });
 });
