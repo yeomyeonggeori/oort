@@ -504,9 +504,10 @@ const DELETED_TABLES: [&str; 10] = [
     "mem_topic",
     "mem_topic_summary",
 ];
-const KEPT_TABLES: [&str; 6] = [
+const KEPT_TABLES: [&str; 7] = [
     "mem_cursor",
     "mem_event",
+    "mem_run_read_scope",
     "mem_settings",
     "mem_suppress",
     "mem_suppress_msg",

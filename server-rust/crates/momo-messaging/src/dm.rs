@@ -1570,6 +1570,48 @@ pub async fn rename_group_dm_in_tx(
     })
 }
 
+/// Server-authored Korean copy for the group DM departure system line (ADR-0221 D9).
+pub fn group_dm_member_left_body(actor_name: &str) -> String {
+    format!("{actor_name}님이 나갔어요")
+}
+
+/// Append the server-authored `member_left` system line inside the group DM
+/// leave transaction (ADR-0221 D9 · D12).
+///
+/// The caller must already hold the room's `channel_seq` row lock (`FOR UPDATE`).
+/// Migration 146 keeps `channel_seq.last_readable_seq` unchanged for `system`
+/// lines, and `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push rows.
+pub async fn post_group_dm_member_left_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_member_id: Uuid,
+    actor_name: &str,
+) -> Result<(), DbError> {
+    send_message_in_tx(
+        &mut *conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: actor_member_id,
+            message_type: MessageType::System,
+            body: Some(group_dm_member_left_body(actor_name)),
+            props: json!({
+                "kind": DM_SYSTEM_KIND_MEMBER_LEFT,
+                "actor_member_id": actor_member_id,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: None,
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1893,5 +1935,11 @@ mod tests {
             1,
             "dm_is_group must not appear outside the guarded THEN branch in WHERE"
         );
+    }
+
+    #[test]
+    fn group_dm_member_left_body_matches_adr_0221_copy() {
+        assert_eq!(group_dm_member_left_body("민수"), "민수님이 나갔어요");
+        assert_eq!(group_dm_member_left_body("Alice"), "Alice님이 나갔어요");
     }
 }

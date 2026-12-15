@@ -716,6 +716,61 @@ pub fn allowed_agent_models(base_model: &str, workspace_settings: &Value) -> Vec
     allowed
 }
 
+/// Resolved model half of [`resolve_mention_routing`] — shared by execution-time
+/// routing and read-only surfaces (such as the team-memory grant view) so both
+/// evaluate the exact same allow-list and `model_source` rule without a second copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedAgentModel {
+    pub model: String,
+    pub model_source: ModelSource,
+    /// A profile `model_pref` that the workspace allow-list did not permit.
+    pub ignored_model_pref: Option<String>,
+}
+
+/// Resolve `agent.model` + `agent.model_source` + `agent_profile.model_pref`
+/// (plus an optional per-request override) against `workspace.settings`.
+pub fn resolve_agent_model(
+    base_model: &str,
+    base_model_source: ModelSource,
+    model_pref: Option<&str>,
+    workspace_settings: &Value,
+    requested_model: Option<&str>,
+) -> Result<ResolvedAgentModel, RoutingInvalid> {
+    let allowed = allowed_agent_models(base_model, workspace_settings);
+
+    let (model, model_source, ignored_model_pref) = match requested_model {
+        Some(explicit) => {
+            // Same allow-list as the inherited path below, read from the same
+            // helper, so the two tiers cannot drift into permitting different
+            // sets of the same workspace's models.
+            if !allowed.iter().any(|entry| entry == explicit) {
+                return Err(RoutingInvalid::ModelNotAllowed);
+            }
+            (explicit.to_string(), ModelSource::Agent, None)
+        }
+        None => {
+            let preference = model_pref.map(str::trim).filter(|value| !value.is_empty());
+            match preference {
+                Some(preference) if allowed.iter().any(|entry| entry == preference) => {
+                    (preference.to_string(), ModelSource::Agent, None)
+                }
+                Some(preference) => (
+                    base_model.to_string(),
+                    base_model_source,
+                    Some(preference.to_string()),
+                ),
+                None => (base_model.to_string(), base_model_source, None),
+            }
+        }
+    };
+
+    Ok(ResolvedAgentModel {
+        model,
+        model_source,
+        ignored_model_pref,
+    })
+}
+
 /// The resolved inheritance chain for one mention — Swift
 /// `RunRoutingResolution.resolve` (`RunRouting.swift:112-176`).
 ///
@@ -757,42 +812,17 @@ pub fn resolve_mention_routing(
     candidate: &MentionCandidate,
     requested: Option<&RequestedRouting>,
 ) -> Result<MentionRouting, RoutingInvalid> {
-    let allowed = allowed_agent_models(&candidate.base_model, &candidate.workspace_settings);
-
-    let (model, model_source, ignored_model_pref) =
-        match requested.and_then(|routing| routing.model.as_deref()) {
-            Some(explicit) => {
-                // Same allow-list as the inherited path below, read from the same
-                // helper, so the two tiers cannot drift into permitting different
-                // sets of the same workspace's models.
-                if !allowed.iter().any(|entry| entry == explicit) {
-                    return Err(RoutingInvalid::ModelNotAllowed);
-                }
-                (explicit.to_string(), ModelSource::Agent, None)
-            }
-            None => {
-                let preference = candidate
-                    .model_pref
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty());
-                match preference {
-                    Some(preference) if allowed.iter().any(|entry| entry == preference) => {
-                        (preference.to_string(), ModelSource::Agent, None)
-                    }
-                    Some(preference) => (
-                        candidate.base_model.clone(),
-                        candidate.base_model_source,
-                        Some(preference.to_string()),
-                    ),
-                    None => (
-                        candidate.base_model.clone(),
-                        candidate.base_model_source,
-                        None,
-                    ),
-                }
-            }
-        };
+    let ResolvedAgentModel {
+        model,
+        model_source,
+        ignored_model_pref,
+    } = resolve_agent_model(
+        &candidate.base_model,
+        candidate.base_model_source,
+        candidate.model_pref.as_deref(),
+        &candidate.workspace_settings,
+        requested.and_then(|routing| routing.model.as_deref()),
+    )?;
 
     let (effort, ignored_effort_pref) = match requested
         .and_then(|routing| routing.effort.as_deref())

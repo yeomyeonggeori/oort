@@ -2069,6 +2069,16 @@ paths:
             Unknown items are ignored.
           schema:
             type: string
+        - name: section
+          in: query
+          required: false
+          description: >
+            Optional closed agent-section filter (#7424, ADR-0229 「아8·아9 · 명부」).
+            Empty matching sections return 200 with `members: []`; unauthorized
+            section reads return 403 (`roster_section_forbidden`).
+          schema:
+            type: string
+            enum: [local_machine, our_space, teammate_agents, team_agents, external]
       responses:
         "200":
           description: >
@@ -2122,6 +2132,13 @@ paths:
           description: Same opt-in as `/roster` (`suspended`, #5814).
           schema:
             type: string
+        - name: section
+          in: query
+          required: false
+          description: Same closed agent-section filter as `/roster` (#7424).
+          schema:
+            type: string
+            enum: [local_machine, our_space, teammate_agents, team_agents, external]
       responses:
         "200":
           description: Roster of active members with an active channel membership.
@@ -3888,10 +3905,16 @@ paths:
     delete:
       tags: [membership]
       operationId: leaveChannel
-      summary: Leave a public or private channel.
+      summary: Leave a public channel, private channel, or group DM.
       description: >
-        Direct-message channels cannot be left. A private channel is archived
-        atomically when its final active member leaves.
+        One-to-one direct-message channels cannot be left (403). A private
+        channel is archived atomically when its final active member leaves. A
+        group DM (`dm_is_group`, ADR-0221 D9 / ADR-0128 D4) can be left by any
+        active human participant in one transaction that cancels pending agent
+        admission requests, posts a `member_left` system line, removes the
+        caller's `dm_closure` row, keeps `dm_key` unchanged, and archives the
+        room (ending seated agent seats) when the final active human leaves or
+        when the creator leaves an empty room (`last_readable_seq = 0`).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -3899,7 +3922,7 @@ paths:
       responses:
         "200": {description: Channel membership ended, content: {application/json: {schema: {$ref: "#/components/schemas/ChannelLeaveResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Direct-message leave is forbidden, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: One-to-one direct-message leave is forbidden or caller is not an active human member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Active channel membership not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/preview:
@@ -10882,7 +10905,7 @@ paths:
       operationId: listAgentTeamMemoryGrants
       summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381). Full
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381, #7428). Full
         human app session of an active workspace owner/admin only; all other
         roles (non-admin agent owner, installation operator without
         target-workspace admin role, ordinary member, channel admin, guest,
@@ -10890,7 +10913,9 @@ paths:
         receive zero rows. Returns each non-deleted agent's identity,
         classification, owner, invocation scope, callable-by summary
         (`owner_only` | `teammates`), execution place, auth location, model
-        license owner (`owner` | `team` | `external_runtime`), closed
+        license owner (`owner` | `team` | `external_runtime`), server-verified
+        model name (`modelName`, 모르면 비움 `null`) and closed unknown reason
+        (`modelUnknownReason`, strictly one of the two is non-null), closed
         four-state grant status (`not_granted` | `granted` | `revoked` |
         `owner_opted_out`), and detailed grant/opt-out timestamps — never
         memory titles, bodies, or counts.
@@ -10922,10 +10947,12 @@ paths:
       operationId: getAgentTeamMemoryGrant
       summary: Read one agent's current team memory grant state (workspace admin or agent owner).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668). Full
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668, #7428). Full
         human app session of a workspace owner/admin or the target agent's
-        active non-guest owner only. Returns zero memory titles, bodies, or
-        counts.
+        active non-guest owner only. Includes server-verified `modelName`
+        (모르면 비움 `null`) and closed `modelUnknownReason` (personal server-side
+        agents show `modelName` to their owner and `owner_only` to non-owner
+        admins). Returns zero memory titles, bodies, or counts.
       security:
         - bearerAuth: []
       parameters:
@@ -24436,6 +24463,71 @@ components:
           type: integer
           format: int64
 
+    RosterAgentSection:
+      type: object
+      required: [section, status, count, agentMemberIds]
+      properties:
+        section:
+          type: string
+          enum: [local_machine, our_space, teammate_agents, team_agents, external]
+        status:
+          type: string
+          enum: [ok, forbidden]
+        count:
+          type: integer
+          minimum: 0
+        agentMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    RosterAgentOverviewItem:
+      type: object
+      required: [agentMemberId, group]
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+        group:
+          type: string
+          enum: [mine, team, teammates]
+
+    RosterAgentOverviewGroup:
+      type: object
+      required: [group, count, agentMemberIds]
+      properties:
+        group:
+          type: string
+          enum: [mine, team, teammates]
+        count:
+          type: integer
+          minimum: 0
+        agentMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    RosterAgentOverview:
+      type: object
+      required: [totalCount, maxCards, items, groups]
+      properties:
+        totalCount:
+          type: integer
+          minimum: 0
+        maxCards:
+          type: integer
+          minimum: 1
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterAgentOverviewItem"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterAgentOverviewGroup"
+
     WorkspaceRosterResponse:
       type: object
       required: [members, humanCount, agentCount]
@@ -24453,6 +24545,18 @@ components:
         agentCount:
           type: integer
           description: Active agent rows in `members`.
+        agentSections:
+          type: array
+          description: >
+            Additive five-section partition of visible active agents (#7424).
+            Omitted for guest viewers and human-only queries.
+          items:
+            $ref: "#/components/schemas/RosterAgentSection"
+        agentOverview:
+          $ref: "#/components/schemas/RosterAgentOverview"
+          description: >
+            Additive overview projection (`mine` → `team` → `teammates`, capped
+            at 3 cards, #7424). Omitted for guest viewers and human-only queries.
 
     SetPresenceRequest:
       type: object
@@ -29460,6 +29564,8 @@ components:
         - executionPlace
         - authLocation
         - modelLicenseOwner
+        - modelName
+        - modelUnknownReason
         - grantState
         - adminGranted
         - ownerOptedOut
@@ -29483,6 +29589,22 @@ components:
         modelLicenseOwner:
           type: string
           enum: [owner, team, external_runtime]
+        modelName:
+          type: string
+          nullable: true
+          description: >
+            Server-verified model name used by the agent when known, or explicit
+            `null` when unknown (모르면 비움 — never omitted and never populated
+            from placeholder strings or self-reported usage/events). Strictly
+            one of `modelName` and `modelUnknownReason` is non-null.
+        modelUnknownReason:
+          type: string
+          nullable: true
+          enum: [hermes_default, team_default_ai, owner_only, local_machine, external_runtime, unknown]
+          description: >
+            Closed reason why `modelName` is `null` (모르면 비움), or explicit
+            `null` when `modelName` is known. Strictly one of `modelName` and
+            `modelUnknownReason` is non-null.
         grantState:
           type: string
           enum: [not_granted, granted, revoked, owner_opted_out]
