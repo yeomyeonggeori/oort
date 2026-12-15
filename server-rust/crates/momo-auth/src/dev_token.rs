@@ -3498,6 +3498,9 @@ mod tests {
             "/v1/workspaces/{ws}/work-items/{number}/close",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             "/v1/workspaces/{ws}/work-items/{number}/events",
+            // #7263 (ADR-0222 증보 H2): adding and removing participants is a person's app session.
+            "/v1/workspaces/{ws}/work-items/{number}/participants",
+            "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_dev_scope(method, path), None, "{method} {path}");
