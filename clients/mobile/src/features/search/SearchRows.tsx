@@ -6,9 +6,18 @@ import {
 } from '@momo/core/features/search/searchModel';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType} from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 import {HOME_ICON_SIZE, HOME_ICONS, CONV_ICONS, SHEET_ICONS, SHEET_ICON_SIZE} from '../../design/icons';
-import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../../design/atoms';
 import {FeedChip, FeedChipRow, FeedListRow, type FeedLeadSpec} from '../../design/feedRowParts';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
@@ -175,20 +184,28 @@ export function GroupHeader({
   );
 }
 
-/** 이름 한 줄. 찾은 글자(`ranges`)만 강조한다 — 범위가 비면 이름 그대로다. */
+/** 이름 · 출처 강조 텍스트. 찾은 글자(`ranges`)만 강조한다 — 범위가 비면 이름 그대로다. */
 function Highlighted({
   text,
   ranges,
   style,
+  numberOfLines,
+  testID,
 }: {
   text: string;
   ranges: MatchRanges;
   style?: React.ComponentProps<typeof Text>['style'];
+  numberOfLines?: number;
+  testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const parts = highlightParts(text, ranges);
   return (
-    <Text lineBreakStrategyIOS="hangul-word" numberOfLines={1} style={style}>
+    <Text
+      lineBreakStrategyIOS="hangul-word"
+      numberOfLines={numberOfLines}
+      style={style}
+      testID={testID}>
       {parts.map((part, index) =>
         part.match ? (
           <Text key={index} style={styles.match} testID="search-match">
@@ -217,10 +234,19 @@ export function ChannelRow({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   return (
     <FeedListRow
       lead={{kind: 'channel', isPrivate}}
-      title={<Highlighted text={name} ranges={ranges} style={styles.rowTitle} />}
+      title={
+        <Highlighted
+          text={name}
+          ranges={ranges}
+          numberOfLines={largeType ? 2 : 1}
+          style={styles.rowTitle}
+        />
+      }
       source={formatMessage(
         isPrivate ? 'search.row.privateChannelSubtitle' : 'search.row.channelSubtitle',
       )}
@@ -250,6 +276,8 @@ export function PersonRow({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   const isAgent = member.kind === 'agent';
   // 부제는 `@핸들` 이고 에이전트는 앞에 그 말이 붙는다. 찾은 글자는 핸들 안에서만 강조한다(앞의 `@` 한 글자만큼 민다).
   const subtitle = formatMessage(isAgent ? 'search.row.agentSubtitle' : 'search.row.personSubtitle', {
@@ -260,8 +288,23 @@ export function PersonRow({
   return (
     <FeedListRow
       lead={{kind: 'member', directory, memberId: member.id}}
-      title={<Highlighted text={member.displayName} ranges={nameRanges} style={styles.rowTitle} />}
-      source={<Highlighted text={subtitle} ranges={subtitleRanges} style={styles.rowDetail} />}
+      title={
+        <Highlighted
+          text={member.displayName}
+          ranges={nameRanges}
+          numberOfLines={largeType ? 2 : 1}
+          style={styles.rowTitle}
+        />
+      }
+      source={
+        <Highlighted
+          text={subtitle}
+          ranges={subtitleRanges}
+          numberOfLines={largeType ? undefined : 1}
+          style={styles.rowDetail}
+          testID="person-source-text"
+        />
+      }
       accessibilityLabel={formatMessage(isAgent ? 'search.row.agentLabel' : 'search.row.personLabel', {
         name: member.displayName,
         handle: member.handle,
@@ -293,6 +336,8 @@ export function ResultRow({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   const segments = snippetSegments(hit.snippet, hit.matchOffset, query);
   // 잘린 쪽에만 말줄임을 붙인다. 잘리지 않은 쪽에 붙이면 없는 말이 있다고 하는
   // 것이고, 그것도 이 표면이 없애려는 거짓말과 같은 종류다.
@@ -312,7 +357,10 @@ export function ResultRow({
       source={channelTitle}
       time={stamp}
       preview={
-        <Text lineBreakStrategyIOS="hangul-word" style={styles.snippet} numberOfLines={2}>
+        <Text
+          lineBreakStrategyIOS="hangul-word"
+          style={styles.snippet}
+          numberOfLines={largeType ? 3 : 2}>
           {leadEllipsis}
           {segments.before}
           <Text style={styles.match} testID="search-match">

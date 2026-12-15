@@ -32,10 +32,10 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import * as RN from 'react-native';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Dimensions, Pressable, StyleSheet, Text, View} from 'react-native';
 
 import {
+  feedChannelSource,
   FeedChip,
   FeedChipRow,
   FeedLead,
@@ -43,7 +43,7 @@ import {
   FeedWell,
 } from '../src/design/feedRowParts';
 import {FixedScheme} from '../src/design/theme';
-import {darkPalette, FEED_ROW, lightPalette} from '../src/design/tokens';
+import {darkPalette, FEED_ROW, lightPalette, TOUCH_TARGET} from '../src/design/tokens';
 import {
   feedItemRowView,
   formatDmGroupTitle,
@@ -691,12 +691,17 @@ describe('AC6: R1~R17 · S1~S3 전체 표본 배치/낭독 대조 및 R16 실제
       expect(String(label).trim()).not.toBe('');
     }
 
-    // S1 (메시지) · S2 (채널) · S3 (사람/에이전트)
+    // S1 (메시지: 채널 · DM 모두 인박스와 같은 feedChannelSource 규칙) · S2 (채널) · S3 (사람/에이전트)
     const searchHits = screen.getAllByTestId('search-result');
-    expect(searchHits).toHaveLength(2);
+    expect(searchHits).toHaveLength(3);
     expect(searchHits[0].props.accessibilityLabel).toContain('하루');
+    expect(within(searchHits[0]).getByTestId('feed-row-source')).toHaveTextContent('#출시-준비');
     expect(searchHits[1].props.accessibilityLabel).toContain('김인턴');
     expect(searchHits[1].props.accessibilityLabel).not.toContain('@kim-intern');
+    expect(within(searchHits[1]).getByTestId('feed-row-source')).toHaveTextContent('#agent-lab');
+    // DM 검색 결과는 글쓴이 이름을 두 번 쓰지 않고 인박스와 같은 「DM」 출처로 선다.
+    expect(searchHits[2].props.accessibilityLabel).toContain('김인턴');
+    expect(within(searchHits[2]).getByTestId('feed-row-source')).toHaveTextContent('DM');
     expect(screen.getByTestId('search-channel-s2-pub').props.accessibilityLabel).toContain('루나-프로젝트');
     expect(screen.getByTestId('search-channel-s2-priv').props.accessibilityLabel).toContain('루나-디자인');
     expect(screen.getByTestId('search-person-luna').props.accessibilityLabel).toContain('루나');
@@ -831,22 +836,136 @@ describe('AC7: 7개 언어 사전 · 영어 화면 한글 0건 · 가장 큰 글
     }
   });
 
-  it('가장 큰 글자(AX5, fontScale 2.0)에서도 단추 줄의 조작이 가려지거나 사라지지 않는다', async () => {
-    jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({
-      width: 390,
-      height: 844,
-      scale: 3,
-      fontScale: 2.0,
-    });
-    await renderWithLocale(<FeedRowSurface which="compact" />, 'ko-KR');
+  it('공용 feedChannelSource 는 인박스 · 검색 모두 채널은 #이름, DM 은 DM 으로 맞춘다', () => {
+    expect(
+      feedChannelSource({
+        channel: {kind: 'public', name: '출시-준비'},
+        formatMessage: koFormat,
+      }),
+    ).toBe('#출시-준비');
+    expect(
+      feedChannelSource({
+        channel: {kind: 'private', name: '디자인-리뷰'},
+        formatMessage: koFormat,
+      }),
+    ).toBe('#디자인-리뷰');
+    expect(
+      feedChannelSource({
+        channel: {kind: 'dm'},
+        formatMessage: koFormat,
+      }),
+    ).toBe('DM');
+    expect(
+      feedChannelSource({
+        channel: undefined,
+        formatMessage: koFormat,
+      }),
+    ).toBe('채널');
+  });
 
-    expect(screen.getByTestId('specimen-r1')).toBeTruthy();
-    expect(screen.getByTestId('specimen-r1b')).toBeTruthy();
-    expect(screen.getByTestId('specimen-r3')).toBeTruthy();
-    expect(screen.getByTestId('specimen-r8')).toBeTruthy();
-    expect(screen.getByTestId('specimen-r8-reject')).toBeTruthy();
-    expect(screen.getByTestId('specimen-r8-approve')).toBeTruthy();
-    expect(screen.getByTestId('specimen-r17-pressed')).toBeTruthy();
-    expect(screen.getByTestId('search-result')).toBeTruthy();
+  it('기본 글자(1.0)에서는 한 줄 규격(.r1 · sourceMinWidth 56 · 한 줄 줄임표)을 지키고, 큰 글자(402 · 375pt, AX1/AX5)에서는 출처가 이름 아래 온전한 폭으로 내려가며 단추가 가려지지 않는다', async () => {
+    const baseWindow = Dimensions.get('window');
+    const setWindow = (window: {width: number; height: number; scale: number; fontScale: number}) => {
+      Dimensions.set({window, screen: window});
+    };
+
+    try {
+      // 1) 기본 글자(1.0): 시안 P1 한 줄 규격 유지
+      setWindow({width: 402, height: 874, scale: 3, fontScale: 1.0});
+      await renderWithLocale(<FeedRowSurface which="compact" />, 'ko-KR');
+
+      const baseRow = screen.getByTestId('specimen-r1');
+      const baseHead = StyleSheet.flatten(within(baseRow).getByTestId('feed-row-head').props.style);
+      const baseSourceNode = within(baseRow).getByTestId('feed-row-source');
+      const baseSourceStyle = StyleSheet.flatten(baseSourceNode.props.style);
+      const baseTimeStyle = StyleSheet.flatten(within(baseRow).getByTestId('feed-row-time').props.style);
+      expect(baseHead.flexDirection).toBe('row');
+      expect(baseSourceNode.props.numberOfLines).toBe(1);
+      expect(baseSourceStyle.flex).toBe(1);
+      expect(baseSourceStyle.minWidth).toBe(FEED_ROW.sourceMinWidth);
+      expect(baseTimeStyle.marginLeft).toBe('auto');
+
+      cleanup();
+
+      // 2) 큰 글자(402pt AX5 3.571 · 375pt AX5 3.571 · 375pt AX1 1.5): 출처가 56pt 폭에 갇히거나 한 줄로 잘리지 않고, 단추가 가려지지 않는다
+      const largeCases = [
+        {width: 402, height: 874, scale: 3, fontScale: 3.571},
+        {width: 375, height: 667, scale: 2, fontScale: 3.571},
+        {width: 375, height: 667, scale: 2, fontScale: 1.5},
+      ] as const;
+
+      for (const metrics of largeCases) {
+        setWindow(metrics);
+        await renderWithLocale(<FeedRowSurface which="all" />, 'ko-KR');
+
+        // 인박스(DM · 승인 · 팀 기억) + 검색(메시지 · 비공개 채널 · 에이전트 사람) 모두 출처가 세로 배치 + 무제한 줄 바꿈 + 전체 폭
+        const rowsToCheck = [
+          screen.getByTestId('specimen-r1'),
+          screen.getByTestId('specimen-r1b'),
+          screen.getByTestId('specimen-r3'),
+          screen.getByTestId('specimen-r8'),
+          screen.getByTestId('specimen-r10'),
+          ...screen.getAllByTestId('search-result'),
+          screen.getByTestId('search-channel-s2-priv'),
+          screen.getByTestId('search-person-luna-helper'),
+        ];
+
+        for (const row of rowsToCheck) {
+          const headStyle = StyleSheet.flatten(within(row).getByTestId('feed-row-head').props.style);
+          expect(headStyle.flexDirection).toBe('column');
+          expect(headStyle.alignItems).toBe('stretch');
+
+          const sourceNode = within(row).getByTestId('feed-row-source');
+          const sourceStyle = StyleSheet.flatten(sourceNode.props.style);
+          // Yoga 에서 flex: 1 + minWidth: 56 이 남아 출처가 한두 글자(처··/D.../#...)로 무너지는 회귀를 직접 잡는다.
+          expect(sourceStyle.flex).toBeUndefined();
+          expect(sourceStyle.flexBasis).toBeUndefined();
+          expect(sourceStyle.minWidth).not.toBe(FEED_ROW.sourceMinWidth);
+          if (sourceNode.type === 'Text') {
+            expect(sourceNode.props.numberOfLines).toBeUndefined();
+          }
+
+          const timeNode = within(row).queryByTestId('feed-row-time');
+          if (timeNode !== null) {
+            const timeStyle = StyleSheet.flatten(timeNode.props.style);
+            expect(timeStyle.marginLeft).toBeUndefined();
+            expect(timeNode.props.numberOfLines).toBeUndefined();
+          }
+        }
+
+        // PersonRow(ReactNode 출처)의 강조 텍스트도 한 줄 제한을 걷어 `@luna-helper` 가 잘리지 않는다.
+        const personSourceText = within(screen.getByTestId('search-person-luna-helper')).getByTestId(
+          'person-source-text',
+        );
+        expect(personSourceText.props.numberOfLines).toBeUndefined();
+
+        // 단추 줄(R8): 행과 단추 영역이 고정 높이·overflow 로 잘리지 않고, 거부·승인 단추가 감싸지며 터치 영역을 지킨다.
+        const approvalRow = screen.getByTestId('specimen-r8');
+        const approvalRowStyle = StyleSheet.flatten(approvalRow.props.style);
+        expect(approvalRowStyle.height).toBeUndefined();
+        expect(approvalRowStyle.maxHeight).toBeUndefined();
+        expect(approvalRowStyle.overflow).not.toBe('hidden');
+
+        const actionsBox = within(approvalRow).getByTestId('feed-row-actions');
+        const actionsStyle = StyleSheet.flatten(actionsBox.props.style);
+        expect(actionsStyle.flexDirection).toBe('row');
+        expect(actionsStyle.flexWrap).toBe('wrap');
+        expect(actionsStyle.height).toBeUndefined();
+        expect(actionsStyle.overflow).not.toBe('hidden');
+
+        for (const label of ['거부', '승인']) {
+          const btn = within(actionsBox).getByRole('button', {name: label});
+          const btnStyle = StyleSheet.flatten(btn.props.style);
+          expect(btnStyle.display).not.toBe('none');
+          expect(btnStyle.opacity).not.toBe(0);
+          expect(btnStyle.minHeight).toBeGreaterThanOrEqual(TOUCH_TARGET);
+        }
+
+        cleanup();
+      }
+    } finally {
+      cleanup();
+      Dimensions.set({window: baseWindow, screen: baseWindow});
+    }
   });
 });

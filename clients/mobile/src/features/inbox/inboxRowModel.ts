@@ -21,7 +21,7 @@ import {
 import {uuidEq, type Channel} from '@momo/core/lib/api';
 import type {LocaleService} from '@momo/core/i18n/context';
 
-import type {FeedLeadSpec} from '../../design/feedRowParts';
+import {feedChannelSource, type FeedLeadSpec} from '../../design/feedRowParts';
 import type {FeedBadgeKind} from '../../design/icons/feedRowIcons';
 
 type FormatMessage = LocaleService['formatMessage'];
@@ -43,13 +43,6 @@ function firstInitial(text: string): string {
   const trimmed = text.trim();
   if (trimmed === '') return '';
   return Array.from(trimmed)[0] ?? '';
-}
-
-function channelPlaceLabel(channelLabel: string, channel?: Channel): string {
-  const trimmed = channelLabel.trim();
-  if (trimmed === '') return '';
-  if (channel?.kind === 'dm' || trimmed.startsWith('#')) return trimmed;
-  return `#${trimmed}`;
 }
 
 /**
@@ -108,14 +101,19 @@ export function mailboxRowView(input: {
 
   let source: string;
   if (entry.kind === 'dm') {
-    source = mailboxSourceLine(
-      {kind: 'place', place: {kind: 'dm', names: []}},
+    source = feedChannelSource({
+      channel: {kind: 'dm'},
       formatMessage,
-      entry.requester,
-    );
+      requester: entry.requester,
+    });
   } else if (entry.kind === 'task') {
-    const place = channelPlaceLabel(entry.channelLabel, channel);
-    if (place !== '') {
+    const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
+    if (hasPlace) {
+      const place = feedChannelSource({
+        channel,
+        fallbackChannelName: entry.channelLabel,
+        formatMessage,
+      });
       source = formatMessage(
         entry.task !== undefined && approvalOpensOnCard(entry.task)
           ? 'inbox.row.sourceExpressionSet'
@@ -277,7 +275,7 @@ export function feedItemRowView(input: {
     const expressionSet = approvalOpensOnCard(item);
     source = formatMessage(
       expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
-      {channel: channelPlaceLabel(item.channelLabel)},
+      {channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage})},
     );
     lead = expressionSet
       ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
@@ -286,7 +284,7 @@ export function feedItemRowView(input: {
     preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
   } else if (item.kind === 'run') {
     source = formatMessage('inbox.row.sourceAgent', {
-      channel: channelPlaceLabel(item.channelLabel),
+      channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage}),
     });
     lead =
       item.actorMemberId !== undefined
@@ -296,7 +294,7 @@ export function feedItemRowView(input: {
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
     preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
   } else {
-    source = channelPlaceLabel(item.channelLabel);
+    source = feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage});
     lead =
       item.actorMemberId !== undefined
         ? {kind: 'member', directory, memberId: item.actorMemberId}

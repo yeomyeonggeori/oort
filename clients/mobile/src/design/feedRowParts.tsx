@@ -1,4 +1,10 @@
+import {
+  mailboxSourceLine,
+  type InboxRequester,
+} from '@momo/core/features/inbox/source';
 import type {Directory} from '@momo/core/features/workspace/directory';
+import type {LocaleService} from '@momo/core/i18n/context';
+import type {Channel} from '@momo/core/lib/api';
 import React, {createContext, useContext, useState} from 'react';
 import {
   Image,
@@ -38,6 +44,38 @@ import {FEED_ROW, font, line, radius, slopTo, type Palette} from './tokens';
 // =============================================================================
 
 const FeedWellContext = createContext(false);
+
+/**
+ * 인박스 · 검색 공용 줄의 대화 출처 낱말(#7511).
+ *
+ * 채널은 `#이름`(이름 없으면 `inbox.source.channelUnknown`), DM 은 상대 이름 반복을 피하고
+ * `DM`(`inbox.source.dmUnknown`) 한 가지로 맞춘다. `mailboxSourceLine` 과 같은 원천을 쓴다.
+ */
+export function feedChannelSource(input: {
+  channel?: Pick<Channel, 'kind' | 'name'>;
+  fallbackChannelName?: string;
+  formatMessage: LocaleService['formatMessage'];
+  requester?: InboxRequester | null;
+}): string {
+  const {channel, fallbackChannelName, formatMessage, requester} = input;
+  if (channel?.kind === 'dm') {
+    return mailboxSourceLine(
+      {kind: 'place', place: {kind: 'dm', names: []}},
+      formatMessage,
+      requester,
+    );
+  }
+  const raw = (channel?.name ?? fallbackChannelName ?? '').trim();
+  const normalized = raw.startsWith('#') ? raw.slice(1).trim() : raw;
+  return mailboxSourceLine(
+    {
+      kind: 'place',
+      place: {kind: 'channel', name: normalized === '' ? null : normalized},
+    },
+    formatMessage,
+    requester,
+  );
+}
 
 export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'neutral';
 
@@ -196,18 +234,19 @@ export function FeedChip({
         {label}
       </Text>
       {showCount ? (
-        <Text
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-          numberOfLines={1}
-          importantForAccessibility="no"
-          accessibilityElementsHidden
-          style={[
-            styles.chipCount,
-            selected && !isSignal && styles.chipCountSelected,
-          ]}
-          testID={countTestID}>
-          {count > 99 ? '99+' : String(count)}
-        </Text>
+        <View testID={countTestID}>
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+            style={[
+              styles.chipCount,
+              selected && !isSignal && styles.chipCountSelected,
+            ]}>
+            {count > 99 ? '99+' : String(count)}
+          </Text>
+        </View>
       ) : null}
       {trailingIcon !== undefined ? (
         <Image source={trailingIcon} style={[styles.chipIcon, iconStyle]} accessibilityElementsHidden />
@@ -399,9 +438,12 @@ export function FeedListRow({
   accessibilityHint,
   testID,
   pressTestID,
+  headTestID,
   titleTestID,
   sourceTestID,
+  timeTestID,
   previewTestID,
+  actionsTestID,
   unreadTestID,
 }: {
   lead: FeedLeadSpec;
@@ -423,9 +465,12 @@ export function FeedListRow({
   accessibilityHint?: string;
   testID?: string;
   pressTestID?: string;
+  headTestID?: string;
   titleTestID?: string;
   sourceTestID?: string;
+  timeTestID?: string;
   previewTestID?: string;
+  actionsTestID?: string;
   unreadTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -447,14 +492,17 @@ export function FeedListRow({
         <Text
           lineBreakStrategyIOS="hangul-word"
           numberOfLines={largeType ? 2 : 1}
-          style={[styles.title, unread && styles.titleUnread]}
+          style={[
+            largeType ? styles.titleStacked : styles.title,
+            unread && styles.titleUnread,
+          ]}
           testID={titleTestID}>
           {title}
         </Text>
       );
     }
     return (
-      <View style={styles.titleNode} testID={titleTestID}>
+      <View style={largeType ? styles.titleNodeStacked : styles.titleNode} testID={titleTestID}>
         {title}
       </View>
     );
@@ -462,19 +510,22 @@ export function FeedListRow({
 
   const renderSource = () => {
     if (source === undefined || source === null || source === '') return null;
+    const resolvedSourceTestID = sourceTestID ?? 'feed-row-source';
     if (typeof source === 'string') {
       return (
         <Text
           lineBreakStrategyIOS="hangul-word"
-          numberOfLines={1}
-          style={[styles.source, largeType && styles.sourceWrap]}
-          testID={sourceTestID}>
+          numberOfLines={largeType ? undefined : 1}
+          style={largeType ? styles.sourceStacked : styles.source}
+          testID={resolvedSourceTestID}>
           {source}
         </Text>
       );
     }
     return (
-      <View style={[styles.sourceNode, largeType && styles.sourceWrap]} testID={sourceTestID}>
+      <View
+        style={largeType ? styles.sourceNodeStacked : styles.sourceNode}
+        testID={resolvedSourceTestID}>
         {source}
       </View>
     );
@@ -517,11 +568,16 @@ export function FeedListRow({
 
   const body = (
     <View style={styles.body}>
-      <View style={[styles.row1, largeType && styles.row1Wrap]}>
+      <View
+        style={largeType ? styles.row1Stacked : styles.row1}
+        testID={headTestID ?? 'feed-row-head'}>
         {renderTitle()}
         {renderSource()}
         {time !== undefined && time !== '' ? (
-          <Text numberOfLines={1} style={styles.time}>
+          <Text
+            numberOfLines={largeType ? undefined : 1}
+            style={largeType ? styles.timeStacked : styles.time}
+            testID={timeTestID ?? 'feed-row-time'}>
             {time}
           </Text>
         ) : null}
@@ -596,7 +652,11 @@ export function FeedListRow({
         (localPressed || forcedPressed) && styles.rowPressed,
       ]}
       testID={testID}>
-      <View style={styles.rowTopLine}>
+      <View
+        style={[
+          styles.rowTopLine,
+          largeType && hasTrailingAction && styles.rowTopLineStacked,
+        ]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={accessibilityLabel}
@@ -605,14 +665,30 @@ export function FeedListRow({
           onPress={onPress}
           onPressIn={() => setLocalPressed(true)}
           onPressOut={() => setLocalPressed(false)}
-          style={[styles.rowMainPress, singleLine && styles.rowCenter]}
+          style={[
+            styles.rowMainPress,
+            largeType && hasTrailingAction && styles.rowMainPressStacked,
+            singleLine && styles.rowCenter,
+          ]}
           testID={pressTestID}>
           <FeedLead lead={lead} badge={badge} inCard={inCard} />
           {body}
         </Pressable>
-        {hasTrailingAction ? <View style={styles.trailingAction}>{trailingAction}</View> : null}
+        {hasTrailingAction ? (
+          <View
+            style={[
+              styles.trailingAction,
+              largeType && styles.trailingActionStacked,
+            ]}>
+            {trailingAction}
+          </View>
+        ) : null}
       </View>
-      {hasActions ? <View style={styles.actions}>{actions}</View> : null}
+      {hasActions ? (
+        <View style={styles.actions} testID={actionsTestID ?? 'feed-row-actions'}>
+          {actions}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -819,11 +895,18 @@ const buildStyles = (color: Palette) =>
       alignItems: 'flex-start',
       gap: FEED_ROW.previewGap,
     },
+    rowTopLineStacked: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+    },
     rowMainPress: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: FEED_ROW.leadGap,
+    },
+    rowMainPressStacked: {
+      flex: 0,
     },
     padStandalone: {
       paddingHorizontal: FEED_ROW.padX,
@@ -846,11 +929,20 @@ const buildStyles = (color: Palette) =>
       gap: FEED_ROW.headGap,
       minWidth: 0,
     },
-    row1Wrap: {
-      flexWrap: 'wrap',
+    row1Stacked: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+      gap: FEED_ROW.bodyGap,
+      minWidth: 0,
     },
     title: {
       flexShrink: 1,
+      fontSize: font.body,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    titleStacked: {
       fontSize: font.body,
       lineHeight: line.heading,
       fontWeight: '600',
@@ -863,9 +955,17 @@ const buildStyles = (color: Palette) =>
       flexShrink: 1,
       minWidth: 0,
     },
+    titleNodeStacked: {
+      minWidth: 0,
+    },
     source: {
       flex: 1,
       minWidth: FEED_ROW.sourceMinWidth,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
+    sourceStacked: {
       fontSize: font.meta,
       lineHeight: line.meta,
       color: color.textMuted,
@@ -874,13 +974,18 @@ const buildStyles = (color: Palette) =>
       flex: 1,
       minWidth: FEED_ROW.sourceMinWidth,
     },
-    sourceWrap: {
-      flexGrow: 0,
-      flexBasis: 'auto',
+    sourceNodeStacked: {
+      minWidth: 0,
     },
     time: {
       flexShrink: 0,
       marginLeft: 'auto',
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      fontVariant: ['tabular-nums'],
+    },
+    timeStacked: {
       fontSize: font.meta,
       lineHeight: line.meta,
       color: color.textMuted,
@@ -937,5 +1042,9 @@ const buildStyles = (color: Palette) =>
     trailingAction: {
       flexShrink: 0,
       justifyContent: 'center',
+    },
+    trailingActionStacked: {
+      paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
+      alignItems: 'flex-start',
     },
   });

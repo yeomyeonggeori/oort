@@ -23,6 +23,7 @@ import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {Screen} from '../src/design/atoms';
 import {
+  feedChannelSource,
   FeedChip,
   FeedChipRow,
   FeedListRow,
@@ -162,6 +163,16 @@ const SEARCH_HIT_AGENT: MessageSearchHit = {
   createdAtMs: NOW - DAY,
   snippet: '루나 배포 체크리스트 초안을 정리해 올려 두었어요.',
   matchOffset: 0,
+};
+
+const SEARCH_HIT_DM: MessageSearchHit = {
+  channelId: CH_DM_BOT.id,
+  messageId: 'specimen-hit-3',
+  seq: 103,
+  authorMemberId: SPECIMEN_BOT.id,
+  createdAtMs: NOW - 3 * DAY,
+  snippet: '말씀하신 루나 일정표를 정리해서 보내 드렸어요.',
+  matchOffset: 5,
 };
 
 function PillButton({
@@ -598,7 +609,7 @@ export function FeedRowSurface({which}: {which: FeedRowSurfaceWhich}): React.JSX
       <ResultRow
         hit={SEARCH_HIT_HUMAN}
         query="루나"
-        channelTitle="#출시-준비"
+        channelTitle={feedChannelSource({channel: CH_LAUNCH, formatMessage})}
         authorName={memberNameParts(SPECIMEN_DIRECTORY, SEARCH_HIT_HUMAN.authorMemberId, '').name}
         directory={SPECIMEN_DIRECTORY}
         onPress={() => {}}
@@ -606,8 +617,16 @@ export function FeedRowSurface({which}: {which: FeedRowSurfaceWhich}): React.JSX
       <ResultRow
         hit={SEARCH_HIT_AGENT}
         query="루나"
-        channelTitle="#agent-lab"
+        channelTitle={feedChannelSource({channel: CH_AGENT_LAB, formatMessage})}
         authorName={memberNameParts(SPECIMEN_DIRECTORY, SEARCH_HIT_AGENT.authorMemberId, '').name}
+        directory={SPECIMEN_DIRECTORY}
+        onPress={() => {}}
+      />
+      <ResultRow
+        hit={SEARCH_HIT_DM}
+        query="루나"
+        channelTitle={feedChannelSource({channel: CH_DM_BOT, formatMessage})}
+        authorName={memberNameParts(SPECIMEN_DIRECTORY, SEARCH_HIT_DM.authorMemberId, '').name}
         directory={SPECIMEN_DIRECTORY}
         onPress={() => {}}
       />
@@ -686,7 +705,7 @@ export function FeedRowSurface({which}: {which: FeedRowSurfaceWhich}): React.JSX
             <ResultRow
               hit={SEARCH_HIT_HUMAN}
               query="루나"
-              channelTitle="#출시-준비"
+              channelTitle={feedChannelSource({channel: CH_LAUNCH, formatMessage})}
               authorName={memberNameParts(SPECIMEN_DIRECTORY, SEARCH_HIT_HUMAN.authorMemberId, '').name}
               directory={SPECIMEN_DIRECTORY}
               onPress={() => {}}
