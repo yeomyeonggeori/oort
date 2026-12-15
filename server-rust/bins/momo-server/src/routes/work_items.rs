@@ -276,7 +276,7 @@ fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
 
 /// One thin `work_item.changed` room frame on the home channel, in the caller's transaction: the id
 /// and the number only (no title, no description). Listed in `momo-relay/tests/room_event_inventory.rs`.
-async fn emit_work_item_changed_frame_in_tx(
+pub(crate) async fn emit_work_item_changed_frame_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,

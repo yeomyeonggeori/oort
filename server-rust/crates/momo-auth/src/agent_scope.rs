@@ -215,6 +215,20 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
         return Some(SCOPE_AGENT_RUNS_CALLBACK);
     }
 
+    // POST /v1/workspaces/{ws}/work-items/{number}/links · DELETE …/links/{link} — #7265 (ADR-0222
+    // 데이터 계약 「링크」). The item's doer agent attaches and detaches its own links (the handler
+    // checks the doer). GET and `…/links/{link}/confirm` stay absent: confirming is a person's.
+    if segments.len() >= 6
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "work-items"
+        && segments[5] == "links"
+        && ((method == "POST" && segments.len() == 6)
+            || (method == "DELETE" && segments.len() == 7))
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
     None
 }
 
@@ -805,6 +819,38 @@ mod tests {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_agent_scope(method, &path), None, "{method} {path}");
             }
+        }
+    }
+
+    /// #7265 (ADR-0222 데이터 계약 「링크」): an agent bearer reaches `POST …/links` and
+    /// `DELETE …/links/{link}` only. Reading and confirming (`…/links/{link}/confirm`) stay closed:
+    /// the agent credential has no confirm path.
+    #[test]
+    fn agent_scope_opens_link_attach_and_detach_but_never_confirm() {
+        let links = format!("/v1/workspaces/{WS}/work-items/1/links");
+        let one = format!("{links}/{RUN}");
+        let confirm = format!("{one}/confirm");
+        assert_eq!(
+            required_agent_scope("POST", &links),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert_eq!(
+            required_agent_scope("DELETE", &one),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert!(!is_gateway_callback_route("POST", &links));
+        for method in ["GET", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(required_agent_scope(method, &links), None, "{method}");
+        }
+        for method in ["GET", "POST", "PUT", "PATCH"] {
+            assert_eq!(required_agent_scope(method, &one), None, "{method}");
+        }
+        for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(
+                required_agent_scope(method, &confirm),
+                None,
+                "{method} confirm"
+            );
         }
     }
 
