@@ -31,12 +31,37 @@ pub async fn spawn_worker_seal_door(
     String,
     momo_agent_worker::vault_seal_door::VaultSealDoorState,
 ) {
-    let door_state = momo_agent_worker::vault_seal_door::VaultSealDoorState::new(
+    spawn_worker_seal_door_with_probe(
+        worker_pool,
+        master_key,
+        model_vault,
+        internal_auth_key,
+        None,
+    )
+    .await
+}
+
+/// Spawn a real `momo-agent-worker` internal model vault seal door with an
+/// explicit [`momo_agent_worker::vault_seal_door::ProbeDoorDeps`].
+pub async fn spawn_worker_seal_door_with_probe(
+    worker_pool: PgPool,
+    master_key: Option<String>,
+    model_vault: momo_settings::ModelVaultConfig,
+    internal_auth_key: Option<String>,
+    probe: Option<momo_agent_worker::vault_seal_door::ProbeDoorDeps>,
+) -> (
+    String,
+    momo_agent_worker::vault_seal_door::VaultSealDoorState,
+) {
+    let mut door_state = momo_agent_worker::vault_seal_door::VaultSealDoorState::new(
         worker_pool,
         master_key,
         model_vault,
         internal_auth_key,
     );
+    if let Some(probe) = probe {
+        door_state = door_state.with_probe(probe);
+    }
     let router = momo_agent_worker::vault_seal_door::build_vault_seal_router(door_state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -65,11 +90,16 @@ pub async fn with_real_worker_sealer(mut state: AppState) -> AppState {
         return state;
     };
     let worker_pool = momo_test_support::momo_worker_pool().await;
-    let (origin, _) = spawn_worker_seal_door(
+    let probe_deps = momo_agent_worker::vault_seal_door::ProbeDoorDeps::new(
+        state.provider_probe.probe(),
+        state.settings.env_provider.clone(),
+    );
+    let (origin, _) = spawn_worker_seal_door_with_probe(
         worker_pool,
         state.settings.provider_link_master_key.clone(),
         vault_cfg,
         Some(TEST_VAULT_INTERNAL_AUTH_KEY.to_string()),
+        Some(probe_deps),
     )
     .await;
     let client = momo_provider_probe::HttpModelVaultSealClient::new(
