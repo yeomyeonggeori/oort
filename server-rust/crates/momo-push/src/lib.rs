@@ -63,11 +63,12 @@ pub use dispatch::{
     PushDispatcher, PushReason, DISPATCH_SCHEMA, RELAY_RATE_LIMITED,
 };
 pub use dispatch_log::{
-    claim_dispatch, claim_system_dispatch, dead_token_reason, is_dispatch_settled, settle_dispatch,
-    settle_dispatch_and_invalidate, settle_relay_refusal, settle_system_dispatch_unsent,
-    DeadTokenReason, DispatchClaim, RefusalOutcome, RelayRefusal, SettleOutcome,
-    AUDIT_RELAY_REFUSED, AUDIT_RELAY_REFUSED_SCHEMA, BUDGET_SPENT_REASON, BUDGET_SPENT_STATUS,
-    RELAY_DROPPED_REASON, SERVER_DROP_REASONS, TEST_EXPIRED_REASON, TEST_EXPIRED_STATUS,
+    claim_dispatch, claim_system_dispatch, dead_token_reason, invalidate_dead_token_if_needed,
+    is_dispatch_settled, settle_dispatch, settle_dispatch_and_invalidate, settle_relay_refusal,
+    settle_system_dispatch_unsent, DeadTokenReason, DispatchClaim, RefusalOutcome, RelayRefusal,
+    SettleOutcome, AUDIT_RELAY_REFUSED, AUDIT_RELAY_REFUSED_SCHEMA, BUDGET_SPENT_REASON,
+    BUDGET_SPENT_STATUS, RELAY_DROPPED_REASON, SERVER_DROP_REASONS, TEST_EXPIRED_REASON,
+    TEST_EXPIRED_STATUS,
 };
 pub use error::{DeviceInputError, DeviceRejection, PushError};
 pub use judgment::{
@@ -81,7 +82,8 @@ pub use refine::{
     PHONE_DELAY_MAX_SECS,
 };
 pub use system::{
+    badge_sync_collapse_id, badge_sync_dispatch_target, ios_badge_sync_targets,
     system_dispatch_target, system_targets, test_notification_collapse_id,
-    test_notification_dispatch_target, SystemPush, SystemTarget, SYSTEM_PUSH_MAX_TARGETS,
-    TEST_NOTIFICATION_MAX_AGE_SECS,
+    test_notification_dispatch_target, SystemPush, SystemTarget, BADGE_SYNC_MAX_AGE_SECS,
+    SYSTEM_PUSH_MAX_TARGETS, TEST_NOTIFICATION_MAX_AGE_SECS,
 };

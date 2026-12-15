@@ -620,6 +620,50 @@ pub async fn update_read_cursor_with_intent_in_tx(
         None
     };
 
+    // ADR-0109 D6 (#7494): when the cursor actually advanced (reducing unread_count), enqueue a
+    // silent badge-only push on the existing `push_system` feed if and only if this human member
+    // holds at least one live iOS push token. Desktop-only users, agents, mark-only edits and
+    // no-op/rewind requests write zero extra outbox rows.
+    if advanced {
+        let has_ios_token: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 \
+                 FROM push_token t \
+                 JOIN device d \
+                   ON d.id = t.device_id \
+                  AND d.workspace_id = $1 \
+                  AND d.platform = 'ios' \
+                 JOIN member mem \
+                   ON mem.id = t.member_id \
+                  AND mem.workspace_id = $1 \
+                  AND mem.status = 'active' \
+                  AND mem.deleted_at IS NULL \
+                  AND mem.kind = 'human' \
+                WHERE t.workspace_id = $1 \
+                  AND t.member_id = $2 \
+                  AND t.invalidated_at IS NULL \
+             )",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if has_ios_token {
+            let ref_id = Uuid::new_v4();
+            let collapse_id = format!("b:{}", ref_id.hyphenated());
+            momo_outbox::emit_push_system(
+                &mut *conn,
+                workspace_id,
+                momo_outbox::PushSystemReason::BadgeSync,
+                member_id,
+                None,
+                ref_id,
+                &collapse_id,
+            )
+            .await?;
+        }
+    }
+
     Ok(ReadCursorOutcome::Updated(ReadCursorUpdate {
         state,
         advanced,

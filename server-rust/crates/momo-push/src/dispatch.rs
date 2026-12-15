@@ -81,6 +81,16 @@ pub enum PushReason {
     /// **Deploy order (ADR-0120 A-6):** the relay first, then migrate, the notifier, the server,
     /// the app.
     HuddleStart,
+    /// Silent badge-only sync after a member reads messages on another device (ADR-0109 D6,
+    /// #7494): the tenth wire reason, under `momo.system`. **Judgment never selects it** —
+    /// [`PushReason::from_db`] does not know the label — because it is produced only by the
+    /// `push_system` feed when `read_state.last_read_seq` advances. The relay converts this reason
+    /// into a badge-only `apns-push-type: alert` / `apns-priority: 5` APNs payload carrying only
+    /// `{"aps":{"badge":N}}` (no alert, no sound, no content-available, no `momo` object).
+    ///
+    /// **Deploy order (ADR-0120 A-6):** the relay first, then the notifier, then the server, then
+    /// the app.
+    BadgeSync,
 }
 
 impl PushReason {
@@ -95,6 +105,7 @@ impl PushReason {
             PushReason::ThreadReply => "thread_reply",
             PushReason::TestNotification => "test_notification",
             PushReason::HuddleStart => "huddle_start",
+            PushReason::BadgeSync => "badge_sync",
         }
     }
 
@@ -483,6 +494,23 @@ mod tests {
         PushDispatch::new(&target)
     }
 
+    fn badge_sync_dispatch() -> PushDispatch {
+        PushDispatch::new(&crate::system::badge_sync_dispatch_target(
+            "momo-test",
+            Uuid::parse_str("00000000-0000-7000-8000-000000000001").unwrap(),
+            &crate::system::SystemTarget {
+                token_id: Uuid::parse_str("00000000-0000-7000-8000-0000000000e1").unwrap(),
+                device_id: Uuid::parse_str("00000000-0000-7000-8000-0000000000d1").unwrap(),
+                device_platform: "ios".to_string(),
+                apns_token: "deadbeefdeadbeef".to_string(),
+                apns_env: "sandbox".to_string(),
+                apns_topic: "com.momo.app".to_string(),
+            },
+            "b:00000000-0000-7000-8000-0000000000f2",
+            0,
+        ))
+    }
+
     /// ADR-0120 D2 build-time guard, and the reason this whole design exists.
     ///
     /// The relay-bound payload must carry **exactly** the id-only routing field
@@ -490,13 +518,15 @@ mod tests {
     /// this goes red. It mirrors `scripts/verify_push_notifier.sh:596-617`,
     /// which asserts the same allow-list at runtime, and the Swift unit test
     /// `NotifierWorkerTests.testDispatchPayloadIsIdOnly`. The test notification's
-    /// envelope (ADR-0206 #4341) and the huddle-start envelope (ADR-0206 증보 6
-    /// #2767) are held to the same set.
+    /// envelope (ADR-0206 #4341), the huddle-start envelope (ADR-0206 증보 6
+    /// #2767) and the silent badge-sync envelope (ADR-0109 D6 #7494) are held
+    /// to the same set.
     #[test]
     fn dispatch_payload_is_id_only() {
         assert_dispatch_is_id_only(&PushDispatch::new(&sample_target()));
         assert_dispatch_is_id_only(&test_notification_dispatch());
         assert_dispatch_is_id_only(&huddle_start_dispatch());
+        assert_dispatch_is_id_only(&badge_sync_dispatch());
     }
 
     /// Defence in depth against the *shape* of a leak, not just today's names:
@@ -508,6 +538,7 @@ mod tests {
         assert_dispatch_has_no_content_shaped_key(&PushDispatch::new(&sample_target()));
         assert_dispatch_has_no_content_shaped_key(&test_notification_dispatch());
         assert_dispatch_has_no_content_shaped_key(&huddle_start_dispatch());
+        assert_dispatch_has_no_content_shaped_key(&badge_sync_dispatch());
     }
 
     /// The payload must never carry the conversation itself even when the
@@ -519,6 +550,7 @@ mod tests {
             PushDispatch::new(&sample_target()),
             test_notification_dispatch(),
             huddle_start_dispatch(),
+            badge_sync_dispatch(),
         ] {
             let json = serde_json::to_string(&dispatch).expect("serialize dispatch");
 
@@ -751,6 +783,12 @@ mod tests {
             None,
             "judgment must never be able to select the test notification: a statement that \
              emitted it would send a stranger a test push"
+        );
+        assert_eq!(PushReason::BadgeSync.as_str(), "badge_sync");
+        assert_eq!(
+            PushReason::from_db("badge_sync"),
+            None,
+            "judgment must never select badge_sync: only the push_system feed produces it"
         );
     }
 
