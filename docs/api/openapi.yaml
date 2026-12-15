@@ -6990,6 +6990,212 @@ paths:
         "404": {description: No pending request visible to the caller, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: The connection is not active or cannot be seated in this channel, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/hosted-team-agents/addable:
+    get:
+      tags: [agents]
+      operationId: listAddableHostedTeamAgents
+      summary: List connected team hosted agents eligible for zero-job quick-add in this channel (ADR-0162 증보 17, #7505).
+      description: >
+        Full human workspace admin session (`FullPersonSession` + active `owner`/`admin` + active
+        member of `{channelId}`) only. Non-admins, channel-only admins, guests, agents, developer
+        tokens, and push tokens receive `403 forbidden` before any channel or connection lookup.
+        Workspace admins outside `{channelId}` receive `404 not_found` (hiding private channels).
+        When `MOMO_HOSTED_DELIVERY_ENABLED` or `MOMO_HOSTED_QUICK_ADD_ENABLED` is off, answers
+        `409 hosted_delivery_disabled`. On channels with guests, confidential channels, archived
+        channels, or DMs, returns `200` with `channel.eligibleForQuickAdd: false` and
+        `candidates: []` (0 connections exposed). Every response carries `Cache-Control: no-store`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Channel quick-add eligibility and addable team hosted agent candidates with 5-minute single-use `previewToken`s.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ListAddableHostedTeamAgentsResponse"}
+              examples:
+                addableCandidate:
+                  summary: Eligible public channel with one addable team hosted agent
+                  value:
+                    channel:
+                      channelId: "00000000-0000-4000-8000-000000000101"
+                      channelName: "general"
+                      kind: "public"
+                      browseListed: true
+                      memberCount: 4
+                      hasGuests: false
+                      isConfidential: false
+                      archived: false
+                      eligibleForQuickAdd: true
+                      ineligibleReason: null
+                    maxApprovedChannels: 50
+                    candidates:
+                      - connectionId: "00000000-0000-4000-8000-000000000201"
+                        agentMemberId: "00000000-0000-4000-8000-000000000301"
+                        agentDisplayName: "Muse"
+                        handle: "muse"
+                        classification: "team"
+                        executionPlace: "external_connection"
+                        verifiedBrandBadge: null
+                        authMode: "static_bearer"
+                        approvedChannelCountBefore: 1
+                        approvedChannelCountAfter: 2
+                        maxApprovedChannels: 50
+                        effectiveScopes: ["agent:inbox:read", "agent:port:connect", "messages:write"]
+                        effectiveReadTier: "none"
+                        effectiveReadGrantId: null
+                        effectiveReadApprovedAtMs: null
+                        canWriteMessages: true
+                        canReportRuns: false
+                        canReceiveInbox: true
+                        canClaimJobs: false
+                        canProposeWorkspaceActions: false
+                        existingTeamMemoryGrant: false
+                        newlyGrantedScopesCount: 0
+                        newlyGrantedTeamMemoryCount: 0
+                        newlyGrantedReadTierUpgradesCount: 0
+                        newlyGrantedTeammateCallCount: 0
+                        jobsEnqueuedOnApprove: 0
+                        alreadyChannelMember: false
+                        reSeat: false
+                        previewToken: "qapv1.<canonical_payload_b64url>.<hmac_sha256_b64url>"
+                        expiresAtMs: 1797345300000
+                excludedGuestRoom:
+                  summary: Channel with guests returns 0 candidates
+                  value:
+                    channel:
+                      channelId: "00000000-0000-4000-8000-000000000102"
+                      channelName: "partner-room"
+                      kind: "public"
+                      browseListed: true
+                      memberCount: 3
+                      hasGuests: true
+                      isConfidential: false
+                      archived: false
+                      eligibleForQuickAdd: false
+                      ineligibleReason: "has_guests"
+                    maxApprovedChannels: 50
+                    candidates: []
+        "400": {description: Invalid workspace or channel UUID (`invalid_request`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human, non-`FullPersonSession`, non-admin, channel-only admin, or guest (`forbidden`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example: {error: {message: "workspace owner or admin role required", code: "forbidden"}}
+        "404":
+          description: Channel not found, foreign workspace, or admin outside the channel (`not_found`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example: {error: {message: "channel not found", code: "not_found"}}
+        "409":
+          description: Hosted delivery or quick-add switch disabled (`hosted_delivery_disabled`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example: {error: {message: "hosted channel quick-add is currently disabled", code: "hosted_delivery_disabled"}}
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/hosted-team-agents/{connectionId}/approve:
+    post:
+      tags: [agents]
+      operationId: approveHostedTeamAgentQuickAdd
+      summary: Explicitly approve and seat one connected team hosted agent into this channel without creating any job (ADR-0162 증보 17, #7505).
+      description: >
+        Atomically consumes the single-use `previewToken` `jti`, appends `{channelId}` to
+        `approved_channel_ids`, seats/restores channel `membership` via
+        `grant_hosted_channels_in_tx`, and writes one `hosted_connection.channels_granted` audit
+        row (`via: "admin_channel_quick_add"`) inside one tenant transaction (`SET LOCAL
+        app.workspace_id`, `BYPASSRLS` 0). Creates 0 runs, 0 jobs, 0 inbox rows, 0 read-tier
+        upgrades, 0 team-memory grants, and 0 doorbell/ephemeral signals. Never auto-runs pending
+        approvals (`409 pending_approval_exists`). Personal connections are always refused (foreign
+        personal -> `404 not_found`, own personal -> `409 personal_connection_requires_seat_request`).
+        Every response carries `Cache-Control: no-store`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ApproveHostedTeamAgentQuickAddRequest"}
+      responses:
+        "200":
+          description: Channel approved and agent seated with zero jobs enqueued.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ApproveHostedTeamAgentQuickAddResponse"}
+              example:
+                connectionId: "00000000-0000-4000-8000-000000000201"
+                channelId: "00000000-0000-4000-8000-000000000101"
+                agentMemberId: "00000000-0000-4000-8000-000000000301"
+                approvedChannelCount: 2
+                effectiveReadTier: "none"
+                effectiveReadGrantId: null
+                effectiveReadApprovedAtMs: null
+                reSeated: false
+                jobsEnqueued: 0
+        "400":
+          description: Invalid UUID, missing/malformed `previewToken`, or extra body keys (`invalid_request`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example: {error: {message: "request body must contain only previewToken", code: "invalid_request"}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human, non-`FullPersonSession`, non-admin, channel-only admin, or guest (`forbidden`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example: {error: {message: "workspace owner or admin role required", code: "forbidden"}}
+        "404":
+          description: Channel/connection not found, foreign workspace, admin outside channel, or another member's personal connection (`not_found`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example: {error: {message: "hosted connection not found", code: "not_found"}}
+        "409":
+          description: >
+            Closed quick-add refusal (main tx rolled back, 0 writes). `error.code` is one of:
+            `hosted_delivery_disabled`, `channel_not_eligible_quick_add`,
+            `personal_connection_requires_seat_request`, `classification_pending`,
+            `connection_not_ready`, `scope_combination_not_eligible`, `read_tier_unresolvable`,
+            `already_seated`, `channel_limit_reached`, `pending_approval_exists`,
+            `approval_preview_expired`, `approval_preview_reused`, `approval_preview_stale`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                alreadySeated:
+                  summary: Already approved and seated (including concurrent duplicate click)
+                  value: {error: {message: "hosted team agent is already approved and seated in this channel", code: "already_seated"}}
+                pendingApprovalExists:
+                  summary: Pending channel grant card exists (never auto-run)
+                  value: {error: {message: "a pending channel approval already exists for this connection and channel", code: "pending_approval_exists"}}
+                personalOwnConnection:
+                  summary: Admin's own personal connection must use PX2 seat-requests
+                  value: {error: {message: "personal external connections must use seat-requests and another admin's decision", code: "personal_connection_requires_seat_request"}}
+                previewStale:
+                  summary: Scope, read tier, team memory, channel state, count, or signing key changed after preview
+                  value: {error: {message: "approval preview is stale; refresh and review current permissions", code: "approval_preview_stale"}}
+                previewExpired:
+                  summary: 5-minute preview token expired
+                  value: {error: {message: "approval preview has expired; refresh and review again", code: "approval_preview_expired"}}
+                previewReused:
+                  summary: Single-use previewToken jti replayed after prior approval
+                  value: {error: {message: "approval preview token has already been used", code: "approval_preview_reused"}}
+                readTierUnresolvable:
+                  summary: Stored channel read tier cannot be resolved (fail-closed)
+                  value: {error: {message: "stored channel read tier cannot be resolved; use the standard approval path", code: "read_tier_unresolvable"}}
+
   /v1/workspaces/{workspaceId}/teammate-forwards/{forwardId}/decision:
     post:
       tags: [agents]
@@ -38208,3 +38414,144 @@ components:
         components:
           $ref: '#/components/schemas/InstallationStatusComponents'
 
+    HostedTeamQuickAddChannel:
+      type: object
+      additionalProperties: false
+      required:
+        - channelId
+        - channelName
+        - kind
+        - browseListed
+        - memberCount
+        - hasGuests
+        - isConfidential
+        - archived
+        - eligibleForQuickAdd
+        - ineligibleReason
+      properties:
+        channelId: {type: string, format: uuid}
+        channelName: {type: string}
+        kind: {type: string, enum: [public, private, dm]}
+        browseListed: {type: boolean}
+        memberCount: {type: integer, format: int64, minimum: 0}
+        hasGuests: {type: boolean}
+        isConfidential: {type: boolean}
+        archived: {type: boolean}
+        eligibleForQuickAdd: {type: boolean}
+        ineligibleReason:
+          type: string
+          nullable: true
+          enum: [has_guests, is_confidential, archived, dm, null]
+
+    HostedTeamQuickAddCandidate:
+      type: object
+      additionalProperties: false
+      required:
+        - connectionId
+        - agentMemberId
+        - agentDisplayName
+        - handle
+        - classification
+        - executionPlace
+        - verifiedBrandBadge
+        - authMode
+        - approvedChannelCountBefore
+        - approvedChannelCountAfter
+        - maxApprovedChannels
+        - effectiveScopes
+        - effectiveReadTier
+        - effectiveReadGrantId
+        - effectiveReadApprovedAtMs
+        - canWriteMessages
+        - canReportRuns
+        - canReceiveInbox
+        - canClaimJobs
+        - canProposeWorkspaceActions
+        - existingTeamMemoryGrant
+        - newlyGrantedScopesCount
+        - newlyGrantedTeamMemoryCount
+        - newlyGrantedReadTierUpgradesCount
+        - newlyGrantedTeammateCallCount
+        - jobsEnqueuedOnApprove
+        - alreadyChannelMember
+        - reSeat
+        - previewToken
+        - expiresAtMs
+      properties:
+        connectionId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        agentDisplayName: {type: string}
+        handle: {type: string}
+        classification: {type: string, enum: [team]}
+        executionPlace: {type: string, enum: [external_connection]}
+        verifiedBrandBadge: {type: string, nullable: true}
+        authMode: {type: string, enum: [static_bearer, oauth]}
+        approvedChannelCountBefore: {type: integer, minimum: 0}
+        approvedChannelCountAfter: {type: integer, minimum: 0}
+        maxApprovedChannels: {type: integer, minimum: 1}
+        effectiveScopes:
+          type: array
+          items: {type: string}
+        effectiveReadTier: {type: string, enum: [none, mention_thread, since_approved, history]}
+        effectiveReadGrantId: {type: string, format: uuid, nullable: true}
+        effectiveReadApprovedAtMs: {type: integer, format: int64, nullable: true}
+        canWriteMessages: {type: boolean}
+        canReportRuns: {type: boolean}
+        canReceiveInbox: {type: boolean}
+        canClaimJobs: {type: boolean}
+        canProposeWorkspaceActions: {type: boolean}
+        existingTeamMemoryGrant: {type: boolean}
+        newlyGrantedScopesCount: {type: integer, enum: [0]}
+        newlyGrantedTeamMemoryCount: {type: integer, enum: [0]}
+        newlyGrantedReadTierUpgradesCount: {type: integer, enum: [0]}
+        newlyGrantedTeammateCallCount: {type: integer, enum: [0]}
+        jobsEnqueuedOnApprove: {type: integer, enum: [0]}
+        alreadyChannelMember: {type: boolean}
+        reSeat: {type: boolean}
+        previewToken: {type: string}
+        expiresAtMs: {type: integer, format: int64}
+
+    ListAddableHostedTeamAgentsResponse:
+      type: object
+      additionalProperties: false
+      required: [channel, maxApprovedChannels, candidates]
+      properties:
+        channel: {$ref: '#/components/schemas/HostedTeamQuickAddChannel'}
+        maxApprovedChannels: {type: integer, minimum: 1}
+        candidates:
+          type: array
+          items: {$ref: '#/components/schemas/HostedTeamQuickAddCandidate'}
+
+    ApproveHostedTeamAgentQuickAddRequest:
+      type: object
+      additionalProperties: false
+      required: [previewToken]
+      properties:
+        previewToken:
+          type: string
+          minLength: 1
+          maxLength: 4096
+
+    ApproveHostedTeamAgentQuickAddResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - connectionId
+        - channelId
+        - agentMemberId
+        - approvedChannelCount
+        - effectiveReadTier
+        - effectiveReadGrantId
+        - effectiveReadApprovedAtMs
+        - reSeated
+        - jobsEnqueued
+      properties:
+        connectionId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        approvedChannelCount: {type: integer, minimum: 1}
+        effectiveReadTier: {type: string, enum: [none, mention_thread, since_approved, history]}
+        effectiveReadGrantId: {type: string, format: uuid, nullable: true}
+        effectiveReadApprovedAtMs: {type: integer, format: int64, nullable: true}
+        reSeated: {type: boolean}
+        jobsEnqueued: {type: integer, enum: [0]}

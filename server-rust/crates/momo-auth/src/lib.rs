@@ -81,6 +81,7 @@ pub mod ephemeral_grant;
 pub mod hosted_connection;
 pub mod hosted_disconnect;
 pub mod hosted_oauth;
+pub mod hosted_quick_add;
 pub mod human_control;
 pub mod issue;
 pub mod jwt;
@@ -224,6 +225,20 @@ pub use hosted_oauth::{
     HOSTED_OAUTH_ACCESS_PREFIX, HOSTED_OAUTH_ACCESS_TTL_SECONDS, HOSTED_OAUTH_CODE_PREFIX,
     HOSTED_OAUTH_CODE_TTL_SECONDS, HOSTED_OAUTH_REFRESH_PREFIX, HOSTED_OAUTH_REFRESH_TTL_SECONDS,
     HOSTED_OAUTH_REQUEST_TTL_SECONDS, HOSTED_OAUTH_REQUEST_TYP,
+};
+pub use hosted_quick_add::{
+    channel_is_open_to_agent_d13, compute_snapshot_sha256, constant_time_eq_32,
+    consume_preview_jti_in_tx, derive_preview_key_hkdf_sha256,
+    evaluate_channel_quick_add_eligibility, evaluate_quick_add_scopes_and_read_tier,
+    is_preview_jti_consumed_in_tx, mint_preview_token, verify_preview_token, ChannelQuickAddFacts,
+    ChannelQuickAddIneligibleReason, QuickAddEffectiveReadTier, QuickAddPreviewBinding,
+    QuickAddPreviewClaims, QuickAddPreviewVerifyError, QuickAddRawReadGrantState,
+    QuickAddScopeError, QuickAddScopeVerdict, QuickAddSnapshotInput, QuickAddStoredReadTier,
+    HOSTED_QUICK_ADD_AUDIT_VIA, HOSTED_QUICK_ADD_PREVIEW_FUTURE_SKEW_MS,
+    HOSTED_QUICK_ADD_PREVIEW_HKDF_INFO, HOSTED_QUICK_ADD_PREVIEW_MAX_BYTES,
+    HOSTED_QUICK_ADD_PREVIEW_PREFIX, HOSTED_QUICK_ADD_PREVIEW_PURPOSE,
+    HOSTED_QUICK_ADD_PREVIEW_SECRET_MIN_BYTES, HOSTED_QUICK_ADD_PREVIEW_TTL_MS,
+    HOSTED_QUICK_ADD_PREVIEW_VERSION,
 };
 pub use issue::{
     sign_access, sign_app_token, sign_refresh, sign_rotation_successor, IssuedToken,
