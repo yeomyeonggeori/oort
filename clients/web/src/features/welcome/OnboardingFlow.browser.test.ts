@@ -121,11 +121,19 @@ function doc(
   return `<!doctype html><html lang="${options.lang ?? "en"}"${fontSize}><head><style>${css}\nhtml, body { margin: 0; }</style></head><body class="bg-canvas text-ink">${framed}</body></html>`;
 }
 
-const STEPS = ["welcome", "look", "local-agent", "done"] as const;
+const STEPS = ["welcome", "look", "access", "local-agent", "done"] as const;
 
 /** 장 넘김 움직임이 끝난 뒤에 잰다(움직이는 중의 이동 값은 자리 값이 아니다). */
 async function settleAnimations(tab: import("playwright").Page): Promise<void> {
-  await tab.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  // 끝없이 도는 돌림(단추의 진행 표시 `spinner-busy`)은 끝이 없어 기다리면 영원히 서므로 빼고, 끝이 있는 움직임만 기다린다.
+  await tab.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? 0))
+        .map((a) => a.finished.catch(() => undefined))
+    )
+  );
 }
 
 describe("온보딩 틀 — 엔진 실측 (#6816)", () => {

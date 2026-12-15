@@ -6774,6 +6774,194 @@ export const catalog: MessageCatalog = {
       "value": "已安裝：開啟 oort 應用程式"
     }
   ],
+  "onboarding.access.browserOnly": [
+    {
+      "type": 0,
+      "value": "可在 Mac 應用程式中使用"
+    }
+  ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "使用 Codex CLI 前，請先備份 ~/.codex/config.toml。codex mcp add 曾重寫此檔案並刪除無關的行。"
+    }
+  ],
+  "onboarding.access.commandClaude": [
+    {
+      "type": 0,
+      "value": "claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'"
+    }
+  ],
+  "onboarding.access.commandCodex": [
+    {
+      "type": 0,
+      "value": "codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN"
+    }
+  ],
+  "onboarding.access.copiedCommand": [
+    {
+      "type": 0,
+      "value": "已複製 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 指令"
+    }
+  ],
+  "onboarding.access.copiedPrompt": [
+    {
+      "type": 0,
+      "value": "已複製 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 提示詞"
+    }
+  ],
+  "onboarding.access.copyCommand": [
+    {
+      "type": 0,
+      "value": "複製指令"
+    }
+  ],
+  "onboarding.access.copyFailed": [
+    {
+      "type": 0,
+      "value": "無法複製"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "複製前：先在設定中建立連線，在終端機執行 read -rs OORT_TOKEN && export OORT_TOKEN 輸入值，並在同一個終端機啟動工具。請將複製內容中的 <server-url> 換成你團隊的 oort 伺服器位址。"
+    }
+  ],
+  "onboarding.access.copyPrompt": [
+    {
+      "type": 0,
+      "value": "複製提示詞"
+    }
+  ],
+  "onboarding.access.detail": [
+    {
+      "type": 0,
+      "value": "將這部 Mac 上的程式開發工具連線到 oort。"
+    }
+  ],
+  "onboarding.access.emptyMessage": [
+    {
+      "type": 0,
+      "value": "在這部 Mac 上找不到程式開發工具。可從下方開啟安裝指南。"
+    }
+  ],
+  "onboarding.access.errorMessage": [
+    {
+      "type": 0,
+      "value": "無法完成檢查"
+    }
+  ],
+  "onboarding.access.guideOpened": [
+    {
+      "type": 0,
+      "value": "已在瀏覽器中開啟 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 官方指南。"
+    }
+  ],
+  "onboarding.access.guideOpenFailed": [
+    {
+      "type": 0,
+      "value": "無法在瀏覽器中開啟指南。"
+    }
+  ],
+  "onboarding.access.installGuide": [
+    {
+      "type": 0,
+      "value": "安裝指南"
+    }
+  ],
+  "onboarding.access.notGuidedYet": [
+    {
+      "type": 0,
+      "value": "尚未提供指南"
+    }
+  ],
+  "onboarding.access.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "envVar"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of OORT_TOKEN to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN\n   - Claude Code: claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'\n     (Keep the single quotes so ${OORT_TOKEN} is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "onboarding.access.rescan": [
+    {
+      "type": 0,
+      "value": "重新尋找"
+    }
+  ],
+  "onboarding.access.rescanning": [
+    {
+      "type": 0,
+      "value": "尋找中"
+    }
+  ],
+  "onboarding.access.statusChecking": [
+    {
+      "type": 0,
+      "value": "檢查中"
+    }
+  ],
+  "onboarding.access.statusInstalled": [
+    {
+      "type": 0,
+      "value": "已安裝"
+    }
+  ],
+  "onboarding.access.statusNotInstalled": [
+    {
+      "type": 0,
+      "value": "未安裝"
+    }
+  ],
+  "onboarding.access.title": [
+    {
+      "type": 0,
+      "value": "整合與權限"
+    }
+  ],
+  "onboarding.access.toolsDetail": [
+    {
+      "type": 0,
+      "value": "可為這部 Mac 上找到的工具複製設定指令與提示詞。"
+    }
+  ],
+  "onboarding.access.toolsHeading": [
+    {
+      "type": 0,
+      "value": "將 oort 連線到程式開發工具"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,

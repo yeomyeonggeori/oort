@@ -26,16 +26,30 @@ function at3(step: FlowId): OnboardingFlowState<FlowId> {
 }
 
 describe("들어온 뒤 온보딩의 단계 목록 (#6725)", () => {
-  it("지금 목록은 환영 → 모양 → 에이전트 연결 → 끝이다(#6816 · #6839). 환영이 첫 장, 끝 장이 마지막이다", () => {
-    expect(ONBOARDING_FLOW_STEPS).toEqual(["welcome", "look", "local-agent", "done"]);
-    // 모양 장은 환영 바로 다음이다(시안 O2: 둘째 장).
+  it("지금 목록은 환영 → 모양 → 연동과 권한 → 에이전트 연결 → 끝 다섯이다(#6816 · #6839 · #7438). 환영이 첫 장, 끝 장이 마지막이다", () => {
+    expect(ONBOARDING_FLOW_STEPS).toEqual(["welcome", "look", "access", "local-agent", "done"]);
+    // 모양 장은 환영 바로 다음, 연동과 권한은 모양 바로 다음, 에이전트 연결은 연동과 권한 바로 다음이다.
     expect(currentOnboardingStep(nextOnboardingStep(ONBOARDING_FLOW_STEPS, at3("welcome")))).toBe("look");
+    expect(currentOnboardingStep(nextOnboardingStep(ONBOARDING_FLOW_STEPS, at3("look")))).toBe("access");
+    expect(currentOnboardingStep(nextOnboardingStep(ONBOARDING_FLOW_STEPS, at3("access")))).toBe("local-agent");
+    expect(currentOnboardingStep(previousOnboardingStep(ONBOARDING_FLOW_STEPS, at3("access")))).toBe("look");
+    const accessProgress = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, at3("access"));
+    expect(accessProgress).toMatchObject({
+      total: 5,
+      current: 3,
+      dots: ["done", "done", "current", "todo", "todo"],
+      canGoBack: true,
+      isLast: false,
+    });
+    // 옛 판이 저장한 단계 id(`local-agent` 등)에서 이어 하면 그 장으로 돌아간다.
+    expect(resumeOnboardingFlow(ONBOARDING_FLOW_STEPS, "local-agent")).toEqual(at3("local-agent"));
+    expect(onboardingFlowProgress(ONBOARDING_FLOW_STEPS, at3("local-agent"))?.current).toBe(4);
     const state = startOnboardingFlow(ONBOARDING_FLOW_STEPS);
     expect(currentOnboardingStep(state)).toBe("welcome");
     // 첫 장에서 이전은 제자리다.
     expect(previousOnboardingStep(ONBOARDING_FLOW_STEPS, state)).toEqual(state);
     const first = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, state);
-    expect(first?.total).toBe(ONBOARDING_FLOW_STEPS.length);
+    expect(first?.total).toBe(5);
     expect(first?.current).toBe(1);
     expect(first?.canGoBack).toBe(false);
     expect(first?.isLast).toBe(false);

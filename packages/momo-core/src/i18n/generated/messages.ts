@@ -3726,6 +3726,32 @@ export const messageKeys = [
   "notifications.tap.otherWorkspace",
   "notifications.tap.threadRootNotLoaded",
   "notifications.tap.unreadable",
+  "onboarding.access.browserOnly",
+  "onboarding.access.codexBackupWarning",
+  "onboarding.access.commandClaude",
+  "onboarding.access.commandCodex",
+  "onboarding.access.copiedCommand",
+  "onboarding.access.copiedPrompt",
+  "onboarding.access.copyCommand",
+  "onboarding.access.copyFailed",
+  "onboarding.access.copyPrep",
+  "onboarding.access.copyPrompt",
+  "onboarding.access.detail",
+  "onboarding.access.emptyMessage",
+  "onboarding.access.errorMessage",
+  "onboarding.access.guideOpened",
+  "onboarding.access.guideOpenFailed",
+  "onboarding.access.installGuide",
+  "onboarding.access.notGuidedYet",
+  "onboarding.access.promptWithoutCli",
+  "onboarding.access.rescan",
+  "onboarding.access.rescanning",
+  "onboarding.access.statusChecking",
+  "onboarding.access.statusInstalled",
+  "onboarding.access.statusNotInstalled",
+  "onboarding.access.title",
+  "onboarding.access.toolsDetail",
+  "onboarding.access.toolsHeading",
   "onboarding.aiConnectCopy.commandAria",
   "onboarding.aiConnectCopy.copied",
   "onboarding.aiConnectCopy.copy",
@@ -12799,6 +12825,40 @@ export const argumentSpecs = {
   "notifications.tap.otherWorkspace": {},
   "notifications.tap.threadRootNotLoaded": {},
   "notifications.tap.unreadable": {},
+  "onboarding.access.browserOnly": {},
+  "onboarding.access.codexBackupWarning": {},
+  "onboarding.access.commandClaude": {},
+  "onboarding.access.commandCodex": {},
+  "onboarding.access.copiedCommand": {
+    "tool": "string"
+  },
+  "onboarding.access.copiedPrompt": {
+    "tool": "string"
+  },
+  "onboarding.access.copyCommand": {},
+  "onboarding.access.copyFailed": {},
+  "onboarding.access.copyPrep": {},
+  "onboarding.access.copyPrompt": {},
+  "onboarding.access.detail": {},
+  "onboarding.access.emptyMessage": {},
+  "onboarding.access.errorMessage": {},
+  "onboarding.access.guideOpened": {
+    "tool": "string"
+  },
+  "onboarding.access.guideOpenFailed": {},
+  "onboarding.access.installGuide": {},
+  "onboarding.access.notGuidedYet": {},
+  "onboarding.access.promptWithoutCli": {
+    "envVar": "string"
+  },
+  "onboarding.access.rescan": {},
+  "onboarding.access.rescanning": {},
+  "onboarding.access.statusChecking": {},
+  "onboarding.access.statusInstalled": {},
+  "onboarding.access.statusNotInstalled": {},
+  "onboarding.access.title": {},
+  "onboarding.access.toolsDetail": {},
+  "onboarding.access.toolsHeading": {},
   "onboarding.aiConnectCopy.commandAria": {},
   "onboarding.aiConnectCopy.copied": {},
   "onboarding.aiConnectCopy.copy": {},
@@ -22048,6 +22108,32 @@ export interface MessageArgs {
   "notifications.tap.otherWorkspace": Record<string, never>;
   "notifications.tap.threadRootNotLoaded": Record<string, never>;
   "notifications.tap.unreadable": Record<string, never>;
+  "onboarding.access.browserOnly": Record<string, never>;
+  "onboarding.access.codexBackupWarning": Record<string, never>;
+  "onboarding.access.commandClaude": Record<string, never>;
+  "onboarding.access.commandCodex": Record<string, never>;
+  "onboarding.access.copiedCommand": { tool: string };
+  "onboarding.access.copiedPrompt": { tool: string };
+  "onboarding.access.copyCommand": Record<string, never>;
+  "onboarding.access.copyFailed": Record<string, never>;
+  "onboarding.access.copyPrep": Record<string, never>;
+  "onboarding.access.copyPrompt": Record<string, never>;
+  "onboarding.access.detail": Record<string, never>;
+  "onboarding.access.emptyMessage": Record<string, never>;
+  "onboarding.access.errorMessage": Record<string, never>;
+  "onboarding.access.guideOpened": { tool: string };
+  "onboarding.access.guideOpenFailed": Record<string, never>;
+  "onboarding.access.installGuide": Record<string, never>;
+  "onboarding.access.notGuidedYet": Record<string, never>;
+  "onboarding.access.promptWithoutCli": { envVar: string };
+  "onboarding.access.rescan": Record<string, never>;
+  "onboarding.access.rescanning": Record<string, never>;
+  "onboarding.access.statusChecking": Record<string, never>;
+  "onboarding.access.statusInstalled": Record<string, never>;
+  "onboarding.access.statusNotInstalled": Record<string, never>;
+  "onboarding.access.title": Record<string, never>;
+  "onboarding.access.toolsDetail": Record<string, never>;
+  "onboarding.access.toolsHeading": Record<string, never>;
   "onboarding.aiConnectCopy.commandAria": Record<string, never>;
   "onboarding.aiConnectCopy.copied": Record<string, never>;
   "onboarding.aiConnectCopy.copy": Record<string, never>;
