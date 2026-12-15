@@ -7,6 +7,7 @@
 - 관계: ADR-0109(read-state 커서·개인 채널 전파), ADR-0178(mark-unread, D3 합성 단일점), ADR-0148(인용 답글 = 이름 부르기, 규칙 5), ADR-0124(알림 mute), ADR-0120(push 후보 트리거), ADR-0100(거버넌스)
 - 표기: [V] 코드·문서 직접 확인 · **[추정]** 해석 · [확인 필요] 구현 전 사실 확인 · `runtime-unverified` 실행 안 함. 이 ADR은 설계 문서이고 서버 코드·마이그레이션을 바꾸지 않았다.
 - 포인터(2026-12-13, #7205): 받은함 항목 꼬리 「· ○○ 님 요청」의 값은 [ADR-0226 증보](0226-structured-refs-and-origin-marker.md) E6이에요 — 받은함 항목에 그 글의 자리표를 싣고, 이름은 화면이 풀기 읽기로 받아요. 받은함 응답에 대신한 사람 id를 새로 싣지 않아요. 본문은 바꾸지 않았어요.
+- 증보 3(2026-12-15, #7507, **Accepted**): 읽음 여부를 드러내지 않는 멘션 재알림 기준을 [증보 3](#mention-renotify)에 정한다(2026-12-15 owner 승인 — 밤 검수 장 Q-1 다; 본문 D1~D8과 ADR-0109 D1~D5는 바꾸지 않는다).
 
 ## 맥락
 
@@ -148,3 +149,176 @@ D3을 바꾸지 않는다. 팀원 QA(폰 받은함에서 읽은 항목에 점이
 - **점 규칙**: 폰과 같은 코어 `isServerItemUnread`(항목 `readAt` + 채널 읽음 위치). 읽음 위치는 사이드바가 이미 든 투영(`useReadStates`)이고, 이 기기가 위치를 보낼 때마다 바로·그 밖에는 30초마다 다시 읽힌다. 웹에 따로 만든 규칙은 없다.
 - **다시 읽기**: `readAt`은 비었는데 위치가 지난 항목이 보이면 목록을 한 번 다시 읽어 서버의 `readAt`·`unreadCount`를 되찾는다. 같은 낡음으로는 되풀이하지 않고, 다른 읽기가 오는 중이면 그 답을 기다린다. 다시 읽은 답이 오기 전에는 서버가 센 수에서 그 항목들을 뺀다(점과 수가 어긋나지 않게 같은 사실을 수에도 쓴다).
 - **한계(`runtime-unverified`)**: D3 규칙을 따르는 모의 서버로만 확인했다. 실서버·Tauri 셸(WKWebView)은 보지 않았다. 아직 불러오지 않은 쪽의 낡은 항목은 수에서 뺄 수 없다(다시 읽은 답이 오면 맞는다).
+
+<a id="mention-renotify"></a>
+## 증보 3 (#7507, 2026-12-15): 읽음 여부를 드러내지 않는 멘션 재알림
+
+- Status: **Accepted** (2026-12-15 owner 승인 — 밤 검수 장 Q-1 다: 재알림 이번 승격, 발신자 요청·수신자 받은함 한정·읽음 여부 비노출. 본문 D1~D8과 [ADR-0109](0109-unread-read-state.md) D1~D5의 Accepted 결정은 바꾸지 않는다.)
+- Date: 2026-12-15
+- 관련: ADR-0100(결정 거버넌스), ADR-0109 D3(타 멤버 읽음 비공개·read receipt 비목표)·D6(`badge_sync`), ADR-0199 D2~D8(`inbox_item` 투영·D3 단방향 읽음·D4 가시성 및 30일 정리·D5 RLS FORCE·D6 API), ADR-0124(채널 음소거·DND·`mention_overrides_mute`), ADR-0148(인용 답글 = 멘션 규칙 5), ADR-0175(개인 메시지 리마인더 — 타인 전송 범위 밖), ADR-0178(`mark-unread`), ADR-0206(알림 설정 v2 — `kinds`·`schedule`·I5/I6), ADR-0216(개발자 토큰 닫힌 표).
+- 표기: `[V]` 현재 저장소 코드·마이그레이션 직접 확인 기준(`server/Migrations/001_init.sql` · `082_message_reminder.sql` · `126_inbox_item.sql` · `172_notification_prefs_v2.sql`, `server-rust/bins/momo-server/src/routes/inbox.rs` · `messages.rs` · `reminders.rs`, `server-rust/crates/momo-messaging/src/inbox.rs` · `read_state.rs` · `notification_prefs.rs` · `name_guard.rs`, `server-rust/bins/momo-notifier/src/inbox_retention_sweep.rs`). 이 증보는 결정 문서이며 실행 코드·SQL 마이그레이션·시안 구현을 바꾸지 않는다.
+
+### 거버넌스와 검수 근거 (ADR-0100)
+
+- 공개 API 추가(`POST …/mention-renotify`, `GET …/inbox` 선택 필드), 신규 테넌트 테이블(`mention_renotify_request`, RLS FORCE), 읽음 프라이버시 경계 결정이므로 ADR-0100에 따라 **owner 승인 전에는 `Proposed`로 두고 `Accepted` 확정 전에는 구현 PR을 머지하지 않는다**.
+- **owner 결정 근거**: 2026-12-15 밤 검수 장 Q-1 다(재알림 이번 승격)에서 발신자 시작·수신자 받은함 한정·읽음 여부 비노출 꼴을 승인함에 따라 상태를 `Accepted`로 기록한다.
+- **독립 검수 게이트**: 이 결정 문서 PR은 머지 전 **독립 문서 검수 1회 · 독립 보안 검수 1회** 통과를 필수 조건으로 하며, 검수 판정과 반영 내역은 PR 본문에 남긴다.
+
+### 맥락
+
+채널에서 특정 팀원을 직접 `@멘션`해 답을 기다릴 때, 보낸 사람이 하루 이상 지나 다시 한번 알려 주고 싶은 요구가 있다. 그러나 [ADR-0109 D3](0109-unread-read-state.md)는 타 멤버에게 읽음 여부를 드러내지 않는 것(read receipt 비목표)을 핵심 프라이버시 경계로 고정한다. 만약 재알림 요청 API가 "상대가 이미 읽었으니 거절", "안 읽었으니 전송", "상대가 음소거해서 한도 미차감"처럼 수신자 상태에 따라 분기하면 재알림 기능이 곧바로 **읽음 확인 오라클**로 악용된다.
+
+따라서 설계의 제1 원칙은 **쓰기와 읽기의 완전한 분리**다:
+1. **쓰기(발신자 요청)**는 발신자 권한·원문 자체의 객관적 사실·발신자 자신의 횟수 한도만 검증해 요청 행을 무조건 저장하고 동일한 `202 Accepted`를 돌려준다. 수신자의 읽음 상태·알림 설정·받은함 상태는 **조회 자체를 금지**한다.
+2. **읽기(수신자 본인 조회)**에서만 원문 접근·기존 멘션 줄·채널 커서와 줄 읽음·알림 설정을 실시간 판정해, 조건을 모두 통과한 **요청 후 24시간 미만의 최신 유효 요청 1건**만 수신자 본인의 받은함에 보여 준다.
+
+### R1. 대상 원문 자격 (쓰기 시점 · 객관적 원문 사실만)
+
+재알림 요청은 아래 조건을 **모두** 만족하는 원문에만 허용한다. 모든 기준은 `message` · `channel` · `membership`(발신자 본인) · `member`(대상 `kind`)의 객관적 사실과 서버 DB 시각 `now()`만으로 판정하며, 수신자의 읽음·설정·수신함 상태는 입력으로 쓰지 않는다.
+
+| 항목 | 허용 기준 | 제외 대상 |
+|---|---|---|
+| 작성자·채널 권한 | 요청자 본인이 쓴 글(`message.author_member_id = principal.member_id`), 요청자가 활성 사람 멤버(`member.kind = 'human'`, `status = 'active'`, `deleted_at IS NULL`)이고 현재 채널 활성 멤버(`membership.left_at IS NULL`) | 타인이 쓴 글, 에이전트 bearer, 개발자 토큰(ADR-0216), 비활성/탈퇴/비채널 멤버 |
+| 대화 종류 | 일반 채널 원글(`channel.kind IN ('public', 'private')`, `channel.archived_at IS NULL`) | DM (`channel.kind = 'dm'`, 1:1 DM 및 그룹 DM 모두 제외), 보관된 채널 |
+| 글 구조·종류 | 원글(`message.root_id IS NULL`), 인용 없음(`message.reply_to_id IS NULL`), 일반 텍스트(`message.type = 'text'`), 삭제·수정 없음(`deleted_at IS NULL`, `edited_at IS NULL`, `state = 'sent'`) | 스레드 답글(`root_id IS NOT NULL`), 인용 답글(`reply_to_id IS NOT NULL`, ADR-0148 규칙 5 경로 제외), 수정한 글(`edited_at IS NOT NULL` 또는 `state <> 'sent'`), 삭제된 글, `tool_call`/`artifact`/`system`/`approval_request` 등 비텍스트 |
+| 직접 멘션 대상 | 본문에 단체 멘션 토큰 없음 + 서버 소유 `message.props -> 'mention_member_ids'` (`routes/messages.rs` 클라이언트 쓰기 차단 키 [V])의 중복 제거 유효 UUID 개수가 **정확히 1개** + 그 1명이 작성자가 아닌 다른 사람(`target_member_id <> author_member_id`, 같은 공간 `member.kind = 'human'`) | 단체 멘션(`@channel` · `@here` · `@everyone` · `@all` · `@모두` · `@전체` 및 `<@channel>` · `<@here>` · `<@everyone>` · `<@all>`, 대소문자 무시·`read_state.rs`와 동일 경계 규칙 [V]), 멘션 0명, 복수 멘션(2명 이상 — 사람+에이전트 혼합 포함), 에이전트 멘션(`member.kind = 'agent'`), 자기 자신 멘션 |
+| 작성 경과 시각 | 서버 DB 시각 기준 **작성 후 24시간 이상 7일 미만** (`message.created_at <= now() - interval '24 hours'` AND `message.created_at > now() - interval '7 days'`) | 작성 후 24시간 미만(너무 이름), 작성 후 7일 이상(만료 창 초과). 클라이언트 시각은 신뢰하지 않는다 |
+
+- **판정 순서**: `props.mention_member_ids`의 유효 UUID 개수 `= 1` 검사는 `member.kind = 'human'` 필터 **앞에** 둔다. 사람 1명과 에이전트 1명을 함께 멘션한 글(총 2명)은 복수 멘션으로 거절한다.
+- **쓰기 시점 비조회 계약**: 쓰기 트랜잭션은 `read_state` · `inbox_item` · `notification_pref` · `notification_rule` · `push_token`을 읽지도 쓰지도 않으며, 수신자의 `membership.left_at`이나 `member.status`도 분기 입력으로 쓰지 않는다(모두 R3 수신자 본인 조회로 넘긴다).
+
+### R2. 횟수 상한 · 상태 무관 저장 · 추론 공격 방어
+
+- **원문당 한 번**: `(workspace_id, message_id)` 유일 제약으로 한 원문에 최대 1건만 저장한다. 24시간 표시 창이 지나도 보존 기간(7일, R5) 동안 재요청할 수 없고, 7일 이후에는 R1의 `< 7일` 나이 상한이 영구히 막는다.
+- **공간과 요청자별 최근 24시간 세 번**: 같은 `(workspace_id, requester_member_id)`에서 `created_at > now() - interval '24 hours'`인 저장 행이 3건 이상이면 `429 Too Many Requests`로 거절한다.
+- **상태 무관 저장·차감**: R1 자격을 통과한 요청은 상대의 읽음 여부·알림 설정·채널 퇴장 여부와 **완전히 무관하게** 항상 1행으로 저장되고, 원문 1회 한도와 요청자 24시간 3회 한도를 모두 소비한다.
+- **동시성 직렬화**: 쓰기 트랜잭션은 발신자 권한·채널 활성 멤버십·원문 작성자 일치 확인 뒤, 요청자 단위 트랜잭션 잠금(`pg_advisory_xact_lock` — 전용 네임스페이스 키 `(workspace_id, requester_member_id)`)을 획득한 다음 ① `client_request_id` 멱등 조회(동일 `message_id` → `202` 멱등 반환, 타 `message_id` → `409 request_id_conflict`; 7일 경계 직후 네트워크 재시도도 멱등 보존) → ② R1 원문 객관 자격 확인 → ③ `message_id` 중복 확인(`409 already_requested`) → ④ 최근 24시간 건수(`< 3`, 초과 시 `429`) 확인 → ⑤ `INSERT` 순서로 실행한다.
+
+#### 결과를 알아내려는 시도(추론·사이드채널) 비교 표
+
+| 추론 시도(공격 벡터) | 상대가 **안 읽음 · 알림 켬**일 때 | 상대가 **이미 읽음 · 음소거/DND/퇴장**일 때 | 방어 불변식(차이가 0인 까닭) |
+|---|---|---|---|
+| **요청 ID 재사용** (`clientRequestId`) | 동일 원문 + 동일 ID: `202 Accepted` 멱등 반환(추가 저장·한도 차감 0). 타 원문 + 동일 ID: `409 request_id_conflict`. 동일 원문 + 새 ID: `409 already_requested` | **완전히 동일** (`202` 멱등 / `409 request_id_conflict` / `409 already_requested`) | `(workspace_id, requester_member_id, client_request_id)`와 `(workspace_id, message_id)` 유일 제약만 조회하며 수신자 상태 표를 읽지 않음 |
+| **동시 요청** (같은 원문 병렬 / 다른 원문 4건+ 병렬) | 같은 원문 병렬(다른 ID): 정확히 1건 `202`, 나머지 `409`. 다른 원문 4건+ 병렬: 정확히 3건 `202`, 나머지 `429` | **완전히 동일** (1건 `202` + 나머지 `409` / 3건 `202` + 나머지 `429`) | 요청자 단위 `pg_advisory_xact_lock` + DB UNIQUE 제약이 수신자 상태와 무관하게 같은 순서로 직렬화 |
+| **오류 코드 · HTTP 상태 · 응답 본문** | 성공 시 `202 Accepted` + 최소 본문(`status`, `messageId`, `requestedAt`, `expiresAt`). 실패 시 발신자·원문·한도 오류(`400`/`403`/`404`/`409`/`429`)만 반환 | **완전히 동일** (`202 Accepted` + 동일 필드 구조; "이미 읽음"/"억제됨"/"전달됨" 코드·문구 0개) | 응답 생성에 수신자 상태 입력 0개. 비채널 멤버 접근은 없는 글과 같은 `404`로 존재 오라클 차단 |
+| **응답 시간 (타이밍)** | R1 검사 → 잠금 → 한도/중복 확인 → `INSERT` → 감사 1건 → 커밋. `outbox`·푸시·실시간 발행 0건 | **완전히 동일** (실행 SQL 문장·조인 테이블·인덱스 경로·쓰기 건수 100% 일치) | 쓰기 tx가 `read_state` · `inbox_item` · `notification_pref` · `notification_rule` · `push_token`을 읽지도 쓰지도 않고 비동기 발송도 없음 |
+| **횟수 · 한도 차감 · `Retry-After`** | 원문 1회 소비, 24시간 3회 중 1회 소비. 4번째 요청은 `429` + `Retry-After`(요청자 본인의 가장 오래된 24시간 내 요청 시각 기준) | **완전히 동일** (환불·미차감 없음, `Retry-After` 계산식 동일) | 한도 환불을 허용하는 즉시 읽음 오라클이 성립하므로 저장된 모든 요청을 무조건 차감 |
+| **로그 · 감사 로그 · 메트릭** | 쓰기 감사(`mention_renotify.requested`)에 공간·요청자·채널·원문 ID·요청 시각만 기록. 수신자 조회·숨김 여부는 감사/공용 로그·메트릭 미기록 | **완전히 동일** (쓰기 감사·구조화 로그 필드·카운터 100% 일치) | 쓰기 시점에 수신자 상태를 알 수 없고, 읽기 시점의 필터 결과("이미 읽혀 걸러짐" 등)를 발신자·관리자가 볼 수 있는 로그·메트릭에 남기지 않음 |
+
+### R3. 수신자 본인 조회 판정과 금지 표면
+
+재알림의 유효성 판정은 **오직 수신자 본인의 받은함 조회(`GET /v1/workspaces/{ws}/inbox`, 첫 페이지 · 일반 사람 세션)**에서만 수행한다.
+
+1. **판정 조건(5가지 모두 AND — 하나라도 불만족이면 비노출)**:
+   - **표시 창 (24시간 미만)**: `r.created_at > now() - interval '24 hours'` (`now() < r.expires_at`).
+   - **원문 접근과 건전성**: 수신자가 현재 활성 사람 멤버(`member.kind = 'human'`, `status = 'active'`, `deleted_at IS NULL`)이고 현재 해당 채널의 활성 멤버(`membership.left_at IS NULL`)이며, 채널이 비보관 일반 채널(`kind IN ('public', 'private')`, `archived_at IS NULL`)이고, 원문이 삭제·수정되지 않은 원글(`deleted_at IS NULL`, `edited_at IS NULL`, `state = 'sent'`, `type = 'text'`, `root_id IS NULL`, `reply_to_id IS NULL`)이다.
+   - **기존 멘션 줄 존재**: 수신자 본인의 `inbox_item` 행이 존재(`i.workspace_id = r.workspace_id`, `i.member_id = principal.member_id`, `i.message_id = r.message_id`)하고 `'mention' = ANY(i.reasons)`를 만족한다.
+   - **채널 커서와 줄 읽음 (둘 다 안 읽음)**: `i.read_at IS NULL` **AND** `COALESCE(rs.last_read_seq, 0) < m.seq` (ADR-0109 D1·D3 및 ADR-0199 증보 1의 점 규칙과 일치; ADR-0178 `mark-unread`는 이미 지난 커서나 `read_at`을 되돌리지 않는다).
+   - **알림 설정 (ADR-0124 · ADR-0206 I5/I6)**:
+     - 일시 중지(`notification_rule.dnd = true AND (dnd_until IS NULL OR dnd_until > now())`)가 활성이라면 비노출(I6 최우선 억제).
+     - 근무 시간 일정(`notification_rule.schedule`)이 활성화되어 현재 시각이 근무 시간 밖(조용한 시간, ADR-0206 D13 `notification_local_time` 동일 평가; 알 수 없는 시간대는 일정 없음으로 처리)이라면 비노출.
+     - 해당 채널이 음소거(`notification_pref` 행 존재 AND `(muted_until IS NULL OR muted_until > now())`) 상태이면서 `COALESCE(notification_rule.mention_overrides_mute, false) = false`라면 비노출(`GET /inbox?muted=show` 조회에서도 재알림 슬롯은 이 억제를 유지한다).
+     - `notification_rule.kinds -> 'mentionHuman'`에서 `phone`과 `desktop`이 **모두** 명시적으로 `false`인 경우(사람 멘션 알림을 모든 표면에서 끈 경우; 행 부재·NULL·누락 셀은 ADR-0206 I5에 따라 기본 켬)라면 비노출.
+2. **최신 유효 요청 하나만**: 위 5조건을 모두 통과한 행 중 `ORDER BY r.created_at DESC, r.id DESC LIMIT 1` **단 1건**만 돌려준다. 더 최신 요청이 이미 읽혔거나 설정에 걸려 탈락하면 그다음 최신 유효 요청을 고르며, 유효 후보가 없으면 필드를 생략한다.
+3. **순수 읽기(부작용 0)**: 수신자 조회는 `mention_renotify_request` 행을 수정·삭제하지 않는다. 수신자가 채널을 읽거나(`PUT …/read-state`) 받은함 항목을 읽으면(`PUT …/inbox/{item}/read`, `POST …/inbox/read-all`) 다음 조회에서 즉시 비노출되며, 발신자에게 어떤 회신·이벤트·상태 변화도 전달하지 않는다.
+4. **금지 표면 (명시적 비목표)**:
+   - **공개 수신 기록 없음**: `message.props`, 채널 타임라인, 실시간 프레임 어디에도 재알림 요청/수신/확인 이력을 싣지 않는다.
+   - **발신자용 조회 없음**: 발신자가 자신이 보낸 재알림 목록·진행 상태·수신자 확인 여부를 조회하는 API(`GET …/mention-renotify` 등)를 두지 않는다.
+   - **관리자별 열람 명단 없음**: 워크스페이스 owner/admin이 미열람자 명단, 재알림 수신자 명단, 개인별 재알림 표시 여부를 조회하는 API·화면·리포트를 두지 않는다.
+
+### R4. API 모양과 권한
+
+#### 1) 쓰기 API (신설 1개)
+
+`POST /v1/workspaces/{ws}/messages/{messageId}/mention-renotify`
+
+- **권한**: 인증된 일반 사람 세션(`require_human` + 활성 사람 멤버 + 현재 채널 활성 멤버 + 원문 작성자 본인).
+  - 에이전트 bearer: `403 Forbidden`.
+  - 개발자 토큰(`DevCredential`, ADR-0216): `403 Forbidden` (닫힌 표 L1~L14에 열지 않음).
+  - 워크스페이스 불일치: `403 Forbidden` (`workspace_scope` + RLS FORCE).
+  - 채널 비멤버·없는 원문·삭제 원문·타 공간 원문: `404 Not Found` (존재 오라클 방지).
+  - 채널 멤버이지만 원문 작성자가 아닌 경우(owner/admin 포함): `403 Forbidden`.
+- **요청 본문** (`application/json`, `deny_unknown_fields`):
+  ```json
+  {
+    "clientRequestId": "01950000-0000-7000-8000-000000000001"
+  }
+  ```
+  - 수신자 ID·사유·본문·사용자 문구 필드는 받지 않는다(서버가 원문의 `props.mention_member_ids`에서 유일 대상을 직접 결정).
+- **성공 응답 (`202 Accepted`)**:
+  ```json
+  {
+    "status": "accepted",
+    "messageId": "01950000-0000-7000-8000-000000000002",
+    "requestedAt": "2026-12-15T12:00:00.000000Z",
+    "expiresAt": "2026-12-16T12:00:00.000000Z"
+  }
+  ```
+- **거절 응답(닫힌 오류 코드)**: `400` (`invalid_request` — UUID 형식 오류·미지 필드), `403` (`forbidden`), `404` (`message_not_found`), `409` (`renotify_ineligible` | `already_requested` | `request_id_conflict`), `429` (`rate_limit_exceeded` + `Retry-After` 헤더).
+
+#### 2) 읽기 표면 (기존 `GET /v1/workspaces/{ws}/inbox` 가산 확장)
+
+- 새 조회 라우트를 열지 않고 기존 `GET /v1/workspaces/{ws}/inbox` 응답(`InboxPageDto`, `routes/inbox.rs` [V])의 **첫 페이지(`cursor` 없음) + 일반 사람 세션(`DevCredential` 없음)**에만 선택 필드 1개를 추가한다(`skip_serializing_if = "Option::is_none"`):
+  ```json
+  "mentionRenotify": {
+    "inboxItemId": "01950000-0000-7000-8000-000000000003",
+    "messageId": "01950000-0000-7000-8000-000000000002",
+    "channelId": "01950000-0000-7000-8000-000000000004",
+    "requesterMemberId": "01950000-0000-7000-8000-000000000005",
+    "requestedAt": "2026-12-15T12:00:00.000000Z",
+    "expiresAt": "2026-12-16T12:00:00.000000Z"
+  }
+  ```
+- 후속 페이지(`cursor` 있음), 개발자 토큰 요청, 또는 유효 요청이 없는 경우에는 필드를 생략한다(`approvalsPending` · `teamMemoryNotices`의 첫 페이지·사람 세션 한정 규칙과 동일 [V]).
+- `items` 배열의 순서·키셋 커서·`unreadCount`를 바꾸지 않으며, 본문 스냅샷을 싣지 않는다(ADR-0148 규칙 3 · ADR-0199 D4).
+
+### R5. 저장 최소 키·시각, 재요청 차단 기간과 만료 정리, 공간 격리와 RLS FORCE
+
+구현 시 `server/Migrations/`에 신규 numbered migration으로 테넌트 테이블 `mention_renotify_request` 1개를 추가한다(`schema_v0.sql` 및 기존 migration 무접촉, Rust는 `query!` 대신 sqlx 런타임 쿼리).
+
+1. **최소 컬럼(키 + 시각만, 수신 상태·본문·메모 컬럼 0개)**:
+   | 컬럼 | 타입 · 제약 | 역할 |
+   |---|---|---|
+   | `id` | `uuid PRIMARY KEY DEFAULT uuidv7()` | 요청 행 식별자 |
+   | `workspace_id` | `uuid NOT NULL REFERENCES workspace(id) ON DELETE CASCADE` | 테넌트 격리 키 |
+   | `channel_id` | `uuid NOT NULL REFERENCES channel(id) ON DELETE CASCADE` | 원문 채널 정합성·CASCADE 키 |
+   | `message_id` | `uuid NOT NULL REFERENCES message(id) ON DELETE CASCADE` | 대상 원문 키 |
+   | `requester_member_id` | `uuid NOT NULL REFERENCES member(id) ON DELETE CASCADE` | 요청자(원문 작성자) |
+   | `target_member_id` | `uuid NOT NULL REFERENCES member(id) ON DELETE CASCADE` | 직접 멘션 대상 1명(사람) |
+   | `client_request_id` | `uuid NOT NULL` | 요청자 멱등성 키 |
+   | `created_at` | `timestamptz NOT NULL DEFAULT now()` | 서버 접수 시각 |
+   | `expires_at` | `timestamptz NOT NULL` | 수신 표시 만료 시각 (`created_at + interval '24 hours'`) |
+   | `retain_until` | `timestamptz NOT NULL` | 원문 재요청 차단 보존 만료 (`created_at + interval '7 days'`) |
+   - **금지 컬럼**: `delivered_at`, `seen_at`, `read_at`, `dismissed_at`, `suppressed_reason`, `status`, `body`, `note` 등 수신자 상태·본문을 담는 컬럼은 스키마에 두지 않는다.
+   - **유일 · CHECK 제약**: `UNIQUE (workspace_id, message_id)`, `UNIQUE (workspace_id, requester_member_id, client_request_id)`, `CHECK (requester_member_id <> target_member_id)`, `CHECK (expires_at = created_at + interval '24 hours')`, `CHECK (retain_until = created_at + interval '7 days')`.
+   - **최소 인덱스**: 요청자 24시간 한도용 `(workspace_id, requester_member_id, created_at DESC)`, 수신자 최신 유효 조회용 `(workspace_id, target_member_id, created_at DESC, id DESC)`, 만료 정리용 `(retain_until)`.
+   - **무결성 가드(append-only)**: `126_inbox_item.sql` 선례 [V]와 동일하게 `SECURITY INVOKER` + `SET search_path = public, pg_temp` + `REVOKE ALL FROM PUBLIC`로 ① `BEFORE INSERT` 교차 테넌트 정합성 가드(`message`·`channel`·`requester`·`target`의 `workspace_id` 및 `message.channel_id = channel_id` 일치 검증, 불일치 시 `23514` fail-closed) ② `BEFORE UPDATE` 전면 거절 가드(생성 후 변경 불가, 만료 `DELETE` 및 부모 `ON DELETE CASCADE`만 허용)를 둔다.
+2. **원문 재요청 차단 기간(7일)과 만료 정리**:
+   - **왜 24시간이 아니라 7일인가**: 원문 자격 창은 작성 후 **24시간 이상 7일 미만**이다. 요청을 24시간 뒤에 바로 삭제하면 49시간째(여전히 7일 미만)에 같은 원문을 두 번 요청하는 구멍이 생긴다. `retain_until = created_at + interval '7 days'`로 보존하면 요청 가능 최조 시각(`message.created_at + 24시간`) 기준 `retain_until >= message.created_at + 8일 > message.created_at + 7일`이 항상 성립해 원문의 전체 자격 창 동안 `UNIQUE (workspace_id, message_id)`가 유지되고, 7일 뒤 정리된 원문은 이미 7일 나이 상한을 넘어 영구적으로 재요청할 수 없다. 24시간 표시 창과 24시간 한도 창도 모두 7일 보존 기간에 포괄된다.
+   - **만료 정리 작업**: `momo-notifier/src/inbox_retention_sweep.rs` [V]와 동일한 **2-풀 패턴**을 따른다. `momo_notifier`(BYPASSRLS 읽기 풀)는 `retain_until < now()` 만료 행이 있는 `workspace_id` 목록만 `SELECT`하고(DELETE 권한 없음), 실제 배치 삭제(`DELETE … WHERE workspace_id = $1 AND retain_until < now()`, `FOR UPDATE SKIP LOCKED`, 멱등)는 **RLS-bound `momo_app` 쓰기 풀**의 `with_tenant_tx`(`SET LOCAL app.workspace_id`)에서 `ensure_write_pool_rls_bound` 검증을 거쳐 실행한다. 쓰기 경로 BYPASSRLS 0건이며 원문 `message`·`inbox_item`·`read_state`는 건드리지 않는다. 원문이 soft-delete(`deleted_at`)되거나 수정(`edited_at`)되면 R3 조회에서 즉시 비노출되며, 원문·채널·멤버·워크스페이스 물리 삭제 시에는 `ON DELETE CASCADE`로 정리된다.
+3. **공간 격리와 RLS FORCE**:
+   - `ALTER TABLE mention_renotify_request ENABLE ROW LEVEL SECURITY;` + `ALTER TABLE mention_renotify_request FORCE ROW LEVEL SECURITY;`
+   - `ws_isolation` 정책: `USING (workspace_id = current_setting('app.workspace_id', true)::uuid)` / `WITH CHECK (workspace_id = current_setting('app.workspace_id', true)::uuid)`. 모든 앱 읽기·쓰기는 tx마다 `SET LOCAL app.workspace_id`.
+   - **멤버 경계(이중 방어)**: 쓰기 주체(`requester_member_id`)와 읽기 주체(`target_member_id`)가 서로 다른 두 멤버이므로, `inbox_item`(D5)과 동일하게 테넌트 경계는 `ws_isolation` RLS FORCE가 맡고 워크스페이스 내부 멤버 경계는 API 쿼리 술어가 `principal.member_id`로 강제 바인딩한다(쓰기: `requester_member_id = principal.member_id`, 읽기: `target_member_id = principal.member_id`; 발신자 본인 읽기 경로 0개).
+   - **역할 권한(GRANT)**: `momo_app`은 `SELECT, INSERT, DELETE`(UPDATE 권한 없음), `momo_notifier`는 `SELECT` 단독.
+
+### R6. 구버전 동작과 변경 없는 축
+
+#### 구버전 호환
+- **구 클라이언트 + 신 서버**: `GET /v1/workspaces/{ws}/inbox`의 선택 필드 `mentionRenotify`는 가산 변경으로 구 클라이언트가 안전하게 무시하며 기존 `items` · `nextCursor` · `unreadCount` · `approvalsPending` · `teamMemoryNotices`는 100% 동일하다. 구 클라이언트는 새 `POST` 라우트를 호출하지 않으므로 무영향이다.
+- **신 클라이언트 + 구 서버(또는 롤백)**: `POST …/mention-renotify`는 구 서버에서 `404`를 받으며 클라이언트는 미지원 오류로만 처리한다(읽음 여부 추측 문구 금지). 구 서버의 `GET …/inbox`에 `mentionRenotify`가 없으면 신 클라이언트는 선택 필드로 조용히 생략해 일반 받은함으로 표시한다. 롤백 시 신규 테이블은 기존 테이블에 컬럼·트리거를 추가하지 않으므로 구 서버 동작에 영향 0건이다(ADR-0206 I5 호환 원칙).
+
+#### 변경 없는 축 (명시적 비변경)
+- **채널 순서**: 채널 정렬·`last_message_at`·`channel_seq` 무변경(공지 전체 끌올 금지).
+- **배지**: `read_state.last_read_seq` · `read_state.mention_count` · `inbox_item.read_at` · `InboxPageDto.unreadCount` · iOS `badge_sync`(ADR-0109 D6) 무변경.
+- **개인 예약(리마인더)**: ADR-0175 `message_reminder` 테이블·`/reminders` CRUD·폴링 경로 무변경(타인에게 리마인더 보내기 범위 밖 유지).
+- **푸시·실시간**: `outbox` 발행 0건, `push_candidate` · `push_system` · `momo-push-relay` · APNs · 데스크탑 배너(ADR-0120 · ADR-0204 · ADR-0206) 무변경, Centrifugo 브로드캐스트 0건.
+- **원문·투영**: `message` · `message.props` · `inbox_item` 스키마와 트리거 무접촉.
+
+### R7. 구현 검증 계약 (후속 구현 칸 수용기준 뼈대)
+
+1. **자격 양·음성 대조**: 본인 채널 텍스트 원글 + 직접 사람 1명 멘션 + 인용 없음 + 미수정 + `[24h, 7d)` → `202 Accepted`. DM · 보관 채널 · 스레드 답글 · 인용 답글 · 단체 멘션(`@channel` 등 혼합 포함) · 복수 멘션(사람+에이전트 2명 포함) · 에이전트 단독 멘션 · 자기 멘션 · 수정한 글 · 24시간 미만 · 7일 이상 → `409 renotify_ineligible`; 타인 작성 글 → `403`; 비채널 멤버/삭제 글 → `404`; 에이전트 bearer · 개발자 토큰 → `403`.
+2. **한도·멱등·동시성**: 원문당 1회(`409 already_requested`), 요청자·공간별 최근 24시간 3회(`429` + `Retry-After`), 동일 원문+동일 `clientRequestId` 멱등 `202`, 타 원문+동일 `clientRequestId` `409 request_id_conflict`, 병렬 동시 요청에서 원문 1회·24시간 3회 상한 불변.
+3. **읽음 비공개 불변식**: 상대가 안 읽음·알림 켬 vs 이미 읽음·음소거·DND·채널 퇴장인 두 시나리오에서 `POST …/mention-renotify`의 HTTP 상태(`202`), 응답 본문 구조, 한도 차감, 감사 로그 구조가 완전히 동일하고 쓰기 tx에서 `outbox`·`read_state`·`inbox_item`·`notification_*` 변경 및 조회가 0건.
+4. **수신자 본인 조회**: `GET /inbox` 첫 페이지·일반 사람 세션에서만 5조건(24h 미만 · 원문 접근/건전성 · 기존 `mention` 줄 · `read_at IS NULL` & `last_read_seq < seq` · DND/근무시간/음소거/`mentionHuman` 설정)을 통과한 최신 유효 1건만 `mentionRenotify`로 반환. 채널 커서 전진 또는 항목 읽음 직후 다음 조회에서 즉시 비노출. 개발자 토큰·후속 페이지는 생략. `items` 순서·`unreadCount`·`read_state` 불변.
+5. **보존·정리·RLS FORCE**: 24시간 경과~7일 미만 구간에서 표시 비노출이지만 동일 원문 재요청 `409` 유지; `retain_until < now()` 스윕이 RLS-bound `momo_app` 풀에서만 삭제(`momo_notifier` 쓰기 권한 0); 타 워크스페이스 접근 차단(RLS FORCE) 및 같은 워크스페이스 타 멤버·발신자·관리자 조회 불가(`tenant_catalog_pg` 등록 포함).
