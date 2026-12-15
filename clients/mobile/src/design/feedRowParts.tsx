@@ -12,10 +12,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
   type ImageSourcePropType,
   type StyleProp,
+  type TextInputProps,
   type ViewStyle,
 } from 'react-native';
 
@@ -25,15 +27,27 @@ import {
   BAR_CONTROL_MAX_SCALE,
   STACK_PILL_SCALE,
 } from './atoms';
-import {HOME_ICONS, SHEET_ICONS} from './icons';
+import {CONV_ICONS, HOME_ICONS, SHEET_ICONS} from './icons';
 import {
   FEED_BADGE_ICONS,
   FEED_TILE_ICONS,
   type FeedBadgeKind,
   type FeedTileIconName,
 } from './icons/feedRowIcons';
-import {useStyles} from './theme';
-import {FEED_ROW, font, line, radius, slopTo, type Palette} from './tokens';
+import {useKeyboardAppearance, usePalette, useStyles} from './theme';
+import {
+  FEED_ROW,
+  font,
+  line,
+  PRESSED_OPACITY,
+  radius,
+  SAFE_GUTTER,
+  SEARCH_CHROME,
+  slopTo,
+  space,
+  TOUCH_TARGET,
+  type Palette,
+} from './tokens';
 
 // =============================================================================
 // 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 부품 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
@@ -144,6 +158,7 @@ export function FeedChipRow({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
         accessibilityLabel={accessibilityLabel}
         style={[styles.chipsScroll, style]}
@@ -693,6 +708,153 @@ export function FeedListRow({
   );
 }
 
+/**
+ * 검색 입력 알약(시안 P2 `.sf`). 바탕 `surface` + 그림자, 입력 중에는 잉크 2px 테두리와
+ * 칸 안 지우기 1개(`clearButtonMode="never"` 로 네이티브 중복 지우기 차단)를 둔다(#7513).
+ */
+export function FeedSearchField({
+  value,
+  onChangeText,
+  placeholder,
+  accessibilityLabel,
+  clearLabel,
+  onClear,
+  onSubmitEditing,
+  testID = 'search-input',
+  pillTestID = 'search-input-pill',
+  clearTestID = 'search-clear',
+}: {
+  value: string;
+  onChangeText: (next: string) => void;
+  placeholder: string;
+  accessibilityLabel: string;
+  clearLabel: string;
+  onClear: () => void;
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  testID?: string;
+  pillTestID?: string;
+  clearTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const palette = usePalette();
+  const keyboardAppearance = useKeyboardAppearance();
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <View
+      style={[styles.searchField, focused && styles.searchFieldFocused]}
+      testID={pillTestID}>
+      <Image
+        source={CONV_ICONS.search}
+        style={styles.searchIcon}
+        accessibilityElementsHidden
+      />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={palette.textMuted}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        clearButtonMode="never"
+        keyboardAppearance={keyboardAppearance}
+        returnKeyType="search"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onSubmitEditing={onSubmitEditing}
+        style={styles.searchInput}
+        testID={testID}
+      />
+      {value !== '' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={clearLabel}
+          hitSlop={slopTo(SEARCH_CHROME.clearBadge)}
+          onPress={onClear}
+          style={({pressed}) => [
+            styles.clearButton,
+            pressed && styles.clearButtonPressed,
+          ]}
+          testID={clearTestID}>
+          <Image
+            source={CONV_ICONS.cross}
+            style={styles.clearGlyph}
+            accessibilityElementsHidden
+          />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** 가로 얼굴 타일(시안 P2-1 최근 연 대화 · P2-2 제안 사람 공용). */
+export function FeedFaceTile({
+  face,
+  label,
+  accessibilityLabel,
+  accessibilityHint,
+  onPress,
+  testID,
+}: {
+  face: React.ReactNode;
+  label: string;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  onPress: () => void;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      style={({pressed}) => [styles.faceTile, pressed && styles.rowPressed]}
+      testID={testID}>
+      {face}
+      <Text style={styles.faceTileLabel} numberOfLines={largeType ? 2 : 1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** 44×44 터치 영역을 지키는 줄 끝 아이콘 단추(최근 검색 한 줄 지우기 등). */
+export function FeedIconAction({
+  icon,
+  iconSize,
+  accessibilityLabel,
+  onPress,
+  testID,
+}: {
+  icon: ImageSourcePropType;
+  iconSize: number;
+  accessibilityLabel: string;
+  onPress: () => void;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({pressed}) => [styles.iconAction, pressed && styles.rowPressed]}
+      testID={testID}>
+      <Image
+        source={icon}
+        style={[styles.iconActionGlyph, {width: iconSize, height: iconSize}]}
+        accessibilityElementsHidden
+      />
+    </Pressable>
+  );
+}
+
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     well: {
@@ -1046,5 +1208,75 @@ const buildStyles = (color: Palette) =>
     trailingActionStacked: {
       paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
       alignItems: 'flex-start',
+    },
+    searchField: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      minHeight: TOUCH_TARGET,
+      marginTop: space.md,
+      marginHorizontal: SAFE_GUTTER,
+      paddingHorizontal: SEARCH_CHROME.fieldPadX,
+      borderRadius: radius.pill,
+      backgroundColor: color.surface,
+      boxShadow: color.elevationRest,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    searchFieldFocused: {
+      borderColor: color.text,
+    },
+    searchIcon: {
+      width: SEARCH_CHROME.fieldIcon,
+      height: SEARCH_CHROME.fieldIcon,
+      tintColor: color.icon,
+      flexShrink: 0,
+    },
+    searchInput: {
+      flex: 1,
+      minWidth: 0,
+      paddingVertical: space.sm,
+      fontSize: font.body,
+      lineHeight: line.heading,
+      color: color.text,
+    },
+    clearButton: {
+      width: SEARCH_CHROME.clearBadge,
+      height: SEARCH_CHROME.clearBadge,
+      borderRadius: radius.pill,
+      backgroundColor: color.textMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    clearButtonPressed: {
+      opacity: PRESSED_OPACITY,
+    },
+    clearGlyph: {
+      width: SEARCH_CHROME.clearGlyph,
+      height: SEARCH_CHROME.clearGlyph,
+      tintColor: color.surface,
+    },
+    faceTile: {
+      width: SEARCH_CHROME.recentItemWidth,
+      alignItems: 'center',
+      gap: SEARCH_CHROME.faceGap,
+    },
+    faceTileLabel: {
+      width: SEARCH_CHROME.recentItemWidth,
+      textAlign: 'center',
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
+    iconAction: {
+      width: TOUCH_TARGET,
+      height: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    iconActionGlyph: {
+      tintColor: color.icon,
     },
   });

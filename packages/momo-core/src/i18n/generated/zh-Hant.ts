@@ -8756,16 +8756,100 @@ export const catalog: MessageCatalog = {
       "value": "排程傳送"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "搜尋"
+    }
+  ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "刪除在"
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": "中的最近搜尋「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "刪除最近搜尋「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
   "search.row.channelSubtitle": [
     {
       "type": 0,
       "value": "頻道"
     }
   ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
   "search.row.privateChannelSubtitle": [
     {
       "type": 0,
       "value": "私密頻道"
+    }
+  ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "在所有對話中搜尋"
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "我的頻道"
     }
   ],
   "settings.agentCreds.disconnect": [

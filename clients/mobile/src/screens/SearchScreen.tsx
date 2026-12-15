@@ -6,24 +6,44 @@ import {
   missingMemberLabelKey,
   type Directory,
 } from '@momo/core/features/workspace/directory';
-import {openDirectMessage, uuidEq, type MessageSearchHit} from '@momo/core/lib/api';
+import {
+  openDirectMessage,
+  uuidEq,
+  type Channel,
+  type MessageSearchHit,
+  type RosterMember,
+} from '@momo/core/lib/api';
 import {useMutation} from '@tanstack/react-query';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
-  EmptyState,
+  FlatList,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
   ErrorState,
   FailureBanner,
   Screen,
   Sentence,
 } from '../design/atoms';
-import {feedChannelSource} from '../design/feedRowParts';
-import {SHELL_ICONS} from '../design/icons';
-import {CloseCircle} from '../design/SheetChrome';
-import {InputPill} from '../design/sheetParts';
+import {feedChannelSource, FeedSearchField, FeedWell} from '../design/feedRowParts';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {useStyles} from '../design/theme';
-import {font, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
+import {
+  FEED_ROW,
+  font,
+  line,
+  radius,
+  SAFE_GUTTER,
+  SEARCH_CHROME,
+  space,
+  TOUCH_TARGET,
+  type Palette,
+} from '../design/tokens';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {compareChannelNames} from '@momo/core/features/channels/nameCollation';
@@ -33,12 +53,15 @@ import {
   matchPeople,
   PREVIEW_COUNT,
   previewOf,
+  suggestChannels,
+  suggestPeople,
   type ChannelMatch,
   type PersonMatch,
   type SearchKind,
 } from '../features/search/localSearch';
 import {recentScopeOf} from '../features/search/recentScope';
 import {
+  forgetSearch,
   forgetSearches,
   recentsScope,
   rememberSearch,
@@ -53,7 +76,10 @@ import {
   RecentSearches,
   ResultRow,
   ScopeChips,
+  SearchEmptyState,
   SkeletonRows,
+  SuggestedChannels,
+  SuggestedPeople,
   type RecentSearchRow,
   type RecentTile,
 } from '../features/search/SearchRows';
@@ -81,9 +107,11 @@ import {openDmFailureCopy} from './SidebarScreen';
 // `search.query` 는 키 입력마다 그 자리에서 바뀌어 그대로 `value` 로 돌아온다(`useMessageSearch` 머리말). 한글 조합이 이 값이
 // 한 틱 늦어지는 순간 끊긴다. 채널·사람 걸러내기도 같은 값을 **동기로** 읽는다 — 네트워크도 디바운스도 없다.
 //
-// ## X 는 두 가지다 (owner 11-05)
+// ## 검색 머리(Q10 · #7513)
 //
-// 입력이 있으면 입력을 지우고, 비어 있으면 홈 탭으로 돌아간다. 검색은 탭이라(ADR-0189 D1) 돌아갈 곳이 홈이고 탭바는 그대로 있다.
+// 첫 화면에 큰 제목 「검색」(30/36pt)과 입력칸을 두고 왼쪽 위 X 는 두지 않는다(11-05 결정 변경 승인).
+// 입력이 있으면 큰 제목이 접혀 결과 자리가 넓어지고, 칸 안 지우기 단추(1개)가 검색어만 지운다.
+// 홈으로 돌아가는 길은 하단 탭 알약이다.
 //
 // ## 결과를 누르면
 //
@@ -108,7 +136,6 @@ import {openDmFailureCopy} from './SidebarScreen';
 export default function SearchScreen({
   initialQuery = '',
   onOpenResult,
-  onClose,
 }: {
   /** What was already typed into the sidebar's filter. See `useMessageSearch`. */
   initialQuery?: string;
@@ -117,8 +144,6 @@ export default function SearchScreen({
     title: string,
     anchor?: {messageId: string; seq: number},
   ) => void;
-  /** 입력이 비어 있을 때 X 가 부른다 — 셸이 홈 탭으로 돌려보낸다. 탭 밖에서는 없다. */
-  onClose?: () => void;
 }): React.JSX.Element {
   const {workspaceId, member} = useSession();
   const formatMessage = useFormatMessage();
@@ -239,14 +264,14 @@ export default function SearchScreen({
   const fallbackScopeTitle = formatMessage('search.row.fallbackTitle');
   const recentSearchRows = useMemo<RecentSearchRow[]>(
     () =>
-      recents.searches.map(line => {
+      recents.searches.map(saved => {
         const scoped =
-          line.channelId === undefined
+          saved.channelId === undefined
             ? null
-            : recentScopeOf(formatMessage, groups, directory, member.id, line.channelId, fallbackScopeTitle);
+            : recentScopeOf(formatMessage, groups, directory, member.id, saved.channelId, fallbackScopeTitle);
         return {
-          query: line.query,
-          channelId: line.channelId ?? null,
+          query: saved.query,
+          channelId: saved.channelId ?? null,
           scope: scoped === null ? null : {title: scoped.title, isPrivate: scoped.isPrivate},
         };
       }),
@@ -289,6 +314,15 @@ export default function SearchScreen({
     [remember, openResult, titleFor],
   );
 
+  const suggestedChannels = useMemo(
+    () => suggestChannels(groups.channels),
+    [groups.channels],
+  );
+  const suggestedPeople = useMemo(
+    () => suggestPeople(directory.members, member.id),
+    [directory.members, member.id],
+  );
+
   // 사람 → DM. 「새 DM」 시트와 같은 길이다: 서버가 그 둘의 DM 을 열어 주고(없으면 만든다 — 닫아 둔 DM 도 이 길로 다시 선다) 채널 캐시에
   // 먼저 넣어 첫 그림부터 DM 으로 선다.
   const openDm = useMutation({
@@ -300,16 +334,18 @@ export default function SearchScreen({
     },
   });
 
-  const onExit = useCallback(() => {
-    if (search.query !== '') {
-      search.setQuery('');
-      return;
-    }
-    // 돌아가면 처음 열 때의 모양으로 — 칩과 범위도 비운다.
-    setKind('all');
-    setScopeId(null);
-    onClose?.();
-  }, [search, onClose]);
+  const openPersonById = useCallback(
+    (memberId: string) => {
+      // DM 이 열리길 기다리는 동안에도 자판은 이미 내려가 있다(도착했을 때 `openResult` 가 한 번 더 내린다).
+      Keyboard.dismiss();
+      // 열리는 중에 다른 사람을 또 누르면 DM 이 둘 열린다 — 한 번에 하나다.
+      if (openDm.isPending) return;
+      remember();
+      dmStartedAt.current = navigations.current;
+      openDm.mutate(memberId);
+    },
+    [openDm, remember],
+  );
 
   const messageRow = useCallback(
     (hit: MessageSearchHit) => (
@@ -339,7 +375,6 @@ export default function SearchScreen({
         directory={directory}
         kind={kind}
         onKind={setKind}
-        onExit={onExit}
         onSubmit={remember}
         inputLabel={formatMessage('search.entry.phoneTitle')}
         scope={scope}
@@ -347,6 +382,8 @@ export default function SearchScreen({
         onClearScope={() => setScopeId(null)}
         channels={channelMatches}
         people={peopleMatches}
+        suggestedChannels={suggestedChannels}
+        suggestedPeople={suggestedPeople}
         localPending={channelsQuery.isPending || directoryQuery.isPending}
         recentTiles={recentTiles}
         recentSearches={recentSearchRows}
@@ -361,20 +398,21 @@ export default function SearchScreen({
           if (scoped !== null) {
             setKind('messages');
             setScopeId(scoped);
+          } else {
+            setScopeId(null);
           }
           rememberSearch(scopeKey, row.query, scoped ?? undefined);
         }}
+        onRemoveRecentSearch={row =>
+          forgetSearch(scopeKey, row.query, row.channelId ?? undefined)
+        }
         onClearRecentSearches={() => forgetSearches(scopeKey)}
         onOpenChannel={match => openChannel(match.channel.id, match.name)}
-        onOpenPerson={match => {
-          // DM 이 열리길 기다리는 동안에도 자판은 이미 내려가 있다(도착했을 때 `openResult` 가 한 번 더 내린다).
-          Keyboard.dismiss();
-          // 열리는 중에 다른 사람을 또 누르면 DM 이 둘 열린다 — 한 번에 하나다.
-          if (openDm.isPending) return;
-          remember();
-          dmStartedAt.current = navigations.current;
-          openDm.mutate(match.member.id);
-        }}
+        onOpenPerson={match => openPersonById(match.member.id)}
+        onOpenSuggestedChannel={channel =>
+          openChannel(channel.id, channel.name ?? formatMessage('search.row.fallbackTitle'))
+        }
+        onOpenSuggestedPerson={person => openPersonById(person.id)}
         renderMessage={messageRow}
         dmFailure={
           openDm.isError
@@ -407,7 +445,6 @@ interface SearchViewProps {
   directory: Directory;
   kind: SearchKind;
   onKind: (next: SearchKind) => void;
-  onExit: () => void;
   onSubmit: () => void;
   inputLabel: string;
   scope: {id: string; title: string; isPrivate: boolean | null} | null;
@@ -415,15 +452,20 @@ interface SearchViewProps {
   onClearScope: () => void;
   channels: readonly ChannelMatch[];
   people: readonly PersonMatch[];
+  suggestedChannels?: readonly Channel[];
+  suggestedPeople?: readonly RosterMember[];
   /** 채널·사람 목록을 아직 못 받았다. 받기 전에 「없다」고 말하지 않는다. */
   localPending: boolean;
   recentTiles: readonly RecentTile[];
   recentSearches: readonly RecentSearchRow[];
   onOpenRecent: (tile: RecentTile) => void;
   onPickRecentSearch: (row: RecentSearchRow) => void;
+  onRemoveRecentSearch?: (row: RecentSearchRow) => void;
   onClearRecentSearches: () => void;
   onOpenChannel: (match: ChannelMatch) => void;
   onOpenPerson: (match: PersonMatch) => void;
+  onOpenSuggestedChannel?: (channel: Channel) => void;
+  onOpenSuggestedPerson?: (member: RosterMember) => void;
   renderMessage: (hit: MessageSearchHit) => React.JSX.Element;
   dmFailure: {message: string; retry?: () => void} | null;
   /** 목록 끝에 더할 여백(탭바 높이). 셸 밖에서는 0. */
@@ -431,7 +473,7 @@ interface SearchViewProps {
 }
 
 /**
- * 머리(X·입력칸)부터 아래 전부. 화면이 서버 없이는 못 보이는 상태(빈 결과·오류·최근 목록이 찬 첫 화면)를 `measure/surfaces.tsx` 가
+ * 머리(큰 제목 · 입력칸)부터 아래 전부. 화면이 서버 없이는 못 보이는 상태(빈 결과·오류·최근/제안 첫 화면)를 `measure/surfaces.tsx` 가
  * 이 컴포넌트 그대로 찍을 수 있도록, 데이터는 모두 props 로 받는다 — 옛 `SearchBody` 가 하던 일이다.
  */
 export function SearchView(view: SearchViewProps): React.JSX.Element {
@@ -439,6 +481,7 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const trimmed = search.query.trim();
+  const showLargeTitle = search.query === '';
   const placeholder = formatMessage('search.input.placeholder');
   const kindLabels = {
     all: formatMessage('search.kind.all'),
@@ -447,34 +490,34 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
     people: formatMessage('search.kind.people'),
   } satisfies Record<SearchKind, string>;
 
-  const onTopRowLayout = useReportHeaderHeight(TOUCH_TARGET + space.sm);
+  const onTopRowLayout = useReportHeaderHeight(
+    showLargeTitle ? SEARCH_CHROME.headerMinHeight + TOUCH_TARGET + space.md : TOUCH_TARGET + space.md,
+  );
 
   return (
     <>
-      <View style={styles.topRow} onLayout={onTopRowLayout}>
-        <CloseCircle
-          label={formatMessage(trimmed === '' && search.query === '' ? 'search.input.exitLabel' : 'search.input.clearLabel')}
-          onPress={view.onExit}
-          testID="search-exit"
+      <View style={styles.topBlock} onLayout={onTopRowLayout}>
+        {showLargeTitle ? (
+          <View style={styles.headerRow}>
+            <Text
+              accessibilityRole="header"
+              style={styles.largeTitle}
+              testID="search-title">
+              {formatMessage('search.header.title')}
+            </Text>
+          </View>
+        ) : null}
+        <FeedSearchField
+          // 동기. `useMessageSearch` 의 헤더 참조 — 늦는 것은 요청뿐이다.
+          value={search.query}
+          onChangeText={search.setQuery}
+          placeholder={placeholder}
+          // 이 밭의 이름도 이 표면의 이름이다 — 한 낱말을 두 군데 적으면 한쪽만 낡는다 (이슈 #1146 N4).
+          accessibilityLabel={inputLabel}
+          clearLabel={formatMessage('search.input.clearLabel')}
+          onClear={() => search.setQuery('')}
+          onSubmitEditing={view.onSubmit}
         />
-        <View style={styles.pillSlot}>
-          <InputPill
-            icon={SHELL_ICONS.search}
-            // 동기. `useMessageSearch` 의 헤더 참조 — 늦는 것은 요청뿐이다.
-            value={search.query}
-            onChangeText={search.setQuery}
-            placeholder={placeholder}
-            // 이 밭의 이름도 이 표면의 이름이다 — 한 낱말을 두 군데 적으면 한쪽만 낡는다 (이슈 #1146 N4).
-            accessibilityLabel={inputLabel}
-            accessibilityHint={placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-            returnKeyType="search"
-            onSubmitEditing={view.onSubmit}
-            testID="search-input"
-          />
-        </View>
       </View>
       <TopBandSpacer />
       <KindChips
@@ -514,47 +557,76 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
   );
 }
 
-/** 입력 전: 최근 연 대화와 최근 검색. 둘 다 없으면 한 줄 안내. */
+/** 입력 전: 기록이 있으면 최근 연 대화·최근 검색(P2-1), 없으면 이미 받은 내 채널·사람 제안과 2자 안내(P2-2). */
 function HomeBody(view: SearchViewProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const hasTiles = view.recentTiles.length > 0;
   const hasSearches = view.recentSearches.length > 0;
+  const hasRecents = hasTiles || hasSearches;
+  const suggestedChannels = view.suggestedChannels ?? [];
+  const suggestedPeople = view.suggestedPeople ?? [];
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       contentContainerStyle={{paddingBottom: view.clearance}}
       testID="search-home">
-      {hasTiles ? (
-        <RecentConversations
-          title={formatMessage('search.recent.conversations')}
-          tiles={view.recentTiles}
-          directory={view.directory}
-          openLabel={name => formatMessage('search.recent.openLabel', {name})}
-          onOpen={view.onOpenRecent}
-        />
-      ) : null}
-      {hasSearches ? (
-        <RecentSearches
-          title={formatMessage('search.recent.searches')}
-          clearLabel={formatMessage('search.recent.clearAll')}
-          clearAccessibilityLabel={formatMessage('search.recent.clearAllLabel')}
-          items={view.recentSearches}
-          rowLabel={row =>
-            row.scope === null
-              ? formatMessage('search.recent.searchLabel', {query: row.query})
-              : formatMessage('search.recent.searchInLabel', {query: row.query, where: row.scope.title})
-          }
-          onPick={view.onPickRecentSearch}
-          onClear={view.onClearRecentSearches}
-        />
-      ) : null}
-      {!hasTiles && !hasSearches ? (
-        <Sentence style={styles.hint} testID="search-idle">
-          {formatMessage('search.recent.empty')}
-        </Sentence>
-      ) : null}
+      {hasRecents ? (
+        <>
+          {hasTiles ? (
+            <RecentConversations
+              title={formatMessage('search.recent.conversations')}
+              tiles={view.recentTiles}
+              directory={view.directory}
+              openLabel={name => formatMessage('search.recent.openLabel', {name})}
+              onOpen={view.onOpenRecent}
+            />
+          ) : null}
+          {hasSearches ? (
+            <RecentSearches
+              title={formatMessage('search.recent.searches')}
+              clearLabel={formatMessage('search.recent.clearAll')}
+              clearAccessibilityLabel={formatMessage('search.recent.clearAllLabel')}
+              items={view.recentSearches}
+              rowLabel={row =>
+                row.scope === null
+                  ? formatMessage('search.recent.searchLabel', {query: row.query})
+                  : formatMessage('search.recent.searchInLabel', {query: row.query, where: row.scope.title})
+              }
+              removeLabel={row =>
+                row.scope === null
+                  ? formatMessage('search.recent.removeLabel', {query: row.query})
+                  : formatMessage('search.recent.removeInLabel', {query: row.query, where: row.scope.title})
+              }
+              onPick={view.onPickRecentSearch}
+              onRemove={view.onRemoveRecentSearch}
+              onClear={view.onClearRecentSearches}
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+          {suggestedChannels.length > 0 ? (
+            <SuggestedChannels
+              title={formatMessage('search.suggest.channels')}
+              channels={suggestedChannels}
+              onOpen={channel => view.onOpenSuggestedChannel?.(channel)}
+            />
+          ) : null}
+          {suggestedPeople.length > 0 ? (
+            <SuggestedPeople
+              title={formatMessage('search.group.people')}
+              people={suggestedPeople}
+              directory={view.directory}
+              onOpen={person => view.onOpenSuggestedPerson?.(person)}
+            />
+          ) : null}
+          <Sentence style={styles.hint} testID="search-idle">
+            {formatMessage('search.state.shortHintMessages')}
+          </Sentence>
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -595,9 +667,10 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
     view.channels.length === 0 && view.people.length === 0 && search.phase === 'empty';
   if (nothing) {
     return (
-      <EmptyState
+      <SearchEmptyState
         headline={noResultsCopy(formatMessage, search.settledQuery, null)}
         detail={formatMessage('search.state.scopeNote')}
+        clearance={view.clearance}
         testID="search-empty"
       />
     );
@@ -621,16 +694,18 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
             onMore={channels.more ? () => view.onKind('channels') : undefined}
             testID="search-head-channels"
           />
-          {channels.shown.map(match => (
-            <ChannelRow
-              key={match.channel.id}
-              id={match.channel.id}
-              name={match.name}
-              isPrivate={match.channel.kind === 'private'}
-              ranges={match.ranges}
-              onPress={() => view.onOpenChannel(match)}
-            />
-          ))}
+          <FeedWell testID="search-card-channels">
+            {channels.shown.map(match => (
+              <ChannelRow
+                key={match.channel.id}
+                id={match.channel.id}
+                name={match.name}
+                isPrivate={match.channel.kind === 'private'}
+                ranges={match.ranges}
+                onPress={() => view.onOpenChannel(match)}
+              />
+            ))}
+          </FeedWell>
         </View>
       ) : null}
       {people.shown.length > 0 ? (
@@ -644,16 +719,18 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
             onMore={people.more ? () => view.onKind('people') : undefined}
             testID="search-head-people"
           />
-          {people.shown.map(match => (
-            <PersonRow
-              key={match.member.id}
-              member={match.member}
-              directory={view.directory}
-              nameRanges={match.nameRanges}
-              handleRanges={match.handleRanges}
-              onPress={() => view.onOpenPerson(match)}
-            />
-          ))}
+          <FeedWell testID="search-card-people">
+            {people.shown.map(match => (
+              <PersonRow
+                key={match.member.id}
+                member={match.member}
+                directory={view.directory}
+                nameRanges={match.nameRanges}
+                handleRanges={match.handleRanges}
+                onPress={() => view.onOpenPerson(match)}
+              />
+            ))}
+          </FeedWell>
         </View>
       ) : null}
       {loadingLocal && search.phase !== 'results' ? (
@@ -689,7 +766,9 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
             />
           ) : null}
           {search.phase === 'results' ? (
-            <View testID="search-results">{hits.shown.map(view.renderMessage)}</View>
+            <FeedWell testID="search-card-messages">
+              <View testID="search-results">{hits.shown.map(view.renderMessage)}</View>
+            </FeedWell>
           ) : null}
         </View>
       ) : null}
@@ -705,7 +784,13 @@ function MessagesBody(view: SearchViewProps): React.JSX.Element {
     case 'idle':
       return <HomeBody {...view} />;
     case 'tooShort':
-      return <EmptyState headline={formatMessage('search.state.shortHint')} testID="search-too-short" />;
+      return (
+        <SearchEmptyState
+          headline={formatMessage('search.state.shortHint')}
+          clearance={view.clearance}
+          testID="search-too-short"
+        />
+      );
     case 'searching':
       return <SkeletonRows label={formatMessage('search.state.loading')} count={4} />;
     case 'error':
@@ -717,14 +802,27 @@ function MessagesBody(view: SearchViewProps): React.JSX.Element {
           testID="search-error"
         />
       );
-    case 'empty':
+    case 'empty': {
+      const scopeWhere =
+        view.scope === null
+          ? null
+          : view.scope.isPrivate === null
+            ? view.scope.title
+            : `#${view.scope.title}`;
       return (
-        <EmptyState
-          headline={noResultsCopy(formatMessage, search.settledQuery, view.scope?.title ?? null)}
-          detail={view.scope === null ? formatMessage('search.state.scopeNote') : undefined}
+        <SearchEmptyState
+          headline={noResultsCopy(formatMessage, search.settledQuery, scopeWhere)}
+          detail={formatMessage('search.state.scopeNote')}
+          actionLabel={
+            view.scope !== null ? formatMessage('search.state.searchAllConversations') : undefined
+          }
+          onAction={view.scope !== null ? view.onClearScope : undefined}
+          actionTestID="search-empty-clear-scope"
+          clearance={view.clearance}
           testID="search-empty"
         />
       );
+    }
     case 'results':
       return (
         <FlatList
@@ -763,10 +861,15 @@ function ChannelsBody(view: SearchViewProps): React.JSX.Element {
   const formatMessage = useFormatMessage();
   if (view.channels.length === 0) {
     return view.localPending ? (
-      <EmptyState headline={formatMessage('search.state.pendingChannels')} testID="search-local-pending" />
+      <SearchEmptyState
+        headline={formatMessage('search.state.pendingChannels')}
+        clearance={view.clearance}
+        testID="search-local-pending"
+      />
     ) : (
-      <EmptyState
+      <SearchEmptyState
         headline={noResultsCopy(formatMessage, view.search.query.trim(), null)}
+        clearance={view.clearance}
         testID="search-empty"
       />
     );
@@ -796,10 +899,15 @@ function PeopleBody(view: SearchViewProps): React.JSX.Element {
   const formatMessage = useFormatMessage();
   if (view.people.length === 0) {
     return view.localPending ? (
-      <EmptyState headline={formatMessage('search.state.pendingChannels')} testID="search-local-pending" />
+      <SearchEmptyState
+        headline={formatMessage('search.state.pendingChannels')}
+        clearance={view.clearance}
+        testID="search-local-pending"
+      />
     ) : (
-      <EmptyState
+      <SearchEmptyState
         headline={noResultsCopy(formatMessage, view.search.query.trim(), null)}
+        clearance={view.clearance}
         testID="search-empty"
       />
     );
@@ -827,21 +935,32 @@ function PeopleBody(view: SearchViewProps): React.JSX.Element {
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    topRow: {
+    topBlock: {
+      paddingBottom: space.xs,
+    },
+    headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: space.sm,
-      paddingHorizontal: SAFE_GUTTER,
       paddingTop: space.sm,
-      paddingBottom: space.md,
+      paddingHorizontal: FEED_ROW.padX,
+      minHeight: SEARCH_CHROME.headerMinHeight,
     },
-    pillSlot: {flex: 1},
+    largeTitle: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: font.display,
+      lineHeight: line.display,
+      fontWeight: '700',
+      letterSpacing: SEARCH_CHROME.largeTitleTracking,
+      color: color.text,
+    },
     body: {flex: 1},
     failure: {paddingHorizontal: SAFE_GUTTER, paddingBottom: space.sm},
     hint: {
-      paddingHorizontal: SAFE_GUTTER,
+      paddingHorizontal: FEED_ROW.padX,
       paddingVertical: space.md,
-      fontSize: font.label,
+      fontSize: font.meta,
+      lineHeight: line.meta,
       color: color.textMuted,
     },
     loadMore: {
