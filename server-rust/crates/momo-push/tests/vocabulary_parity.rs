@@ -151,6 +151,10 @@ fn push_reasons_match_across_server_relay_and_mobile() {
         server_set.contains("huddle_start"),
         "huddle_start must be registered in server PushReason"
     );
+    assert!(
+        server_set.contains("badge_sync"),
+        "badge_sync must be registered in server PushReason"
+    );
 
     for (label, list) in [
         ("relay ALLOWED_REASONS", &relay),

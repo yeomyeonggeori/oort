@@ -22,9 +22,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use momo_settings::{
     generate_seal_nonce, parse_internal_auth_key, parse_seal_origin, sign_seal_request,
-    verify_seal_response, ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultSealRequest,
-    ModelVaultSealResponse, PhotoDoorOp, SealErrorBody, SealResponseAuthHeaders,
-    MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
+    verify_seal_response, ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest,
+    ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse, PhotoDoorOp,
+    SealErrorBody, SealResponseAuthHeaders, MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES,
+    MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
     MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
     MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
     VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
@@ -128,11 +129,21 @@ pub trait ModelVaultSealClient: Send + Sync {
         &self,
         request: &ModelVaultPhotoRequest,
     ) -> Result<ModelVaultPhotoResponse, SealClientError>;
+
+    /// The connection-check probe operation (#7436): the worker opens the team keys and dials
+    /// each requested live hop through its egress-guarded probe.
+    async fn probe(
+        &self,
+        request: &ModelVaultProbeRequest,
+    ) -> Result<ModelVaultProbeResponse, SealClientError>;
 }
 
 /// A drawing call waits for the image model (`momo_image_model::DEFAULT_DEADLINE`, 120 s) and a
 /// little more. Asking which company (`PhotoDoorOp::Which`) keeps the client's own seal timeout.
 pub const DEFAULT_VAULT_PHOTO_TIMEOUT: Duration = Duration::from_secs(135);
+/// One connection check dials live hops concurrently (10 s per hop, plus at most 5 s for
+/// OpenRouter's extra `/credits` read, plus margin).
+pub const DEFAULT_VAULT_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Production HTTP client speaking the mutually-authenticated internal seal
 /// protocol to `momo-agent-worker`.
@@ -416,6 +427,21 @@ impl ModelVaultSealClient for HttpModelVaultSealClient {
             body_bytes,
             timeout,
             MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES,
+        )
+        .await
+    }
+
+    async fn probe(
+        &self,
+        request: &ModelVaultProbeRequest,
+    ) -> Result<ModelVaultProbeResponse, SealClientError> {
+        let body_bytes =
+            serde_json::to_vec(request).map_err(|_| SealClientError::RequestPrepFailed)?;
+        self.exchange(
+            MODEL_VAULT_PROBE_PATH,
+            body_bytes,
+            Some(DEFAULT_VAULT_PROBE_TIMEOUT),
+            MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES,
         )
         .await
     }

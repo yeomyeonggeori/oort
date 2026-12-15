@@ -35,13 +35,14 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use momo_auth::{
     dev_login_request_key, hosted_oauth_request_key, issue_dev_card_in_tx, issue_dev_login_in_tx,
-    lock_member_wide_sweep_in_tx, revoke_member_dev_tokens_in_tx, sign_authorization_request,
-    sign_dev_login_request, verify_authorization_request, verify_dev_login_request,
-    AuthorizationRequestSeed, DevAccessPolicy, DevLoginRequestSeed, DevTool, IssuedDevCard,
-    IssuedDevLogin, NewDevCard, NewDevLogin, DEV_READ_ONLY_SCOPES,
+    load_workspace_dev_access_policy_in_tx, lock_member_wide_sweep_in_tx,
+    revoke_member_dev_tokens_in_tx, sign_authorization_request, sign_dev_login_request,
+    verify_authorization_request, verify_dev_login_request, AuthorizationRequestSeed,
+    DevAccessPolicy, DevLoginRequestSeed, DevTool, IssuedDevCard, IssuedDevLogin, NewDevCard,
+    NewDevLogin, DEV_READ_ONLY_SCOPES,
 };
 use momo_db::sqlx::{self, Row};
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_server::config::{AgentPortOauthConfig, RegisteredOauthClient};
 use reqwest::{Client, Method};
 use serde_json::{json, Value};
@@ -1694,7 +1695,7 @@ async fn every_other_authorize_error_goes_back_to_the_registered_redirect_with_e
 // the consent screen — `GET …/dev-access/authorization-requests/preview`
 // ===========================================================================
 
-const PREVIEW_KEYS: [&str; 15] = [
+const PREVIEW_KEYS: [&str; 18] = [
     "clientName",
     "clientId",
     "issuer",
@@ -1705,6 +1706,9 @@ const PREVIEW_KEYS: [&str; 15] = [
     "role",
     "deviceName",
     "requestedScopes",
+    "approvableScopes",
+    "cappedScopes",
+    "roleDeniedScopes",
     "canSend",
     "expiresAtMs",
     "accessMinutes",
@@ -1755,6 +1759,12 @@ async fn the_consent_screen_is_told_who_asks_for_what_on_which_server_and_for_ho
         body["requestedScopes"],
         json!(["dev:identity", "dev:channels:read", "dev:messages:write"])
     );
+    assert_eq!(
+        body["approvableScopes"],
+        json!(["dev:identity", "dev:channels:read", "dev:messages:write"])
+    );
+    assert_eq!(body["cappedScopes"], json!([]));
+    assert_eq!(body["roleDeniedScopes"], json!([]));
     assert_eq!(body["canSend"], true, "the request asks to send");
     assert_eq!(body["accessMinutes"], 15);
     assert_eq!(body["idleDays"], 30);
@@ -1806,6 +1816,12 @@ async fn the_consent_screen_is_told_who_asks_for_what_on_which_server_and_for_ho
         body["requestedScopes"],
         json!(["dev:identity", "dev:channels:read"])
     );
+    assert_eq!(
+        body["approvableScopes"],
+        json!(["dev:identity", "dev:channels:read"])
+    );
+    assert_eq!(body["cappedScopes"], json!([]));
+    assert_eq!(body["roleDeniedScopes"], json!([]));
 
     // Looking is not deciding: no row, and the same request can still be approved afterwards.
     assert_eq!(w.ledger_count().await, 0, "a preview recorded a decision");
@@ -5766,5 +5782,512 @@ async fn a_guest_is_held_to_read_only_at_every_browser_login_step() {
         &w.refresh(&guest_tokens.refresh).await,
         200,
         "guests on again",
+    );
+}
+
+/// ADR-0216 D15~D16 · D29 (#7448) — browser-login preview compares requested scopes against the
+/// same workspace's admin scope ceiling and the caller's role ceiling:
+///   1) `GET /v1/workspaces/{ws}/dev-access` and `preview` read the same workspace policy.
+///   2) Four samples are cleanly distinguished: not requested (outside every list), capped by
+///      admin ceiling (`cappedScopes`), denied by role ceiling (`roleDeniedScopes`), and allowed
+///      (`approvableScopes`).
+///   3) Guests keep only allowed read scopes (role ceiling ∩ admin cap) and `canSend: false`,
+///      and are refused with 403 `dev_access_denied` when `guestsAllowed` is off.
+///   4) Preview issues zero credentials (0 ledger rows, 0 `kind = 'dev'` tokens) and never
+///      mixes another workspace's policy.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7448)"]
+async fn preview_compares_requested_scopes_against_workspace_cap_and_role_without_issuing_or_bleeding(
+) {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let member = w.person("member", "최민수").await;
+    let guest = w.person("guest", "정유진").await;
+
+    // A second workspace with its own policy and members so cross-workspace isolation is checked
+    // in both directions against the exact same signed request envelope.
+    let other_ws = seed_workspace(&w.su).await;
+    let other_member = w
+        .person_in(other_ws, "member", "타공간-멤버", Some(PASSWORD))
+        .await;
+    let other_guest = w
+        .person_in(other_ws, "guest", "타공간-게스트", Some(PASSWORD))
+        .await;
+
+    // Narrow workspace A's cap via the real admin PATCH route: allow identity, channels:read,
+    // messages:read and search; cap messages:write, inbox:read, and every other scope.
+    let ws_a_cap = json!([
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:search"
+    ]);
+    expect_status(
+        &w.send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/dev-access", w.workspace),
+            &owner.jwt,
+            Some(json!({ "allowedScopes": ws_a_cap })),
+        )
+        .await,
+        200,
+        "set workspace A cap",
+    );
+
+    // (1) Same-workspace policy read parity: `GET /dev-access` returns the exact cap that
+    // `preview` applies, while workspace B's `GET /dev-access` stays uncapped.
+    let ws_a_policy = w
+        .send(
+            Method::GET,
+            &format!("/v1/workspaces/{}/dev-access", w.workspace),
+            &member.jwt,
+            None,
+        )
+        .await;
+    expect_status(&ws_a_policy, 200, "GET workspace A policy");
+    assert_eq!(ws_a_policy.json()["allowedScopes"], ws_a_cap);
+
+    let ws_b_policy = w
+        .send(
+            Method::GET,
+            &format!("/v1/workspaces/{other_ws}/dev-access"),
+            &other_member.jwt,
+            None,
+        )
+        .await;
+    expect_status(&ws_b_policy, 200, "GET workspace B policy");
+    assert_eq!(ws_b_policy.json()["allowedScopes"], json!(SCOPE_ORDER));
+
+    // Request asks for read + write + search, leaving reactions/dms/read-state/members unrequested.
+    let pkce = Pkce::fresh();
+    let request = w
+        .start(&Authz::standard(&pkce).set(
+            "scope",
+            "dev:channels:read dev:messages:read dev:messages:write dev:inbox:read dev:search",
+        ))
+        .await;
+    let expected_requested = json!([
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:messages:write",
+        "dev:inbox:read",
+        "dev:search"
+    ]);
+
+    // (2a) Member in capped workspace A:
+    //   - `dev:reactions:write` (unrequested) -> absent from every scope list
+    //   - `dev:messages:write`, `dev:inbox:read` -> `cappedScopes`
+    //   - `dev:identity`, `dev:channels:read`, `dev:messages:read`, `dev:search` -> `approvableScopes`
+    //   - `roleDeniedScopes` -> empty, `canSend` -> false
+    let member_preview = w.preview(&member.jwt, &request).await;
+    expect_status(&member_preview, 200, "member preview in capped ws A");
+    assert!(member_preview.no_store());
+    let body = member_preview.json();
+    assert_eq!(keys_of(&body), names(&PREVIEW_KEYS));
+    assert_eq!(body["requestedScopes"], expected_requested);
+    assert_eq!(
+        body["approvableScopes"],
+        json!([
+            "dev:identity",
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:search"
+        ])
+    );
+    assert_eq!(
+        body["cappedScopes"],
+        json!(["dev:messages:write", "dev:inbox:read"])
+    );
+    assert_eq!(body["roleDeniedScopes"], json!([]));
+    assert_eq!(body["canSend"], json!(false));
+    for list_key in [
+        "requestedScopes",
+        "approvableScopes",
+        "cappedScopes",
+        "roleDeniedScopes",
+    ] {
+        let items = body[list_key].as_array().expect("scope array");
+        for unrequested in [
+            "dev:reactions:write",
+            "dev:dms:open",
+            "dev:read-state:write",
+            "dev:members:read",
+        ] {
+            assert!(
+                !items.iter().any(|item| item == unrequested),
+                "unrequested scope {unrequested} leaked into {list_key}: {body}"
+            );
+        }
+    }
+
+    // (2b) Guest in capped workspace A — all four states in one response:
+    //   - not requested: `dev:reactions:write` (in none of the arrays)
+    //   - capped: `dev:inbox:read` (and `dev:messages:write`)
+    //   - role denied: `dev:search` (and `dev:messages:write`)
+    //   - allowed: ONLY allowed read scopes (`dev:identity`, `dev:channels:read`, `dev:messages:read`)
+    let guest_preview = w.preview(&guest.jwt, &request).await;
+    expect_status(&guest_preview, 200, "guest preview in capped ws A");
+    let guest_body = guest_preview.json();
+    assert_eq!(keys_of(&guest_body), names(&PREVIEW_KEYS));
+    assert_eq!(guest_body["role"], "guest");
+    assert_eq!(guest_body["requestedScopes"], expected_requested);
+    assert_eq!(
+        guest_body["approvableScopes"],
+        json!(["dev:identity", "dev:channels:read", "dev:messages:read"])
+    );
+    assert_eq!(
+        guest_body["cappedScopes"],
+        json!(["dev:messages:write", "dev:inbox:read"])
+    );
+    assert_eq!(
+        guest_body["roleDeniedScopes"],
+        json!(["dev:messages:write", "dev:search"])
+    );
+    assert_eq!(guest_body["canSend"], json!(false));
+
+    // (3) Same request previewed in uncapped workspace B: workspace A's cap must NOT bleed.
+    let preview_ws_b_member = w
+        .send(
+            Method::GET,
+            &format!(
+                "{}?request={}",
+                consent_path(other_ws, "preview"),
+                pct(&request)
+            ),
+            &other_member.jwt,
+            None,
+        )
+        .await;
+    expect_status(&preview_ws_b_member, 200, "member preview in uncapped ws B");
+    let b_member_body = preview_ws_b_member.json();
+    assert_eq!(b_member_body["approvableScopes"], expected_requested);
+    assert_eq!(b_member_body["cappedScopes"], json!([]));
+    assert_eq!(b_member_body["roleDeniedScopes"], json!([]));
+    assert_eq!(
+        b_member_body["canSend"],
+        json!(true),
+        "positive control: uncapped workspace B member can send"
+    );
+
+    let preview_ws_b_guest = w
+        .send(
+            Method::GET,
+            &format!(
+                "{}?request={}",
+                consent_path(other_ws, "preview"),
+                pct(&request)
+            ),
+            &other_guest.jwt,
+            None,
+        )
+        .await;
+    expect_status(&preview_ws_b_guest, 200, "guest preview in uncapped ws B");
+    let b_guest_body = preview_ws_b_guest.json();
+    assert_eq!(
+        b_guest_body["approvableScopes"],
+        json!(READ_ONLY),
+        "guest in uncapped workspace keeps only the read-only preset"
+    );
+    assert_eq!(b_guest_body["cappedScopes"], json!([]));
+    assert_eq!(
+        b_guest_body["roleDeniedScopes"],
+        json!(["dev:messages:write", "dev:search"])
+    );
+    assert_eq!(b_guest_body["canSend"], json!(false));
+
+    // Cross-workspace URL mismatch is refused (403).
+    expect_status(
+        &w.send(
+            Method::GET,
+            &format!(
+                "{}?request={}",
+                consent_path(other_ws, "preview"),
+                pct(&request)
+            ),
+            &member.jwt,
+            None,
+        )
+        .await,
+        403,
+        "member of ws A previewing ws B path",
+    );
+
+    // Turning off `guestsAllowed` in ws A refuses ws A's guest preview (403 `dev_access_denied`),
+    // while ws B's guest preview still succeeds (no cross-workspace bleed).
+    expect_status(
+        &w.send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/dev-access", w.workspace),
+            &owner.jwt,
+            Some(json!({ "guestsAllowed": false })),
+        )
+        .await,
+        200,
+        "disable guests in ws A",
+    );
+    expect_code(
+        &w.preview(&guest.jwt, &request).await,
+        403,
+        "dev_access_denied",
+        "guest preview refused when guestsAllowed=false",
+    );
+    expect_status(
+        &w.send(
+            Method::GET,
+            &format!(
+                "{}?request={}",
+                consent_path(other_ws, "preview"),
+                pct(&request)
+            ),
+            &other_guest.jwt,
+            None,
+        )
+        .await,
+        200,
+        "guest in ws B unaffected by ws A guestsAllowed=false",
+    );
+
+    // (4) Preview must issue zero credentials across both workspaces.
+    let (ledger_rows, dev_tokens): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM dev_login_authorization WHERE workspace_id IN ($1, $2)), \
+                (SELECT count(*) FROM token WHERE workspace_id IN ($1, $2) AND kind = 'dev')",
+    )
+    .bind(w.workspace)
+    .bind(other_ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count credentials after previews");
+    assert_eq!(ledger_rows, 0, "preview must record zero ledger rows");
+    assert_eq!(dev_tokens, 0, "preview must mint zero dev tokens");
+}
+
+/// ADR-0216 D15~D16 · D29 (#7448) — narrowing the admin scope ceiling after preview blocks
+/// approval (400 `dev_scope_capped`, 0 issued) and narrowing between approval and exchange burns
+/// the code (`invalid_grant`, 0 issued); unreadable policy (unbound tenant, wrong tenant, or
+/// missing SELECT privilege) fails closed with `Err` instead of widening to `default_unconfigured`.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7448)"]
+async fn narrowing_cap_after_preview_blocks_approve_and_exchange_and_unreadable_policy_fails_closed(
+) {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let member = w.person("member", "최민수").await;
+
+    let full_scope_str =
+        "dev:channels:read dev:messages:read dev:messages:write dev:inbox:read dev:search";
+    let write_and_search: &[&str] = &[
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:messages:write",
+        "dev:inbox:read",
+        "dev:search",
+    ];
+
+    // (a) Preview while uncapped -> narrow cap before approve -> approve refuses capped scopes
+    // and issues zero credentials; approving only the still-allowed read scopes succeeds.
+    let pkce1 = Pkce::fresh();
+    let req1 = w
+        .start(&Authz::standard(&pkce1).set("scope", full_scope_str))
+        .await;
+    let preview1 = w.preview(&member.jwt, &req1).await;
+    expect_status(&preview1, 200, "initial uncapped preview");
+    assert_eq!(preview1.json()["canSend"], json!(true));
+    assert_eq!(preview1.json()["approvableScopes"], json!(write_and_search));
+
+    // Admin narrows cap to read-only after preview.
+    expect_status(
+        &w.send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/dev-access", w.workspace),
+            &owner.jwt,
+            Some(json!({ "allowedScopes": READ_ONLY })),
+        )
+        .await,
+        200,
+        "narrow cap after preview",
+    );
+
+    expect_code(
+        &w.approve_as(&member, &req1, PASSWORD, Some(write_and_search))
+            .await,
+        400,
+        "dev_scope_capped",
+        "approve re-checks narrowed cap after preview",
+    );
+    assert_eq!(
+        w.ledger_count().await,
+        0,
+        "refused approve must write zero ledger rows"
+    );
+    assert_eq!(
+        w.dev_rows(member.id).await,
+        0,
+        "refused approve must mint zero dev tokens"
+    );
+
+    // Positive control: approving the still-allowed read-only scopes succeeds on the same request.
+    let approve_read = w
+        .approve_as(&member, &req1, PASSWORD, Some(&READ_ONLY))
+        .await;
+    expect_status(&approve_read, 200, "approve allowed read-only subset");
+    let read_code = query_param(
+        approve_read.json()["redirectTo"]
+            .as_str()
+            .expect("redirectTo"),
+        "code",
+    )
+    .expect("read code");
+    let read_exchange = w
+        .exchange_with(&read_code, &pkce1.verifier, REDIRECT, Some(DEV_RESOURCE))
+        .await;
+    expect_status(&read_exchange, 200, "exchange allowed read-only code");
+    assert_eq!(
+        Tokens::from_reply(&read_exchange).scope,
+        READ_ONLY.join(" ")
+    );
+    let dev_rows_after_control = w.dev_rows(member.id).await;
+
+    // (b) Widen cap -> preview + approve with write/search -> narrow cap BEFORE exchange ->
+    // exchange refuses with 400 `invalid_grant`, burns the code, and mints zero tokens.
+    expect_status(
+        &w.send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/dev-access", w.workspace),
+            &owner.jwt,
+            Some(json!({ "allowedScopes": SCOPE_ORDER })),
+        )
+        .await,
+        200,
+        "widen cap back",
+    );
+    let pkce2 = Pkce::fresh();
+    let req2 = w
+        .start(&Authz::standard(&pkce2).set("scope", full_scope_str))
+        .await;
+    let preview2 = w.preview(&member.jwt, &req2).await;
+    expect_status(&preview2, 200, "widened preview");
+    assert_eq!(preview2.json()["canSend"], json!(true));
+    let approve2 = w
+        .approve_as(&member, &req2, PASSWORD, Some(write_and_search))
+        .await;
+    expect_status(&approve2, 200, "approve while widened");
+    let code2 = query_param(
+        approve2.json()["redirectTo"].as_str().expect("redirectTo"),
+        "code",
+    )
+    .expect("code2");
+
+    // Narrow cap again between approve and exchange.
+    expect_status(
+        &w.send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/dev-access", w.workspace),
+            &owner.jwt,
+            Some(json!({ "allowedScopes": READ_ONLY })),
+        )
+        .await,
+        200,
+        "narrow cap before exchange",
+    );
+    let exchange_capped = w
+        .exchange_with(&code2, &pkce2.verifier, REDIRECT, Some(DEV_RESOURCE))
+        .await;
+    expect_oauth_error(
+        &exchange_capped,
+        400,
+        "invalid_grant",
+        "exchange after cap narrowed",
+    );
+    assert_eq!(
+        w.dev_rows(member.id).await,
+        dev_rows_after_control,
+        "capped exchange must mint zero new dev tokens"
+    );
+    let code2_status: String = sqlx::query_scalar(
+        "SELECT status FROM dev_login_authorization \
+          WHERE workspace_id = $1 AND code_hash = digest($2::text, 'sha256')",
+    )
+    .bind(w.workspace)
+    .bind(&code2)
+    .fetch_one(&w.su)
+    .await
+    .expect("read burned code status");
+    assert_eq!(
+        code2_status, "revoked",
+        "capped exchange must burn the code"
+    );
+
+    // (c) Unreadable policy fails closed — never widens to `default_unconfigured`.
+    let other_ws = seed_workspace(&w.su).await;
+    let app = momo_app_pool().await;
+
+    // (c1) Unbound connection (no `app.workspace_id`) -> `Err`, NOT `Ok(default_unconfigured)`.
+    let mut unbound = app.acquire().await.expect("acquire unbound momo_app conn");
+    let unbound_res = load_workspace_dev_access_policy_in_tx(&mut unbound, w.workspace).await;
+    assert!(
+        unbound_res.is_err(),
+        "policy load without app.workspace_id must fail closed, got {unbound_res:?}"
+    );
+
+    // (c2) Wrong tenant bound (`other_ws`) while loading `w.workspace`'s policy -> `Err`,
+    // never widening to `default_unconfigured` and never reading `other_ws`'s policy.
+    let mismatched = with_tenant_tx(&app, other_ws, {
+        let target_ws = w.workspace;
+        move |conn| {
+            Box::pin(async move {
+                load_workspace_dev_access_policy_in_tx(conn, target_ws)
+                    .await
+                    .map_err(DbError::from)
+            })
+        }
+    })
+    .await;
+    assert!(
+        mismatched.is_err(),
+        "policy load with mismatched tenant GUC must fail closed, got {mismatched:?}"
+    );
+
+    // (c3) Role lacking SELECT privilege on `workspace_dev_access_policy` -> `Err` (42501),
+    // never widening.
+    let mut tx = w.su.begin().await.expect("begin tx for restricted role");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(w.workspace.to_string())
+        .execute(&mut *tx)
+        .await
+        .expect("bind tenant GUC");
+    sqlx::query("SET LOCAL ROLE momo_helper_read")
+        .execute(&mut *tx)
+        .await
+        .expect("switch to role without policy table privilege");
+    let denied_role = load_workspace_dev_access_policy_in_tx(&mut tx, w.workspace).await;
+    assert!(
+        denied_role.is_err(),
+        "policy load without SELECT privilege must fail closed, got {denied_role:?}"
+    );
+    tx.rollback().await.expect("rollback restricted role tx");
+
+    // (c4) Positive control: matching tenant binding on `momo_app` returns the exact narrow cap.
+    let loaded = with_tenant_tx(&app, w.workspace, {
+        let target_ws = w.workspace;
+        move |conn| {
+            Box::pin(async move {
+                load_workspace_dev_access_policy_in_tx(conn, target_ws)
+                    .await
+                    .map_err(DbError::from)
+            })
+        }
+    })
+    .await
+    .expect("positive control: matching tenant binding reads workspace policy");
+    assert_eq!(
+        loaded.effective_allowed_scopes(),
+        READ_ONLY
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect::<Vec<_>>()
     );
 }

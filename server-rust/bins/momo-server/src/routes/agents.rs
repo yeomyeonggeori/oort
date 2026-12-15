@@ -1143,6 +1143,19 @@ pub async fn allowed_models(
                 {
                     return Ok(Err(ApiError::forbidden("not an active workspace member")));
                 }
+                // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict before any subject
+                // lookup so a hidden agent returns the same 404 as an absent id.
+                if !momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                    &[agent_member_id],
+                )
+                .await?
+                .contains(&agent_member_id)
+                {
+                    return Ok(Err(ApiError::not_found("agent profile target not found")));
+                }
                 let Some(subject) =
                     load_agent_edit_subject_in_tx(conn, workspace_id, agent_member_id).await?
                 else {

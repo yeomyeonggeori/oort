@@ -64,11 +64,11 @@ use momo_mcp::{
 };
 use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_within_floor,
-    list_hosted_inbox_in_tx, list_message_origins_in_tx, list_message_ref_stubs_in_tx,
-    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
-    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
-    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
-    HOSTED_INBOX_LIMIT_DEFAULT,
+    list_hosted_inbox_within_floors_in_tx, list_message_origins_in_tx,
+    list_message_ref_stubs_in_tx, message_ids_within_floor_in_tx, send_thread_notice_in_tx,
+    validate_quote_target_in_tx, validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor,
+    MessageOrigin, MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage,
+    SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -1388,12 +1388,31 @@ async fn inbox_read_once(
                 };
             let place =
                 room.and_then(|room| room.try_enter(caller.workspace_id, identity.connection_id));
+            // ADR-0229 D1-6 · D3 (#7437): judge each approved channel's read floor up front so
+            // `list_hosted_inbox_within_floors_in_tx` filters message events *before* slicing
+            // `limit` and deciding `has_more`.
+            let mut floor_cache = ReadFloorCache::default();
+            let mut channel_floors = std::collections::HashMap::new();
+            for &channel_id in &identity.approved_channel_ids {
+                if let Some(floor) = floor_cache
+                    .floor_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        channel_id,
+                        access_layer_enabled,
+                    )
+                    .await?
+                {
+                    channel_floors.insert(channel_id, floor);
+                }
+            }
             // HAP-E4 answers a stale, forged or foreign cursor with the same
             // `Unavailable` an inactive connection gets. That is deliberate and
             // it is also the cursor-secret rotation contract: an agent whose
             // cursor stops opening must re-establish, never silently restart
             // from the beginning and replay the whole ledger.
-            let mut page = match list_hosted_inbox_in_tx(
+            let page = match list_hosted_inbox_within_floors_in_tx(
                 conn,
                 caller.workspace_id,
                 caller.agent_member_id,
@@ -1401,13 +1420,13 @@ async fn inbox_read_once(
                 cursor.as_deref(),
                 limit,
                 &secret,
+                &channel_floors,
             )
             .await?
             {
                 Ok(page) => page,
                 Err(_) => return Ok(Err(ToolFailure::Unavailable)),
             };
-            hold_inbox_to_read_floor(conn, caller, &mut page.events, access_layer_enabled).await?;
             // ADR-0229 R22 (#6666): the page hides the job references of an archived
             // channel, so an agent that only reads its inbox would never claim them. Close
             // those jobs here (run `cancelled`, job `done`) — the claim's own closure —
@@ -2044,59 +2063,6 @@ async fn snapshot_within_floor_in_tx(
         })
         .cloned()
         .collect())
-}
-
-/// ADR-0229 D3 (#7085): a `message` reference whose message the agent's stored read floor in that
-/// channel does not admit leaves the inbox page — the same condition the conversation read uses
-/// ([`message_ids_within_floor_in_tx`]), so the page shows neither the id, the seq nor the origin
-/// of a message the agent may not read. The cursor already stepped past it (the ledger position is
-/// the scanned one), so it is skipped exactly once, like every hidden row. Job and run references
-/// stay: they are this agent's own work, and a job's trigger is always the agent's to see.
-async fn hold_inbox_to_read_floor(
-    conn: &mut PgConnection,
-    caller: HostedCaller,
-    events: &mut Vec<momo_messaging::HostedInboxEvent>,
-    access_layer_enabled: bool,
-) -> Result<(), DbError> {
-    let mut by_channel: std::collections::BTreeMap<Uuid, Vec<Uuid>> =
-        std::collections::BTreeMap::new();
-    for event in events.iter() {
-        if event.event_kind != "message" {
-            continue;
-        }
-        if let (Some(channel_id), Some(message_id)) =
-            (event.source_channel_id, event.source_message_id)
-        {
-            by_channel.entry(channel_id).or_default().push(message_id);
-        }
-    }
-    let mut floors = ReadFloorCache::default();
-    let mut refused = std::collections::HashSet::new();
-    for (channel_id, ids) in by_channel {
-        let Some(floor) = floors
-            .floor_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
-                channel_id,
-                access_layer_enabled,
-            )
-            .await?
-        else {
-            continue;
-        };
-        let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
-        refused.extend(ids.into_iter().filter(|id| !readable.contains(id)));
-    }
-    if !refused.is_empty() {
-        events.retain(|event| {
-            event.event_kind != "message"
-                || !event
-                    .source_message_id
-                    .is_some_and(|message_id| refused.contains(&message_id))
-        });
-    }
-    Ok(())
 }
 
 /// The channel a job's payload names (the claim already required it to be in the

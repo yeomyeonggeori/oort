@@ -52,8 +52,12 @@ pub enum AgentPortMemoryGateCode {
     SubrunNotAllowed,
     /// Run has no direct active human trigger author (e.g. welcome, scheduled, or agent-triggered run).
     NoHumanRequester,
-    /// Personal external connection job invoked by a teammate (PX5 ② — execution 0, audit row 1).
+    /// Personal agent (confirmed `personal` or unconfirmed with an owner) invoked by a non-owner /
+    /// teammate (ADR-0196 증보 D26 · D32 · ADR-0162 증보 13 PX5 ② — execution 0, audit row 1).
     TeammateJobClosed,
+    /// Agent classification is not yet confirmed (`classification_status <> 'classified'`).
+    /// Off-server delivery stays closed regardless of caller (even the owner) until confirmed.
+    ClassificationPending,
     /// Connection or bearer lacks `agent:port:connect`.
     ConnectScopeMissing,
     /// Connection or bearer lacks `messages:read`.
@@ -81,6 +85,7 @@ impl AgentPortMemoryGateCode {
             Self::SubrunNotAllowed => "subrun_not_allowed",
             Self::NoHumanRequester => "no_human_requester",
             Self::TeammateJobClosed => "teammate_job_closed",
+            Self::ClassificationPending => "classification_pending",
             Self::ConnectScopeMissing => "connect_scope_missing",
             Self::ReadScopeMissing => "read_scope_missing",
             Self::ChannelNotApproved => "channel_not_approved",
@@ -101,6 +106,7 @@ impl AgentPortMemoryGateCode {
             "subrun_not_allowed" => Self::SubrunNotAllowed,
             "no_human_requester" => Self::NoHumanRequester,
             "teammate_job_closed" => Self::TeammateJobClosed,
+            "classification_pending" => Self::ClassificationPending,
             "connect_scope_missing" => Self::ConnectScopeMissing,
             "read_scope_missing" => Self::ReadScopeMissing,
             "channel_not_approved" => Self::ChannelNotApproved,
@@ -207,6 +213,7 @@ mod tests {
             AgentPortMemoryGateCode::SubrunNotAllowed,
             AgentPortMemoryGateCode::NoHumanRequester,
             AgentPortMemoryGateCode::TeammateJobClosed,
+            AgentPortMemoryGateCode::ClassificationPending,
             AgentPortMemoryGateCode::ConnectScopeMissing,
             AgentPortMemoryGateCode::ReadScopeMissing,
             AgentPortMemoryGateCode::ChannelNotApproved,
@@ -234,6 +241,13 @@ mod tests {
             }
         );
         assert_eq!(
+            AgentPortMemoryGateVerdict::from_db(true, "classification_pending"),
+            AgentPortMemoryGateVerdict {
+                allowed: false,
+                code: AgentPortMemoryGateCode::ClassificationPending,
+            }
+        );
+        assert_eq!(
             AgentPortMemoryGateVerdict::from_db(true, "something_unexpected"),
             AgentPortMemoryGateVerdict {
                 allowed: false,
@@ -254,6 +268,7 @@ mod tests {
         for verdict in [
             AgentPortMemoryGateVerdict::from_db(true, "allowed"),
             AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed),
+            AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending),
         ] {
             let value = verdict.to_json();
             let obj = value.as_object().expect("verdict must be a JSON object");

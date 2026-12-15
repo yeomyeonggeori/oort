@@ -51,6 +51,8 @@ use crate::classification::{
     AgentClassification, AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope,
     MemberQualificationFacts, RegistrationCallerRole,
 };
+use crate::mention::resolve_agent_model;
+use crate::provisioning::ModelSource;
 use crate::subscription::SubscriptionHarness;
 
 /// Audit action when a workspace admin grants team memory reading to an agent (R55).
@@ -171,6 +173,184 @@ pub fn resolve_model_license_owner(
     } else {
         ModelLicenseOwner::Team
     }
+}
+
+/// Non-model placeholder strings stored in `agent.model` for external connections,
+/// local personal aliases, co-hosted Hermes virtual alias, and team helper rows.
+/// Never emitted as a verified model name on the team-memory grant surface (#7428).
+pub const PLACEHOLDER_MODEL_NAMES: [&str; 3] = ["hosted-agent", "hermes-agent", "team-ai-default"];
+
+/// Returns `true` when `raw` is empty/whitespace or one of the closed placeholder
+/// model strings (case-insensitive).
+pub fn is_placeholder_model_name(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.is_empty()
+        || PLACEHOLDER_MODEL_NAMES
+            .iter()
+            .any(|placeholder| trimmed.eq_ignore_ascii_case(placeholder))
+}
+
+/// Closed reason why the server cannot report a verified model name on the
+/// team-memory grant surface (#7428, ADR-0196 불변식 4 · ADR-0229 R04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamMemoryModelUnknownReason {
+    /// Same-server Hermes without a pinned `(model_provider, model_id)` pair.
+    HermesDefault,
+    /// Agent follows the workspace/instance team default AI (`model_source = 'instance_default'`
+    /// with no applied profile `model_pref`).
+    TeamDefaultAi,
+    /// Server-side personal (or pending-classification) agent viewed by a non-owner (R04).
+    OwnerOnly,
+    /// Agent runs on the owner's local machine (`local_machine`).
+    LocalMachine,
+    /// Agent runs behind an external connection (Agent Port or confirmed card).
+    ExternalRuntime,
+    /// Fallback when a server-side candidate carries only a placeholder or blank model string.
+    Unknown,
+}
+
+impl TeamMemoryModelUnknownReason {
+    pub const ALL: [Self; 6] = [
+        Self::HermesDefault,
+        Self::TeamDefaultAi,
+        Self::OwnerOnly,
+        Self::LocalMachine,
+        Self::ExternalRuntime,
+        Self::Unknown,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::HermesDefault => "hermes_default",
+            Self::TeamDefaultAi => "team_default_ai",
+            Self::OwnerOnly => "owner_only",
+            Self::LocalMachine => "local_machine",
+            Self::ExternalRuntime => "external_runtime",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// Verified model disclosure on the team-memory grant surface (#7428):
+/// strictly either a verified model name (`Known`) or a closed unknown reason
+/// (`Unknown`), never both and never neither.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TeamMemoryGrantModel {
+    Known(String),
+    Unknown(TeamMemoryModelUnknownReason),
+}
+
+impl TeamMemoryGrantModel {
+    /// Single placeholder / blank filter chokepoint. Every known candidate passes
+    /// through here so no placeholder string can leave as a model name.
+    pub fn sanitized(&self) -> Self {
+        match self {
+            Self::Known(raw) => {
+                let trimmed = raw.trim();
+                if is_placeholder_model_name(trimmed) {
+                    Self::Unknown(TeamMemoryModelUnknownReason::Unknown)
+                } else {
+                    Self::Known(trimmed.to_string())
+                }
+            }
+            Self::Unknown(reason) => Self::Unknown(*reason),
+        }
+    }
+
+    /// Convert to the explicit wire pair `(modelName, modelUnknownReason)` where
+    /// strictly one side is `Some(_)` and the other is `None` (serialized as `null`).
+    pub fn to_wire_fields(&self) -> (Option<String>, Option<&'static str>) {
+        match self.sanitized() {
+            Self::Known(name) => (Some(name), None),
+            Self::Unknown(reason) => (None, Some(reason.as_str())),
+        }
+    }
+}
+
+/// Inputs to [`resolve_team_memory_grant_model`].
+#[derive(Debug, Clone, Copy)]
+pub struct TeamMemoryGrantModelInput<'a> {
+    pub execution_place: AgentExecutionPlace,
+    pub classification_status: AgentClassificationStatus,
+    pub classification: Option<AgentClassification>,
+    pub viewer_is_owner: bool,
+    pub base_model: &'a str,
+    pub base_model_source: ModelSource,
+    pub model_pref: Option<&'a str>,
+    pub workspace_settings: &'a Value,
+    pub hermes_pin_model_provider: Option<&'a str>,
+    pub hermes_pin_model_id: Option<&'a str>,
+}
+
+/// Resolve the verified model name (or closed unknown reason) for one agent row
+/// on the team-memory grant surface (#7428).
+///
+/// * Never reads operator-only default AI tables (`provider_default_ai`).
+/// * Never queries co-hosted Hermes over HTTP.
+/// * Never uses self-reported usage or run-event model names.
+/// * Delegates shared/dedicated runner model selection directly to
+///   [`crate::mention::resolve_agent_model`] (same logic as execution time).
+/// * Filters placeholder/blank strings in one central step at the end.
+pub fn resolve_team_memory_grant_model(
+    input: &TeamMemoryGrantModelInput<'_>,
+) -> TeamMemoryGrantModel {
+    let raw = match input.execution_place {
+        // Case 6: runs on the owner's local machine.
+        AgentExecutionPlace::LocalMachine => {
+            TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::LocalMachine)
+        }
+        // Case 7: external connection (approved Agent Port or confirmed card).
+        AgentExecutionPlace::ExternalConnection => {
+            TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::ExternalRuntime)
+        }
+        AgentExecutionPlace::SameServer
+        | AgentExecutionPlace::SharedRunner
+        | AgentExecutionPlace::DedicatedRunner => {
+            // Case 5 (R04): server-side personal or unclassified/pending agent
+            // viewed by a non-owner fails closed to `OwnerOnly` before inspecting
+            // any model or default-source configuration.
+            let is_team_classified = input.classification_status
+                == AgentClassificationStatus::Classified
+                && input.classification == Some(AgentClassification::Team);
+            if !is_team_classified && !input.viewer_is_owner {
+                TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::OwnerOnly)
+            } else if input.execution_place == AgentExecutionPlace::SameServer {
+                // Case 2 / Case 3: co-hosted Hermes only honors an explicit
+                // `(model_provider, model_id)` pair pinned on `agent_provider_pin`.
+                let provider = input
+                    .hermes_pin_model_provider
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+                let model_id = input
+                    .hermes_pin_model_id
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+                match (provider, model_id) {
+                    (Some(_), Some(model_id)) => TeamMemoryGrantModel::Known(model_id.to_string()),
+                    _ => TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::HermesDefault),
+                }
+            } else {
+                // Case 1 / Case 4: shared or dedicated runner delegates to the
+                // exact execution-time resolver (`resolve_agent_model`).
+                let resolved = resolve_agent_model(
+                    input.base_model,
+                    input.base_model_source,
+                    input.model_pref,
+                    input.workspace_settings,
+                    None,
+                )
+                .expect("resolve_agent_model with requested_model=None is infallible");
+                match resolved.model_source {
+                    ModelSource::InstanceDefault => {
+                        TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::TeamDefaultAi)
+                    }
+                    ModelSource::Agent => TeamMemoryGrantModel::Known(resolved.model),
+                }
+            }
+        }
+    };
+
+    raw.sanitized()
 }
 
 /// Closed summary of who can currently invoke an agent (#7381 AC1):
@@ -546,6 +726,7 @@ pub struct AgentTeamMemoryGrantView {
     pub execution_place: AgentExecutionPlace,
     pub auth_location: AgentAuthLocation,
     pub model_license_owner: ModelLicenseOwner,
+    pub model: TeamMemoryGrantModel,
     pub grant_state: TeamMemoryGrantState,
     pub grant: Option<AgentTeamMemoryGrant>,
     pub can_read_team_memory: bool,
@@ -796,11 +977,14 @@ async fn load_views_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_filter: Option<Uuid>,
+    viewer_member_id: Uuid,
 ) -> Result<Vec<AgentTeamMemoryGrantView>, DbError> {
     let rows = sqlx::query(
         "SELECT m.id AS agent_id, m.handle, m.display_name, m.status::text AS member_status, \
                 a.invocation_scope, a.subscription_harness, a.owner_human_id, \
                 a.uses_owner_key, a.personal_agent, \
+                a.model AS base_model, a.model_source, \
+                ap.model_pref, w.settings AS workspace_settings, \
                 a.classification, a.classification_status, a.classification_pending_reason, \
                 CASE WHEN a.classification_status = 'classified' \
                       AND a.classification = 'team' \
@@ -845,11 +1029,9 @@ async fn load_views_in_tx(
                        AND cardinality(hc.approved_dm_channel_ids) > 0 \
                   ) \
                 ) AS personal_external_teammates_open, \
-                EXISTS (SELECT 1 FROM agent_provider_pin p \
-                         WHERE p.workspace_id = m.workspace_id \
-                           AND p.agent_member_id = m.id \
-                           AND p.kind = 'operator_env') \
-                  AS has_operator_env_pin, \
+                (op_pin.agent_member_id IS NOT NULL) AS has_operator_env_pin, \
+                op_pin.model_provider AS hermes_pin_model_provider, \
+                op_pin.model_id AS hermes_pin_model_id, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                          WHERE hc.workspace_id = m.workspace_id \
                            AND hc.agent_member_id = m.id) \
@@ -877,14 +1059,22 @@ async fn load_views_in_tx(
            JOIN agent a \
              ON a.workspace_id = m.workspace_id \
             AND a.member_id = m.id \
+           JOIN workspace w \
+             ON w.id = m.workspace_id \
+           LEFT JOIN agent_profile ap \
+             ON ap.workspace_id = m.workspace_id \
+            AND ap.agent_member_id = m.id \
+           LEFT JOIN agent_provider_pin op_pin \
+             ON op_pin.workspace_id = m.workspace_id \
+            AND op_pin.agent_member_id = m.id \
+            AND op_pin.kind = 'operator_env' \
            LEFT JOIN agent_team_memory_grant g \
              ON g.workspace_id = m.workspace_id \
             AND g.agent_member_id = m.id \
-          WHERE m.workspace_id = $1 \
+          WHERE m.workspace_id = $1 AND ($2::uuid IS NULL OR m.id = $2) \
             AND m.kind = 'agent' \
             AND m.deleted_at IS NULL \
             AND m.status::text <> 'deleted' \
-            AND ($2::uuid IS NULL OR m.id = $2) \
           ORDER BY m.created_at ASC, m.id ASC",
     )
     .bind(workspace_id)
@@ -905,6 +1095,11 @@ async fn load_views_in_tx(
             .and_then(SubscriptionHarness::parse);
         let personal_agent: bool = row.try_get("personal_agent")?;
         let uses_owner_key: bool = row.try_get("uses_owner_key")?;
+        let base_model: String = row.try_get("base_model")?;
+        let base_model_source =
+            ModelSource::from_column(&row.try_get::<String, _>("model_source")?);
+        let model_pref: Option<String> = row.try_get("model_pref")?;
+        let workspace_settings: Value = row.try_get("workspace_settings")?;
         let stored_classification: Option<String> = row.try_get("classification")?;
         let stored_status: String = row.try_get("classification_status")?;
         let pending_reason: Option<String> = row.try_get("classification_pending_reason")?;
@@ -919,6 +1114,8 @@ async fn load_views_in_tx(
         let personal_external_teammates_open: bool =
             row.try_get("personal_external_teammates_open")?;
         let has_operator_env_pin: bool = row.try_get("has_operator_env_pin")?;
+        let hermes_pin_model_provider: Option<String> = row.try_get("hermes_pin_model_provider")?;
+        let hermes_pin_model_id: Option<String> = row.try_get("hermes_pin_model_id")?;
         let has_connection: bool = row.try_get("has_connection")?;
         let is_card: bool = row.try_get("is_card")?;
 
@@ -943,6 +1140,7 @@ async fn load_views_in_tx(
             owner_human_id,
             active_co_owner,
         );
+        let viewer_is_owner = effective_owner_id == Some(viewer_member_id);
         let owner = effective_owner_id.and_then(|id| {
             let name = if Some(id) == active_co_owner {
                 co_owner_display_name.clone()
@@ -963,6 +1161,18 @@ async fn load_views_in_tx(
             has_personal_external_owner,
             axes.auth_location,
         );
+        let model = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: axes.execution_place,
+            classification_status: axes.classification_status,
+            classification: axes.classification,
+            viewer_is_owner,
+            base_model: &base_model,
+            base_model_source,
+            model_pref: model_pref.as_deref(),
+            workspace_settings: &workspace_settings,
+            hermes_pin_model_provider: hermes_pin_model_provider.as_deref(),
+            hermes_pin_model_id: hermes_pin_model_id.as_deref(),
+        });
         let callable_by = resolve_callable_by(
             axes.invocation_scope,
             has_connector_owner,
@@ -989,6 +1199,7 @@ async fn load_views_in_tx(
             execution_place: axes.execution_place,
             auth_location: axes.auth_location,
             model_license_owner,
+            model,
             grant_state,
             grant,
             can_read_team_memory,
@@ -1003,8 +1214,9 @@ async fn load_views_in_tx(
 pub async fn list_agent_team_memory_grants_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    viewer_member_id: Uuid,
 ) -> Result<Vec<AgentTeamMemoryGrantView>, DbError> {
-    load_views_in_tx(conn, workspace_id, None).await
+    load_views_in_tx(conn, workspace_id, None, viewer_member_id).await
 }
 
 /// Read one agent's team-memory grant status inside a tenant transaction.
@@ -1012,11 +1224,14 @@ pub async fn get_agent_team_memory_grant_view_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
+    viewer_member_id: Uuid,
 ) -> Result<Option<AgentTeamMemoryGrantView>, DbError> {
-    Ok(load_views_in_tx(conn, workspace_id, Some(agent_member_id))
-        .await?
-        .into_iter()
-        .next())
+    Ok(
+        load_views_in_tx(conn, workspace_id, Some(agent_member_id), viewer_member_id)
+            .await?
+            .into_iter()
+            .next(),
+    )
 }
 
 /// Apply an already-authorized R55 workspace-admin grant (`allow = true`) or
@@ -1082,8 +1297,13 @@ pub async fn apply_admin_team_memory_grant_in_tx(
         }
     };
 
-    let Some(view) =
-        get_agent_team_memory_grant_view_in_tx(conn, workspace_id, agent_member_id).await?
+    let Some(view) = get_agent_team_memory_grant_view_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        admin_member_id,
+    )
+    .await?
     else {
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
     };
@@ -1177,8 +1397,13 @@ pub async fn apply_owner_team_memory_opt_out_in_tx(
         }
     };
 
-    let Some(view) =
-        get_agent_team_memory_grant_view_in_tx(conn, workspace_id, agent_member_id).await?
+    let Some(view) = get_agent_team_memory_grant_view_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        actor_member_id,
+    )
+    .await?
     else {
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
     };
@@ -2293,5 +2518,344 @@ mod tests {
 
         let blank = teammate_call_enabled_admin_notice_line("   ");
         assert!(blank.contains("개인 에이전트"), "{blank}");
+    }
+
+    #[test]
+    fn grant_model_resolution_covers_all_seven_cases_placeholders_and_viewer_visibility() {
+        let empty_settings = json!({});
+        let allow_settings = json!({
+            "allowed_agent_models": ["gpt-5.6-sol", "claude-opus-4-6"]
+        });
+
+        // Case 1a: shared runner team agent with allowed model_pref (even when base is instance_default).
+        let c1_pref_over_default = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Team),
+            viewer_is_owner: false,
+            base_model: "team-ai-default",
+            base_model_source: ModelSource::InstanceDefault,
+            model_pref: Some("claude-opus-4-6"),
+            workspace_settings: &allow_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c1_pref_over_default,
+            TeamMemoryGrantModel::Known("claude-opus-4-6".to_string())
+        );
+
+        // Case 1b: shared runner team agent with disallowed model_pref falls back to base_model.
+        let c1_fallback_base = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Team),
+            viewer_is_owner: false,
+            base_model: "gpt-5.6-sol",
+            base_model_source: ModelSource::Agent,
+            model_pref: Some("disallowed-model"),
+            workspace_settings: &allow_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c1_fallback_base,
+            TeamMemoryGrantModel::Known("gpt-5.6-sol".to_string())
+        );
+
+        // Case 1c: dedicated runner team agent with own model.
+        let c1_dedicated = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::DedicatedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Team),
+            viewer_is_owner: false,
+            base_model: "claude-sonnet-4-6",
+            base_model_source: ModelSource::Agent,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c1_dedicated,
+            TeamMemoryGrantModel::Known("claude-sonnet-4-6".to_string())
+        );
+
+        // Case 1d: unconfigured workspace uses the exact same provider-catalog widening as execution.
+        let c1_catalog = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Team),
+            viewer_is_owner: false,
+            base_model: "gpt-5.6-sol",
+            base_model_source: ModelSource::Agent,
+            model_pref: Some("gpt-5.6-luna"),
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c1_catalog,
+            TeamMemoryGrantModel::Known("gpt-5.6-luna".to_string())
+        );
+
+        // Case 2: co-hosted Hermes with a pinned (provider, model) pair.
+        let c2_hermes_pinned = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SameServer,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Team),
+            viewer_is_owner: false,
+            base_model: "hermes-agent",
+            base_model_source: ModelSource::Agent,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: Some("anthropic"),
+            hermes_pin_model_id: Some("claude-sonnet-4-6"),
+        });
+        assert_eq!(
+            c2_hermes_pinned,
+            TeamMemoryGrantModel::Known("claude-sonnet-4-6".to_string())
+        );
+
+        // Case 3: co-hosted Hermes without a complete pinned pair -> hermes_default
+        // (ignores bare agent.model / model_pref and never queries Hermes).
+        for (prov, model) in [
+            (None, None),
+            (Some("anthropic"), None),
+            (None, Some("claude-sonnet-4-6")),
+            (Some("  "), Some("claude-sonnet-4-6")),
+        ] {
+            let c3 = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+                execution_place: AgentExecutionPlace::SameServer,
+                classification_status: AgentClassificationStatus::Classified,
+                classification: Some(AgentClassification::Team),
+                viewer_is_owner: false,
+                base_model: "claude-sonnet-4-6",
+                base_model_source: ModelSource::Agent,
+                model_pref: Some("claude-opus-4-6"),
+                workspace_settings: &allow_settings,
+                hermes_pin_model_provider: prov,
+                hermes_pin_model_id: model,
+            });
+            assert_eq!(
+                c3,
+                TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::HermesDefault),
+                "provider={prov:?} model={model:?} must resolve to hermes_default"
+            );
+        }
+
+        // Case 4: team default AI (model_source = instance_default with no applied model_pref).
+        for pref in [None, Some("disallowed-model")] {
+            let c4 = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+                execution_place: AgentExecutionPlace::SharedRunner,
+                classification_status: AgentClassificationStatus::Classified,
+                classification: Some(AgentClassification::Team),
+                viewer_is_owner: false,
+                base_model: "team-ai-default",
+                base_model_source: ModelSource::InstanceDefault,
+                model_pref: pref,
+                workspace_settings: &allow_settings,
+                hermes_pin_model_provider: None,
+                hermes_pin_model_id: None,
+            });
+            assert_eq!(
+                c4,
+                TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::TeamDefaultAi)
+            );
+        }
+
+        // Case 5: server-side personal agent — non-owner admin gets owner_only (R04),
+        // while owner sees the model name.
+        let c5_non_owner = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Personal),
+            viewer_is_owner: false,
+            base_model: "claude-personal-secret-4-6",
+            base_model_source: ModelSource::Agent,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c5_non_owner,
+            TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::OwnerOnly)
+        );
+        // Non-owner admin gets owner_only even when personal agent has instance_default
+        // (never leaks whether the personal agent follows a default or chose a model).
+        let c5_non_owner_default = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Personal),
+            viewer_is_owner: false,
+            base_model: "team-ai-default",
+            base_model_source: ModelSource::InstanceDefault,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c5_non_owner_default,
+            TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::OwnerOnly)
+        );
+        let c5_owner = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Classified,
+            classification: Some(AgentClassification::Personal),
+            viewer_is_owner: true,
+            base_model: "claude-personal-secret-4-6",
+            base_model_source: ModelSource::Agent,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c5_owner,
+            TeamMemoryGrantModel::Known("claude-personal-secret-4-6".to_string())
+        );
+
+        // Case 5 (pending classification): fail-closed to owner_only for non-owner,
+        // visible to owner.
+        let c5_pending_non_owner = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Pending,
+            classification: None,
+            viewer_is_owner: false,
+            base_model: "claude-pending-model",
+            base_model_source: ModelSource::Agent,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c5_pending_non_owner,
+            TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::OwnerOnly)
+        );
+        let c5_pending_owner = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+            execution_place: AgentExecutionPlace::SharedRunner,
+            classification_status: AgentClassificationStatus::Pending,
+            classification: None,
+            viewer_is_owner: true,
+            base_model: "claude-pending-model",
+            base_model_source: ModelSource::Agent,
+            model_pref: None,
+            workspace_settings: &empty_settings,
+            hermes_pin_model_provider: None,
+            hermes_pin_model_id: None,
+        });
+        assert_eq!(
+            c5_pending_owner,
+            TeamMemoryGrantModel::Known("claude-pending-model".to_string())
+        );
+
+        // Case 6: local machine -> local_machine for both non-owner and owner.
+        for viewer_is_owner in [false, true] {
+            let c6 = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+                execution_place: AgentExecutionPlace::LocalMachine,
+                classification_status: AgentClassificationStatus::Classified,
+                classification: Some(AgentClassification::Personal),
+                viewer_is_owner,
+                base_model: "hosted-agent",
+                base_model_source: ModelSource::Agent,
+                model_pref: None,
+                workspace_settings: &empty_settings,
+                hermes_pin_model_provider: None,
+                hermes_pin_model_id: None,
+            });
+            assert_eq!(
+                c6,
+                TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::LocalMachine)
+            );
+        }
+
+        // Case 7: external connection -> external_runtime for both non-owner and owner.
+        for viewer_is_owner in [false, true] {
+            let c7 = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+                execution_place: AgentExecutionPlace::ExternalConnection,
+                classification_status: AgentClassificationStatus::Classified,
+                classification: Some(AgentClassification::Team),
+                viewer_is_owner,
+                base_model: "hosted-agent",
+                base_model_source: ModelSource::Agent,
+                model_pref: None,
+                workspace_settings: &empty_settings,
+                hermes_pin_model_provider: None,
+                hermes_pin_model_id: None,
+            });
+            assert_eq!(
+                c7,
+                TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::ExternalRuntime)
+            );
+        }
+
+        // Placeholder filter (one central place): no placeholder or blank ever leaves as Known.
+        for placeholder in [
+            "hosted-agent",
+            "hermes-agent",
+            "team-ai-default",
+            "HERMES-AGENT",
+            "  hosted-agent  ",
+            "",
+            "   ",
+        ] {
+            // Case 1 with placeholder base_model -> Unknown(Unknown).
+            let c1_ph = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+                execution_place: AgentExecutionPlace::SharedRunner,
+                classification_status: AgentClassificationStatus::Classified,
+                classification: Some(AgentClassification::Team),
+                viewer_is_owner: false,
+                base_model: placeholder,
+                base_model_source: ModelSource::Agent,
+                model_pref: None,
+                workspace_settings: &empty_settings,
+                hermes_pin_model_provider: None,
+                hermes_pin_model_id: None,
+            });
+            assert_eq!(
+                c1_ph,
+                TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::Unknown),
+                "placeholder `{placeholder}` in case 1 must yield Unknown"
+            );
+            // Case 2 (Hermes pin) with placeholder model_id -> Unknown(Unknown) via same filter.
+            if !placeholder.trim().is_empty() {
+                let c2_ph = resolve_team_memory_grant_model(&TeamMemoryGrantModelInput {
+                    execution_place: AgentExecutionPlace::SameServer,
+                    classification_status: AgentClassificationStatus::Classified,
+                    classification: Some(AgentClassification::Team),
+                    viewer_is_owner: false,
+                    base_model: "hermes-agent",
+                    base_model_source: ModelSource::Agent,
+                    model_pref: None,
+                    workspace_settings: &empty_settings,
+                    hermes_pin_model_provider: Some("anthropic"),
+                    hermes_pin_model_id: Some(placeholder),
+                });
+                assert_eq!(
+                    c2_ph,
+                    TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::Unknown),
+                    "placeholder `{placeholder}` in case 2 must yield Unknown"
+                );
+            }
+            // Direct wire conversion also filters placeholders (single chokepoint).
+            assert_eq!(
+                TeamMemoryGrantModel::Known(placeholder.to_string()).to_wire_fields(),
+                (None, Some("unknown"))
+            );
+        }
+
+        // Wire XOR invariant: strictly one of (modelName, modelUnknownReason) is Some.
+        assert_eq!(
+            TeamMemoryGrantModel::Known("gpt-5.6-sol".to_string()).to_wire_fields(),
+            (Some("gpt-5.6-sol".to_string()), None)
+        );
+        for reason in TeamMemoryModelUnknownReason::ALL {
+            let (name, unknown_reason) = TeamMemoryGrantModel::Unknown(reason).to_wire_fields();
+            assert_eq!(name, None);
+            assert_eq!(unknown_reason, Some(reason.as_str()));
+        }
     }
 }

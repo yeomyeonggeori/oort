@@ -182,7 +182,10 @@ pub async fn run_partial_pump(
                 None => break,
             },
             _ = ticker.tick() => {
-                grow(&mut stream, &mut pending, &mut report).await;
+                if grow(&mut stream, &mut pending, &mut report).await {
+                    hint.clear();
+                    return report;
+                }
                 flush(&pool, address, &mut hint, &mut report.frames).await;
             }
         }
@@ -193,32 +196,46 @@ pub async fn run_partial_pump(
     // reach a commit (a tool call, a provider death, a cancel) it would never
     // reach the channel at all: those paths freeze whatever the message already
     // holds.
-    grow(&mut stream, &mut pending, &mut report).await;
+    if grow(&mut stream, &mut pending, &mut report).await {
+        hint.clear();
+        return report;
+    }
     flush(&pool, address, &mut hint, &mut report.frames).await;
     report
 }
 
 /// One durable slice: hand the window's text to the accumulator and publish the
-/// answer so far.
+/// answer so far. Returns `true` when the read floor narrowed mid-turn so the
+/// pump must stop publishing both durable slices and ephemeral hints.
 ///
 /// A failure keeps the text — [`MessageStream::push`] appends before it writes,
 /// and `body` is absolute — so the next window re-states it. That is why this
 /// logs at `warn` and returns nothing to decide on: there is no lost byte to
 /// recover, only a frame a reader did not see.
-async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut PumpReport) {
+async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut PumpReport) -> bool {
     if pending.is_empty() {
-        return;
+        return false;
     }
     let delta = std::mem::take(pending);
     match stream.push(&delta, false).await {
         // A window of nothing but whitespace opens no message and writes no row
         // — the same rule that keeps an empty bubble out of the channel — so it
         // is not a slice either.
-        Ok(()) => report.slices += u32::from(stream.message_id().is_some()),
-        Err(error) => tracing::warn!(
-            error = %error,
-            "streamed slice did not land; the next window re-states it"
-        ),
+        Ok(()) => {
+            report.slices += u32::from(stream.message_id().is_some());
+            false
+        }
+        Err(crate::stream::StreamError::ReadFloorNarrowed) => {
+            tracing::info!("streamed slice withheld: channel read tier narrowed or revoked");
+            true
+        }
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                "streamed slice did not land; the next window re-states it"
+            );
+            false
+        }
     }
 }
 

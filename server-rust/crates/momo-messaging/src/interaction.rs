@@ -169,6 +169,12 @@ pub enum InteractionRefused {
     /// writes it — for anyone, the starter who authored it included.
     #[error("huddle records are written by the server")]
     HuddleRecordOwned,
+    /// A fixed text the server wrote in a person's name (`message.sent_via = 'server_template'`,
+    /// ADR-0222 증보 2026-12-14 H2, #7263) — the call that brings an agent added to a work item.
+    /// No caller-typed text mixes into it, so neither edit path writes it, its nominal author
+    /// included.
+    #[error("server template messages are written by the server")]
+    ServerTemplateOwned,
     #[error("deleted messages cannot receive reactions")]
     ReactDeleted,
     #[error("message reaction limit reached")]
@@ -618,6 +624,21 @@ async fn lock_and_authorize_write(
     Ok(Ok(locked))
 }
 
+/// #7263 (ADR-0222 증보 2026-12-14 H2): a server template's body is the server's. Asked after
+/// [`LockedMessage::edit_refusal`], so a non-author still hears `NotAuthorForEdit` first.
+async fn server_template_refusal_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+) -> Result<Option<InteractionRefused>, DbError> {
+    let template: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message WHERE id = $1 AND sent_via = 'server_template')",
+    )
+    .bind(message_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(template.then_some(InteractionRefused::ServerTemplateOwned))
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` — rewrite a message's body.
 ///
 /// Author-only, and the check is here rather than in the route because it is a
@@ -650,6 +671,9 @@ pub async fn edit_message_in_tx(
         Err(refused) => return Ok(Err(refused)),
     };
     if let Some(refused) = locked.edit_refusal(actor_member_id) {
+        return Ok(Err(refused));
+    }
+    if let Some(refused) = server_template_refusal_in_tx(&mut *conn, message_id).await? {
         return Ok(Err(refused));
     }
 
@@ -1112,6 +1136,9 @@ pub async fn stream_message_body_in_tx(
         Err(refused) => return Ok(Err(refused)),
     };
     if let Some(refused) = locked.edit_refusal(actor_member_id) {
+        return Ok(Err(refused));
+    }
+    if let Some(refused) = server_template_refusal_in_tx(&mut *conn, message_id).await? {
         return Ok(Err(refused));
     }
 

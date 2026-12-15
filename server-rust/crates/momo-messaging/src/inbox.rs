@@ -39,6 +39,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::channel_restriction::ChannelRestriction;
+use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
 use crate::read_state::read_state_channel;
 
 /// Page size when the caller names none.
@@ -183,6 +184,10 @@ pub struct InboxItemView {
     pub actor_member_id: Uuid,
     pub created_at: DateTime<Utc>,
     pub read_at: Option<DateTime<Utc>>,
+    /// ADR-0226 증보 E6 (#7237) — the message's reference stubs (id · role · kind · ordinal), the
+    /// same stub the message projection carries. Never a target id or `on_behalf_of_member_id`.
+    /// Empty for a deleted message, a guest reader, or while the display switch is off.
+    pub refs: Vec<MessageRefStub>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -296,6 +301,8 @@ pub async fn list_inbox_in_tx(
         limit,
         show_muted,
         ChannelRestriction::Unrestricted,
+        // No reference stubs: the statements this read always ran (the route passes the switch).
+        false,
     )
     .await
 }
@@ -326,6 +333,9 @@ fn restriction_predicate(restriction: ChannelRestriction<'_>, n: u8) -> String {
 /// the restriction with it.
 ///
 /// Read-only: a page marks nothing read.
+///
+/// `with_refs` (the operator display switch, ADR-0226 D10) fills [`InboxItemView::refs`] with one
+/// [`list_message_ref_stubs_in_tx`] read over the page's live messages (ADR-0226 증보 E6, #7237).
 #[allow(clippy::too_many_arguments)]
 pub async fn list_inbox_within_in_tx(
     conn: &mut PgConnection,
@@ -336,6 +346,7 @@ pub async fn list_inbox_within_in_tx(
     limit: i64,
     show_muted: bool,
     restriction: ChannelRestriction<'_>,
+    with_refs: bool,
 ) -> Result<InboxPage, DbError> {
     let sql = format!(
         "SELECT i.id, i.kind, i.reasons, i.channel_id, i.message_id, i.seq, \
@@ -373,9 +384,15 @@ pub async fn list_inbox_within_in_tx(
 
     let has_more = rows.len() as i64 > limit;
     let mut items = Vec::with_capacity(rows.len().min(limit as usize));
+    // Messages whose stubs may ride on the item: not deleted, and not read by a guest.
+    let mut ref_message_ids = Vec::new();
     for row in rows.iter().take(limit as usize) {
         let viewer_is_guest: bool = row.try_get("viewer_is_guest")?;
         let msg_deleted: bool = row.try_get("msg_deleted")?;
+        let message_id: Uuid = row.try_get("message_id")?;
+        if with_refs && !msg_deleted && !viewer_is_guest {
+            ref_message_ids.push(message_id);
+        }
         let msg_props: Value = row.try_get("msg_props")?;
         let body: Option<String> = row.try_get("msg_body")?;
         let effective_body = if viewer_is_guest {
@@ -422,7 +439,7 @@ pub async fn list_inbox_within_in_tx(
                 kind: row.try_get("channel_kind")?,
             },
             message: InboxMessage {
-                id: row.try_get("message_id")?,
+                id: message_id,
                 seq: row.try_get("seq")?,
                 author_member_id: row.try_get("msg_author")?,
                 preview: if msg_deleted {
@@ -437,7 +454,14 @@ pub async fn list_inbox_within_in_tx(
             actor_member_id: row.try_get("actor_member_id")?,
             created_at: row.try_get("created_at")?,
             read_at: row.try_get("read_at")?,
+            refs: Vec::new(),
         });
+    }
+    let stubs = list_message_ref_stubs_in_tx(conn, workspace_id, &ref_message_ids).await?;
+    for item in &mut items {
+        if let Some(refs) = stubs.get(&item.message.id) {
+            item.refs = refs.clone();
+        }
     }
     let next_cursor = if has_more {
         items.last().map(|last| InboxCursor {

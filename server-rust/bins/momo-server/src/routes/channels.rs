@@ -49,13 +49,14 @@ use momo_agent::{
     downgrade_channel_read_grant_in_tx, insert_direct_add_channel_read_grant_in_tx,
     judge_channel_read_grant_manager_access, judge_direct_add_grant_authority,
     judge_tier_downgrade, load_channel_read_grant_state_in_tx, lock_live_channel_read_grant_in_tx,
-    AgentChannelReadGrant, AgentClassification, AgentClassificationStatus,
-    ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind, ChannelReadTier,
-    ChannelReadTierTransition, RegistrationCallerRole, AUDIT_CHANNEL_READ_GRANT_APPROVED,
-    AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
-    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA, CODE_CHANNEL_ACCESS_LAYER_DISABLED,
-    CODE_CHANNEL_ARCHIVED, CODE_CLASSIFICATION_PENDING, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
-    CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+    revoke_channel_read_grant_in_tx, AgentChannelReadGrant, AgentClassification,
+    AgentClassificationStatus, ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind,
+    ChannelReadTier, ChannelReadTierTransition, RegistrationCallerRole,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED, AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
+    CODE_CHANNEL_ACCESS_LAYER_DISABLED, CODE_CHANNEL_ARCHIVED, CODE_CLASSIFICATION_PENDING,
+    CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN, CODE_READ_GRANT_ALREADY_EXISTS,
+    CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
 };
 use momo_auth::Principal;
 use momo_db::sqlx::{self, Row};
@@ -2159,6 +2160,17 @@ pub async fn remove_member(
                 match remove_channel_member_in_tx(conn, workspace_id, channel_id, member_id).await?
                 {
                     Some(membership) => {
+                        // ADR-0229 D3 · R28 (#7437): revoking any live channel read grant on
+                        // removal keeps re-joining without a tier from reviving an earlier grant
+                        // and lets a subsequent direct-add with a chosen tier succeed.
+                        revoke_channel_read_grant_in_tx(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                            member_id,
+                            Some(principal.member_id),
+                        )
+                        .await?;
                         super::work_item_handoffs::ensure_no_admin_notices_after_manager_loss_in_tx(
                             conn,
                             workspace_id,

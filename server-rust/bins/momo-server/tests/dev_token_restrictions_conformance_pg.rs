@@ -31,6 +31,7 @@
 //! | `a_message_sent_with_a_developer_token_is_marked_dev_and_the_same_body_from_a_session_is_not` | the mark is derived from the request, dropped, or put on a session's message |
 //! | `a_session_cannot_imitate_the_dev_mark_through_sent_via_or_props` | the mark is read from a request field |
 //! | `an_authors_edit_keeps_the_dev_mark` | the edit statement rewrites `sent_via` |
+//! | `a_request_body_cannot_change_or_erase_sent_via_on_edit_and_delete_preserves_the_row_mark` | `PATCH …/messages/{id}` lets the request body erase or forge `sent_via`, or `DELETE` drops the stored mark |
 //! | `a_retried_developer_send_lands_once` | the send statement loses its `ON CONFLICT … DO NOTHING` (a retry stops landing once) |
 //! | `a_read_only_token_reads_channels_history_threads_and_inbox_and_a_write_scope_is_what_lets_it_send` | the closed table or the scope check stops letting L3–L7 through |
 
@@ -1671,6 +1672,119 @@ async fn an_authors_edit_keeps_the_dev_mark() {
     // The `message.edited` frame carries it too, so a client that only hears about the edit
     // does not lose the mark.
     assert_eq!(w.frame("message.edited", id).await["sent_via"], "dev");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn a_request_body_cannot_change_or_erase_sent_via_on_edit_and_delete_preserves_the_row_mark()
+{
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let w = &s.w;
+    let token = w.card(s.holder.id, &DEV_SCOPES, None).await;
+
+    // 1) Dev message vs app message baseline.
+    let dev_sent = w.send(&token, s.a, &text_body("연결로 보낸 글")).await;
+    dev_sent.expect(201);
+    let dev_id: Uuid = dev_sent.json()["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(dev_sent.json()["sentVia"], "dev", "{dev_sent:?}");
+    assert_eq!(w.sent_via(dev_id).await.as_deref(), Some("dev"));
+
+    let app_sent = w
+        .send(&s.holder.jwt, s.a, &text_body("앱에서 보낸 글"))
+        .await;
+    app_sent.expect(201);
+    let app_id: Uuid = app_sent.json()["id"].as_str().unwrap().parse().unwrap();
+    assert!(app_sent.json().get("sentVia").is_none(), "{app_sent:?}");
+    assert_eq!(w.sent_via(app_id).await, None);
+
+    // 2) Attempting to erase/change `sent_via` on the dev message through PATCH body must change 0 rows.
+    let erase_try = w
+        .call(
+            Method::PATCH,
+            w.ws_url(&format!("messages/{dev_id}")),
+            &s.holder.jwt,
+            Some(
+                serde_json::to_vec(&json!({
+                    "body": "지우기 시도 뒤 본문",
+                    "sentVia": null,
+                    "sent_via": "",
+                }))
+                .unwrap(),
+            ),
+        )
+        .await;
+    if (200..300).contains(&erase_try.status) {
+        assert_eq!(erase_try.json()["sentVia"], "dev", "{erase_try:?}");
+        assert_eq!(w.frame("message.edited", dev_id).await["sent_via"], "dev");
+    }
+    assert_eq!(
+        w.sent_via(dev_id).await.as_deref(),
+        Some("dev"),
+        "PATCH request body must not erase or change sent_via on a dev message"
+    );
+
+    // 3) Attempting to forge `sent_via` on the app message through PATCH body must mark 0 rows.
+    let forge_try = w
+        .call(
+            Method::PATCH,
+            w.ws_url(&format!("messages/{app_id}")),
+            &s.holder.jwt,
+            Some(
+                serde_json::to_vec(&json!({
+                    "body": "위조 시도 뒤 본문",
+                    "sentVia": "dev",
+                    "sent_via": "dev",
+                }))
+                .unwrap(),
+            ),
+        )
+        .await;
+    if (200..300).contains(&forge_try.status) {
+        assert!(forge_try.json().get("sentVia").is_none(), "{forge_try:?}");
+        assert!(w
+            .frame("message.edited", app_id)
+            .await
+            .get("sent_via")
+            .is_none());
+    }
+    assert_eq!(
+        w.sent_via(app_id).await,
+        None,
+        "PATCH request body must not forge sent_via on an app message"
+    );
+
+    // 4) History list matches DB after both attempts; exactly 1 marked message exists.
+    let page = w.history(&s.holder.jwt, s.a).await.expect(200).json();
+    assert_eq!(message_in(&page, dev_id)["sentVia"], "dev");
+    assert!(message_in(&page, app_id).get("sentVia").is_none());
+    assert_eq!(w.marked_messages().await, 1);
+
+    // 5) Single-row DELETE projection keeps the stored mark on dev and omits it on app.
+    let dev_deleted = w
+        .call(
+            Method::DELETE,
+            w.ws_url(&format!("messages/{dev_id}")),
+            &s.holder.jwt,
+            None,
+        )
+        .await;
+    dev_deleted.expect(200);
+    assert_eq!(dev_deleted.json()["sentVia"], "dev", "{dev_deleted:?}");
+
+    let app_deleted = w
+        .call(
+            Method::DELETE,
+            w.ws_url(&format!("messages/{app_id}")),
+            &s.holder.jwt,
+            None,
+        )
+        .await;
+    app_deleted.expect(200);
+    assert!(
+        app_deleted.json().get("sentVia").is_none(),
+        "{app_deleted:?}"
+    );
 }
 
 #[tokio::test]

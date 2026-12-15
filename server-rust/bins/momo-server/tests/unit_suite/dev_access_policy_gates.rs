@@ -36,7 +36,8 @@ use momo_mcp::human::{human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_POST, TOOL_REA
 use momo_server::auth::FullPersonSession;
 use momo_server::dev_credential::DevCredential;
 use momo_server::dto::{
-    DevAccessPolicyResponse, UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
+    DevAccessPolicyPreviewResponse, DevAccessPolicyResponse, DevAccessPolicySnapshotDto,
+    DevLoginPreviewResponse, UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
 };
 use momo_server::{routes, AppState};
 use momo_settings::merge_workspace_settings;
@@ -116,28 +117,36 @@ fn extract_marked_block<'a>(text: &'a str, begin: &str, end: &str) -> &'a str {
 
 #[test]
 fn all_non_full_session_allowlists_exclude_dev_access_policy_patch() {
-    let concrete = format!("/v1/workspaces/{WORKSPACE}/dev-access");
-    let template = "/v1/workspaces/{ws}/dev-access";
-
-    for method in ["GET", "PATCH", "POST", "PUT", "DELETE"] {
-        assert_eq!(
-            required_agent_scope(method, &concrete),
-            None,
-            "agent allowlist must refuse {method} {concrete}"
-        );
-        assert_eq!(
-            required_dev_scope(method, template),
-            None,
-            "developer-token allowlist must refuse {method} {template}"
-        );
-        assert!(
-            !push_fetch_route_allowed(method, &concrete, WORKSPACE),
-            "push_fetch allowlist must refuse {method} {concrete}"
-        );
-        assert!(
-            push_action_route(method, &concrete, WORKSPACE).is_none(),
-            "push_action allowlist must refuse {method} {concrete}"
-        );
+    for (concrete, template) in [
+        (
+            format!("/v1/workspaces/{WORKSPACE}/dev-access"),
+            "/v1/workspaces/{ws}/dev-access",
+        ),
+        (
+            format!("/v1/workspaces/{WORKSPACE}/dev-access/preview"),
+            "/v1/workspaces/{ws}/dev-access/preview",
+        ),
+    ] {
+        for method in ["GET", "PATCH", "POST", "PUT", "DELETE"] {
+            assert_eq!(
+                required_agent_scope(method, &concrete),
+                None,
+                "agent allowlist must refuse {method} {concrete}"
+            );
+            assert_eq!(
+                required_dev_scope(method, template),
+                None,
+                "developer-token allowlist must refuse {method} {template}"
+            );
+            assert!(
+                !push_fetch_route_allowed(method, &concrete, WORKSPACE),
+                "push_fetch allowlist must refuse {method} {concrete}"
+            );
+            assert!(
+                push_action_route(method, &concrete, WORKSPACE).is_none(),
+                "push_action allowlist must refuse {method} {concrete}"
+            );
+        }
     }
 
     // Positive controls so a broken matcher cannot make the refusals above vacuous.
@@ -283,6 +292,114 @@ async fn update_policy_handler_refuses_non_full_human_credentials_and_bad_bodies
             err.status,
             StatusCode::INTERNAL_SERVER_ERROR,
             "valid full-session request must pass every pre-DB wall: {valid_body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn preview_policy_handler_refuses_non_full_human_credentials_and_bad_bodies_before_db() {
+    let state = dead_state();
+    let ws = WORKSPACE.to_string();
+
+    // (1) Developer token — refused with 403 `dev_route_not_allowed` even if middleware bypassed.
+    let err = routes::dev_access::preview_policy(
+        State(state.clone()),
+        Extension(principal(PrincipalKind::Human, WORKSPACE)),
+        dev_marker(),
+        full_session(false),
+        Path(ws.clone()),
+        Ok(Json(parse_patch(json!({"policy": "off"})))),
+    )
+    .await
+    .expect_err("developer token must be refused");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+    assert_eq!(err.code, Some("dev_route_not_allowed"));
+
+    // (2) Narrow human session (no `FullPersonSession`).
+    let err = routes::dev_access::preview_policy(
+        State(state.clone()),
+        Extension(principal(PrincipalKind::Human, WORKSPACE)),
+        None,
+        full_session(false),
+        Path(ws.clone()),
+        Ok(Json(parse_patch(json!({"policy": "off"})))),
+    )
+    .await
+    .expect_err("narrow push session must be refused");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+
+    // (3) Non-human principals (Agent, WorkHost), even if FullPersonSession were present.
+    for kind in [PrincipalKind::Agent, PrincipalKind::WorkHost] {
+        let err = routes::dev_access::preview_policy(
+            State(state.clone()),
+            Extension(principal(kind, WORKSPACE)),
+            None,
+            full_session(true),
+            Path(ws.clone()),
+            Ok(Json(parse_patch(json!({"policy": "off"})))),
+        )
+        .await
+        .expect_err("non-human principal must be refused");
+        assert_eq!(err.status, StatusCode::FORBIDDEN, "{kind:?}");
+    }
+
+    // (4) Foreign workspace path.
+    let err = routes::dev_access::preview_policy(
+        State(state.clone()),
+        Extension(principal(PrincipalKind::Human, OTHER_WORKSPACE)),
+        None,
+        full_session(true),
+        Path(ws.clone()),
+        Ok(Json(parse_patch(json!({"policy": "off"})))),
+    )
+    .await
+    .expect_err("foreign workspace must be refused");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+
+    // (5) Semantic body validation (400 before touching the database).
+    for invalid_body in [
+        json!({}),
+        json!({"policy": null}),
+        json!({"policy": "everyone"}),
+        json!({"allowedScopes": null}),
+        json!({"allowedScopes": []}),
+        json!({"allowedScopes": ["dev:channels:read"]}),
+        json!({"allowedScopes": ["dev:identity", "dev:work:read"]}),
+        json!({"guestsAllowed": null}),
+    ] {
+        let err = routes::dev_access::preview_policy(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human, WORKSPACE)),
+            None,
+            full_session(true),
+            Path(ws.clone()),
+            Ok(Json(parse_patch(invalid_body.clone()))),
+        )
+        .await
+        .expect_err(&format!("body must be 400: {invalid_body}"));
+        assert_eq!(err.status, StatusCode::BAD_REQUEST, "{invalid_body}");
+    }
+
+    // (6) Positive controls: valid full-session requests pass pre-DB walls and hit lazy DB -> 500.
+    for valid_body in [
+        json!({"policy": "off"}),
+        json!({"guestsAllowed": false}),
+        json!({"allowedScopes": ["dev:identity"]}),
+    ] {
+        let err = routes::dev_access::preview_policy(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human, WORKSPACE)),
+            None,
+            full_session(true),
+            Path(ws.clone()),
+            Ok(Json(parse_patch(valid_body.clone()))),
+        )
+        .await
+        .expect_err("lazy pool cannot connect");
+        assert_eq!(
+            err.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "valid preview request must pass pre-DB walls: {valid_body}"
         );
     }
 }
@@ -483,10 +600,15 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         .expect("read docs/api/openapi.yaml");
     for needle in [
         "operationId: updateDevAccessPolicy",
+        "operationId: previewDevAccessPolicy",
         "UpdateDevAccessPolicyRequest:",
         "UpdateDevAccessPolicyResponse:",
+        "DevAccessPolicySnapshot:",
+        "DevAccessPolicyPreviewResponse:",
         "allowedScopes:",
+        "approvableScopes:",
         "cappedScopes:",
+        "roleDeniedScopes:",
         "dev_scope_capped",
         "guestsAllowed:",
         "dev_scope_combination",
@@ -533,5 +655,99 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
             "revokedTokens": 0,
         })
     );
-}
 
+    let policy_preview_json = serde_json::to_value(DevAccessPolicyPreviewResponse {
+        current: DevAccessPolicySnapshotDto {
+            policy: "members",
+            allowed_scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            guests_allowed: true,
+        },
+        proposed: DevAccessPolicySnapshotDto {
+            policy: "off",
+            allowed_scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            guests_allowed: true,
+        },
+        total_connections: 4,
+        unchanged_connections: 0,
+        partially_blocked_connections: 0,
+        suspended_connections: 0,
+        revoked_connections: 4,
+        revoked_tokens: 5,
+        revoked_pending_logins: 1,
+    })
+    .expect("serialize DevAccessPolicyPreviewResponse");
+    assert_eq!(
+        policy_preview_json,
+        json!({
+            "current": {
+                "policy": "members",
+                "allowedScopes": [SCOPE_DEV_IDENTITY],
+                "guestsAllowed": true,
+            },
+            "proposed": {
+                "policy": "off",
+                "allowedScopes": [SCOPE_DEV_IDENTITY],
+                "guestsAllowed": true,
+            },
+            "totalConnections": 4,
+            "unchangedConnections": 0,
+            "partiallyBlockedConnections": 0,
+            "suspendedConnections": 0,
+            "revokedConnections": 4,
+            "revokedTokens": 5,
+            "revokedPendingLogins": 1,
+        })
+    );
+
+    let preview_json = serde_json::to_value(DevLoginPreviewResponse {
+        client_name: "oort CLI",
+        client_id: "oort-cli",
+        issuer: "https://oort.example".to_string(),
+        server_host: "oort.example".to_string(),
+        workspace_id: WORKSPACE.to_string(),
+        workspace_name: "달무리".to_string(),
+        member_display_name: "정유진".to_string(),
+        role: "guest",
+        device_name: None,
+        requested_scopes: vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+        ],
+        approvable_scopes: vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+        ],
+        capped_scopes: vec![SCOPE_DEV_MESSAGES_WRITE.to_string()],
+        role_denied_scopes: vec![SCOPE_DEV_MESSAGES_WRITE.to_string()],
+        can_send: false,
+        expires_at_ms: 1_700_000_000_000,
+        access_minutes: 15,
+        idle_days: 30,
+        max_days: 90,
+    })
+    .expect("serialize DevLoginPreviewResponse");
+    assert_eq!(
+        preview_json,
+        json!({
+            "clientName": "oort CLI",
+            "clientId": "oort-cli",
+            "issuer": "https://oort.example",
+            "serverHost": "oort.example",
+            "workspaceId": WORKSPACE.to_string(),
+            "workspaceName": "달무리",
+            "memberDisplayName": "정유진",
+            "role": "guest",
+            "deviceName": null,
+            "requestedScopes": [SCOPE_DEV_IDENTITY, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_MESSAGES_WRITE],
+            "approvableScopes": [SCOPE_DEV_IDENTITY, SCOPE_DEV_CHANNELS_READ],
+            "cappedScopes": [SCOPE_DEV_MESSAGES_WRITE],
+            "roleDeniedScopes": [SCOPE_DEV_MESSAGES_WRITE],
+            "canSend": false,
+            "expiresAtMs": 1_700_000_000_000_i64,
+            "accessMinutes": 15,
+            "idleDays": 30,
+            "maxDays": 90,
+        })
+    );
+}

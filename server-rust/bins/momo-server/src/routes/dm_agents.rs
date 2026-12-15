@@ -773,6 +773,151 @@ async fn system_line(
     Ok(())
 }
 
+/// End one seated agent's DM seat under the caller's already-held room lock
+/// (`channel_seq FOR UPDATE`). Shared by explicit removal (`DELETE …/dms/{ch}/agents/{agent}`,
+/// ADR-0217) and last-human group DM archival (ADR-0221 D9 ⑤). Never changes `channel.dm_key`.
+async fn remove_seated_agent_under_room_lock_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    actor: Uuid,
+    message_refs_enabled: bool,
+    require_admitted_row: bool,
+) -> Result<bool, DbError> {
+    lock_agent_seat(conn, ws, channel, agent).await?;
+    let seated: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND admitted_at IS NOT NULL AND revoked_at IS NULL)",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(agent)
+    .fetch_one(&mut *conn)
+    .await?;
+    if require_admitted_row && !seated {
+        return Ok(false);
+    }
+    // The standard hosted reference needs the still-valid seat. Its stop
+    // and the revocation below commit together under the exclusive lock.
+    super::agent_runs::cancel_agent_runs_in_tx(
+        conn,
+        ws,
+        agent,
+        Some(channel),
+        actor,
+        message_refs_enabled,
+    )
+    .await?;
+    let admitted_changed = sqlx::query(
+        "UPDATE dm_agent_admission SET revoked_at = clock_timestamp() \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND admitted_at IS NOT NULL AND revoked_at IS NULL",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(agent)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    if require_admitted_row && admitted_changed == 0 {
+        return Ok(false);
+    }
+    let membership_changed = sqlx::query(
+        "UPDATE membership SET left_at = clock_timestamp() \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 AND left_at IS NULL",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(agent)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    if admitted_changed == 0 && membership_changed == 0 {
+        return Ok(false);
+    }
+    let name: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(ws)
+            .bind(agent)
+            .fetch_one(&mut *conn)
+            .await?;
+    system_line(
+        conn,
+        ws,
+        channel,
+        actor,
+        agent,
+        &format!("{name}을 내보냈어요 · 이제 이 대화를 보지 못해요"),
+        momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+    )
+    .await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(ws, "dm.agent.removed")
+            .by(actor)
+            .about(agent)
+            .target("channel", channel),
+    )
+    .await?;
+    Ok(true)
+}
+
+/// End every seated agent's seat in a group DM that is archiving on last-human
+/// departure (ADR-0221 D9 ⑤), in deterministic `agent_member_id ASC` order under
+/// the caller's already-held `channel_seq FOR UPDATE` lock.
+pub(crate) async fn remove_all_seated_agents_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    actor: Uuid,
+    message_refs_enabled: bool,
+) -> Result<usize, DbError> {
+    let agents: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT agent_id FROM ( \
+           SELECT agent_member_id AS agent_id \
+             FROM dm_agent_admission \
+            WHERE workspace_id = $1 \
+              AND channel_id = $2 \
+              AND admitted_at IS NOT NULL \
+              AND revoked_at IS NULL \
+           UNION \
+           SELECT ms.member_id AS agent_id \
+             FROM membership ms \
+             JOIN member m \
+               ON m.workspace_id = ms.workspace_id \
+              AND m.id = ms.member_id \
+            WHERE ms.workspace_id = $1 \
+              AND ms.channel_id = $2 \
+              AND ms.left_at IS NULL \
+              AND m.kind = 'agent' \
+         ) seated \
+         ORDER BY agent_id ASC",
+    )
+    .bind(ws)
+    .bind(channel)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut removed = 0usize;
+    for agent_id in agents {
+        if remove_seated_agent_under_room_lock_in_tx(
+            conn,
+            ws,
+            channel,
+            agent_id,
+            actor,
+            message_refs_enabled,
+            false,
+        )
+        .await?
+        {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 /// Any active human participant can remove a consented agent; admins outside
 /// the DM have no authority. Existing human↔agent 1:1 DMs keep their old path.
 pub async fn remove(
@@ -784,24 +929,29 @@ pub async fn remove(
         return Err(ApiError::forbidden("human DM participant required"));
     }
     let message_refs_enabled = state.message_refs_enabled;
-    let found = momo_db::with_tenant_tx(&state.pool, ws, move |conn| Box::pin(async move {
-        if !lock_room(conn, ws, channel).await? || !humans(conn,ws,channel).await?.contains(&principal.member_id) { return Ok(false); }
-        lock_agent_seat(conn, ws, channel, agent).await?;
-        let seated: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM dm_agent_admission WHERE workspace_id=$1 AND channel_id=$2 AND agent_member_id=$3 AND admitted_at IS NOT NULL AND revoked_at IS NULL)")
-            .bind(ws).bind(channel).bind(agent).fetch_one(&mut *conn).await?;
-        if !seated { return Ok(false); }
-        // The standard hosted reference needs the still-valid seat. Its stop
-        // and the revocation below commit together under the exclusive lock.
-        super::agent_runs::cancel_agent_runs_in_tx(conn, ws, agent, Some(channel), principal.member_id, message_refs_enabled).await?;
-        let changed = sqlx::query("UPDATE dm_agent_admission SET revoked_at = clock_timestamp() WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 AND admitted_at IS NOT NULL AND revoked_at IS NULL")
-            .bind(ws).bind(channel).bind(agent).execute(&mut *conn).await?.rows_affected();
-        if changed == 0 { return Ok(false); }
-        sqlx::query("UPDATE membership SET left_at = clock_timestamp() WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 AND left_at IS NULL").bind(ws).bind(channel).bind(agent).execute(&mut *conn).await?;
-        let name: String = sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2").bind(ws).bind(agent).fetch_one(&mut *conn).await?;
-        system_line(conn,ws,channel,principal.member_id,agent,&format!("{name}을 내보냈어요 · 이제 이 대화를 보지 못해요"),momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED).await?;
-        write_audit(conn,&AuditEntry::new(ws,"dm.agent.removed").by(principal.member_id).about(agent).target("channel",channel)).await?;
-        Ok(true)
-    })).await.map_err(|e| ApiError::internal("dm_agents.remove",e))?;
+    let found = momo_db::with_tenant_tx(&state.pool, ws, move |conn| {
+        Box::pin(async move {
+            if !lock_room(conn, ws, channel).await?
+                || !humans(conn, ws, channel)
+                    .await?
+                    .contains(&principal.member_id)
+            {
+                return Ok(false);
+            }
+            remove_seated_agent_under_room_lock_in_tx(
+                conn,
+                ws,
+                channel,
+                agent,
+                principal.member_id,
+                message_refs_enabled,
+                true,
+            )
+            .await
+        })
+    })
+    .await
+    .map_err(|e| ApiError::internal("dm_agents.remove", e))?;
     if !found {
         return Err(ApiError::not_found("DM agent membership not found"));
     }

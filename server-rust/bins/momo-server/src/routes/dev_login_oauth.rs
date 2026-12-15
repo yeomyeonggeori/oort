@@ -88,9 +88,9 @@ use momo_auth::{
     revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_current_password_in_tx,
     verify_dev_login_request, DevLoginApproval, DevLoginRedeem, DevLoginRefusal,
     DevLoginRequestClaims, DevLoginRequestSeed, DevRotation, IssuedDevLogin, PasswordCheck,
-    Principal, WorkspaceRole, DEV_ACCESS_TTL_SECONDS, DEV_LOGIN_LABEL, DEV_MAX_LIFETIME_DAYS,
-    DEV_MAX_LIVE_LINEAGES, DEV_READ_ONLY_SCOPES, DEV_REFRESH_IDLE_DAYS, DEV_SCOPES,
-    SCOPE_DEV_MESSAGES_WRITE,
+    Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_ACCESS_TTL_SECONDS, DEV_LOGIN_LABEL,
+    DEV_MAX_LIFETIME_DAYS, DEV_MAX_LIVE_LINEAGES, DEV_READ_ONLY_SCOPES, DEV_REFRESH_IDLE_DAYS,
+    DEV_SCOPES,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError, PgConnection};
@@ -536,8 +536,41 @@ pub struct PreviewQuery {
 /// What the screen shows about the person and the workspace.
 struct PreviewFacts {
     role: WorkspaceRole,
+    ws_policy: WorkspaceDevAccessPolicy,
     workspace_name: String,
     member_display_name: String,
+}
+
+fn build_preview_response(
+    issuer: String,
+    workspace_id: Uuid,
+    facts: PreviewFacts,
+    claims: &DevLoginRequestClaims,
+) -> DevLoginPreviewResponse {
+    let preview_scopes = facts
+        .ws_policy
+        .preview_scopes_for_role(&claims.scp, facts.role.as_db_label());
+    let can_send = preview_scopes.can_send();
+    DevLoginPreviewResponse {
+        client_name: DEV_LOGIN_LABEL,
+        client_id: OORT_CLI_CLIENT_ID,
+        server_host: server_host(&issuer),
+        issuer,
+        workspace_id: workspace_id.to_string(),
+        workspace_name: facts.workspace_name,
+        member_display_name: facts.member_display_name,
+        role: facts.role.as_db_label(),
+        device_name: claims.dn.clone(),
+        requested_scopes: preview_scopes.requested_scopes,
+        approvable_scopes: preview_scopes.approvable_scopes,
+        capped_scopes: preview_scopes.capped_scopes,
+        role_denied_scopes: preview_scopes.role_denied_scopes,
+        can_send,
+        expires_at_ms: (claims.exp as i64) * 1000,
+        access_minutes: DEV_ACCESS_TTL_SECONDS / 60,
+        idle_days: DEV_REFRESH_IDLE_DAYS,
+        max_days: DEV_MAX_LIFETIME_DAYS,
+    }
 }
 
 /// `GET /v1/workspaces/{ws}/dev-access/authorization-requests/preview?request=<envelope>`
@@ -587,6 +620,7 @@ async fn preview_inner(
                 };
                 Ok(Ok(PreviewFacts {
                     role,
+                    ws_policy,
                     workspace_name: workspace.name,
                     member_display_name: member.display_name,
                 }))
@@ -595,27 +629,7 @@ async fn preview_inner(
         .await;
     let facts = settle_db("dev_login.preview", outcome)?;
 
-    Ok(Json(DevLoginPreviewResponse {
-        client_name: DEV_LOGIN_LABEL,
-        client_id: OORT_CLI_CLIENT_ID,
-        server_host: server_host(&issuer),
-        issuer,
-        workspace_id: workspace_id.to_string(),
-        workspace_name: facts.workspace_name,
-        member_display_name: facts.member_display_name,
-        role: facts.role.as_db_label(),
-        device_name: claims.dn.clone(),
-        can_send: claims
-            .scp
-            .iter()
-            .any(|scope| scope == SCOPE_DEV_MESSAGES_WRITE),
-        requested_scopes: claims.scp.clone(),
-        expires_at_ms: (claims.exp as i64) * 1000,
-        access_minutes: DEV_ACCESS_TTL_SECONDS / 60,
-        idle_days: DEV_REFRESH_IDLE_DAYS,
-        max_days: DEV_MAX_LIFETIME_DAYS,
-    })
-    .into_response())
+    Ok(Json(build_preview_response(issuer, workspace_id, facts, &claims)).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -1220,10 +1234,11 @@ mod tests {
     use axum::extract::{Form, FromRequest};
     use axum::http::{header, Request};
     use momo_auth::{
-        hosted_oauth_request_key, sign_authorization_request, AuthorizationRequestSeed, DevForm,
-        PrincipalKind, DEV_LOGIN_CODE_PREFIX, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
-        HOSTED_AGENT_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ,
-        SCOPE_DEV_MESSAGES_READ,
+        hosted_oauth_request_key, sign_authorization_request, AuthorizationRequestSeed,
+        DevAccessPolicy, DevForm, PrincipalKind, DEV_LOGIN_CODE_PREFIX, DEV_REFRESH_PREFIX,
+        DEV_TOKEN_PREFIX, HOSTED_AGENT_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
+        SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
+        SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_SEARCH,
     };
     use serde_json::Value;
 
@@ -2693,8 +2708,6 @@ mod tests {
 
     #[test]
     fn approved_scopes_default_is_read_only_and_scope_cap_detects_both_explicit_and_default_caps() {
-        use momo_auth::{DevAccessPolicy, WorkspaceDevAccessPolicy};
-
         let requested = scopes(&[
             SCOPE_DEV_IDENTITY,
             SCOPE_DEV_CHANNELS_READ,
@@ -2737,6 +2750,146 @@ mod tests {
         assert_eq!(
             identity_only_cap.capped_scopes_for(&default_approved),
             scopes(&[SCOPE_DEV_CHANNELS_READ])
+        );
+    }
+
+    #[tokio::test]
+    async fn preview_response_distinguishes_four_scope_states_and_never_widens_on_policy_failure() {
+        let seed = Signed {
+            scopes: scopes(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_MESSAGES_WRITE,
+                SCOPE_DEV_INBOX_READ,
+                SCOPE_DEV_SEARCH,
+            ]),
+            ..Signed::default()
+        };
+        let envelope = seed.envelope();
+        let claims = claims_of(&envelope);
+        let capped_policy = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(scopes(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_SEARCH,
+            ])),
+            guests_allowed: true,
+        };
+
+        // Member: unrequested (`dev:reactions:write`) appears in none of the lists;
+        // capped (`dev:messages:write`, `dev:inbox:read`) is separated from allowed;
+        // `canSend` is false when `dev:messages:write` is capped.
+        let member_json = serde_json::to_value(build_preview_response(
+            ISSUER.to_string(),
+            WORKSPACE,
+            PreviewFacts {
+                role: WorkspaceRole::Member,
+                ws_policy: capped_policy.clone(),
+                workspace_name: "달무리".to_string(),
+                member_display_name: "최민수".to_string(),
+            },
+            &claims,
+        ))
+        .expect("serialize member preview");
+        assert_eq!(
+            member_json["approvableScopes"],
+            json!([
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_SEARCH
+            ])
+        );
+        assert_eq!(
+            member_json["cappedScopes"],
+            json!([SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ])
+        );
+        assert_eq!(member_json["roleDeniedScopes"], json!([]));
+        assert_eq!(member_json["canSend"], json!(false));
+        for field in [
+            "requestedScopes",
+            "approvableScopes",
+            "cappedScopes",
+            "roleDeniedScopes",
+        ] {
+            let list = member_json[field].as_array().expect("scope array");
+            assert!(
+                !list.iter().any(|item| item == SCOPE_DEV_REACTIONS_WRITE),
+                "unrequested scope must not appear in {field}"
+            );
+        }
+
+        // Guest under the same cap: only allowed read scopes remain (`identity`, `channels:read`,
+        // `messages:read`); `inbox:read` is capped, `search` is role-denied, `messages:write` is
+        // blocked by both, and `canSend` is false.
+        let guest_json = serde_json::to_value(build_preview_response(
+            ISSUER.to_string(),
+            WORKSPACE,
+            PreviewFacts {
+                role: WorkspaceRole::Guest,
+                ws_policy: capped_policy,
+                workspace_name: "달무리".to_string(),
+                member_display_name: "정유진".to_string(),
+            },
+            &claims,
+        ))
+        .expect("serialize guest preview");
+        assert_eq!(
+            guest_json["approvableScopes"],
+            json!([
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ
+            ])
+        );
+        assert_eq!(
+            guest_json["cappedScopes"],
+            json!([SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ])
+        );
+        assert_eq!(
+            guest_json["roleDeniedScopes"],
+            json!([SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH])
+        );
+        assert_eq!(guest_json["canSend"], json!(false));
+
+        // Positive control: uncapped member sees `canSend: true` and empty block lists.
+        let uncapped_member = serde_json::to_value(build_preview_response(
+            ISSUER.to_string(),
+            WORKSPACE,
+            PreviewFacts {
+                role: WorkspaceRole::Member,
+                ws_policy: WorkspaceDevAccessPolicy::default_unconfigured(),
+                workspace_name: "달무리".to_string(),
+                member_display_name: "최민수".to_string(),
+            },
+            &claims,
+        ))
+        .expect("serialize uncapped member preview");
+        assert_eq!(
+            uncapped_member["approvableScopes"],
+            uncapped_member["requestedScopes"]
+        );
+        assert_eq!(uncapped_member["cappedScopes"], json!([]));
+        assert_eq!(uncapped_member["roleDeniedScopes"], json!([]));
+        assert_eq!(uncapped_member["canSend"], json!(true));
+
+        // Fail closed when policy cannot be read from the DB: `preview` returns 500 `no-store`
+        // instead of falling back to an uncapped preview.
+        let response = preview(
+            State(open_state()),
+            Extension(person()),
+            None,
+            Path(WORKSPACE.to_string()),
+            preview_query(&envelope),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            header_of(&response, header::CACHE_CONTROL).as_deref(),
+            Some("no-store")
         );
     }
 }
