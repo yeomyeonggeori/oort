@@ -281,7 +281,7 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
     momo_messaging::invite_link::PROPS_KIND, // the helper's invite-link message (#4965)
     momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP, // DM admission (`dm_agents.rs`, #4792)
     momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
-    momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT,   // group DM lifecycle (ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT,   // group DM (`dm.rs`, ADR-0221 D9 · D12, #5392)
     momo_messaging::DM_SYSTEM_KIND_RENAMED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
     momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM (`dm_agents.rs`, ADR-0221 D12, #5391)
     crate::routes::agent_runs::CANCEL_PROPS_KIND, // 「사람이 실행을 중단했어요」
@@ -2677,7 +2677,7 @@ mod tests {
     /// merely starts like one of the list is the client's own.
     #[test]
     fn client_props_cannot_carry_a_server_only_kind() {
-        for kind in ["agent_invited", "dm_agent_membership"]
+        for kind in ["member_left", "agent_invited", "dm_agent_membership"]
             .into_iter()
             .chain(SERVER_ONLY_PROPS_KINDS)
         {
@@ -2876,7 +2876,11 @@ mod tests {
             );
         }
         let dm_compact = worker("dm.rs").replace(' ', "");
-        for const_name in ["DM_SYSTEM_KIND_GROUP_CREATED", "DM_SYSTEM_KIND_RENAMED"] {
+        for const_name in [
+            "DM_SYSTEM_KIND_GROUP_CREATED",
+            "DM_SYSTEM_KIND_MEMBER_LEFT",
+            "DM_SYSTEM_KIND_RENAMED",
+        ] {
             assert!(
                 dm_compact.contains(&format!("\"kind\":{const_name}")),
                 "dm.rs must write its lifecycle kind through {const_name}"

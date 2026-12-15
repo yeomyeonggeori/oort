@@ -217,7 +217,7 @@
         "bins/momo-server/src/routes/work_item_participants.rs": 1,
         "bins/momo-server/src/routes/work_sessions.rs": 4,
         "bins/momo-server/src/scheduler.rs": 1,
-        "crates/momo-messaging/src/dm.rs": 2,
+        "crates/momo-messaging/src/dm.rs": 3,
         "crates/momo-messaging/src/huddle.rs": 1,
         "crates/momo-messaging/src/message.rs": 11,
         "crates/momo-t3/src/work_notice.rs": 1,
