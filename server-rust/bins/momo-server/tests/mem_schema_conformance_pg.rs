@@ -2651,7 +2651,7 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 90] = [
+const DEFINER_ALLOW_LIST: [&str; 91] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
@@ -2712,6 +2712,7 @@ const DEFINER_ALLOW_LIST: [&str; 90] = [
     "mem_reset_workspace(bigint)",
     "mem_reserve_tokens(bigint,bigint)",
     "mem_revert_consolidation(uuid)",
+    "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)",
     "mem_search_items(text,integer,uuid,text)",
     "mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)",
     "mem_search_items_for(uuid,text,integer,uuid)",

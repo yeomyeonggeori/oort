@@ -107,8 +107,15 @@ SELECT
 - 워크스페이스/채널: `mem_settings`의 `enabled`/`paused`/`excluded`(설정 API는 #3164).
 - 워커가 둘 이상이어도 된다 — `mem_cursor` 리스가 한 채널당 한 워커만 허용한다(다른 쪽은 55P03을 보고 건너뛴다).
 
-## 기억 도구 · 서버 밖 전달 운영 스위치 (#7377, ADR-0196 증보 · ADR-0229 D3)
+## 기억 도구 · 서버 밖 전달 운영 스위치 (#7377 · #7394, ADR-0196 증보 · ADR-0229 D3)
 기억 도구는 `MEMORY_READ_TOOLS_ENABLED`, 서버 밖 전달(바깥 연결 · 내 컴퓨터)은 `MEMORY_OFF_SERVER_DELIVERY_ENABLED`로 제어하며 둘 다 처음 값은 꺼짐(`false`)이다. API(`momo-server`)와 워커(`momo-agent-worker`)가 같은 한 함수(`momo_agent::MemoryOperatorSwitches::from_env`)로 읽고, 미설정 · 빈 문자열 · `false` · `true`(앞뒤 공백 제거) 외의 잘못된 값(예: `1`, `0`, `yes`, `TRUE`, 공백만 있는 값, 오타, 비UTF-8)은 두 프로세스 모두 시작 단계에서 거절한다. 공간 소유자 · 관리자의 기억 설정 읽기(`GET /v1/workspaces/{ws}/memory/settings`)에만 두 스위치의 켜짐 · 꺼짐(`operatorSwitches.readToolsEnabled`, `operatorSwitches.offServerDeliveryEnabled`)이 실려 화면이 「운영자가 아직 켜지 않음」을 구별할 수 있고, 일반 멤버(채널 관리자 포함)와 게스트의 응답은 그대로다. 검증에서 켜는 차례는 **주제 화면(`MEMORY_TOPIC_READ_ENABLED`) → 메신저 지도 → 기억 도구(`MEMORY_READ_TOOLS_ENABLED`) → 서버 밖 전달(`MEMORY_OFF_SERVER_DELIVERY_ENABLED`)** 순으로 하나씩 확인하며 올리고, API와 워커에 같은 값을 넣는다. 되돌릴 때는 `MEMORY_OFF_SERVER_DELIVERY_ENABLED` → `MEMORY_READ_TOOLS_ENABLED` 순으로(또는 문제 난 스위치만) `false`로 바꾸거나 비운 뒤 API와 워커를 함께 재시작하면 즉시 닫히며, 저장된 기억 · 제안 · 에이전트별 허용 기록은 그대로 보존된다.
+
+- **기억 도구 스위치(`MEMORY_READ_TOOLS_ENABLED`) 켜기 전 필수 착륙 조건(#7394, 스위치 게이트 대조표)**: 운영자의 기억 도구 스위치 `MEMORY_READ_TOOLS_ENABLED`는 아래 네 항목이 모두 착륙해 검증되기 전에는 운영에서 켜지 않는다(기본 `false` 유지).
+  1. **공개 전 검사**(답 게시 직전 읽은 근거 권한 재검사)
+  2. **넓게 읽은 실행의 쓰기 제한**(1:1에서 답 채널 밖 기억을 읽은 실행의 답 자리 밖 글·카드·제안·반응 차단)
+  3. **팀원이 부른 실행 — 도구 열기**(쓰기 제한 · 공개 전 검사 · 읽은 기록이 선 뒤 팀원이 남의 개인 에이전트를 부른 실행의 기억 도구 열기)
+  4. **팀원이 부른 실행 — 주인 쪽 0건**(부른 팀원의 범위만 읽고 주인만 읽는 채널 기억 0건 확인)
+- **기억 도구가 열리는 공용 판정(#7394)**: 찾기 · 읽기 · 목차 세 도구는 각자 조건을 다시 적지 않고 워커 전용 SQL 공용 판정(`public.mem_run_read_tools_gate`, `momo_memory` 단독 EXECUTE) 하나를 불러 쓴다. 운영 스위치(`MEMORY_READ_TOOLS_ENABLED`) · 에이전트별 팀 기억 허용(서빙과 같은 `public.mem_run_team_memory_ok`) · 프로필 활성화 셋을 모두 만족해야 목록과 직접 호출이 열리며, 사람이 직접 부르지 않은 실행 · 팀 도우미의 짧은 답 · 맡겨진 하위 실행 · 게스트가 부른 실행의 답 채널 밖 · 팀원이 남의 개인 에이전트를 부른 실행(후속 칸 전까지 닫힘) · 같은 서버 Hermes(#7370 「닿지 않음」 확인, 자동 기억 싣기는 유지)는 닫힌다. 매 직접 호출마다 같은 공용 판정을 다시 확인하므로 실행 중 관리자 회수 · 주인 끄기 · 부른 사람의 채널 권한 회수는 같은 실행의 다음 호출부터 0건으로 닫힌다.
 
 ## 항목 추출 (#3168, M2)
 창 요약을 만드는 **같은 모델 호출**이 `{summary, items[]}` JSON을 돌려주고, 항목(결정·사실·약속)은 요약과 **같은 tx**에서
@@ -203,6 +210,7 @@ SELECT
   - `memory_tool_call_count`(기억 도구 호출 수) · `recorded_at`(기록 시각)
 - **담지 않는 것**: 본문 · 검색어 · 채널 이름 · 가려진 수 · 토큰(토큰은 `public.usage_ledger`와 `(workspace_id, run_id)`로 이어 본다).
 - **실패 격리 · 보존**: 쓰기는 `momo_memory`(`NOBYPASSRLS`)로 `mem_record_run_stats`를 부르며, 쓰기 오류나 시간 초과가 나도 경고 한 줄(`memory run stats write failed; reply continues`)만 남기고 답을 막지 않는다. 워커의 보존 루프가 1시간마다 `mem_purge_expired_run_stats(90, 1000)`으로 90일 지난 행을 정리한다.
+- **기록 범위(의도)**: 한 줄은 성공 응답·도구 호출 길에서만 남는다(`record_run_stats_best_effort` 호출 지점). 제공자 오류나 일찍 실패하는 길에는 행이 없으므로 이 집계는 성공 실행 쪽으로 치우친다 — 실패율 계산에 쓰지 않는다.
 - **권한 경계**: 사람 · API 역할(`momo_app`) · `momo_worker` · `PUBLIC` 모두 테이블 권한 0 + `FORCE RLS`(`current_user = 'mem_definer'`). 운영 조회만 읽기 전용 `BYPASSRLS` 역할 또는 슈퍼유저 `psql`의 `BEGIN READ ONLY; ... ROLLBACK;`에서 실행한다.
 
 ### 운영 조회문 (기간 · 에이전트별 합계와 분포, 사용량 원장 연결)

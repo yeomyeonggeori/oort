@@ -304,7 +304,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- ── L-9: mem_definer 소유 SECURITY DEFINER 함수 허용 목록 (전체 시그니처; 254 것 88개 + 이 파일 2개 = 90개) ──
+-- ── L-9: mem_definer 소유 SECURITY DEFINER 함수 허용 목록 (전체 시그니처; 254 것 88개 + 255 것 1개 + 이 파일 2개 = 91개) ──
 DO $$
 DECLARE
   f text;
@@ -340,6 +340,7 @@ DECLARE
     'mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)', 'mem_reject_proposal(uuid)',
     'mem_reset_workspace(bigint)', 'mem_summary_provider()',
     'mem_reserve_tokens(bigint,bigint)', 'mem_revert_consolidation(uuid)',
+    'mem_run_read_tools_gate(uuid,boolean,boolean,uuid)',
     'mem_search_items(text,integer,uuid,text)',
     'mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)',
     'mem_search_items_for(uuid,text,integer,uuid)',

@@ -122,6 +122,7 @@ DECLARE
     'mem_record_run_stats(uuid, integer, integer, integer, integer, integer, integer, integer, integer)',
     'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer)',
     'mem_reserve_tokens(bigint, bigint)',
+    'mem_run_read_tools_gate(uuid, boolean, boolean, uuid)',
     'mem_search_items_for(uuid, text, integer, uuid)',
     'mem_serve_candidates(uuid, bigint, integer, integer)',
     'mem_serve_items_fused(uuid, integer, integer, text, text, real, real)',
