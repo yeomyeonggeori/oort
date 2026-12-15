@@ -808,7 +808,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | 번호 | 확인한 코드·문서 사실 (`[V]`) | 출처 |
 |---|---|---|
 | `F8-1` | 현행 iOS 번들 식별자는 `app.momo.ios`, 최소 대상은 iOS `16.4`다. ActivityKit 원격 업데이트용 APNs 토픽 규칙은 `<bundle_id>.push-type.liveactivity`(`app.momo.ios.push-type.liveactivity`)다 | `clients/mobile/ios/MomoMobile.xcodeproj/project.pbxproj:452,464` |
-| `F8-2` | 현행 푸시 중계기(`momo-push-relay`)는 `POST /v1/push` 하나만 받으며, 닫힌 봉투 `momo.push.dispatch.v2`를 `BTreeSet` 정확 일치로 검증하고 `apns-push-type: alert`로만 전송한다. 인증은 `X-Momo-Server-Id` + raw body Ed25519 `X-Momo-Push-Signature`이며 replay cache · 서버별 분당 rate limit · `MOMO_APNS_ENV` 일치 검증을 갖는다 | `server-rust/bins/momo-push-relay/src/app.rs:73-180`, `dispatch.rs:12-33,221-237`, `sender.rs:213-240` |
+| `F8-2` | 현행 푸시 중계기(`momo-push-relay`)는 `POST /v1/push` 하나만 받으며, 닫힌 봉투 `momo.push.dispatch.v2`를 `BTreeSet` 정확 일치로 검증하고 `apns-push-type: alert`로만 전송한다. 인증은 `X-Momo-Server-Id` + raw body Ed25519 `X-Momo-Push-Signature`이며 replay cache · 서버별 분당 rate limit · `MOMO_APNS_ENV` 일치 검증을 갖는다. 단, 현행 `dispatch.rs`의 `apns_topic` 검사는 길이·문자만 보므로 Live Activity 경로에서는 중계기 설정 번들 ID 기반 토픽 정확 일치를 새로 강제한다 | `server-rust/bins/momo-push-relay/src/app.rs:73-180`, `dispatch.rs:12-33,221-237,247,285`, `sender.rs:213-240` |
 | `F8-3` | 현행 기기 등록(`POST|GET|DELETE /v1/workspaces/{ws}/devices`)은 `device` 행에 `FOR UPDATE`, 세션 계보(`token.session_id`, migration 088)에 `lock_session_for_registration` 공유 잠금을 걸어 로그아웃과 동시 등록 경합을 직렬화한다. 원시 `apns_token`은 응답·감사에 절대 내보내지 않고 SQL `right(..., 8)` 접미사만 노출한다 | `server-rust/bins/momo-server/src/routes/devices.rs:73-160`, `server-rust/crates/momo-push/src/device.rs:25-39,455-471` |
 | `F8-4` | 세션 종료 단일 진입점 `session_end.rs`(`end_session_lineage_in_tx` · `end_member_sessions_in_tx`)가 로그아웃 · 기기 연결 해제 · refresh 재사용 · 비밀번호 변경/재설정 · 정지/추방/탈퇴 시 한 트랜잭션에서 `push_token` · `member_device_key` · 예약 메시지를 함께 정리한다 | `server-rust/bins/momo-server/src/session_end.rs:1-120` |
 | `F8-5` | APNs 죽은 토큰 판정 `dead_token_reason`은 `410` 전체, `400 BadDeviceToken`, `400 DeviceTokenNotForTopic`을 무효화 대상으로 본다. 중계기 HTTP 4xx 거절은 APNs 410과 혼동하지 않는다 | `server-rust/crates/momo-push/src/dispatch_log.rs:284-291`, `docs/PUSH_RELAY_RUNBOOK.md:107-109` |
@@ -817,6 +817,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | `F8-8` | `agent_run` 상태 어휘는 `queued` · `running` · `awaiting_approval` · `paused` · `succeeded` · `failed` · `cancelled` · `timed_out` 8종이고, 파생 `RunPhase`는 여기에 `claimed`를 더한 9종이다. `agent_run_event`가 마지막 이벤트 시각과 수명주기 사실을 보관한다 | `server-rust/crates/momo-agent/src/run.rs:35-81`, `run_progress.rs:38-68,185-205` |
 | `F8-9` | `badge_sync`([ADR-0109](0109-unread-read-state.md) D6)는 `apns-push-type: alert` · `apns-priority: 5` · `{"aps":{"badge":N}}`으로 동작하며, `BadgeSyncTracker`가 멤버별 합치기 창과 `defer_push_system`(재시도 횟수 미차감)으로 수렴시킨다 | `server-rust/bins/momo-notifier/src/push/badge_sync.rs:1-42,145-180` |
 | `F8-10` | 모바일 앱 번들에 코메토 배지 자산 `clients/mobile/src/design/brand/kometto-badge.png`(`@2x`/`@3x`)이 이미 존재하며, 외부 연결 `clientInfo` 자유 문자열은 제품명 사칭 방지를 위해 저장·표시하지 않는다 | `clients/mobile/src/screens/SidebarScreen.tsx:147`, `docs/adr/0162-external-agent-reception-agent-port.md:1757` |
+| `F8-11` | `momo-notifier`의 모든 보존·만료 스위프(`inbox_retention_sweep.rs` · `webhook_payload_retention_sweep.rs` · `work_permission_sweep.rs`)는 **2풀(two-pool) 패턴**을 쓴다 — 기존 `BYPASSRLS` 역할 `momo_notifier` 읽기 풀로 대상 `workspace_id`만 최소 열 `SELECT`로 발견하고, 실제 `UPDATE`/`DELETE`는 `ensure_write_pool_rls_bound` 검증을 통과한 `momo_app`(`NOBYPASSRLS`) 쓰기 풀의 공간별 `with_tenant_tx`로 실행한다(쓰기·삭제 `BYPASSRLS` 0, 신규 `SECURITY DEFINER` 0) | `server-rust/bins/momo-notifier/src/inbox_retention_sweep.rs:6-49`, `webhook_payload_retention_sweep.rs:5-92`, `config.rs:183-216` |
 
 ---
 
@@ -827,8 +828,8 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | 축 | 허용 조건 (모두 충족) | 거절 대상 (쓰기 0 · 노출 0) |
 |---|---|---|
 | **호출 자격** | 앱의 완전 사람 세션(`PrincipalKind::Human` + `FullPersonSession` + `token.session_id` 유효) | 에이전트 bearer · 작업 호스트 · 개발자 토큰/CLI([ADR-0216](0216-oort-cli-terminal-access.md) D4·R3) · `push_fetch` · `push_action` — 각 문 또는 핸들러 첫 줄에서 `403` |
-| **멤버·공간** | `path.ws == principal.workspace_id`, 활성·미삭제 인간(`kind='human'`, `status='active'`, `deleted_at IS NULL`) | 타 공간 호출자(`403`), 정지·탈퇴·삭제 멤버(`403`) |
-| **기기** | `device.workspace_id = ws`, `device.member_id = caller`, `device.platform = 'ios'` | 타 멤버 활성 기기(`403`), 타 공간 기기(`403`), 없는/타인 휴면 기기(`404`, 이 경로는 휴면 기기를 암묵 이전하지 않음), `macos` 기기(`409`) |
+| **멤버·공간** | `path.ws == principal.workspace_id`, 활성·미삭제 인간(`kind='human'`, `status='active'`, `deleted_at IS NULL`) | 공간 불일치(`path.ws ≠ principal.workspace_id`, `403`), 정지·탈퇴·삭제 멤버(`403`) |
+| **기기** | `device.workspace_id = ws`, `device.member_id = caller`, `device.platform = 'ios'` | 같은 공간 타 멤버 활성 기기(`403`), 없는/타 공간/타인 휴면 기기(모두 같은 `404` — RLS 아래 타 공간 기기는 보이지 않아 존재 비노출, 이 경로는 휴면 기기를 암묵 이전하지 않음), `macos` 기기(`409`) |
 | **대상 작업 (`runId`)** | `ActiveRunScope::Mine`(`F8-7`) 충족: 같은 공간의 비종결 실행(`queued`/`running`/`awaiting_approval`/`paused`) + 미보관 채널 + 호출자가 활성 채널 멤버(`left_at IS NULL`) + 호출자가 요청자 | 타 공간/없는/비멤버/보관 채널 실행(`404` 존재 숨김), 채널 멤버지만 타인이 요청한 실행(`403 live_activity_requester_only`), 이미 종결된 실행(`409 run_already_finished`) |
 | **시작 방식** | 폰 앱 전경에서 사람이 직접 작업을 골라 로컬 `Activity.request()`로 만든 활동의 업데이트 토큰(`activityPushToken`)만 등록 | 원격 시작(Push-to-Start `pushToStartToken`) — 수집·저장·전송 모두 `0` |
 
@@ -842,7 +843,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
      - `activityId` (string, `1..=128`자, 제어문자·공백 불가, ActivityKit 로컬 활동 ID, 필수)
      - `activityPushToken` (string, `16..=512`자 ASCII 16진수, 서버에서 소문자 정규화, 필수)
      - `apnsEnv` (`"sandbox"` | `"production"`, 필수)
-     - `apnsTopic` (string, `1..=256`자, 제어문자·공백 불가, 반드시 `<allowed_bundle_id>.push-type.liveactivity` 형식 일치, 필수)
+     - `apnsTopic` (string, `1..=256`자, 제어문자·공백 불가, 서버·중계기가 설정으로 고정한 허용 iOS 번들 ID에서 파생한 `<설정 번들 ID>.push-type.liveactivity` 한 값과 정확히 일치 — 다른 번들 접두사는 `400`, 필수)
    - 응답:
      - 최초 등록 또는 이전 활동 교체 시 `201 Created`, 같은 `(deviceId, activityId, runId)`의 토큰 회전 시 `200 OK`:
        ```json
@@ -873,16 +874,17 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 
 | HTTP | 코드 | 발생 조건 | 노출 경계 |
 |---|---|---|---|
-| `400` | `invalid_request` | UUID·`activityId`·16진수 `activityPushToken`·`apnsEnv`·`apnsTopic`(`.push-type.liveactivity` 미충족) 오류 또는 허용 목록 밖 JSON 키 | DB 쓰기 0 |
+| `400` | `invalid_request` | UUID·`activityId`·16진수 `activityPushToken`·`apnsEnv`·`apnsTopic`(설정 번들 ID 기반 `<bundle_id>.push-type.liveactivity` 정확 일치 실패 · 다른 번들 접두사 포함) 오류 또는 허용 목록 밖 JSON 키 | DB 쓰기 0 |
 | `401` | `token_revoked` | 만료/폐기 토큰 또는 트랜잭션 중 세션 계보 종료(`RegistrationSession::Ended`) | DB 쓰기 0 |
-| `403` | `forbidden` | 비인간 자격, `FullPersonSession` 부재(개발자 토큰/CLI · `push_fetch` · `push_action`), 공간 불일치, 비활성 멤버, 타 멤버 활성 기기, 타 공간 기기 | 존재 추가 노출 0 |
+| `403` | `forbidden` | 비인간 자격, `FullPersonSession` 부재(개발자 토큰/CLI · `push_fetch` · `push_action`), 공간 불일치(`path.ws ≠ 세션 공간`), 비활성 멤버, 같은 공간 타 멤버 활성 기기 | 존재 추가 노출 0 |
 | `403` | `live_activity_requester_only` | 호출자가 채널 활성 멤버이지만 `runId`의 요청자가 아님 | 타인 작업 등록 차단 |
-| `404` | `not_found` | 없는 `deviceId`, 타인 휴면 기기, 없는 `runId`, 타 공간 `runId`, 비멤버/보관 채널의 `runId` | 비공개 채널·실행·휴면 기기 존재 비노출 |
+| `404` | `not_found` | 없는 `deviceId`, 타 공간 `deviceId`(RLS 아래 비가시 · 존재 비노출), 타인 휴면 기기, 없는 `runId`, 타 공간 `runId`, 비멤버/보관 채널의 `runId` | 비공개 채널·실행·타 공간 기기·휴면 기기 존재 비노출 |
 | `409` | `device_platform_not_ios` | 대상 `device.platform != 'ios'` | macOS 기기 차단 |
 | `409` | `apns_env_mismatch` | 요청 `apnsEnv`가 이 기기의 활성 iOS `push_token.env` 또는 서버 중계기 환경과 불일치 | 환경 혼선 차단 |
 | `409` | `run_already_finished` | `agent_run.status`가 이미 종결(`succeeded`/`failed`/`cancelled`/`timed_out`) | 폰은 최종 상태 재조회 후 로컬 5분 종료 |
 | `409` | `activity_already_ended` | 요청 `activityId`가 이미 `ended_at IS NOT NULL`로 닫힌 이력이 있음 | 닫힌 구 활동의 늦은 토큰 부활 차단 |
 | `409` | `activity_run_mismatch` | 같은 `activityId`로 다른 `runId`를 등록 시도 | 활동 ID 재바인딩 차단 |
+| `409` | `live_activity_token_conflict` | 전 테넌트 활성 토큰 유니크(`live_activity_token_active_uniq`) 충돌 — 다른 공간 · 다른 멤버 · 다른 기기 어느 쪽 충돌이든 구분 없는 단일 응답 | 본문에 충돌 원인(타 공간·타 멤버·기기·제약명) 0개, 고정 일반 메시지만 반환(존재 여부 비노출), DB 쓰기 0 |
 | `409` | `concurrent_live_activity_update` | `lock_timeout` (`55P03`) 또는 deadlock (`40P01`) | 재시도 가능, DB 쓰기 0 |
 | `413` | `payload_too_large` | 요청 본문 `> 4 KiB` (라우트 층 상한) | 파싱 전 차단 |
 | `429` | `rate_limited` | 기기당/멤버당 등록·회전 예산 초과(기본 기기당 분당 20회) | 중계기/DB 남용 차단 |
@@ -892,13 +894,16 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 
 | 사건 | 행 상태 전이 | 원격 APNs `end` | `activity_push_token` 소거 | 물리 행 삭제 |
 |---|---|---|---|---|
-| **실행 정상 종결**(`succeeded`/`failed`/`cancelled`/`timed_out`) | `ended_at = now()`, `end_reason = 'run_finished'` | `event: "end"`, `dismissal-date = ended_at + 300`(종료 후 5분 유지) | `end` 전송 성공(200)·영구실패·5분 경과 시 즉시 `NULL` | `ended_at` 후 **7일** 뒤 주기 정리 스위프(`momo_app` RLS) |
+| **실행 정상 종결**(`succeeded`/`failed`/`cancelled`/`timed_out`) | `ended_at = now()`, `end_reason = 'run_finished'` | `event: "end"`, `dismissal-date = ended_at + 300`(종료 후 5분 유지) | `end` 전송 성공(200)·영구실패·5분 경과 시 즉시 `NULL` | `ended_at` 후 **7일** 뒤 `momo-notifier` 2풀 주기 정리 스위프(`momo_notifier` 최소 열 발견 → `momo_app` RLS FORCE 공간별 배치 `DELETE`) |
 | **사용자 해제**(`DELETE`) · **교체**(`PUT` 다른 작업) | `ended_at = now()`, `end_reason = 'stopped_by_user'` / `'replaced'` | 내용 없는 즉시 종료(`event: "end"`, `dismissal-date = timestamp`, `status: "ended"`) | 위와 동일 즉시 `NULL` | 7일 뒤 물리 삭제 |
 | **세션 종료** · **권한 회수** · **기기 해제** | `ended_at = now()`, `end_reason = 'session_ended'` / `'permission_revoked'` / `'device_revoked'` | 내용 없는 즉시 종료(`event: "end"`, `dismissal-date = timestamp`, `status: "ended"`) | 위와 동일 즉시 `NULL` | 7일 뒤 물리 삭제 |
 | **최대 8시간 만료**(`now() >= expires_at`) | `ended_at = now()`, `end_reason = 'ttl_expired'` | 내용 없는 즉시 종료(`event: "end"`, `dismissal-date = timestamp`, `status: "ended"`) | 위와 동일 즉시 `NULL` | 7일 뒤 물리 삭제 |
 | **APNs 영구 무효화**(`410` · `400 BadDeviceToken` · `400 DeviceTokenNotForTopic`) | `ended_at = now()`, `end_reason = 'apns_invalidated'` | 추가 발송 **0회** | **즉시 `NULL`** | 7일 뒤 물리 삭제 |
 
 - **원시 토큰 잔류 상한:** 일반 `push_token`과 달리 ActivityKit 활동 토큰은 활동이 끝나면 Apple 쪽에서도 재사용할 수 없다. 따라서 종료 행은 1회성 `end` 발송이 끝나거나(또는 발송 실패·미도달 후 최대 5분 스위프가 지나면) **즉시 `activity_push_token = NULL`로 소거**하고 `token_suffix`(8자)와 `activity_id`만 7일간 보존해 늦은 `PUT`/`DELETE`의 부활 방지·멱등 판정에 쓴 뒤 물리 삭제한다.
+- **7일 물리 삭제 · 만료 스위프 실행 주체(2풀 패턴, `F8-11` · [ADR-0199](0199-inbox-projection.md) 동일):** `momo-notifier`의 주기 정리 · 만료 스위프 작업이 실행하며 **쓰기·삭제 `BYPASSRLS` 0건 · 신규 `SECURITY DEFINER` 0건**을 강제한다.
+  1. **대상 공간 발견(읽기 풀 — `momo_notifier`, 기존 전 테넌트 폴링 `BYPASSRLS` 예외 유지 · 읽기 전용):** `live_activity_registration`에서 원시 토큰 열을 뺀 최소 열(`workspace_id`, `id`, `ended_at`, `expires_at`, `last_confirmed_at`)만 `SELECT`해 만료(8시간)·재확인(4분)·미소거 토큰 정리(5분)·7일 삭제 대상이 있는 `workspace_id` 목록만 배치 상한으로 읽는다(`INSERT`/`UPDATE`/`DELETE` 권한 `0`).
+  2. **실제 갱신 · 물리 삭제(쓰기 풀 — `momo_app`, `NOBYPASSRLS` + `RLS FORCE`):** 스위프는 실행 전 `ensure_write_pool_rls_bound`로 쓰기 풀이 `NOBYPASSRLS`임을 확인(BYPASSRLS 풀이면 거부)한 뒤, 발견된 `workspace_id`마다 `with_tenant_tx`(`SET LOCAL app.workspace_id`) 안에서 공간별 배치(`FOR UPDATE SKIP LOCKED`)로 `UPDATE`(재확인 · 만료 종료 · 토큰 `NULL` 소거)와 7일 물리 `DELETE`(멱등)를 실행한다.
 
 ---
 
@@ -914,16 +919,19 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | **요청자 (`requester`)** | `member_id uuid NOT NULL REFERENCES member(id) ON DELETE CASCADE` | `ActiveRunScope::Mine`(`F8-7`)로 요청자 본인만 등록·조회·해제. 같은 멤버가 여러 iOS 폰을 쓰면 폰마다 독립 1개 보유 가능(멤버 전체 상한 기본 `5`개, 초과 시 가장 오래된 활성 행 즉시 종료 — `LA-P3`) |
 | **실행 (`run`)** | `run_id uuid NOT NULL REFERENCES agent_run(id) ON DELETE CASCADE`, `channel_id uuid NOT NULL REFERENCES channel(id) ON DELETE CASCADE` | 비종결 실행 + 미보관 채널 + 활성 멤버십(`left_at IS NULL`) 검증. `channel_id`를 함께 저장해 채널 퇴장·추방·보관·DM 나감 트랜잭션에서 즉시 조인·종료 |
 | **활동 (`activity`)** | `activity_id text NOT NULL` | `UNIQUE (workspace_id, device_id, activity_id)`. 한 번 `ended_at IS NOT NULL`로 닫힌 `activity_id`는 영구 부활 금지(`409 activity_already_ended`) |
-| **APNs 환경 (`apns_env`)** | `apns_env push_env NOT NULL`, `apns_topic text NOT NULL` | `sandbox` | `production`. 기기 활성 iOS `push_token.env` 및 중계기 `MOMO_APNS_ENV`와 일치 필수. `apns_topic`은 `<bundle_id>.push-type.liveactivity` 고정 |
+| **APNs 환경 (`apns_env`)** | `apns_env push_env NOT NULL`, `apns_topic text NOT NULL` | `sandbox` | `production`. 기기 활성 iOS `push_token.env` 및 중계기 `MOMO_APNS_ENV`와 일치 필수. `apns_topic`은 설정 번들 ID에서 파생한 `<설정 번들 ID>.push-type.liveactivity` 한 값과 정확히 일치 고정(다른 번들 접두사 `400`) |
 
 #### LA2-2. 저장 제약과 `outbox` 경계
 
 - **한 폰 1개 DB 강제 유니크:**
   - `UNIQUE (workspace_id, device_id) WHERE ended_at IS NULL` (`live_activity_device_active_uniq`) — 어떤 경합에서도 한 폰에 활성 Live Activity가 2개 생길 수 없다.
   - `UNIQUE (workspace_id, device_id, activity_id)` (`live_activity_device_activity_uniq`) — 토큰 회전 매칭 및 닫힌 구 활동의 늦은 토큰 부활 차단.
-  - `UNIQUE (activity_push_token, apns_env) WHERE activity_push_token IS NOT NULL AND ended_at IS NULL` (`live_activity_token_active_uniq`) — 같은 활성 ActivityKit 토큰의 타 기기·타 멤버 중복/탈취 등록 차단.
-- **원시 토큰의 `outbox` 비유입:** `outbox` 행(`kind = 'live_activity_push'` `[제안 이름]`, `momo.live_activity_push.v1`)은 **`live_activity_id`(UUID)와 `action`(`update`|`end`)만 싣는다**(원시 `activity_push_token` 0). `momo-notifier`가 발송 직전 `with_tenant_tx` 안에서 `live_activity_registration`을 읽어 토큰과 최신 권한·실행 상태를 확인한 뒤 중계기를 호출하고, `end` 발송 완료 시 즉시 `activity_push_token = NULL`로 지운다.
-- **권한 분리:** `momo_app`(API, `NOBYPASSRLS`)은 RLS 아래 `SELECT/INSERT/UPDATE/DELETE`(7일 정리 포함)를 갖고, `momo_relay`(`momo-notifier`, 기존 전 테넌트 폴링 예외 유지)는 `SELECT/UPDATE`(발송 상태·만료 종료·토큰 `NULL` 소거)만 가지며 **`DELETE` 권한을 주지 않는다**([ADR-0199](0199-inbox-projection.md) 구현 메모와 동일).
+  - `UNIQUE (activity_push_token, apns_env) WHERE activity_push_token IS NOT NULL AND ended_at IS NULL` (`live_activity_token_active_uniq`) — 같은 활성 ActivityKit 토큰의 타 기기·타 멤버·타 공간 중복/탈취 등록 차단. 유니크 충돌(`23505`) 시 다른 공간 · 다른 멤버 · 다른 기기를 구분하지 않고 항상 동일한 `409 live_activity_token_conflict`(원인 미기재 고정 메시지, DB 쓰기 0)만 반환해 타 공간 토큰 존재 여부를 흘리지 않는다.
+- **원시 토큰의 `outbox` 비유입:** `outbox` 행(`kind = 'live_activity_push'` `[제안 이름]`, `momo.live_activity_push.v1`)은 **`live_activity_id`(UUID)와 `action`(`update`|`end`)만 싣는다**(원시 `activity_push_token` 0). `momo-notifier`가 발송 직전 RLS 쓰기 풀(`momo_app`, `ensure_write_pool_rls_bound`)의 `with_tenant_tx` 안에서 `live_activity_registration`을 읽어 토큰과 최신 권한·실행 상태를 확인한 뒤 중계기를 호출하고, `end` 발송 완료 시 즉시 `activity_push_token = NULL`로 지운다.
+- **권한 분리(2풀 패턴, `F8-11`):**
+  - `momo_app`(`NOBYPASSRLS` + `RLS FORCE`): `momo-server` API와 `momo-notifier`의 RLS 쓰기 풀이 공유하며, 반드시 `with_tenant_tx`(`SET LOCAL app.workspace_id`) 안에서 `SELECT/INSERT/UPDATE/DELETE`(발송 직전 토큰 읽기 · 상태/만료 `UPDATE` · 토큰 `NULL` 소거 · 7일 물리 `DELETE` 포함)를 수행한다.
+  - `momo_notifier`(기존 전 테넌트 폴링 `BYPASSRLS` 예외): `live_activity_registration`에는 **최소 열 `SELECT (workspace_id, id, ended_at, expires_at, last_confirmed_at)`만** 부여해 대상 `workspace_id` 발견에만 쓴다(**`activity_push_token` 열 비조회 · `INSERT`/`UPDATE`/`DELETE` 권한 `0`**). 쓰기·삭제 경로 `BYPASSRLS` 0건, 신규 `SECURITY DEFINER` 0건([ADR-0199](0199-inbox-projection.md) 구현 메모와 동일).
+  - `momo_relay`: `live_activity_registration` 권한 `0`(접근 불필요).
 
 #### LA2-3. 잠금 순서와 한 폰 1개 교체 순서
 
@@ -956,6 +964,8 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | **`R5` 기기 해제/휴면 이전 × 늦은 토큰** | `DELETE /devices/{id}` 또는 다음 멤버의 휴면 기기 인수(`ADR-0204 증보 4`) vs 이전 멤버의 늦은 `PUT` | `revoke_device`가 `device` `FOR UPDATE` 잠금 아래 기기의 활성 Live Activity도 `end_reason = 'device_revoked'`로 닫음. 이후 늦은 `PUT`은 이전된 기기면 `403`, 해지된 기기면 활성 등록 없음/세션 종료로 거절. 새 소유자의 `GET`은 `member_id = caller`로 이전 소유자 이력 0건 | 타 멤버 기기 간섭 0건 · 이력 노출 0건 |
 | **`R6` 실행 종결 × 늦은 초기 토큰** | 폰에서 `Activity.request()` 직후 `pushTokenUpdates`가 도착하기 전에 서버에서 실행이 종결 | `PUT`이 `agent_run.status` 종결을 확인하고 `409 run_already_finished` 거절(DB 등록 0). 폰은 `409`를 받으면 `GET .../agent-runs/{run}`으로 최종 상태를 읽어 로컬 활동을 5분 뒤 종료로 정리 | 이미 끝난 실행에 유령 등록 0건 |
 
+- **오프라인 회수 복귀 보완(`R1`~`R3` 공통):** 폰이 오프라인이거나 APNs 즉시 `end` 푸시를 받지 못해 로컬 표시가 남아 있는 경우, 다음 연결·앱 전경 복귀 시 앱이 `GET .../live-activity`로 서버를 확인해 `401`/`403`/`404` · `null` · `activityId` 불일치이면 즉시 로컬 `Activity.end(nil, dismissalPolicy: .immediate)`로 끝낸다(미복귀 시에도 ActivityKit **최대 8시간** 상한으로 닫힘 — 수용 결정은 `LA5-7`).
+
 ---
 
 ### LA3. 공유 정보 범위, 중계기 닫힌 봉투, 앱·서버 공통 예시, 로고 자산 규칙
@@ -964,14 +974,15 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 
 기존 `POST /v1/push`(`momo.push.dispatch.v2`, `apns-push-type: alert`)를 넓히지 않고 **`POST /v1/push/live-activity`** `[제안 경로]`를 분리한다. 인증(`X-Momo-Server-Id` + raw body Ed25519 `X-Momo-Push-Signature`), replay cache, 서버별 분당 rate limit, `MOMO_APNS_ENV` 일치 검증, 영수증(`{apns_status, apns_reason?, apns_id?}`)은 `momo-push-relay` 기존 구현(`F8-2`)을 그대로 공유한다.
 
+- **발행 주체 고정 · 클라이언트 직접 publish 금지:** Live Activity 원격 업데이트/종료(`apns-push-type: liveactivity`) 발행은 **오직 서버(`momo-notifier`) → Ed25519 서명(`X-Momo-Server-Id` + `X-Momo-Push-Signature`) 검증을 통과한 중계기(`momo-push-relay`) → APNs** 단일 경로만 수행한다. **클라이언트(폰 앱 · 웹 · 데스크탑 · 에이전트)는 중계기·APNs·Centrifugo 어느 쪽으로도 Live Activity 원격 업데이트를 직접 publish할 수 없다**(폰 앱은 전경 로컬 `Activity.request()` 시작과 서버 `PUT`/`DELETE` 등록·해제만 수행하며, 중계기 서명 키와 APNs `.p8` 키를 일절 보유하지 않는다).
 - **APNs 전송 헤더 (중계기 → Apple HTTP/2 `/3/device/<apns_token>`):**
   - `apns-push-type: liveactivity`
-  - `apns-topic: <apns_topic>` (반드시 `.push-type.liveactivity` 접미사, 예: `app.momo.ios.push-type.liveactivity`)
+  - `apns-topic: <apns_topic>` — 중계기가 부팅 시 설정으로 고정한 허용 iOS 번들 ID(`MOMO_APNS_IOS_BUNDLE_ID` `[제안 이름]`, 현행 `app.momo.ios`)에서 파생한 **`<설정 번들 ID>.push-type.liveactivity` 한 값과 정확히 일치**해야 한다(단순 `.push-type.liveactivity` 접미사 검사 금지 — 임의 번들 접두사를 중계 키로 발송하는 오남용 차단; 다른 번들 접두사는 `400` 거절, 번들 ID 미설정 시 Live Activity 경로 fail-closed).
   - `apns-priority`: `10`(긴급: `awaiting_approval` · 종결 `end` · 즉시 걷기 `end`) 또는 `5`(일상: 30초 합치기 업데이트 · 4분 재확인)
   - `apns-collapse-id`: `la:<live_activity_id>` (39바이트 `<= 64`바이트; 불투명 등록 행 UUID만 사용해 `run_id`/`device_id`도 노출하지 않음)
 - **중계기 입력 닫힌 키 집합 (`decode_closed` 정확 `BTreeSet` 일치, 추가 키 1개라도 있으면 `400`):**
-  - 공통 필수 10키: `schema` (`"momo.push.live_activity.v1"`), `server_id`, `apns_token` (hex `16..=512`), `apns_env` (`"sandbox"`|`"production"`), `apns_topic` (`.push-type.liveactivity` 필수), `collapse_id` (`la:<uuid>`), `priority` (`5`|`10`), `event` (`"update"`|`"end"` — `"start"`는 명시 거절!), `timestamp` (`i64 > 0`, Unix 초), `content_state`
-  - 조건부 1키(상호 배타): `event == "update"`이면 `stale_date` 필수(`timestamp <= stale_date <= timestamp + 3600`, `dismissal_date` 금지); `event == "end"`이면 `dismissal_date` 필수(`timestamp <= dismissal_date <= timestamp + 300`, `stale_date` 금지)
+  - 공통 필수 10키: `schema` (`"momo.push.live_activity.v1"`), `server_id`, `apns_token` (hex `16..=512`), `apns_env` (`"sandbox"`|`"production"`), `apns_topic` (중계기 설정 `<MOMO_APNS_IOS_BUNDLE_ID>.push-type.liveactivity`와 **정확히 일치** 필수 — 다른 번들 접두사는 `400`), `collapse_id` (`la:<uuid>`), `priority` (`5`|`10`), `event` (`"update"`|`"end"` — `"start"`는 명시 거절!), `timestamp` (`i64 > 0`, Unix 초), `content_state`
+  - 조건부 1키(상호 배타): `event == "update"`이면 `stale_date` 필수(`timestamp <= stale_date <= timestamp + 3600`, `stale_date < timestamp`는 `400` 거절, `dismissal_date` 금지; **`status == "delayed"`는 `stale_date = timestamp`로 고정**해 이 하한을 충족 — 단일 규칙은 `LA4-2` ③); `event == "end"`이면 `dismissal_date` 필수(`timestamp <= dismissal_date <= timestamp + 300`, `stale_date` 금지)
   - `content_state` 닫힌 3키: `status`, `selected_at` (Unix 초), `last_confirmed_at` (Unix 초)
 - **중계기 비전달 4대 금지 불변식 (`0개`):**
   1. **이름 `0개`**: 에이전트 표시명 · `@handle` · 요청자 이름 · 채널명 · 공간명 금지.
@@ -987,7 +998,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | `running` | `update` | `phase = 'running'` ∧ 지연 아님 | 선택 시각 / 마지막 서버 확인 시각 | `5` |
 | `awaiting_approval` | `update` | `phase = 'awaiting_approval'` | 선택 시각 / 마지막 서버 확인 시각 | `10` (30초 합치기 우회) |
 | `paused` | `update` | `phase = 'paused'` | 선택 시각 / 마지막 서버 확인 시각 | `5` |
-| `delayed` | `update` | 비종결 상태이나 `lease_state = stale` 또는 마지막 확인 후 5분 경과 | 선택 시각 / 마지막으로 확인된 시각 | `5` |
+| `delayed` | `update` | 비종결 상태이나 `lease_state = stale` 또는 마지막 확인 후 5분 경과 | 선택 시각 / 마지막으로 확인된 과거 시각 보존 (`stale_date = timestamp` 고정) | `5` |
 | `succeeded` | `end` | `phase = 'succeeded'` | 선택 시각 / 종결 확인 시각 (`dismissal-date = +300s`) | `10` |
 | `failed` | `end` | `phase = 'failed'` | 선택 시각 / 종결 확인 시각 (`dismissal-date = +300s`) | `10` |
 | `cancelled` | `end` | `phase = 'cancelled'` | 선택 시각 / 종결 확인 시각 (`dismissal-date = +300s`) | `10` |
@@ -1004,7 +1015,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
      {
        "schema": "momo.push.live_activity.v1",
        "server_id": "srv-01",
-       "apns_token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+       "apns_token": "0000000000000000000000000000000000000000000000000000000000000000",
        "apns_env": "production",
        "apns_topic": "app.momo.ios.push-type.liveactivity",
        "collapse_id": "la:019b2c10-4b2a-7c10-8a11-000000000001",
@@ -1105,7 +1116,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | **`L0` 선택 · 시작 · 교체 · 해제** (앱 전경) | 로컬 `ActivityAttributes`(로고 키 `Q6` · 로컬 표시 제목 · 딥링크용 `ws`/`ch`/`run` ID), 서버 응답(`id` · `status` · `selectedAtMs` · `lastConfirmedAtMs` · `expiresAtMs` · `tokenSuffix`) | `PUT`/`DELETE`의 `deviceId` · `runId` · `activityId` · `activityPushToken` · `apnsEnv` · `apnsTopic`, 세션 계보 `session_id`, 요청자 `member_id`, `channel_id` | 신규 시작 시 **0건**. 교체/해제 시 이전 활동에 대한 내용 없는 즉시 종료(`event: "end"`, `status: "ended"`, `0`/`0`) 1건 | 이름 · 본문 · `stage` · `approval_id` · 로고 주소 · `logoKey` · `pushToStartToken` · `workspace_id` · `run_id` |
 | **`L1` 진행 중** (잠금 화면 · 다이내믹 아일랜드, `Q6` 왼쪽 공식 로고/코메토 배지) | 로컬 `ActivityAttributes`(로고 키 포함) + APNs `content-state`(`status: queued\|running\|paused`, `selected_at`, `last_confirmed_at`, `stale-date`) | `agent_run`/`agent_run_event` 상태 변화 + 30초 합치기 상태 + 4분 재확인 시각 | `momo.push.live_activity.v1`(`event: "update"`, `priority: 5`, `stale_date`, `content_state`) | 이름 · 본문 · `stage` · `activities[]` · `plan[]` · `approval_id` · 로고 주소 · `badge` |
 | **`L2` 승인 대기** (`awaiting_approval`) | APNs `content-state`(`status: "awaiting_approval"`, `selected_at`, `last_confirmed_at`) → 탭 후 앱 전경에서 `FullPersonSession`으로 승인 카드·권한 재조회 | `agent_run.status = 'awaiting_approval'` 감지 → 30초 창 우회 즉시 발송. 승인 결정 시 기존 `approvals.rs` 인가 재검사 | `event: "update"`, `priority: 10`, `stale_date`, `content_state` (`status: "awaiting_approval"`) | **`approval_id` 0개** · 승인 질문 본문 0개 · 승인 버튼 액션 0개 · 이름 · 로고 주소 |
-| **`L3` 확인 지연** (5분 지연 표시) | `now >= stale-date`(`last_confirmed_at + 300s`)에 의한 iOS `context.isStale` 또는 서버 `status: "delayed"`와 `last_confirmed_at` | 4분 재확인 결과 `lease_state = stale` 또는 확인 지연 감지(권한·세션은 여전히 유효) | `event: "update"`, `priority: 5`, `stale_date`, `content_state` (`status: "delayed"`, `selected_at`, `last_confirmed_at`) 또는 망 단절 시 미수신 → 로컬 `stale-date` 발동 | 오류 상세 · 로그 · 이름 · 본문 · `approval_id` · 로고 주소 (90초 「신호 소실」 미사용) |
+| **`L3` 확인 지연** (5분 지연 표시) | `now >= stale-date`에 의한 iOS `context.isStale` 또는 서버 `status: "delayed"`(`stale_date = timestamp`)와 마지막 확인 시각 `last_confirmed_at` | 4분 재확인 결과 `lease_state = stale` 또는 확인 지연 감지(권한·세션은 여전히 유효) | `event: "update"`, `priority: 5`, `stale_date = timestamp`, `content_state` (`status: "delayed"`, `selected_at`, 과거 `last_confirmed_at` 보존) 또는 망 단절 시 미수신 → 로컬 `stale-date` 발동 | 오류 상세 · 로그 · 이름 · 본문 · `approval_id` · 로고 주소 (90초 「신호 소실」 미사용) |
 | **`L4` 종료 · 즉시 걷기** (`L4-a` 정상 종결 / `L4-b` 회수·만료·교체) | `L4-a`: `status: succeeded\|failed\|cancelled\|timed_out`, `dismissal-date(+5분)` / `L4-b`: `status: "ended"`, `0`/`0`, 즉시 제거 | `ended_at` · `end_reason` 기록 → `end` 1회 발송 후 `activity_push_token = NULL` 즉시 소거 → 7일 뒤 행 삭제 | `L4-a`: `event: "end"`, `priority: 10`, `dismissal_date(+300s)`, 종결 `status` / `L4-b`: `event: "end"`, `priority: 10`, `dismissal_date=timestamp`, `status: "ended"`, `0`/`0` | 최종 응답 본문 · 오류 메시지 · 이름 · `approval_id` · 로고 주소 · 자동 재시작 신호 |
 
 ---
@@ -1124,10 +1135,10 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | # | 규칙 | 값 | 담당 | 기준 시각과 동작 | 구분되는 경계 · 예외 |
 |---|---|---|---|---|---|
 | **1** | **30초 합치기** | `30초` (`LIVE_ACTIVITY_COALESCE_WINDOW_SECS = 30`) | `momo-notifier` | 같은 `live_activity_id`의 일상 상태 업데이트(`queued`/`running`/`paused`/`delayed`)는 직전 APNs 200 발송 후 `30초` 창 안에서 최대 1회만 보내고, 창 안 후속 변화는 창 끝(`last_dispatched_at + 30s`)으로 1건만 미뤄(`defer`, 재시도 횟수 미차감 — `F8-9` 패턴) 최종 상태로 수렴 | **즉시 우회(합치지 않음):** `awaiting_approval` 진입, 실행 종결(`succeeded`/`failed`/`cancelled`/`timed_out`), 권한 회수·세션 종료·교체·해제·만료의 내용 없는 즉시 종료. 직전 발송 상태와 동일하고 4분 재확인 시각 전이면 발송 `0건` |
-| **2** | **4분 재확인** | `4분` (`240초`, `LIVE_ACTIVITY_RECHECK_INTERVAL_SECS = 240`) | `momo-notifier` 주기 스위프 | 활성 행 중 `now() - last_confirmed_at >= 240s`인 행을 테넌트 tx에서 다시 읽어 ① 멤버/세션/채널 권한 ② 실행 상태 ③ 8시간 만료를 재확인한다. 정상 살아 있으면 `last_confirmed_at = now()`로 갱신해 `event: "update"`(`stale-date = now + 300`, `priority: 5`)를 1회 발송 | 5분 지연 임계(`300s`)보다 1분 앞서 갱신해 정상 실행 중 오탐 지연을 막는다. 권한 상실이면 즉시 내용 없는 `end`, 종결이면 5분 유지 `end`, 8시간 만료면 `ttl_expired` 즉시 `end`로 닫는다 |
-| **3** | **5분 지연 표시** | `5분` (`300초`, `LIVE_ACTIVITY_STALE_WINDOW_SECS = 300`) | iOS ActivityKit(`aps.stale-date`) + 서버 사실 | 모든 `event: "update"`는 `stale-date = last_confirmed_at + 300`을 싣는다. 4분 재확인이 닿지 못해 `now >= stale-date`가 되면 iOS가 `context.isStale`로 지연 표시를 켠다. 서버도 `lease_state = stale` 또는 5분 무응답이면 `status: "delayed"`를 보낼 수 있다 | [ADR-0200](0200-honest-agent-run-state-and-liveness.md) D1 유지: 클라이언트 90초 「신호 소실」 금지. 「실패/끊김」으로 단정하지 않고 「확인 지연」만 표시하며 다음 확인이 오면 정상 복귀 |
+| **2** | **4분 재확인** | `4분` (`240초`, `LIVE_ACTIVITY_RECHECK_INTERVAL_SECS = 240`) | `momo-notifier` 2풀 스위프 | `momo_notifier` 읽기 풀이 `now() - last_confirmed_at >= 240s` 대상 공간만 발견하고, `momo_app` RLS 쓰기 풀이 공간별 `with_tenant_tx`에서 ① 멤버/세션/채널 권한 ② 실행 상태 ③ 8시간 만료를 재확인한다. 정상 살아 있으면 `last_confirmed_at = now()`로 갱신해 `event: "update"`(`stale-date = now + 300`, `priority: 5`)를 1회 발송 | 5분 지연 임계(`300s`)보다 1분 앞서 갱신해 정상 실행 중 오탐 지연을 막는다. 권한 상실이면 즉시 내용 없는 `end`, 종결이면 5분 유지 `end`, 8시간 만료면 `ttl_expired` 즉시 `end`로 닫는다 |
+| **3** | **5분 지연 표시** | `5분` (`300초`, `LIVE_ACTIVITY_STALE_WINDOW_SECS = 300`) | iOS ActivityKit(`aps.stale-date`) + 서버 사실 | **단일 `stale_date` 우선 규칙:** ① **정상 비종결 업데이트(`queued`/`running`/`awaiting_approval`/`paused`)**는 `stale_date = max(timestamp, last_confirmed_at + 300)`을 싣는다(통상 발송 직전 확인으로 `last_confirmed_at == timestamp` → `timestamp + 300`). ② **`status == "delayed"` 업데이트**(`lease_state = stale` 또는 마지막 확인 후 5분 경과)는 **`timestamp`가 이긴다 — `stale_date = timestamp`로 고정**하고 `content_state.last_confirmed_at`은 마지막 정상 확인 과거 시각을 그대로 보존한다. 이렇게 해야 중계기 닫힌 봉투 하한(`timestamp <= stale_date <= timestamp + 3600`)과 충돌하지 않으며 iOS에서도 도착 즉시 `context.isStale`이 켜진다. 4분 재확인이 닿지 못해 `now >= stale-date`가 되면 망 단절 중에도 iOS가 로컬에서 지연 표시를 켠다 | [ADR-0200](0200-honest-agent-run-state-and-liveness.md) D1 유지: 클라이언트 90초 「신호 소실」 금지. 「실패/끊김」으로 단정하지 않고 「확인 지연」만 표시하며 다음 확인이 오면 정상 복귀 |
 | **4** | **종료 후 5분** | `5분` (`300초`, `LIVE_ACTIVITY_TERMINAL_DISMISS_SECS = 300`) | 서버(`dismissal-date`) → iOS ActivityKit | 실행이 정상 종결(`succeeded`/`failed`/`cancelled`/`timed_out`)되면 `event: "end"`, `dismissal-date = ended_at + 300`을 1회 발송해 결과 상태를 5분간 보여 준 뒤 iOS가 자동 제거 | **즉시 걷기와 구분:** 권한 회수 · 세션 종료 · 교체 · 사용자 해제 · 8시간 만료는 5분 유지 없이 `dismissal-date = timestamp` + `status: "ended"`로 **즉시 제거** |
-| **5** | **최대 8시간** | `8시간` (`28,800초`, `LIVE_ACTIVITY_MAX_TTL_SECS = 28800`) | 서버(`expires_at`) + ActivityKit 상한 | `expires_at = selected_at + interval '8 hours'`. 같은 활동의 토큰 회전은 `expires_at`을 연장하지 않는다. 도달 시 스위프가 내용 없는 즉시 종료(`end_reason = 'ttl_expired'`)를 1회 발송하고 닫음 | `agent_run` 자체는 취소·종료되지 않는다 — 잠금 화면 표시 수명만 닫힌다 |
+| **5** | **최대 8시간** | `8시간` (`28,800초`, `LIVE_ACTIVITY_MAX_TTL_SECS = 28800`) | 서버(`expires_at`, `momo-notifier` 2풀 스위프) + ActivityKit 상한 | `expires_at = selected_at + interval '8 hours'`. 같은 활동의 토큰 회전은 `expires_at`을 연장하지 않는다. 도달 시 `momo-notifier` 2풀 스위프(`momo_app` RLS FORCE)가 내용 없는 즉시 종료(`end_reason = 'ttl_expired'`)를 1회 발송하고 닫음 | `agent_run` 자체는 취소·종료되지 않는다 — 잠금 화면 표시 수명만 닫힌다 |
 | **6** | **자동 재시작 0회** | `0회` | 서버 · 앱 공통 | 8시간 만료, 종료 후 5분 소멸, 사용자 스와이프 삭제, 권한 회수, 교체, APNs 410 무효화, 앱 재실행 어느 경우에도 자동 재시작 `0회`. 원격 Push-to-Start `0회` | 사용자가 폰 앱 전경에서 활성 내 작업을 직접 다시 선택할 때만 새 활동 시작 |
 
 ---
@@ -1152,8 +1163,8 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | 단계 | 대상 | 배포 · 작업 내용 | 다음 단계로 여는 조건 |
 |---|---|---|---|
 | **0단계 (선행 관문)** | 결정문 (`#7519`, `LA-E0`) | 본 증보의 독립 문서 검수 + 독립 보안 검수(Blocker 0 · High 0) + `track/engine` 채택(머지) | **채택 완료 전에는 `LA-E1` 등 새 API 구현을 열지 않는다**([ADR-0100](0100-decision-governance.md)) |
-| **1단계 — 중계기** | `momo-push-relay` | `POST /v1/push/live-activity` (`momo.push.live_activity.v1` 닫힌 검증 · `apns-push-type: liveactivity` · `event: "start"` 거절) 배포 | 기존 `POST /v1/push` 회귀 0, 스텁 계약 시험(`verify_push_relay.sh` 확장) 통과, 이름·본문·`approval_id`·`logo_url` 키 400 거절 확인, 운영 중계기 기동 확인 |
-| **2단계 — 서버** | `migration` → `momo-notifier` → `momo-server` | ① 신규 번호 migration(`live_activity_registration`, RLS FORCE, `schema_v0.sql` 불변) ② `momo-notifier` Live Activity 드레인·스위프 배포(`MOMO_LIVE_ACTIVITY_ENABLED=false`) ③ `momo-server` REST·`session_end`/권한 회수 훅 배포(`MOMO_LIVE_ACTIVITY_ENABLED=false`) ④ 1단계 중계기 확인 뒤 `MOMO_LIVE_ACTIVITY_ENABLED=true` 개방 | 격리 PG 적합성·보안 시험(`LA-T1`~`LA-T14`) 통과, 1단계 중계기 정상 응답 확인, 기존 알림/진단 무영향 확인 |
+| **1단계 — 중계기** | `momo-push-relay` | `POST /v1/push/live-activity` (`momo.push.live_activity.v1` 닫힌 검증 · `apns-push-type: liveactivity` · `MOMO_APNS_IOS_BUNDLE_ID` 기반 `<bundle_id>.push-type.liveactivity` 정확 일치 · `event: "start"` 및 `stale_date < timestamp` 거절) 배포 | 기존 `POST /v1/push` 회귀 0, 스텁 계약 시험(`verify_push_relay.sh` 확장) 통과, 이름·본문·`approval_id`·`logo_url` 키 · 다른 번들 토픽 · `stale_date < timestamp` 400 거절 확인, 운영 중계기 기동 확인 |
+| **2단계 — 서버** | `migration` → `momo-notifier` → `momo-server` | ① 신규 번호 migration(`live_activity_registration`, RLS FORCE, `momo_notifier` 최소 열 `SELECT`만 · `momo_app` RLS `SELECT/INSERT/UPDATE/DELETE`, `schema_v0.sql` 불변) ② `momo-notifier` Live Activity 드레인·2풀 스위프 배포(`MOMO_LIVE_ACTIVITY_ENABLED=false`) ③ `momo-server` REST·`session_end`/권한 회수 훅 배포(`MOMO_LIVE_ACTIVITY_ENABLED=false`) ④ 1단계 중계기 확인 뒤 `MOMO_LIVE_ACTIVITY_ENABLED=true` 개방 | 격리 PG 적합성·보안 시험(`LA-T1`~`LA-T14`) 통과, 1단계 중계기 정상 응답 확인, 기존 알림/진단 무영향 확인 |
 | **3단계 — 폰 앱** | `clients/mobile` | iOS Widget Extension + ActivityKit + `NSSupportsLiveActivities` + 번들 공식 로고/코메토 배지 자산 + `PUT`/`GET`/`DELETE .../live-activity` 연동 | 2단계 서버 스위치 개방 확인 + [M7 게이트](../cicd/03-store-readiness-gate.md)(M7-I/M7-S)와 빌드마다 owner 승인 |
 
 - **롤백:** 운영 중 문제가 생기면 서버 `MOMO_LIVE_ACTIVITY_ENABLED=false`로 내리고 재기동한다. 새 등록과 발송이 즉시 멈추고, 기존 알림·배지·인박스·실행은 전혀 영향받지 않는다.
@@ -1179,11 +1190,11 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 2. **한 폰 1개:** DB 부분 유니크 `live_activity_device_active_uniq` + `device` `FOR UPDATE` 잠금으로 한 폰에 활성 Live Activity는 항상 `<= 1`개다. 교체는 단일 트랜잭션에서 이전 활동을 닫고 내용 없는 즉시 종료를 예약한다.
 3. **구 활동 부활 0:** 한 번 `ended_at IS NOT NULL`로 닫힌 `activity_id`의 늦은 토큰은 `409 activity_already_ended`로 거절한다.
 4. **권한 회수 우선:** 세션 종료 · 멤버 정지/탈퇴 · 채널 퇴장/추방/보관/DM 나감 · 기기 해제 시 활성 행을 즉시 닫고 내용 없는 즉시 종료를 예약하며, `momo-notifier`도 발송 직전 권한을 재확인한다.
-5. **중계기 4대 금지 `0개`:** `momo.push.live_activity.v1`과 APNs 본문에는 이름 · 본문/`stage` · `approval_id` · 로고 주소가 `0개`이며, `event: "start"`(Push-to-Start)는 중계기가 `400`으로 거절한다.
+5. **중계기 4대 금지 `0개` · 토픽 정확 고정 · 클라이언트 직접 publish 금지:** `momo.push.live_activity.v1`과 APNs 본문에는 이름 · 본문/`stage` · `approval_id` · 로고 주소가 `0개`이며, `event: "start"`(Push-to-Start)는 중계기가 `400`으로 거절한다. `apns_topic`은 중계기 설정 `<MOMO_APNS_IOS_BUNDLE_ID>.push-type.liveactivity` 한 값과 정확히 일치해야 하며(다른 번들 접두사 `400`), 원격 발행은 오직 `momo-notifier` → Ed25519 서명 검증 중계기 → APNs 경로만 수행하고 클라이언트 직접 publish는 금지한다.
 6. **로고 로컬 완결(`Q6`):** 로고는 폰 번들 자산 키 매핑(공식 로고, 없으면 코메토 배지 `kometto-badge`)으로만 그리며 4KB 페이로드 한도를 넘지 않는다.
 7. **앱 안 승인 재확인:** Live Activity에 잠금 화면 승인 버튼 `0개`. 승인 결정은 앱 안에서 `FullPersonSession`과 `approvals.rs` 기존 인가를 다시 통과한다.
-8. **6가지 시간·주기 분리:** 30초 합치기(긴급/종결/회수는 우회) · 4분 재확인 · 5분 지연 표시(`stale-date = last_confirmed_at + 300`, 90초 신호 소실 금지) · 정상 종결 후 5분(`dismissal-date = +300`) · 최대 8시간(회전 비연장) · 자동 재시작 `0회`.
-9. **토큰 최소 잔류 · RLS FORCE:** `live_activity_registration`은 `workspace_id` + `RLS ENABLE + FORCE`, 쓰기 `BYPASSRLS` 0, 원시 토큰은 응답·감사·`outbox` 비노출 및 종료 후 `NULL` 즉시 소거 + 7일 물리 삭제.
+8. **6가지 시간·주기 분리:** 30초 합치기(긴급/종결/회수는 우회) · 4분 재확인 · 5분 지연 표시(정상 업데이트 `stale_date = max(timestamp, last_confirmed_at + 300)`, `delayed`는 **`stale_date = timestamp` 고정** · 과거 `last_confirmed_at` 보존, 90초 신호 소실 금지) · 정상 종결 후 5분(`dismissal-date = +300`) · 최대 8시간(회전 비연장) · 자동 재시작 `0회`.
+9. **토큰 최소 잔류 · RLS FORCE · 2풀 정리 · 존재 비노출:** `live_activity_registration`은 `workspace_id` + `RLS ENABLE + FORCE`, 쓰기·삭제 `BYPASSRLS` 0 · 신규 `SECURITY DEFINER` 0(7일 물리 삭제·만료 스위프는 `momo-notifier` 2풀: `momo_notifier` 최소 열 읽기 발견 → `momo_app` `NOBYPASSRLS` 공간별 배치 `UPDATE`/`DELETE`), 원시 토큰은 응답·감사·`outbox` 비노출 및 종료 후 `NULL` 즉시 소거. 활성 토큰 유니크 충돌은 타 공간·타 멤버 구분 없는 단일 `409 live_activity_token_conflict`(원인 미기재), 타 공간 기기는 없는/휴면 기기와 같은 `404`.
 10. **호환 · 개방 순서:** 기존 `POST /v1/push` 일반 알림 · `badge_sync` · 인박스 무변경. 개방 순서는 **결정문 채택 → 중계기 → 서버(`MOMO_LIVE_ACTIVITY_ENABLED`) → 폰 앱**.
 
 #### LA5-6. 후속 구현 시험표 (`LA-T1`~`LA-T14`, 구현 칸 `LA-E1`~`LA-E3` 수용 기준)
@@ -1191,17 +1202,17 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 | ID | 검증 대상 (음성 + 양성 대조) | 깨뜨리면 빨강이 되는 줄 |
 |---|---|---|
 | `LA-T1` | **호출 자격 경계:** (음성) 에이전트 · 작업 호스트 · 개발자 토큰/CLI · `push_fetch` · `push_action` → `403`(쓰기 0). (양성) `FullPersonSession` 본인 iOS 기기·내 작업 → `201` | `FullPersonSession` 검사나 좁은 자격 허용 표를 넓히면 빨강 |
-| `LA-T2` | **요청자·채널 가시성 경계:** (음성) 같은 채널 타인이 요청한 작업 → `403 live_activity_requester_only`; 비멤버/보관/타 공간 작업 → `404`; 이미 종결된 작업 → `409 run_already_finished`. (양성) 멘션 작성자 · `type=work` 요청자 → `201` | `ActiveRunScope::Mine` 또는 `404` 존재 숨김을 빼면 빨강 |
-| `LA-T3` | **기기·공간·플랫폼·환경 격리:** (음성) 타 멤버 활성 기기 `403`, 타인 휴면 기기 `404`, 타 공간 기기 `403`, `macos` 기기 `409`, `apnsEnv` 불일치 `409`, `.push-type.liveactivity` 없는 `apnsTopic` `400`. (양성) 본인 `ios` 기기 + 일치 `apnsEnv`/`apnsTopic` → `201` | 플랫폼/환경/토픽/소유자 검사 하나라도 빼면 빨강 |
+| `LA-T2` | **요청자·채널 가시성 경계 · `R6`:** (음성) 같은 채널 타인이 요청한 작업 → `403 live_activity_requester_only`; 비멤버/보관/타 공간 작업 → `404`; 이미 종결된 작업(`R6`) → `409 run_already_finished`(DB 등록 0). (양성) 멘션 작성자 · `type=work` 요청자 → `201` | `ActiveRunScope::Mine` 또는 `404` 존재 숨김 · `R6` 종결 거절을 빼면 빨강 |
+| `LA-T3` | **기기·공간·플랫폼·환경·토픽·토큰 충돌 격리:** (음성) 공간 불일치(`path.ws ≠ 세션 공간`) `403`, 같은 공간 타 멤버 활성 기기 `403`, 없는/타 공간/타인 휴면 기기 모두 같은 `404 not_found`, `macos` 기기 `409`, `apnsEnv` 불일치 `409`, 다른 번들 접두사 또는 `.push-type.liveactivity` 없는 `apnsTopic` `400`, 같은 공간 타 기기/타 멤버 및 타 공간 활성 토큰 유니크 충돌 모두 동일한 `409 live_activity_token_conflict`(본문에 원인 0개). (양성) 본인 `ios` 기기 + 일치 `apnsEnv`/`apnsTopic` → `201` | 타 공간 기기를 `403`으로 흘리거나, 토큰 충돌 응답을 공간/멤버별로 갈라 쓰거나, 플랫폼·환경·토픽 검사를 빼면 빨강 |
 | `LA-T4` | **한 폰 1개 원자 교체:** 활성 A가 있는 기기에 B를 `PUT` → 단일 tx로 A `ended_at IS NOT NULL, end_reason='replaced'` + A 내용 없는 즉시 `end` outbox 1건 + B 활성 INSERT(`201`, `replacedPrevious: true`), 동시 요청 2건도 활성 행 1개 불변 | `live_activity_device_active_uniq` 또는 `device FOR UPDATE` 잠금을 빼면 빨강 |
 | `LA-T5` | **구 활동 늦은 토큰 부활 차단(`R4`) · `?activityId` 해제:** 교체 후 A의 늦은 `PUT(A)` → `409 activity_already_ended`, B 무손상. 늦은 `DELETE?activityId=A` → `200 {ended: false}`, B 유지. `DELETE?activityId=B` → `200 {ended: true}`, B 종료 | `live_activity_device_activity_uniq` 닫힌 행 검사나 `?activityId` 일치를 빼면 빨강 |
 | `LA-T6` | **세션 종료 × 늦은 토큰 경합(`R1`·`R2`):** `lock_session_for_registration`과 `end_session_lineage_in_tx` / `end_member_sessions_in_tx` 교차 실행 → 종료 뒤 `PUT`은 `401`, 선커밋 뒤 종료는 즉시 `ended_at` + 내용 없는 `end` 1건 | `lock_session_for_registration` 또는 `session_end.rs` 훅을 빼면 빨강 |
-| `LA-T7` | **채널 퇴장/추방/보관/DM 나감 × 발송 직전 재확인(`R3`):** 채널 나감/보관 뒤 상태 업데이트 `0건` · 내용 없는 즉시 `end` `1건` · `activity_push_token IS NULL` 소거 | 채널 퇴장 훅 또는 notifier 발송 직전 권한 재검증을 빼면 빨강 |
-| `LA-T8` | **중계기 닫힌 봉투 · 4대 금지 · Push-to-Start 차단:** `momo.push.live_activity.v1`에 `name`/`body`/`stage`/`approval_id`/`logo_url`/`badge` 키 중 하나라도 넣거나 `event: "start"`를 보내면 `400` 거절; 정상 `update`/`end`만 `apns-push-type: liveactivity` + `<= 4KB` JSON으로 통과 | `decode_closed` 정확 키 집합 검사나 `event` 제한을 풀면 빨강 |
+| `LA-T7` | **채널 퇴장/추방/보관/DM 나감 × 발송 직전 재확인(`R3`) · 오프라인 회수 복귀:** 채널 나감/보관 뒤 상태 업데이트 `0건` · 내용 없는 즉시 `end` `1건` · `activity_push_token IS NULL` 소거. 오프라인으로 `end` 푸시를 놓친 폰이 전경 복귀 시 `GET .../live-activity`(`401`/`403`/`404` 또는 `null`/불일치) 확인 후 로컬 `Activity.end(.immediate)` 즉시 호출 | 채널 퇴장 훅 · notifier 발송 직전 권한 재검증 · 전경 복귀 로컬 종료 중 하나라도 빼면 빨강 |
+| `LA-T8` | **중계기 닫힌 봉투 · 4대 금지 · Push-to-Start 차단 · 번들 토픽 정확 고정 · 직접 publish 차단:** `momo.push.live_activity.v1`에 `name`/`body`/`stage`/`approval_id`/`logo_url`/`badge` 키 중 하나라도 넣거나 `event: "start"`를 보내거나 다른 번들 접두사의 `apns_topic`(예: `com.other.app.push-type.liveactivity`)을 보내면 `400` 거절; 미서명/클라이언트 직접 호출은 `401` 거절. (양성) 유효 Ed25519 서명 + 설정 `<bundle_id>.push-type.liveactivity` 정확 일치 정상 `update`/`end`만 `apns-push-type: liveactivity` + `<= 4KB` JSON으로 통과 | `decode_closed` 정확 키 집합 검사 · `event` 제한 · 설정 번들 ID 토픽 정확 일치 · 서명 검증 중 하나라도 풀면 빨강 |
 | `LA-T9` | **승인 대기 경계(`LA4-1`):** 실행이 `awaiting_approval` 진입 시 30초 창을 우회해 `priority: 10`, `status: "awaiting_approval"` 발송(`approval_id` 0개). 이후 권한을 잃은 사용자가 앱에서 승인 시도 → `approvals.rs` `403` | `approval_id`가 중계기에 실리거나 승인 인가를 건너뛰면 빨강 |
-| `LA-T10` | **30초 합치기 · 4분 재확인 · 5분 지연 표시:** 30초 안 `running` 이벤트 5건 → APNs 1건 + 창 끝 1건 수렴; 4분 무이벤트 → 스위프가 `last_confirmed_at` 갱신 + `stale-date = +300s` 발송 1건; 미갱신 5분 경과 시 `stale-date` 도달 | `LIVE_ACTIVITY_COALESCE_WINDOW_SECS` · `240s` · `300s` 상수나 `defer`를 깨면 빨강 |
+| `LA-T10` | **30초 합치기 · 4분 재확인 · 5분 지연 표시 · `delayed` `stale_date` 규칙:** 30초 안 `running` 이벤트 5건 → APNs 1건 + 창 끝 1건 수렴; 4분 무이벤트 → 스위프가 `last_confirmed_at` 갱신 + `stale-date = +300s` 발송 1건; 미갱신 5분 경과 시 `stale-date` 도달; (`delayed` 양성) `last_confirmed_at = timestamp - 360s`인 `delayed` 업데이트에서 서버가 `stale_date == timestamp`로 생성해 중계기 `200` 통과 + `content_state.last_confirmed_at` 과거 시각 보존; (음성) `stale_date < timestamp`를 보내면 중계기 `400` 거절 | `LIVE_ACTIVITY_COALESCE_WINDOW_SECS` · `240s` · `300s` 상수나 `defer`, 또는 `delayed` `stale_date = timestamp` 규칙/중계기 하한 거절을 깨면 빨강 |
 | `LA-T11` | **종료 후 5분 vs 즉시 걷기 · 8시간 만료 · 자동 재시작 0회:** `succeeded` 종결 → `dismissal-date = ended_at + 300`; 권한 회수/교체/8시간 만료 → `dismissal-date = timestamp`, `status: "ended"`, `selected_at: 0`, `last_confirmed_at: 0`; 토큰 회전 시 `expires_at` 불변; 재시작 등록 0건 | `expires_at` 연장 또는 회수 시 5분 유지로 보내면 빨강 |
-| `LA-T12` | **APNs 410/`BadDeviceToken` 무효화 · 토큰 즉시 소거 · 7일 삭제:** APNs 410 수신 시 `end_reason='apns_invalidated'` + `activity_push_token = NULL` + 후속 발송 0건; `ended_at < now() - 7d` 스위프 물리 삭제 | `dead_token_reason` 연계 또는 `activity_push_token = NULL` 소거를 빼면 빨강 |
+| `LA-T12` | **APNs 410/`BadDeviceToken` 무효화 · 토큰 즉시 소거 · 2풀 7일 삭제:** APNs 410 수신 시 `end_reason='apns_invalidated'` + `activity_push_token = NULL` + 후속 발송 0건; `ended_at <= now() - 7d` 행을 `momo_notifier` 최소 열 읽기 발견 → `momo_app` RLS FORCE 공간별 배치 `DELETE`(타 공간 행 무손상); (음성) `momo_notifier` 역할의 `activity_push_token` `SELECT` · `UPDATE` · `DELETE` 거절 및 `BYPASSRLS` 쓰기 풀 전달 시 `ensure_write_pool_rls_bound` 거부 | `dead_token_reason` 연계 · `activity_push_token = NULL` 소거 · 2풀 역할 경계/RLS 쓰기 풀 검증을 깨면 빨강 |
 | `LA-T13` | **RLS FORCE · 원시 토큰 비노출:** 다른 공간 `momo_app`으로 조회/수정 0건; `PUT`/`GET` 응답 · `audit_log` · `outbox.payload`에 원시 `activity_push_token` 문자열 출현 0건 | `FORCE ROW LEVEL SECURITY` 또는 `tokenSuffix` 마스킹을 깨면 빨강 |
 | `LA-T14` | **혼합 버전 하위 호환:** 구 중계기 `404` 시 `momo-notifier` 재시도 0 · 토큰 무효화 0 · `push_dispatch_log` 오염 0 · 기존 `POST /v1/push` 200 유지; `MOMO_LIVE_ACTIVITY_ENABLED=false` 시 `503` 및 발송 0건 | 구 중계기 `404`를 토큰 무효화나 재시도로 처리하면 빨강 |
 
@@ -1209,6 +1220,7 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
 
 - **미확인 (`runtime-unverified`):** 이 칸은 문서 전용이므로 실제 APNs HTTP/2 `liveactivity` 왕복, iOS Widget Extension 렌더링(`Q6` 로고 · `context.isStale` · `dismissal-date`), Apple의 기기별 Live Activity 일일 푸시 예산 한도 실측은 후속 구현 칸과 실기기 검증에서 확인한다.
 - **남는 위험:**
+  - **오프라인 회수 때 기기에 남는 표시(수용 결정 · 다음 연결 때 끝내기 · 8시간 상한):** 폰이 오프라인이거나 APNs 즉시 종료 푸시(`event: "end"`, `dismissal-date = timestamp`)가 닿지 않으면, 서버에서 권한을 회수(`R1`~`R3`: 세션 종료 · 멤버 정지/탈퇴 · 채널 퇴장/추방/보관/DM 나감 · 기기 해제)해 DB 등록과 원시 토큰을 이미 닫았더라도, 로컬 `ActivityAttributes`에 담긴 정적 표시(표시 제목 · 로고 키)는 `stale-date` 경과만으로 지워지지 않고 **ActivityKit 시스템 상한인 최대 8시간(+ OS 종료 유지 시간)** 동안 잠금 화면에 남을 수 있다(오프라인 기기에 원격 삭제 신호를 전달할 물리적 수단이 없고 중계기·APNs 경유 기밀 유출은 0이므로 이 로컬 표시 잔류를 수용한다). 대신 **다음 연결 · 앱 전경 복귀 시(`R1`~`R3` 대응)** 앱은 반드시 `GET /v1/workspaces/{ws}/devices/{deviceId}/live-activity`로 서버를 확인하고, `401`/`403`/`404` · `{"liveActivity": null}` · 현재 로컬 `activityId` 불일치 중 하나면 즉시 `Activity.end(nil, dismissalPolicy: .immediate)`로 로컬 표시를 끝낸다(앱을 열지 않아도 8시간 상한에 닫히며 자동 재시작 0회).
   - 사용자가 잠금 화면에서 Live Activity를 스와이프해 닫았는데 앱이 백그라운드에서 이를 서버에 즉시 알리지 못하면, 서버는 APNs `410` 또는 4분 재확인·8시간 만료 전까지 몇 차례 무해한 업데이트를 보낼 수 있다(내용 0 · 이름/본문/승인 ID 0이라 기밀 유출은 없으며, APNs `410` 수신 시 즉시 무효화).
   - 앱이 전경에서 `Activity.request()` 후 네트워크 단절로 `PUT`에 실패하면 원격 업데이트가 붙지 않고 5분 뒤 로컬 `stale-date`로 지연 표시된다(다음 전경 복귀 시 `GET`/`PUT`으로 재동기화).
 - **구현 전 planner 확인 항목 (`LA-P1`~`LA-P5`, 기본값은 가장 좁은 쪽):**
@@ -1217,6 +1229,15 @@ D6의 `push_action` 토큰(발급 · 수명 · 범위) · D7의 카테고리 어
   - `LA-P3` **다중 iOS 폰 소유 멤버의 상한:** 기본안은 폰(`device_id`)당 1개 + 멤버당 전체 최대 `5`개(`SYSTEM_PUSH_MAX_TARGETS`와 동일, 초과 시 가장 오래된 활성 행 즉시 종료)다. 멤버 전체 1개로 더 좁힐지는 `LA-E1` 착수 전 확정 가능하다.
   - `LA-P4` **`Q6` 공식 로고 번들 키 목록:** 기본안은 `kometto`(필수 폴백) + 번들 자산과 라이선스가 확보된 공식 제품 키(`claude` · `codex` · `gemini` · `grok` · `hermes` · `opencode`)만 닫힌 목록으로 활성화한다. 자산 미확보 제품은 모두 `kometto` 폴백을 쓴다.
   - `LA-P5` **`paused` 상태 코드 유지 여부:** 기본안은 `ADR-0200` `RunPhase::Paused`와 1:1 정직 매핑을 위해 `paused`를 독립 코드로 둔다.
+
+#### LA5-8. 구현 칸에 넘기는 것
+
+- **증보 8 owner 승인 원문 인용 보강:** 맨 끝 「owner 결정 (인용)」의 증보 8 항목은 현재 요약이므로, `LA-E1` 착수 전 이전 증보처럼 owner 승인 원문을 그대로 인용해 [ADR-0100](0100-decision-governance.md) 증거를 보강한다.
+- **중계기 운영자 가시 메타데이터 명시([ADR-0120](0120-push-notification-boundary.md) D2-A 확장):** 중계기 운영자가 `server_id` · 활동 토큰(`apns_token`) · 닫힌 상태 코드(`awaiting_approval` 포함) · 시각(`timestamp` · `selected_at` · `last_confirmed_at`)을 볼 수 있음을 「허용하는 메타데이터」로 명시하고(이름 · 본문 · `approval_id` · 로고 주소 0개 불변), 중계기 구현·운영 문서(`docs/PUSH_RELAY_RUNBOOK.md` 등)에도 함께 반영한다.
+- **`LA-P3` 멤버당 상한 확정:** 폰당 1개와 함께 둔 멤버당 전체 상한 `5`개를 유지할지 `1`개로 더 좁힐지 `LA-E1` 착수 전에 확정한다.
+- **시험표 보강 항목 구현 고정:** `LA-E1`~`LA-E3`에서 토큰 충돌 단일 응답(`409 live_activity_token_conflict`, `LA-T3`), 중계기 환경·번들 토픽 정확 고정(`LA-T8`), `R6` 종결 뒤 늦은 초기 등록(`409 run_already_finished`, `LA-T2`), 오프라인 회수 뒤 전경 복귀 시 로컬 즉시 종료(`LA-T7`)를 모두 자동화 회귀 시험으로 고정한다.
+- **`Q6` 공식 로고 키 목록 최종 확정:** 번들 자산과 사용 허가(라이선스)를 확보한 공식 제품 키만 닫힌 목록에 켜고 미확보 제품은 `kometto` 폴백을 쓰는 기본안을 유지하며, 최종 키 목록은 폰 구현 칸(`LA-E3`)에서 확정한다.
+- **`LA-P1`~`LA-P5` 기본안(가장 좁은 쪽) · 교차 포인터 유지:** 경로·스위치·테이블 철자(`LA-P1`), 새 `outbox.kind = 'live_activity_push'` 분리(`LA-P2`, `push_system` 하위 `reason`보다 드레인·로그 오염 분리가 안전), 멤버 상한(`LA-P3`), 로고 키(`LA-P4`), `paused` 독립 코드(`LA-P5`)는 가장 좁은 기본안으로 진행하며 교차 포인터 5곳(`0120` · `0109` · `0199` · `0200` · `0216`)은 모두 그대로 유지한다.
 
 ## owner 결정 (인용)
 - 2026-10-16 성재: 「…알림에서 눌러서 관련위치 이동 및 알림에서 승인 바로 때려버리는 그런 기능들도 설계해서 작업해줘.」
