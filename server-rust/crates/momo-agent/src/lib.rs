@@ -164,6 +164,7 @@ pub mod korean;
 pub mod memory;
 pub mod memory_cons;
 pub mod memory_items;
+pub mod memory_read_tools_gate;
 mod memory_sensitive;
 pub mod memory_suggest;
 pub mod memory_switches;
@@ -275,6 +276,11 @@ pub use classification::{
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
     pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
+};
+pub use memory_read_tools_gate::{
+    call_mem_run_read_tools_gate_in_tx, evaluate_memory_read_tools_gate, extract_target_channel_id,
+    InvalidTargetChannel, MemoryReadToolVerdict, MemoryReadToolVerdictCode,
+    MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE, MEM_RUN_READ_TOOLS_GATE_SIGNATURE,
 };
 pub use memory_switches::{
     MemoryOperatorSwitchError, MemoryOperatorSwitches, MEMORY_OFF_SERVER_DELIVERY_ENV,

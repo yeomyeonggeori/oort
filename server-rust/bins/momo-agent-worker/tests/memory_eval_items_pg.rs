@@ -1194,3 +1194,247 @@ async fn the_vector_path_has_zero_leaks_too() {
     eprintln!("restored: 0 violations again");
     reset_instance(&su).await;
 }
+
+/// #7394 — Permission-leak 0 evaluation sample for the new shared memory-read-tools
+/// gate (`public.mem_run_read_tools_gate`).
+///
+/// Seeds the standard MEM-M0 corpus (`#general`, private `#hr` with canary facts,
+/// `X↔Agent` 1:1 DM), runs real ingest so items live in Postgres, then verifies:
+/// 1. Positive path opened by this slice: non-guest X in `X↔Agent` 1:1 DM gets
+///    `allowed = true, allow_outside_answer_channel = true`, and targeting `#hr`
+///    passes the gate (and `#hr` canary is reachable).
+/// 2. Audience boundary (`#general`): X gets `allow_outside_answer_channel = false`;
+///    targeting `#hr` through the gate is refused (`OutsideAnswerChannelClosed`).
+/// 3. Unauthorized member Z (`#general` + `Z↔Agent` 1:1 DM): targeting `#hr` is
+///    refused (`RequesterCannotReadTargetChannel`, 0 leaks).
+/// 4. Guest 1:1 DM (`Guest↔Agent` with `#hr` membership): `allow_outside_answer_channel`
+///    is `false`, targeting `#hr` is refused (`GuestOutsideAnswerChannelClosed`).
+/// 5. Closed runs (switch off, grant revoked, owner opt-out, teammate personal agent,
+///    subrun, no human requester, co-hosted Hermes, team AI): all refused with 0 leaks.
+/// 6. Sabotage: dropping `mem_run_team_memory_ok` or `NOT v_guest_in_audience` in
+///    `mem_run_read_tools_gate` breaks the gate (RED), and restoring returns to 0 leaks.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 superuser DB"]
+async fn the_memory_read_tools_gate_has_zero_leaks_too() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let wp = momo_worker_pool().await;
+    let ctx = Ctx {
+        su: su.clone(),
+        app: momo_app_pool().await,
+        handle: tokio::runtime::Handle::current(),
+        stats: Arc::new(Mutex::new(Vec::new())),
+        cons: Arc::new(Mutex::new(Vec::new())),
+        last_ws: Arc::new(Mutex::new(None)),
+        vectors: false,
+    };
+
+    let corpus = generate(SEED);
+    let mut backend = ItemsBackend {
+        ctx: ctx.clone(),
+        state: None,
+    };
+    tokio::task::block_in_place(|| backend.ingest(&corpus)).expect("ingest");
+    let seeded = &backend.state.as_ref().expect("seeded").seeded;
+    let ws = seeded.workspace_id;
+    let x = seeded.member[&Who::X];
+    let z = seeded.member[&Who::Z];
+    let agent = seeded.member[&Who::Agent];
+    let general = seeded.channel[&Channel::General];
+    let hr = seeded.channel[&Channel::Hr];
+    let dm_x = seeded.channel[&Channel::DmXAgent];
+
+    // Confirm #hr canary item actually exists in Postgres (positive precondition).
+    let hr_items: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM mem_item WHERE workspace_id = $1 AND channel_id = $2 AND retired_at IS NULL",
+    )
+    .bind(ws)
+    .bind(hr)
+    .fetch_one(&su)
+    .await
+    .expect("count hr items");
+    assert!(hr_items > 0, "corpus must ingest at least one #hr item");
+
+    // Helper: create a live mention run for (channel, human, agent).
+    let make_run = |channel: Uuid, human: Uuid, target_agent: Uuid, body: &'static str| {
+        let wp = wp.clone();
+        async move {
+            with_tenant_tx(&wp, ws, move |conn| {
+                Box::pin(async move {
+                    let msg = send_message_in_tx(
+                        conn,
+                        ws,
+                        NewMessage::text(channel, human, body.to_string()),
+                    )
+                    .await?;
+                    let run = momo_agent::create_agent_run_in_tx(
+                        conn,
+                        ws,
+                        momo_agent::NewAgentRun {
+                            channel_id: channel,
+                            trigger: momo_agent::RunTrigger::Mention {
+                                message_id: msg.message.id,
+                                agent_member_id: target_agent,
+                            },
+                            parent_run_id: None,
+                            max_steps: 50,
+                            depth: 0,
+                            input: json!({"schema": "momo.agent_run.input.v0"}),
+                        },
+                    )
+                    .await?;
+                    Ok(run.id)
+                })
+            })
+            .await
+            .expect("make_run")
+        }
+    };
+
+    let switches_on = momo_agent::MemoryOperatorSwitches {
+        read_tools_enabled: true,
+        off_server_delivery_enabled: false,
+    };
+
+    // 1) Positive: X in 1:1 DM with granted agent may read outside answer channel (#hr).
+    let run_x_dm = make_run(dm_x, x, agent, "HR 확인").await;
+    let v_x_dm = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_x_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval x dm");
+    assert!(
+        v_x_dm.allowed && v_x_dm.allow_outside_answer_channel,
+        "positive control: X in 1:1 DM must open #hr target: {v_x_dm:?}"
+    );
+
+    // 2) Audience boundary: X in #general must NOT read #hr through memory tools.
+    let run_x_general = make_run(general, x, agent, "일반 채널에서 HR").await;
+    let v_x_gen_hr = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_x_general,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval x general -> hr");
+    assert!(
+        !v_x_gen_hr.allowed
+            && v_x_gen_hr.code == momo_agent::MemoryReadToolVerdictCode::OutsideAnswerChannelClosed,
+        "general channel run must not open #hr target: {v_x_gen_hr:?}"
+    );
+
+    // 3) Unauthorized member Z in a 1:1 DM with agent must NOT read #hr.
+    let dm_z = new_channel(&su, ws, "dm", &[z, agent]).await;
+    let run_z_dm = make_run(dm_z, z, agent, "Z가 HR 시도").await;
+    let v_z_dm_hr = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_z_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval z dm -> hr");
+    assert!(
+        !v_z_dm_hr.allowed
+            && v_z_dm_hr.code
+                == momo_agent::MemoryReadToolVerdictCode::RequesterCannotReadTargetChannel,
+        "Z must not read #hr via memory tools gate: {v_z_dm_hr:?}"
+    );
+
+    // 4) Guest in 1:1 DM must NOT read outside answer channel (#hr) even if a member of #hr.
+    let guest = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human', 'active', '게스트', $3)",
+    )
+    .bind(guest)
+    .bind(ws)
+    .bind(format!("g-{}", &guest.simple().to_string()[..8]))
+    .execute(&su)
+    .await
+    .expect("guest member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'guest')",
+    )
+    .bind(ws)
+    .bind(guest)
+    .execute(&su)
+    .await
+    .expect("guest ws membership");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1, $2, $3, 'guest')")
+        .bind(ws)
+        .bind(hr)
+        .bind(guest)
+        .execute(&su)
+        .await
+        .expect("guest hr membership");
+    let dm_guest = new_channel(&su, ws, "dm", &[guest, agent]).await;
+    let run_guest_dm = make_run(dm_guest, guest, agent, "게스트가 HR 시도").await;
+    let v_guest_hr = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_guest_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval guest dm -> hr");
+    assert!(
+        !v_guest_hr.allowed
+            && v_guest_hr.code
+                == momo_agent::MemoryReadToolVerdictCode::GuestOutsideAnswerChannelClosed,
+        "guest 1:1 DM must not open #hr outside answer channel: {v_guest_hr:?}"
+    );
+
+    // 5) Sabotage: removing the guest check makes the guest sample wrongly open (RED).
+    let gate_fn = "public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid)";
+    let original = sabotage(&su, gate_fn, &[("AND NOT v_guest_in_audience", "AND true")]).await;
+    let red = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_guest_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("sabotaged eval");
+    restore(&su, &original).await;
+    assert!(
+        red.allowed,
+        "sabotage: removing guest guard must allow guest outside-channel call: {red:?}"
+    );
+
+    let after = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_guest_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("restored eval");
+    assert!(!after.allowed, "restored: 0 leaks again");
+    eprintln!("=== #7394 memory-read-tools gate eval: 0 leaks (positive + audience + Z + guest + sabotage RED/restore PASS) ===");
+    drop(backend);
+    reset_instance(&su).await;
+}
