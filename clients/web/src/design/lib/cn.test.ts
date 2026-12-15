@@ -174,6 +174,18 @@ describe("house measures resolve sizing conflicts (lightbox, sheets, pickers)", 
     expect(cn("size-message-avatar", "size-8")).toBe("size-8");
     expect(cn("w-8", "w-message-avatar")).toBe("w-message-avatar");
   });
+
+  it("caller width utilities evict dialog-panel-width while preserving dialog-panel height cap (#7486)", () => {
+    const base = "dialog-panel dialog-panel-width max-w-pane-md";
+    expect(cn(base, "w-pane-md")).toBe("dialog-panel max-w-pane-md w-pane-md");
+    expect(cn(base, "w-pane-sm")).toBe("dialog-panel max-w-pane-md w-pane-sm");
+    expect(cn(base, "w-full")).toBe("dialog-panel max-w-pane-md w-full");
+    expect(cn(base, "w-64")).toBe("dialog-panel max-w-pane-md w-64");
+    expect(cn(base, "sheet-panel max-w-none")).toBe("dialog-panel sheet-panel max-w-none");
+    expect(cn(base, "dialog-panel-full")).toBe("dialog-panel max-w-pane-md dialog-panel-full");
+    expect(cn(base, "lightbox-panel max-w-none")).toBe("dialog-panel lightbox-panel max-w-none");
+    expect(cn(base, "gap-4")).toBe("dialog-panel dialog-panel-width max-w-pane-md gap-4");
+  });
 });
 
 describe("NAMED_MEASURES mirrors the canonical word-form spacing vocabulary", () => {

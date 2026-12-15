@@ -457,10 +457,32 @@ describe("src/design/ui export 전수", () => {
     const confirmPrimary = confirm?.querySelector("[data-dialog-primary]");
     expect(confirmPrimary?.className).toContain("bg-danger-fill");
 
-    // Q10: 긴 몸 창은 감지점 2개와 dialog-scroll-edge를 갖는다
+    // Q10: 긴 몸 창은 감지점 2개와 dialog-scroll-edge · 공용 초점 고리를 갖는다
     const scrollBody = scroll?.querySelector("[data-dialog-body]");
     expect(scrollBody?.className).toContain("dialog-scroll-edge");
     expect(scrollBody?.querySelectorAll("[data-dialog-sentinel]").length).toBe(2);
+    const scrollport = scrollBody?.querySelector("[data-dialog-scrollport]");
+    expect(scrollport?.className).toContain("focus-visible:focus-ring");
+
+    // 긴 몸 견본은 판 전체 높이를 360px로 자르지 않고 몸 스크롤 칸을 제한해 발이 판 밖으로 나가지 않는다
+    const previewCss = readFileSync(PREVIEW_PATH, "utf8");
+    expect(previewCss).toMatch(
+      /\.gallery-dialog-scroll-panel\s*\{\s*max-block-size:\s*none;\s*\}/
+    );
+    expect(previewCss).toMatch(
+      /\.gallery-dialog-scroll-panel\s+\[data-dialog-scrollport\]\s*\{\s*max-block-size:\s*\d+px;\s*\}/
+    );
+
+    // 창 제목은 두 줄 자르기 없이 끝까지 줄바꿈한다
+    for (const heading of section?.querySelectorAll('[data-dialog-header] h2') ?? []) {
+      expect(heading.className).not.toMatch(/\bline-clamp-/);
+      expect(heading.className).toContain("break-keep");
+      expect(heading.className).toContain("[overflow-wrap:anywhere]");
+    }
+
+    // 보기 창 닫기 X는 폰 폭 44px tap-target을 갖는다
+    const closeBtn = view?.querySelector("[data-dialog-close]");
+    expect(closeBtn?.className).toContain("tap-target");
 
     // 회색 안내 상자 0개
     // 안내가 0개여도 통과하지 않게 개수(갤러리 견본 5개)와 뜻 종류를 먼저 센다.

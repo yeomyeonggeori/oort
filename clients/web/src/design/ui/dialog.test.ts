@@ -21,6 +21,7 @@ import {
   type DialogFocusTarget,
 } from "./dialog";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import { cn } from "@/design/lib/cn";
 import { StatusChip } from "./status-chip";
 
 const REPO_ROOT = resolve(process.cwd(), "../..");
@@ -176,7 +177,7 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       "이 연결이 할 수 있는 일이에요."
     );
 
-    // 머리 여백 24·24·0, 정체 타일 40px + 아이콘 16px, 제목 2줄 제한
+    // 머리 여백 24·24·0, 정체 타일 40px + 아이콘 16px, 제목은 자르지 않고 끝까지 줄바꿈
     const header = dialog?.querySelector("[data-dialog-header]");
     expect(header?.className).toContain("px-6");
     expect(header?.className).toContain("pt-6");
@@ -186,17 +187,25 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     expect(tile?.className).toContain("size-control-lg");
     expect(tile?.className).toContain("rounded-md");
     expect(tile?.className).toContain("[&_svg]:size-4");
-    expect(document.getElementById(labelledBy ?? "")?.className).toContain("line-clamp-2");
+    const titleEl = document.getElementById(labelledBy ?? "");
+    expect(titleEl?.className).not.toMatch(/\bline-clamp-/);
+    expect(titleEl?.className).not.toContain("truncate");
+    expect(titleEl?.className).toContain("break-keep");
+    expect(titleEl?.className).toContain("[overflow-wrap:anywhere]");
 
-    // X 1개(34px 원, 16px 아이콘, aria-label, title 없음) + 초점이 X에 들어간다
+    // X 1개(데스크탑 34px 원 · 폰 폭 44px tap-target, 16px 아이콘, aria-label, title 없음) + 초점이 X에 들어간다
     const closeBtns = dialog?.querySelectorAll("[data-dialog-close]") ?? [];
     expect(closeBtns.length).toBe(1);
     const closeBtn = closeBtns[0] as HTMLButtonElement;
     expect(closeBtn.className).toContain("size-icon-button");
+    expect(closeBtn.className).toContain("tap-target");
     expect(closeBtn.hasAttribute("title")).toBe(false);
     expect((closeBtn.getAttribute("aria-label") ?? "").length).toBeGreaterThan(0);
     expect(closeBtn.querySelector("svg")?.getAttribute("class")).toContain("size-4");
     await vi.waitFor(() => expect(document.activeElement).toBe(closeBtn));
+    const closeCss = await compileTokensCss(["size-icon-button", "tap-target"]);
+    expect(closeCss).toMatch(/@media\s*\(width\s*<\s*600px\)\s*\{[\s\S]*min-block-size:\s*var\(--tap-target\)/);
+    expect(closeCss).toMatch(/@media\s*\(width\s*<\s*600px\)\s*\{[\s\S]*min-inline-size:\s*var\(--tap-target\)/);
 
     // 발 여백 사방 24px, 고정 선 0, 위험 입구는 빨강 글자 + 채움 없음
     const footer = dialog?.querySelector("[data-dialog-footer]");
@@ -320,6 +329,7 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     expect(body.className).toContain("pt-4");
     expect(scrollport.className).toContain("px-6");
     expect(scrollport.className).toContain("pb-0");
+    expect(scrollport.className).toContain("focus-visible:focus-ring");
     expect(observed).toEqual([topSentinel, bottomSentinel]);
 
     const fireIO = (topVisible: boolean, bottomVisible: boolean) => {
@@ -353,12 +363,172 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     fireIO(false, true);
     expect([body.dataset.scrollTop, body.dataset.scrollBottom]).toEqual(["true", "false"]);
 
-    // CSS 규칙 자체가 절대 위치 가상 요소라 머리·발 위치 변화 0px
-    const css = await compileTokensCss(["dialog-scroll-edge", "dialog-panel", "dialog-facts-grid"]);
+    // CSS 규칙 자체가 절대 위치 가상 요소라 머리·발 위치 변화 0px이고, 스크롤 칸은 집 초점 고리를 쓴다
+    const css = await compileTokensCss([
+      "dialog-scroll-edge",
+      "dialog-panel",
+      "dialog-panel-width",
+      "dialog-facts-grid",
+      "focus-visible:focus-ring",
+    ]);
     expect(css).toContain("position: absolute");
     expect(css).toContain("background-color: var(--line)");
     expect(css).toContain("calc(100% - var(--spacing-4) * 2)");
     expect(css).toContain("var(--spacing-dialog-fact-min)");
+    expect(css).toMatch(/outline:\s*2px solid var\(--focus-ring-ink,\s*var\(--accent\)\)/);
+    expect(css).toMatch(/outline-offset:\s*var\(--focus-ring-offset,\s*-2px\)/);
+  });
+
+  it("DialogHeader 긴 이름 · 320 · 390 · 큰 글자: 제목을 자르지 않고 줄바꿈하며, 머리가 높아져도 몸이 스크롤된다 (#7486 r1 H1)", async () => {
+    const cases = [
+      {
+        label: "긴 한국어·영어 혼합 이름 + 320 + 크게",
+        viewport: 320,
+        fontSize: "larger" as const,
+        title:
+          "알렉산드라 몽고메리-김 (Alexandria Montgomery-Kim) 님을 워크스페이스에서 내보낼까요?",
+        mustKeepVerb: "내보낼까요?",
+      },
+      {
+        label: "긴 영어 에이전트 이름 + 390 + 크게",
+        viewport: 390,
+        fontSize: "larger" as const,
+        title: "Allow team memory for External Analysis & Operations Assistant?",
+        mustKeepVerb: "Assistant?",
+      },
+      {
+        label: "긴 한국어 이름 + 390 + 기본",
+        viewport: 390,
+        fontSize: "default" as const,
+        title: "한지후 님을 워크스페이스에서 내보낼까요?",
+        mustKeepVerb: "내보낼까요?",
+      },
+    ];
+
+    const previousFontSize = document.documentElement.dataset.fontSize;
+    try {
+      for (const sample of cases) {
+        if (sample.fontSize === "larger") {
+          document.documentElement.dataset.fontSize = "larger";
+        } else {
+          delete document.documentElement.dataset.fontSize;
+        }
+
+        if (mountedRoot) act(() => mountedRoot?.unmount());
+        mountedRoot = null;
+        mountedHost?.remove();
+        mountedHost = null;
+
+        mount(
+          createElement(
+            Dialog,
+            { open: true },
+            createElement(
+              DialogContent,
+              null,
+              createElement(DialogHeader, {
+                title: sample.title,
+                description: "이 작업은 즉시 적용돼요.",
+                showClose: true,
+              }),
+              createElement(
+                DialogBody,
+                null,
+                createElement("p", null, "긴 본문 내용이 들어가는 스크롤 영역이에요.")
+              ),
+              createElement(DialogFooter, {
+                cancelLabel: "취소",
+                primaryLabel: "내보내기",
+                primaryTone: "destructive",
+              })
+            )
+          )
+        );
+
+        const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+        const header = dialog.querySelector("[data-dialog-header]") as HTMLElement;
+        const body = dialog.querySelector("[data-dialog-body]") as HTMLElement;
+        const scrollport = dialog.querySelector("[data-dialog-scrollport]") as HTMLElement;
+        const footer = dialog.querySelector("[data-dialog-footer]") as HTMLElement;
+        const titleEl = document.getElementById(dialog.getAttribute("aria-labelledby") ?? "") as HTMLElement;
+
+        // 1) 전문 유지 + 자르기 클래스 금지 + 줄바꿈 클래스 필수
+        expect(titleEl.textContent, sample.label).toBe(sample.title);
+        expect(titleEl.textContent, sample.label).toContain(sample.mustKeepVerb);
+        const titleClasses = titleEl.className.split(/\s+/);
+        expect(titleClasses, sample.label).toContain("break-keep");
+        expect(titleClasses, sample.label).toContain("[overflow-wrap:anywhere]");
+        expect(titleClasses.some((c) => c.startsWith("line-clamp-")), sample.label).toBe(false);
+        expect(titleClasses, sample.label).not.toContain("truncate");
+        expect(titleClasses, sample.label).not.toContain("overflow-hidden");
+
+        // 2) 실제 컴파일된 CSS에서 제목 클래스의 선언만 읽어 word-break: keep-all · overflow-wrap: anywhere, 자르기 선언 0 확인
+        const titleCss = await compileTokensCss(titleClasses);
+        const titleDecls = titleClasses.flatMap((cls) => {
+          const cssSelector = `.${cls.replace(/[[\]:/]/g, "\\$&")}`;
+          const pattern = cssSelector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const block = new RegExp(`${pattern}\\s*\\{([^}]*)\\}`).exec(titleCss);
+          if (!block) return [];
+          return [...block[1].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((m) => ({
+            prop: m[1],
+            value: m[2].trim(),
+          }));
+        });
+        expect(titleDecls, sample.label).toContainEqual({ prop: "word-break", value: "keep-all" });
+        expect(titleDecls, sample.label).toContainEqual({ prop: "overflow-wrap", value: "anywhere" });
+        expect(
+          titleDecls.filter((d) =>
+            ["-webkit-line-clamp", "line-clamp", "text-overflow", "overflow"].includes(d.prop)
+          ),
+          sample.label
+        ).toEqual([]);
+
+        // 3) 머리 높이가 늘어도(여러 줄·큰 글자) 판은 max-block-size 안에 있고 몸이 축소·스크롤된다
+        expect(dialog.className, sample.label).toContain("dialog-panel");
+        expect(dialog.className, sample.label).toContain("flex-col");
+        expect(header.className, sample.label).toContain("shrink-0");
+        expect(footer.className, sample.label).toContain("shrink-0");
+        expect(body.className, sample.label).toContain("min-h-0");
+        expect(body.className, sample.label).toContain("flex-1");
+        expect(scrollport.className, sample.label).toContain("min-h-0");
+        expect(scrollport.className, sample.label).toContain("flex-1");
+        expect(scrollport.className, sample.label).toContain("overflow-y-auto");
+
+        // 320·390 짧은 화면 + 큰 글자로 머리가 4줄(약 196px)까지 커져 몸 높이가 줄어도 스크롤이 작동한다
+        const panelCap = sample.viewport === 320 ? 416 : 536;
+        const headerHeight = sample.fontSize === "larger" ? 196 : 132;
+        const footerHeight = 112;
+        const bodyClientHeight = panelCap - headerHeight - footerHeight;
+        const contentHeight = 420;
+        expect(bodyClientHeight, sample.label).toBeGreaterThan(0);
+        expect(
+          computeDialogScrollEdges({ scrollTop: 0, clientHeight: bodyClientHeight, scrollHeight: contentHeight }),
+          sample.label
+        ).toEqual({ top: false, bottom: true });
+        expect(
+          computeDialogScrollEdges({
+            scrollTop: Math.floor((contentHeight - bodyClientHeight) / 2),
+            clientHeight: bodyClientHeight,
+            scrollHeight: contentHeight,
+          }),
+          sample.label
+        ).toEqual({ top: true, bottom: true });
+        expect(
+          computeDialogScrollEdges({
+            scrollTop: contentHeight - bodyClientHeight,
+            clientHeight: bodyClientHeight,
+            scrollHeight: contentHeight,
+          }),
+          sample.label
+        ).toEqual({ top: true, bottom: false });
+      }
+    } finally {
+      if (previousFontSize === undefined) {
+        delete document.documentElement.dataset.fontSize;
+      } else {
+        document.documentElement.dataset.fontSize = previousFontSize;
+      }
+    }
   });
 
   it("DialogGroup · DialogFacts · DialogNote: bg-sheet + rounded-lg, 안쪽 그림자 0, 대기·모름 경고색, 회색 안내 상자 0", () => {
@@ -473,9 +643,17 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       "DialogGroup",
       "DialogFacts",
       "DialogNote",
+      "ChannelMemberPanel",
+      "dialog-panel-full",
+      "dialog-panel-width",
+      "tap-target",
+      "focus-visible:focus-ring",
     ]) {
       expect(readme.slice(dialogPartsIdx)).toContain(name);
     }
+    expect(readme.slice(dialogPartsIdx, readme.indexOf("**기계가 재는 것", dialogPartsIdx))).not.toContain(
+      "line-clamp-2"
+    );
   });
 });
 
@@ -513,7 +691,7 @@ describe("창 폭 · 여백 계산값", () => {
   const evaluate = (expression: string, viewport: number): number => {
     const substituted = expression
       .replace(/var\(--spacing-(\d+)\)/g, (_, n: string) => String(px(`spacing-${n}`)))
-      .replace(/var\(--spacing-pane-md\)/g, String(px("spacing-pane-md")))
+      .replace(/var\(--spacing-([a-z][a-z-]*)\)/g, (_, name: string) => String(px(`spacing-${name}`)))
       .replace(/100%/g, String(viewport))
       .replace(/calc/g, "");
     if (!/^[\d\s+\-*/().]+$/.test(substituted)) throw new Error(`not evaluable: ${expression}`);
@@ -545,7 +723,7 @@ describe("창 폭 · 여백 계산값", () => {
   it("가운데 창: 좁은 화면 320 · 390 · 512+32에서 양쪽 16px, 넓은 화면은 512 상한", async () => {
     const base = classesAfter(
       readFileSync(DIALOG_SOURCE_PATH, "utf8"),
-      /"(dialog-panel layer-overlay-surface fixed left-1\/2[^"]*)"/
+      /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/
     );
     const css = await compileTokensCss(base);
     for (const viewport of [320, 390, 544]) {
@@ -565,16 +743,72 @@ describe("창 폭 · 여백 계산값", () => {
     expect(sheet).toContain("sheet-panel");
     const centerBase = classesAfter(
       readFileSync(DIALOG_SOURCE_PATH, "utf8"),
-      /"(dialog-panel layer-overlay-surface fixed left-1\/2[^"]*)"/
+      /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/
     );
-    // DialogContent가 기본 클래스 뒤에 호출부 className을 붙인다(cn). 같은 순서로 합쳐 센다.
-    const merged = [...centerBase.filter((c) => !["left-1/2", "max-w-pane-md", "-translate-x-1/2", "w-full"].includes(c)), ...sheet];
+    const merged = cn(centerBase, sheet).split(/\s+/);
+    expect(merged).not.toContain("dialog-panel-width");
     const css = await compileTokensCss(merged);
     for (const viewport of [320, 390, 428, 768]) {
       const { width, left } = geometry(css, merged, viewport);
       expect(left).toBe(0);
       expect(width).toBe(viewport);
       expect(viewport - (left + width)).toBe(0);
+    }
+  });
+
+  it("채널 멤버 패널(옆 패널 예외): 320 · 390에서 화면 폭 전체, 넓은 화면은 512 상한", async () => {
+    const memberPanel = classesAfter(
+      readFileSync(resolve(process.cwd(), "src/features/channels/ChannelContextControls.tsx"), "utf8"),
+      /className="(dialog-panel-full[^"]*)"/
+    );
+    const centerBase = classesAfter(
+      readFileSync(DIALOG_SOURCE_PATH, "utf8"),
+      /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/
+    );
+    const merged = cn(centerBase, memberPanel).split(/\s+/);
+    expect(merged).not.toContain("dialog-panel-width");
+    expect(merged).toContain("dialog-panel-full");
+    const css = await compileTokensCss(merged);
+    for (const viewport of [320, 390]) {
+      const { width, left } = geometry(css, merged, viewport);
+      expect(width).toBe(viewport);
+      expect(left - width / 2).toBe(0);
+      expect(viewport - (left + width / 2)).toBe(0);
+    }
+    expect(geometry(css, merged, 1280).width).toBe(512);
+  });
+
+  it("호출부가 w-* 폭 클래스를 넘기면 cn()이 dialog-panel-width를 교체해 폭이 조용히 사라지지 않는다 (#7486 r1 M4)", async () => {
+    const overrides = [
+      { className: "w-pane-sm", viewport: 1280, expectedWidth: px("spacing-pane-sm") },
+      { className: "w-pane-md", viewport: 1280, expectedWidth: px("spacing-pane-md") },
+      { className: "w-full", viewport: 390, expectedWidth: 390 },
+    ];
+    for (const { className, viewport, expectedWidth } of overrides) {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      mountedHost?.remove();
+      mountedHost = null;
+
+      mount(
+        createElement(
+          Dialog,
+          { open: true },
+          createElement(
+            DialogContent,
+            { className },
+            createElement(DialogTitle, null, "폭 시험")
+          )
+        )
+      );
+      const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+      const classes = dialog.className.split(/\s+/);
+      expect(classes, className).toContain("dialog-panel");
+      expect(classes, className).toContain(className);
+      expect(classes, className).not.toContain("dialog-panel-width");
+
+      const css = await compileTokensCss(classes);
+      expect(geometry(css, classes, viewport).width, className).toBe(expectedWidth);
     }
   });
 });

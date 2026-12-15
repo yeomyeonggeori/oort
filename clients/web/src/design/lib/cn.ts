@@ -168,11 +168,22 @@ const LAYER_NAMES = [
   "overlay-surface",
 ] as const;
 
+/** Dialog panel inline-size utilities (#7486). Registering them in the `w`
+ * class group makes caller `w-*` overrides (and sheet/full/lightbox roles)
+ * evict `dialog-panel-width` deterministically instead of losing to stylesheet
+ * order. */
+const DIALOG_WIDTH_UTILITIES = [
+  "dialog-panel-width",
+  "dialog-panel-full",
+  "sheet-panel",
+  "lightbox-panel",
+] as const;
+
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
       "font-size": [{ text: [...TEXT_ROLES] }],
-      w: [{ w: [...NAMED_MEASURES] }],
+      w: [{ w: [...NAMED_MEASURES] }, ...DIALOG_WIDTH_UTILITIES],
       "min-w": [{ "min-w": [...NAMED_MEASURES] }],
       "max-w": [{ "max-w": [...NAMED_MEASURES] }],
       h: [{ h: [...NAMED_MEASURES] }],

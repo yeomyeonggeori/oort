@@ -17,9 +17,9 @@ import { useDismissOnEntry } from "@/lib/useDismissOnEntry";
 // House deviations from stock shadcn:
 //   - Q7 close X rule (#7486, modal redesign M4): viewing dialogs with no
 //     cancel button render one close X in DialogHeader (34px circle IconButton,
-//     16px icon, Tooltip) and receive initial focus there. Confirmation and
-//     input dialogs render 0 X buttons, close via Esc and their trailing
-//     secondary cancel button, and receive initial focus on cancel.
+//     44px tap-target below 600px, 16px icon, Tooltip) and receive initial focus
+//     there. Confirmation and input dialogs render 0 X buttons, close via Esc and
+//     their trailing secondary cancel button, and receive initial focus on cancel.
 //   - enter/exit is ADR-0179 D4 (open 200 / close 150) via motion.ts constants.
 //     Radix Presence waits for the CSS animation on data-state=closed only when
 //     Content stays mounted through close. `{open && <DialogContent/>}` unmounts
@@ -200,7 +200,7 @@ export const DialogContent = React.forwardRef<
         <DialogPrimitive.Content
           ref={ref}
           className={cn(
-            "dialog-panel layer-overlay-surface fixed left-1/2 top-8 flex w-full max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg",
+            "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg",
             motion ?? MODAL_CONTENT_MOTION,
             className
           )}
@@ -270,13 +270,13 @@ export interface DialogHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElem
   icon?: React.ReactNode;
   /** 타일 색조. 기본 muted, 에이전트는 agent. */
   iconTone?: "muted" | "agent";
-  /** 창 제목(17/24, 최대 2줄). */
+  /** 창 제목(17/24, 자르지 않고 끝까지 줄바꿈). */
   title?: React.ReactNode;
   /** 제목 옆 선택 종류 칩. */
   chip?: React.ReactNode;
   /** 제목 아래 선택 부제(14/20). */
   description?: React.ReactNode;
-  /** Q7: 취소가 없는 보기 창에서만 켠다. 오른쪽 위 34px 원형 닫기 X를 표시한다. */
+  /** Q7: 취소가 없는 보기 창에서만 켠다. 오른쪽 위 닫기 X(데스크탑 34px 원 · 폰 폭 44px tap-target)를 표시한다. */
   showClose?: boolean;
   /** 닫기 X 접근 이름과 툴팁. 생략하면 공용 사전 common.action.close를 쓴다. */
   closeLabel?: string;
@@ -352,7 +352,7 @@ export const DialogHeader = React.forwardRef<HTMLDivElement, DialogHeaderProps>(
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <DialogTitle
                 {...(titleId !== undefined ? { id: titleId } : {})}
-                className="min-w-0 line-clamp-2 break-keep [overflow-wrap:anywhere]"
+                className="min-w-0 break-keep [overflow-wrap:anywhere]"
               >
                 {title}
               </DialogTitle>
@@ -377,7 +377,7 @@ export const DialogHeader = React.forwardRef<HTMLDivElement, DialogHeaderProps>(
                   label={resolvedCloseLabel}
                   tooltip={false}
                   onClick={onClose}
-                  className="text-ink-muted"
+                  className="tap-target text-ink-muted"
                   data-dialog-close=""
                 >
                   <X aria-hidden="true" className="size-4" />
@@ -512,7 +512,7 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
           ref={setScrollNode}
           data-dialog-scrollport=""
           className={cn(
-            "flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-0",
+            "flex min-h-0 flex-1 flex-col overflow-y-auto rounded-sm px-6 pb-0 focus-visible:focus-ring",
             scrollClassName
           )}
         >

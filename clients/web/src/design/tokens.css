@@ -5378,24 +5378,30 @@
  * minus that step twice. The rhythm scale has no viewport-relative step and
  * max-h-[calc(...)] does not compile, so the measure gets a NAME, exactly as
  * app-shell does for the two-pane grid. The panel body scrolls inside it; the
- * document must never scroll (MOMO-610). */
+ * document must never scroll (MOMO-610). Height cap stays separate from the
+ * width utility below so caller `w-*` overrides evict only the default width
+ * via `cn()` without dropping the height cap (#7486). */
 @utility dialog-panel {
   max-block-size: calc(100dvh - var(--spacing-8) * 2);
-  /* 모든 창(`dialog` · `alertdialog`)이 512 + 32 미만 폭에서 좌우 16px을 남긴다(#7486, M4 Q9).
-   * 390px 화면에서 기본 폭은 358px이다. */
+}
+
+/* 모든 가운데 창(`dialog` · `alertdialog`)이 512 + 32 미만 폭에서 좌우 16px을 남긴다(#7486, M4 Q9).
+ * 390px 화면에서 기본 폭은 358px이다. `cn.ts`의 `w` 묶음에 등록돼 호출부가 `w-*` · `sheet-panel` ·
+ * `dialog-panel-full` · `lightbox-panel`을 넘기면 캐스케이드 순서에 기대지 않고 `cn()`이 교체한다. */
+@utility dialog-panel-width {
   inline-size: calc(100% - var(--spacing-4) * 2);
 }
 
 /* 화면 아래 가장자리에 붙어 올라오는 시트(`left-0 max-w-none translate-x-0`, 메시지 동작 · 이모지)는
- * 가운데 창이 아니다. dialog-panel의 좌우 16px 여백이 걸리면 왼쪽에 붙은 채 오른쪽만 32px 비므로,
- * 이 역할이 폭을 화면 전체(100%)로 되돌린다. 좁은 창 여백은 가운데 창에만 건다(#7486 r1 H1). */
+ * 가운데 창이 아니다. 좁은 창 좌우 16px 여백은 가운데 창에만 걸고, 이 역할이 폭을 화면 전체(100%)로
+ * 덮는다(#7486 r1 H1). */
 @utility sheet-panel {
   inline-size: 100%;
 }
 
-/* 512px 미만에서 화면 폭 전체(100%)를 전제로 발치 실패 문턱(#5711)과 둘째 층 `@container`
- * 양보 문턱(#6527 · #6571 · #6614)이 맞춰진 창(`ChannelMemberPanel`)이 기존 폭 계약을
- * 유지하도록 `dialog-panel`의 좌우 16px 여백을 되돌린다(#7486). */
+/* 채널 멤버 패널(`ChannelMemberPanel`)은 모달이 아니라 옆 패널이라 Q9 「모든 창 좌우 16」의 예외다
+ * (planner 결정, #7486). 512px 미만에서 화면 폭 전체(100%)를 전제로 발치 실패 문턱(#5711)과
+ * 둘째 층 `@container` 양보 문턱(#6527 · #6571 · #6614)이 맞춰져 있다. */
 @utility dialog-panel-full {
   inline-size: 100%;
 }

@@ -348,13 +348,17 @@ describe("반경 축", () => {
     expect(read("dialog.tsx")).toMatch(/\brounded-2xl\b/);
   });
 
-  it("창 부품 토큰과 규칙(#7486): --spacing-dialog-fact-min 140px, 역할 무관 dialog-panel, dialog-scroll-edge", () => {
+  it("창 부품 토큰과 규칙(#7486): --spacing-dialog-fact-min 140px, 역할 무관 dialog-panel-width, dialog-scroll-edge", () => {
     const factMin = SPACING.find((step) => step.name === "dialog-fact-min");
     expect(factMin?.px).toBe(140);
 
     const dialogPanel = /@utility dialog-panel\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
-    expect(dialogPanel).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
+    expect(dialogPanel).toContain("max-block-size: calc(100dvh - var(--spacing-8) * 2);");
     expect(dialogPanel).not.toContain('role="alertdialog"');
+
+    const dialogPanelWidth = /@utility dialog-panel-width\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(dialogPanelWidth).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
+    expect(dialogPanelWidth).not.toContain('role="alertdialog"');
 
     const scrollEdge = /@utility dialog-scroll-edge\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
     expect(scrollEdge).toContain('&[data-scroll-top="true"]::before');

@@ -808,7 +808,7 @@ function OverlayExamples() {
                     />
                     <DialogContent
                       container={host}
-                      className="relative left-auto top-auto w-pane-md translate-x-0 gap-4 p-4"
+                      className="relative left-auto top-auto w-pane-md max-w-full translate-x-0 gap-4 p-4"
                       data-gallery-export="DialogContent"
                       onOpenAutoFocus={preventAutoFocus}
                     >
