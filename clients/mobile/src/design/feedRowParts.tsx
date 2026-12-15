@@ -741,7 +741,9 @@ export function FeedListRow({
         ) : null}
       </View>
       {hasActions ? (
-        <View style={styles.actions} testID={actionsTestID ?? 'feed-row-actions'}>
+        <View
+          style={[styles.actions, largeType && styles.actionsStacked]}
+          testID={actionsTestID ?? 'feed-row-actions'}>
           {actions}
         </View>
       ) : null}
@@ -763,6 +765,9 @@ const buildStyles = (color: Palette) =>
     },
     sectionTitleGroup: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
+      flexShrink: 1,
+      minWidth: 0,
       alignItems: 'baseline',
       gap: space.xs,
     },
@@ -1130,6 +1135,9 @@ const buildStyles = (color: Palette) =>
       gap: FEED_ROW.actionsGap,
       marginTop: FEED_ROW.actionsTop,
       paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
+    },
+    actionsStacked: {
+      paddingLeft: 0,
     },
     footnote: {
       marginTop: FEED_ROW.bodyGap,

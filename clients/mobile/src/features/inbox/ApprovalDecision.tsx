@@ -18,7 +18,13 @@ import {refreshProfileAfterApproval} from '@momo/core/features/approvals/profile
 import {replacePersistedMember} from '../../storage/secureSession';
 import {AccessibilityInfo, Pressable, StyleSheet, View} from 'react-native';
 import {font, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {DangerButton, OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
+import {
+  BUTTON_MAX_SCALE,
+  DangerButton,
+  OutlineButton,
+  PrimaryButton,
+  Sentence,
+} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {dismissApprovalNotifications} from '../../push/approvalNotifications';
 import {useSession} from '../../session/useSession';
@@ -391,6 +397,7 @@ export function ApprovalDecision({
       ]}
       testID={`${testIDPrefix}-approve`}>
       <Sentence
+        maxFontSizeMultiplier={BUTTON_MAX_SCALE}
         style={[
           approveInk
             ? styles.buttonCommitLabel
@@ -424,7 +431,7 @@ export function ApprovalDecision({
         pressed && !busy && styles.pressed,
       ]}
       testID={`${testIDPrefix}-reject`}>
-      <Sentence style={styles.buttonQuietLabel}>
+      <Sentence maxFontSizeMultiplier={BUTTON_MAX_SCALE} style={styles.buttonQuietLabel}>
         {sending === 'reject' ? formatMessage('common.state.sending') : formatMessage('timeline.approval.reject')}
       </Sentence>
     </Pressable>
@@ -457,8 +464,12 @@ export function ApprovalDecision({
       ) : null}
       {pendingConfirm !== null ? (
         <View style={styles.confirmBox} testID={`${testIDPrefix}-confirm`}>
-          <Sentence style={styles.confirmPrompt}>{confirmPrompt}</Sentence>
-          <View style={[styles.buttons, styles.buttonsWrap]}>
+          <Sentence style={styles.confirmPrompt} testID={`${testIDPrefix}-confirm-prompt`}>
+            {confirmPrompt}
+          </Sentence>
+          <View
+            style={[styles.buttons, styles.buttonsWrap]}
+            testID={`${testIDPrefix}-confirm-buttons`}>
             <OutlineButton
               size="small"
               onCard
@@ -491,7 +502,9 @@ export function ApprovalDecision({
           </View>
         </View>
       ) : (
-        <View style={[styles.buttons, confirmBeforeCommit && styles.buttonsWrap]}>
+        <View
+          style={[styles.buttons, confirmBeforeCommit && styles.buttonsWrap]}
+          testID={`${testIDPrefix}-buttons`}>
           {confirmBeforeCommit ? (
             <>
               {rejectButton}
@@ -524,7 +537,7 @@ const DEADLINE_PASSED_LEAD_KEY =
   'inbox.approval.phoneDeadlinePassed';
 
 const buildStyles = (color: Palette) => StyleSheet.create({
-  bar: {gap: space.sm, paddingBottom: space.md},
+  bar: {width: '100%', flexShrink: 1, minWidth: 0, gap: space.sm, paddingBottom: space.md},
   lead: {fontSize: font.meta, color: color.textMuted},
   buttons: {flexDirection: 'row', gap: space.sm},
   buttonsWrap: {flexWrap: 'wrap'},
@@ -539,6 +552,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   inlinePillButton: {
     flex: 0,
     flexGrow: 0,
+    flexShrink: 1,
+    maxWidth: '100%',
     paddingHorizontal: space.lg,
   },
   confirmBox: {

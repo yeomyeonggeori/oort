@@ -75,6 +75,29 @@ export function inboxChipCount(
 /** 「전체」의 처리할 일 바탕 카드에 미리 보여 주는 최대 줄 수(4번째부터는 「모두 보기」로). */
 export const TODO_ALL_PREVIEW_CAP = 3;
 
+/** 「처리할 일」 칩의 「끝난 일」 바탕 카드에 한 번에 그리는 최대 줄 수(시안에 별도 값 없어 20). */
+export const TODO_DONE_PAGE_SIZE = 20;
+
+export interface DoneTodoSlice {
+  visible: InboxTodoEntry[];
+  remaining: number;
+  hasMore: boolean;
+}
+
+/**
+ * 「끝난 일」 목록을 `limit` 건까지만 자르고 남은 건수를 돌려준다(#7512).
+ * 0 이하 값이 와도 최소 1페이지(`TODO_DONE_PAGE_SIZE`)로 보정한다.
+ */
+export function sliceDoneTodoItems(
+  settled: readonly InboxTodoEntry[],
+  limit: number,
+): DoneTodoSlice {
+  const cap = limit > 0 ? limit : TODO_DONE_PAGE_SIZE;
+  const visible = settled.slice(0, cap);
+  const remaining = Math.max(0, settled.length - visible.length);
+  return {visible, remaining, hasMore: remaining > 0};
+}
+
 export type InboxTodoEntry =
   | {
       kind: 'approval';

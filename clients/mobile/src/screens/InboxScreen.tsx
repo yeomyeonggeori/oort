@@ -86,7 +86,9 @@ import {
   isMailboxViewTab,
   partitionMessagesByDay,
   partitionTodoItems,
+  sliceDoneTodoItems,
   TODO_ALL_PREVIEW_CAP,
+  TODO_DONE_PAGE_SIZE,
   type InboxTab,
   type InboxTodoEntry,
   type MailboxView,
@@ -210,11 +212,19 @@ type MailboxListBlock =
   | {kind: 'day-header'; key: string; section: 'today' | 'earlier'; label: string}
   | {kind: 'message'; key: string; entry: MailboxEntry};
 
-type TodoTabBlock = {
-  kind: 'active' | 'done';
-  key: string;
-  items: readonly InboxTodoEntry[];
-};
+type TodoTabBlock =
+  | {
+      kind: 'active';
+      key: string;
+      items: readonly InboxTodoEntry[];
+    }
+  | {
+      kind: 'done';
+      key: string;
+      items: readonly InboxTodoEntry[];
+      totalCount: number;
+      hasMore: boolean;
+    };
 
 export default function InboxScreen({
   active = true,
@@ -257,6 +267,12 @@ export default function InboxScreen({
     [],
   );
   const [tab, setTab] = useState<InboxTab>(initialTab);
+  const [doneVisibleLimit, setDoneVisibleLimit] = useState(TODO_DONE_PAGE_SIZE);
+  useEffect(() => {
+    if (tab !== 'needs-action') {
+      setDoneVisibleLimit(TODO_DONE_PAGE_SIZE);
+    }
+  }, [tab]);
   const mailboxActive = isMailboxViewTab(tab);
   const filter: InboxFilter = isMailboxViewTab(tab)
     ? parseFilter(null, availableFilters)
@@ -450,10 +466,17 @@ export default function InboxScreen({
       blocks.push({kind: 'active', key: 'todo:active', items: todoTabPartition.active});
     }
     if (todoTabPartition.settled.length > 0) {
-      blocks.push({kind: 'done', key: 'todo:done', items: todoTabPartition.settled});
+      const doneSlice = sliceDoneTodoItems(todoTabPartition.settled, doneVisibleLimit);
+      blocks.push({
+        kind: 'done',
+        key: 'todo:done',
+        items: doneSlice.visible,
+        totalCount: todoTabPartition.settled.length,
+        hasMore: doneSlice.hasMore,
+      });
     }
     return blocks;
-  }, [todoTabPartition]);
+  }, [todoTabPartition, doneVisibleLimit]);
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
@@ -861,6 +884,7 @@ export default function InboxScreen({
                             }
                           : undefined
                       }
+                      testID="inbox-section-todo-header"
                       countTestID="inbox-section-todo-count"
                       actionTestID="inbox-todo-see-all"
                     />
@@ -982,6 +1006,20 @@ export default function InboxScreen({
                   <FeedSectionHeader title={formatMessage('inbox.section.doneTodo')} />
                   <FeedWell variant="flat" testID="inbox-done-todo-well">
                     {block.items.map(todo => renderTodoEntry(todo, 'ledger'))}
+                    {block.hasMore ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={formatMessage('inbox.route.phoneLoadMore')}
+                        onPress={() =>
+                          setDoneVisibleLimit(limit => limit + TODO_DONE_PAGE_SIZE)
+                        }
+                        style={({pressed}) => [styles.doneLoadMore, pressed && styles.pressed]}
+                        testID="inbox-done-todo-load-more">
+                        <Text style={styles.doneLoadMoreLabel}>
+                          {formatMessage('inbox.route.phoneLoadMore')}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </FeedWell>
                 </View>
               )
@@ -1215,7 +1253,7 @@ function SignalRow({
   if (!signal.settled) {
     if (signal.kind === 'unclaimed') {
       actions = (
-        <View style={styles.signalActions}>
+        <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
           <PrimaryButton
             size="small"
             label={formatMessage('inbox.signal.claim')}
@@ -1233,7 +1271,7 @@ function SignalRow({
       );
     } else if (signal.kind === 'review_waiting') {
       actions = (
-        <View style={styles.signalActions}>
+        <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
           <PrimaryButton
             size="small"
             label={formatMessage('inbox.signal.openPr')}
@@ -1245,7 +1283,7 @@ function SignalRow({
     } else if (signal.kind === 'address_paused') {
       if (canManageAddress) {
         actions = (
-          <View style={styles.signalActions}>
+          <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
             <OutlineButton
               size="small"
               onCard
@@ -1439,6 +1477,19 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
     },
     loadMoreLabel: {fontSize: font.label, color: color.textMuted},
+    doneLoadMore: {
+      minHeight: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: FEED_ROW.cardPad,
+      paddingVertical: space.xs,
+    },
+    doneLoadMoreLabel: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
     capped: {
       fontSize: font.meta,
       color: color.textFaint,
@@ -1462,6 +1513,9 @@ const buildStyles = (color: Palette) =>
     openPressed: {backgroundColor: color.surfacePressed},
     openLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
     signalActions: {
+      width: '100%',
+      flexShrink: 1,
+      minWidth: 0,
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: FEED_ROW.actionsGap,

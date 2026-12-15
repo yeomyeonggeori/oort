@@ -20,11 +20,13 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {Dimensions, StyleSheet} from 'react-native';
+import {Dimensions, StyleSheet, Text} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {BUTTON_MAX_SCALE} from '../src/design/atoms';
+import {FEED_ROW, TOUCH_TARGET} from '../src/design/tokens';
 import {
   ConnectionProvider,
   NO_FEED,
@@ -36,6 +38,8 @@ import {
   inboxTabsFor,
   partitionMessagesByDay,
   partitionTodoItems,
+  sliceDoneTodoItems,
+  TODO_DONE_PAGE_SIZE,
 } from '../src/features/inbox/inboxSections';
 import {
   canActOnSignalAddress,
@@ -224,6 +228,8 @@ interface World {
   }>;
   pendingApprovals?: unknown[];
   settledApprovals?: unknown[];
+  rejectedApprovals?: unknown[];
+  expiredApprovals?: unknown[];
   readStates?: unknown[];
   mentionMessages?: unknown[];
   agentRuns?: unknown[];
@@ -297,6 +303,12 @@ function installFetch(world: World = {}) {
       }
       if (status === 'approved') {
         return json(200, {approvals: world.settledApprovals ?? []});
+      }
+      if (status === 'rejected') {
+        return json(200, {approvals: world.rejectedApprovals ?? []});
+      }
+      if (status === 'expired') {
+        return json(200, {approvals: world.expiredApprovals ?? []});
       }
       return json(200, {approvals: []});
     }
@@ -783,6 +795,139 @@ describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 �
     await waitFor(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy(), SETTLE);
     expect(screen.queryByTestId('team-memory-notice-row-tm-secret')).toBeNull();
   });
+
+  it('순수 함수 sliceDoneTodoItems가 20건 상한과 남은 건수 경계를 정확히 계산한다', () => {
+    const makeFakeEntry = (index: number) => ({
+      kind: 'signal' as const,
+      key: `signal:s-${index}`,
+      atMs: NOW - index * MIN,
+      settled: true,
+      signal: {
+        id: `s-${index}`,
+        kind: 'unclaimed' as const,
+        title: `신호 ${index}`,
+        channelName: 'qa',
+        preview: '끝남',
+        atMs: NOW - index * MIN,
+        unread: false,
+        settled: true,
+      },
+    });
+    const list150 = Array.from({length: 150}, (_, index) => makeFakeEntry(index));
+    expect(TODO_DONE_PAGE_SIZE).toBe(20);
+    expect(sliceDoneTodoItems([], 20)).toEqual({visible: [], remaining: 0, hasMore: false});
+    expect(sliceDoneTodoItems(list150.slice(0, 20), 20)).toMatchObject({
+      remaining: 0,
+      hasMore: false,
+    });
+    expect(sliceDoneTodoItems(list150.slice(0, 21), 20)).toMatchObject({
+      remaining: 1,
+      hasMore: true,
+    });
+    expect(sliceDoneTodoItems(list150, 20).visible).toHaveLength(20);
+    expect(sliceDoneTodoItems(list150, 20).remaining).toBe(130);
+    expect(sliceDoneTodoItems(list150, 0).visible).toHaveLength(20);
+  });
+
+  const makeSettledApprovals = (
+    count: number,
+    status: 'approved' | 'rejected' | 'expired',
+    offset: number,
+  ) =>
+    Array.from({length: count}, (_, i) => {
+      const idx = offset + i;
+      return wireApproval({
+        id: `eeeeeeee-1111-4111-8111-${String(idx).padStart(12, '0')}`,
+        status,
+        decidedBy: ME,
+        decidedAtMs: NOW - (idx + 1) * MIN,
+        createdAtMs: NOW - (idx + 2) * MIN,
+      });
+    });
+
+  it('끝난 일이 20건 이하이면 모두 그리고 「더 보기」 단추를 숨긴다', async () => {
+    installFetch({settledApprovals: makeSettledApprovals(20, 'approved', 0)});
+    mountInbox({initialTab: 'needs-action'});
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+    expect(
+      within(screen.getByTestId('inbox-done-todo-well')).getAllByTestId(/^feed-row-approval:/),
+    ).toHaveLength(20);
+    expect(screen.queryByTestId('inbox-done-todo-load-more')).toBeNull();
+  });
+
+  it('끝난 일이 20건을 넘으면 처음 20건만 그리고 「더 보기」로 20건씩 이어 그리며 탭을 나갔다 오면 다시 접힌다', async () => {
+    installFetch({
+      settledApprovals: makeSettledApprovals(25, 'approved', 0),
+      rejectedApprovals: makeSettledApprovals(15, 'rejected', 25),
+      expiredApprovals: makeSettledApprovals(5, 'expired', 40),
+    });
+    mountInbox({initialTab: 'needs-action'});
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+
+    const doneRows = () =>
+      within(screen.getByTestId('inbox-done-todo-well')).getAllByTestId(/^feed-row-approval:/);
+
+    expect(doneRows()).toHaveLength(20);
+    // 최신순 0번은 보이고 20번(21번째)은 아직 그려지지 않는다.
+    expect(
+      within(screen.getByTestId('inbox-done-todo-well')).getByTestId(
+        'feed-row-approval:eeeeeeee-1111-4111-8111-000000000000',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('inbox-done-todo-well')).queryByTestId(
+        'feed-row-approval:eeeeeeee-1111-4111-8111-000000000020',
+      ),
+    ).toBeNull();
+
+    const loadMoreBtn = screen.getByTestId('inbox-done-todo-load-more');
+    expect(loadMoreBtn.props.accessibilityRole).toBe('button');
+    expect(loadMoreBtn).toHaveTextContent('더 보기');
+    const loadMoreStyle = StyleSheet.flatten(loadMoreBtn.props.style) ?? {};
+    expect(loadMoreStyle.minHeight).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    expect(loadMoreStyle.height).toBeUndefined();
+
+    // 1회 누름 → 40건
+    fireEvent.press(loadMoreBtn);
+    expect(doneRows()).toHaveLength(40);
+    expect(
+      within(screen.getByTestId('inbox-done-todo-well')).getByTestId(
+        'feed-row-approval:eeeeeeee-1111-4111-8111-000000000020',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId('inbox-done-todo-load-more')).toBeTruthy();
+
+    // 2회 누름 → 45건, 남은 건수 0이므로 「더 보기」가 사라진다.
+    fireEvent.press(screen.getByTestId('inbox-done-todo-load-more'));
+    expect(doneRows()).toHaveLength(45);
+    expect(
+      within(screen.getByTestId('inbox-done-todo-well')).getByTestId(
+        'feed-row-approval:eeeeeeee-1111-4111-8111-000000000044',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('inbox-done-todo-load-more')).toBeNull();
+
+    // 다른 칩으로 나갔다 돌아오면 다시 처음 20건으로 접힌다.
+    fireEvent.press(screen.getByTestId('inbox-tab-all'));
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+    expect(doneRows()).toHaveLength(20);
+    expect(screen.getByTestId('inbox-done-todo-load-more')).toBeTruthy();
+  });
+
+  it('끝난 일이 최대 150건(3상태 × 50건)이어도 첫 화면은 20건 상한을 지킨다', async () => {
+    installFetch({
+      settledApprovals: makeSettledApprovals(50, 'approved', 0),
+      rejectedApprovals: makeSettledApprovals(50, 'rejected', 50),
+      expiredApprovals: makeSettledApprovals(50, 'expired', 100),
+    });
+    mountInbox({initialTab: 'needs-action'});
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+    expect(
+      within(screen.getByTestId('inbox-done-todo-well')).getAllByTestId(/^feed-row-approval:/),
+    ).toHaveLength(20);
+    expect(screen.getByTestId('inbox-done-todo-load-more')).toBeTruthy();
+  });
 });
 
 // =============================================================================
@@ -1210,10 +1355,10 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
     expect(humanButtons[0].props.accessibilityLabel).not.toContain('Agent');
   });
 
-  it('가장 큰 글자(AX5 · 375pt 좁은 폭)에서 모두 보기 · 승인/거부 · 확인/취소 · 신호 조작이 가려지지 않는다', async () => {
+  it('기본 글자(1.0 · 390pt)에서는 한 줄 규격(.r1 row · sourceMinWidth 56 · 한 줄 줄임표 · 단추 들여쓰기)을 지킨다', async () => {
     const baseWindow = Dimensions.get('window');
-    const ax5 = {...baseWindow, width: 375, height: 812, fontScale: 3.571};
-    Dimensions.set({window: ax5, screen: ax5});
+    const defaultWindow = {...baseWindow, width: 390, height: 844, fontScale: 1.0};
+    Dimensions.set({window: defaultWindow, screen: defaultWindow});
     try {
       installFetch({
         role: 'owner',
@@ -1221,31 +1366,248 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
         inboxItems: [wireInboxItem('m1')],
       });
       mountInbox({signals: [makeSignals()[0]]});
-      await waitFor(() => expect(screen.getByTestId('inbox-todo-see-all')).toBeTruthy(), SETTLE);
+      await waitFor(() => expect(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`)).toBeTruthy(), SETTLE);
+
+      const baseApprovalRow = screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`);
+      expect(
+        StyleSheet.flatten(within(baseApprovalRow).getByTestId('feed-row-head').props.style)
+          .flexDirection,
+      ).toBe('row');
+      const baseSource = screen.getByTestId(`mailbox-source-approval:${AP_PENDING}`);
+      expect(baseSource.props.numberOfLines).toBe(1);
+      expect(StyleSheet.flatten(baseSource.props.style).flex).toBe(1);
+      expect(StyleSheet.flatten(baseSource.props.style).minWidth).toBe(FEED_ROW.sourceMinWidth);
+      expect(
+        StyleSheet.flatten(within(baseApprovalRow).getByTestId('feed-row-time').props.style)
+          .marginLeft,
+      ).toBe('auto');
+      expect(
+        StyleSheet.flatten(within(baseApprovalRow).getByTestId('feed-row-actions').props.style)
+          .paddingLeft,
+      ).toBe(FEED_ROW.face + FEED_ROW.leadGap);
+    } finally {
+      cleanup();
+      Dimensions.set({window: baseWindow, screen: baseWindow});
+    }
+  });
+
+  it('가장 큰 글자(AX5 · 375pt)에서는 출처가 온전한 폭으로 내려가며 결정·신호·모두 보기 단추가 잘리거나 가려지지 않고 실제로 눌린다', async () => {
+    const baseWindow = Dimensions.get('window');
+    const ax5 = {...baseWindow, width: 375, height: 812, fontScale: 3.571};
+    Dimensions.set({window: ax5, screen: ax5});
+
+    const effectiveTouchHeight = (node: ReturnType<typeof screen.getByTestId>): number => {
+      const style = StyleSheet.flatten(node.props.style) ?? {};
+      const base =
+        typeof style.minHeight === 'number'
+          ? style.minHeight
+          : typeof style.height === 'number'
+            ? style.height
+            : 0;
+      const slop = node.props.hitSlop;
+      if (typeof slop === 'number') return base + slop * 2;
+      if (slop && typeof slop === 'object') {
+        const top = typeof slop.top === 'number' ? slop.top : 0;
+        const bottom = typeof slop.bottom === 'number' ? slop.bottom : 0;
+        return base + top + bottom;
+      }
+      return base;
+    };
+
+    const expectNoClipContainer = (node: ReturnType<typeof screen.getByTestId>) => {
+      const style = StyleSheet.flatten(node.props.style) ?? {};
+      expect(style.height).toBeUndefined();
+      expect(style.maxHeight).toBeUndefined();
+      expect(style.overflow).not.toBe('hidden');
+    };
+
+    const expectReachableButton = (
+      node: ReturnType<typeof screen.getByTestId>,
+      options: {expectButtonScaleCap?: boolean} = {},
+    ) => {
+      expect(node.props.accessibilityRole).toBe('button');
+      expect(node.props.disabled).not.toBe(true);
+      const style = StyleSheet.flatten(node.props.style) ?? {};
+      expect(style.display).not.toBe('none');
+      expect(style.opacity).not.toBe(0);
+      expect(effectiveTouchHeight(node)).toBeGreaterThanOrEqual(TOUCH_TARGET);
+
+      const labels = within(node).UNSAFE_getAllByType(Text);
+      expect(labels.length).toBeGreaterThan(0);
+      for (const label of labels) {
+        expect(label.props.numberOfLines).toBeUndefined();
+        if (options.expectButtonScaleCap) {
+          expect(label.props.maxFontSizeMultiplier).toBe(BUTTON_MAX_SCALE);
+        }
+      }
+    };
+
+    try {
+      const spies = {
+        onClaim: jest.fn(),
+        onOpen: jest.fn(),
+      };
+      const fixture = installFetch({
+        role: 'owner',
+        pendingApprovals: [wireApproval()],
+        inboxItems: [wireInboxItem('m1')],
+        teamMemoryNotices: [
+          {
+            id: 'tm-ax5',
+            kind: 'rollout_required',
+            summaryLine: 'rollout',
+            createdAt: new Date(NOW - HOUR).toISOString(),
+            readAt: null,
+          },
+        ],
+      });
+      mountInbox({signals: [makeSignals(spies)[0]]});
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-todo-see-all')).toBeTruthy();
+        expect(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`)).toBeTruthy();
+        expect(screen.getByTestId('team-memory-notice-row-tm-ax5')).toBeTruthy();
+        expect(screen.getByTestId('mailbox-row-inbox:m1')).toBeTruthy();
+      }, SETTLE);
+
+      // (a) 승인 · 신호 · 팀 기억 · 메시지 모든 줄의 머리/출처/시각이 세로 스택 + 무제한 줄바꿈 + 56pt 폭 갇힘 해제
+      const rowChecks: ReadonlyArray<{rowId: string; sourceId: string; titleId?: string}> = [
+        {
+          rowId: `mailbox-row-approval:${AP_PENDING}`,
+          sourceId: `mailbox-source-approval:${AP_PENDING}`,
+          titleId: `mailbox-title-approval:${AP_PENDING}`,
+        },
+        {
+          rowId: 'inbox-signal-row-sig-unclaimed',
+          sourceId: 'inbox-signal-source-sig-unclaimed',
+          titleId: 'inbox-signal-title-sig-unclaimed',
+        },
+        {
+          rowId: 'team-memory-notice-row-tm-ax5',
+          sourceId: 'team-memory-notice-source-tm-ax5',
+        },
+        {
+          rowId: 'mailbox-row-inbox:m1',
+          sourceId: 'mailbox-source-inbox:m1',
+          titleId: 'mailbox-title-inbox:m1',
+        },
+      ];
+
+      for (const check of rowChecks) {
+        const row = screen.getByTestId(check.rowId);
+        const head = within(row).getByTestId('feed-row-head');
+        const headStyle = StyleSheet.flatten(head.props.style) ?? {};
+        expect(headStyle.flexDirection).toBe('column');
+        expect(headStyle.alignItems).toBe('stretch');
+        expect(headStyle.minWidth).toBe(0);
+
+        const sourceNode = screen.getByTestId(check.sourceId);
+        const sourceStyle = StyleSheet.flatten(sourceNode.props.style) ?? {};
+        expect(sourceNode.props.numberOfLines).toBeUndefined();
+        expect(sourceStyle.flex).toBeUndefined();
+        expect(sourceStyle.flexBasis).toBeUndefined();
+        expect(sourceStyle.minWidth).not.toBe(FEED_ROW.sourceMinWidth);
+
+        const timeNode = within(row).getByTestId('feed-row-time');
+        const timeStyle = StyleSheet.flatten(timeNode.props.style) ?? {};
+        expect(timeNode.props.numberOfLines).toBeUndefined();
+        expect(timeStyle.marginLeft).toBeUndefined();
+
+        if (check.titleId !== undefined) {
+          expect(screen.getByTestId(check.titleId).props.numberOfLines).toBe(2);
+        }
+      }
+
+      // (b) 묶음 머리와 「모두 보기」 단추: 줄바꿈 허용 · 클립 없음 · 44pt 이상 터치 영역
+      const todoHeader = screen.getByTestId('inbox-section-todo-header');
+      expectNoClipContainer(todoHeader);
+      expect(StyleSheet.flatten(todoHeader.props.style).flexWrap).toBe('wrap');
+      expectReachableButton(screen.getByTestId('inbox-todo-see-all'));
+
+      // (c) 승인 단추 줄: 좌측 들여쓰기 0(카드 온전한 폭) · 폭 100% + flexShrink 1 + flexWrap wrap · 실제 확인/취소/전송
+      const approvalRow = screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`);
+      const approvalActionsBox = within(approvalRow).getByTestId('feed-row-actions');
+      expectNoClipContainer(approvalActionsBox);
+      const approvalActionsBoxStyle = StyleSheet.flatten(approvalActionsBox.props.style) ?? {};
+      expect(approvalActionsBoxStyle.flexDirection).toBe('row');
+      expect(approvalActionsBoxStyle.flexWrap).toBe('wrap');
+      expect(approvalActionsBoxStyle.paddingLeft).toBe(0);
+
+      const decisionBar = screen.getByTestId(`inbox-approval-${AP_PENDING}-actions`);
+      expectNoClipContainer(decisionBar);
+      const decisionBarStyle = StyleSheet.flatten(decisionBar.props.style) ?? {};
+      expect(decisionBarStyle.width).toBe('100%');
+      expect(decisionBarStyle.flexShrink).toBe(1);
+      expect(decisionBarStyle.minWidth).toBe(0);
+
+      const decisionButtons = screen.getByTestId(`inbox-approval-${AP_PENDING}-buttons`);
+      expectNoClipContainer(decisionButtons);
+      expect(StyleSheet.flatten(decisionButtons.props.style).flexWrap).toBe('wrap');
 
       for (const id of [
-        'inbox-todo-see-all',
         `inbox-approval-${AP_PENDING}-reject`,
         `inbox-approval-${AP_PENDING}-approve`,
-        'inbox-signal-claim-sig-unclaimed',
-        'inbox-signal-open-sig-unclaimed',
       ]) {
-        const node = screen.getByTestId(id);
-        const flat = StyleSheet.flatten(node.props.style) ?? {};
-        expect(flat.display).not.toBe('none');
-        expect(flat.opacity).not.toBe(0);
+        const btn = screen.getByTestId(id);
+        expectReachableButton(btn, {expectButtonScaleCap: true});
+        const btnStyle = StyleSheet.flatten(btn.props.style) ?? {};
+        expect(btnStyle.maxWidth).toBe('100%');
+        expect(btnStyle.flexShrink).toBe(1);
       }
 
+      // 승인 누름 → 확인 상자 열림(문장 줄바꿈 제한 없음 · 단추 감싸기 · 취소 0회 → 확정 1회)
       fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-      for (const id of [
-        `inbox-approval-${AP_PENDING}-confirm-cancel`,
-        `inbox-approval-${AP_PENDING}-confirm-commit`,
-      ]) {
-        const node = screen.getByTestId(id);
-        const flat = StyleSheet.flatten(node.props.style) ?? {};
-        expect(flat.display).not.toBe('none');
-        expect(flat.opacity).not.toBe(0);
-      }
+      const confirmBox = screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`);
+      expectNoClipContainer(confirmBox);
+      expect(
+        screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-prompt`).props.numberOfLines,
+      ).toBeUndefined();
+      const confirmButtons = screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-buttons`);
+      expectNoClipContainer(confirmButtons);
+      expect(StyleSheet.flatten(confirmButtons.props.style).flexWrap).toBe('wrap');
+
+      expectReachableButton(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`), {
+        expectButtonScaleCap: true,
+      });
+      expectReachableButton(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`), {
+        expectButtonScaleCap: true,
+      });
+
+      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+      expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeNull();
+      expect(fixture.decisions).toHaveLength(0);
+
+      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+      await waitFor(() => expect(fixture.decisions).toHaveLength(1), SETTLE);
+      expect(fixture.decisions[0]).toMatchObject({approvalId: AP_PENDING, approve: true});
+
+      // (d) 신호 조작 줄: 폭 100% + flexWrap wrap + 실제 누름 동작
+      const signalActions = screen.getByTestId('inbox-signal-actions-sig-unclaimed');
+      expectNoClipContainer(signalActions);
+      const signalActionsStyle = StyleSheet.flatten(signalActions.props.style) ?? {};
+      expect(signalActionsStyle.width).toBe('100%');
+      expect(signalActionsStyle.flexShrink).toBe(1);
+      expect(signalActionsStyle.minWidth).toBe(0);
+      expect(signalActionsStyle.flexWrap).toBe('wrap');
+
+      const claimBtn = screen.getByTestId('inbox-signal-claim-sig-unclaimed');
+      const openBtn = screen.getByTestId('inbox-signal-open-sig-unclaimed');
+      expectReachableButton(claimBtn, {expectButtonScaleCap: true});
+      expectReachableButton(openBtn, {expectButtonScaleCap: true});
+      fireEvent.press(claimBtn);
+      fireEvent.press(openBtn);
+      expect(spies.onClaim).toHaveBeenCalledTimes(1);
+      expect(spies.onOpen).toHaveBeenCalledTimes(1);
+
+      // (e) 「모두 보기」 실제 누름 → 처리할 일 탭으로 이동
+      fireEvent.press(screen.getByTestId('inbox-todo-see-all'));
+      await waitFor(
+        () =>
+          expect(screen.getByTestId('inbox-tab-needs-action').props.accessibilityState).toEqual({
+            selected: true,
+          }),
+        SETTLE,
+      );
     } finally {
       cleanup();
       Dimensions.set({window: baseWindow, screen: baseWindow});
