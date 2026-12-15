@@ -276,9 +276,9 @@ pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
     hosted_inbox_notify_payload, hosted_inbox_recipients_in_tx, list_hosted_inbox_in_tx,
-    parse_hosted_inbox_notify_payload, HostedInboxCursor, HostedInboxCursorError, HostedInboxEvent,
-    HostedInboxPage, HostedInboxReadError, HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX,
-    HOSTED_INBOX_NOTIFY_CHANNEL,
+    list_hosted_inbox_within_floors_in_tx, parse_hosted_inbox_notify_payload, HostedInboxCursor,
+    HostedInboxCursorError, HostedInboxEvent, HostedInboxPage, HostedInboxReadError,
+    HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX, HOSTED_INBOX_NOTIFY_CHANNEL,
 };
 pub use huddle::{
     active_huddle, join_huddle, leave_huddle, start_huddle, Huddle, HuddleActor, HuddleError,
@@ -372,8 +372,8 @@ pub use message::{
     find_message_in_tx, guest_redacted_subscription_notice_body,
     guest_redacted_subscription_notice_body_by_kind, list_channel_page,
     list_channel_page_within_floor, list_messages, list_thread_replies,
-    message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
-    patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
+    list_thread_replies_within_floor, message_ids_within_floor_in_tx, newest_channel_page_sql,
+    parse_replies_cursor, patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
     redact_paged_messages_for_guest, send_message, send_message_in_tx,
     send_message_with_mentions_and_refs_in_tx, send_message_with_mentions_in_tx,
     send_message_with_mentions_via_in_tx, send_run_line_in_tx, send_signed_message_in_tx,

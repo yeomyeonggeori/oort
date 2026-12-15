@@ -67,6 +67,8 @@ use momo_messaging::{
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::read_floor::{is_read_floor_narrowed_in_tx, ReadFloorSnapshot};
+
 /// Why a slice could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum StreamError {
@@ -74,6 +76,10 @@ pub enum StreamError {
     /// a revision below 1). Each variant carries its own sentence.
     #[error("{0}")]
     Refused(InteractionRefused),
+    /// The agent's channel read grant was narrowed or revoked after the context
+    /// was built, so no slice of the answer may be published (ADR-0229 D1-5, #7437).
+    #[error("channel read tier narrowed or revoked before publish")]
+    ReadFloorNarrowed,
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -133,6 +139,10 @@ pub struct MessageStream {
     root_id: Option<Uuid>,
     /// What the message says about itself, from its first slice — see rule 4.
     props: Value,
+    /// Channel read floor captured at context build (#7437); re-checked before opening or growing
+    /// the durable answer.
+    read_floor: ReadFloorSnapshot,
+    access_layer_enabled: bool,
     message_id: Option<Uuid>,
     rev: i64,
     body: String,
@@ -153,6 +163,33 @@ impl MessageStream {
         root_id: Option<Uuid>,
         props: Value,
     ) -> Self {
+        Self::with_read_floor(
+            pool,
+            workspace_id,
+            channel_id,
+            author_member_id,
+            run_id,
+            reply_to_id,
+            root_id,
+            props,
+            ReadFloorSnapshot::Exempt,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_read_floor(
+        pool: PgPool,
+        workspace_id: Uuid,
+        channel_id: Uuid,
+        author_member_id: Uuid,
+        run_id: Uuid,
+        reply_to_id: Option<Uuid>,
+        root_id: Option<Uuid>,
+        props: Value,
+        read_floor: ReadFloorSnapshot,
+        access_layer_enabled: bool,
+    ) -> Self {
         MessageStream {
             pool,
             workspace_id,
@@ -162,6 +199,8 @@ impl MessageStream {
             reply_to_id,
             root_id,
             props: opening_props(props, run_id),
+            read_floor,
+            access_layer_enabled,
             message_id: None,
             rev: 0,
             body: String::new(),
@@ -247,9 +286,23 @@ impl MessageStream {
         let root_id = self.root_id;
         let body = self.visible().to_string();
         let props = self.props.clone();
+        let read_floor = self.read_floor;
+        let access_layer_enabled = self.access_layer_enabled;
 
         let sent = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                if is_read_floor_narrowed_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    author_member_id,
+                    access_layer_enabled,
+                    read_floor,
+                )
+                .await?
+                {
+                    return Ok(None);
+                }
                 // The spine that keeps the thread's rollup (#4622): when `root_id` is
                 // set this is the write that creates the answer *inside* the thread,
                 // so it is also the one that must move the root's 「답글 N개」. With
@@ -283,9 +336,11 @@ impl MessageStream {
                     },
                 )
                 .await
+                .map(Some)
             })
         })
-        .await?;
+        .await?
+        .ok_or(StreamError::ReadFloorNarrowed)?;
 
         self.message_id = Some(sent.message.id);
         // Rule 2: a re-claimed turn resumes the counter it left behind. Starting
@@ -309,8 +364,11 @@ impl MessageStream {
     /// One `PATCH`-shaped slice: the whole body so far at the next revision.
     async fn grow(&mut self, message_id: Uuid, is_final: bool) -> Result<(), StreamError> {
         let workspace_id = self.workspace_id;
+        let channel_id = self.channel_id;
         let author_member_id = self.author_member_id;
         let body = self.visible().to_string();
+        let read_floor = self.read_floor;
+        let access_layer_enabled = self.access_layer_enabled;
         let edit = StreamEdit {
             rev: self.rev + 1,
             is_final,
@@ -322,6 +380,18 @@ impl MessageStream {
 
         let outcome = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                if is_read_floor_narrowed_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    author_member_id,
+                    access_layer_enabled,
+                    read_floor,
+                )
+                .await?
+                {
+                    return Ok(None);
+                }
                 stream_message_body_in_tx(
                     conn,
                     workspace_id,
@@ -332,9 +402,11 @@ impl MessageStream {
                     EditedFrameRefs::OmitForNonAppRole,
                 )
                 .await
+                .map(Some)
             })
         })
         .await?
+        .ok_or(StreamError::ReadFloorNarrowed)?
         .map_err(StreamError::Refused)?;
 
         // Advance only on an accepted write. A `Stale` outcome means something

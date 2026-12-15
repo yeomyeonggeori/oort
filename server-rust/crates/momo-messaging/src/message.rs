@@ -2322,6 +2322,66 @@ pub async fn list_channel_page_within_floor(
         .map_err(DbError::from)
 }
 
+/// [`thread_replies_sql`] plus a [`ChannelPageReadFloor`] (#7437, ADR-0229 D3).
+/// Splices the same [`agent_read_floor_predicate`] used by [`list_channel_page_within_floor`]
+/// and [`message_ids_within_floor_in_tx`] directly into the SQL `WHERE` clause so rows outside
+/// the floor are filtered *before* `LIMIT` and `next_cursor` are decided.
+fn thread_replies_within_floor_sql(floor: ChannelPageReadFloor) -> String {
+    let floor = agent_read_floor_predicate(floor, "$1", "$5", "$6", "$7");
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 AND m.root_id = $2 AND m.seq > $3 \
+            AND {floor} \
+          ORDER BY m.seq ASC \
+          LIMIT $4"
+    )
+}
+
+/// [`list_thread_replies`] held to `floor` (ADR-0229 D3, #7437). Filters in SQL before
+/// over-reading `limit + 1`, so the returned page fills with readable replies and `next_cursor`
+/// is `None` whenever no further readable reply exists.
+pub async fn list_thread_replies_within_floor(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    root_id: Uuid,
+    cursor: Option<i64>,
+    limit: i64,
+    floor: ChannelPageReadFloor,
+) -> Result<ThreadReplyPage, DbError> {
+    let sql = thread_replies_within_floor_sql(floor);
+    let (agent_member_id, approved_at) = floor.parts();
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(root_id)
+        .bind(cursor.unwrap_or(0))
+        .bind(limit + 1)
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+
+    let has_more = rows.len() as i64 > limit;
+    let messages: Vec<PagedMessage> = rows
+        .iter()
+        .take(limit as usize)
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)?;
+    let next_cursor = if has_more {
+        messages.last().map(|paged| paged.message.seq)
+    } else {
+        None
+    };
+    Ok(ThreadReplyPage {
+        messages,
+        next_cursor,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // threads (B4.1 — Swift `MessageRoutes.replies` + the send's rootId branch)
 // ---------------------------------------------------------------------------
