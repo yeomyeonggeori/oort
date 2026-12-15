@@ -2,7 +2,6 @@ import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { themeCacheKey } from "@momo/core/design/themeCache";
 import { userThemeIdOf, type UserTheme } from "@momo/core/design/userTheme";
 import {
-  getAppearance,
   getEffectiveAppearance,
   getPreviewUserTheme,
   isTryOnActive,
@@ -56,7 +55,7 @@ const THEME_COLOR_SELECTOR = "meta[name='theme-color'][media]";
 
 export function createDerivedApplier(options: DerivedApplierOptions = {}): { sync(): void } {
   // 유리는 지금 모양의 사이드바 띠까지 든 색을 읽는다(#6186): 띠 위 글자 보정이 띠 위 합성을 재야 한다.
-  registerGlassSourcesResolver((ref, signal) => glassSourcesFor(ref, signal, getAppearance().overrides));
+  registerGlassSourcesResolver((ref, signal) => glassSourcesFor(ref, signal, getEffectiveAppearance().overrides));
   /** 이 문서에 꽂아 둔 변수(이름 → 값). */
   const applied = new Map<string, string>();
   // 부트 스크립트가 캐시로 먼저 꽂은 변수도 걷을 수 있게 이름을 받아 둔다. 값은 비워 둔다(부트가 실제로 꽂았는지 모르므로, 다음

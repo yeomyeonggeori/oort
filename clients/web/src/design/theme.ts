@@ -462,6 +462,19 @@ export function subscribeTheme(listener: () => void): () => void {
   };
 }
 
+/**
+ * 화면에 그리는 쪽(배경 · 유리 · 말풍선 · 스레드 배치)의 구독: 저장된 모양이 바뀔 때와 입어 보기 덮어쓰기가 켜지거나 걷힐 때
+ * 모두 부른다(#6245). 입어 본 모양과 적용한 모양이 같은 소비자를 지나게 하는 길이다. 저장소는 건드리지 않는다.
+ */
+export function subscribeEffectiveAppearance(listener: () => void): () => void {
+  const offTheme = subscribeTheme(listener);
+  const offPreview = subscribePreview(listener);
+  return () => {
+    offTheme();
+    offPreview();
+  };
+}
+
 export function getTheme(): ThemeChoice {
   return appearance.scheme;
 }
@@ -555,6 +568,11 @@ export function useFontMono(): string | undefined {
 /** 레코드 전체. `commit`이 바뀔 때만 새 객체가 되므로 스냅샷으로 안전하다. */
 export function useAppearance(): AppearanceState {
   return useSyncExternalStore(subscribeTheme, getAppearance, getAppearance);
+}
+
+/** 화면에 실제로 그려지는 외양 전체(입어 보기 중이면 입어 본 모양). 설정 행처럼 저장값을 고치는 곳은 `useAppearance`를 쓴다. */
+export function useEffectiveAppearance(): AppearanceState {
+  return useSyncExternalStore(subscribeEffectiveAppearance, getEffectiveAppearance, getEffectiveAppearance);
 }
 
 export function useThemeRef(): ThemeRef {
