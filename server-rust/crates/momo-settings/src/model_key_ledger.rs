@@ -1718,6 +1718,98 @@ pub async fn read_model_key_period_state_in_worker_tx(
     })
 }
 
+/// DB-stored workspace monthly cap and per-run task budget caps read by the worker
+/// before evaluating candidates (enforced authoritatively inside `model_key_ledger_reserve`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ModelKeyDbCaps {
+    pub workspace_monthly_cap_micro_usd: Option<i64>,
+    pub task_limit_micro_usd: Option<i64>,
+}
+
+/// Read the active `model_pricing` rate card for `(workspace_id, model)` using the exact same
+/// prefix-matching and precedence rules as `model_key_ledger_reserve` (workspace override first,
+/// longest prefix match, `effective_from <= now()`).
+pub async fn read_model_rate_card_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    model: &str,
+) -> Result<Option<ModelRateCard>, DbError> {
+    let trimmed = model.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let row = sqlx::query(
+        "SELECT mp.id, \
+                'model_pricing:' || mp.id::text || '@' \
+                  || pg_catalog.floor(EXTRACT(EPOCH FROM mp.effective_from))::bigint::text AS pricing_version, \
+                pg_catalog.round(mp.input_micro_usd_per_token * 1000000)::bigint AS in_pico, \
+                pg_catalog.round(mp.output_micro_usd_per_token * 1000000)::bigint AS out_pico, \
+                pg_catalog.round(mp.cache_write_micro_usd_per_token * 1000000)::bigint AS cw_pico, \
+                pg_catalog.round(mp.cache_read_micro_usd_per_token * 1000000)::bigint AS cr_pico, \
+                CASE WHEN mp.reasoning_micro_usd_per_token IS NULL THEN NULL \
+                     ELSE pg_catalog.round(mp.reasoning_micro_usd_per_token * 1000000)::bigint \
+                END AS reason_pico \
+           FROM public.model_pricing mp \
+          WHERE (mp.workspace_id IS NULL OR mp.workspace_id = $1) \
+            AND mp.currency = 'USD' \
+            AND mp.effective_from <= now() \
+            AND pg_catalog.starts_with( \
+                  pg_catalog.replace(pg_catalog.regexp_replace(pg_catalog.lower($2), '^[^/]+/', ''), '.', '-'), \
+                  mp.model \
+                ) \
+          ORDER BY (mp.workspace_id IS NULL) ASC, pg_catalog.length(mp.model) DESC, mp.effective_from DESC, mp.id ASC \
+          LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(trimmed)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let in_pico: i64 = row.try_get("in_pico")?;
+    let out_pico: i64 = row.try_get("out_pico")?;
+    let cw_pico: i64 = row.try_get("cw_pico")?;
+    let cr_pico: i64 = row.try_get("cr_pico")?;
+    let reason_pico: Option<i64> = row.try_get("reason_pico")?;
+
+    Ok(Some(ModelRateCard {
+        pricing_version: row.try_get("pricing_version")?,
+        pricing_row_id: Some(row.try_get("id")?),
+        input_pico_usd_per_token: u64::try_from(in_pico.max(0)).unwrap_or(0),
+        output_pico_usd_per_token: u64::try_from(out_pico.max(0)).unwrap_or(0),
+        cache_write_pico_usd_per_token: u64::try_from(cw_pico.max(0)).unwrap_or(0),
+        cache_read_pico_usd_per_token: u64::try_from(cr_pico.max(0)).unwrap_or(0),
+        reasoning_pico_usd_per_token: reason_pico.map(|v| u64::try_from(v.max(0)).unwrap_or(0)),
+    }))
+}
+
+/// Read DB-stored workspace monthly cap and run task limit for candidate pre-evaluation.
+/// Must run inside a workspace-scoped transaction (`with_tenant_tx`).
+pub async fn read_workspace_and_task_caps_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<ModelKeyDbCaps, DbError> {
+    let ws_cap: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT model_key_monthly_cap_micro_usd FROM workspace WHERE id = $1")
+            .bind(workspace_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let task_cap: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT model_key_task_limit_micro_usd FROM agent_run WHERE id = $1 AND workspace_id = $2",
+    )
+    .bind(run_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(ModelKeyDbCaps {
+        workspace_monthly_cap_micro_usd: ws_cap.flatten(),
+        task_limit_micro_usd: task_cap.flatten(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

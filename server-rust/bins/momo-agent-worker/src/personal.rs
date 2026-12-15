@@ -133,6 +133,7 @@ impl AgentWorker {
                 credential: opened.credential,
                 link_updated_at_ms: None,
                 link_vault_meta: None,
+                key_ref_id: Some(stored.link_id),
             }),
             stored.owner_member_id,
         )
