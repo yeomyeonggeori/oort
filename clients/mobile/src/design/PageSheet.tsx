@@ -1263,8 +1263,8 @@ function SheetFrame({
         />
       </Animated.View>
       {/*
-        높이 단 전환의 출발 오프셋(`stepPlan.value`)은 시트가 아니라 이 감싸개에 둔다(#6151 H1). 시트의 변환에는 네이티브로 구동되는
-        `travel`(열림 · 끌기 · 닫기)이 있어, 같은 변환 배열에 든 값은 붙는 순간 네이티브 움직임 모듈로 올라가 새 높이를 실은 Fabric 커밋보다
+        높이 단 전환의 출발 오프셋(`stepPlan.value`)은 시트가 아니라 이 감싸개에 둔다(#6151 H1). 네이티브로 구동되는 `travel`(열림 · 끌기 · 닫기)과
+        같은 변환 배열에 든 값은 붙는 순간 네이티브 움직임 모듈로 올라가 새 높이를 실은 Fabric 커밋보다
         먼저 화면에 닿는다(옛 높이 + 새 오프셋 = 커질 때 아래로 떨어짐 · 줄 때 위로 튐, 무거운 고르개를 처음 열 때는 70~132ms). 이 감싸개에는
         네이티브 값이 하나도 없으므로 출발 오프셋은 보통 prop 으로 새 높이와 **같은 커밋**에 실려 한 프레임에 함께 그려진다. 그래서 단 움직임은
         JS 구동이다(`useNativeDriver: false` — Fabric 에서 프레임마다 `setNativeProps`, 역시 같은 커밋 길). 스크림의 형제는 이 감싸개라
@@ -1275,43 +1275,55 @@ function SheetFrame({
         pointerEvents="box-none"
         style={[StyleSheet.absoluteFill, {transform: [{translateY: stepPlan.value}]}]}
         testID="page-sheet-step">
+        {/*
+          `travel`(네이티브)은 크기가 바뀌지 않는 이 감싸개(화면 전체)에 둔다 — 시트(`page-sheet`) 자신에는 변환을 두지 않는다(#6151 H1 r3).
+          iOS Fabric 의 뷰는 **크기가 바뀌면** 변환을 저장된 props 에서 다시 푼다(`RCTViewComponentView` `updateLayoutMetrics`). 그 props 는 커밋이
+          준 그림자 값이라, 네이티브 움직임이 도는 동안의 `travel` 은 JS 가 마지막으로 넣은 값(끌기를 놓은 자리)이다. 끌어내려 놓아 단이 바뀌는 길에서
+          놓기 스프링(네이티브)이 시트를 올리기 시작한 뒤 새 높이 커밋이 닿으면, 그 한 프레임 시트가 놓은 자리로 되돌아갔다(r3 실측 666 → 690 → 641,
+          8/8). 이 감싸개의 크기는 늘 화면이라 다시 풀 일이 없고, 시트의 높이가 바뀌어도 `travel` 이 든 변환은 건드려지지 않는다.
+        */}
         <Animated.View
-          accessibilityViewIsModal
-          accessibilityLabel={accessibilityLabel}
-          onAccessibilityEscape={close}
-          onLayout={onSheetLayout}
-          style={[styles.sheet, frame, {transform: [{translateY: travel}]}]}
-          testID="page-sheet">
-          <View {...headerPan.panHandlers} style={styles.handleZone} testID="page-sheet-handle">
-            <View style={styles.grab} />
-          </View>
-          <SheetControlContext.Provider value={control}>
-            <SheetScrollContext.Provider value={scrollPort}>
+          pointerEvents="box-none"
+          style={[StyleSheet.absoluteFill, {transform: [{translateY: travel}]}]}
+          testID="page-sheet-travel">
+          <View
+            accessibilityViewIsModal
+            accessibilityLabel={accessibilityLabel}
+            onAccessibilityEscape={close}
+            onLayout={onSheetLayout}
+            style={[styles.sheet, frame]}
+            testID="page-sheet">
+            <View {...headerPan.panHandlers} style={styles.handleZone} testID="page-sheet-handle">
+              <View style={styles.grab} />
+            </View>
+            <SheetControlContext.Provider value={control}>
+              <SheetScrollContext.Provider value={scrollPort}>
+                <View
+                  {...bodyPan.panHandlers}
+                  style={sheetHeight === 'fit' ? styles.bodyFit : styles.body}
+                  testID="page-sheet-body">
+                  {children}
+                </View>
+              </SheetScrollContext.Provider>
+            </SheetControlContext.Provider>
+            {stepSkirtNow > 0 ? (
+              // 높이 단이 줄어드는 동안(`stepShift < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메운다(#6151).
               <View
-                {...bodyPan.panHandlers}
-                style={sheetHeight === 'fit' ? styles.bodyFit : styles.body}
-                testID="page-sheet-body">
-                {children}
-              </View>
-            </SheetScrollContext.Provider>
-          </SheetControlContext.Provider>
-          {stepSkirtNow > 0 ? (
-            // 높이 단이 줄어드는 동안(`stepShift < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메운다(#6151).
-            <View
-              pointerEvents="none"
-              style={[styles.stepSkirt, {bottom: -stepSkirtNow, height: stepSkirtNow}]}
-              testID="page-sheet-step-skirt"
-            />
-          ) : null}
-          {lifted > 0 ? (
-            // 키보드 윗변은 모서리가 둥글다 — 시트 바닥(= 키보드 윗면) 바깥 좌우로 스크림이 쐐기 모양으로 비친다.
-            // 시트 바탕을 키보드 뒤로 더 깔아 가린다(시트와 같이 미끄러져 나가도록 시트의 자식이다).
-            <View pointerEvents="none" style={styles.keyboardCorner} testID="page-sheet-keyboard-corner" />
-          ) : (
-            // 위로 고무줄이 늘어나면 시트 바닥이 떠서 그 밑으로 스크림이 비친다. 늘어나는 상한만큼 시트 바탕을 밑에 깐다.
-            // 평소에는 화면 밖이라 보이지 않는다.
-            <View pointerEvents="none" style={styles.rubberSkirt} testID="page-sheet-skirt" />
-          )}
+                pointerEvents="none"
+                style={[styles.stepSkirt, {bottom: -stepSkirtNow, height: stepSkirtNow}]}
+                testID="page-sheet-step-skirt"
+              />
+            ) : null}
+            {lifted > 0 ? (
+              // 키보드 윗변은 모서리가 둥글다 — 시트 바닥(= 키보드 윗면) 바깥 좌우로 스크림이 쐐기 모양으로 비친다.
+              // 시트 바탕을 키보드 뒤로 더 깔아 가린다(시트와 같이 미끄러져 나가도록 시트의 자식이다).
+              <View pointerEvents="none" style={styles.keyboardCorner} testID="page-sheet-keyboard-corner" />
+            ) : (
+              // 위로 고무줄이 늘어나면 시트 바닥이 떠서 그 밑으로 스크림이 비친다. 늘어나는 상한만큼 시트 바탕을 밑에 깐다.
+              // 평소에는 화면 밖이라 보이지 않는다.
+              <View pointerEvents="none" style={styles.rubberSkirt} testID="page-sheet-skirt" />
+            )}
+          </View>
         </Animated.View>
       </Animated.View>
     </View>

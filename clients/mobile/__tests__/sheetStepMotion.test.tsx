@@ -1,5 +1,5 @@
 import type {Message} from '@momo/core/lib/api';
-import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React, {useState} from 'react';
 import {
   AccessibilityInfo,
@@ -109,7 +109,8 @@ async function mount(ui: React.ReactElement, reduceMotion = false) {
 const flat = (testID: string) =>
   StyleSheet.flatten(screen.getByTestId(testID, {includeHiddenElements: true}).props.style);
 
-const travelY = (): number => flat('page-sheet').transform[0].translateY;
+// 열림 · 끌기 · 닫기(`travel`, 네이티브)는 크기가 바뀌지 않는 감싸개(`page-sheet-travel`)에 있다(#6151 H1 r3).
+const travelY = (): number => flat('page-sheet-travel').transform[0].translateY;
 // 단 전환의 출발 오프셋은 시트가 아니라 네이티브 값이 없는 감싸개(`page-sheet-step`)에 있다(#6151 H1 r2).
 const stepY = (): number => flat('page-sheet-step').transform[0].translateY;
 const scrimAlpha = (fadeId = 'page-sheet-scrim-fade'): number => flat(fadeId).opacity;
@@ -829,7 +830,7 @@ describe('단이 바뀐 첫 프레임에 위 끝이 직전 자리를 지킨다 (
   });
 
   // r2 실측: 출발 오프셋을 네이티브 값(`travel`)과 같은 변환 배열에 두면, 붙는 순간 네이티브 움직임 모듈로 올라가 새 높이를 실은 커밋보다
-  // 먼저 그려졌다(옛 높이 + 새 오프셋). jsdom 은 프레임 차례를 못 보니 구조를 못 박는다 — 시트의 변환은 `travel` 하나뿐이고, 출발 오프셋을
+  // 먼저 그려졌다(옛 높이 + 새 오프셋). jsdom 은 프레임 차례를 못 보니 구조를 못 박는다 — `travel` 감싸개의 변환은 `travel` 하나뿐이고, 출발 오프셋을
   // 든 값은 감싸개에만 있으며 어떤 길(단 전환 · fit 실측 재조정)에서도 네이티브 구동으로 움직이지 않는다.
   it('출발 오프셋은 네이티브 값이 있는 시트의 변환이 아니라 감싸개에 있고, 그 값은 어떤 길에서도 네이티브로 구동되지 않는다', async () => {
     setWindow(402, WINDOW_H);
@@ -840,9 +841,8 @@ describe('단이 바뀐 첫 프레임에 위 끝이 직전 자리를 지킨다 (
     timing.mockClear();
 
     fireEvent.press(screen.getByTestId('to-large'));
-    const sheetTransform = flat('page-sheet').transform as Array<Record<string, unknown>>;
-    expect(sheetTransform).toHaveLength(1);
-    expect(sheetTransform[0]).toEqual({translateY: travelY()});
+    const travelWrapper = flat('page-sheet-travel');
+    expect(travelWrapper.transform).toEqual([{translateY: travelY()}]);
     const wrapper = flat('page-sheet-step');
     expect(wrapper.transform).toEqual([{translateY: 808 - 380}]);
     expect(wrapper.position).toBe('absolute');
@@ -862,7 +862,46 @@ describe('단이 바뀐 첫 프레임에 위 끝이 직전 자리를 지킨다 (
     for (const call of stepRuns) {
       expect((call[1] as {useNativeDriver?: boolean}).useNativeDriver).toBe(false);
     }
-    expect(flat('page-sheet').transform).toHaveLength(1);
+    expect(flat('page-sheet-travel').transform).toHaveLength(1);
+  });
+
+  // r3 실측: 끌어내려 놓아 단이 바뀌면(고르개 → 목록) 놓은 다음 프레임 666 → 690(놓은 자리) → 641, 8/8. iOS Fabric 의 뷰는 크기가 바뀌면 변환을
+  // 저장된(그림자) props 에서 다시 푸는데(`RCTViewComponentView` `updateLayoutMetrics`), 네이티브 스프링이 도는 동안 그 props 의 `travel` 은 JS 가
+  // 마지막으로 넣은 놓은 자리라 그 한 프레임 되돌아갔다. jsdom 은 그 프레임을 못 보니 구조를 못 박는다 — 높이 단마다 크기가 바뀌는 시트(`page-sheet`)에는
+  // 변환이 없고, 두 변환은 크기가 바뀌지 않는 화면 전체 감싸개 둘(`page-sheet-step` 바깥 · `page-sheet-travel` 안)에 하나씩 있다.
+  it('크기가 바뀌는 시트에는 변환이 없고, travel 과 단 오프셋은 크기가 바뀌지 않는 감싸개에 하나씩 있다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    const check = () => {
+      expect(flat('page-sheet').transform).toBeUndefined();
+      for (const id of ['page-sheet-step', 'page-sheet-travel']) {
+        const style = flat(id);
+        expect(style.position).toBe('absolute');
+        expect([style.top, style.right, style.bottom, style.left]).toEqual([0, 0, 0, 0]);
+        expect(style.height).toBeUndefined();
+        expect(style.transform).toHaveLength(1);
+        expect(screen.getByTestId(id, {includeHiddenElements: true}).props.pointerEvents).toBe('box-none');
+      }
+      // 시트는 `travel` 감싸개 안에, 그 감싸개는 단 감싸개 안에 있다.
+      const sheet = screen.getByTestId('page-sheet', {includeHiddenElements: true});
+      const travelHost = screen.getByTestId('page-sheet-travel', {includeHiddenElements: true});
+      const stepHost = screen.getByTestId('page-sheet-step', {includeHiddenElements: true});
+      expect(within(travelHost).getByTestId('page-sheet', {includeHiddenElements: true})).toBe(sheet);
+      expect(within(stepHost).getByTestId('page-sheet-travel', {includeHiddenElements: true})).toBe(travelHost);
+    };
+    check();
+    // 커지는 커밋 · 줄어드는 커밋에서도 같다.
+    fireEvent.press(screen.getByTestId('to-large'));
+    check();
+    expect(stepY()).toBe(808 - 380);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 20);
+    });
+    fireEvent.press(screen.getByTestId('to-fit'));
+    check();
   });
 
   // r3 실측: 처음 여는 고르개는 커밋 뒤 마운트가 100ms 남짓이라, 시계를 커밋에서 걸면 첫 그려진 프레임이 이미 끝자리 가까이였다(211 → 79pt 한 번에).
