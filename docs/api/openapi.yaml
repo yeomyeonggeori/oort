@@ -5435,6 +5435,234 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/links:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemLinks
+      summary: Read a work item's PR and issue links and the server signal they move.
+      description: >
+        ADR-0222 데이터 계약 「링크」 (#7265). A person's full app session only; visibility is the
+        same as `getWorkItem` (the same 404 for a hidden or unknown number). `signal` is the
+        latest status among links that count: a link counts when a person attached it or a person
+        confirmed it. An agent's unconfirmed link is listed with `countsForSignal: false` and moves
+        no signal.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        "200":
+          description: The live (not detached) links in attach order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemLinkList"
+        "400":
+          description: A malformed number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or a workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [work-item]
+      operationId: attachWorkItemLink
+      summary: Attach a PR or issue link to a work item.
+      description: >
+        A non-guest person on the full app session who can see the item, or the item's doer agent.
+        The host must be exactly `github.com` or `linear.app` (https, no user info, port or
+        look-alike); any other URL is 400. The stored URL is canonical: query and fragment are
+        dropped and a GitHub owner and repository are lower-cased. Only an agent may report a
+        `state`, which is stored with origin `agent` (the only way `deployed` enters); a
+        person sending `state` is 400. `external` is written only by the signed GitHub receiver,
+        never by this route. Writes one progress row and one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttachWorkItemLinkRequest"
+      responses:
+        "201":
+          description: Attached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemLinkResponse"
+        "400":
+          description: A malformed number, a URL outside the allowed hosts or shapes, a bad state, or a body other than `{url, state?}`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A guest, a non-member, a developer connection, an agent that is not the item's doer, or a workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The item already holds this link (`work_item_link_exists`), or its progress-log cap for this origin is reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/links/{linkId}:
+    delete:
+      tags: [work-item]
+      operationId: detachWorkItemLink
+      summary: Detach a link from a work item (soft; the progress rows keep pointing at it).
+      description: >
+        A non-guest person, or the doer agent for its own unconfirmed link only (an agent cannot
+        detach a link a person confirmed or a link it did not attach). Writes one progress row and
+        one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: linkId
+          in: path
+          required: true
+          description: The link id (a UUID).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Detached.
+        "400":
+          description: A malformed number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A guest, a non-member, a developer connection, an agent that is not the item's doer, or an agent detaching a link it did not attach or a person confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number, or no live link has this id on it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The progress-log cap for this origin is reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/links/{linkId}/confirm:
+    post:
+      tags: [work-item]
+      operationId: confirmWorkItemLink
+      summary: Confirm that a link is the work item's own (a person only).
+      description: >
+        A non-guest person on the full app session only; an agent bearer has no confirm route
+        (403). Confirming makes an agent's link count for the item's server signal. Confirming an
+        already-confirmed link answers it unchanged and writes nothing; the first confirmer is
+        kept. Writes one progress row and one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: linkId
+          in: path
+          required: true
+          description: The link id (a UUID).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Confirmed (or already confirmed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemLinkResponse"
+        "400":
+          description: A malformed number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, a guest, or a non-member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number, or no live link has this id on it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The progress-log cap for this origin is reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/work-items/{number}/participants:
     get:
       tags: [work-item]
@@ -25671,6 +25899,90 @@ components:
       properties:
         workItem:
           $ref: "#/components/schemas/WorkItem"
+    AttachWorkItemLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 512
+          description: An https URL on exactly `github.com` (pull, issue, commit, tree, release tag) or `linear.app` (issue).
+        state:
+          type: string
+          enum: [open, awaiting_review, ci_passed, ci_failed, merged, closed, deployed]
+          description: Agent only; a person sending it is 400.
+    WorkItemLink:
+      type: object
+      required: [id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal, createdAtMs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        system:
+          type: string
+          enum: [github, linear]
+        kind:
+          type: string
+          enum: [pr, branch, commit, issue, release]
+        url:
+          type: string
+        attachedByKind:
+          type: string
+          enum: [human, agent]
+        attachedByMemberId:
+          type: string
+          format: uuid
+        confirmedByMemberId:
+          type: string
+          format: uuid
+        confirmedAtMs:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [open, awaiting_review, ci_passed, ci_failed, merged, closed, deployed]
+        stateOrigin:
+          type: string
+          enum: [agent, external]
+        stateAtMs:
+          type: integer
+          format: int64
+        countsForSignal:
+          type: boolean
+          description: Whether this link may move the item's server signal (a person attached or confirmed it).
+        createdAtMs:
+          type: integer
+          format: int64
+    WorkItemLinkSignal:
+      type: object
+      required: [linkId, state, stateOrigin]
+      properties:
+        linkId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [open, awaiting_review, ci_passed, ci_failed, merged, closed, deployed]
+        stateOrigin:
+          type: string
+          enum: [agent, external]
+    WorkItemLinkList:
+      type: object
+      required: [links]
+      properties:
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemLink"
+        signal:
+          $ref: "#/components/schemas/WorkItemLinkSignal"
+    WorkItemLinkResponse:
+      type: object
+      required: [link]
+      properties:
+        link:
+          $ref: "#/components/schemas/WorkItemLink"
     WorkItemList:
       type: object
       required: [workItems, counts]

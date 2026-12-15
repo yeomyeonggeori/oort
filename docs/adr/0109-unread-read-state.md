@@ -4,6 +4,7 @@
 - 관련: UX 바이블 P6(부팅 최소 페이로드)·P7(unread가 곧 제품)·P8(알림 예산)·P11(키보드 순회), ADR-0110(roster/realtime 세션 발견), `schema_v0.sql` `read_state`
 - 소비처: UI 고도화 Wave 2 (unread 배지·순회 UI). Wave 1(셸/스위처/타임라인)은 이 ADR에 의존하지 않는다.
 - 포인터(2026-12-15, #7507, **Accepted**): 읽음 여부를 드러내지 않는 멘션 재알림 기준(D3 read receipt 비목표 유지)의 단일 정본은 [ADR-0199 증보 3](0199-inbox-projection.md#mention-renotify)이다.
+- 포인터(2026-12-15, `#7519`, `LA-E0`, **Accepted** 2026-12-15 owner 승인): 내 작업 1개 실시간 표시(iOS Live Activity)는 [ADR-0204 증보 8](0204-phone-notifications-v2.md#live-activity-my-work)이 별도 `apns-push-type: liveactivity` 경로로 정한다. `read_state` · `unread_badge` · D6 배지 동기화 푸시(`badge_sync`)를 읽거나 건드리지 않으며 `aps.badge`를 싣지 않는다. 본문 D1~D6은 바꾸지 않았다.
 
 ## Context
 

@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 98,
+    "rowCount": 99,
     "roleCount": 7,
-    "cellCount": 686
+    "cellCount": 693
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R98)",
+      "rowId": "rows[i].id (R01..R99)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,11 +67,11 @@
     }
   ],
   "summary": {
-    "totalRows": 98,
+    "totalRows": 99,
     "roleCount": 7,
-    "totalCells": 686,
+    "totalCells": 693,
     "verifiedRows": 12,
-    "unverifiedRows": 86
+    "unverifiedRows": 87
   },
   "rows": [
     {
@@ -2306,6 +2306,31 @@
       "status": "unverified",
       "ledger": {
         "ownerSlot": "#7264 후속 · 업무 고치기의 일곱 역할 시험"
+      }
+},
+    {
+      "id": "R99",
+      "section": "업무 링크 (ADR-0222 데이터 계약 「링크」 · D11)",
+      "action": "업무 링크 붙이기 · 떼기 · 확인",
+      "adrActionAndCondition": "업무 링크 붙이기 · 떼기 · 확인 (보관되지 않은 홈 채널의 활성 비게스트 사람, 또는 그 업무의 진행 에이전트. 확인은 사람만)",
+      "conditions": [
+        "호출자가 보관되지 않은 홈 채널의 현재 멤버여야 함(아니면 없는 번호와 같은 404)",
+        "사람은 활성 비게스트의 앱 세션이어야 하고 에이전트는 그 업무의 진행 에이전트여야 함(개발자 연결 · 게스트 · 작업 호스트 서명 거절)",
+        "확인은 사람만(에이전트 자격에는 확인 길이 없음)",
+        "주소는 허용 호스트(github.com · linear.app)와 정확히 같아야 함(아니면 400)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "#7265 후속 · 업무 링크의 일곱 역할 시험"
       }
     }
   ]

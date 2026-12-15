@@ -2357,6 +2357,45 @@ async fn append_event_in_tx(
     .await
 }
 
+/// One link progress row (#7265, ADR-0222 데이터 계약 「링크」): `kind = 'action'`, durable, origin from
+/// the calling path (`server` for a person, `agent` for the doer agent, `external` for the signed GitHub
+/// receiver), pointing at the link. Same chokepoint, cap and thin frame as every other row.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_link_event_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+    home_channel_id: Uuid,
+    origin: EventOrigin,
+    actor_member_id: Uuid,
+    code: &'static str,
+    link_id: Uuid,
+) -> DbRejectable<WorkItemEventDto> {
+    insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id,
+            work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id: None,
+            kind: WorkItemEventKind::Action,
+            origin,
+            is_intermediate: false,
+            actor_member_id: Some(actor_member_id),
+            body: None,
+            code: Some(code.to_string()),
+            ref_approval_id: None,
+            ref_link_id: Some(link_id),
+            ref_message_id: None,
+            supersedes_seq: None,
+            retry_info: None,
+        },
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

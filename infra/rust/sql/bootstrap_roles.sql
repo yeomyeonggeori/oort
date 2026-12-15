@@ -2481,6 +2481,39 @@ BEGIN
 END $$;
 -- END signal-state-lockdown
 
+-- BEGIN work-item-link-lockdown (#7265; ADR-0222 데이터 계약 「링크」). Identical in 262_work_item_link.sql,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api (momo_app)
+-- reads, attaches and updates work_item_link (SELECT, INSERT, UPDATE — no DELETE: detaching is a soft
+-- detached_at, because immutable progress rows point at the link). All other runtime roles (including
+-- BYPASSRLS roles and SET ROLE targets) and PUBLIC hold no privileges. A workspace cascade runs as the
+-- table owner and is not affected. Idempotent, and it fails loudly on any drift.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.work_item_link') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.work_item_link FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE'] ELSE ARRAY[]::text[] END;
+    EXECUTE format('REVOKE ALL ON TABLE public.work_item_link FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.work_item_link TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.work_item_link', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on work_item_link',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-item-link-lockdown
+
 -- BEGIN model-key-ledger-unknown-lockdown (#7119; ADR-0147 증보 2026-12-02 D2 4 · 6 로18 ②).
 -- Identical in the model_key_ledger_unknown migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. The worker moves one in-flight reservation into the

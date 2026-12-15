@@ -3978,6 +3978,9 @@ mod tests {
             "/v1/workspaces/{ws}/work-items/{number}/close",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             "/v1/workspaces/{ws}/work-items/{number}/events",
+            "/v1/workspaces/{ws}/work-items/{number}/links",
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}",
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
             // #7263 (ADR-0222 증보 H2): adding and removing participants is a person's app session.
             "/v1/workspaces/{ws}/work-items/{number}/participants",
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
