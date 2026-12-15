@@ -65,7 +65,12 @@ describe('폰이 세팅 파일을 입는 길', () => {
   it('스냅샷을 뜬 뒤 되돌리면 적용 전 폰 모양(테마 · 색 모드 · 강조색 · 배경)으로 한 번에 돌아온다', () => {
     const {value, calls} = ports({choice: 'dark', signal: {preset: 'seongun'}, background: {kind: 'solid', id: 'sage'}});
     const before = capturePhoneThemeSnapshot('graphite', value);
-    applyPhoneThemeFile(lookOf({theme: 'noeul', scheme: 'light', signal: {preset: 'hongyeom'}, wallpaper: {kind: 'none'}}), value);
+    applyPhoneThemeFile(lookOf({theme: 'noeul', scheme: 'light', signal: {preset: 'hongyeom'}, wallpaper: undefined}), value);
+    expect(calls).toEqual([
+      'theme:noeul:light',
+      'signal:{"preset":"hongyeom"}',
+      'background:{"kind":"none"}',
+    ]);
     calls.length = 0;
     restorePhoneThemeSnapshot(before, value);
     expect(calls).toEqual([
