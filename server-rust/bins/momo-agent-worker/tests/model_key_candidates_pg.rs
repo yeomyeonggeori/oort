@@ -1,4 +1,4 @@
-//! #6469 (아16) — team key candidate order, closed eight-reason stop/failover gate,
+//! #6469 (아16) · #7443 (아17) — team key candidate order, closed nine-reason stop/failover gate,
 //! diagnostic-vs-live separation, and two-workspace isolation conformance.
 //!
 //! Two layers:
@@ -42,10 +42,10 @@ use momo_settings::{
     evaluate_candidates, issue_personal_link_in_tx, key_fingerprint, read_agent_pin, read_chain,
     read_link, read_owner_key_for_agent, replace_chain, seal_bearer, upsert_agent_pin, upsert_link,
     BillingOrg, BudgetWindowState, CallKindCounters, CandidateEvaluationInput,
-    DiagnosticProbeEffect, KeyCandidate, KeyCandidateSource, KeyUsageFlags, KeyUsagePurpose,
-    LiveCallFailure, ModelAllowance, ModelCallKind, ModelKeyStopReason, NewPersonalLink, PinKind,
-    ProviderConfig, ProviderFormat, ProviderMode, SelectedEntitlement, TeamCostAttribution,
-    TeamLimitMode,
+    DiagnosticProbeEffect, JobFailoverContext, KeyCandidate, KeyCandidateSource, KeyUsageFlags,
+    KeyUsagePurpose, LiveCallFailure, ModelAllowance, ModelCallKind, ModelKeyStopReason,
+    NewPersonalLink, PinKind, ProviderConfig, ProviderFormat, ProviderMode, SelectedEntitlement,
+    TeamCostAttribution, TeamLimitMode,
 };
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
@@ -73,7 +73,9 @@ fn model_key_policy_production_code_holds_no_secret_material_and_is_separate_fro
     // Anti-vacuity: this is the actual policy implementation.
     assert!(policy.contains("pub fn evaluate_candidates("));
     assert!(policy.contains("pub fn evaluate_after_attempt_failure("));
-    assert!(policy.contains("pub fn allows_next_candidate("));
+    assert!(policy.contains(
+        "#[cfg(any(test, feature = \"test-support\"))]\n    pub fn allows_next_candidate("
+    ));
     assert!(policy.contains("pub fn allows_next_candidate_before_send("));
     assert!(policy.contains("pub fn allows_next_candidate_after_send("));
 
@@ -95,7 +97,7 @@ fn model_key_policy_production_code_holds_no_secret_material_and_is_separate_fro
 }
 
 #[test]
-fn closed_eight_reasons_open_next_candidate_for_only_the_first_two() {
+fn closed_nine_reasons_open_next_candidate_for_only_the_first_two() {
     assert_eq!(ModelKeyStopReason::ALL.len(), 9);
     let opening: Vec<ModelKeyStopReason> = ModelKeyStopReason::ALL
         .into_iter()
@@ -171,6 +173,9 @@ async fn reset_instance(su: &PgPool) {
         "provider_default_ai",
         "provider_link_chain",
         "provider_link",
+        // The test issues a personal link (unique key fingerprint); without this a second run on
+        // the same isolated PG fails with KeyAlreadyAttached.
+        "personal_provider_link",
     ] {
         sqlx::query(&format!("DELETE FROM {table}"))
             .execute(su)
@@ -666,6 +671,7 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
         &post_fail_input,
         primary_key_id,
         LiveCallFailure::PreExecutionInsufficientBalance,
+        &JobFailoverContext::first_failover_consented(),
     );
     assert_eq!(post_fail.next_key_id, Some(expected_enabled_ids[1]));
     assert_eq!(post_fail.next_candidate_evaluations, 1);
@@ -674,6 +680,7 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
         &post_fail_input,
         primary_key_id,
         LiveCallFailure::KeyLimitReached,
+        &JobFailoverContext::first_failover_consented(),
     );
     assert_eq!(post_fail_key_limit.next_key_id, None);
     assert_eq!(post_fail_key_limit.next_candidate_evaluations, 0);
@@ -808,7 +815,10 @@ async fn with_failover_switch_off_existing_worker_transmission_contract_is_uncha
     assert_eq!(stats.answered, 1);
     let calls = provider.calls();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].bearer, PRIMARY_SECRET);
+    assert!(
+        calls[0].bearer == PRIMARY_SECRET,
+        "switch-off call must present the primary team bearer"
+    );
 
     reset_instance(&su).await;
 }

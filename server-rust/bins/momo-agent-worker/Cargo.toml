@@ -117,6 +117,7 @@ test-support = []
 
 [dev-dependencies]
 momo-agent-worker = { path = ".", features = ["test-support"] }
+momo-settings = { path = "../../crates/momo-settings", features = ["test-support"] }
 momo-test-support = { path = "../../crates/momo-test-support" }
 
 # #4820 C2b 2부 (tests/hosted_door_pg.rs): the suite draws its own pictures and writes them the way

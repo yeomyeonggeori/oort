@@ -100,6 +100,8 @@ pub mod github_gate;
 mod hosted_door;
 /// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
 mod kometto;
+/// #7443 (아17) — live-reply team-key failover, candidate policy, and ledger reservation/settlement.
+mod live_key_failover;
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -561,8 +563,12 @@ pub struct ResolvedTransport {
     /// re-seal writes against. `None` when the credential came from env, which
     /// is also what makes "env links are never written back" structural.
     link_updated_at_ms: Option<i64>,
-    /// Row metadata for v2 re-seal preservation on refresh write-back.
-    link_vault_meta: Option<LinkVaultMeta>,
+    /// Row metadata for v2 re-seal preservation on refresh write-back (boxed to keep
+    /// `ResolvedTransport` compact across `SummaryModel` / `DefaultAiOutcome` enums).
+    link_vault_meta: Option<Box<LinkVaultMeta>>,
+    /// Database key reference UUID (`provider_link.credential_id`, `provider_link_chain.id`,
+    /// or `personal_provider_link.id`); `None` for environment or vault-closed transports.
+    pub(crate) key_ref_id: Option<Uuid>,
 }
 
 /// #6773 — a [`ResolvedTransport`] and whether it is a guess (`provider_link` could not be read
@@ -1791,6 +1797,16 @@ impl AgentWorker {
         let mut used_private_tool = false;
         let mut cap_notice_sent = false;
         let mut iteration: usize = 0;
+        let mut live_key_job_state = live_key_failover::LiveKeyJobState::default();
+        let live_key_pin_ctx = if !pinned {
+            Some(live_key_failover::LiveKeyPinContext::NotPinned)
+        } else if !cohosted_pin {
+            transport.key_ref_id.map(|key_ref_id| {
+                live_key_failover::LiveKeyPinContext::PinnedTeamLink { key_ref_id }
+            })
+        } else {
+            None
+        };
 
         let completion = loop {
             if iteration > 0 {
@@ -1878,210 +1894,318 @@ impl AgentWorker {
                 .iter()
                 .map(|message| message.content.chars().count())
                 .sum();
-            let mut sink = None;
-            let mut pump = None;
-            let mut attempt = if no_stream {
-                if iteration > 0 {
-                    let remaining = turn_deadline.saturating_sub(turn_started.elapsed());
-                    match tokio::time::timeout(
-                        remaining,
-                        self.provider.complete(&transport.endpoint, &request),
+
+            // #7443 (아17): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route DB-backed team
+            // and pinned-team-link calls through candidate evaluation, ledger reservation,
+            // settlement/release, and confirmed pre-execution failover (max 1 alternate send).
+            // While the switch is off (default), take the legacy path below unchanged with
+            // 0 ledger reservations.
+            let use_live_key_failover = self.config.live_key_failover_enabled
+                && !owner_key_turn
+                && !transport.is_oauth()
+                && transport.key_ref_id.is_some()
+                && live_key_pin_ctx.is_some();
+
+            let completion = if use_live_key_failover {
+                let pin_ctx = live_key_pin_ctx.expect("checked above");
+                let call_seq = i32::try_from(iteration + 1).unwrap_or(i32::MAX);
+                match self
+                    .execute_live_call_with_failover(
+                        &job,
+                        &payload,
+                        run_id,
+                        call_seq,
+                        &transport,
+                        &request,
+                        prompt_chars,
+                        no_stream,
+                        started_address,
+                        quoted_message_id,
+                        answer_root_id,
+                        turn_started,
+                        turn_deadline,
+                        iteration,
+                        pin_ctx,
+                        used_private_tool,
+                        &mut live_key_job_state,
                     )
                     .await
-                    {
-                        Ok(result) => result,
-                        Err(_) => {
-                            self.mark_run_timed_out_with_usage(
-                                &job,
-                                &payload,
-                                run_id,
-                                "private tool loop time cap reached",
-                                loop_usage.total_usage(),
-                            )
-                            .await;
-                            self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
-                                .await;
-                            return Settlement::Skipped;
-                        }
-                    }
-                } else {
-                    self.provider.complete(&transport.endpoint, &request).await
-                }
-            } else {
-                let (delta_sink, deltas) = partial::delta_channel();
-                let answer = stream::MessageStream::new(
-                    self.pool.clone(),
-                    job.workspace_id,
-                    payload.channel_id,
-                    payload.agent_member_id,
-                    run_id,
-                    quoted_message_id,
-                    // #4622 — where the answer is *created*: inside the thread the request
-                    // was made in, or in the main flow when it was made there.
-                    answer_root_id,
-                    // The turn's self-description rides the first slice, because the
-                    // commit's deduped `send` cannot supply it later (stream rule 4).
-                    success_props(&payload, run_id),
-                );
-                pump = Some(tokio::spawn(partial::run_partial_pump(
-                    self.pool.clone(),
-                    started_address,
-                    deltas,
-                    partial::PARTIAL_WINDOW,
-                    answer,
-                )));
-                let attempt = self
-                    .provider
-                    .complete_streaming(&transport.endpoint, &request, &delta_sink)
-                    .await;
-                sink = Some(delta_sink);
-                attempt
-            };
-
-            // A rejection on a token whose deadline still looked fine means the
-            // provider retired it early — revoked, rotated elsewhere, or our clock
-            // disagreed. Refresh and replay **at most once per turn**, and never
-            // after the pre-flight refresh already ran: a token minted seconds ago
-            // and rejected anyway is not an expiry problem, so spending a second
-            // rotation on it would burn the subscription's budget to arrive at the
-            // same 401. The rejection is reported instead, which is the honest answer.
-            if transport.is_oauth() && !refreshed_this_turn && is_auth_rejection(&attempt) {
-                tracing::info!(
-                    outbox_id = job.id,
-                    run_id = %run_id,
-                    "provider rejected the oauth access token; refreshing once and replaying"
-                );
-                match self.refresh_and_reseal(&mut transport).await {
-                    // Replayed WITHOUT the sink. The first attempt's slices are
-                    // already on the rail — and, since #1161, in the channel — and
-                    // streaming the same answer twice would make a reader watch it
-                    // be typed out, erased and typed again. The retry's text is
-                    // still what lands: `body` is absolute, so the closing slice in
-                    // `commit_turn` re-states the replayed answer over whatever the
-                    // first attempt had grown.
-                    Ok(()) => {
-                        refreshed_this_turn = true;
-                        attempt = if iteration > 0 {
-                            let remaining = turn_deadline.saturating_sub(turn_started.elapsed());
-                            match tokio::time::timeout(
-                                remaining,
-                                self.provider.complete(&transport.endpoint, &request),
-                            )
-                            .await
-                            {
-                                Ok(result) => result,
-                                Err(_) => {
-                                    drop(sink);
-                                    if let Some(pump) = pump {
-                                        let _ = pump.await;
-                                    }
-                                    self.mark_run_timed_out_with_usage(
-                                        &job,
-                                        &payload,
-                                        run_id,
-                                        "private tool loop time cap reached",
-                                        loop_usage.total_usage(),
-                                    )
-                                    .await;
-                                    self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
-                                        .await;
-                                    return Settlement::Skipped;
-                                }
-                            }
-                        } else {
-                            self.provider.complete(&transport.endpoint, &request).await
-                        };
-                    }
-                    Err(error) => {
-                        return self
-                            .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
-                            .await
-                    }
-                }
-            }
-
-            // The sink is dropped BEFORE the pump is awaited: closing the channel
-            // is what tells the pump the stream is over and to flush its tail.
-            drop(sink);
-            let pumped = match pump {
-                Some(pump) => pump.await.unwrap_or_default(),
-                None => Default::default(),
-            };
-            if pumped.frames > 0 || pumped.slices > 0 {
-                tracing::debug!(
-                    run_id = %run_id,
-                    streamed_frames = pumped.frames,
-                    streamed_slices = pumped.slices,
-                    "turn streamed"
-                );
-            }
-
-            let completion = match attempt {
-                // goal SRV-T1 narrows this arm by one word: no text **and no tool
-                // calls**. A turn that only asks to run something is the normal
-                // shape of a tool call, and before the tool channel existed this
-                // check reported it as a provider outage.
-                Ok(completion)
-                    if completion.text.trim().is_empty() && completion.tool_calls.is_empty() =>
                 {
-                    // A 200 with no text is not an answer. Treating it as one would
-                    // commit an empty message and a `succeeded` run, which reads as
-                    // "the agent chose to say nothing".
-                    let reason = "provider returned no text";
-                    tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
-                    return self
-                        .settle_terminal_failure(
+                    live_key_failover::LiveCallExecution::Succeeded {
+                        completion,
+                        used_transport,
+                    } => {
+                        transport = used_transport;
+                        completion
+                    }
+                    live_key_failover::LiveCallExecution::EmptyCompletion { endpoint } => {
+                        let reason = "provider returned no text";
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            reason,
+                            "empty completion"
+                        );
+                        return self
+                            .settle_terminal_failure(&job, &payload, run_id, reason, &endpoint)
+                            .await;
+                    }
+                    live_key_failover::LiveCallExecution::LoopTimedOut => {
+                        self.mark_run_timed_out_with_usage(
                             &job,
                             &payload,
                             run_id,
-                            reason,
-                            &transport.endpoint,
+                            "private tool loop time cap reached",
+                            loop_usage.total_usage(),
                         )
                         .await;
+                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                            .await;
+                        return Settlement::Skipped;
+                    }
+                    live_key_failover::LiveCallExecution::StoppedBeforeSend {
+                        reason,
+                        endpoint,
+                    } => {
+                        return self
+                            .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
+                            .await;
+                    }
+                    live_key_failover::LiveCallExecution::ProviderFailed {
+                        error,
+                        reason,
+                        endpoint,
+                    } => {
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            endpoint = %endpoint.label(),
+                            reason,
+                            "provider call failed under live key failover policy"
+                        );
+                        if door_turn.is_some() {
+                            if let Some(settlement) = self
+                                .hosted_door_provider_failed(
+                                    &job, &payload, run_id, &error, &reason, &endpoint,
+                                )
+                                .await
+                            {
+                                return settlement;
+                            }
+                        }
+                        return self
+                            .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
+                            .await;
+                    }
                 }
-                Ok(completion) => completion,
-                Err(error) => {
-                    let reason = redact_secrets(&error.to_string(), &transport.endpoint.bearer);
-                    tracing::warn!(
+            } else {
+                let mut sink = None;
+                let mut pump = None;
+                let mut attempt = if no_stream {
+                    if iteration > 0 {
+                        let remaining = turn_deadline.saturating_sub(turn_started.elapsed());
+                        match tokio::time::timeout(
+                            remaining,
+                            self.provider.complete(&transport.endpoint, &request),
+                        )
+                        .await
+                        {
+                            Ok(result) => result,
+                            Err(_) => {
+                                self.mark_run_timed_out_with_usage(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    "private tool loop time cap reached",
+                                    loop_usage.total_usage(),
+                                )
+                                .await;
+                                self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                                    .await;
+                                return Settlement::Skipped;
+                            }
+                        }
+                    } else {
+                        self.provider.complete(&transport.endpoint, &request).await
+                    }
+                } else {
+                    let (delta_sink, deltas) = partial::delta_channel();
+                    let answer = stream::MessageStream::new(
+                        self.pool.clone(),
+                        job.workspace_id,
+                        payload.channel_id,
+                        payload.agent_member_id,
+                        run_id,
+                        quoted_message_id,
+                        // #4622 — where the answer is *created*: inside the thread the request
+                        // was made in, or in the main flow when it was made there.
+                        answer_root_id,
+                        // The turn's self-description rides the first slice, because the
+                        // commit's deduped `send` cannot supply it later (stream rule 4).
+                        success_props(&payload, run_id),
+                    );
+                    pump = Some(tokio::spawn(partial::run_partial_pump(
+                        self.pool.clone(),
+                        started_address,
+                        deltas,
+                        partial::PARTIAL_WINDOW,
+                        answer,
+                    )));
+                    let attempt = self
+                        .provider
+                        .complete_streaming(&transport.endpoint, &request, &delta_sink)
+                        .await;
+                    sink = Some(delta_sink);
+                    attempt
+                };
+
+                // A rejection on a token whose deadline still looked fine means the
+                // provider retired it early — revoked, rotated elsewhere, or our clock
+                // disagreed. Refresh and replay **at most once per turn**, and never
+                // after the pre-flight refresh already ran: a token minted seconds ago
+                // and rejected anyway is not an expiry problem, so spending a second
+                // rotation on it would burn the subscription's budget to arrive at the
+                // same 401. The rejection is reported instead, which is the honest answer.
+                if transport.is_oauth() && !refreshed_this_turn && is_auth_rejection(&attempt) {
+                    tracing::info!(
                         outbox_id = job.id,
                         run_id = %run_id,
-                        endpoint = %transport.endpoint.label(),
-                        retryable = error.is_retryable(),
-                        reason,
-                        "provider call failed"
+                        "provider rejected the oauth access token; refreshing once and replaying"
                     );
-                    // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
-                    // deadline are the door's to settle (a closed card, a capped number of attempts);
-                    // every other failure — of a door turn or of any other — is settled below as ever.
-                    if door_turn.is_some() {
-                        if let Some(settlement) = self
-                            .hosted_door_provider_failed(
+                    match self.refresh_and_reseal(&mut transport).await {
+                        // Replayed WITHOUT the sink. The first attempt's slices are
+                        // already on the rail — and, since #1161, in the channel — and
+                        // streaming the same answer twice would make a reader watch it
+                        // be typed out, erased and typed again. The retry's text is
+                        // still what lands: `body` is absolute, so the closing slice in
+                        // `commit_turn` re-states the replayed answer over whatever the
+                        // first attempt had grown.
+                        Ok(()) => {
+                            refreshed_this_turn = true;
+                            attempt = if iteration > 0 {
+                                let remaining =
+                                    turn_deadline.saturating_sub(turn_started.elapsed());
+                                match tokio::time::timeout(
+                                    remaining,
+                                    self.provider.complete(&transport.endpoint, &request),
+                                )
+                                .await
+                                {
+                                    Ok(result) => result,
+                                    Err(_) => {
+                                        drop(sink);
+                                        if let Some(pump) = pump {
+                                            let _ = pump.await;
+                                        }
+                                        self.mark_run_timed_out_with_usage(
+                                            &job,
+                                            &payload,
+                                            run_id,
+                                            "private tool loop time cap reached",
+                                            loop_usage.total_usage(),
+                                        )
+                                        .await;
+                                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                                            .await;
+                                        return Settlement::Skipped;
+                                    }
+                                }
+                            } else {
+                                self.provider.complete(&transport.endpoint, &request).await
+                            };
+                        }
+                        Err(error) => {
+                            return self
+                                .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
+                                .await
+                        }
+                    }
+                }
+
+                // The sink is dropped BEFORE the pump is awaited: closing the channel
+                // is what tells the pump the stream is over and to flush its tail.
+                drop(sink);
+                let pumped = match pump {
+                    Some(pump) => pump.await.unwrap_or_default(),
+                    None => Default::default(),
+                };
+                if pumped.frames > 0 || pumped.slices > 0 {
+                    tracing::debug!(
+                        run_id = %run_id,
+                        streamed_frames = pumped.frames,
+                        streamed_slices = pumped.slices,
+                        "turn streamed"
+                    );
+                }
+
+                match attempt {
+                    // goal SRV-T1 narrows this arm by one word: no text **and no tool
+                    // calls**. A turn that only asks to run something is the normal
+                    // shape of a tool call, and before the tool channel existed this
+                    // check reported it as a provider outage.
+                    Ok(completion)
+                        if completion.text.trim().is_empty()
+                            && completion.tool_calls.is_empty() =>
+                    {
+                        // A 200 with no text is not an answer. Treating it as one would
+                        // commit an empty message and a `succeeded` run, which reads as
+                        // "the agent chose to say nothing".
+                        let reason = "provider returned no text";
+                        tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
+                        return self
+                            .settle_terminal_failure(
                                 &job,
                                 &payload,
                                 run_id,
-                                &error,
+                                reason,
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    Ok(completion) => completion,
+                    Err(error) => {
+                        let reason = redact_secrets(&error.to_string(), &transport.endpoint.bearer);
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            endpoint = %transport.endpoint.label(),
+                            retryable = error.is_retryable(),
+                            reason,
+                            "provider call failed"
+                        );
+                        // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
+                        // deadline are the door's to settle (a closed card, a capped number of attempts);
+                        // every other failure — of a door turn or of any other — is settled below as ever.
+                        if door_turn.is_some() {
+                            if let Some(settlement) = self
+                                .hosted_door_provider_failed(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    &error,
+                                    &reason,
+                                    &transport.endpoint,
+                                )
+                                .await
+                            {
+                                return settlement;
+                            }
+                        }
+                        if error.is_retryable() {
+                            return self
+                                .settle_retryable(&job, &reason, &transport.endpoint)
+                                .await;
+                        }
+                        return self
+                            .settle_terminal_failure(
+                                &job,
+                                &payload,
+                                run_id,
                                 &reason,
                                 &transport.endpoint,
                             )
-                            .await
-                        {
-                            return settlement;
-                        }
-                    }
-                    if error.is_retryable() {
-                        return self
-                            .settle_retryable(&job, &reason, &transport.endpoint)
                             .await;
                     }
-                    return self
-                        .settle_terminal_failure(
-                            &job,
-                            &payload,
-                            run_id,
-                            &reason,
-                            &transport.endpoint,
-                        )
-                        .await;
                 }
             };
 
@@ -5342,6 +5466,7 @@ impl AgentWorker {
                 // A hop is never re-sealed by a turn.
                 link_updated_at_ms: None,
                 link_vault_meta: None,
+                key_ref_id: Some(entry.id),
             }),
             model_id: row.model_id,
         }
@@ -5559,6 +5684,7 @@ impl AgentWorker {
                         // A hop is never re-sealed by a turn.
                         link_updated_at_ms: None,
                         link_vault_meta: None,
+                        key_ref_id: Some(entry.id),
                     }),
                     None,
                     pin.kind,
@@ -5649,6 +5775,7 @@ impl AgentWorker {
             // rule someone has to remember.
             link_updated_at_ms: None,
             link_vault_meta: None,
+            key_ref_id: None,
         }
     }
 
@@ -5664,6 +5791,7 @@ impl AgentWorker {
             credential: LinkCredential::Bearer(String::new()),
             link_updated_at_ms: None,
             link_vault_meta: None,
+            key_ref_id: None,
         }
     }
 
@@ -5959,9 +6087,10 @@ impl AgentWorker {
         // be re-sealed with its exact row binding and installation id. Legacy
         // format-1 rows stay on format 1 regardless of the write switch.
         if transport.link_updated_at_ms.is_some() {
-            if let Err(vault_error) =
-                plan_link_reseal(transport.link_vault_meta.as_ref(), &self.config.model_vault)
-            {
+            if let Err(vault_error) = plan_link_reseal(
+                transport.link_vault_meta.as_deref(),
+                &self.config.model_vault,
+            ) {
                 tracing::error!(
                     error = %vault_error,
                     "provider_link model vault closed before oauth refresh"
@@ -6049,18 +6178,20 @@ impl AgentWorker {
             return Ok(());
         };
 
-        let plan =
-            match plan_link_reseal(transport.link_vault_meta.as_ref(), &self.config.model_vault) {
-                Ok(plan) => plan,
-                Err(vault_error) => {
-                    tracing::error!(
-                        error = %vault_error,
-                        "provider_link model vault closed on oauth re-seal"
-                    );
-                    self.store_cache(None, true, Some(expected_updated_at_ms));
-                    return Err(RefreshError::VaultClosed(vault_error.to_string()));
-                }
-            };
+        let plan = match plan_link_reseal(
+            transport.link_vault_meta.as_deref(),
+            &self.config.model_vault,
+        ) {
+            Ok(plan) => plan,
+            Err(vault_error) => {
+                tracing::error!(
+                    error = %vault_error,
+                    "provider_link model vault closed on oauth re-seal"
+                );
+                self.store_cache(None, true, Some(expected_updated_at_ms));
+                return Err(RefreshError::VaultClosed(vault_error.to_string()));
+            }
+        };
 
         match plan {
             LinkResealPlan::EnvelopeV2 {
@@ -6721,12 +6852,16 @@ fn transport_or_env(
     env_transport: impl Fn() -> ResolvedTransport,
 ) -> ResolvedTransport {
     match resolved {
-        Some(link) => ResolvedTransport {
-            endpoint: link.endpoint,
-            credential: link.credential,
-            link_updated_at_ms: updated_at_ms,
-            link_vault_meta: Some(link.vault_meta),
-        },
+        Some(link) => {
+            let key_ref_id = Some(link.vault_meta.credential_id);
+            ResolvedTransport {
+                endpoint: link.endpoint,
+                credential: link.credential,
+                link_updated_at_ms: updated_at_ms,
+                link_vault_meta: Some(Box::new(link.vault_meta)),
+                key_ref_id,
+            }
+        }
         None => env_transport(),
     }
 }
@@ -7182,6 +7317,7 @@ mod tests {
             credential: LinkCredential::Bearer("sk-live-abcdefgh".into()),
             link_updated_at_ms: Some(1),
             link_vault_meta: None,
+            key_ref_id: None,
         };
         assert!(!transport.is_oauth());
         assert!(!transport.needs_refresh(i64::MAX));
@@ -7202,6 +7338,7 @@ mod tests {
             credential: LinkCredential::Bearer("sk".into()),
             link_updated_at_ms: None,
             link_vault_meta: None,
+            key_ref_id: None,
         };
         assert_eq!(
             transport(ProviderWire::ChatCompletions).wire(),
@@ -7224,6 +7361,7 @@ mod tests {
             credential: LinkCredential::OpenAiOAuth(Box::new(credential.clone())),
             link_updated_at_ms: updated_at,
             link_vault_meta: None,
+            key_ref_id: None,
         };
 
         let fresh_link = transport(&credential, Some(7));
@@ -7343,6 +7481,7 @@ mod tests {
             credential: LinkCredential::Bearer(env_provider.bearer.clone()),
             link_updated_at_ms: None,
             link_vault_meta: None,
+            key_ref_id: None,
         };
         assert!(transport_is_configured(&env_t, &env_provider));
 
@@ -7515,13 +7654,14 @@ mod tests {
             },
             credential: LinkCredential::OpenAiOAuth(Box::new(oauth_cred)),
             link_updated_at_ms: Some(1_700_000_000_000),
-            link_vault_meta: Some(LinkVaultMeta {
+            link_vault_meta: Some(Box::new(LinkVaultMeta {
                 credential_id: Uuid::from_u128(0x6456_0002),
                 base_url: "https://chatgpt.com/backend-api/codex".to_string(),
                 provider_format: Some("openai".to_string()),
                 envelope_format: MODEL_ENVELOPE_FORMAT_V2,
                 body_generation: Some(1),
-            }),
+            })),
+            key_ref_id: Some(Uuid::from_u128(0x6456_0002)),
         };
 
         let captured = Arc::new(Mutex::new(String::new()));
