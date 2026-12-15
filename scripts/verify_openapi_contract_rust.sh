@@ -3911,6 +3911,18 @@ sample work-item-event-list get "/v1/workspaces/{workspaceId}/work-items/{number
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/events" 200 "" "$ACCESS"
 guard_jq '(.events | length) >= 1 and all(.events[]; (.origin | IN("server", "agent", "human", "external")))' \
   "the merged work item event list returns events with closed origins"
+# ADR-0222 증보 2026-12-14 H2 (#7263) — 함께: 만든 사람(채널의 비게스트 사람)을 함께로 더하고, 읽고, 뺀다.
+# 사람을 더하는 길이라 틀 글 · run 은 생기지 않는다. 다른 표본은 이 줄을 읽지 않는다.
+sample work-item-participant-add post "/v1/workspaces/{workspaceId}/work-items/{number}/participants" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants" 201 \
+  "$(jq -cn --arg m "$GATE_WORK_ITEM_ASSIGNEE" '{memberId:$m}')" "$ACCESS"
+guard_jq '.created == true and .participant.kind == "human" and .runId == null' \
+  "adding a person to a work item records a human participant and wakes no run"
+sample work-item-participant-list get "/v1/workspaces/{workspaceId}/work-items/{number}/participants" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants" 200 "" "$ACCESS"
+guard_jq '(.participants | length) == 1' "the participant list holds the added person"
+sample work-item-participant-remove delete "/v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants/$GATE_WORK_ITEM_ASSIGNEE" 204 "" "$ACCESS"
 sample work-item-close post "/v1/workspaces/{workspaceId}/work-items/{number}/close" \
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/close" 200 '{"state":"done"}' "$ACCESS"
 guard_jq '.workItem.state == "done" and (.workItem.closedAtMs | type) == "number"' \
