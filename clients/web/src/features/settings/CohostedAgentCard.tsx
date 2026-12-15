@@ -77,6 +77,7 @@ export function CohostedAgentCard({
    */
   surface?: "plain" | "card";
 }) {
+  const formatMessage = useFormatMessage();
   const status = useQuery({
     queryKey: ["cohosted-agent", workspaceId],
     queryFn: () => fetchCohostedStatus(workspaceId),
@@ -112,7 +113,12 @@ export function CohostedAgentCard({
     return withSurface(
       surface,
       <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
-        <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
+        <AiSectionHead
+          id={HEADING_ID}
+          title={COPY.title}
+          scope={formatMessage("settings.workHost.thisServer")}
+          locked
+        />
         {/* `fetchCohostedStatus`가 오류를 접어 돌려준다(서버가 답한 5xx·읽을 수 없는 답 = `unknown`): 이 카드의 실패는 서버가 직접 답한
             것이라 연결 쪽 원인이 없다(이유는 「문제가 생겼어요」). 연결이 끊긴 쪽은 페이지의 다른 절이 말한다. */}
         <LoadFailureNote
@@ -270,7 +276,12 @@ function CardBody({
 
   return (
     <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
-      <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
+      <AiSectionHead
+        id={HEADING_ID}
+        title={COPY.title}
+        scope={formatMessage("settings.workHost.thisServer")}
+        locked
+      />
       {noticeOn && connected !== null && (
         <div
           role="status"

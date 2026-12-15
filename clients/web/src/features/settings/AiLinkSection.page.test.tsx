@@ -21,6 +21,9 @@ import {
 } from "@momo/core/features/settings/defaultAi";
 import { escapeIsClaimed } from "@/design/ui/escapeLayer";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AiLinkSection } from "./AiLinkSection";
 import { chooseListbox, listboxValue } from "@/design/ui/listboxTestKit";
 
@@ -157,16 +160,23 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 let client: QueryClient | null = null;
+let koLocale: AppLocale;
 
 function tree(offline: boolean) {
   return createElement(
-    QueryClientProvider,
-    { client: client as QueryClient },
-    createElement(
-      SessionProvider,
-      { value: session(offline ? "disconnected" : "connected") },
-      createElement(AiLinkSection, { offline, workspaceId: WS })
-    )
+    LocaleProvider,
+    {
+      locale: koLocale,
+      children: createElement(
+        QueryClientProvider,
+        { client: client as QueryClient },
+        createElement(
+          SessionProvider,
+          { value: session(offline ? "disconnected" : "connected") },
+          createElement(AiLinkSection, { offline, workspaceId: WS })
+        )
+      ),
+    }
   );
 }
 
@@ -202,7 +212,8 @@ async function until(testId: string): Promise<HTMLElement> {
   return q(testId) as HTMLElement;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   act_.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
@@ -587,7 +598,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
   it("오프라인: 페이지 배너 하나, 팀 줄은 마지막 값을 「확인할 수 없음」으로", async () => {
     mount(true);
     const row = await until("ai-link-row");
-    expect(q("ai-offline-banner")?.textContent).toContain("You're offline.");
+    expect(q("ai-offline-banner")?.textContent).toContain("오프라인이에요.");
     expect(row.textContent).toContain("확인할 수 없음");
     expect(row.textContent).toContain("마지막으로 받은 값");
     act(() => (q("ai-link-row-more") as HTMLButtonElement).click());
@@ -696,7 +707,7 @@ describe("팀 AI 키 AA-7 (#2880 시안 §3·§4 2b)", () => {
     const confirm = dq("ai-link-unlink-confirm") as HTMLButtonElement;
     expect(confirm.getAttribute("aria-disabled")).toBe("true");
     const reason = dq("ai-link-unlink-offline");
-    expect(reason?.textContent).toContain("You're offline, so you can't disconnect right now.");
+    expect(reason?.textContent).toContain("오프라인이라 지금은 끊을 수 없어요.");
     expect(confirm.getAttribute("aria-describedby")).toBe(reason?.id);
     act(() => confirm.click());
     expect(deleteProviderLink).not.toHaveBeenCalled();

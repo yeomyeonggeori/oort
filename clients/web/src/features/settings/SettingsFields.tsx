@@ -596,7 +596,7 @@ export function SelectField({
  */
 export function SaveButton({
   label,
-  busyLabel = "저장 중",
+  busyLabel,
   canSave,
   busy,
   onSave,
@@ -616,6 +616,8 @@ export function SaveButton({
    */
   size?: "sm" | "default";
 }) {
+  const formatMessage = useFormatMessage();
+  const resolvedBusyLabel = busyLabel ?? formatMessage("common.state.saving");
   return (
     <Button
       type="submit"
@@ -629,7 +631,7 @@ export function SaveButton({
       }}
       data-testid={testId}
     >
-      {busy ? busyLabel : label}
+      {busy ? resolvedBusyLabel : label}
     </Button>
   );
 }
@@ -640,7 +642,7 @@ export function SaveButton({
  */
 export function CopyButton({
   value,
-  label = "복사",
+  label,
   subject,
   testId,
   size = "sm",
@@ -685,13 +687,21 @@ export function CopyButton({
   /** `words`의 실패 한 줄의 testid. */
   failedTestId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const { copied, copy } = useClipboardCopy(value);
   const [failed, setFailed] = useState(false);
 
   // The visible text carries the result, so the accessible name has to move
   // with it: a fixed aria-label would leave a screen reader on "복사" after the
   // copy already happened.
-  const text = words ? (copied ? words.copiedLabel : words.label) : copied ? `${label}됨` : label;
+  const resolvedLabel = label ?? formatMessage("settings.fieldsD.copy");
+  const text = words
+    ? copied
+      ? words.copiedLabel
+      : words.label
+    : copied
+      ? formatMessage("settings.fieldsD.copiedWithLabel", { label: resolvedLabel })
+      : resolvedLabel;
   const name = words ? (copied ? words.copiedName : words.name) : subject ? `${subject} ${text}` : undefined;
 
   return (
@@ -775,7 +785,7 @@ export function ConfirmButton({
   confirmLabel,
   confirmDestructive = true,
   busy,
-  busyLabel = "저장 중",
+  busyLabel,
   onConfirm,
   onAskingChange,
   disabled,
@@ -901,8 +911,9 @@ export function ConfirmButton({
   // `confirmLabel`: the row keeps its identity through the write and the verb is
   // the only thing that changes, so a list mid-save still says WHICH row is
   // saving without a second string having to be kept in step by hand.
-  const triggerText = busy ? busyLabel : label;
-  const confirmText = busy ? busyLabel : confirmLabel;
+  const resolvedBusyLabel = busyLabel ?? formatMessage("common.state.saving");
+  const triggerText = busy ? resolvedBusyLabel : label;
+  const confirmText = busy ? resolvedBusyLabel : confirmLabel;
   // `ariaLabel` is the one name that cannot follow: it is a whole sentence for
   // the STOPPED action, written once by the caller. Leaving it up during the
   // write would put "삭제" in the accessible name of a button reading 「저장 중」

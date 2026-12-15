@@ -38,10 +38,10 @@ import { openExternalUrl } from "@/lib/tauri";
 import { AiLogo, AiPill, AiSource, CheckNumbers, CheckSentence } from "@/features/settings/aiAccountsParts";
 import { TeamKeyForm } from "@/features/settings/TeamKeyForm";
 import {
-  MY_ACCOUNTS_BROWSER_LINE,
-  MY_ACCOUNTS_DENIED_DETAIL,
-  MY_ACCOUNTS_EMPTY_DETAIL,
-  MY_ACCOUNTS_EMPTY_LINE,
+  MY_ACCOUNTS_BROWSER_LINE_KEY,
+  MY_ACCOUNTS_DENIED_DETAIL_KEY,
+  MY_ACCOUNTS_EMPTY_DETAIL_KEY,
+  MY_ACCOUNTS_EMPTY_LINE_KEY,
   myAccountsBrowserTab,
   readProbeFixture,
 } from "@/features/settings/aiMyAccountsModel";
@@ -650,18 +650,18 @@ function MineSection({ only }: { only: LocalHarnessId | null }) {
       {state === "pending" && !browserTab ? (
         <Skeleton ready={false} rows={2} className="py-2" />
       ) : browserTab ? (
-        <LineNote testId="ai-connect-card-browser">{MY_ACCOUNTS_BROWSER_LINE}</LineNote>
+        <LineNote testId="ai-connect-card-browser">{formatMessage(MY_ACCOUNTS_BROWSER_LINE_KEY)}</LineNote>
       ) : state === "rows" ? (
         <HarnessRows only={only} />
       ) : (
         <div className="flex min-w-0 flex-col gap-1 py-2" data-testid="ai-connect-card-mine-empty">
-          <span className="break-keep text-body text-ink">{MY_ACCOUNTS_EMPTY_LINE}</span>
+          <span className="break-keep text-body text-ink">{formatMessage(MY_ACCOUNTS_EMPTY_LINE_KEY)}</span>
           <span className="break-keep text-meta text-ink-muted">
             {state === "server-off"
               ? formatMessage(AI_CONNECT_SERVER_OFF_NOTE_KEY)
               : state === "denied"
-                ? MY_ACCOUNTS_DENIED_DETAIL
-                : MY_ACCOUNTS_EMPTY_DETAIL}
+                ? formatMessage(MY_ACCOUNTS_DENIED_DETAIL_KEY)
+                : formatMessage(MY_ACCOUNTS_EMPTY_DETAIL_KEY)}
           </span>
         </div>
       )}

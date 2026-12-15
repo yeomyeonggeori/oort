@@ -71,7 +71,7 @@ export function FontFamilyRows({
   loadFontsOverride,
 }: FontFamilyRowsProps = {}) {
   const localeService = useLocaleService();
-  const t = localeService.formatMessage;
+  const formatMessage = localeService.formatMessage;
   const appLocale = localeService.context.messageLocale;
   const fontSans = useFontSans();
   const fontMono = useFontMono();
@@ -177,36 +177,36 @@ export function FontFamilyRows({
       case "idle":
         return undefined;
       case "loading":
-        return t("settings.font.listLoading");
+        return formatMessage("settings.font.listLoading");
       case "ok":
-        return families.length === 0 ? t("settings.font.listEmpty") : undefined;
+        return families.length === 0 ? formatMessage("settings.font.listEmpty") : undefined;
       case "denied":
-        return t("settings.font.listDenied");
+        return formatMessage("settings.font.listDenied");
       case "error":
-        return t("settings.font.listError");
+        return formatMessage("settings.font.listError");
       case "unsupported":
-        return t("settings.font.listUnsupported");
+        return formatMessage("settings.font.listUnsupported");
     }
-  }, [list.status, families.length, t]);
+  }, [list.status, families.length, formatMessage]);
 
   const listHint = useMemo(() => {
     switch (list.status) {
       case "idle":
-        return t("settings.font.listIdleBrowser");
+        return formatMessage("settings.font.listIdleBrowser");
       case "loading":
-        return t("settings.font.listLoading");
+        return formatMessage("settings.font.listLoading");
       case "ok":
         return families.length > 0
-          ? t("settings.font.listReadyBrowser", { count: families.length })
-          : t("settings.font.listEmpty");
+          ? formatMessage("settings.font.listReadyBrowser", { count: families.length })
+          : formatMessage("settings.font.listEmpty");
       case "denied":
-        return t("settings.font.listDenied");
+        return formatMessage("settings.font.listDenied");
       case "error":
-        return t("settings.font.listError");
+        return formatMessage("settings.font.listError");
       case "unsupported":
-        return t("settings.font.listUnsupported");
+        return formatMessage("settings.font.listUnsupported");
     }
-  }, [list.status, families.length, t]);
+  }, [list.status, families.length, formatMessage]);
 
   const installedGroupInfo = (installedCount: number) => {
     // 브라우저 불러오기 전(idle)과 API 없음(unsupported)은 설치 글꼴 묶음 헤더를 그리지 않는다.
@@ -219,8 +219,8 @@ export function FontFamilyRows({
           : false;
     const label =
       source === "desktop"
-        ? t("settings.font.groupInstalledMac")
-        : t("settings.font.groupInstalled");
+        ? formatMessage("settings.font.groupInstalledMac")
+        : formatMessage("settings.font.groupInstalled");
     return { showGroup, label };
   };
 
@@ -231,8 +231,8 @@ export function FontFamilyRows({
   return (
     <>
       <SettingsRow
-        label="본문 글꼴"
-        description="메시지와 설정 같은 앱 전체 글자에 써요. 기본은 시스템 서체예요."
+        label={formatMessage("settings.fontRows.bodyLabel")}
+        description={formatMessage("settings.fontRows.bodyDescription")}
         labelId="font-sans-label"
         descriptionId="font-sans-hint"
         stack
@@ -252,8 +252,8 @@ export function FontFamilyRows({
         />
       </SettingsRow>
       <SettingsRow
-        label="코드 글꼴"
-        description="코드 블록, 명령어, 숫자 열에 써요. 기본은 시스템 고정폭 서체예요."
+        label={formatMessage("settings.fontRows.codeLabel")}
+        description={formatMessage("settings.fontRows.codeDescription")}
         labelId="font-mono-label"
         descriptionId="font-mono-hint"
         stack
@@ -274,7 +274,7 @@ export function FontFamilyRows({
       </SettingsRow>
       {source !== "desktop" ? (
         <SettingsRow
-          label="설치된 글꼴"
+          label={formatMessage("settings.fontRows.installedLabel")}
           description={listHint}
           descriptionId="font-list-hint"
           plain={false}
@@ -290,14 +290,16 @@ export function FontFamilyRows({
               data-testid="font-list-load"
               aria-describedby="font-list-hint"
             >
-              {list.status === "ok" ? "글꼴 목록 다시 불러오기" : "설치된 글꼴 불러오기"}
+              {list.status === "ok"
+                ? formatMessage("settings.fontRows.reloadFonts")
+                : formatMessage("settings.fontRows.loadFonts")}
             </Button>
           ) : null}
         </SettingsRow>
       ) : null}
       <SettingsRow
-        label="미리보기"
-        description="적용한 글꼴이 이렇게 보여요."
+        label={formatMessage("settings.fontRows.previewLabel")}
+        description={formatMessage("settings.fontRows.previewDescription")}
         stack
         testId="font-preview-row"
       >
@@ -306,16 +308,16 @@ export function FontFamilyRows({
           className="flex w-full min-w-0 flex-col gap-2 rounded-lg bg-surface-muted p-4"
         >
           <p className="break-keep text-body text-ink">
-            오늘 배포는 Friday 오후로 미뤘어요. QA 끝나면 release notes를 채널에 올려 줄래요?
+            {formatMessage("settings.fontRows.previewSampleBody")}
           </p>
           <code className="font-mono break-all text-code text-ink">
-            git switch -c fix/3774-font-picker && npm test
+            {formatMessage("settings.fontRows.previewSampleCode")}
           </code>
         </div>
       </SettingsRow>
       <SettingsRow
-        label="되돌리기"
-        description="본문과 코드 글꼴을 시스템 서체로 되돌려요."
+        label={formatMessage("settings.fontRows.resetLabel")}
+        description={formatMessage("settings.fontRows.resetDescription")}
         testId="font-reset-row"
       >
         <Button
@@ -326,7 +328,7 @@ export function FontFamilyRows({
           onClick={resetUserFonts}
           data-testid="font-reset"
         >
-          기본으로 되돌리기
+          {formatMessage("settings.fontRows.resetButton")}
         </Button>
       </SettingsRow>
     </>

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
+  "revision": "528542d759f46d202f9bd17c2213a45235d6c3f8e9f82dd7de4afa347b4974f0",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
+    "revision": "528542d759f46d202f9bd17c2213a45235d6c3f8e9f82dd7de4afa347b4974f0",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
+    "revision": "528542d759f46d202f9bd17c2213a45235d6c3f8e9f82dd7de4afa347b4974f0",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -3913,6 +3913,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:aiHub"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionAiHub"
         }
       ],
       "details": {
@@ -3943,6 +3947,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:appearance"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionAppearance"
         }
       ],
       "details": {
@@ -3975,6 +3983,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:code"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionCode"
         }
       ],
       "details": {
@@ -4005,6 +4017,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:devTools"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionDevTools"
         }
       ],
       "details": {
@@ -4035,6 +4051,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:devices"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionDevices"
         }
       ],
       "details": {
@@ -4065,6 +4085,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:members"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionMembers"
         }
       ],
       "details": {
@@ -4129,6 +4153,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:notifications"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionNotifications"
         }
       ],
       "details": {
@@ -4159,6 +4187,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:profile"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionProfile"
         }
       ],
       "details": {
@@ -4261,6 +4293,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:updates"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionUpdates"
         }
       ],
       "details": {
@@ -4291,6 +4327,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:usage"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionUsage"
         }
       ],
       "details": {
@@ -4321,6 +4361,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:workspace"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionWorkspace"
         }
       ],
       "details": {

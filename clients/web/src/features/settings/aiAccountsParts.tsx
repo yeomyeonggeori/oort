@@ -96,6 +96,7 @@ export function AiSectionHead({
   locked?: boolean;
   action?: ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-line pb-2">
       <h3 id={id} className="text-body font-bold text-ink">
@@ -106,7 +107,7 @@ export function AiSectionHead({
       {locked && (
         <span className="inline-flex items-center gap-1 text-meta text-ink-muted">
           <Lock className="size-3 shrink-0" aria-hidden="true" />
-          운영자만 바꿔요
+          {formatMessage("settings.aiAccounts.operatorOnly")}
         </span>
       )}
       {action}
@@ -329,6 +330,7 @@ export function AiCard({
  * 일반 문장으로는 무엇을 쓸 수 있는지 말하지 못한다.
  */
 export function AiOfflineBanner() {
+  const formatMessage = useFormatMessage();
   return (
     <div
       className="flex min-w-0 items-start gap-3 rounded-md bg-warn-soft px-3 py-2 text-body text-ink"
@@ -337,8 +339,8 @@ export function AiOfflineBanner() {
     >
       <WifiOff className="mt-1 size-4 shrink-0 text-warn" aria-hidden="true" />
       <p className="min-w-0 break-keep">
-        <b className="font-semibold"><BlockedReason frame="aiKeysLead" /></b> 팀 AI 키는 마지막으로 받은 값을
-        보여 주고, 바꾸기는 다시 연결된 뒤에 할 수 있어요. 내 계정(이 맥)은 그대로 쓸 수 있어요.
+        <b className="font-semibold"><BlockedReason frame="aiKeysLead" /></b>{" "}
+        {formatMessage("settings.aiAccounts.offlineBannerBody")}
       </p>
     </div>
   );

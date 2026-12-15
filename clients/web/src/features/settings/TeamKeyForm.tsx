@@ -11,6 +11,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/features/settings/SecretInput";
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { validateBaseUrl } from "./oauthGrant";
 
 // =============================================================================
@@ -24,8 +25,6 @@ import { validateBaseUrl } from "./oauthGrant";
 
 /** 잠긴 버튼: 흐림이 포인터를 올려도 풀리지 않는다(variant의 hover:opacity-90을 덮는다). */
 const LOCKED = "opacity-50 hover:opacity-50";
-
-const KEY_HINT = "저장하면 다시 보이지 않아요. 마스킹 꼬리만 남아요. 이 칸의 값은 채팅·초안에 남지 않아요.";
 
 /** 「직접 주소」 칩의 값. 서버 프리셋 id와 겹치지 않는 모양. */
 const CUSTOM_ADDRESS = "__custom__";
@@ -95,6 +94,7 @@ export function TeamKeyForm({
    */
   showCancel?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const allowCustomAddress = surface === "settings";
   const presets = teamKeyPresets(link);
   const initial = initialPresetId(presets, link);
@@ -141,7 +141,6 @@ export function TeamKeyForm({
   const movesAddress =
     link.configured && target !== null && target.baseUrl !== "" && trimSlash(target.baseUrl) !== trimSlash(link.baseUrl);
   const hasCurrentChip = link.configured && initial === null;
-  const movesLabel = custom ? "새로 넣은" : preset ? preset.label : null;
 
   const client = useQueryClient();
   const mutationKey = useMemo(() => ["team-key-form", "save", inputId], [inputId]);
@@ -184,7 +183,7 @@ export function TeamKeyForm({
     event.preventDefault();
     if (offline || save.isPending || target === null) return;
     if (custom) {
-      const bad = validateBaseUrl(customUrl);
+      const bad = validateBaseUrl(customUrl, formatMessage);
       if (bad) {
         setAddressError(bad.message);
         urlRef.current?.focus();
@@ -195,7 +194,7 @@ export function TeamKeyForm({
     const field = inputRef.current;
     const value = field?.value.trim() ?? "";
     if (value === "") {
-      setFieldError("키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요.");
+      setFieldError(formatMessage("settings.teamKey.keyRequired"));
       field?.focus();
       return;
     }
@@ -217,9 +216,27 @@ export function TeamKeyForm({
       ? "peer-checked:border-ink peer-checked:bg-surface peer-checked:text-ink"
       : "peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary"
   );
-  const fieldLabel = surface === "settings" ? "text-meta font-semibold text-ink" : "sr-only";
+  const fieldLabelClass = surface === "settings" ? "text-meta font-semibold text-ink" : "sr-only";
   const showChips = presets.length > 0 || allowCustomAddress;
   const saveHint = save.isError && saveErrorHint ? saveErrorHint(save.error, target?.baseUrl ?? "") : null;
+  const maskedKey = maskedBearer(link.bearerLast4);
+  const confirmReplaceMessage =
+    movesAddress && custom
+      ? formatMessage(
+          currentFailed ? "settings.teamKey.confirmReplaceMoveCustomFailed" : "settings.teamKey.confirmReplaceMoveCustom",
+          { maskedKey }
+        )
+      : movesAddress && preset
+        ? formatMessage(
+            currentFailed
+              ? "settings.teamKey.confirmReplaceMovePresetFailed"
+              : "settings.teamKey.confirmReplaceMovePreset",
+            { maskedKey, provider: preset.label }
+          )
+        : formatMessage(
+            currentFailed ? "settings.teamKey.confirmReplaceFailed" : "settings.teamKey.confirmReplace",
+            { maskedKey }
+          );
 
   return (
     <form
@@ -231,12 +248,14 @@ export function TeamKeyForm({
       autoComplete="off"
       data-form-type="other"
       data-testid={tid("key-form")}
-      aria-label="팀 AI 키 넣기"
+      aria-label={formatMessage("settings.teamKey.formLabel")}
     >
       {showChips ? (
         <fieldset className="flex min-w-0 flex-wrap gap-2">
-          <legend className={cn(fieldLabel, surface === "settings" && "mb-1 w-full")}>
-            {surface === "settings" ? "provider" : "API 제공자"}
+          <legend className={cn(fieldLabelClass, surface === "settings" && "mb-1 w-full")}>
+            {formatMessage(
+              surface === "settings" ? "settings.teamKey.providerLegendSettings" : "settings.teamKey.providerLegendCard"
+            )}
           </legend>
           {hasCurrentChip && (
             <label className="press relative inline-flex min-w-0 max-w-full" title={link.endpointLabel}>
@@ -250,7 +269,9 @@ export function TeamKeyForm({
                 data-testid={tid("preset-current")}
               />
               <span className={chipClass}>
-                <span className="truncate">지금 주소 · {link.endpointLabel}</span>
+                <span className="truncate">
+                  {formatMessage("settings.teamKey.currentAddressChip", { endpoint: link.endpointLabel })}
+                </span>
               </span>
             </label>
           )}
@@ -279,21 +300,23 @@ export function TeamKeyForm({
                 className="peer sr-only"
                 data-testid={tid("preset-custom")}
               />
-              <span className={chipClass}>직접 주소</span>
+              <span className={chipClass}>{formatMessage("settings.teamKey.customAddressChip")}</span>
             </label>
           )}
         </fieldset>
       ) : link.configured ? (
-        <p className="break-keep text-meta text-ink-muted">지금 주소({link.endpointLabel})에 새 키를 넣어요.</p>
+        <p className="break-keep text-meta text-ink-muted">
+          {formatMessage("settings.teamKey.currentAddressNote", { endpoint: link.endpointLabel })}
+        </p>
       ) : (
         <p className="break-keep text-meta text-ink-muted" data-testid={tid("no-presets")}>
-          이 서버는 provider 목록을 주지 않아요. 주소는 AI의 팀 AI 키에서 넣어 주세요.
+          {formatMessage("settings.teamKey.noPresets")}
         </p>
       )}
       {custom && (
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={urlId} className="text-meta font-semibold text-ink">
-            provider 주소
+            {formatMessage("settings.teamKey.customUrlLabel")}
           </label>
           <Input
             id={urlId}
@@ -306,7 +329,7 @@ export function TeamKeyForm({
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder="https://api.example.com/v1"
+            placeholder={formatMessage("settings.teamKey.customUrlPlaceholder")}
             aria-describedby={addressError ? `${urlErrorId} ${urlHintId}` : urlHintId}
             aria-invalid={addressError ? true : undefined}
             onChange={(event) => {
@@ -321,12 +344,12 @@ export function TeamKeyForm({
             </p>
           )}
           <p id={urlHintId} className="break-keep text-meta text-ink-muted">
-            OpenAI 호환 주소만 받아요. 사내 프록시나 다른 provider를 쓸 때 넣어요.
+            {formatMessage("settings.teamKey.customUrlHint")}
           </p>
         </div>
       )}
-      <label htmlFor={inputId} className={fieldLabel}>
-        API 키
+      <label htmlFor={inputId} className={fieldLabelClass}>
+        {formatMessage("settings.teamKey.apiKeyLabel")}
       </label>
       <SecretInput
         id={inputId}
@@ -340,7 +363,7 @@ export function TeamKeyForm({
         data-lpignore="true"
         data-bwignore=""
         data-form-type="other"
-        placeholder="키를 붙여 넣으세요"
+        placeholder={formatMessage("settings.teamKey.apiKeyPlaceholder")}
         className="font-mono"
         aria-describedby={fieldError ? `${errorId} ${hintId}` : hintId}
         aria-invalid={fieldError ? true : undefined}
@@ -354,11 +377,11 @@ export function TeamKeyForm({
         </p>
       )}
       <p id={hintId} className="break-keep text-meta text-ink-muted">
-        {KEY_HINT}
+        {formatMessage("settings.teamKey.keyHint")}
       </p>
       {save.isError && (
         <p className="break-keep text-meta text-danger" role="alert" data-testid={tid("save-error")}>
-          {errorMessage(save.error)} 키는 칸에서 지웠으니 다시 붙여 넣어 주세요.
+          {formatMessage("settings.teamKey.saveErrorCleared", { error: errorMessage(save.error) })}
         </p>
       )}
       {saveHint && (
@@ -368,11 +391,7 @@ export function TeamKeyForm({
       )}
       {confirmReplace && (
         <p className="break-keep text-meta text-warn" role="alert" data-testid={tid("key-replace")}>
-          지금 팀 AI 키({maskedBearer(link.bearerLast4)})를 이 키로 바꿔요.
-          {movesAddress && movesLabel ? ` 주소도 ${movesLabel} 주소로 바뀌어요.` : ""} 팀 에이전트는 바로 새 키로 대답해요.
-          {currentFailed
-            ? " 지금 키는 방금 확인에 실패했어요. 새 키도 저장한 뒤에 확인해요."
-            : " 저장한 뒤에 확인하니, 틀린 키면 팀 에이전트가 멈춰요."}
+          {confirmReplaceMessage}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -385,11 +404,17 @@ export function TeamKeyForm({
           className={cn(locked && LOCKED)}
           data-testid={tid("key-save")}
         >
-          {save.isPending ? "저장 중" : confirmReplace ? "바꿔 저장하고 확인" : "저장하고 확인"}
+          {formatMessage(
+            save.isPending
+              ? "settings.teamKey.saving"
+              : confirmReplace
+                ? "settings.teamKey.replaceSaveAndCheck"
+                : "settings.teamKey.saveAndCheck"
+          )}
         </Button>
         {showCancel && (
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} data-testid={tid("key-cancel")}>
-            취소
+            {formatMessage("settings.teamKey.cancel")}
           </Button>
         )}
       </div>

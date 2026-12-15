@@ -343,7 +343,7 @@ export function WebhookSection({
       return;
     }
     if (!targetChannelId) {
-      setCreateError("받을 채널을 먼저 고르세요.");
+      setCreateError(formatMessage("settings.webhook.channelRequiredError"));
       return;
     }
     setLabelError(null);
@@ -354,13 +354,13 @@ export function WebhookSection({
   }
 
   const lines = [
-    "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 수신 주소를 발급해요.",
-    "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요.",
+    formatMessage("settings.webhook.introLine1"),
+    formatMessage("settings.webhook.introLine2"),
   ];
 
   if (webhooks.isPending) {
     return (
-      <SectionShell title="웹훅" lines={lines}>
+      <SectionShell title={formatMessage("settings.webhook.title")} lines={lines}>
         <Skeleton ready={false} rows={4} />
       </SectionShell>
     );
@@ -368,16 +368,16 @@ export function WebhookSection({
 
   if (webhooks.isError) {
     return (
-      <SectionShell title="웹훅" lines={lines}>
+      <SectionShell title={formatMessage("settings.webhook.title")} lines={lines}>
         {isWebhookOperatorDenied(webhooks.error) ? (
           <OperatorNotice
-            who="채널로 들어오는 주소는 소유자·관리자만 만들고 폐기할 수 있어요."
-            contact="수신 주소가 필요하면 소유자·관리자에게 요청하세요."
+            who={formatMessage("settings.webhook.operatorOnlyWho")}
+            contact={formatMessage("settings.webhook.operatorOnlyContact")}
           />
         ) : (
           <InlineBanner
             message={webhookFailureMessage(formatMessage, "list", webhooks.error)}
-            actionLabel="다시 시도"
+            actionLabel={formatMessage("common.action.retry")}
             onAction={() => void webhooks.refetch()}
             testId="webhook-error"
           />
@@ -389,7 +389,7 @@ export function WebhookSection({
   const rows = webhooks.data;
 
   return (
-    <SectionShell title="웹훅" lines={lines}>
+    <SectionShell title={formatMessage("settings.webhook.title")} lines={lines}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="webhook-section">
         {revealed && (
           <RevealCard
@@ -408,8 +408,8 @@ export function WebhookSection({
 
         {rows.length === 0 ? (
           <EmptyInvite
-            headline="아직 만든 주소가 없어요."
-            detail="아래에서 받을 채널과 수신 방식을 정하면 수신 주소가 발급돼요."
+            headline={formatMessage("settings.webhook.emptyHeadline")}
+            detail={formatMessage("settings.webhook.emptyDetail")}
             className="px-0"
             testId="webhook-empty"
           />
@@ -426,7 +426,7 @@ export function WebhookSection({
                 serverBaseUrl={serverBaseUrl}
                 channelName={
                   channelChoices.find((choice) => choice.id === installation.channelId)
-                    ?.label ?? "채널을 찾을 수 없음"
+                    ?.label ?? formatMessage("settings.webhook.channelNotFound")
                 }
                 busy={busy}
                 rotating={rotatingId === installation.id}
@@ -468,7 +468,7 @@ export function WebhookSection({
             className="break-keep text-meta text-ink-muted"
             data-testid="webhook-rows-busy"
           >
-            {BUSY_ROW_REASON}
+            {formatMessage("settings.webhook.busyRowReason")}
           </p>
         )}
 
@@ -488,8 +488,8 @@ export function WebhookSection({
           data-testid="webhook-create-form"
         >
           <Subsection
-            title="주소 만들기"
-            lines={["발급된 비밀값은 이 화면을 벗어나면 다시 볼 수 없어요."]}
+            title={formatMessage("settings.webhook.createAction")}
+            lines={[formatMessage("settings.webhook.createSubsectionLine")]}
           >
             <div className="flex min-w-0 flex-col gap-3">
               {/* 발급이 도는 동안 `disabled` 를 쓰지 않는다: 포커스를 가진 컨트롤이
@@ -498,12 +498,18 @@ export function WebhookSection({
                   같은 실패를 기록해 두었다). 대신 진행 중임을 말한다. */}
               <SelectField
                 id="webhook-channel"
-                label="받을 채널"
+                label={formatMessage("settings.webhook.channelLabel")}
                 value={targetChannelId}
                 choices={
                   channelChoices.length > 0
                     ? channelChoices
-                    : [{ id: "", label: "받을 수 있는 채널이 없어요", disabled: true }]
+                    : [
+                        {
+                          id: "",
+                          label: formatMessage("settings.webhook.noAvailableChannels"),
+                          disabled: true,
+                        },
+                      ]
                 }
                 onChange={setChannelId}
                 busy={create.isPending}
@@ -511,9 +517,11 @@ export function WebhookSection({
               />
 
               <Field
-                label="이름"
+                label={formatMessage("settings.webhook.nameLabel")}
                 htmlFor="webhook-label"
-                hint={`목록에서 이 주소를 구별하는 값이에요. ${WEBHOOK_LABEL_MAX}자까지.`}
+                hint={formatMessage("settings.webhook.nameHint", {
+                  max: String(WEBHOOK_LABEL_MAX),
+                })}
                 error={labelError}
               >
                 <Input
@@ -522,7 +530,7 @@ export function WebhookSection({
                   ref={labelRef}
                   value={label}
                   onChange={(event) => setLabel(event.target.value)}
-                  placeholder="배포 알림 (GitHub Actions)"
+                  placeholder={formatMessage("settings.webhook.namePlaceholder")}
                   className="w-full max-w-pane"
                   data-testid="webhook-label"
                 />
@@ -530,7 +538,7 @@ export function WebhookSection({
 
               <ChoiceRadios
                 name="webhook-mode"
-                legend="수신 방식"
+                legend={formatMessage("settings.webhook.modeLegend")}
                 choices={WEBHOOK_MODES.map((choice) => ({ ...choice }))}
                 value={mode}
                 onChange={(next) => setMode(next as WebhookMode)}
@@ -559,7 +567,9 @@ export function WebhookSection({
                   className={cn(createLocked && "opacity-50")}
                   data-testid="webhook-create"
                 >
-                  {creating ? "만드는 중" : "주소 만들기"}
+                  {creating
+                    ? formatMessage("common.state.creating")
+                    : formatMessage("settings.webhook.createAction")}
                 </Button>
                 {/* 한 번에 하나만 그려진다. 서는 조건은 `createLockReason` 이 그
                     id 를 고르는 조건과 같은 것이어야 하고, 그래야 가리키는 곳에
@@ -579,7 +589,7 @@ export function WebhookSection({
                     className="break-keep text-meta text-ink-muted"
                     data-testid="webhook-create-no-channel"
                   >
-                    {NO_CHANNEL_CREATE_REASON}
+                    {formatMessage("settings.webhook.noChannelCreateReason")}
                   </span>
                 )}
                 {!offline && !noChannels && busy && !creating && (
@@ -588,7 +598,7 @@ export function WebhookSection({
                     className="break-keep text-meta text-ink-muted"
                     data-testid="webhook-create-busy"
                   >
-                    {BUSY_CREATE_REASON}
+                    {formatMessage("settings.webhook.busyCreateReason")}
                   </span>
                 )}
               </div>
@@ -607,16 +617,6 @@ export function WebhookSection({
 /** 뒷절의 동사 둘은 이 줄이 실제로 내놓는 두 행동 그대로다 — 회전과 폐기. */
 const OFFLINE_ROW_REASON: BlockedFrame = "rotateOrRevoke";
 
-/**
- * 낱말이 「회전」이나 「폐기」가 아니라 「누른 것」인 이유는 형제 표면
- * (`EventSubscriptionSection.BUSY_ROW_REASON`)이 적어 둔 것과 같다: 이 잠금을
- * 켜는 쓰기는 셋이고(만들기·회전·폐기) 그중 무엇이 날고 있는지 이 문장은 알지
- * 못한다. 아는 줄은 자기 낱말로 이미 말하고 있고, 이 문장은 **모르는 줄들**의
- * 것이다.
- */
-const BUSY_ROW_REASON =
-  "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 회전하거나 폐기할 수 있어요.";
-
 // --- 만들기의 세 사유 (#1559 회전 1 · design-review #1595 H2) ------------------
 //
 // 목록의 두 문장을 재사용하지 않는 이유 둘. (1) 뒷절의 동사가 다르다 — 목록은
@@ -632,18 +632,6 @@ const BUSY_ROW_REASON =
  * (`InviteSection.OFFLINE_CREATE_REASON` 이 같은 판정을 적는다).
  */
 const OFFLINE_CREATE_REASON: BlockedFrame = "createWebhookUrl";
-
-/**
- * 받을 채널이 없다는 사실은 위 `SelectField` 의 유일한 선택지가 이미 말하지만,
- * 그것은 고르는 목록의 빈 자리일 뿐 **버튼이 왜 회색인지**는 아니다. 그래서
- * 뒷문장이 다음 행동을 든다 — 사유는 막다른 길이 아니라 다음 한 걸음이다.
- */
-const NO_CHANNEL_CREATE_REASON =
-  "받을 수 있는 채널이 없어 아직 만들 수 없어요. 채널을 하나 만든 뒤 여기로 돌아오세요.";
-
-/** 낱말이 「누른 것」인 이유는 위 `BUSY_ROW_REASON` 과 같다. */
-const BUSY_CREATE_REASON =
-  "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 만들 수 있어요.";
 
 /**
  * 한 줄 = 한 웹훅. 행마다 상자를 두르지 않는다: 카드는 묶음을 뜻하고 여기서
@@ -698,6 +686,7 @@ function WebhookRow({
   onRotate: () => void;
   onRevoke: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [asking, setAsking] = useState<null | "rotate" | "revoke">(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
@@ -755,8 +744,12 @@ function WebhookRow({
   // (label-in-name, WCAG 2.5.3) 글자와 이름이 같은 값을 읽는다 — 형제 표면의
   // `toggleText` 와 같은 모양이다. 「회전」·「폐기」는 한자어 동작명사라 「명사 +
   // 중」이다 (#1501 정본).
-  const rotateText = rotating ? "회전 중" : "비밀값 회전";
-  const revokeText = revoking ? "폐기 중" : "폐기";
+  const rotateText = rotating
+    ? formatMessage("settings.webhook.rotating")
+    : formatMessage("settings.webhook.rotateSecretAction");
+  const revokeText = revoking
+    ? formatMessage("settings.webhook.revoking")
+    : formatMessage("settings.webhook.revokeAction");
 
   // 잠금은 오프라인과 **남의 쓰기**뿐이다. 자기 쓰기가 날고 있는 컨트롤은 잠긴
   // 것이 아니라 진행 중이고, 그 사실은 낱말과 `aria-busy` 가 말한다 (#1486 회전 ·
@@ -849,7 +842,9 @@ function WebhookRow({
                 // 안에서 되돌릴 수 없는 쪽이 28px, 취소가 44px 로 갈렸다.
                 data-testid={`webhook-${asking}-${installation.id}-commit`}
               >
-                {asking === "revoke" ? "폐기" : "회전"}
+                {asking === "revoke"
+                  ? formatMessage("settings.webhook.revokeAction")
+                  : formatMessage("settings.webhook.rotateConfirmLabel")}
               </Button>
               <Button
                 type="button"
@@ -859,7 +854,7 @@ function WebhookRow({
                 onClick={cancelAsking}
                 data-testid={`webhook-${asking}-${installation.id}-cancel`}
               >
-                취소
+                {formatMessage("common.action.cancel")}
               </Button>
             </div>
           </div>
@@ -868,7 +863,7 @@ function WebhookRow({
             {receiveUrl && (
               <CopyButton
                 value={receiveUrl}
-                label="수신 URL 복사"
+                label={formatMessage("settings.webhook.copyReceiveUrlAction")}
                 subject={installation.label}
                 testId={`webhook-copy-${installation.id}`}
               />
@@ -902,7 +897,10 @@ function WebhookRow({
               aria-disabled={rotateLocked || undefined}
               aria-busy={rotating || undefined}
               aria-describedby={lockReason(rotating)}
-              aria-label={`${installation.label} ${rotateText}`}
+              aria-label={formatMessage("settings.webhook.rowActionAria", {
+                label: installation.label,
+                action: rotateText,
+              })}
               className={cn("min-w-action-sm", rotateLocked && "opacity-50")}
               onClick={() => {
                 if (rotateLocked || rotating) return;
@@ -919,7 +917,10 @@ function WebhookRow({
               aria-disabled={revokeLocked || undefined}
               aria-busy={revoking || undefined}
               aria-describedby={lockReason(revoking)}
-              aria-label={`${installation.label} ${revokeText}`}
+              aria-label={formatMessage("settings.webhook.rowActionAria", {
+                label: installation.label,
+                action: revokeText,
+              })}
               className={cn("min-w-action-sm", revokeLocked && "opacity-50")}
               onClick={() => {
                 if (revokeLocked || revoking) return;
@@ -959,6 +960,7 @@ function RevealCard({
   serverBaseUrl: string;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { credential, from } = revealed;
   const mode = credential.installation.mode;
   const receiveUrl = resolveReceiveUrl(credential.url, serverBaseUrl);
@@ -977,15 +979,14 @@ function RevealCard({
       <p className="break-keep text-body text-ink-muted">{revealWarning(mode)}</p>
       {from === "rotate" && (
         <p className="break-keep text-meta text-ink-muted">
-          이전 비밀값은 아래 만료 시각까지 계속 받아요. 보내는 쪽을 그 전에
-          바꾸세요.
+          {formatMessage("settings.webhook.rotateOverlapNote")}
         </p>
       )}
 
       <KeyValueRows
         rows={[
           {
-            key: "수신 URL",
+            key: formatMessage("settings.webhook.receiveUrlLabel"),
             value: receiveUrl ?? UNRESOLVABLE_RECEIVE_URL_NOTICE,
             numeric: receiveUrl !== null,
             prose: receiveUrl === null,
@@ -995,7 +996,13 @@ function RevealCard({
 
       {credential.secret && (
         <KeyValueRows
-          rows={[{ key: "서명 비밀", value: credential.secret, numeric: true }]}
+          rows={[
+            {
+              key: formatMessage("settings.webhook.signingSecretLabel"),
+              value: credential.secret,
+              numeric: true,
+            },
+          ]}
         />
       )}
 
@@ -1005,14 +1012,14 @@ function RevealCard({
         {receiveUrl && (
           <CopyButton
             value={receiveUrl}
-            label="수신 URL 복사"
+            label={formatMessage("settings.webhook.copyReceiveUrlAction")}
             testId="webhook-copy-revealed-url"
           />
         )}
         {credential.secret && (
           <CopyButton
             value={credential.secret}
-            label="서명 비밀 복사"
+            label={formatMessage("settings.webhook.copySecretAction")}
             testId="webhook-copy-secret"
           />
         )}
@@ -1022,7 +1029,7 @@ function RevealCard({
           onClick={onDone}
           data-testid="webhook-reveal-done"
         >
-          저장했어요
+          {formatMessage("settings.webhook.revealDoneAction")}
         </Button>
       </div>
     </div>

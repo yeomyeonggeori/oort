@@ -1,3 +1,4 @@
+import type { MessageService } from "@momo/core/i18n";
 import type { LocalHarnessId, LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import {
   credentialName,
@@ -68,6 +69,11 @@ export async function resolveLocalTerminalLaunch(
 }
 
 /** 저장된 계정을 확인하는 동안 도크가 보이는 한 줄. */
-export function checkingAccountLine(ref: AiCredentialRef): string {
-  return `「${credentialName(ref, { status: "loading" })}」 계정을 확인하고 있어요.`;
+export function checkingAccountLine(
+  formatMessage: MessageService["formatMessage"],
+  ref: AiCredentialRef
+): string {
+  return formatMessage("settings.workHost.checkingAccount", {
+    account: credentialName(ref, { status: "loading" }),
+  });
 }
