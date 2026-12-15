@@ -5454,6 +5454,46 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.approval.phoneConfirmApprove": [
+    {
+      "type": 0,
+      "value": "このリクエストを承認しますか？送信すると取り消せません。"
+    }
+  ],
+  "inbox.approval.phoneConfirmApproveAction": [
+    {
+      "type": 0,
+      "value": "承認する"
+    }
+  ],
+  "inbox.approval.phoneConfirmReject": [
+    {
+      "type": 0,
+      "value": "このリクエストを拒否しますか？送信すると取り消せません。"
+    }
+  ],
+  "inbox.approval.phoneConfirmRejectAction": [
+    {
+      "type": 0,
+      "value": "拒否する"
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "やることタブで承認または拒否できます。"
+    }
+  ],
+  "inbox.row.agentActorAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、エージェント"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -5507,6 +5547,12 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceApprovalUnknown": [
+    {
+      "type": 0,
+      "value": "承認リクエスト"
+    }
+  ],
   "inbox.row.sourceExpressionSet": [
     {
       "type": 0,
@@ -5517,10 +5563,131 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceExpressionSetUnknown": [
+    {
+      "type": 0,
+      "value": "スタンプセット"
+    }
+  ],
   "inbox.row.sourceWorkAssigned": [
     {
       "type": 0,
       "value": "タスク · 自分宛て"
+    }
+  ],
+  "inbox.section.activeTodo": [
+    {
+      "type": 0,
+      "value": "今やること"
+    }
+  ],
+  "inbox.section.doneTodo": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "inbox.section.earlier": [
+    {
+      "type": 0,
+      "value": "昨日・それ以前"
+    }
+  ],
+  "inbox.section.headerWithCount": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "inbox.section.quietMessages": [
+    {
+      "type": 0,
+      "value": "DM・メンション・返信が届くとここに集まります。"
+    }
+  ],
+  "inbox.section.seeAll": [
+    {
+      "type": 0,
+      "value": "すべて表示"
+    }
+  ],
+  "inbox.section.today": [
+    {
+      "type": 0,
+      "value": "今日"
+    }
+  ],
+  "inbox.signal.adminOnlyNotice": [
+    {
+      "type": 0,
+      "value": "アドレスの確認と再開は管理者のみ行えます。"
+    }
+  ],
+  "inbox.signal.claim": [
+    {
+      "type": 0,
+      "value": "私が担当します"
+    }
+  ],
+  "inbox.signal.open": [
+    {
+      "type": 0,
+      "value": "シグナルを開く"
+    }
+  ],
+  "inbox.signal.openPr": [
+    {
+      "type": 0,
+      "value": "PRを開く"
+    }
+  ],
+  "inbox.signal.sourceAddressPaused": [
+    {
+      "type": 0,
+      "value": "アドレス停止中 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceReviewWaiting": [
+    {
+      "type": 0,
+      "value": "確認待ち · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceUnclaimed": [
+    {
+      "type": 0,
+      "value": "未担当のシグナル · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.viewAddress": [
+    {
+      "type": 0,
+      "value": "アドレスを見る"
     }
   ],
   "inbox.source.requested": [

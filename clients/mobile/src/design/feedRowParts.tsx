@@ -33,7 +33,7 @@ import {
   type FeedTileIconName,
 } from './icons/feedRowIcons';
 import {useStyles} from './theme';
-import {FEED_ROW, font, line, radius, slopTo, type Palette} from './tokens';
+import {FEED_ROW, font, line, PRESSED_OPACITY, radius, slopTo, space, type Palette} from './tokens';
 
 // =============================================================================
 // 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 부품 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
@@ -90,6 +90,62 @@ export type FeedLeadSpec =
   | {kind: 'channel'; isPrivate: boolean}
   | {kind: 'tile'; icon: FeedTileIconName; tone: FeedTileTone}
   | {kind: 'fallback'; isAgent?: boolean; initial?: string};
+
+/**
+ * 인박스 · 검색 공용 묶음 머리(시안 `.sh`, #7512).
+ * 13/18 600 ink-muted 제목, 선택적 개수(700 ink), 오른쪽 행동(「모두 보기」 · 「더 보기」).
+ */
+export function FeedSectionHeader({
+  title,
+  count,
+  headerAccessibilityLabel,
+  actionLabel,
+  onActionPress,
+  testID,
+  countTestID,
+  actionTestID,
+}: {
+  title: string;
+  count?: number;
+  headerAccessibilityLabel?: string;
+  actionLabel?: string;
+  onActionPress?: () => void;
+  testID?: string;
+  countTestID?: string;
+  actionTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <View style={styles.sectionHeader} testID={testID}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={headerAccessibilityLabel ?? title}
+        style={styles.sectionTitleGroup}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {count !== undefined ? (
+          <Text style={styles.sectionCount} testID={countTestID}>
+            {count}
+          </Text>
+        ) : null}
+      </View>
+      {actionLabel !== undefined && onActionPress !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          hitSlop={slopTo(line.label)}
+          onPress={onActionPress}
+          style={({pressed}) => [
+            styles.sectionActionButton,
+            pressed && styles.sectionActionPressed,
+          ]}
+          testID={actionTestID}>
+          <Text style={styles.sectionActionLabel}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 /**
  * 바탕 카드(시안 `.well`). 일반 줄 · 발췌 줄 · 단추 줄 3종을 구분선 없이 담는다.
@@ -695,6 +751,45 @@ export function FeedListRow({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    sectionHeader: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      gap: space.sm,
+      paddingTop: FEED_ROW.sectionPadTop,
+      paddingBottom: FEED_ROW.sectionPadBottom,
+      paddingHorizontal: FEED_ROW.padX,
+    },
+    sectionTitleGroup: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: space.xs,
+    },
+    sectionTitle: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
+    sectionCount: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '700',
+      color: color.text,
+      fontVariant: ['tabular-nums'],
+    },
+    sectionActionButton: {
+      minHeight: line.label,
+      justifyContent: 'center',
+    },
+    sectionActionPressed: {opacity: PRESSED_OPACITY},
+    sectionActionLabel: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.accentText,
+    },
     well: {
       marginHorizontal: FEED_ROW.cardMarginX,
       borderRadius: FEED_ROW.cardRadius,

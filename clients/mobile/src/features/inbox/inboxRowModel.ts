@@ -108,6 +108,7 @@ export function mailboxRowView(input: {
     });
   } else if (entry.kind === 'task') {
     const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
+    const expressionSet = entry.task !== undefined && approvalOpensOnCard(entry.task);
     if (hasPlace) {
       const place = feedChannelSource({
         channel,
@@ -115,13 +116,15 @@ export function mailboxRowView(input: {
         formatMessage,
       });
       source = formatMessage(
-        entry.task !== undefined && approvalOpensOnCard(entry.task)
-          ? 'inbox.row.sourceExpressionSet'
-          : 'inbox.row.sourceApproval',
+        expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
         {channel: place},
       );
     } else {
-      source = mailboxSourceLine(entry.source, formatMessage);
+      source = formatMessage(
+        expressionSet
+          ? 'inbox.row.sourceExpressionSetUnknown'
+          : 'inbox.row.sourceApprovalUnknown',
+      );
     }
   } else {
     source = mailboxSourceLine(entry.source, formatMessage, entry.requester);
@@ -195,10 +198,21 @@ export function mailboxRowView(input: {
           ? 'thread'
           : undefined;
 
+  const dmPeerMember =
+    entry.kind === 'dm' && !groupDm && channel
+      ? dmPeer(channel, directory, selfMemberId)
+      : null;
+  const rowIsAgent =
+    dmPeerMember !== null ? dmPeerMember.kind === 'agent' : entry.actorIsAgent;
+  const spokenActor = rowIsAgent
+    ? formatMessage('inbox.row.agentActorAria', {name: title})
+    : title;
+
   // 폰은 서버 · 대체 경로 모두 줄별 안 읽은 수 알약을 쓰지 않으므로(Q7 가 · AC5) 낭독도 점과 일치시킨다.
+  // 에이전트 줄은 낭독에 에이전트 표식을 실어 사람과 구분한다(#7512).
   const accessibilityLabel = entryAriaLabel(
     formatMessage,
-    {...entry, actor: title, preview, unreadCount: 0},
+    {...entry, actor: spokenActor, preview, unreadCount: 0},
     source,
   );
 
@@ -273,10 +287,17 @@ export function feedItemRowView(input: {
 
   if (item.kind === 'approval') {
     const expressionSet = approvalOpensOnCard(item);
-    source = formatMessage(
-      expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
-      {channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage})},
-    );
+    const hasPlace = item.channelLabel.trim() !== '';
+    source = hasPlace
+      ? formatMessage(
+          expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
+          {channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage})},
+        )
+      : formatMessage(
+          expressionSet
+            ? 'inbox.row.sourceExpressionSetUnknown'
+            : 'inbox.row.sourceApprovalUnknown',
+        );
     lead = expressionSet
       ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
       : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
@@ -304,7 +325,11 @@ export function feedItemRowView(input: {
   }
 
   const unread = item.kind === 'mention' || item.pending;
-  const accessibilityLabel = `${title} ${item.predicate}. ${item.channelLabel}. ${item.reason}`;
+  const spokenTitle =
+    item.actorIsAgent || item.kind === 'run'
+      ? formatMessage('inbox.row.agentActorAria', {name: title})
+      : title;
+  const accessibilityLabel = `${spokenTitle} ${item.predicate}. ${item.channelLabel}. ${item.reason}`;
 
   return {
     title,

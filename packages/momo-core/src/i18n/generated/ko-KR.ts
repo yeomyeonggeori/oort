@@ -21257,6 +21257,30 @@ export const catalog: MessageCatalog = {
       "value": "열기"
     }
   ],
+  "inbox.approval.phoneConfirmApprove": [
+    {
+      "type": 0,
+      "value": "이 요청을 승인할까요? 보내면 되돌릴 수 없어요."
+    }
+  ],
+  "inbox.approval.phoneConfirmApproveAction": [
+    {
+      "type": 0,
+      "value": "승인하기"
+    }
+  ],
+  "inbox.approval.phoneConfirmReject": [
+    {
+      "type": 0,
+      "value": "이 요청을 거부할까요? 보내면 되돌릴 수 없어요."
+    }
+  ],
+  "inbox.approval.phoneConfirmRejectAction": [
+    {
+      "type": 0,
+      "value": "거부하기"
+    }
+  ],
   "inbox.approval.phoneDeadlinePassed": [
     {
       "type": 0,
@@ -21266,7 +21290,7 @@ export const catalog: MessageCatalog = {
   "inbox.approval.phoneDecideInTab": [
     {
       "type": 0,
-      "value": "결정 대기 탭에서 승인하거나 거부할 수 있어요."
+      "value": "처리할 일 탭에서 승인하거나 거부할 수 있어요."
     }
   ],
   "inbox.approval.phoneDecideOnDesktop": [
@@ -22219,6 +22243,16 @@ export const catalog: MessageCatalog = {
       "value": "인박스"
     }
   ],
+  "inbox.row.agentActorAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 에이전트"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -22272,6 +22306,12 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceApprovalUnknown": [
+    {
+      "type": 0,
+      "value": "승인 요청"
+    }
+  ],
   "inbox.row.sourceExpressionSet": [
     {
       "type": 0,
@@ -22282,10 +22322,131 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceExpressionSetUnknown": [
+    {
+      "type": 0,
+      "value": "이모티콘 세트"
+    }
+  ],
   "inbox.row.sourceWorkAssigned": [
     {
       "type": 0,
       "value": "업무 · 나에게 맡겨짐"
+    }
+  ],
+  "inbox.section.activeTodo": [
+    {
+      "type": 0,
+      "value": "지금 할 일"
+    }
+  ],
+  "inbox.section.doneTodo": [
+    {
+      "type": 0,
+      "value": "끝난 일"
+    }
+  ],
+  "inbox.section.earlier": [
+    {
+      "type": 0,
+      "value": "어제 · 이전"
+    }
+  ],
+  "inbox.section.headerWithCount": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "inbox.section.quietMessages": [
+    {
+      "type": 0,
+      "value": "DM · 멘션 · 답글이 오면 이 아래에 모여요."
+    }
+  ],
+  "inbox.section.seeAll": [
+    {
+      "type": 0,
+      "value": "모두 보기"
+    }
+  ],
+  "inbox.section.today": [
+    {
+      "type": 0,
+      "value": "오늘"
+    }
+  ],
+  "inbox.signal.adminOnlyNotice": [
+    {
+      "type": 0,
+      "value": "관리자만 주소를 확인하고 다시 켤 수 있어요."
+    }
+  ],
+  "inbox.signal.claim": [
+    {
+      "type": 0,
+      "value": "내가 맡을게요"
+    }
+  ],
+  "inbox.signal.open": [
+    {
+      "type": 0,
+      "value": "신호 열기"
+    }
+  ],
+  "inbox.signal.openPr": [
+    {
+      "type": 0,
+      "value": "PR 열기"
+    }
+  ],
+  "inbox.signal.sourceAddressPaused": [
+    {
+      "type": 0,
+      "value": "주소가 멈춤 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceReviewWaiting": [
+    {
+      "type": 0,
+      "value": "확인 기다림 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceUnclaimed": [
+    {
+      "type": 0,
+      "value": "안 집힌 신호 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.viewAddress": [
+    {
+      "type": 0,
+      "value": "주소 보기"
     }
   ],
   "inbox.source.channelUnknown": [

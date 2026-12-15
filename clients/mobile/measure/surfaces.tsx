@@ -182,6 +182,7 @@ import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal'
 import {NoticeBlock} from '../src/design/atoms';
 import {SearchSurface} from './searchSurfaces';
 import {FeedRowSurface} from './feedRowSurfaces';
+import {InboxP1Surface} from './inboxP1Surfaces';
 import SidebarScreen, {
   SearchEntryAction,
   SearchFallthrough,
@@ -4932,6 +4933,17 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <FeedRowSurface which="compact" />;
     case 'feedrows-search':
       return <FeedRowSurface which="search" />;
+    // #7512 IFS-2: 폰 인박스 P1-A1 ~ A4 · 승인 확인 장면
+    case 'inbox-p1-full':
+      return <InboxP1Surface which="full" />;
+    case 'inbox-p1-notices':
+      return <InboxP1Surface which="notices" />;
+    case 'inbox-p1-empty':
+      return <InboxP1Surface which="empty" />;
+    case 'inbox-p1-todo':
+      return <InboxP1Surface which="todo" />;
+    case 'inbox-p1-confirm':
+      return <InboxP1Surface which="confirm" />;
     // ---- #1210 D2: 되돌릴 수 없는 확정 버튼 ----------------------------------
     //
     // 이 제품에서 **파괴 채움이 실제로 그려지는 유일한 화면**이고, 그동안 한 번도

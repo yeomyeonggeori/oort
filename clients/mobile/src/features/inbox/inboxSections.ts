@@ -1,0 +1,208 @@
+import type {MailboxEntry, MailboxFilter} from '@momo/core/features/inbox/mailbox';
+import type {FeedItem, InboxFilter} from '@momo/core/features/inbox/model';
+import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+
+import type {InboxSignalItem} from './inboxSignalModel';
+
+// =============================================================================
+// 폰 인박스 P1-A 순수 모델 (#7512 IFS-2, 12-15 확정 시안 P1-A1 ~ A4 · Q2 ~ Q8).
+//
+// 칩 순서 · 칩 개수 · 날짜 묶음(오늘 / 어제 · 이전) · 처리할 일 묶음(승인 · 팀 기억 ·
+// 신호 중복 제거와 지금 할 일 / 끝난 일 분리)을 순수 함수로 분리해 UI와 시험이 같은
+// 판정을 읽게 한다.
+// =============================================================================
+
+export type MailboxView = Extract<
+  MailboxFilter,
+  'all' | 'unread' | 'reply' | 'dm' | 'thread'
+>;
+
+export type InboxTab = MailboxView | InboxFilter;
+
+/**
+ * 확정 시안 Q3 · AC1 칩 순서(8개).
+ * 「결정 대기」 칩은 따로 남지 않고 「처리할 일」(`needs-action`) 칩 하나로 통합된다.
+ */
+export const INBOX_CHIP_ORDER: readonly InboxTab[] = [
+  'all',
+  'unread',
+  'needs-action',
+  'mentions',
+  'dm',
+  'thread',
+  'reply',
+  'agents',
+] as const;
+
+const MAILBOX_VIEW_SET = new Set<string>(['all', 'unread', 'reply', 'dm', 'thread']);
+
+export function isMailboxViewTab(tab: InboxTab): tab is MailboxView {
+  return MAILBOX_VIEW_SET.has(tab);
+}
+
+/**
+ * 현재 서버 능력과 메일함 원천에 따라 보이는 칩을 확정 순서대로 돌려준다.
+ * - 구 서버(`source !== 'server'`)에서는 `reply`를 빼고(기존 계약)
+ * - 승인/실행 이력 미제공 시 `availableFilters`에 없는 원장 칩은 뺀다(fail-closed).
+ */
+export function inboxTabsFor(input: {
+  source: string;
+  availableFilters: readonly InboxFilter[];
+}): InboxTab[] {
+  const allowedLedger = new Set<InboxFilter>(input.availableFilters);
+  return INBOX_CHIP_ORDER.filter(tab => {
+    if (tab === 'reply') return input.source === 'server';
+    if (isMailboxViewTab(tab)) return true;
+    return allowedLedger.has(tab);
+  });
+}
+
+/**
+ * 칩 수 표시 규칙 (AC4 · Q3):
+ * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인 수(`needsMe.approvals`)
+ * - `멘션`(`mentions`): 안 읽은 멘션 수(`needsMe.mentions`)
+ * - 나머지 칩은 모두 0(숨김). 끝난 결정·팀 기억 알림·신호는 칩 수에 더하지 않는다.
+ */
+export function inboxChipCount(
+  tab: InboxTab,
+  needsMe: {approvals: number; mentions: number},
+): number {
+  if (tab === 'needs-action') return Math.max(0, needsMe.approvals);
+  if (tab === 'mentions') return Math.max(0, needsMe.mentions);
+  return 0;
+}
+
+/** 「전체」의 처리할 일 바탕 카드에 미리 보여 주는 최대 줄 수(4번째부터는 「모두 보기」로). */
+export const TODO_ALL_PREVIEW_CAP = 3;
+
+export type InboxTodoEntry =
+  | {
+      kind: 'approval';
+      key: string;
+      atMs: number;
+      settled: boolean;
+      item: FeedItem;
+      mailboxEntry?: MailboxEntry;
+    }
+  | {
+      kind: 'team-memory';
+      key: string;
+      atMs: number;
+      settled: boolean;
+      notice: TeamMemoryAdminNotice;
+    }
+  | {
+      kind: 'signal';
+      key: string;
+      atMs: number;
+      settled: boolean;
+      signal: InboxSignalItem;
+    };
+
+export interface TodoPartition {
+  active: InboxTodoEntry[];
+  settled: InboxTodoEntry[];
+}
+
+/**
+ * 승인 · 팀 기억 알림 · 신호를 하나의 「처리할 일」 묶음으로 합치고
+ * `지금 할 일`(`active`)과 `끝난 일`(`settled`)로 나눈다(AC3 · 중복 0개).
+ */
+export function partitionTodoItems(input: {
+  approvals: readonly FeedItem[];
+  mailboxTaskByKey?: ReadonlyMap<string, MailboxEntry>;
+  teamMemoryNotices: readonly TeamMemoryAdminNotice[];
+  signals: readonly InboxSignalItem[];
+  /**
+   * 「전체」 탭(P1-A2)은 읽은 팀 기억 알림도 알림 묶음에 남겨 둔다(기존 `all` 조건).
+   * 「처리할 일」 칩(P1-A4)은 읽은 알림을 「끝난 일」로 분리한다.
+   */
+  splitReadTeamMemoryAsDone: boolean;
+}): TodoPartition {
+  const seen = new Set<string>();
+  const active: InboxTodoEntry[] = [];
+  const settled: InboxTodoEntry[] = [];
+
+  const pushUnique = (entry: InboxTodoEntry) => {
+    if (seen.has(entry.key)) return;
+    seen.add(entry.key);
+    if (entry.settled) {
+      settled.push(entry);
+    } else {
+      active.push(entry);
+    }
+  };
+
+  for (const signal of input.signals) {
+    pushUnique({
+      kind: 'signal',
+      key: `signal:${signal.id}`,
+      atMs: signal.atMs,
+      settled: signal.settled === true,
+      signal,
+    });
+  }
+
+  for (const item of input.approvals) {
+    if (item.kind !== 'approval') continue;
+    pushUnique({
+      kind: 'approval',
+      key: item.key,
+      atMs: item.sortAtMs,
+      settled: !item.pending,
+      item,
+      mailboxEntry: input.mailboxTaskByKey?.get(item.key),
+    });
+  }
+
+  for (const notice of input.teamMemoryNotices) {
+    const isRead = notice.readAtMs !== null;
+    pushUnique({
+      kind: 'team-memory',
+      key: `team-memory:${notice.id}`,
+      atMs: notice.createdAtMs,
+      settled: input.splitReadTeamMemoryAsDone && isRead,
+      notice,
+    });
+  }
+
+  active.sort((a, b) => b.atMs - a.atMs);
+  settled.sort((a, b) => b.atMs - a.atMs);
+
+  return {active, settled};
+}
+
+/** 로컬 달력 기준 오늘 자정(00:00:00.000)의 epoch ms. */
+export function startOfLocalDayMs(nowMs: number): number {
+  const date = new Date(nowMs);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+export interface DayPartition {
+  today: MailboxEntry[];
+  earlier: MailboxEntry[];
+}
+
+/**
+ * 메시지 항목(처리할 일 제외)을 로컬 달력 기준 「오늘」과 「어제 · 이전」으로 나눈다(AC2 · Q8 가).
+ * 같은 대화의 서로 다른 항목도 합치지 않고 각각 1줄씩 유지한다.
+ */
+export function partitionMessagesByDay(
+  entries: readonly MailboxEntry[],
+  nowMs: number,
+): DayPartition {
+  const todayStart = startOfLocalDayMs(nowMs);
+  const today: MailboxEntry[] = [];
+  const earlier: MailboxEntry[] = [];
+
+  for (const entry of entries) {
+    if (entry.kind === 'task') continue;
+    if (entry.atMs >= todayStart) {
+      today.push(entry);
+    } else {
+      earlier.push(entry);
+    }
+  }
+
+  return {today, earlier};
+}

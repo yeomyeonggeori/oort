@@ -1,0 +1,1262 @@
+import type {Member, MembershipRole} from '@momo/core/lib/api';
+import type {MessageKey} from '@momo/core/i18n/generated/messages';
+import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
+import {catalog as esCatalog} from '@momo/core/i18n/generated/es-419';
+import {catalog as frCatalog} from '@momo/core/i18n/generated/fr-FR';
+import {catalog as jaCatalog} from '@momo/core/i18n/generated/ja-JP';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {catalog as zhHansCatalog} from '@momo/core/i18n/generated/zh-Hans';
+import {catalog as zhHantCatalog} from '@momo/core/i18n/generated/zh-Hant';
+import {createMessageService} from '@momo/core/i18n/service';
+import NetInfo from '@react-native-community/netinfo';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
+import React from 'react';
+import {Dimensions, StyleSheet} from 'react-native';
+
+import '../src/boot/polyfills';
+import '../src/boot/coreHost';
+
+import {
+  ConnectionProvider,
+  NO_FEED,
+  type SocketFeed,
+} from '../src/features/connection/ConnectionProvider';
+import {
+  INBOX_CHIP_ORDER,
+  inboxChipCount,
+  inboxTabsFor,
+  partitionMessagesByDay,
+  partitionTodoItems,
+} from '../src/features/inbox/inboxSections';
+import {
+  canActOnSignalAddress,
+  signalSourceText,
+  type InboxSignalItem,
+} from '../src/features/inbox/inboxSignalModel';
+import {filterVisibleTeamMemoryNotices} from '../src/features/memory/agentGrantsPhoneModel';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import InboxScreen from '../src/screens/InboxScreen';
+import {SessionProvider} from '../src/session/useSession';
+import AppShell from '../src/shell/AppShell';
+import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
+import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {InboxP1Surface, type InboxP1SurfaceWhich} from '../measure/inboxP1Surfaces';
+
+// =============================================================================
+// #7512 (IFS-2) 폰 인박스 P1-A 수용 기준 AC1 ~ AC8 통합 · 단위 시험.
+//
+// 가짜인 것은 `fetch` 응답뿐이고, 코어 모델 · react-query · `InboxScreen` ·
+// `ApprovalDecision` · `SpawnHostChoice` · `FeedListRow` · `FeedWell` · `FeedChip`은
+// 모두 실제 배송 코드다.
+// =============================================================================
+
+const WS = '22222222-2222-4222-8222-222222227512';
+const ME = '11111111-1111-4111-8111-111111117512';
+const DAON = '33333333-3333-4333-8333-333333337512';
+const BOT = 'cccccccc-1111-4111-8111-cccccccc7512';
+const CH_GENERAL = 'aaaaaaaa-0000-4000-8000-000000007501';
+const DM_DAON = 'aaaaaaaa-0000-4000-8000-000000007502';
+const DM_BOT = 'aaaaaaaa-0000-4000-8000-000000007503';
+const AP_PENDING = 'eeeeeeee-1111-4111-8111-eeeeeeee0001';
+const AP_SETTLED = 'eeeeeeee-1111-4111-8111-eeeeeeee0002';
+const AP_SET_PLAN = 'eeeeeeee-1111-4111-8111-eeeeeeee0003';
+const BASE = 'https://api.example.com';
+
+// 로컬 정오 기준: 같은 날(-10분)은 「오늘」, -30시간은 확실히 「어제 · 이전」.
+const NOW = new Date(2026, 11, 15, 14, 0, 0).getTime();
+const MIN = 60_000;
+const HOUR = 3_600_000;
+const SETTLE = {timeout: 10_000};
+
+const SELF: Member = {
+  id: ME,
+  workspaceId: WS,
+  kind: 'human',
+  displayName: '한지후',
+  handle: 'jihu',
+};
+
+const LOGIN_BODY = {
+  accessToken: 'access-token-7512',
+  refreshToken: 'refresh-token-7512',
+  realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
+  member: SELF,
+};
+
+function makeRoster(role: MembershipRole) {
+  return [
+    {
+      id: ME,
+      workspaceId: WS,
+      kind: 'human',
+      role,
+      status: 'active',
+      displayName: '한지후',
+      handle: 'jihu',
+      channelCount: 3,
+      channelIds: [CH_GENERAL, DM_DAON, DM_BOT],
+      capabilities: [],
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    },
+    {
+      id: DAON,
+      workspaceId: WS,
+      kind: 'human',
+      role: 'member',
+      status: 'active',
+      displayName: '다온',
+      handle: 'daon',
+      channelCount: 2,
+      channelIds: [CH_GENERAL, DM_DAON],
+      capabilities: [],
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    },
+    {
+      id: BOT,
+      workspaceId: WS,
+      kind: 'agent',
+      role: 'member',
+      status: 'active',
+      displayName: '김인턴',
+      handle: 'kim-intern',
+      ownerHumanId: ME,
+      channelCount: 2,
+      channelIds: [CH_GENERAL, DM_BOT],
+      capabilities: [],
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    },
+  ];
+}
+
+const CHANNELS = [
+  {id: CH_GENERAL, workspaceId: WS, kind: 'public', name: 'agent-lab', muted: false},
+  {id: DM_DAON, workspaceId: WS, kind: 'dm', dmKey: 'd1', memberIds: [ME, DAON], muted: false},
+  {id: DM_BOT, workspaceId: WS, kind: 'dm', dmKey: 'd2', memberIds: [ME, BOT], muted: false},
+];
+
+function wireApproval(over: Record<string, unknown> = {}) {
+  return {
+    id: AP_PENDING,
+    workspaceId: WS,
+    runId: 'run-1',
+    channelId: CH_GENERAL,
+    requestedBy: BOT,
+    actionType: 'tool_call',
+    payload: {
+      run_id: 'run-1',
+      action_type: 'tool_call',
+      tool_call: {call_id: 'call-1', name: 'work.session.end', arguments: '{}'},
+      approval_reason: 'irreversible tool',
+    },
+    status: 'pending',
+    expiresAtMs: NOW + HOUR,
+    createdAtMs: NOW - 8 * MIN,
+    ...over,
+  };
+}
+
+function wireExpressionPlan(id = AP_SET_PLAN) {
+  return {
+    id,
+    workspaceId: WS,
+    runId: 'run-set',
+    channelId: CH_GENERAL,
+    requestedBy: BOT,
+    actionType: 'workspace_action',
+    payload: {
+      run_id: 'run-set',
+      action_type: 'workspace_action',
+      action: {id: 'expression.set.plan', rows: [], required_role: 'member'},
+    },
+    status: 'pending',
+    expiresAtMs: NOW + HOUR,
+    createdAtMs: NOW - 5 * MIN,
+    requestMessageId: 'msg-set-plan',
+  };
+}
+
+function wireInboxItem(
+  id: string,
+  over: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    kind: 'mention',
+    reasons: ['mention'],
+    channel: {id: CH_GENERAL, name: 'agent-lab', kind: 'public'},
+    message: {
+      id: `m-${id}`,
+      seq: 11,
+      authorMemberId: DAON,
+      preview: '체크리스트 초안을 확인해 주세요.',
+      deleted: false,
+    },
+    actorMemberId: DAON,
+    createdAt: new Date(NOW - 10 * MIN).toISOString(),
+    readAt: null,
+    ...over,
+  };
+}
+
+interface World {
+  role?: MembershipRole;
+  inboxItems?: unknown[];
+  teamMemoryNotices?: Array<{
+    id: string;
+    kind: 'rollout_required' | 'teammate_call_enabled';
+    agentMemberId?: string;
+    summaryLine: string;
+    createdAt: string;
+    readAt: string | null;
+  }>;
+  pendingApprovals?: unknown[];
+  settledApprovals?: unknown[];
+  readStates?: unknown[];
+  mentionMessages?: unknown[];
+  agentRuns?: unknown[];
+  failInbox?: boolean;
+  holdInbox?: Promise<void>;
+  removeApprovalAfterDecision?: boolean;
+}
+
+const json = (status: number, body: unknown): Response =>
+  ({status, ok: status >= 200 && status < 300, text: async () => JSON.stringify(body)}) as unknown as Response;
+
+function installFetch(world: World = {}) {
+  const decisions: Array<{approvalId: string; approve: boolean; hostId?: string}> = [];
+  const readStatePuts: Array<{channelId: string; body: Record<string, unknown>}> = [];
+  const inboxReadPuts: string[] = [];
+  let decidedIds = new Set<string>();
+
+  const mock = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
+    const target = String(url);
+    const parsed = new URL(target);
+    const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (target.includes('/decision')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        approve: boolean;
+        host_id?: string;
+        hostId?: string;
+      };
+      const approvalId = target.split('/approvals/')[1].split('/')[0];
+      decisions.push({
+        approvalId,
+        approve: body.approve,
+        hostId: body.host_id ?? body.hostId,
+      });
+      if (world.removeApprovalAfterDecision) decidedIds.add(approvalId);
+      return json(200, {
+        approvalId,
+        status: body.approve ? 'approved' : 'rejected',
+        decidedBy: ME,
+        decidedAtMs: NOW,
+      });
+    }
+
+    if (/\/inbox(\/|$)/.test(parsed.pathname)) {
+      if (method === 'PUT' && parsed.pathname.endsWith('/read')) {
+        const id = parsed.pathname.split('/').slice(-2)[0];
+        inboxReadPuts.push(id);
+        return json(200, {id, readAt: new Date(NOW).toISOString(), unreadCount: 0});
+      }
+      if (world.failInbox) return json(500, {error: {code: 'internal', message: 'fail'}});
+      const probe = parsed.searchParams.get('limit') === '1';
+      if (!probe && world.holdInbox) await world.holdInbox;
+      if (probe) return json(200, {items: [], nextCursor: null, unreadCount: 0});
+      return json(200, {
+        items: world.inboxItems ?? [],
+        nextCursor: null,
+        unreadCount: (world.inboxItems ?? []).length,
+        ...(world.teamMemoryNotices !== undefined
+          ? {teamMemoryNotices: world.teamMemoryNotices}
+          : {}),
+      });
+    }
+
+    if (target.includes('/approvals')) {
+      const status = parsed.searchParams.get('status') ?? 'pending';
+      if (status === 'pending') {
+        const pending = (world.pendingApprovals ?? []).filter(
+          item => !decidedIds.has(String((item as {id?: string}).id)),
+        );
+        return json(200, {approvals: pending});
+      }
+      if (status === 'approved') {
+        return json(200, {approvals: world.settledApprovals ?? []});
+      }
+      return json(200, {approvals: []});
+    }
+
+    if (target.includes('/agent-runs')) {
+      const matched = (world.agentRuns ?? []).filter(run => {
+        const ch = (run as {channelId?: string}).channelId;
+        return !ch || parsed.pathname.includes(ch);
+      });
+      return json(200, {runs: matched});
+    }
+    if (target.includes('/roster')) {
+      return json(200, {members: makeRoster(world.role ?? 'owner')});
+    }
+    const rsPut = /\/channels\/([^/]+)\/read-state$/.exec(parsed.pathname);
+    if (rsPut && method === 'PUT') {
+      readStatePuts.push({
+        channelId: rsPut[1],
+        body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+      });
+      return json(200, {
+        channel_id: rsPut[1],
+        last_read_seq: 11,
+        latest_seq: 11,
+        unread_count: 0,
+        mention_count: 0,
+      });
+    }
+    if (target.includes('/read-state')) {
+      return json(200, {read_states: world.readStates ?? []});
+    }
+    if (target.includes('/messages')) {
+      return json(200, {messages: world.mentionMessages ?? []});
+    }
+    if (target.includes('/channels')) {
+      return json(200, {channels: CHANNELS});
+    }
+    if (target.includes('/notification-rules')) {
+      return json(200, {dnd: false});
+    }
+    return json(200, {});
+  });
+
+  globalThis.fetch = mock as unknown as typeof fetch;
+  return {mock, decisions, readStatePuts, inboxReadPuts};
+}
+
+let queryClient: QueryClient | null = null;
+const mmkvStore = (
+  jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}
+).__store;
+
+function mountInbox(props: {
+  signals?: readonly InboxSignalItem[];
+  onOpenConversation?: jest.Mock;
+  onOpenTeamMemoryGrants?: jest.Mock;
+  locale?: 'ko-KR' | 'en-US';
+  initialTab?: 'all' | 'needs-action';
+  initialConfirmApprovalId?: string;
+} = {}) {
+  queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {retry: false, gcTime: 0},
+      mutations: {retry: false, gcTime: 0},
+    },
+  });
+  const onOpenConversation = props.onOpenConversation ?? jest.fn();
+  const onOpenTeamMemoryGrants = props.onOpenTeamMemoryGrants ?? jest.fn();
+  const locale = props.locale ?? 'ko-KR';
+  const feedRef: React.MutableRefObject<SocketFeed> = {current: NO_FEED};
+  const createController = () =>
+    createMobileLocaleController({
+      port: {
+        readPreference: () => locale,
+        writePreference: () => undefined,
+        readDevice: () => ({languages: [locale]}),
+      },
+      initializeIntl: () => undefined,
+    });
+
+  const core = (
+    <SessionProvider member={SELF}>
+      <ConnectionProvider feedRef={feedRef}>
+        <InboxScreen
+          active
+          signals={props.signals}
+          initialTab={props.initialTab}
+          initialConfirmApprovalId={props.initialConfirmApprovalId}
+          onOpenConversation={onOpenConversation}
+          onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
+        />
+      </ConnectionProvider>
+    </SessionProvider>
+  );
+
+  const tree =
+    locale === 'ko-KR' ? (
+      <QueryClientProvider client={queryClient}>{core}</QueryClientProvider>
+    ) : (
+      <QueryClientProvider client={queryClient}>
+        <MobileLocaleProvider createController={createController}>{core}</MobileLocaleProvider>
+      </QueryClientProvider>
+    );
+
+  const rendered = render(tree);
+  return {
+    rendered,
+    feedRef,
+    onOpenConversation,
+    onOpenTeamMemoryGrants,
+  };
+}
+
+function makeSignals(spies?: {
+  onClaim?: jest.Mock;
+  onOpen?: jest.Mock;
+  onOpenPr?: jest.Mock;
+  onViewAddress?: jest.Mock;
+}): InboxSignalItem[] {
+  return [
+    {
+      id: 'sig-unclaimed',
+      kind: 'unclaimed',
+      title: 'QA 피드백',
+      channelName: 'qa-피드백',
+      preview: '15분째 아무도 집지 않았어요',
+      atMs: NOW - 15 * MIN,
+      unread: true,
+      onClaim: spies?.onClaim ?? jest.fn(),
+      onOpen: spies?.onOpen ?? jest.fn(),
+    },
+    {
+      id: 'sig-pr',
+      kind: 'review_waiting',
+      title: '코메토',
+      channelName: 'qa-피드백',
+      preview: 'PR #345를 올렸어요.',
+      atMs: NOW - 2 * MIN,
+      unread: true,
+      onOpenPr: spies?.onOpenPr ?? jest.fn(),
+    },
+    {
+      id: 'sig-paused',
+      kind: 'address_paused',
+      title: 'QA 피드백',
+      channelName: 'qa-피드백',
+      preview: '자동 실행이 멈췄어요.',
+      atMs: NOW - 2 * HOUR,
+      unread: true,
+      onViewAddress: spies?.onViewAddress ?? jest.fn(),
+    },
+  ];
+}
+
+jest.setTimeout(30_000);
+
+beforeEach(() => {
+  jest.spyOn(Date, 'now').mockImplementation(() => NOW);
+  mmkvStore.clear();
+  __resetSessionStore();
+  __resetServerBaseCache();
+  setServerBase(BASE);
+  sessionPort.applyLogin(LOGIN_BODY);
+  const netInfo = NetInfo as unknown as {
+    __emit?: (s: {isConnected: boolean; isInternetReachable: boolean}) => void;
+  };
+  netInfo.__emit?.({isConnected: true, isInternetReachable: true});
+});
+
+afterEach(() => {
+  cleanup();
+  queryClient?.clear();
+  queryClient = null;
+  jest.restoreAllMocks();
+});
+
+// =============================================================================
+// AC 1: 큰 제목 30/36pt · 가로 칩 8개 순서 · 결정 대기 칩 없음
+// =============================================================================
+describe('AC1: 제목 30/36pt와 칩 8개 순서', () => {
+  it('제목이 30/36pt이고 8개 칩이 확정 순서로 서며 결정 대기 칩은 남지 않는다', async () => {
+    installFetch({inboxItems: [wireInboxItem('m1')]});
+    mountInbox();
+
+    await waitFor(() => expect(screen.getByTestId('inbox-tab-reply')).toBeTruthy(), SETTLE);
+
+    const title = screen.getByTestId('header-title');
+    const titleStyle = StyleSheet.flatten(title.props.style);
+    expect(titleStyle.fontSize).toBe(30);
+    expect(titleStyle.lineHeight).toBe(36);
+    expect(title.props.accessibilityRole).toBe('header');
+
+    const chips = screen.getAllByTestId(/^inbox-tab-(?!count-)/);
+    expect(chips.map(c => c.props.testID)).toEqual([
+      'inbox-tab-all',
+      'inbox-tab-unread',
+      'inbox-tab-needs-action',
+      'inbox-tab-mentions',
+      'inbox-tab-dm',
+      'inbox-tab-thread',
+      'inbox-tab-reply',
+      'inbox-tab-agents',
+    ]);
+    expect(chips.map(c => c.props.accessibilityLabel)).toEqual([
+      '전체',
+      '안 읽음',
+      '처리할 일',
+      '멘션',
+      'DM',
+      '스레드',
+      '답글',
+      '에이전트',
+    ]);
+    expect(screen.queryByText(/결정 대기/)).toBeNull();
+  });
+
+  it('순수 함수 inboxTabsFor가 확정 8개 순서를 지킨다', () => {
+    expect(INBOX_CHIP_ORDER).toEqual([
+      'all',
+      'unread',
+      'needs-action',
+      'mentions',
+      'dm',
+      'thread',
+      'reply',
+      'agents',
+    ]);
+    expect(
+      inboxTabsFor({
+        source: 'server',
+        availableFilters: ['needs-action', 'mentions', 'agents'],
+      }),
+    ).toEqual(INBOX_CHIP_ORDER);
+  });
+});
+
+// =============================================================================
+// AC 2: 전체 세 묶음 순서 · 빈 묶음 생략 · 같은 대화 항목 별도 줄 · 알림 2개 / 0개
+// =============================================================================
+describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2개 / 빈 안내 1개', () => {
+  it('처리할 일 → 오늘 → 어제 · 이전 순으로 서고 같은 대화의 서로 다른 항목도 각각 1줄이다', async () => {
+    installFetch({
+      pendingApprovals: [wireApproval()],
+      inboxItems: [
+        wireInboxItem('today-mention', {
+          kind: 'mention',
+          reasons: ['mention'],
+          createdAt: new Date(NOW - 5 * MIN).toISOString(),
+        }),
+        wireInboxItem('today-reply', {
+          kind: 'reply_to_me',
+          reasons: ['reply_to_me'],
+          channel: {id: CH_GENERAL, name: 'agent-lab', kind: 'public'},
+          message: {
+            id: 'm-reply',
+            seq: 12,
+            authorMemberId: BOT,
+            preview: '같은 채널의 별도 답글이에요.',
+            deleted: false,
+          },
+          createdAt: new Date(NOW - 20 * MIN).toISOString(),
+        }),
+        wireInboxItem('yesterday-dm', {
+          kind: 'dm',
+          reasons: ['dm'],
+          channel: {id: DM_BOT, name: null, kind: 'dm'},
+          actorMemberId: BOT,
+          message: {
+            id: 'm-old',
+            seq: 2,
+            authorMemberId: BOT,
+            preview: '어제 보낸 요약이에요.',
+            deleted: false,
+          },
+          createdAt: new Date(NOW - 30 * HOUR).toISOString(),
+          readAt: new Date(NOW - 29 * HOUR).toISOString(),
+        }),
+      ],
+    });
+    mountInbox();
+
+    await waitFor(() => expect(screen.getByTestId('inbox-section-earlier')).toBeTruthy(), SETTLE);
+
+    const sections = screen.getAllByTestId(/^inbox-section-(todo|today|earlier)$/);
+    expect(sections.map(s => s.props.testID)).toEqual([
+      'inbox-section-todo',
+      'inbox-section-today',
+      'inbox-section-earlier',
+    ]);
+    // 같은 채널(#agent-lab)의 멘션과 답글이 합쳐지지 않고 각 1줄로 보인다.
+    expect(screen.getByTestId('mailbox-row-inbox:today-mention')).toBeTruthy();
+    expect(screen.getByTestId('mailbox-row-inbox:today-reply')).toBeTruthy();
+    expect(screen.getByTestId('mailbox-row-inbox:yesterday-dm')).toBeTruthy();
+  });
+
+  it('알림만 2개면 빈 묶음을 빼고 2줄 + 조용한 안내를 보여 준다', async () => {
+    installFetch({
+      inboxItems: [],
+      teamMemoryNotices: [
+        {
+          id: 'tm-1',
+          kind: 'rollout_required',
+          summaryLine: 'rollout',
+          createdAt: new Date(NOW - HOUR).toISOString(),
+          readAt: null,
+        },
+        {
+          id: 'tm-2',
+          kind: 'teammate_call_enabled',
+          agentMemberId: BOT,
+          summaryLine: 'teammate',
+          createdAt: new Date(NOW - 2 * HOUR).toISOString(),
+          readAt: new Date(NOW - 90 * MIN).toISOString(),
+        },
+      ],
+    });
+    mountInbox();
+
+    await waitFor(
+      () => expect(screen.getAllByTestId(/^team-memory-notice-row-/)).toHaveLength(2),
+      SETTLE,
+    );
+    expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('2');
+    expect(screen.queryByTestId('inbox-section-today')).toBeNull();
+    expect(screen.queryByTestId('inbox-section-earlier')).toBeNull();
+    expect(screen.getByTestId('inbox-quiet-messages')).toBeTruthy();
+    expect(screen.queryByTestId('inbox-empty')).toBeNull();
+  });
+
+  it('항목이 0개면 빈 묶음 없이 빈 안내 1개만 보여 준다', async () => {
+    installFetch({inboxItems: [], teamMemoryNotices: [], pendingApprovals: []});
+    mountInbox();
+
+    await waitFor(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy(), SETTLE);
+    expect(screen.getAllByTestId('inbox-empty')).toHaveLength(1);
+    expect(screen.queryByTestId('inbox-section-todo')).toBeNull();
+    expect(screen.queryByTestId('inbox-section-today')).toBeNull();
+    expect(screen.queryByTestId('inbox-section-earlier')).toBeNull();
+  });
+
+  it('순수 함수 partitionMessagesByDay가 오늘/어제·이전을 정확히 나눈다', () => {
+    const entries = [
+      {key: 'a', kind: 'dm', atMs: NOW - 10 * MIN},
+      {key: 'b', kind: 'mention', atMs: NOW - 30 * HOUR},
+      {key: 'c', kind: 'task', atMs: NOW - 5 * MIN},
+    ] as unknown as Parameters<typeof partitionMessagesByDay>[0];
+    const res = partitionMessagesByDay(entries, NOW);
+    expect(res.today.map(e => e.key)).toEqual(['a']);
+    expect(res.earlier.map(e => e.key)).toEqual(['b']);
+  });
+});
+
+// =============================================================================
+// AC 3 & AC 4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 · 권한 · 칩 수 & 하단 탭 수
+// =============================================================================
+describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 · 칩 수와 하단 탭 수', () => {
+  it('승인 1 · 팀 기억 1 · 신호 1 · 멘션 1이면 묶음 3, 칩 1과 1, 하단 탭 2이며 모두 보기가 처리할 일 칩으로 간다', async () => {
+    const signals = [makeSignals()[0]];
+    installFetch({
+      role: 'owner',
+      pendingApprovals: [wireApproval()],
+      settledApprovals: [
+        wireApproval({
+          id: AP_SETTLED,
+          status: 'approved',
+          decidedBy: ME,
+          decidedAtMs: NOW - HOUR,
+        }),
+      ],
+      readStates: [
+        {
+          channel_id: CH_GENERAL,
+          last_read_seq: 10,
+          latest_seq: 11,
+          unread_count: 1,
+          mention_count: 1,
+        },
+      ],
+      inboxItems: [wireInboxItem('m1')],
+      teamMemoryNotices: [
+        {
+          id: 'tm-unread',
+          kind: 'rollout_required',
+          summaryLine: 'rollout',
+          createdAt: new Date(NOW - HOUR).toISOString(),
+          readAt: null,
+        },
+      ],
+    });
+
+    // AppShell까지 포함해 하단 탭 배지(needsMe.total = 2)를 함께 검증한다.
+    queryClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+    });
+    const shell = render(
+      <QueryClientProvider client={queryClient}>
+        <AppShell member={SELF} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('tab-dot-inbox')).toHaveTextContent('2'), SETTLE);
+    shell.unmount();
+    queryClient.clear();
+
+    // 인박스 화면 자체에서 신호 1을 연결해 묶음 3 · 칩 1과 1 · 모두 보기 전환을 검증한다.
+    mountInbox({signals});
+    await waitFor(() => expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('3'), SETTLE);
+
+    expect(
+      within(screen.getByTestId('inbox-tab-needs-action')).getByTestId('inbox-tab-count-needs-action'),
+    ).toHaveTextContent('1');
+    expect(
+      within(screen.getByTestId('inbox-tab-mentions')).getByTestId('inbox-tab-count-mentions'),
+    ).toHaveTextContent('1');
+    for (const hiddenTab of ['all', 'unread', 'dm', 'thread', 'reply', 'agents']) {
+      expect(screen.queryByTestId(`inbox-tab-count-${hiddenTab}`)).toBeNull();
+    }
+
+    // 「모두 보기」를 1회 누르면 처리할 일 칩으로 이동하고 지금 할 일 3개 + 끝난 일 1개로 나뉜다.
+    fireEvent.press(screen.getByTestId('inbox-todo-see-all'));
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('inbox-tab-needs-action').props.accessibilityState).toEqual({
+          selected: true,
+        }),
+      SETTLE,
+    );
+    await waitFor(() => expect(screen.getByTestId('inbox-section-done-todo')).toBeTruthy(), SETTLE);
+
+    expect(screen.getByTestId('inbox-section-active-todo-count')).toHaveTextContent('3');
+    const activeWell = screen.getByTestId('inbox-active-todo-well');
+    expect(within(activeWell).getByTestId(`feed-row-approval:${AP_PENDING}`)).toBeTruthy();
+    expect(within(activeWell).getByTestId('team-memory-notice-row-tm-unread')).toBeTruthy();
+    expect(within(activeWell).getByTestId('inbox-signal-row-sig-unclaimed')).toBeTruthy();
+
+    const doneWell = screen.getByTestId('inbox-done-todo-well');
+    expect(within(doneWell).getByTestId(`feed-row-approval:${AP_SETTLED}`)).toBeTruthy();
+    // 끝난 결정에는 결정 단추가 없고 칩 수에도 더하지 않는다.
+    expect(within(doneWell).queryByLabelText(/^승인/)).toBeNull();
+    expect(
+      within(screen.getByTestId('inbox-tab-needs-action')).getByTestId('inbox-tab-count-needs-action'),
+    ).toHaveTextContent('1');
+  });
+
+  it('중복 입력에서도 partitionTodoItems는 중복 0개를 보장하고 비관리자에게 팀 기억 알림을 닫는다', async () => {
+    const dupSignal = makeSignals()[0];
+    const part = partitionTodoItems({
+      approvals: [],
+      teamMemoryNotices: [
+        {id: 'n1', kind: 'rollout_required', summaryLine: '', createdAtMs: NOW, readAtMs: null},
+        {id: 'n1', kind: 'rollout_required', summaryLine: '', createdAtMs: NOW, readAtMs: null},
+      ],
+      signals: [dupSignal, dupSignal],
+      splitReadTeamMemoryAsDone: true,
+    });
+    expect(part.active).toHaveLength(2);
+    expect(inboxChipCount('needs-action', {approvals: 0, mentions: 0})).toBe(0);
+    expect(inboxChipCount('all', {approvals: 4, mentions: 2})).toBe(0);
+
+    // 음성 대조(member): 서버가 알림을 실어 보내도 전체 · 안 읽음 · 처리할 일 모두 0개다.
+    const notices = [
+      {id: 'tm-1', kind: 'rollout_required' as const, summaryLine: '', createdAtMs: NOW, readAtMs: null},
+    ];
+    expect(filterVisibleTeamMemoryNotices(notices, 'all', false)).toEqual([]);
+    expect(filterVisibleTeamMemoryNotices(notices, 'unread', false)).toEqual([]);
+    expect(filterVisibleTeamMemoryNotices(notices, 'needs-action', false)).toEqual([]);
+
+    installFetch({
+      role: 'member',
+      inboxItems: [wireInboxItem('m1')],
+      teamMemoryNotices: [
+        {
+          id: 'tm-secret',
+          kind: 'rollout_required',
+          summaryLine: '',
+          createdAt: new Date(NOW - MIN).toISOString(),
+          readAt: null,
+        },
+      ],
+    });
+    mountInbox();
+    await waitFor(() => expect(screen.getByTestId('mailbox-row-inbox:m1')).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('team-memory-notice-row-tm-secret')).toBeNull();
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitFor(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('team-memory-notice-row-tm-secret')).toBeNull();
+  });
+});
+
+// =============================================================================
+// AC 5: 전체 & 처리할 일 확인 1회 · 이모티콘 열기 1개 · 팀 기억 이동 · 에이전트 결과 분리
+// =============================================================================
+describe('AC5: 승인 확인 1회 · 이모티콘 열기 · 팀 기억 이동 · 에이전트 결과 분리', () => {
+  it('전체에서 승인·거부는 확인 1회 뒤 요청 1회, 취소 시 0회다', async () => {
+    const fixture = installFetch({
+      pendingApprovals: [wireApproval()],
+      inboxItems: [wireInboxItem('m1')],
+    });
+    mountInbox();
+
+    await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(), SETTLE);
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+    expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
+    expect(fixture.decisions).toHaveLength(0);
+
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+    expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeNull();
+    expect(fixture.decisions).toHaveLength(0);
+
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-reject`));
+    expect(fixture.decisions).toHaveLength(0);
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+    await waitFor(() => expect(fixture.decisions).toHaveLength(1), SETTLE);
+    expect(fixture.decisions[0]).toMatchObject({approvalId: AP_PENDING, approve: false});
+  });
+
+  it('처리할 일에서도 승인·거부는 확인 1회 뒤 요청 1회, 취소 시 0회다', async () => {
+    const fixture2 = installFetch({pendingApprovals: [wireApproval()]});
+    mountInbox({initialTab: 'needs-action'});
+
+    await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(), SETTLE);
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+    expect(fixture2.decisions).toHaveLength(0);
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+    expect(fixture2.decisions).toHaveLength(0);
+
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+    await waitFor(() => expect(fixture2.decisions).toHaveLength(1), SETTLE);
+    expect(fixture2.decisions[0]).toMatchObject({approvalId: AP_PENDING, approve: true});
+  });
+
+  it('이모티콘 세트는 전체·처리할 일 모두 열기 1개만 두고 팀 기억은 허용 목록으로, 에이전트 결과는 에이전트 칩에만 선다', async () => {
+    const fixture = installFetch({
+      role: 'admin',
+      pendingApprovals: [wireExpressionPlan()],
+      teamMemoryNotices: [
+        {
+          id: 'tm-go',
+          kind: 'rollout_required',
+          summaryLine: 'rollout',
+          createdAt: new Date(NOW - MIN).toISOString(),
+          readAt: null,
+        },
+      ],
+      agentRuns: [
+        {
+          id: 'run-agent-only',
+          workspaceId: WS,
+          channelId: CH_GENERAL,
+          agentMemberId: BOT,
+          status: 'succeeded',
+          title: '주간 로그 정리',
+          stepCount: 2,
+          maxSteps: 4,
+          startedAtMs: NOW - HOUR,
+          finishedAtMs: NOW - 5 * MIN,
+          createdAtMs: NOW - HOUR,
+        },
+      ],
+    });
+    const onOpenConversation = jest.fn();
+    const onOpenTeamMemoryGrants = jest.fn();
+    mountInbox({onOpenConversation, onOpenTeamMemoryGrants});
+
+    // 전체: 이모티콘 세트 「열기」 1개만, 승인/거부 0개, 에이전트 결과 0개
+    await waitFor(() => expect(screen.getByTestId(`decision-open-approval:${AP_SET_PLAN}`)).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId(`inbox-approval-${AP_SET_PLAN}-approve`)).toBeNull();
+    expect(screen.queryByTestId(`inbox-approval-${AP_SET_PLAN}-reject`)).toBeNull();
+    expect(screen.queryByTestId('feed-row-run:run-agent-only')).toBeNull();
+
+    fireEvent.press(screen.getByTestId(`decision-open-approval:${AP_SET_PLAN}`));
+    expect(onOpenConversation).toHaveBeenCalledTimes(1);
+    expect(fixture.decisions).toHaveLength(0);
+
+    // 팀 기억 알림 누름 → 허용 목록으로 이동
+    await waitFor(() => expect(screen.getByTestId('team-memory-notice-press-tm-go')).toBeTruthy(), SETTLE);
+    fireEvent.press(screen.getByTestId('team-memory-notice-press-tm-go'));
+    expect(onOpenTeamMemoryGrants).toHaveBeenCalledTimes(1);
+
+    // 처리할 일 칩에도 에이전트 결과는 없고 이모티콘 세트 「열기」는 1개 유지
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitFor(() => expect(screen.getByTestId(`decision-open-approval:${AP_SET_PLAN}`)).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('feed-row-run:run-agent-only')).toBeNull();
+
+    // 에이전트 칩에서만 에이전트 결과가 보인다
+    fireEvent.press(screen.getByTestId('inbox-tab-agents'));
+    await waitFor(() => expect(screen.getByTestId('feed-row-run:run-agent-only')).toBeTruthy(), SETTLE);
+    expect(screen.getByTestId('feed-row-run:run-agent-only')).toHaveTextContent(/작업을 실행했습니다/);
+  });
+});
+
+// =============================================================================
+// AC 6: #7471 신호 3종 S11 유지 · 비관리자 주소 조작 0개 · 출처 반복 없음
+// =============================================================================
+describe('AC6: #7471 신호 3종 · 비관리자 주소 조작 0개 · 출처 반복 없음', () => {
+  it('관리자에게는 신호 3종 조작(내가 맡을게요·신호 열기, PR 열기, 주소 보기)이 모두 서고 출처에 처리할 일을 반복하지 않는다', async () => {
+    const spies = {
+      onClaim: jest.fn(),
+      onOpen: jest.fn(),
+      onOpenPr: jest.fn(),
+      onViewAddress: jest.fn(),
+    };
+    const signals = makeSignals(spies);
+    installFetch({role: 'owner'});
+    mountInbox({signals});
+
+    await waitFor(() => expect(screen.getByTestId('inbox-signal-claim-sig-unclaimed')).toBeTruthy(), SETTLE);
+    expect(screen.getByTestId('inbox-signal-open-sig-unclaimed')).toBeTruthy();
+    expect(screen.getByTestId('inbox-signal-open-pr-sig-pr')).toBeTruthy();
+    expect(screen.getByTestId('inbox-signal-view-address-sig-paused')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('inbox-signal-claim-sig-unclaimed'));
+    fireEvent.press(screen.getByTestId('inbox-signal-open-sig-unclaimed'));
+    fireEvent.press(screen.getByTestId('inbox-signal-open-pr-sig-pr'));
+    fireEvent.press(screen.getByTestId('inbox-signal-view-address-sig-paused'));
+    expect(spies.onClaim).toHaveBeenCalledTimes(1);
+    expect(spies.onOpen).toHaveBeenCalledTimes(1);
+    expect(spies.onOpenPr).toHaveBeenCalledTimes(1);
+    expect(spies.onViewAddress).toHaveBeenCalledTimes(1);
+
+    for (const id of ['sig-unclaimed', 'sig-pr', 'sig-paused']) {
+      const source = screen.getByTestId(`inbox-signal-source-${id}`);
+      expect(source).not.toHaveTextContent(/처리할 일/);
+    }
+    expect(canActOnSignalAddress('owner')).toBe(true);
+    expect(canActOnSignalAddress('admin')).toBe(true);
+  });
+
+  it.each(['member', 'guest'] as const)(
+    '비관리자(%s)에게는 주소 조작 버튼이 0개이고 관리자 안내만 선다',
+    async role => {
+      expect(canActOnSignalAddress(role)).toBe(false);
+      expect(canActOnSignalAddress(undefined)).toBe(false);
+
+      installFetch({role});
+      mountInbox({signals: makeSignals()});
+      await waitFor(() => expect(screen.getByTestId('inbox-signal-row-sig-paused')).toBeTruthy(), SETTLE);
+      expect(screen.queryByTestId('inbox-signal-view-address-sig-paused')).toBeNull();
+      expect(screen.queryByLabelText(/주소 보기/)).toBeNull();
+      expect(screen.getByTestId('inbox-signal-admin-only-sig-paused')).toHaveTextContent(
+        /관리자만 주소를 확인하고 다시 켤 수 있어요/,
+      );
+    },
+  );
+});
+
+// =============================================================================
+// AC 7: 멘션 읽음 · 실행 위치 선택 · 기한 지남 · 오프라인 · 영수증/목적지 없음 · 로딩/오류/끊김
+// =============================================================================
+describe('AC7: 보존 동작과 네 상태 각 1회 재현', () => {
+  it('멘션 읽음을 1회 재현한다', async () => {
+    const f1 = installFetch({
+      readStates: [
+        {
+          channel_id: CH_GENERAL,
+          last_read_seq: 10,
+          latest_seq: 11,
+          unread_count: 1,
+          mention_count: 1,
+        },
+      ],
+      mentionMessages: [
+        {
+          id: 'm-mention-11',
+          channelId: CH_GENERAL,
+          seq: 11,
+          hlcTs: NOW - MIN,
+          hlcCount: 0,
+          authorMemberId: DAON,
+          type: 'text',
+          body: '@jihu 멘션 확인해 주세요',
+          createdAtMs: NOW - MIN,
+          props: {mention_member_ids: [ME]},
+        },
+      ],
+    });
+    mountInbox();
+    fireEvent.press(screen.getByTestId('inbox-tab-mentions'));
+    await waitFor(() => expect(screen.getByTestId('mark-read-mention:m-mention-11')).toBeTruthy(), SETTLE);
+    fireEvent.press(screen.getByTestId('mark-read-mention:m-mention-11'));
+    await waitFor(() => expect(f1.readStatePuts).toHaveLength(1), SETTLE);
+    expect(f1.readStatePuts[0].channelId).toBe(CH_GENERAL);
+    expect(f1.readStatePuts[0].body.lastReadSeq ?? f1.readStatePuts[0].body.last_read_seq).toBe(11);
+    expect(f1.readStatePuts[0].body.read_intent).toBeUndefined();
+  });
+
+  it('실행 위치 선택 + 확인 + 목적지 없는 결정 영수증을 1회 재현한다', async () => {
+    const f2 = installFetch({
+      removeApprovalAfterDecision: true,
+      pendingApprovals: [
+        wireApproval({
+          payload: {
+            run_id: 'run-1',
+            action_type: 'tool_call',
+            tool_call: {call_id: 'call-1', name: 'work.session.end', arguments: '{}'},
+            execution: {
+              kind: 'work_session_spawn',
+              tool: 'codex',
+              label: '리팩터링',
+              requested_host_id: null,
+              default_host_id: 'host-mac',
+              host_candidates: [
+                {
+                  host_id: 'host-mac',
+                  display_name: '내 맥북',
+                  host_type: 'app',
+                  tier: 'local',
+                  scope: 'member',
+                  online: true,
+                  selectable: true,
+                  unavailable_reason: null,
+                },
+                {
+                  host_id: 'host-cloud',
+                  display_name: '클라우드',
+                  host_type: 'cloud',
+                  tier: 'cloud',
+                  scope: 'workspace',
+                  online: true,
+                  selectable: true,
+                  unavailable_reason: null,
+                },
+              ],
+            },
+          },
+        }),
+      ],
+    });
+    mountInbox();
+    await waitFor(
+      () => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-host-option-host-cloud`)).toBeTruthy(),
+      SETTLE,
+    );
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-host-option-host-cloud`));
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+    await waitFor(() => expect(f2.decisions).toHaveLength(1), SETTLE);
+    expect(f2.decisions[0].hostId).toBe('host-cloud');
+    // 행이 재조회로 빠지면 영수증이 목적지 없는 알림(inbox-decision-note)으로 올라온다.
+    await waitFor(() => expect(screen.getByTestId('inbox-decision-note')).toHaveTextContent(/승인을 기록했어요/), SETTLE);
+    fireEvent.press(screen.getByTestId('inbox-decision-note-dismiss'));
+    expect(screen.queryByTestId('inbox-decision-note')).toBeNull();
+  });
+
+  it('기한 지남 + 오프라인 안내 + 끊김 띠를 1회 재현한다', async () => {
+    installFetch({
+      pendingApprovals: [wireApproval({expiresAtMs: NOW - 5 * MIN})],
+    });
+    const m3 = mountInbox();
+    await act(async () => {
+      m3.feedRef.current({kind: 'raw', status: 'connected'});
+    });
+    await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-actions`)).toBeTruthy(), SETTLE);
+    expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-actions`)).toHaveTextContent(/기한이 지난 요청이에요/);
+
+    // 오프라인 전환 → shell-connection-strip(끊김 띠) + inbox-offline + decision-offline
+    act(() => {
+      const netInfo = NetInfo as unknown as {
+        __emit: (s: {isConnected: boolean; isInternetReachable: boolean}) => void;
+      };
+      netInfo.__emit({isConnected: false, isInternetReachable: false});
+    });
+    await waitFor(() => expect(screen.getByTestId('shell-connection-strip')).toBeTruthy(), SETTLE);
+    await waitFor(() => expect(screen.getByTestId('inbox-offline')).toBeTruthy(), SETTLE);
+    expect(screen.getByTestId(`decision-offline-approval:${AP_PENDING}`)).toBeTruthy();
+  });
+
+  it('불러오기 상태를 1회 재현한다', async () => {
+    let releaseInbox: () => void = () => {};
+    installFetch({
+      holdInbox: new Promise<void>(resolve => {
+        releaseInbox = resolve;
+      }),
+    });
+    mountInbox();
+    await waitFor(() => expect(screen.getByTestId('inbox-loading')).toBeTruthy(), SETTLE);
+    releaseInbox();
+    await waitFor(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy(), SETTLE);
+  });
+
+  it('오류와 다시 시도 상태를 1회 재현한다', async () => {
+    installFetch({failInbox: true});
+    mountInbox();
+    await waitFor(() => expect(screen.getByTestId('inbox-error')).toBeTruthy(), SETTLE);
+    expect(screen.getByTestId('inbox-error-retry')).toBeTruthy();
+  });
+});
+
+// =============================================================================
+// AC 8: 7개 언어 사전 · 영어 화면 한글 0개 · AX5 좁은 폭 조작 노출 · 낭독 구분
+// =============================================================================
+describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡처 표면', () => {
+  const NEW_KEYS: readonly MessageKey[] = [
+    'inbox.row.sourceApprovalUnknown',
+    'inbox.row.sourceExpressionSetUnknown',
+    'inbox.row.agentActorAria',
+    'inbox.section.seeAll',
+    'inbox.section.today',
+    'inbox.section.earlier',
+    'inbox.section.activeTodo',
+    'inbox.section.doneTodo',
+    'inbox.section.headerWithCount',
+    'inbox.section.quietMessages',
+    'inbox.approval.phoneConfirmApprove',
+    'inbox.approval.phoneConfirmReject',
+    'inbox.approval.phoneConfirmApproveAction',
+    'inbox.approval.phoneConfirmRejectAction',
+    'inbox.signal.sourceUnclaimed',
+    'inbox.signal.sourceReviewWaiting',
+    'inbox.signal.sourceAddressPaused',
+    'inbox.signal.claim',
+    'inbox.signal.open',
+    'inbox.signal.openPr',
+    'inbox.signal.viewAddress',
+    'inbox.signal.adminOnlyNotice',
+  ];
+
+  it('새 문구 22개 키가 7개 언어 사전 모두에 비어 있지 않게 들어 있다', () => {
+    const catalogs = [
+      ['ko-KR', koCatalog],
+      ['en-US', enCatalog],
+      ['ja-JP', jaCatalog],
+      ['zh-Hans', zhHansCatalog],
+      ['zh-Hant', zhHantCatalog],
+      ['es-419', esCatalog],
+      ['fr-FR', frCatalog],
+    ] as const;
+
+    for (const [locale, catalog] of catalogs) {
+      for (const key of NEW_KEYS) {
+        const entry = catalog[key];
+        expect([locale, key, Array.isArray(entry) && entry.length > 0]).toEqual([
+          locale,
+          key,
+          true,
+        ]);
+      }
+    }
+    const enFormat = createMessageService({messageLocale: 'en-US', catalog: enCatalog}).formatMessage;
+    expect(signalSourceText('unclaimed', 'qa-feedback', enFormat)).toBe(
+      'Unclaimed signal · qa-feedback',
+    );
+  });
+
+  it('영어 화면에서 새 문구와 낭독에 한글이 0자이고 에이전트·사람이 낭독에서 구분된다', async () => {
+    const hangul = /[가-힣]/;
+    const enSignals: InboxSignalItem[] = [
+      {
+        id: 'sig-en',
+        kind: 'unclaimed',
+        title: 'QA Feedback',
+        channelName: 'qa-feedback',
+        preview: 'Unclaimed for 15 min',
+        atMs: NOW - 15 * MIN,
+        unread: true,
+      },
+    ];
+    installFetch({
+      role: 'owner',
+      pendingApprovals: [wireApproval()],
+      inboxItems: [
+        wireInboxItem('en-msg', {
+          message: {
+            id: 'm-en',
+            seq: 11,
+            authorMemberId: DAON,
+            preview: 'Please check the checklist.',
+            deleted: false,
+          },
+        }),
+      ],
+    });
+    // 영어 검증용 가상 로스터는 영어 이름으로 둔다.
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/roster')) {
+        return json(200, {
+          members: makeRoster('owner').map(m =>
+            m.id === ME
+              ? {...m, displayName: 'Jihu'}
+              : m.id === DAON
+                ? {...m, displayName: 'Daon'}
+                : {...m, displayName: 'Kim Intern'},
+          ),
+        });
+      }
+      return origFetch(url, init);
+    }) as unknown as typeof fetch;
+
+    mountInbox({locale: 'en-US', signals: enSignals});
+    await waitFor(() => expect(screen.getByTestId('mailbox-row-inbox:en-msg')).toBeTruthy(), SETTLE);
+    await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(), SETTLE);
+    expect(screen.getByTestId('inbox-signal-claim-sig-en')).toBeTruthy();
+
+    // 승인 확인 단계까지 열어 확인 문구도 함께 검사한다.
+    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+    expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
+
+    const texts = screen.UNSAFE_getAllByType(require('react-native').Text);
+    for (const node of texts) {
+      const flat = Array.isArray(node.props.children)
+        ? node.props.children.join('')
+        : String(node.props.children ?? '');
+      expect(flat).not.toMatch(hangul);
+    }
+
+    // 낭독 구분: 에이전트 줄에는 "Agent", 사람 줄에는 "Agent"가 없다.
+    const approvalButtons = within(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`)).getAllByRole('button');
+    expect(approvalButtons[0].props.accessibilityLabel).toContain('Agent');
+    const humanButtons = within(screen.getByTestId('mailbox-row-inbox:en-msg')).getAllByRole('button');
+    expect(humanButtons[0].props.accessibilityLabel).not.toContain('Agent');
+  });
+
+  it('가장 큰 글자(AX5 · 375pt 좁은 폭)에서 모두 보기 · 승인/거부 · 확인/취소 · 신호 조작이 가려지지 않는다', async () => {
+    const baseWindow = Dimensions.get('window');
+    const ax5 = {...baseWindow, width: 375, height: 812, fontScale: 3.571};
+    Dimensions.set({window: ax5, screen: ax5});
+    try {
+      installFetch({
+        role: 'owner',
+        pendingApprovals: [wireApproval()],
+        inboxItems: [wireInboxItem('m1')],
+      });
+      mountInbox({signals: [makeSignals()[0]]});
+      await waitFor(() => expect(screen.getByTestId('inbox-todo-see-all')).toBeTruthy(), SETTLE);
+
+      for (const id of [
+        'inbox-todo-see-all',
+        `inbox-approval-${AP_PENDING}-reject`,
+        `inbox-approval-${AP_PENDING}-approve`,
+        'inbox-signal-claim-sig-unclaimed',
+        'inbox-signal-open-sig-unclaimed',
+      ]) {
+        const node = screen.getByTestId(id);
+        const flat = StyleSheet.flatten(node.props.style) ?? {};
+        expect(flat.display).not.toBe('none');
+        expect(flat.opacity).not.toBe(0);
+      }
+
+      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+      for (const id of [
+        `inbox-approval-${AP_PENDING}-confirm-cancel`,
+        `inbox-approval-${AP_PENDING}-confirm-commit`,
+      ]) {
+        const node = screen.getByTestId(id);
+        const flat = StyleSheet.flatten(node.props.style) ?? {};
+        expect(flat.display).not.toBe('none');
+        expect(flat.opacity).not.toBe(0);
+      }
+    } finally {
+      cleanup();
+      Dimensions.set({window: baseWindow, screen: baseWindow});
+    }
+  });
+
+  it.each<InboxP1SurfaceWhich>(['full', 'notices', 'empty', 'todo', 'confirm'])(
+    '시뮬레이터 캡처 표면 InboxP1Surface(%s)가 오류 없이 그려진다',
+    which => {
+      render(<InboxP1Surface which={which} />);
+      expect(screen.getByTestId('header-title')).toHaveTextContent('인박스');
+    },
+  );
+});

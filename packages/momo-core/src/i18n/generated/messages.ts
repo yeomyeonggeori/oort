@@ -2826,6 +2826,10 @@ export const messageKeys = [
   "inbox.approval.decisionSent",
   "inbox.approval.defaultLead",
   "inbox.approval.open",
+  "inbox.approval.phoneConfirmApprove",
+  "inbox.approval.phoneConfirmApproveAction",
+  "inbox.approval.phoneConfirmReject",
+  "inbox.approval.phoneConfirmRejectAction",
   "inbox.approval.phoneDeadlinePassed",
   "inbox.approval.phoneDecideInTab",
   "inbox.approval.phoneDecideOnDesktop",
@@ -2951,12 +2955,30 @@ export const messageKeys = [
   "inbox.route.phoneLoadMoreAccessible",
   "inbox.route.phonePartialLoad",
   "inbox.route.title",
+  "inbox.row.agentActorAria",
   "inbox.row.dmGroupTitle",
   "inbox.row.previewAuthor",
   "inbox.row.sourceAgent",
   "inbox.row.sourceApproval",
+  "inbox.row.sourceApprovalUnknown",
   "inbox.row.sourceExpressionSet",
+  "inbox.row.sourceExpressionSetUnknown",
   "inbox.row.sourceWorkAssigned",
+  "inbox.section.activeTodo",
+  "inbox.section.doneTodo",
+  "inbox.section.earlier",
+  "inbox.section.headerWithCount",
+  "inbox.section.quietMessages",
+  "inbox.section.seeAll",
+  "inbox.section.today",
+  "inbox.signal.adminOnlyNotice",
+  "inbox.signal.claim",
+  "inbox.signal.open",
+  "inbox.signal.openPr",
+  "inbox.signal.sourceAddressPaused",
+  "inbox.signal.sourceReviewWaiting",
+  "inbox.signal.sourceUnclaimed",
+  "inbox.signal.viewAddress",
   "inbox.source.channelUnknown",
   "inbox.source.dm",
   "inbox.source.dmGroup",
@@ -11597,6 +11619,10 @@ export const argumentSpecs = {
   "inbox.approval.decisionSent": {},
   "inbox.approval.defaultLead": {},
   "inbox.approval.open": {},
+  "inbox.approval.phoneConfirmApprove": {},
+  "inbox.approval.phoneConfirmApproveAction": {},
+  "inbox.approval.phoneConfirmReject": {},
+  "inbox.approval.phoneConfirmRejectAction": {},
   "inbox.approval.phoneDeadlinePassed": {},
   "inbox.approval.phoneDecideInTab": {},
   "inbox.approval.phoneDecideOnDesktop": {},
@@ -11776,6 +11802,9 @@ export const argumentSpecs = {
   "inbox.route.phoneLoadMoreAccessible": {},
   "inbox.route.phonePartialLoad": {},
   "inbox.route.title": {},
+  "inbox.row.agentActorAria": {
+    "name": "string"
+  },
   "inbox.row.dmGroupTitle": {
     "count": "number",
     "names": "string"
@@ -11790,10 +11819,36 @@ export const argumentSpecs = {
   "inbox.row.sourceApproval": {
     "channel": "string"
   },
+  "inbox.row.sourceApprovalUnknown": {},
   "inbox.row.sourceExpressionSet": {
     "channel": "string"
   },
+  "inbox.row.sourceExpressionSetUnknown": {},
   "inbox.row.sourceWorkAssigned": {},
+  "inbox.section.activeTodo": {},
+  "inbox.section.doneTodo": {},
+  "inbox.section.earlier": {},
+  "inbox.section.headerWithCount": {
+    "count": "number",
+    "title": "string"
+  },
+  "inbox.section.quietMessages": {},
+  "inbox.section.seeAll": {},
+  "inbox.section.today": {},
+  "inbox.signal.adminOnlyNotice": {},
+  "inbox.signal.claim": {},
+  "inbox.signal.open": {},
+  "inbox.signal.openPr": {},
+  "inbox.signal.sourceAddressPaused": {
+    "channel": "string"
+  },
+  "inbox.signal.sourceReviewWaiting": {
+    "channel": "string"
+  },
+  "inbox.signal.sourceUnclaimed": {
+    "channel": "string"
+  },
+  "inbox.signal.viewAddress": {},
   "inbox.source.channelUnknown": {},
   "inbox.source.dm": {
     "name": "string"
@@ -21176,6 +21231,10 @@ export interface MessageArgs {
   "inbox.approval.decisionSent": Record<string, never>;
   "inbox.approval.defaultLead": Record<string, never>;
   "inbox.approval.open": Record<string, never>;
+  "inbox.approval.phoneConfirmApprove": Record<string, never>;
+  "inbox.approval.phoneConfirmApproveAction": Record<string, never>;
+  "inbox.approval.phoneConfirmReject": Record<string, never>;
+  "inbox.approval.phoneConfirmRejectAction": Record<string, never>;
   "inbox.approval.phoneDeadlinePassed": Record<string, never>;
   "inbox.approval.phoneDecideInTab": Record<string, never>;
   "inbox.approval.phoneDecideOnDesktop": Record<string, never>;
@@ -21301,12 +21360,30 @@ export interface MessageArgs {
   "inbox.route.phoneLoadMoreAccessible": Record<string, never>;
   "inbox.route.phonePartialLoad": Record<string, never>;
   "inbox.route.title": Record<string, never>;
+  "inbox.row.agentActorAria": { name: string };
   "inbox.row.dmGroupTitle": { count: number; names: string };
   "inbox.row.previewAuthor": { author: string; text: string };
   "inbox.row.sourceAgent": { channel: string };
   "inbox.row.sourceApproval": { channel: string };
+  "inbox.row.sourceApprovalUnknown": Record<string, never>;
   "inbox.row.sourceExpressionSet": { channel: string };
+  "inbox.row.sourceExpressionSetUnknown": Record<string, never>;
   "inbox.row.sourceWorkAssigned": Record<string, never>;
+  "inbox.section.activeTodo": Record<string, never>;
+  "inbox.section.doneTodo": Record<string, never>;
+  "inbox.section.earlier": Record<string, never>;
+  "inbox.section.headerWithCount": { count: number; title: string };
+  "inbox.section.quietMessages": Record<string, never>;
+  "inbox.section.seeAll": Record<string, never>;
+  "inbox.section.today": Record<string, never>;
+  "inbox.signal.adminOnlyNotice": Record<string, never>;
+  "inbox.signal.claim": Record<string, never>;
+  "inbox.signal.open": Record<string, never>;
+  "inbox.signal.openPr": Record<string, never>;
+  "inbox.signal.sourceAddressPaused": { channel: string };
+  "inbox.signal.sourceReviewWaiting": { channel: string };
+  "inbox.signal.sourceUnclaimed": { channel: string };
+  "inbox.signal.viewAddress": Record<string, never>;
   "inbox.source.channelUnknown": Record<string, never>;
   "inbox.source.dm": { name: string };
   "inbox.source.dmGroup": { count: number; names: string };
