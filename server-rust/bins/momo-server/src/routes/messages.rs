@@ -42,16 +42,19 @@ use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
     clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
-    is_following_thread_in_tx, list_channel_page, list_message_ref_stubs_in_tx,
-    list_thread_replies, open_stream_run_id, parse_replies_cursor, resolve_message_refs_in_tx,
-    set_pin_in_tx, set_reaction_within_in_tx, stream_message_body_in_tx, validate_harness_refine,
-    validate_reaction_emoji, validate_replies_root_in_tx, AttachmentLinkRejected,
-    ChannelRestriction, EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor,
-    InteractionMessage, InteractionRefused, MessageAttachment, MessageRefStub, MessageType,
-    NewMessage, PagedMessage, PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid,
-    QuotedMessage, ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected,
-    SentVia, StoredMessage, StreamCloseOutcome, StreamEdit, ThreadRollup, ThreadRootInvalid,
-    HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV, STREAM_PROPS_KEY,
+    is_following_thread_in_tx, list_channel_page, list_channel_page_within_floor,
+    list_message_ref_stubs_in_tx, list_thread_replies, list_thread_replies_within_floor,
+    message_ids_within_floor_in_tx, open_stream_run_id, parse_replies_cursor,
+    resolve_message_refs_in_tx, set_pin_in_tx, set_reaction_within_in_tx,
+    stream_message_body_in_tx, validate_harness_refine, validate_reaction_emoji,
+    validate_replies_root_in_tx, AttachmentLinkRejected, ChannelPageReadFloor, ChannelRestriction,
+    EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor, InteractionMessage,
+    InteractionRefused, MessageAttachment, MessageRefStub, MessageType, NewMessage, PagedMessage,
+    PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
+    ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected, SentVia,
+    StoredMessage, StreamCloseOutcome, StreamEdit, ThreadReplyPage, ThreadRollup,
+    ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV,
+    STREAM_PROPS_KEY,
 };
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
@@ -1308,6 +1311,35 @@ pub(crate) async fn dev_send_body_gate(request: Request, next: Next) -> Response
     }
 }
 
+/// Drop any quoted-message preview (`reply_to`) whose target falls outside `floor` (#7437,
+/// ADR-0229 D3). Uses the same [`message_ids_within_floor_in_tx`] verdict as every other read
+/// floor check so a newer message quoting a hidden older message cannot leak the hidden body.
+async fn filter_paged_quotes_within_floor_in_tx(
+    conn: &mut momo_db::PgConnection,
+    channel_id: Uuid,
+    floor: ChannelPageReadFloor,
+    messages: &mut [PagedMessage],
+) -> Result<(), DbError> {
+    let quoted_ids: Vec<Uuid> = messages
+        .iter()
+        .filter_map(|paged| paged.reply_to.as_ref().map(|q| q.id))
+        .collect();
+    if quoted_ids.is_empty() {
+        return Ok(());
+    }
+    let readable = message_ids_within_floor_in_tx(conn, channel_id, &quoted_ids, floor).await?;
+    for paged in messages {
+        if paged
+            .reply_to
+            .as_ref()
+            .is_some_and(|quoted| !readable.contains(&quoted.id))
+        {
+            paged.reply_to = None;
+        }
+    }
+    Ok(())
+}
+
 /// `GET /v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies` — one
 /// oldest-first page of a thread (Swift `MessageRoutes.replies`, :520-624).
 ///
@@ -1338,6 +1370,7 @@ pub async fn replies(
     let cursor = parse_replies_cursor(query.cursor.as_deref())
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
     let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let full_session = full_person_session.map(|Extension(marker)| marker);
 
     // Guard and read share one transaction, so a caller removed from the
@@ -1355,13 +1388,71 @@ pub async fn replies(
                     "not a member of this channel",
                 )));
             }
-            if let Err(invalid) = validate_replies_root_in_tx(conn, channel_id, root_id).await? {
-                return Err(SendFailure::Rejected(match invalid {
-                    ThreadRootInvalid::NotFound => ApiError::not_found(invalid.to_string()),
-                    other => ApiError::bad_request(other.to_string()),
-                }));
-            }
-            let mut page = list_thread_replies(conn, channel_id, root_id, cursor, limit).await?;
+            // ADR-0229 D3 · R25~R27 (#7437): an agent bearer's thread read is held to the
+            // same channel read floor as the Agent Port and worker reads.
+            let floor = if principal.kind == PrincipalKind::Agent {
+                crate::routes::agent_port_tools::agent_read_floor_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    channel_id,
+                    access_layer_enabled,
+                )
+                .await?
+            } else {
+                None
+            };
+            let mut page = match floor {
+                Some(floor) => {
+                    match validate_replies_root_in_tx(conn, channel_id, root_id).await? {
+                        Ok(()) => {
+                            let mut page = list_thread_replies_within_floor(
+                                conn, channel_id, root_id, cursor, limit, floor,
+                            )
+                            .await?;
+                            filter_paged_quotes_within_floor_in_tx(
+                                conn,
+                                channel_id,
+                                floor,
+                                &mut page.messages,
+                            )
+                            .await?;
+                            page
+                        }
+                        Err(ThreadRootInvalid::NotTopLevel)
+                            if !message_ids_within_floor_in_tx(
+                                conn,
+                                channel_id,
+                                &[root_id],
+                                floor,
+                            )
+                            .await?
+                            .is_empty() =>
+                        {
+                            return Err(SendFailure::Rejected(ApiError::bad_request(
+                                ThreadRootInvalid::NotTopLevel.to_string(),
+                            )));
+                        }
+                        // A root outside the floor (or absent) answers the identical empty page
+                        // so a forged or foreign rootId reveals neither existence nor kind.
+                        Err(_) => ThreadReplyPage {
+                            messages: Vec::new(),
+                            next_cursor: None,
+                        },
+                    }
+                }
+                None => {
+                    if let Err(invalid) =
+                        validate_replies_root_in_tx(conn, channel_id, root_id).await?
+                    {
+                        return Err(SendFailure::Rejected(match invalid {
+                            ThreadRootInvalid::NotFound => ApiError::not_found(invalid.to_string()),
+                            other => ApiError::bad_request(other.to_string()),
+                        }));
+                    }
+                    list_thread_replies(conn, channel_id, root_id, cursor, limit).await?
+                }
+            };
             // #6521: guest viewers read non-owner notices without owner name/id,
             // while non-guest members read the stored sentence unchanged.
             if principal.kind == PrincipalKind::Human
@@ -1439,6 +1530,7 @@ pub async fn history(
     let limit = clamp_history_limit(query.limit());
     let cursor = HistoryCursor::from_query(query.before(), query.after());
     let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let full_session = full_person_session.map(|Extension(marker)| marker);
 
     let page = with_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -1450,7 +1542,31 @@ pub async fn history(
             {
                 return Ok(None);
             }
-            let mut messages = list_channel_page(conn, channel_id, cursor, limit).await?;
+            // ADR-0229 D3 · R25~R27 (#7437): an agent bearer's channel history read is held to
+            // the same stored read floor as the Agent Port and worker reads.
+            let floor = if principal.kind == PrincipalKind::Agent {
+                crate::routes::agent_port_tools::agent_read_floor_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    channel_id,
+                    access_layer_enabled,
+                )
+                .await?
+            } else {
+                None
+            };
+            let mut messages = match floor {
+                Some(floor) => {
+                    let mut messages =
+                        list_channel_page_within_floor(conn, channel_id, cursor, limit, floor)
+                            .await?;
+                    filter_paged_quotes_within_floor_in_tx(conn, channel_id, floor, &mut messages)
+                        .await?;
+                    messages
+                }
+                None => list_channel_page(conn, channel_id, cursor, limit).await?,
+            };
             // #6521: guest viewers read non-owner notices without owner name/id,
             // while non-guest members read the stored sentence unchanged.
             if principal.kind == PrincipalKind::Human

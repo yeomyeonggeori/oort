@@ -48,7 +48,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use momo_auth::Principal;
+use momo_auth::{Principal, PrincipalKind};
 use momo_drive::{
     received_size_agrees_with_declaration, received_size_within_ceiling, DriveError,
     MAX_ATTACHMENT_BYTES,
@@ -57,8 +57,8 @@ use momo_messaging::{
     clamp_channel_media_limit, count_channel_media_in_tx, create_pending_upload_in_tx,
     is_attachment_channel_member, keep_media_list_off_sequential_scans_in_tx,
     list_channel_media_in_tx, load_attachment_in_tx, load_readable_attachment_in_tx,
-    settle_upload_in_tx, validate_attachment_mime, validate_attachment_name, Attachment,
-    ChannelMediaPage,
+    message_ids_within_floor_in_tx, settle_upload_in_tx, validate_attachment_mime,
+    validate_attachment_name, Attachment, ChannelMediaPage,
 };
 use uuid::Uuid;
 
@@ -412,6 +412,8 @@ pub async fn content(
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let attachment_id = path_uuid(&attachment, "invalid attachment id")?;
     let member_id = principal.member_id;
+    let is_agent = principal.kind == PrincipalKind::Agent;
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let found: DbRejectable<Attachment> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -421,11 +423,35 @@ pub async fn content(
             // Carried by a live message, or uploaded by this very member and carried
             // by none: nothing else is readable, and what is not is the same `None` as
             // an id that never existed (`load_readable_attachment_in_tx`).
-            match load_readable_attachment_in_tx(conn, attachment_id, channel_id, member_id).await?
-            {
-                Some(attachment) => Ok(Ok(attachment)),
-                None => Ok(Err(ApiError::not_found("completed attachment not found"))),
+            let Some(attachment) =
+                load_readable_attachment_in_tx(conn, attachment_id, channel_id, member_id).await?
+            else {
+                return Ok(Err(ApiError::not_found("completed attachment not found")));
+            };
+            // ADR-0229 D3 (#7437, defense in depth behind `required_agent_scope`): an agent
+            // credential may never read bytes of an attachment carried by a message outside its
+            // stored channel read floor.
+            if is_agent {
+                if let Some(message_id) = attachment.message_id {
+                    if let Some(floor) = crate::routes::agent_port_tools::agent_read_floor_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        channel_id,
+                        access_layer_enabled,
+                    )
+                    .await?
+                    {
+                        let readable =
+                            message_ids_within_floor_in_tx(conn, channel_id, &[message_id], floor)
+                                .await?;
+                        if !readable.contains(&message_id) {
+                            return Ok(Err(ApiError::not_found("completed attachment not found")));
+                        }
+                    }
+                }
             }
+            Ok(Ok(attachment))
         })
     })
     .await;
