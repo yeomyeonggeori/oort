@@ -1,6 +1,6 @@
 -- 업무 링크 표: 업무에 PR · 이슈 주소를 붙이고, 확인 · 상태 출처를 DB가 지키게 해요 (#7265)
 -- =============================================================================
--- 244_work_item_link.sql — #7265 (ADR-0222 데이터 계약 「링크」 · D2 · D3 · D11, ADR-0205 D4 · D6)
+-- 262_work_item_link.sql — #7265 (ADR-0222 데이터 계약 「링크」 · D2 · D3 · D11, ADR-0205 D4 · D6)
 --
 -- 업무에 붙이는 바깥 링크(GitHub PR · 이슈 …, Linear 이슈). 바깥 이슈는 정본이 아니고 링크다(D2).
 --
@@ -195,7 +195,7 @@ CREATE POLICY ws_isolation ON work_item_link
   USING (workspace_id = current_setting('app.workspace_id', true)::uuid)
   WITH CHECK (workspace_id = current_setting('app.workspace_id', true)::uuid);
 
--- BEGIN work-item-link-lockdown (#7265; ADR-0222 데이터 계약 「링크」). Identical in 244_work_item_link.sql,
+-- BEGIN work-item-link-lockdown (#7265; ADR-0222 데이터 계약 「링크」). Identical in 262_work_item_link.sql,
 -- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api (momo_app)
 -- reads, attaches and updates work_item_link (SELECT, INSERT, UPDATE — no DELETE: detaching is a soft
 -- detached_at, because immutable progress rows point at the link). All other runtime roles (including

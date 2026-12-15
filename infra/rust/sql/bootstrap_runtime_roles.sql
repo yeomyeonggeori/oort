@@ -2732,7 +2732,7 @@ BEGIN
 END $$;
 -- END signal-state-lockdown
 
--- BEGIN work-item-link-lockdown (#7265; ADR-0222 데이터 계약 「링크」). Identical in 244_work_item_link.sql,
+-- BEGIN work-item-link-lockdown (#7265; ADR-0222 데이터 계약 「링크」). Identical in 262_work_item_link.sql,
 -- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api (momo_app)
 -- reads, attaches and updates work_item_link (SELECT, INSERT, UPDATE — no DELETE: detaching is a soft
 -- detached_at, because immutable progress rows point at the link). All other runtime roles (including
