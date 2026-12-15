@@ -9,8 +9,9 @@
 //!
 //! * Any unlisted route, loader call, credential allow-table entry, or registered tool turns this
 //!   test RED.
-//! * Any `reader:` / `owner:` entry whose function body no longer names its verdict turns this
-//!   test RED.
+//! * Any `reader:` / `owner:` entry whose function body no longer **calls** its verdict (comments
+//!   and string literals do not count) turns this test RED; so does a `tool` row whose claimed call
+//!   is missing from that tool's own code, or an `internal:` tool whose code reaches an identity loader.
 //! * The reader verdict is one SQL text (`macro_rules! member_visibility_sql`) spliced by both
 //!   `list_workspace_roster_with_status` and `members_visible_to_viewer_in_tx`.
 
@@ -36,6 +37,115 @@ fn read(rel: &str) -> String {
 
 fn production(text: &str) -> &str {
     text.split("#[cfg(test)]").next().unwrap_or(text)
+}
+
+/// `text` with comments and string / char literals removed (newlines kept), so a name that survives
+/// only in prose, a doc line, a trailing comment or a literal never counts as code.
+fn code_only(text: &str) -> String {
+    let c: Vec<char> = text.chars().collect();
+    let ident = |ch: char| ch.is_alphanumeric() || ch == '_';
+    let (mut out, mut i) = (String::new(), 0);
+    while i < c.len() {
+        let next = c.get(i + 1).copied();
+        if c[i] == '/' && next == Some('/') {
+            while i < c.len() && c[i] != '\n' {
+                i += 1;
+            }
+        } else if c[i] == '/' && next == Some('*') {
+            let mut depth = 0;
+            while i < c.len() {
+                if c[i] == '/' && c.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if c[i] == '*' && c.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    if c[i] == '\n' {
+                        out.push('\n');
+                    }
+                    i += 1;
+                }
+            }
+        } else if c[i] == 'r'
+            && matches!(next, Some('"' | '#'))
+            && (i == 0 || !ident(c[i - 1]))
+            && {
+                let mut j = i + 1;
+                while c.get(j) == Some(&'#') {
+                    j += 1;
+                }
+                c.get(j) == Some(&'"')
+            }
+        {
+            let mut hashes = 0;
+            i += 1;
+            while c[i] == '#' {
+                hashes += 1;
+                i += 1;
+            }
+            i += 1;
+            while i < c.len() {
+                if c[i] == '"' && (1..=hashes).all(|k| c.get(i + k) == Some(&'#')) {
+                    i += 1 + hashes;
+                    break;
+                }
+                if c[i] == '\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            out.push_str("\"\"");
+        } else if c[i] == '"' {
+            i += 1;
+            while i < c.len() && c[i] != '"' {
+                if c[i] == '\\' {
+                    i += 1;
+                }
+                if c.get(i) == Some(&'\n') {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i += 1;
+            out.push_str("\"\"");
+        } else if c[i] == '\'' && next == Some('\\') {
+            i += 2;
+            while i < c.len() && c[i] != '\'' {
+                i += 1;
+            }
+            i += 1;
+            out.push_str("''");
+        } else if c[i] == '\'' && c.get(i + 2) == Some(&'\'') {
+            i += 3;
+            out.push_str("''");
+        } else {
+            out.push(c[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Production code of a source file with comments and literals removed.
+fn code(text: &str) -> String {
+    code_only(production(text))
+}
+
+/// True when `scope` (already [`code_only`]) **calls** `name`: the name as a whole path segment
+/// run, then `(` (or a turbofish), and not the `fn name(` declaration itself.
+fn calls(scope: &str, name: &str) -> bool {
+    scope.match_indices(name).any(|(at, _)| {
+        let before = scope[..at].chars().last();
+        let after = scope[at + name.len()..].trim_start();
+        let declared = scope[..at].trim_end().ends_with("fn");
+        !before.is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+            && !declared
+            && (after.starts_with('(') || after.starts_with("::<"))
+    })
 }
 
 /// (kind, door, place, verdict)
@@ -284,15 +394,115 @@ fn unlisted(
     missing
 }
 
+/// `reader:` / `owner:` rows of a route or call: the named verdict must be **called** in the body
+/// (`fn_body` is [`code_only`] text).
 fn check_verdict_in_body(place: &str, verdict: &str, fn_body: &str) -> Result<(), String> {
     let token = verdict
         .strip_prefix("reader:")
         .or_else(|| verdict.strip_prefix("owner:"));
     match token {
-        Some(token) if fn_body.contains(token) => Ok(()),
-        Some(token) => Err(format!("{place} no longer names {token}")),
+        Some(token) if calls(fn_body, token) => Ok(()),
+        Some(token) => Err(format!("{place} no longer calls {token}")),
         None if verdict.starts_with("deferred:") || verdict.starts_with("internal:") => Ok(()),
         None => Err(format!("{place}: unknown verdict {verdict}")),
+    }
+}
+
+/// Arm of a `match` (arms at eight spaces of indent, headed by a `TOOL_*` constant) that names `constant`.
+fn arm_of<'a>(scope: &'a str, constant: &str) -> Option<&'a str> {
+    let header = |line: &str| {
+        let indent = line.len() - line.trim_start().len();
+        indent == 8 && (line.trim_start().starts_with("TOOL_") || line.contains("::TOOL_"))
+    };
+    let mut start = None;
+    let mut offset = 0;
+    for line in scope.split_inclusive('\n') {
+        if header(line) {
+            if let Some(from) = start {
+                return Some(&scope[from..offset]);
+            }
+            let head = line.split("=>").next().unwrap_or(line);
+            if head
+                .split(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+                .any(|word| word == constant)
+            {
+                start = Some(offset);
+            }
+        }
+        offset += line.len();
+    }
+    start.map(|from| &scope[from..])
+}
+
+/// `<file>.rs[::<fn>[#<TOOL_CONST>]]` → the [`code_only`] text of that file, fn body or match arm.
+fn tool_scope(locator: &str, read: &dyn Fn(&str) -> String) -> Result<String, String> {
+    let end = locator.find(".rs").ok_or("locator without a .rs file")? + 3;
+    let (file, rest) = locator.split_at(end);
+    let text = code(&read(file));
+    let Some(rest) = rest.strip_prefix("::") else {
+        return Ok(text);
+    };
+    let (name, arm) = match rest.split_once('#') {
+        Some((name, arm)) => (name, Some(arm)),
+        None => (rest, None),
+    };
+    let found = body(&text, name).ok_or(format!("{locator}: no fn {name}"))?;
+    match arm {
+        Some(constant) => arm_of(found, constant)
+            .map(str::to_string)
+            .ok_or(format!("{locator}: no arm {constant}")),
+        None => Ok(found.to_string()),
+    }
+}
+
+/// A `tool` row's claim against the tool's own code. `reader:` / `owner:` name calls (`a+b`) the tool
+/// must make; `internal:` claims the tool answers no member identity, so its scope must make no
+/// identity-loader, roster or search call at all.
+fn check_tool_claim(
+    door: &str,
+    place: &str,
+    verdict: &str,
+    read: &dyn Fn(&str) -> String,
+) -> Result<(), String> {
+    let row = format!("tool {door} {place}");
+    let (kind, rest) = verdict
+        .split_once(':')
+        .ok_or(format!("{row}: verdict without a kind"))?;
+    let (claim, locator) = rest
+        .rsplit_once('@')
+        .ok_or(format!("{row}: verdict names no @<file> to check"))?;
+    let scope = tool_scope(locator, read).map_err(|err| format!("{row}: {err}"))?;
+    match kind {
+        "reader" | "owner" => {
+            let names: Vec<&str> = claim.split('+').collect();
+            if names.iter().any(|name| name.is_empty()) {
+                return Err(format!("{row}: empty call name in {claim}"));
+            }
+            for name in names {
+                if !calls(&scope, name) {
+                    return Err(format!("{row} claims {kind}:{name} but {locator} never calls it"));
+                }
+            }
+            Ok(())
+        }
+        "internal" => {
+            let forbidden = LOADERS
+                .iter()
+                .copied()
+                .chain(["routes::roster::", "routes::search::", "member_visibility_sql"]);
+            for name in forbidden {
+                if scope.contains(name) {
+                    return Err(format!(
+                        "{row} claims internal but {locator} reaches {name}"
+                    ));
+                }
+            }
+            if claim.trim().is_empty() {
+                return Err(format!("{row}: internal without a reason"));
+            }
+            Ok(())
+        }
+        other => Err(format!("{row}: a tool row cannot be {other}")),
     }
 }
 
@@ -324,15 +534,21 @@ fn every_identity_door_is_listed_and_names_its_verdict() {
         "unlisted identity doors"
     );
     for [kind, door, place, verdict] in &doors {
-        if kind == "grant" || kind == "tool" {
-            assert!(verdict.contains(':'), "{kind} {door} {place}: verdict");
+        if kind == "tool" {
             // Any Agent Port tool must never open a direct workspace roster (ADR-0229 R12).
-            if kind == "tool" && door == "agent-port" {
+            if door == "agent-port" {
                 assert!(
                     !place.contains("roster") && !place.contains("members"),
                     "Agent Port must not expose workspace roster: {place}"
                 );
             }
+            if let Err(err) = check_tool_claim(door, place, verdict, &read) {
+                panic!("{err}");
+            }
+            continue;
+        }
+        if kind == "grant" {
+            assert!(verdict.contains(':'), "{kind} {door} {place}: verdict");
             continue;
         }
         let (file, name) = match kind.as_str() {
@@ -349,7 +565,8 @@ fn every_identity_door_is_listed_and_names_its_verdict() {
             }
         };
         let text = read(&file);
-        let found = body(production(&text), &name).unwrap_or_else(|| panic!("{place}: no fn"));
+        let stripped = code(&text);
+        let found = body(&stripped, &name).unwrap_or_else(|| panic!("{place}: no fn"));
         if let Err(err) = check_verdict_in_body(place, verdict, found) {
             panic!("{err}");
         }
@@ -359,7 +576,8 @@ fn every_identity_door_is_listed_and_names_its_verdict() {
 #[test]
 fn the_reader_verdict_is_one_sql_text_spliced_by_both_readers() {
     let text = read("crates/momo-messaging/src/identity.rs");
-    let prod = production(&text);
+    let prod_text = code(&text);
+    let prod = prod_text.as_str();
     assert_eq!(
         prod.matches("macro_rules! member_visibility_sql").count(),
         1
@@ -421,4 +639,64 @@ fn a_new_unlisted_door_turns_the_scan_red() {
     )
     .expect_err("stripping the reader verdict must turn the check red");
     assert!(err.contains("members_visible_to_viewer_in_tx"), "{err}");
+}
+
+/// Source text for `check_tool_claim` that never touches the disk.
+fn fake(text: &'static str) -> impl Fn(&str) -> String {
+    move |_| text.to_string()
+}
+
+#[test]
+fn a_comment_or_a_literal_that_keeps_the_name_does_not_count_as_the_call() {
+    let verdict = "reader:members_visible_to_viewer_in_tx@x.rs::list_members";
+    // The call is there → green (the positive control for the three variants below).
+    let live = fake("async fn list_members() {\n    members_visible_to_viewer_in_tx(conn).await;\n}\n");
+    check_tool_claim("helper", "list_members", verdict, &live).expect("a real call is green");
+    // 1. Call commented out, the name left in a comment above and beside it → RED.
+    let commented = fake(
+        "async fn list_members() {\n    // members_visible_to_viewer_in_tx(conn) decides\n    // members_visible_to_viewer_in_tx(conn).await;\n    let x = 1; /* members_visible_to_viewer_in_tx(conn) */\n}\n",
+    );
+    let err = check_tool_claim("helper", "list_members", verdict, &commented).expect_err("commented call");
+    assert!(err.contains("claims reader:members_visible_to_viewer_in_tx") && err.contains("never calls it"), "{err}");
+    // 2. The name only in a string (and a raw string) → RED.
+    let literal = fake(
+        "async fn list_members() {\n    let a = \"members_visible_to_viewer_in_tx(conn)\";\n    let b = r#\"members_visible_to_viewer_in_tx(conn)\"#;\n}\n",
+    );
+    assert!(check_tool_claim("helper", "list_members", verdict, &literal).is_err());
+    // 3. The name as a mere mention (no call), or as the tail of another name → RED.
+    let mention = fake(
+        "async fn list_members() {\n    let f = members_visible_to_viewer_in_tx;\n    other_members_visible_to_viewer_in_tx(conn);\n}\n",
+    );
+    assert!(check_tool_claim("helper", "list_members", verdict, &mention).is_err());
+    // A wrong claim (another function) → RED even though the body is "protected".
+    let wrong = "reader:list_channel_page@x.rs::list_members";
+    let err = check_tool_claim("helper", "list_members", wrong, &live).expect_err("wrong claim");
+    assert!(err.contains("claims reader:list_channel_page") && err.contains("never calls it"), "{err}");
+    // Every `+` name must be called.
+    let two = "reader:members_visible_to_viewer_in_tx+audience.allows@x.rs::list_members";
+    assert!(check_tool_claim("helper", "list_members", two, &live).is_err());
+    // The same check guards route and call rows.
+    assert!(check_verdict_in_body("r", "reader:a_verdict", &code_only("fn r() { /* a_verdict() */ }")).is_err());
+    assert!(check_verdict_in_body("r", "reader:a_verdict", "fn r() { a_verdict(x) }").is_ok());
+}
+
+#[test]
+fn a_tool_row_that_claims_internal_must_not_reach_an_identity_loader() {
+    let verdict = "internal:own inbox@x.rs::run_tool#TOOL_INBOX";
+    let source = fake(
+        "async fn run_tool() {\n    match tool {\n        TOOL_INBOX => encode(inbox()),\n        TOOL_MEMBERS => {\n            list_workspace_roster_with_status(conn).await\n        }\n    }\n}\n",
+    );
+    check_tool_claim("human-mcp", "oort_me_inbox", verdict, &source).expect("its own arm is clean");
+    // The same claim for the arm that calls a loader → RED.
+    let leaking = "internal:own inbox@x.rs::run_tool#TOOL_MEMBERS";
+    let err = check_tool_claim("human-mcp", "oort_me_inbox", leaking, &source).expect_err("loader");
+    assert!(err.contains("list_workspace_roster_with_status("), "{err}");
+    // An unknown arm or fn is a red row, never a silent pass.
+    let missing = "internal:x@x.rs::run_tool#TOOL_NOPE";
+    assert!(check_tool_claim("human-mcp", "t", missing, &source).is_err());
+    // A row with no `@file` cannot be checked → RED.
+    assert!(check_tool_claim("human-mcp", "t", "internal:no place", &source).is_err());
+    // A comment naming a loader inside the arm is not a reach.
+    let prose = fake("async fn run_tool() {\n    match tool {\n        TOOL_INBOX => {\n            // never list_workspace_roster_with_status(conn)\n            encode(inbox())\n        }\n    }\n}\n");
+    check_tool_claim("human-mcp", "oort_me_inbox", verdict, &prose).expect("prose is not a call");
 }
