@@ -30,7 +30,7 @@
   "memoryGrants.screen.notProvided": "此服务器暂不支持按代理授予团队记忆访问权限。",
   "memoryGrants.screen.ownerLead": "所有者可随时关闭团队记忆读取，且仅在管理员授权有效时才能重新开启。",
   "memoryGrants.screen.ownerTitle": "我的代理团队记忆",
-  "memoryGrants.screen.teammateCallNotice": "如果所有者开启了团队成员调用，调用方团队成员可读的团队记忆也会一并传递。",
+  "memoryGrants.screen.teammateCallNotice": "如果所有者改为允许团队成员调用，回复团队成员时只会包含该成员可读范围内的团队记忆。",
   "memoryGrants.screen.title": "团队记忆权限",
   "memoryGrants.state.granted": "已允许",
   "memoryGrants.state.notGranted": "未允许",

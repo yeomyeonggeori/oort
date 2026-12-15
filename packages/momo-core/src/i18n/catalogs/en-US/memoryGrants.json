@@ -30,7 +30,7 @@
   "memoryGrants.screen.notProvided": "This server doesn’t support per-agent team memory access yet.",
   "memoryGrants.screen.ownerLead": "Owners can turn off team memory reading anytime and can resume only while an admin grant is active.",
   "memoryGrants.screen.ownerTitle": "Team memory for my agent",
-  "memoryGrants.screen.teammateCallNotice": "If the owner turns on teammate calling, team memories readable by the calling teammate are included too.",
+  "memoryGrants.screen.teammateCallNotice": "If the owner allows teammates to call this agent, replies to a teammate only include team memories that teammate can read.",
   "memoryGrants.screen.title": "Team memory access",
   "memoryGrants.state.granted": "Allowed",
   "memoryGrants.state.notGranted": "Not allowed",

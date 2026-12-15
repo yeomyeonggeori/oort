@@ -30,7 +30,7 @@
   "memoryGrants.screen.notProvided": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。",
   "memoryGrants.screen.ownerLead": "所有者はいつでもチーム記憶の読み取りをオフにでき、管理者の許可が有効な間だけ再開できます。",
   "memoryGrants.screen.ownerTitle": "自分のエージェントのチーム記憶",
-  "memoryGrants.screen.teammateCallNotice": "所有者がチームメンバーからの呼び出しをオンにすると、呼び出したチームメンバーが読めるチーム記憶も一緒に渡されます。",
+  "memoryGrants.screen.teammateCallNotice": "所有者がチームメンバーも呼び出せるように変更すると、チームメンバーへの返信にはそのメンバーが読める範囲のチーム記憶だけが含まれます。",
   "memoryGrants.screen.title": "チーム記憶の許可",
   "memoryGrants.state.granted": "許可済み",
   "memoryGrants.state.notGranted": "未許可",

@@ -30,7 +30,7 @@
   "memoryGrants.screen.notProvided": "Este servidor todavía no admite permisos de memoria del equipo por agente.",
   "memoryGrants.screen.ownerLead": "Los propietarios pueden desactivar la lectura de memoria del equipo en cualquier momento y reanudarla solo mientras siga activo un permiso de administrador.",
   "memoryGrants.screen.ownerTitle": "Memoria del equipo para mi agente",
-  "memoryGrants.screen.teammateCallNotice": "Si el propietario activa las llamadas de compañeros, también se incluirán las memorias del equipo que pueda leer quien llama.",
+  "memoryGrants.screen.teammateCallNotice": "Si el propietario cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer.",
   "memoryGrants.screen.title": "Permisos de memoria del equipo",
   "memoryGrants.state.granted": "Permitido",
   "memoryGrants.state.notGranted": "No permitido",

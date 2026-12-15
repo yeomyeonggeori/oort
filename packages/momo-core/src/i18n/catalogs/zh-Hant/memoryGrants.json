@@ -30,7 +30,7 @@
   "memoryGrants.screen.notProvided": "此伺服器暫不支援依代理授予團隊記憶存取權限。",
   "memoryGrants.screen.ownerLead": "擁有者可隨時關閉團隊記憶讀取，且僅在管理員授權有效時才能重新開啟。",
   "memoryGrants.screen.ownerTitle": "我的代理團隊記憶",
-  "memoryGrants.screen.teammateCallNotice": "如果擁有者開啟了團隊成員呼叫，呼叫方團隊成員可讀的團隊記憶也會一併傳送。",
+  "memoryGrants.screen.teammateCallNotice": "如果擁有者改為允許團隊成員呼叫，回覆團隊成員時只會包含該成員可讀範圍內的團隊記憶。",
   "memoryGrants.screen.title": "團隊記憶權限",
   "memoryGrants.state.granted": "已允許",
   "memoryGrants.state.notGranted": "未允許",
