@@ -4692,10 +4692,42 @@ export const catalog: MessageCatalog = {
       "value": "このエージェントはサーバー外で動作します。許可すると、記憶項目と要約、根拠メッセージがこの送信先とモデルに渡されます。"
     }
   ],
+  "memoryGrants.confirm.leadOutsideLocalMachine": [
+    {
+      "type": 0,
+      "value": "このエージェントは"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのコンピューターで動作します。現在、そのコンピューターへチーム記憶を送る経路がないため、許可しても届きません。"
+    }
+  ],
   "memoryGrants.confirm.outsideOwnerOnly": [
     {
       "type": 0,
       "value": "所有者が直接呼び出した場合のみ送信されます。チームメンバーが呼び出した場合はサーバー外へチーム記憶を送りません。"
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnlyLater": [
+    {
+      "type": 0,
+      "value": "将来経路が開通した場合も、所有者が直接呼び出したときだけ送信します。"
+    }
+  ],
+  "memoryGrants.confirm.outsideTeamAnyCaller": [
+    {
+      "type": 0,
+      "value": "チームのエージェントなので所有者はいません。チャンネルで誰が呼び出してもサーバー外へ送信しますが、送るのは呼び出した人が読める範囲のチーム記憶までです。"
+    }
+  ],
+  "memoryGrants.confirm.outsideUnclassified": [
+    {
+      "type": 0,
+      "value": "このエージェントが個人用かチーム用か、まだ確認できていません。確認できるまで、サーバー外へチーム記憶を送りません。"
     }
   ],
   "memoryGrants.confirm.personalAdminAlert": [

@@ -5064,10 +5064,42 @@ export const catalog: MessageCatalog = {
       "value": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes de origen se envían a este destino y modelo."
     }
   ],
+  "memoryGrants.confirm.leadOutsideLocalMachine": [
+    {
+      "type": 0,
+      "value": "Este agente se ejecuta en el equipo de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Por ahora no hay forma de enviar memoria del equipo a ese equipo, así que no se entrega aunque lo permitas."
+    }
+  ],
   "memoryGrants.confirm.outsideOwnerOnly": [
     {
       "type": 0,
       "value": "Solo se envía cuando el propietario lo llama directamente. Nunca se envía memoria del equipo fuera del servidor cuando lo llama un compañero."
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnlyLater": [
+    {
+      "type": 0,
+      "value": "Si más adelante se habilita esa vía, solo se enviará cuando el propietario llame al agente directamente."
+    }
+  ],
+  "memoryGrants.confirm.outsideTeamAnyCaller": [
+    {
+      "type": 0,
+      "value": "Es un agente de equipo, así que no tiene un propietario individual. Quien lo llame en un canal, se envía fuera del servidor, pero solo la memoria del equipo que esa persona puede leer."
+    }
+  ],
+  "memoryGrants.confirm.outsideUnclassified": [
+    {
+      "type": 0,
+      "value": "Aún no se ha confirmado si este agente es personal o del equipo. Hasta que se confirme, no se envía memoria del equipo fuera del servidor."
     }
   ],
   "memoryGrants.confirm.personalAdminAlert": [

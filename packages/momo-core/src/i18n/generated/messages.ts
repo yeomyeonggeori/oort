@@ -3263,7 +3263,11 @@ export const messageKeys = [
   "memoryGrants.confirm.closeLabel",
   "memoryGrants.confirm.leadInside",
   "memoryGrants.confirm.leadOutside",
+  "memoryGrants.confirm.leadOutsideLocalMachine",
   "memoryGrants.confirm.outsideOwnerOnly",
+  "memoryGrants.confirm.outsideOwnerOnlyLater",
+  "memoryGrants.confirm.outsideTeamAnyCaller",
+  "memoryGrants.confirm.outsideUnclassified",
   "memoryGrants.confirm.personalAdminAlert",
   "memoryGrants.confirm.personalNoLeakToOwner",
   "memoryGrants.confirm.personalOwnerOnlyNow",
@@ -11550,7 +11554,13 @@ export const argumentSpecs = {
   "memoryGrants.confirm.closeLabel": {},
   "memoryGrants.confirm.leadInside": {},
   "memoryGrants.confirm.leadOutside": {},
+  "memoryGrants.confirm.leadOutsideLocalMachine": {
+    "name": "string"
+  },
   "memoryGrants.confirm.outsideOwnerOnly": {},
+  "memoryGrants.confirm.outsideOwnerOnlyLater": {},
+  "memoryGrants.confirm.outsideTeamAnyCaller": {},
+  "memoryGrants.confirm.outsideUnclassified": {},
   "memoryGrants.confirm.personalAdminAlert": {},
   "memoryGrants.confirm.personalNoLeakToOwner": {},
   "memoryGrants.confirm.personalOwnerOnlyNow": {},
@@ -20193,7 +20203,11 @@ export interface MessageArgs {
   "memoryGrants.confirm.closeLabel": Record<string, never>;
   "memoryGrants.confirm.leadInside": Record<string, never>;
   "memoryGrants.confirm.leadOutside": Record<string, never>;
+  "memoryGrants.confirm.leadOutsideLocalMachine": { name: string };
   "memoryGrants.confirm.outsideOwnerOnly": Record<string, never>;
+  "memoryGrants.confirm.outsideOwnerOnlyLater": Record<string, never>;
+  "memoryGrants.confirm.outsideTeamAnyCaller": Record<string, never>;
+  "memoryGrants.confirm.outsideUnclassified": Record<string, never>;
   "memoryGrants.confirm.personalAdminAlert": Record<string, never>;
   "memoryGrants.confirm.personalNoLeakToOwner": Record<string, never>;
   "memoryGrants.confirm.personalOwnerOnlyNow": Record<string, never>;

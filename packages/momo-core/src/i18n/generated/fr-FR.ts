@@ -5060,10 +5060,42 @@ export const catalog: MessageCatalog = {
       "value": "Cet agent s’exécute hors du serveur. Une fois autorisé, les éléments de mémoire, résumés et messages d’origine sont transmis à cette destination et à ce modèle."
     }
   ],
+  "memoryGrants.confirm.leadOutsideLocalMachine": [
+    {
+      "type": 0,
+      "value": "Cet agent s’exécute sur l’ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Il n’existe pour l’instant aucun moyen d’envoyer la mémoire d’équipe vers cet ordinateur ; même autorisé, rien n’est transmis."
+    }
+  ],
   "memoryGrants.confirm.outsideOwnerOnly": [
     {
       "type": 0,
       "value": "Envoyé uniquement lorsque le propriétaire appelle directement cet agent. Aucune mémoire d’équipe n’est envoyée hors du serveur lorsqu’un coéquipier l’appelle."
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnlyLater": [
+    {
+      "type": 0,
+      "value": "Si une voie s’ouvre plus tard, l’envoi se fera uniquement lorsque le propriétaire appelle directement cet agent."
+    }
+  ],
+  "memoryGrants.confirm.outsideTeamAnyCaller": [
+    {
+      "type": 0,
+      "value": "Cet agent est un agent d’équipe, sans propriétaire individuel. Quelle que soit la personne qui l’appelle dans un canal, l’envoi se fait hors du serveur, mais seulement avec la mémoire d’équipe que cette personne peut lire."
+    }
+  ],
+  "memoryGrants.confirm.outsideUnclassified": [
+    {
+      "type": 0,
+      "value": "On ne sait pas encore si cet agent est personnel ou d’équipe. Tant que ce n’est pas confirmé, aucune mémoire d’équipe n’est envoyée hors du serveur."
     }
   ],
   "memoryGrants.confirm.personalAdminAlert": [

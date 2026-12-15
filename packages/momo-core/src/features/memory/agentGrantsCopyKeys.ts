@@ -1,4 +1,5 @@
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageKey } from "../../i18n/generated/messages";
 import {
   agentClassificationDisplay,
   agentExecutionSide,
@@ -112,10 +113,20 @@ export const AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS = {
   personalNoLeakToOwner: "memoryGrants.confirm.personalNoLeakToOwner",
   personalAdminAlert: "memoryGrants.confirm.personalAdminAlert",
   outsideOwnerOnly: "memoryGrants.confirm.outsideOwnerOnly",
+  outsideOwnerOnlyLater: "memoryGrants.confirm.outsideOwnerOnlyLater",
+  outsideTeamAnyCaller: "memoryGrants.confirm.outsideTeamAnyCaller",
+  outsideUnclassified: "memoryGrants.confirm.outsideUnclassified",
   submit: "memoryGrants.confirm.submit",
   submitting: "memoryGrants.confirm.submitting",
   cancel: "memoryGrants.confirm.cancel",
 } as const satisfies Record<string, PlainMessageKey>;
+
+/**
+ * The one confirm-sheet sentence that takes a value (`{name}`: the owner's display name), so it stays out of
+ * the plain-key table above. Used for a personal agent that runs on its owner's computer.
+ */
+export const AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY =
+  "memoryGrants.confirm.leadOutsideLocalMachine" as const satisfies MessageKey;
 
 export const AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS = {
   title: "memoryGrants.screen.title",

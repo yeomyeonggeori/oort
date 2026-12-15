@@ -4748,10 +4748,42 @@ export const catalog: MessageCatalog = {
       "value": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到该目标位置和模型。"
     }
   ],
+  "memoryGrants.confirm.leadOutsideLocalMachine": [
+    {
+      "type": 0,
+      "value": "此代理运行在"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的电脑上。目前没有把团队记忆发送到该电脑的途径，因此即使允许也不会送达。"
+    }
+  ],
   "memoryGrants.confirm.outsideOwnerOnly": [
     {
       "type": 0,
       "value": "仅在所有者直接调用时发送。团队成员调用时不会向服务器外发送团队记忆。"
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnlyLater": [
+    {
+      "type": 0,
+      "value": "日后若开通途径，也仅在所有者直接调用时发送。"
+    }
+  ],
+  "memoryGrants.confirm.outsideTeamAnyCaller": [
+    {
+      "type": 0,
+      "value": "这是团队代理，没有单独的所有者。无论谁在频道中调用，都会发送到服务器外，但只发送调用者有权阅读范围内的团队记忆。"
+    }
+  ],
+  "memoryGrants.confirm.outsideUnclassified": [
+    {
+      "type": 0,
+      "value": "尚未确认此代理是个人用还是团队用。确认之前，不会向服务器外发送团队记忆。"
     }
   ],
   "memoryGrants.confirm.personalAdminAlert": [

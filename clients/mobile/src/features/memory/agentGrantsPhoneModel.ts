@@ -1,10 +1,12 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
+import type {MessageKey} from '@momo/core/i18n/generated/messages';
 import type {MessageService} from '@momo/core/i18n/types';
 import type {MembershipRole} from '@momo/core/lib/api';
 import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import {
   AGENT_TEAM_MEMORY_CALLABLE_EXTRA_KEYS,
   AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY,
   AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
   agentTeamMemoryCallableByKey,
@@ -102,8 +104,43 @@ export interface ConfirmSummaryRow {
 export interface AgentGrantConfirmView {
   isOutsideServer: boolean;
   summaryRows: ConfirmSummaryRow[];
-  noticeKeys: PlainMessageKey[];
+  noticeKeys: MessageKey[];
+  /** Values for the notice keys that take arguments (only the owner-computer lead takes `name`). */
+  noticeValues: Partial<Record<MessageKey, {name: string}>>;
 }
+
+export type OutsideGrantKind =
+  | 'personal_external'
+  | 'personal_local_machine'
+  | 'team_external'
+  | 'unclassified_external';
+
+/**
+ * Which "outside the server" sentence set applies: execution place × classification × status.
+ * Fail-closed: no settled classification is always `unclassified_external`, whatever the place.
+ * A personal agent on the owner's computer needs the owner's name for its lead line; without an
+ * owner the line cannot be written truthfully, so it falls back to the generic personal wording.
+ */
+export function classifyOutsideGrant(
+  grant: Pick<
+    AgentTeamMemoryGrant,
+    'classification' | 'classificationStatus' | 'executionPlace' | 'owner'
+  >,
+): OutsideGrantKind {
+  if (
+    grant.classification === undefined ||
+    grant.classificationStatus !== 'classified'
+  ) {
+    return 'unclassified_external';
+  }
+  if (grant.classification === 'team') return 'team_external';
+  if (grant.executionPlace === 'local_machine' && grant.owner !== undefined) {
+    return 'personal_local_machine';
+  }
+  return 'personal_external';
+}
+
+const LEAD_OUTSIDE_LOCAL_MACHINE = AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY;
 
 /**
  * Builds the confirmation bottom-sheet content (scene G6 ③) using the same
@@ -149,21 +186,35 @@ export function buildAgentGrantConfirmView(
     value: callableValue,
   });
 
-  const noticeKeys: PlainMessageKey[] = [
-    isOutsideServer
-      ? AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.leadOutside
-      : AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.leadInside,
-  ];
+  const noticeKeys: MessageKey[] = [];
+  const noticeValues: AgentGrantConfirmView['noticeValues'] = {};
 
   if (isOutsideServer) {
-    noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideOwnerOnly);
-  } else if (isPersonal) {
-    if (grant.callableBy === 'owner_only') {
-      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalOwnerOnlyNow);
+    const kind = classifyOutsideGrant(grant);
+    if (kind === 'personal_local_machine' && grant.owner !== undefined) {
+      noticeKeys.push(LEAD_OUTSIDE_LOCAL_MACHINE);
+      noticeValues[LEAD_OUTSIDE_LOCAL_MACHINE] = {name: grant.owner.displayName};
+      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideOwnerOnlyLater);
+    } else {
+      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.leadOutside);
+      noticeKeys.push(
+        kind === 'team_external'
+          ? AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideTeamAnyCaller
+          : kind === 'unclassified_external'
+            ? AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideUnclassified
+            : AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.outsideOwnerOnly,
+      );
     }
-    noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.teammateCallNotice);
-    noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalNoLeakToOwner);
-    noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalAdminAlert);
+  } else {
+    noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.leadInside);
+    if (isPersonal) {
+        if (grant.callableBy === 'owner_only') {
+        noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalOwnerOnlyNow);
+      }
+      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.teammateCallNotice);
+      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalNoLeakToOwner);
+      noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.personalAdminAlert);
+    }
   }
 
   noticeKeys.push(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.offNoMemory);
@@ -172,5 +223,6 @@ export function buildAgentGrantConfirmView(
     isOutsideServer,
     summaryRows,
     noticeKeys,
+    noticeValues,
   };
 }

@@ -22,6 +22,7 @@ import {
   AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS,
   AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY,
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
   AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS,
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
@@ -76,7 +77,8 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
 
   it("keeps Korean free of English letters and legacy terms, and English (and other non-Korean locales) free of Hangul", () => {
     for (const [key, value] of Object.entries(koCatalog)) {
-      expect(value, `ko-KR:${key} must contain zero English letters`).not.toMatch(/[A-Za-z]/);
+      // ICU placeholders (`{name}`) are code, not copy.
+      expect(value.replace(/\{[^}]*\}/g, ""), `ko-KR:${key} must contain zero English letters`).not.toMatch(/[A-Za-z]/);
       expect(findLegacyTerms(value), `ko-KR:${key} legacy terms`).toEqual([]);
       expect(value, `ko-KR:${key} progress word`).not.toMatch(/[가-힣]하는 중…?$/);
     }
@@ -100,7 +102,9 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
         onDiagnostic: (entry) => diagnostics.push(entry),
       });
       for (const key of keys) {
-        const formatted = service.formatMessage(key);
+        const formatted = (key as string) === AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY
+          ? service.formatMessage(key, { name: locale === "ko-KR" ? "구성원" : "Bo" } as never)
+          : service.formatMessage(key);
         expect(formatted.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
         if (locale === "ko-KR") {
           expect(formatted, `ko-KR formatted ${key}`).not.toMatch(/[A-Za-z]/);
@@ -129,6 +133,7 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_FIELD_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS),
+      AGENT_TEAM_MEMORY_GRANT_CONFIRM_LOCAL_MACHINE_LEAD_KEY,
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS),
     ]);
 

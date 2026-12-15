@@ -104,7 +104,7 @@ export function AgentGrantConfirmSheet({
                 key={key}
                 style={styles.note}
                 testID={`agent-grant-confirm-note-${key}`}>
-                {formatMessage(key)}
+                {formatMessage(key, view.noticeValues[key] as never)}
               </Sentence>
             ))}
           </View>

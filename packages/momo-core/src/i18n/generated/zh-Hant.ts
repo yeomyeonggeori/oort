@@ -4748,10 +4748,42 @@ export const catalog: MessageCatalog = {
       "value": "此代理在伺服器外執行。允許後，記憶項目、摘要與依據訊息會傳送至此目標位置與模型。"
     }
   ],
+  "memoryGrants.confirm.leadOutsideLocalMachine": [
+    {
+      "type": 0,
+      "value": "此代理執行於"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的電腦上。目前沒有把團隊記憶傳送到該電腦的途徑，因此即使允許也不會送達。"
+    }
+  ],
   "memoryGrants.confirm.outsideOwnerOnly": [
     {
       "type": 0,
       "value": "僅在擁有者直接呼叫時傳送。團隊成員呼叫時不會向伺服器外傳送團隊記憶。"
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnlyLater": [
+    {
+      "type": 0,
+      "value": "日後若開通途徑，也僅在擁有者直接呼叫時傳送。"
+    }
+  ],
+  "memoryGrants.confirm.outsideTeamAnyCaller": [
+    {
+      "type": 0,
+      "value": "這是團隊代理，沒有個別的擁有者。無論誰在頻道中呼叫，都會傳送到伺服器外，但只傳送呼叫者有權閱讀範圍內的團隊記憶。"
+    }
+  ],
+  "memoryGrants.confirm.outsideUnclassified": [
+    {
+      "type": 0,
+      "value": "尚未確認此代理是個人用還是團隊用。確認之前，不會向伺服器外傳送團隊記憶。"
     }
   ],
   "memoryGrants.confirm.personalAdminAlert": [

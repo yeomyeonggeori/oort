@@ -27104,10 +27104,42 @@ export const catalog: MessageCatalog = {
       "value": "This agent runs outside the server. When allowed, memory items, summaries, and source messages are sent to this destination and model."
     }
   ],
+  "memoryGrants.confirm.leadOutsideLocalMachine": [
+    {
+      "type": 0,
+      "value": "This agent runs on "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s computer. There is currently no way to send team memory to that computer, so nothing is delivered even if you allow it."
+    }
+  ],
   "memoryGrants.confirm.outsideOwnerOnly": [
     {
       "type": 0,
       "value": "Sent only when the owner calls this agent directly. Team memory is never sent outside the server when a teammate calls it."
+    }
+  ],
+  "memoryGrants.confirm.outsideOwnerOnlyLater": [
+    {
+      "type": 0,
+      "value": "If a path opens later, it will be sent only when the owner calls this agent directly."
+    }
+  ],
+  "memoryGrants.confirm.outsideTeamAnyCaller": [
+    {
+      "type": 0,
+      "value": "This is a team agent, so it has no individual owner. Whoever calls it in a channel, it sends outside the server, but only team memory the caller can read."
+    }
+  ],
+  "memoryGrants.confirm.outsideUnclassified": [
+    {
+      "type": 0,
+      "value": "It is not yet confirmed whether this agent is personal or for the team. Until that is confirmed, no team memory is sent outside the server."
     }
   ],
   "memoryGrants.confirm.personalAdminAlert": [
