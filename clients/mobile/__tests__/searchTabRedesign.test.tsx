@@ -1,17 +1,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import {Dimensions, Image, StyleSheet, Text} from 'react-native';
+import {Dimensions, Image, ScrollView, StyleSheet, Text} from 'react-native';
 import {cleanup, fireEvent, screen, within} from '@testing-library/react-native';
 
+import {contrast} from '@momo/core/design/color';
 import type {LocalePreference} from '@momo/core/i18n/locale';
 import type {LocalePreferencePort} from '@momo/core/i18n/preferences';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {SearchFileSpecimen, SearchSurface} from '../measure/searchSurfaces';
-import {HOME_ICONS} from '../src/design/icons';
-import {font, line, TOUCH_TARGET} from '../src/design/tokens';
+import {CONV_ICONS, HOME_ICONS} from '../src/design/icons';
+import {FixedScheme} from '../src/design/theme';
+import {
+  darkPalette,
+  FEED_ROW,
+  font,
+  lightPalette,
+  line,
+  SEARCH_CHROME,
+  TOUCH_TARGET,
+} from '../src/design/tokens';
 import {SEARCH_KINDS} from '../src/features/search/localSearch';
 import {
   __resetSearchRecentsCache,
@@ -111,6 +121,7 @@ const CH_LUNA_PRIV = makeChannel(3, '루나-디자인', 'private');
 const CH_LUNA_PROJ = makeChannel(4, '루나-프로젝트', 'public');
 const CH_LUNA_3 = makeChannel(5, '루나-qa', 'public');
 const CH_LUNA_4 = makeChannel(6, '루나-일정', 'public');
+const CH_LONG_NAME = makeChannel(7, '루나-design-system-릴리스-노트-자동화-안내', 'public');
 
 const DM_LUNA: Channel = {
   id: 'dddddddd-0000-4000-8000-000000000001',
@@ -127,6 +138,7 @@ const FULL_CHANNELS: Channel[] = [
   CH_LUNA_PROJ,
   CH_LUNA_3,
   CH_LUNA_4,
+  CH_LONG_NAME,
   DM_LUNA,
 ];
 
@@ -711,4 +723,329 @@ describe('AC7: 7개 언어 사전 · 영어 화면 한글 0건 · AX5 가려진 
     expect(StyleSheet.flatten(clearScopeBtn.props.style)?.display).not.toBe('none');
     expect(clearScopeBtn).toHaveTextContent(t('search.state.searchAllConversations'));
   });
+});
+
+describe('r1 수리 High ①: 큰 글자 최근 연 대화 · 제안 사람 이름 전체 표시 및 402 AX5 후속 흐름', () => {
+  it('기본 글자(1.0)에서는 68pt 가로 얼굴 타일 규격을 유지한다', async () => {
+    setWindow(402, 1.0);
+    rememberConversation(scopeKey, CH_LAUNCH.id);
+    rememberConversation(scopeKey, DM_LUNA.id);
+    await mountSearch();
+
+    const recentsBox = screen.getByTestId('search-recent-conversations');
+    expect(within(recentsBox).queryByTestId('search-recent-conversations-card')).toBeNull();
+    const scrollers = within(recentsBox).UNSAFE_getAllByType(ScrollView);
+    expect(scrollers.some(node => node.props.horizontal === true)).toBe(true);
+
+    const tile = screen.getByTestId(`search-recent-conversation-${CH_LAUNCH.id}`);
+    expect(StyleSheet.flatten(tile.props.style).width).toBe(SEARCH_CHROME.recentItemWidth);
+    const label = within(tile).getByText('출시-준비');
+    expect(label.props.numberOfLines).toBe(1);
+    expect(StyleSheet.flatten(label.props.style).width).toBe(SEARCH_CHROME.recentItemWidth);
+  });
+
+  it.each([
+    ['402pt AX5', 402, 3.571],
+    ['375pt AX5', 375, 3.571],
+    ['375pt AX1', 375, 1.5],
+  ] as const)(
+    '큰 글자(%s)에서는 최근 연 대화가 세로 카드 줄로 바뀌어 이름 전체가 68pt에 갇히지 않고 보인다',
+    async (_label, width, fontScale) => {
+      setWindow(width, fontScale);
+      rememberConversation(scopeKey, CH_LAUNCH.id);
+      rememberConversation(scopeKey, CH_LONG_NAME.id);
+      rememberConversation(scopeKey, DM_LUNA.id);
+      await mountSearch();
+
+      const recentsBox = screen.getByTestId('search-recent-conversations');
+      expect(within(recentsBox).getByTestId('search-recent-conversations-card')).toBeTruthy();
+      expect(
+        within(recentsBox)
+          .UNSAFE_queryAllByType(ScrollView)
+          .filter(node => node.props.horizontal === true),
+      ).toHaveLength(0);
+
+      for (const [id, fullName] of [
+        [CH_LAUNCH.id, '출시-준비'],
+        [CH_LONG_NAME.id, CH_LONG_NAME.name as string],
+        [DM_LUNA.id, '루나'],
+      ] as const) {
+        const row = screen.getByTestId(`search-recent-conversation-${id}`);
+        const rowStyle = StyleSheet.flatten(row.props.style);
+        expect(rowStyle.flexDirection).toBe('row');
+        expect(rowStyle.width).toBeUndefined();
+        expect(rowStyle.minHeight).toBeGreaterThanOrEqual(FEED_ROW.minHeight);
+
+        const label = within(row).getByText(fullName);
+        const labelStyle = StyleSheet.flatten(label.props.style);
+        expect(label.props.numberOfLines).toBeUndefined();
+        expect(label.props.lineBreakStrategyIOS).toBe('hangul-word');
+        expect(labelStyle.flex).toBe(1);
+        expect(labelStyle.minWidth).toBe(0);
+        expect(labelStyle.width).toBeUndefined();
+      }
+    },
+  );
+
+  it.each([
+    ['402pt AX5', 402, 3.571],
+    ['375pt AX5', 375, 3.571],
+    ['375pt AX1', 375, 1.5],
+  ] as const)(
+    '큰 글자(%s)에서는 기록 없음 제안 사람이 세로 카드 줄로 바뀌어 이름 전체가 68pt에 갇히지 않고 보인다',
+    async (_label, width, fontScale) => {
+      setWindow(width, fontScale);
+      await mountSearch();
+
+      const suggestBox = screen.getByTestId('search-suggest-people');
+      expect(within(suggestBox).getByTestId('search-suggest-people-card')).toBeTruthy();
+      expect(
+        within(suggestBox)
+          .UNSAFE_queryAllByType(ScrollView)
+          .filter(node => node.props.horizontal === true),
+      ).toHaveLength(0);
+
+      for (const [handle, fullName] of [
+        ['kim-intern', '김인턴'],
+        ['luna-helper', '루나 도우미'],
+        ['saebom', '새봄'],
+      ] as const) {
+        const row = screen.getByTestId(`search-suggest-person-${handle}`);
+        const rowStyle = StyleSheet.flatten(row.props.style);
+        expect(rowStyle.flexDirection).toBe('row');
+        expect(rowStyle.width).toBeUndefined();
+        expect(rowStyle.minHeight).toBeGreaterThanOrEqual(FEED_ROW.minHeight);
+
+        const label = within(row).getByText(fullName);
+        const labelStyle = StyleSheet.flatten(label.props.style);
+        expect(label.props.numberOfLines).toBeUndefined();
+        expect(label.props.lineBreakStrategyIOS).toBe('hangul-word');
+        expect(labelStyle.flex).toBe(1);
+        expect(labelStyle.minWidth).toBe(0);
+        expect(labelStyle.width).toBeUndefined();
+      }
+    },
+  );
+
+  it('402 가장 큰 글자(AX5)에서 대화 고르기 뒤 ⓧ · 종류 칩 오가기 · 한 줄 지우기 · 모두 지우기를 끝까지 누를 수 있다', async () => {
+    setWindow(402, 3.571);
+    rememberConversation(scopeKey, CH_LAUNCH.id);
+    rememberSearch(scopeKey, '배포 일정', CH_LAUNCH.id);
+    rememberSearch(scopeKey, '루나');
+    searchMessages.mockResolvedValue({hits: []});
+    await mountSearch();
+
+    // 대화 고르기 → 한 대화 0건
+    fireEvent.press(screen.getByTestId('search-kind-messages'));
+    fireEvent.press(screen.getByTestId('search-scope-pick'));
+    fireEvent.press(screen.getByTestId(`search-picker-item-${CH_LAUNCH.id}`));
+    await settle(600);
+    fireEvent.changeText(screen.getByTestId('search-input'), '회의록2');
+    await searched();
+
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent('출시-준비');
+
+    // ⓧ로 검색어 비우기 (누름 면 44 이상)
+    const clearField = screen.getByTestId('search-clear');
+    expect(SEARCH_CHROME.clearBadge + Number(clearField.props.hitSlop) * 2).toBeGreaterThanOrEqual(
+      TOUCH_TARGET,
+    );
+    fireEvent.press(clearField);
+    expect(screen.getByTestId('search-input').props.value).toBe('');
+    expect(screen.getByTestId('search-title')).toBeTruthy();
+
+    // 종류 칩 오가기(메시지 → 전체 → 메시지)
+    fireEvent.press(screen.getByTestId('search-kind-all'));
+    expect(screen.getByTestId('search-kind-all').props.accessibilityState.selected).toBe(true);
+    fireEvent.press(screen.getByTestId('search-kind-messages'));
+    expect(screen.getByTestId('search-kind-messages').props.accessibilityState.selected).toBe(true);
+    fireEvent.press(screen.getByTestId('search-kind-all'));
+
+    // 한 줄 지우기(44×44) → 모두 지우기(도출 hitSlop으로 세로 44 이상)
+    const removeButtons = screen.getAllByTestId('search-recent-remove');
+    expect(removeButtons).toHaveLength(2);
+    const removeStyle = StyleSheet.flatten(removeButtons[0].props.style);
+    expect(removeStyle.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    expect(removeStyle.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    fireEvent.press(removeButtons[0]);
+    expect(screen.getAllByTestId('search-recent-search')).toHaveLength(1);
+
+    const clearAll = screen.getByTestId('search-recent-clear');
+    expect(line.label + Number(clearAll.props.hitSlop) * 2).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    fireEvent.press(clearAll);
+    expect(screen.queryByTestId('search-recent-searches')).toBeNull();
+    expect(screen.getByTestId('search-recent-conversations')).toBeTruthy();
+  });
+});
+
+describe('r1 수리 High ②: P2-5 고른 대화 칩 순서 · 긴 이름 × 화면 안(누름 면 44) · #/× 대비 토큰 4.5:1 이상', () => {
+  it('시안 P2-5대로 고른 대화 칩이 「모든 대화」보다 맨 왼쪽에 서고, 미선택 때는 「모든 대화」가 왼쪽에 선다', async () => {
+    await mountSearch();
+    fireEvent.press(screen.getByTestId('search-kind-messages'));
+
+    // 미선택: [모든 대화] [대화 고르기]
+    const unscopedJson = JSON.stringify(screen.toJSON());
+    expect(unscopedJson.indexOf('search-scope-all')).toBeLessThan(
+      unscopedJson.indexOf('search-scope-pick'),
+    );
+
+    // 대화 선택: [#출시-준비 ×] [모든 대화]
+    fireEvent.press(screen.getByTestId('search-scope-pick'));
+    fireEvent.press(screen.getByTestId(`search-picker-item-${CH_LAUNCH.id}`));
+    await settle(600);
+
+    const scopedJson = JSON.stringify(screen.toJSON());
+    const chosenIdx = scopedJson.indexOf('search-scope-chosen');
+    const allIdx = scopedJson.indexOf('search-scope-all');
+    expect(chosenIdx).toBeGreaterThan(-1);
+    expect(allIdx).toBeGreaterThan(-1);
+    expect(chosenIdx).toBeLessThan(allIdx);
+  });
+
+  it.each([
+    ['375pt 기본', 375, 1.0],
+    ['375pt AX5', 375, 3.571],
+    ['402pt AX5', 402, 3.571],
+  ] as const)(
+    '긴 채널 이름에서도 범위 줄이 가로 스크롤되지 않고 칩 안 이름만 줄임표로 줄며 ×는 늘 화면 안(누름 면 44)에 남는다 (%s)',
+    async (_label, width, fontScale) => {
+      setWindow(width, fontScale);
+      await mountSearch();
+      fireEvent.press(screen.getByTestId('search-kind-messages'));
+      fireEvent.press(screen.getByTestId('search-scope-pick'));
+      fireEvent.press(screen.getByTestId(`search-picker-item-${CH_LONG_NAME.id}`));
+      await settle(600);
+
+      // 범위 줄은 고정 View 여야 shrink 가 화면 폭 안에서 칩을 줄인다(ScrollView 금지).
+      const scopeRow = screen.getByTestId('search-scope');
+      expect(scopeRow.props.horizontal).toBeUndefined();
+      expect(String(scopeRow.type)).not.toContain('ScrollView');
+
+      // 고른 대화 칩: flexShrink: 1 + minWidth: 0, 보이는 높이 36 + hitSlop 4×2 = 44.
+      const chosen = screen.getByTestId('search-scope-chosen');
+      const chosenStyle = StyleSheet.flatten(chosen.props.style);
+      expect(chosenStyle.flexShrink).toBe(1);
+      expect(chosenStyle.minWidth).toBe(0);
+      expect(chosenStyle.minHeight).toBe(FEED_ROW.chipHeight);
+      expect(Number(chosenStyle.minHeight) + Number(chosen.props.hitSlop) * 2).toBeGreaterThanOrEqual(
+        TOUCH_TARGET,
+      );
+
+      // 칩 안 이름만 한 줄 줄임표로 줄어든다.
+      const nameNode = within(chosen).getByText(CH_LONG_NAME.name as string);
+      const nameStyle = StyleSheet.flatten(nameNode.props.style);
+      expect(nameNode.props.numberOfLines).toBe(1);
+      expect(nameNode.props.ellipsizeMode).toBe('tail');
+      expect(nameStyle.flexShrink).toBe(1);
+      expect(nameStyle.minWidth).toBe(0);
+
+      // # 와 × 아이콘은 모두 렌더되고 flexShrink: 0 으로 잘리지 않는다.
+      const icons = within(chosen).UNSAFE_getAllByType(Image);
+      const hashIcon = icons.find(img => img.props.source === HOME_ICONS.hash);
+      const crossIcon = icons.find(img => img.props.source === CONV_ICONS.cross);
+      expect(hashIcon).toBeTruthy();
+      expect(crossIcon).toBeTruthy();
+      expect(StyleSheet.flatten(hashIcon!.props.style).flexShrink).toBe(0);
+      expect(StyleSheet.flatten(crossIcon!.props.style).flexShrink).toBe(0);
+
+      // 옆의 「모든 대화」 칩은 줄어들지 않고(flexShrink: 0) 누름 면 44 를 지킨다.
+      const allChip = screen.getByTestId('search-scope-all');
+      const allStyle = StyleSheet.flatten(allChip.props.style);
+      expect(allStyle.flexShrink).toBe(0);
+      expect(Number(allStyle.minHeight) + Number(allChip.props.hitSlop) * 2).toBeGreaterThanOrEqual(
+        TOUCH_TARGET,
+      );
+
+      // 고른 대화 칩을 누르면 범위가 바로 풀린다.
+      fireEvent.press(chosen);
+      expect(screen.queryByTestId('search-scope-chosen')).toBeNull();
+    },
+  );
+
+  it.each([
+    ['light', lightPalette, false],
+    ['dark', darkPalette, false],
+    ['light', lightPalette, true],
+    ['dark', darkPalette, true],
+  ] as const)(
+    '고른 대화 칩의 #/자물쇠 · × 아이콘과 글자가 %s 모드(비공개=%s)에서 accentText/accentSurface 토큰으로 대비 4.5:1 이상을 지킨다',
+    async (scheme, palette, isPrivate) => {
+      const controller = await createMobileLocaleController({
+        port: makePort('ko-KR'),
+        initializeIntl: () => undefined,
+      });
+      activeController = controller;
+      renderWithQuery(
+        <FixedScheme scheme={scheme}>
+          <MobileLocaleProvider createController={async () => controller}>
+            <SearchView
+              search={{
+                query: '회의록2',
+                setQuery: () => {},
+                setQueryNow: () => {},
+                phase: 'empty',
+                settledQuery: '회의록2',
+                hits: [],
+                hasMore: false,
+                loadingMore: false,
+                loadMore: () => {},
+                retry: () => {},
+              }}
+              directory={makeDirectory(FULL_ROSTER)}
+              kind="messages"
+              onKind={() => {}}
+              onSubmit={() => {}}
+              inputLabel="메시지 검색"
+              scope={{
+                id: isPrivate ? CH_LUNA_PRIV.id : CH_LAUNCH.id,
+                title: isPrivate ? '루나-디자인' : '출시-준비',
+                isPrivate,
+              }}
+              onPickScope={() => {}}
+              onClearScope={() => {}}
+              channels={[]}
+              people={[]}
+              localPending={false}
+              recentTiles={[]}
+              recentSearches={[]}
+              onOpenRecent={() => {}}
+              onPickRecentSearch={() => {}}
+              onClearRecentSearches={() => {}}
+              onOpenChannel={() => {}}
+              onOpenPerson={() => {}}
+              renderMessage={() => <Text />}
+              dmFailure={null}
+              clearance={0}
+            />
+          </MobileLocaleProvider>
+        </FixedScheme>,
+      );
+      await settle(25);
+
+      const chosen = screen.getByTestId('search-scope-chosen');
+      const chipStyle = StyleSheet.flatten(chosen.props.style);
+      expect(chipStyle.backgroundColor).toBe(palette.accentSurface);
+
+      const labelNode = within(chosen).getByText(isPrivate ? '루나-디자인' : '출시-준비');
+      expect(StyleSheet.flatten(labelNode.props.style).color).toBe(palette.accentText);
+
+      const icons = within(chosen).UNSAFE_getAllByType(Image);
+      const leadIcon = icons.find(
+        img => img.props.source === (isPrivate ? HOME_ICONS.lock : HOME_ICONS.hash),
+      );
+      const crossIcon = icons.find(img => img.props.source === CONV_ICONS.cross);
+      expect(leadIcon).toBeTruthy();
+      expect(crossIcon).toBeTruthy();
+
+      const leadTint = StyleSheet.flatten(leadIcon!.props.style).tintColor;
+      const crossTint = StyleSheet.flatten(crossIcon!.props.style).tintColor;
+      expect(leadTint).toBe(palette.accentText);
+      expect(crossTint).toBe(palette.accentText);
+      expect(leadTint).not.toBe(palette.onPrimary);
+      expect(crossTint).not.toBe(palette.onPrimary);
+
+      expect(contrast(String(leadTint), String(chipStyle.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(String(crossTint), String(chipStyle.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 });

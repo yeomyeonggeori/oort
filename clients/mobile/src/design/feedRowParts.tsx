@@ -213,10 +213,10 @@ export function FeedChip({
   const styles = useStyles(buildStyles);
   const showCount = count !== undefined && count > 0;
   const isSignal = tone === 'signal';
-  const iconStyle = selected
-    ? styles.chipIconSelected
-    : isSignal
-      ? styles.chipIconSignal
+  const iconStyle = isSignal
+    ? styles.chipIconSignal
+    : selected
+      ? styles.chipIconSelected
       : styles.chipIconDefault;
 
   return (
@@ -240,6 +240,7 @@ export function FeedChip({
       <Text
         maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
         numberOfLines={1}
+        ellipsizeMode="tail"
         style={[
           styles.chipLabel,
           shrink && styles.chipLabelShrink,
@@ -789,7 +790,13 @@ export function FeedSearchField({
   );
 }
 
-/** 가로 얼굴 타일(시안 P2-1 최근 연 대화 · P2-2 제안 사람 공용). */
+/**
+ * 가로 얼굴 타일(시안 P2-1 최근 연 대화 · P2-2 제안 사람 공용).
+ *
+ * 기본 글자에서는 68pt 칸에 얼굴(52)과 한 줄 이름을 세우고, 큰 글자(`STACK_PILL_SCALE` 이상)에서는
+ * 공용 줄(`FeedListRow`)과 같은 가로 줄 구조(얼굴 + 남은 폭 전체 이름 감싸기)로 바꿔 이름이
+ * 한두 글자로 끊기지 않게 한다(#7513).
+ */
 export function FeedFaceTile({
   face,
   label,
@@ -806,6 +813,7 @@ export function FeedFaceTile({
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const inCard = useContext(FeedWellContext);
   const {fontScale} = useWindowDimensions();
   const largeType = fontScale >= STACK_PILL_SCALE;
   return (
@@ -814,10 +822,18 @@ export function FeedFaceTile({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
-      style={({pressed}) => [styles.faceTile, pressed && styles.rowPressed]}
+      style={({pressed}) => [
+        largeType
+          ? [styles.faceTileRow, inCard ? styles.padInCard : styles.padStandalone]
+          : styles.faceTile,
+        pressed && styles.rowPressed,
+      ]}
       testID={testID}>
-      {face}
-      <Text style={styles.faceTileLabel} numberOfLines={largeType ? 2 : 1}>
+      <View style={styles.faceTileSlot}>{face}</View>
+      <Text
+        lineBreakStrategyIOS="hangul-word"
+        style={largeType ? styles.faceTileLabelRow : styles.faceTileLabel}
+        numberOfLines={largeType ? undefined : 1}>
         {label}
       </Text>
     </Pressable>
@@ -890,8 +906,12 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.surface,
       borderWidth: 1,
       borderColor: color.border,
+      flexShrink: 0,
     },
-    chipShrink: {flexShrink: 1},
+    chipShrink: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
     chipSelected: {
       backgroundColor: color.primary,
       borderColor: color.primary,
@@ -906,7 +926,10 @@ const buildStyles = (color: Palette) =>
       fontWeight: '600',
       color: color.text,
     },
-    chipLabelShrink: {flexShrink: 1},
+    chipLabelShrink: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
     chipLabelSelected: {color: color.onPrimary},
     chipLabelSignal: {color: color.accentText},
     chipCount: {
@@ -923,6 +946,7 @@ const buildStyles = (color: Palette) =>
     chipIcon: {
       width: FEED_ROW.chipIcon,
       height: FEED_ROW.chipIcon,
+      flexShrink: 0,
     },
     chipIconDefault: {tintColor: color.icon},
     chipIconSelected: {tintColor: color.onPrimary},
@@ -1262,12 +1286,30 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       gap: SEARCH_CHROME.faceGap,
     },
+    faceTileRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.leadGap,
+      minHeight: FEED_ROW.minHeight,
+    },
+    faceTileSlot: {
+      flexShrink: 0,
+    },
     faceTileLabel: {
       width: SEARCH_CHROME.recentItemWidth,
       textAlign: 'center',
       fontSize: font.meta,
       lineHeight: line.meta,
       color: color.textMuted,
+    },
+    faceTileLabelRow: {
+      flex: 1,
+      minWidth: 0,
+      textAlign: 'left',
+      fontSize: font.body,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
     },
     iconAction: {
       width: TOUCH_TARGET,
