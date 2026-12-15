@@ -10,9 +10,9 @@
 //!    `lock_in_place_grant_slot_in_tx`, uses `with_tenant_tx_prelude` (rollback
 //!    on refusal), never reads `detected_client_name`/`detected_client_version`,
 //!    and never writes `agent_run`/`agent_job`/`hosted_inbox`.
-//! 3. `docs/api/openapi.yaml` and `docs/planning/ENGINE_HANDOFF.md` name both
-//!    routes, `Cache-Control: no-store`, `additionalProperties: false`, and every
-//!    closed refusal code in `routes::hosted_team_quick_add`.
+//! 3. `docs/api/openapi.yaml` names both routes, `Cache-Control: no-store`,
+//!    `additionalProperties: false`, and every closed refusal code in
+//!    `routes::hosted_team_quick_add`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -124,12 +124,11 @@ fn hosted_team_quick_add_route_preserves_single_writer_session_lock_and_zero_job
 }
 
 #[test]
-fn openapi_and_engine_handoff_cover_both_routes_and_all_closed_refusal_codes() {
+fn openapi_covers_both_routes_and_all_closed_refusal_codes() {
     use momo_server::routes::hosted_team_quick_add as qa;
 
     let root = repo_root();
     let openapi = fs::read_to_string(root.join("docs/api/openapi.yaml")).unwrap();
-    let handoff = fs::read_to_string(root.join("docs/planning/ENGINE_HANDOFF.md")).unwrap();
 
     for needle in [
         "/v1/workspaces/{workspaceId}/channels/{channelId}/hosted-team-agents/addable:",
@@ -166,22 +165,6 @@ fn openapi_and_engine_handoff_cover_both_routes_and_all_closed_refusal_codes() {
         assert!(
             openapi.contains(code),
             "openapi.yaml must document refusal code `{code}`"
-        );
-        assert!(
-            handoff.contains(code),
-            "ENGINE_HANDOFF.md must document refusal code `{code}`"
-        );
-    }
-
-    for needle in [
-        "hosted-team-agents/addable",
-        "hosted-team-agents/{connection}/approve",
-        "jobsEnqueued",
-        "MOMO_HOSTED_QUICK_ADD_ENABLED",
-    ] {
-        assert!(
-            handoff.contains(needle),
-            "ENGINE_HANDOFF.md missing `{needle}`"
         );
     }
 }

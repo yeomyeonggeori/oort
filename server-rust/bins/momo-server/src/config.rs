@@ -7305,49 +7305,49 @@ mod tests {
 
     #[test]
     fn hosted_quick_add_preview_secret_refuses_short_or_reused_keys_and_redacts_debug() {
-        let jwt = "jwt-secret-0123456789abcdef0123456789";
+        let jwt = format!("jwt-{}", "j".repeat(40));
         let webhook = WebhookSettings {
-            outbound_master_key: "outbound-0123456789abcdef0123456789ab".to_string(),
-            ingress_master_key: "ingress-0123456789abcdef0123456789abc".to_string(),
+            outbound_master_key: format!("outbound-{}", "o".repeat(40)),
+            ingress_master_key: format!("ingress-{}", "i".repeat(40)),
             ..WebhookSettings::default()
         };
-        let provider = "provider-0123456789abcdef0123456789ab";
+        let provider = format!("provider-{}", "p".repeat(40));
 
         // Unset is valid and derives domain-separated key via HKDF-SHA256 from JWT_HMAC.
         let unset = HostedQuickAddPreviewSecretSettings { secret: None };
-        assert_eq!(unset.boot_error(jwt, &webhook, Some(provider)), None);
-        let derived = unset.resolve_key(jwt);
+        assert_eq!(unset.boot_error(&jwt, &webhook, Some(&provider)), None);
+        let derived = unset.resolve_key(&jwt);
         assert_ne!(&derived[..], &jwt.as_bytes()[..32]);
 
         // Too short (< 32 bytes) refuses boot.
         let short = HostedQuickAddPreviewSecretSettings {
-            secret: Some("short-secret-31-bytes-012345678".to_string()),
+            secret: Some("s".repeat(31)),
         };
-        assert!(short.boot_error(jwt, &webhook, Some(provider)).is_some());
+        assert!(short.boot_error(&jwt, &webhook, Some(&provider)).is_some());
 
         // Equal to JWT_HMAC / webhook / provider master key refuses boot.
         for reused in [
-            jwt,
+            jwt.as_str(),
             webhook.outbound_master_key.as_str(),
             webhook.ingress_master_key.as_str(),
-            provider,
+            provider.as_str(),
         ] {
             let cfg = HostedQuickAddPreviewSecretSettings {
                 secret: Some(reused.to_string()),
             };
             assert!(
-                cfg.boot_error(jwt, &webhook, Some(provider)).is_some(),
+                cfg.boot_error(&jwt, &webhook, Some(&provider)).is_some(),
                 "reused key must refuse boot"
             );
         }
 
         // Distinct 32+ byte secret passes boot, changes derived key, and is redacted in Debug.
-        let distinct_val = "dedicated-preview-secret-0123456789abcdef";
+        let distinct_val = format!("preview-{}", "d".repeat(40));
         let distinct = HostedQuickAddPreviewSecretSettings {
-            secret: Some(distinct_val.to_string()),
+            secret: Some(distinct_val.clone()),
         };
-        assert_eq!(distinct.boot_error(jwt, &webhook, Some(provider)), None);
-        assert_ne!(distinct.resolve_key(jwt), derived);
-        assert!(!format!("{distinct:?}").contains(distinct_val));
+        assert_eq!(distinct.boot_error(&jwt, &webhook, Some(&provider)), None);
+        assert_ne!(distinct.resolve_key(&jwt), derived);
+        assert!(!format!("{distinct:?}").contains(&distinct_val));
     }
 }
