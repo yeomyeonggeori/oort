@@ -3003,4 +3003,120 @@ BEGIN
 END $$;
 -- END agent-classification-cleanup-lockdown
 
+-- BEGIN team-memory-default-ai-model-lockdown (#7462; ADR-0229 증보 2026-12-15 D-3). Identical in
+-- the migration, bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text
+-- between the markers. Idempotent and order-proof: a pass before the migration (no schema, no
+-- function) or before the runtime roles exist finishes what it can; the pass after lands the rest.
+-- Only momo_app may call the function; PUBLIC and every non-API role hold zero privileges on the
+-- schema or function.
+DO $$
+DECLARE
+  r text;
+  f text := 'momo_default_ai_private.workspace_admin_team_agent_model_id()';
+  d text := 'momo_default_ai_model_definer';
+  sealed text[] := ARRAY[
+    'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker', 'mem_definer'
+  ];
+BEGIN
+  IF to_regnamespace('momo_default_ai_private') IS NOT NULL THEN
+    REVOKE ALL ON SCHEMA momo_default_ai_private FROM PUBLIC;
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON SCHEMA momo_default_ai_private FROM %I', r);
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      GRANT USAGE ON SCHEMA momo_default_ai_private TO momo_app;
+    END IF;
+  END IF;
+
+  IF to_regprocedure(f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', f);
+    END IF;
+  END IF;
+
+  -- Self-checks (fail closed).
+  IF to_regnamespace('momo_default_ai_private') IS NOT NULL THEN
+    IF has_schema_privilege('public', 'momo_default_ai_private', 'USAGE') THEN
+      RAISE EXCEPTION 'PUBLIC must not use schema momo_default_ai_private';
+    END IF;
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF has_schema_privilege(r, 'momo_default_ai_private', 'USAGE') THEN
+        RAISE EXCEPTION 'role % must not use schema momo_default_ai_private', r;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app')
+       AND NOT has_schema_privilege('momo_app', 'momo_default_ai_private', 'USAGE') THEN
+      RAISE EXCEPTION 'momo_app must use schema momo_default_ai_private';
+    END IF;
+  END IF;
+
+  IF to_regprocedure(f) IS NOT NULL THEN
+    IF has_function_privilege('public', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'PUBLIC must not execute %', f;
+    END IF;
+    FOREACH r IN ARRAY sealed LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF has_function_privilege(r, f, 'EXECUTE') THEN
+        RAISE EXCEPTION 'role % must not execute %', r, f;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app')
+       AND NOT has_function_privilege('momo_app', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'momo_app must execute %', f;
+    END IF;
+    IF NOT EXISTS (
+         SELECT 1
+           FROM pg_proc p
+           JOIN pg_roles o ON o.oid = p.proowner
+          WHERE p.oid = to_regprocedure(f)
+            AND p.prosecdef
+            AND p.proconfig IS NOT NULL
+            AND 'search_path=pg_catalog, pg_temp' = ANY (p.proconfig)
+            AND o.rolname = d
+            AND NOT (
+              o.rolsuper OR o.rolbypassrls OR o.rolcanlogin
+              OR o.rolcreatedb OR o.rolcreaterole OR o.rolreplication
+            )
+       ) THEN
+      RAISE EXCEPTION '% must be SECURITY DEFINER with search_path=pg_catalog, pg_temp owned by NOLOGIN NOSUPERUSER NOBYPASSRLS role %', f, d;
+    END IF;
+    IF EXISTS (
+         SELECT 1
+           FROM pg_attribute a
+          WHERE a.attrelid = 'public.provider_default_ai'::regclass
+            AND a.attnum > 0
+            AND NOT a.attisdropped
+            AND a.attname NOT IN ('role', 'model_id')
+            AND has_column_privilege(d, a.attrelid, a.attnum, 'SELECT')
+       ) THEN
+      RAISE EXCEPTION '% must hold SELECT only on provider_default_ai(role, model_id)', d;
+    END IF;
+    IF has_table_privilege(d, 'public.provider_default_ai', 'INSERT')
+       OR has_table_privilege(d, 'public.provider_default_ai', 'UPDATE')
+       OR has_table_privilege(d, 'public.provider_default_ai', 'DELETE') THEN
+      RAISE EXCEPTION '% must not hold write privileges on provider_default_ai', d;
+    END IF;
+    IF has_any_column_privilege(d, 'public.provider_link', 'SELECT')
+       OR has_any_column_privilege(d, 'public.provider_link_chain', 'SELECT') THEN
+      RAISE EXCEPTION '% must hold zero privileges on provider_link / provider_link_chain', d;
+    END IF;
+    FOREACH r IN ARRAY (sealed || ARRAY['momo_app']) LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF pg_has_role(r, d, 'MEMBER') THEN
+        RAISE EXCEPTION 'role % must not be a member of %', r, d;
+      END IF;
+    END LOOP;
+  END IF;
+END
+$$;
+-- END team-memory-default-ai-model-lockdown
+
 COMMIT;
