@@ -2951,6 +2951,12 @@ export const messageKeys = [
   "inbox.route.phoneLoadMoreAccessible",
   "inbox.route.phonePartialLoad",
   "inbox.route.title",
+  "inbox.row.dmGroupTitle",
+  "inbox.row.previewAuthor",
+  "inbox.row.sourceAgent",
+  "inbox.row.sourceApproval",
+  "inbox.row.sourceExpressionSet",
+  "inbox.row.sourceWorkAssigned",
   "inbox.source.channelUnknown",
   "inbox.source.dm",
   "inbox.source.dmGroup",
@@ -4836,6 +4842,7 @@ export const messageKeys = [
   "search.row.agentLabel",
   "search.row.agentSubtitle",
   "search.row.channelLabel",
+  "search.row.channelSubtitle",
   "search.row.fallbackTitle",
   "search.row.messageLabel",
   "search.row.openChannelHint",
@@ -4843,6 +4850,7 @@ export const messageKeys = [
   "search.row.personLabel",
   "search.row.personSubtitle",
   "search.row.privateChannelLabel",
+  "search.row.privateChannelSubtitle",
   "search.scope.all",
   "search.scope.chosenLabel",
   "search.scope.groupLabel",
@@ -11768,6 +11776,24 @@ export const argumentSpecs = {
   "inbox.route.phoneLoadMoreAccessible": {},
   "inbox.route.phonePartialLoad": {},
   "inbox.route.title": {},
+  "inbox.row.dmGroupTitle": {
+    "count": "number",
+    "names": "string"
+  },
+  "inbox.row.previewAuthor": {
+    "author": "string",
+    "text": "string"
+  },
+  "inbox.row.sourceAgent": {
+    "channel": "string"
+  },
+  "inbox.row.sourceApproval": {
+    "channel": "string"
+  },
+  "inbox.row.sourceExpressionSet": {
+    "channel": "string"
+  },
+  "inbox.row.sourceWorkAssigned": {},
   "inbox.source.channelUnknown": {},
   "inbox.source.dm": {
     "name": "string"
@@ -14255,6 +14281,7 @@ export const argumentSpecs = {
   "search.row.channelLabel": {
     "name": "string"
   },
+  "search.row.channelSubtitle": {},
   "search.row.fallbackTitle": {},
   "search.row.messageLabel": {
     "author": "string",
@@ -14273,6 +14300,7 @@ export const argumentSpecs = {
   "search.row.privateChannelLabel": {
     "name": "string"
   },
+  "search.row.privateChannelSubtitle": {},
   "search.scope.all": {},
   "search.scope.chosenLabel": {
     "name": "string"
@@ -21273,6 +21301,12 @@ export interface MessageArgs {
   "inbox.route.phoneLoadMoreAccessible": Record<string, never>;
   "inbox.route.phonePartialLoad": Record<string, never>;
   "inbox.route.title": Record<string, never>;
+  "inbox.row.dmGroupTitle": { count: number; names: string };
+  "inbox.row.previewAuthor": { author: string; text: string };
+  "inbox.row.sourceAgent": { channel: string };
+  "inbox.row.sourceApproval": { channel: string };
+  "inbox.row.sourceExpressionSet": { channel: string };
+  "inbox.row.sourceWorkAssigned": Record<string, never>;
   "inbox.source.channelUnknown": Record<string, never>;
   "inbox.source.dm": { name: string };
   "inbox.source.dmGroup": { count: number; names: string };
@@ -23158,6 +23192,7 @@ export interface MessageArgs {
   "search.row.agentLabel": { handle: string; name: string };
   "search.row.agentSubtitle": { handle: string };
   "search.row.channelLabel": { name: string };
+  "search.row.channelSubtitle": Record<string, never>;
   "search.row.fallbackTitle": Record<string, never>;
   "search.row.messageLabel": { author: string; channel: string; snippet: string };
   "search.row.openChannelHint": Record<string, never>;
@@ -23165,6 +23200,7 @@ export interface MessageArgs {
   "search.row.personLabel": { handle: string; name: string };
   "search.row.personSubtitle": { handle: string };
   "search.row.privateChannelLabel": { name: string };
+  "search.row.privateChannelSubtitle": Record<string, never>;
   "search.scope.all": Record<string, never>;
   "search.scope.chosenLabel": { name: string };
   "search.scope.groupLabel": Record<string, never>;

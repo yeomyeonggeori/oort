@@ -7,8 +7,9 @@ import {
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType} from 'react-native';
-import {HOME_ICON_SIZE, HOME_ICONS, CONV_ICONS, CONV_ICON_SIZE, SHEET_ICONS, SHEET_ICON_SIZE} from '../../design/icons';
+import {HOME_ICON_SIZE, HOME_ICONS, CONV_ICONS, SHEET_ICONS, SHEET_ICON_SIZE} from '../../design/icons';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {FeedChip, FeedChipRow, FeedListRow, type FeedLeadSpec} from '../../design/feedRowParts';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
   ds2Radius,
@@ -28,22 +29,20 @@ import {highlightParts, SEARCH_KINDS, type MatchRanges, type SearchKind} from '.
 import {SEARCH_CLOCK_SIZE, SEARCH_ICONS} from './searchIcons';
 
 // =============================================================================
-// 검색 탭의 부품 — 칩·묶음 머리·채널/사람/메시지 줄·최근 목록 (#5365).
+// 검색 탭의 부품 — 칩·묶음 머리·채널/사람/메시지 줄·최근 목록 (#5365 · #7511 IFS-1).
 //
-// 값을 읽는 훅은 문구(`useFormatMessage`)와 스타일뿐이다. 데이터(찾은 것·최근 목록)는 모두 props 로 받는다: 화면의 상태 중
-// 서버에서는 안 나오는 것(빈 결과·오류·최근 목록이 찬 첫 화면)을 `measure/surfaces.tsx` 가 이 부품 그대로 찍을 수 있게 하려는
-// 이유가 하나이고(옛 `SearchBody` 와 같은 이유), 나머지는 규칙이 코어·순수 모듈에 있어 이 파일에 판정이 없다는 것이다.
-//
-// 색은 팔레트 역할만 쓴다. 칩은 「종류」가 한 단 위(`primary` 채움), 「범위」가 한 단 아래(`accentSurface` 채움)라서 두 줄이 같은
-// 무게로 읽히지 않는다 — 어느 줄이 무엇을 좁히는지 색의 순서가 말한다.
+// 칩(`FeedChip`)과 결과 줄(`FeedListRow`)은 인박스와 같은 공용 부품이다. 데이터(찾은 것·
+// 최근 목록)는 모두 props 로 받는다. 색은 팔레트 역할만 쓴다.
 // =============================================================================
 
-/** 칩 높이: 눌림 영역은 `slopTo` 가 44 로 채운다(보이는 높이만 얇게 둔다). */
-const CHIP_HEIGHT = TOUCH_TARGET - space.xs;
-/** 사람 얼굴·최근 대화 얼굴의 크기. */
-const PERSON_FACE = TOUCH_TARGET - space.xs;
+/** 최근 연 대화 얼굴의 크기. */
 const RECENT_FACE = TOUCH_TARGET + space.sm;
 const RECENT_ITEM_WIDTH = RECENT_FACE + space.lg;
+
+function firstChar(text: string): string {
+  const trimmed = text.trim();
+  return trimmed === '' ? '' : (Array.from(trimmed)[0] ?? '');
+}
 
 export function KindChips({
   kind,
@@ -56,39 +55,19 @@ export function KindChips({
   labels: Readonly<Record<SearchKind, string>>;
   groupLabel: string;
 }): React.JSX.Element {
-  const styles = useStyles(buildStyles);
   return (
-    <View
-      accessibilityRole="tablist"
-      accessibilityLabel={groupLabel}
-      style={styles.chipRow}
-      testID="search-kinds">
-      {SEARCH_KINDS.map(candidate => {
-        const selected = candidate === kind;
-        return (
-          <Pressable
-            key={candidate}
-            accessibilityRole="tab"
-            accessibilityLabel={labels[candidate]}
-            accessibilityState={{selected}}
-            hitSlop={slopTo(CHIP_HEIGHT)}
-            onPress={() => onKind(candidate)}
-            style={({pressed}) => [
-              styles.chip,
-              selected && styles.chipSelected,
-              pressed && !selected && styles.pressed,
-            ]}
-            testID={`search-kind-${candidate}`}>
-            <Text
-              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-              style={[styles.chipLabel, selected && styles.chipLabelSelected]}
-              numberOfLines={1}>
-              {labels[candidate]}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <FeedChipRow accessibilityLabel={groupLabel} testID="search-kinds">
+      {SEARCH_KINDS.map(candidate => (
+        <FeedChip
+          key={candidate}
+          label={labels[candidate]}
+          selected={candidate === kind}
+          accessibilityRole="tab"
+          onPress={() => onKind(candidate)}
+          testID={`search-kind-${candidate}`}
+        />
+      ))}
+    </FeedChipRow>
   );
 }
 
@@ -114,61 +93,49 @@ export function ScopeChips({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <View accessibilityLabel={groupLabel} style={styles.scopeRow} testID="search-scope">
-      <Pressable
+    <FeedChipRow
+      accessibilityRole="none"
+      accessibilityLabel={groupLabel}
+      style={styles.scopeRow}
+      testID="search-scope">
+      <FeedChip
+        label={allLabel}
+        selected={scope === null}
+        tone={scope === null ? 'signal' : 'default'}
         accessibilityRole="button"
-        accessibilityLabel={allLabel}
-        accessibilityState={{selected: scope === null}}
-        hitSlop={slopTo(CHIP_HEIGHT)}
         onPress={onClear}
-        style={({pressed}) => [styles.scopeChip, scope === null && styles.scopeChipOn, pressed && styles.pressed]}
-        testID="search-scope-all">
-        <Text
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-          style={[styles.scopeLabel, scope === null && styles.scopeLabelOn]}
-          numberOfLines={1}>
-          {allLabel}
-        </Text>
-      </Pressable>
+        testID="search-scope-all"
+      />
       {scope === null ? (
-        <Pressable
+        <FeedChip
+          label={pickLabel}
+          trailingIcon={HOME_ICONS.down}
           accessibilityRole="button"
           accessibilityLabel={pickAccessibilityLabel}
-          hitSlop={slopTo(CHIP_HEIGHT)}
           onPress={onPick}
-          style={({pressed}) => [styles.scopeChip, pressed && styles.pressed]}
-          testID="search-scope-pick">
-          <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.scopeLabel} numberOfLines={1}>
-            {pickLabel}
-          </Text>
-          <Image source={HOME_ICONS.down} style={styles.chipGlyph} accessibilityElementsHidden />
-        </Pressable>
+          testID="search-scope-pick"
+        />
       ) : (
-        <Pressable
+        <FeedChip
+          label={scope.title}
+          selected
+          tone="signal"
+          shrink
+          leadingIcon={
+            scope.isPrivate === null
+              ? undefined
+              : scope.isPrivate
+                ? HOME_ICONS.lock
+                : HOME_ICONS.hash
+          }
+          trailingIcon={CONV_ICONS.cross}
           accessibilityRole="button"
           accessibilityLabel={chosenAccessibilityLabel}
-          accessibilityState={{selected: true}}
-          hitSlop={slopTo(CHIP_HEIGHT)}
           onPress={onClear}
-          style={({pressed}) => [styles.scopeChip, styles.scopeChipOn, styles.scopeChipChosen, pressed && styles.pressed]}
-          testID="search-scope-chosen">
-          {scope.isPrivate === null ? null : (
-            <Image
-              source={scope.isPrivate ? HOME_ICONS.lock : HOME_ICONS.hash}
-              style={styles.chipLeadGlyph}
-              accessibilityElementsHidden
-            />
-          )}
-          <Text
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            style={[styles.scopeLabel, styles.scopeLabelOn, styles.scopeChosenLabel]}
-            numberOfLines={1}>
-            {scope.title}
-          </Text>
-          <Image source={CONV_ICONS.cross} style={styles.chipCross} accessibilityElementsHidden />
-        </Pressable>
+          testID="search-scope-chosen"
+        />
       )}
-    </View>
+    </FeedChipRow>
   );
 }
 
@@ -251,25 +218,20 @@ export function ChannelRow({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   return (
-    <Pressable
-      accessibilityRole="button"
+    <FeedListRow
+      lead={{kind: 'channel', isPrivate}}
+      title={<Highlighted text={name} ranges={ranges} style={styles.rowTitle} />}
+      source={formatMessage(
+        isPrivate ? 'search.row.privateChannelSubtitle' : 'search.row.channelSubtitle',
+      )}
       accessibilityLabel={formatMessage(
         isPrivate ? 'search.row.privateChannelLabel' : 'search.row.channelLabel',
         {name},
       )}
       accessibilityHint={formatMessage('search.row.openChannelHint')}
       onPress={onPress}
-      style={({pressed}) => [styles.row, pressed && styles.pressed]}
-      testID={`search-channel-${id}`}>
-      <View style={styles.rowLead}>
-        <Image
-          source={isPrivate ? HOME_ICONS.lock : HOME_ICONS.hash}
-          style={styles.rowGlyph}
-          accessibilityElementsHidden
-        />
-      </View>
-      <Highlighted text={name} ranges={ranges} style={styles.rowTitle} />
-    </Pressable>
+      testID={`search-channel-${id}`}
+    />
   );
 }
 
@@ -296,42 +258,37 @@ export function PersonRow({
   const shift = Array.from(subtitle).length - Array.from(member.handle).length;
   const subtitleRanges: MatchRanges = handleRanges.map(([start, end]) => [start + shift, end + shift] as const);
   return (
-    <Pressable
-      accessibilityRole="button"
+    <FeedListRow
+      lead={{kind: 'member', directory, memberId: member.id}}
+      title={<Highlighted text={member.displayName} ranges={nameRanges} style={styles.rowTitle} />}
+      source={<Highlighted text={subtitle} ranges={subtitleRanges} style={styles.rowDetail} />}
       accessibilityLabel={formatMessage(isAgent ? 'search.row.agentLabel' : 'search.row.personLabel', {
         name: member.displayName,
         handle: member.handle,
       })}
       accessibilityHint={formatMessage('search.row.openDmHint')}
       onPress={onPress}
-      style={({pressed}) => [styles.row, pressed && styles.pressed]}
-      testID={`search-person-${member.handle}`}>
-      <View style={styles.faceLead}>
-        <Avatar directory={directory} memberId={member.id} size={PERSON_FACE} ground="muted" />
-      </View>
-      <View style={styles.rowText}>
-        <Highlighted text={member.displayName} ranges={nameRanges} style={styles.rowTitle} />
-        <Highlighted text={subtitle} ranges={subtitleRanges} style={styles.rowDetail} />
-      </View>
-    </Pressable>
+      testID={`search-person-${member.handle}`}
+    />
   );
 }
 
 /**
- * 메시지 한 건. 서버가 일치 위치(`matchOffset`)를 주고, 코어 `snippetSegments` 가 그것으로 조각을 낸다.
- * (`measure/surfaces.tsx` 가 이 줄 그대로 찍는다.)
+ * 메시지 한 건(S1). 인박스와 같은 `FeedListRow` 틀(얼굴 = 글쓴이, 제목 = 글쓴이, 출처 = 자리, 발췌 두 줄)을 쓴다.
  */
 export function ResultRow({
   hit,
   query,
   channelTitle,
   authorName,
+  directory,
   onPress,
 }: {
   hit: MessageSearchHit;
   query: string;
   channelTitle: string;
   authorName: string;
+  directory?: Directory;
   onPress: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -339,38 +296,41 @@ export function ResultRow({
   const segments = snippetSegments(hit.snippet, hit.matchOffset, query);
   // 잘린 쪽에만 말줄임을 붙인다. 잘리지 않은 쪽에 붙이면 없는 말이 있다고 하는
   // 것이고, 그것도 이 표면이 없애려는 거짓말과 같은 종류다.
-  const lead = leadsWithEllipsis(hit.matchOffset) ? '…' : '';
-  const trail = trailsWithEllipsis(hit.snippet, query) ? '…' : '';
+  const leadEllipsis = leadsWithEllipsis(hit.matchOffset) ? '…' : '';
+  const trailEllipsis = trailsWithEllipsis(hit.snippet, query) ? '…' : '';
   const when = new Date(hit.createdAtMs);
   const stamp = `${when.getFullYear()}. ${when.getMonth() + 1}. ${when.getDate()}.`;
+  const lead: FeedLeadSpec =
+    directory !== undefined
+      ? {kind: 'member', directory, memberId: hit.authorMemberId}
+      : {kind: 'fallback', initial: firstChar(authorName)};
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <FeedListRow
+      lead={lead}
+      title={authorName}
+      source={channelTitle}
+      time={stamp}
+      preview={
+        <Text lineBreakStrategyIOS="hangul-word" style={styles.snippet} numberOfLines={2}>
+          {leadEllipsis}
+          {segments.before}
+          <Text style={styles.match} testID="search-match">
+            {segments.match}
+          </Text>
+          {segments.after}
+          {trailEllipsis}
+        </Text>
+      }
+      previewLines={2}
       accessibilityLabel={formatMessage('search.row.messageLabel', {
         channel: channelTitle,
         author: authorName,
         snippet: hit.snippet,
       })}
       onPress={onPress}
-      style={({pressed}) => [styles.messageRow, pressed && styles.pressed]}
-      testID="search-result">
-      <View style={styles.rowHead}>
-        <Text style={styles.messageChannel} numberOfLines={1}>
-          {channelTitle}
-        </Text>
-        <Text style={styles.messageMeta} numberOfLines={1}>
-          {`${authorName} · ${stamp}`}
-        </Text>
-      </View>
-      <Text lineBreakStrategyIOS="hangul-word" style={styles.snippet} numberOfLines={3}>
-        {lead}
-        {segments.before}
-        <Text style={styles.match}>{segments.match}</Text>
-        {segments.after}
-        {trail}
-      </Text>
-    </Pressable>
+      testID="search-result"
+    />
   );
 }
 
@@ -545,59 +505,8 @@ export function RecentSearches({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    chipRow: {
-      flexDirection: 'row',
-      gap: space.sm,
-      paddingHorizontal: SAFE_GUTTER,
-      paddingBottom: space.sm,
-    },
-    chip: {
-      flex: 1,
-      height: CHIP_HEIGHT,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: space.sm,
-      borderRadius: radius.pill,
-      backgroundColor: color.surface,
-    },
-    chipSelected: {backgroundColor: color.primary},
-    chipLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
-    chipLabelSelected: {color: color.onPrimary},
     scopeRow: {
-      flexDirection: 'row',
-      gap: space.sm,
-      paddingHorizontal: SAFE_GUTTER,
-      paddingBottom: space.sm,
-    },
-    scopeChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: space.xs,
-      height: CHIP_HEIGHT,
-      paddingHorizontal: space.md,
-      borderRadius: radius.pill,
-      backgroundColor: color.surface,
-    },
-    scopeChipOn: {backgroundColor: color.accentSurface},
-    scopeChipChosen: {flexShrink: 1},
-    scopeLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
-    scopeLabelOn: {color: color.accentText},
-    scopeChosenLabel: {flexShrink: 1},
-    chipGlyph: {
-      width: HOME_ICON_SIZE.down,
-      height: HOME_ICON_SIZE.down,
-      tintColor: color.icon,
-    },
-    chipLeadGlyph: {
-      width: HOME_ICON_SIZE.hash - space.sm,
-      height: HOME_ICON_SIZE.hash - space.sm,
-      tintColor: color.accentText,
-    },
-    chipCross: {
-      width: CONV_ICON_SIZE.cross,
-      height: CONV_ICON_SIZE.cross,
-      tintColor: color.accentText,
+      paddingTop: space.xs,
     },
     groupHead: {
       flexDirection: 'row',
@@ -628,7 +537,6 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    faceLead: {width: PERSON_FACE, alignItems: 'center', justifyContent: 'center'},
     rowGlyph: {
       width: HOME_ICON_SIZE.hash,
       height: HOME_ICON_SIZE.hash,
@@ -644,9 +552,7 @@ const buildStyles = (color: Palette) =>
       height: SHEET_ICON_SIZE.chevron,
       tintColor: color.textFaint,
     },
-    rowText: {flex: 1, gap: space.xs},
-    rowTitle: {flexShrink: 1, fontSize: font.body, color: color.text},
-    rowTitleFill: {flex: 1, fontSize: font.body, color: color.text},
+    rowTitle: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, fontWeight: '600', color: color.text},
     // 최근 검색 줄: 말은 줄어들 수 있고(말줄임), 범위 칩은 이름이 길면 칩 안에서 줄어든다.
     recentBody: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm},
     recentTerm: {flexShrink: 1, fontSize: font.body, color: color.text},
@@ -667,19 +573,8 @@ const buildStyles = (color: Palette) =>
       tintColor: color.accentText,
     },
     scopeTagLabel: {flexShrink: 1, fontSize: font.meta, fontWeight: '600', color: color.accentText},
-    rowDetail: {fontSize: font.meta, color: color.textMuted},
+    rowDetail: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     match: {color: color.text, fontWeight: '700', backgroundColor: color.accentSurfaceStrong},
-    messageRow: {
-      paddingHorizontal: SAFE_GUTTER,
-      paddingVertical: space.md,
-      gap: space.xs,
-      minHeight: TOUCH_TARGET,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: color.border,
-    },
-    rowHead: {flexDirection: 'row', alignItems: 'baseline', gap: space.sm},
-    messageChannel: {flexShrink: 1, fontSize: font.label, fontWeight: '700', color: color.text},
-    messageMeta: {flex: 1, fontSize: font.meta, color: color.textMuted},
     snippet: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
     sectionTitle: {
       paddingHorizontal: SAFE_GUTTER,

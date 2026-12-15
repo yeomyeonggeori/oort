@@ -151,7 +151,7 @@ describe("approval rows", () => {
     );
     expect(item.outcome).toBeNull();
     expect(item.pending).toBe(true);
-    expect(item.actor).toBe("@kim-intern");
+    expect(item.actor).toBe("김인턴");
     expect(item.actorIsAgent).toBe(true);
     // 3R M4: 와이어 액션 타입은 사용자 어휘로 번역된다(actionTypeLabel).
     expect(item.predicate).toBe("작업 실행 허가를 요청했어요");

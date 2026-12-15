@@ -1,5 +1,11 @@
 {
   "inbox.source.requested": "{source} · Demandé par {name}",
   "inbox.source.requestedSelf": "{source} · Votre demande",
-  "inbox.source.requestedGone": "{source} · Demandé par un ancien membre"
+  "inbox.source.requestedGone": "{source} · Demandé par un ancien membre",
+  "inbox.row.dmGroupTitle": "{names} et {count, plural, one {# autre} other {# autres}}",
+  "inbox.row.previewAuthor": "{author} : {text}",
+  "inbox.row.sourceApproval": "Demande d'approbation · {channel}",
+  "inbox.row.sourceExpressionSet": "Pack d'émoticônes · {channel}",
+  "inbox.row.sourceAgent": "Agent · {channel}",
+  "inbox.row.sourceWorkAssigned": "Tâche · Assignée à moi"
 }

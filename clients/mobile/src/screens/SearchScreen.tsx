@@ -313,6 +313,7 @@ export default function SearchScreen({
             formatMessage(missingMemberLabelKey(directory)),
           ).name
         }
+        directory={directory}
         onPress={() => openMessage(hit)}
       />
     ),

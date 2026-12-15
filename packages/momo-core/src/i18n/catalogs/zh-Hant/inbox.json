@@ -1,5 +1,11 @@
 {
   "inbox.source.requested": "{source} · {name} 的請求",
   "inbox.source.requestedSelf": "{source} · 我的請求",
-  "inbox.source.requestedGone": "{source} · 前成員的請求"
+  "inbox.source.requestedGone": "{source} · 前成員的請求",
+  "inbox.row.dmGroupTitle": "{names} 等{count, number}人",
+  "inbox.row.previewAuthor": "{author}: {text}",
+  "inbox.row.sourceApproval": "核准請求 · {channel}",
+  "inbox.row.sourceExpressionSet": "貼圖組 · {channel}",
+  "inbox.row.sourceAgent": "代理 · {channel}",
+  "inbox.row.sourceWorkAssigned": "工作 · 指派給我"
 }

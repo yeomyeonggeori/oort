@@ -24514,6 +24514,96 @@ export const catalog: MessageCatalog = {
       "value": "Inbox"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "Agent · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "Approval request · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "Emoticon set · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "Work · Assigned to me"
+    }
+  ],
   "inbox.source.channelUnknown": [
     {
       "type": 0,
@@ -39492,6 +39582,12 @@ export const catalog: MessageCatalog = {
       "value": " channel"
     }
   ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
   "search.row.fallbackTitle": [
     {
       "type": 0,
@@ -39568,6 +39664,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " private channel"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "Private channel"
     }
   ],
   "search.scope.all": [

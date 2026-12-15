@@ -218,6 +218,7 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
               query={query}
               channelTitle={TITLES.get(item.channelId) ?? ''}
               authorName={memberNameParts(DIRECTORY, item.authorMemberId, '').name}
+              directory={DIRECTORY}
               onPress={() => {}}
             />
           )}

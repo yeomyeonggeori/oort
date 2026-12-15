@@ -208,9 +208,9 @@ describe('인박스 「전체」 (#3663)', () => {
     expect(keys.some(k => k.startsWith('mention:'))).toBe(true);
   });
 
-  // #5696: 이름 아래 출처 한 줄은 웹과 같은 코어 판정이다 — 처리할 일은 종류 표시, DM은 「DM · 이름」, 내 글의 스레드는
-  // 「스레드 · #채널」, 채널 멘션은 「#채널」. 낭독 이름에도 같은 출처가 든다.
-  it('줄마다 이름 아래 출처 한 줄: 처리할 일 · DM · 스레드 · 채널 멘션이 같은 자리에 선다', async () => {
+  // #5696 · #7511: 이름 옆 출처는 한 자리로 맞춘다 — 처리할 일은 「승인 요청 · #채널」, DM은 제목에 상대 이름이 서고
+  // 출처는 「DM」, 내 글의 스레드는 「스레드 · #채널」, 채널 멘션은 「#채널」. 낭독 이름에도 같은 출처가 든다.
+  it('줄마다 이름 옆 출처 한 줄: 처리할 일 · DM · 스레드 · 채널 멘션이 같은 자리에 선다', async () => {
     installFetch(fullWorld());
     await openInbox();
     await waitFor(() => expect(rowKeys().length).toBe(5), {timeout: 10_000});
@@ -218,9 +218,11 @@ describe('인박스 「전체」 (#3663)', () => {
       const key = rowKeys().find(k => k.startsWith(prefix));
       return key === undefined ? '' : screen.getByTestId(`mailbox-source-${key}`);
     };
-    expect(sourceOf('approval:')).toHaveTextContent('처리할 일 · 승인 요청');
-    expect(sourceOf(`dm:${DM_SEO}`)).toHaveTextContent('DM · 서연');
-    expect(sourceOf(`dm:${DM_BOT}`)).toHaveTextContent('DM · 김인턴');
+    expect(sourceOf('approval:')).toHaveTextContent('승인 요청 · #general');
+    expect(sourceOf(`dm:${DM_SEO}`)).toHaveTextContent(/^DM$/);
+    expect(sourceOf(`dm:${DM_BOT}`)).toHaveTextContent(/^DM$/);
+    expect(screen.getByTestId(`mailbox-title-dm:${DM_SEO}`)).toHaveTextContent('서연');
+    expect(screen.getByTestId(`mailbox-title-dm:${DM_BOT}`)).toHaveTextContent('김인턴');
     expect(sourceOf('thread:')).toHaveTextContent('스레드 · #general');
     expect(sourceOf('mention:')).toHaveTextContent(/^#general$/);
     const mentionKey = rowKeys().find(k => k.startsWith('mention:'));
