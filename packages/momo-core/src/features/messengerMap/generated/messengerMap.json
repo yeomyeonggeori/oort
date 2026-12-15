@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "4a1d80f743eac0b90ee649da50fc1b76e375cdcb0b46c724ad057938545fb5c9",
+  "revision": "b8e0698d0a528a280d1fd042ab8a16c8ff0d28d00a17b9a2a8b8ce7a3f2025f8",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "4a1d80f743eac0b90ee649da50fc1b76e375cdcb0b46c724ad057938545fb5c9",
+    "revision": "b8e0698d0a528a280d1fd042ab8a16c8ff0d28d00a17b9a2a8b8ce7a3f2025f8",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "4a1d80f743eac0b90ee649da50fc1b76e375cdcb0b46c724ad057938545fb5c9",
+    "revision": "b8e0698d0a528a280d1fd042ab8a16c8ff0d28d00a17b9a2a8b8ce7a3f2025f8",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -2629,7 +2629,7 @@
                 "team",
                 "팀"
               ],
-              "hint": "팀 AI 키 줄만 펼쳐 열기 · 운영자"
+              "hint": "팀 API 키 줄만 펼쳐 열기 · 운영자"
             }
           ]
         },

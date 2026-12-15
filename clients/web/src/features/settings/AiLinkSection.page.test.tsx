@@ -336,7 +336,7 @@ describe("기본 AI 표의 운영자 판정 = 팀 AI 키의 서버 답 (#2881)",
     mount();
     const foot = await until("ai-defaults-team-foot");
     expect(foot.dataset.operator).toBe("yes");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키");
   });
 
   it("403이면 운영자 아님 줄, 팀 키가 있다고도 없다고도 하지 않는다", async () => {
@@ -344,7 +344,7 @@ describe("기본 AI 표의 운영자 판정 = 팀 AI 키의 서버 답 (#2881)",
     mount();
     const foot = await until("ai-defaults-team-foot");
     expect(foot.dataset.operator).toBe("no");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
     expect(q("ai-default-teamAgent")?.dataset.state).toBe("ok");
   });
 });

@@ -8102,13 +8102,13 @@ export const catalog: MessageCatalog = {
   "blocked.changeTeamAiKey.offline": [
     {
       "type": 0,
-      "value": "You're offline, so you can't check or change the team AI key right now."
+      "value": "You're offline, so you can't check or change the team API key right now."
     }
   ],
   "blocked.changeTeamAiKey.serverUnreachable": [
     {
       "type": 0,
-      "value": "We can't reach the server, so you can't check or change the team AI key right now."
+      "value": "We can't reach the server, so you can't check or change the team API key right now."
     }
   ],
   "blocked.confirmDisconnect.offline": [
@@ -10755,7 +10755,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn't load the team AI key. "
+      "value": "Couldn't load the team API key. "
     },
     {
       "type": 1,
@@ -10883,7 +10883,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.teamKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "chat.aiCard.teamKeyNamed": [
@@ -10893,13 +10893,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Team AI key"
+      "value": " · Team API key"
     }
   ],
   "chat.aiCard.teamTitle": [
     {
       "type": 0,
-      "value": "Team AI key · This server"
+      "value": "Team API key · This server"
     }
   ],
   "chat.aiCard.title": [
@@ -35531,7 +35531,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0142.agentsLine14": [
     {
       "type": 0,
-      "value": "Admins pick the team AI key, helper name and abilities in onboarding and settings, and can switch abilities by chat."
+      "value": "Admins pick the team API key, helper name and abilities in onboarding and settings, and can switch abilities by chat."
     }
   ],
   "releaseNotes.v0142.agentsLine15": [
@@ -52697,7 +52697,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.keyLine": [
     {
       "type": 0,
-      "value": "Add a team AI key?"
+      "value": "Add a team API key?"
     }
   ],
   "teamAi.stage.later": [
@@ -52733,7 +52733,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.notOperatorLine": [
     {
       "type": 0,
-      "value": "The server operator adds the team AI key."
+      "value": "The server operator adds the team API key."
     }
   ],
   "teamAi.stage.reentry": [
@@ -55181,13 +55181,13 @@ export const catalog: MessageCatalog = {
   "timeline.commandSuggest.teamClose": [
     {
       "type": 0,
-      "value": "Hide team AI key"
+      "value": "Hide team API key"
     }
   ],
   "timeline.commandSuggest.teamOpen": [
     {
       "type": 0,
-      "value": "Show team AI key"
+      "value": "Show team API key"
     }
   ],
   "timeline.completion.checkDetailSpoken": [

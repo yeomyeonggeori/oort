@@ -7511,13 +7511,13 @@ export const catalog: MessageCatalog = {
   "blocked.changeTeamAiKey.offline": [
     {
       "type": 0,
-      "value": "오프라인이라 지금은 팀 AI 키를 확인하거나 바꿀 수 없어요."
+      "value": "오프라인이라 지금은 팀 API 키를 확인하거나 바꿀 수 없어요."
     }
   ],
   "blocked.changeTeamAiKey.serverUnreachable": [
     {
       "type": 0,
-      "value": "서버에 닿지 못해 지금은 팀 AI 키를 확인하거나 바꿀 수 없어요."
+      "value": "서버에 닿지 못해 지금은 팀 API 키를 확인하거나 바꿀 수 없어요."
     }
   ],
   "blocked.confirmDisconnect.offline": [
@@ -10020,7 +10020,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.loadFailed": [
     {
       "type": 0,
-      "value": "팀 AI 키를 불러오지 못했어요. "
+      "value": "팀 API 키를 불러오지 못했어요. "
     },
     {
       "type": 1,
@@ -10152,7 +10152,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.teamKey": [
     {
       "type": 0,
-      "value": "팀 AI 키"
+      "value": "팀 API 키"
     }
   ],
   "chat.aiCard.teamKeyNamed": [
@@ -10162,13 +10162,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 팀 AI 키"
+      "value": " · 팀 API 키"
     }
   ],
   "chat.aiCard.teamTitle": [
     {
       "type": 0,
-      "value": "팀 AI 키 · 이 서버"
+      "value": "팀 API 키 · 이 서버"
     }
   ],
   "chat.aiCard.title": [
@@ -32955,7 +32955,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0142.agentsLine14": [
     {
       "type": 0,
-      "value": "관리자는 온보딩과 설정에서 팀 AI 키와 도우미의 이름, 할 수 있는 일을 정하고, 채팅으로 말해서도 켜고 꺼요."
+      "value": "관리자는 온보딩과 설정에서 팀 API 키와 도우미의 이름, 할 수 있는 일을 정하고, 채팅으로 말해서도 켜고 꺼요."
     }
   ],
   "releaseNotes.v0142.agentsLine15": [
@@ -49312,7 +49312,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.keyLine": [
     {
       "type": 0,
-      "value": "팀 AI 키를 넣어 볼까요?"
+      "value": "팀 API 키를 넣어 볼까요?"
     }
   ],
   "teamAi.stage.later": [
@@ -49348,7 +49348,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.notOperatorLine": [
     {
       "type": 0,
-      "value": "팀 AI 키는 서버 운영자가 넣어요."
+      "value": "팀 API 키는 서버 운영자가 넣어요."
     }
   ],
   "teamAi.stage.reentry": [
@@ -51751,13 +51751,13 @@ export const catalog: MessageCatalog = {
   "timeline.commandSuggest.teamClose": [
     {
       "type": 0,
-      "value": "팀 AI 키 접기"
+      "value": "팀 API 키 접기"
     }
   ],
   "timeline.commandSuggest.teamOpen": [
     {
       "type": 0,
-      "value": "팀 AI 키 보기"
+      "value": "팀 API 키 보기"
     }
   ],
   "timeline.completion.checkDetailSpoken": [

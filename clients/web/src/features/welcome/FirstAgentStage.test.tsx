@@ -775,7 +775,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     const stage = document.querySelector('[data-testid="first-agent-stage"]');
     if (!stage) throw new Error("missing stage");
     expect(stage.querySelectorAll("input, textarea, select")).toHaveLength(0);
-    expect(stage.textContent).not.toContain("팀 AI 키");
+    expect(stage.textContent).not.toContain("팀 API 키");
     expect(stage.textContent).not.toContain("OpenAI 호환");
 
     // 알림 띠 · 도움말 · 다시 찾기 존재.

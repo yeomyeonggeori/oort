@@ -14,6 +14,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { AiLinkSection } from "@/features/settings/AiLinkSection";
 import { AiMyAccountsSection } from "@/features/settings/AiMyAccountsSection";
+import { MY_ACCOUNTS_BROWSER_LINE_KEY } from "@/features/settings/aiMyAccountsModel";
 
 // #2870: AI과 에이전트 화면의 구독 줄 입구.
 // #2877: 설정 쪽 입구는 「내 계정 · 이 맥」 절의 빈 줄 행동([구독 추가])이 되었다.
@@ -256,7 +257,9 @@ describe("AI 입구 (#2870)", () => {
     });
     expect(q("subscription-entry")?.getAttribute("data-surface")).toBe("desktop-only");
     expect(q("subscription-entry-open")).toBeNull();
-    expect(q("subscription-entry-detail")?.textContent).toContain("데스크탑 앱에서만");
+    expect(q("subscription-entry-detail")?.textContent).toBe(
+      koLocale.service.formatMessage(MY_ACCOUNTS_BROWSER_LINE_KEY)
+    );
   });
 
   it("서버 킬 스위치가 꺼지면 버튼 대신 이유 한 줄", async () => {

@@ -181,7 +181,7 @@ export function credentialKey(ref: AiCredentialRef): string {
  */
 export function credentialName(ref: AiCredentialRef, teamKey: AiDefaultsTeamKey): string {
   if (ref.kind === "teamKey") {
-    return teamKey.status === "present" ? `팀 AI 키 · ${teamKeyHost(teamKey.name)}` : "팀 AI 키";
+    return teamKey.status === "present" ? `팀 API 키 · ${teamKeyHost(teamKey.name)}` : "팀 API 키";
   }
   const account = ACCOUNT_LABEL[ref.harness];
   return ref.label === null ? `${account} · 이 맥 기본 로그인` : `${account} · ${ref.label}`;
@@ -350,7 +350,7 @@ export const AI_DEFAULT_FALLBACK: Record<AiDefaultRowId, string> = {
 
 /** 개인 행의 「고르지 않음」 선택지 글자. */
 export const AI_DEFAULT_UNSET_LABEL: Record<PersonalRowId, string> = {
-  appCommand: "팀 AI 키",
+  appCommand: "팀 API 키",
   // 고르지 않으면 새 세션은 CLI가 제 기본 위치(이 맥의 기본 로그인)로 뜬다(#3010).
   // 「마지막에 쓴 계정」을 기억하는 곳은 없다.
   localTerminal: "이 맥 기본 로그인",
@@ -370,11 +370,11 @@ function teamKeyUnknown(teamKey: AiDefaultsTeamKey): string | null {
   switch (teamKey.status) {
     case "hidden":
       // 멤버가 모르는 것은 키의 정체다. 앱 명령을 쓸 수 없다는 말이 아니다(2차 M1').
-      return "팀 AI 키 · 운영자만 바꿔요";
+      return "팀 API 키 · 운영자만 바꿔요";
     case "loading":
-      return "팀 AI 키를 확인하고 있어요";
+      return "팀 API 키를 확인하고 있어요";
     case "error":
-      return "팀 AI 키를 불러오지 못했어요";
+      return "팀 API 키를 불러오지 못했어요";
     default:
       return null;
   }
@@ -405,14 +405,14 @@ export function resolveRow(
         return {
           state: "blocked",
           using: AI_DEFAULT_FALLBACK.appCommand,
-          sentence: "팀 AI 키가 없어 말로 앱 설정 바꾸기를 쓸 수 없어요. 운영자가 팀 AI 키를 넣으면 쓸 수 있어요.",
+          sentence: "팀 API 키가 없어 말로 앱 설정 바꾸기를 쓸 수 없어요. 운영자가 팀 API 키를 넣으면 쓸 수 있어요.",
         };
       }
       if (teamKey.status === "present" && teamKey.failed) {
         return {
           state: "blocked",
           using: teamName,
-          sentence: "팀 AI 키 확인이 실패했어요. 키가 다시 확인될 때까지 말로 앱 설정 바꾸기는 쓸 수 없어요.",
+          sentence: "팀 API 키 확인이 실패했어요. 키가 다시 확인될 때까지 말로 앱 설정 바꾸기는 쓸 수 없어요.",
         };
       }
       return { state: "ok", using: teamName, note: "내 구독으로 부르기는 준비 중이에요" };
@@ -465,14 +465,14 @@ export function resolveRow(
         return {
           state: "fallback",
           using: "모의 응답",
-          sentence: "저장된 팀 AI 키가 없어 팀 에이전트는 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요.",
+          sentence: "저장된 팀 API 키가 없어 팀 에이전트는 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요.",
         };
       }
       if (teamKey.status === "absent") {
         return {
           state: "blocked",
           using: AI_DEFAULT_FALLBACK.teamAgent,
-          sentence: "팀 AI 키가 없어 팀 에이전트는 대답할 수 없어요. 내 구독으로 넘어가지 않아요.",
+          sentence: "팀 API 키가 없어 팀 에이전트는 대답할 수 없어요. 내 구독으로 넘어가지 않아요.",
         };
       }
       return { state: "ok", using: "에이전트마다 정함 · 팀 키만", note: null };
@@ -484,7 +484,7 @@ export function resolveRow(
         return {
           state: "fallback",
           using: AI_DEFAULT_FALLBACK.summary,
-          sentence: "팀 AI 키가 없어 요약은 쉬고, 첫 인사는 정해진 문구로 해요.",
+          sentence: "팀 API 키가 없어 요약은 쉬고, 첫 인사는 정해진 문구로 해요.",
         };
       }
       return { state: "ok", using: teamName, note: null };

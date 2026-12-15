@@ -550,6 +550,8 @@ describe("옛 말 → 새 말 표", () => {
     expect(findLegacyTerms("설정 › AI 연결에서 확인하세요").map((e) => e.old)).toEqual(["AI 연결"]);
     expect(findLegacyTerms("에이전트를 합류시켜요").map((e) => e.old)).toEqual(["합류"]);
     expect(findLegacyTerms("owner_only 에이전트의 과금").map((e) => e.old).sort()).toEqual(["owner_only", "과금"].sort());
+    expect(findLegacyTerms("팀 AI 키를 넣어 볼까요?").map((e) => e.old)).toEqual(["팀 AI 키"]);
+    expect(findLegacyTerms("팀 API 키를 넣어 볼까요?")).toEqual([]);
     expect(findLegacyTerms("팀 키 · 누구나")).toEqual([]);
     expect(findLegacyTerms("민수 님 개인 구독 · 민수 님만 부를 수 있어요")).toEqual([]);
   });

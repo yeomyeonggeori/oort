@@ -95,7 +95,7 @@ describe("기본 AI 표 화면", () => {
     // 앱 명령은 팀 키 하나 + 준비 중인 내 구독(고를 수 없음).
     const app = q("ai-default-appCommand-select") as HTMLElement;
     expect(listboxChoices(app).map((o) => [o.label, o.disabled])).toEqual([
-      ["팀 AI 키 · api.openai.com", false],
+      ["팀 API 키 · api.openai.com", false],
       ["내 구독 · 준비 중", true],
     ]);
     // 앱 명령의 모델 줄은 한 번만 선다(저장 값이 팀 키여도).
@@ -143,14 +143,14 @@ describe("기본 AI 표 화면", () => {
     expect(q("ai-defaults-team-foot")?.textContent).toBe("서버 운영자만 팀 설정을 바꿀 수 있어요.");
     // 팀 키가 있다고 단정하지 않는다: 앱 명령은 고르는 칸이 아니라 이유 칸.
     expect(q("ai-default-appCommand-select")).toBeNull();
-    expect(q("ai-default-appCommand")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
+    expect(q("ai-default-appCommand")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
   });
 
   it("팀 키가 없으면 앱 명령·팀 에이전트는 막히고 이유를 말한다", () => {
     render(AiDefaultsTable, { teamKey: { status: "absent" }, operator: true, browserTab: false });
     expect(q("ai-default-appCommand-select")).toBeNull();
-    expect(q("ai-default-appCommand-fallback")?.textContent).toContain("운영자가 팀 AI 키를 넣으면 쓸 수 있어요");
+    expect(q("ai-default-appCommand-fallback")?.textContent).toContain("운영자가 팀 API 키를 넣으면 쓸 수 있어요");
     expect(q("ai-default-teamAgent-fallback")?.textContent).toContain("내 구독으로 넘어가지 않아요");
   });
 

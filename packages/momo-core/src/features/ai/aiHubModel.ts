@@ -1043,7 +1043,7 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "과금", next: "비용", grepGate: true },
   { old: "사용량 소스", next: "비용", grepGate: true },
   { old: "팀 연결", next: "팀 API 키", grepGate: true },
-  { old: "팀 AI 키", next: "팀 API 키", grepGate: false },
+  { old: "팀 AI 키", next: "팀 API 키", grepGate: true },
   { old: "팀 기본", next: "기본 AI", grepGate: true },
   { old: "운영자 설정", next: "팀 API 키", grepGate: true },
   { old: "앱 명령", next: "기본 AI (기능 이름은 평문)", grepGate: true },
