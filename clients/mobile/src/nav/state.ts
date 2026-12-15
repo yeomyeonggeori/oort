@@ -290,6 +290,11 @@ export interface NavState {
    * 참여하면 둘러보기와 함께 걷히고 그 대화가 열린다(`openChannelFromBrowse`).
    */
   channelPreview: OpenChannelPreview | null;
+  /**
+   * 「팀 기억 허용」 모달 페이지 (ADR-0196 증보 · ADR-0229 D2 · D3, #7411).
+   * 인박스의 관리자 알림 줄에서만 연다. 닫으면 인박스 탭으로 돌아온다.
+   */
+  teamMemoryGrants: boolean;
 }
 
 export interface OpenChannelPreview {
@@ -312,6 +317,7 @@ const NO_LAYERS = {
   settings: false,
   channelBrowse: null,
   channelPreview: null,
+  teamMemoryGrants: false,
 } as const;
 
 export const INITIAL_NAV: NavState = {
@@ -339,6 +345,7 @@ export type NavAction =
   | {type: 'openApp'; pluginId: string; name: string}
   | {type: 'openSettings'}
   | {type: 'openSettingsFromConversation'}
+  | {type: 'openTeamMemoryGrants'}
   | {type: 'openChannelBrowse'; initialQuery?: string}
   | {type: 'openChannelPreview'; preview: OpenChannelPreview}
   | {type: 'openChannelFromBrowse'; conversation: OpenConversation}
@@ -358,7 +365,8 @@ function hasLayers(state: NavState): boolean {
     state.apps !== null ||
     state.settings ||
     state.channelBrowse !== null ||
-    state.channelPreview !== null
+    state.channelPreview !== null ||
+    state.teamMemoryGrants
   );
 }
 
@@ -511,6 +519,10 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       // 그 밑에 서서 사람에게 아무 일도 안 일어난 것으로 보이고 나중에 뒤로 가기에서 불쑥 나타난다. 그래서 대화와 그 밑의 층을 모두
       // 걷고 설정만 세운다. 탭은 그대로라 설정을 닫으면 대화를 열던 탭으로 돌아온다(`back` 이 탭을 바꾸지 않는 것과 같은 성질).
       return {...state, ...NO_LAYERS, settings: true};
+    case 'openTeamMemoryGrants':
+      // 인박스 알림 줄에서 여는 관리자 허용 목록 페이지(#7411). 이미 열려 있으면 같은 상태를 돌려준다.
+      if (state.teamMemoryGrants) return state;
+      return {...state, teamMemoryGrants: true};
     case 'openChannelBrowse':
       // 홈 탭(층 없음)에서만 문이 선다. 여는 순간마다 새 화면이다(`seq`).
       return {
@@ -561,6 +573,7 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.workList) return {...state, workList: false};
       if (state.channelPreview !== null) return {...state, channelPreview: null};
       if (state.channelBrowse !== null) return {...state, channelBrowse: null};
+      if (state.teamMemoryGrants) return {...state, teamMemoryGrants: false};
       // 설정은 가장 아래 층이다 — 위에 무엇이 얹혀 있든 그것들이 먼저 벗겨진 뒤에 닫힌다.
       if (state.settings) return {...state, settings: false};
       return state;

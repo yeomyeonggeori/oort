@@ -5100,6 +5100,12 @@ export const catalog: MessageCatalog = {
       "value": "Revocar"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "Cualquiera puede llamarlo"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -5109,7 +5115,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "También compañeros"
+      "value": "Cualquiera"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "Cerrar confirmación de memoria del equipo"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "Permitiendo"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -5190,6 +5214,30 @@ export const catalog: MessageCatalog = {
       "value": "Licencia del equipo"
     }
   ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "Elige qué agentes pueden recibir la memoria del equipo. Todos empiezan desactivados."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "Memoria del equipo"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "Acción requerida · Permisos de memoria del equipo"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "Ahora los compañeros también pueden llamarlo. Las respuestas a compañeros incluyen las memorias del equipo que puedan leer."
+    }
+  ],
   "memoryGrants.place.dedicatedRunner": [
     {
       "type": 0,
@@ -5238,16 +5286,52 @@ export const catalog: MessageCatalog = {
       "value": "Todavía no hay agentes para administrar."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Cuando este espacio tenga agentes, podrás permitir aquí la memoria del equipo."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Solo los agentes permitidos por un administrador del espacio pueden leer la memoria del equipo."
+      "value": "Elige si cada agente recibe la memoria del equipo. Todos empiezan desactivados."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de permisos."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "Cargando lista de agentes"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "Este servidor todavía no admite permisos de memoria del equipo por agente."
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "No tienes conexión. Vuelve a conectarte para cambiar los permisos de memoria del equipo."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "Los agentes desactivados no reciben memoria del equipo. En chats uno a uno, tampoco se incluyen las memorias personales de quien llama."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "Al activarlo, lee elementos de memoria y resúmenes. Los mensajes de origen se abren solo hasta el nivel de lectura aprobado del canal."
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -5262,10 +5346,22 @@ export const catalog: MessageCatalog = {
       "value": "Memoria del equipo para mi agente"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "Si el propietario cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+      "value": "Cerrar permisos de memoria del equipo"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "La desactivación del propietario y la nueva autorización se hacen desde la web o escritorio."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "Intentar de nuevo"
     }
   ],
   "memoryGrants.screen.title": [

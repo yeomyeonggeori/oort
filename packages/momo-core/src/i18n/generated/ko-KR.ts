@@ -24626,6 +24626,12 @@ export const catalog: MessageCatalog = {
       "value": "회수"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "누구나 불러요"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -24635,7 +24641,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "팀원도"
+      "value": "누구나"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "팀 기억 허용 확인 닫기"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "허용 중"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -24716,6 +24740,30 @@ export const catalog: MessageCatalog = {
       "value": "팀 이용권"
     }
   ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "팀 기억을 받을 에이전트를 골라 주세요. 지금은 모든 에이전트의 팀 기억이 꺼져 있어요."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "팀 기억"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "처리할 일 · 팀 기억 허용"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "팀원도 부를 수 있게 바뀌었어요. 이제 팀원이 부른 답에도 그 팀원이 읽을 수 있는 팀 기억이 실려요."
+    }
+  ],
   "memoryGrants.place.dedicatedRunner": [
     {
       "type": 0,
@@ -24764,16 +24812,52 @@ export const catalog: MessageCatalog = {
       "value": "허용할 에이전트가 아직 없어요."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "워크스페이스에 에이전트가 생기면 여기서 팀 기억을 허용할 수 있어요."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "공간 관리자가 허용한 에이전트만 팀 기억을 읽어요."
+      "value": "에이전트마다 팀 기억을 받을지 정해요. 처음에는 모두 꺼져 있어요."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "허용 목록을 불러오지 못했어요."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "에이전트 목록을 불러오는 중"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "이 서버는 아직 에이전트별 팀 기억 허용을 지원하지 않아요."
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어요. 연결되면 팀 기억 허용을 바꿀 수 있어요."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "꺼진 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "켜면 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요."
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -24788,10 +24872,22 @@ export const catalog: MessageCatalog = {
       "value": "내 에이전트 팀 기억"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "주인이 팀원도 부를 수 있게 바꾸면, 팀원이 부른 답에는 그 팀원이 읽을 수 있는 범위의 팀 기억까지만 실려요."
+      "value": "팀 기억 허용 닫기"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "주인의 끄기와 다시 허용은 웹이나 데스크탑에서 해요."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
     }
   ],
   "memoryGrants.screen.title": [

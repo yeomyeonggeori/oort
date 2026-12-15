@@ -63,6 +63,7 @@ export function SwitchRow({
   control,
   onPress,
   accessibilityHint,
+  rowRef,
   testID,
 }: {
   title: string;
@@ -74,12 +75,15 @@ export function SwitchRow({
   control: SwitchControl;
   onPress: () => void;
   accessibilityHint?: string;
+  /** Optional native handle for restoring accessibility focus after closing a modal sheet. */
+  rowRef?: React.Ref<React.ElementRef<typeof Pressable>>;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   return (
     <Pressable
+      ref={rowRef}
       accessibilityRole="switch"
       accessibilityLabel={title}
       accessibilityHint={accessibilityHint}

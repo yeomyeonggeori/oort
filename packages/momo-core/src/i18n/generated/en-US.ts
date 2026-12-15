@@ -27140,6 +27140,12 @@ export const catalog: MessageCatalog = {
       "value": "Revoke"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "Anyone can call"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -27149,7 +27155,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "Teammates too"
+      "value": "Anyone"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "Close team memory confirmation"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "Allowing"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -27230,6 +27254,30 @@ export const catalog: MessageCatalog = {
       "value": "Team license"
     }
   ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "Choose which agents can receive team memory. All agents start with team memory off."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "Team memory"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "Action needed · Team memory access"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "Teammates can now call this agent too. Replies to teammates now include team memories that teammate can read."
+    }
+  ],
   "memoryGrants.place.dedicatedRunner": [
     {
       "type": 0,
@@ -27278,16 +27326,52 @@ export const catalog: MessageCatalog = {
       "value": "There are no agents to manage yet."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Once this workspace has agents, you can allow team memory for them here."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Only agents allowed by a workspace admin can read team memory."
+      "value": "Choose whether each agent receives team memory. All agents start off."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the access list."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "Loading agent list"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "This server doesn’t support per-agent team memory access yet."
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. Reconnect to change team memory access."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "Agents that are off receive no team memory. Even in 1:1 chats, the caller’s own personal memories are not included."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "When on, the agent reads memory items and summaries. Source messages open only up to the channel’s approved reading level."
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -27302,10 +27386,22 @@ export const catalog: MessageCatalog = {
       "value": "Team memory for my agent"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "If the owner allows teammates to call this agent, replies to a teammate only include team memories that teammate can read."
+      "value": "Close team memory access"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "Owner turn-off and re-granting are available on web or desktop."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
     }
   ],
   "memoryGrants.screen.title": [

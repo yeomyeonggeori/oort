@@ -5096,6 +5096,12 @@ export const catalog: MessageCatalog = {
       "value": "Révoquer"
     }
   ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "Tout le monde peut l’appeler"
+    }
+  ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
@@ -5105,7 +5111,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "Coéquipiers aussi"
+      "value": "Tout le monde"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "Fermer la confirmation de mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "Autorisation en cours"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
@@ -5186,6 +5210,30 @@ export const catalog: MessageCatalog = {
       "value": "Licence d’équipe"
     }
   ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "Choisissez quels agents peuvent recevoir la mémoire d’équipe. Tous commencent désactivés."
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "Mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "Action requise · Accès à la mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "Les coéquipiers peuvent désormais aussi l’appeler. Les réponses aux coéquipiers incluent les mémoires d’équipe qu’ils peuvent lire."
+    }
+  ],
   "memoryGrants.place.dedicatedRunner": [
     {
       "type": 0,
@@ -5234,16 +5282,52 @@ export const catalog: MessageCatalog = {
       "value": "Il n’y a pas encore d’agent à gérer."
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Dès que cet espace aura des agents, vous pourrez autoriser la mémoire d’équipe ici."
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Seuls les agents autorisés par un administrateur de l’espace peuvent lire la mémoire d’équipe."
+      "value": "Choisissez pour chaque agent s’il reçoit la mémoire d’équipe. Tous commencent désactivés."
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des accès."
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "Chargement de la liste des agents"
     }
   ],
   "memoryGrants.screen.notProvided": [
     {
       "type": 0,
       "value": "Ce serveur ne prend pas encore en charge l’accès à la mémoire d’équipe par agent."
+    }
+  ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne. Reconnectez-vous pour modifier l’accès à la mémoire d’équipe."
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "Les agents désactivés ne reçoivent aucune mémoire d’équipe. Même en discussion privée, les mémoires personnelles de l’appelant ne sont pas incluses."
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "Une fois activé, l’agent lit les éléments de mémoire et les résumés. Les messages d’origine ne s’ouvrent que jusqu’au niveau de lecture approuvé du canal."
     }
   ],
   "memoryGrants.screen.ownerLead": [
@@ -5258,10 +5342,22 @@ export const catalog: MessageCatalog = {
       "value": "Mémoire d’équipe de mon agent"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "Si le propriétaire autorise aussi les coéquipiers à appeler cet agent, les réponses à un coéquipier n’incluent que les mémoires d’équipe que ce coéquipier peut lire."
+      "value": "Fermer l’accès à la mémoire d’équipe"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "La désactivation par le propriétaire et la réautorisation se font sur le web ou l’ordinateur."
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
     }
   ],
   "memoryGrants.screen.title": [
