@@ -913,7 +913,7 @@ fn contains_mention_token(text: &str, marker: &str, case_insensitive: bool) -> b
 
 /// Swift's boundary rule: every scalar of the following character must be
 /// non-alphanumeric and neither `_` nor `-`.
-fn is_mention_boundary(character: char) -> bool {
+pub(crate) fn is_mention_boundary(character: char) -> bool {
     !(character.is_alphanumeric() || character == '_' || character == '-')
 }
 
