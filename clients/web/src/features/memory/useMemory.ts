@@ -24,7 +24,14 @@ import {
   patchMyMemorySettings,
   patchWorkspaceMemorySettings,
 } from "@momo/core/features/memory/api";
-import { fetchMessages, type Message } from "@momo/core/lib/api";
+import {
+  agentTeamMemoryGrantsQueryKey,
+  grantAgentTeamMemory,
+  listAgentTeamMemoryGrants,
+  revokeAgentTeamMemory,
+} from "@momo/core/features/memory/agentGrantsApi";
+import type { AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
+import { ApiError, fetchMessages, type Message } from "@momo/core/lib/api";
 import { evidenceSeqRange } from "@momo/core/features/memory/browser";
 import type {
   EditMemoryItemInput,
@@ -54,6 +61,13 @@ function retryUnlessAbsent(count: number, error: unknown): boolean {
   return !serverSaysAbsent(error) && count < 1;
 }
 
+/** Admin grant reads also skip retry on 403 so non-admin/stale sessions fold immediately. */
+function retryUnlessAbsentOrForbidden(count: number, error: unknown): boolean {
+  if (serverSaysAbsent(error)) return false;
+  if (error instanceof ApiError && error.status === 403) return false;
+  return count < 1;
+}
+
 export const memoryKeys = {
   settings: (workspaceId: string) => ["memory", "settings", workspaceId] as const,
   notice: (workspaceId: string) => ["memory", "notice", workspaceId] as const,
@@ -72,6 +86,7 @@ export const memoryKeys = {
     ["memory", "items", workspaceId, "one", itemId] as const,
   itemEvents: (workspaceId: string, itemId: string) =>
     ["memory", "items", workspaceId, "events", itemId] as const,
+  agentGrants: (workspaceId: string) => agentTeamMemoryGrantsQueryKey(workspaceId),
 };
 
 export function useMemorySettings(workspaceId: string, enabled = true) {
@@ -393,5 +408,80 @@ export function useTimelineEvents(workspaceId: string, itemIds: readonly string[
       queryFn: () => getMemoryItemEvents(workspaceId, itemId),
       retry: false,
     })),
+  });
+}
+
+// ---- 에이전트별 팀 기억 허용 (ADR-0196 증보 2026-12-02 · ADR-0229 R55, #7410) ---
+
+/**
+ * Workspace-admin eligible agent list for per-agent team-memory grants.
+ * Caller passes `enabled = isTeamMemoryAdminRole(role)` so members and guests
+ * never fire a request; older servers (404/405/501) and stale 403s do not retry.
+ */
+export function useAgentTeamMemoryGrants(workspaceId: string, enabled: boolean) {
+  return useQuery<AgentTeamMemoryGrant[]>({
+    queryKey: memoryKeys.agentGrants(workspaceId),
+    queryFn: () => listAgentTeamMemoryGrants(workspaceId),
+    enabled,
+    retry: retryUnlessAbsentOrForbidden,
+  });
+}
+
+function replaceGrantInList(
+  previous: AgentTeamMemoryGrant[] | undefined,
+  updated: AgentTeamMemoryGrant
+): AgentTeamMemoryGrant[] | undefined {
+  if (!previous) return previous;
+  let replaced = false;
+  const next = previous.map((row) => {
+    if (row.agentId === updated.agentId) {
+      replaced = true;
+      return updated;
+    }
+    return row;
+  });
+  return replaced ? next : previous;
+}
+
+/**
+ * Grant team-memory reading to one agent (R55). Never mutates optimistically:
+ * updates the list from the server response and invalidates so the list always
+ * reflects authoritative server state.
+ */
+export function useGrantAgentTeamMemory(workspaceId: string) {
+  const client = useQueryClient();
+  const key = memoryKeys.agentGrants(workspaceId);
+  return useMutation({
+    mutationFn: (agentId: string) => grantAgentTeamMemory(workspaceId, agentId),
+    onSuccess: (result) => {
+      client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
+        replaceGrantInList(prev, result.grant)
+      );
+      void client.invalidateQueries({ queryKey: key });
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/**
+ * Revoke team-memory reading from one agent (R55). Confirmation-free one click;
+ * updates from the server response and re-syncs the list on both success and failure.
+ */
+export function useRevokeAgentTeamMemory(workspaceId: string) {
+  const client = useQueryClient();
+  const key = memoryKeys.agentGrants(workspaceId);
+  return useMutation({
+    mutationFn: (agentId: string) => revokeAgentTeamMemory(workspaceId, agentId),
+    onSuccess: (result) => {
+      client.setQueryData<AgentTeamMemoryGrant[]>(key, (prev) =>
+        replaceGrantInList(prev, result.grant)
+      );
+      void client.invalidateQueries({ queryKey: key });
+    },
+    onError: () => {
+      void client.invalidateQueries({ queryKey: key });
+    },
   });
 }

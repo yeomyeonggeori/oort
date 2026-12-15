@@ -5265,7 +5265,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.teammateCallNotice": [
     {
       "type": 0,
-      "value": "Si el propietario activa las llamadas de compañeros, también se incluirán las memorias del equipo que pueda leer quien llama."
+      "value": "Si el propietario cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
     }
   ],
   "memoryGrants.screen.title": [
@@ -5296,6 +5296,366 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Revocado"
+    }
+  ],
+  "memoryGrantsAdmin.chip.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Desactivado por el propietario"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descInside": [
+    {
+      "type": 0,
+      "value": "Al permitirlo, el agente lee los elementos y resúmenes de memoria visibles para quien lo llama. Los mensajes originales solo se abren hasta el nivel aprobado en cada canal."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutside": [
+    {
+      "type": 0,
+      "value": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes originales se enviarán al destino indicado abajo. La licencia del modelo se muestra abajo."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "Este agente se ejecuta en la computadora de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Por ahora no hay un camino para enviar la memoria del equipo a esa computadora, así que no se entrega nada aunque lo permitas."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.offFooter": [
+    {
+      "type": 0,
+      "value": "Mientras esté desactivado, este agente no recibe ninguna memoria del equipo. Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
+    {
+      "type": 0,
+      "value": "Si más adelante se abre un camino, solo se enviará cuando el propietario llame directamente al agente."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
+    {
+      "type": 0,
+      "value": "El operador del servidor todavía no activó el envío fuera del servidor. Si lo permites ahora, el envío comenzará cuando el operador lo active."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Solo se envían cuando el propietario llama directamente al agente. No se envían memorias del equipo fuera del servidor para llamadas de compañeros."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "Este es un agente de equipo, así que no tiene propietario aparte. Quien lo llame en un canal, la memoria se envía fuera del servidor, limitada a la memoria del equipo que el solicitante puede leer."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Aún no se confirmó si este agente es personal o de equipo. Hasta que se confirme, no se envían memorias del equipo fuera del servidor."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "Si el propietario hace ese cambio, el administrador que otorgó el permiso recibirá un aviso y podrá revocarlo desde allí."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
+    {
+      "type": 0,
+      "value": "Las memorias de canales que el propietario no puede leer también pueden usarse en esa respuesta, pero su contenido no se pasa al propietario."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Ahora solo el propietario puede llamarlo. Si luego cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
+    {
+      "type": 0,
+      "value": "Ahora solo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " puede llamarlo. Si luego el propietario cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalTeammates": [
+    {
+      "type": 0,
+      "value": "Los compañeros ya pueden llamarlo. Las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.submit": [
+    {
+      "type": 0,
+      "value": "Confirmar y activar"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.title": [
+    {
+      "type": 0,
+      "value": "¿Permitir memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "memoryGrantsAdmin.empty.detail": [
+    {
+      "type": 0,
+      "value": "Crea o conecta un agente para administrar aquí sus permisos de memoria del equipo."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo permitir la memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de permisos de memoria del equipo. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "Intenta de nuevo en unos instantes."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo revocar el permiso de memoria del equipo de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offLead": [
+    {
+      "type": 0,
+      "value": "Los agentes desactivados no reciben ninguna memoria del equipo."
+    }
+  ],
+  "memoryGrantsAdmin.fact.offPersonal": [
+    {
+      "type": 0,
+      "value": "Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1."
+    }
+  ],
+  "memoryGrantsAdmin.fact.onScope": [
+    {
+      "type": 0,
+      "value": "Al activarlo, el agente lee los elementos y resúmenes de memoria visibles para quien lo llama. Los mensajes originales solo se abren hasta el nivel aprobado en cada canal."
+    }
+  ],
+  "memoryGrantsAdmin.fact.ownerControl": [
+    {
+      "type": 0,
+      "value": "Cada propietario puede desactivar por separado la memoria del equipo para su propio agente."
+    }
+  ],
+  "memoryGrantsAdmin.field.callableBy": [
+    {
+      "type": 0,
+      "value": "Quién puede llamar"
+    }
+  ],
+  "memoryGrantsAdmin.field.destination": [
+    {
+      "type": 0,
+      "value": "Destino"
+    }
+  ],
+  "memoryGrantsAdmin.field.executionPlace": [
+    {
+      "type": 0,
+      "value": "Ejecución"
+    }
+  ],
+  "memoryGrantsAdmin.field.managedBy": [
+    {
+      "type": 0,
+      "value": "Administrado por"
+    }
+  ],
+  "memoryGrantsAdmin.field.model": [
+    {
+      "type": 0,
+      "value": "Licencia del modelo"
+    }
+  ],
+  "memoryGrantsAdmin.field.owner": [
+    {
+      "type": 0,
+      "value": "Propietario"
+    }
+  ],
+  "memoryGrantsAdmin.operator.bothOff": [
+    {
+      "type": 0,
+      "value": "El operador del servidor todavía no activó las herramientas de memoria ni el envío fuera del servidor. Hasta entonces, los agentes permitidos solo reciben memorias adjuntas a la respuesta y los agentes fuera del servidor no reciben ninguna."
+    }
+  ],
+  "memoryGrantsAdmin.operator.offServerOff": [
+    {
+      "type": 0,
+      "value": "El operador del servidor todavía no activó el envío fuera del servidor. Hasta entonces, los agentes que se ejecutan fuera del servidor no recibirán memoria del equipo."
+    }
+  ],
+  "memoryGrantsAdmin.operator.readToolsOff": [
+    {
+      "type": 0,
+      "value": "El operador del servidor todavía no activó las herramientas de memoria. Hasta entonces, los agentes permitidos solo reciben memorias adjuntas a la respuesta."
+    }
+  ],
+  "memoryGrantsAdmin.section.description": [
+    {
+      "type": 0,
+      "value": "Elige si cada agente puede recibir memoria del equipo. Todo comienza desactivado."
+    }
+  ],
+  "memoryGrantsAdmin.section.title": [
+    {
+      "type": 0,
+      "value": "Memoria del equipo por agente"
+    }
+  ],
+  "memoryGrantsAdmin.status.grantedBy": [
+    {
+      "type": 0,
+      "value": "Permitido · activado por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.status.notGranted": [
+    {
+      "type": 0,
+      "value": "Todavía no permitido"
+    }
+  ],
+  "memoryGrantsAdmin.status.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "El permiso de administrador está activo, pero el propietario lo desactivó, así que por ahora no recibe memoria."
+    }
+  ],
+  "memoryGrantsAdmin.status.revoked": [
+    {
+      "type": 0,
+      "value": "Revocado"
+    }
+  ],
+  "memoryGrantsAdmin.status.revokedBy": [
+    {
+      "type": 0,
+      "value": "Revocado · desactivado por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.switch.ariaLabel": [
+    {
+      "type": 0,
+      "value": "Permitir memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableAnyone": [
+    {
+      "type": 0,
+      "value": "Cualquiera"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableOnlyPerson": [
+    {
+      "type": 0,
+      "value": "Solo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.noOwner": [
+    {
+      "type": 0,
+      "value": "Sin asignar"
+    }
+  ],
+  "memoryGrantsAdmin.value.ownerComputer": [
+    {
+      "type": 0,
+      "value": "Computadora de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.personName": [
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "mobile.attachmentSave.savedToFiles": [

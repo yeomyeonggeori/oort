@@ -3302,6 +3302,54 @@ export const messageKeys = [
   "memoryGrants.state.notGranted",
   "memoryGrants.state.ownerOptedOut",
   "memoryGrants.state.revoked",
+  "memoryGrantsAdmin.chip.ownerOptedOut",
+  "memoryGrantsAdmin.confirm.descInside",
+  "memoryGrantsAdmin.confirm.descOutside",
+  "memoryGrantsAdmin.confirm.descOutsideLocal",
+  "memoryGrantsAdmin.confirm.offFooter",
+  "memoryGrantsAdmin.confirm.outsideLocalLater",
+  "memoryGrantsAdmin.confirm.outsideOperatorOff",
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly",
+  "memoryGrantsAdmin.confirm.outsideTeam",
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed",
+  "memoryGrantsAdmin.confirm.personalAdminAlert",
+  "memoryGrantsAdmin.confirm.personalHiddenChannel",
+  "memoryGrantsAdmin.confirm.personalOwnerOnly",
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy",
+  "memoryGrantsAdmin.confirm.personalTeammates",
+  "memoryGrantsAdmin.confirm.submit",
+  "memoryGrantsAdmin.confirm.title",
+  "memoryGrantsAdmin.empty.detail",
+  "memoryGrantsAdmin.error.grantFailed",
+  "memoryGrantsAdmin.error.loadFailed",
+  "memoryGrantsAdmin.error.retryLater",
+  "memoryGrantsAdmin.error.revokeFailed",
+  "memoryGrantsAdmin.fact.offLead",
+  "memoryGrantsAdmin.fact.offPersonal",
+  "memoryGrantsAdmin.fact.onScope",
+  "memoryGrantsAdmin.fact.ownerControl",
+  "memoryGrantsAdmin.field.callableBy",
+  "memoryGrantsAdmin.field.destination",
+  "memoryGrantsAdmin.field.executionPlace",
+  "memoryGrantsAdmin.field.managedBy",
+  "memoryGrantsAdmin.field.model",
+  "memoryGrantsAdmin.field.owner",
+  "memoryGrantsAdmin.operator.bothOff",
+  "memoryGrantsAdmin.operator.offServerOff",
+  "memoryGrantsAdmin.operator.readToolsOff",
+  "memoryGrantsAdmin.section.description",
+  "memoryGrantsAdmin.section.title",
+  "memoryGrantsAdmin.status.grantedBy",
+  "memoryGrantsAdmin.status.notGranted",
+  "memoryGrantsAdmin.status.ownerOptedOut",
+  "memoryGrantsAdmin.status.revoked",
+  "memoryGrantsAdmin.status.revokedBy",
+  "memoryGrantsAdmin.switch.ariaLabel",
+  "memoryGrantsAdmin.value.callableAnyone",
+  "memoryGrantsAdmin.value.callableOnlyPerson",
+  "memoryGrantsAdmin.value.noOwner",
+  "memoryGrantsAdmin.value.ownerComputer",
+  "memoryGrantsAdmin.value.personName",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -12144,6 +12192,80 @@ export const argumentSpecs = {
   "memoryGrants.state.notGranted": {},
   "memoryGrants.state.ownerOptedOut": {},
   "memoryGrants.state.revoked": {},
+  "memoryGrantsAdmin.chip.ownerOptedOut": {},
+  "memoryGrantsAdmin.confirm.descInside": {},
+  "memoryGrantsAdmin.confirm.descOutside": {},
+  "memoryGrantsAdmin.confirm.descOutsideLocal": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.confirm.offFooter": {},
+  "memoryGrantsAdmin.confirm.outsideLocalLater": {},
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": {},
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": {},
+  "memoryGrantsAdmin.confirm.outsideTeam": {},
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": {},
+  "memoryGrantsAdmin.confirm.personalAdminAlert": {},
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": {},
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": {},
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.confirm.personalTeammates": {},
+  "memoryGrantsAdmin.confirm.submit": {},
+  "memoryGrantsAdmin.confirm.title": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.empty.detail": {},
+  "memoryGrantsAdmin.error.grantFailed": {
+    "name": "string",
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.error.loadFailed": {
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.error.retryLater": {},
+  "memoryGrantsAdmin.error.revokeFailed": {
+    "name": "string",
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.fact.offLead": {},
+  "memoryGrantsAdmin.fact.offPersonal": {},
+  "memoryGrantsAdmin.fact.onScope": {},
+  "memoryGrantsAdmin.fact.ownerControl": {},
+  "memoryGrantsAdmin.field.callableBy": {},
+  "memoryGrantsAdmin.field.destination": {},
+  "memoryGrantsAdmin.field.executionPlace": {},
+  "memoryGrantsAdmin.field.managedBy": {},
+  "memoryGrantsAdmin.field.model": {},
+  "memoryGrantsAdmin.field.owner": {},
+  "memoryGrantsAdmin.operator.bothOff": {},
+  "memoryGrantsAdmin.operator.offServerOff": {},
+  "memoryGrantsAdmin.operator.readToolsOff": {},
+  "memoryGrantsAdmin.section.description": {},
+  "memoryGrantsAdmin.section.title": {},
+  "memoryGrantsAdmin.status.grantedBy": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.status.notGranted": {},
+  "memoryGrantsAdmin.status.ownerOptedOut": {},
+  "memoryGrantsAdmin.status.revoked": {},
+  "memoryGrantsAdmin.status.revokedBy": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.switch.ariaLabel": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.value.callableAnyone": {},
+  "memoryGrantsAdmin.value.callableOnlyPerson": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.value.noOwner": {},
+  "memoryGrantsAdmin.value.ownerComputer": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.value.personName": {
+    "name": "string"
+  },
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -21470,6 +21592,54 @@ export interface MessageArgs {
   "memoryGrants.state.notGranted": Record<string, never>;
   "memoryGrants.state.ownerOptedOut": Record<string, never>;
   "memoryGrants.state.revoked": Record<string, never>;
+  "memoryGrantsAdmin.chip.ownerOptedOut": Record<string, never>;
+  "memoryGrantsAdmin.confirm.descInside": Record<string, never>;
+  "memoryGrantsAdmin.confirm.descOutside": Record<string, never>;
+  "memoryGrantsAdmin.confirm.descOutsideLocal": { name: string };
+  "memoryGrantsAdmin.confirm.offFooter": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideLocalLater": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideTeam": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": Record<string, never>;
+  "memoryGrantsAdmin.confirm.personalAdminAlert": Record<string, never>;
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": Record<string, never>;
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": Record<string, never>;
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": { name: string };
+  "memoryGrantsAdmin.confirm.personalTeammates": Record<string, never>;
+  "memoryGrantsAdmin.confirm.submit": Record<string, never>;
+  "memoryGrantsAdmin.confirm.title": { name: string };
+  "memoryGrantsAdmin.empty.detail": Record<string, never>;
+  "memoryGrantsAdmin.error.grantFailed": { name: string; reason: string };
+  "memoryGrantsAdmin.error.loadFailed": { reason: string };
+  "memoryGrantsAdmin.error.retryLater": Record<string, never>;
+  "memoryGrantsAdmin.error.revokeFailed": { name: string; reason: string };
+  "memoryGrantsAdmin.fact.offLead": Record<string, never>;
+  "memoryGrantsAdmin.fact.offPersonal": Record<string, never>;
+  "memoryGrantsAdmin.fact.onScope": Record<string, never>;
+  "memoryGrantsAdmin.fact.ownerControl": Record<string, never>;
+  "memoryGrantsAdmin.field.callableBy": Record<string, never>;
+  "memoryGrantsAdmin.field.destination": Record<string, never>;
+  "memoryGrantsAdmin.field.executionPlace": Record<string, never>;
+  "memoryGrantsAdmin.field.managedBy": Record<string, never>;
+  "memoryGrantsAdmin.field.model": Record<string, never>;
+  "memoryGrantsAdmin.field.owner": Record<string, never>;
+  "memoryGrantsAdmin.operator.bothOff": Record<string, never>;
+  "memoryGrantsAdmin.operator.offServerOff": Record<string, never>;
+  "memoryGrantsAdmin.operator.readToolsOff": Record<string, never>;
+  "memoryGrantsAdmin.section.description": Record<string, never>;
+  "memoryGrantsAdmin.section.title": Record<string, never>;
+  "memoryGrantsAdmin.status.grantedBy": { name: string };
+  "memoryGrantsAdmin.status.notGranted": Record<string, never>;
+  "memoryGrantsAdmin.status.ownerOptedOut": Record<string, never>;
+  "memoryGrantsAdmin.status.revoked": Record<string, never>;
+  "memoryGrantsAdmin.status.revokedBy": { name: string };
+  "memoryGrantsAdmin.switch.ariaLabel": { name: string };
+  "memoryGrantsAdmin.value.callableAnyone": Record<string, never>;
+  "memoryGrantsAdmin.value.callableOnlyPerson": { name: string };
+  "memoryGrantsAdmin.value.noOwner": Record<string, never>;
+  "memoryGrantsAdmin.value.ownerComputer": { name: string };
+  "memoryGrantsAdmin.value.personName": { name: string };
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;

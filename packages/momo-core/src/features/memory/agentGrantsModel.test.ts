@@ -14,6 +14,7 @@ import {
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNERS,
   TEAM_MEMORY_ADMIN_GRANT_REQUIRED_CODE,
   agentClassificationDisplay,
+  agentExecutionPlaceGroup,
   agentExecutionSide,
   canAdminGrantTeamMemory,
   canAdminRevokeTeamMemory,
@@ -21,6 +22,7 @@ import {
   canOwnerTurnOffTeamMemory,
   classifyAgentTeamMemoryGrantError,
   deriveAdminTeamMemoryGrantsEntry,
+  deriveMemoryOperatorSwitchNotice,
   deriveOwnerTeamMemoryGrantEntry,
   isAgentTeamMemoryGrantsAbsent,
   isTeamMemoryAdminRole,
@@ -448,5 +450,31 @@ describe("action capability predicates (R55 · R56)", () => {
     const optedOutWithoutGrant = { adminGranted: false, ownerOptedOut: true };
     expect(canOwnerTurnOffTeamMemory(optedOutWithoutGrant)).toBe(false);
     expect(canOwnerResumeTeamMemory(optedOutWithoutGrant)).toBe(false);
+  });
+});
+
+describe("three-way execution place display grouping and operator switches notice (#7410)", () => {
+  it("groups all server-hosted places into inside_server while separating local_machine and external_connection", () => {
+    expect(agentExecutionPlaceGroup("same_server")).toBe("inside_server");
+    expect(agentExecutionPlaceGroup("shared_runner")).toBe("inside_server");
+    expect(agentExecutionPlaceGroup("dedicated_runner")).toBe("inside_server");
+    expect(agentExecutionPlaceGroup("local_machine")).toBe("local_machine");
+    expect(agentExecutionPlaceGroup("external_connection")).toBe("external_connection");
+  });
+
+  it("derives the operator notice kind for all four boolean states and returns null when absent", () => {
+    expect(deriveMemoryOperatorSwitchNotice(undefined)).toBeNull();
+    expect(
+      deriveMemoryOperatorSwitchNotice({ readToolsEnabled: false, offServerDeliveryEnabled: false })
+    ).toBe("both_off");
+    expect(
+      deriveMemoryOperatorSwitchNotice({ readToolsEnabled: false, offServerDeliveryEnabled: true })
+    ).toBe("read_tools_off");
+    expect(
+      deriveMemoryOperatorSwitchNotice({ readToolsEnabled: true, offServerDeliveryEnabled: false })
+    ).toBe("off_server_off");
+    expect(
+      deriveMemoryOperatorSwitchNotice({ readToolsEnabled: true, offServerDeliveryEnabled: true })
+    ).toBeNull();
   });
 });
