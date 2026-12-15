@@ -2437,6 +2437,20 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
         )
+        // #7265 (ADR-0222 데이터 계약 「링크」) — 업무 링크: 읽기 · 확인은 사람 앱 세션만, 붙이기 · 떼기는 사람 앱
+        // 세션 또는 그 업무의 진행 에이전트. 상태 출처 external 은 서명된 GitHub 수신만 쓴다(테이블 트리거).
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links",
+            get(routes::work_item_links::list).post(routes::work_item_links::attach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}",
+            delete(routes::work_item_links::detach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
+            post(routes::work_item_links::confirm),
+        )
         // #7263 (ADR-0222 증보 2026-12-14 H2) — 함께하는 사람 · 에이전트 더하기 · 빼기(사람 앱 세션만, 집 채널의
         // 활성 비게스트 사람). 에이전트를 더하면 서버가 그 사람 이름으로 부르는 틀 글을 쓴다. 에이전트 · 개발자
         // 토큰 · 서명 호스트 표에는 줄이 없다.

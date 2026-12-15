@@ -540,6 +540,9 @@ mod tests {
             format!("/v1/workspaces/{ws}/work-items/1/close"),
             format!("/v1/workspaces/{ws}/work-items/1/assignee"),
             format!("/v1/workspaces/{ws}/work-items/1/events"),
+            format!("/v1/workspaces/{ws}/work-items/1/links"),
+            format!("/v1/workspaces/{ws}/work-items/1/links/{ws}"),
+            format!("/v1/workspaces/{ws}/work-items/1/links/{ws}/confirm"),
             format!("/v1/workspaces/{ws}/work-item-handoffs"),
             format!("/v1/workspaces/{ws}/work-item-handoffs/notifications"),
         ] {
