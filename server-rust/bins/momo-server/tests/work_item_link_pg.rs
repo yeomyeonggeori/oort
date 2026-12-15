@@ -449,6 +449,17 @@ async fn frame_count(su: &PgPool, ws: Uuid) -> i64 {
     .expect("count frames")
 }
 
+async fn changed_frame_count(su: &PgPool, ws: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.changed'",
+    )
+    .bind(ws)
+    .fetch_one(su)
+    .await
+    .expect("count changed frames")
+}
+
 async fn link_events(su: &PgPool, ws: Uuid, item: Uuid) -> Vec<(String, String, Option<Uuid>)> {
     sqlx::query_as(
         "SELECT code, origin, ref_link_id FROM work_item_event \
@@ -676,6 +687,7 @@ async fn attach_confirm_detach_over_http_keeps_agent_links_out_of_the_signal() {
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     let frames_before = frame_count(&su, a.id).await;
+    let changed_before = changed_frame_count(&su, a.id).await;
     let (status, body) = call_json(
         &http,
         Method::POST,
@@ -750,6 +762,15 @@ async fn attach_confirm_detach_over_http_keeps_agent_links_out_of_the_signal() {
     let (status, body) = call_json(&http, Method::POST, &confirm_url, &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["link"]["countsForSignal"], true);
+    // Re-confirming an already confirmed link is an early return: no new frame of either kind.
+    let (events_mid, changed_mid) = (
+        frame_count(&su, a.id).await,
+        changed_frame_count(&su, a.id).await,
+    );
+    let (status, _) = call_json(&http, Method::POST, &confirm_url, &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(frame_count(&su, a.id).await, events_mid);
+    assert_eq!(changed_frame_count(&su, a.id).await, changed_mid);
     let (_, list) = call_json(&http, Method::GET, &links, &owner, None).await;
     assert_eq!(list["signal"]["linkId"], agent_link.as_str());
     assert_eq!(list["signal"]["state"], "merged");
@@ -832,6 +853,20 @@ async fn attach_confirm_detach_over_http_keeps_agent_links_out_of_the_signal() {
     );
     assert!(rows.iter().all(|(_, _, link)| link.is_some()));
     assert_eq!(frame_count(&su, a.id).await - frames_before, 6);
+    // attach x3 + confirm + detach x2 each emit one thin `work_item.changed` frame in the same tx.
+    assert_eq!(changed_frame_count(&su, a.id).await - changed_before, 6);
+    // The frame is thin: only the item id and number, never a URL or title.
+    let fat: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.changed' \
+            AND (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(payload->'data'->'payload') k) \
+                IS DISTINCT FROM ARRAY['work_item_id','work_item_number']",
+    )
+    .bind(a.id)
+    .fetch_one(&su)
+    .await
+    .expect("count fat frames");
+    assert_eq!(fat, 0, "work_item.changed carries only id and number");
     // The merged read hands the link rows back with their link id.
     let (status, events) = call_json(
         &http,
