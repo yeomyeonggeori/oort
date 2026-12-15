@@ -360,11 +360,13 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                   testId="ai-link-row"
                   company={teamKeyCompany(formatMessage, link.baseUrl)}
                   keyText={
-                    configured
-                      ? maskedBearer(link.bearerLast4)
-                      : providerSourceLabel(link.source)
+                    legacy
+                      ? formatMessage("aiHub.teamKeys.legacyKey")
+                      : configured
+                        ? maskedBearer(link.bearerLast4)
+                        : providerSourceLabel(link.source)
                   }
-                  keyMono={configured}
+                  keyMono={configured && !legacy}
                   savedText={configured && link.updatedAtMs ? `${shortDate(link.updatedAtMs)} 저장` : null}
                   badge={formatMessage(AI_TEAM_KEYS_KEYS.firstKeyBadge)}
                   uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}

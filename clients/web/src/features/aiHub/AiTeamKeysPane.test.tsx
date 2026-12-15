@@ -338,6 +338,25 @@ describe("운영자 화면", () => {
     expect(q("ai-team-add")).toBeNull();
   });
 
+  it("가린 상태로 되살린 옛 OAuth 링크(#7281): 키 칸은 「내부용 · 새로 만들 수 없음」이고 끝자리가 없다", async () => {
+    // #7248 뒤 서버 모양: 종류만 `oauth-openai`, 계정 메타 없음(끝자리가 남아 있어도 보이지 않아야 한다).
+    const refilled = {
+      ...KEY_LINK,
+      baseUrl: "https://chatgpt.com/backend-api/codex",
+      endpointLabel: "ChatGPT",
+      credentialKind: "oauth-openai",
+    };
+    vi.mocked(fetchProviderLink).mockResolvedValue(refilled);
+    koreanMode = true;
+    mount();
+    const row = await until("ai-link-row");
+    expect(row.textContent).toContain("내부용 · 새로 만들 수 없음");
+    expect(row.textContent).toContain("읽기 전용");
+    expect(row.textContent).not.toContain("7c1e");
+    expect(row.textContent).not.toContain("저장된 키 없음");
+    expect(q("ai-link-check")).toBeNull();
+  });
+
   it("끊기: 누르면 이 키로 대답하는 에이전트 이름이 든 확인 창이 뜬다", async () => {
     mount();
     await until("ai-link-row");
