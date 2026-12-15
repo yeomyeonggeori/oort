@@ -21,8 +21,12 @@ import { createGlassCopy } from "./appearance/glassCopy";
 import type { PlainMessageKey } from "./settingsNav";
 
 // =============================================================================
-// #7422 AC 2: 빈 상태 · 권한 안내 · 건수의 전후 실행을 모든 지원 언어(7개 로케일)에서
-// 대조해 보간 실패 0건임을 검증한다.
+// #7422 AC 2: 빈 상태 · 권한 안내 · 건수의 전후 실행을 지원 언어에서 대조해 보간 실패 0건임을
+// 검증한다.
+//   - settings.* 키: 7개 로케일 모두에서 「그 언어 사전에 키가 실제로 있다」를 단정한다.
+//     영어 폴백(fallbackCatalog)은 빈 사전으로 꺼 두므로 키가 없으면 SAFE_MESSAGE가 되어 실패한다.
+//   - memory.* 키: ja-JP · zh-Hans · zh-Hant · es-419 · fr-FR 사전에는 아직 memory 키가 0개라
+//     (번역은 이번 PR 범위 밖, 별도 이슈) 한국어 · 영어만 단정한다. 그 네 언어는 아직 영어로 나온다.
 // =============================================================================
 
 const ALL_LOCALES: readonly SupportedLocale[] = [
@@ -34,6 +38,16 @@ const ALL_LOCALES: readonly SupportedLocale[] = [
   "es-419",
   "fr-FR",
 ];
+
+// memory.* 키가 아직 사전에 없는 언어(영어로 나옴). 번역이 채워지면 이 목록에서 뺀다.
+const MEMORY_UNTRANSLATED: readonly SupportedLocale[] = ["ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR"];
+
+/** 키의 접두에 따라 사전 존재를 단정할 로케일 목록. */
+function localesFor(key: string): readonly SupportedLocale[] {
+  return key.startsWith("memory.")
+    ? ALL_LOCALES.filter((l) => !MEMORY_UNTRANSLATED.includes(l))
+    : ALL_LOCALES;
+}
 
 const UNRESOLVED_PLACEHOLDER = /\{[a-zA-Z0-9_]+\}/;
 
@@ -47,7 +61,7 @@ const appLocales = new Map<SupportedLocale, AppLocale>();
 function makeAppLocaleFor(locale: SupportedLocale, catalog: LoadedCatalog): AppLocale {
   const base = resolveLocaleContext("en-US", { languages: [locale], timeZone: "Asia/Seoul" });
   const context = { ...base, messageLocale: locale };
-  const service = createLocaleService({ ...context, catalog });
+  const service = createLocaleService({ ...context, catalog, fallbackCatalog: {} });
   const snapshot = {
     preference: locale,
     context,
@@ -88,15 +102,22 @@ function formatIn<K extends MessageKey>(
   key: K,
   ...rest: MessageArgs[K] extends Record<string, never> ? [] : [MessageArgs[K]]
 ): string {
+  // 영어 폴백을 끈다: 선택 언어 사전에 키가 없으면 SAFE_MESSAGE가 되어 아래 단정이 실패한다.
+  const catalog = catalogs.get(locale);
+  expect(
+    Object.hasOwn(catalog ?? {}, key),
+    `${locale} 사전에 ${key} 키가 있어야 한다 (영어 폴백 금지)`
+  ).toBe(true);
   const service = createMessageService({
     messageLocale: locale,
-    catalog: catalogs.get(locale),
+    catalog,
+    fallbackCatalog: {},
   });
   return (service.formatMessage as (k: K, a?: unknown) => string)(key, rest[0]);
 }
 
-describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 상태 · 권한 안내 · 건수)", () => {
-  it("빈 상태 문구(settings · memory)가 7개 지원 언어 모두에서 보간 실패 0건으로 출력된다", () => {
+describe("#7422 settings 7개 언어 · memory 한국어 · 영어 보간 대조, memory의 일본어 · 중국어 둘 · 스페인어 · 프랑스어는 아직 영어로 나옴 (빈 상태 · 권한 안내 · 건수)", () => {
+  it("빈 상태 문구: settings는 7개 언어, memory는 한국어 · 영어(나머지 네 언어는 아직 영어)에서 사전 키가 있고 보간 실패 0건이다", () => {
     const emptyKeys: readonly PlainMessageKey[] = [
       // settings 빈 상태
       "settings.agentCreds.emptyHeadline",
@@ -120,8 +141,8 @@ describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 
       "memory.missed.empty",
     ];
 
-    for (const locale of ALL_LOCALES) {
-      for (const key of emptyKeys) {
+    for (const key of emptyKeys) {
+      for (const locale of localesFor(key)) {
         const text = formatIn(locale, key);
         expect(text.trim().length, `${locale} ${key}`).toBeGreaterThan(0);
         expect(text, `${locale} ${key}`).not.toMatch(UNRESOLVED_PLACEHOLDER);
@@ -136,7 +157,7 @@ describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 
     );
   });
 
-  it("권한 안내 문구(settings · memory)가 7개 지원 언어 모두에서 보간 실패 0건으로 출력된다", () => {
+  it("권한 안내 문구: settings는 7개 언어, memory는 한국어 · 영어(나머지 네 언어는 아직 영어)에서 사전 키가 있고 보간 실패 0건이다", () => {
     const permissionKeys: readonly PlainMessageKey[] = [
       // settings 권한 안내
       "settings.desktopNotif.desktopDefaultDetail",
@@ -160,8 +181,8 @@ describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 
       "memory.settings.denied",
     ];
 
-    for (const locale of ALL_LOCALES) {
-      for (const key of permissionKeys) {
+    for (const key of permissionKeys) {
+      for (const locale of localesFor(key)) {
         const text = formatIn(locale, key);
         expect(text.trim().length, `${locale} ${key}`).toBeGreaterThan(0);
         expect(text, `${locale} ${key}`).not.toMatch(UNRESOLVED_PLACEHOLDER);
@@ -175,7 +196,7 @@ describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 
     );
   });
 
-  it("건수 · 수치 보간 문구(settings · memory)가 7개 지원 언어 모두에서 0·1·5·12 경계값으로 보간 실패 0건이다", () => {
+  it("건수 · 수치 보간 문구: settings는 7개 언어, memory는 한국어 · 영어(나머지 네 언어는 아직 영어)에서 0·1·5·12 경계값으로 보간 실패 0건이다", () => {
     const counts = [0, 1, 5, 12] as const;
 
     for (const locale of ALL_LOCALES) {
@@ -202,7 +223,8 @@ describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 
         expect(glass.valueText(85), `${locale} glass.valueText`).toContain("85");
         expect(glass.valueText(85), `${locale} glass.valueText`).not.toMatch(UNRESOLVED_PLACEHOLDER);
 
-        // memory 건수 보간
+        // memory 건수 보간 (사전에 memory 키가 있는 한국어 · 영어만; 나머지 네 언어는 아직 영어)
+        if (MEMORY_UNTRANSLATED.includes(locale)) continue;
         const limit = formatIn(locale, "memory.browser.limit", { count: n });
         expect(limit, `${locale} memory.browser.limit(${n})`).toContain(String(n));
         expect(limit, `${locale} memory.browser.limit(${n})`).not.toMatch(UNRESOLVED_PLACEHOLDER);
@@ -229,7 +251,7 @@ describe("#7422 settings · memory 7개 지원 언어 전수 보간 대조 (빈 
     }
   });
 
-  it("DesktopNotificationPermissionPanel: 7개 지원 언어에서 권한 경계(default 양성 · denied 음성)와 문구가 보간 실패 0건으로 렌더된다", () => {
+  it("DesktopNotificationPermissionPanel(settings 키만 사용): 7개 지원 언어에서 권한 경계(default 양성 · denied 음성)와 문구가 보간 실패 0건으로 렌더된다", () => {
     const renderedByLocale = new Map<SupportedLocale, string>();
 
     for (const locale of ALL_LOCALES) {
