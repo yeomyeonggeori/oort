@@ -1042,7 +1042,7 @@ export function ChannelMemberPanel({
       </Tooltip>
       <DialogContent
         opener={triggerRef.current}
-        className="gap-0 overflow-hidden"
+        className="dialog-panel-full gap-0 overflow-hidden"
         data-testid="channel-member-panel"
         data-roster-status={status}
         aria-busy={status === "loading" || undefined}

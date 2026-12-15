@@ -5393,6 +5393,13 @@
   inline-size: 100%;
 }
 
+/* 512px 미만에서 화면 폭 전체(100%)를 전제로 발치 실패 문턱(#5711)과 둘째 층 `@container`
+ * 양보 문턱(#6527 · #6571 · #6614)이 맞춰진 창(`ChannelMemberPanel`)이 기존 폭 계약을
+ * 유지하도록 `dialog-panel`의 좌우 16px 여백을 되돌린다(#7486). */
+@utility dialog-panel-full {
+  inline-size: 100%;
+}
+
 /* 창 몸(`DialogBody`)의 위 · 아래 스크롤 가장자리 선(#7486, M4 Q10).
  * 넘침이 없으면 선 0개, 가려진 쪽(`data-scroll-top="true"` · `data-scroll-bottom="true"`)에만
  * 1px `--line`을 띄운다. 절대 위치 가상 요소라 머리 · 발의 위치 변화는 0px이고,

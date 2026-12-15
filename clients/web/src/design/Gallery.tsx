@@ -2506,16 +2506,16 @@ function DialogComponentsGallery() {
                     onOpenAutoFocus={preventAutoFocus}
                   >
                     <DialogHeader
-                      icon={<Hash aria-hidden="true" />}
-                      title={t("timeline.channelLeave.title")}
-                      description={t("timeline.channelLeave.bodyPublicBrowse", {
-                        name: t("common.dialogGallery.sampleChannelName"),
+                      icon={<User aria-hidden="true" />}
+                      title={t("directory.lifecycle.removeTitle", {
+                        name: galleryMember().displayName,
                       })}
+                      description={t("directory.lifecycle.removeLeaves")}
                     />
                     <DialogFooter
-                      cancelLabel={t("timeline.channelLeave.cancel")}
+                      cancelLabel={t("directory.lifecycle.cancel")}
                       onCancel={() => undefined}
-                      primaryLabel={t("timeline.channelLeave.confirm")}
+                      primaryLabel={t("directory.lifecycle.removeAction")}
                       primaryTone="destructive"
                       onPrimary={() => undefined}
                     />
