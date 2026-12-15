@@ -82,6 +82,8 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("{0} must be >= 0")]
+    MustBeNonNegative(&'static str),
     #[error(
         "push drain is enabled but no relay signing key is configured: set \
          MOMO_PUSH_RELAY_PRIVATE_KEY_PATH to an Ed25519 key, or set \
@@ -217,6 +219,12 @@ pub struct NotifierConfig {
     /// payload that expires after 30 days does not need the 300 ms tier-sweep
     /// cadence the loop used to borrow.
     pub share_retention_interval: Duration,
+    /// #7414 (ADR-0196 증보 2026-12-14 D29 · ADR-0200): `MOMO_TOOL_MESSAGE_RETENTION_DAYS`
+    /// (default 30; `0` disables pruning; negative values refuse to boot).
+    pub tool_message_retention_days: i32,
+    /// #7414: `MOMO_TOOL_MESSAGE_RETENTION_BATCH` (default 100, clamped `1..=500`) — max
+    /// `tool_call` / `tool_result` rows pruned per workspace per tick.
+    pub tool_message_retention_batch: i64,
     /// ADR-0200 D1-4 (#3744): when the stall sweep ends a hosted run whose agent went quiet.
     /// `MOMO_RUN_LEASE_ABANDON_HOURS` (2, clamped 1..=168): the lease expired this long ago, no
     /// one re-claimed it and the run has had no event. `MOMO_RUN_UNCLAIMED_EXPIRE_HOURS` (24,
@@ -251,6 +259,36 @@ fn env_number_from<T: std::str::FromStr>(
             .map_err(|_| ConfigError::NotANumber(key)),
         None => Ok(fallback),
     }
+}
+
+/// Parse `(retention_days, batch)` for the built-in agent tool message retention sweep (#7414).
+///
+/// * `MOMO_TOOL_MESSAGE_RETENTION_DAYS`: default 30, `0` = disabled ("정리 안 함"), negative =
+///   boot refusal.
+/// * `MOMO_TOOL_MESSAGE_RETENTION_BATCH`: default 100, clamped `1..=500`.
+pub(crate) fn tool_message_retention_from(
+    get: &dyn Fn(&str) -> Option<String>,
+) -> Result<(i32, i64), ConfigError> {
+    let days = env_number_from(
+        get,
+        "MOMO_TOOL_MESSAGE_RETENTION_DAYS",
+        momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_DAYS,
+    )?;
+    if days < 0 {
+        return Err(ConfigError::MustBeNonNegative(
+            "MOMO_TOOL_MESSAGE_RETENTION_DAYS",
+        ));
+    }
+    let batch = env_number_from(
+        get,
+        "MOMO_TOOL_MESSAGE_RETENTION_BATCH",
+        momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_BATCH,
+    )?
+    .clamp(
+        momo_messaging::MIN_TOOL_MESSAGE_RETENTION_BATCH,
+        momo_messaging::MAX_TOOL_MESSAGE_RETENTION_BATCH,
+    );
+    Ok((days, batch))
 }
 
 /// The huddle sweep part of the config, read through `get` so a test can hand
@@ -313,6 +351,8 @@ impl NotifierConfig {
         // LiveKit call per active huddle, so it must never inherit the 300 ms
         // poll cadence.
         let huddle_sweep_ms: u64 = env_number("MOMO_HUDDLE_SWEEP_INTERVAL_MS", 30_000u64)?;
+        let (tool_message_retention_days, tool_message_retention_batch) =
+            tool_message_retention_from(&env)?;
 
         Ok(NotifierConfig {
             database_url,
@@ -356,6 +396,8 @@ impl NotifierConfig {
             share_retention_interval: Duration::from_millis(
                 env_number("MOMO_SHARE_RETENTION_INTERVAL_MS", 600_000u64)?.max(10_000),
             ),
+            tool_message_retention_days,
+            tool_message_retention_batch,
             run_stall: momo_outbox::StallPolicy {
                 lease_grace_seconds: env_number("MOMO_RUN_LEASE_ABANDON_HOURS", 2i64)?
                     .clamp(1, 168)
@@ -393,6 +435,8 @@ impl NotifierConfig {
             share_retention_database_url: None,
             work_permission_sweep_database_url: None,
             share_retention_interval: Duration::from_millis(300),
+            tool_message_retention_days: momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_DAYS,
+            tool_message_retention_batch: momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_BATCH,
             run_stall: momo_outbox::StallPolicy::default(),
         }
     }
@@ -678,5 +722,58 @@ mod tests {
         assert_eq!(config.sweep_interval, Duration::from_millis(300));
         assert_eq!(config.lifecycle_claim_delay_seconds, 5);
         assert_eq!(config.host_offline_grace_seconds, 90);
+        assert_eq!(config.tool_message_retention_days, 30);
+        assert_eq!(config.tool_message_retention_batch, 100);
+    }
+
+    #[test]
+    fn t7414_tool_message_retention_config_defaults_allows_zero_and_rejects_negative() {
+        let lookup = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_string())
+            }
+        };
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[])).unwrap(),
+            (30, 100)
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "0")]))
+                .unwrap(),
+            (0, 100)
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[
+                ("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "14"),
+                ("MOMO_TOOL_MESSAGE_RETENTION_BATCH", "50"),
+            ]))
+            .unwrap(),
+            (14, 50)
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_BATCH", "0"),]))
+                .unwrap()
+                .1,
+            1
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_BATCH", "9999"),]))
+                .unwrap()
+                .1,
+            500
+        );
+        assert!(matches!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "-1")])),
+            Err(ConfigError::MustBeNonNegative(
+                "MOMO_TOOL_MESSAGE_RETENTION_DAYS"
+            ))
+        ));
+        assert!(matches!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "abc")])),
+            Err(ConfigError::NotANumber("MOMO_TOOL_MESSAGE_RETENTION_DAYS"))
+        ));
     }
 }

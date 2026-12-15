@@ -205,6 +205,8 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/thread_follow.rs", "followed_unread_by_channel_in_tx", "message", 1, Floor, "followed thread counts"),
     ("crates/momo-messaging/src/thread_follow.rs", "mark_followed_threads_read_in_tx", "message", 1, Floor, "followed threads read"),
     ("crates/momo-messaging/src/thread_follow.rs", "thread_follow_views_in_tx", "message", 1, Floor, "followed thread list"),
+    ("crates/momo-messaging/src/tool_message_retention.rs", "prune_expired_tool_messages_in_tx", "message", 2, Machine, "tool message payload retention sweep (#7414, ADR-0196 D29): the notifier tick, no human requester; selects agent-authored tool_call/tool_result rows past the window and blanks their payload; answers two counts only, no message content; no agent sits in a human 1:1 (D20)"),
+    ("crates/momo-messaging/src/tool_message_retention.rs", "workspaces_with_expired_tool_messages", "message", 1, Machine, "tool message payload retention sweep (#7414, ADR-0196 D29): the notifier's cross-tenant read; answers workspace ids only, no message content"),
     ("crates/momo-outbox/src/gateway.rs", "claim_hosted_gateway_jobs_in_tx", "message", 1, Machine, "teammate_call_stop_sql!: the claim predicate reads a resume job's run trigger author id only, never sent (#6760)"),
     ("crates/momo-push/src/judgment.rs", "judge_targets_for_source", "message", 4, Machine, "notifier; a push carries ids only"),
     ("crates/momo-push/src/refine.rs", "refine_targets", "message", 1, Floor, "notifier and the presence route"),
