@@ -14051,6 +14051,180 @@ export const catalog: MessageCatalog = {
       "value": "Time options"
     }
   ],
+  "common.dialogGallery.blockedReason": [
+    {
+      "type": 0,
+      "value": "Blocked by admin: Reactions. Opens right away when allowed again."
+    }
+  ],
+  "common.dialogGallery.confirmLabel": [
+    {
+      "type": 0,
+      "value": "Short confirm dialog (24px padding · destructive confirm)"
+    }
+  ],
+  "common.dialogGallery.factAllChannels": [
+    {
+      "type": 0,
+      "value": "All channels I can view"
+    }
+  ],
+  "common.dialogGallery.factHoursAgo": [
+    {
+      "type": 0,
+      "value": "3 hours ago"
+    }
+  ],
+  "common.dialogGallery.factToolClaude": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "common.dialogGallery.heading": [
+    {
+      "type": 0,
+      "value": "Dialog components"
+    }
+  ],
+  "common.dialogGallery.inputLabel": [
+    {
+      "type": 0,
+      "value": "Input dialog (cancel focus · no X)"
+    }
+  ],
+  "common.dialogGallery.longBodyHint": [
+    {
+      "type": 0,
+      "value": "When a long body scrolls, a 1px line appears only on the occluded side while the header and footer stay still."
+    }
+  ],
+  "common.dialogGallery.sampleChannelName": [
+    {
+      "type": 0,
+      "value": "deploy"
+    }
+  ],
+  "common.dialogGallery.scrollDescription": [
+    {
+      "type": 0,
+      "value": "This agent runs outside the server. When enabled, team memory goes to the destination below."
+    }
+  ],
+  "common.dialogGallery.scrollLabel": [
+    {
+      "type": 0,
+      "value": "Long body dialog (scroll edge lines)"
+    }
+  ],
+  "common.dialogGallery.scrollTitle": [
+    {
+      "type": 0,
+      "value": "Allow team memory for External Analysis Bot?"
+    }
+  ],
+  "common.dialogGallery.unselectedSample": [
+    {
+      "type": 0,
+      "value": "View members · Start DM · Mark read"
+    }
+  ],
+  "common.dialogGallery.viewDeleteAction": [
+    {
+      "type": 0,
+      "value": "Delete connection"
+    }
+  ],
+  "common.dialogGallery.viewDescription": [
+    {
+      "type": 0,
+      "value": "What this connection can do and what it did recently."
+    }
+  ],
+  "common.dialogGallery.viewLabel": [
+    {
+      "type": 0,
+      "value": "View dialog (close X · left danger entry)"
+    }
+  ],
+  "common.dialogGallery.viewTitle": [
+    {
+      "type": 0,
+      "value": "Laptop Claude Code"
+    }
+  ],
+  "common.dialogGroup.sends": [
+    {
+      "type": 0,
+      "value": "Sends these"
+    }
+  ],
+  "common.dialogGroup.whenEnabled": [
+    {
+      "type": 0,
+      "value": "When enabled"
+    }
+  ],
+  "common.dialogGroup.write": [
+    {
+      "type": 0,
+      "value": "Write"
+    }
+  ],
+  "common.dialogScope.memoryEvidence": [
+    {
+      "type": 0,
+      "value": "Evidence messages"
+    }
+  ],
+  "common.dialogScope.memoryItems": [
+    {
+      "type": 0,
+      "value": "Memory items"
+    }
+  ],
+  "common.dialogScope.react": [
+    {
+      "type": 0,
+      "value": "Reactions"
+    }
+  ],
+  "common.dialogScope.readChannels": [
+    {
+      "type": 0,
+      "value": "Channels · Messages · Inbox"
+    }
+  ],
+  "common.dialogScope.summary": [
+    {
+      "type": 0,
+      "value": "Available "
+    },
+    {
+      "type": 2,
+      "value": "available",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Blocked "
+    },
+    {
+      "type": 2,
+      "value": "blocked",
+      "style": null
+    }
+  ],
+  "common.dialogScope.unselected": [
+    {
+      "type": 0,
+      "value": "Not selected: "
+    },
+    {
+      "type": 1,
+      "value": "items"
+    }
+  ],
   "common.floatingGallery.formatBarLabel": [
     {
       "type": 0,

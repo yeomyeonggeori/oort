@@ -2077,6 +2077,180 @@ export const catalog: MessageCatalog = {
       "value": "時間清單"
     }
   ],
+  "common.dialogGallery.blockedReason": [
+    {
+      "type": 0,
+      "value": "管理員已封鎖: 回應。重新允許後會立即開放。"
+    }
+  ],
+  "common.dialogGallery.confirmLabel": [
+    {
+      "type": 0,
+      "value": "簡短確認對話框 (24px 留白 · 危險確認)"
+    }
+  ],
+  "common.dialogGallery.factAllChannels": [
+    {
+      "type": 0,
+      "value": "我可以檢視的所有頻道"
+    }
+  ],
+  "common.dialogGallery.factHoursAgo": [
+    {
+      "type": 0,
+      "value": "3小時前"
+    }
+  ],
+  "common.dialogGallery.factToolClaude": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "common.dialogGallery.heading": [
+    {
+      "type": 0,
+      "value": "對話框元件"
+    }
+  ],
+  "common.dialogGallery.inputLabel": [
+    {
+      "type": 0,
+      "value": "輸入對話框 (焦點在取消 · 無 X)"
+    }
+  ],
+  "common.dialogGallery.longBodyHint": [
+    {
+      "type": 0,
+      "value": "長內文捲動時僅在被遮住的一側顯示 1px 邊線，頁首與頁尾不會移動。"
+    }
+  ],
+  "common.dialogGallery.sampleChannelName": [
+    {
+      "type": 0,
+      "value": "deploy"
+    }
+  ],
+  "common.dialogGallery.scrollDescription": [
+    {
+      "type": 0,
+      "value": "此代理程式在伺服器外執行。開啟後會將團隊記憶傳送至下方位置。"
+    }
+  ],
+  "common.dialogGallery.scrollLabel": [
+    {
+      "type": 0,
+      "value": "長內文對話框 (捲動邊緣線)"
+    }
+  ],
+  "common.dialogGallery.scrollTitle": [
+    {
+      "type": 0,
+      "value": "要允許外部分析機器人使用團隊記憶嗎？"
+    }
+  ],
+  "common.dialogGallery.unselectedSample": [
+    {
+      "type": 0,
+      "value": "檢視成員 · 發起私訊 · 標記已讀"
+    }
+  ],
+  "common.dialogGallery.viewDeleteAction": [
+    {
+      "type": 0,
+      "value": "刪除連線"
+    }
+  ],
+  "common.dialogGallery.viewDescription": [
+    {
+      "type": 0,
+      "value": "此連線可執行的操作與最近活動。"
+    }
+  ],
+  "common.dialogGallery.viewLabel": [
+    {
+      "type": 0,
+      "value": "檢視對話框 (關閉 X · 左側危險入口)"
+    }
+  ],
+  "common.dialogGallery.viewTitle": [
+    {
+      "type": 0,
+      "value": "筆電 Claude Code"
+    }
+  ],
+  "common.dialogGroup.sends": [
+    {
+      "type": 0,
+      "value": "將傳送這些內容"
+    }
+  ],
+  "common.dialogGroup.whenEnabled": [
+    {
+      "type": 0,
+      "value": "開啟後"
+    }
+  ],
+  "common.dialogGroup.write": [
+    {
+      "type": 0,
+      "value": "寫入"
+    }
+  ],
+  "common.dialogScope.memoryEvidence": [
+    {
+      "type": 0,
+      "value": "依據訊息"
+    }
+  ],
+  "common.dialogScope.memoryItems": [
+    {
+      "type": 0,
+      "value": "記憶項目"
+    }
+  ],
+  "common.dialogScope.react": [
+    {
+      "type": 0,
+      "value": "回應"
+    }
+  ],
+  "common.dialogScope.readChannels": [
+    {
+      "type": 0,
+      "value": "頻道 · 訊息 · 收件匣"
+    }
+  ],
+  "common.dialogScope.summary": [
+    {
+      "type": 0,
+      "value": "可用 "
+    },
+    {
+      "type": 2,
+      "value": "available",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 已封鎖 "
+    },
+    {
+      "type": 2,
+      "value": "blocked",
+      "style": null
+    }
+  ],
+  "common.dialogScope.unselected": [
+    {
+      "type": 0,
+      "value": "未選擇: "
+    },
+    {
+      "type": 1,
+      "value": "items"
+    }
+  ],
   "common.floatingGallery.formatBarLabel": [
     {
       "type": 0,

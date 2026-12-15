@@ -347,6 +347,24 @@ describe("반경 축", () => {
     expect(read("card.tsx")).toMatch(/\brounded-2xl\b/);
     expect(read("dialog.tsx")).toMatch(/\brounded-2xl\b/);
   });
+
+  it("창 부품 토큰과 규칙(#7486): --spacing-dialog-fact-min 140px, 역할 무관 dialog-panel, dialog-scroll-edge", () => {
+    const factMin = SPACING.find((step) => step.name === "dialog-fact-min");
+    expect(factMin?.px).toBe(140);
+
+    const dialogPanel = /@utility dialog-panel\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(dialogPanel).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
+    expect(dialogPanel).not.toContain('role="alertdialog"');
+
+    const scrollEdge = /@utility dialog-scroll-edge\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(scrollEdge).toContain('&[data-scroll-top="true"]::before');
+    expect(scrollEdge).toContain('&[data-scroll-bottom="true"]::after');
+    expect(scrollEdge).toContain("background-color: var(--line);");
+
+    const factsGrid = /@utility dialog-facts-grid\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(factsGrid).toContain("var(--spacing-dialog-fact-min)");
+    expect(factsGrid).toContain("50%");
+  });
 });
 
 // -----------------------------------------------------------------------------

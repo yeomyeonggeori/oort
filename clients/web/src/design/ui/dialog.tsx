@@ -1,23 +1,29 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { ArrowUpRight, CircleHelp, Hourglass, Trash2, UserRoundCheck, X } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { MODAL_CONTENT_MOTION, MODAL_OVERLAY_MOTION } from "@/design/motion";
+import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useDismissOnEntry } from "@/lib/useDismissOnEntry";
 
 // shadcn/ui new-york Dialog (vendored, Radix primitive). The ⌘K palette
-// consumes this same Root (`QuickSwitcher` PaletteLayer), not cmdk's
-// `Command.Dialog`. A form dialog needs the root directly, so it is vendored
-// here rather than hand-rolled (design-taste-web §1: reach for the primitive).
+// consumes this same Root (QuickSwitcher PaletteLayer), not cmdk.
+// A form dialog needs the root directly, so it is vendored here rather than
+// hand-rolled (design-taste-web §1: reach for the primitive).
 //
 // House deviations from stock shadcn:
-//   - no built-in ✕ button. A dialog here closes with Esc and with its own
-//     trailing 취소 button, and a third affordance in the corner is the web-card
-//     tell, not an accessibility gain.
+//   - Q7 close X rule (#7486, modal redesign M4): viewing dialogs with no
+//     cancel button render one close X in DialogHeader (34px circle IconButton,
+//     16px icon, Tooltip) and receive initial focus there. Confirmation and
+//     input dialogs render 0 X buttons, close via Esc and their trailing
+//     secondary cancel button, and receive initial focus on cancel.
 //   - enter/exit is ADR-0179 D4 (open 200 / close 150) via motion.ts constants.
 //     Radix Presence waits for the CSS animation on data-state=closed only when
-//     Content stays mounted through close. `{open && <DialogContent/>}` unmounts
-//     the Presence subtree first and the exit never plays. forceMount is not
-//     added.
+//     Content stays mounted through close. Unmounting Content before close
+//     skips the exit animation. forceMount is not added.
 
 /**
  * Radix Root with one addition: a notification landing closes it (#4667).
@@ -57,7 +63,7 @@ export const DialogClose = DialogPrimitive.Close;
 
 export type DialogFocusTarget = Pick<HTMLElement, "isConnected" | "focus">;
 
-/** Returns focus to a programmatic dialog's opener when it still exists. */
+/** Returns focus to a programmatic dialog opener when it still exists. */
 export function restoreDialogOpenerFocus(opener: DialogFocusTarget | null): boolean {
   if (!opener?.isConnected) return false;
   opener.focus();
@@ -75,7 +81,7 @@ function resolveDialogOpener(opener: DialogOpener): DialogFocusTarget | null {
 }
 
 /**
- * Restores focus after Radix's trap `useEffect` cleanup and before its
+ * Restores focus after Radix trap `useEffect` cleanup and before its
  * `onCloseAutoFocus` `setTimeout(0)`. Layout is too early: the trap is still
  * listening and pulls the caret back into the unmounting panel. The timeout is
  * too late: Playwright sees `detached` on the next animation frame (#1865 H-3).
@@ -97,7 +103,7 @@ export function useRestoreFocusOnClose(open: boolean, opener: DialogOpener): voi
 }
 
 /**
- * The scrim. `bg-scrim`, not `bg-ink/20`: the overlay's job is to push the page
+ * The scrim. `bg-scrim`, not `bg-ink/20`: the overlay job is to push the page
  * back, and ink is nearly white in dark mode, so borrowing it there brightened
  * the app and left the panel darker than its own surroundings. `--scrim`
  * darkens in both schemes and tokens.contrast.test.ts measures that it does.
@@ -131,14 +137,30 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
  * had never heard of (R2 M7, tokens.md §4). Naming the class in this comment
  * would be enough for Tailwind to emit it, so it is not named.
  *
- * Closing returns the caret to whatever opened the dialog. Radix's own
+ * Closing returns the caret to whatever opened the dialog. Radix own
  * `onCloseAutoFocus` focuses `DialogTrigger`, and every dialog in this app is
  * opened programmatically (a sidebar button, a command palette item), so that
  * ref is null and focus fell to `<body>`: a keyboard reader who opened the form
  * from the sidebar + lost their place and had to Tab from the top of the
- * document. The opener is captured during the first render, before Radix's
+ * document. The opener is captured during the first render, before Radix
  * focus scope has moved anything, and restored on the way out.
  */
+interface DialogChromeContextValue {
+  closeButtonRef: React.MutableRefObject<HTMLButtonElement | null>;
+  cancelButtonRef: React.MutableRefObject<HTMLButtonElement | null>;
+}
+
+const DialogChromeContext = React.createContext<DialogChromeContextValue | null>(null);
+
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
+  if (!ref) return;
+  if (typeof ref === "function") {
+    ref(value);
+  } else {
+    (ref as React.MutableRefObject<T | null>).current = value;
+  }
+}
+
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -146,59 +168,75 @@ export const DialogContent = React.forwardRef<
     opener?: DialogFocusTarget | null;
     /** 포털 목적지. 생략하면 document.body. */
     container?: HTMLElement | null;
-    /** 패널 움직임. 생략하면 `MODAL_CONTENT_MOTION`(줌 + 페이드). 화면 전체가 뷰어인 표면(라이트박스)이 불투명도만 쓰려고 바꾼다. */
+    /** 패널 움직임. 생략하면 MODAL_CONTENT_MOTION(줌 + 페이드). 화면 전체가 뷰어인 표면(라이트박스)이 불투명도만 쓰려고 바꾼다. */
     motion?: string;
     /** Stages animate their scrim beside a floating hero while keeping the focus trap open. */
     overlayMotion?: string;
     overlayRef?: React.Ref<HTMLDivElement>;
   }
->(({ className, children, onCloseAutoFocus, opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
-  // `document.activeElement` 추정은 Chromium에서만 맞다. WebKit은 마우스 클릭으로
-  // <button>에 포커스를 주지 않아 캡처값이 <body>가 되고, 닫힐 때 돌려줄 자리가
-  // 사라진다 — 데스크톱 셸이 WKWebView이므로 배포 대상의 절반이 그쪽이다.
-  // 호출부가 실제 엘리먼트를 알고 있으면 `opener`로 넘겨라. 추정은 폴백이다.
+>(({ className, children, onOpenAutoFocus, onCloseAutoFocus, opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
+  // document.activeElement 추정은 Chromium에서만 맞다. WebKit은 마우스 클릭으로
+  // button에 포커스를 주지 않아 캡처값이 body가 되고, 닫힐 때 돌려줄 자리가
+  // 사라진다. 데스크톱 셸이 WKWebView이므로 배포 대상의 절반이 그쪽이다.
+  // 호출부가 실제 엘리먼트를 알고 있으면 opener로 넘긴다. 추정은 폴백이다.
   const openerRef = React.useRef<HTMLElement | null>(null);
   if (openerRef.current === null && typeof document !== "undefined") {
     const active = document.activeElement;
     openerRef.current = active instanceof HTMLElement ? active : null;
   }
 
+  const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const cancelButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const chromeContext = React.useMemo(
+    () => ({ closeButtonRef, cancelButtonRef }),
+    []
+  );
+
   return (
     <DialogPortal container={container ?? undefined}>
       <DialogOverlay ref={overlayRef} motion={overlayMotion} />
-      <DialogPrimitive.Content
-        ref={ref}
-        className={cn(
-          "dialog-panel layer-overlay-surface fixed left-1/2 top-8 flex w-full max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg",
-          motion ?? MODAL_CONTENT_MOTION,
-          className
-        )}
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event);
-          if (event.defaultPrevented) return;
-          const target = opener ?? openerRef.current;
-          // preventDefault also skips Radix's own handler, which would send the
-          // caret to a trigger that does not exist here.
-          if (restoreDialogOpenerFocus(target)) {
-            event.preventDefault();
-          }
-        }}
-        {...props}
-        data-overlay-layer="surface"
-      >
-        {children}
-      </DialogPrimitive.Content>
+      <DialogChromeContext.Provider value={chromeContext}>
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            "dialog-panel layer-overlay-surface fixed left-1/2 top-8 flex w-full max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg",
+            motion ?? MODAL_CONTENT_MOTION,
+            className
+          )}
+          onOpenAutoFocus={(event) => {
+            onOpenAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            const target = closeButtonRef.current ?? cancelButtonRef.current;
+            if (target) {
+              event.preventDefault();
+              target.focus({ preventScroll: true });
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (event.defaultPrevented) return;
+            const target = opener ?? openerRef.current;
+            // preventDefault also skips Radix own handler, which would send the
+            // caret to a trigger that does not exist here.
+            if (restoreDialogOpenerFocus(target)) {
+              event.preventDefault();
+            }
+          }}
+          {...props}
+          data-overlay-layer="surface"
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </DialogChromeContext.Provider>
     </DialogPortal>
   );
 });
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 /**
- * 16px, and the description under it stays 14px. Naming a role and a color in
- * one `cn()` used to cost the role: tailwind-merge read `text-title` as a color
- * and kept only `text-ink`, so this title shipped at body size and the dialog
- * had no first line (R2 H1). The two axes are separated in design/lib/cn.ts and
- * asserted in cn.test.ts, which is why the pair below is safe to write.
+ * 17px title and 14px description underneath (Q11). Naming a role and a color
+ * in one cn() used to cost the role until design/lib/cn.ts separated the two
+ * axes (asserted in cn.test.ts).
  */
 export const DialogTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
@@ -218,8 +256,651 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-body text-ink-muted break-keep wrap-break-word", className)}
+    className={cn("text-label text-ink-muted break-keep wrap-break-word", className)}
     {...props}
   />
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
+
+export interface DialogHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
+  /** 선택 정체 타일(40px 반경 10, 아이콘 16px). */
+  icon?: React.ReactNode;
+  /** 타일 색조. 기본 muted, 에이전트는 agent. */
+  iconTone?: "muted" | "agent";
+  /** 창 제목(17/24, 최대 2줄). */
+  title?: React.ReactNode;
+  /** 제목 옆 선택 종류 칩. */
+  chip?: React.ReactNode;
+  /** 제목 아래 선택 부제(14/20). */
+  description?: React.ReactNode;
+  /** Q7: 취소가 없는 보기 창에서만 켠다. 오른쪽 위 34px 원형 닫기 X를 표시한다. */
+  showClose?: boolean;
+  /** 닫기 X 접근 이름과 툴팁. 생략하면 공용 사전 common.action.close를 쓴다. */
+  closeLabel?: string;
+  /** 닫기 X 클릭 추가 처리기. 생략해도 DialogClose가 창을 닫는다. */
+  onClose?: () => void;
+  /** 닫기 X 버튼 ref. */
+  closeRef?: React.Ref<HTMLButtonElement>;
+  /** DialogTitle id 연결용. */
+  titleId?: string;
+  /** DialogDescription id 연결용. */
+  descriptionId?: string;
+}
+
+export const DialogHeader = React.forwardRef<HTMLDivElement, DialogHeaderProps>(
+  (
+    {
+      icon,
+      iconTone = "muted",
+      title,
+      chip,
+      description,
+      showClose = false,
+      closeLabel,
+      onClose,
+      closeRef,
+      titleId,
+      descriptionId,
+      className,
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const formatMessage = useFormatMessage();
+    const chrome = React.useContext(DialogChromeContext);
+    const resolvedCloseLabel = closeLabel ?? formatMessage("common.action.close");
+
+    const setCloseButtonRef = React.useCallback(
+      (node: HTMLButtonElement | null) => {
+        if (chrome) chrome.closeButtonRef.current = showClose ? node : null;
+        assignRef(closeRef, node);
+      },
+      [chrome, closeRef, showClose]
+    );
+
+    React.useEffect(() => {
+      return () => {
+        if (chrome && showClose) chrome.closeButtonRef.current = null;
+      };
+    }, [chrome, showClose]);
+
+    return (
+      <header
+        ref={ref}
+        data-dialog-header=""
+        className={cn("flex shrink-0 items-start gap-3 px-6 pt-6 pb-0", className)}
+        {...props}
+      >
+        {icon ? (
+          <span
+            aria-hidden="true"
+            data-dialog-header-tile={iconTone}
+            className={cn(
+              "flex size-control-lg shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
+              iconTone === "agent" ? "bg-agent-soft text-agent" : "bg-surface-muted text-icon"
+            )}
+          >
+            {icon}
+          </span>
+        ) : null}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {title !== undefined ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <DialogTitle
+                {...(titleId !== undefined ? { id: titleId } : {})}
+                className="min-w-0 line-clamp-2 break-keep [overflow-wrap:anywhere]"
+              >
+                {title}
+              </DialogTitle>
+              {chip}
+            </div>
+          ) : null}
+          {description !== undefined ? (
+            <DialogDescription {...(descriptionId !== undefined ? { id: descriptionId } : {})}>
+              {description}
+            </DialogDescription>
+          ) : null}
+          {children}
+        </div>
+        {showClose ? (
+          <div className="shrink-0">
+            <Tooltip label={resolvedCloseLabel} side="bottom" align="end">
+              <DialogClose asChild>
+                <IconButton
+                  ref={setCloseButtonRef}
+                  size="default"
+                  variant="ghost"
+                  label={resolvedCloseLabel}
+                  tooltip={false}
+                  onClick={onClose}
+                  className="text-ink-muted"
+                  data-dialog-close=""
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </IconButton>
+              </DialogClose>
+            </Tooltip>
+          </div>
+        ) : null}
+      </header>
+    );
+  }
+);
+DialogHeader.displayName = "DialogHeader";
+
+export interface DialogScrollEdges {
+  top: boolean;
+  bottom: boolean;
+}
+
+export function computeDialogScrollEdges(metrics: {
+  scrollTop: number;
+  clientHeight: number;
+  scrollHeight: number;
+}): DialogScrollEdges {
+  const { scrollTop, clientHeight, scrollHeight } = metrics;
+  if (scrollHeight <= clientHeight + 1) {
+    return { top: false, bottom: false };
+  }
+  return {
+    top: scrollTop > 1,
+    bottom: scrollTop + clientHeight < scrollHeight - 1,
+  };
+}
+
+export interface DialogBodyProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** 내부 스크롤 상자 ref. */
+  scrollRef?: React.Ref<HTMLDivElement>;
+  /** 내부 스크롤 상자에 더할 클래스. */
+  scrollClassName?: string;
+}
+
+export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
+  ({ className, scrollRef, scrollClassName, children, ...props }, ref) => {
+    const innerScrollRef = React.useRef<HTMLDivElement | null>(null);
+    const topSentinelRef = React.useRef<HTMLSpanElement | null>(null);
+    const bottomSentinelRef = React.useRef<HTMLSpanElement | null>(null);
+    const ioVisibilityRef = React.useRef({ top: true, bottom: true });
+    const [edges, setEdges] = React.useState<DialogScrollEdges>({
+      top: false,
+      bottom: false,
+    });
+
+    const setScrollNode = React.useCallback(
+      (node: HTMLDivElement | null) => {
+        innerScrollRef.current = node;
+        assignRef(scrollRef, node);
+      },
+      [scrollRef]
+    );
+
+    React.useEffect(() => {
+      const scrollEl = innerScrollRef.current;
+      const topSentinel = topSentinelRef.current;
+      const bottomSentinel = bottomSentinelRef.current;
+      if (!scrollEl || !topSentinel || !bottomSentinel) return;
+
+      const updateEdges = (next: DialogScrollEdges) => {
+        setEdges((prev) =>
+          prev.top === next.top && prev.bottom === next.bottom ? prev : next
+        );
+      };
+
+      const syncFromMetrics = () => {
+        if (scrollEl.scrollHeight === 0 && scrollEl.clientHeight === 0) return;
+        updateEdges(
+          computeDialogScrollEdges({
+            scrollTop: scrollEl.scrollTop,
+            clientHeight: scrollEl.clientHeight,
+            scrollHeight: scrollEl.scrollHeight,
+          })
+        );
+      };
+
+      syncFromMetrics();
+
+      let io: IntersectionObserver | null = null;
+      if (typeof IntersectionObserver !== "undefined") {
+        io = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.target === topSentinel) {
+                ioVisibilityRef.current.top = entry.isIntersecting;
+              } else if (entry.target === bottomSentinel) {
+                ioVisibilityRef.current.bottom = entry.isIntersecting;
+              }
+            }
+            updateEdges({
+              top: !ioVisibilityRef.current.top,
+              bottom: !ioVisibilityRef.current.bottom,
+            });
+          },
+          { root: scrollEl, threshold: 0 }
+        );
+        io.observe(topSentinel);
+        io.observe(bottomSentinel);
+      }
+
+      scrollEl.addEventListener("scroll", syncFromMetrics, { passive: true });
+      let ro: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(syncFromMetrics);
+        ro.observe(scrollEl);
+      }
+
+      return () => {
+        io?.disconnect();
+        ro?.disconnect();
+        scrollEl.removeEventListener("scroll", syncFromMetrics);
+      };
+    }, []);
+
+    return (
+      <div
+        ref={ref}
+        data-dialog-body=""
+        data-scroll-top={edges.top ? "true" : "false"}
+        data-scroll-bottom={edges.bottom ? "true" : "false"}
+        className={cn("dialog-scroll-edge flex min-h-0 flex-1 flex-col pt-4", className)}
+        {...props}
+      >
+        <div
+          ref={setScrollNode}
+          data-dialog-scrollport=""
+          className={cn(
+            "flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-0",
+            scrollClassName
+          )}
+        >
+          <span
+            ref={topSentinelRef}
+            aria-hidden="true"
+            data-dialog-sentinel="top"
+            className="pointer-events-none block h-px w-full shrink-0 -mb-px"
+          />
+          <div data-dialog-body-content="" className="flex min-w-0 flex-col gap-4">
+            {children}
+          </div>
+          <span
+            ref={bottomSentinelRef}
+            aria-hidden="true"
+            data-dialog-sentinel="bottom"
+            className="pointer-events-none block h-px w-full shrink-0 -mt-px"
+          />
+        </div>
+      </div>
+    );
+  }
+);
+DialogBody.displayName = "DialogBody";
+
+export interface DialogDangerEntry {
+  label: string;
+  onClick: () => void;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  busy?: boolean;
+  testId?: string;
+}
+
+export interface DialogFooterProps extends React.HTMLAttributes<HTMLElement> {
+  /** 첫 줄 선택 뒷말(12px 아이콘 + text-meta). */
+  footnote?: React.ReactNode;
+  /** 뒷말 왼쪽 12px 아이콘(선택). */
+  footnoteIcon?: React.ReactNode;
+  /** 왼쪽 위험 입구(휴지통 + 빨강 글자, 채움 없음). */
+  dangerEntry?: DialogDangerEntry;
+  /** 왼쪽 자유 슬롯(dangerEntry 대신 쓸 때). */
+  leading?: React.ReactNode;
+  /** 오른쪽 보조 채움 취소 단추 낱말. */
+  cancelLabel?: string;
+  /** 취소 클릭 처리기. 생략하면 DialogClose가 창을 닫는다. */
+  onCancel?: () => void;
+  /** 취소 단추 ref. */
+  cancelRef?: React.Ref<HTMLButtonElement>;
+  cancelDisabled?: boolean;
+  cancelTestId?: string;
+  /** 오른쪽 주 단추 낱말. */
+  primaryLabel?: string;
+  onPrimary?: () => void;
+  /** 마지막 위험 확인에서만 destructive(빨강 채움)를 쓴다. */
+  primaryTone?: "default" | "destructive";
+  primaryType?: "button" | "submit";
+  primaryForm?: string;
+  primaryBusy?: boolean;
+  primaryDisabled?: boolean;
+  primaryTestId?: string;
+}
+
+export const DialogFooter = React.forwardRef<HTMLElement, DialogFooterProps>(
+  (
+    {
+      footnote,
+      footnoteIcon,
+      dangerEntry,
+      leading,
+      cancelLabel,
+      onCancel,
+      cancelRef,
+      cancelDisabled,
+      cancelTestId,
+      primaryLabel,
+      onPrimary,
+      primaryTone = "default",
+      primaryType = "button",
+      primaryForm,
+      primaryBusy,
+      primaryDisabled,
+      primaryTestId,
+      className,
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const chrome = React.useContext(DialogChromeContext);
+    const hasCancel = cancelLabel !== undefined;
+
+    const setCancelButtonRef = React.useCallback(
+      (node: HTMLButtonElement | null) => {
+        if (chrome) chrome.cancelButtonRef.current = hasCancel ? node : null;
+        assignRef(cancelRef, node);
+      },
+      [chrome, cancelRef, hasCancel]
+    );
+
+    React.useEffect(() => {
+      return () => {
+        if (chrome && hasCancel) chrome.cancelButtonRef.current = null;
+      };
+    }, [chrome, hasCancel]);
+
+    const cancelButton =
+      cancelLabel !== undefined ? (
+        <Button
+          ref={setCancelButtonRef}
+          type="button"
+          variant="secondary"
+          disabled={cancelDisabled}
+          onClick={onCancel}
+          data-testid={cancelTestId}
+          data-dialog-cancel=""
+        >
+          {cancelLabel}
+        </Button>
+      ) : null;
+
+    const hasTrailing =
+      cancelButton !== null || primaryLabel !== undefined || children !== undefined;
+
+    return (
+      <footer
+        ref={ref}
+        data-dialog-footer=""
+        className={cn("flex shrink-0 flex-col gap-3 p-6", className)}
+        {...props}
+      >
+        {footnote !== undefined ? (
+          <p
+            data-dialog-footnote=""
+            className="flex min-w-0 items-start gap-2 text-meta text-ink-muted break-keep [overflow-wrap:anywhere]"
+          >
+            {footnoteIcon ? (
+              <span
+                aria-hidden="true"
+                className="mt-1 inline-flex shrink-0 items-center text-icon [&_svg]:size-3"
+              >
+                {footnoteIcon}
+              </span>
+            ) : null}
+            <span className="min-w-0 flex-1">{footnote}</span>
+          </p>
+        ) : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {dangerEntry ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-danger"
+              disabled={dangerEntry.disabled}
+              busy={dangerEntry.busy}
+              onClick={dangerEntry.onClick}
+              data-testid={dangerEntry.testId}
+              data-dialog-danger-entry=""
+            >
+              {dangerEntry.icon ?? <Trash2 aria-hidden="true" className="size-4" />}
+              {dangerEntry.label}
+            </Button>
+          ) : (
+            leading ?? null
+          )}
+          {hasTrailing ? (
+            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+              {cancelButton !== null ? (
+                onCancel ? cancelButton : <DialogClose asChild>{cancelButton}</DialogClose>
+              ) : null}
+              {primaryLabel !== undefined ? (
+                <Button
+                  type={primaryType}
+                  form={primaryForm}
+                  variant={primaryTone === "destructive" ? "destructive" : "default"}
+                  busy={primaryBusy}
+                  disabled={primaryDisabled}
+                  onClick={onPrimary}
+                  data-testid={primaryTestId}
+                  data-dialog-primary=""
+                >
+                  {primaryLabel}
+                </Button>
+              ) : null}
+              {children}
+            </div>
+          ) : null}
+        </div>
+      </footer>
+    );
+  }
+);
+DialogFooter.displayName = "DialogFooter";
+
+export interface DialogGroupProps extends Omit<React.HTMLAttributes<HTMLElement>, "title"> {
+  /** 묶음 머리글(text-meta font-semibold text-ink-muted). */
+  title?: React.ReactNode;
+  /** 머리글 오른쪽 요약 또는 수(data-numeric). */
+  summary?: React.ReactNode;
+  /** 줄 사이 1px 구분선(divide-y divide-line). 기본 true. */
+  divided?: boolean;
+  /** 묶음 그릇 아래 이어지는 보조 설명 또는 까닭 줄. */
+  after?: React.ReactNode;
+  /** 내부 bg-sheet 그릇에 추가할 클래스. */
+  wellClassName?: string;
+}
+
+export const DialogGroup = React.forwardRef<HTMLElement, DialogGroupProps>(
+  (
+    {
+      title,
+      summary,
+      divided = true,
+      after,
+      wellClassName,
+      className,
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const headingId = React.useId();
+    const hasHeading = title !== undefined || (summary !== undefined && summary !== null);
+    return (
+      <section
+        ref={ref}
+        aria-labelledby={title !== undefined ? headingId : undefined}
+        data-dialog-group=""
+        className={cn("flex min-w-0 flex-col gap-2", className)}
+        {...props}
+      >
+        {hasHeading ? (
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 text-meta font-semibold text-ink-muted">
+            {title !== undefined ? (
+              <h3 id={headingId} className="min-w-0 break-keep">
+                {title}
+              </h3>
+            ) : null}
+            {summary !== undefined && summary !== null ? (
+              <span className="shrink-0 font-normal" data-numeric="">
+                {summary}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        <div
+          data-dialog-well=""
+          className={cn(
+            "min-w-0 overflow-hidden rounded-lg bg-sheet",
+            divided && "divide-y divide-line",
+            wellClassName
+          )}
+        >
+          {children}
+        </div>
+        {after}
+      </section>
+    );
+  }
+);
+DialogGroup.displayName = "DialogGroup";
+
+export interface DialogFactItem {
+  key?: React.Key;
+  /** 사실 이름 왼쪽 12px 아이콘(선택). */
+  icon?: React.ReactNode;
+  /** 사실 이름(text-meta text-ink-muted). */
+  label: React.ReactNode;
+  /** 사실 값(text-body font-medium text-ink). */
+  value: React.ReactNode;
+  /** 미지정 값처럼 흐리게 표시할 때 켠다. */
+  muted?: boolean;
+  /** 값 옆에 붙는 선택 칩. */
+  chip?: React.ReactNode;
+}
+
+export interface DialogFactsProps extends React.HTMLAttributes<HTMLDListElement> {
+  items?: readonly DialogFactItem[];
+}
+
+export const DialogFacts = React.forwardRef<HTMLDListElement, DialogFactsProps>(
+  ({ items, className, children, ...props }, ref) => (
+    <dl
+      ref={ref}
+      data-dialog-facts=""
+      className={cn(
+        "dialog-facts-grid min-w-0 overflow-hidden rounded-lg bg-sheet",
+        className
+      )}
+      {...props}
+    >
+      {items?.map((item, index) => (
+        <div
+          key={item.key ?? index}
+          data-dialog-fact=""
+          className="flex min-w-0 flex-col gap-marker p-3"
+        >
+          <dt className="flex min-w-0 items-center gap-1 text-meta text-ink-muted">
+            {item.icon ? (
+              <span
+                aria-hidden="true"
+                className="inline-flex shrink-0 items-center text-icon [&_svg]:size-3"
+              >
+                {item.icon}
+              </span>
+            ) : null}
+            <span className="min-w-0 break-keep">{item.label}</span>
+          </dt>
+          <dd
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body break-keep [overflow-wrap:anywhere]",
+              item.muted ? "font-normal text-ink-muted" : "font-medium text-ink"
+            )}
+          >
+            <span>{item.value}</span>
+            {item.chip}
+          </dd>
+        </div>
+      ))}
+      {children}
+    </dl>
+  )
+);
+DialogFacts.displayName = "DialogFacts";
+
+export type DialogNoteKind = "send" | "scope" | "wait" | "unknown";
+export type DialogNoteTone = "default" | "warn";
+
+function defaultNoteIcon(kind: DialogNoteKind): React.ReactNode {
+  switch (kind) {
+    case "send":
+      return <ArrowUpRight aria-hidden="true" className="size-4" />;
+    case "scope":
+      return <UserRoundCheck aria-hidden="true" className="size-4" />;
+    case "wait":
+      return <Hourglass aria-hidden="true" className="size-4" />;
+    case "unknown":
+      return <CircleHelp aria-hidden="true" className="size-4" />;
+  }
+}
+
+export interface DialogNoteProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** 뜻 아이콘 종류(보냄 · 범위 · 대기 · 모름). 대기와 모름은 기본 경고색을 쓴다. */
+  kind?: DialogNoteKind;
+  /** 직접 넘기는 16px Lucide 아이콘(선택, kind보다 우선한다). */
+  icon?: React.ReactNode;
+  /** 경고색 강조 여부. 생략하면 wait · unknown일 때 warn, 나머지는 default다. */
+  tone?: DialogNoteTone;
+}
+
+function resolveNoteVisual(
+  kind: DialogNoteKind | undefined,
+  tone: DialogNoteTone | undefined,
+  icon: React.ReactNode | undefined
+): { tone: DialogNoteTone; icon: React.ReactNode } {
+  const effectiveKind: DialogNoteKind = kind ?? "scope";
+  const effectiveTone: DialogNoteTone =
+    tone ?? (effectiveKind === "wait" || effectiveKind === "unknown" ? "warn" : "default");
+  return {
+    tone: effectiveTone,
+    icon: icon ?? defaultNoteIcon(effectiveKind),
+  };
+}
+
+export const DialogNote = React.forwardRef<HTMLDivElement, DialogNoteProps>(
+  ({ kind, icon, tone, className, children, ...props }, ref) => {
+    const resolved = resolveNoteVisual(kind, tone, icon);
+
+    return (
+      <div
+        ref={ref}
+        data-dialog-note=""
+        data-dialog-note-tone={resolved.tone}
+        className={cn("flex min-w-0 items-start gap-3 p-3", className)}
+        {...props}
+      >
+        <span
+          aria-hidden="true"
+          data-dialog-note-icon=""
+          className={cn(
+            "mt-marker inline-flex shrink-0 items-center [&_svg]:size-4",
+            resolved.tone === "warn" ? "text-warn" : "text-icon"
+          )}
+        >
+          {resolved.icon}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1 text-label text-ink break-keep [overflow-wrap:anywhere]">
+          {children}
+        </div>
+      </div>
+    );
+  }
+);
+DialogNote.displayName = "DialogNote";

@@ -2245,6 +2245,180 @@ export const catalog: MessageCatalog = {
       "value": "Opciones de hora"
     }
   ],
+  "common.dialogGallery.blockedReason": [
+    {
+      "type": 0,
+      "value": "Bloqueado por administración: Reacciones. Se abre de inmediato al volver a permitirlo."
+    }
+  ],
+  "common.dialogGallery.confirmLabel": [
+    {
+      "type": 0,
+      "value": "Confirmación corta (margen 24px · confirmación destructiva)"
+    }
+  ],
+  "common.dialogGallery.factAllChannels": [
+    {
+      "type": 0,
+      "value": "Todos los canales que puedo ver"
+    }
+  ],
+  "common.dialogGallery.factHoursAgo": [
+    {
+      "type": 0,
+      "value": "Hace 3 horas"
+    }
+  ],
+  "common.dialogGallery.factToolClaude": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "common.dialogGallery.heading": [
+    {
+      "type": 0,
+      "value": "Componentes de diálogo"
+    }
+  ],
+  "common.dialogGallery.inputLabel": [
+    {
+      "type": 0,
+      "value": "Diálogo de entrada (foco en cancelar · sin X)"
+    }
+  ],
+  "common.dialogGallery.longBodyHint": [
+    {
+      "type": 0,
+      "value": "Al desplazar un cuerpo largo aparece una línea de 1px solo en el lado oculto y el encabezado y el pie no se mueven."
+    }
+  ],
+  "common.dialogGallery.sampleChannelName": [
+    {
+      "type": 0,
+      "value": "deploy"
+    }
+  ],
+  "common.dialogGallery.scrollDescription": [
+    {
+      "type": 0,
+      "value": "Este agente corre fuera del servidor. Al activarlo, la memoria del equipo se envía al destino de abajo."
+    }
+  ],
+  "common.dialogGallery.scrollLabel": [
+    {
+      "type": 0,
+      "value": "Diálogo largo (líneas de borde al desplazarse)"
+    }
+  ],
+  "common.dialogGallery.scrollTitle": [
+    {
+      "type": 0,
+      "value": "¿Permitir memoria de equipo para Bot de análisis externo?"
+    }
+  ],
+  "common.dialogGallery.unselectedSample": [
+    {
+      "type": 0,
+      "value": "Ver miembros · Iniciar MD · Marcar leído"
+    }
+  ],
+  "common.dialogGallery.viewDeleteAction": [
+    {
+      "type": 0,
+      "value": "Eliminar conexión"
+    }
+  ],
+  "common.dialogGallery.viewDescription": [
+    {
+      "type": 0,
+      "value": "Qué puede hacer esta conexión y qué hizo recientemente."
+    }
+  ],
+  "common.dialogGallery.viewLabel": [
+    {
+      "type": 0,
+      "value": "Diálogo de vista (cierre X · entrada de peligro a la izquierda)"
+    }
+  ],
+  "common.dialogGallery.viewTitle": [
+    {
+      "type": 0,
+      "value": "Laptop Claude Code"
+    }
+  ],
+  "common.dialogGroup.sends": [
+    {
+      "type": 0,
+      "value": "Envía esto"
+    }
+  ],
+  "common.dialogGroup.whenEnabled": [
+    {
+      "type": 0,
+      "value": "Al activar"
+    }
+  ],
+  "common.dialogGroup.write": [
+    {
+      "type": 0,
+      "value": "Escritura"
+    }
+  ],
+  "common.dialogScope.memoryEvidence": [
+    {
+      "type": 0,
+      "value": "Mensajes de evidencia"
+    }
+  ],
+  "common.dialogScope.memoryItems": [
+    {
+      "type": 0,
+      "value": "Elementos de memoria"
+    }
+  ],
+  "common.dialogScope.react": [
+    {
+      "type": 0,
+      "value": "Reacciones"
+    }
+  ],
+  "common.dialogScope.readChannels": [
+    {
+      "type": 0,
+      "value": "Canales · Mensajes · Bandeja"
+    }
+  ],
+  "common.dialogScope.summary": [
+    {
+      "type": 0,
+      "value": "Disponible "
+    },
+    {
+      "type": 2,
+      "value": "available",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Bloqueado "
+    },
+    {
+      "type": 2,
+      "value": "blocked",
+      "style": null
+    }
+  ],
+  "common.dialogScope.unselected": [
+    {
+      "type": 0,
+      "value": "Sin seleccionar: "
+    },
+    {
+      "type": 1,
+      "value": "items"
+    }
+  ],
   "common.floatingGallery.formatBarLabel": [
     {
       "type": 0,

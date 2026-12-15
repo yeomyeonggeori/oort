@@ -308,6 +308,10 @@
   /* 설정 > 모양의 테마 미리보기 카드 폭 (#3578 S3a). 3:2 한 장의 기준 폭이고, S3b가
    * 세 장을 한 줄에 놓을 때 열 최소 폭이다(900px 창에서 3열이 들어가는 값). */
   --spacing-theme-tile-min: 160px;
+  /* 창 몸의 사실 타일(`DialogFacts`, #7486 모달 재디자인 M4) 한 칸의 최소 폭.
+   * `--spacing-theme-tile-min`(160)과 같은 꼴로, 최대 2열에서 칸당 140px 미만이면
+   * 1열로 내려 좁은 창(320)과 큰 글자에서도 가로 넘침 없이 읽힌다. */
+  --spacing-dialog-fact-min: 140px;
 
   /* 드로어로 설 때의 사이드바 (B6). 폰에서는 사이드바가 행을 나눠 갖지 않고 채널
    * 표면을 **덮으므로**, 열을 좁게 유지할 이유가 사라진다. 280px는 390px 폰
@@ -5377,20 +5381,62 @@
  * document must never scroll (MOMO-610). */
 @utility dialog-panel {
   max-block-size: calc(100dvh - var(--spacing-8) * 2);
+  /* 모든 창(`dialog` · `alertdialog`)이 512 + 32 미만 폭에서 좌우 16px을 남긴다(#7486, M4 Q9).
+   * 390px 화면에서 기본 폭은 358px이다. */
+  inline-size: calc(100% - var(--spacing-4) * 2);
+}
 
-  /* 확인 창(`ConfirmDialog` 등 `role="alertdialog"`)은 좁은 폭(320)에서도 화면
-   * 가장자리에 붙어 모서리가 잘리지 않도록 좌우 16px 여백을 둔다(#6644).
-   * 일반 대화상자(`ChannelMemberPanel` 등 `role="dialog"`)는 기존 `w-full` 폭 계약을
-   * 유지해 좁은 폭 발치 · 둘째 층 배치와 충돌하지 않게 한다. */
-  &[role="alertdialog"] {
-    inline-size: calc(100% - var(--spacing-4) * 2);
+/* 창 몸(`DialogBody`)의 위 · 아래 스크롤 가장자리 선(#7486, M4 Q10).
+ * 넘침이 없으면 선 0개, 가려진 쪽(`data-scroll-top="true"` · `data-scroll-bottom="true"`)에만
+ * 1px `--line`을 띄운다. 절대 위치 가상 요소라 머리 · 발의 위치 변화는 0px이고,
+ * `isolation: isolate`로 내부 겹침을 몸 안에 가둔다. */
+@utility dialog-scroll-edge {
+  position: relative;
+  isolation: isolate;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    block-size: var(--spacing-px);
+    background-color: var(--line);
+    opacity: 0;
+    pointer-events: none;
   }
+
+  &::before {
+    inset-block-start: var(--spacing-4);
+  }
+
+  &::after {
+    inset-block-end: 0;
+  }
+
+  &[data-scroll-top="true"]::before {
+    opacity: 1;
+  }
+
+  &[data-scroll-bottom="true"]::after {
+    opacity: 1;
+  }
+}
+
+/* 창 몸의 사실 타일 격자(`DialogFacts`, #7486 M4). 최대 2열에서 칸당
+ * `--spacing-dialog-fact-min`(140px) 미만이면 1열로 내린다. */
+@utility dialog-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--spacing-dialog-fact-min), 50%)), 1fr)
+  );
 }
 
 /* 이미지 라이트박스는 다이얼로그의 포커스·Esc 계약을 쓰되, 패널이 아니라 화면
  * 자체가 뷰어다. dialog-panel의 32px 인셋 상한을 이름 없는 important 값으로
  * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). */
 @utility lightbox-panel {
+  inline-size: 100%;
   max-block-size: 100dvh;
 }
 

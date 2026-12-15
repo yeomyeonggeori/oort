@@ -428,6 +428,45 @@ describe("src/design/ui export 전수", () => {
   it("출하 Dialog 프리미티브에 갤러리 마커가 없다", () => {
     expect(DIALOG_SRC).not.toMatch(/data-gallery-export/);
   });
+
+  it("창 부품 견본 넷(보기·입력·짧은 확인·긴 몸)이 Q7·Q8·Q10 규격으로 렌더된다 (#7486)", () => {
+    const host = renderGallery();
+    const section = host.querySelector('[data-testid="dialog-components-gallery"]');
+    expect(section).not.toBeNull();
+
+    const view = section?.querySelector('[data-testid="gallery-dialog-view"]');
+    const input = section?.querySelector('[data-testid="gallery-dialog-input"]');
+    const confirm = section?.querySelector('[data-testid="gallery-dialog-confirm"]');
+    const scroll = section?.querySelector('[data-testid="gallery-dialog-scroll"]');
+    expect(view).not.toBeNull();
+    expect(input).not.toBeNull();
+    expect(confirm).not.toBeNull();
+    expect(scroll).not.toBeNull();
+
+    // Q7: 보기 창만 X 1개, 입력·짧은 확인·긴 몸은 X 0개
+    expect(view?.querySelectorAll("[data-dialog-close]").length).toBe(1);
+    expect(input?.querySelectorAll("[data-dialog-close]").length).toBe(0);
+    expect(confirm?.querySelectorAll("[data-dialog-close]").length).toBe(0);
+    expect(scroll?.querySelectorAll("[data-dialog-close]").length).toBe(0);
+
+    // Q8: 보기 창 위험 입구는 빨강 글자 + 채움 없음, 짧은 확인만 빨강 채움
+    const dangerEntry = view?.querySelector("[data-dialog-danger-entry]");
+    expect(dangerEntry).not.toBeNull();
+    expect(dangerEntry?.className).toContain("text-danger");
+    expect(dangerEntry?.className).not.toContain("bg-danger-fill");
+    const confirmPrimary = confirm?.querySelector("[data-dialog-primary]");
+    expect(confirmPrimary?.className).toContain("bg-danger-fill");
+
+    // Q10: 긴 몸 창은 감지점 2개와 dialog-scroll-edge를 갖는다
+    const scrollBody = scroll?.querySelector("[data-dialog-body]");
+    expect(scrollBody?.className).toContain("dialog-scroll-edge");
+    expect(scrollBody?.querySelectorAll("[data-dialog-sentinel]").length).toBe(2);
+
+    // 회색 안내 상자 0개
+    for (const note of [...(section?.querySelectorAll("[data-dialog-note]") ?? [])]) {
+      expect(note.className).not.toContain("bg-surface-muted");
+    }
+  });
 });
 
 describe("단추 종류 × 상태 (DS-05 #6074)", () => {
