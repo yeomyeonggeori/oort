@@ -46,7 +46,7 @@ use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::config::ModelVaultSealServerConfig;
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
 use momo_agent_worker::vault_seal_door::{
-    build_vault_seal_router, fill_missing_key_masks, VaultSealDoorState,
+    build_vault_seal_router, fill_missing_key_masks, ProbeDoorDeps, VaultSealDoorState,
 };
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::sqlx;
@@ -54,22 +54,24 @@ use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_provider_probe::{
-    HttpModelVaultSealClient, ModelVaultSealClient, DEFAULT_VAULT_SEAL_TIMEOUT,
+    GuardedProviderProbe, HostLookup, HttpModelVaultSealClient, ModelVaultSealClient,
+    SealClientError, DEFAULT_VAULT_SEAL_TIMEOUT,
 };
 use momo_server::config::SettingsConfig;
 use momo_server::routes::provider_link::{
-    MODEL_VAULT_MASK_MISSING, MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+    MODEL_VAULT_CLOSED_CODE, MODEL_VAULT_MASK_MISSING, MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
 };
 use momo_server::AppState;
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, decrypt_personal_link_for_vault,
     generate_seal_nonce, open_bearer, read_chain, read_link, read_owner_key_for_agent,
-    redacted_endpoint_label, sign_seal_request, upsert_agent_pin, LinkCredential,
-    ModelCredentialPurpose, ModelVaultConfig, ModelVaultSealRequest, PinKind, ProviderConfig,
-    ProviderMode, SealAuditContext, SealPayload, SealPlaintext, MODEL_ENVELOPE_FORMAT_LEGACY,
-    MODEL_ENVELOPE_FORMAT_V2, MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER,
-    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER,
-    VAULT_SEAL_TS_HEADER,
+    redacted_endpoint_label, sign_seal_request, upsert_agent_pin, EgressPolicy, LinkCredential,
+    ModelCredentialPurpose, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultProbeRequest, ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse,
+    PinKind, ProviderConfig, ProviderMode, SealAuditContext, SealPayload, SealPlaintext,
+    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_VAULT_PROBE_PATH,
+    MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
 };
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
@@ -1725,4 +1727,579 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
     tokio::join!(worker.run(async { drop(stop_rx.await) }), watch);
     let link = get("/v1/provider/link").await;
     assert_eq!(link["bearerLast4"], json!("4321"), "start-up pass: {link}");
+}
+
+/// #7436 (ADR-0228 D4 금1 ②-2 remaining slice): `POST /v1/provider/link/test` delegates envelope
+/// opening and live provider reads to `momo-agent-worker`'s signed probe door.
+///
+/// Covers:
+/// - Acceptance #3: succeeds when API has `provider_link_master_key: None` (positive), and fails
+///   closed (`503 model_vault_sealer_unavailable`, 0 provider calls) when the door is shut down.
+/// - Acceptance #4: 0 door requests on `hop_disabled`, `not_external_provider`, and
+///   `provider_not_configured`; exactly 1 provider read per live hop.
+/// - Acceptance #5: per-operator 6/min rate limit (7th -> 429) and 20 s per-link reuse cache
+///   (second check -> 0 provider calls, `cached: true`).
+/// - Acceptance #6: response status and vocabulary match identically with vs without API master.
+/// - Acceptance #7: tampered v2 closes with `503 model_vault_closed` and 0 provider calls.
+/// - Acceptance #8: missing sig, other installation id, workspace scope, and replayed nonce on
+///   `POST /internal/v1/model-vault/probe` are refused with 0 provider calls.
+/// - Acceptance #9: connect-time egress check runs on the worker; internal address gets 0 hits.
+/// - Acceptance #10: 0 plaintext/master/auth canaries in logs, errors, responses, and `audit_log`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn connection_check_runs_through_worker_door_without_api_master_and_enforces_all_guards() {
+    use std::net::{IpAddr, Ipv4Addr};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingDoorClient {
+        inner: Arc<HttpModelVaultSealClient>,
+        probe_calls: Arc<AtomicUsize>,
+    }
+
+    #[async_trait::async_trait]
+    impl ModelVaultSealClient for CountingDoorClient {
+        async fn seal(
+            &self,
+            request: &ModelVaultSealRequest,
+        ) -> Result<ModelVaultSealResponse, SealClientError> {
+            self.inner.seal(request).await
+        }
+
+        async fn photo(
+            &self,
+            request: &ModelVaultPhotoRequest,
+        ) -> Result<ModelVaultPhotoResponse, SealClientError> {
+            self.inner.photo(request).await
+        }
+
+        async fn probe(
+            &self,
+            request: &ModelVaultProbeRequest,
+        ) -> Result<ModelVaultProbeResponse, SealClientError> {
+            self.probe_calls.fetch_add(1, Ordering::SeqCst);
+            self.inner.probe(request).await
+        }
+    }
+
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "probe-7436").await;
+
+    const HEAD_KEY: &str = concat!("sk", "-", "CANARY_PROBE_HEAD_7436_1111");
+    const FALLBACK_KEY: &str = concat!("sk", "-", "CANARY_PROBE_FALL_7436_2222");
+
+    // Loopback provider mock counting every read.
+    let provider_hits = Arc::new(AtomicUsize::new(0));
+    let hits_clone = Arc::clone(&provider_hits);
+    let mock_app = axum::Router::new().route(
+        "/v1/models",
+        axum::routing::get(move || {
+            let hits = Arc::clone(&hits_clone);
+            async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                axum::Json(json!({"object": "list", "data": [{"id": "gpt-7436"}]}))
+            }
+        }),
+    );
+    let mock_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_port = mock_listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let _ = axum::serve(mock_listener, mock_app).await;
+    });
+    let mock_url = format!("http://127.0.0.1:{mock_port}/v1");
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+
+    // Spawn worker door with shutdown handle so we can verify downed-door fail-closed behavior.
+    let door_state = VaultSealDoorState::new(
+        worker_pool.clone(),
+        Some(MASTER_KEY.to_string()),
+        vault_cfg.clone(),
+        Some(INTERNAL_AUTH_KEY.to_string()),
+    )
+    .with_probe(ProbeDoorDeps::new(
+        Arc::new(GuardedProviderProbe::new(
+            EgressPolicy {
+                allow_local: true,
+                local_hosts: Vec::new(),
+                operator_hosts: Vec::new(),
+            },
+            Duration::from_secs(5),
+        )),
+        ProviderConfig::default(),
+    ));
+    let door_router = build_vault_seal_router(door_state);
+    let door_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let door_addr = door_listener.local_addr().unwrap();
+    let door_origin = format!("http://{door_addr}");
+    let (door_stop_tx, door_stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let door_task = tokio::spawn(async move {
+        let _ = axum::serve(door_listener, door_router)
+            .with_graceful_shutdown(async move {
+                let _ = door_stop_rx.await;
+            })
+            .await;
+    });
+
+    let door_probe_calls = Arc::new(AtomicUsize::new(0));
+    let raw_client = Arc::new(
+        HttpModelVaultSealClient::new(
+            &door_origin,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .expect("door client"),
+    );
+    let counting_client: Arc<dyn ModelVaultSealClient> = Arc::new(CountingDoorClient {
+        inner: Arc::clone(&raw_client),
+        probe_calls: Arc::clone(&door_probe_calls),
+    });
+
+    // Boot API with NO master key (`None`) and unconfigured external env_provider so we can verify
+    // `provider_not_configured`, `hop_disabled`, and `not_external_provider` make 0 door calls.
+    let unconfigured_env = ProviderConfig {
+        mode: ProviderMode::ExternalHermes,
+        base_url: "https://env-unconfigured.example.com/v1".to_string(),
+        bearer: String::new(),
+        allow_local_loopback: true,
+    };
+    let api_no_master = serve_state(
+        AppState::new(
+            app_pool.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_settings(SettingsConfig {
+            provider_link_master_key: None,
+            env_provider: unconfigured_env.clone(),
+            platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
+            environment: "local".to_string(),
+        })
+        .with_model_vault(vault_cfg.clone())
+        .with_model_vault_sealer(Arc::clone(&counting_client)),
+    )
+    .await;
+
+    let log_buf = Arc::new(Mutex::new(String::new()));
+    let _log_guard = tracing::subscriber::set_default(LogCapture(Arc::clone(&log_buf)));
+
+    let http = reqwest::Client::new();
+    let token = login(&http, &api_no_master, fx.workspace, &fx.email).await;
+    let mut observed_responses = String::new();
+
+    // -- 1. Three configuration verdicts -> 0 worker door calls, 0 provider calls ---------------
+    let put_verdicts = http
+        .put(format!("{api_no_master}/v1/provider/link/chain"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "entries": [
+                {"position": 1, "baseUrl": mock_url, "bearer": FALLBACK_KEY, "mode": "external-hermes", "enabled": false},
+                {"position": 2, "baseUrl": mock_url, "bearer": FALLBACK_KEY, "mode": "local-mock", "enabled": true},
+            ]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_verdicts.status().as_u16(), 200);
+    let r_cfg = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_cfg.status().as_u16(), 200);
+    let cfg_text = r_cfg.text().await.unwrap();
+    observed_responses.push_str(&cfg_text);
+    let cfg_json: Value = serde_json::from_str(&cfg_text).unwrap();
+    assert_eq!(cfg_json["reason"], json!("provider_not_configured"));
+    assert_eq!(
+        cfg_json["entries"][0]["reason"],
+        json!("provider_not_configured")
+    );
+    assert_eq!(cfg_json["entries"][1]["reason"], json!("hop_disabled"));
+    assert_eq!(cfg_json["entries"][1]["disposition"], json!("skipped"));
+    assert_eq!(
+        cfg_json["entries"][2]["reason"],
+        json!("not_external_provider")
+    );
+    assert_eq!(
+        door_probe_calls.load(Ordering::SeqCst),
+        0,
+        "configuration verdicts must make 0 worker door calls"
+    );
+    assert_eq!(provider_hits.load(Ordering::SeqCst), 0);
+
+    // -- 2. Live cascade without API master -> 1 door call, 1 provider read per live hop --------
+    let p_head = http
+        .put(format!("{api_no_master}/v1/provider/link"))
+        .bearer_auth(&token)
+        .json(&json!({"baseUrl": mock_url, "bearer": HEAD_KEY, "format": "openai"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(p_head.status().as_u16(), 200);
+    let p_chain = http
+        .put(format!("{api_no_master}/v1/provider/link/chain"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "entries": [
+                {"position": 1, "baseUrl": mock_url, "bearer": FALLBACK_KEY, "mode": "external-hermes", "enabled": true},
+                {"position": 2, "baseUrl": mock_url, "bearer": FALLBACK_KEY, "mode": "external-hermes", "enabled": false},
+            ]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(p_chain.status().as_u16(), 200);
+
+    let r_live = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_live.status().as_u16(), 200);
+    let live_text = r_live.text().await.unwrap();
+    observed_responses.push_str(&live_text);
+    let live_json: Value = serde_json::from_str(&live_text).unwrap();
+    assert_eq!(live_json["schema"], json!("momo.provider_link.test.v0"));
+    assert_eq!(live_json["ok"], json!(true));
+    assert_eq!(live_json["cascadeOk"], json!(true));
+    assert_eq!(live_json["entries"][0]["probe"]["outcome"], json!("ok"));
+    assert_eq!(live_json["entries"][0]["probe"]["cached"], json!(false));
+    assert_eq!(live_json["entries"][1]["probe"]["outcome"], json!("ok"));
+    assert_eq!(live_json["entries"][1]["probe"]["cached"], json!(false));
+    assert_eq!(live_json["entries"][2]["reason"], json!("hop_disabled"));
+    assert_eq!(door_probe_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        provider_hits.load(Ordering::SeqCst),
+        2,
+        "exactly 1 provider read per live hop"
+    );
+
+    // -- 3. Second check inside reuse TTL -> 0 new provider calls, cached: true -----------------
+    let r_cached = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_cached.status().as_u16(), 200);
+    let cached_text = r_cached.text().await.unwrap();
+    observed_responses.push_str(&cached_text);
+    let cached_json: Value = serde_json::from_str(&cached_text).unwrap();
+    assert_eq!(cached_json["entries"][0]["probe"]["cached"], json!(true));
+    assert_eq!(cached_json["entries"][1]["probe"]["cached"], json!(true));
+    assert_eq!(
+        provider_hits.load(Ordering::SeqCst),
+        2,
+        "reuse window must send 0 provider calls"
+    );
+
+    // -- 4. Golden parity: API WITH master key produces identical status & vocabulary -----------
+    let api_with_master = serve_state(
+        AppState::new(
+            app_pool.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_settings(SettingsConfig {
+            provider_link_master_key: Some(MASTER_KEY.to_string()),
+            env_provider: unconfigured_env.clone(),
+            platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
+            environment: "local".to_string(),
+        })
+        .with_model_vault(vault_cfg.clone())
+        .with_model_vault_sealer(Arc::clone(&raw_client) as Arc<dyn ModelVaultSealClient>),
+    )
+    .await;
+    let token_master = login(&http, &api_with_master, fx.workspace, &fx.email).await;
+    let r_master = http
+        .post(format!("{api_with_master}/v1/provider/link/test"))
+        .bearer_auth(&token_master)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_master.status().as_u16(), 200);
+    let master_json: Value = r_master.json().await.unwrap();
+    for field in [
+        "schema",
+        "ok",
+        "reason",
+        "source",
+        "mode",
+        "endpointLabel",
+        "cascadeOk",
+    ] {
+        assert_eq!(
+            master_json[field], cached_json[field],
+            "golden mismatch on `{field}`"
+        );
+    }
+    assert_eq!(master_json["entries"], cached_json["entries"]);
+
+    // -- 5. Four door negatives directly on POST /internal/v1/model-vault/probe -> 0 hits -------
+    let probe_url = format!("{door_origin}{MODEL_VAULT_PROBE_PATH}");
+    let now = chrono::Utc::now().timestamp();
+    let make_door_req = |inst: &str, ws: Option<Uuid>| ModelVaultProbeRequest {
+        installation_id: inst.to_string(),
+        workspace_id: ws,
+        positions: vec![0],
+    };
+    let good_probe_body = serde_json::to_vec(&make_door_req(INSTALLATION_ID, None)).unwrap();
+    // (a) Missing signature -> 401
+    let d1 = http
+        .post(&probe_url)
+        .header("content-type", "application/json")
+        .body(good_probe_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(d1.status().as_u16(), 401);
+    // (b) Other installation_id -> 403
+    let other_body = serde_json::to_vec(&make_door_req(OTHER_INSTALLATION_ID, None)).unwrap();
+    let h_other = sign_seal_request(
+        INTERNAL_AUTH_KEY,
+        "POST",
+        MODEL_VAULT_PROBE_PATH,
+        now,
+        now + 30,
+        &generate_seal_nonce().unwrap(),
+        OTHER_INSTALLATION_ID,
+        &other_body,
+    );
+    let d2 = http
+        .post(&probe_url)
+        .header("content-type", "application/json")
+        .header(VAULT_SEAL_TS_HEADER, h_other.timestamp_secs.to_string())
+        .header(VAULT_SEAL_EXP_HEADER, h_other.expires_at_secs.to_string())
+        .header(VAULT_SEAL_NONCE_HEADER, &h_other.nonce)
+        .header(VAULT_SEAL_INSTANCE_HEADER, &h_other.installation_id)
+        .header(VAULT_SEAL_SIG_HEADER, &h_other.signature_hex)
+        .body(other_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(d2.status().as_u16(), 403);
+    // (c) Other workspace scope -> 400 scope_purpose_mismatch
+    let ws_body = serde_json::to_vec(&make_door_req(INSTALLATION_ID, Some(fx.workspace))).unwrap();
+    let h_ws = sign_seal_request(
+        INTERNAL_AUTH_KEY,
+        "POST",
+        MODEL_VAULT_PROBE_PATH,
+        now,
+        now + 30,
+        &generate_seal_nonce().unwrap(),
+        INSTALLATION_ID,
+        &ws_body,
+    );
+    let d3 = http
+        .post(&probe_url)
+        .header("content-type", "application/json")
+        .header(VAULT_SEAL_TS_HEADER, h_ws.timestamp_secs.to_string())
+        .header(VAULT_SEAL_EXP_HEADER, h_ws.expires_at_secs.to_string())
+        .header(VAULT_SEAL_NONCE_HEADER, &h_ws.nonce)
+        .header(VAULT_SEAL_INSTANCE_HEADER, &h_ws.installation_id)
+        .header(VAULT_SEAL_SIG_HEADER, &h_ws.signature_hex)
+        .body(ws_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(d3.status().as_u16(), 400);
+    assert!(d3.text().await.unwrap().contains("scope_purpose_mismatch"));
+    // (d) Replayed nonce -> 401
+    let d4 = http
+        .post(&probe_url)
+        .header("content-type", "application/json")
+        .header(VAULT_SEAL_TS_HEADER, h_ws.timestamp_secs.to_string())
+        .header(VAULT_SEAL_EXP_HEADER, h_ws.expires_at_secs.to_string())
+        .header(VAULT_SEAL_NONCE_HEADER, &h_ws.nonce)
+        .header(VAULT_SEAL_INSTANCE_HEADER, &h_ws.installation_id)
+        .header(VAULT_SEAL_SIG_HEADER, &h_ws.signature_hex)
+        .body(ws_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(d4.status().as_u16(), 401);
+    assert_eq!(provider_hits.load(Ordering::SeqCst), 2);
+
+    // -- 6. Tampered v2 primary -> 503 model_vault_closed, 0 provider calls ---------------------
+    sqlx::query(
+        "UPDATE provider_link \
+            SET sealed_envelope = set_byte(sealed_envelope, octet_length(sealed_envelope) - 1, \
+                                           get_byte(sealed_envelope, octet_length(sealed_envelope) - 1) # 1)",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    let r_closed = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_closed.status().as_u16(), 503);
+    let closed_text = r_closed.text().await.unwrap();
+    observed_responses.push_str(&closed_text);
+    let closed_json: Value = serde_json::from_str(&closed_text).unwrap();
+    assert_eq!(closed_json["error"]["code"], json!(MODEL_VAULT_CLOSED_CODE));
+    assert_eq!(provider_hits.load(Ordering::SeqCst), 2);
+
+    // -- 7. Shut down the worker door -> 503 model_vault_sealer_unavailable, 0 provider calls ---
+    let _ = door_stop_tx.send(());
+    let _ = door_task.await;
+    let r_down = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_down.status().as_u16(), 503);
+    let down_text = r_down.text().await.unwrap();
+    observed_responses.push_str(&down_text);
+    let down_json: Value = serde_json::from_str(&down_text).unwrap();
+    assert_eq!(
+        down_json["error"]["code"],
+        json!(MODEL_VAULT_SEALER_UNAVAILABLE_CODE)
+    );
+    assert_eq!(provider_hits.load(Ordering::SeqCst), 2);
+
+    // -- 8. Per-operator rate limit (5 checks so far on `api_no_master`, limit 6/min -> 7th 429)
+    let r_sixth = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_sixth.status().as_u16(), 503);
+    let calls_before_429 = door_probe_calls.load(Ordering::SeqCst);
+    let r_seventh = http
+        .post(format!("{api_no_master}/v1/provider/link/test"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_seventh.status().as_u16(), 429);
+    assert!(r_seventh.headers().contains_key("retry-after"));
+    assert_eq!(
+        door_probe_calls.load(Ordering::SeqCst),
+        calls_before_429,
+        "429 must not call the worker door"
+    );
+
+    // -- 9. Connect-time egress check on worker refuses internal address with 0 transmissions ---
+    struct LoopbackLookup;
+    impl HostLookup for LoopbackLookup {
+        fn lookup(
+            &self,
+            _host: String,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::io::Result<Vec<IpAddr>>> + Send>>
+        {
+            Box::pin(async { Ok(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]) })
+        }
+    }
+    let strict_door = VaultSealDoorState::new(
+        worker_pool.clone(),
+        Some(MASTER_KEY.to_string()),
+        vault_cfg.clone(),
+        Some(INTERNAL_AUTH_KEY.to_string()),
+    )
+    .with_probe(ProbeDoorDeps::new(
+        Arc::new(GuardedProviderProbe::with_lookup(
+            EgressPolicy::default(),
+            Arc::new(LoopbackLookup),
+            Duration::from_secs(5),
+        )),
+        ProviderConfig::default(),
+    ));
+    let strict_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let strict_origin = format!("http://{}", strict_listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let _ = axum::serve(strict_listener, build_vault_seal_router(strict_door)).await;
+    });
+    let strict_client = Arc::new(
+        HttpModelVaultSealClient::new(
+            &strict_origin,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .unwrap(),
+    );
+    let api_strict = serve_state(
+        AppState::new(
+            app_pool.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_settings(SettingsConfig {
+            provider_link_master_key: None,
+            env_provider: unconfigured_env,
+            platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
+            environment: "local".to_string(),
+        })
+        .with_model_vault(vault_cfg)
+        .with_model_vault_sealer(strict_client),
+    )
+    .await;
+    let token_strict = login(&http, &api_strict, fx.workspace, &fx.email).await;
+    clear_tables(&su).await;
+    let put_internal = http
+        .put(format!("{api_strict}/v1/provider/link"))
+        .bearer_auth(&token_strict)
+        .json(&json!({
+            "baseUrl": format!("https://internal-target.example.com:{mock_port}/v1"),
+            "bearer": HEAD_KEY,
+            "format": "openai"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_internal.status().as_u16(), 200);
+    let r_egress = http
+        .post(format!("{api_strict}/v1/provider/link/test"))
+        .bearer_auth(&token_strict)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_egress.status().as_u16(), 200);
+    let egress_text = r_egress.text().await.unwrap();
+    observed_responses.push_str(&egress_text);
+    let egress_json: Value = serde_json::from_str(&egress_text).unwrap();
+    assert_eq!(egress_json["ok"], json!(false));
+    assert_eq!(egress_json["reason"], json!("provider_egress_denied"));
+    assert_eq!(
+        provider_hits.load(Ordering::SeqCst),
+        2,
+        "internal address must receive 0 transmissions"
+    );
+
+    // -- 10. Zero canary leaks across logs, responses, audit_log, and DB queues -----------------
+    let canaries = [
+        "CANARY_PROBE_HEAD_7436",
+        "CANARY_PROBE_FALL_7436",
+        MASTER_KEY,
+        INTERNAL_AUTH_KEY,
+    ];
+    let logs = log_buf.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    for canary in canaries {
+        assert!(
+            !observed_responses.contains(canary),
+            "HTTP response leaked canary: {canary}"
+        );
+        assert!(!logs.contains(canary), "log leaked canary: {canary}");
+    }
+    assert_zero_canaries_in_db_audit_and_queues(&su, &canaries).await;
+
+    clear_tables(&su).await;
 }
