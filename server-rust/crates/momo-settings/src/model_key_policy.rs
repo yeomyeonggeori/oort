@@ -12,9 +12,9 @@
 //! `provider_rate_limited`, or 5xx — must never be read as live key exhaustion and
 //! must never increment live transmission or success counters.
 //!
-//! This module owns the **live-call** candidate order and the closed eight-reason
+//! This module owns the **live-call** candidate order and the closed nine-reason
 //! stop/failover split. Actual outbound failover transmission and ledger reservation
-//! are out of scope here (아17 · 로18); the live failover switch defaults to **off**.
+//! are wired in the worker (아17 · 로18); the live failover switch defaults to **off**.
 //!
 //! ## Secret / fingerprint invariant
 //!
@@ -28,6 +28,10 @@ use uuid::Uuid;
 
 /// Maximum enabled fallback keys behind the single primary team key (ADR-0135 D1, ADR-0228 D3).
 pub const MAX_TEAM_FALLBACK_KEYS: usize = 8;
+
+/// Maximum alternate-key outbound transmissions allowed per job after the first send attempt
+/// (ADR-0135 증보 불변식 2 · 아17 #7443).
+pub const MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB: usize = 1;
 
 /// Cooldown window after an unknown-outcome attempt for `(workspace, requester, key)`
 /// (ADR-0147 증보 D2 #4: 15 minutes).
@@ -304,9 +308,10 @@ impl ModelKeyStopReason {
         }
     }
 
-    /// Whether this reason is one of the two ADR-0135 D2 reasons that can ever open a
-    /// next candidate evaluation (`KeyLimitReached` before send, or
-    /// `PreExecutionInsufficientBalance` after send).
+    /// Test-only union of [`Self::allows_next_candidate_before_send`] and
+    /// [`Self::allows_next_candidate_after_send`]. Narrowed to test builds so production code
+    /// can never accidentally open post-send failover on a pre-send-only reason (#7443).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn allows_next_candidate(self) -> bool {
         self.allows_next_candidate_before_send() || self.allows_next_candidate_after_send()
     }
@@ -347,7 +352,7 @@ pub enum LiveCallFailure {
     BudgetExceeded,
 }
 
-/// Map a live-call failure fact to the closed eight-reason enum.
+/// Map a live-call failure fact to the closed nine-reason enum.
 pub fn classify_live_call_failure(failure: LiveCallFailure) -> ModelKeyStopReason {
     match failure {
         LiveCallFailure::KeyLimitReached => ModelKeyStopReason::KeyLimitReached,
@@ -626,6 +631,92 @@ pub enum CandidateDecisionDetail {
     LimitedKeyInsufficientBalanceStops,
     /// Idempotent replay of an already-recorded attempt; no fresh transmit right is granted.
     IdempotentReplayNoTransmitRight,
+    /// Per-job cap of at most 1 alternate-key outbound transmission after first send was reached.
+    JobAlternateTransmissionCapReached,
+    /// Prior consent for switching to the alternate cost account/key is absent, mismatched, or
+    /// the job already read personal app content (ADR-0135 D2 · ADR-0211 · #7443 AC7).
+    PriorConsentMismatchOrAppRead,
+}
+
+/// Prior consent verification checked before switching to another candidate key / cost account
+/// (ADR-0135 증보 D2 · ADR-0211 증보 · #7443 AC7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailoverPriorConsent {
+    /// Whether switching to an alternate cost account / backup key was pre-consented.
+    pub alternate_key_consented: bool,
+    /// True when the job has read personal app content: any key switch is strictly forbidden.
+    pub app_content_read: bool,
+    /// Optional consented cost attribution; when present, must match the call's attribution.
+    pub consented_attribution: Option<TeamCostAttribution>,
+    /// Optional explicit set of candidate key IDs covered by prior consent.
+    /// When `Some`, only candidate keys inside this list are permitted for failover.
+    pub consented_key_ids: Option<Vec<Uuid>>,
+}
+
+impl FailoverPriorConsent {
+    /// Fail-closed default: no prior consent to switch to an alternate key.
+    pub fn unconsented() -> Self {
+        Self {
+            alternate_key_consented: false,
+            app_content_read: false,
+            consented_attribution: None,
+            consented_key_ids: None,
+        }
+    }
+
+    /// Pre-consented failover for a turn with no app content read.
+    pub fn consented_no_app_content() -> Self {
+        Self {
+            alternate_key_consented: true,
+            app_content_read: false,
+            consented_attribution: None,
+            consented_key_ids: None,
+        }
+    }
+
+    fn allows_job_failover(&self, current_attribution: Option<TeamCostAttribution>) -> bool {
+        if !self.alternate_key_consented || self.app_content_read {
+            return false;
+        }
+        if let Some(expected) = self.consented_attribution {
+            if current_attribution != Some(expected) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn allows_candidate(&self, candidate_key_id: Uuid) -> bool {
+        match &self.consented_key_ids {
+            Some(ids) => ids.contains(&candidate_key_id),
+            None => true,
+        }
+    }
+}
+
+/// Per-job failover state passed into [`evaluate_after_attempt_failure`]
+/// (ADR-0135 증보 불변식 2 · 3, 아17 #7443).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobFailoverContext<'a> {
+    /// Alternate-key outbound transmissions already performed in this job (max 1).
+    pub alternate_transmissions_used: usize,
+    /// Billing organizations already confirmed to have pre-execution insufficient balance in this
+    /// job. Any candidate belonging to one of these organizations (or `Unknown`) is excluded.
+    pub exhausted_billing_orgs: &'a [BillingOrg],
+    /// Prior consent verified before switching to another cost account / key.
+    pub prior_consent: FailoverPriorConsent,
+}
+
+impl<'a> JobFailoverContext<'a> {
+    /// Convenience constructor for the first failover check with prior consent granted and
+    /// no previously exhausted billing organizations.
+    pub fn first_failover_consented() -> Self {
+        Self {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &[],
+            prior_consent: FailoverPriorConsent::consented_no_app_content(),
+        }
+    }
 }
 
 /// Verdict recorded for one evaluated candidate.
@@ -1213,7 +1304,7 @@ pub fn evaluate_candidates(input: &CandidateEvaluationInput) -> CandidateEvaluat
     }
 }
 
-/// Evaluate whether a failed candidate attempt may advance to a next candidate (아16, #6475).
+/// Evaluate whether a failed candidate attempt may advance to a next candidate (아16 · 아17, #6475 · #7443).
 ///
 /// Guarantees:
 /// * Only [`ModelKeyStopReason::PreExecutionInsufficientBalance`] can trigger a next
@@ -1221,21 +1312,24 @@ pub fn evaluate_candidates(input: &CandidateEvaluationInput) -> CandidateEvaluat
 ///   and every other reason return immediately with `next_candidate_evaluations == 0`
 ///   (ADR-0135 증보 D2 · 불변식 2, ADR-0147 증보 D2).
 /// * Pinned links and legacy personal keys always stop with 0 next candidate evaluations.
+/// * Per-job cap: at most [`MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB`] (`1`) alternate-key
+///   transmission after the first send attempt (`alternate_transmissions_used >= 1` stops).
+/// * Prior consent: if failover consent is absent/mismatched or `app_content_read` is true,
+///   stops immediately with 0 next candidate evaluations (ADR-0135 증보 D2 · ADR-0211).
 /// * On [`ModelKeyStopReason::PreExecutionInsufficientBalance`]:
 ///   - A key that has an optional limit stops immediately (ADR-0135 증보 D2).
 ///   - Only a subsequent candidate whose billing organization is **confirmed different**
-///     from the failed key's billing organization is considered; same-org and unknown-org
-///     candidates are excluded.
-/// * Re-checks call-level ceilings (member limit, task budget, workspace cap) before advancing.
+///     from the failed key's billing organization AND from every organization already recorded
+///     in `job_ctx.exhausted_billing_orgs` is considered; same-org and unknown-org candidates
+///     are excluded.
+/// * Re-checks call-level ceilings (member limit, task budget, workspace cap) and next
+///   candidate's own budget/holds before advancing.
 /// * When `live_key_failover_enabled` is `false`, stops with `next_candidate_evaluations == 0`.
-/// * 아17 transmission-path wiring responsibilities (enforced when wiring this evaluator into
-///   the worker): cap outbound failover to at most 1 alternate-key transmission per job, and
-///   carry forward the set of billing organizations already confirmed to have insufficient
-///   balance so none of their keys are retried.
 pub fn evaluate_after_attempt_failure(
     input: &CandidateEvaluationInput,
     failed_key_id: Uuid,
     failure: LiveCallFailure,
+    job_ctx: &JobFailoverContext<'_>,
 ) -> PostFailureDecision {
     let reason = classify_live_call_failure(failure);
 
@@ -1294,6 +1388,43 @@ pub fn evaluate_after_attempt_failure(
         };
     }
 
+    // ADR-0135 증보 불변식 2: at most 1 alternate-key transmission per job after first send.
+    if job_ctx.alternate_transmissions_used >= MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::JobAlternateTransmissionCapReached,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    // ADR-0135 증보 D2 · ADR-0211 · #7443 AC7: prior consent and app-content-read guard.
+    let current_attribution = match input.entitlement {
+        SelectedEntitlement::TeamCredit { attribution, .. }
+        | SelectedEntitlement::PinnedLink { attribution, .. } => Some(attribution),
+        SelectedEntitlement::LegacyPersonalAssigned { .. }
+        | SelectedEntitlement::ExternalSubscriptionOrSelfAuth => None,
+    };
+    if !job_ctx
+        .prior_consent
+        .allows_job_failover(current_attribution)
+    {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(ModelKeyStopReason::PermissionDenied),
+            detail: CandidateDecisionDetail::PriorConsentMismatchOrAppRead,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
     // Re-check call-level ceilings on candidate switch (ADR-0135 D2).
     let (ceiling_stop, member_limit_checks) = check_call_level_ceilings(input);
     if let Some(stop) = ceiling_stop {
@@ -1344,19 +1475,36 @@ pub fn evaluate_after_attempt_failure(
     let mut decisions = Vec::new();
     let mut next_candidate_evaluations = 0usize;
     let mut excluded_by_org = false;
+    let mut excluded_by_consent = false;
 
     for cand in &ordered[(failed_pos + 1)..] {
-        if reason == ModelKeyStopReason::PreExecutionInsufficientBalance
-            && !cand
+        let excluded_for_org = reason == ModelKeyStopReason::PreExecutionInsufficientBalance
+            && (!cand
                 .billing_org
                 .is_confirmed_different_from(&failed_key.billing_org)
-        {
+                || job_ctx
+                    .exhausted_billing_orgs
+                    .iter()
+                    .any(|exhausted| !cand.billing_org.is_confirmed_different_from(exhausted)));
+        if excluded_for_org {
             excluded_by_org = true;
             decisions.push(CandidateDecision {
                 key_id: cand.key_id,
                 selected: false,
                 reason: Some(ModelKeyStopReason::PreExecutionInsufficientBalance),
                 detail: CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded,
+                spent_delta_micro_usd: 0,
+            });
+            continue;
+        }
+
+        if !job_ctx.prior_consent.allows_candidate(cand.key_id) {
+            excluded_by_consent = true;
+            decisions.push(CandidateDecision {
+                key_id: cand.key_id,
+                selected: false,
+                reason: Some(ModelKeyStopReason::PermissionDenied),
+                detail: CandidateDecisionDetail::PriorConsentMismatchOrAppRead,
                 spent_delta_micro_usd: 0,
             });
             continue;
@@ -1397,15 +1545,23 @@ pub fn evaluate_after_attempt_failure(
         }
     }
 
-    let final_detail = if excluded_by_org && next_candidate_evaluations == 0 {
-        CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded
+    let (final_stop, final_detail) = if excluded_by_consent && next_candidate_evaluations == 0 {
+        (
+            ModelKeyStopReason::PermissionDenied,
+            CandidateDecisionDetail::PriorConsentMismatchOrAppRead,
+        )
+    } else if excluded_by_org && next_candidate_evaluations == 0 {
+        (
+            reason,
+            CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded,
+        )
     } else {
-        CandidateDecisionDetail::SingleKeyNoFallback
+        (reason, CandidateDecisionDetail::SingleKeyNoFallback)
     };
     PostFailureDecision {
         failure_reason: reason,
         next_key_id: None,
-        stop_reason: Some(reason),
+        stop_reason: Some(final_stop),
         detail: final_detail,
         decisions,
         member_limit_checks,
@@ -1857,6 +2013,7 @@ mod tests {
             &pinned_input,
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(post.next_key_id, None);
         assert_eq!(post.next_candidate_evaluations, 0);
@@ -1908,6 +2065,7 @@ mod tests {
             &legacy_input,
             key(50),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(legacy_post.next_key_id, None);
         assert_eq!(legacy_post.next_candidate_evaluations, 0);
@@ -1918,7 +2076,7 @@ mod tests {
     /// evaluation opens next candidate ONLY on PreExecutionInsufficientBalance (NEVER on
     /// KeyLimitReached or any other post-send reason).
     #[test]
-    fn eight_reasons_are_distinct_and_only_first_two_open_next_candidate() {
+    fn nine_reasons_are_distinct_and_only_first_two_open_next_candidate() {
         let mut labels = HashSet::new();
         for reason in ModelKeyStopReason::ALL {
             assert!(
@@ -2043,7 +2201,12 @@ mod tests {
                 "post-send reason={classified:?}"
             );
 
-            let decision = evaluate_after_attempt_failure(&input, key(0), failure);
+            let decision = evaluate_after_attempt_failure(
+                &input,
+                key(0),
+                failure,
+                &JobFailoverContext::first_failover_consented(),
+            );
             if expected_post_send_open {
                 assert_eq!(
                     decision.next_candidate_evaluations, 1,
@@ -2472,6 +2635,7 @@ mod tests {
             &no_diff_input,
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(no_diff.next_key_id, None);
         assert_eq!(no_diff.next_candidate_evaluations, 0);
@@ -2492,6 +2656,7 @@ mod tests {
             &with_diff_input,
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(with_diff.next_key_id, Some(key(3)));
         assert_eq!(with_diff.next_candidate_evaluations, 1);
@@ -2515,6 +2680,7 @@ mod tests {
             &base_team_input(vec![primary_unknown, fb_known]),
             key(10),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(unknown_primary_res.next_key_id, None);
         assert_eq!(unknown_primary_res.next_candidate_evaluations, 0);
@@ -2539,6 +2705,7 @@ mod tests {
             &base_team_input(vec![limited_primary, other_fb]),
             key(20),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(limited_stop.next_key_id, None);
         assert_eq!(limited_stop.next_candidate_evaluations, 0);
@@ -2658,6 +2825,7 @@ mod tests {
             &input,
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(post.next_key_id, None);
         assert_eq!(post.next_candidate_evaluations, 0);
@@ -2690,8 +2858,12 @@ mod tests {
 
         let input = base_team_input(vec![primary, fallback]);
         let pre = evaluate_candidates(&input);
-        let post =
-            evaluate_after_attempt_failure(&input, key(0), LiveCallFailure::PermissionDenied);
+        let post = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PermissionDenied,
+            &JobFailoverContext::first_failover_consented(),
+        );
         let rendered = format!("{pre:?}\n{post:?}");
         assert!(!rendered.contains(raw_secret));
         assert!(!rendered.contains(&fp));
@@ -2913,6 +3085,7 @@ mod tests {
             &post_capped,
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(post.next_key_id, None);
         assert_eq!(post.stop_reason, Some(ModelKeyStopReason::BudgetExceeded));
@@ -2956,6 +3129,7 @@ mod tests {
             &base_team_input(vec![primary.clone(), fb1_limit_full, fb2_ready.clone()]),
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(skip_res.next_key_id, Some(key(2)));
         assert_eq!(skip_res.next_candidate_evaluations, 2);
@@ -2977,6 +3151,7 @@ mod tests {
             &base_team_input(vec![primary.clone(), fb1_active_held, fb2_ready.clone()]),
             key(0),
             LiveCallFailure::PreExecutionInsufficientBalance,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(held_res.next_key_id, None);
         assert_eq!(
@@ -2994,6 +3169,7 @@ mod tests {
             &base_team_input(vec![primary, fb2_ready]),
             key(0),
             LiveCallFailure::KeyLimitReached,
+            &JobFailoverContext::first_failover_consented(),
         );
         assert_eq!(key_limit_post.next_key_id, None);
         assert_eq!(
@@ -3001,5 +3177,173 @@ mod tests {
             Some(ModelKeyStopReason::KeyLimitReached)
         );
         assert_eq!(key_limit_post.next_candidate_evaluations, 0);
+    }
+
+    /// #7443 AC4 · AC5 · AC7: per-job alternate-key transmission cap (max 1), carried-forward
+    /// exhausted billing organization list, and prior consent / app-content-read enforcement.
+    #[test]
+    fn post_attempt_failover_enforces_job_cap_exhausted_orgs_and_prior_consent() {
+        let primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        let fb1_org_beta = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        let fb2_org_gamma = team_key(
+            key(2),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 2 },
+            true,
+            BillingOrg::parse(Some("org-gamma")),
+        );
+        let input = base_team_input(vec![
+            primary.clone(),
+            fb1_org_beta.clone(),
+            fb2_org_gamma.clone(),
+        ]);
+
+        // AC4: once 1 alternate transmission was already used in this job, a second failover
+        // returns 0 next candidates even when a healthy 3rd org exists.
+        let cap_ctx = JobFailoverContext {
+            alternate_transmissions_used: 1,
+            exhausted_billing_orgs: &[BillingOrg::parse(Some("org-alpha"))],
+            prior_consent: FailoverPriorConsent::consented_no_app_content(),
+        };
+        let capped = evaluate_after_attempt_failure(
+            &input,
+            key(1),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &cap_ctx,
+        );
+        assert_eq!(capped.next_key_id, None);
+        assert_eq!(
+            capped.detail,
+            CandidateDecisionDetail::JobAlternateTransmissionCapReached
+        );
+        assert_eq!(capped.next_candidate_evaluations, 0);
+
+        // AC5: carrying forward `org-beta` in `exhausted_billing_orgs` skips fb1 (org-beta)
+        // with 0 evaluations on org-beta and selects fb2 (org-gamma).
+        let exhausted = [BillingOrg::parse(Some("org-beta"))];
+        let org_ctx = JobFailoverContext {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &exhausted,
+            prior_consent: FailoverPriorConsent::consented_no_app_content(),
+        };
+        let skipped_exhausted = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &org_ctx,
+        );
+        assert_eq!(skipped_exhausted.next_key_id, Some(key(2)));
+        assert_eq!(skipped_exhausted.next_candidate_evaluations, 1);
+        assert_eq!(
+            skipped_exhausted.decisions[0].detail,
+            CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded
+        );
+
+        // AC7: unconsented failover -> 0 next candidates.
+        let unconsented_ctx = JobFailoverContext {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &[],
+            prior_consent: FailoverPriorConsent::unconsented(),
+        };
+        let no_consent = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &unconsented_ctx,
+        );
+        assert_eq!(no_consent.next_key_id, None);
+        assert_eq!(
+            no_consent.stop_reason,
+            Some(ModelKeyStopReason::PermissionDenied)
+        );
+        assert_eq!(
+            no_consent.detail,
+            CandidateDecisionDetail::PriorConsentMismatchOrAppRead
+        );
+        assert_eq!(no_consent.next_candidate_evaluations, 0);
+
+        // AC7: app content read -> 0 next candidates even when alternate_key_consented is true.
+        let app_read_ctx = JobFailoverContext {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &[],
+            prior_consent: FailoverPriorConsent {
+                alternate_key_consented: true,
+                app_content_read: true,
+                consented_attribution: None,
+                consented_key_ids: None,
+            },
+        };
+        let app_read = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &app_read_ctx,
+        );
+        assert_eq!(app_read.next_key_id, None);
+        assert_eq!(
+            app_read.detail,
+            CandidateDecisionDetail::PriorConsentMismatchOrAppRead
+        );
+        assert_eq!(app_read.next_candidate_evaluations, 0);
+
+        // AC7: consented_key_ids excluding fb1 -> fb1 excluded, fb2 (consented) selected.
+        let scoped_consent_ctx = JobFailoverContext {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &[],
+            prior_consent: FailoverPriorConsent {
+                alternate_key_consented: true,
+                app_content_read: false,
+                consented_attribution: Some(TeamCostAttribution::HumanMember {
+                    member_id: human_1(),
+                }),
+                consented_key_ids: Some(vec![key(2)]),
+            },
+        };
+        let scoped = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &scoped_consent_ctx,
+        );
+        assert_eq!(scoped.next_key_id, Some(key(2)));
+        assert_eq!(scoped.next_candidate_evaluations, 1);
+
+        // AC7: mismatched attribution -> 0 next candidates.
+        let wrong_attr_ctx = JobFailoverContext {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &[],
+            prior_consent: FailoverPriorConsent {
+                alternate_key_consented: true,
+                app_content_read: false,
+                consented_attribution: Some(TeamCostAttribution::HumanMember {
+                    member_id: human_2(),
+                }),
+                consented_key_ids: None,
+            },
+        };
+        let wrong_attr = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &wrong_attr_ctx,
+        );
+        assert_eq!(wrong_attr.next_key_id, None);
+        assert_eq!(
+            wrong_attr.detail,
+            CandidateDecisionDetail::PriorConsentMismatchOrAppRead
+        );
+        assert_eq!(wrong_attr.next_candidate_evaluations, 0);
     }
 }
