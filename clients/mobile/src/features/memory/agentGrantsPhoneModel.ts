@@ -19,6 +19,7 @@ import {
   isTeamMemoryAdminRole,
   type AgentTeamMemoryGrant,
 } from '@momo/core/features/memory/agentGrantsModel';
+import type {MemoryOperatorSwitches} from '@momo/core/features/memory/model';
 
 // =============================================================================
 // Pure presentation helpers for the phone team-memory grant page (#7411,
@@ -119,6 +120,7 @@ export interface AgentGrantConfirmView {
 export function buildAgentGrantConfirmView(
   grant: AgentTeamMemoryGrant,
   formatMessage: FormatMessage,
+  operatorSwitches?: MemoryOperatorSwitches,
 ): AgentGrantConfirmView {
   const isOutsideServer = agentExecutionSide(grant.executionPlace) === 'outside_server';
   const isPersonal = grant.classification === 'personal';
@@ -167,10 +169,17 @@ export function buildAgentGrantConfirmView(
     if (kind === 'personal_local') {
       withName('memoryGrantsAdmin.confirm.descOutsideLocal');
     } else if (kind !== 'unconfirmed_external') {
-      // 분류 확인 전에는 「전달돼요」 첫 문장을 붙이지 않는다 — 아래 「보내지 않아요」 문장과 어긋난다(#7411 M2).
+      // 분류가 아직 확인되지 않은 경우에는 「전달돼요」 첫 문장을 붙이지 않는다 — 아래 「보내지 않아요」 문장과 어긋난다(#7411 M2).
       noticeKeys.push('memoryGrantsAdmin.confirm.descOutside');
     }
     if (kind !== null) noticeKeys.push(AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS[kind]);
+    if (
+      kind !== null &&
+      kind !== 'personal_local' &&
+      operatorSwitches?.offServerDeliveryEnabled === false
+    ) {
+      noticeKeys.push('memoryGrantsAdmin.confirm.outsideOperatorOff');
+    }
   } else {
     noticeKeys.push('memoryGrantsAdmin.confirm.descInside');
     if (isPersonal) {

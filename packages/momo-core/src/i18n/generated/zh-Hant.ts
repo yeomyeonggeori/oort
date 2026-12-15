@@ -2,22 +2,34 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "在我們與 Anthropic 確認期間，oort 不會使用 Claude Code 訂閱執行代理。你仍可在 Mac 終端機中繼續使用。"
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "僅你在此 Mac 上使用的訂閱。請使用各服務的官方命令列工具登入。"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "用 @ 呼叫的 AI 成員。點選一列即可開啟該代理的個人資料與紀錄。"
+      "value": "透過 @ 呼叫的 AI 成員。選擇代理即可檢視其個人資料與歷史記錄。"
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "不會產生頻道摘要和團隊記憶的新摘要。"
+      "value": "不會建立新的頻道摘要與團隊記憶摘要。"
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "尚未選擇用於摘要的 AI。"
+      "value": "尚未為摘要選擇 AI。"
     }
   ],
   "aiHub.attention.title": [
@@ -48,10 +60,124 @@ export const catalog: MessageCatalog = {
       "value": "若要稍後連線，可在 AI 畫面的「概覽」或「模型與金鑰」中連線。"
     }
   ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "前往團隊 API 金鑰"
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "外部執行的代理"
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "此伺服器已停用該功能。請聯絡伺服器營運者。"
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "任何團隊成員都可以呼叫。使用團隊 API 金鑰，費用由團隊負擔。"
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "功能"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "使用對象"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "優先 AI"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "你可以為個人功能選擇自己的訂閱。團隊代理絕不會使用。"
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "團隊設定由伺服器營運者管理。已單獨指定模型的代理會使用該模型。"
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "核准檢查"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "沒有團隊 API 金鑰，無法使用。"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "使用清單中的第一組團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "每次都會讓你選擇帳號。"
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "沒有團隊 API 金鑰，摘要已停止，問候語將使用預設文字。"
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "問候語使用第一組團隊 API 金鑰。頻道摘要需在此選擇 AI 後才會建立。"
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "沒有團隊 API 金鑰，代理無法回覆。不會使用你的訂閱。"
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "沒有已儲存的金鑰，僅傳送範例回覆。不會使用你的訂閱。"
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "使用清單中的第一組團隊 API 金鑰與伺服器預設模型。不會使用你的訂閱。"
+    }
+  ],
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "執行「我的工作」的 Mac 與伺服器在設定裡。"
+      "value": "在設定中管理執行「我的工作」的 Mac 或伺服器。"
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "在設定中管理執行「我的工作」的 Mac 或伺服器。"
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -70,6 +196,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "其他連線"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "將外部執行的代理新增為此工作區的成員。"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "連線資訊僅在核發後顯示一次。只有在伺服器確認後，中斷連線才算完成。"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "將外部執行的代理新增為成員。連線資訊僅在核發後顯示一次。"
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "事件訂閱已移至「AI › 外部連線 › 傳送到外部的通知」。"
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "傳送到外部的通知"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "用 @ 呼叫的 AI 成員，使用個人訂閱、個人 API 金鑰、團隊 API 金鑰或外部服務。"
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "每個代理可由任何團隊成員呼叫，或僅限一人呼叫。"
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "顯示回覆費用的負擔方，可能標示為個人訂閱、個人 API 金鑰、團隊或外部服務營運者。"
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "每項功能優先嘗試使用的 AI，可在表中選擇。"
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "oort 與其他服務的連線方式，包含應用程式、頻道傳入 URL、傳送到外部的通知以及外部代理。"
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "由工作區擁有者或管理員核發給個人的 API 金鑰，僅限該成員專屬的代理使用。"
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "個人 API 金鑰"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "由伺服器營運者新增的 API 金鑰，由團隊共用並負擔費用。"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -95,13 +305,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "外部"
+      "value": "外部服務"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "個人金鑰"
+      "value": "個人 API 金鑰"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -113,7 +323,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "團隊 AI 金鑰"
+      "value": "團隊 API 金鑰"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
@@ -125,7 +335,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "變更後，從下一次回覆開始將使用新模型。"
+      "value": "新模型將從下一次回覆開始生效。"
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -149,7 +359,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "回覆使用的模型由營運者決定。"
+      "value": "回覆使用的模型由伺服器營運者決定。"
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -162,6 +372,118 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "檢視代理"
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "為每項功能選擇優先使用的 AI。未選擇時的預設行為依功能而異。你的訂閱僅可用於個人功能，團隊代理絕不會使用。"
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "檢視每個代理使用的 AI、誰可以呼叫它以及由誰付費。"
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "請在桌面版應用程式中登入 Claude Code 與 Codex CLI。為避免登入資訊進入瀏覽器，僅使用 Mac 上的官方命令列工具。"
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "任何團隊成員"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "外部服務營運者"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "建立者的訂閱"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的訂閱"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "外部服務"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "外部服務（自行託管）"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "Mac 開機後會回覆，不會改用團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "建立者的個人訂閱"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的個人訂閱"
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "個人 API 金鑰"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰 ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰"
     }
   ],
   "aiHub.linkDiagnostic.baseUrlInvalid": [
@@ -257,7 +579,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "尚未選擇用於摘要的 AI，因此不會產生新的摘要。"
+      "value": "在選擇 AI 之前，新摘要將保持暫停。"
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -305,7 +627,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "摘要暫停中"
+      "value": "新摘要已暫停"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -341,7 +663,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "檢視團隊記憶的目前狀態，並快速前往檢視記憶或相關設定。"
+      "value": "檢視團隊記憶狀態，並開啟記憶或設定。"
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -353,7 +675,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "由伺服器管理員設定的 AI"
+      "value": "使用伺服器營運者選定的 AI"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -401,25 +723,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "確認要記住的內容"
+      "value": "團隊決定記住的內容"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "開啟 · 暫停 · 重設請在「設定 › 記憶」中操作"
+      "value": "可在「設定 › 記憶」中開啟、暫停或重設記憶。"
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "成員之間的私訊預設不納入"
+      "value": "成員之間的私訊預設不包含在內。"
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "會記住哪些內容"
+      "value": "會記住哪些內容？"
     }
   ],
   "aiHub.modelsKeys.groupMineNote": [
@@ -437,25 +759,325 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "團隊列僅供檢視。只有營運者可以變更。"
+      "value": "你只能檢視團隊設定，只有伺服器營運者可以變更。"
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "在這裡選擇 AI 之前，不會產生頻道摘要。團隊記憶也不會加入新的摘要。"
+      "value": "請先在此選擇 AI，才會開始建立新的頻道摘要與團隊記憶摘要。"
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "每項功能優先使用的 AI。不選擇時會怎樣，每一列都寫明了。"
+      "value": "檢視各功能優先使用的 AI 以及未選擇時的行為。"
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "哪項功能用哪個 AI"
+      "value": "依功能設定 AI"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "此處顯示現有設定。我們預計很快更新此畫面。"
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "建立者的 Mac 已關機。開機後代理會回覆，不會改用團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "你的 Mac 已關機。開機後代理會回覆，不會改用團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的 Mac 已關機。開機後代理會回覆，不會改用團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 0,
+      "value": "只有建立者可以呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "。它使用建立者的"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人 API 金鑰"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人訂閱"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 0,
+      "value": "只有 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 可以呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "。它使用 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人 API 金鑰"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人訂閱"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 0,
+      "value": "只有建立者可以呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "。它使用建立者的"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人 API 金鑰"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人訂閱"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "請詢問使用團隊 API 金鑰的 @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "，或請建立者協助。"
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 0,
+      "value": "只有 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 可以呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "。它使用 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人 API 金鑰"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人訂閱"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "請詢問使用團隊 API 金鑰的 @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "，或請 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 協助。"
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -467,7 +1089,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "所有人可呼叫 "
+      "value": "任何團隊成員都可呼叫 · "
     },
     {
       "type": 2,
@@ -478,7 +1100,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "僅一人 "
+      "value": "僅一人可呼叫 · "
     },
     {
       "type": 2,
@@ -498,10 +1120,22 @@ export const catalog: MessageCatalog = {
       "value": "請在桌面應用程式中登入"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "任何團隊成員都可呼叫"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "AI 未確認"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "未知 AI "
+      "value": "AI 未確認 · "
     },
     {
       "type": 2,
@@ -513,6 +1147,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "尚未設定"
+    }
+  ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "僅我可呼叫"
     }
   ],
   "aiHub.overview.chipReadFailed": [
@@ -593,7 +1233,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "oort 與外部工具互動的通道。"
+      "value": "檢視連線到 oort 的應用程式與外部服務。"
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -605,13 +1245,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "外發通知"
+      "value": "傳送到外部的通知"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "團隊共用的 API 金鑰，以及各項功能使用的 AI。"
+      "value": "檢視團隊 API 金鑰以及各功能使用的 AI。"
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -623,7 +1263,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "請先重新認證，才能使用 Claude Code 或 Codex CLI 訂閱。"
+      "value": "請重新登入以使用 Claude Code 或 Codex CLI 訂閱。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -648,6 +1288,12 @@ export const catalog: MessageCatalog = {
       "value": "title"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "開啟團隊 API 金鑰"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
@@ -662,6 +1308,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 狀態"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "網頁版也可檢視相同畫面。需要登入的步驟會引導你前往桌面版應用程式。"
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI 服務"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "還沒有個人 API 金鑰。你可以為每人核發一組。"
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "核發後無法變更 AI 服務。如需變更，請撤銷金鑰並重新核發。"
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "核發後金鑰會從此畫面清除，且無法再次檢視。"
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "請貼上 API 金鑰。已儲存的金鑰無法再次檢視，因此每次都需重新輸入。"
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "目前沒有符合條件的成員。核發新金鑰前請先撤銷該成員現有的金鑰。"
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "此伺服器未提供 AI 服務清單。請先檢查團隊 API 金鑰設定。"
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "AI 服務"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "核發個人 API 金鑰"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "核發個人 API 金鑰"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入個人 API 金鑰。"
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "每人限核發一組金鑰。只有僅限該成員呼叫的代理會使用它，絕不會改用團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "只有工作區擁有者與管理員可以核發或撤銷個人 API 金鑰。你的帳號沒有此權限。"
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "只有工作區擁有者與管理員可以核發或撤銷金鑰"
     }
   ],
   "aiHub.tabs.agents": [
@@ -697,7 +1433,7 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "AI 分區"
+      "value": "AI 選單"
     }
   ],
   "aiHub.tabs.overview": [
@@ -706,10 +1442,78 @@ export const catalog: MessageCatalog = {
       "value": "概覽"
     }
   ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "檢查連線後即可檢視各功能可用的模型。"
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI 服務"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "還沒有團隊 API 金鑰。團隊代理需要 API 金鑰才能回覆。"
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "已儲存的 API 金鑰"
+    }
+  ],
   "aiHub.teamKeys.legacyKey": [
     {
       "type": 0,
       "value": "僅限內部 · 無法新建"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "團隊代理目前僅傳送範例回覆。"
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "只有伺服器營運者可以檢視或變更團隊 API 金鑰設定。如需協助，請聯絡伺服器營運者。"
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "只有伺服器營運者可以檢視或變更團隊 API 金鑰設定。如需協助，請聯絡 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰洽詢"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "由伺服器營運者新增或變更團隊 API 金鑰。"
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "沒有可聯絡的工作區擁有者。請聯絡伺服器營運者。"
     }
   ],
   "app.runtimeBadge.desktopTitle": [
@@ -3252,13 +4056,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "成員個人外部連線註冊已關閉。開啟後，你和其他成員都能連接自己的代理程式。"
+      "value": "成員的個人外部代理連線已關閉。開啟後，你與其他成員都可以各自連線自己的代理。"
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "此工作區已關閉成員個人外部連線註冊。擁有者或管理員啟用後即可連接。"
+      "value": "工作區擁有者或管理員允許後，成員即可連線自己的外部代理。"
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3507,7 +4311,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 的個人代理程式 · 僅擁有者可申請"
+      "value": " 的個人代理 · 只有代理擁有者可以要求存取"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -3642,7 +4446,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "成員個人外部連線註冊"
+      "value": "允許成員連線自己的外部代理"
     }
   ],
   "hostedAgents.entry.request": [
@@ -3777,7 +4581,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "前往設定啟用"
+      "value": "開啟連線設定"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -4781,25 +5585,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "撤銷"
+      "value": "撤銷權限"
     }
   ],
   "memoryGrants.callable.everyoneCalls": [
     {
       "type": 0,
-      "value": "所有人可呼叫"
+      "value": "任何團隊成員都可呼叫"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "僅擁有者"
+      "value": "僅代理擁有者"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "所有人"
+      "value": "任何團隊成員"
     }
   ],
   "memoryGrants.confirm.cancel": [
@@ -4823,7 +5627,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "只有在工作區管理員的授權仍然有效時才能重新開啟。"
+      "value": "只有在工作區擁有者或管理員允許時才能重新開啟。"
     }
   ],
   "memoryGrants.error.failed": [
@@ -4859,49 +5663,49 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "沒有權限，或找不到該代理。"
+      "value": "你可能沒有權限，或找不到該項目。"
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "待確認分類"
+      "value": "個人或團隊用途未確認"
     }
   ],
   "memoryGrants.kind.personal": [
     {
       "type": 0,
-      "value": "個人"
+      "value": "個人用"
     }
   ],
   "memoryGrants.kind.team": [
     {
       "type": 0,
-      "value": "團隊"
+      "value": "團隊用"
     }
   ],
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "外部執行授權"
+      "value": "執行該代理的外部服務"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "擁有者授權"
+      "value": "代理擁有者"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "團隊授權"
+      "value": "團隊"
     }
   ],
   "memoryGrants.notice.rolloutPreview": [
     {
       "type": 0,
-      "value": "請選擇可以接收團隊記憶的代理。目前所有代理的團隊記憶皆處於關閉狀態。"
+      "value": "目前所有代理的團隊記憶皆已關閉。請選擇可讀取團隊記憶的代理。"
     }
   ],
   "memoryGrants.notice.sender": [
@@ -4919,7 +5723,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.notice.teammateCallPreview": [
     {
       "type": 0,
-      "value": "已改為團隊成員也可呼叫。現在團隊成員呼叫時的回覆也會包含其可讀的團隊記憶。"
+      "value": "現在團隊成員也可以呼叫此代理。回覆時僅會使用呼叫方可見的團隊記憶。"
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -4931,25 +5735,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "外部連線"
+      "value": "執行該代理的外部服務"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "伺服器內"
+      "value": "oort 伺服器內"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "擁有者電腦"
+      "value": "代理擁有者的電腦"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "伺服器外"
+      "value": "oort 伺服器外"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -4979,7 +5783,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "依代理分別設定是否接收團隊記憶。初始皆為關閉狀態。"
+      "value": "選擇可讀取團隊記憶的代理。初始皆為關閉狀態。"
     }
   ],
   "memoryGrants.screen.loadError": [
@@ -5009,19 +5813,19 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.offNoMemory": [
     {
       "type": 0,
-      "value": "關閉的代理不會接收任何團隊記憶。在一對一對話中，呼叫方本人的個人記憶也不會載入。"
+      "value": "關閉後，代理不會收到任何團隊記憶。即使在一對一對話中，也不會收到呼叫方的個人記憶。"
     }
   ],
   "memoryGrants.screen.onReadsSummary": [
     {
       "type": 0,
-      "value": "開啟後會讀取記憶項目與摘要。依據訊息原文僅開放至頻道已核准的閱讀層級。"
+      "value": "開啟後，代理會讀取記憶項目與摘要。原文訊息僅在頻道允許的範圍內讀取。"
     }
   ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "擁有者可隨時關閉團隊記憶讀取，且僅在管理員授權有效時才能重新開啟。"
+      "value": "你可以隨時關閉自己代理的團隊記憶。只有在工作區擁有者或管理員持續允許時才能重新開啟。"
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -5039,7 +5843,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.phoneDesktopOnlyNote": [
     {
       "type": 0,
-      "value": "擁有者關閉與重新授權請在網頁版或桌面版操作。"
+      "value": "請在網頁版或桌面版應用程式關閉或重新開啟自己代理的團隊記憶。"
     }
   ],
   "memoryGrants.screen.retry": [
@@ -5069,31 +5873,31 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "擁有者已關閉"
+      "value": "已由代理擁有者關閉"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "已撤銷"
+      "value": "已撤銷權限"
     }
   ],
   "memoryGrantsAdmin.chip.ownerOptedOut": [
     {
       "type": 0,
-      "value": "擁有者已關閉"
+      "value": "已由代理擁有者關閉"
     }
   ],
   "memoryGrantsAdmin.confirm.descInside": [
     {
       "type": 0,
-      "value": "允許後，回覆時會讀取呼叫方可見的記憶項目和摘要。依據訊息原文僅開放到各頻道已核准的閱讀層級。"
+      "value": "回覆時，代理僅讀取呼叫方可見的記憶項目與摘要。原文訊息的讀取遵循頻道限制。"
     }
   ],
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "此代理在伺服器外執行。允許後，記憶項目、摘要與依據訊息會傳送到以下接收位置。模型使用權如下所示。"
+      "value": "此代理在 oort 伺服器外執行。允許存取且符合傳送條件後，記憶項目、摘要與依據訊息將傳送至下方顯示的位置。"
     }
   ],
   "memoryGrantsAdmin.confirm.descOutsideLocal": [
@@ -5107,67 +5911,67 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 的電腦上執行。目前沒有把團隊記憶傳送到那台電腦的途徑，因此即使允許也不會傳遞。"
+      "value": " 的電腦上執行。即使允許存取，目前也無法將團隊記憶傳送至這台電腦。"
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
-      "value": "關閉時，此代理不會接收任何團隊記憶。在 1 對 1 對話中也不會附帶呼叫方本人的個人記憶。"
+      "value": "關閉後，代理不會收到任何團隊記憶。即使在一對一對話中，也不會收到呼叫方的個人記憶。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "日後若開通途徑，也只會在擁有者直接呼叫時傳送。"
+      "value": "即使日後支援傳送，也只會在代理擁有者直接呼叫時傳送。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
-      "value": "伺服器營運者尚未開啟伺服器外傳送。現在允許後，將在營運者開啟後開始傳送。"
+      "value": "外部傳送已關閉。即使現在允許存取，仍須由伺服器營運者開啟外部傳送並符合其他條件後才會傳送團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
     {
       "type": 0,
-      "value": "僅在擁有者直接呼叫時傳送。團隊成員呼叫時不會向伺服器外傳送團隊記憶。"
+      "value": "僅在代理擁有者直接呼叫時才將團隊記憶傳送至 oort 外部。其他團隊成員呼叫時不會傳送。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideTeam": [
     {
       "type": 0,
-      "value": "這是團隊代理，沒有單獨的擁有者。無論誰在頻道中呼叫，都會傳送到伺服器外，但只傳送呼叫者可讀範圍內的團隊記憶。"
+      "value": "團隊用代理沒有個人擁有者。無論誰在頻道中呼叫，都只會將該成員可見的團隊記憶傳送至 oort 外部。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
     {
       "type": 0,
-      "value": "尚未確認此代理是個人用還是團隊用。確認之前，不會向伺服器外傳送團隊記憶。"
+      "value": "尚未確認此代理是個人用或團隊用。確認前不會將團隊記憶傳送至 oort 外部。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [
     {
       "type": 0,
-      "value": "如果擁有者做出此變更，已允許該代理的管理員會收到通知，並可直接從通知中撤銷。"
+      "value": "如果代理擁有者改為允許團隊成員呼叫，授權的管理員會收到通知，並可在通知中撤銷權限。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalHiddenChannel": [
     {
       "type": 0,
-      "value": "擁有者無法閱讀的頻道記憶也可能用於該回覆，但內容不會傳給擁有者。"
+      "value": "回覆可能會用到代理擁有者看不到的頻道中的記憶，但該內容不會分享給擁有者。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnly": [
     {
       "type": 0,
-      "value": "目前僅擁有者可以呼叫。若擁有者日後改為允許團隊成員呼叫，回覆團隊成員時只會包含該成員可讀範圍內的團隊記憶。"
+      "value": "目前只有代理擁有者可以呼叫。如果擁有者改為允許團隊成員呼叫，每次回覆只會使用對應呼叫方可見的團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
     {
       "type": 0,
-      "value": "目前僅 "
+      "value": "目前只有 "
     },
     {
       "type": 1,
@@ -5175,25 +5979,25 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 可以呼叫。若擁有者日後改為允許團隊成員呼叫，回覆團隊成員時只會包含該成員可讀範圍內的團隊記憶。"
+      "value": " 可以呼叫。如果擁有者改為允許團隊成員呼叫，每次回覆只會使用對應呼叫方可見的團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalTeammates": [
     {
       "type": 0,
-      "value": "目前團隊成員也可以呼叫。回覆團隊成員時只會包含該成員可讀範圍內的團隊記憶。"
+      "value": "目前團隊成員也可以呼叫。回覆只會使用呼叫方可見的團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.confirm.submit": [
     {
       "type": 0,
-      "value": "確認並開啟"
+      "value": "允許團隊記憶"
     }
   ],
   "memoryGrantsAdmin.confirm.title": [
     {
       "type": 0,
-      "value": "要允許 "
+      "value": "允許 "
     },
     {
       "type": 1,
@@ -5265,25 +6069,25 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.fact.offLead": [
     {
       "type": 0,
-      "value": "已關閉的代理不會接收任何團隊記憶。"
+      "value": "關閉後，代理不會收到任何團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.fact.offPersonal": [
     {
       "type": 0,
-      "value": "在 1 對 1 對話中也不會附帶呼叫方本人的個人記憶。"
+      "value": "即使在一對一對話中，也不會收到呼叫方的個人記憶。"
     }
   ],
   "memoryGrantsAdmin.fact.onScope": [
     {
       "type": 0,
-      "value": "開啟後，回覆時會讀取呼叫方可見的記憶項目和摘要。依據訊息原文僅開放到頻道已核准的閱讀層級。"
+      "value": "開啟後，代理在回覆時僅讀取呼叫方可見的記憶項目與摘要。原文訊息的讀取遵循頻道限制。"
     }
   ],
   "memoryGrantsAdmin.fact.ownerControl": [
     {
       "type": 0,
-      "value": "擁有者可以單獨關閉自己代理的團隊記憶接收。"
+      "value": "代理擁有者可以單獨關閉自己代理的團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.field.callableBy": [
@@ -5295,7 +6099,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.destination": [
     {
       "type": 0,
-      "value": "接收位置"
+      "value": "團隊記憶傳送位置"
     }
   ],
   "memoryGrantsAdmin.field.executionPlace": [
@@ -5307,43 +6111,43 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.managedBy": [
     {
       "type": 0,
-      "value": "管理"
+      "value": "管理人"
     }
   ],
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "模型使用權"
+      "value": "使用誰的權限呼叫 AI？"
     }
   ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
-      "value": "擁有者"
+      "value": "代理擁有者"
     }
   ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
-      "value": "伺服器營運者尚未開啟記憶工具和伺服器外傳送。開啟前，已允許的代理僅接收回覆中附帶的記憶，在伺服器外執行的代理不會接收記憶。"
+      "value": "伺服器營運者已關閉記憶讀取工具與外部傳送。在 oort 伺服器內，獲准的代理僅使用隨要求附帶的記憶；伺服器外的代理不會收到團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.operator.offServerOff": [
     {
       "type": 0,
-      "value": "伺服器營運者尚未開啟伺服器外傳送。開啟前，在伺服器外執行的代理不會接收團隊記憶。"
+      "value": "伺服器營運者已關閉外部傳送。在重新開啟前，在 oort 伺服器外執行的代理不會收到團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.operator.readToolsOff": [
     {
       "type": 0,
-      "value": "伺服器營運者尚未開啟記憶工具。開啟前，已允許的代理僅接收回覆中附帶的記憶。"
+      "value": "伺服器營運者已關閉記憶讀取工具。在開啟前，獲准的代理僅使用隨要求附帶的記憶。"
     }
   ],
   "memoryGrantsAdmin.section.description": [
     {
       "type": 0,
-      "value": "為每個代理單獨設定是否接收團隊記憶。初始皆為關閉。"
+      "value": "選擇可讀取團隊記憶的代理。初始皆為關閉狀態。"
     }
   ],
   "memoryGrantsAdmin.section.title": [
@@ -5355,7 +6159,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.grantedBy": [
     {
       "type": 0,
-      "value": "已允許 · 由 "
+      "value": "由 "
     },
     {
       "type": 1,
@@ -5363,7 +6167,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 開啟"
+      "value": " 允許"
     }
   ],
   "memoryGrantsAdmin.status.notGranted": [
@@ -5375,19 +6179,19 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.ownerOptedOut": [
     {
       "type": 0,
-      "value": "管理員權限已開啟，但擁有者已關閉，因此目前不會接收。"
+      "value": "管理員已允許存取，但代理擁有者已關閉。該代理目前不會收到團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.status.revoked": [
     {
       "type": 0,
-      "value": "已撤銷"
+      "value": "已撤銷權限"
     }
   ],
   "memoryGrantsAdmin.status.revokedBy": [
     {
       "type": 0,
-      "value": "已撤銷 · 由 "
+      "value": "由 "
     },
     {
       "type": 1,
@@ -5395,7 +6199,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 關閉"
+      "value": " 撤銷權限"
     }
   ],
   "memoryGrantsAdmin.switch.ariaLabel": [
@@ -5415,7 +6219,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.value.callableAnyone": [
     {
       "type": 0,
-      "value": "所有人"
+      "value": "任何團隊成員"
     }
   ],
   "memoryGrantsAdmin.value.callableOnlyPerson": [
@@ -7287,6 +8091,78 @@ export const catalog: MessageCatalog = {
       "value": "選擇外觀"
     }
   ],
+  "onboarding.phoneAiCard.foot": [
+    {
+      "type": 0,
+      "value": "請在 Mac 或網頁版輸入 API 金鑰。"
+    }
+  ],
+  "onboarding.phoneAiTeam.changeOnMac": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " 請在 Mac 或網頁版變更 API 金鑰。"
+    }
+  ],
+  "onboarding.phoneAiTeam.configuredName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · 團隊 API 金鑰"
+    }
+  ],
+  "onboarding.phoneAiTeam.empty": [
+    {
+      "type": 0,
+      "value": "還沒有團隊 API 金鑰。團隊代理需要金鑰才能回覆。"
+    }
+  ],
+  "onboarding.phoneAiTeam.heading": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰 · 此伺服器"
+    }
+  ],
+  "onboarding.phoneAiTeam.keyName": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰"
+    }
+  ],
+  "onboarding.phoneAiTeam.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入團隊 API 金鑰。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "onboarding.phoneAiTeam.loading": [
+    {
+      "type": 0,
+      "value": "正在載入團隊 API 金鑰…"
+    }
+  ],
+  "onboarding.phoneAiTeam.offline": [
+    {
+      "type": 0,
+      "value": "你處於離線狀態，無法檢查團隊 API 金鑰。"
+    }
+  ],
+  "onboarding.phoneAiTeam.operatorOnly": [
+    {
+      "type": 0,
+      "value": "只有伺服器營運者可以變更團隊 API 金鑰或檢查其連線。"
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,
@@ -7826,7 +8702,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyDetail": [
     {
       "type": 0,
-      "value": "核發連線憑證後僅會顯示一次。代理程式將使用該值進行連線。"
+      "value": "連線資訊僅在核發後顯示一次。請使用這些資訊連線代理。"
     }
   ],
   "settings.agentCreds.emptyHeadline": [
@@ -7838,19 +8714,19 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.introLine1": [
     {
       "type": 0,
-      "value": "用於將在其他基礎架構上執行的代理程式接入此工作區的連線。"
+      "value": "將外部執行的代理新增為此工作區的成員。"
     }
   ],
   "settings.agentCreds.introLine2": [
     {
       "type": 0,
-      "value": "連線憑證僅在核發後顯示一次。中斷連線需待伺服器確認已斷開後才算完成。"
+      "value": "連線資訊僅在核發後顯示一次。只有在伺服器確認後，中斷連線才算完成。"
     }
   ],
   "settings.agentCreds.issueButton": [
     {
       "type": 0,
-      "value": "核發新連線憑證"
+      "value": "核發新連線資訊"
     }
   ],
   "settings.agentCreds.lastActivity": [
@@ -7902,7 +8778,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.title": [
     {
       "type": 0,
-      "value": "代理程式憑證"
+      "value": "外部代理連線"
     }
   ],
   "settings.agentCreds.viewRecord": [
@@ -7914,7 +8790,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.addAnotherHint": [
     {
       "type": 0,
-      "value": "也可以在這台 Mac 上連接同一個 CLI 的其他帳號。"
+      "value": "你也可以在此 Mac 上為同一個命令列工具連線其他帳號。"
     }
   ],
   "settings.aiAccounts.addButton": [
@@ -7926,7 +8802,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.browserLine": [
     {
       "type": 0,
-      "value": "訂閱帳號只能在桌面版應用程式中連接和檢視。此瀏覽器分頁無法使用這台 Mac 的 CLI。"
+      "value": "請開啟桌面版應用程式檢視或連線訂閱。網頁版無法使用此 Mac 的命令列工具。"
     }
   ],
   "settings.aiAccounts.demoLabelPersonal": [
@@ -7956,7 +8832,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyDetail": [
     {
       "type": 0,
-      "value": "如果您有 Claude 或 ChatGPT 訂閱，可以透過這台 Mac 上的官方 CLI 連接。"
+      "value": "你可以使用此 Mac 上的官方命令列工具連線 Claude 或 ChatGPT 訂閱。"
     }
   ],
   "settings.aiAccounts.emptyLine": [
@@ -8010,13 +8886,13 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.offlineBannerBody": [
     {
       "type": 0,
-      "value": "團隊 AI 金鑰目前顯示上次收到的值，重新連線後才能修改。我的帳號（這台 Mac）仍可正常使用。"
+      "value": "目前顯示上次取得的團隊 API 金鑰資訊。重新連線後即可變更。此 Mac 上的個人帳號仍可正常使用。"
     }
   ],
   "settings.aiAccounts.operatorOnly": [
     {
       "type": 0,
-      "value": "僅維運人員可修改"
+      "value": "僅伺服器營運者可以變更"
     }
   ],
   "settings.aiAccounts.ownAccountFoot": [
@@ -8046,7 +8922,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "關閉詳細面板"
+      "value": "關閉 AI 詳細資料"
     }
   ],
   "settings.aiDefaults.changeInDesktop": [
@@ -8076,13 +8952,13 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.noUsableCredential": [
     {
       "type": 0,
-      "value": "沒有可用的憑證"
+      "value": "沒有可用的驗證資訊"
     }
   ],
   "settings.aiDefaults.personalFoot": [
     {
       "type": 0,
-      "value": "我的訂閱僅用於只有我看得到的結果。團隊代理和摘要不會切換到我的訂閱。"
+      "value": "你的訂閱僅用於只有你自己可見的結果。團隊代理與摘要絕不會使用。"
     }
   ],
   "settings.aiDefaults.pickInDesktop": [
@@ -8106,31 +8982,31 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.tableLabel": [
     {
       "type": 0,
-      "value": "各功能使用的 AI"
+      "value": "依功能設定 AI"
     }
   ],
   "settings.aiDefaults.teamFootMember": [
     {
       "type": 0,
-      "value": "團隊列僅限此伺服器的維運人員修改。"
+      "value": "只有伺服器營運者可以變更團隊設定。"
     }
   ],
   "settings.aiDefaults.teamFootOperator": [
     {
       "type": 0,
-      "value": "團隊列僅限維運人員修改。無法從此伺服器載入團隊列，目前顯示伺服器預設值。"
+      "value": "只有伺服器營運者可以變更團隊設定。無法載入團隊設定，目前顯示伺服器預設值。"
     }
   ],
   "settings.aiDefaults.teamFootOperatorLoading": [
     {
       "type": 0,
-      "value": "團隊列僅限維運人員修改。"
+      "value": "只有伺服器營運者可以變更團隊設定。"
     }
   ],
   "settings.aiDefaults.teamKeyOnlyNow": [
     {
       "type": 0,
-      "value": "目前僅使用團隊金鑰"
+      "value": "目前僅使用團隊 API 金鑰"
     }
   ],
   "settings.aiDefaults.whoMyAccount": [
@@ -8142,7 +9018,46 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.whoOperator": [
     {
       "type": 0,
-      "value": "維運人員"
+      "value": "伺服器營運者"
+    }
+  ],
+  "settings.aiLimits.delegationsLabel": [
+    {
+      "type": 0,
+      "value": "每日轉交給 Hermes 的次數"
+    }
+  ],
+  "settings.aiLimits.description": [
+    {
+      "type": 0,
+      "value": "團隊可為使用團隊 API 金鑰的助手設定每日或每月上限。預設不設限制。"
+    }
+  ],
+  "settings.aiLimits.usdInactive": [
+    {
+      "type": 0,
+      "value": "目前模型價格未知，金額上限不會生效。建議同時設定權杖上限。"
+    }
+  ],
+  "settings.aiLimits.usdModelUnpriced": [
+    {
+      "type": 0,
+      "value": "目前模型價格未知，無法開啟金額上限。請嘗試使用權杖上限。"
+    }
+  ],
+  "settings.aiLimits.usdUnpricedRuns": [
+    {
+      "type": 0,
+      "value": "因模型價格未知而未計入總計的要求："
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次。"
     }
   ],
   "settings.aiLink.accountUnlabeled": [
@@ -8160,7 +9075,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.addTeamKeyTitle": [
     {
       "type": 0,
-      "value": "新增團隊 AI 金鑰"
+      "value": "新增團隊 API 金鑰"
     }
   ],
   "settings.aiLink.apiKeySource": [
@@ -8182,7 +9097,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.asideSubtitleAdd": [
     {
       "type": 0,
-      "value": "僅限維運者 · 儲存在伺服器"
+      "value": "僅限伺服器營運者 · 儲存在伺服器"
     }
   ],
   "settings.aiLink.asideSubtitleApiKey": [
@@ -8200,31 +9115,31 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.availabilityMock": [
     {
       "type": 0,
-      "value": "模擬回應"
+      "value": "範例回覆"
     }
   ],
   "settings.aiLink.busyReason": [
     {
       "type": 0,
-      "value": "上一個操作尚未完成。完成後即可繼續修改或檢查。"
+      "value": "請等待目前工作完成後再變更或檢查連線。"
     }
   ],
   "settings.aiLink.chainAddAction": [
     {
       "type": 0,
-      "value": "新增備用 provider"
+      "value": "新增備用 AI 服務"
     }
   ],
   "settings.aiLink.chainBusyNote": [
     {
       "type": 0,
-      "value": "上一個操作尚未完成。完成後即可繼續新增。"
+      "value": "目前工作完成後即可新增其他服務。"
     }
   ],
   "settings.aiLink.chainClearAction": [
     {
       "type": 0,
-      "value": "清除全部備用 provider"
+      "value": "刪除所有備用 AI 服務"
     }
   ],
   "settings.aiLink.chainClearConfirm": [
@@ -8242,7 +9157,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainClearQuestion": [
     {
       "type": 0,
-      "value": "清除所有已儲存的備用 provider。"
+      "value": "刪除所有已儲存的備用 AI 服務嗎？"
     }
   ],
   "settings.aiLink.chainDisabled": [
@@ -8254,7 +9169,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainFullNote": [
     {
       "type": 0,
-      "value": "最多可保留 "
+      "value": "備用 AI 服務已達上限（"
     },
     {
       "type": 2,
@@ -8263,37 +9178,37 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 個備用 provider。請先移除一個再新增。"
+      "value": " 個）。請先刪除一個再新增。"
     }
   ],
   "settings.aiLink.chainIntroBadRequest": [
     {
       "type": 0,
-      "value": "若請求因格式錯誤遭拒，則不會切換，因為下一個 provider 也會因相同原因失敗。"
+      "value": "如果要求本身無效，下一個服務也會同樣拒絕，因此不會重試。"
     }
   ],
   "settings.aiLink.chainIntroFailover": [
     {
       "type": 0,
-      "value": "當第一個 provider 無回應或超出限額時，會自動切換至下一個備用 provider。"
+      "value": "如果第一個 AI 服務無回應或達到上限，將嘗試下一個備用 AI 服務。"
     }
   ],
   "settings.aiLink.chainOperatorOnly": [
     {
       "type": 0,
-      "value": "只有此伺服器的維運者可以檢視連線順序。"
+      "value": "只有伺服器營運者可以檢視連線順序。"
     }
   ],
   "settings.aiLink.chainOrderRule": [
     {
       "type": 0,
-      "value": "新的 provider 會加到清單最下方。已儲存的金鑰會與該位置綁定，因此無法單獨調整順序；如需變更順序，請先刪除該 provider，再連同金鑰重新新增。"
+      "value": "新 AI 服務會新增在末尾，金鑰依順序儲存。如需調整順序，請刪除該服務後連同金鑰一起重新新增。"
     }
   ],
   "settings.aiLink.chainRecordScope": [
     {
       "type": 0,
-      "value": "發生切換時，會在該次執行紀錄下方顯示一行。目前僅記錄此畫面開啟期間收到的切換，沒有顯示並不代表未發生切換。"
+      "value": "服務切換會顯示在執行記錄中。這裡僅顯示開啟此畫面期間收到的更新，沒有記錄並不代表未發生切換。"
     }
   ],
   "settings.aiLink.chainSaveAction": [
@@ -8311,7 +9226,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainToggle": [
     {
       "type": 0,
-      "value": "備用 provider 與嘗試順序"
+      "value": "備用 AI 服務與重試順序"
     }
   ],
   "settings.aiLink.chainUnsaved": [
@@ -8397,7 +9312,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.fieldAvailability": [
     {
       "type": 0,
-      "value": "可用性"
+      "value": "可用狀態"
     }
   ],
   "settings.aiLink.fieldLastChecked": [
@@ -8431,7 +9346,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 位址"
+      "value": " AI 服務 URL"
     }
   ],
   "settings.aiLink.hopBaseUrlHint": [
@@ -8443,7 +9358,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopBaseUrlLabel": [
     {
       "type": 0,
-      "value": "provider 位址"
+      "value": "AI 服務 URL"
     }
   ],
   "settings.aiLink.hopEnabled": [
@@ -8463,7 +9378,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI 服務"
     }
   ],
   "settings.aiLink.hopGroupLabel": [
@@ -8473,7 +9388,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI 服務"
     }
   ],
   "settings.aiLink.hopKeyAriaLabel": [
@@ -8483,7 +9398,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 金鑰"
+      "value": " AI 服務金鑰"
     }
   ],
   "settings.aiLink.hopKeyLabel": [
@@ -8499,7 +9414,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider 模式"
+      "value": " AI 服務模式"
     }
   ],
   "settings.aiLink.hopModeLabel": [
@@ -8525,7 +9440,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI 服務"
     }
   ],
   "settings.aiLink.hopRemoveConfirm": [
@@ -8545,7 +9460,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider。"
+      "value": " AI 服務嗎？"
     }
   ],
   "settings.aiLink.legacyCannotCreate": [
@@ -8579,7 +9494,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.pageSubtitle": [
     {
       "type": 0,
-      "value": "檢視個人訂閱與團隊共用的 API 金鑰。登入由各家官方 CLI 處理。"
+      "value": "檢視你的訂閱與團隊 API 金鑰。請使用各服務的官方命令列工具登入。"
     }
   ],
   "settings.aiLink.pageTitle": [
@@ -8605,7 +9520,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.probeOrderPending": [
     {
       "type": 0,
-      "value": "此順序為伺服器儲存的順序。下方清單有未儲存的變更，編號可能不一致。"
+      "value": "這是已儲存的順序。未儲存的變更可能會導致下方清單的編號不同。"
     }
   ],
   "settings.aiLink.probeOrderSaved": [
@@ -8649,13 +9564,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyEmpty": [
     {
       "type": 0,
-      "value": "還沒有團隊 AI 金鑰。團隊代理需要一組 API 金鑰才能回覆。"
+      "value": "還沒有團隊 API 金鑰。團隊代理需要 API 金鑰才能回覆。"
     }
   ],
   "settings.aiLink.teamKeyEmptyMock": [
     {
       "type": 0,
-      "value": "目前團隊代理僅以模擬回應回覆。"
+      "value": "團隊代理目前僅傳送範例回覆。"
     }
   ],
   "settings.aiLink.teamKeyEmptyUnavailable": [
@@ -8667,7 +9582,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyOperatorOnly": [
     {
       "type": 0,
-      "value": "只有此伺服器的維運者可以檢視及變更團隊 AI 金鑰。若有需要，請聯絡伺服器維運者。"
+      "value": "只有伺服器營運者可以檢視或變更團隊 API 金鑰設定。如需協助，請聯絡伺服器營運者。"
     }
   ],
   "settings.aiLink.teamKeyRowName": [
@@ -8677,13 +9592,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 團隊 AI 金鑰"
+      "value": " · 團隊 API 金鑰"
     }
   ],
   "settings.aiLink.teamKeyTitle": [
     {
       "type": 0,
-      "value": "團隊 AI 金鑰"
+      "value": "團隊 API 金鑰"
     }
   ],
   "settings.aiLink.thisServer": [
@@ -8707,7 +9622,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.usedByTeamAgent": [
     {
       "type": 0,
-      "value": "團隊代理回覆時優先呼叫的連線"
+      "value": "團隊代理回覆時優先使用的連線"
     }
   ],
   "settings.aiLink.usedByTitle": [
@@ -11887,7 +12802,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 過期。伺服器將在下一輪更新"
+      "value": " 過期。伺服器將在下次要求時更新。"
     }
   ],
   "settings.oauthGrant.accessTokenIncluded": [
@@ -11899,13 +12814,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accessTokenMissing": [
     {
       "type": 0,
-      "value": "無。伺服器將在下一輪簽發"
+      "value": "尚未建立。伺服器將在下次要求時核發。"
     }
   ],
   "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
     {
       "type": 0,
-      "value": "已持有（未回報過期時間）"
+      "value": "已有權杖 · 過期時間未知"
     }
   ],
   "settings.oauthGrant.accessTokenValidUntil": [
@@ -11927,13 +12842,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accountLabelEmpty": [
     {
       "type": 0,
-      "value": "請填寫訂閱所屬人。此連線的用量會計入該使用者的額度。"
+      "value": "請輸入訂閱人姓名。此連線的用量將計入該成員的訂閱上限。"
     }
   ],
   "settings.oauthGrant.baseUrlEmpty": [
     {
       "type": 0,
-      "value": "請輸入 provider 位址。"
+      "value": "請輸入 AI 服務 URL。"
     }
   ],
   "settings.oauthGrant.baseUrlInvalidScheme": [
@@ -12023,7 +12938,19 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.tokenEndpoint": [
     {
       "type": 0,
-      "value": "權杖端點"
+      "value": "權杖核發位址"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "依百分比檢視連線到此伺服器的 AI 訂閱剩餘用量。費用單獨顯示在下方。"
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "當 AI 服務回報用量時，這裡會顯示各服務的短期上限與每週上限剩餘百分比。"
     }
   ],
   "settings.secretInput.hide": [
@@ -12539,7 +13466,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.confirmReplace": [
     {
       "type": 0,
-      "value": "將以此金鑰取代目前的團隊 AI 金鑰（"
+      "value": "將團隊 API 金鑰（"
     },
     {
       "type": 1,
@@ -12547,13 +13474,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "）。團隊代理會立即改用新金鑰回覆。金鑰會在儲存後驗證，若金鑰錯誤，團隊代理將會停止運作。"
+      "value": "）取代為新金鑰。團隊代理會立即使用新金鑰。儲存後會進行檢查，如果金鑰無效，團隊代理將停止運作。"
     }
   ],
   "settings.teamKey.confirmReplaceFailed": [
     {
       "type": 0,
-      "value": "將以此金鑰取代目前的團隊 AI 金鑰（"
+      "value": "將團隊 API 金鑰（"
     },
     {
       "type": 1,
@@ -12561,13 +13488,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "）。團隊代理會立即改用新金鑰回覆。目前的金鑰剛剛驗證失敗，新金鑰也會在儲存後驗證。"
+      "value": "）取代為新金鑰。團隊代理會立即使用新金鑰。目前金鑰剛剛檢查失敗，新金鑰也會在儲存後檢查。"
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustom": [
     {
       "type": 0,
-      "value": "將以此金鑰取代目前的團隊 AI 金鑰（"
+      "value": "將團隊 API 金鑰（"
     },
     {
       "type": 1,
@@ -12575,13 +13502,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "）。位址也會改為新輸入的自訂位址。團隊代理會立即改用新金鑰回覆。金鑰會在儲存後驗證，若金鑰錯誤，團隊代理將會停止運作。"
+      "value": "）取代為新金鑰。URL 也會變更為你輸入的位址。團隊代理會立即使用新金鑰。儲存後會進行檢查，如果金鑰無效，團隊代理將停止運作。"
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustomFailed": [
     {
       "type": 0,
-      "value": "將以此金鑰取代目前的團隊 AI 金鑰（"
+      "value": "將團隊 API 金鑰（"
     },
     {
       "type": 1,
@@ -12589,13 +13516,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "）。位址也會改為新輸入的自訂位址。團隊代理會立即改用新金鑰回覆。目前的金鑰剛剛驗證失敗，新金鑰也會在儲存後驗證。"
+      "value": "）取代為新金鑰。URL 也會變更為你輸入的位址。團隊代理會立即使用新金鑰。目前金鑰剛剛檢查失敗，新金鑰也會在儲存後檢查。"
     }
   ],
   "settings.teamKey.confirmReplaceMovePreset": [
     {
       "type": 0,
-      "value": "將以此金鑰取代目前的團隊 AI 金鑰（"
+      "value": "將團隊 API 金鑰（"
     },
     {
       "type": 1,
@@ -12603,7 +13530,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "）。位址也會改為 "
+      "value": "）取代為新金鑰。URL 也會變更為 "
     },
     {
       "type": 1,
@@ -12611,13 +13538,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 位址。團隊代理會立即改用新金鑰回覆。金鑰會在儲存後驗證，若金鑰錯誤，團隊代理將會停止運作。"
+      "value": " 的位址。團隊代理會立即使用新金鑰。儲存後會進行檢查，如果金鑰無效，團隊代理將停止運作。"
     }
   ],
   "settings.teamKey.confirmReplaceMovePresetFailed": [
     {
       "type": 0,
-      "value": "將以此金鑰取代目前的團隊 AI 金鑰（"
+      "value": "將團隊 API 金鑰（"
     },
     {
       "type": 1,
@@ -12625,7 +13552,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "）。位址也會改為 "
+      "value": "）取代為新金鑰。URL 也會變更為 "
     },
     {
       "type": 1,
@@ -12633,7 +13560,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 位址。團隊代理會立即改用新金鑰回覆。目前的金鑰剛剛驗證失敗，新金鑰也會在儲存後驗證。"
+      "value": " 的位址。團隊代理會立即使用新金鑰。目前金鑰剛剛檢查失敗，新金鑰也會在儲存後檢查。"
     }
   ],
   "settings.teamKey.currentAddressChip": [
@@ -12669,13 +13596,13 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.customUrlHint": [
     {
       "type": 0,
-      "value": "僅支援與 OpenAI 相容的位址。使用內部代理或其他提供者時填寫。"
+      "value": "請輸入相容於 OpenAI 的 URL，用於內部 Proxy 或其他 AI 服務。"
     }
   ],
   "settings.teamKey.customUrlLabel": [
     {
       "type": 0,
-      "value": "提供者位址"
+      "value": "AI 服務 URL"
     }
   ],
   "settings.teamKey.customUrlPlaceholder": [
@@ -12687,37 +13614,37 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.formLabel": [
     {
       "type": 0,
-      "value": "填入團隊 AI 金鑰"
+      "value": "新增團隊 API 金鑰"
     }
   ],
   "settings.teamKey.keyHint": [
     {
       "type": 0,
-      "value": "儲存後不會再次顯示，只會保留遮罩後的尾碼。此欄位的值不會留在聊天或草稿中。"
+      "value": "儲存後僅顯示金鑰末尾部分。輸入的金鑰不會留在聊天或草稿中。"
     }
   ],
   "settings.teamKey.keyRequired": [
     {
       "type": 0,
-      "value": "請貼上金鑰。已儲存的金鑰不會再次傳回，因此每次都需要重新輸入。"
+      "value": "請貼上 API 金鑰。已儲存的金鑰無法再次檢視，因此每次都需重新輸入。"
     }
   ],
   "settings.teamKey.noPresets": [
     {
       "type": 0,
-      "value": "此伺服器未提供提供者清單。請在 AI 設定的團隊 AI 金鑰中填入位址。"
+      "value": "此伺服器未提供 AI 服務清單。請在 AI 畫面的團隊 API 金鑰設定中輸入 URL。"
     }
   ],
   "settings.teamKey.providerLegendCard": [
     {
       "type": 0,
-      "value": "API 提供者"
+      "value": "AI 服務"
     }
   ],
   "settings.teamKey.providerLegendSettings": [
     {
       "type": 0,
-      "value": "提供者"
+      "value": "AI 服務"
     }
   ],
   "settings.teamKey.replaceSaveAndCheck": [
@@ -12791,7 +13718,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.unlinkLoadingReason": [
     {
       "type": 0,
-      "value": "正在載入受影響的代理，暫時無法中斷。"
+      "value": "檢查完使用此金鑰的代理後即可中斷連線。"
     }
   ],
   "settings.teamRoles.hintWithAlwaysOn": [
@@ -13128,6 +14055,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "背景仍保留你現在使用的照片。"
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "AI 服務已確認此筆費用。"
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "代理執行後，你可以依模型與代理檢視費用。"
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "部分費用尚未確認，因此分別顯示已確認金額與預估金額。"
     }
   ],
   "settings.webhook.busyCreateReason": [

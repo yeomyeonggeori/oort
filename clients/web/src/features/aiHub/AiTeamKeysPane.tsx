@@ -488,7 +488,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 data-testid="ai-team-keys-form"
               >
                 <h4 id="ai-team-keys-form-title" className="text-body font-bold text-ink">
-                  {configured ? "키 바꾸기" : "팀 AI 키 추가"}
+                  {configured ? "키 바꾸기" : "팀 API 키 추가"}
                 </h4>
                 <TeamKeyForm
                   link={link}

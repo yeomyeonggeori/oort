@@ -273,10 +273,10 @@ describe("틀: 두 절과 순서 (#2877 시안 §1)", () => {
     const titles = Array.from(
       host?.querySelectorAll("#ai-my-accounts-title, #ai-team-title, #ai-defaults-title") ?? []
     ).map((h) => h.textContent);
-    expect(titles).toEqual(["내 AI 계정", "팀 AI 키", "기본 AI"]);
+    expect(titles).toEqual(["내 AI 계정", "팀 API 키", "기본 AI"]);
     expect(q("ai-my-accounts")?.textContent).toContain("이 맥");
     expect(q("ai-team")?.textContent).toContain("이 서버");
-    expect(q("ai-team")?.textContent).toContain("운영자만 바꿔요");
+    expect(q("ai-team")?.textContent).toContain("서버 운영자만 바꿀 수 있어요");
   });
 
   it("팀 줄은 마스킹 꼬리만 보이고, 곁판은 줄의 ⋯ 로 열리고 닫힌다", async () => {
@@ -336,7 +336,7 @@ describe("기본 AI 표의 운영자 판정 = 팀 AI 키의 서버 답 (#2881)",
     mount();
     const foot = await until("ai-defaults-team-foot");
     expect(foot.dataset.operator).toBe("yes");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키");
   });
 
   it("403이면 운영자 아님 줄, 팀 키가 있다고도 없다고도 하지 않는다", async () => {
@@ -344,7 +344,7 @@ describe("기본 AI 표의 운영자 판정 = 팀 AI 키의 서버 답 (#2881)",
     mount();
     const foot = await until("ai-defaults-team-foot");
     expect(foot.dataset.operator).toBe("no");
-    expect(q("ai-default-summary")?.textContent).toContain("팀 AI 키 · 운영자만 바꿔요");
+    expect(q("ai-default-summary")?.textContent).toContain("팀 API 키 · 운영자만 바꿔요");
     expect(q("ai-default-teamAgent")?.dataset.state).toBe("ok");
   });
 });
@@ -634,7 +634,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
     mount();
     const notice = await until("operator-notice");
     expect(notice.textContent).toContain("운영자만");
-    expect(q("ai-team")?.textContent).toContain("운영자만 바꿔요");
+    expect(q("ai-team")?.textContent).toContain("서버 운영자만 바꿀 수 있어요");
     expect(q("ai-team-add")).toBeNull();
     expect(q("ai-link-row")).toBeNull();
     await until("subscription-entry-open");
@@ -657,7 +657,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
     mount();
     const entry = await until("subscription-entry");
     expect(entry.getAttribute("data-surface")).toBe("desktop-only");
-    expect(entry.textContent).toContain("데스크탑 앱에서만");
+    expect(entry.textContent).toContain("데스크탑 앱을 열어 주세요");
     expect(q("subscription-entry-open")).toBeNull();
   });
 });
@@ -721,7 +721,7 @@ describe("팀 AI 키 AA-7 (#2880 시안 §3·§4 2b)", () => {
     });
     const dialog = await openUnlink();
     expect(dialog.getAttribute("role")).toBe("alertdialog");
-    expect(dialog.textContent).toContain("OpenAI · 팀 AI 키 연결을 끊을까요?");
+    expect(dialog.textContent).toContain("OpenAI · 팀 API 키 연결을 끊을까요?");
     expect(dq("ai-link-unlink-body")?.textContent).toBe(
       "이 키를 쓰는 팀 에이전트 2개가 대답할 수 없게 돼요. 저장된 키는 서버에서 지워지고 다시 볼 수 없어요."
     );

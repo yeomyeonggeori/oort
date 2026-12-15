@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "528542d759f46d202f9bd17c2213a45235d6c3f8e9f82dd7de4afa347b4974f0",
+  "revision": "b8e0698d0a528a280d1fd042ab8a16c8ff0d28d00a17b9a2a8b8ce7a3f2025f8",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "528542d759f46d202f9bd17c2213a45235d6c3f8e9f82dd7de4afa347b4974f0",
+    "revision": "b8e0698d0a528a280d1fd042ab8a16c8ff0d28d00a17b9a2a8b8ce7a3f2025f8",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "528542d759f46d202f9bd17c2213a45235d6c3f8e9f82dd7de4afa347b4974f0",
+    "revision": "b8e0698d0a528a280d1fd042ab8a16c8ff0d28d00a17b9a2a8b8ce7a3f2025f8",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -686,7 +686,7 @@
       {
         "path": "commands/client/nav.ai.teamKeys",
         "category": "commands",
-        "title": "팀 AI 키",
+        "title": "팀 API 키",
         "summary": "/ai/team-keys",
         "status": "live",
         "available": true,
@@ -700,7 +700,7 @@
           "기본 ai",
           "운영자",
           "팀",
-          "팀 AI 키"
+          "팀 API 키"
         ]
       },
       {
@@ -949,7 +949,7 @@
         "path": "screens/ai/agents",
         "category": "screens",
         "title": "에이전트",
-        "summary": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+        "summary": "@로 부르는 AI 멤버예요. 개인 구독, 개인 API 키, 팀 API 키 또는 외부 서비스를 써요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -966,7 +966,7 @@
         "path": "screens/ai/external",
         "category": "screens",
         "title": "외부 연결",
-        "summary": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+        "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1002,7 +1002,7 @@
         "path": "screens/ai/external/externalAgents",
         "category": "screens",
         "title": "외부 에이전트 연결",
-        "summary": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
+        "summary": "외부에서 실행하는 에이전트를 멤버로 추가해요. 연결 정보는 발급 직후 한 번만 보여요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1050,7 +1050,7 @@
       {
         "path": "screens/ai/external/outgoing",
         "category": "screens",
-        "title": "밖으로 보내는 알림",
+        "title": "외부로 보내는 알림",
         "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
         "status": "live",
         "available": true,
@@ -1060,15 +1060,15 @@
           "events",
           "outgoing",
           "screens",
-          "밖으로 보내는 알림",
+          "외부로 보내는 알림",
           "이벤트 구독"
         ]
       },
       {
         "path": "screens/ai/teamKeys",
         "category": "screens",
-        "title": "팀 AI 키",
-        "summary": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+        "title": "팀 API 키",
+        "summary": "서버 운영자가 등록한 API 키예요. 팀이 함께 쓰고 비용도 팀이 내요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1080,7 +1080,7 @@
           "기본 ai",
           "운영자",
           "팀",
-          "팀 AI 키"
+          "팀 API 키"
         ]
       },
       {
@@ -2629,7 +2629,7 @@
                 "team",
                 "팀"
               ],
-              "hint": "팀 AI 키 줄만 펼쳐 열기 · 운영자"
+              "hint": "팀 API 키 줄만 펼쳐 열기 · 운영자"
             }
           ]
         },
@@ -2893,7 +2893,7 @@
       "path": "commands/client/nav.ai.teamKeys",
       "category": "commands",
       "id": "nav.ai.teamKeys",
-      "title": "팀 AI 키",
+      "title": "팀 API 키",
       "summary": "/ai/team-keys",
       "status": "live",
       "available": true,
@@ -3358,7 +3358,7 @@
       "category": "screens",
       "id": "agents",
       "title": "에이전트",
-      "summary": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+      "summary": "@로 부르는 AI 멤버예요. 개인 구독, 개인 API 키, 팀 API 키 또는 외부 서비스를 써요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3388,7 +3388,7 @@
       "category": "screens",
       "id": "external",
       "title": "외부 연결",
-      "summary": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+      "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3450,7 +3450,7 @@
       "category": "screens",
       "id": "externalAgents",
       "title": "외부 에이전트 연결",
-      "summary": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
+      "summary": "외부에서 실행하는 에이전트를 멤버로 추가해요. 연결 정보는 발급 직후 한 번만 보여요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3543,7 +3543,7 @@
       "path": "screens/ai/external/outgoing",
       "category": "screens",
       "id": "outgoing",
-      "title": "밖으로 보내는 알림",
+      "title": "외부로 보내는 알림",
       "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
       "status": "live",
       "available": true,
@@ -3575,8 +3575,8 @@
       "path": "screens/ai/teamKeys",
       "category": "screens",
       "id": "teamKeys",
-      "title": "팀 AI 키",
-      "summary": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+      "title": "팀 API 키",
+      "summary": "서버 운영자가 등록한 API 키예요. 팀이 함께 쓰고 비용도 팀이 내요.",
       "status": "live",
       "available": true,
       "sources": [

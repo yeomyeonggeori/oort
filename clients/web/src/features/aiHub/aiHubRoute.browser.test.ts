@@ -642,7 +642,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                 await page.click('[data-testid="ai-hub-tab-teamKeys"]');
                 await page.waitForSelector('[data-testid="ai-hub-pane-teamKeys"] h2', { timeout: 5000 });
                 expect(await page.textContent('[data-testid="ai-hub-tab-teamKeys"]')).toBe("모델과 키");
-                expect(await page.textContent('[data-testid="ai-hub-pane-teamKeys"] h2')).toBe("팀 AI 키");
+                expect(await page.textContent('[data-testid="ai-hub-pane-teamKeys"] h2')).toBe("팀 API 키");
               }
 
               // 창 600: 문서 전체 가로 넘침 0, 탭 줄만 가로로 밀림
@@ -827,7 +827,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               expectBanner: boolean;
             }> = [
               { mode: "on", expectedChips: ["켜짐"], expectDot: false, expectBanner: false },
-              { mode: "summary-unset", expectedChips: ["켜짐", "요약 쉬는 중"], expectDot: true, expectBanner: true },
+              { mode: "summary-unset", expectedChips: ["켜짐", "새 요약 중지"], expectDot: true, expectBanner: true },
               { mode: "paused", expectedChips: ["멈춤"], expectDot: false, expectBanner: false },
               { mode: "paused-unset", expectedChips: ["멈춤"], expectDot: false, expectBanner: false },
               { mode: "off", expectedChips: ["꺼짐"], expectDot: false, expectBanner: false },
@@ -928,7 +928,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               });
               expect(pageErrors, `member ${mode} errors`).toEqual([]);
               expect(memberSnap.chips, `member ${mode} chips`).toEqual(
-                mode === "on" ? ["켜짐"] : ["켜짐", "요약 쉬는 중"]
+                mode === "on" ? ["켜짐"] : ["켜짐", "새 요약 중지"]
               );
               expect(memberSnap.text, `member ${mode} no model`).not.toContain("gpt-5.4-mini");
               expect(memberSnap.text, `member ${mode} no key`).not.toContain("7c1e");

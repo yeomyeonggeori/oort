@@ -92,5 +92,15 @@
   "onboarding.startCards.close": "「{title}」カードを閉じる",
   "onboarding.startCards.sidebarAgents": "エージェント",
   "onboarding.startCards.sidebarOnlyMe": "自分だけ",
-  "onboarding.startCards.sidebarConnect": "エージェントを接続"
+  "onboarding.startCards.sidebarConnect": "エージェントを接続",
+  "onboarding.phoneAiTeam.heading": "チームAPIキー · このサーバー",
+  "onboarding.phoneAiTeam.loading": "チームAPIキーを読み込んでいます…",
+  "onboarding.phoneAiTeam.operatorOnly": "チームAPIキーの変更や接続確認ができるのはサーバー運営者だけです。",
+  "onboarding.phoneAiTeam.keyName": "チームAPIキー",
+  "onboarding.phoneAiTeam.empty": "まだチームAPIキーがありません。チームエージェントが回答するにはキーが必要です。",
+  "onboarding.phoneAiTeam.offline": "オフラインのため、チームAPIキーを確認できません。",
+  "onboarding.phoneAiCard.foot": "APIキーはMacまたはウェブから入力してください。",
+  "onboarding.phoneAiTeam.loadFailed": "チームAPIキーを読み込めませんでした。{reason}",
+  "onboarding.phoneAiTeam.changeOnMac": "{reason} APIキーはMacまたはウェブで変更できます。",
+  "onboarding.phoneAiTeam.configuredName": "{endpoint} · チームAPIキー"
 }

@@ -122,7 +122,7 @@ export const PIN_COPY = {
   lead: "고르지 않으면 기본 AI를 따라요. 고르면 이 에이전트는 그 연결로만 대답하고, 연결이 사라져도 다른 연결로 몰래 넘어가지 않아요. 이 절은 위 프로필 저장과 따로 저장돼요.",
   followDefault: "기본 AI 따르기",
   sameServer: "같은 서버의 Hermes",
-  sameServerHint: "이 서버 운영자가 환경값으로 정한 연결이에요. 팀 AI 키와 따로 써요. 도구 잠금은 운영자가 선언한 값이에요.",
+  sameServerHint: "이 서버 운영자가 환경값으로 정한 연결이에요. 팀 API 키와 따로 써요. 도구 잠금은 운영자가 선언한 값이에요.",
   loading: "이 에이전트의 AI를 확인하는 중이에요.",
   readError: "이 에이전트의 AI를 불러오지 못했어요.",
   retry: "다시 시도",
@@ -131,8 +131,8 @@ export const PIN_COPY = {
   saving: "저장 중",
   saved: "저장했어요.",
   unchanged: "바꿀 내용이 없어요.",
-  ownModelFirst: "이 에이전트가 자기 모델을 정한 뒤에 팀 AI 키 연결을 고를 수 있어요.",
-  noTeamLinks: "고를 수 있는 팀 AI 키가 없어요. 설정 › AI에서 팀 AI 키를 먼저 넣어 주세요.",
+  ownModelFirst: "이 에이전트가 자기 모델을 정한 뒤에 팀 API 키 연결을 고를 수 있어요.",
+  noTeamLinks: "고를 수 있는 팀 API 키가 없어요. 설정 › AI에서 팀 API 키를 먼저 넣어 주세요.",
 } as const;
 
 /** 고정이 풀리지 않을 때(`linkResolved:false`)의 문장. 몰래 넘어가지 않음을 말한다. */

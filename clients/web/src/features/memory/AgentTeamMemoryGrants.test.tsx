@@ -346,55 +346,56 @@ describe("AC1 · 관리자 목록(G1): 에이전트 정보와 안내 문장", ()
     const section = byTestId(host, "memory-agent-grants");
     expect(section).not.toBeNull();
     const facts = byTestId(host, "memory-agent-grants-facts")?.textContent ?? "";
-    expect(facts).toContain("꺼진 에이전트는 팀 기억을 하나도 받지 않아요.");
-    expect(facts).toContain("1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요.");
-    expect(facts).toContain("기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요.");
-    expect(facts).toContain("주인은 자기 에이전트의 팀 기억 받기를 따로 끌 수 있어요.");
+    expect(facts).toContain("끄면 에이전트는 팀 기억을 전혀 받지 않아요.");
+    expect(facts).toContain("1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요.");
+    expect(facts).toContain("기억 항목과 요약만 읽어요. 근거가 된 메시지 원문은 채널에서 허용한 범위까지만 읽어요.");
+    expect(facts).toContain("에이전트 소유자는 자기 에이전트의 팀 기억을 따로 끌 수 있어요.");
 
     // 팀 에이전트 (서버 안)
     const teamRow = byTestId(host, "memory-agent-grant-row-doc-helper");
     expect(teamRow?.textContent).toContain("문서 정리 도우미");
     expect(teamRow?.textContent).toContain("@doc-helper");
-    expect(byTestId(host, "memory-agent-grant-kind-doc-helper")?.textContent).toBe("팀");
+    expect(byTestId(host, "memory-agent-grant-kind-doc-helper")?.textContent).toBe("팀용");
     const teamMeta = byTestId(host, "memory-agent-grant-meta-doc-helper")?.textContent ?? "";
-    expect(teamMeta).toContain("관리");
+    expect(teamMeta).toContain("관리하는 사람");
     expect(teamMeta).toContain("한지후 님");
-    expect(teamMeta).toContain("서버 안");
-    expect(teamMeta).toContain("팀 이용권");
-    expect(teamMeta).toContain("누구나");
+    expect(teamMeta).toContain("oort 서버 안");
+    expect(teamMeta).toContain("팀");
+    expect(teamMeta).toContain("팀원 누구나");
     expect(byTestId(host, "memory-agent-grant-status-doc-helper")?.textContent).toBe(
       "아직 허용하지 않았어요"
     );
     expect(getSwitch(host, "doc-helper").getAttribute("aria-checked")).toBe("false");
 
-    // 개인 에이전트 (공용 서버 → 서버 안)
-    expect(byTestId(host, "memory-agent-grant-kind-personal-note")?.textContent).toBe("개인");
+    // 개인 에이전트 (공용 서버 → oort 서버 안)
+    expect(byTestId(host, "memory-agent-grant-kind-personal-note")?.textContent).toBe("개인용");
     const personalMeta = byTestId(host, "memory-agent-grant-meta-personal-note")?.textContent ?? "";
-    expect(personalMeta).toContain("주인");
+    expect(personalMeta).toContain("에이전트 소유자");
     expect(personalMeta).toContain("박서연 님");
-    expect(personalMeta).toContain("서버 안");
-    expect(personalMeta).toContain("주인 이용권");
+    expect(personalMeta).toContain("oort 서버 안");
+    expect(personalMeta).toContain("누구의 권한으로 AI를 쓰나요?");
     expect(personalMeta).toContain("박서연 님만");
 
-    // 주인 컴퓨터 + 주인이 꺼 둠 (관리자 스위치는 켜진 상태 유지)
+    // 소유자 컴퓨터 + 소유자가 끔 (관리자 스위치는 켜진 상태 유지)
     const localMeta = byTestId(host, "memory-agent-grant-meta-local-helper")?.textContent ?? "";
-    expect(localMeta).toContain("주인 컴퓨터");
+    expect(localMeta).toContain("에이전트 소유자의 컴퓨터");
     expect(byTestId(host, "memory-agent-grant-opted-out-local-helper")?.textContent).toBe(
-      "주인이 꺼 둠"
+      "에이전트 소유자가 끔"
     );
     expect(byTestId(host, "memory-agent-grant-status-local-helper")?.textContent).toContain(
-      "주인이 꺼 둬서 지금은 받지 않아요."
+      "에이전트 소유자가 꺼서 지금은 팀 기억을 받지 않아요."
     );
     expect(getSwitch(host, "local-helper").getAttribute("aria-checked")).toBe("true");
 
-    // 외부 연결 + 분류 미확정(지어내지 않음) + 거둠
-    expect(byTestId(host, "memory-agent-grant-kind-ext-analyst")?.textContent).toBe("분류 확인 전");
+    // 외부 서비스 + 분류 미확정(지어내지 않음) + 허용 취소
+    expect(byTestId(host, "memory-agent-grant-kind-ext-analyst")?.textContent).toBe(
+      "개인용인지 팀용인지 미확인"
+    );
     const extMeta = byTestId(host, "memory-agent-grant-meta-ext-analyst")?.textContent ?? "";
     expect(extMeta).toContain("지정 안 됨");
-    expect(extMeta).toContain("외부 연결");
-    expect(extMeta).toContain("외부 실행 이용권");
+    expect(extMeta).toContain("에이전트를 실행하는 외부 서비스");
     expect(byTestId(host, "memory-agent-grant-status-ext-analyst")?.textContent).toBe(
-      "거뒀어요 · 한지후 님이 껐어요"
+      "한지후 님이 허용을 취소했어요"
     );
   });
 });
@@ -418,14 +419,14 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
     const dialog = byTestId(document.body, "memory-agent-grant-confirm-dialog")!;
     expect(dialog.getAttribute("role")).toBe("alertdialog");
     expect(document.activeElement).toBe(byTestId(dialog, "memory-agent-grant-confirm-cancel"));
-    expect(dialog.textContent).toContain("개인 요약 봇에게 팀 기억을 허용할까요?");
+    expect(dialog.textContent).toContain("개인 요약 봇에게 팀 기억 읽기를 허용할까요?");
     const personalNotice = byTestId(dialog, "memory-agent-grant-confirm-personal-notice")?.textContent ?? "";
     expect(personalNotice).toContain("팀원도 부를 수 있게 바꾸면");
     expect(personalNotice).not.toContain("팀원 호출");
-    expect(personalNotice).toContain("주인이 못 읽는 채널의 기억도 그 답에 쓰일 수 있지만");
-    expect(personalNotice).toContain("내용이 주인에게 넘어가지는 않아요.");
+    expect(personalNotice).toContain("에이전트 소유자가 볼 수 없는 채널의 기억도 답에 쓰일 수 있어요.");
+    expect(personalNotice).toContain("그 내용은 소유자에게 전달되지 않아요.");
     expect(byTestId(dialog, "memory-agent-grant-confirm-off-footer")?.textContent).toContain(
-      "1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
+      "1:1 대화에서도 부른 사람의 개인 기억을 받지 않아요."
     );
 
     click(byTestId(dialog, "memory-agent-grant-confirm-cancel"));
@@ -438,7 +439,7 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
     expect(document.activeElement).toBe(sw);
   });
 
-  it("서버 밖 에이전트 켜기는 받을 자리와 모델 이용권, 운영자 서버 밖 전달 미활성 안내를 보여 준다", async () => {
+  it("서버 밖 에이전트 켜기는 팀 기억을 보내는 곳과 AI 권한, 운영자 외부 전송 미활성 안내를 보여 준다", async () => {
     listAgentTeamMemoryGrants.mockResolvedValue([
       makeGrant({
         agentId: AGENT_LOCAL_ID,
@@ -468,20 +469,20 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
 
     const dialog = byTestId(document.body, "memory-agent-grant-confirm-dialog")!;
     const details = byTestId(dialog, "memory-agent-grant-confirm-details")?.textContent ?? "";
-    expect(details).toContain("받을 자리");
+    expect(details).toContain("팀 기억을 보내는 곳");
     expect(details).toContain("최민재 님의 컴퓨터");
-    expect(details).toContain("모델 이용권");
-    expect(details).toContain("주인 이용권");
+    expect(details).toContain("누구의 권한으로 AI를 쓰나요?");
+    expect(details).toContain("에이전트 소유자");
     const dialogText = dialog.textContent ?? "";
     expect(dialogText).toContain(
-      "이 에이전트는 최민재 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요."
+      "이 에이전트는 최민재 님의 컴퓨터에서 실행돼요. 지금은 허용해도 이 컴퓨터로 팀 기억을 보낼 수 없어요."
     );
-    expect(dialogText).not.toContain("아래 자리로 전달돼요");
+    expect(dialogText).not.toContain("아래에 표시된 곳으로");
     expect(dialogText).not.toContain("아래 자리와 모델로");
 
     const outsideNotice = byTestId(dialog, "memory-agent-grant-confirm-outside-notice")?.textContent ?? "";
-    expect(outsideNotice).toContain("나중에 길이 열리면 주인이 직접 부른 일에만 보내요.");
-    expect(outsideNotice).not.toContain("서버 운영자가 서버 밖 전달을 아직 켜지 않았어요.");
+    expect(outsideNotice).toContain("나중에 전송이 가능해져도 에이전트 소유자가 직접 부를 때만 보내요.");
+    expect(outsideNotice).not.toContain("서버 운영자가 외부 전송을 꺼 둔 상태예요.");
     expect(byTestId(dialog, "memory-agent-grant-confirm-personal-notice")).toBeNull();
   });
 
@@ -494,7 +495,7 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
         owner: { id: OWNER_B, displayName: "최민재" },
       } as Partial<AgentTeamMemoryGrant>,
       expected:
-        "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요.",
+        "에이전트 소유자가 직접 부를 때만 팀 기억을 외부로 보내요. 다른 팀원이 부르면 보내지 않아요.",
     },
     {
       name: "팀 + 외부 연결(팀 확정)",
@@ -504,17 +505,17 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
         owner: undefined,
       } as Partial<AgentTeamMemoryGrant>,
       expected:
-        "팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요.",
+        "팀용 에이전트에는 개인 소유자가 없어요. 채널에서 누가 불러도 그 사람이 볼 수 있는 팀 기억만 외부로 보내요.",
     },
     {
-      name: "분류 확인 전 + 외부 연결",
+      name: "개인용·팀용 미확인 + 외부 연결",
       overrides: {
         classification: undefined,
         classificationStatus: "pending",
         owner: { id: OWNER_B, displayName: "최민재" },
       } as Partial<AgentTeamMemoryGrant>,
       expected:
-        "이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요.",
+        "아직 개인용인지 팀용인지 확인되지 않았어요. 확인될 때까지 팀 기억을 외부로 보내지 않아요.",
     },
   ])("외부 연결 켜기 확인 문장: $name", async ({ overrides, expected }) => {
     listAgentTeamMemoryGrants.mockResolvedValue([
@@ -541,7 +542,7 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
     const dialog = byTestId(document.body, "memory-agent-grant-confirm-dialog")!;
     const notice = byTestId(dialog, "memory-agent-grant-confirm-outside-notice")?.textContent ?? "";
     expect(notice).toContain(expected);
-    expect(dialog.textContent ?? "").toContain("아래 자리로 전달돼요");
+    expect(dialog.textContent ?? "").toContain("아래에 표시된 곳으로");
   });
 
   it("팀 에이전트(서버 안) 켜기는 가운데 개인/외부 안내 상자 없이 상세와 꺼짐 안내만 보여 준다", async () => {
@@ -608,15 +609,15 @@ describe("AC3 · 운영자 스위치 안내 한 줄(읽기 전용)", () => {
     }> = [
       {
         switches: { readToolsEnabled: false, offServerDeliveryEnabled: false },
-        expectedSubstring: "서버 운영자가 기억 도구와 서버 밖 전달을 아직 켜지 않았어요.",
+        expectedSubstring: "서버 운영자가 기억을 따로 읽는 도구와 외부 전송을 꺼 뒀어요.",
       },
       {
         switches: { readToolsEnabled: false, offServerDeliveryEnabled: true },
-        expectedSubstring: "서버 운영자가 기억 도구를 아직 켜지 않았어요.",
+        expectedSubstring: "서버 운영자가 기억을 따로 읽는 도구를 꺼 뒀어요.",
       },
       {
         switches: { readToolsEnabled: true, offServerDeliveryEnabled: false },
-        expectedSubstring: "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요.",
+        expectedSubstring: "서버 운영자가 외부 전송을 꺼 뒀어요.",
       },
       {
         switches: { readToolsEnabled: true, offServerDeliveryEnabled: true },
@@ -759,7 +760,7 @@ describe("AC5 · 실패 시 스위치 복귀와 닫힌 까닭", () => {
     );
     const errText = byTestId(lastRow, "memory-agent-grants-write-error")?.textContent ?? "";
     expect(errText).toContain("문서 정리 도우미");
-    expect(errText).toContain("거두지 못했어요.");
+    expect(errText).toContain("취소하지 못했어요.");
     expect(errText).not.toContain("internal-stack");
     expect(byTestId(lastRow, "memory-agent-grants-write-error")?.getAttribute("role")).toBe("alert");
     // 다른 줄에는 같은 문장이 없다: 목록 맨 위 띠 하나에 기대지 않는다.
@@ -871,7 +872,7 @@ describe("AC6 · 한 흐름의 화면 시험: 허용 목록 → 켜기 → 서�
     expect(grantAgentTeamMemory).toHaveBeenCalledTimes(1);
     expect(grantAgentTeamMemory).toHaveBeenCalledWith(WS, AGENT_PERSONAL_ID);
     expect(byTestId(host, "memory-agent-grant-status-personal-note")?.textContent).toBe(
-      "허용됨 · 한지후 님이 켰어요"
+      "한지후 님이 허용했어요"
     );
 
     // 4. 회수 (확인 창 없이 한 번에)
@@ -887,7 +888,7 @@ describe("AC6 · 한 흐름의 화면 시험: 허용 목록 → 켜기 → 서�
     expect(revokeAgentTeamMemory).toHaveBeenCalledTimes(1);
     expect(revokeAgentTeamMemory).toHaveBeenCalledWith(WS, AGENT_PERSONAL_ID);
     expect(byTestId(host, "memory-agent-grant-status-personal-note")?.textContent).toBe(
-      "거뒀어요 · 한지후 님이 껐어요"
+      "한지후 님이 허용을 취소했어요"
     );
 
     // 5. 다시 켜기 (확인 창 다시 거침)
@@ -907,7 +908,7 @@ describe("AC6 · 한 흐름의 화면 시험: 허용 목록 → 켜기 → 서�
     );
     expect(grantAgentTeamMemory).toHaveBeenCalledTimes(2);
     expect(byTestId(host, "memory-agent-grant-status-personal-note")?.textContent).toBe(
-      "허용됨 · 한지후 님이 켰어요"
+      "한지후 님이 허용했어요"
     );
   });
 });
@@ -1025,6 +1026,6 @@ describe("AC7 · 네 상태(불러오는 중·빈·오류·연결 없음)와 영
     );
     const dialogText = byTestId(document.body, "memory-agent-grant-confirm-dialog")?.textContent ?? "";
     expect(dialogText).not.toMatch(/[가-힣ㄱ-ㅎㅏ-ㅣ]/);
-    expect(dialogText).toContain("Allow team memory for Personal Note?");
+    expect(dialogText).toContain("Allow Personal Note to read team memory?");
   });
 });
