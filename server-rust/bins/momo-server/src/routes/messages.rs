@@ -378,7 +378,7 @@ fn quoted_dto(quoted: &QuotedMessage) -> QuotedMessageDto {
     }
 }
 
-fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
+pub(crate) fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
     MessageRefStubDto {
         id: stub.id.to_string(),
         role: stub.role.as_db_label(),
