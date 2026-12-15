@@ -358,11 +358,46 @@ pub async fn list(
     let outcome: DbRejectable<Vec<AgentOwnerNotificationDto>> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                let Some(role) =
+                    momo_messaging::active_workspace_role(conn, workspace_id, viewer_id).await?
+                else {
+                    return Ok(Err(ApiError::forbidden(
+                        "not an active human workspace member",
+                    )));
+                };
                 if !is_active_human_member_in_tx(conn, viewer_id).await? {
                     return Ok(Err(ApiError::forbidden(
                         "not an active human workspace member",
                     )));
                 }
+                // ADR-0229 D1-6 · R12 (#7424): judge agent visibility through the shared reader
+                // verdict BEFORE ordering and pagination. Non-guest owners retain their own
+                // `removed` notices (their removed agent has `deleted_at` set, #6651); guests
+                // receive only rows whose agent passes the shared reader verdict.
+                let candidate_agents: Vec<Uuid> = match agent_filter {
+                    Some(id) => vec![id],
+                    None => {
+                        sqlx::query_scalar(
+                            "SELECT DISTINCT agent_member_id \
+                           FROM agent_owner_notification \
+                          WHERE workspace_id = $1 AND recipient_member_id = $2",
+                        )
+                        .bind(workspace_id)
+                        .bind(viewer_id)
+                        .fetch_all(&mut *conn)
+                        .await?
+                    }
+                };
+                let visible_agents: Vec<Uuid> = momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer_id,
+                    &candidate_agents,
+                )
+                .await?
+                .into_iter()
+                .collect();
+                let allow_removed_own = role != momo_messaging::WorkspaceRole::Guest;
                 let rows = sqlx::query(
                     "SELECT id, workspace_id, agent_member_id, actor_member_id, \
                             action, audit_log_id, summary_line, created_at, read_at \
@@ -370,6 +405,7 @@ pub async fn list(
                       WHERE workspace_id = $1 \
                         AND recipient_member_id = $2 \
                         AND ($3::uuid IS NULL OR agent_member_id = $3) \
+                        AND (agent_member_id = ANY($5) OR ($6 AND action = 'removed')) \
                       ORDER BY created_at DESC, id DESC \
                       LIMIT $4",
                 )
@@ -377,6 +413,8 @@ pub async fn list(
                 .bind(viewer_id)
                 .bind(agent_filter)
                 .bind(limit)
+                .bind(&visible_agents)
+                .bind(allow_removed_own)
                 .fetch_all(&mut *conn)
                 .await?;
                 let mut notifications = Vec::with_capacity(rows.len());

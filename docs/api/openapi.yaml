@@ -2069,6 +2069,16 @@ paths:
             Unknown items are ignored.
           schema:
             type: string
+        - name: section
+          in: query
+          required: false
+          description: >
+            Optional closed agent-section filter (#7424, ADR-0229 「아8·아9 · 명부」).
+            Empty matching sections return 200 with `members: []`; unauthorized
+            section reads return 403 (`roster_section_forbidden`).
+          schema:
+            type: string
+            enum: [local_machine, our_space, teammate_agents, team_agents, external]
       responses:
         "200":
           description: >
@@ -2122,6 +2132,13 @@ paths:
           description: Same opt-in as `/roster` (`suspended`, #5814).
           schema:
             type: string
+        - name: section
+          in: query
+          required: false
+          description: Same closed agent-section filter as `/roster` (#7424).
+          schema:
+            type: string
+            enum: [local_machine, our_space, teammate_agents, team_agents, external]
       responses:
         "200":
           description: Roster of active members with an active channel membership.
@@ -24446,6 +24463,71 @@ components:
           type: integer
           format: int64
 
+    RosterAgentSection:
+      type: object
+      required: [section, status, count, agentMemberIds]
+      properties:
+        section:
+          type: string
+          enum: [local_machine, our_space, teammate_agents, team_agents, external]
+        status:
+          type: string
+          enum: [ok, forbidden]
+        count:
+          type: integer
+          minimum: 0
+        agentMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    RosterAgentOverviewItem:
+      type: object
+      required: [agentMemberId, group]
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+        group:
+          type: string
+          enum: [mine, team, teammates]
+
+    RosterAgentOverviewGroup:
+      type: object
+      required: [group, count, agentMemberIds]
+      properties:
+        group:
+          type: string
+          enum: [mine, team, teammates]
+        count:
+          type: integer
+          minimum: 0
+        agentMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    RosterAgentOverview:
+      type: object
+      required: [totalCount, maxCards, items, groups]
+      properties:
+        totalCount:
+          type: integer
+          minimum: 0
+        maxCards:
+          type: integer
+          minimum: 1
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterAgentOverviewItem"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterAgentOverviewGroup"
+
     WorkspaceRosterResponse:
       type: object
       required: [members, humanCount, agentCount]
@@ -24463,6 +24545,18 @@ components:
         agentCount:
           type: integer
           description: Active agent rows in `members`.
+        agentSections:
+          type: array
+          description: >
+            Additive five-section partition of visible active agents (#7424).
+            Omitted for guest viewers and human-only queries.
+          items:
+            $ref: "#/components/schemas/RosterAgentSection"
+        agentOverview:
+          $ref: "#/components/schemas/RosterAgentOverview"
+          description: >
+            Additive overview projection (`mine` → `team` → `teammates`, capped
+            at 3 cards, #7424). Omitted for guest viewers and human-only queries.
 
     SetPresenceRequest:
       type: object
