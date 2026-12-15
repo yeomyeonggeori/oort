@@ -699,15 +699,23 @@ function SheetFrame({
   const insets = useSafeAreaInsets();
   const {height} = useWindowDimensions();
   const reduceMotion = useReduceMotionRef();
-  const keyboardHeight = useKeyboardHeight();
+  const keyboardRaw = useKeyboardHeight();
+  // 시트가 스스로 키보드를 내리며 단을 바꾸는 길(고르개 X → 행동 목록, #6151 H2)에서는 키보드 이벤트(`keyboardWillHide`)가 오기 전의
+  // 이 렌더부터 도착점(키보드 없음)을 기준으로 선다 — 안 그러면 「키보드가 아직 떠 있다」고 보고 출발 오프셋·바닥 자리를 잡고, 키보드가 내려간 뒤에
+  // 시트가 한 번 더 툭 내려앉는다. 키보드 높이가 다음에 바뀌면(내려감·다시 오름) 풀린다.
+  const keyboardDismissing = useRef(false);
+  useEffect(() => {
+    keyboardDismissing.current = false;
+  }, [keyboardRaw]);
+  const keyboardHeight = keyboardDismissing.current ? 0 : keyboardRaw;
   // 시트가 서기 **전에** 이미 올라와 있던 키보드는 시트의 것이 아니다 — 대화 입력창의 키보드다. 닫을 때 그것을
   // 접으면 「답글 달기」를 누른 사람의 키보드를 닫아 주고 마는 화면이 된다(`messageTap.test`). 시트가 선 뒤에
   // 올라온 키보드는 시트 안의 입력이 부른 것이라 시트와 같이 내린다. 키보드가 한 번 내려가면 그 뒤에 올라오는 것은 더
   // 이상 「서기 전부터」가 아니다. (iOS 는 Modal 을 띄울 때 보통 키보드를 접으므로 이 구분은 드문 경우의 안전망이다.)
-  const keyboardWasUp = useRef(keyboardHeight > 0);
+  const keyboardWasUp = useRef(keyboardRaw > 0);
   useEffect(() => {
-    if (keyboardHeight === 0) keyboardWasUp.current = false;
-  }, [keyboardHeight]);
+    if (keyboardRaw === 0) keyboardWasUp.current = false;
+  }, [keyboardRaw]);
   // 닫는 길의 정체성을 고정한다: `onClose`(부모가 렌더마다 새 화살표를 줄 수 있다)와 키보드 높이를 ref 로 읽는다.
   // 안 그러면 부모가 리렌더될 때마다 `close` 가 새로 만들어져 끌기 응답자(`pan`)가 새 인스턴스로 갈리고(끄는
   // 도중이면 제스처가 리셋된다) `usePageSheetClose()` 를 의존성으로 든 소비자의 효과가 다시 돈다.
@@ -718,8 +726,8 @@ function SheetFrame({
   onHandoffRef.current = onHandoff;
   const backRef = useRef(onNavigateBack);
   backRef.current = onNavigateBack;
-  const keyboardRef = useRef(keyboardHeight);
-  keyboardRef.current = keyboardHeight;
+  const keyboardRef = useRef(keyboardRaw);
+  keyboardRef.current = keyboardRaw;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const promptRef = useRef(onDiscardPrompt);
@@ -727,7 +735,16 @@ function SheetFrame({
   const travel = useRef(new Animated.Value(height)).current;
   // 높이 단 전환(`fit` ↔ `large` 등) 전용 이동 값(#6151). 닫기·끌기(`travel`)와 따로 두어
   // 단이 바뀌는 동안 뒤 어둠(`scrimOpacityValue`)의 불투명도가 흔들리지 않는다.
-  const stepShift = useRef(new Animated.Value(0)).current;
+  // 단 전환마다 **새 값**을 만든다: 출발 오프셋(delta)을 높이가 바뀌는 바로 그 렌더에서 값의 초기값으로 심어, 새 높이와 같은 커밋으로
+  // 네이티브에 붙게 한다. 예전에는 커밋 뒤 `useLayoutEffect` 에서 `setValue(delta)` 를 보내 새 높이보다 먼저(또는 늦게) 적용돼
+  // 첫 프레임에 시트가 반대쪽으로 튀었다(#6151 H1). 위 끝 = 바닥 기준 (높이 − 이동) 이라, 새 높이 + 출발 오프셋이 한 커밋이면
+  // 첫 프레임의 위 끝은 직전 프레임과 같은 자리다.
+  const stepPlanRef = useRef<{
+    step: SheetHeight;
+    delta: number;
+    value: Animated.Value;
+    active: boolean;
+  } | null>(null);
   const stepAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const prevStepRef = useRef(sheetHeight);
   const sheetHeightRef = useRef(sheetHeight);
@@ -770,6 +787,27 @@ function SheetFrame({
   // 시트가 실제로 올라간 높이. 큰 단은 올리지 않으므로 0 이다(몸 스크롤이 안전 영역 여백을 걷을지 정한다).
   const lifted = sheetHeight === 'large' ? 0 : keyboardHeight;
   const prevLiftedRef = useRef(lifted);
+  if (stepPlanRef.current === null) {
+    stepPlanRef.current = {step: sheetHeight, delta: 0, value: new Animated.Value(0), active: false};
+  } else if (stepPlanRef.current.step !== sheetHeight) {
+    // 단이 바뀐 렌더: 출발 오프셋을 지금 셈해 새 값의 초기값으로 둔다(렌더 중 ref 갱신은 같은 단에 멱등이다).
+    const prevStep = stepPlanRef.current.step;
+    const prevH =
+      measuredRef.current > 0
+        ? measuredRef.current
+        : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLiftedRef.current), height);
+    const nextH =
+      sheetHeight === 'fit' && (lastMeasuredByStep.current.fit ?? 0) > 0
+        ? lastMeasuredByStep.current.fit!
+        : estimatedSheetHeight(frame, height);
+    // 위 끝의 화면 바닥 기준 높이 = 바닥 자리(키보드로 뜬 높이) + 시트 높이. 키보드가 떠 있는 채 `fit`(바닥이 키보드 윗면)
+    // ↔ `large`(바닥 0)로 바뀌면 높이 차뿐 아니라 바닥 자리 차이도 위 끝 출발 오프셋에 들어간다(#6151 M1).
+    const delta = reduceMotion.current ? 0 : sheetStepDelta(prevH + prevLiftedRef.current, nextH + lifted);
+    stepPlanRef.current = {step: sheetHeight, delta, value: new Animated.Value(delta), active: delta !== 0};
+  }
+  const stepPlan = stepPlanRef.current;
+  // 줄어드는 단의 바닥 아래 치마는 단이 바뀐 바로 그 커밋에 서야 한다(상태 갱신을 기다리면 한 프레임 빈 띠가 보인다).
+  const stepSkirtNow = stepPlan.active ? sheetStepSkirtHeight(stepPlan.delta) : stepSkirt;
   // 문턱·스크림이 나누는 높이: 잰 값이 이기고, 레이아웃이 오기 전에는 상자에서 어림한다.
   const sheetBox = measured > 0 ? measured : estimatedSheetHeight(frame, height);
   const boxRef = useRef(sheetBox);
@@ -794,27 +832,24 @@ function SheetFrame({
     const prevStep = prevStepRef.current;
     if (prevStep === sheetHeight) return;
     prevStepRef.current = sheetHeight;
+    // 출발 오프셋과 새 값은 렌더에서 이미 셈해 새 높이와 같은 커밋에 붙었다. 여기서는 그 값을 0 으로 움직이기만 한다.
+    const plan = stepPlanRef.current!;
+    const stepShift = plan.value;
+    const delta = plan.delta;
+    const prevLifted = prevLiftedRef.current;
     const prevH =
       measuredRef.current > 0
         ? measuredRef.current
-        : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLiftedRef.current), height);
-    const prevLifted = prevLiftedRef.current;
-    const nextH =
-      sheetHeight === 'fit' && (lastMeasuredByStep.current.fit ?? 0) > 0
-        ? lastMeasuredByStep.current.fit!
-        : estimatedSheetHeight(frame, height);
-    // 위 끝의 화면 바닥 기준 높이 = 바닥 자리(키보드로 뜬 높이) + 시트 높이. 키보드가 떠 있는 채 `fit`(바닥이 키보드 윗면)
-    // ↔ `large`(바닥 0)로 바뀌면 높이 차뿐 아니라 바닥 자리 차이도 위 끝 출발 오프셋에 들어간다(#6151 M1).
-    const delta = sheetStepDelta(prevH + prevLifted, nextH + lifted);
+        : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLifted), height);
     stepAnimRef.current?.stop();
     stepAnimRef.current = null;
     pendingStepRef.current = null;
     if (reduceMotion.current || delta === 0) {
       stepShift.setValue(0);
+      plan.active = false;
       setStepSkirt(0);
       return;
     }
-    stepShift.setValue(delta);
     setStepSkirt(sheetStepSkirtHeight(delta));
     if (sheetHeight === 'fit') {
       pendingStepRef.current = {
@@ -838,13 +873,14 @@ function SheetFrame({
         pendingStepRef.current = null;
         if (finished) {
           stepShift.setValue(0);
+          plan.active = false;
           setStepSkirt(0);
         }
       }
     });
     // `sheetHeight` 가 바뀔 때만 발화한다 — 키보드 높이·창 크기 변화에 단 전환을 오작동시키지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetHeight, reduceMotion, stepShift]);
+  }, [sheetHeight, reduceMotion]);
 
   // 바닥 자리(키보드로 뜬 높이)를 **매 커밋** 기록한다 — 단 전환 이펙트가 「직전 커밋의 값」을 읽도록 그 뒤에 둔다.
   // (단이 안 바뀐 채 키보드만 오르내린 값도 담겨야 키보드가 떠 있는 채 바뀌는 단 전환의 출발 오프셋이 맞다.)
@@ -875,6 +911,7 @@ function SheetFrame({
         stepAnimRef.current?.stop();
         stepAnimRef.current = null;
         pendingStepRef.current = null;
+        stepPlanRef.current!.active = false;
         setStepSkirt(0);
       }
       // 시트 안의 입력이 부른 키보드는 시트와 같이 내려간다. 안 그러면 시트가 다 나간 뒤에야(언마운트 때)
@@ -890,6 +927,7 @@ function SheetFrame({
         if (afterDismissed) onHandoffRef.current(run);
         else run();
       };
+      const stepShift = stepPlanRef.current!.value;
       if (reduceMotion.current) {
         stepShift.setValue(0);
         finish();
@@ -918,7 +956,7 @@ function SheetFrame({
         travelAnim.start(finish);
       }
     },
-    [height, reduceMotion, stepShift, travel],
+    [height, reduceMotion, travel],
   );
   // 저장 안 한 입력이 있으면 닫지 않고 묻는다. 「버리기」는 슬라이드로 닫는 같은 길이다.
   const askDiscard = useCallback(() => {
@@ -927,6 +965,7 @@ function SheetFrame({
   // 사용자가 부른 닫기(X·스크림·escape·끌기)가 지나는 문. 행동 누름(`closeThen`)은 이 문을 지나지 않는다.
   const close = useCallback(() => {
     if (backRef.current && !closing.current) {
+      if (keyboardRef.current > 0) keyboardDismissing.current = true;
       Keyboard.dismiss();
       backRef.current();
       return;
@@ -1089,6 +1128,7 @@ function SheetFrame({
           // 저장 안 한 입력이 있으면 제자리로 돌아온 뒤에 묻는다.
           if (backRef.current) {
             settle();
+            if (keyboardRef.current > 0) keyboardDismissing.current = true;
             Keyboard.dismiss();
             backRef.current();
             return;
@@ -1141,6 +1181,8 @@ function SheetFrame({
     (event: LayoutChangeEvent) => {
       const next = Math.round(event.nativeEvent.layout.height);
       const step = sheetHeightRef.current;
+      const plan = stepPlanRef.current!;
+      const stepShift = plan.value;
       lastMeasuredByStep.current[step] = next;
       const pending = pendingStepRef.current;
       if (pending && step === 'fit' && !closing.current) {
@@ -1154,6 +1196,7 @@ function SheetFrame({
           if (remaining > 0 && trueDelta !== 0) {
             const currentDelta = trueDelta * (1 - elapsed / SHEET_STEP_MS);
             stepShift.setValue(currentDelta);
+            plan.delta = currentDelta;
             setStepSkirt(sheetStepSkirtHeight(currentDelta));
             const anim = Animated.timing(stepShift, {
               toValue: 0,
@@ -1167,12 +1210,14 @@ function SheetFrame({
                 stepAnimRef.current = null;
                 if (finished) {
                   stepShift.setValue(0);
+                  plan.active = false;
                   setStepSkirt(0);
                 }
               }
             });
           } else {
             stepShift.setValue(0);
+            plan.active = false;
             setStepSkirt(0);
           }
         }
@@ -1181,7 +1226,7 @@ function SheetFrame({
       measuredRef.current = next;
       setMeasured(next);
     },
-    [reduceMotion, stepShift],
+    [reduceMotion],
   );
 
   return (
@@ -1202,7 +1247,7 @@ function SheetFrame({
         accessibilityLabel={accessibilityLabel}
         onAccessibilityEscape={close}
         onLayout={onSheetLayout}
-        style={[styles.sheet, frame, {transform: [{translateY: travel}, {translateY: stepShift}]}]}
+        style={[styles.sheet, frame, {transform: [{translateY: travel}, {translateY: stepPlan.value}]}]}
         testID="page-sheet">
         <View {...headerPan.panHandlers} style={styles.handleZone} testID="page-sheet-handle">
           <View style={styles.grab} />
@@ -1217,11 +1262,11 @@ function SheetFrame({
             </View>
           </SheetScrollContext.Provider>
         </SheetControlContext.Provider>
-        {stepSkirt > 0 ? (
+        {stepSkirtNow > 0 ? (
           // 높이 단이 줄어드는 동안(`stepShift < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메운다(#6151).
           <View
             pointerEvents="none"
-            style={[styles.stepSkirt, {bottom: -stepSkirt, height: stepSkirt}]}
+            style={[styles.stepSkirt, {bottom: -stepSkirtNow, height: stepSkirtNow}]}
             testID="page-sheet-step-skirt"
           />
         ) : null}

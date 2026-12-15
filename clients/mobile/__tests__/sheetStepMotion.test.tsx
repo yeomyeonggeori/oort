@@ -47,6 +47,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 const a11y = AccessibilityInfo as unknown as {isReduceMotionEnabled: jest.Mock};
 const BASE_WINDOW = Dimensions.get('window');
 
+const REAL_TIMING = Animated.timing;
 let releaseReduceMotion: (() => void) | null = null;
 
 type Emitter = {emit: (event: string, payload: unknown) => void};
@@ -678,5 +679,222 @@ describe('나가는 본문은 리마운트되지 않고 상태 그대로 옅어�
     });
     expect(screen.queryByTestId('page-sheet-content-out', {includeHiddenElements: true})).toBeNull();
     expect(unmounts).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+/**
+ * RN Jest mock 은 `useNativeDriver: true` 애니메이션이 끝나도 JS 값을 `toValue` 로 갱신하지 않는다.
+ * 애니메이션을 붙잡아 두었다가(`settle`) 끝값으로 착지시키고 완료 콜백을 부른다 — 단을 여러 번 바꾸는 시험이 직전 단의 끝 자리에서 출발하게.
+ */
+function holdTiming() {
+  const pending: Array<() => void> = [];
+  jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+    return {
+      start: (cb?: (res: {finished: boolean}) => void) => {
+        pending.push(() => {
+          (value as Animated.Value).setValue((config as {toValue: number}).toValue);
+          cb?.({finished: true});
+        });
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    } as unknown as Animated.CompositeAnimation;
+  });
+  return {
+    settle() {
+      act(() => {
+        for (const run of pending.splice(0)) run();
+      });
+    },
+  };
+}
+
+// 디자인 검수 r1 H1 · H2 (#6151): 단이 바뀐 **첫 프레임**의 위 끝이 직전 프레임과 같은 자리여야 한다.
+// 시트는 화면 바닥(또는 키보드 윗면)에 붙은 상자라 위 끝 = 창 높이 − 바닥 자리 − 높이 + translateY. 새 높이가 붙는 커밋에
+// translateY 가 이미 출발 오프셋이어야 하고(커밋 뒤 `setValue` 로 보내면 한 프레임 어긋난다), 첫 프레임 값이 0 에서 다시 시작하면 안 된다.
+describe('단이 바뀐 첫 프레임에 위 끝이 직전 자리를 지킨다 (#6151 H1)', () => {
+  const WINDOW_H = 874;
+  const topOf = (boxHeight: number): number => {
+    const style = flat('page-sheet');
+    const bottom = (style.bottom as number | undefined) ?? 0;
+    // 큰 단은 `top` 고정, 나머지는 바닥에서 올라온 높이(`boxHeight`).
+    const boxTop = style.top !== undefined ? (style.top as number) : WINDOW_H - bottom - boxHeight;
+    return boxTop + travelY() + stepY();
+  };
+
+  /** 단 전환 애니메이션이 시작될 때 값의 출발값과, 그 값에 시작 전 `setValue` 가 있었는지를 잡는다. */
+  function watchStepStart() {
+    const realTiming = REAL_TIMING;
+    const setValueCalls = new Map<unknown, number>();
+    const realSetValue = Animated.Value.prototype.setValue;
+    jest.spyOn(Animated.Value.prototype, 'setValue').mockImplementation(function (this: Animated.Value, v: number) {
+      setValueCalls.set(this, (setValueCalls.get(this) ?? 0) + 1);
+      return realSetValue.call(this, v);
+    });
+    const seen: Array<{from: number; setValuesBeforeStart: number}> = [];
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+      if ((config as {duration?: number}).duration === SHEET_STEP_MS) {
+        seen.push({
+          from: (value as unknown as {__getValue: () => number}).__getValue(),
+          setValuesBeforeStart: setValueCalls.get(value) ?? 0,
+        });
+        return {start: jest.fn(), stop: jest.fn(), reset: jest.fn()} as unknown as Animated.CompositeAnimation;
+      }
+      return realTiming(value, config);
+    });
+    return seen;
+  }
+
+  it('커질 때(fit 380 → large 808): 새 높이가 붙는 첫 커밋의 위 끝이 직전과 같고, 출발값은 커밋 뒤 setValue 가 아니라 값의 초기값이다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    const before = topOf(380);
+    expect(before).toBe(WINDOW_H - 380);
+    const seen = watchStepStart();
+
+    fireEvent.press(screen.getByTestId('to-large'));
+
+    // 아직 새 높이(808) 레이아웃 이벤트가 오지 않은 첫 프레임: 큰 단 상자(top 66)에 translateY 428 → 위 끝 494 그대로.
+    expect(flat('page-sheet').top).toBe(sheetTop(62));
+    expect(stepY()).toBe(808 - 380);
+    expect(topOf(808)).toBe(before);
+    expect(seen).toEqual([{from: 808 - 380, setValuesBeforeStart: 0}]);
+    // 닫기 이동(travel)과 뒤 어둠은 그대로.
+    expect(travelY()).toBe(0);
+    expect(scrimAlpha()).toBe(1);
+  });
+
+  it('줄어들 때(large 808 → fit 380): 첫 커밋의 위 끝이 직전(66)과 같고 바닥 치마가 같은 커밋에 서 있다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost initialHeight="large" />);
+    const hold = holdTiming();
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    // 작은 단의 실제 높이를 알도록 한 번 다녀온다.
+    fireEvent.press(screen.getByTestId('to-fit'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    hold.settle();
+    fireEvent.press(screen.getByTestId('to-large'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    hold.settle();
+    const before = topOf(808);
+    expect(before).toBe(sheetTop(62));
+    const seen = watchStepStart();
+
+    fireEvent.press(screen.getByTestId('to-fit'));
+
+    expect(stepY()).toBe(380 - 808);
+    expect(topOf(380)).toBe(before);
+    expect(seen).toEqual([{from: 380 - 808, setValuesBeforeStart: 0}]);
+    // 시트가 위로 올라가 생기는 바닥 아래 틈이 그 첫 커밋에 이미 메워져 있다.
+    expect(flat('page-sheet-step-skirt').height).toBe(808 - 380);
+    expect(travelY()).toBe(0);
+    expect(scrimAlpha()).toBe(1);
+  });
+
+  it('연속으로 단을 바꿔도(커짐 → 줄어듦 → 커짐) 매번 첫 프레임의 위 끝이 직전과 같다', async () => {
+    setWindow(402, WINDOW_H);
+    useInsets(62, 34);
+    await mount(<StepHost />);
+    const hold = holdTiming();
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    for (let round = 0; round < 2; round += 1) {
+      const smallTop = topOf(380);
+      fireEvent.press(screen.getByTestId('to-large'));
+      expect(topOf(808)).toBe(smallTop);
+      fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+      hold.settle();
+      const largeTop = topOf(808);
+      expect(largeTop).toBe(sheetTop(62));
+      fireEvent.press(screen.getByTestId('to-fit'));
+      expect(topOf(380)).toBe(largeTop);
+      fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+      hold.settle();
+    }
+  });
+});
+
+describe('찾기 칸 키보드가 뜬 채 X: 키보드 내림과 단 전환이 한 움직임이다 (#6151 H2)', () => {
+  it('키보드 이벤트가 오기 전 첫 커밋부터 도착점(키보드 없음)을 기준으로 서고, 위 끝은 직전(66)과 같다', async () => {
+    setWindow(402, 874);
+    useInsets(62, 34);
+    await mount(<StepHost initialHeight="large" withBack />);
+    const hold = holdTiming();
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    // 작은 단의 키보드 없는 실제 높이(380)를 알도록 한 번 다녀온다.
+    fireEvent.press(screen.getByTestId('to-fit'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 380}}});
+    hold.settle();
+    fireEvent.press(screen.getByTestId('to-large'));
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    hold.settle();
+    // 큰 단(고르개)의 찾기 칸에 키보드가 올라와 있다 — 큰 단은 키보드로 올리지 않는다(바닥 0).
+    act(() => {
+      emitter().emit('keyboardWillShow', keyboardFrame(336, 874));
+    });
+    expect(flat('page-sheet').bottom).toBe(0);
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    const realTiming = REAL_TIMING;
+    const starts: number[] = [];
+    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+      if ((config as {duration?: number}).duration === SHEET_STEP_MS) {
+        starts.push((value as unknown as {__getValue: () => number}).__getValue());
+        return {start: jest.fn(), stop: jest.fn(), reset: jest.fn()} as unknown as Animated.CompositeAnimation;
+      }
+      return realTiming(value, config);
+    });
+
+    fireEvent.press(screen.getByLabelText('큰 단 닫기'));
+
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    // 키보드는 아직 떠 있다고 보고되지만(will-hide 전) 시트는 이미 도착점 기준이다: 바닥이 키보드 윗면(336)에 앉지 않는다.
+    expect(flat('page-sheet').bottom).toBe(0);
+    // 출발값은 (380 + 0) - (808 + 0) = -428 이다. 키보드 높이를 도착점에 넣으면 380 + 336 - 808 = -92 로 어긋난다.
+    expect(starts).toEqual([380 - 808]);
+    expect(starts).not.toEqual([380 + 336 - 808]);
+    expect(stepY()).toBe(380 - 808);
+    // 위 끝: 바닥 0 + 높이 380 + translateY(-428) → 화면 위 874 - 380 + (-428) = 66 (직전 큰 단의 위 끝과 같다).
+    expect(874 - 380 + stepY()).toBe(sheetTop(62));
+    // 줄어드는 움직임이 곧바로 시작된다(260ms 움직임 없음이 아니다): 바닥 치마가 그 첫 커밋에 서 있다.
+    expect(flat('page-sheet-step-skirt').height).toBe(808 - 380);
+
+    // 이어서 키보드가 실제로 내려가도(will-hide) 단 전환이 다시 일어나거나 위치가 바뀌지 않는다 — 한 움직임이다.
+    starts.length = 0;
+    act(() => {
+      emitter().emit('keyboardWillHide', keyboardFrame(0, 874));
+    });
+    expect(starts).toEqual([]);
+    expect(flat('page-sheet').bottom).toBe(0);
+    expect(stepY()).toBe(380 - 808);
+
+    // 키보드 내림 뒤 풀린다: 다음에 키보드가 다시 오르면 작은 단은 평소대로 키보드 윗면에 앉는다.
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 20);
+    });
+    act(() => {
+      emitter().emit('keyboardWillShow', keyboardFrame(336, 874));
+    });
+    expect(flat('page-sheet').bottom).toBe(336);
+  });
+
+  it('키보드가 없는 채 X 를 누르면 평소와 같다(도착점 기준 보정이 없다)', async () => {
+    setWindow(402, 874);
+    useInsets(62, 34);
+    await mount(<StepHost initialHeight="large" withBack />);
+    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 808}}});
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    fireEvent.press(screen.getByLabelText('큰 단 닫기'));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(flat('page-sheet').bottom).toBe(0);
+    act(() => {
+      jest.advanceTimersByTime(SHEET_STEP_MS + 20);
+    });
+    act(() => {
+      emitter().emit('keyboardWillShow', keyboardFrame(336, 874));
+    });
+    expect(flat('page-sheet').bottom).toBe(336);
   });
 });
