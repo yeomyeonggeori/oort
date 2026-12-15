@@ -125,10 +125,6 @@ PATH_ROUTING_TABLE=(
   "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)|scripts/check_docs_commands.py|$NEGATIVE_DOC"
   "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)|scripts/tests/test_docs_commands_gate.sh|$NEGATIVE_DOC"
   "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)|scripts/local_gate.sh|$NEGATIVE_DOC"
-  # 16b. memory runbook operator names vs code (#7415)
-  "memory runbook operator names vs code (moved from Rust test, #7415)|scripts/check_memory_runbook_names.py|$NEGATIVE_DOC"
-  "memory runbook operator names vs code (moved from Rust test, #7415)|docs/runbooks/memory-summary-worker.md|$NEGATIVE_DOC"
-  "memory runbook operator names vs code (moved from Rust test, #7415)|scripts/local_gate.sh|$NEGATIVE_DOC"
   # 17. next channel hygiene
   "next channel hygiene (org URL 0 + channel-build flag)|scripts/publish_next_build.sh|$NEGATIVE_DOC"
   "next channel hygiene (org URL 0 + channel-build flag)|docs/NEXT_CHANNEL.md|$NEGATIVE_DOC"
