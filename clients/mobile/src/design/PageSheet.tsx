@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,10 +32,12 @@ import {
 import {useDismissOnEntry} from '../lib/useDismissOnEntry';
 import {useKeyboardHeight} from '../lib/useKeyboardHeight';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {FLING_OUT} from './motion';
+import {EASE_OUT, FLING_OUT} from './motion';
 import {
+  SHEET_CROSSFADE_MS,
   SHEET_RUBBER_MAX,
   SHEET_SLIDE_MS,
+  SHEET_STEP_MS,
   SHEET_TOP,
   claimsSheetDrag,
   claimsSheetTouchStart,
@@ -44,6 +47,8 @@ import {
   scrollOverflows,
   sheetFollow,
   sheetFrame,
+  sheetStepDelta,
+  sheetStepSkirtHeight,
   shouldDismissSheet,
   type DragSample,
   type DragZone,
@@ -170,6 +175,8 @@ interface SheetControl {
   dragHandlers: DragHandlers;
   /** 시트가 닫히는 중이거나 이미 사라졌는가 — 부르는 때의 값을 읽는다(`usePageSheetGone`). */
   isGone: () => boolean;
+  /** 지금 시트의 높이 단. `SheetCrossfade` 가 본문 층의 flex 규칙(`fit` vs 고정 높이)을 맞추는 데 쓴다. */
+  sheetHeight: SheetHeight;
 }
 
 const SheetControlContext = createContext<SheetControl | null>(null);
@@ -385,6 +392,118 @@ export function usePageSheetKeyboard(): number {
 }
 
 /**
+ * 시트 안에서 높이 단과 함께 본문이 바뀔 때(`fit` ↔ `large`, 예: 행동 목록 ↔ 반응·이모지 고르개)
+ * 나가는 쪽이 옅어지고(1→0) 들어오는 쪽이 서서히 나타나는(0→1) 교차 전환(#6151).
+ *
+ * - 길이: `SHEET_CROSSFADE_MS`(180ms), 곡선 `EASE_OUT`, `useNativeDriver: true`(불투명도만).
+ * - 「동작 줄이기」에서는 나가는 층을 세우지 않고 0ms 로 바로 바뀐다.
+ * - 각 층을 자기 `viewKey` 로 같은 부모 아래 유지해 나가는 쪽이 리마운트되지 않고 상태 그대로 옅어진다.
+ * - 나가는 층은 `SheetScrollContext` 를 끊고(`null`) 터치·접근성에서 숨겨 끌기 판정과 낭독을 건드리지 않는다.
+ */
+export function SheetCrossfade({
+  viewKey,
+  children,
+}: {
+  viewKey: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const sheetHeight = useContext(SheetControlContext)?.sheetHeight ?? 'large';
+  const reduceMotion = useReduceMotionRef();
+  const enteringOpacity = useRef(new Animated.Value(1)).current;
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+  const genRef = useRef(0);
+  const committedRef = useRef<{key: string; node: React.ReactNode}>({key: viewKey, node: children});
+  if (committedRef.current.key === viewKey) {
+    committedRef.current.node = children;
+  }
+  // 나가는 층마다 전용 `Animated.Value(1)` 을 만들어 붙인다 — 이전 전환에서 언마운트된
+  // `Animated.View` 의 `AnimatedProps` 가 다음 전환의 네이티브 구동 값에 남아 충돌하지 않는다.
+  const [leaving, setLeaving] = useState<{
+    key: string;
+    node: React.ReactNode;
+    gen: number;
+    opacity: Animated.Value;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const outgoing = committedRef.current;
+    if (outgoing.key === viewKey) return;
+    committedRef.current = {key: viewKey, node: children};
+    animRef.current?.stop();
+    animRef.current = null;
+    genRef.current += 1;
+    const gen = genRef.current;
+    if (reduceMotion.current) {
+      setLeaving(null);
+      enteringOpacity.setValue(1);
+      return;
+    }
+    enteringOpacity.setValue(0);
+    setLeaving({...outgoing, gen, opacity: new Animated.Value(1)});
+    // `children` 은 같은 `viewKey` 안에서 매 렌더마다 바뀌므로 의존성에 넣지 않는다 — `viewKey` 가 바뀔 때만 교차한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey, enteringOpacity, reduceMotion]);
+
+  useEffect(() => {
+    if (leaving === null) return;
+    const {gen, opacity} = leaving;
+    const anim = Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: SHEET_CROSSFADE_MS,
+        easing: EASE_OUT,
+        useNativeDriver: true,
+      }),
+      Animated.timing(enteringOpacity, {
+        toValue: 1,
+        duration: SHEET_CROSSFADE_MS,
+        easing: EASE_OUT,
+        useNativeDriver: true,
+      }),
+    ]);
+    animRef.current = anim;
+    anim.start(() => {
+      if (genRef.current !== gen) return;
+      animRef.current = null;
+      setLeaving(null);
+    });
+  }, [leaving, enteringOpacity]);
+
+  useEffect(
+    () => () => {
+      animRef.current?.stop();
+      animRef.current = null;
+    },
+    [],
+  );
+
+  const bodyStyle = sheetHeight === 'fit' ? styles.bodyFit : styles.body;
+  const showLeaving = leaving !== null && leaving.key !== viewKey;
+
+  return (
+    <View style={bodyStyle}>
+      {showLeaving ? (
+        <Animated.View
+          key={`out-${leaving.gen}`}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFill, styles.crossfadeOut, {opacity: leaving.opacity}]}
+          testID="page-sheet-content-out">
+          <SheetScrollContext.Provider value={null}>{leaving.node}</SheetScrollContext.Provider>
+        </Animated.View>
+      ) : null}
+      <Animated.View
+        style={[bodyStyle, {opacity: enteringOpacity}]}
+        testID="page-sheet-content-in">
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
  * 저장 안 한 입력을 버릴지 묻는다 — iOS 시트가 `isModalInPresentation` 일 때 닫으려는 시도에 답하는 방식(액션 시트)이다.
  * `discard` 는 「버리기」를 골랐을 때만 불린다. 시트가 직접 쥔 묻기를 바꾸려면 `onDiscardPrompt` 를 준다.
  */
@@ -577,6 +696,16 @@ function SheetFrame({
   const promptRef = useRef(onDiscardPrompt);
   promptRef.current = onDiscardPrompt;
   const travel = useRef(new Animated.Value(height)).current;
+  // 높이 단 전환(`fit` ↔ `large` 등) 전용 이동 값(#6151). 닫기·끌기(`travel`)와 따로 두어
+  // 단이 바뀌는 동안 뒤 어둠(`scrimOpacityValue`)의 불투명도가 흔들리지 않는다.
+  const stepShift = useRef(new Animated.Value(0)).current;
+  const stepAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const prevStepRef = useRef(sheetHeight);
+  const sheetHeightRef = useRef(sheetHeight);
+  sheetHeightRef.current = sheetHeight;
+  const lastMeasuredByStep = useRef<Partial<Record<SheetHeight, number>>>({});
+  const pendingStepRef = useRef<{prevH: number; appliedDelta: number; startedAt: number} | null>(null);
+  const [stepSkirt, setStepSkirt] = useState(0);
   const closing = useRef(false);
   // 시트가 사라졌는가. 부모가 슬라이드 없이 시트를 걷어 버리면(`closing` 이 거짓인 채로) 언마운트만 남으므로 따로 센다.
   // 값을 읽는 쪽은 `usePageSheetGone` — 닫는 슬라이드가 도는 동안과 사라진 뒤를 함께 말한다.
@@ -604,6 +733,7 @@ function SheetFrame({
   const frame = sheetFrame(sheetHeight, height, insets.top, keyboardHeight);
   // 시트가 실제로 올라간 높이. 큰 단은 올리지 않으므로 0 이다(몸 스크롤이 안전 영역 여백을 걷을지 정한다).
   const lifted = sheetHeight === 'large' ? 0 : keyboardHeight;
+  const prevLiftedRef = useRef(lifted);
   // 문턱·스크림이 나누는 높이: 잰 값이 이기고, 레이아웃이 오기 전에는 상자에서 어림한다.
   const sheetBox = measured > 0 ? measured : estimatedSheetHeight(frame, height);
   const boxRef = useRef(sheetBox);
@@ -621,6 +751,68 @@ function SheetFrame({
     }).start();
   }, [travel, reduceMotion]);
 
+  // 높이 단이 바뀌면(`fit` ↔ `large` 등) 위 끝이 260ms 동안 부드럽게 자라고 준다(#6151).
+  // 틀 값(height/top)을 직접 움직이지 않고 `stepShift` 변환(`translateY`)만 움직이며,
+  // `travel` 과 분리돼 있어 스크림 불투명도는 변하지 않는다. 「동작 줄이기」에서는 0ms.
+  useLayoutEffect(() => {
+    const prevStep = prevStepRef.current;
+    if (prevStep === sheetHeight) {
+      prevLiftedRef.current = lifted;
+      return;
+    }
+    prevStepRef.current = sheetHeight;
+    const prevH =
+      measuredRef.current > 0
+        ? measuredRef.current
+        : estimatedSheetHeight(sheetFrame(prevStep, height, insets.top, prevLiftedRef.current), height);
+    prevLiftedRef.current = lifted;
+    const nextH =
+      sheetHeight === 'fit' && (lastMeasuredByStep.current.fit ?? 0) > 0
+        ? lastMeasuredByStep.current.fit!
+        : estimatedSheetHeight(frame, height);
+    const delta = sheetStepDelta(prevH, nextH);
+    stepAnimRef.current?.stop();
+    stepAnimRef.current = null;
+    pendingStepRef.current = null;
+    if (reduceMotion.current || delta === 0) {
+      stepShift.setValue(0);
+      setStepSkirt(0);
+      return;
+    }
+    stepShift.setValue(delta);
+    setStepSkirt(sheetStepSkirtHeight(delta));
+    if (sheetHeight === 'fit') {
+      pendingStepRef.current = {prevH, appliedDelta: delta, startedAt: Date.now()};
+    }
+    const anim = Animated.timing(stepShift, {
+      toValue: 0,
+      duration: SHEET_STEP_MS,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    });
+    stepAnimRef.current = anim;
+    anim.start(({finished}) => {
+      if (stepAnimRef.current === anim) {
+        stepAnimRef.current = null;
+        pendingStepRef.current = null;
+        if (finished) {
+          stepShift.setValue(0);
+          setStepSkirt(0);
+        }
+      }
+    });
+    // `sheetHeight` 가 바뀔 때만 발화한다 — 키보드 높이·창 크기 변화에 단 전환을 오작동시키지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetHeight, reduceMotion, stepShift]);
+
+  useEffect(
+    () => () => {
+      stepAnimRef.current?.stop();
+      stepAnimRef.current = null;
+    },
+    [],
+  );
+
   // 닫는 길은 하나다 — X·스크림·끌기·escape·행동 누름이 전부 여기를 지난다. `after` 는 행동 누름만
   // 싣는다. 이 함수를 `onPress` 에 직접 걸지 않는다(Pressable 이 첫 인자로 이벤트를 넘긴다):
   // 아래 `close`·`closeThen` 이 인자를 못 박아 감싼다. `release` 는 손가락을 **놓아** 닫는 때만 있다 — 놓은 자리와 속도를
@@ -631,6 +823,13 @@ function SheetFrame({
     (after?: () => void, release?: {offset: number; velocity: number}, afterDismissed = false) => {
       if (closing.current) return;
       closing.current = true;
+      const stepRunning = stepAnimRef.current !== null;
+      if (stepRunning) {
+        stepAnimRef.current?.stop();
+        stepAnimRef.current = null;
+        pendingStepRef.current = null;
+        setStepSkirt(0);
+      }
       // 시트 안의 입력이 부른 키보드는 시트와 같이 내려간다. 안 그러면 시트가 다 나간 뒤에야(언마운트 때)
       // 키보드가 혼자 내려간다.
       if (keyboardRef.current > 0 && !keyboardWasUp.current) Keyboard.dismiss();
@@ -645,18 +844,34 @@ function SheetFrame({
         else run();
       };
       if (reduceMotion.current) {
+        stepShift.setValue(0);
         finish();
         return;
       }
-      Animated.timing(travel, {
+      const duration = release
+        ? releaseSlideMs(height - release.offset, release.velocity)
+        : SHEET_SLIDE_MS;
+      const travelAnim = Animated.timing(travel, {
         toValue: height,
-        ...(release
-          ? {duration: releaseSlideMs(height - release.offset, release.velocity), easing: FLING_OUT}
-          : {duration: SHEET_SLIDE_MS}),
+        duration,
+        ...(release ? {easing: FLING_OUT} : {}),
         useNativeDriver: true,
-      }).start(finish);
+      });
+      // 단 전환 중에 닫히면 `stepShift` 도 함께 0 으로 내려 시트가 화면 안에 멈춘 채 남지 않게 한다(#6151).
+      if (stepRunning) {
+        Animated.parallel([
+          travelAnim,
+          Animated.timing(stepShift, {
+            toValue: 0,
+            duration,
+            useNativeDriver: true,
+          }),
+        ]).start(finish);
+      } else {
+        travelAnim.start(finish);
+      }
     },
-    [height, reduceMotion, travel],
+    [height, reduceMotion, stepShift, travel],
   );
   // 저장 안 한 입력이 있으면 닫지 않고 묻는다. 「버리기」는 슬라이드로 닫는 같은 길이다.
   const askDiscard = useCallback(() => {
@@ -854,8 +1069,16 @@ function SheetFrame({
   const bodyPan = useMemo(() => makePan('body'), [makePan]);
 
   const control = useMemo<SheetControl>(
-    () => ({close, closeThen, handoff, keyboardHeight: lifted, dragHandlers: headerPan.panHandlers, isGone}),
-    [close, closeThen, handoff, lifted, headerPan, isGone],
+    () => ({
+      close,
+      closeThen,
+      handoff,
+      keyboardHeight: lifted,
+      dragHandlers: headerPan.panHandlers,
+      isGone,
+      sheetHeight,
+    }),
+    [close, closeThen, handoff, lifted, headerPan, isGone, sheetHeight],
   );
   const scrollPort = useMemo<SheetScrollPort>(() => ({scrolls, overflows, frozen}), [scrolls, overflows, frozen]);
 
@@ -867,12 +1090,52 @@ function SheetFrame({
     extrapolate: 'clamp',
   });
 
-  const onSheetLayout = useCallback((event: LayoutChangeEvent) => {
-    const next = Math.round(event.nativeEvent.layout.height);
-    if (next === measuredRef.current) return;
-    measuredRef.current = next;
-    setMeasured(next);
-  }, []);
+  const onSheetLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const next = Math.round(event.nativeEvent.layout.height);
+      const step = sheetHeightRef.current;
+      lastMeasuredByStep.current[step] = next;
+      const pending = pendingStepRef.current;
+      if (pending && step === 'fit' && !closing.current) {
+        pendingStepRef.current = null;
+        const trueDelta = sheetStepDelta(pending.prevH, next);
+        if (Math.abs(trueDelta - pending.appliedDelta) > 1 && !reduceMotion.current) {
+          const elapsed = Math.max(0, Date.now() - pending.startedAt);
+          const remaining = Math.max(0, SHEET_STEP_MS - elapsed);
+          stepAnimRef.current?.stop();
+          stepAnimRef.current = null;
+          if (remaining > 0 && trueDelta !== 0) {
+            const currentDelta = trueDelta * (1 - elapsed / SHEET_STEP_MS);
+            stepShift.setValue(currentDelta);
+            setStepSkirt(sheetStepSkirtHeight(currentDelta));
+            const anim = Animated.timing(stepShift, {
+              toValue: 0,
+              duration: remaining,
+              easing: EASE_OUT,
+              useNativeDriver: true,
+            });
+            stepAnimRef.current = anim;
+            anim.start(({finished}) => {
+              if (stepAnimRef.current === anim) {
+                stepAnimRef.current = null;
+                if (finished) {
+                  stepShift.setValue(0);
+                  setStepSkirt(0);
+                }
+              }
+            });
+          } else {
+            stepShift.setValue(0);
+            setStepSkirt(0);
+          }
+        }
+      }
+      if (next === measuredRef.current) return;
+      measuredRef.current = next;
+      setMeasured(next);
+    },
+    [reduceMotion, stepShift],
+  );
 
   return (
     <View style={styles.fill}>
@@ -892,7 +1155,7 @@ function SheetFrame({
         accessibilityLabel={accessibilityLabel}
         onAccessibilityEscape={close}
         onLayout={onSheetLayout}
-        style={[styles.sheet, frame, {transform: [{translateY: travel}]}]}
+        style={[styles.sheet, frame, {transform: [{translateY: travel}, {translateY: stepShift}]}]}
         testID="page-sheet">
         <View {...headerPan.panHandlers} style={styles.handleZone} testID="page-sheet-handle">
           <View style={styles.grab} />
@@ -907,6 +1170,14 @@ function SheetFrame({
             </View>
           </SheetScrollContext.Provider>
         </SheetControlContext.Provider>
+        {stepSkirt > 0 ? (
+          // 높이 단이 줄어드는 동안(`stepShift < 0`) 시트가 위로 올라가 생기는 바닥 아래 틈을 메운다(#6151).
+          <View
+            pointerEvents="none"
+            style={[styles.stepSkirt, {bottom: -stepSkirt, height: stepSkirt}]}
+            testID="page-sheet-step-skirt"
+          />
+        ) : null}
         {lifted > 0 ? (
           // 키보드 윗변은 모서리가 둥글다 — 시트 바닥(= 키보드 윗면) 바깥 좌우로 스크림이 쐐기 모양으로 비친다.
           // 시트 바탕을 키보드 뒤로 더 깔아 가린다(시트와 같이 미끄러져 나가도록 시트의 자식이다).
@@ -976,5 +1247,16 @@ const buildStyles = (color: Palette) =>
       bottom: -SHEET_RUBBER_MAX,
       height: SHEET_RUBBER_MAX,
       backgroundColor: color.sheet,
+    },
+    // 높이 단이 줄어드는 동안 바닥 아래 틈을 메우는 바탕(#6151). 높이와 bottom 은 전환 크기에 맞춰 인라인으로 준다.
+    stepSkirt: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      backgroundColor: color.sheet,
+    },
+    // 교차 전환에서 나가는 본문 층(#6151) — 줄어드는 단 밖으로 넘치지 않게 자른다.
+    crossfadeOut: {
+      overflow: 'hidden',
     },
   });
