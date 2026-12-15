@@ -1278,7 +1278,12 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
-            put(routes::messages::add_reaction).delete(routes::messages::remove_reaction),
+            // ADR-0216 증보 L10 · L11: a developer token sends the path and nothing else.
+            put(routes::messages::add_reaction)
+                .delete(routes::messages::remove_reaction)
+                .route_layer(axum::middleware::from_fn(
+                    dev_credential::dev_path_only_gate,
+                )),
         )
         // The cold-load counterpart of history: that returns messages, this
         // returns the reactions on them. Two calls rather than one join, exactly
@@ -2029,7 +2034,10 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/read-state",
-            put(routes::read_state::update),
+            // ADR-0216 증보 L13: a developer token's body carries `last_read_seq` only.
+            put(routes::read_state::update).route_layer(axum::middleware::from_fn(
+                routes::read_state::dev_read_state_body_gate,
+            )),
         )
         // presence heartbeat (ADR-0204 증보 3, #4018): "I have this channel on screen".
         .route(
@@ -2067,7 +2075,10 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/inbox/{item}/read",
-            put(routes::inbox::read_item),
+            // ADR-0216 증보 L14: a developer token sends the path and nothing else.
+            put(routes::inbox::read_item).route_layer(axum::middleware::from_fn(
+                dev_credential::dev_path_only_gate,
+            )),
         )
         // #6677 (ADR-0208 D10 증보 후속 ②): per-member message search budget ahead of query/cursor
         // parsing and Postgres (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30/60s).

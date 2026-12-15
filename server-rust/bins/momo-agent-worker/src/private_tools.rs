@@ -37,7 +37,11 @@ use momo_agent::tools::{
     PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED, PRIVATE_TOOL_LEDGER_CODE_OK,
     PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED, PRIVATE_TOOL_NAMES,
 };
-use momo_agent::{consume_run_step_in_tx, record_tool_call_in_tx, TOOL_CALL_DURATION_MS_MAX};
+use momo_agent::{
+    consume_run_step_in_tx, evaluate_memory_read_tools_gate, extract_target_channel_id,
+    record_tool_call_in_tx, MemoryOperatorSwitches, MemoryReadToolVerdict,
+    MemoryReadToolVerdictCode, TOOL_CALL_DURATION_MS_MAX,
+};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use serde_json::Value;
 use uuid::Uuid;
@@ -86,8 +90,57 @@ pub trait PrivateToolExecutor: Send + Sync {
     ) -> Result<PrivateToolOutcome, DbError>;
 }
 
+/// Eligibility gate attached to a registered private tool (#7394).
+///
+/// All three memory read tools (search, read, topics) share the single
+/// `mem_run_read_tools_gate` verdict instead of duplicating eligibility rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PrivateToolGate {
+    /// Generic private probe with no memory-read gate (used by #7379 / #7388 tests).
+    #[default]
+    None,
+    /// Built-in memory read tool (search · read · topics): requires the shared
+    /// `mem_run_read_tools_gate` verdict to allow this run.
+    MemoryRead,
+    /// Built-in memory read tool that requires reading outside the answer channel
+    /// (closed on guest runs and non-1:1 runs even when the answer channel itself is open).
+    MemoryReadOutsideAnswerChannel,
+}
+
+impl PrivateToolGate {
+    pub const fn is_memory_read(self) -> bool {
+        matches!(
+            self,
+            Self::MemoryRead | Self::MemoryReadOutsideAnswerChannel
+        )
+    }
+
+    pub const fn requires_outside_answer_channel(self) -> bool {
+        matches!(self, Self::MemoryReadOutsideAnswerChannel)
+    }
+}
+
+/// Process- and turn-level options passed to the private-tool gate (#7394).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrivateToolCallOptions {
+    pub operator_switches: MemoryOperatorSwitches,
+    pub is_cohosted_hermes: bool,
+    pub memory_serve_timeout_ms: u32,
+}
+
+impl Default for PrivateToolCallOptions {
+    fn default() -> Self {
+        Self {
+            operator_switches: MemoryOperatorSwitches::default(),
+            is_cohosted_hermes: false,
+            memory_serve_timeout_ms: 250,
+        }
+    }
+}
+
 struct PrivateToolEntry {
     definition: ToolDefinition,
+    gate: PrivateToolGate,
     executor: Arc<dyn PrivateToolExecutor>,
 }
 
@@ -147,6 +200,26 @@ impl PrivateToolRegistry {
         spec: PrivateToolSpec,
         executor: Arc<dyn PrivateToolExecutor>,
     ) -> Result<(), PrivateToolRegistrationError> {
+        self.register_with_gate(spec, PrivateToolGate::None, executor)
+    }
+
+    /// Register a built-in memory read tool bound to the shared
+    /// `mem_run_read_tools_gate` verdict (#7394).
+    pub fn register_memory_read_tool(
+        &mut self,
+        spec: PrivateToolSpec,
+        executor: Arc<dyn PrivateToolExecutor>,
+    ) -> Result<(), PrivateToolRegistrationError> {
+        self.register_with_gate(spec, PrivateToolGate::MemoryRead, executor)
+    }
+
+    /// Register a private tool with an explicit [`PrivateToolGate`] (#7394).
+    pub fn register_with_gate(
+        &mut self,
+        spec: PrivateToolSpec,
+        gate: PrivateToolGate,
+        executor: Arc<dyn PrivateToolExecutor>,
+    ) -> Result<(), PrivateToolRegistrationError> {
         validate_private_tool_registration(spec.name, spec.approval_mode)?;
         if self.canonical_allowed(spec.name) != Some(spec.name) {
             return Err(PrivateToolRegistrationError::NotInClosedList(
@@ -169,9 +242,27 @@ impl PrivateToolRegistry {
                 description: spec.description,
                 parameters: spec.parameters,
             },
+            gate,
             executor,
         });
         Ok(())
+    }
+
+    /// True if at least one registered private tool is gated by the shared
+    /// memory-read-tools verdict (#7394).
+    pub fn has_memory_read_tools(&self) -> bool {
+        self.entries.iter().any(|entry| entry.gate.is_memory_read())
+    }
+
+    /// True if `tool_name` is a registered memory-read private tool (#7394).
+    pub fn is_memory_read_tool(&self, tool_name: &str) -> bool {
+        self.lookup(tool_name)
+            .is_some_and(|entry| entry.gate.is_memory_read())
+    }
+
+    /// Gate attached to `tool_name`, if registered.
+    pub fn gate_of(&self, tool_name: &str) -> Option<PrivateToolGate> {
+        self.lookup(tool_name).map(|entry| entry.gate)
     }
 
     /// True when `tool_name` is on the closed private tool list (the same list
@@ -189,10 +280,37 @@ impl PrivateToolRegistry {
     /// Tool definitions from this registry that are enabled on the agent
     /// profile (`enabled_names ∩ registry`, in registration order).
     pub fn enabled_definitions(&self, enabled_names: &[String]) -> Vec<ToolDefinition> {
+        self.enabled_definitions_with_verdict(enabled_names, None, false)
+    }
+
+    /// Tool definitions from this registry that may be offered to one run (#7394).
+    ///
+    /// All memory-read tools (search · read · topics) share the single
+    /// `memory_verdict`: none of them re-evaluates eligibility on its own.
+    /// Co-hosted Hermes (`is_cohosted_hermes = true`) receives zero private
+    /// tools (#7370, #7388, #7394).
+    pub fn enabled_definitions_with_verdict(
+        &self,
+        enabled_names: &[String],
+        memory_verdict: Option<MemoryReadToolVerdict>,
+        is_cohosted_hermes: bool,
+    ) -> Vec<ToolDefinition> {
+        if is_cohosted_hermes {
+            return Vec::new();
+        }
         let wanted: Vec<String> = enabled_names.iter().map(|name| normalize(name)).collect();
         self.entries
             .iter()
             .filter(|entry| wanted.contains(&normalize(entry.definition.name)))
+            .filter(|entry| match entry.gate {
+                PrivateToolGate::None => true,
+                PrivateToolGate::MemoryRead => {
+                    memory_verdict.is_some_and(|verdict| verdict.allows_tool(false))
+                }
+                PrivateToolGate::MemoryReadOutsideAnswerChannel => {
+                    memory_verdict.is_some_and(|verdict| verdict.allows_tool(true))
+                }
+            })
             .map(|entry| entry.definition.clone())
             .collect()
     }
@@ -226,6 +344,13 @@ pub enum PrivateToolCallDisposition {
         canonical_name: &'static str,
         duration_ms: i32,
     },
+    /// Tool is gated by the shared memory-read-tools verdict and the run is not
+    /// authorized for this call (zero bytes returned, executor never invoked) (#7394).
+    NotAuthorized {
+        canonical_name: &'static str,
+        verdict_code: MemoryReadToolVerdictCode,
+        duration_ms: i32,
+    },
     /// Run's tool step cap was already reached; tool did not execute.
     StepExhausted {
         canonical_name: &'static str,
@@ -238,6 +363,7 @@ impl PrivateToolCallDisposition {
         match self {
             PrivateToolCallDisposition::Executed { canonical_name, .. }
             | PrivateToolCallDisposition::NotEnabled { canonical_name, .. }
+            | PrivateToolCallDisposition::NotAuthorized { canonical_name, .. }
             | PrivateToolCallDisposition::StepExhausted { canonical_name, .. } => canonical_name,
         }
     }
@@ -245,7 +371,10 @@ impl PrivateToolCallDisposition {
     pub fn code(&self) -> &'static str {
         match self {
             PrivateToolCallDisposition::Executed { code, .. } => code,
-            PrivateToolCallDisposition::NotEnabled { .. } => PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+            PrivateToolCallDisposition::NotEnabled { .. }
+            | PrivateToolCallDisposition::NotAuthorized { .. } => {
+                PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED
+            }
             PrivateToolCallDisposition::StepExhausted { .. } => {
                 PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED
             }
@@ -256,7 +385,19 @@ impl PrivateToolCallDisposition {
         match self {
             PrivateToolCallDisposition::Executed { duration_ms, .. }
             | PrivateToolCallDisposition::NotEnabled { duration_ms, .. }
+            | PrivateToolCallDisposition::NotAuthorized { duration_ms, .. }
             | PrivateToolCallDisposition::StepExhausted { duration_ms, .. } => *duration_ms,
+        }
+    }
+
+    /// Output string returned by the tool call — empty (`""`, 0 chars) on every
+    /// non-executed refusal (`NotEnabled`, `NotAuthorized`, `StepExhausted`).
+    pub fn output_str(&self) -> &str {
+        match self {
+            PrivateToolCallDisposition::Executed { result, .. } => result.output.as_str(),
+            PrivateToolCallDisposition::NotEnabled { .. }
+            | PrivateToolCallDisposition::NotAuthorized { .. }
+            | PrivateToolCallDisposition::StepExhausted { .. } => "",
         }
     }
 }
@@ -303,7 +444,7 @@ async fn record_private_tool_ledger_row(
 ///
 /// Writes exactly one `agent_run_event` (`kind = 'tool_call'`, `framed = false`)
 /// row with `(canonical_name, duration_ms, code)` in every non-DB-error branch:
-/// success, tool error, not enabled, and step exhausted.
+/// success, tool error, not enabled, not authorized, and step exhausted.
 pub async fn execute_private_tool_call(
     pool: &PgPool,
     registry: &PrivateToolRegistry,
@@ -311,6 +452,34 @@ pub async fn execute_private_tool_call(
     call: &ToolCall,
     enabled_names: &[String],
     step_ceiling: i32,
+) -> Result<PrivateToolCallDisposition, DbError> {
+    execute_private_tool_call_with_options(
+        pool,
+        registry,
+        context,
+        call,
+        enabled_names,
+        step_ceiling,
+        PrivateToolCallOptions::default(),
+    )
+    .await
+}
+
+/// Execute one built-in private tool call with explicit run-level gate options (#7394).
+///
+/// For any tool gated by [`PrivateToolGate::MemoryRead`] or
+/// [`PrivateToolGate::MemoryReadOutsideAnswerChannel`], evaluates the single
+/// shared `public.mem_run_read_tools_gate` verdict on **every** call before
+/// invoking the executor. Refused calls never invoke the executor, return zero
+/// output bytes, and record one `not_authorized` ledger row.
+pub async fn execute_private_tool_call_with_options(
+    pool: &PgPool,
+    registry: &PrivateToolRegistry,
+    context: &PrivateToolContext,
+    call: &ToolCall,
+    enabled_names: &[String],
+    step_ceiling: i32,
+    options: PrivateToolCallOptions,
 ) -> Result<PrivateToolCallDisposition, DbError> {
     let started = Instant::now();
     let Some(canonical_name) = registry.canonical_name(&call.name) else {
@@ -344,7 +513,7 @@ pub async fn execute_private_tool_call(
     }
 
     // (2) Profile enablement gate — refused privately (0 messages, 0 frames,
-    //     1 ledger row with `not_authorized`).
+    //     0 output chars, 1 ledger row with `not_authorized`).
     if !registry.is_enabled(canonical_name, enabled_names) {
         let duration_ms = elapsed_ms_clamped(started);
         record_private_tool_ledger_row(
@@ -361,7 +530,79 @@ pub async fn execute_private_tool_call(
         });
     }
 
-    // (3) Execute registered private tool handler (approval-free by
+    // (3) Shared memory-read-tools verdict (#7394) — re-evaluated on every call
+    //     before the executor runs so mid-run revocations (admin revoke, owner
+    //     opt-out, channel permission loss) close the very next call with 0 chars.
+    let gate = registry.gate_of(canonical_name).unwrap_or_default();
+    if gate.is_memory_read() {
+        let target_channel_id = match extract_target_channel_id(&call.arguments) {
+            Ok(id) => id,
+            Err(_) => {
+                let duration_ms = elapsed_ms_clamped(started);
+                record_private_tool_ledger_row(
+                    pool,
+                    context,
+                    canonical_name,
+                    duration_ms,
+                    PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+                )
+                .await?;
+                return Ok(PrivateToolCallDisposition::NotAuthorized {
+                    canonical_name,
+                    verdict_code: MemoryReadToolVerdictCode::InvalidTargetChannel,
+                    duration_ms,
+                });
+            }
+        };
+        let verdict = evaluate_memory_read_tools_gate(
+            pool,
+            context.workspace_id,
+            context.run_id,
+            options.operator_switches,
+            options.is_cohosted_hermes,
+            target_channel_id,
+            options.memory_serve_timeout_ms,
+        )
+        .await?;
+        if !verdict.allows_tool(gate.requires_outside_answer_channel()) {
+            let verdict_code = if verdict.allowed && gate.requires_outside_answer_channel() {
+                MemoryReadToolVerdictCode::OutsideAnswerChannelClosed
+            } else {
+                verdict.code
+            };
+            let duration_ms = elapsed_ms_clamped(started);
+            record_private_tool_ledger_row(
+                pool,
+                context,
+                canonical_name,
+                duration_ms,
+                PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+            )
+            .await?;
+            return Ok(PrivateToolCallDisposition::NotAuthorized {
+                canonical_name,
+                verdict_code,
+                duration_ms,
+            });
+        }
+    } else if options.is_cohosted_hermes {
+        let duration_ms = elapsed_ms_clamped(started);
+        record_private_tool_ledger_row(
+            pool,
+            context,
+            canonical_name,
+            duration_ms,
+            PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+        )
+        .await?;
+        return Ok(PrivateToolCallDisposition::NotAuthorized {
+            canonical_name,
+            verdict_code: MemoryReadToolVerdictCode::CohostedHermesClosed,
+            duration_ms,
+        });
+    }
+
+    // (4) Execute registered private tool handler (approval-free by
     //     registration invariant).
     let (result, code) = match registry.lookup(canonical_name) {
         Some(entry) => match entry.executor.execute(context, call).await? {
@@ -521,6 +762,15 @@ pub fn format_private_tool_not_enabled_turn(canonical_name: &str) -> String {
     format!(
         "[도구 결과 — {canonical_name} ({PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED}): \
          이 에이전트에 켜져 있지 않아 실행할 수 없어요. 이 도구 없이 답해 주세요.]"
+    )
+}
+
+/// User-side in-memory notice turn when the shared memory-read-tools verdict
+/// refuses a direct call (#7394). Carries zero tool output.
+pub fn format_private_tool_not_authorized_turn(canonical_name: &str) -> String {
+    format!(
+        "[도구 결과 — {canonical_name} ({PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED}): \
+         이 실행에서는 사용할 수 없어 결과를 돌려줄 수 없어요. 이 도구 없이 답해 주세요.]"
     )
 }
 
@@ -776,5 +1026,110 @@ mod tests {
         );
         assert!(chars_refusal.contains("더 부를 수 없음"));
         assert!(chars_refusal.contains("oort_memory_read"));
+    }
+
+    #[test]
+    fn t7394_memory_read_tools_share_one_verdict_and_respect_profile_and_hermes_closure() {
+        let mut reg = PrivateToolRegistry::with_allowed_names_for_tests(&[
+            "oort_memory_probe_search",
+            "oort_memory_probe_read",
+            "oort_memory_probe_topics",
+            "oort_memory_probe_outside",
+        ]);
+        let exec: Arc<dyn PrivateToolExecutor> = Arc::new(DummyPrivateExecutor);
+        for name in [
+            "oort_memory_probe_search",
+            "oort_memory_probe_read",
+            "oort_memory_probe_topics",
+        ] {
+            reg.register_memory_read_tool(
+                spec(name, PrivateToolApprovalMode::NoApproval),
+                exec.clone(),
+            )
+            .expect("register memory read probe");
+        }
+        reg.register_with_gate(
+            spec(
+                "oort_memory_probe_outside",
+                PrivateToolApprovalMode::NoApproval,
+            ),
+            PrivateToolGate::MemoryReadOutsideAnswerChannel,
+            exec,
+        )
+        .expect("register outside-channel memory read probe");
+
+        let all_enabled: Vec<String> = [
+            "oort_memory_probe_search",
+            "oort_memory_probe_read",
+            "oort_memory_probe_topics",
+            "oort_memory_probe_outside",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+        let req = Uuid::new_v4();
+        let ch = Uuid::new_v4();
+        let wide_ok = MemoryReadToolVerdict::from_db(true, true, Some(req), Some(ch), "allowed");
+        let answer_only_ok =
+            MemoryReadToolVerdict::from_db(true, false, Some(req), Some(ch), "allowed");
+        let denied =
+            MemoryReadToolVerdict::refused(MemoryReadToolVerdictCode::TeamMemoryNotGranted);
+
+        // No verdict or refused verdict -> zero memory read tools offered.
+        assert!(reg
+            .enabled_definitions_with_verdict(&all_enabled, None, false)
+            .is_empty());
+        assert!(reg
+            .enabled_definitions_with_verdict(&all_enabled, Some(denied), false)
+            .is_empty());
+
+        // Co-hosted Hermes -> zero memory read tools even with an allowed verdict.
+        assert!(reg
+            .enabled_definitions_with_verdict(&all_enabled, Some(wide_ok), true)
+            .is_empty());
+
+        // Allowed restricted (e.g. guest 1:1 DM or channel): answer-channel tools open,
+        // outside-answer-channel tool closed.
+        let restricted_names: Vec<&str> = reg
+            .enabled_definitions_with_verdict(&all_enabled, Some(answer_only_ok), false)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(
+            restricted_names,
+            vec![
+                "oort_memory_probe_search",
+                "oort_memory_probe_read",
+                "oort_memory_probe_topics",
+            ]
+        );
+
+        // Allowed wide (non-guest 1:1 DM): all enabled tools open.
+        let wide_names: Vec<&str> = reg
+            .enabled_definitions_with_verdict(&all_enabled, Some(wide_ok), false)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(
+            wide_names,
+            vec![
+                "oort_memory_probe_search",
+                "oort_memory_probe_read",
+                "oort_memory_probe_topics",
+                "oort_memory_probe_outside",
+            ]
+        );
+
+        // Profile enablement: only the turned-on tool is offered.
+        let single_names: Vec<&str> = reg
+            .enabled_definitions_with_verdict(
+                &["oort_memory_probe_read".to_string()],
+                Some(wide_ok),
+                false,
+            )
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(single_names, vec!["oort_memory_probe_read"]);
     }
 }

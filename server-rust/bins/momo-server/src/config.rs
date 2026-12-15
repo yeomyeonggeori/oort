@@ -1826,8 +1826,9 @@ pub struct DevAccessConfig {
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_PER_MEMBER` (default 480 per window — the Agent
     /// Port's per-agent number), shared by every developer token of one member.
     pub per_member_limit: u32,
-    /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send
-    /// row only. Counted on top of the per-token budget, never instead of it.
+    /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send, reaction
+    /// and read-mark rows together (ADR-0216 증보 D25). Counted on top of the per-token budget,
+    /// never instead of it.
     pub write_per_token_limit: u32,
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN` (default 20 per window, ADR-0216 증보 D25):
     /// L9 and the human MCP's search tool, one counter. On top of the per-token budget.
