@@ -74,6 +74,7 @@ pub mod model_key_ledger;
 pub mod model_key_policy;
 pub mod model_vault;
 pub mod model_vault_photo;
+pub mod model_vault_probe;
 pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
@@ -201,6 +202,12 @@ pub use model_vault::{
 pub use model_vault_photo::{
     ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp, MODEL_VAULT_PHOTO_MAX_BODY_BYTES,
     MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
+};
+pub use model_vault_probe::{
+    ModelVaultProbeRequest, ModelVaultProbeResponse, ProbeDoorAccountCredit, ProbeDoorDetail,
+    ProbeDoorEntry, ProbeDoorHeadMeta, ProbeDoorKeyCredit, ProbeDoorMethod, ProbeDoorOutcome,
+    ProbeDoorRateLimit, ProbeDoorRateLimitSource, ProbeValidationError,
+    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
 };
 pub use model_vault_seal::{
     check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,

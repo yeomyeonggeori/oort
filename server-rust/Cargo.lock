@@ -1941,6 +1941,7 @@ dependencies = [
  "momo-image-model",
  "momo-messaging",
  "momo-outbox",
+ "momo-provider-probe",
  "momo-settings",
  "momo-t3",
  "momo-test-support",

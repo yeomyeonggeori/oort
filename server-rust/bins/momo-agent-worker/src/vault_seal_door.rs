@@ -43,13 +43,14 @@ use momo_settings::{
     verify_seal_request, ChainWriteEntry, EgressPolicy, IssueOutcome, LinkCredential,
     ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
     ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
-    ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope,
-    NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp, ProviderConfig, ProviderFormat,
-    ProviderMode, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
-    SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
-    SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
-    SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_VERSION_V2,
-    MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
+    ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
+    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp,
+    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, SealAuthError,
+    SealErrorBody, SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
+    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
+    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredKeyMask,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
+    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
     MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
     PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
     VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
@@ -60,6 +61,8 @@ use serde_json::json;
 use tokio::net::TcpListener;
 
 use crate::photo_keys::{read_photo_target, PhotoKeyError};
+use crate::probe_keys::{execute_probe_cascade, ProbeCascadeError};
+pub use crate::probe_keys::{ProbeDoorDeps, DEFAULT_PROBE_CACHE_TTL, DEFAULT_PROBE_HOP_TIMEOUT};
 use uuid::Uuid;
 
 const MAX_REPLAY_ENTRIES: usize = 4096;
@@ -84,10 +87,13 @@ pub struct VaultSealDoorState {
     /// The photo path's own replay table (#7223 review r1), so asking which company can never
     /// crowd out the seal path's remembered nonces.
     photo_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    /// The probe path's own replay table (#7436), so connection checks never crowd out sealing.
+    probe_nonces: Arc<Mutex<HashMap<String, i64>>>,
     on_primary_updated: Option<Arc<dyn Fn() + Send + Sync>>,
     seal_count: Arc<AtomicUsize>,
     now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
     photo: PhotoDoorDeps,
+    probe: ProbeDoorDeps,
 }
 
 /// What the photo operation needs besides the vault (#7223): the guarded image client, which
@@ -145,16 +151,25 @@ impl VaultSealDoorState {
             internal_auth_key,
             replay_nonces: Arc::new(Mutex::new(HashMap::new())),
             photo_nonces: Arc::new(Mutex::new(HashMap::new())),
+            probe_nonces: Arc::new(Mutex::new(HashMap::new())),
             on_primary_updated: None,
             seal_count: Arc::new(AtomicUsize::new(0)),
             now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
             photo: PhotoDoorDeps::default(),
+            probe: ProbeDoorDeps::default(),
         }
     }
 
     /// The image client, models and environment trio the photo operation uses (#7223).
     pub fn with_photo(mut self, photo: PhotoDoorDeps) -> Self {
         self.photo = photo;
+        self
+    }
+
+    /// The egress-guarded probe client, per-link reuse cache, and environment trio the
+    /// connection-check operation uses (#7436).
+    pub fn with_probe(mut self, probe: ProbeDoorDeps) -> Self {
+        self.probe = probe;
         self
     }
 
@@ -191,6 +206,8 @@ impl VaultSealDoorState {
     ) -> NonceVerdict {
         let table = if path == MODEL_VAULT_PHOTO_PATH {
             &self.photo_nonces
+        } else if path == MODEL_VAULT_PROBE_PATH {
+            &self.probe_nonces
         } else {
             &self.replay_nonces
         };
@@ -220,6 +237,10 @@ pub fn build_vault_seal_router(state: VaultSealDoorState) -> Router {
         .route(
             MODEL_VAULT_PHOTO_PATH,
             post(handle_photo).layer(DefaultBodyLimit::max(MODEL_VAULT_PHOTO_MAX_BODY_BYTES)),
+        )
+        .route(
+            MODEL_VAULT_PROBE_PATH,
+            post(handle_probe).layer(DefaultBodyLimit::max(MODEL_VAULT_PROBE_MAX_BODY_BYTES)),
         )
         .with_state(state)
 }
@@ -804,6 +825,124 @@ async fn handle_photo(
                 "the image model did not produce a picture",
             )
         }
+    }
+}
+
+/// The connection-check probe operation (#7436). The API has already verified operator authority,
+/// enforced the per-operator rate limit, and decided hops that need no socket; this door opens
+/// the team keys itself, enforces fail-closed v2 reading, runs the egress-guarded read-only probe
+/// through its per-link reuse cache, and returns only verdicts and provider-stated numbers.
+async fn handle_probe(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_PROBE_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let refuse = |status: StatusCode, code: &str, message: &str| {
+        signed_error(
+            status,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            SealErrorBody {
+                code: code.to_string(),
+                message: message.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        )
+    };
+
+    // Closed JSON decode: never reflect serde error details.
+    let Ok(request) = serde_json::from_slice::<ModelVaultProbeRequest>(&body) else {
+        tracing::warn!("rejected malformed internal model vault probe JSON payload");
+        return refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_probe_request",
+            "invalid internal probe request payload",
+        );
+    };
+    if let Err(err) = request.validate(authenticated.installation_id) {
+        let status = match err {
+            ProbeValidationError::InstallationMismatch => StatusCode::FORBIDDEN,
+            ProbeValidationError::ScopePurposeMismatch | ProbeValidationError::InvalidRequest => {
+                StatusCode::BAD_REQUEST
+            }
+        };
+        tracing::warn!(
+            reason = err.code(),
+            "rejected invalid internal probe binding/scope"
+        );
+        return refuse(status, err.code(), &err.to_string());
+    }
+
+    let (stored_link, stored_chain) = {
+        let Ok(mut tx) = state.pool.begin().await else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            );
+        };
+        let Ok(link) = read_link(&mut tx).await else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            );
+        };
+        let Ok(chain) = read_chain(&mut tx).await else {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            );
+        };
+        let _ = tx.rollback().await;
+        (link, chain)
+    };
+
+    let outcome = execute_probe_cascade(
+        &state.probe,
+        &state.model_vault,
+        state.provider_link_master_key.as_deref(),
+        stored_link.as_ref(),
+        &stored_chain,
+        &request.positions,
+    )
+    .await;
+
+    match outcome {
+        Ok(reply) => match serde_json::to_vec(&reply) {
+            Ok(bytes) => signed_json_response(
+                StatusCode::OK,
+                authenticated.auth_key,
+                authenticated.installation_id,
+                &authenticated.nonce,
+                (state.now_fn)(),
+                bytes,
+            ),
+            Err(_) => refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_probe_error",
+                "failed to encode probe response",
+            ),
+        },
+        Err(ProbeCascadeError::VaultClosed) => refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_closed",
+            "model vault envelope is closed",
+        ),
+        Err(ProbeCascadeError::MasterKeyMissing) => refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_master_key_missing",
+            "model vault master key is not configured on worker",
+        ),
     }
 }
 
@@ -2236,11 +2375,124 @@ mod tests {
             NonceVerdict::Fresh,
             "the photo path has its own table"
         );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_PROBE_PATH, "probe-0", now + 30, now),
+            NonceVerdict::Fresh,
+            "the probe path has its own table"
+        );
         let later = now + 30 + MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS + 1;
         assert_eq!(
             state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", later + 30, later),
             NonceVerdict::Fresh,
             "room comes back once the remembered nonces expire"
         );
+    }
+
+    /// #7436 Acceptance #8: the worker's probe path enforces the same internal door verification:
+    /// missing signature, other installation id, replayed nonce, and workspace scope are all
+    /// refused with 0 provider calls.
+    #[tokio::test]
+    async fn probe_door_rejects_four_negatives_with_zero_provider_calls() {
+        use momo_provider_probe::{
+            ProbeMethod, ProbeOutcome, ProbeReport, ProbeTarget, ProviderProbe,
+        };
+
+        struct CountingProbe(Arc<AtomicUsize>);
+        #[async_trait::async_trait]
+        impl ProviderProbe for CountingProbe {
+            async fn probe(&self, _target: &ProbeTarget) -> ProbeReport {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                ProbeReport {
+                    outcome: ProbeOutcome::Ok,
+                    reason: None,
+                    method: ProbeMethod::Models,
+                    http_status: Some(200),
+                    latency_ms: 1,
+                    model_count: Some(1),
+                    model_ids: Some(vec!["m".to_string()]),
+                    model_ids_truncated: false,
+                    rate_limit: None,
+                    retry_after_seconds: None,
+                    credit: None,
+                    account_credit: None,
+                    account_credit_needs_management_key: false,
+                }
+            }
+        }
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let state = door_state().with_probe(ProbeDoorDeps::new(
+            Arc::new(CountingProbe(Arc::clone(&calls))),
+            ProviderConfig::default(),
+        ));
+
+        let call_probe = |headers: HeaderMap, body: Vec<u8>| {
+            let state = state.clone();
+            async move {
+                let res = handle_probe(State(state), headers, Bytes::from(body)).await;
+                let status = res.status().as_u16();
+                let bytes = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+                    .await
+                    .unwrap();
+                (status, String::from_utf8_lossy(&bytes).into_owned())
+            }
+        };
+
+        let make_req = |inst: &str, ws: Option<Uuid>| ModelVaultProbeRequest {
+            installation_id: inst.to_string(),
+            workspace_id: ws,
+            positions: vec![0],
+        };
+        let good_body = serde_json::to_vec(&make_req(INST_ID, None)).unwrap();
+
+        // 1. Missing signature / auth headers -> 401, 0 provider calls.
+        let mut missing = HeaderMap::new();
+        missing.insert(
+            HeaderName::from_static("content-type"),
+            HeaderValue::from_static("application/json"),
+        );
+        let (st_missing, _) = call_probe(missing, good_body.clone()).await;
+        assert_eq!(st_missing, 401);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 2. Other installation_id -> 403 installation_id_mismatch, 0 provider calls.
+        let other_body = serde_json::to_vec(&make_req("inst-other", None)).unwrap();
+        let h_other = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_PROBE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            "inst-other",
+            &other_body,
+        );
+        let (st_other, t_other) = call_probe(signed_headers(&h_other), other_body).await;
+        assert_eq!(st_other, 403);
+        assert!(t_other.contains("installation_id_mismatch"), "{t_other}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 3. Other workspace scope -> 400 scope_purpose_mismatch, 0 provider calls.
+        let ws_body = serde_json::to_vec(&make_req(INST_ID, Some(Uuid::from_u128(42)))).unwrap();
+        let h_ws = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_PROBE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &ws_body,
+        );
+        let (st_ws, t_ws) = call_probe(signed_headers(&h_ws), ws_body.clone()).await;
+        assert_eq!(st_ws, 400);
+        assert!(t_ws.contains("scope_purpose_mismatch"), "{t_ws}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 4. Replayed nonce (reusing `h_ws` after it was accepted into `probe_nonces`) -> 401, 0 calls.
+        let (st_replay, t_replay) = call_probe(signed_headers(&h_ws), ws_body).await;
+        assert_eq!(st_replay, 401);
+        assert!(t_replay.contains("replayed_internal_auth"), "{t_replay}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 }
