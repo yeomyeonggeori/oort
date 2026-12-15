@@ -324,3 +324,5 @@ a8378190d76fb74ed6c5df312788691cd5c06521:server-rust/bins/momo-workd/src/project
 9d307e6e58cc314c40e444265e476c5362deee96:infra/hermes/test_image_guard.py:generic-api-key:342
 #   server-rust/crates/momo-messaging/src/self_media.rs:457  [generic-api-key]
 9d307e6e58cc314c40e444265e476c5362deee96:server-rust/crates/momo-messaging/src/self_media.rs:generic-api-key:457
+#   docs/adr/0204-phone-notifications-v2.md:1007  [generic-api-key] — 결정 문서 예시의 자리 표시 값(0부터 f까지를 되풀이한 64자 16진수, 진짜 기기 토큰 아님 · 다음 커밋에서 0으로 바꿈, #7519)
+830cf843acd2ee98b875aef4585a8d6ea5fe3c19:docs/adr/0204-phone-notifications-v2.md:generic-api-key:1007
