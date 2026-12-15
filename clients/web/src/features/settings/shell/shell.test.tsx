@@ -7,14 +7,20 @@ import { SettingsPageHeader } from "./SettingsPageHeader";
 import { SettingsRow } from "./SettingsRow";
 import { SettingsSection } from "./SettingsSection";
 import { ScopeChip } from "./ScopeChip";
-import { SCOPE_LABELS, type SettingsScope } from "../settingsNav";
+import { SCOPE_LABEL_KEYS, settingsScopeLabel, type SettingsScope } from "../settingsNav";
+import { LocaleProvider } from "../../../i18n/LocaleProvider";
+import { koreanLocaleForTest } from "../../../i18n/koreanLocaleForTest";
+import type { AppLocale } from "../../../i18n/localeStore";
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+let koreanLocale: AppLocale;
+
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koreanLocale = await koreanLocaleForTest();
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
@@ -27,7 +33,7 @@ function mount(node: ReactElement): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root?.render(node));
+  act(() => root?.render(<LocaleProvider locale={koreanLocale}>{node}</LocaleProvider>));
   return host;
 }
 
@@ -43,7 +49,7 @@ describe("SettingsPageHeader", () => {
     expect(full.querySelector("h1")?.textContent).toBe("모양");
     expect(full.querySelector("p")?.textContent).toBe("화면 색을 정해요.");
     expect(full.querySelector('[data-testid="settings-scope-chip"]')?.textContent).toBe(
-      SCOPE_LABELS.device
+      settingsScopeLabel("device", koreanLocale.service)
     );
   });
 
@@ -51,7 +57,7 @@ describe("SettingsPageHeader", () => {
     const h = mount(<SettingsPageHeader title="프로필" scope="workspace-member" scopeVisible={false} />);
     expect(h.querySelector('[data-testid="settings-scope-chip"]')).toBeNull();
     const sr = h.querySelector('[data-testid="settings-scope-sr"]') as HTMLElement;
-    expect(sr.textContent).toBe(SCOPE_LABELS["workspace-member"]);
+    expect(sr.textContent).toBe(settingsScopeLabel("workspace-member", koreanLocale.service));
     expect(sr.className).toContain("sr-only");
   });
 
@@ -68,9 +74,9 @@ describe("SettingsPageHeader", () => {
 
 describe("ScopeChip", () => {
   it("범위마다 정해진 문장을 글자로 말하고 아이콘은 장식이다", () => {
-    for (const scope of Object.keys(SCOPE_LABELS) as SettingsScope[]) {
+    for (const scope of Object.keys(SCOPE_LABEL_KEYS) as SettingsScope[]) {
       const h = mount(<ScopeChip scope={scope} />);
-      expect(h.textContent).toBe(SCOPE_LABELS[scope]);
+      expect(h.textContent).toBe(settingsScopeLabel(scope, koreanLocale.service));
       expect(h.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     }
   });

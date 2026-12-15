@@ -369,6 +369,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
   });
 
   it("브라우저 탭에서는 내 계정 절이 설정과 같은 한 줄이다", async () => {
+    koreanMode = true;
     envSlot.tauri = false;
     const host = mountCard();
     const line = await until(host, "ai-connect-card-browser");
@@ -484,6 +485,7 @@ describe("같은 폼 · 같은 결과 문장: 설정 × 카드 (#2880)", () => {
   }
 
   it("키 폼은 한 컴포넌트다: 칩·password 칸 속성·버튼이 같다(설정만 「직접 주소」 칩을 더 세운다)", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     const settings = mountEl(createElement(AiLinkSection, { offline: false, workspaceId: WS }));
     const card = mountCard({ line: "team" });
@@ -759,6 +761,7 @@ describe("흐름 ② 팀 키 (운영자) · 비밀값", () => {
   });
 
   it("빈 키는 보내지 않고 칸 옆에서 말한다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     const host = mountCard({ line: "team" });
     // /연결 팀키 + 빈 서버: 폼이 바로 열린다.
@@ -849,6 +852,7 @@ describe("오프라인 저장 (review #2961 H1)", () => {
 
 describe("이미 쓰는 키를 바꿀 때 (design-review #2944 H1)", () => {
   it("버튼 이름이 순서를 말하고, 대체 전에 한 번 묻는다. 묻는 동안 저장은 없다", async () => {
+    koreanMode = true;
     vi.mocked(testProviderLink).mockResolvedValue(probe(false, "provider_auth_failed"));
     const host = mountCard();
     const check = await until(host, "ai-connect-card-team-check");
@@ -914,6 +918,7 @@ describe("프리셋에 없는 지금 주소 (review #2961 M4)", () => {
   });
 
   it("다른 프리셋을 고르면 대체 확인이 주소가 바뀐다고 말한다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(CORP);
     vi.mocked(testProviderLink).mockResolvedValue(probe(false, "provider_auth_failed"));
     const host = mountCard();

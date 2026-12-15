@@ -78,6 +78,7 @@ import { TeamUnlinkDialog } from "./TeamUnlinkDialog";
 import { AiMyAccountsSection } from "./AiMyAccountsSection";
 import { CohostedAgentCard } from "./CohostedAgentCard";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
+import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
 // AI (#2877, 시안 claudedocs/ai-accounts/mockups.html §1·§6).
@@ -112,8 +113,6 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 const LINK_OFFLINE_NOTE_ID = "ai-link-offline-note";
 const LINK_BUSY_NOTE_ID = "ai-link-busy-note";
 const LINK_OFFLINE_REASON: BlockedFrame = "changeAiLink";
-const LINK_BUSY_REASON =
-  "앞서 누른 것이 아직 끝나지 않았어요. 그것이 끝나면 이어서 바꾸거나 확인할 수 있어요.";
 
 const PAGE_HEADING_ID = "ai-page-title";
 const TEAM_HEADING_ID = "ai-team-title";
@@ -149,20 +148,29 @@ export function LoopbackRefusalBanner({
 }
 
 /** 3R M4: 와이어 가용성 값을 사용자 어휘로. 미지 값은 원문 유지. */
-function availabilityLabel(availability: string): string {
-  const known: Record<string, string> = {
-    live: "연결됨",
-    available: "연결됨",
-    mock: "모의 응답",
-    unavailable: "연결 안 됨",
-  };
-  return known[availability] ?? availability;
+function availabilityLabel(
+  availability: string,
+  formatMessage: LocaleService["formatMessage"]
+): string {
+  if (availability === "live" || availability === "available") {
+    return formatMessage("common.state.connected");
+  }
+  if (availability === "mock") {
+    return formatMessage("settings.aiLink.availabilityMock");
+  }
+  if (availability === "unavailable") {
+    return formatMessage("common.state.notConnected");
+  }
+  return availability;
 }
 
 /** 줄의 날짜(시안 「9월 27일」). 전체 시각은 곁판의 「마지막 저장」이 든다. */
-function shortDate(ms: number): string {
+function shortDate(ms: number, formatMessage: LocaleService["formatMessage"]): string {
   const date = new Date(ms);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return formatMessage("settings.aiLink.shortDate", {
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+  });
 }
 
 /** 로고 칸 글자: 주소 이름의 첫 글자. 회사 로고 자산은 쓰지 않는다. */
@@ -181,15 +189,16 @@ export function AiLinkSection({
   /** AI 허브가 자기 제목을 들고 이 절을 품을 때(AIH-3) 옛 제목을 그리지 않는다. */
   heading?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="ai-board-host flex min-w-0 flex-col gap-6" data-testid="ai-page">
       {heading && (
         <div className="flex break-keep flex-col gap-1">
           <h2 id={PAGE_HEADING_ID} className="text-display font-bold text-ink">
-            AI
+            {formatMessage("settings.aiLink.pageTitle")}
           </h2>
           <p className="text-body text-ink-muted">
-            내가 쓰는 구독과 팀이 함께 쓰는 API 키를 봐요. 로그인은 각 회사의 공식 CLI가 해요.
+            {formatMessage("settings.aiLink.pageSubtitle")}
           </p>
         </div>
       )}
@@ -206,6 +215,7 @@ export function AiLinkSection({
  * 비어 있다) 판의 상태를 이 한 곳이 든다.
  */
 function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: string }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const browserTab = myAccountsBrowserTab(useSubscriptionEntryState(), IS_TAURI);
   const query = useQuery({
@@ -418,7 +428,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
         data-testid="ai-team-add"
       >
         <Plus aria-hidden="true" />
-        API 키 추가
+        {formatMessage("settings.aiLink.addApiKey")}
       </Button>
     ) : null;
 
@@ -445,7 +455,11 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
             link.availability === "mock"
             ? { status: "mock" }
             : { status: "absent" };
-  const rowName = link ? (configured ? `${link.endpointLabel} · 팀 AI 키` : link.endpointLabel) : "";
+  const rowName = link
+    ? configured
+      ? formatMessage("settings.aiLink.teamKeyRowName", { endpoint: link.endpointLabel })
+      : link.endpointLabel
+    : "";
   const teamDefaults: TeamDefaultsState = {
     status: !query.isSuccess
       ? operatorAnswer === false
@@ -472,8 +486,8 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
     <AiSection labelledBy={TEAM_HEADING_ID} testId="ai-team">
       <AiSectionHead
         id={TEAM_HEADING_ID}
-        title="팀 AI 키"
-        scope="이 서버"
+        title={formatMessage("settings.aiLink.teamKeyTitle")}
+        scope={formatMessage("settings.aiLink.thisServer")}
         locked
         action={teamAction}
       />
@@ -483,30 +497,29 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
         isOperatorDenied(query.error) ? (
           <div data-testid="operator-notice" role="status">
             <AiLineRow last>
-              <span>
-                팀 AI 키는 이 서버의 운영자만 보고 바꿀 수 있어요. 필요하면 이 서버를 운영하는
-                사람에게 요청하세요.
-              </span>
+              <span>{formatMessage("settings.aiLink.teamKeyOperatorOnly")}</span>
             </AiLineRow>
           </div>
         ) : (
           <InlineBanner
             message={errorMessage(query.error)}
-            actionLabel="다시 시도"
+            actionLabel={formatMessage("common.action.retry")}
             onAction={() => void query.refetch()}
             testId="ai-link-error"
           />
         )
       ) : link && !hasRow ? (
         <AiLineRow testId="ai-link-empty" last>
-          <span>아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요.</span>
+          <span>{formatMessage("settings.aiLink.teamKeyEmpty")}</span>
           {/* 둘째 줄은 지금 팀 에이전트가 무엇으로 대답하는지 한 가지만 말한다
               (design-review #2877 3차 M1: 「서버 환경값 사용 중」이 무언가 쓰이는
               것처럼 읽혔다). 어휘는 가용성 줄과 같은 「모의 응답」이다. */}
           <span className="text-meta text-ink-muted">
-            {link.availability === "mock"
-              ? "지금 팀 에이전트는 모의 응답으로만 대답해요."
-              : "지금 팀 에이전트는 대답하지 못해요."}
+            {formatMessage(
+              link.availability === "mock"
+                ? "settings.aiLink.teamKeyEmptyMock"
+                : "settings.aiLink.teamKeyEmptyUnavailable"
+            )}
           </span>
         </AiLineRow>
       ) : link ? (
@@ -516,7 +529,11 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
           name={rowName}
           badge={
             !legacy && configured ? (
-              <span role="img" className="shrink-0 text-meta text-signal-text" aria-label="기본">
+              <span
+                role="img"
+                className="shrink-0 text-meta text-signal-text"
+                aria-label={formatMessage("settings.aiLink.defaultBadge")}
+              >
                 ★
               </span>
             ) : undefined
@@ -524,24 +541,29 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
           detail={
             legacy ? (
               <>
-                <AiSource>내부용</AiSource>새로 만들 수 없음
+                <AiSource>{formatMessage("settings.aiLink.legacySource")}</AiSource>
+                {formatMessage("settings.aiLink.legacyCannotCreate")}
               </>
             ) : !configured ? (
               <>
-                <AiSource>API 키</AiSource>
+                <AiSource>{formatMessage("settings.aiLink.apiKeySource")}</AiSource>
                 {providerSourceLabel(link.source)}
               </>
             ) : (
               <>
-                <AiSource>API 키</AiSource>
+                <AiSource>{formatMessage("settings.aiLink.apiKeySource")}</AiSource>
                 <span className="font-mono" data-numeric>
                   {maskedBearer(link.bearerLast4)}
                 </span>
                 {offline
-                  ? " · 마지막으로 받은 값"
+                  ? formatMessage("settings.aiLink.detailOffline")
                   : link.updatedAtMs
-                    ? ` · ${shortDate(link.updatedAtMs)}`
-                    : ` · ${providerSourceLabel(link.source)}`}
+                    ? formatMessage("settings.aiLink.detailSeparator", {
+                        value: shortDate(link.updatedAtMs, formatMessage),
+                      })
+                    : formatMessage("settings.aiLink.detailSeparator", {
+                        value: providerSourceLabel(link.source),
+                      })}
               </>
             )
           }
@@ -552,13 +574,17 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                 {/* 서버가 부르지 않은 확인에는 시각을 달지 않는다: 확인한 적이 없다
                     (design-review #2880 M1). */}
                 {probe && !offline && probe.reason !== PROBE_NOT_RUN && (
-                  <span>{formatMoment(probe.checkedAtMs)} 확인</span>
+                  <span>
+                    {formatMessage("settings.aiLink.checkedAt", {
+                      time: formatMoment(probe.checkedAtMs),
+                    })}
+                  </span>
                 )}
               </>
             )
           }
-          use={<span className="break-keep">사용량 표시 준비 중</span>}
-          moreLabel={`${link.endpointLabel} 더 보기`}
+          use={<span className="break-keep">{formatMessage("settings.aiLink.usagePendingShort")}</span>}
+          moreLabel={formatMessage("settings.aiLink.moreLabel", { endpoint: link.endpointLabel })}
           selected={asideOpen}
           asideId={TEAM_ASIDE_ID}
           onOpen={() => {
@@ -588,7 +614,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
               className={cn("size-4 shrink-0 transition-transform", chainOpen && "rotate-90")}
               aria-hidden="true"
             />
-            예비 provider와 시도 순서
+            {formatMessage("settings.aiLink.chainToggle")}
           </button>
           {chainOpen && (
             <div id="ai-team-chain" className="min-w-0">
@@ -619,8 +645,8 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
         <AiSection labelledBy={DEFAULTS_HEADING_ID} testId="ai-defaults">
           <AiSectionHead
             id={DEFAULTS_HEADING_ID}
-            title="기본 AI"
-            scope="기능마다 부를 계정과 모델"
+            title={formatMessage("settings.aiLink.defaultsTitle")}
+            scope={formatMessage("settings.aiLink.defaultsScope")}
           />
           <AiDefaultsTable
             teamKey={defaultsTeamKey}
@@ -637,16 +663,20 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
           id={TEAM_ASIDE_ID}
           // 줄이 없는 서버에서 연 곁판은 추가 폼 하나다: 환경값의 모의 주소 이름을
           // 제목으로 내밀지 않는다(시안 §4 2b 「팀 AI 키 추가」).
-          label={hasRow ? `${link.endpointLabel} 상세` : "팀 AI 키 추가"}
-          mark={hasRow ? markFor(link.endpointLabel) : "+"}
-          title={hasRow ? rowName : "팀 AI 키 추가"}
-          subtitle={
-            !hasRow
-              ? "운영자만 · 서버에 저장해요"
-              : legacy
-                ? "내부용 연결 · 이 서버"
-                : "API 키 · 이 서버 · 팀 에이전트가 써요"
+          label={
+            hasRow
+              ? formatMessage("settings.aiLink.asideDetailLabel", { endpoint: link.endpointLabel })
+              : formatMessage("settings.aiLink.addTeamKeyTitle")
           }
+          mark={hasRow ? markFor(link.endpointLabel) : "+"}
+          title={hasRow ? rowName : formatMessage("settings.aiLink.addTeamKeyTitle")}
+          subtitle={formatMessage(
+            !hasRow
+              ? "settings.aiLink.asideSubtitleAdd"
+              : legacy
+                ? "settings.aiLink.asideSubtitleLegacy"
+                : "settings.aiLink.asideSubtitleApiKey"
+          )}
           onClose={closeAside}
           headingRef={asideHeadingRef}
           testId="ai-team-aside"
@@ -657,7 +687,9 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                 id="ai-link-form-title"
                 className={hasRow ? "text-body font-bold text-ink" : "sr-only"}
               >
-                {configured ? "키 바꾸기" : "API 키 추가"}
+                {formatMessage(
+                  configured ? "settings.aiLink.replaceKey" : "settings.aiLink.addApiKey"
+                )}
               </h4>
               {/* 채팅 연결 카드와 같은 폼(#2880): 프리셋 칩·password 칸·오프라인
                   잠금·대체 전 한 번 묻기가 두 표면에서 한 벌이다. 설정만 「직접 주소」를
@@ -699,7 +731,11 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                       }}
                       data-testid="ai-link-check"
                     >
-                      {checking ? "확인 중" : probe && probe.reason !== PROBE_NOT_RUN ? "다시 확인" : "연결 확인"}
+                      {checking
+                        ? formatMessage("common.state.checking")
+                        : probe && probe.reason !== PROBE_NOT_RUN
+                          ? formatMessage("common.action.checkAgain")
+                          : formatMessage("settings.aiLink.checkConnection")}
                     </Button>
                     <Button
                       type="button"
@@ -715,7 +751,9 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                       ref={editRef}
                       data-testid="ai-link-edit"
                     >
-                      {configured ? "키 바꾸기" : "API 키 추가"}
+                      {configured
+                        ? formatMessage("settings.aiLink.replaceKey")
+                        : formatMessage("settings.aiLink.addApiKey")}
                     </Button>
                   </>
                 )}
@@ -738,7 +776,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                     }}
                     data-testid="ai-link-unlink"
                   >
-                    연결 끊기
+                    {formatMessage("settings.aiLink.disconnectAction")}
                   </Button>
                 )}
               </div>
@@ -763,7 +801,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
               className="break-keep text-meta text-ink-muted"
               data-testid="ai-link-busy"
             >
-              {LINK_BUSY_REASON}
+              {formatMessage("settings.aiLink.busyReason")}
             </p>
           )}
 
@@ -821,30 +859,30 @@ function TeamLinkDetail({
   pill: AiPillView | null;
   probe: ProviderLinkTest | null;
 }) {
+  const formatMessage = useFormatMessage();
   const kind = credentialKind(link);
   const meta = credentialMeta(link);
-  const formatMessage = useFormatMessage();
   // 서버 진단은 영어 운영 문장이라 그대로 내지 않는다: 사전 문장으로, 모르는 것은 일반 문장 한 줄(#7281).
   const diagnostics = providerLinkDiagnosticLines(formatMessage, arrayField(link, "diagnostics"));
 
   // 연결 헬스는 한 줄씩 붙는 목록이지 고정 슬롯이 아니다. 행은 조건부 push로
   // 쌓는다 - 나중에 한 줄을 받는 데 구조 변경이 필요 없다.
   const rows: KeyValue[] = [
-    { key: "등록 방식", value: credentialKindLabel(kind) },
-    { key: "모드", value: choiceLabel(PROVIDER_MODES, link.mode) },
+    { key: formatMessage("settings.aiLink.fieldMethod"), value: credentialKindLabel(kind, formatMessage) },
+    { key: formatMessage("settings.aiLink.hopModeLabel"), value: choiceLabel(PROVIDER_MODES, link.mode) },
   ];
   if (legacy && meta) {
     rows.push({
-      key: "계정",
-      value: meta.accountLabel ?? "라벨 없음",
+      key: formatMessage("settings.aiLink.fieldAccount"),
+      value: meta.accountLabel ?? formatMessage("settings.aiLink.accountUnlabeled"),
       prose: true,
     });
     // The stored `bearerLast4` of an OAuth link is the tail of the SHORT-LIVED
     // access token, not of a saved key, so the token's own row says what is
     // actually true about it. Colour reinforces the sentence, never replaces it.
-    const token = accessTokenStatus(meta, Date.now());
+    const token = accessTokenStatus(meta, Date.now(), formatMessage);
     rows.push({
-      key: "액세스 토큰",
+      key: formatMessage("settings.oauthGrant.accessToken"),
       prose: true,
       value:
         token.tone === "warn" ? (
@@ -857,22 +895,35 @@ function TeamLinkDetail({
     });
   } else if (!legacy) {
     // 내부용 연결에는 끝자리가 없다(#7248: 도는 액세스 토큰의 꼬리는 키에 대한 사실이 아니다).
-    rows.push({ key: "저장된 키", value: maskedBearer(link.bearerLast4), numeric: true });
+    rows.push({
+      key: formatMessage("settings.aiLink.fieldSavedKey"),
+      value: maskedBearer(link.bearerLast4),
+      numeric: true,
+    });
   }
-  rows.push({ key: "가용성", value: availabilityLabel(link.availability) });
+  rows.push({
+    key: formatMessage("settings.aiLink.fieldAvailability"),
+    value: availabilityLabel(link.availability, formatMessage),
+  });
   if (link.updatedAtMs) {
-    rows.push({ key: "마지막 저장", value: formatMoment(link.updatedAtMs) });
+    rows.push({
+      key: formatMessage("settings.aiLink.fieldLastSaved"),
+      value: formatMoment(link.updatedAtMs),
+    });
   }
   if (probe) {
     // Client-session only, and labelled as such: the server keeps no record of
     // when anyone last probed.
-    rows.push({ key: "이 화면에서 마지막 확인", value: formatMoment(probe.checkedAtMs) });
+    rows.push({
+      key: formatMessage("settings.aiLink.fieldLastChecked"),
+      value: formatMoment(probe.checkedAtMs),
+    });
   }
 
   return (
     <>
       <AiCard
-        title="상태"
+        title={formatMessage("settings.aiLink.statusCardTitle")}
         trailing={pill && <AiPill tone={pill.tone}>{pill.text}</AiPill>}
         testId="ai-link-card"
       >
@@ -888,8 +939,7 @@ function TeamLinkDetail({
         )}
         {legacy && (
           <p className="break-keep text-meta text-ink-muted" data-testid="ai-link-legacy-note">
-            ChatGPT auth.json을 붙여 만든 내부용 연결이에요. 이 방식으로는 새로 만들 수 없고,
-            끊은 뒤에는 API 키로 다시 연결하세요.
+            {formatMessage("settings.aiLink.legacyNote")}
           </p>
         )}
         {diagnostics.length > 0 && (
@@ -902,11 +952,13 @@ function TeamLinkDetail({
           </ul>
         )}
       </AiCard>
-      <AiCard title="이 연결을 쓰는 곳">
+      <AiCard title={formatMessage("settings.aiLink.usedByTitle")}>
         <ul className="flex flex-col gap-2 text-meta text-ink">
-          <li className="break-keep">팀 에이전트가 대답할 때 먼저 부르는 연결</li>
+          <li className="break-keep">{formatMessage("settings.aiLink.usedByTeamAgent")}</li>
         </ul>
-        <p className="break-keep text-meta text-ink-muted">사용량 표시는 준비 중이에요.</p>
+        <p className="break-keep text-meta text-ink-muted">
+          {formatMessage("settings.aiLink.usagePendingNote")}
+        </p>
       </AiCard>
     </>
   );

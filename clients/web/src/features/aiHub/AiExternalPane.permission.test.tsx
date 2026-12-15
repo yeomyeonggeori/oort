@@ -9,6 +9,9 @@ import { ApiError } from "@momo/core/lib/api";
 import { listEventSubscriptions } from "@momo/core/features/settings/eventSubscriptions";
 import { SectionHeadingContext, SectionShell } from "@/features/settings/SettingsFields";
 import { EventSubscriptionSection } from "@/features/settings/EventSubscriptionSection";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 // AIH-8 (#3438): 편집 권한은 현행 OperatorNotice 규칙 그대로다(소유자·관리자 편집, 그 밖은 읽기).
 // 허브가 제목을 들고 본문을 품어도 403 안내는 남고, 옛 제목 h2는 겹쳐 서지 않는다.
@@ -19,8 +22,11 @@ vi.mock("@momo/core/features/settings/eventSubscriptions", async (importOriginal
 });
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-beforeAll(() => {
+let koLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 문구는 사전에서 온다: 공급자 밖의 화면은 영어로 물러나므로 한국어 언어 객체를 올린다.
+  koLocale = await koreanLocale();
 });
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -38,19 +44,22 @@ function mount(heading: boolean): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() =>
     root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          MemoryRouter,
-          null,
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(
+          QueryClientProvider,
+          { client },
           createElement(
-            SectionHeadingContext.Provider,
-            { value: heading },
-            createElement(EventSubscriptionSection, { workspaceId: "w1", offline: false })
+            MemoryRouter,
+            null,
+            createElement(
+              SectionHeadingContext.Provider,
+              { value: heading },
+              createElement(EventSubscriptionSection, { workspaceId: "w1", offline: false })
+            )
           )
-        )
-      )
+        ),
+      })
     )
   );
   return host;

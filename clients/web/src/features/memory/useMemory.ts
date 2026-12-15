@@ -77,7 +77,7 @@ export const memoryKeys = {
     ["memory", "receipt", workspaceId, runId] as const,
   proposals: (workspaceId: string, channelId: string, runId: string) =>
     ["memory", "proposals", workspaceId, channelId, runId] as const,
-  evidenceText: (workspaceId: string, channelId: string, ids: string) =>
+  evidenceMessages: (workspaceId: string, channelId: string, ids: string) =>
     ["memory", "evidence-text", workspaceId, channelId, ids] as const,
   items: (workspaceId: string) => ["memory", "items", workspaceId] as const,
   itemList: (workspaceId: string, options: ListMemoryItemsOptions) =>
@@ -268,7 +268,7 @@ export function useEvidenceMessages(
 ) {
   const ids = evidence.map((row) => row.messageId).join(",");
   return useQuery<Record<string, Message | null>>({
-    queryKey: memoryKeys.evidenceText(workspaceId, channelId, ids),
+    queryKey: memoryKeys.evidenceMessages(workspaceId, channelId, ids),
     queryFn: async () => {
       const wanted = new Set(evidence.map((row) => row.messageId.toLowerCase()));
       const found = new Map<string, Message>();

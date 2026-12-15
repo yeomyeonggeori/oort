@@ -412,6 +412,7 @@ describe("비운영자 화면(읽기 전용)", () => {
   });
 
   it("잠긴 줄은 잠겼다고 말한다: 팀 줄에 자물쇠, 잠긴 내 줄은 「내가 바꿔요」라고 하지 않는다", async () => {
+    koreanMode = true;
     mount();
     await until("ai-default-teamAgent");
     await rtlWaitFor(() => expect(q("ai-default-teamAgent-locked")).not.toBeNull());

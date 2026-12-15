@@ -8,8 +8,11 @@ import { waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { SettingsRoute } from "./SettingsRoute";
-import { SETTINGS_SECTIONS } from "./settingsNav";
+import { SETTINGS_SECTIONS, settingsSectionLabel } from "./settingsNav";
 
 vi.mock("@momo/core/features/auth/linkedDevices", async (importOriginal) => {
   const actual =
@@ -76,10 +79,12 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 };
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -182,19 +187,22 @@ function mountRoute(path = "/settings"): HTMLElement {
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
+  const tree: ReactElement = createElement(LocaleProvider, {
+    locale: ko,
+    children: createElement(
+      QueryClientProvider,
+      { client },
       createElement(
-        MemoryRouter,
-        { initialEntries: [path] },
-        createElement(SettingsRoute)
+        SessionProvider,
+        { value: sessionValue() },
+        createElement(
+          MemoryRouter,
+          { initialEntries: [path] },
+          createElement(SettingsRoute)
+        )
       )
-    )
-  );
+    ),
+  });
   act(() => mountedRoot?.render(tree));
   return host;
 }
@@ -399,24 +407,27 @@ describe("SettingsRoute 전면 레이아웃", () => {
     mountedRoot = createRoot(host);
     act(() =>
       mountedRoot?.render(
-        createElement(
-          QueryClientProvider,
-          { client },
-          createElement(
-            SessionProvider,
-            { value: sessionValue() },
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(
+            QueryClientProvider,
+            { client },
             createElement(
-              MemoryRouter,
-              { initialEntries: [`/settings?section=${section}`] },
+              SessionProvider,
+              { value: sessionValue() },
               createElement(
-                Routes,
-                null,
-                createElement(Route, { path: "/settings", element: createElement(SettingsRoute) }),
-                createElement(Route, { path: "*", element: createElement(LocationProbe) })
+                MemoryRouter,
+                { initialEntries: [`/settings?section=${section}`] },
+                createElement(
+                  Routes,
+                  null,
+                  createElement(Route, { path: "/settings", element: createElement(SettingsRoute) }),
+                  createElement(Route, { path: "*", element: createElement(LocationProbe) })
+                )
               )
             )
-          )
-        )
+          ),
+        })
       )
     );
     expect(host.querySelector('[data-testid="settings-route"]')).toBeNull();
@@ -437,7 +448,8 @@ describe("SettingsRoute 전면 레이아웃", () => {
 
   it("명령줄·AI 도구: 딥링크와 목차 클릭이 같은 페이지에 도착한다 (#4663)", async () => {
     stubDevAccessFetch();
-    const label = SETTINGS_SECTIONS.find((item) => item.id === "devTools")?.label;
+    const devToolsItem = SETTINGS_SECTIONS.find((item) => item.id === "devTools")!;
+    const label = settingsSectionLabel(devToolsItem, ko.service);
     // `?section=devTools`로 열면 그 행이 현재 행이고 머리가 그 이름이다.
     const linked = mountRoute("/settings?section=devTools");
     expect(linked.querySelector('[data-testid="dev-access-page"]')).not.toBeNull();

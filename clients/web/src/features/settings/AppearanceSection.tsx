@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type FocusEvent } from "react";
 import type { AppearanceCardId } from "@momo/core/design/customizeMap";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useFormatMessage } from "../../i18n/useFormatMessage";
 import { FontFamilyRows } from "./FontFamilyRows";
 import { AppearanceJumpBar } from "./appearance/AppearanceJumpBar";
 import {
@@ -31,7 +31,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 // =============================================================================
 
 export function AppearanceSection() {
-  const t = useFormatMessage();
+  const formatMessage = useFormatMessage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const backdropOpen = WALLPAPER_ROW_OPEN || SIDEBAR_COLOR_ROW_OPEN;
   const items = useMemo(
@@ -67,8 +67,8 @@ export function AppearanceSection() {
       <BackdropCard />
       <SettingsSection
         id={APPEARANCE_SECTION_ID.font}
-        title={t(APPEARANCE_SECTION_TITLE_KEY.font)}
-        description="이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+        title={formatMessage(APPEARANCE_SECTION_TITLE_KEY.font)}
+        description={formatMessage("settings.appearanceD.fontSectionDescription")}
       >
         <FontFamilyRows />
       </SettingsSection>
