@@ -370,6 +370,7 @@ pub async fn get(
                     workspace_id,
                     agent_member_id,
                     actor_member_id,
+                    is_admin,
                 )
                 .await?;
 
@@ -556,6 +557,19 @@ pub async fn put_owner_opt_out(
             Box::pin(async move {
                 let actor_qualification =
                     member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+                let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
+                // Used ONLY for the post-mutation response view (ADR-0229 D-3: admin-owner
+                // sees team_default_ai model_id, non-admin owner never calls the definer
+                // function). Owner-only authorization in `apply_owner_team_memory_opt_out_in_tx`
+                // stays strictly unchanged (R56).
+                let actor_is_workspace_admin = authorize_team_memory_admin(TeamMemoryAdminCaller {
+                    is_human,
+                    is_full_person_session: is_full_session,
+                    caller_workspace_id,
+                    target_workspace_id: workspace_id,
+                    workspace_role_in_target: role.map(to_caller_role),
+                })
+                .is_ok();
                 let mutation = match apply_owner_team_memory_opt_out_in_tx(
                     conn,
                     workspace_id,
@@ -565,6 +579,7 @@ pub async fn put_owner_opt_out(
                     caller_workspace_id,
                     actor_member_id,
                     actor_qualification,
+                    actor_is_workspace_admin,
                     requested_opted_out,
                 )
                 .await?

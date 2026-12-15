@@ -34,11 +34,14 @@ use momo_agent::memory::with_memory_tx;
 use momo_agent::memory_items::{add_item, ItemOutcome, NewItem};
 use momo_agent::{
     can_agent_read_team_memory_in_tx, evaluate_agent_team_memory_read_in_tx,
-    list_agent_team_memory_grants_in_tx, TeamMemoryReadDenyReason, TeamMemoryReadVerdict,
-    AUDIT_AGENT_TEAM_MEMORY_GRANTED, AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
-    AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED, AUDIT_AGENT_TEAM_MEMORY_REVOKED,
-    CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED, COHOSTED_HERMES_BASE_URL,
-    EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST,
+    list_agent_team_memory_grants_in_tx, list_agent_team_memory_grants_with_policy_in_tx,
+    read_workspace_admin_team_agent_default_model_in_tx, TeamMemoryGrantModel,
+    TeamMemoryGrantModelPolicy, TeamMemoryModelUnknownReason, TeamMemoryReadDenyReason,
+    TeamMemoryReadVerdict, AUDIT_AGENT_TEAM_MEMORY_GRANTED,
+    AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT, AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED,
+    AUDIT_AGENT_TEAM_MEMORY_REVOKED, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
+    COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
+    EXECUTION_MODE_MEMBER_HOST,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::tenant::with_tenant_tx;
@@ -46,7 +49,8 @@ use momo_db::PgPool;
 use momo_server::config::SettingsConfig;
 use momo_server::AppState;
 use momo_test_support::{
-    database_url, ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_password,
+    database_url, ensure_schema_and_roles, momo_app_pool_with_max, momo_notifier_pool_with_max,
+    momo_relay_pool_with_max, momo_worker_password, momo_worker_pool_with_max,
     superuser_pool_with_max, test_lock,
 };
 use reqwest::Method;
@@ -1721,6 +1725,13 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     let su = superuser_pool_with_max(8).await;
     let app = momo_app_pool_with_max(8).await;
 
+    // Ensure no leftover team_agent default AI row interferes with the absent-default assertion here
+    // (D-3 present/null/absent coverage lives in `acc_7462_d2_d3_personal_and_team_default_ai_model_open_and_boundaries`).
+    sqlx::query("DELETE FROM provider_default_ai WHERE role = 'team_agent'")
+        .execute(&su)
+        .await
+        .expect("clear team_agent default ai row");
+
     let ws_a = seed_workspace(&su, "tmg7428-a").await;
     let ws_b = seed_workspace(&su, "tmg7428-b").await;
     let op_ws = seed_workspace(&su, "tmg7428-op").await;
@@ -2152,14 +2163,6 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
         !body_a_text.contains("m7428-ws-b-secret-model"),
         "ws_a list must contain 0 ws_b model names"
     );
-    assert!(
-        !body_a_text.contains("m7428-personal-other-secret"),
-        "ws_a non-owner admin list must never contain personal agent's model name"
-    );
-    assert!(
-        !body_a_text.contains("m7428-pending-secret"),
-        "ws_a non-owner admin list must never contain pending agent's model name"
-    );
 
     let agents_a = body_a["agents"].as_array().expect("ws_a agents array");
     assert_eq!(
@@ -2213,9 +2216,9 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     );
     assert_grant_model_fields(
         find_a(c5_personal_other),
+        Some("m7428-personal-other-secret"),
         None,
-        Some("owner_only"),
-        "case 5a personal non-owner admin",
+        "case 5a personal non-owner admin (D-2 open)",
     );
     assert_grant_model_fields(
         find_a(c5_personal_admin),
@@ -2225,9 +2228,9 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     );
     assert_grant_model_fields(
         find_a(c5_pending),
+        Some("m7428-pending-secret"),
         None,
-        Some("owner_only"),
-        "case 5c pending non-owner admin",
+        "case 5c pending non-owner admin (D-2 open)",
     );
     assert_grant_model_fields(
         find_a(c6_local),
@@ -2283,18 +2286,29 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     }
 
     // Also verify the SQL workspace filter directly on superuser (defense in depth beside RLS).
-    let mut su_conn = su.acquire().await.expect("acquire su");
-    let su_views_a = list_agent_team_memory_grants_in_tx(&mut su_conn, ws_a, ws_owner.id)
+    // Bind workspace + human requester GUCs inside the transaction, matching the production contract
+    // required by the D-3 definer function.
+    let mut su_tx = su.begin().await.expect("begin su tx");
+    sqlx::query(
+        "SELECT set_config('app.workspace_id', $1, true), \
+                set_config('app.requester_member_id', $2, true)",
+    )
+    .bind(ws_a.to_string())
+    .bind(ws_owner.id.to_string())
+    .execute(&mut *su_tx)
+    .await
+    .expect("bind su tx GUCs");
+    let su_views_a = list_agent_team_memory_grants_in_tx(&mut su_tx, ws_a, ws_owner.id)
         .await
         .expect("su list ws_a");
     assert!(
         su_views_a.iter().all(|v| v.agent_member_id != ws_b_agent),
         "SQL query itself must filter workspace_id = $1 without relying solely on RLS"
     );
-    drop(su_conn);
+    su_tx.rollback().await.expect("rollback su tx");
 
-    // 4) Case 5 pair & all 5 endpoints (get, grant, revoke, owner-opt-out):
-    //    - Non-owner admin gets owner_only on GET / PUT grant / DELETE revoke of c5_personal_other.
+    // 4) Case 5 / D-2 pair & all 5 endpoints (get, grant, revoke, owner-opt-out):
+    //    - Non-owner admin gets the verified model name on GET / PUT grant / DELETE revoke of c5_personal_other (D-2).
     //    - Owner (ag_owner) gets the real model name on GET and PUT owner-opt-out of c5_personal_other.
     //    - Admin who IS the owner gets the real model name on PUT grant / DELETE revoke of c5_personal_admin.
     //    - Local-machine owner still gets local_machine on GET / PUT owner-opt-out of c6_local.
@@ -2318,9 +2332,9 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     assert_eq!(st, 200);
     assert_grant_model_fields(
         &b["grant"],
+        Some("m7428-personal-other-secret"),
         None,
-        Some("owner_only"),
-        "get c5_personal_other as non-owner admin",
+        "get c5_personal_other as non-owner admin (D-2)",
     );
 
     let (st, b) = call_json(
@@ -2334,9 +2348,9 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     assert_eq!(st, 200);
     assert_grant_model_fields(
         &b["grant"],
+        Some("m7428-personal-other-secret"),
         None,
-        Some("owner_only"),
-        "grant c5_personal_other as non-owner admin",
+        "grant c5_personal_other as non-owner admin (D-2)",
     );
 
     let (st, b) = call_json(
@@ -2375,9 +2389,9 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     assert_eq!(st, 200);
     assert_grant_model_fields(
         &b["grant"],
+        Some("m7428-personal-other-secret"),
         None,
-        Some("owner_only"),
-        "revoke c5_personal_other as non-owner admin",
+        "revoke c5_personal_other as non-owner admin (D-2)",
     );
 
     let (st, b) = call_json(
@@ -2415,9 +2429,9 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     assert_eq!(st, 200);
     assert_grant_model_fields(
         &b["grant"],
+        Some("m7428-pending-secret"),
         None,
-        Some("owner_only"),
-        "get c5_pending as non-owner admin",
+        "get c5_pending as non-owner admin (D-2)",
     );
     let (st, b) = call_json(&http, Method::GET, c5_pending_url, &ag_owner_jwt, None).await;
     assert_eq!(st, 200);
@@ -2456,4 +2470,1206 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// #7462 — D-2 (server-side personal model open to workspace admin on R55)
+//         D-3 (team default AI single-column definer function + RLS + role
+//              attributes + column grants + search_path + single requester GUC)
+// ---------------------------------------------------------------------------
+
+async fn call_definer_sqlstate(
+    pool: &PgPool,
+    ws: Option<Uuid>,
+    requester: Option<Uuid>,
+    legacy_member_id: Option<Uuid>,
+) -> Result<Option<String>, String> {
+    let mut tx = pool.begin().await.expect("begin definer tx");
+    if let Some(ws_id) = ws {
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("set app.workspace_id");
+    }
+    if let Some(req_id) = requester {
+        sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
+            .bind(req_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("set app.requester_member_id");
+    }
+    if let Some(mem_id) = legacy_member_id {
+        sqlx::query("SELECT set_config('app.member_id', $1, true)")
+            .bind(mem_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("set app.member_id");
+    }
+    let result = read_workspace_admin_team_agent_default_model_in_tx(&mut tx).await;
+    let _ = tx.rollback().await;
+    match result {
+        Ok(val) => Ok(val),
+        Err(momo_db::DbError::Sqlx(sqlx::Error::Database(db))) => {
+            Err(db.code().unwrap_or_default().to_string())
+        }
+        Err(other) => panic!("expected DB error or Ok, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn acc_7462_d2_d3_personal_and_team_default_ai_model_open_and_boundaries() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(8).await;
+    let app = momo_app_pool_with_max(8).await;
+
+    // -----------------------------------------------------------------------
+    // 1. DB catalog, role attributes, column grants, search_path, and 1-column
+    //    return contract (AC #2 · #6 · issue comment 3 checks).
+    // -----------------------------------------------------------------------
+    let fn_sig = "momo_default_ai_private.workspace_admin_team_agent_model_id()";
+    let definer_role = "momo_default_ai_model_definer";
+
+    let fn_row = sqlx::query(
+        "SELECT p.prosecdef, \
+                pg_get_userbyid(p.proowner)::text AS owner_name, \
+                COALESCE(p.proconfig, ARRAY[]::text[]) AS proconfig \
+           FROM pg_proc p \
+          WHERE p.oid = to_regprocedure($1)",
+    )
+    .bind(fn_sig)
+    .fetch_one(&su)
+    .await
+    .expect("workspace_admin_team_agent_model_id must exist in pg_proc");
+    assert!(
+        fn_row.try_get::<bool, _>("prosecdef").expect("prosecdef"),
+        "must be SECURITY DEFINER"
+    );
+    assert_eq!(
+        fn_row.try_get::<String, _>("owner_name").expect("owner"),
+        definer_role
+    );
+    let proconfig: Vec<String> = fn_row.try_get("proconfig").expect("proconfig");
+    assert!(
+        proconfig
+            .iter()
+            .any(|entry| entry == "search_path=pg_catalog, pg_temp"),
+        "search_path must pin pg_catalog, pg_temp: {proconfig:?}"
+    );
+
+    let out_cols: Vec<String> = sqlx::query_scalar(
+        "SELECT a.attname::text \
+           FROM pg_proc p, unnest(p.proargnames) WITH ORDINALITY AS a(attname, n) \
+          WHERE p.oid = to_regprocedure($1) \
+            AND p.proargmodes[a.n] = 't' \
+          ORDER BY a.n",
+    )
+    .bind(fn_sig)
+    .fetch_all(&su)
+    .await
+    .expect("output column names");
+    assert_eq!(
+        out_cols,
+        vec!["model_id"],
+        "definer function must return strictly the single model_id column"
+    );
+
+    let role_row = sqlx::query(
+        "SELECT rolsuper, rolbypassrls, rolcanlogin, rolcreatedb, rolcreaterole, rolreplication \
+           FROM pg_roles WHERE rolname = $1",
+    )
+    .bind(definer_role)
+    .fetch_one(&su)
+    .await
+    .expect("definer role row");
+    for attr in [
+        "rolsuper",
+        "rolbypassrls",
+        "rolcanlogin",
+        "rolcreatedb",
+        "rolcreaterole",
+        "rolreplication",
+    ] {
+        assert!(
+            !role_row.try_get::<bool, _>(attr).expect(attr),
+            "{definer_role} must have {attr} = false"
+        );
+    }
+
+    let member_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_auth_members m \
+           JOIN pg_roles g ON g.oid = m.roleid \
+          WHERE g.rolname = $1",
+    )
+    .bind(definer_role)
+    .fetch_one(&su)
+    .await
+    .expect("definer membership count");
+    assert_eq!(member_count, 0, "no role may be a member of {definer_role}");
+
+    // Column grants on provider_default_ai: strictly (role, model_id) SELECT only, 0 writes.
+    let readable_cols: Vec<String> = sqlx::query_scalar(
+        "SELECT a.attname::text \
+           FROM pg_attribute a \
+          WHERE a.attrelid = 'public.provider_default_ai'::regclass \
+            AND a.attnum > 0 AND NOT a.attisdropped \
+            AND has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') \
+          ORDER BY a.attname",
+    )
+    .bind(definer_role)
+    .fetch_all(&su)
+    .await
+    .expect("readable columns");
+    assert_eq!(
+        readable_cols,
+        vec!["model_id", "role"],
+        "{definer_role} must hold SELECT only on provider_default_ai(role, model_id)"
+    );
+    for write_priv in ["INSERT", "UPDATE", "DELETE"] {
+        let can_write: bool =
+            sqlx::query_scalar("SELECT has_table_privilege($1, 'public.provider_default_ai', $2)")
+                .bind(definer_role)
+                .bind(write_priv)
+                .fetch_one(&su)
+                .await
+                .expect("write priv check");
+        assert!(
+            !can_write,
+            "{definer_role} must not hold {write_priv} on provider_default_ai"
+        );
+    }
+    for link_tbl in ["public.provider_link", "public.provider_link_chain"] {
+        let can_read_link: bool =
+            sqlx::query_scalar("SELECT has_any_column_privilege($1, $2, 'SELECT')")
+                .bind(definer_role)
+                .bind(link_tbl)
+                .fetch_one(&su)
+                .await
+                .expect("link table priv check");
+        assert!(
+            !can_read_link,
+            "{definer_role} must hold zero privileges on {link_tbl}"
+        );
+    }
+
+    // PUBLIC and non-API runtime roles hold 0 EXECUTE / schema USAGE; momo_app holds EXECUTE.
+    let public_exec: bool =
+        sqlx::query_scalar("SELECT has_function_privilege('public', $1, 'EXECUTE')")
+            .bind(fn_sig)
+            .fetch_one(&su)
+            .await
+            .expect("public exec");
+    assert!(!public_exec, "PUBLIC must hold 0 EXECUTE");
+    let public_schema: bool = sqlx::query_scalar(
+        "SELECT has_schema_privilege('public', 'momo_default_ai_private', 'USAGE')",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("public schema");
+    assert!(!public_schema, "PUBLIC must hold 0 schema USAGE");
+    let app_exec: bool =
+        sqlx::query_scalar("SELECT has_function_privilege('momo_app', $1, 'EXECUTE')")
+            .bind(fn_sig)
+            .fetch_one(&su)
+            .await
+            .expect("momo_app exec");
+    assert!(app_exec, "momo_app must hold EXECUTE");
+
+    let rls_row = sqlx::query(
+        "SELECT c.relrowsecurity, c.relforcerowsecurity \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relname = 'provider_default_ai'",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("provider_default_ai RLS state");
+    assert!(rls_row.try_get::<bool, _>("relrowsecurity").expect("rls"));
+    assert!(rls_row
+        .try_get::<bool, _>("relforcerowsecurity")
+        .expect("force rls"));
+
+    // Zero new BYPASSRLS roles.
+    let unexpected_bypassrls: Vec<String> = sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles \
+          WHERE rolbypassrls AND NOT rolsuper \
+            AND rolname NOT IN ('momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin') \
+            AND rolname NOT LIKE 'pg\\_%'",
+    )
+    .fetch_all(&su)
+    .await
+    .expect("check bypassrls");
+    assert!(
+        unexpected_bypassrls.is_empty(),
+        "zero new BYPASSRLS roles allowed: {unexpected_bypassrls:?}"
+    );
+
+    // -----------------------------------------------------------------------
+    // 2. Seed two workspaces, roles, agents, and provider_default_ai rows.
+    // -----------------------------------------------------------------------
+    let ws_a = seed_workspace(&su, "tmg7462-a").await;
+    let ws_b = seed_workspace(&su, "tmg7462-b").await;
+    let op_ws = seed_workspace(&su, "tmg7462-op").await;
+
+    sqlx::query("UPDATE workspace SET settings = $2 WHERE id = $1")
+        .bind(ws_a)
+        .bind(json!({
+            "allowed_agent_models": ["m7462-profile-pinned", "m7462-personal-own"]
+        }))
+        .execute(&su)
+        .await
+        .expect("set ws_a allowed_agent_models");
+
+    let ws_owner = seed_human(&su, ws_a, "owner", "ws-owner").await;
+    let ws_admin = seed_human(&su, ws_a, "admin", "ws-admin").await;
+    let suspended_admin = seed_human(&su, ws_a, "admin", "susp-admin").await;
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1 AND workspace_id = $2")
+        .bind(suspended_admin.id)
+        .bind(ws_a)
+        .execute(&su)
+        .await
+        .expect("suspend admin");
+    let ag_owner = seed_human(&su, ws_a, "member", "ag-owner").await;
+    let member = seed_human(&su, ws_a, "member", "member").await;
+    let ch_admin = seed_human(&su, ws_a, "member", "ch-admin").await;
+    let guest = seed_human(&su, ws_a, "guest", "guest").await;
+    let pure_op = seed_human(&su, op_ws, "owner", "pure-op").await;
+    let admin_b = seed_human(&su, ws_b, "owner", "admin-b").await;
+
+    let ch_a = seed_channel(&su, ws_a, ws_owner.id, "ch7462").await;
+    join_channel(&su, ws_a, ch_a, ch_admin.id, "admin").await;
+
+    // Seed provider_default_ai: both `team_agent` and `summary` rows with distinct canaries.
+    let team_default_live = "m7462-team-default-live";
+    let label_canary = "https://secret-label-7462.invalid/v1";
+    let summary_canary = "m7462-summary-secret-7462";
+    sqlx::query("DELETE FROM provider_default_ai")
+        .execute(&su)
+        .await
+        .expect("clear provider_default_ai");
+    sqlx::query(
+        "INSERT INTO provider_default_ai (role, link_position, link_endpoint_label, model_id, updated_by) \
+         VALUES ('team_agent', 0, $1, $2, $3), \
+                ('summary', 0, 'https://summary-label-7462.invalid/v1', $4, $3)",
+    )
+    .bind(label_canary)
+    .bind(team_default_live)
+    .bind(ws_owner.id)
+    .bind(summary_canary)
+    .execute(&su)
+    .await
+    .expect("seed provider_default_ai rows");
+
+    // Server-side personal agent owned by non-admin `ag_owner` with its own model + personal instructions.
+    let personal_own = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-own",
+        "m7462-personal-own",
+        "agent",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ag_owner.id),
+        "owner_only",
+        true,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        ag_owner.id,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, instructions, updated_by) \
+         VALUES ($1, $2, 'PERSONAL-PROMPT-SECRET-7462', $3)",
+    )
+    .bind(personal_own)
+    .bind(ws_a)
+    .bind(ag_owner.id)
+    .execute(&su)
+    .await
+    .expect("seed personal_own profile");
+
+    // Server-side personal co-hosted Hermes with pinned pair vs unpinned.
+    let personal_hermes_pin = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-hpin",
+        "hermes-agent",
+        "agent",
+        COHOSTED_HERMES_BASE_URL,
+        json!({}),
+        Some(ag_owner.id),
+        "workspace",
+        false,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        ag_owner.id,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO agent_provider_pin \
+           (agent_member_id, workspace_id, kind, pinned_by, model_provider, model_id) \
+         VALUES ($1, $2, 'operator_env', $3, 'anthropic', 'm7462-personal-hermes-pin')",
+    )
+    .bind(personal_hermes_pin)
+    .bind(ws_a)
+    .bind(ws_owner.id)
+    .execute(&su)
+    .await
+    .expect("seed personal hermes pin");
+
+    let personal_hermes_unpinned = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-hdef",
+        "m7462-hermes-unpinned-ignored",
+        "agent",
+        COHOSTED_HERMES_BASE_URL,
+        json!({}),
+        Some(ag_owner.id),
+        "workspace",
+        false,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        ag_owner.id,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO agent_provider_pin (agent_member_id, workspace_id, kind, pinned_by) \
+         VALUES ($1, $2, 'operator_env', $3)",
+    )
+    .bind(personal_hermes_unpinned)
+    .bind(ws_a)
+    .bind(ws_owner.id)
+    .execute(&su)
+    .await
+    .expect("seed personal hermes unpinned");
+
+    // Server-side personal agent following team default AI (owned by non-admin `ag_owner`).
+    let personal_default_ai = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-def",
+        "team-ai-default",
+        "instance_default",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ag_owner.id),
+        "workspace",
+        false,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        ag_owner.id,
+        None,
+    )
+    .await;
+
+    // Server-side personal agent following team default AI, owned by workspace admin `ws_admin` (admin=owner R56).
+    let admin_owned_default_ai = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-admdef",
+        "team-ai-default",
+        "instance_default",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ws_admin.id),
+        "workspace",
+        false,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        ws_admin.id,
+        None,
+    )
+    .await;
+
+    // Pending-classification server-side agent owned by `ag_owner`.
+    let pending_own = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-pend",
+        "m7462-pending-own",
+        "agent",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ag_owner.id),
+        "workspace",
+        false,
+        None,
+        "pending",
+        None,
+        Some("missing_evidence"),
+        ag_owner.id,
+        None,
+    )
+    .await;
+
+    // Team agent following team default AI (instance_default, no model_pref).
+    let team_default_ai = seed_custom_agent(
+        &su,
+        ws_a,
+        "t7462-def",
+        "team-ai-default",
+        "instance_default",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ws_owner.id),
+        "workspace",
+        false,
+        Some("team"),
+        "classified",
+        Some("team_registration"),
+        None,
+        ws_owner.id,
+        None,
+    )
+    .await;
+
+    // AC #7: Team agent & personal agent with profile-pinned model_pref over instance_default
+    // — MUST keep `m7462-profile-pinned` and NEVER be overwritten by `m7462-team-default-live`.
+    let team_pref_pinned = seed_custom_agent(
+        &su,
+        ws_a,
+        "t7462-pin",
+        "team-ai-default",
+        "instance_default",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ws_owner.id),
+        "workspace",
+        false,
+        Some("team"),
+        "classified",
+        Some("team_registration"),
+        None,
+        ws_owner.id,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, model_pref, updated_by) \
+         VALUES ($1, $2, 'm7462-profile-pinned', $3)",
+    )
+    .bind(team_pref_pinned)
+    .bind(ws_a)
+    .bind(ws_owner.id)
+    .execute(&su)
+    .await
+    .expect("seed team_pref_pinned");
+
+    let personal_pref_pinned = seed_custom_agent(
+        &su,
+        ws_a,
+        "p7462-pin",
+        "team-ai-default",
+        "instance_default",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(ag_owner.id),
+        "workspace",
+        false,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        ag_owner.id,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, model_pref, updated_by) \
+         VALUES ($1, $2, 'm7462-profile-pinned', $3)",
+    )
+    .bind(personal_pref_pinned)
+    .bind(ws_a)
+    .bind(ag_owner.id)
+    .execute(&su)
+    .await
+    .expect("seed personal_pref_pinned");
+
+    // External connection agent (zero extra external calls, always external_runtime).
+    let external_agent = seed_custom_agent(
+        &su,
+        ws_a,
+        "e7462-ext",
+        "hosted-agent",
+        "agent",
+        "https://hosted-agent.invalid/disabled",
+        json!({ "execution_mode": EXECUTION_MODE_HOSTED_DIAL_IN }),
+        Some(ws_owner.id),
+        "workspace",
+        false,
+        Some("team"),
+        "classified",
+        Some("team_registration"),
+        None,
+        ws_owner.id,
+        None,
+    )
+    .await;
+
+    // Workspace B personal agent (must stay isolated from WS_A).
+    let ws_b_personal = seed_custom_agent(
+        &su,
+        ws_b,
+        "wsb7462-p",
+        "m7462-ws-b-personal-secret",
+        "agent",
+        "https://gateway.invalid/v1",
+        json!({}),
+        Some(admin_b.id),
+        "owner_only",
+        true,
+        Some("personal"),
+        "classified",
+        Some("self_registration"),
+        None,
+        admin_b.id,
+        None,
+    )
+    .await;
+
+    // -----------------------------------------------------------------------
+    // 3. Direct DB checks as `momo_app` and non-API runtime roles (AC #2 · #3).
+    // -----------------------------------------------------------------------
+    // Direct table read on `provider_default_ai` by `momo_app` in a normal tenant tx -> 0 rows.
+    let direct_rows: i64 = with_tenant_tx(&app, ws_a, move |conn| {
+        Box::pin(async move {
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM provider_default_ai")
+                .fetch_one(&mut *conn)
+                .await?;
+            Ok(count)
+        })
+    })
+    .await
+    .expect("direct provider_default_ai count");
+    assert_eq!(
+        direct_rows, 0,
+        "normal tenant tx as momo_app must read 0 rows directly from provider_default_ai"
+    );
+
+    // Non-API runtime roles are refused 42501 on EXECUTE.
+    for (role_name, pool) in [
+        ("momo_relay", momo_relay_pool_with_max(1).await),
+        ("momo_worker", momo_worker_pool_with_max(1).await),
+        ("momo_notifier", momo_notifier_pool_with_max(1).await),
+    ] {
+        assert_eq!(
+            call_definer_sqlstate(&pool, Some(ws_a), Some(ws_owner.id), None)
+                .await
+                .expect_err("non-API role must be refused"),
+            "42501",
+            "{role_name} must get 42501 on workspace_admin_team_agent_model_id"
+        );
+    }
+
+    // Positive controls as `momo_app`: active human owner & admin of WS_A, and owner of WS_B.
+    assert_eq!(
+        call_definer_sqlstate(&app, Some(ws_a), Some(ws_owner.id), None).await,
+        Ok(Some(team_default_live.to_string())),
+        "ws_a owner must read team_agent model_id"
+    );
+    assert_eq!(
+        call_definer_sqlstate(&app, Some(ws_a), Some(ws_admin.id), None).await,
+        Ok(Some(team_default_live.to_string())),
+        "ws_a admin must read team_agent model_id"
+    );
+    assert_eq!(
+        call_definer_sqlstate(&app, Some(ws_b), Some(admin_b.id), None).await,
+        Ok(Some(team_default_live.to_string())),
+        "ws_b owner must read team_agent model_id"
+    );
+
+    // Negative controls as `momo_app`: every non-admin / wrong-ws / suspended / missing-GUC /
+    // legacy-`app.member_id`-only caller is refused 42501 in PostgreSQL.
+    for (label, ws_opt, req_opt, legacy_opt) in [
+        ("non-admin agent owner", Some(ws_a), Some(ag_owner.id), None),
+        ("ordinary member", Some(ws_a), Some(member.id), None),
+        ("channel admin", Some(ws_a), Some(ch_admin.id), None),
+        ("guest", Some(ws_a), Some(guest.id), None),
+        ("agent member", Some(ws_a), Some(personal_own), None),
+        (
+            "suspended admin",
+            Some(ws_a),
+            Some(suspended_admin.id),
+            None,
+        ),
+        ("other workspace admin", Some(ws_a), Some(admin_b.id), None),
+        ("missing app.workspace_id", None, Some(ws_owner.id), None),
+        ("missing app.requester_member_id", Some(ws_a), None, None),
+        (
+            "only legacy app.member_id set (single requester GUC enforced)",
+            Some(ws_a),
+            None,
+            Some(ws_owner.id),
+        ),
+    ] {
+        assert_eq!(
+            call_definer_sqlstate(&app, ws_opt, req_opt, legacy_opt)
+                .await
+                .unwrap_err(),
+            "42501",
+            "definer function must refuse [{label}] with 42501"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. HTTP checks across all 5 endpoints, all roles, roster (R12),
+    //    personal settings (R04), audits, and two workspaces (AC #1 · #3 · #4 · #7).
+    // -----------------------------------------------------------------------
+    let agent_bearer = bearer_for_agent(&su, ws_a, team_default_ai).await;
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(SettingsConfig {
+        platform_admin_emails: vec![pure_op.email.to_ascii_lowercase()],
+        environment: "local".to_string(),
+        ..SettingsConfig::default()
+    });
+    let base = serve_state_with_connect_info(state).await;
+    let http = reqwest::Client::new();
+
+    let ws_owner_jwt = login(&http, &base, ws_a, &ws_owner.email).await;
+    let ws_admin_jwt = login(&http, &base, ws_a, &ws_admin.email).await;
+    let ag_owner_jwt = login(&http, &base, ws_a, &ag_owner.email).await;
+    let member_jwt = login(&http, &base, ws_a, &member.email).await;
+    let ch_admin_jwt = login(&http, &base, ws_a, &ch_admin.email).await;
+    let guest_jwt = login(&http, &base, ws_a, &guest.email).await;
+    let pure_op_jwt = login(&http, &base, op_ws, &pure_op.email).await;
+    let admin_b_jwt = login(&http, &base, ws_b, &admin_b.email).await;
+
+    let assert_no_forbidden_leaks = |raw: &str, ctx: &str| {
+        for forbidden in [
+            label_canary,
+            "summary-label-7462.invalid",
+            summary_canary,
+            "PERSONAL-PROMPT-SECRET-7462",
+        ] {
+            assert!(
+                !raw.contains(forbidden),
+                "{ctx}: forbidden secret/label/prompt `{forbidden}` leaked: {raw}"
+            );
+        }
+    };
+
+    // 4a. Non-owner workspace admin (`ws_admin`) on R55 list: sees personal models, team default AI,
+    //     and profile-pinned models unchanged; 0 WS_B rows; 0 forbidden leaks.
+    let list_a_url = format!("{base}/v1/workspaces/{ws_a}/memory/agent-grants");
+    let (st, list_body) =
+        call_json(&http, Method::GET, list_a_url.clone(), &ws_admin_jwt, None).await;
+    assert_eq!(st, 200, "ws_admin list: {list_body}");
+    let list_raw = list_body.to_string();
+    assert_no_forbidden_leaks(&list_raw, "ws_admin list");
+    assert!(
+        !list_raw.contains(&ws_b_personal.to_string())
+            && !list_raw.contains("m7462-ws-b-personal-secret"),
+        "ws_a list must contain 0 ws_b agents/models"
+    );
+
+    let agents_a = list_body["agents"].as_array().expect("agents array");
+    let find_a = |id: Uuid| -> &Value {
+        let needle = id.to_string();
+        agents_a
+            .iter()
+            .find(|item| item["agentId"] == needle)
+            .unwrap_or_else(|| panic!("agent {id} missing from list"))
+    };
+    assert_grant_model_fields(
+        find_a(personal_own),
+        Some("m7462-personal-own"),
+        None,
+        "list personal_own as non-owner admin (D-2)",
+    );
+    assert_grant_model_fields(
+        find_a(personal_hermes_pin),
+        Some("m7462-personal-hermes-pin"),
+        None,
+        "list personal_hermes_pin as non-owner admin (D-2)",
+    );
+    assert_grant_model_fields(
+        find_a(personal_hermes_unpinned),
+        None,
+        Some("hermes_default"),
+        "list personal_hermes_unpinned (zero Hermes HTTP)",
+    );
+    assert_grant_model_fields(
+        find_a(personal_default_ai),
+        Some(team_default_live),
+        None,
+        "list personal_default_ai as non-owner admin (D-2 + D-3)",
+    );
+    assert_grant_model_fields(
+        find_a(pending_own),
+        Some("m7462-pending-own"),
+        None,
+        "list pending_own as non-owner admin (D-2)",
+    );
+    assert_grant_model_fields(
+        find_a(team_default_ai),
+        Some(team_default_live),
+        None,
+        "list team_default_ai as admin (D-3)",
+    );
+    assert_grant_model_fields(
+        find_a(team_pref_pinned),
+        Some("m7462-profile-pinned"),
+        None,
+        "list team_pref_pinned keeps profile pin (AC #7)",
+    );
+    assert_grant_model_fields(
+        find_a(personal_pref_pinned),
+        Some("m7462-profile-pinned"),
+        None,
+        "list personal_pref_pinned keeps profile pin (AC #7)",
+    );
+    assert_grant_model_fields(
+        find_a(external_agent),
+        None,
+        Some("external_runtime"),
+        "list external_agent stays external_runtime",
+    );
+
+    let (st_owner, owner_list_body) =
+        call_json(&http, Method::GET, list_a_url.clone(), &ws_owner_jwt, None).await;
+    assert_eq!(st_owner, 200, "ws_owner list: {owner_list_body}");
+    assert_no_forbidden_leaks(&owner_list_body.to_string(), "ws_owner list");
+    let owner_agents = owner_list_body["agents"]
+        .as_array()
+        .expect("owner agents array");
+    let find_owner = |id: Uuid| -> &Value {
+        let needle = id.to_string();
+        owner_agents
+            .iter()
+            .find(|item| item["agentId"] == needle)
+            .unwrap_or_else(|| panic!("agent {id} missing from ws_owner list"))
+    };
+    assert_grant_model_fields(
+        find_owner(personal_own),
+        Some("m7462-personal-own"),
+        None,
+        "list personal_own as workspace owner (D-2)",
+    );
+    assert_grant_model_fields(
+        find_owner(team_default_ai),
+        Some(team_default_live),
+        None,
+        "list team_default_ai as workspace owner (D-3)",
+    );
+
+    // 4b. R55 single GET · PUT grant · DELETE revoke for both personal_own (D-2) and team_default_ai (D-3).
+    for (label, agent_id, expected_model) in [
+        ("personal_own (D-2)", personal_own, "m7462-personal-own"),
+        ("team_default_ai (D-3)", team_default_ai, team_default_live),
+        (
+            "team_pref_pinned (AC #7)",
+            team_pref_pinned,
+            "m7462-profile-pinned",
+        ),
+    ] {
+        let url = format!("{base}/v1/workspaces/{ws_a}/agents/{agent_id}/team-memory-grant");
+        for (verb_label, method) in [
+            ("GET", Method::GET),
+            ("PUT grant", Method::PUT),
+            ("DELETE revoke", Method::DELETE),
+        ] {
+            let (st, b) = call_json(&http, method, url.clone(), &ws_admin_jwt, None).await;
+            assert_eq!(st, 200, "{verb_label} {label}: {b}");
+            assert_no_forbidden_leaks(&b.to_string(), &format!("{verb_label} {label}"));
+            assert_grant_model_fields(
+                &b["grant"],
+                Some(expected_model),
+                None,
+                &format!("{verb_label} {label} as non-owner admin"),
+            );
+        }
+    }
+
+    // Non-owner admin calling owner-opt-out on personal_own MUST still be 403 (R56 boundary).
+    let personal_own_opt_url = format!(
+        "{base}/v1/workspaces/{ws_a}/agents/{personal_own}/team-memory-grant/owner-opt-out"
+    );
+    let (st, b) = call_json(
+        &http,
+        Method::PUT,
+        personal_own_opt_url.clone(),
+        &ws_admin_jwt,
+        Some(json!({ "optedOut": true })),
+    )
+    .await;
+    assert_eq!(st, 403, "non-owner admin owner-opt-out must be 403: {b}");
+
+    // 4c. Non-admin owner (`ag_owner`) on R56 GET & PUT owner-opt-out:
+    //     - personal_own -> real model name
+    //     - personal_default_ai -> `null` + `"team_default_ai"` (owner request NEVER opens admin lookup!)
+    //     - personal_pref_pinned -> `"m7462-profile-pinned"`
+    let p_def_url =
+        format!("{base}/v1/workspaces/{ws_a}/agents/{personal_default_ai}/team-memory-grant");
+    let p_def_opt_url = format!("{p_def_url}/owner-opt-out");
+    let (st, b) = call_json(&http, Method::GET, p_def_url.clone(), &ag_owner_jwt, None).await;
+    assert_eq!(st, 200, "non-admin owner GET personal_default_ai: {b}");
+    assert!(
+        !b.to_string().contains(team_default_live),
+        "non-admin owner GET must NEVER receive team_default_ai model_id: {b}"
+    );
+    assert_grant_model_fields(
+        &b["grant"],
+        None,
+        Some("team_default_ai"),
+        "non-admin owner GET personal_default_ai stays team_default_ai",
+    );
+
+    let (st, b) = call_json(
+        &http,
+        Method::PUT,
+        p_def_opt_url,
+        &ag_owner_jwt,
+        Some(json!({ "optedOut": true })),
+    )
+    .await;
+    assert_eq!(st, 200, "non-admin owner opt-out personal_default_ai: {b}");
+    assert!(
+        !b.to_string().contains(team_default_live),
+        "non-admin owner opt-out must NEVER receive team_default_ai model_id: {b}"
+    );
+    assert_grant_model_fields(
+        &b["grant"],
+        None,
+        Some("team_default_ai"),
+        "non-admin owner opt-out personal_default_ai stays team_default_ai",
+    );
+
+    let (st, b) = call_json(
+        &http,
+        Method::PUT,
+        personal_own_opt_url,
+        &ag_owner_jwt,
+        Some(json!({ "optedOut": true })),
+    )
+    .await;
+    assert_eq!(st, 200, "non-admin owner opt-out personal_own: {b}");
+    assert_grant_model_fields(
+        &b["grant"],
+        Some("m7462-personal-own"),
+        None,
+        "non-admin owner opt-out personal_own",
+    );
+
+    let p_pin_url =
+        format!("{base}/v1/workspaces/{ws_a}/agents/{personal_pref_pinned}/team-memory-grant");
+    let (st, b) = call_json(&http, Method::GET, p_pin_url, &ag_owner_jwt, None).await;
+    assert_eq!(st, 200, "non-admin owner GET personal_pref_pinned: {b}");
+    assert_grant_model_fields(
+        &b["grant"],
+        Some("m7462-profile-pinned"),
+        None,
+        "non-admin owner GET personal_pref_pinned keeps profile pin",
+    );
+
+    // 4d. Admin who IS the owner (`ws_admin`) on R56 GET & PUT owner-opt-out for admin_owned_default_ai:
+    //     receives team_default_ai model_id (ADR-0229 table row for admin-owner R56).
+    let adm_def_url =
+        format!("{base}/v1/workspaces/{ws_a}/agents/{admin_owned_default_ai}/team-memory-grant");
+    let adm_def_opt_url = format!("{adm_def_url}/owner-opt-out");
+    let (st, b) = call_json(&http, Method::GET, adm_def_url, &ws_admin_jwt, None).await;
+    assert_eq!(st, 200, "admin-owner GET admin_owned_default_ai: {b}");
+    assert_grant_model_fields(
+        &b["grant"],
+        Some(team_default_live),
+        None,
+        "admin-owner GET admin_owned_default_ai",
+    );
+    let (st, b) = call_json(
+        &http,
+        Method::PUT,
+        adm_def_opt_url,
+        &ws_admin_jwt,
+        Some(json!({ "optedOut": true })),
+    )
+    .await;
+    assert_eq!(st, 200, "admin-owner opt-out admin_owned_default_ai: {b}");
+    assert_grant_model_fields(
+        &b["grant"],
+        Some(team_default_live),
+        None,
+        "admin-owner opt-out admin_owned_default_ai",
+    );
+
+    // 4e. All non-admin roles refused 403 on list & team_default_ai get/grant/revoke with 0 model leaks.
+    let team_def_url =
+        format!("{base}/v1/workspaces/{ws_a}/agents/{team_default_ai}/team-memory-grant");
+    let canaries = [
+        "m7462-personal-own",
+        "m7462-personal-hermes-pin",
+        "m7462-pending-own",
+        "m7462-profile-pinned",
+        team_default_live,
+        label_canary,
+        summary_canary,
+        "m7462-ws-b-personal-secret",
+    ];
+    for (label, token) in [
+        ("non-admin owner", &ag_owner_jwt),
+        ("ordinary member", &member_jwt),
+        ("channel admin", &ch_admin_jwt),
+        ("guest", &guest_jwt),
+        ("agent bearer", &agent_bearer),
+        ("pure installation operator", &pure_op_jwt),
+        ("other workspace admin", &admin_b_jwt),
+    ] {
+        for (ep, method, url) in [
+            ("list", Method::GET, list_a_url.clone()),
+            ("get team_default_ai", Method::GET, team_def_url.clone()),
+            ("grant team_default_ai", Method::PUT, team_def_url.clone()),
+            (
+                "revoke team_default_ai",
+                Method::DELETE,
+                team_def_url.clone(),
+            ),
+        ] {
+            let (st, body) = call_json(&http, method, url, token, None).await;
+            assert_eq!(st, 403, "{ep} must be 403 for [{label}]: {body}");
+            let raw = body.to_string();
+            for canary in canaries {
+                assert!(
+                    !raw.contains(canary),
+                    "{ep} error for [{label}] must not leak `{canary}`: {raw}"
+                );
+            }
+        }
+    }
+
+    // 4f. Roster (R12) and personal settings (R04) stay closed for non-owner admin (AC #4).
+    let roster_url = format!("{base}/v1/workspaces/{ws_a}/roster");
+    let (st, roster_body) = call_json(&http, Method::GET, roster_url, &ws_admin_jwt, None).await;
+    assert_eq!(st, 200, "roster as ws_admin: {roster_body}");
+    let roster_raw = roster_body.to_string();
+    assert_no_forbidden_leaks(&roster_raw, "roster as ws_admin");
+    assert!(
+        !roster_raw.contains("m7462-personal-own") && !roster_raw.contains(team_default_live),
+        "R12 roster must not leak personal model or team_default_ai model: {roster_raw}"
+    );
+    let roster_members = roster_body["members"]
+        .as_array()
+        .expect("roster members array");
+    let personal_roster_row = roster_members
+        .iter()
+        .find(|m| m["id"] == personal_own.to_string())
+        .expect("personal_own in roster");
+    assert!(
+        personal_roster_row.get("agentModel").is_none()
+            || personal_roster_row["agentModel"].is_null(),
+        "R12 roster must keep personal agentModel masked for non-owner admin: {personal_roster_row}"
+    );
+    assert!(
+        personal_roster_row.get("maxConcurrentRuns").is_none()
+            || personal_roster_row["maxConcurrentRuns"].is_null(),
+        "R12 roster must keep maxConcurrentRuns masked for non-owner admin: {personal_roster_row}"
+    );
+    assert!(
+        personal_roster_row.get("maxRunSteps").is_none()
+            || personal_roster_row["maxRunSteps"].is_null(),
+        "R12 roster must keep maxRunSteps masked for non-owner admin: {personal_roster_row}"
+    );
+
+    let profile_url = format!("{base}/v1/workspaces/{ws_a}/agents/{personal_own}/profile");
+    let (st, prof_get) =
+        call_json(&http, Method::GET, profile_url.clone(), &ws_admin_jwt, None).await;
+    assert_eq!(
+        st, 403,
+        "R04 GET personal profile by non-owner admin must be 403: {prof_get}"
+    );
+    assert_no_forbidden_leaks(&prof_get.to_string(), "R04 GET personal profile 403");
+    let (st, prof_put) = call_json(
+        &http,
+        Method::PUT,
+        profile_url,
+        &ws_admin_jwt,
+        Some(json!({ "instructions": "hijack", "modelPref": "m7462-profile-pinned" })),
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R04 PUT personal profile by non-owner admin must be 403: {prof_put}"
+    );
+
+    // Audit entries carry zero model / label / personal settings.
+    let audits: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action LIKE 'memory.agent_grant.%'",
+    )
+    .bind(ws_a)
+    .fetch_all(&su)
+    .await
+    .expect("fetch ws_a grant audits");
+    assert!(!audits.is_empty(), "expected ws_a grant audits");
+    for detail in &audits {
+        let raw = detail.to_string();
+        assert_no_forbidden_leaks(&raw, "audit_log.detail");
+        assert!(
+            !raw.contains("m7462-personal-own") && !raw.contains(team_default_live),
+            "audit_log.detail must not carry model names: {raw}"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. Absent row / NULL model_id / placeholder model_id (AC #4).
+    // -----------------------------------------------------------------------
+    // 5a. model_id IS NULL -> null + team_default_ai (profile pin still untouched).
+    sqlx::query("UPDATE provider_default_ai SET model_id = NULL WHERE role = 'team_agent'")
+        .execute(&su)
+        .await
+        .expect("set team_agent model_id NULL");
+    let (st, b) = call_json(
+        &http,
+        Method::GET,
+        team_def_url.clone(),
+        &ws_admin_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_grant_model_fields(
+        &b["grant"],
+        None,
+        Some("team_default_ai"),
+        "NULL model_id -> null + team_default_ai",
+    );
+    let team_pin_url =
+        format!("{base}/v1/workspaces/{ws_a}/agents/{team_pref_pinned}/team-memory-grant");
+    let (st, b) = call_json(&http, Method::GET, team_pin_url, &ws_admin_jwt, None).await;
+    assert_eq!(st, 200);
+    assert_grant_model_fields(
+        &b["grant"],
+        Some("m7462-profile-pinned"),
+        None,
+        "profile pin stays intact when team_agent model_id is NULL",
+    );
+
+    // 5b. Placeholder model_id (`team-ai-default`) -> null + unknown.
+    sqlx::query(
+        "UPDATE provider_default_ai SET model_id = 'team-ai-default' WHERE role = 'team_agent'",
+    )
+    .execute(&su)
+    .await
+    .expect("set team_agent model_id placeholder");
+    let (st, b) = call_json(
+        &http,
+        Method::GET,
+        team_def_url.clone(),
+        &ws_admin_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_grant_model_fields(
+        &b["grant"],
+        None,
+        Some("unknown"),
+        "placeholder model_id -> null + unknown",
+    );
+
+    // 5c. No `team_agent` row (`summary` row still exists) -> definer returns None,
+    //     HTTP returns null + team_default_ai (never falls back to summary row).
+    sqlx::query("DELETE FROM provider_default_ai WHERE role = 'team_agent'")
+        .execute(&su)
+        .await
+        .expect("delete team_agent row");
+    assert_eq!(
+        call_definer_sqlstate(&app, Some(ws_a), Some(ws_admin.id), None).await,
+        Ok(None),
+        "absent team_agent row must return None (never read summary row)"
+    );
+    let (st, b) = call_json(&http, Method::GET, team_def_url, &ws_admin_jwt, None).await;
+    assert_eq!(st, 200);
+    assert_no_forbidden_leaks(&b.to_string(), "absent team_agent row");
+    assert_grant_model_fields(
+        &b["grant"],
+        None,
+        Some("team_default_ai"),
+        "absent team_agent row -> null + team_default_ai",
+    );
+
+    // -----------------------------------------------------------------------
+    // 6. Rollback check (AC #5 · ADR-0229 rollback criteria): closing D-2 and
+    //    D-3 restores `owner_only` / `team_default_ai` with 0 hidden model strings.
+    // -----------------------------------------------------------------------
+    sqlx::query(
+        "INSERT INTO provider_default_ai (role, link_position, link_endpoint_label, model_id, updated_by) \
+         VALUES ('team_agent', 0, $1, $2, $3)",
+    )
+    .bind(label_canary)
+    .bind(team_default_live)
+    .bind(ws_owner.id)
+    .execute(&su)
+    .await
+    .expect("re-seed team_agent row for rollback check");
+
+    let mut rb_tx = app.begin().await.expect("begin rollback check tx");
+    sqlx::query(
+        "SELECT set_config('app.workspace_id', $1, true), \
+                set_config('app.requester_member_id', $2, true)",
+    )
+    .bind(ws_a.to_string())
+    .bind(ws_admin.id.to_string())
+    .execute(&mut *rb_tx)
+    .await
+    .expect("bind rollback tx GUCs");
+    let closed_views = list_agent_team_memory_grants_with_policy_in_tx(
+        &mut rb_tx,
+        ws_a,
+        ws_admin.id,
+        TeamMemoryGrantModelPolicy::CLOSED,
+    )
+    .await
+    .expect("closed policy list");
+    rb_tx.rollback().await.expect("rollback rb_tx");
+
+    let find_closed = |id: Uuid| -> &TeamMemoryGrantModel {
+        &closed_views
+            .iter()
+            .find(|v| v.agent_member_id == id)
+            .expect("agent present in closed list")
+            .model
+    };
+    assert_eq!(
+        find_closed(personal_own),
+        &TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::OwnerOnly),
+        "closing D-2 must revert personal_own to owner_only"
+    );
+    assert_eq!(
+        find_closed(pending_own),
+        &TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::OwnerOnly),
+        "closing D-2 must revert pending_own to owner_only"
+    );
+    assert_eq!(
+        find_closed(team_default_ai),
+        &TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::TeamDefaultAi),
+        "closing D-3 must revert team_default_ai to team_default_ai"
+    );
+    assert_eq!(
+        find_closed(team_pref_pinned),
+        &TeamMemoryGrantModel::Known("m7462-profile-pinned".to_string()),
+        "closing D-2/D-3 must keep team profile-pinned model intact"
+    );
+
+    // Clean up instance-global rows so later tests start clean.
+    sqlx::query("DELETE FROM provider_default_ai")
+        .execute(&su)
+        .await
+        .expect("cleanup provider_default_ai");
 }

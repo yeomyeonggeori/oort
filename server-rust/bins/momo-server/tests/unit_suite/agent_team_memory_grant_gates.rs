@@ -335,6 +335,91 @@ fn bootstrap_role_files_share_identical_agent_team_memory_notification_lockdown_
 }
 
 #[test]
+fn bootstrap_role_files_and_migration_share_identical_team_memory_default_ai_model_lockdown_block() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let extract = |relative: &str| {
+        let text = std::fs::read_to_string(root.join(relative))
+            .unwrap_or_else(|err| panic!("read {relative}: {err}"));
+        let begin = "-- BEGIN team-memory-default-ai-model-lockdown";
+        let end = "-- END team-memory-default-ai-model-lockdown";
+        assert_eq!(text.matches(begin).count(), 1, "{relative}: one BEGIN");
+        assert_eq!(text.matches(end).count(), 1, "{relative}: one END");
+        let from = text.find(begin).unwrap();
+        let to = text.find(end).unwrap() + end.len();
+        text[from..to].to_string()
+    };
+    let mig_dir = root.join("server/Migrations");
+    let mut matching_migs: Vec<String> = std::fs::read_dir(&mig_dir)
+        .expect("read server/Migrations")
+        .filter_map(|entry| {
+            let path = entry.expect("entry").path();
+            let name = path.file_name()?.to_str()?.to_string();
+            let text = std::fs::read_to_string(&path).ok()?;
+            text.contains("-- BEGIN team-memory-default-ai-model-lockdown")
+                .then_some(format!("server/Migrations/{name}"))
+        })
+        .collect();
+    matching_migs.sort();
+    assert_eq!(
+        matching_migs.len(),
+        1,
+        "exactly one migration must define team-memory-default-ai-model-lockdown: {matching_migs:?}"
+    );
+    let mig_rel = &matching_migs[0];
+    let mig_block = extract(mig_rel);
+    let dev = extract("infra/rust/sql/bootstrap_roles.sql");
+    let prod = extract("infra/rust/sql/bootstrap_runtime_roles.sql");
+    assert_eq!(
+        mig_block, dev,
+        "{mig_rel} and bootstrap_roles.sql team-memory-default-ai-model-lockdown blocks must match byte for byte"
+    );
+    assert_eq!(
+        dev, prod,
+        "bootstrap_roles.sql and bootstrap_runtime_roles.sql team-memory-default-ai-model-lockdown blocks must match byte for byte"
+    );
+    for needle in [
+        "momo_default_ai_private.workspace_admin_team_agent_model_id()",
+        "momo_default_ai_model_definer",
+        "search_path=pg_catalog, pg_temp",
+        "a.attname NOT IN ('role', 'model_id')",
+        "public.provider_link",
+        "public.provider_link_chain",
+        "PUBLIC must not execute",
+        "momo_app must execute",
+    ] {
+        assert!(
+            dev.contains(needle),
+            "team-memory-default-ai-model-lockdown missing `{needle}`"
+        );
+    }
+
+    // Issue #7462 migration contract: single requester GUC (`app.requester_member_id`),
+    // pinned `search_path`, zero `app.member_id` mixing, zero `BYPASSRLS` grant.
+    let mig_sql = std::fs::read_to_string(root.join(mig_rel)).expect("read migration");
+    assert!(
+        mig_sql.contains("SET search_path = pg_catalog, pg_temp"),
+        "{mig_rel} must pin search_path = pg_catalog, pg_temp"
+    );
+    assert!(
+        mig_sql.contains("current_setting('app.requester_member_id', true)"),
+        "{mig_rel} must read app.requester_member_id"
+    );
+    assert!(
+        !mig_sql.contains("current_setting('app.member_id'"),
+        "{mig_rel} must not mix app.member_id with app.requester_member_id"
+    );
+    assert!(
+        !mig_sql.contains("CREATE ROLE momo_default_ai_model_definer BYPASSRLS")
+            && !mig_sql.contains("ALTER ROLE momo_default_ai_model_definer BYPASSRLS"),
+        "{mig_rel} must never grant BYPASSRLS"
+    );
+    assert!(
+        mig_sql.contains("GRANT SELECT (role, model_id)"),
+        "{mig_rel} must grant SELECT only on (role, model_id)"
+    );
+}
+
+#[test]
 fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let yaml = std::fs::read_to_string(root.join("docs/api/openapi.yaml"))
@@ -369,10 +454,11 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
     }
 }
 
-/// #7428 AC3(④) · AC6: team-memory grant model resolution must never enable
-/// `app.provider_link_admin`, never read operator-only default AI settings
-/// (`provider_default_ai`), and never read self-reported model strings from
-/// `agent_run` / `agent_run_event` / `agent_usage`.
+/// #7428 AC3(④) · AC6 & #7462 D-3: team-memory grant model resolution must never
+/// enable `app.provider_link_admin`, never query `provider_default_ai` /
+/// `provider_link` / `provider_link_chain` directly (only the single-column
+/// definer function is allowed), never read `link_endpoint_label`, and never read
+/// self-reported model strings from `agent_run_event` / `agent_usage`.
 #[test]
 fn team_memory_grant_model_resolution_stays_off_operator_tables_and_self_reports() {
     let grant_src = include_str!("../../../../crates/momo-agent/src/team_memory_grant.rs");
@@ -383,8 +469,14 @@ fn team_memory_grant_model_resolution_stays_off_operator_tables_and_self_reports
     ] {
         for forbidden in [
             "provider_link_admin",
+            "with_provider_link_admin",
             "FROM provider_default_ai",
             "JOIN provider_default_ai",
+            "FROM public.provider_default_ai",
+            "JOIN public.provider_default_ai",
+            "FROM provider_link",
+            "JOIN provider_link",
+            "link_endpoint_label",
             "FROM agent_run_event",
             "JOIN agent_run_event",
             "FROM agent_usage",
