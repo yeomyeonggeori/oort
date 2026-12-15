@@ -296,12 +296,12 @@ D3을 바꾸지 않는다. 팀원 QA(폰 받은함에서 읽은 항목에 점이
    - **무결성 가드(append-only)**: `126_inbox_item.sql` 선례 [V]와 동일하게 `SECURITY INVOKER` + `SET search_path = public, pg_temp` + `REVOKE ALL FROM PUBLIC`로 ① `BEFORE INSERT` 교차 테넌트 정합성 가드(`message`·`channel`·`requester`·`target`의 `workspace_id` 및 `message.channel_id = channel_id` 일치 검증, 불일치 시 `23514` fail-closed) ② `BEFORE UPDATE` 전면 거절 가드(생성 후 변경 불가, 만료 `DELETE` 및 부모 `ON DELETE CASCADE`만 허용)를 둔다.
 2. **원문 재요청 차단 기간(7일)과 만료 정리**:
    - **왜 24시간이 아니라 7일인가**: 원문 자격 창은 작성 후 **24시간 이상 7일 미만**이다. 요청을 24시간 뒤에 바로 삭제하면 49시간째(여전히 7일 미만)에 같은 원문을 두 번 요청하는 구멍이 생긴다. `retain_until = created_at + interval '7 days'`로 보존하면 요청 가능 최조 시각(`message.created_at + 24시간`) 기준 `retain_until >= message.created_at + 8일 > message.created_at + 7일`이 항상 성립해 원문의 전체 자격 창 동안 `UNIQUE (workspace_id, message_id)`가 유지되고, 7일 뒤 정리된 원문은 이미 7일 나이 상한을 넘어 영구적으로 재요청할 수 없다. 24시간 표시 창과 24시간 한도 창도 모두 7일 보존 기간에 포괄된다.
-   - **만료 정리 작업**: `momo-notifier/src/inbox_retention_sweep.rs` [V]와 동일한 **2-풀 패턴**을 따른다. `momo_notifier`(BYPASSRLS 읽기 풀)는 `retain_until < now()` 만료 행이 있는 `workspace_id` 목록만 `SELECT`하고(DELETE 권한 없음), 실제 배치 삭제(서브쿼리로 만료 행 `id`를 `FOR UPDATE SKIP LOCKED`로 잠가 `DELETE`, `workspace_id = $1 AND retain_until < now()`, 멱등)는 **RLS-bound `momo_app` 쓰기 풀**의 `with_tenant_tx`(`SET LOCAL app.workspace_id`)에서 `ensure_write_pool_rls_bound` 검증을 거쳐 실행한다. 쓰기 경로 BYPASSRLS 0건이며 원문 `message`·`inbox_item`·`read_state`는 건드리지 않는다. 원문이 soft-delete(`deleted_at`)되거나 수정(`edited_at`)되면 R3 조회에서 즉시 비노출되며, 원문·채널·멤버·워크스페이스 물리 삭제 시에는 `ON DELETE CASCADE`로 정리된다.
+   - **만료 정리 작업**: `momo-notifier/src/inbox_retention_sweep.rs` [V]와 동일한 **2-풀 패턴**을 따른다. `momo_notifier`(BYPASSRLS 읽기 풀)는 `retain_until < now()` 만료 행이 있는 `workspace_id` 목록만 열 단위 `SELECT (workspace_id, retain_until)`로 조회하고(DELETE 권한 없음), 실제 배치 삭제(`momo_app`에 `UPDATE` 권한이 없어 `FOR UPDATE`가 `42501`로 거절되므로 `WITH doomed AS MATERIALIZED (SELECT id FROM mention_renotify_request WHERE workspace_id = $1 AND retain_until < now() ORDER BY retain_until, id LIMIT $2) DELETE FROM mention_renotify_request r USING doomed d WHERE r.id = d.id AND r.workspace_id = $1` 형태의 `id` 서브셀렉트 단일 `DELETE`, 멱등)는 **RLS-bound `momo_app` 쓰기 풀**의 `with_tenant_tx`(`SET LOCAL app.workspace_id`)에서 `ensure_write_pool_rls_bound` 검증을 거쳐 실행한다. 쓰기 경로 BYPASSRLS 0건이며 원문 `message`·`inbox_item`·`read_state`는 건드리지 않는다. 원문이 soft-delete(`deleted_at`)되거나 수정(`edited_at`)되면 R3 조회에서 즉시 비노출되며, 원문·채널·멤버·워크스페이스 물리 삭제 시에는 `ON DELETE CASCADE`로 정리된다.
 3. **공간 격리와 RLS FORCE**:
    - `ALTER TABLE mention_renotify_request ENABLE ROW LEVEL SECURITY;` + `ALTER TABLE mention_renotify_request FORCE ROW LEVEL SECURITY;`
    - `ws_isolation` 정책: `USING (workspace_id = current_setting('app.workspace_id', true)::uuid)` / `WITH CHECK (workspace_id = current_setting('app.workspace_id', true)::uuid)`. 모든 앱 읽기·쓰기는 tx마다 `SET LOCAL app.workspace_id`.
    - **멤버 경계(이중 방어)**: 쓰기 주체(`requester_member_id`)와 읽기 주체(`target_member_id`)가 서로 다른 두 멤버이므로, `inbox_item`(D5)과 동일하게 테넌트 경계는 `ws_isolation` RLS FORCE가 맡고 워크스페이스 내부 멤버 경계는 API 쿼리 술어가 `principal.member_id`로 강제 바인딩한다(쓰기: `requester_member_id = principal.member_id`, 읽기: `target_member_id = principal.member_id`; 발신자 본인 읽기 경로 0개).
-   - **역할 권한(GRANT)**: `momo_app`은 `SELECT, INSERT, DELETE`(UPDATE 권한 없음), `momo_notifier`는 `SELECT` 단독.
+   - **역할 권한(GRANT)**: `momo_app`은 `SELECT, INSERT, DELETE`(UPDATE 권한 없음), `momo_notifier`는 열 단위 `SELECT (workspace_id, retain_until)` 단독.
 
 ### R6. 구버전 동작과 변경 없는 축
 
@@ -327,7 +327,12 @@ D3을 바꾸지 않는다. 팀원 QA(폰 받은함에서 읽은 항목에 점이
 ### 구현 칸에 넘기는 것 (A1)
 
 - **잠금 키 공간별 분리**: `pg_advisory_xact_lock`은 `(workspace_id, requester_member_id)`를 두 개 `int4` 인자 형태로 네임스페이스를 갈라 다른 공간과 키 충돌로 인한 불필요한 경합을 막고, 관련 단위·적합성 시험을 추가한다.
-- **정리 SQL 형태**: PostgreSQL에서 `DELETE … FOR UPDATE SKIP LOCKED`는 단독 문법이 아니므로 `inbox_retention_sweep.rs` 방식대로 서브쿼리(`SELECT id … FOR UPDATE SKIP LOCKED`)로 잠근 행만 배치 `DELETE`한다.
+- **정리 SQL 형태**: `mention_renotify_request`는 append-only로 `momo_app`에 `UPDATE` 권한을 부여하지 않아 `SELECT … FOR UPDATE [SKIP LOCKED]`가 PostgreSQL 권한 검사(`42501`)로 거절된다. 따라서 `WITH doomed AS MATERIALIZED (SELECT id FROM mention_renotify_request WHERE workspace_id = $1 AND retain_until < now() ORDER BY retain_until, id LIMIT $2) DELETE FROM mention_renotify_request r USING doomed d WHERE r.id = d.id AND r.workspace_id = $1`의 `id` 서브셀렉트 단일 `DELETE`로 배치 정리한다(`DELETE`가 대상 행만 행 잠금하므로 동시 실행에도 멱등).
 - **받는 사람이 숨기는 법**: 현재 수신자 억제 수단은 알림 설정 · DND뿐이므로, 시안 단계(R3)에서 「이 요청 숨기기」 동작이 필요한지 owner에게 확인해 반영 여부를 정한다.
 - **조회 계획 확인**: `GET /inbox` 첫 페이지에 쿼리가 1개 추가되므로 `(workspace_id, target_member_id, created_at DESC, id DESC)` 인덱스 경로가 실제로 쓰이는지 `EXPLAIN`으로 확인한다.
 - **쓰기 비조회 증명(R7 3항)**: 읽음 상태가 다른 두 상대의 응답 비교에 그치지 않고, 쓰기 tx가 `read_state` · `inbox_item` · `notification_*` · `push_token`을 조회하면 실제로 실패하도록(쿼리 로그 검증 또는 권한 박탈) 회귀 시험을 구성한다.
+
+### 구현 결정 (#7508)
+
+- **「이 요청 숨기기」 개별 닫기**: 이번에는 넣지 않는다. `mention_renotify_request` 표에 `dismissed_at` 등 수신 상태 열을 두는 것은 R5로 금지되며 쓰기·읽기 분리를 약화한다(시안에서 요구가 확정되면 요청 행을 변경하지 않는 수신자 전용 별도 표로 별도 결정한다).
+- **이름을 못 푼 옛 `@이름` 원문**: `member_handle_alias` 별칭까지 푼 뒤에도 대상을 확정하지 못하면 fail-closed 거절(`409 renotify_ineligible`)을 유지한다(사용자 문구는 읽음 여부와 무관하게 유지하고 거절 이유를 세분하지 않는다).
