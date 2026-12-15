@@ -1662,6 +1662,10 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::dev_access::policy).patch(routes::dev_access::update_policy),
         )
         .route(
+            "/v1/workspaces/{ws}/dev-access/preview",
+            post(routes::dev_access::preview_policy),
+        )
+        .route(
             "/v1/workspaces/{ws}/dev-access/credentials",
             get(routes::dev_access::list).post(routes::dev_access::issue),
         )

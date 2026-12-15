@@ -5,6 +5,7 @@
 //! ```text
 //! GET    /v1/workspaces/{ws}/dev-access                    person  the switch, scope cap, and what they let me do
 //! PATCH  /v1/workspaces/{ws}/dev-access                    admin   update switch/scope cap (full person session; narrows revoke in-tx)
+//! POST   /v1/workspaces/{ws}/dev-access/preview            admin   read-only impact preview for a proposed policy change
 //! GET    /v1/workspaces/{ws}/dev-access/credentials        person  mine; ?scope=all → everyone's (owner/admin)
 //! POST   /v1/workspaces/{ws}/dev-access/credentials        person  + current password → a card, secret once
 //! DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}   person  mine, or down the ladder; idempotent
@@ -83,16 +84,17 @@ use momo_auth::{
     dev_scope_combination_error, has_active_realtime_credential, issue_dev_card_with_policy_in_tx,
     list_dev_credentials_in_tx, load_workspace_dev_access_policy_in_tx,
     normalized_current_password, normalized_dev_channel_ids, normalized_dev_label,
-    normalized_dev_scope_cap, normalized_dev_scopes, revoke_dev_credential_in_tx,
-    revoke_dev_self_in_tx, revoke_member_dev_access_in_tx,
+    normalized_dev_scope_cap, normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx,
+    revoke_dev_credential_in_tx, revoke_dev_self_in_tx, revoke_member_dev_access_in_tx,
     update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
-    verify_current_password_in_tx, DevAccessPolicy, DevCredentialRecord, DevForm, DevIdentity,
-    DevIssueError, DevListScope, DevScopeCapError, DevTool, IssuedDevCard, NewDevCard,
-    PasswordCheck, Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_CREDENTIAL_KIND_CARD,
-    DEV_CREDENTIAL_KIND_SESSION, DEV_MAX_CHANNEL_IDS, DEV_MAX_LIFETIME_DAYS,
+    verify_current_password_in_tx, DevAccessPolicy, DevAccessPolicyImpactSummary,
+    DevCredentialRecord, DevForm, DevIdentity, DevIssueError, DevListScope, DevScopeCapError,
+    DevTool, IssuedDevCard, NewDevCard, PasswordCheck, Principal, WorkspaceDevAccessPolicy,
+    WorkspaceRole, DEV_CREDENTIAL_KIND_CARD, DEV_CREDENTIAL_KIND_SESSION, DEV_MAX_CHANNEL_IDS,
+    DEV_MAX_LIFETIME_DAYS,
 };
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_db::{DbError, PgConnection};
+use momo_db::{sqlx, with_tenant_tx_prelude, DbError, PgConnection};
 use momo_messaging::{is_active_human_member, is_channel_member};
 use momo_settings::{lock_membership_mutation, try_share_membership_state};
 use serde_json::json;
@@ -102,11 +104,11 @@ use crate::auth::FullPersonSession;
 use crate::config::RateLimitConfig;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyResponse,
-    DevAccessSelfResponse, DevCredentialDto, DevCredentialListQuery, DevCredentialListResponse,
-    OptionalPatch, RevokeDevCredentialResponse, RevokeMemberDevCredentialsRequest,
-    RevokeMemberDevCredentialsResponse, UpdateDevAccessPolicyRequest,
-    UpdateDevAccessPolicyResponse,
+    CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyPreviewResponse,
+    DevAccessPolicyResponse, DevAccessPolicySnapshotDto, DevAccessSelfResponse, DevCredentialDto,
+    DevCredentialListQuery, DevCredentialListResponse, OptionalPatch, RevokeDevCredentialResponse,
+    RevokeMemberDevCredentialsRequest, RevokeMemberDevCredentialsResponse,
+    UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
 };
 use crate::error::ApiError;
 use crate::rate_limit::{SlidingWindowRateLimiter, Verdict};
@@ -509,6 +511,30 @@ fn policy_view(
     }
 }
 
+fn policy_snapshot_dto(ws_policy: &WorkspaceDevAccessPolicy) -> DevAccessPolicySnapshotDto {
+    DevAccessPolicySnapshotDto {
+        policy: ws_policy.policy.as_str(),
+        allowed_scopes: ws_policy.effective_allowed_scopes(),
+        guests_allowed: ws_policy.guests_allowed,
+    }
+}
+
+fn policy_preview_response(
+    summary: &DevAccessPolicyImpactSummary,
+) -> DevAccessPolicyPreviewResponse {
+    DevAccessPolicyPreviewResponse {
+        current: policy_snapshot_dto(&summary.current),
+        proposed: policy_snapshot_dto(&summary.proposed),
+        total_connections: summary.total_connections,
+        unchanged_connections: summary.unchanged_connections,
+        partially_blocked_connections: summary.partially_blocked_connections,
+        suspended_connections: summary.suspended_connections,
+        revoked_connections: summary.revoked_connections,
+        revoked_tokens: summary.revoked_tokens,
+        revoked_pending_logins: summary.revoked_pending_logins,
+    }
+}
+
 fn credential_kind(form: DevForm) -> &'static str {
     match form {
         DevForm::Card => DEV_CREDENTIAL_KIND_CARD,
@@ -884,6 +910,87 @@ pub async fn update_policy(
         })
         .await;
     let response = settle_db("dev_access.update_policy", outcome)?;
+    Ok(no_store(Json(response).into_response()))
+}
+
+/// `POST /v1/workspaces/{ws}/dev-access/preview` — read-only impact preview for a proposed
+/// `PATCH …/dev-access` update (ADR-0216 D13 · D16 · D29).
+///
+/// Enforces the exact same authorization walls as [`update_policy`] (owner/admin human on a
+/// full person app session, same workspace) and runs inside a PostgreSQL
+/// `REPEATABLE READ, READ ONLY` tenant transaction so every count reads one consistent
+/// snapshot across the whole workspace and zero rows can ever be written or revoked.
+pub async fn preview_policy(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Result<Json<UpdateDevAccessPolicyRequest>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(
+        &principal,
+        "only a human workspace admin can preview developer access policy",
+    )?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "developer access policy can only be previewed from a person's app session",
+        ));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(policy_body_error)?;
+    let update = validated_policy_update(request)?;
+    let caller = principal.member_id;
+    let session_token_id = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+
+    let outcome: DbRejectable<DevAccessPolicyPreviewResponse> = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| {
+            Box::pin(async move {
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                Ok(())
+            })
+        },
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                if !has_active_realtime_credential(conn, session_token_id, caller, workspace_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+                }
+                let Some(role) = active_workspace_role(conn, workspace_id, caller).await? else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                if !role.is_admin() {
+                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                }
+                if !is_active_human_member(conn, workspace_id, caller).await? {
+                    return Ok(Err(ApiError::forbidden(
+                        "only a human workspace admin can preview developer access policy",
+                    )));
+                }
+                let summary = preview_workspace_dev_access_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    update.policy,
+                    update.allowed_scopes,
+                    update.guests_allowed,
+                )
+                .await?;
+                Ok(Ok(policy_preview_response(&summary)))
+            })
+        },
+    )
+    .await;
+    let response = settle_db("dev_access.preview_policy", outcome)?;
     Ok(no_store(Json(response).into_response()))
 }
 
@@ -1922,6 +2029,48 @@ mod tests {
                 "dev:identity".to_string(),
                 "dev:channels:read".to_string()
             ])
+        );
+    }
+
+    #[test]
+    fn policy_preview_projection_carries_snapshots_and_counts_only() {
+        let summary = DevAccessPolicyImpactSummary {
+            current: WorkspaceDevAccessPolicy::default_unconfigured(),
+            proposed: WorkspaceDevAccessPolicy {
+                policy: DevAccessPolicy::Admins,
+                allowed_scopes: Some(vec![SCOPE_DEV_IDENTITY.to_string()]),
+                guests_allowed: false,
+            },
+            total_connections: 6,
+            unchanged_connections: 1,
+            partially_blocked_connections: 2,
+            suspended_connections: 0,
+            revoked_connections: 3,
+            revoked_tokens: 4,
+            revoked_pending_logins: 1,
+        };
+        let wire = serde_json::to_value(policy_preview_response(&summary)).expect("serializes");
+        assert_eq!(
+            wire,
+            json!({
+                "current": {
+                    "policy": "members",
+                    "allowedScopes": momo_auth::DEV_SCOPES,
+                    "guestsAllowed": true,
+                },
+                "proposed": {
+                    "policy": "admins",
+                    "allowedScopes": [SCOPE_DEV_IDENTITY],
+                    "guestsAllowed": false,
+                },
+                "totalConnections": 6,
+                "unchangedConnections": 1,
+                "partiallyBlockedConnections": 2,
+                "suspendedConnections": 0,
+                "revokedConnections": 3,
+                "revokedTokens": 4,
+                "revokedPendingLogins": 1,
+            })
         );
     }
 
