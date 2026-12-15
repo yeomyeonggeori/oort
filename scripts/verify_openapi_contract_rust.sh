@@ -3780,6 +3780,39 @@ sample approvals-list get "/v1/workspaces/{workspaceId}/approvals" \
 guard_jq --arg id "$APPROVAL_UUID" '.approvals | map(select(.id == $id)) | length == 1' \
   "pending approvals include the rust gate fixture"
 
+# 받은함 읽기(#7237, ADR-0226 증보 E6) — 승인이 아직 pending 인 이 자리에서 읽어 `approvalsPending` 도
+# 표본에 실린다. 게이트 사람의 글에 게이트 에이전트가 단 스레드 답(thread_reply 항목)에 출처 줄(대신한
+# 사람 = 게이트 peer)과 고른 참조 줄을 심고, 항목이 자리표(순서 포함)만 싣고 peer id 는 싣지 않는지 본다.
+INBOX_ROOT_ID="$(lower_uuid)"
+INBOX_REPLY_ID="$(lower_uuid)"
+run_sql <<SQL
+BEGIN;
+SET LOCAL app.workspace_id = '$WS';
+SET LOCAL row_security = off;
+UPDATE channel_seq SET last_seq = last_seq + 1 WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body)
+SELECT '$INBOX_ROOT_ID', '$WS', '$GENERAL_CHANNEL_ID', last_seq, 0, 0, '$GATE_MEMBER_ID', 'text', 'openapi inbox root'
+  FROM channel_seq WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+UPDATE channel_seq SET last_seq = last_seq + 1 WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, root_id)
+SELECT '$INBOX_REPLY_ID', '$WS', '$GENERAL_CHANNEL_ID', last_seq, 0, 0, '$GATE_AGENT_ID', 'text', 'openapi inbox reply', '$INBOX_ROOT_ID'
+  FROM channel_seq WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+INSERT INTO message_ref (workspace_id, message_id, ordinal, role, kind, target_id, run_id, on_behalf_of_member_id)
+VALUES ('$WS', '$INBOX_REPLY_ID', 0, 'origin', 'channel', '$GENERAL_CHANNEL_ID', '$CONTROL_RUN_UUID', '$GATE_PEER_ID'),
+       ('$WS', '$INBOX_REPLY_ID', 1, 'mention', 'channel', '$GENERAL_CHANNEL_ID', NULL, NULL);
+COMMIT;
+SQL
+sample inbox-list get "/v1/workspaces/{workspaceId}/inbox" \
+  "/v1/workspaces/$WS/inbox" 200 "" "$ACCESS"
+guard_jq --arg m "$INBOX_REPLY_ID" \
+  '[.items[] | select((.message.id | ascii_downcase) == $m) | .refs | map(.ordinal)] == [[0, 1]]' \
+  "the inbox item carries its reference stubs in ordinal order"
+guard_jq --arg m "$INBOX_REPLY_ID" --arg p "$GATE_PEER_ID" \
+  '[.items[] | select((.message.id | ascii_downcase) == $m)] | tostring | ascii_downcase | contains($p) | not' \
+  "the inbox item never names the person the run acted for"
+guard_jq --arg id "$APPROVAL_UUID" '.approvalsPending | map(select(.id == $id)) | length == 1' \
+  "the first inbox page merges the pending approval"
+
 sample approval-decision post \
   "/v1/workspaces/{workspaceId}/approvals/{approvalId}/decision" \
   "/v1/workspaces/$WS/approvals/$APPROVAL_UUID/decision" 200 \
@@ -3878,6 +3911,18 @@ sample work-item-event-list get "/v1/workspaces/{workspaceId}/work-items/{number
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/events" 200 "" "$ACCESS"
 guard_jq '(.events | length) >= 1 and all(.events[]; (.origin | IN("server", "agent", "human", "external")))' \
   "the merged work item event list returns events with closed origins"
+# ADR-0222 증보 2026-12-14 H2 (#7263) — 함께: 만든 사람(채널의 비게스트 사람)을 함께로 더하고, 읽고, 뺀다.
+# 사람을 더하는 길이라 틀 글 · run 은 생기지 않는다. 다른 표본은 이 줄을 읽지 않는다.
+sample work-item-participant-add post "/v1/workspaces/{workspaceId}/work-items/{number}/participants" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants" 201 \
+  "$(jq -cn --arg m "$GATE_WORK_ITEM_ASSIGNEE" '{memberId:$m}')" "$ACCESS"
+guard_jq '.created == true and .participant.kind == "human" and .runId == null' \
+  "adding a person to a work item records a human participant and wakes no run"
+sample work-item-participant-list get "/v1/workspaces/{workspaceId}/work-items/{number}/participants" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants" 200 "" "$ACCESS"
+guard_jq '(.participants | length) == 1' "the participant list holds the added person"
+sample work-item-participant-remove delete "/v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants/$GATE_WORK_ITEM_ASSIGNEE" 204 "" "$ACCESS"
 sample work-item-close post "/v1/workspaces/{workspaceId}/work-items/{number}/close" \
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/close" 200 '{"state":"done"}' "$ACCESS"
 guard_jq '.workItem.state == "done" and (.workItem.closedAtMs | type) == "number"' \

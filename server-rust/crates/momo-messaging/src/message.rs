@@ -109,28 +109,35 @@ impl MessageType {
 /// How a message was sent, when the server has to say so (`message.sent_via`, ADR-0216
 /// D8, #4660).
 ///
-/// A closed set that matches `message_sent_via_ck` (migration 152) value for value. The
+/// A closed set that matches `message_sent_via_ck` (migrations 152 · 245) value for value. The
 /// column is written by the server from the **authenticated credential** of the request
-/// that sent the message — never from anything in the request body — so a client can
-/// neither forge the marker nor strip it. `NULL` (no variant) is every message sent
-/// through the app, by an agent, or by the server itself.
+/// that sent the message, or by a server route that writes a fixed template in a person's
+/// name — never from anything in the request body — so a client can neither forge the
+/// marker nor strip it. `NULL` (no variant) is every other message sent through the app,
+/// by an agent, or by the server itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SentVia {
     /// Sent with a person's developer token (the clients say 「명령줄에서」). Not the tool's
     /// name: the tool a token was made "for" is the maker's unverified choice (D8).
     Dev,
+    /// A fixed text the server wrote in a person's name (ADR-0222 증보 2026-12-14 H2 · 검수 r1
+    /// M3, #7263): the call that brings an agent added to a work item. The person did not type
+    /// it, so a run it wakes has **no requester** wherever one is derived.
+    ServerTemplate,
 }
 
 impl SentVia {
     pub fn as_db_label(self) -> &'static str {
         match self {
             SentVia::Dev => "dev",
+            SentVia::ServerTemplate => "server_template",
         }
     }
 
     pub fn from_db_label(label: &str) -> Option<Self> {
         match label {
             "dev" => Some(SentVia::Dev),
+            "server_template" => Some(SentVia::ServerTemplate),
             _ => None,
         }
     }
@@ -356,7 +363,7 @@ fn decode_stored(row: &sqlx::postgres::PgRow) -> Result<StoredMessage, sqlx::Err
         sqlx::Error::Decode(format!("unknown message_type '{type_label}'").into())
     })?;
     // Fail closed on a label this build does not know, exactly like `message_type`:
-    // `message_sent_via_ck` admits `dev` only, so an unknown value means the schema moved
+    // `message_sent_via_ck` admits `dev` and `server_template` only, so an unknown value means the schema moved
     // ahead of the code, and guessing would put a wrong marker on the wire.
     let sent_via = match row.try_get::<Option<String>, _>("sent_via")? {
         None => None,
@@ -3304,7 +3311,12 @@ mod tests {
     fn sent_via_labels_are_the_check_constraints_values() {
         assert_eq!(SentVia::Dev.as_db_label(), "dev");
         assert_eq!(SentVia::from_db_label("dev"), Some(SentVia::Dev));
-        for unknown in ["", "Dev", "cli", "app", "agent"] {
+        assert_eq!(SentVia::ServerTemplate.as_db_label(), "server_template");
+        assert_eq!(
+            SentVia::from_db_label("server_template"),
+            Some(SentVia::ServerTemplate)
+        );
+        for unknown in ["", "Dev", "cli", "app", "agent", "server", "template"] {
             assert_eq!(SentVia::from_db_label(unknown), None, "{unknown:?}");
         }
     }

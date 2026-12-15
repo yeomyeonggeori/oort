@@ -862,6 +862,85 @@ pub async fn record_serving(
     )
 }
 
+/// Closed kind vocabulary for `mem_run_read_scope` (#7380, ADR-0196 증보 불변식 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunReadKind {
+    Message,
+    Digest,
+    Item,
+    Topic,
+}
+
+impl RunReadKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            RunReadKind::Message => "message",
+            RunReadKind::Digest => "digest",
+            RunReadKind::Item => "item",
+            RunReadKind::Topic => "topic",
+        }
+    }
+}
+
+/// Record the conversation-window messages handed to a run (`mem_record_run_window_reads`, #7380).
+/// Must run inside a `momo_memory` memory transaction (`SET LOCAL ROLE momo_memory`). Idempotent on
+/// retry (`ON CONFLICT DO NOTHING`); returns the count of newly inserted rows.
+pub async fn record_run_window_reads(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<i32, DbError> {
+    if message_ids.is_empty() {
+        return Ok(0);
+    }
+    Ok(
+        sqlx::query_scalar("SELECT mem_record_run_window_reads($1, $2)")
+            .bind(run_id)
+            .bind(message_ids)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Record references read by a run through a tool (`mem_record_run_tool_reads`, #7380).
+/// For `Digest` and `Item`, the database expands and records their evidence messages atomically in
+/// the same call. Idempotent on retry; returns the count of newly inserted rows.
+pub async fn record_run_tool_reads(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    kind: RunReadKind,
+    ref_ids: &[Uuid],
+) -> Result<i32, DbError> {
+    if ref_ids.is_empty() {
+        return Ok(0);
+    }
+    Ok(
+        sqlx::query_scalar("SELECT mem_record_run_tool_reads($1, $2, $3)")
+            .bind(run_id)
+            .bind(kind.as_str())
+            .bind(ref_ids)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Purge `mem_run_read_scope` rows belonging to runs finished past `retention_days` (same window
+/// as [`crate::run_event::RUN_EVENT_RETENTION_DAYS`], #7380). Runs inside a `momo_memory` memory
+/// transaction.
+pub async fn purge_expired_run_read_scope(
+    conn: &mut PgConnection,
+    retention_days: i32,
+    batch: i32,
+) -> Result<i32, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT mem_purge_expired_run_read_scope($1, $2)")
+            .bind(retention_days)
+            .bind(batch)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
 /// One piece of evidence with the `edited_at` the worker saw when it read the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EvidenceRef {
