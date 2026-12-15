@@ -247,7 +247,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -313,7 +313,7 @@ jobs:
 
           guard_security_claims=false
           lane_hit \
-            '^(scripts/check_security_claims\.py$|scripts/tests/test_security_claims\.sh$|docs/security/claims\.yaml$|docs/security/README\.ko\.md$|SECURITY\.md$|infra/security-pack/selection\.txt$|scripts/local_gate\.sh$|\.github/workflows/pr-ci\.yml$|\.github/workflows/security-nightly\.yml$|scripts/check_advisories\.py$|scripts/check_cargo_licenses\.sh$|scripts/check_unsafe_policy\.py$|scripts/tests/test_advisory_gate\.sh$|scripts/tests/test_unsafe_policy_gate\.sh$|packages/momo-core/src/features/timeline/markdown\.test\.ts$|clients/web/src/lib/session\.keychain\.test\.ts$|clients/mobile/__tests__/deviceKeyContract\.test\.ts$|server-rust/(bins|crates)/[^/]+/tests/.*\.rs$|server-rust/bins/momo-agent-worker/src/egress\.rs$|server-rust/bins/momo-push-relay/src/dispatch\.rs$|server-rust/bins/momo-server/src/(attachment_reclaim|config|rate_limit|work_host_auth|routes/provider_link)\.rs$|server-rust/crates/momo-agent/src/(app_tool_grants|tools)\.rs$|server-rust/crates/momo-auth/src/dev_token\.rs$|server-rust/crates/momo-messaging/src/(agent_reaction|attachment_reclaim)\.rs$|server-rust/crates/momo-push/src/dispatch\.rs$|server-rust/crates/momo-unfurl/src/fetch\.rs$|server-rust/crates/momo-webhook/src/crypto\.rs$|server-rust/crates/momo-workspace-actions/src/team_ai_tools\.rs$)' \
+            '^(scripts/check_security_claims\.py$|scripts/tests/test_security_claims\.sh$|docs/security/claims\.yaml$|docs/security/README\.ko\.md$|SECURITY\.md$|infra/security-pack/selection\.txt$|scripts/local_gate\.sh$|\.github/workflows/pr-ci\.yml$|\.github/workflows/security-nightly\.yml$|scripts/check_advisories\.py$|scripts/check_cargo_licenses\.sh$|scripts/check_unsafe_policy\.py$|scripts/tests/test_advisory_gate\.sh$|scripts/tests/test_unsafe_policy_gate\.sh$|packages/momo-core/src/features/timeline/markdown\.test\.ts$|clients/web/src/lib/session\.keychain\.test\.ts$|clients/mobile/__tests__/deviceKeyContract\.test\.ts$|server-rust/(bins|crates)/[^/]+/tests/.*\.rs$|server-rust/bins/momo-agent-worker/src/egress\.rs$|server-rust/bins/momo-push-relay/src/dispatch\.rs$|server-rust/bins/momo-server/src/(attachment_reclaim|config|rate_limit|work_host_auth|routes/provider_link)\.rs$|server-rust/crates/momo-agent/src/(app_tool_grants|tools)\.rs$|server-rust/crates/momo-auth/src/dev_token\.rs$|server-rust/crates/momo-messaging/src/(agent_reaction|attachment_reclaim|inbox|message_ref)\.rs$|server-rust/crates/momo-push/src/dispatch\.rs$|server-rust/crates/momo-unfurl/src/fetch\.rs$|server-rust/crates/momo-webhook/src/crypto\.rs$|server-rust/crates/momo-workspace-actions/src/team_ai_tools\.rs$)' \
             && guard_security_claims=true
 
           guard_unsafe_policy=false
@@ -901,7 +901,7 @@ jobs:
   # ── ②-b 보안 팩 레인 (#4241 SEC-03 · #6389 2분할 병렬) ─────────────────────
   # 위의 `rust` 잡은 DB 시험을 전부 `#[ignore]`라 돌리지 못한다(그래서 RLS·인증·승인·푸시·
   # 첨부·웹훅 시험이 PR 증거에 없었다). 두 잡(`security_pack_1`·`security_pack_2`)이
-  # 각각 실제 `pgvector/pgvector:pg18` 서비스 컨테이너에 마이그레이션 + bootstrap_roles.sql 을 얹고,
+  # 각각 배포 DB 와 같은 digest 고정 pgvector 서비스 컨테이너(#7275)에 마이그레이션 + bootstrap_roles.sql 을 얹고,
   # infra/security-pack/selection.txt 를 `SECURITY_PACK_SHARD=1/2`·`2/2`로 나눠 나란히 돌린다.
   # 대상은 하나도 줄이지 않으며, 각 잡이 통과 확인된 대상 목록(`ran`)과 전량 기준 목록(`expected`)을
   # `outputs`로 넘겨 `PR CI gate`가 합집합 == 전량(빠진 것 0 · 겹친 것 0 · 선택 밖 0)을 기계로 대조한다.
@@ -921,7 +921,9 @@ jobs:
       expected: ${{ steps.run_pack.outputs.expected }}
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        # 배포 DB(infra/rust/docker-compose.rust.yml · infra/railway/railway.json)와 같은 digest 핀(#7275).
+        # 떠다니는 :pg18 태그는 기반 OS·tzdata 판이 말없이 바뀐다. 판 올리기는 의존성 갱신 칸에서 핀 전부를 함께.
+        image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0
         env:
           POSTGRES_USER: momo
           POSTGRES_PASSWORD: momo
@@ -992,7 +994,9 @@ jobs:
       expected: ${{ steps.run_pack.outputs.expected }}
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        # 배포 DB(infra/rust/docker-compose.rust.yml · infra/railway/railway.json)와 같은 digest 핀(#7275).
+        # 떠다니는 :pg18 태그는 기반 OS·tzdata 판이 말없이 바뀐다. 판 올리기는 의존성 갱신 칸에서 핀 전부를 함께.
+        image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0
         env:
           POSTGRES_USER: momo
           POSTGRES_PASSWORD: momo

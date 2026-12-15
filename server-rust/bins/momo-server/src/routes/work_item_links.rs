@@ -41,7 +41,8 @@ use crate::routes::shared::{agent_tenant_tx, epoch_ms, workspace_scope, DbReject
 use crate::routes::work_item_events::{enforce_durable_event_cap_in_tx, record_link_event_in_tx};
 use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_items::{
-    parse_number, person_session, visible_item_in_tx, HUMAN_ONLY, NOT_FOUND,
+    emit_work_item_changed_frame_in_tx, parse_number, person_session, visible_item_in_tx,
+    HUMAN_ONLY, NOT_FOUND,
 };
 use crate::AppState;
 
@@ -470,7 +471,12 @@ pub async fn attach(
                     conn, workspace_id, item_id, item_number, home, origin, caller, "link_attached", row.0,
                 )
                 .await?;
-                Ok(recorded.map(|_| link_dto(row)))
+                if let Err(refusal) = recorded {
+                    return Ok(Err(refusal));
+                }
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                    .await?;
+                Ok(Ok(link_dto(row)))
             })
         })
         .await,
@@ -542,6 +548,8 @@ pub async fn confirm(
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                    .await?;
                 let row = load_link_in_tx(conn, workspace_id, item_id, link_id)
                     .await?
                     .ok_or(sqlx::Error::RowNotFound)?;
@@ -604,7 +612,7 @@ pub async fn detach(
                 .bind(caller)
                 .execute(&mut *conn)
                 .await?;
-                record_link_event_in_tx(
+                let recorded = record_link_event_in_tx(
                     conn,
                     workspace_id,
                     item_id,
@@ -615,8 +623,13 @@ pub async fn detach(
                     "link_detached",
                     link_id,
                 )
-                .await
-                .map(|recorded| recorded.map(|_| ()))
+                .await?;
+                if let Err(refusal) = recorded {
+                    return Ok(Err(refusal));
+                }
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                    .await?;
+                Ok(Ok(()))
             })
         })
         .await,

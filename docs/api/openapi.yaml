@@ -498,9 +498,11 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           description: >
-            `model_vault_closed` - a stored model vault envelope could not be
-            opened; the call closes without falling back to legacy, env, or
-            backup keys.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model
+            vault door is not configured or does not answer; nothing is read out
+            or sent. `model_vault_closed` - a stored model vault envelope could
+            not be opened; the call closes without falling back to legacy, env,
+            or backup keys.
           content:
             application/json:
               schema:
@@ -644,6 +646,10 @@ paths:
             decoder slots stay taken for 15 seconds after the model has answered, the
             picture is given up (it was billed) and the call is not repeated: the server
             holds it and asks for a slot again meanwhile.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            door, which alone opens the team key and calls the model, is not configured
+            or does not answer; nothing is sent and nothing is stored.
+            `model_vault_closed` - a stored model vault envelope could not be opened.
           content:
             application/json:
               schema:
@@ -4145,7 +4151,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          description: The server has no `PROVIDER_LINK_MASTER_KEY`.
+          description: >
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            seal door, which alone seals and stores the key, is not configured or does
+            not answer; nothing is stored. `model_vault_installation_id_required` -
+            new envelope writes are on but `MOMO_INSTANCE_ID` is not set.
           content:
             application/json:
               schema:
@@ -4827,16 +4837,68 @@ paths:
       summary: List the work items the caller can see, highest number first.
       description: >
         Only items whose home channel the caller is an active member of. No total;
-        `nextCursor` appears only when more rows follow. A query parameter other
-        than `cursor` and `limit` is a 400.
+        `nextCursor` appears only when more rows follow. An unknown query parameter
+        or an unknown value is a 400 (#7266, ADR-0222 증보 2026-12-14 H6 · H9). Every
+        filter is applied inside the visibility predicate, so the page size, the
+        cursor and `counts` never count a filtered-out row. `group=open` (default)
+        lists the open items; the done group (done and cancelled) is read apart.
+        Each row carries `activity`, decided by the server for this caller from
+        runs and approval cards in channels the caller is a member of. `counts`
+        are by state only, in the same scope; when the team view is filtered to
+        another person's assignee the done count is left out and `group=done` is
+        a 400. On a list row the caller is neither assigned to nor registered,
+        `closedAtMs` and `closedByMemberId` are left out unless the caller is a
+        workspace admin.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
+        - name: view
+          in: query
+          required: false
+          description: "`mine` (assigned to the caller) or `team` (default)."
+          schema:
+            type: string
+            enum: [mine, team]
+        - name: assignee
+          in: query
+          required: false
+          description: A member id. The team view only; with `view=mine` it is a 400.
+          schema:
+            type: string
+            format: uuid
+        - name: channel
+          in: query
+          required: false
+          description: A home channel id.
+          schema:
+            type: string
+            format: uuid
+        - name: doer
+          in: query
+          required: false
+          description: "`agent` when a run the caller can see is bound to the item, else `person`."
+          schema:
+            type: string
+            enum: [person, agent]
+        - name: dot
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [none, working, approval]
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, done]
         - name: cursor
           in: query
           required: false
-          description: The `nextCursor` of the previous page (the last number it held).
+          description: >
+            The `nextCursor` of the previous page of the same query. A cursor from
+            another view or filter is a 400.
           schema:
             type: string
         - name: limit
@@ -4910,6 +4972,69 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [work-item]
+      operationId: updateWorkItem
+      summary: Edit a work item's title, description, open status or due date.
+      description: >
+        ADR-0222 amendment H5 · H7 (#7264). Visibility first (the same 404 as
+        `getWorkItem`), then authority: moving between planned and in_progress is open to
+        any active person who sees the item and is not a workspace guest; title,
+        description and due date to the assignee, the creator or a workspace
+        owner/admin. This route neither closes nor reassigns (`…/close`,
+        `…/assignee`). Each changed field leaves one server action line in the
+        progress log naming the field (not its text), and the home channel gets one
+        thin `work_item.changed` frame (id and number only). Audit `work_item.updated`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWorkItemRequest"
+      responses:
+        "200":
+          description: The item after the change (unchanged when every value was already so).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemResponse"
+        "400":
+          description: A malformed number, an empty body, an unknown field or a value outside its rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's app session, a workspace guest, or a text edit by someone other than the assignee, the creator or a workspace owner/admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The item is closed, or its progress log is full.
           content:
             application/json:
               schema:
@@ -5212,6 +5337,234 @@ paths:
               schema:
                 type: integer
                 minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/links:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemLinks
+      summary: Read a work item's PR and issue links and the server signal they move.
+      description: >
+        ADR-0222 데이터 계약 「링크」 (#7265). A person's full app session only; visibility is the
+        same as `getWorkItem` (the same 404 for a hidden or unknown number). `signal` is the
+        latest status among links that count: a link counts when a person attached it or a person
+        confirmed it. An agent's unconfirmed link is listed with `countsForSignal: false` and moves
+        no signal.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        "200":
+          description: The live (not detached) links in attach order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemLinkList"
+        "400":
+          description: A malformed number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or a workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [work-item]
+      operationId: attachWorkItemLink
+      summary: Attach a PR or issue link to a work item.
+      description: >
+        A non-guest person on the full app session who can see the item, or the item's doer agent.
+        The host must be exactly `github.com` or `linear.app` (https, no user info, port or
+        look-alike); any other URL is 400. The stored URL is canonical: query and fragment are
+        dropped and a GitHub owner and repository are lower-cased. Only an agent may report a
+        `state`, which is stored with origin `agent` (the only way `deployed` enters); a
+        person sending `state` is 400. `external` is written only by the signed GitHub receiver,
+        never by this route. Writes one progress row and one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttachWorkItemLinkRequest"
+      responses:
+        "201":
+          description: Attached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemLinkResponse"
+        "400":
+          description: A malformed number, a URL outside the allowed hosts or shapes, a bad state, or a body other than `{url, state?}`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A guest, a non-member, a developer connection, an agent that is not the item's doer, or a workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The item already holds this link (`work_item_link_exists`), or its progress-log cap for this origin is reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/links/{linkId}:
+    delete:
+      tags: [work-item]
+      operationId: detachWorkItemLink
+      summary: Detach a link from a work item (soft; the progress rows keep pointing at it).
+      description: >
+        A non-guest person, or the doer agent for its own unconfirmed link only (an agent cannot
+        detach a link a person confirmed or a link it did not attach). Writes one progress row and
+        one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: linkId
+          in: path
+          required: true
+          description: The link id (a UUID).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Detached.
+        "400":
+          description: A malformed number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A guest, a non-member, a developer connection, an agent that is not the item's doer, or an agent detaching a link it did not attach or a person confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number, or no live link has this id on it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The progress-log cap for this origin is reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/links/{linkId}/confirm:
+    post:
+      tags: [work-item]
+      operationId: confirmWorkItemLink
+      summary: Confirm that a link is the work item's own (a person only).
+      description: >
+        A non-guest person on the full app session only; an agent bearer has no confirm route
+        (403). Confirming makes an agent's link count for the item's server signal. Confirming an
+        already-confirmed link answers it unchanged and writes nothing; the first confirmer is
+        kept. Writes one progress row and one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: linkId
+          in: path
+          required: true
+          description: The link id (a UUID).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Confirmed (or already confirmed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemLinkResponse"
+        "400":
+          description: A malformed number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, a guest, or a non-member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number, or no live link has this id on it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The progress-log cap for this origin is reached.
           content:
             application/json:
               schema:
@@ -8524,13 +8877,15 @@ paths:
         `member_personal_hosted_connections` (absent = off) — so an entry this answer opens is not
         refused by the create for either reason. The switch itself, who set it and when are not
         part of it. A guest, an agent credential and another workspace are refused (403).
+        #7247: `oauthAvailable` is the caller's own answer to "can the connect door offer the
+        address (OAuth) arm" — the door reads it here, not from the admin connection list.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The one value.
+          description: The caller's value, and the optional OAuth cell.
           content:
             application/json:
               schema:
@@ -8539,6 +8894,14 @@ paths:
                 required: [canRegister]
                 properties:
                   canRegister: {type: boolean}
+                  oauthAvailable:
+                    type: boolean
+                    enum: [true]
+                    description: >
+                      ADR-0162 증보 11 P2 · 증보 14 EN3. Present (true) only when canRegister is
+                      true, this server's OAuth arm is open and the personal create takes
+                      authMode oauth; omitted otherwise. The admin list's own oauthAvailable is
+                      unchanged (owner/admin only).
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -9683,7 +10046,11 @@ paths:
       description: >
         Workspace row (defaults when never written: enabled, not paused, epoch 0),
         the rows of channels the caller can read, and the caller's own personal
-        pause. Rows are filtered by row-level security.
+        pause. Rows are filtered by row-level security. For active workspace owners
+        and admins only, `operatorSwitches` carries the two boolean operator switch
+        states (`readToolsEnabled`, `offServerDeliveryEnabled`) so the settings UI
+        can distinguish operator-disabled features; ordinary members (including
+        channel-only admins) and guests do not receive `operatorSwitches`.
       security:
         - bearerAuth: []
       parameters:
@@ -10359,7 +10726,10 @@ paths:
         are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
         before grouping, counting, ordering, and slicing. Per-request DB
         judgment work is bounded; any remainder continues on the next page via
-        an opaque sealed `nextCursor`. Topics with zero visible current items
+        an opaque sealed `nextCursor` (a page may be empty or short while
+        `nextCursor` is still present — keep following it until it is absent).
+        A topic holding more open items than the per-request cap reports the
+        visible items confirmed within the cap as `itemCount` (a lower bound). Topics with zero visible current items
         or unverifiable name provenance are omitted. Unreadable, empty, and
         nonexistent channels answer the same empty `200 {"topics":[]}` with
         zero hidden/total counts.
@@ -10417,7 +10787,9 @@ paths:
         bounded per-request judgment cap, grouped by channel in first-seen
         order; any remainder beyond the cap continues via an opaque sealed
         `nextCursor` (a page may return an empty `channels` list with
-        `nextCursor` when earlier candidates in a readable channel were hidden).
+        `nextCursor` when earlier candidates in a readable channel were hidden;
+        keep following it until it is absent). A topic holding more open items
+        than the per-request cap reports the visible items confirmed within the cap as `itemCount` (a lower bound).
         Channels with zero visible topics are absent and zero hidden/total
         counts appear anywhere in the payload or cursor.
       security:
@@ -10471,7 +10843,10 @@ paths:
         `MEMORY_TOPIC_READ_ENABLED=true` (default off). Human-only. Hidden
         topics (no channel permission, deleted name creator, guest history
         floor, zero valid items, foreign workspace) and nonexistent topic ids
-        return the exact same 404 byte for byte.
+        return the exact same 404 byte for byte. This read judges at most 1,500
+        items; if no visible item is confirmed by then, it answers with the same
+        404 (a topic with a confirmed visible item is returned with `itemCount`
+        limited to the items confirmed so far).
       security:
         - bearerAuth: []
       parameters:
@@ -10568,14 +10943,18 @@ paths:
       operationId: listAgentTeamMemoryGrants
       summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Full human
-        app session of an active workspace owner/admin only; all other roles
-        (non-admin agent owner, installation operator without target-workspace
-        admin role, ordinary member, channel admin, guest, agent bearer, admin
-        of another workspace) are refused with 403 and receive zero rows.
-        Returns each non-deleted agent's identity, classification, owner,
-        invocation scope, execution place, and current grant/opt-out state —
-        never memory titles, bodies, or counts.
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381). Full
+        human app session of an active workspace owner/admin only; all other
+        roles (non-admin agent owner, installation operator without
+        target-workspace admin role, ordinary member, channel admin, guest,
+        agent bearer, admin of another workspace) are refused with 403 and
+        receive zero rows. Returns each non-deleted agent's identity,
+        classification, owner, invocation scope, callable-by summary
+        (`owner_only` | `teammates`), execution place, auth location, model
+        license owner (`owner` | `team` | `external_runtime`), closed
+        four-state grant status (`not_granted` | `granted` | `revoked` |
+        `owner_opted_out`), and detailed grant/opt-out timestamps — never
+        memory titles, bodies, or counts.
       security:
         - bearerAuth: []
       parameters:
@@ -12091,7 +12470,8 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Active channel membership required.
+          description: >
+            Active channel membership required, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
           content:
             application/json:
               schema:
@@ -12531,7 +12911,7 @@ paths:
             by somebody else, or (ADR-0188 R0, `error.code:
             remote_host_shell_refused`) the session is a shell and the target is
             a member-scoped host — refused even for its owner, because a resume
-            writes a spawn and a remote host never spawns a shell.
+            writes a spawn and a remote host never spawns a shell, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
           content:
             application/json:
               schema:
@@ -13689,7 +14069,7 @@ paths:
           description: >
             Human bearer, wrong agent/run lineage, member-host owner mismatch,
             or (ADR-0188 R0, `error.code: remote_host_kill_only`) an
-            input/read/spawn addressed to a member-scoped host, or (ADR-0190 D4,
+            input/read/spawn addressed to a member-scoped host, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches), or (ADR-0190 D4,
             `error.code: local_session_no_control`) any control naming a shared
             local session (`origin=local_pty`), judged before the host-scope rule.
           content:
@@ -17850,7 +18230,10 @@ paths:
         so a card that pre-selects a member's laptop must be approved onto a
         workspace host or rejected; the card stays `pending` after the refusal.
         All three are judged before the first write, in that order (owner,
-        shell, agent). Expected failures (403/404/409)
+        shell, agent). ADR-0188 §8.14 X4 (#7238) — a Grok Build or Antigravity
+        spawn is refused with a 403 receipt `personal_host_only_tool` when the
+        host judged is shared or a member-scoped host the decider does not own;
+        the card stays `pending`. Expected failures (403/404/409)
         return the SAME receipt schema (not the generic error envelope) with
         a diagnostic `status`; the generic error envelope is used only for
         400 body/path mismatches, 401 auth failures, and the middleware's 403
@@ -19093,8 +19476,9 @@ paths:
         with an empty body, before a bearer is read.
 
 
-        Six tools, each a thin shell over a REST row and returning that row's body
-        unchanged — one per `oort` command, and search: `oort_me_whoami` (`GET
+        Nine tools, each a thin shell over a REST row and returning that row's body
+        unchanged — one per `oort` command, search, a reaction and two read marks:
+        `oort_me_whoami` (`GET
         …/dev-access/self`, `dev:identity`), `oort_me_channels` (`GET …/channels`,
         `dev:channels:read`), `oort_me_read` (`GET …/channels/{channelId}/messages`, or
         with `threadRootId` `…/messages/{rootId}/replies`, `dev:messages:read`),
@@ -19104,16 +19488,22 @@ paths:
         marks read; `approvalsPending` is always empty) and `oort_me_search` (`GET
         …/search/messages`, `dev:search`; `query`, `channelId`, `limit`, `cursor`; a
         channel-restricted token searches its chosen channels only, and the tool spends
-        the same per-token and per-member search budgets as the REST row) — and two with
+        the same per-token and per-member search budgets as the REST row) — two with
         no `oort` command yet (ADR-0216 amendment D17): `oort_me_dm_open` (`POST …/dms`,
-        `dev:dms:open`; `memberId`; finds or opens the 1:1 room, spends the token's write
+        `dev:dms:open`; `memberId`; finds or opens the 1:1 room, spends the connection's write
         budget and, when it changes state, the new-DM cap) and `oort_me_members` (`GET
         …/roster`, `dev:members:read`; `kind`, `limit`; the narrowed roster, with its own
-        per-token budget). There is no
+        per-connection budget) — and `oort_me_react` (`PUT` / `DELETE
+        …/messages/{messageId}/reactions/{emoji}`, `dev:reactions:write`), `oort_me_mark_read`
+        (`PUT …/channels/{channelId}/read-state`, `dev:read-state:write`) and
+        `oort_me_inbox_mark_read` (`PUT …/inbox/{itemId}/read`, `dev:read-state:write`); these
+        three spend the connection's one write budget with the send. There is no read-all
+        tool. There is no
         structure change, no approval decision and no proposal: the closed table
         keeps those out of a developer token's reach, so there is nothing to call.
         `tools/list` carries `annotations` on every entry (`readOnlyHint` is false for
-        `oort_me_post` and `oort_me_dm_open`, and the annotation is derived from the tool's scope), and
+        the five writing tools and `destructiveHint` true for the two read marks, all
+        derived from the tool's scope), and
         lists only the tools whose scope the token carries; a tool outside the token's
         scopes answers a call exactly as an unknown tool name does. The channel
         restriction, the membership check, the body allow-list (a send's arguments are
@@ -19931,25 +20321,36 @@ components:
         carries `q`, `limit`, `cursor` and `channel` only (anything else is 400
         `dev_field_not_allowed`); and each token has its own search budget (429 with
         `Retry-After`) beside the member's.
-        (L12) `POST …/dms` needs
+        (L10, L11) `PUT` / `DELETE …/messages/{messageId}/reactions/{emoji}` need
+        `dev:reactions:write` (amendment D21): a message whose channel is outside a
+        token's restriction is the 404 an unknown message gets. (L12) `POST …/dms` needs
         `dev:dms:open` (amendment D22): the body is `memberId` alone (anything else is
-        400 `dev_field_not_allowed`, nothing stored); it spends the token's write budget;
+        400 `dev_field_not_allowed`, nothing stored); it spends the connection's write budget;
         a call that makes a room, restores an archived one or restores a left seat spends
-        the token's new-DM cap (10 an hour, 30 a day; over it, 429 with `Retry-After` and
+        the connection's new-DM cap (10 an hour, 30 a day; over it, 429 with `Retry-After` and
         nothing stored) and leaves one `dm.opened_via_dev` audit row naming the room and
-        the token; a call that finds an open room spends no cap and writes no row. (L19)
+        the token; a call that finds an open room spends no cap and writes no row. (L13) `PUT
+        …/channels/{channelId}/read-state` and (L14) `PUT …/inbox/{itemId}/read` need
+        `dev:read-state:write` (amendment D23): the read-state body is one object carrying
+        `last_read_seq` only (anything else, or a body that is not an object, is 400
+        `dev_field_not_allowed`), and a token's read is always background, so it never sets
+        or clears a mark-unread; a channel outside the restriction is the 403 a non-member
+        gets; an inbox item whose channel the person left or that is outside the restriction
+        is the 404 an unknown item gets, and `unreadCount` counts inside the restriction.
+        L10, L11 and L14 take the path alone: a token's query or body there is 400
+        `dev_field_not_allowed`. A send, a DM open, a reaction and a read mark share the
+        connection's one write budget (a login lineage keeps it across refreshes). (L19)
         `GET …/roster` needs `dev:members:read` (amendment D28): the query is `kind` and
         `limit` only; each row is `id`, `kind`, `displayName`, `handle`, `role`, and
         for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
-        are never listed; each token has its own roster budget (10 a window). The alias
+        are never listed; each connection has its own roster budget (10 a window). The alias
         `…/members` stays closed.
-        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Two of
-        the amendment's new scopes (`dev:reactions:write`, `dev:read-state:write`) can be
-        issued but open no route of this table yet. Everything else is closed to a
-        developer token: making, listing or revoking developer tokens, passwords and
-        sessions, approval decisions, work spawns and permissions, structure changes,
-        message edits, deletes, pins, reactions and attachments, realtime subscriptions
-        and every inbox write.
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15); every one
+        of them opens a row of this table. Everything else is closed to a developer
+        token: making, listing or revoking developer tokens, passwords and sessions,
+        approval decisions, work spawns and permissions, structure changes, message
+        edits, deletes, pins, the reaction list and attachments, realtime subscriptions,
+        and the inbox and thread read-alls.
 
 
         **The inbox (L7), decided field by field.** For a developer token
@@ -23957,7 +24358,7 @@ components:
             label: {type: string}
             ownerId: {type: string, format: uuid}
             ownerDisplayName: {type: string}
-            harness: {type: string, enum: [claude_code, codex]}
+            harness: {type: string, enum: [claude_code, codex, grok_build, antigravity]}
             enabled: {type: boolean}
             mentionable: {type: boolean}
         subscriptionRetired:
@@ -24467,6 +24868,29 @@ components:
         memberId:
           type: string
           format: uuid
+    UpdateWorkItemRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >
+        ADR-0222 amendment H5 · H7. Only these four fields; any other field (the assignee, the
+        requester, the doer, the state) is a 400. null clears description and dueDate.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 4000
+        openStatus:
+          type: string
+          enum: [planned, in_progress]
+        dueDate:
+          type: string
+          nullable: true
+          format: date
     WorkItem:
       type: object
       description: >
@@ -24525,8 +24949,31 @@ components:
         closedByMemberId:
           type: string
           format: uuid
+        openStatus:
+          type: string
+          enum: [planned, in_progress]
+          description: >
+            Open items only (ADR-0222 amendment H5) — 예정 or 진행 중; an item opened before this
+            field existed reads planned. Absent on a closed item.
+        dueDate:
+          type: string
+          format: date
+          description: The due date, a day without a time (ADR-0222 amendment H7).
+        description:
+          type: string
+          maxLength: 4000
+          description: Plain text a person wrote; line breaks allowed (ADR-0222 amendment H7).
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
+        activity:
+          type: string
+          enum: [none, working, approval]
+          description: >
+            List rows only (#7266, ADR-0222 증보 H6). `approval` while a pending card of a
+            run bound to the item waits in a channel the caller is in, on a run in a
+            channel the caller is in; else `working` while an unfinished run bound to
+            the item is in a channel the caller is in; else `none`. A closed item is
+            `none`.
     WorkItemPendingHandoff:
       type: object
       description: >
@@ -24693,17 +25140,112 @@ components:
       properties:
         workItem:
           $ref: "#/components/schemas/WorkItem"
+    AttachWorkItemLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 512
+          description: An https URL on exactly `github.com` (pull, issue, commit, tree, release tag) or `linear.app` (issue).
+        state:
+          type: string
+          enum: [open, awaiting_review, ci_passed, ci_failed, merged, closed, deployed]
+          description: Agent only; a person sending it is 400.
+    WorkItemLink:
+      type: object
+      required: [id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal, createdAtMs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        system:
+          type: string
+          enum: [github, linear]
+        kind:
+          type: string
+          enum: [pr, branch, commit, issue, release]
+        url:
+          type: string
+        attachedByKind:
+          type: string
+          enum: [human, agent]
+        attachedByMemberId:
+          type: string
+          format: uuid
+        confirmedByMemberId:
+          type: string
+          format: uuid
+        confirmedAtMs:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [open, awaiting_review, ci_passed, ci_failed, merged, closed, deployed]
+        stateOrigin:
+          type: string
+          enum: [agent, external]
+        stateAtMs:
+          type: integer
+          format: int64
+        countsForSignal:
+          type: boolean
+          description: Whether this link may move the item's server signal (a person attached or confirmed it).
+        createdAtMs:
+          type: integer
+          format: int64
+    WorkItemLinkSignal:
+      type: object
+      required: [linkId, state, stateOrigin]
+      properties:
+        linkId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [open, awaiting_review, ci_passed, ci_failed, merged, closed, deployed]
+        stateOrigin:
+          type: string
+          enum: [agent, external]
+    WorkItemLinkList:
+      type: object
+      required: [links]
+      properties:
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemLink"
+        signal:
+          $ref: "#/components/schemas/WorkItemLinkSignal"
+    WorkItemLinkResponse:
+      type: object
+      required: [link]
+      properties:
+        link:
+          $ref: "#/components/schemas/WorkItemLink"
     WorkItemList:
       type: object
-      required: [workItems]
+      required: [workItems, counts]
       properties:
         workItems:
           type: array
           items:
             $ref: "#/components/schemas/WorkItem"
+        counts:
+          type: object
+          additionalProperties: false
+          required: [open]
+          description: Counts by state in the list's own scope; never by person.
+          properties:
+            open:
+              type: integer
+            done:
+              type: integer
+              description: Absent when the team view is filtered to another person's assignee.
         nextCursor:
           type: string
-          description: Present only when more rows follow.
+          description: Present only when more rows follow; bound to the query that produced it.
     WorkItemEventKind:
       type: string
       description: Linear-aligned closed activity vocabulary (ADR-0222 D3).
@@ -26421,7 +26963,7 @@ components:
       additionalProperties: false
       required: [harness]
       properties:
-        harness: {type: string, enum: [claude_code, codex]}
+        harness: {type: string, enum: [claude_code, codex, grok_build, antigravity]}
         alias: {type: string, description: "The member handle (2-32 of a-z, 0-9, '_', '-'); lower-cased. Required unless agentMemberId is given or the agent already exists."}
         displayName: {type: string, maxLength: 100, description: Defaults to the alias.}
         agentMemberId: {type: string, format: uuid, description: "Convert the caller's own existing owner_only subscription agent of this harness in place (#3567). alias must be omitted."}
@@ -26433,7 +26975,7 @@ components:
         id: {type: string, format: uuid}
         handle: {type: string}
         displayName: {type: string}
-        harness: {type: string, enum: [claude_code, codex]}
+        harness: {type: string, enum: [claude_code, codex, grok_build, antigravity]}
         enabled: {type: boolean}
         label: {type: string, description: "The owner's display name + \"의 개인 에이전트\"."}
 
@@ -28653,7 +29195,7 @@ components:
         itemCount:
           type: integer
           minimum: 1
-          description: Count of currently valid, visible items only; zero-item topics are omitted.
+          description: Count of currently valid, visible items only; zero-item topics are omitted. A topic holding more open items than the per-request judgment cap reports the visible items confirmed within the cap (a lower bound, never the cap value or a hidden count).
         summary:
           type: string
           description: Present only when every summary source item and all its evidence pass; absent otherwise.
@@ -28841,6 +29383,22 @@ components:
       properties:
         paused: {type: boolean}
 
+    MemoryOperatorSwitches:
+      type: object
+      additionalProperties: false
+      description: >
+        Operator-level memory feature switches exposed to active workspace owners
+        and admins only (ADR-0196 증보 2026-12-02 · ADR-0229 D3, #7377). Omitted
+        for ordinary members and guests.
+      required: [readToolsEnabled, offServerDeliveryEnabled]
+      properties:
+        readToolsEnabled:
+          type: boolean
+          description: Whether `MEMORY_READ_TOOLS_ENABLED` is turned on (default false).
+        offServerDeliveryEnabled:
+          type: boolean
+          description: Whether `MEMORY_OFF_SERVER_DELIVERY_ENABLED` is turned on (default false).
+
     MemorySettingsResponse:
       type: object
       required: [workspace, channels, me]
@@ -28851,6 +29409,7 @@ components:
           description: Channels with an explicit row that the caller can read.
           items: {$ref: "#/components/schemas/ChannelMemorySettings"}
         me: {$ref: "#/components/schemas/MemberMemorySettings"}
+        operatorSwitches: {$ref: "#/components/schemas/MemoryOperatorSwitches"}
 
     MemoryNotice:
       type: object
@@ -28961,7 +29520,11 @@ components:
         - status
         - classificationStatus
         - invocationScope
+        - callableBy
         - executionPlace
+        - authLocation
+        - modelLicenseOwner
+        - grantState
         - adminGranted
         - ownerOptedOut
         - canReadTeamMemory
@@ -28974,9 +29537,19 @@ components:
         classificationStatus: {type: string, enum: [classified, pending]}
         owner: {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
         invocationScope: {type: string, enum: [owner_only, workspace]}
+        callableBy: {type: string, enum: [owner_only, teammates]}
         executionPlace:
           type: string
           enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        authLocation:
+          type: string
+          enum: [local_device, hermes, server_vault, external_provider]
+        modelLicenseOwner:
+          type: string
+          enum: [owner, team, external_runtime]
+        grantState:
+          type: string
+          enum: [not_granted, granted, revoked, owner_opted_out]
         adminGranted: {type: boolean}
         grantedByMemberId: {type: string, format: uuid}
         grantedAtMs: {type: integer, format: int64}
@@ -28985,6 +29558,28 @@ components:
         ownerOptedOut: {type: boolean}
         ownerOptedOutAtMs: {type: integer, format: int64}
         canReadTeamMemory: {type: boolean}
+
+    TeamMemoryAdminNotice:
+      type: object
+      description: >
+        One team-memory administrator notification merged on the first page of
+        `GET /v1/workspaces/{workspaceId}/inbox` (`teamMemoryNotices`, full human
+        person session only; #7381). Carries only the agent name and the changed
+        fact — never memory titles, bodies, or counts.
+      required:
+        - id
+        - kind
+        - summaryLine
+        - createdAt
+        - readAt
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [rollout_required, teammate_call_enabled]}
+        agentMemberId: {type: string, format: uuid}
+        actorMemberId: {type: string, format: uuid}
+        summaryLine: {type: string, maxLength: 280}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
 
     AgentTeamMemoryGrantListResponse:
       type: object
@@ -36870,3 +37465,4 @@ components:
           format: date-time
         components:
           $ref: '#/components/schemas/InstallationStatusComponents'
+

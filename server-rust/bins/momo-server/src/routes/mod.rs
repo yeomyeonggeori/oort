@@ -14,6 +14,8 @@ pub mod agent_owner_notifications;
 /// ADR-0162 / HAP-E2 — stateless dual-era MCP Agent Port.
 pub mod agent_port;
 pub mod agent_port_events;
+/// ADR-0196 증보 2026-12-02 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ② (#7382) — Agent Port memory entry gate ①.
+pub mod agent_port_memory_gate;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
 pub mod agent_provider_pin;
@@ -95,6 +97,8 @@ pub mod member_lifecycle;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and settings (RLS-filtered).
 pub mod memory;
 pub mod messages;
+// ADR-0234 D3 (#6857): operator-token Prometheus text at GET /metrics.
+pub mod metrics;
 /// ADR-0147 증보 2026-12-02 D1 · 로18 ① (#6510) — per-key optional spend limits and workspace
 /// period spend estimates (strict workspace-scoped human session; never operator-elevated).
 pub mod model_key_limits;
@@ -168,7 +172,10 @@ pub mod work_instructions;
 pub mod work_item_events;
 /// #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — departure handoff queue, home-channel manager notifications, and held question cards.
 pub mod work_item_handoffs;
+/// #7265 (ADR-0222 원장-3) — work item links (PR · issue), human confirm.
 pub mod work_item_links;
+/// #7266 (ADR-0222 증보 2026-12-14 H6 · H9) — the work-item list: views, filters, dots and counts in SQL.
+pub mod work_item_list;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
 pub mod work_items;
 pub mod work_kill;

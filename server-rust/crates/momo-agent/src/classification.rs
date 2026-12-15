@@ -429,6 +429,47 @@ pub fn pending_guard_allows(
     }
 }
 
+/// Whether the widening guard refuses this agent's outbound-connection channel range
+/// (ADR-0198 증보 3 D8, #6581): a `Pending` row keeps the range it held when it was
+/// moved, so nothing may add a channel to it. A missing agent row is not blocked here
+/// (the caller's own lookup refuses it).
+pub async fn invocation_widening_blocked_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        match load_agent_classification_in_tx(conn, workspace_id, agent_member_id).await? {
+            Some((classification, status)) => !pending_guard_allows(
+                status,
+                classification,
+                PendingBlockedAction::InvocationWidening,
+            ),
+            None => false,
+        },
+    )
+}
+
+/// [`invocation_widening_blocked_in_tx`] for the agent a hosted connection belongs to.
+pub async fn invocation_widening_blocked_for_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<bool, DbError> {
+    let agent: Option<Uuid> = sqlx::query_scalar(
+        "SELECT agent_member_id FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match agent {
+        Some(agent) => invocation_widening_blocked_in_tx(conn, workspace_id, agent).await,
+        None => Ok(false),
+    }
+}
+
 /// Read an agent row's stored classification pair inside a tenant transaction.
 ///
 /// Returns `Ok(None)` when the agent row does not exist in `workspace_id`. Any

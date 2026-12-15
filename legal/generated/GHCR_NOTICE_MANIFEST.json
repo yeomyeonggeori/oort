@@ -7,7 +7,7 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "b15df7ba9f76ff60b8f3e6151897d1bf2231f2830a5be10a27720721f8f17544",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "9e2e8fce22d40dec6b42615d87e6335c96aba389bc05da33a3c34c9a56ac2bdb",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "ad47cb710d2fe38d6740e1a1b1f6cd2ad5f33832d6d3e9d4631be974983aa762"
@@ -15,7 +15,7 @@
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
     "clients_web_package_lock_sha256": "1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26",
-    "server_rust_cargo_lock_sha256": "f2d390d0740816273aaab62d80788f823019e3e171455f992f7cb0350e2b0c5c",
+    "server_rust_cargo_lock_sha256": "579845fd9c620c2c0e2051e4e576b23255257782de82d28d7c9098131a5fcf3e",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "b15df7ba9f76ff60b8f3e6151897d1bf2231f2830a5be10a27720721f8f17544",
-    "sha256_manifest_sha256": "13e7813ef3a09cca86727fa7d8dedc958dd30694495a05a0536606077084871b"
+    "bundle_sha256": "9e2e8fce22d40dec6b42615d87e6335c96aba389bc05da33a3c34c9a56ac2bdb",
+    "sha256_manifest_sha256": "940cf445ffef07e9698af218f04c40a114bfcc07d68434a6f4c474f05d170731"
   },
   "packages": [
     {
@@ -1340,7 +1340,7 @@
       "repository": "https://github.com/RustCrypto/crypto-bigint",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.7.6"
+      "version": "0.7.12"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]",
@@ -1424,7 +1424,7 @@
       "repository": "https://github.com/RustCrypto/utils",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.4.5"
+      "version": "0.4.9"
     },
     {
       "copyright": "Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.; Copyright (c) 2016-2021 Henry de Valence. All rights reserved.; Copyright (c) 2012 The Go Authors. All rights reserved.; copyright notice, this list of conditions and the following disclaimer",
@@ -1798,7 +1798,7 @@
       "repository": "https://github.com/RustCrypto/signatures",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.17.0"
+      "version": "0.17.1"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright 2018-2022 RustCrypto Developers",
@@ -1877,7 +1877,7 @@
       "repository": "https://github.com/RustCrypto/traits",
       "source": "package-tree",
       "spdx": "Apache-2.0 OR MIT",
-      "version": "0.14.1"
+      "version": "0.14.3"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]",

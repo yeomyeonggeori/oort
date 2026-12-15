@@ -676,6 +676,14 @@ const SERVE_TOPIC_COLS: &str = "requester_member_id, answer_channel_id, topic_id
 /// memory switch is off, or no topic passes all four field rules. Calls `mem_serve_topics`, which
 /// derives requester, answer channel, and restricted-run status from the `agent_run` row in DB
 /// (#6544) and delegates directly to `mem_read_topics_core` — zero post-filtering in Rust.
+///
+/// **First page only (#6597, intentional).** The worker path never follows the continuation
+/// watermark: `mem_serve_topics` does not return it and `SERVE_TOPIC_COLS` does not select it.
+/// A page is bounded by the per-request judgment cap, so `None` / a short list means "nothing
+/// shown on the first page", NOT "no topic exists for this answer" — a caller must never turn an
+/// empty result into a claim that the team has no memory on a subject. Before this feeds the answer
+/// assembly as an exhaustive source, add a `next_before_*` pair to `mem_serve_topics` and loop
+/// here (limits: ADR-0196 증보 「주제 읽기 상한」).
 pub async fn serve_topics(
     conn: &mut PgConnection,
     run_id: Uuid,
@@ -1343,115 +1351,7 @@ pub fn local_day_bounds(
     (start, start + Duration::days(1))
 }
 
-/// Does the text look like it carries a credential? Checked *before* a body is sent to a
-/// model; a hit replaces the body with a placeholder (the message still counts as evidence,
-/// so deleting it still hides the digest). A conservative token-shape scan, not a guarantee.
-pub fn looks_like_secret(text: &str) -> bool {
-    const PREFIXES: [&str; 15] = [
-        "sk-",
-        "sk_live_",
-        "sk_test_",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "xapp-",
-        "glpat-",
-        "AIza",
-        "AKIA",
-        "ya29.",
-        "SG.",
-        "whsec_",
-    ];
-    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY") {
-        return true;
-    }
-    text.split(|c: char| {
-        c.is_whitespace()
-            || matches!(
-                c,
-                '"' | '\'' | '`' | ',' | ';' | '(' | ')' | '<' | '>' | '=' | ':'
-            )
-    })
-    .any(|token| {
-        let token = token
-            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-' && c != '.');
-        if token.len() < 16 {
-            return false;
-        }
-        if PREFIXES.iter().any(|p| token.starts_with(p)) && token.len() >= 20 {
-            return true;
-        }
-        // JWT: three base64url parts, the first starting `eyJ`.
-        token.starts_with("eyJ") && token.matches('.').count() == 2
-    }) || has_bearer_credential(text)
-        || has_url_credential(text)
-        || has_prose_password(text)
-}
-
-/// `scheme://user:pass@host` — a password inside a URL.
-fn has_url_credential(text: &str) -> bool {
-    text.match_indices("://").any(|(at, _)| {
-        let scheme_ok = text[..at]
-            .chars()
-            .rev()
-            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
-            .last()
-            .is_some_and(|c| c.is_ascii_alphabetic());
-        let rest = &text[at + 3..];
-        let authority: &str = rest
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or("");
-        scheme_ok
-            && authority.split_once('@').is_some_and(|(userinfo, _)| {
-                userinfo
-                    .split_once(':')
-                    .is_some_and(|(user, pass)| !user.is_empty() && !pass.is_empty())
-            })
-    })
-}
-
-/// Prose such as 「비밀번호는 abc12345」 / "password is hunter22": a password keyword, an optional
-/// connector, then a value whose first six characters are printable ASCII and which holds a digit
-/// or a symbol (so 「비밀번호는 짧게」 and "password is required" are prose, not secrets).
-fn has_prose_password(text: &str) -> bool {
-    const KEYWORDS: [&str; 6] = ["비밀번호", "패스워드", "암호", "password", "passwd", "pwd"];
-    let lower = text.to_lowercase();
-    KEYWORDS.iter().any(|keyword| {
-        lower.match_indices(keyword).any(|(at, _)| {
-            let mut rest = lower[at + keyword.len()..].trim_start();
-            if let Some(stripped) = rest
-                .strip_prefix(['는', '은', '이', '가', ':', '='])
-                .or_else(|| {
-                    let after = rest.strip_prefix("is")?;
-                    after.starts_with(char::is_whitespace).then_some(after)
-                })
-            {
-                rest = stripped.trim_start();
-            }
-            let token = rest.split_whitespace().next().unwrap_or("");
-            let head_ok = token.chars().take(6).count() == 6
-                && token.chars().take(6).all(|c| c.is_ascii_graphic());
-            head_ok
-                && token
-                    .chars()
-                    .any(|c| c.is_ascii_digit() || "!@#$%^&*".contains(c))
-        })
-    })
-}
-
-fn has_bearer_credential(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.match_indices("bearer ").any(|(at, _)| {
-        text[at + 7..].split_whitespace().next().is_some_and(|t| {
-            t.len() >= 20
-                && t.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "-._~+/=".contains(c))
-        })
-    })
-}
+pub use crate::memory_sensitive::{detect_sensitive_shape, looks_like_secret, SensitiveKind};
 
 #[cfg(test)]
 mod tests {
@@ -1524,6 +1424,26 @@ mod tests {
         for text in shapes["negatives"].as_array().unwrap() {
             let text = text.as_str().unwrap();
             assert!(!looks_like_secret(text), "should be prose: {text}");
+        }
+        for (kind_key, samples) in shapes["pii_positives"].as_object().unwrap() {
+            let expected = SensitiveKind::from_fixture_key(kind_key).expect("known pii kind");
+            for parts in samples.as_array().unwrap() {
+                let text: String = parts
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p.as_str().unwrap())
+                    .collect();
+                assert_eq!(
+                    detect_sensitive_shape(&text),
+                    Some(expected),
+                    "should match pii kind {kind_key}"
+                );
+            }
+        }
+        for text in shapes["pii_negatives"].as_array().unwrap() {
+            let text = text.as_str().unwrap();
+            assert!(!looks_like_secret(text), "should not match pii: {text}");
         }
     }
 

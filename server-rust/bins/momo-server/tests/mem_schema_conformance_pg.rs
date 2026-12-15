@@ -498,6 +498,8 @@ async fn build_world(su: &PgPool) -> World {
         ),
     )
     .await;
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let mut runs = Vec::new();
     // #3169: a receipt's requester must be the run's own (derived from its trigger message), so the
     // two same-workspace runs are triggered by alice's messages, as a mention would be.
@@ -1760,7 +1762,8 @@ async fn identity_gucs_do_not_outlive_the_transaction() {
 /// Definer functions reserved for `momo_app` (not PUBLIC, no other runtime role): the API entry points
 /// (#3212 reset/notice, #3208 edit/forget, #3169 accept/reject, #3172 revert, #3168 search) and the four
 /// RLS policy helpers the reading role evaluates (#4381, migration 147).
-const API_ONLY: [&str; 14] = [
+const API_ONLY: [&str; 15] = [
+    "mem_agent_port_gate",
     "mem_reset_workspace",
     "mem_summary_provider",
     "mem_edit_item",
@@ -2451,8 +2454,24 @@ fn migration_path() -> PathBuf {
 /// The allow-list self-check is restated by every migration that adds a definer function (101 and 102
 /// are merged and stay untouched, #3191 M-6); the newest one is the one that matches the real state.
 fn worker_migration_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../server/Migrations/207_mem_topic_read.sql")
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations");
+    let mut matches: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .expect("read server/Migrations")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with("_mem_run_read_tools_gate.sql"))
+        })
+        .collect();
+    matches.sort();
+    matches.pop().unwrap_or_else(|| {
+        panic!(
+            "expected a *_mem_run_read_tools_gate.sql migration in {}",
+            dir.display()
+        )
+    })
 }
 
 /// M-1 / L-9: the lock block is one text in the two bootstrap files, compared byte for byte (stronger
@@ -2632,11 +2651,12 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 87] = [
+const DEFINER_ALLOW_LIST: [&str; 89] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
     "mem_advance_cursor(uuid,bigint,uuid,timestamp with time zone)",
+    "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)",
     "mem_apply_digest(uuid,uuid,text,bigint,bigint,text,uuid[],text,text,text,uuid[],timestamp with time zone[],timestamp with time zone)",
     "mem_channel_eligible(uuid)",
     "mem_channel_switch(uuid)",
@@ -2690,6 +2710,7 @@ const DEFINER_ALLOW_LIST: [&str; 87] = [
     "mem_reset_workspace(bigint)",
     "mem_reserve_tokens(bigint,bigint)",
     "mem_revert_consolidation(uuid)",
+    "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)",
     "mem_search_items(text,integer,uuid,text)",
     "mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)",
     "mem_search_items_for(uuid,text,integer,uuid)",

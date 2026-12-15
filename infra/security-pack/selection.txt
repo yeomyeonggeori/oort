@@ -23,7 +23,15 @@ tenant-isolation momo-messaging status_reaction_pg
 tenant-isolation momo-relay relay_conformance_pg
 tenant-isolation momo-relay room_floor_routing_pg
 tenant-isolation momo-agent-worker group_dm_memory_exclusion_pg
+tenant-isolation momo-agent-worker memory_digest_audience_floor_pg
+tenant-isolation momo-agent-worker memory_team_memory_grant_serving_pg
+tenant-isolation momo-agent-worker memory_read_tools_gate_pg
+tenant-isolation momo-server agent_port_memory_gate_pg
+tenant-isolation momo-server memory_operator_switches_pg
+tenant-isolation momo-agent-worker memory_operator_switches_pg
+tenant-isolation momo-server mem_proposal_evidence_shared_pg
 tenant-isolation momo-server agent_read_origin_pg
+tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
 tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
@@ -45,6 +53,9 @@ auth momo-server dev_login_oauth_conformance_pg
 auth momo-server human_mcp_conformance_pg
 auth momo-server status_reaction_doors_pg
 approval momo-server approval_push_audience_conformance_pg
+approval momo-agent-worker approval_resume_context_pg
+approval momo-server agent_team_memory_notifications_pg
+approval momo-notifier team_memory_rollout_sweep_pg
 approval momo-server tool_grants_conformance_pg
 approval momo-server hosted_inplace_grant_conformance_pg
 approval momo-server expression_self_register_pg
@@ -64,3 +75,6 @@ webhook momo-server webhook_admin_conformance_pg
 webhook momo-server webhook_inbound_conformance_pg
 webhook momo-webhook-sender webhook_delivery_conformance_pg
 tenant-isolation momo-workspace-actions agent_channel_open_pg
+# #7274: 표현 표본(scripts/sample_expression_contract.py)을 OpenAPI 런타임 게이트와 같은 판으로 끝까지 돌린다.
+# 사진 길 계약(문 없는 배포 = 503 model_vault_sealer_unavailable)이 바뀌면 PR 단계에서 빨강이 된다.
+attachment momo-server expressions_pg

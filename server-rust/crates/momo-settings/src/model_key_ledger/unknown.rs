@@ -4,7 +4,9 @@
 use super::{
     evaluate_pre_call_reserve, AttemptCostState, PreCallReserveCheckInput, ReserveOutcome,
 };
-use crate::model_key_policy::{UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS};
+use crate::model_key_policy::{
+    ModelKeyStopReason, UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
+};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -42,6 +44,17 @@ pub enum Stop {
     StoppedRun,
     ConfirmationRequired,
     Cooldown,
+}
+
+impl Stop {
+    /// Unified stop reason shared with `model_key_policy` and `model_key_ledger` (#6592).
+    pub fn stop_reason(self) -> ModelKeyStopReason {
+        match self {
+            Self::StoppedRun | Self::ConfirmationRequired | Self::Cooldown => {
+                ModelKeyStopReason::Unknown
+            }
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

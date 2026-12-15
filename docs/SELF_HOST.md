@@ -1075,6 +1075,10 @@ new secrets). Do not try to wipe another checkout's stack with this tree's
 `--compose down -v` — a live other checkout using the same project/volume
 is refused ([two checkouts](#using-two-checkouts-at-once)).
 
+## Monitoring
+
+`GET /metrics` gives Prometheus text from the api process alone (worker numbers come from the heartbeat table each worker writes; no worker opens a port). It is off by default: set `OORT_METRICS_ENABLED=true` **and** `OORT_STATUS_TOKEN` (32+ random bytes, distinct from every other key) in the api's env — the switch without the token refuses to boot. Scrape it over the private network (the compose network, or `api.railway.internal:8080` on Railway), sending the token in the `X-Oort-Status-Token` header (Prometheus: `http_headers` in the scrape config); without it, with a wrong one, or with any `Authorization` header the answer is 401, and repeated failures from one address get 429. Every edge Caddyfile answers `/metrics` with an explicit 403, so it is never reachable from the public origin. Labels are a closed list (`service` · `kind` · `route_group` · `status_class` · `version` and the reserved `format` · `result` · `reason` · `stage`) and never carry a workspace, channel, member or address id. For log shippers, `LOG_FORMAT=json` writes one JSON object per log line (unset keeps the text format; an unreadable value keeps the text format and says so in one line); secrets are hidden the same way in both. `LOG_FORMAT` applies to the api process only (the workers keep the text format). `http_headers` in a Prometheus scrape config needs Prometheus 2.52 or newer; on an older one, put the token through a proxy that adds the header.
+
 ## When stuck
 
 | Symptom | Cause and action |
@@ -1218,6 +1222,55 @@ and order ACME.
 | Edge | `local.override.yml` + `Caddyfile.local` (`:80`) | `caddy.override.yml` + `Caddyfile` (`{$OORT_SITE_ADDRESS}`), on top of `local.override.yml` (archive volume) |
 | Address | `http://localhost:<port>` | Operator-declared `https://<host>` |
 | CSP connect-src | loopback `ws://localhost:*` / `ws://127.0.0.1:*` | `OORT_CSP_CONNECT_SRC` derived by `--public-origin` |
+
+## Installation ID (`MOMO_INSTANCE_ID`)
+
+`MOMO_INSTANCE_ID` names this installation. `api` and `agent-worker` read
+the same value, and the model vault binds every new-format key it seals to it
+(ADR-0228 D4). **Set it once and never change it.** With a different value the
+keys sealed under the old one no longer open: the worker closes those calls
+instead of falling back to the server's env key. The stored keys are not
+rewritten, so the fix is to put the old value back on both `api` and
+`agent-worker` and restart them; the keys open again. Restore it **before**
+entering any key again: a key saved while the changed value was live is sealed
+to that value and has to be entered once more after the restore. Only if the
+old value is lost do the model keys have to be entered again.
+
+- **Env file installs.** `scripts/self_host_env.sh` writes it once. On an
+  existing env file (including `--ensure-managed-keys`, which `scripts/oort upgrade`
+  runs) it only adds the line when it is missing and never rewrites a value
+  that is already there. A missing line is filled from an exported
+  `MOMO_INSTANCE_ID` if there is one, otherwise with a new random value.
+- **Back it up, but apart from the dump.** `scripts/oort backup` dumps the database
+  only. Keep a copy of the env file (`infra/rust/local.secrets.env`, mode
+  0600) in a **separate place** (a secrets manager or another encrypted
+  location), never in the same archive, folder or bucket as the dump: the
+  env file holds the master keys, and one leaked dump would then carry the
+  ciphertext and its keys together (ADR-0228 D4). A restore needs the same
+  `MOMO_INSTANCE_ID` (and the same master keys) for the restored model keys to open.
+- **Platforms (Railway and other T2) have no env file.** The platform output
+  (`--platform railway`) prints a new random value for every generated secret
+  that is not exported — `MOMO_INSTANCE_ID` and the master keys included. Never paste a
+  fresh render over an existing project, and never write the output over your existing
+  local copy of the secrets (the shell empties a `>` target before the script runs). Either export every value already in
+  use before you run the generator again (copy them from the platform's
+  variables screen; do not print them) and check that the output still carries
+  them, or copy only the lines you are adding:
+
+  ```bash
+  export MOMO_INSTANCE_ID='<the value already in use>'   # and every other value in use (also RAILWAY_PUBLIC_DOMAIN and DATABASE_URL)
+  umask 077; scripts/self_host_env.sh --platform railway --claim > ~/.momo-secrets/railway-oort.new.env
+  ```
+
+  Write to a **new** file name as above and compare it with the old copy
+  before replacing it. To keep keys out of your shell history, load the
+  values from a `0600` file instead of typing them (for example
+  `set -a; . ~/.momo-secrets/railway-oort.env; set +a`).
+
+- **Existing Railway deploys** from before the variable: create the shared
+  variable `MOMO_INSTANCE_ID` first, then update the `api` and
+  `agent-worker` services so both reference `${{shared.MOMO_INSTANCE_ID}}`
+  ([`infra/railway/README.md`](../infra/railway/README.md)).
 
 ## Platforms
 

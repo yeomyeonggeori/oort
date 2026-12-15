@@ -225,6 +225,7 @@ async fn store(
         name: picture_name(target.slot, "image/png"),
         mime: "image/png".to_string(),
         size_bytes: size,
+        sha256: momo_drive::sha256_bytes(body),
         mime_in: "image/png",
         bytes_in: size,
         decode_ms: 0,

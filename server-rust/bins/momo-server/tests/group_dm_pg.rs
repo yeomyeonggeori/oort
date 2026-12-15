@@ -242,6 +242,8 @@ impl World {
         .execute(&self.su)
         .await
         .expect("seed agent row");
+        // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+        momo_test_support::grant_agent_team_memory(&self.su, ws, id).await;
         sqlx::query(
             "INSERT INTO workspace_membership (workspace_id, member_id, role) \
              VALUES ($1, $2, 'member')",

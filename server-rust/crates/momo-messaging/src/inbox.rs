@@ -193,10 +193,10 @@ pub struct InboxPage {
     pub unread_count: i64,
 }
 
-/// Collapse whitespace and cut to [`INBOX_PREVIEW_CHARS`] characters.
+/// Reference markers as a word (ADR-0226 증보 E4), then collapse whitespace and cut to
+/// [`INBOX_PREVIEW_CHARS`] characters.
 pub fn make_preview(body: Option<&str>) -> String {
-    let collapsed: String = body
-        .unwrap_or_default()
+    let collapsed: String = crate::message_ref::ref_markers_as_word(body.unwrap_or_default())
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
@@ -502,6 +502,39 @@ pub async fn inbox_unread_count_within_in_tx(
     Ok(count.min(INBOX_UNREAD_COUNT_CAP))
 }
 
+/// Whether one of the member's own items may be marked read by a **developer connection**
+/// (ADR-0216 증보 D23 · L14): the item's channel is one the member belongs to today
+/// (`left_at IS NULL`) and inside the connection's restriction. Locks the item row, so the
+/// [`mark_inbox_item_read_in_tx`] that follows in the same transaction marks what was judged.
+/// `false` answers like an item that does not exist.
+pub async fn inbox_item_reachable_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    item_id: Uuid,
+    restriction: ChannelRestriction<'_>,
+) -> Result<bool, DbError> {
+    let sql = format!(
+        "SELECT i.id FROM inbox_item i \
+           JOIN membership ms \
+             ON ms.workspace_id = i.workspace_id \
+            AND ms.channel_id = i.channel_id \
+            AND ms.member_id = i.member_id \
+            AND ms.left_at IS NULL \
+          WHERE i.id = $1 AND i.workspace_id = $2 AND i.member_id = $3{restriction_sql} \
+            FOR UPDATE OF i",
+        restriction_sql = restriction_predicate(restriction, 4),
+    );
+    let mut query = sqlx::query_scalar::<_, Uuid>(&sql)
+        .bind(item_id)
+        .bind(workspace_id)
+        .bind(member_id);
+    if let Some(channel_ids) = restriction.listed() {
+        query = query.bind(channel_ids);
+    }
+    Ok(query.fetch_optional(&mut *conn).await?.is_some())
+}
+
 /// What a single-item read did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InboxItemReadOutcome {
@@ -757,6 +790,16 @@ mod tests {
         let cut = make_preview(Some(&long));
         assert_eq!(cut.chars().count(), INBOX_PREVIEW_CHARS + 1);
         assert!(cut.ends_with('…'));
+    }
+
+    /// ADR-0226 증보 E4 · I12 (#7232): a marker reads as 「[참조]」, never half a marker at the cut.
+    #[test]
+    fn previews_show_a_reference_marker_as_a_word_before_the_cut() {
+        let preview = make_preview(Some("{{ref:1}} 봐요\n{{ref:6}} {{ref:"));
+        assert_eq!(preview, "[참조] 봐요 {{ref:6}} {{ref:");
+        let long = format!("{}{{{{ref:1}}}}", "가".repeat(INBOX_PREVIEW_CHARS - 2));
+        let cut = make_preview(Some(&long));
+        assert!(cut.ends_with("가[참…") && !cut.contains("{{"), "{cut}");
     }
 
     #[test]

@@ -60,7 +60,7 @@ async fn handlers_only(principal: Principal, app_session: bool) -> String {
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}",
-            get(routes::work_items::get_one),
+            get(routes::work_items::get_one).patch(routes::work_items::update),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/close",
@@ -149,6 +149,7 @@ async fn layer_two_every_handler_refuses_a_non_human_principal_first() {
                 format!("{base}/1/assignee"),
                 json!({"memberId": "x"}),
             ),
+            (Method::PATCH, format!("{base}/1"), json!({"state": "done"})),
             (Method::GET, format!("{base}/1/events"), json!(null)),
             (
                 Method::GET,
@@ -209,6 +210,11 @@ async fn a_person_without_the_app_session_marker_is_refused_by_every_handler() {
             Method::PUT,
             format!("{base}/1/assignee"),
             json!({"memberId": MEMBER}),
+        ),
+        (
+            Method::PATCH,
+            format!("{base}/1"),
+            json!({"openStatus": "in_progress"}),
         ),
         (Method::GET, format!("{base}/1/events"), json!(null)),
         (

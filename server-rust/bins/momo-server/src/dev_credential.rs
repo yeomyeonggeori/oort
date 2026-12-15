@@ -9,6 +9,8 @@
 //! - the channel restriction (`channel_ids`) on the read, thread and send routes and on
 //!   the channel list and inbox (L3–L7),
 //! - the body allow-list and the `message.sent_via = 'dev'` stamp on a send (L6),
+//! - the channel restriction on a reaction (L10–L11), a channel's read mark (L13, with its
+//!   `last_read_seq`-only body) and one inbox item's read (L14, with today's memberships),
 //! - the refusal of an approval decision inside `routes::approvals::decide` (the second
 //!   layer behind the table's first).
 //!
@@ -62,6 +64,40 @@ impl DevCredential {
             Some(ids) => ids.contains(&channel_id),
         }
     }
+}
+
+/// `route_layer` for the closed-table rows whose handler reads the path and nothing else —
+/// L10 · L11 (a reaction) and L14 (one inbox item read), ADR-0216 증보 D18 5 · review r1: a
+/// developer token's request carrying any query or any body is 400 `dev_field_not_allowed` before
+/// the handler runs, so a field a handler starts reading tomorrow is not silently open to a
+/// connection. A request without the marker passes untouched, body unread.
+pub(crate) async fn dev_path_only_gate(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if request.extensions().get::<DevCredential>().is_none() {
+        return next.run(request).await;
+    }
+    let has_query = request.uri().query().is_some_and(|query| !query.is_empty());
+    let (parts, body) = request.into_parts();
+    let carries_body = match axum::body::to_bytes(body, 64 * 1024).await {
+        Ok(bytes) => !bytes.is_empty(),
+        Err(_) => true,
+    };
+    if has_query || carries_body {
+        return crate::error::ApiError::coded(
+            axum::http::StatusCode::BAD_REQUEST,
+            "dev_field_not_allowed",
+            "a developer token sends nothing but the path on this route",
+        )
+        .into_response();
+    }
+    next.run(axum::extract::Request::from_parts(
+        parts,
+        axum::body::Body::empty(),
+    ))
+    .await
 }
 
 #[cfg(test)]

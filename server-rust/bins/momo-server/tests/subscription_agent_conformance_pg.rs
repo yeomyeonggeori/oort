@@ -1565,6 +1565,8 @@ async fn the_subscription_join_records_owner_only_and_refuses_bad_shapes() {
         json!({"invocationScope": "owner_only"}),
         json!({"subscriptionHarness": "codex"}),
         json!({"invocationScope": "owner_only", "subscriptionHarness": "grok"}),
+        json!({"invocationScope": "owner_only", "subscriptionHarness": "grok_build"}),
+        json!({"invocationScope": "owner_only", "subscriptionHarness": "antigravity"}),
         json!({"invocationScope": "team"}),
     ] {
         let mut request = json!({
@@ -2342,6 +2344,9 @@ async fn register_is_gated_validated_and_capped() {
 
     for bad in [
         json!({"harness": "grok", "deviceId": "gate-aaaaaaaa"}),
+        // #7213: personal-agent-only harnesses are not hosted subscription agents.
+        json!({"harness": "grok_build", "deviceId": "gate-aaaaaaaa"}),
+        json!({"harness": "antigravity", "deviceId": "gate-aaaaaaaa"}),
         json!({"harness": "claude_code", "deviceId": "short"}),
         json!({"harness": "claude_code", "deviceId": "has space in it"}),
         json!({"harness": "claude_code", "deviceId": "gate-aaaaaaaa", "handle": "Bad Handle!"}),
