@@ -9,15 +9,20 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use momo_auth::{Principal, WorkspaceRole};
+use momo_auth::{
+    active_workspace_role, active_workspace_role_for_update, Principal, WorkspaceRole,
+};
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_messaging::RevocationCause;
+use momo_db::sqlx::{self, Row};
+use momo_db::{DbError, PgConnection};
+use momo_messaging::{post_group_dm_member_left_in_tx, RevocationCause};
 use momo_settings::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
     delete_workspace_ban_in_tx, leave_channel_in_tx, list_workspace_bans_in_tx,
     normalize_ban_identity, remove_workspace_member_in_tx, set_member_status_in_tx, BanRecord,
-    MembershipLifecycleError, StatusTransition,
+    ChannelLeaveApplied, MembershipLifecycleError, StatusTransition,
 };
+use uuid::Uuid;
 
 use crate::dto::{
     ChangeMembershipRoleRequest, ChannelLeaveResponse, CreateWorkspaceBanRequest,
@@ -696,6 +701,246 @@ pub async fn delete_ban(
     Ok(Json(WorkspaceBanResponse { ban: ban_dto(ban) }))
 }
 
+/// Unlocked preflight before taking any row or advisory lock on `DELETE …/channels/{ch}/members/me`.
+///
+/// Returns `Ok(true)` for a group DM (`kind = 'dm' AND dm_is_group(c)`), `Ok(false)` for a
+/// public/private channel (handled by [`leave_channel_in_tx`]), and `Err(...)` for inactive
+/// workspace members, missing/departed/archived memberships, or 1:1 DMs.
+async fn preflight_group_dm_leave_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<Result<bool, MembershipLifecycleError>, DbError> {
+    if active_workspace_role(conn, workspace_id, member_id)
+        .await?
+        .is_none()
+    {
+        return Ok(Err(MembershipLifecycleError::NotActiveMember));
+    }
+    let preflight: Option<(String, bool)> = sqlx::query_as(
+        "SELECT c.kind::text, \
+                (c.kind = 'dm' AND public.dm_is_group(c)) AS is_group_dm \
+           FROM membership ms \
+           JOIN channel c \
+             ON c.id = ms.channel_id \
+            AND c.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.member_id = $3 \
+            AND ms.left_at IS NULL \
+            AND c.archived_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((kind, is_group_dm)) = preflight else {
+        return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
+    };
+    if kind == "dm" {
+        if !is_group_dm {
+            return Ok(Err(MembershipLifecycleError::DirectMessageLeaveForbidden));
+        }
+        return Ok(Ok(true));
+    }
+    Ok(Ok(false))
+}
+
+/// Pure archive decision for a group DM leave (ADR-0221 D8 · D9 ⑤): archive when
+/// no active human participant remains, OR when the creator leaves an empty room
+/// (`channel_seq.last_readable_seq == 0`) that no other participant has ever seen.
+fn group_dm_leave_should_archive(
+    has_remaining_active_human: bool,
+    last_readable_seq: i64,
+    created_by: Option<Uuid>,
+    leaving_member_id: Uuid,
+) -> bool {
+    !has_remaining_active_human || (last_readable_seq == 0 && created_by == Some(leaving_member_id))
+}
+
+/// Group DM leave inside one tenant transaction (ADR-0221 D9 · D10 · D12, ADR-0128 D4).
+///
+/// Lock order is load-bearing and must never be reversed:
+/// 1. Pending `dm_agent_admission` `approval` cards (`ORDER BY a.id FOR UPDATE OF a`) — matches
+///    `routes/approvals.rs` → `dm_agents::vote_in_tx`, preventing leave-vs-vote deadlocks.
+/// 2. `channel_seq` (`FOR UPDATE OF cs`) — matches send, agent admission, rename, and the D4
+///    member-cap trigger, preventing leave-vs-send (including hosted agents) deadlocks and
+///    serializing concurrent last-two-human departures so archival runs once.
+/// 3. Caller's `membership` (`FOR UPDATE OF ms`) and `channel` (`FOR NO KEY UPDATE OF c`),
+///    then active workspace role (`FOR UPDATE OF wm FOR NO KEY UPDATE OF m`).
+///
+/// Within the same transaction:
+/// ① mark `membership.left_at = now()`;
+/// ② cancel every pending agent admission request in the room (cards `cancelled`, admission
+///    `revoked_at`, held run cancelled);
+/// ③ write the `member_left` system line (`DM_SYSTEM_KIND_MEMBER_LEFT`, 0 DM push rows);
+/// ④ delete the caller's own `dm_closure` row;
+/// ⑤ if no active human remains (or the creator is leaving an empty `last_readable_seq = 0`
+///    room), end every seated agent's seat via the ADR-0217 removal helper and archive the
+///    channel. `channel.dm_key` (`group:` / `admitted:`) is never modified.
+async fn leave_group_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    member_id: Uuid,
+    message_refs_enabled: bool,
+) -> Result<Result<ChannelLeaveApplied, MembershipLifecycleError>, DbError> {
+    // 1. Lock pending admission cards before `channel_seq` (vote lock order).
+    super::dm_agents::lock_pending_admission_cards_in_tx(conn, workspace_id, channel_id).await?;
+
+    // 2. Lock `channel_seq` BEFORE `membership` and `channel` (send/admission lock order).
+    let last_readable_seq: Option<i64> = sqlx::query_scalar(
+        "SELECT cs.last_readable_seq \
+           FROM channel_seq cs \
+           JOIN channel c \
+             ON c.id = cs.channel_id \
+            AND c.workspace_id = cs.workspace_id \
+          WHERE c.workspace_id = $1 \
+            AND c.id = $2 \
+            AND c.kind = 'dm' \
+            AND c.archived_at IS NULL \
+          FOR UPDATE OF cs",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(last_readable_seq) = last_readable_seq else {
+        return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
+    };
+
+    // 3. Lock membership + channel and re-verify under the room lock.
+    let row = sqlx::query(
+        "SELECT ms.id, c.kind::text AS kind, c.created_by, public.dm_is_group(c) AS is_group \
+           FROM membership ms \
+           JOIN channel c \
+             ON c.id = ms.channel_id \
+            AND c.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.member_id = $3 \
+            AND ms.left_at IS NULL \
+            AND c.archived_at IS NULL \
+          FOR UPDATE OF ms \
+          FOR NO KEY UPDATE OF c",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if active_workspace_role_for_update(conn, workspace_id, member_id)
+        .await?
+        .is_none()
+    {
+        return Ok(Err(MembershipLifecycleError::NotActiveMember));
+    }
+    let Some(row) = row else {
+        return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
+    };
+    let membership_id: Uuid = row.try_get("id")?;
+    let kind: String = row.try_get("kind")?;
+    let created_by: Option<Uuid> = row.try_get("created_by")?;
+    let is_group: bool = row.try_get("is_group")?;
+    if kind != "dm" || !is_group {
+        return Ok(Err(MembershipLifecycleError::DirectMessageLeaveForbidden));
+    }
+
+    // ① Mark caller departed.
+    sqlx::query("UPDATE membership SET left_at = now() WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace_id)
+        .bind(membership_id)
+        .execute(&mut *conn)
+        .await?;
+
+    // ② Cancel pending agent admission requests whose human audience just changed.
+    super::dm_agents::cancel_pending_admissions_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        message_refs_enabled,
+    )
+    .await?;
+
+    // ③ Write server-authored `member_left` system line (DM_SYSTEM_KIND_MEMBER_LEFT).
+    let actor_name: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    post_group_dm_member_left_in_tx(conn, workspace_id, channel_id, member_id, &actor_name).await?;
+
+    // ④ Remove caller's own `dm_closure` row (never touches other participants' rows).
+    sqlx::query(
+        "DELETE FROM dm_closure \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND member_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .execute(&mut *conn)
+    .await?;
+
+    // ⑤ Under the `channel_seq` lock, check whether any active human remains.
+    let has_remaining_active_human: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM membership ms \
+             JOIN member m \
+               ON m.workspace_id = ms.workspace_id \
+              AND m.id = ms.member_id \
+            WHERE ms.workspace_id = $1 \
+              AND ms.channel_id = $2 \
+              AND ms.left_at IS NULL \
+              AND m.kind = 'human' \
+              AND m.status = 'active' \
+              AND m.deleted_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let mut archived = false;
+    if group_dm_leave_should_archive(
+        has_remaining_active_human,
+        last_readable_seq,
+        created_by,
+        member_id,
+    ) {
+        super::dm_agents::remove_all_seated_agents_in_tx(
+            conn,
+            workspace_id,
+            channel_id,
+            member_id,
+            message_refs_enabled,
+        )
+        .await?;
+        sqlx::query(
+            "UPDATE channel \
+                SET archived_at = COALESCE(archived_at, now()), updated_at = now() \
+              WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(channel_id)
+        .execute(&mut *conn)
+        .await?;
+        archived = true;
+    }
+
+    Ok(Ok(ChannelLeaveApplied {
+        membership_id,
+        channel_id,
+        kind,
+        archived,
+    }))
+}
+
 /// `DELETE /v1/workspaces/{ws}/channels/{ch}/members/me`
 pub async fn leave_channel(
     State(state): State<AppState>,
@@ -708,11 +953,31 @@ pub async fn leave_channel(
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
     let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome: DbRejectable<ChannelLeaveResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                match leave_channel_in_tx(conn, workspace_id, channel_id, member_id).await? {
+                let leave_result =
+                    match preflight_group_dm_leave_in_tx(conn, workspace_id, channel_id, member_id)
+                        .await?
+                    {
+                        Ok(true) => {
+                            leave_group_dm_in_tx(
+                                conn,
+                                workspace_id,
+                                channel_id,
+                                member_id,
+                                message_refs_enabled,
+                            )
+                            .await?
+                        }
+                        Ok(false) => {
+                            leave_channel_in_tx(conn, workspace_id, channel_id, member_id).await?
+                        }
+                        Err(error) => Err(error),
+                    };
+                match leave_result {
                     Ok(applied) => {
                         let event_id = write_audit(
                             conn,
@@ -733,7 +998,8 @@ pub async fn leave_channel(
                         // #6564 Acceptance #2: if the leaving member was notified on a pending
                         // handoff in `channel_id` and no eligible manager remains (and the channel
                         // was not auto-archived), post the single title-free no-admin notice.
-                        if !applied.archived {
+                        // Group DMs cannot hold work-item home channels.
+                        if !applied.archived && applied.kind != "dm" {
                             ensure_no_admin_notices_after_manager_loss_in_tx(
                                 conn,
                                 workspace_id,
@@ -783,5 +1049,55 @@ mod tests {
         let agent_role = lifecycle_http(MembershipLifecycleError::AgentRoleImmutable);
         assert_eq!(agent_role.message, "agent roles are fixed to member");
         assert_eq!(agent_role.status, StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn group_dm_leave_archive_rule_covers_last_human_and_empty_creator_leave() {
+        let creator = Uuid::from_u128(1);
+        let other = Uuid::from_u128(2);
+
+        // Last active human leaving always archives (readable or empty).
+        assert!(group_dm_leave_should_archive(
+            false,
+            5,
+            Some(creator),
+            other
+        ));
+        assert!(group_dm_leave_should_archive(
+            false,
+            0,
+            Some(creator),
+            other
+        ));
+        assert!(group_dm_leave_should_archive(false, 3, None, other));
+
+        // Active human remains in a room with readable messages -> stay open.
+        assert!(!group_dm_leave_should_archive(
+            true,
+            1,
+            Some(creator),
+            creator
+        ));
+        assert!(!group_dm_leave_should_archive(
+            true,
+            1,
+            Some(creator),
+            other
+        ));
+
+        // Empty room (last_readable_seq == 0): creator leaving archives (ADR-0221 D8 · D9 ⑤),
+        // while a non-creator leaving keeps it open for the creator.
+        assert!(group_dm_leave_should_archive(
+            true,
+            0,
+            Some(creator),
+            creator
+        ));
+        assert!(!group_dm_leave_should_archive(
+            true,
+            0,
+            Some(creator),
+            other
+        ));
     }
 }
