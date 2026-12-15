@@ -164,12 +164,21 @@ async fn join_channel(su: &PgPool, ws: Uuid, channel: Uuid, member: Uuid) {
     .expect("membership");
 }
 
-async fn seed_hosted_agent(
+#[derive(Clone, Copy)]
+enum AgentClassificationSeed {
+    TeamClassified { owner: Uuid },
+    PersonalMarked { owner: Uuid },
+    PersonalUnmarked { owner: Uuid },
+    PendingWithOwner { owner: Uuid },
+    PendingNoOwner,
+}
+
+async fn seed_hosted_agent_with_classification(
     su: &PgPool,
     ws: Uuid,
     channel: Uuid,
     creator: Uuid,
-    personal_owner: Option<Uuid>,
+    kind: AgentClassificationSeed,
     name: &str,
 ) -> HostedAgent {
     let agent = Uuid::new_v4();
@@ -185,34 +194,86 @@ async fn seed_hosted_agent(
     .await
     .expect("agent member");
 
-    if let Some(owner) = personal_owner {
-        sqlx::query(
-            "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config, \
-                                classification, classification_status, classification_source, \
-                                classified_at, personal_external_owner_id) \
-             VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
-                     '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
-                     'personal', 'classified', 'self_registration', now(), $3)",
-        )
-        .bind(agent)
-        .bind(ws)
-        .bind(owner)
-        .execute(su)
-        .await
-        .expect("personal external agent");
-    } else {
-        sqlx::query(
-            "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config) \
-             VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
-                     '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
-        )
-        .bind(agent)
-        .bind(ws)
-        .bind(creator)
-        .execute(su)
-        .await
-        .expect("team external agent");
-    }
+    let conn_actor = match kind {
+        AgentClassificationSeed::TeamClassified { owner } => {
+            sqlx::query(
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config, \
+                                    classification, classification_status, classification_source, \
+                                    classified_at) \
+                 VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
+                         '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                         'team', 'classified', 'team_registration', now())",
+            )
+            .bind(agent)
+            .bind(ws)
+            .bind(owner)
+            .execute(su)
+            .await
+            .expect("team external agent");
+            creator
+        }
+        AgentClassificationSeed::PersonalMarked { owner } => {
+            sqlx::query(
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config, \
+                                    classification, classification_status, classification_source, \
+                                    classified_at, personal_external_owner_id) \
+                 VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
+                         '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                         'personal', 'classified', 'self_registration', now(), $3)",
+            )
+            .bind(agent)
+            .bind(ws)
+            .bind(owner)
+            .execute(su)
+            .await
+            .expect("personal external agent");
+            owner
+        }
+        AgentClassificationSeed::PersonalUnmarked { owner } => {
+            sqlx::query(
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config, \
+                                    classification, classification_status, classification_source, \
+                                    classified_at) \
+                 VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
+                         '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                         'personal', 'classified', 'self_registration', now())",
+            )
+            .bind(agent)
+            .bind(ws)
+            .bind(owner)
+            .execute(su)
+            .await
+            .expect("unmarked personal external agent");
+            owner
+        }
+        AgentClassificationSeed::PendingWithOwner { owner } => {
+            sqlx::query(
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config) \
+                 VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
+                         '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
+            )
+            .bind(agent)
+            .bind(ws)
+            .bind(owner)
+            .execute(su)
+            .await
+            .expect("pending agent with owner");
+            owner
+        }
+        AgentClassificationSeed::PendingNoOwner => {
+            sqlx::query(
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config) \
+                 VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', NULL, \
+                         '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
+            )
+            .bind(agent)
+            .bind(ws)
+            .execute(su)
+            .await
+            .expect("pending agent without owner");
+            creator
+        }
+    };
 
     sqlx::query(
         "INSERT INTO workspace_membership (workspace_id, member_id, role) \
@@ -246,7 +307,7 @@ async fn seed_hosted_agent(
     .bind(connection)
     .bind(ws)
     .bind(agent)
-    .bind(personal_owner.unwrap_or(creator))
+    .bind(conn_actor)
     .bind(vec![channel])
     .bind(&scopes)
     .execute(su)
@@ -266,7 +327,7 @@ async fn seed_hosted_agent(
     .bind(&scopes)
     .bind(connection)
     .bind(AUDIENCE)
-    .bind(personal_owner.unwrap_or(creator))
+    .bind(conn_actor)
     .fetch_one(su)
     .await
     .expect("token");
@@ -289,6 +350,21 @@ async fn seed_hosted_agent(
         connection,
         token,
     }
+}
+
+async fn seed_hosted_agent(
+    su: &PgPool,
+    ws: Uuid,
+    channel: Uuid,
+    creator: Uuid,
+    personal_owner: Option<Uuid>,
+    name: &str,
+) -> HostedAgent {
+    let kind = match personal_owner {
+        Some(owner) => AgentClassificationSeed::PersonalMarked { owner },
+        None => AgentClassificationSeed::TeamClassified { owner: creator },
+    };
+    seed_hosted_agent_with_classification(su, ws, channel, creator, kind, name).await
 }
 
 async fn grant_team_memory(su: &PgPool, ws: Uuid, agent: Uuid, admin: Uuid) {
@@ -1825,6 +1901,30 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
         .execute(&su)
         .await
         .expect("drop read");
+    let pending_owned = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PendingWithOwner { owner: w.owner },
+        "SabPendingOwned",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, pending_owned.agent, w.admin).await;
+    let owner_msg = seed_message(&su, w.ws, w.channel, w.owner, "미확정 주인 변조 대조").await;
+    let pending_owner_run = seed_leased_run(
+        &su,
+        w.ws,
+        &pending_owned,
+        w.channel,
+        Some(owner_msg),
+        Some(w.owner),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
 
     struct SabCase {
         label: &'static str,
@@ -1897,6 +1997,16 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
             token_id: w.personal_agent.token,
             switches: BOTH_ON,
             expected_real_code: AgentPortMemoryGateCode::TeammateJobClosed,
+        },
+        SabCase {
+            label: "classification_pending",
+            needle: "RETURN QUERY SELECT false, 'classification_pending'::text;\n    RETURN;",
+            replacement: "NULL;",
+            job_id: Some(pending_owner_run.job_id),
+            lease_owner: Some(pending_owner_run.lease_id),
+            token_id: pending_owned.token,
+            switches: BOTH_ON,
+            expected_real_code: AgentPortMemoryGateCode::ClassificationPending,
         },
         SabCase {
             label: "connect_scope_missing",
@@ -2040,4 +2150,716 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
             c.label, real_verdict.code, sab_verdict.code
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// #7430: personal-agent predicate parity with mem_run_read_tools_gate &
+//        unconfirmed-classification fail-closed gate
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn t7430_personal_predicate_parity_and_unconfirmed_classification_closed() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(4).await;
+    let app = momo_app_pool_with_max(4).await;
+    let w = seed_world(&su).await;
+
+    // 0) Both gates share the exact same personal-agent predicate in live pg_proc source.
+    let port_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("mem_agent_port_gate def");
+    let worker_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_run_read_tools_gate(uuid,boolean,boolean,uuid)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("mem_run_read_tools_gate def");
+    for (name, def) in [
+        ("mem_agent_port_gate", &port_def),
+        ("mem_run_read_tools_gate", &worker_def),
+    ] {
+        assert!(
+            def.contains("v_classification = 'personal'")
+                && def.contains("v_classification IS NULL AND v_owner_human_id IS NOT NULL"),
+            "{name} must carry the shared personal-agent predicate"
+        );
+    }
+
+    let admin_msg = seed_message(&su, w.ws, w.channel, w.admin, "관리자 호출").await;
+    let owner_msg = seed_message(&su, w.ws, w.channel, w.owner, "주인 호출").await;
+    let tm_msg = seed_message(&su, w.ws, w.channel, w.teammate, "팀원 호출 SECRET_7430").await;
+
+    // 1) Positive control — confirmed team agent (`classification = 'team', classification_status = 'classified'`).
+    //    Passes for both its creator (admin) and another teammate (owner_human_id does not trigger personal rule).
+    for (label, caller, msg_id) in [
+        ("admin", w.admin, admin_msg),
+        ("teammate", w.teammate, tm_msg),
+    ] {
+        let team_run = seed_leased_run(
+            &su,
+            w.ws,
+            &w.team_agent,
+            w.channel,
+            Some(msg_id),
+            Some(caller),
+            None,
+            None,
+            0,
+            "running",
+        )
+        .await;
+        let expected = AgentPortMemoryGateVerdict {
+            allowed: true,
+            code: AgentPortMemoryGateCode::Allowed,
+        };
+        assert_eq!(
+            eval_gate(
+                &app,
+                w.ws,
+                &w.team_agent,
+                Some(&team_run.sealed_handle),
+                "oort_memory_search",
+                BOTH_ON,
+            )
+            .await,
+            expected,
+            "confirmed team agent must pass when invoked by {label}"
+        );
+        assert_eq!(
+            eval_sql_gate(
+                &app,
+                w.ws,
+                Some(team_run.job_id),
+                Some(team_run.lease_id),
+                w.team_agent.token,
+                BOTH_ON,
+            )
+            .await,
+            expected,
+            "SQL gate must pass confirmed team agent when invoked by {label}"
+        );
+    }
+
+    // 2) Marked personal external connection (`personal_external_owner_id = owner`):
+    //    owner passes, teammate is refused with TeammateJobClosed.
+    let marked_owner_run = seed_leased_run(
+        &su,
+        w.ws,
+        &w.personal_agent,
+        w.channel,
+        Some(owner_msg),
+        Some(w.owner),
+        Some("owner"),
+        None,
+        0,
+        "running",
+    )
+    .await;
+    assert_eq!(
+        eval_gate(
+            &app,
+            w.ws,
+            &w.personal_agent,
+            Some(&marked_owner_run.sealed_handle),
+            "oort_memory_search",
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict {
+            allowed: true,
+            code: AgentPortMemoryGateCode::Allowed,
+        }
+    );
+    let marked_tm_run = seed_leased_run(
+        &su,
+        w.ws,
+        &w.personal_agent,
+        w.channel,
+        Some(tm_msg),
+        Some(w.teammate),
+        Some("teammate"),
+        None,
+        0,
+        "running",
+    )
+    .await;
+    assert_eq!(
+        eval_gate(
+            &app,
+            w.ws,
+            &w.personal_agent,
+            Some(&marked_tm_run.sealed_handle),
+            "oort_memory_search",
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+
+    // 3) Unmarked personal shape #1: `classification = 'personal', classification_status = 'classified'`,
+    //    `personal_external_owner_id IS NULL`.
+    //    Teammate call MUST be refused (TeammateJobClosed + 1 audit row, 0 body); owner call passes.
+    let unmarked_personal = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PersonalUnmarked { owner: w.owner },
+        "UnmarkedPersonalExt",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, unmarked_personal.agent, w.admin).await;
+
+    let unmarked_tm_run = seed_leased_run(
+        &su,
+        w.ws,
+        &unmarked_personal,
+        w.channel,
+        Some(tm_msg),
+        Some(w.teammate),
+        None, // Unmarked agents do not stamp invoker_relation.
+        None,
+        0,
+        "running",
+    )
+    .await;
+    assert_eq!(
+        eval_gate(
+            &app,
+            w.ws,
+            &unmarked_personal,
+            Some(&unmarked_tm_run.sealed_handle),
+            "oort_memory_search",
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    assert_eq!(
+        eval_sql_gate(
+            &app,
+            w.ws,
+            Some(unmarked_tm_run.job_id),
+            Some(unmarked_tm_run.lease_id),
+            unmarked_personal.token,
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    let unmarked_audits: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = $2 AND target_id = $3",
+    )
+    .bind(w.ws)
+    .bind(TEAMMATE_JOB_REFUSED_ACTION)
+    .bind(unmarked_tm_run.run_id)
+    .fetch_all(&su)
+    .await
+    .expect("unmarked personal audit rows");
+    assert_eq!(unmarked_audits.len(), 1);
+    assert_eq!(
+        unmarked_audits[0]["caller_member_id"],
+        json!(w.teammate.to_string())
+    );
+    assert_eq!(
+        unmarked_audits[0]["channel_id"],
+        json!(w.channel.to_string())
+    );
+    assert!(
+        !unmarked_audits[0].to_string().contains("SECRET_7430"),
+        "refusal audit row must not leak trigger message body"
+    );
+
+    let unmarked_owner_run = seed_leased_run(
+        &su,
+        w.ws,
+        &unmarked_personal,
+        w.channel,
+        Some(owner_msg),
+        Some(w.owner),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+    assert_eq!(
+        eval_gate(
+            &app,
+            w.ws,
+            &unmarked_personal,
+            Some(&unmarked_owner_run.sealed_handle),
+            "oort_memory_search",
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict {
+            allowed: true,
+            code: AgentPortMemoryGateCode::Allowed,
+        }
+    );
+
+    // 4) Unmarked personal shape #2: `classification IS NULL, classification_status = 'pending'`,
+    //    `owner_human_id = owner, personal_external_owner_id IS NULL`.
+    //    - Teammate call MUST be refused by the personal-agent predicate (`TeammateJobClosed`).
+    //    - Owner call MUST STILL be refused because classification is not confirmed (`ClassificationPending`).
+    let pending_owned = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PendingWithOwner { owner: w.owner },
+        "PendingOwnedExt",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, pending_owned.agent, w.admin).await;
+
+    let pending_tm_run = seed_leased_run(
+        &su,
+        w.ws,
+        &pending_owned,
+        w.channel,
+        Some(tm_msg),
+        Some(w.teammate),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+    assert_eq!(
+        eval_gate(
+            &app,
+            w.ws,
+            &pending_owned,
+            Some(&pending_tm_run.sealed_handle),
+            "oort_memory_search",
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    assert_eq!(
+        eval_sql_gate(
+            &app,
+            w.ws,
+            Some(pending_tm_run.job_id),
+            Some(pending_tm_run.lease_id),
+            pending_owned.token,
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    let pending_tm_audits: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = $2 AND target_id = $3",
+    )
+    .bind(w.ws)
+    .bind(TEAMMATE_JOB_REFUSED_ACTION)
+    .bind(pending_tm_run.run_id)
+    .fetch_all(&su)
+    .await
+    .expect("pending owned teammate audit rows");
+    assert_eq!(pending_tm_audits.len(), 1);
+    assert_eq!(
+        pending_tm_audits[0]["caller_member_id"],
+        json!(w.teammate.to_string())
+    );
+
+    let pending_owner_run = seed_leased_run(
+        &su,
+        w.ws,
+        &pending_owned,
+        w.channel,
+        Some(owner_msg),
+        Some(w.owner),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+    assert_eq!(
+        eval_gate(
+            &app,
+            w.ws,
+            &pending_owned,
+            Some(&pending_owner_run.sealed_handle),
+            "oort_memory_search",
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending)
+    );
+    assert_eq!(
+        eval_sql_gate(
+            &app,
+            w.ws,
+            Some(pending_owner_run.job_id),
+            Some(pending_owner_run.lease_id),
+            pending_owned.token,
+            BOTH_ON,
+        )
+        .await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending)
+    );
+    let pending_owner_refusal_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = $2 AND target_id = $3",
+    )
+    .bind(w.ws)
+    .bind(TEAMMATE_JOB_REFUSED_ACTION)
+    .bind(pending_owner_run.run_id)
+    .fetch_one(&su)
+    .await
+    .expect("pending owner audit count");
+    assert_eq!(pending_owner_refusal_audits, 0);
+
+    // 5) Unconfirmed classification with NO owner (`classification IS NULL, classification_status = 'pending', owner_human_id IS NULL`):
+    //    closed regardless of caller (admin or teammate) with `ClassificationPending`.
+    let pending_unowned = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PendingNoOwner,
+        "PendingUnownedExt",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, pending_unowned.agent, w.admin).await;
+
+    for (label, caller, msg_id) in [
+        ("admin", w.admin, admin_msg),
+        ("teammate", w.teammate, tm_msg),
+    ] {
+        let run = seed_leased_run(
+            &su,
+            w.ws,
+            &pending_unowned,
+            w.channel,
+            Some(msg_id),
+            Some(caller),
+            None,
+            None,
+            0,
+            "running",
+        )
+        .await;
+        assert_eq!(
+            eval_gate(
+                &app,
+                w.ws,
+                &pending_unowned,
+                Some(&run.sealed_handle),
+                "oort_memory_search",
+                BOTH_ON,
+            )
+            .await,
+            AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending),
+            "pending unowned agent must refuse {label} with ClassificationPending"
+        );
+        assert_eq!(
+            eval_sql_gate(
+                &app,
+                w.ws,
+                Some(run.job_id),
+                Some(run.lease_id),
+                pending_unowned.token,
+                BOTH_ON,
+            )
+            .await,
+            AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending),
+            "SQL gate must refuse pending unowned agent for {label} with ClassificationPending"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn t7430_reverting_personal_predicate_or_classification_guard_turns_red() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(4).await;
+    let w = seed_world(&su).await;
+
+    let orig_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("get functiondef");
+
+    let personal_predicate_needle = "v_is_personal := (v_classification = 'personal')\n                   OR (v_classification IS NULL AND v_owner_human_id IS NOT NULL);";
+    let old_predicate_replacement = "v_is_personal := (v_personal_owner_id IS NOT NULL);";
+    let classification_guard_needle =
+        "RETURN QUERY SELECT false, 'classification_pending'::text;\n    RETURN;";
+
+    assert!(
+        orig_def.contains(personal_predicate_needle),
+        "new personal-agent predicate must appear verbatim in mem_agent_port_gate"
+    );
+    assert!(
+        orig_def.contains(classification_guard_needle),
+        "classification_pending guard must appear verbatim in mem_agent_port_gate"
+    );
+
+    let admin_msg = seed_message(&su, w.ws, w.channel, w.admin, "변조 관리자").await;
+    let owner_msg = seed_message(&su, w.ws, w.channel, w.owner, "변조 주인").await;
+    let tm_msg = seed_message(&su, w.ws, w.channel, w.teammate, "변조 팀원").await;
+
+    let unmarked_personal = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PersonalUnmarked { owner: w.owner },
+        "SabUnmarkedPersonal",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, unmarked_personal.agent, w.admin).await;
+    let unmarked_tm_run = seed_leased_run(
+        &su,
+        w.ws,
+        &unmarked_personal,
+        w.channel,
+        Some(tm_msg),
+        Some(w.teammate),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+
+    let pending_owned = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PendingWithOwner { owner: w.owner },
+        "SabPendingOwned2",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, pending_owned.agent, w.admin).await;
+    let pending_tm_run = seed_leased_run(
+        &su,
+        w.ws,
+        &pending_owned,
+        w.channel,
+        Some(tm_msg),
+        Some(w.teammate),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+    let pending_owner_run = seed_leased_run(
+        &su,
+        w.ws,
+        &pending_owned,
+        w.channel,
+        Some(owner_msg),
+        Some(w.owner),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+
+    let pending_unowned = seed_hosted_agent_with_classification(
+        &su,
+        w.ws,
+        w.channel,
+        w.admin,
+        AgentClassificationSeed::PendingNoOwner,
+        "SabPendingUnowned",
+    )
+    .await;
+    grant_team_memory(&su, w.ws, pending_unowned.agent, w.admin).await;
+    let pending_unowned_run = seed_leased_run(
+        &su,
+        w.ws,
+        &pending_unowned,
+        w.channel,
+        Some(admin_msg),
+        Some(w.admin),
+        None,
+        None,
+        0,
+        "running",
+    )
+    .await;
+
+    // Helper: run mem_agent_port_gate as momo_app inside a rolled-back transaction with an optional mutated definition.
+    let run_with_def =
+        |def_override: Option<String>, job_id: i64, lease_owner: Uuid, token_id: Uuid| {
+            let su = su.clone();
+            let ws = w.ws;
+            async move {
+                let mut tx = su.begin().await.expect("tx");
+                if let Some(def) = def_override {
+                    sqlx::raw_sql(&def)
+                        .execute(&mut *tx)
+                        .await
+                        .expect("apply sabotaged functiondef");
+                }
+                sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+                    .bind(ws.to_string())
+                    .execute(&mut *tx)
+                    .await
+                    .expect("guc");
+                sqlx::query("SET LOCAL ROLE momo_app")
+                    .execute(&mut *tx)
+                    .await
+                    .expect("role");
+                let verdict = call_mem_agent_port_gate_in_tx(
+                    &mut tx,
+                    Some(job_id),
+                    Some(lease_owner),
+                    token_id,
+                    BOTH_ON,
+                )
+                .await
+                .expect("call gate");
+                tx.rollback().await.expect("rollback");
+                verdict
+            }
+        };
+
+    // 1) Reverting personal-agent predicate to old `personal_external_owner_id IS NOT NULL`:
+    let old_pred_def = orig_def.replace(personal_predicate_needle, old_predicate_replacement);
+
+    //    (a) Unmarked personal (`classification='personal'`, no mark) called by teammate:
+    //        Real = TeammateJobClosed, Old predicate = Allowed (RED!).
+    let real_unmarked = run_with_def(
+        None,
+        unmarked_tm_run.job_id,
+        unmarked_tm_run.lease_id,
+        unmarked_personal.token,
+    )
+    .await;
+    assert_eq!(
+        real_unmarked,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    let sab_unmarked = run_with_def(
+        Some(old_pred_def.clone()),
+        unmarked_tm_run.job_id,
+        unmarked_tm_run.lease_id,
+        unmarked_personal.token,
+    )
+    .await;
+    assert!(
+        sab_unmarked.allowed,
+        "reverting personal predicate must open unmarked personal agent to teammate (RED), got {sab_unmarked:?}"
+    );
+
+    //    (b) Pending + owner called by teammate:
+    //        Real = TeammateJobClosed, Old predicate = no longer caught by teammate guard (ClassificationPending),
+    //        and with classification guard also absent = Allowed (RED!).
+    let real_pending_tm = run_with_def(
+        None,
+        pending_tm_run.job_id,
+        pending_tm_run.lease_id,
+        pending_owned.token,
+    )
+    .await;
+    assert_eq!(
+        real_pending_tm,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    let sab_pending_tm_old_pred = run_with_def(
+        Some(old_pred_def.clone()),
+        pending_tm_run.job_id,
+        pending_tm_run.lease_id,
+        pending_owned.token,
+    )
+    .await;
+    assert_ne!(
+        sab_pending_tm_old_pred.code,
+        AgentPortMemoryGateCode::TeammateJobClosed,
+        "reverting personal predicate must stop classifying pending+owner teammate call as TeammateJobClosed"
+    );
+    let old_pred_and_no_class_def = old_pred_def.replace(classification_guard_needle, "NULL;");
+    let sab_pending_tm_both = run_with_def(
+        Some(old_pred_and_no_class_def),
+        pending_tm_run.job_id,
+        pending_tm_run.lease_id,
+        pending_owned.token,
+    )
+    .await;
+    assert!(
+        sab_pending_tm_both.allowed,
+        "old gate (old predicate + no classification guard) must open pending+owner to teammate (RED), got {sab_pending_tm_both:?}"
+    );
+
+    // 2) Removing `classification_pending` guard opens pending agents to owner and unowned callers (RED!).
+    let no_class_def = orig_def.replace(classification_guard_needle, "NULL;");
+    let real_pending_owner = run_with_def(
+        None,
+        pending_owner_run.job_id,
+        pending_owner_run.lease_id,
+        pending_owned.token,
+    )
+    .await;
+    assert_eq!(
+        real_pending_owner,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending)
+    );
+    let sab_pending_owner = run_with_def(
+        Some(no_class_def.clone()),
+        pending_owner_run.job_id,
+        pending_owner_run.lease_id,
+        pending_owned.token,
+    )
+    .await;
+    assert!(
+        sab_pending_owner.allowed,
+        "removing classification_pending guard must open pending+owner to owner (RED), got {sab_pending_owner:?}"
+    );
+
+    let real_pending_unowned = run_with_def(
+        None,
+        pending_unowned_run.job_id,
+        pending_unowned_run.lease_id,
+        pending_unowned.token,
+    )
+    .await;
+    assert_eq!(
+        real_pending_unowned,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ClassificationPending)
+    );
+    let sab_pending_unowned = run_with_def(
+        Some(no_class_def),
+        pending_unowned_run.job_id,
+        pending_unowned_run.lease_id,
+        pending_unowned.token,
+    )
+    .await;
+    assert!(
+        sab_pending_unowned.allowed,
+        "removing classification_pending guard must open pending+unowned to admin (RED), got {sab_pending_unowned:?}"
+    );
+
+    eprintln!(
+        "T7430 SABOTAGE RED: unmarked_personal={:?}->{:?}, pending_tm={:?}->{:?}/{:?}, pending_owner={:?}->{:?}, pending_unowned={:?}->{:?}",
+        real_unmarked.code,
+        sab_unmarked.code,
+        real_pending_tm.code,
+        sab_pending_tm_old_pred.code,
+        sab_pending_tm_both.code,
+        real_pending_owner.code,
+        sab_pending_owner.code,
+        real_pending_unowned.code,
+        sab_pending_unowned.code
+    );
 }
