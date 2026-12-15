@@ -134,6 +134,11 @@ pub struct AgentTeamMemoryGrantDto {
     pub execution_place: &'static str,
     pub auth_location: &'static str,
     pub model_license_owner: &'static str,
+    /// Verified model name when known, or explicit `null` when unknown (#7428).
+    /// Always serialized (never omitted) so clients distinguish old servers from unknown models.
+    pub model_name: Option<String>,
+    /// Closed unknown reason when `model_name` is `null`, or explicit `null` when `model_name` is set (#7428).
+    pub model_unknown_reason: Option<&'static str>,
     pub grant_state: &'static str,
     pub admin_granted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -196,6 +201,8 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
         .and_then(|g| g.owner_opted_out_at)
         .map(epoch_ms);
 
+    let (model_name, model_unknown_reason) = view.model.to_wire_fields();
+
     AgentTeamMemoryGrantDto {
         agent_id: view.agent_member_id.to_string(),
         handle: view.handle.clone(),
@@ -214,6 +221,8 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
         execution_place: view.execution_place.as_str(),
         auth_location: view.auth_location.as_str(),
         model_license_owner: view.model_license_owner.as_str(),
+        model_name,
+        model_unknown_reason,
         grant_state: view.grant_state.as_str(),
         admin_granted,
         granted_by_member_id,
@@ -312,7 +321,9 @@ pub async fn list(
                 }) {
                     return Ok(Err(map_refusal(refusal)));
                 }
-                let views = list_agent_team_memory_grants_in_tx(conn, workspace_id).await?;
+                let views =
+                    list_agent_team_memory_grants_in_tx(conn, workspace_id, actor_member_id)
+                        .await?;
                 Ok(Ok(views))
             })
         })
@@ -354,9 +365,13 @@ pub async fn get(
                     workspace_role_in_target: role.map(to_caller_role),
                 };
                 let is_admin = authorize_team_memory_admin(admin_caller).is_ok();
-                let view =
-                    get_agent_team_memory_grant_view_in_tx(conn, workspace_id, agent_member_id)
-                        .await?;
+                let view = get_agent_team_memory_grant_view_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                )
+                .await?;
 
                 if is_admin {
                     let Some(view) = view else {
@@ -592,7 +607,7 @@ mod tests {
     use momo_agent::{
         AgentAuthLocation, AgentClassification, AgentClassificationStatus, AgentExecutionPlace,
         AgentInvocationScope, AgentTeamMemoryGrant, ModelLicenseOwner, TeamMemoryCallableBy,
-        TeamMemoryGrantState,
+        TeamMemoryGrantModel, TeamMemoryGrantState, TeamMemoryModelUnknownReason,
     };
 
     #[test]
@@ -633,6 +648,7 @@ mod tests {
             execution_place: AgentExecutionPlace::LocalMachine,
             auth_location: AgentAuthLocation::LocalDevice,
             model_license_owner: ModelLicenseOwner::Owner,
+            model: TeamMemoryGrantModel::Unknown(TeamMemoryModelUnknownReason::LocalMachine),
             grant_state: TeamMemoryGrantState::Granted,
             grant: Some(AgentTeamMemoryGrant {
                 workspace_id: ws,
@@ -659,6 +675,11 @@ mod tests {
         assert_eq!(dto_obj["executionPlace"], "local_machine");
         assert_eq!(dto_obj["authLocation"], "local_device");
         assert_eq!(dto_obj["modelLicenseOwner"], "owner");
+        assert!(
+            dto_obj.contains_key("modelName") && dto_obj["modelName"].is_null(),
+            "modelName must be present as explicit null when unknown: {dto_json}"
+        );
+        assert_eq!(dto_obj["modelUnknownReason"], "local_machine");
         assert_eq!(dto_obj["grantState"], "granted");
         assert_eq!(dto_obj["canReadTeamMemory"], true);
 
@@ -669,7 +690,8 @@ mod tests {
         assert_eq!(audit.target_type.as_deref(), Some("agent"));
         assert_eq!(audit.target_id, Some(agent));
 
-        // Acceptance #9: neither DTO nor audit detail contains memory titles, bodies, or counts.
+        // Acceptance #9 & #7428 AC10: neither DTO nor audit detail contains memory titles,
+        // bodies, or counts, and audit detail shape is unchanged (no model fields).
         let forbidden_keys = [
             "title",
             "body",
@@ -695,5 +717,36 @@ mod tests {
                 "grant audit detail must not contain memory field `{key}`"
             );
         }
+        for model_key in ["model", "modelName", "model_name", "modelUnknownReason"] {
+            assert!(
+                !audit_obj.contains_key(model_key),
+                "grant audit detail must not add model field `{model_key}`"
+            );
+        }
+
+        // Known model emits explicit `modelUnknownReason: null`; placeholders are filtered in one place.
+        let mut known_view = view.clone();
+        known_view.model = TeamMemoryGrantModel::Known("claude-sonnet-4-6".to_string());
+        let known_json = serde_json::to_value(grant_dto(&known_view)).expect("serialize known dto");
+        let known_obj = known_json.as_object().expect("known json object");
+        assert_eq!(known_obj["modelName"], "claude-sonnet-4-6");
+        assert!(
+            known_obj.contains_key("modelUnknownReason")
+                && known_obj["modelUnknownReason"].is_null(),
+            "modelUnknownReason must be present as explicit null when modelName is set: {known_json}"
+        );
+
+        let mut placeholder_view = view;
+        placeholder_view.model = TeamMemoryGrantModel::Known("hermes-agent".to_string());
+        let placeholder_json =
+            serde_json::to_value(grant_dto(&placeholder_view)).expect("serialize placeholder dto");
+        let placeholder_obj = placeholder_json
+            .as_object()
+            .expect("placeholder json object");
+        assert!(
+            placeholder_obj.contains_key("modelName") && placeholder_obj["modelName"].is_null(),
+            "placeholder model must serialize as modelName: null: {placeholder_json}"
+        );
+        assert_eq!(placeholder_obj["modelUnknownReason"], "unknown");
     }
 }

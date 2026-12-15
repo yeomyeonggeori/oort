@@ -621,6 +621,42 @@ pub async fn downgrade_channel_read_grant_in_tx(
     row.as_ref().map(decode_grant_row).transpose()
 }
 
+/// Revoke the live read grant (if any) for `(channel_id, agent_member_id)` inside
+/// the caller's tenant transaction (ADR-0229 D3 · R28, #7437).
+///
+/// Called when an agent leaves or is removed from a channel so re-adding the
+/// agent later never revives an earlier tier without a fresh approval and
+/// direct-add with a chosen tier is not blocked by a stale live row.
+/// `GREATEST(clock_timestamp(), approved_at)` preserves the table's
+/// `revoked_at >= approved_at` check constraint even within the same microsecond.
+pub async fn revoke_channel_read_grant_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    revoked_by_member_id: Option<Uuid>,
+) -> Result<Option<AgentChannelReadGrant>, DbError> {
+    let row = sqlx::query(
+        "UPDATE agent_channel_read_grant \
+            SET revoked_at = GREATEST(clock_timestamp(), approved_at), \
+                revoked_by_member_id = $4, \
+                updated_at = now() \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND agent_member_id = $3 \
+            AND revoked_at IS NULL \
+         RETURNING id, workspace_id, channel_id, agent_member_id, tier, grant_source, \
+                   approved_by_member_id, approved_at, revoked_by_member_id, revoked_at",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
+    .bind(revoked_by_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.as_ref().map(decode_grant_row).transpose()
+}
+
 // ---------------------------------------------------------------------------
 // Agent Port read floor (ADR-0229 D3 · R25 ~ R27 · R31, #6982)
 // ---------------------------------------------------------------------------

@@ -509,8 +509,8 @@ impl ProviderError {
         }
     }
 
-    /// Classify a live-call [`ProviderError`] into the closed eight-reason set
-    /// (ADR-0135 증보 D2, 아16 #6469).
+    /// Classify a live-call [`ProviderError`] into the closed nine-reason set
+    /// (ADR-0135 증보 D2, 아16 #6469 · 아17 #7443).
     ///
     /// Strictly separated from diagnostic probe classification (`chain::classify_status`)
     /// and never copies raw provider error text, secrets, or fingerprints into the result.
@@ -554,6 +554,98 @@ impl ProviderError {
             | ProviderError::InvalidResponse(_)
             | ProviderError::ErrorEnvelope(_)
             | ProviderError::BodyTooLarge { .. } => LiveCallFailure::UnknownAfterSend,
+        }
+    }
+
+    /// Infer [`LiveFailureHints`] from a live provider error using closed-set structured
+    /// provider signals only (ADR-0135 증보 D2, 아17 #7443).
+    ///
+    /// Never copies body text, secrets, or fingerprints into the returned hints.
+    /// * Partial output always dominates (`had_partial_output = true`, all pre-execution flags false).
+    /// * Explicit pre-execution insufficient balance requires structured `error.type` / `error.code`
+    ///   from documented provider vocabularies (or Anthropic's documented sentence on 400/402/429
+    ///   only — never on 401/403 so a proxy echoing text cannot hide an auth failure).
+    /// * Bare 402/429 without structured fields stay fail-closed (`pre_execution_insufficient_balance
+    ///   = false`, `rate_limit_delay_confirmed = false`).
+    pub fn infer_live_failure_hints(&self, had_partial_output: bool) -> LiveFailureHints {
+        if had_partial_output {
+            return LiveFailureHints {
+                had_partial_output: true,
+                pre_execution_insufficient_balance: false,
+                rate_limit_delay_confirmed: false,
+            };
+        }
+        let ProviderError::HttpStatus(status, body) = self else {
+            return LiveFailureHints::default();
+        };
+        let Ok(value) = serde_json::from_str::<Value>(body) else {
+            return LiveFailureHints::default();
+        };
+        let err_obj = value.get("error").unwrap_or(&value);
+        let field = |name: &str| {
+            err_obj
+                .get(name)
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default()
+        };
+        let (kind, code, message) = (field("type"), field("code"), field("message"));
+
+        let structured_balance = matches!(kind.as_str(), "billing_error" | "insufficient_quota")
+            || matches!(
+                code.as_str(),
+                "credit_balance_exhausted" | "insufficient_quota" | "billing_hard_limit_reached"
+            );
+        let anthropic_balance_sentence =
+            matches!(*status, 400 | 402 | 429) && message.contains("credit balance is too low");
+        let pre_execution_insufficient_balance = (matches!(*status, 400 | 402 | 403 | 429)
+            && structured_balance)
+            || anthropic_balance_sentence;
+
+        let rate_limit_delay_confirmed = *status == 429
+            && !pre_execution_insufficient_balance
+            && (matches!(kind.as_str(), "rate_limit_error" | "rate_limit_exceeded")
+                || matches!(
+                    code.as_str(),
+                    "rate_limit_exceeded"
+                        | "requests_per_minute_exceeded"
+                        | "tokens_per_minute_exceeded"
+                ));
+
+        LiveFailureHints {
+            had_partial_output: false,
+            pre_execution_insufficient_balance,
+            rate_limit_delay_confirmed,
+        }
+    }
+
+    /// True **only** when the failure is confirmed to have been rejected before execution or
+    /// billing, so the worker may release the attempt's ledger reservation (`reserved` →
+    /// `released`, ADR-0135 증보 D2 · 아17 #7443 AC6).
+    ///
+    /// Partial output, timeouts, unreachable/lost responses, bare 429s, 5xx without confirmed
+    /// pre-execution rejection, invalid responses, and error envelopes all return `false` so
+    /// their reservation is never silently freed.
+    pub fn is_confirmed_pre_execution_rejection(&self, hints: LiveFailureHints) -> bool {
+        if hints.had_partial_output {
+            return false;
+        }
+        match self {
+            ProviderError::EgressDenied(_) => true,
+            ProviderError::HttpStatus(status, _) => {
+                if hints.pre_execution_insufficient_balance {
+                    return true;
+                }
+                if matches!(*status, 400 | 401 | 403 | 404 | 413 | 415 | 422) {
+                    return true;
+                }
+                *status == 429 && hints.rate_limit_delay_confirmed
+            }
+            ProviderError::TimedOut(_)
+            | ProviderError::Unreachable(_)
+            | ProviderError::InvalidResponse(_)
+            | ProviderError::ErrorEnvelope(_)
+            | ProviderError::BodyTooLarge { .. } => false,
         }
     }
 
@@ -1983,7 +2075,7 @@ mod picture_tests {
         assert!(!body_text.contains("image"));
     }
 
-    /// #6469 (아16): live-call error classification maps into the closed eight-reason set,
+    /// #6469 (아16) · #7443 (아17): live-call error classification maps into the closed nine-reason set,
     /// separates bare 429 / timeouts / 5xx / partial output from pre-execution insufficient
     /// balance, never leaks secrets/fingerprints, and leaves legacy `is_retryable()` unchanged.
     #[test]
@@ -2110,5 +2202,78 @@ mod picture_tests {
         );
         assert!(!rendered.contains(secret));
         assert!(!rendered.contains(&fp));
+    }
+
+    /// #7443 (아17): `infer_live_failure_hints` recognizes only explicit structured pre-execution
+    /// balance signals, keeps bare 429 / 401 / 503 / timeout / partial output closed, and
+    /// `is_confirmed_pre_execution_rejection` never releases reservations for unknown or partial
+    /// outcomes.
+    #[test]
+    fn infer_live_failure_hints_and_pre_execution_release_contract() {
+        let openai_quota = ProviderError::HttpStatus(
+            429,
+            r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exceeded"}}"#
+                .to_string(),
+        );
+        let h_openai = openai_quota.infer_live_failure_hints(false);
+        assert!(h_openai.pre_execution_insufficient_balance);
+        assert_eq!(
+            openai_quota.classify_live_stop_reason(h_openai),
+            ModelKeyStopReason::PreExecutionInsufficientBalance
+        );
+        assert!(openai_quota.is_confirmed_pre_execution_rejection(h_openai));
+
+        let anthropic_credit = ProviderError::HttpStatus(
+            400,
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the API."}}"#
+                .to_string(),
+        );
+        let h_anthropic = anthropic_credit.infer_live_failure_hints(false);
+        assert!(h_anthropic.pre_execution_insufficient_balance);
+        assert!(anthropic_credit.is_confirmed_pre_execution_rejection(h_anthropic));
+
+        // Partial output overrides even an explicit balance signal and NEVER releases.
+        let h_partial = openai_quota.infer_live_failure_hints(true);
+        assert!(h_partial.had_partial_output);
+        assert!(!h_partial.pre_execution_insufficient_balance);
+        assert_eq!(
+            openai_quota.classify_live_stop_reason(h_partial),
+            ModelKeyStopReason::PartialOutput
+        );
+        assert!(!openai_quota.is_confirmed_pre_execution_rejection(h_partial));
+
+        // 401 with echoed text must NEVER be treated as insufficient balance.
+        let auth_spoof = ProviderError::HttpStatus(
+            401,
+            r#"{"error":{"type":"billing_error","message":"credit balance is too low"}}"#
+                .to_string(),
+        );
+        let h_auth = auth_spoof.infer_live_failure_hints(false);
+        assert!(!h_auth.pre_execution_insufficient_balance);
+        assert_eq!(
+            auth_spoof.classify_live_stop_reason(h_auth),
+            ModelKeyStopReason::PermissionDenied
+        );
+        assert!(auth_spoof.is_confirmed_pre_execution_rejection(h_auth));
+
+        // Bare 429 -> Unknown, NOT released.
+        let bare_429 = ProviderError::HttpStatus(429, "Too Many Requests".to_string());
+        let h_bare_429 = bare_429.infer_live_failure_hints(false);
+        assert!(!h_bare_429.pre_execution_insufficient_balance);
+        assert!(!h_bare_429.rate_limit_delay_confirmed);
+        assert_eq!(
+            bare_429.classify_live_stop_reason(h_bare_429),
+            ModelKeyStopReason::Unknown
+        );
+        assert!(!bare_429.is_confirmed_pre_execution_rejection(h_bare_429));
+
+        // Timeout & 503 -> NOT released.
+        let timeout = ProviderError::TimedOut("deadline".to_string());
+        let h_timeout = timeout.infer_live_failure_hints(false);
+        assert!(!timeout.is_confirmed_pre_execution_rejection(h_timeout));
+
+        let err_503 = ProviderError::HttpStatus(503, "overloaded".to_string());
+        let h_503 = err_503.infer_live_failure_hints(false);
+        assert!(!err_503.is_confirmed_pre_execution_rejection(h_503));
     }
 }

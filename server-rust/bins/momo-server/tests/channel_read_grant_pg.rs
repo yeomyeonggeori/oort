@@ -506,18 +506,22 @@ async fn legacy_team_migration_idempotent_zero_second_run_and_preserves_read_par
     let team_a_token = bearer_for_agent(&su, actors.ws, team_a).await;
     let team_b_token = bearer_for_agent(&su, actors.ws, team_b).await;
 
-    // Pre-migration read snapshots across 3 channels x 2 team agents.
+    // Pre-migration read snapshots across 3 channels x 2 team agents. Taken from a server whose
+    // access layer is still off: the legacy team seats read everything before the layer existed,
+    // and the R31 migration must keep exactly that (#7437: with the layer on, a seat without a
+    // stored row now starts at tier 1 on the REST reads too, so the legacy state is the off one).
+    let base_legacy = start_server(app.clone(), false).await;
     let mut before_reads = Vec::new();
     for &ch in &channels {
         before_reads.push((
             ch,
             team_a,
-            read_channel_messages_snapshot(&http, &base, actors.ws, ch, &team_a_token).await,
+            read_channel_messages_snapshot(&http, &base_legacy, actors.ws, ch, &team_a_token).await,
         ));
         before_reads.push((
             ch,
             team_b,
-            read_channel_messages_snapshot(&http, &base, actors.ws, ch, &team_b_token).await,
+            read_channel_messages_snapshot(&http, &base_legacy, actors.ws, ch, &team_b_token).await,
         ));
     }
 
@@ -1518,10 +1522,21 @@ async fn switch_off_blocks_new_grants_and_upgrades_preserves_state_and_keeps_rea
         "revocation timestamp must remain preserved while switch is off"
     );
 
-    // Existing read output while switch is off matches baseline before switch was ever turned on.
+    // A live stored row is enforced as stored whatever the switch says (ADR-0229 D3, same as the
+    // Agent Port): the seat stored at tier 2 reads only what came after its approval, so the
+    // pre-switch message the baseline saw stays hidden on the REST read too (#7437). The switch
+    // being off must not widen it back to the baseline.
     let off_after_read =
         read_channel_messages_snapshot(&http, &base_off_after, actors.ws, ch, &team_live_tok).await;
-    assert_eq!(off_after_read, baseline_read);
+    assert_eq!(
+        baseline_read.len(),
+        1,
+        "baseline read before any switch/row"
+    );
+    assert!(
+        off_after_read.is_empty(),
+        "stored tier 2 stays enforced with the switch off: {off_after_read:?}"
+    );
 }
 
 // ===========================================================================

@@ -2069,6 +2069,16 @@ paths:
             Unknown items are ignored.
           schema:
             type: string
+        - name: section
+          in: query
+          required: false
+          description: >
+            Optional closed agent-section filter (#7424, ADR-0229 「아8·아9 · 명부」).
+            Empty matching sections return 200 with `members: []`; unauthorized
+            section reads return 403 (`roster_section_forbidden`).
+          schema:
+            type: string
+            enum: [local_machine, our_space, teammate_agents, team_agents, external]
       responses:
         "200":
           description: >
@@ -2122,6 +2132,13 @@ paths:
           description: Same opt-in as `/roster` (`suspended`, #5814).
           schema:
             type: string
+        - name: section
+          in: query
+          required: false
+          description: Same closed agent-section filter as `/roster` (#7424).
+          schema:
+            type: string
+            enum: [local_machine, our_space, teammate_agents, team_agents, external]
       responses:
         "200":
           description: Roster of active members with an active channel membership.
@@ -3415,8 +3432,12 @@ paths:
         with PKCE `S256` alone). Nothing is stored by this call. The answer is
         `no-store`. `serverHost` is the host of the operator's configured issuer,
         never a request header; `deviceName` is a label the connecting side chose and
-        is never verified; `canSend` says the request named `dev:messages:write`, so
-        the person may choose to let the tool send. A forged, expired, foreign or
+        is never verified; `approvableScopes`, `cappedScopes` and `roleDeniedScopes`
+        compare `requestedScopes` against the same workspace's current admin scope
+        ceiling and the caller's role ceiling (ADR-0216 D15~D16 · D29) so the consent
+        screen tells unrequested scopes apart from policy-blocked ones without issuing
+        any credential; `canSend` is `true` only when `dev:messages:write` is in
+        `approvableScopes`. A forged, expired, foreign or
         stale envelope — and a server that has the login arm closed — is one and the
         same 404 `dev_login_request_not_found`.
       security:
@@ -3888,10 +3909,16 @@ paths:
     delete:
       tags: [membership]
       operationId: leaveChannel
-      summary: Leave a public or private channel.
+      summary: Leave a public channel, private channel, or group DM.
       description: >
-        Direct-message channels cannot be left. A private channel is archived
-        atomically when its final active member leaves.
+        One-to-one direct-message channels cannot be left (403). A private
+        channel is archived atomically when its final active member leaves. A
+        group DM (`dm_is_group`, ADR-0221 D9 / ADR-0128 D4) can be left by any
+        active human participant in one transaction that cancels pending agent
+        admission requests, posts a `member_left` system line, removes the
+        caller's `dm_closure` row, keeps `dm_key` unchanged, and archives the
+        room (ending seated agent seats) when the final active human leaves or
+        when the creator leaves an empty room (`last_readable_seq = 0`).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -3899,7 +3926,7 @@ paths:
       responses:
         "200": {description: Channel membership ended, content: {application/json: {schema: {$ref: "#/components/schemas/ChannelLeaveResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Direct-message leave is forbidden, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: One-to-one direct-message leave is forbidden or caller is not an active human member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Active channel membership not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/preview:
@@ -5337,6 +5364,173 @@ paths:
               schema:
                 type: integer
                 minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/participants:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemParticipants
+      summary: The people and agents added to one work item (함께).
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). Visibility is identical to `getWorkItem` (one 404 for a
+        hidden, unknown or other-workspace number). A participant gains no authority over the item.
+        Only a person's full app session.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        "200":
+          description: The participants, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [participants]
+                properties:
+                  participants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkItemParticipant"
+        "403":
+          description: Not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown, hidden or another workspace's work item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [work-item]
+      operationId: addWorkItemParticipant
+      summary: Add a person or an agent to a work item.
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). The caller is an active non-guest person of the item's
+        home channel on their full app session; an agent bearer, a developer token and a guest are
+        refused. The target is an active non-guest member of the home channel the caller's roster
+        shows — anyone else (another channel's member, a guest, a hidden agent, an unknown id)
+        answers the same 404. Adding an agent makes the server post one fixed call in the caller's
+        name in the home channel (`Message.sentVia: server_template`, `props.serverTemplate:
+        work_item_participant_call`); the root run that call wakes carries the item
+        (`runId`), and its requester is none. Adding a member who is already a participant
+        writes and sends nothing and answers 200 with `created: false`. Each add writes one
+        `origin: server` progress-log line (`code: participant_added`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [memberId]
+              properties:
+                memberId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkItemParticipantResponse"
+        "200":
+          description: Already a participant; nothing written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkItemParticipantResponse"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a non-guest person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown work item, or a member who cannot be added (one body).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}:
+    delete:
+      tags: [work-item]
+      operationId: removeWorkItemParticipant
+      summary: Remove a person or an agent from a work item.
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). Same caller rule as `addWorkItemParticipant`. Writes one
+        `origin: server` progress-log line (`code: participant_removed`). A member who is not a
+        participant answers 404.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "403":
+          description: Not a non-guest person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown work item, or not a participant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is closed.
           content:
             application/json:
               schema:
@@ -10715,7 +10909,7 @@ paths:
       operationId: listAgentTeamMemoryGrants
       summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381). Full
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381, #7428). Full
         human app session of an active workspace owner/admin only; all other
         roles (non-admin agent owner, installation operator without
         target-workspace admin role, ordinary member, channel admin, guest,
@@ -10723,7 +10917,9 @@ paths:
         receive zero rows. Returns each non-deleted agent's identity,
         classification, owner, invocation scope, callable-by summary
         (`owner_only` | `teammates`), execution place, auth location, model
-        license owner (`owner` | `team` | `external_runtime`), closed
+        license owner (`owner` | `team` | `external_runtime`), server-verified
+        model name (`modelName`, 모르면 비움 `null`) and closed unknown reason
+        (`modelUnknownReason`, strictly one of the two is non-null), closed
         four-state grant status (`not_granted` | `granted` | `revoked` |
         `owner_opted_out`), and detailed grant/opt-out timestamps — never
         memory titles, bodies, or counts.
@@ -10755,10 +10951,12 @@ paths:
       operationId: getAgentTeamMemoryGrant
       summary: Read one agent's current team memory grant state (workspace admin or agent owner).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668). Full
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668, #7428). Full
         human app session of a workspace owner/admin or the target agent's
-        active non-guest owner only. Returns zero memory titles, bodies, or
-        counts.
+        active non-guest owner only. Includes server-verified `modelName`
+        (모르면 비움 `null`) and closed `modelUnknownReason` (personal server-side
+        agents show `modelName` to their owner and `owner_only` to non-owner
+        admins). Returns zero memory titles, bodies, or counts.
       security:
         - bearerAuth: []
       parameters:
@@ -23310,13 +23508,18 @@ components:
     DevLoginPreviewResponse:
       type: object
       additionalProperties: false
-      required: [clientName, clientId, issuer, serverHost, workspaceId, workspaceName, memberDisplayName, role, deviceName, requestedScopes, canSend, expiresAtMs, accessMinutes, idleDays, maxDays]
+      required: [clientName, clientId, issuer, serverHost, workspaceId, workspaceName, memberDisplayName, role, deviceName, requestedScopes, approvableScopes, cappedScopes, roleDeniedScopes, canSend, expiresAtMs, accessMinutes, idleDays, maxDays]
       description: >
-        What a browser login (`oort login`) asks the person to approve (#4700). Every
+        What a browser login (`oort login`) asks the person to approve (#4700, #7448). Every
         field is server-derived or was validated when the request was signed. Unlike
         the optional fields of this file, `deviceName` is always present — a string, or
         `null` when the connecting side named none — because the consent screen
-        branches on it.
+        branches on it. `approvableScopes`, `cappedScopes` and `roleDeniedScopes` are
+        strict subsets of `requestedScopes` evaluated against this workspace's current
+        developer-access policy and the caller's role ceiling (ADR-0216 D15~D16 · D29):
+        scopes outside `requestedScopes` appear in none of them, and a scope blocked by
+        both ceilings appears in both `cappedScopes` and `roleDeniedScopes` while
+        staying absent from `approvableScopes`.
       properties:
         clientName:
           type: string
@@ -23357,9 +23560,38 @@ components:
           items:
             $ref: "#/components/schemas/DevScope"
           description: What the request named, `dev:identity` included, in `DevScope` order.
+        approvableScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `requestedScopes` currently allowed by both the workspace admin
+            scope ceiling and the caller's role ceiling (ADR-0216 D15~D16 · D29), in
+            `DevScope` order. Always includes `dev:identity`. For a guest, only
+            allowed read scopes remain.
+        cappedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `requestedScopes` currently blocked by the workspace admin scope
+            ceiling (`allowedScopes`), in `DevScope` order. Scopes the request did not
+            ask for are never listed here.
+        roleDeniedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `requestedScopes` currently blocked by the caller's role ceiling
+            (for a guest, requested scopes outside the read preset), in `DevScope`
+            order. Empty for `owner`, `admin` and `member`. Scopes the request did not
+            ask for are never listed here.
         canSend:
           type: boolean
-          description: The request named `dev:messages:write`, so the person may choose to let the tool send.
+          description: >
+            `true` only when `dev:messages:write` is in `approvableScopes` (requested,
+            within the workspace admin scope ceiling, and within the caller's role
+            ceiling).
         expiresAtMs:
           type: integer
           format: int64
@@ -24269,6 +24501,71 @@ components:
           type: integer
           format: int64
 
+    RosterAgentSection:
+      type: object
+      required: [section, status, count, agentMemberIds]
+      properties:
+        section:
+          type: string
+          enum: [local_machine, our_space, teammate_agents, team_agents, external]
+        status:
+          type: string
+          enum: [ok, forbidden]
+        count:
+          type: integer
+          minimum: 0
+        agentMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    RosterAgentOverviewItem:
+      type: object
+      required: [agentMemberId, group]
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+        group:
+          type: string
+          enum: [mine, team, teammates]
+
+    RosterAgentOverviewGroup:
+      type: object
+      required: [group, count, agentMemberIds]
+      properties:
+        group:
+          type: string
+          enum: [mine, team, teammates]
+        count:
+          type: integer
+          minimum: 0
+        agentMemberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    RosterAgentOverview:
+      type: object
+      required: [totalCount, maxCards, items, groups]
+      properties:
+        totalCount:
+          type: integer
+          minimum: 0
+        maxCards:
+          type: integer
+          minimum: 1
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterAgentOverviewItem"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterAgentOverviewGroup"
+
     WorkspaceRosterResponse:
       type: object
       required: [members, humanCount, agentCount]
@@ -24286,6 +24583,18 @@ components:
         agentCount:
           type: integer
           description: Active agent rows in `members`.
+        agentSections:
+          type: array
+          description: >
+            Additive five-section partition of visible active agents (#7424).
+            Omitted for guest viewers and human-only queries.
+          items:
+            $ref: "#/components/schemas/RosterAgentSection"
+        agentOverview:
+          $ref: "#/components/schemas/RosterAgentOverview"
+          description: >
+            Additive overview projection (`mine` → `team` → `teammates`, capped
+            at 3 cards, #7424). Omitted for guest viewers and human-only queries.
 
     SetPresenceRequest:
       type: object
@@ -24954,6 +25263,39 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkItemHandoffNotificationItem"
+    WorkItemParticipant:
+      type: object
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263) — one person or agent added to a work item. No time
+        spent, count, rank or last-activity field (H9 · H12-6).
+      required: [memberId, kind, addedByMemberId, addedAtMs]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [human, agent]
+        addedByMemberId:
+          type: string
+          format: uuid
+        addedAtMs:
+          type: integer
+          format: int64
+    AddWorkItemParticipantResponse:
+      type: object
+      required: [participant, created]
+      properties:
+        participant:
+          $ref: "#/components/schemas/WorkItemParticipant"
+        created:
+          type: boolean
+          description: "`false` when the member was already a participant: nothing was written or sent."
+        runId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The root run the server's call woke (an agent the caller could call), else null.
     WorkItemResponse:
       type: object
       required: [workItem]
@@ -29260,6 +29602,8 @@ components:
         - executionPlace
         - authLocation
         - modelLicenseOwner
+        - modelName
+        - modelUnknownReason
         - grantState
         - adminGranted
         - ownerOptedOut
@@ -29283,6 +29627,22 @@ components:
         modelLicenseOwner:
           type: string
           enum: [owner, team, external_runtime]
+        modelName:
+          type: string
+          nullable: true
+          description: >
+            Server-verified model name used by the agent when known, or explicit
+            `null` when unknown (모르면 비움 — never omitted and never populated
+            from placeholder strings or self-reported usage/events). Strictly
+            one of `modelName` and `modelUnknownReason` is non-null.
+        modelUnknownReason:
+          type: string
+          nullable: true
+          enum: [hermes_default, team_default_ai, owner_only, local_machine, external_runtime, unknown]
+          description: >
+            Closed reason why `modelName` is `null` (모르면 비움), or explicit
+            `null` when `modelName` is known. Strictly one of `modelName` and
+            `modelUnknownReason` is non-null.
         grantState:
           type: string
           enum: [not_granted, granted, revoked, owner_opted_out]
@@ -33606,7 +33966,7 @@ components:
           $ref: "#/components/schemas/ThreadRollup"
         sentVia:
           type: string
-          enum: [dev]
+          enum: [dev, server_template]
           readOnly: true
           description: >
             ADR-0216 D8 (#4660) — how the message was sent, when the server has to
@@ -33623,7 +33983,11 @@ components:
             on every projection built from the stored row (send echo, history,
             thread replies, edits). The realtime `message.new` and
             `message.edited` payload carries the same marker under the snake_case
-            key `sent_via`, again only when there is one.
+            key `sent_via`, again only when there is one. `server_template`
+            (ADR-0222 증보 2026-12-14 H2, #7263) is a fixed text the server wrote in
+            the author's name — the call that brings an agent added to a work item
+            (`props.serverTemplate` names the template); a run it wakes has no
+            requester.
         runEnded:
           type: boolean
           enum: [true]

@@ -212,6 +212,9 @@ PUT /v1/workspaces/{workspaceId}/work-items/{number}/assignee
 POST /v1/workspaces/{workspaceId}/work-items/{number}/close
 POST /v1/workspaces/{workspaceId}/work-items/{number}/events
 GET /v1/workspaces/{workspaceId}/work-items/{number}/events
+POST /v1/workspaces/{workspaceId}/work-items/{number}/participants
+GET /v1/workspaces/{workspaceId}/work-items/{number}/participants
+DELETE /v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}
 GET /v1/workspaces/{workspaceId}/channels/{channelId}/preview
 PUT /v1/workspaces/{workspaceId}/channels/{channelId}/notification-pref
 

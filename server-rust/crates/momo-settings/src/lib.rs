@@ -74,6 +74,7 @@ pub mod model_key_ledger;
 pub mod model_key_policy;
 pub mod model_vault;
 pub mod model_vault_photo;
+pub mod model_vault_probe;
 pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
@@ -158,12 +159,13 @@ pub use model_key_ledger::{
     authorize_limit_write, build_limit_change_audit, compute_period_bounds_in_tx,
     evaluate_pre_call_reserve, fixed_offset_month_bounds, is_valid_pg_timezone_in_tx,
     list_model_key_limits_with_spend_in_tx, read_model_key_limit_in_tx,
-    read_model_key_period_state_in_worker_tx, read_open_key_period_balance_in_tx,
+    read_model_key_period_state_in_worker_tx, read_model_rate_card_in_tx,
+    read_open_key_period_balance_in_tx, read_workspace_and_task_caps_in_tx,
     release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
     resolve_model_key_ref_in_tx, resolve_open_period, set_model_key_limit_with_audit_in_tx,
     settle_model_key_attempt_in_worker_tx, ActualUsageInput, AttemptCostState, AttemptStatus,
     KeyLimitAuditSnapshot, KeyLimitInvalid, KeyLimitScope, KeyLimitWriteError, LedgerCalcError,
-    LimitWriteActor, LimitWriteDenied, MaxCostEstimateInput, ModelKeyLimitRecord,
+    LimitWriteActor, LimitWriteDenied, MaxCostEstimateInput, ModelKeyDbCaps, ModelKeyLimitRecord,
     ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow, OptionalKeyLimit,
     PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome, ReserveAttemptRequest,
     ReserveAttemptResult, ReserveOutcome, ReserveTransmitRight, ResolvedKeyRef,
@@ -177,12 +179,13 @@ pub use model_key_policy::{
     evaluate_candidates, judge_single_key_pre_call, live_key_failover_switch_on,
     order_eligible_candidates, summarize_org_balances, BillingOrg, BudgetWindowState,
     CallKindCounters, CandidateDecision, CandidateDecisionDetail, CandidateEvaluationInput,
-    CandidateEvaluationResult, DiagnosticProbeEffect, KeyCandidate, KeyCandidateSource,
-    KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose, LiveCallFailure, MemberQuotaState,
-    ModelAllowance, ModelCallKind, ModelKeyStopReason, OrgBalanceEntry, OrgBalanceSummary,
-    PostFailureDecision, SelectedEntitlement, TeamCostAttribution, TeamLimitMode,
-    LIVE_KEY_FAILOVER_ENV, MAX_TEAM_FALLBACK_KEYS, UNKNOWN_CONFIRMATION_HOLD_THRESHOLD,
-    UNKNOWN_COOLDOWN_MS,
+    CandidateEvaluationResult, DiagnosticProbeEffect, FailoverPriorConsent, JobFailoverContext,
+    KeyCandidate, KeyCandidateSource, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
+    LiveCallFailure, MemberQuotaState, ModelAllowance, ModelCallKind, ModelKeyStopReason,
+    OrgBalanceEntry, OrgBalanceSummary, PostFailureDecision, SelectedEntitlement,
+    TeamCostAttribution, TeamLimitMode, LIVE_KEY_FAILOVER_ENV,
+    MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB, MAX_TEAM_FALLBACK_KEYS,
+    UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
 };
 pub use model_vault::{
     build_body_aad, build_wrap_aad, check_absent_master_key, collect_model_vault_legacy_inventory,
@@ -201,6 +204,12 @@ pub use model_vault::{
 pub use model_vault_photo::{
     ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp, MODEL_VAULT_PHOTO_MAX_BODY_BYTES,
     MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
+};
+pub use model_vault_probe::{
+    ModelVaultProbeRequest, ModelVaultProbeResponse, ProbeDoorAccountCredit, ProbeDoorDetail,
+    ProbeDoorEntry, ProbeDoorHeadMeta, ProbeDoorKeyCredit, ProbeDoorMethod, ProbeDoorOutcome,
+    ProbeDoorRateLimit, ProbeDoorRateLimitSource, ProbeValidationError,
+    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
 };
 pub use model_vault_seal::{
     check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,

@@ -109,28 +109,35 @@ impl MessageType {
 /// How a message was sent, when the server has to say so (`message.sent_via`, ADR-0216
 /// D8, #4660).
 ///
-/// A closed set that matches `message_sent_via_ck` (migration 152) value for value. The
+/// A closed set that matches `message_sent_via_ck` (migrations 152 · 245) value for value. The
 /// column is written by the server from the **authenticated credential** of the request
-/// that sent the message — never from anything in the request body — so a client can
-/// neither forge the marker nor strip it. `NULL` (no variant) is every message sent
-/// through the app, by an agent, or by the server itself.
+/// that sent the message, or by a server route that writes a fixed template in a person's
+/// name — never from anything in the request body — so a client can neither forge the
+/// marker nor strip it. `NULL` (no variant) is every other message sent through the app,
+/// by an agent, or by the server itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SentVia {
     /// Sent with a person's developer token (the clients say 「명령줄에서」). Not the tool's
     /// name: the tool a token was made "for" is the maker's unverified choice (D8).
     Dev,
+    /// A fixed text the server wrote in a person's name (ADR-0222 증보 2026-12-14 H2 · 검수 r1
+    /// M3, #7263): the call that brings an agent added to a work item. The person did not type
+    /// it, so a run it wakes has **no requester** wherever one is derived.
+    ServerTemplate,
 }
 
 impl SentVia {
     pub fn as_db_label(self) -> &'static str {
         match self {
             SentVia::Dev => "dev",
+            SentVia::ServerTemplate => "server_template",
         }
     }
 
     pub fn from_db_label(label: &str) -> Option<Self> {
         match label {
             "dev" => Some(SentVia::Dev),
+            "server_template" => Some(SentVia::ServerTemplate),
             _ => None,
         }
     }
@@ -356,7 +363,7 @@ fn decode_stored(row: &sqlx::postgres::PgRow) -> Result<StoredMessage, sqlx::Err
         sqlx::Error::Decode(format!("unknown message_type '{type_label}'").into())
     })?;
     // Fail closed on a label this build does not know, exactly like `message_type`:
-    // `message_sent_via_ck` admits `dev` only, so an unknown value means the schema moved
+    // `message_sent_via_ck` admits `dev` and `server_template` only, so an unknown value means the schema moved
     // ahead of the code, and guessing would put a wrong marker on the wire.
     let sent_via = match row.try_get::<Option<String>, _>("sent_via")? {
         None => None,
@@ -2315,6 +2322,66 @@ pub async fn list_channel_page_within_floor(
         .map_err(DbError::from)
 }
 
+/// [`thread_replies_sql`] plus a [`ChannelPageReadFloor`] (#7437, ADR-0229 D3).
+/// Splices the same [`agent_read_floor_predicate`] used by [`list_channel_page_within_floor`]
+/// and [`message_ids_within_floor_in_tx`] directly into the SQL `WHERE` clause so rows outside
+/// the floor are filtered *before* `LIMIT` and `next_cursor` are decided.
+fn thread_replies_within_floor_sql(floor: ChannelPageReadFloor) -> String {
+    let floor = agent_read_floor_predicate(floor, "$1", "$5", "$6", "$7");
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 AND m.root_id = $2 AND m.seq > $3 \
+            AND {floor} \
+          ORDER BY m.seq ASC \
+          LIMIT $4"
+    )
+}
+
+/// [`list_thread_replies`] held to `floor` (ADR-0229 D3, #7437). Filters in SQL before
+/// over-reading `limit + 1`, so the returned page fills with readable replies and `next_cursor`
+/// is `None` whenever no further readable reply exists.
+pub async fn list_thread_replies_within_floor(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    root_id: Uuid,
+    cursor: Option<i64>,
+    limit: i64,
+    floor: ChannelPageReadFloor,
+) -> Result<ThreadReplyPage, DbError> {
+    let sql = thread_replies_within_floor_sql(floor);
+    let (agent_member_id, approved_at) = floor.parts();
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(root_id)
+        .bind(cursor.unwrap_or(0))
+        .bind(limit + 1)
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+
+    let has_more = rows.len() as i64 > limit;
+    let messages: Vec<PagedMessage> = rows
+        .iter()
+        .take(limit as usize)
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)?;
+    let next_cursor = if has_more {
+        messages.last().map(|paged| paged.message.seq)
+    } else {
+        None
+    };
+    Ok(ThreadReplyPage {
+        messages,
+        next_cursor,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // threads (B4.1 — Swift `MessageRoutes.replies` + the send's rootId branch)
 // ---------------------------------------------------------------------------
@@ -3304,7 +3371,12 @@ mod tests {
     fn sent_via_labels_are_the_check_constraints_values() {
         assert_eq!(SentVia::Dev.as_db_label(), "dev");
         assert_eq!(SentVia::from_db_label("dev"), Some(SentVia::Dev));
-        for unknown in ["", "Dev", "cli", "app", "agent"] {
+        assert_eq!(SentVia::ServerTemplate.as_db_label(), "server_template");
+        assert_eq!(
+            SentVia::from_db_label("server_template"),
+            Some(SentVia::ServerTemplate)
+        );
+        for unknown in ["", "Dev", "cli", "app", "agent", "server", "template"] {
             assert_eq!(SentVia::from_db_label(unknown), None, "{unknown:?}");
         }
     }

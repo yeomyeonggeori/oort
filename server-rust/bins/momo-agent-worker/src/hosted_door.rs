@@ -205,6 +205,7 @@ impl AgentWorker {
                 crate::TurnOutcome::Succeeded,
                 None,
                 None,
+                crate::read_floor::ReadFloorSnapshot::Exempt,
             )
             .await
         {

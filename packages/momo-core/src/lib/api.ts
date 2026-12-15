@@ -553,6 +553,28 @@ export interface QuotedMessage {
   propsKind?: string;
 }
 
+/**
+ * ADR-0216 D8 (#4660) · ADR-0222 증보 H2 (#7263) — 서버가 인증된 자격·경로에서 정한
+ * 글 보낸 길(`message.sent_via`, openapi `Message.sentVia`).
+ *
+ * - `"dev"`: 개발자 연결 토큰으로 보낸 글(화면은 「명령줄에서」를 표기 — 도구 이름은 싣지 않는다).
+ * - `"server_template"`: 업무 참여 추가 등으로 서버가 사람 이름으로 쓴 틀 글.
+ *
+ * 앱 세션·에이전트·예약·푸시 답장 등 그 밖의 글은 응답에서 키 자체가 생략된다(`null`을 싣지 않는다).
+ * 요청 본문으로 보내지 않는 읽기 전용 값이다.
+ */
+export type MessageSentVia = "dev" | "server_template";
+
+/**
+ * 와이어(`Message.sentVia` · 실시간 `payload.sent_via`)의 보낸 길 값을 닫힌 어휘로 읽는다.
+ *
+ * 키가 없거나(`undefined` · `null`) 모르는 값이면 `undefined`를 돌려주고 글 자체는 버리지 않는다:
+ * 옛 서버 응답이나 뒤 판의 새 값이 와도 글 손실은 0건이다.
+ */
+export function messageSentViaFromWire(value: unknown): MessageSentVia | undefined {
+  return value === "dev" || value === "server_template" ? value : undefined;
+}
+
 export interface Message {
   id: string;
   channelId: string;
@@ -647,6 +669,14 @@ export interface Message {
     unread_reply_count?: number;
   };
   /**
+   * ADR-0216 D8 (#4660) · D24 — 서버가 인증된 자격에서 파생한 보낸 길(읽기 전용).
+   *
+   * 값이 있을 때만 키가 실린다(`"dev"` · `"server_template"`). 앱에서 보낸 글이나 옛 서버 응답에는
+   * 키 자체가 없다(없다고 글을 버리지 않는다). 전송 응답·목록·스레드 답글·편집·삭제 응답과
+   * 실시간 `message.new` · `message.edited`(`sent_via`)에 모두 실린다.
+   */
+  sentVia?: MessageSentVia;
+  /**
    * #1166 — 이 반쪽 답을 쓴 run 이 **끝났다**고 서버가 말한 것.
    *
    * 페이지 읽기(히스토리·답글)에만, 그리고 `true` 일 때만 실린다. 없다는 것은
@@ -675,6 +705,25 @@ function isMessage(value: unknown): value is Message {
     (type === "text" || type === "tool_call" || type === "tool_result" || type === "diff" ||
       type === "artifact" || type === "approval_request" || type === "system")
   );
+}
+
+/**
+ * REST 응답으로 받은 글의 `sentVia`를 닫힌 어휘로 정규화한다(#7449).
+ *
+ * 키가 없거나 이미 유효한 값(`"dev"` · `"server_template"`)이면 같은 객체를 그대로 돌려준다.
+ * `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
+ */
+function normalizeMessageFromWire(message: Message): Message {
+  if (message === null || typeof message !== "object" || !("sentVia" in message)) {
+    return message;
+  }
+  const raw = (message as { sentVia?: unknown }).sentVia;
+  const sentVia = messageSentViaFromWire(raw);
+  if (sentVia !== undefined && sentVia === raw) return message;
+  const copy: Message = { ...message };
+  delete copy.sentVia;
+  if (sentVia !== undefined) copy.sentVia = sentVia;
+  return copy;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -3172,7 +3221,7 @@ export async function fetchMessages(
   return {
     ...rest,
     ...(typeof nextBefore === "number" ? { nextBefore } : {}),
-    messages: (messages ?? []).filter(isMessage),
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
   };
 }
 
@@ -3457,7 +3506,7 @@ export interface ThreadRepliesPage {
  * clamped to 1...200 by the server; the work session panel asks for the ceiling
  * because a session thread is an event log, not a conversation.
  */
-export function fetchThreadReplies(
+export async function fetchThreadReplies(
   workspaceId: string,
   channelId: string,
   rootId: string,
@@ -3468,13 +3517,18 @@ export function fetchThreadReplies(
   if (cursor !== undefined) params.set("cursor", String(cursor));
   if (limit !== undefined) params.set("limit", String(limit));
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  return request<ThreadRepliesPage>(
+  const page = await request<ThreadRepliesPage>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(
       rootId
     )}/replies${suffix}`
   );
+  const messages = arrayField<Message>(page, "messages");
+  return {
+    ...page,
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
+  };
 }
 
 function threadFollowPath(workspaceId: string, channelId: string, rootId: string): string {
@@ -3671,7 +3725,7 @@ export function sendMessage(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -3717,7 +3771,7 @@ export function sendThreadReply(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 // ---- 첨부 3경로 (ADR-0151 D1 / openapi tag `attachments`) --------------------
@@ -4592,7 +4646,7 @@ export function editMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "PATCH", body: JSON.stringify({ body: bodyText }) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -4608,7 +4662,7 @@ export function deleteMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "DELETE" }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /** One member's reaction moving one way (server `ReactionDeltaDto`). */

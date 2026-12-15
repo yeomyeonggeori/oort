@@ -122,11 +122,249 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    DevRosterMemberDto, DevRosterResponse, RosterMemberDto, RosterQuery, WorkspaceRosterResponse,
+    DevRosterMemberDto, DevRosterResponse, RosterAgentOverviewDto, RosterAgentOverviewGroupDto,
+    RosterAgentOverviewItemDto, RosterAgentSectionDto, RosterMemberDto, RosterQuery,
+    WorkspaceRosterResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, settle_db, workspace_scope, DbRejectable};
 use crate::AppState;
+
+/// ADR-0228 · ADR-0229 「아8·아9 · 명부」 (#7424): maximum number of overview cards.
+pub const ROSTER_OVERVIEW_MAX_CARDS: usize = 3;
+
+/// Closed five-section partition of visible active agents (ADR-0229 「아8·아9 · 명부」, #7424):
+/// 내 컴퓨터 · 우리 공간 · 팀원의 에이전트 · 팀 에이전트 · 다른 곳.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RosterAgentSection {
+    LocalMachine,
+    OurSpace,
+    TeammateAgents,
+    TeamAgents,
+    External,
+}
+
+impl RosterAgentSection {
+    pub const ALL: [Self; 5] = [
+        Self::LocalMachine,
+        Self::OurSpace,
+        Self::TeammateAgents,
+        Self::TeamAgents,
+        Self::External,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalMachine => "local_machine",
+            Self::OurSpace => "our_space",
+            Self::TeammateAgents => "teammate_agents",
+            Self::TeamAgents => "team_agents",
+            Self::External => "external",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "local_machine" => Some(Self::LocalMachine),
+            "our_space" => Some(Self::OurSpace),
+            "teammate_agents" => Some(Self::TeammateAgents),
+            "team_agents" => Some(Self::TeamAgents),
+            "external" => Some(Self::External),
+            _ => None,
+        }
+    }
+}
+
+/// Closed three-group overview order (ADR-0229 「아8·아9 · 명부」, #7424):
+/// 내 것 (`mine`) → 팀 것 (`team`) → 팀원의 것 (`teammates`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RosterOverviewGroup {
+    Mine,
+    Team,
+    Teammates,
+}
+
+impl RosterOverviewGroup {
+    pub const ALL: [Self; 3] = [Self::Mine, Self::Team, Self::Teammates];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Mine => "mine",
+            Self::Team => "team",
+            Self::Teammates => "teammates",
+        }
+    }
+}
+
+/// Parse `?section=` on `GET …/roster`. Blank/absent = no filter; unknown = 400.
+pub fn parse_roster_section_filter(
+    raw: Option<&str>,
+) -> Result<Option<RosterAgentSection>, ApiError> {
+    let Some(raw) = raw else { return Ok(None) };
+    let normalized = raw.trim().to_lowercase();
+    if normalized.is_empty() {
+        return Ok(None);
+    }
+    RosterAgentSection::parse(&normalized)
+        .map(Some)
+        .ok_or_else(|| {
+            ApiError::bad_request(
+            "section must be local_machine, our_space, teammate_agents, team_agents, or external",
+        )
+        })
+}
+
+/// Whether `role` may read `section` at all (ADR-0229 R02 · R12, ADR-0193 D26).
+/// A guest has no personal local/workspace agent sections (`local_machine`, `our_space`), so
+/// asking for them is a permission refusal (`403`), distinct from an empty `200` list.
+pub fn section_allowed_for_role(section: RosterAgentSection, role: WorkspaceRole) -> bool {
+    match role {
+        WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member => true,
+        WorkspaceRole::Guest => !matches!(
+            section,
+            RosterAgentSection::LocalMachine | RosterAgentSection::OurSpace
+        ),
+    }
+}
+
+/// Assign one active visible agent to exactly one of the five roster sections and one of the
+/// three overview groups. Every agent maps to exactly one bucket so it is never counted twice.
+pub fn classify_agent_for_roster_view(
+    member: &RosterMember,
+    facts: Option<&momo_agent::AgentReadFacts>,
+    viewer: Uuid,
+) -> (RosterAgentSection, RosterOverviewGroup) {
+    let owner_id = facts
+        .and_then(|f| f.owner.as_ref().map(|(id, _)| *id))
+        .or(member.owner_human_id);
+    let is_personal = match facts {
+        Some(f)
+            if f.axes.classification_status
+                == momo_agent::AgentClassificationStatus::Classified =>
+        {
+            f.axes.classification == Some(momo_agent::AgentClassification::Personal)
+        }
+        Some(f) => f.callable_by == momo_agent::CALLABLE_BY_OWNER_ONLY,
+        None => false,
+    };
+    let execution_place = facts.map(|f| f.axes.execution_place);
+    if is_personal && owner_id == Some(viewer) {
+        let section = match execution_place {
+            Some(momo_agent::AgentExecutionPlace::LocalMachine) => RosterAgentSection::LocalMachine,
+            Some(momo_agent::AgentExecutionPlace::ExternalConnection) => {
+                RosterAgentSection::External
+            }
+            _ => RosterAgentSection::OurSpace,
+        };
+        (section, RosterOverviewGroup::Mine)
+    } else if is_personal {
+        (
+            RosterAgentSection::TeammateAgents,
+            RosterOverviewGroup::Teammates,
+        )
+    } else {
+        let section = match execution_place {
+            Some(momo_agent::AgentExecutionPlace::ExternalConnection) => {
+                RosterAgentSection::External
+            }
+            _ => RosterAgentSection::TeamAgents,
+        };
+        (section, RosterOverviewGroup::Team)
+    }
+}
+
+/// Build the five-section partition and the overview projection over **unique** active agents
+/// already narrowed by the reader verdict. Duplicate member rows are deduplicated by `member.id`
+/// before any grouping, ordering, or counting.
+pub fn build_agent_sections_and_overview(
+    members: &[RosterMember],
+    facts: &[momo_agent::AgentReadFacts],
+    viewer: Uuid,
+    viewer_role: WorkspaceRole,
+) -> (Vec<RosterAgentSectionDto>, RosterAgentOverviewDto) {
+    let mut seen = HashSet::new();
+    let mut unique_agents: Vec<&RosterMember> = Vec::new();
+    for member in members {
+        if member.kind == MemberKind::Agent && member.status == "active" && seen.insert(member.id) {
+            unique_agents.push(member);
+        }
+    }
+    unique_agents.sort_by(|a, b| a.handle.cmp(&b.handle).then_with(|| a.id.cmp(&b.id)));
+
+    let mut by_section: [Vec<String>; 5] = Default::default();
+    let mut by_group: [Vec<String>; 3] = Default::default();
+
+    for member in &unique_agents {
+        let agent_facts = facts.iter().find(|f| f.agent_member_id == member.id);
+        let (section, group) = classify_agent_for_roster_view(member, agent_facts, viewer);
+        let section_idx = match section {
+            RosterAgentSection::LocalMachine => 0,
+            RosterAgentSection::OurSpace => 1,
+            RosterAgentSection::TeammateAgents => 2,
+            RosterAgentSection::TeamAgents => 3,
+            RosterAgentSection::External => 4,
+        };
+        let group_idx = match group {
+            RosterOverviewGroup::Mine => 0,
+            RosterOverviewGroup::Team => 1,
+            RosterOverviewGroup::Teammates => 2,
+        };
+        let id = member.id.to_string();
+        if section_allowed_for_role(section, viewer_role) {
+            by_section[section_idx].push(id.clone());
+        }
+        by_group[group_idx].push(id);
+    }
+
+    let sections = RosterAgentSection::ALL
+        .iter()
+        .enumerate()
+        .map(|(idx, section)| {
+            let allowed = section_allowed_for_role(*section, viewer_role);
+            let ids = if allowed {
+                std::mem::take(&mut by_section[idx])
+            } else {
+                Vec::new()
+            };
+            RosterAgentSectionDto {
+                section: section.as_str(),
+                status: if allowed { "ok" } else { "forbidden" },
+                count: ids.len(),
+                agent_member_ids: ids,
+            }
+        })
+        .collect();
+
+    let mut items = Vec::with_capacity(ROSTER_OVERVIEW_MAX_CARDS);
+    let mut groups = Vec::new();
+    for (idx, group) in RosterOverviewGroup::ALL.iter().enumerate() {
+        let ids = std::mem::take(&mut by_group[idx]);
+        if ids.is_empty() {
+            continue;
+        }
+        for id in &ids {
+            if items.len() < ROSTER_OVERVIEW_MAX_CARDS {
+                items.push(RosterAgentOverviewItemDto {
+                    agent_member_id: id.clone(),
+                    group: group.as_str(),
+                });
+            }
+        }
+        groups.push(RosterAgentOverviewGroupDto {
+            group: group.as_str(),
+            count: ids.len(),
+            agent_member_ids: ids,
+        });
+    }
+
+    let overview = RosterAgentOverviewDto {
+        total_count: unique_agents.len(),
+        max_cards: ROSTER_OVERVIEW_MAX_CARDS,
+        items,
+        groups,
+    };
+    (sections, overview)
+}
 
 impl RosterQuery {
     /// Swift reads `kind` first and `member_kind` as the alias.
@@ -428,12 +666,12 @@ pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id:
     }
 }
 
-/// What the roster's tenant transaction reads: the rows, their agent facts, whether the viewer is
-/// a guest, and the default identity with its recorded `asleep` (#6772).
+/// What the roster's tenant transaction reads: the rows, their agent facts, the viewer's active
+/// workspace role, and the default identity with its recorded `asleep` (#6772).
 type RosterRead = (
     Vec<RosterMember>,
     Vec<momo_agent::AgentReadFacts>,
-    bool,
+    WorkspaceRole,
     Option<Uuid>,
     Option<bool>,
 );
@@ -555,6 +793,7 @@ pub async fn roster(
     // question that was asked.
     let kind_filter = parse_roster_kind_filter(query.kind_raw())
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let section_filter = parse_roster_section_filter(query.section.as_deref())?;
     let limit = query.limit();
     let viewer = principal.member_id;
     let viewer_kind = principal.kind;
@@ -567,6 +806,15 @@ pub async fn roster(
             else {
                 return Ok(Err(ApiError::forbidden("not a workspace member")));
             };
+            if let Some(section) = section_filter {
+                if !section_allowed_for_role(section, role) {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::FORBIDDEN,
+                        "roster_section_forbidden",
+                        "not allowed to read this agent roster section",
+                    )));
+                }
+            }
             let members = list_workspace_roster_with_status(
                 conn,
                 workspace_id,
@@ -604,13 +852,7 @@ pub async fn roster(
             let asleep = default_identity
                 .and(settings.as_ref())
                 .and_then(momo_workspace_actions::team_ai::default_identity_asleep);
-            Ok(Ok((
-                members,
-                facts,
-                role == WorkspaceRole::Guest,
-                default_identity,
-                asleep,
-            )))
+            Ok(Ok((members, facts, role, default_identity, asleep)))
         })
     });
     // Beside the Postgres read, not after it (see the module docs).
@@ -621,21 +863,57 @@ pub async fn roster(
     let outcome: DbRejectable<RosterRead> = outcome;
 
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
-    let (members, facts, viewer_is_guest, default_identity, asleep) =
+    let (members, facts, viewer_role, default_identity, asleep) =
         settle_db("roster.list", outcome)?;
+    let viewer_is_guest = viewer_role == WorkspaceRole::Guest;
+    // Compute visible member set BEFORE optional section filtering so guest owner-redaction still
+    // knows which humans the guest shares a channel with.
+    let visible_member_ids: HashSet<Uuid> = members.iter().map(|m| m.id).collect();
+    // Deduplicate by member id so a member reachable through multiple channels is always listed
+    // and counted once (ADR-0229 「아8·아9 · 명부」).
+    let mut seen_ids = HashSet::with_capacity(members.len());
+    let unique_members: Vec<&RosterMember> = members
+        .iter()
+        .filter(|member| seen_ids.insert(member.id))
+        .collect();
+    let filtered_members: Vec<&RosterMember> = match section_filter {
+        Some(wanted) => unique_members
+            .iter()
+            .copied()
+            .filter(|member| {
+                if member.kind != MemberKind::Agent || member.status != "active" {
+                    return false;
+                }
+                let agent_facts = facts.iter().find(|f| f.agent_member_id == member.id);
+                classify_agent_for_roster_view(member, agent_facts, viewer).0 == wanted
+            })
+            .collect(),
+        None => unique_members,
+    };
     // Active rows only (#5814): a suspended row in an owner/admin view is listed,
     // not counted, so the counts mean the same thing for every viewer.
-    let human_count = members
+    let human_count = filtered_members
         .iter()
         .filter(|member| member.kind == MemberKind::Human && member.status == "active")
         .count();
-    let agent_count = members
+    let agent_count = filtered_members
         .iter()
         .filter(|member| member.kind == MemberKind::Agent && member.status == "active")
         .count();
-    let visible_member_ids: HashSet<Uuid> = members.iter().map(|m| m.id).collect();
+    // Additive sections + overview are omitted for guests (zero field growth for guests) and for
+    // human-only queries.
+    let (agent_sections, agent_overview) = if !viewer_is_guest
+        && kind_filter != Some(MemberKind::Human)
+    {
+        let section_source: Vec<RosterMember> = filtered_members.iter().copied().cloned().collect();
+        let (sections, overview) =
+            build_agent_sections_and_overview(&section_source, &facts, viewer, viewer_role);
+        (Some(sections), Some(overview))
+    } else {
+        (None, None)
+    };
     Ok(Json(WorkspaceRosterResponse {
-        members: members
+        members: filtered_members
             .iter()
             .map(|member| {
                 let mut dto = roster_dto(member);
@@ -656,6 +934,8 @@ pub async fn roster(
             .collect(),
         human_count,
         agent_count,
+        agent_sections,
+        agent_overview,
     })
     .into_response())
 }
@@ -672,6 +952,7 @@ mod tests {
             member_kind: member_kind.map(str::to_string),
             limit: limit.map(str::to_string),
             include: None,
+            section: None,
         }
     }
 
@@ -1239,5 +1520,227 @@ mod tests {
                 "the roster handler calls {forbidden}"
             );
         }
+    }
+
+    fn agent_row_with_id(id: Uuid, handle: &str, owner: Option<Uuid>) -> RosterMember {
+        let mut row = member(MemberKind::Agent);
+        row.id = id;
+        row.handle = handle.to_string();
+        row.display_name = handle.to_string();
+        row.owner_human_id = owner;
+        row
+    }
+
+    fn agent_facts(
+        id: Uuid,
+        owner: Option<Uuid>,
+        classification: Option<momo_agent::AgentClassification>,
+        execution_place: momo_agent::AgentExecutionPlace,
+        callable_by: &'static str,
+    ) -> momo_agent::AgentReadFacts {
+        momo_agent::AgentReadFacts {
+            agent_member_id: id,
+            brain: momo_agent::AgentBrain::TeamKey,
+            callable_by,
+            owner: owner.map(|oid| (oid, "Owner".to_string())),
+            host_online: None,
+            subscription_harness: None,
+            personal: None,
+            subscription_retired: false,
+            axes: momo_agent::AgentReadAxes {
+                classification,
+                classification_status: if classification.is_some() {
+                    momo_agent::AgentClassificationStatus::Classified
+                } else {
+                    momo_agent::AgentClassificationStatus::Pending
+                },
+                invocation_scope: if callable_by == momo_agent::CALLABLE_BY_OWNER_ONLY {
+                    momo_agent::AgentInvocationScope::OwnerOnly
+                } else {
+                    momo_agent::AgentInvocationScope::Workspace
+                },
+                execution_place,
+                auth_location: momo_agent::AgentAuthLocation::ServerVault,
+            },
+            co_managing_owner_id: None,
+        }
+    }
+
+    /// #7424 (ADR-0228 · ADR-0229 「아8·아9 · 명부」): 0 · 1 · 4 unique visible agents yield
+    /// 0 · 1 · 3 overview cards in `mine` → `team` → `teammates` order, duplicates are counted
+    /// once, and all five sections partition unique active agents with zero overlap.
+    #[test]
+    fn roster_sections_and_overview_order_cap_and_deduplicate() {
+        let viewer = Uuid::from_u128(0x10);
+        let teammate = Uuid::from_u128(0x20);
+
+        let a_local = Uuid::from_u128(0x101);
+        let a_space = Uuid::from_u128(0x102);
+        let a_team = Uuid::from_u128(0x103);
+        let a_mate = Uuid::from_u128(0x104);
+        let a_ext = Uuid::from_u128(0x105);
+
+        let all_rows = vec![
+            agent_row_with_id(a_local, "my-mac", Some(viewer)),
+            agent_row_with_id(a_space, "my-runner", Some(viewer)),
+            agent_row_with_id(a_team, "team-bot", Some(teammate)),
+            agent_row_with_id(a_mate, "mate-bot", Some(teammate)),
+            agent_row_with_id(a_ext, "ext-team", Some(teammate)),
+        ];
+        let all_facts = vec![
+            agent_facts(
+                a_local,
+                Some(viewer),
+                Some(momo_agent::AgentClassification::Personal),
+                momo_agent::AgentExecutionPlace::LocalMachine,
+                momo_agent::CALLABLE_BY_OWNER_ONLY,
+            ),
+            agent_facts(
+                a_space,
+                Some(viewer),
+                Some(momo_agent::AgentClassification::Personal),
+                momo_agent::AgentExecutionPlace::SharedRunner,
+                momo_agent::CALLABLE_BY_OWNER_ONLY,
+            ),
+            agent_facts(
+                a_team,
+                Some(teammate),
+                Some(momo_agent::AgentClassification::Team),
+                momo_agent::AgentExecutionPlace::SameServer,
+                momo_agent::CALLABLE_BY_EVERYONE,
+            ),
+            agent_facts(
+                a_mate,
+                Some(teammate),
+                Some(momo_agent::AgentClassification::Personal),
+                momo_agent::AgentExecutionPlace::LocalMachine,
+                momo_agent::CALLABLE_BY_OWNER_ONLY,
+            ),
+            agent_facts(
+                a_ext,
+                Some(teammate),
+                Some(momo_agent::AgentClassification::Team),
+                momo_agent::AgentExecutionPlace::ExternalConnection,
+                momo_agent::CALLABLE_BY_EVERYONE,
+            ),
+        ];
+
+        // 0 visible unique agents → 0 overview items / groups, all 5 sections empty with status="ok".
+        let (sec0, ov0) =
+            build_agent_sections_and_overview(&[], &all_facts, viewer, WorkspaceRole::Member);
+        assert_eq!(ov0.total_count, 0);
+        assert_eq!(ov0.items.len(), 0);
+        assert_eq!(ov0.groups.len(), 0);
+        assert_eq!(sec0.len(), 5);
+        assert!(sec0.iter().all(|s| s.status == "ok" && s.count == 0));
+
+        // 1 visible unique agent (even if duplicated in input) → 1 overview item & group.
+        let one_dup = vec![all_rows[2].clone(), all_rows[2].clone()];
+        let (sec1, ov1) =
+            build_agent_sections_and_overview(&one_dup, &all_facts, viewer, WorkspaceRole::Member);
+        assert_eq!(ov1.total_count, 1);
+        assert_eq!(ov1.items.len(), 1);
+        assert_eq!(ov1.items[0].group, "team");
+        assert_eq!(ov1.groups.len(), 1);
+        assert_eq!(sec1.iter().map(|s| s.count).sum::<usize>(), 1);
+
+        // 4 visible unique agents (1 mine + 1 team + 2 teammates) → 3 overview cards in exact
+        // `mine` → `team` → `teammates` order, plus a duplicate row still counted once.
+        let a_mate_2 = Uuid::from_u128(0x106);
+        let four_rows = vec![
+            all_rows[3].clone(), // mate-bot (teammates)
+            all_rows[2].clone(), // team-bot (team)
+            all_rows[0].clone(), // my-mac (mine)
+            agent_row_with_id(a_mate_2, "mate-bot-2", Some(teammate)),
+            all_rows[0].clone(), // duplicate of my-mac
+        ];
+        let mut four_facts = all_facts.clone();
+        four_facts.push(agent_facts(
+            a_mate_2,
+            Some(teammate),
+            Some(momo_agent::AgentClassification::Personal),
+            momo_agent::AgentExecutionPlace::SharedRunner,
+            momo_agent::CALLABLE_BY_OWNER_ONLY,
+        ));
+        let (sec4, ov4) = build_agent_sections_and_overview(
+            &four_rows,
+            &four_facts,
+            viewer,
+            WorkspaceRole::Member,
+        );
+        assert_eq!(ov4.total_count, 4);
+        assert_eq!(ov4.max_cards, 3);
+        assert_eq!(ov4.items.len(), 3);
+        let item_groups: Vec<&str> = ov4.items.iter().map(|i| i.group).collect();
+        assert_eq!(item_groups, vec!["mine", "team", "teammates"]);
+        let group_order: Vec<&str> = ov4.groups.iter().map(|g| g.group).collect();
+        assert_eq!(group_order, vec!["mine", "team", "teammates"]);
+        assert_eq!(sec4.iter().map(|s| s.count).sum::<usize>(), 4);
+
+        // All 5 sections populated cleanly with 1 agent each.
+        let (sec5, _) =
+            build_agent_sections_and_overview(&all_rows, &all_facts, viewer, WorkspaceRole::Member);
+        let section_summary: Vec<(&str, &str, usize)> = sec5
+            .iter()
+            .map(|s| (s.section, s.status, s.count))
+            .collect();
+        assert_eq!(
+            section_summary,
+            vec![
+                ("local_machine", "ok", 1),
+                ("our_space", "ok", 1),
+                ("teammate_agents", "ok", 1),
+                ("team_agents", "ok", 1),
+                ("external", "ok", 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn section_filter_and_guest_zero_field_growth_hold() {
+        for raw in [
+            "local_machine",
+            "our_space",
+            "teammate_agents",
+            "team_agents",
+            "external",
+        ] {
+            let parsed = parse_roster_section_filter(Some(raw)).expect("valid section");
+            assert_eq!(parsed.unwrap().as_str(), raw);
+        }
+        assert!(parse_roster_section_filter(Some("unknown")).is_err());
+        assert_eq!(parse_roster_section_filter(None).unwrap(), None);
+
+        // Guest is refused on personal local/workspace sections; allowed (narrowed) on the rest.
+        assert!(!section_allowed_for_role(
+            RosterAgentSection::LocalMachine,
+            WorkspaceRole::Guest
+        ));
+        assert!(!section_allowed_for_role(
+            RosterAgentSection::OurSpace,
+            WorkspaceRole::Guest
+        ));
+        assert!(section_allowed_for_role(
+            RosterAgentSection::TeamAgents,
+            WorkspaceRole::Guest
+        ));
+
+        // When omitted (guest view), WorkspaceRosterResponse keeps its exact 3 legacy keys.
+        let guest_resp = WorkspaceRosterResponse {
+            members: vec![],
+            human_count: 0,
+            agent_count: 0,
+            agent_sections: None,
+            agent_overview: None,
+        };
+        let wire = serde_json::to_value(&guest_resp).expect("serialize");
+        let mut keys: Vec<&str> = wire
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, vec!["agentCount", "humanCount", "members"]);
     }
 }

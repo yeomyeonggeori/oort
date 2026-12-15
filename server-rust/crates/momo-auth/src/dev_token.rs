@@ -524,17 +524,102 @@ impl WorkspaceDevAccessPolicy {
             .cloned()
             .collect()
     }
+
+    /// Compare a browser-login request's `requested_scopes` against this workspace's
+    /// admin scope ceiling and the caller's role ceiling (ADR-0216 D15~D16 · D29).
+    ///
+    /// Scopes outside `requested_scopes` never appear in any output list; any unknown
+    /// scope (outside [`DEV_SCOPES`]) is excluded from `approvable_scopes` (fail closed).
+    pub fn preview_scopes_for_role(
+        &self,
+        requested_scopes: &[String],
+        role_label: &str,
+    ) -> DevLoginPreviewScopes {
+        let approvable_scopes = self.effective_scopes_for_role(requested_scopes, role_label);
+        let capped_scopes = self.capped_scopes_for(requested_scopes);
+        let role_denied_scopes = requested_scopes
+            .iter()
+            .filter(|scope| !dev_role_allows_scope(role_label, scope))
+            .cloned()
+            .collect();
+        DevLoginPreviewScopes {
+            requested_scopes: requested_scopes.to_vec(),
+            approvable_scopes,
+            capped_scopes,
+            role_denied_scopes,
+        }
+    }
+}
+
+/// How a single `DEV_SCOPES` entry stands in a browser-login preview
+/// (ADR-0216 D15~D16 · D29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DevLoginScopeState {
+    /// The OAuth request did not ask for this scope.
+    NotRequested,
+    /// Requested, and allowed by both the workspace scope ceiling and the caller's role ceiling.
+    Allowed,
+    /// Requested, but blocked by the workspace admin scope ceiling.
+    Capped,
+    /// Requested, permitted by the workspace scope ceiling, but blocked by the caller's role ceiling.
+    RoleDenied,
+}
+
+/// The result of comparing a login request's `requested_scopes` against one workspace's
+/// developer-access policy and the caller's role ceiling (ADR-0216 D15~D16 · D29).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevLoginPreviewScopes {
+    /// Requested scopes in canonical [`DEV_SCOPES`] order.
+    pub requested_scopes: Vec<String>,
+    /// Subset of `requested_scopes` allowed right now by both workspace cap and role ceiling.
+    pub approvable_scopes: Vec<String>,
+    /// Subset of `requested_scopes` blocked right now by the workspace admin scope ceiling.
+    pub capped_scopes: Vec<String>,
+    /// Subset of `requested_scopes` blocked right now by the caller's role ceiling.
+    pub role_denied_scopes: Vec<String>,
+}
+
+impl DevLoginPreviewScopes {
+    /// Classify `scope` into the four preview states: not requested, capped by workspace
+    /// admin ceiling, denied by role ceiling, or allowed.
+    ///
+    /// When a requested scope is blocked by both ceilings, [`DevLoginScopeState::Capped`] is
+    /// returned while both `capped_scopes` and `role_denied_scopes` still list it.
+    pub fn state_of(&self, scope: &str) -> DevLoginScopeState {
+        if !self.requested_scopes.iter().any(|s| s == scope) {
+            return DevLoginScopeState::NotRequested;
+        }
+        if self.capped_scopes.iter().any(|s| s == scope) {
+            return DevLoginScopeState::Capped;
+        }
+        if self.role_denied_scopes.iter().any(|s| s == scope) {
+            return DevLoginScopeState::RoleDenied;
+        }
+        if self.approvable_scopes.iter().any(|s| s == scope) {
+            return DevLoginScopeState::Allowed;
+        }
+        DevLoginScopeState::Capped
+    }
+
+    /// Whether `dev:messages:write` is both requested and currently approvable.
+    pub fn can_send(&self) -> bool {
+        self.approvable_scopes
+            .iter()
+            .any(|scope| scope == SCOPE_DEV_MESSAGES_WRITE)
+    }
 }
 
 /// The role ceiling (증보 D14 2 · D29 · I-12): a guest's connection passes the
-/// [`DEV_GUEST_SCOPES`] only; every other role has no ceiling of its own here (the
-/// switch, the cap and the handlers' own judgements still apply). Pure, so the door, the
-/// issuance, the OAuth steps and the rotation all call this one function.
+/// [`DEV_GUEST_SCOPES`] only; `owner`, `admin` and `member` have no ceiling of their own
+/// here (the switch, the cap and the handlers' own judgements still apply); any
+/// unrecognized role label fails closed (`false`). Pure, so the door, the issuance,
+/// the OAuth steps and the rotation all call this one function.
 pub fn dev_role_allows_scope(role_label: &str, scope: &str) -> bool {
-    if role_label != GUEST_ROLE {
-        return true;
+    match role_label {
+        "owner" | "admin" | "member" => true,
+        GUEST_ROLE => DEV_GUEST_SCOPES.contains(&scope),
+        _ => false,
     }
-    DEV_GUEST_SCOPES.contains(&scope)
 }
 
 /// [`dev_role_allows_scope`] over a whole set.
@@ -2265,9 +2350,14 @@ async fn revoke_member_dev_tokens_and_pending_in_tx(
 // workspace policy & scope cap storage (ADR-0216 D3 · 증보 D16, #6695)
 // ---------------------------------------------------------------------------
 
-const LOAD_WORKSPACE_DEV_ACCESS_POLICY_SQL: &str = "SELECT policy, allowed_scopes, guests_allowed \
-       FROM workspace_dev_access_policy \
-      WHERE workspace_id = $1";
+const LOAD_WORKSPACE_DEV_ACCESS_POLICY_SQL: &str =
+    "SELECT (current_setting('app.workspace_id', true) = $1::text) AS tenant_bound, \
+            p.policy, \
+            p.allowed_scopes, \
+            p.guests_allowed \
+       FROM (SELECT 1) AS _probe \
+       LEFT JOIN workspace_dev_access_policy p \
+         ON p.workspace_id = $1";
 
 const LOAD_WORKSPACE_DEV_ACCESS_POLICY_FOR_UPDATE_SQL: &str =
     "SELECT policy, allowed_scopes, guests_allowed \
@@ -2327,18 +2417,41 @@ fn policy_from_row(row: &sqlx::postgres::PgRow) -> Result<WorkspaceDevAccessPoli
 }
 
 /// Read the workspace's stored developer-access switch and scope ceiling.
-/// An absent row returns [`WorkspaceDevAccessPolicy::default_unconfigured`]
-/// (`members` + all [`DEV_SCOPES`] allowed + guests' connections allowed).
+///
+/// Requires `app.workspace_id` to be bound to `workspace_id` in the active
+/// transaction so an unbound or mismatched connection can never mistake an
+/// RLS-filtered 0-row result for an uncapped default (fail closed).
+/// An absent row under a matching tenant binding returns
+/// [`WorkspaceDevAccessPolicy::default_unconfigured`] (`members` + all
+/// [`DEV_SCOPES`] allowed + guests' connections allowed).
 pub async fn load_workspace_dev_access_policy_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
 ) -> Result<WorkspaceDevAccessPolicy, sqlx::Error> {
     let row = sqlx::query(LOAD_WORKSPACE_DEV_ACCESS_POLICY_SQL)
         .bind(workspace_id)
-        .fetch_optional(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?;
-    match row {
-        Some(row) => policy_from_row(&row),
+    let tenant_bound: Option<bool> = row.try_get("tenant_bound")?;
+    if tenant_bound != Some(true) {
+        return Err(sqlx::Error::Protocol(
+            "workspace_dev_access_policy read requires matching app.workspace_id binding"
+                .to_string(),
+        ));
+    }
+    let policy_label: Option<String> = row.try_get("policy")?;
+    match policy_label {
+        Some(label) => {
+            // Fail closed if a stored value ever falls outside the closed vocabulary.
+            let policy = DevAccessPolicy::from_db_label(&label).unwrap_or(DevAccessPolicy::Off);
+            let allowed_scopes: Option<Vec<String>> = row.try_get("allowed_scopes")?;
+            let guests_allowed: Option<bool> = row.try_get("guests_allowed")?;
+            Ok(WorkspaceDevAccessPolicy {
+                policy,
+                allowed_scopes,
+                guests_allowed: guests_allowed.unwrap_or(false),
+            })
+        }
         None => Ok(WorkspaceDevAccessPolicy::default_unconfigured()),
     }
 }
@@ -2944,6 +3057,142 @@ mod tests {
         assert!(policy
             .blocked_scopes_for_role(&owned(&DEV_SCOPES), "member")
             .is_empty());
+        // Unrecognized role labels fail closed for every scope.
+        for bad_role in ["", "superuser", "unknown"] {
+            for scope in DEV_SCOPES {
+                assert!(
+                    !dev_role_allows_scope(bad_role, scope),
+                    "unrecognized role {bad_role:?} must fail closed for {scope}"
+                );
+            }
+        }
+    }
+
+    /// ADR-0216 D15~D16 · D29 (#7448): preview distinguishes the four scope states —
+    /// not requested, capped by workspace admin ceiling, denied by role ceiling, and allowed —
+    /// keeps guests to allowed read scopes only, and fails closed on empty/unknown inputs.
+    #[test]
+    fn preview_scopes_distinguish_not_requested_capped_role_denied_and_allowed() {
+        let requested = owned(&[
+            SCOPE_DEV_IDENTITY,
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_INBOX_READ,
+            SCOPE_DEV_SEARCH,
+        ]);
+        // Workspace admin allows identity, channels:read, messages:read, search —
+        // capping messages:write, inbox:read, and everything unrequested.
+        let policy = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(owned(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_SEARCH,
+            ])),
+            guests_allowed: true,
+        };
+
+        // Member: unrequested stays outside every list; capped is separated from allowed.
+        let member = policy.preview_scopes_for_role(&requested, "member");
+        assert_eq!(member.requested_scopes, requested);
+        assert_eq!(
+            member.approvable_scopes,
+            owned(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_SEARCH,
+            ])
+        );
+        assert_eq!(
+            member.capped_scopes,
+            owned(&[SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ])
+        );
+        assert!(member.role_denied_scopes.is_empty());
+        assert!(!member.can_send());
+        assert_eq!(
+            member.state_of(SCOPE_DEV_REACTIONS_WRITE),
+            DevLoginScopeState::NotRequested
+        );
+        assert_eq!(
+            member.state_of(SCOPE_DEV_MESSAGES_WRITE),
+            DevLoginScopeState::Capped
+        );
+        assert_eq!(
+            member.state_of(SCOPE_DEV_INBOX_READ),
+            DevLoginScopeState::Capped
+        );
+        assert_eq!(
+            member.state_of(SCOPE_DEV_SEARCH),
+            DevLoginScopeState::Allowed
+        );
+
+        // Guest: all four states appear simultaneously; only allowed read scopes remain.
+        let guest = policy.preview_scopes_for_role(&requested, "guest");
+        assert_eq!(guest.requested_scopes, requested);
+        assert_eq!(
+            guest.approvable_scopes,
+            owned(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+            ])
+        );
+        assert_eq!(
+            guest.capped_scopes,
+            owned(&[SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ])
+        );
+        assert_eq!(
+            guest.role_denied_scopes,
+            owned(&[SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH])
+        );
+        assert!(!guest.can_send());
+        assert_eq!(
+            guest.state_of(SCOPE_DEV_REACTIONS_WRITE),
+            DevLoginScopeState::NotRequested
+        );
+        assert_eq!(
+            guest.state_of(SCOPE_DEV_INBOX_READ),
+            DevLoginScopeState::Capped
+        );
+        assert_eq!(
+            guest.state_of(SCOPE_DEV_SEARCH),
+            DevLoginScopeState::RoleDenied
+        );
+        assert_eq!(
+            guest.state_of(SCOPE_DEV_CHANNELS_READ),
+            DevLoginScopeState::Allowed
+        );
+
+        // Uncapped workspace: positive control for `can_send` on member vs guest.
+        let uncapped = WorkspaceDevAccessPolicy::default_unconfigured();
+        assert!(uncapped
+            .preview_scopes_for_role(&requested, "member")
+            .can_send());
+        assert!(!uncapped
+            .preview_scopes_for_role(&requested, "guest")
+            .can_send());
+
+        // Empty explicit cap (`Some([])`) fails closed to `dev:identity` alone.
+        let empty_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(Vec::new()),
+            guests_allowed: true,
+        };
+        let empty_preview = empty_cap.preview_scopes_for_role(&requested, "owner");
+        assert_eq!(
+            empty_preview.approvable_scopes,
+            owned(&[SCOPE_DEV_IDENTITY])
+        );
+        assert!(!empty_preview.can_send());
+
+        // Unrecognized role fails closed with zero approvable scopes (never widens).
+        let unknown_role = uncapped.preview_scopes_for_role(&requested, "unknown");
+        assert!(unknown_role.approvable_scopes.is_empty());
+        assert_eq!(unknown_role.role_denied_scopes, requested);
+        assert!(!unknown_role.can_send());
     }
 
     #[test]
@@ -3498,6 +3747,9 @@ mod tests {
             "/v1/workspaces/{ws}/work-items/{number}/close",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             "/v1/workspaces/{ws}/work-items/{number}/events",
+            // #7263 (ADR-0222 증보 H2): adding and removing participants is a person's app session.
+            "/v1/workspaces/{ws}/work-items/{number}/participants",
+            "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_dev_scope(method, path), None, "{method} {path}");

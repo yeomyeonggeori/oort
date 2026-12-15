@@ -183,8 +183,10 @@ async fn load_visibility(
         .collect::<Vec<_>>()
     } else {
         // Require a matching `agent` row so dedicated non-login system authors
-        // (`member.kind = 'agent'` with no `agent` row, #6534 · #6564) never enter the usage list.
-        sqlx::query_scalar::<_, Uuid>(
+        // (`member.kind = 'agent'` with no `agent` row, #6534 · #6564) never enter the usage list,
+        // and pass candidates through the shared reader verdict before loading facts or counting
+        // (#7424 · ADR-0229 D1-6).
+        let candidates = sqlx::query_scalar::<_, Uuid>(
             "SELECT m.id \
                FROM member m \
                JOIN agent a \
@@ -194,7 +196,18 @@ async fn load_visibility(
         )
         .bind(workspace_id)
         .fetch_all(&mut *conn)
-        .await?
+        .await?;
+        let visible_ids = momo_messaging::members_visible_to_viewer_in_tx(
+            conn,
+            workspace_id,
+            viewer,
+            &candidates,
+        )
+        .await?;
+        candidates
+            .into_iter()
+            .filter(|id| visible_ids.contains(id))
+            .collect()
     };
     let facts = momo_agent::load_agent_read_facts_in_tx(conn, workspace_id, &ids).await?;
     let hidden_personal_agents = facts

@@ -39,6 +39,8 @@ momo-settings = { path = "../../crates/momo-settings" }
 momo-egress = { path = "../../crates/momo-egress" }
 # ADR-0228 D4 금1 ②-2b (#7223): the photo emoji's one call is made by the internal model vault door.
 momo-image-model = { path = "../../crates/momo-image-model" }
+# ADR-0228 D4 금1 ②-2 (#7436): the connection-check probe runs behind the internal model vault door.
+momo-provider-probe = { path = "../../crates/momo-provider-probe" }
 # #3173: the local embedder (ONNX) for team-memory vector search. Worker-only by design.
 momo-embed = { path = "../../crates/momo-embed" }
 # goal SRV-T1: the one tool this worker executes is `work.session.end`, and its
@@ -117,6 +119,7 @@ test-support = []
 
 [dev-dependencies]
 momo-agent-worker = { path = ".", features = ["test-support"] }
+momo-settings = { path = "../../crates/momo-settings", features = ["test-support"] }
 momo-test-support = { path = "../../crates/momo-test-support" }
 
 # #4820 C2b 2부 (tests/hosted_door_pg.rs): the suite draws its own pictures and writes them the way

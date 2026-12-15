@@ -215,11 +215,18 @@ pub struct WorkerConfig {
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
     /// amended in the ADR, and a deployment that wants other ones is a deployment that has measured.
     pub hermes_deadlines: HermesDeadlines,
-    /// `OORT_LIVE_KEY_FAILOVER_ENABLED` (ADR-0135 증보 2026-12-02, 아16 #6469) — whether live-reply
-    /// key failover is enabled. **Default off** (`false`); only an exact `"true"` opens it. While
-    /// off (and throughout 아16 before 아17 wires transmission switching), the worker's outbound
-    /// transport path stays identical to pre-#6469 behaviour.
+    /// `OORT_LIVE_KEY_FAILOVER_ENABLED` (ADR-0135 증보 2026-12-02, 아16 #6469 · 아17 #7443) —
+    /// whether live-reply key failover is enabled. **Default off** (`false`); only an exact
+    /// `"true"` opens it. While off, the worker's outbound transport path stays identical to
+    /// pre-#7443 behaviour with 0 ledger reservations.
     pub live_key_failover_enabled: bool,
+    /// Non-secret per-key failover metadata keyed by `key_ref_id: Uuid`
+    /// (`provider_link.credential_id` or `provider_link_chain.id`).
+    ///
+    /// Absent entries fail closed (`BillingOrg::Unknown` and `prior_consent_granted = false`)
+    /// until workspace team-key metadata persistence lands in 발1/로17 (#7443). Never holds
+    /// raw API keys, ciphertexts, or key fingerprints.
+    pub live_key_failover_meta: std::collections::HashMap<uuid::Uuid, LiveKeyFailoverMeta>,
     /// `AGENT_TOOL_CALL_ARGS_MAX_CHARS` (default 4,000, #7366) — character cap on serialized
     /// `tool_call` message `props.arguments` stored and broadcast in the channel timeline.
     /// Zero or negative values refuse worker boot.
@@ -232,6 +239,51 @@ pub struct WorkerConfig {
     /// across model calls inside one built-in agent's private-tool loop.
     /// Zero or negative values refuse worker boot.
     pub private_tool_loop_max_tokens: usize,
+}
+
+/// Non-secret per-key policy metadata for live-reply failover (아17 #7443).
+///
+/// Holds zero raw API keys, ciphertexts, or fingerprints. Defaults fail-closed
+/// (`BillingOrg::Unknown`, `prior_consent_granted = false`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveKeyFailoverMeta {
+    pub billing_org: momo_settings::BillingOrg,
+    pub prior_consent_granted: bool,
+    pub allowed_models: momo_settings::ModelAllowance,
+    pub usage_flags: momo_settings::KeyUsageFlags,
+    pub provider_override: Option<String>,
+}
+
+impl Default for LiveKeyFailoverMeta {
+    fn default() -> Self {
+        Self {
+            billing_org: momo_settings::BillingOrg::Unknown,
+            prior_consent_granted: false,
+            allowed_models: momo_settings::ModelAllowance::AnyModel,
+            usage_flags: momo_settings::KeyUsageFlags::default(),
+            provider_override: None,
+        }
+    }
+}
+
+impl LiveKeyFailoverMeta {
+    /// Confirmed billing organization with prior consent granted for failover.
+    pub fn consented(billing_org: impl AsRef<str>) -> Self {
+        Self {
+            billing_org: momo_settings::BillingOrg::parse(Some(billing_org.as_ref())),
+            prior_consent_granted: true,
+            ..Self::default()
+        }
+    }
+
+    /// Confirmed billing organization WITHOUT prior consent for failover (fail-closed).
+    pub fn unconsented(billing_org: impl AsRef<str>) -> Self {
+        Self {
+            billing_org: momo_settings::BillingOrg::parse(Some(billing_org.as_ref())),
+            prior_consent_granted: false,
+            ..Self::default()
+        }
+    }
 }
 
 /// Private HTTP listener settings for `momo-agent-worker`'s internal model
@@ -1088,6 +1140,7 @@ impl WorkerConfig {
             live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
                 env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
             ),
+            live_key_failover_meta: std::collections::HashMap::new(),
             tool_call_args_max_chars: env_positive_usize(
                 AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
                 momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
@@ -1149,6 +1202,7 @@ impl WorkerConfig {
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
+            live_key_failover_meta: std::collections::HashMap::new(),
             tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
             tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
             private_tool_loop_max_tokens: momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
