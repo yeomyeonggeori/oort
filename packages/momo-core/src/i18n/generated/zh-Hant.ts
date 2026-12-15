@@ -4922,16 +4922,30 @@ export const catalog: MessageCatalog = {
       "value": "此代理在伺服器外執行。允許後，記憶項目、摘要與依據訊息會傳送到以下接收位置。模型使用權如下所示。"
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "此代理在 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的電腦上執行。目前沒有把團隊記憶傳送到那台電腦的途徑，因此即使允許也不會傳遞。"
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "關閉時，此代理不會接收任何團隊記憶。在 1 對 1 對話中也不會附帶呼叫方本人的個人記憶。"
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "此代理沒有擁有者，因此不會有擁有者直接呼叫。團隊成員呼叫時不會向伺服器外傳送團隊記憶。"
+      "value": "日後若開通途徑，也只會在擁有者直接呼叫時傳送。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -4944,6 +4958,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "僅在擁有者直接呼叫時傳送。團隊成員呼叫時不會向伺服器外傳送團隊記憶。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "這是團隊代理，沒有單獨的擁有者。無論誰在頻道中呼叫，都會傳送到伺服器外，但只傳送呼叫者可讀範圍內的團隊記憶。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "尚未確認此代理是個人用還是團隊用。確認之前，不會向伺服器外傳送團隊記憶。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

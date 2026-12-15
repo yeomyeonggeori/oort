@@ -5234,16 +5234,30 @@ export const catalog: MessageCatalog = {
       "value": "Cet agent s’exécute hors du serveur. Une fois autorisé, les éléments de mémoire, résumés et messages sources sont envoyés vers la destination ci-dessous. La licence du modèle figure ci-dessous."
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "Cet agent s’exécute sur l’ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Il n’existe pour l’instant aucun moyen d’envoyer la mémoire d’équipe vers cet ordinateur ; même autorisé, rien n’est transmis."
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "Tant qu’il est désactivé, cet agent ne reçoit aucune mémoire d’équipe. Les mémoires personnelles de la personne qui l’appelle en 1 à 1 ne sont pas incluses non plus."
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "Cet agent n’a pas de propriétaire, donc aucun propriétaire ne peut l’appeler directement. Aucune mémoire d’équipe n’est envoyée hors du serveur pour les appels de coéquipiers."
+      "value": "Si une voie s’ouvre plus tard, l’envoi n’aura lieu que lorsque le propriétaire appelle directement l’agent."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -5256,6 +5270,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "L’envoi n’a lieu que lorsque le propriétaire appelle directement l’agent. Aucune mémoire d’équipe n’est envoyée hors du serveur pour les appels de coéquipiers."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "Cet agent est un agent d’équipe, il n’a donc pas de propriétaire. Quel que soit l’appelant dans le canal, la mémoire est envoyée hors du serveur, limitée à la mémoire d’équipe que l’appelant peut lire."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "On ne sait pas encore si cet agent est personnel ou d’équipe. Tant que ce n’est pas confirmé, aucune mémoire d’équipe n’est envoyée hors du serveur."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

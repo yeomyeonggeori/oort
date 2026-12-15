@@ -4866,16 +4866,30 @@ export const catalog: MessageCatalog = {
       "value": "このエージェントはサーバー外で動作します。許可すると、記憶項目・要約・根拠メッセージが以下の送信先に送られます。モデルの利用権は以下のとおりです。"
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "このエージェントは"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのコンピューターで動作しています。現在、そのコンピューターにチーム記憶を送る経路がないため、許可しておいても送信されません。"
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "オフの間、このエージェントはチーム記憶を一切受け取りません。1対1で呼び出した本人の個人記憶も含まれません。"
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "このエージェントには所有者がいないため、所有者が直接呼び出すことはありません。チームメンバーが呼び出した依頼ではサーバー外にチーム記憶を送りません。"
+      "value": "将来経路が開いた場合も、所有者が直接呼び出した依頼にのみ送信します。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -4888,6 +4902,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "所有者が直接呼び出した依頼にのみ送信します。チームメンバーが呼び出した依頼ではサーバー外にチーム記憶を送りません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "チームエージェントのため、所有者は別にいません。チャンネルで誰が呼び出してもサーバー外に送信しますが、送るのは呼び出した人が読める範囲のチーム記憶までです。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "このエージェントが個人用かチーム用かはまだ確認されていません。確認されるまで、サーバー外にチーム記憶を送りません。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

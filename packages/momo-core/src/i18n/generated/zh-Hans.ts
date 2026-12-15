@@ -4922,16 +4922,30 @@ export const catalog: MessageCatalog = {
       "value": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到以下接收位置。模型使用权如下所示。"
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "此代理在 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的电脑上运行。目前没有把团队记忆发送到那台电脑的途径，因此即使允许也不会传递。"
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "关闭时，此代理不会接收任何团队记忆。在 1 对 1 对话中也不会附带调用方本人的个人记忆。"
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "此代理没有所有者，因此不会有所有者直接调用。团队成员调用时不会向服务器外发送团队记忆。"
+      "value": "日后若开通途径，也只会在所有者直接调用时发送。"
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -4944,6 +4958,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "仅在所有者直接调用时发送。团队成员调用时不会向服务器外发送团队记忆。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "这是团队代理，没有单独的所有者。无论谁在频道中调用，都会发送到服务器外，但只发送调用者可读范围内的团队记忆。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "尚未确认此代理是个人用还是团队用。确认之前，不会向服务器外发送团队记忆。"
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

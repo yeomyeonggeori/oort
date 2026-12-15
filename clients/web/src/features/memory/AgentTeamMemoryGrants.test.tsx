@@ -473,13 +473,75 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
     expect(details).toContain("모델 이용권");
     expect(details).toContain("주인 이용권");
     const dialogText = dialog.textContent ?? "";
-    expect(dialogText).toContain("아래 자리로 전달돼요. 모델 이용권은 아래와 같아요.");
+    expect(dialogText).toContain(
+      "이 에이전트는 최민재 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요."
+    );
+    expect(dialogText).not.toContain("아래 자리로 전달돼요");
     expect(dialogText).not.toContain("아래 자리와 모델로");
 
     const outsideNotice = byTestId(dialog, "memory-agent-grant-confirm-outside-notice")?.textContent ?? "";
-    expect(outsideNotice).toContain("주인이 직접 부른 일에만 보내요.");
-    expect(outsideNotice).toContain("서버 운영자가 서버 밖 전달을 아직 켜지 않았어요.");
+    expect(outsideNotice).toContain("나중에 길이 열리면 주인이 직접 부른 일에만 보내요.");
+    expect(outsideNotice).not.toContain("서버 운영자가 서버 밖 전달을 아직 켜지 않았어요.");
     expect(byTestId(dialog, "memory-agent-grant-confirm-personal-notice")).toBeNull();
+  });
+
+  it.each([
+    {
+      name: "개인 + 외부 연결(개인 확정)",
+      overrides: {
+        classification: "personal",
+        classificationStatus: "classified",
+        owner: { id: OWNER_B, displayName: "최민재" },
+      } as Partial<AgentTeamMemoryGrant>,
+      expected:
+        "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요.",
+    },
+    {
+      name: "팀 + 외부 연결(팀 확정)",
+      overrides: {
+        classification: "team",
+        classificationStatus: "classified",
+        owner: undefined,
+      } as Partial<AgentTeamMemoryGrant>,
+      expected:
+        "팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요.",
+    },
+    {
+      name: "분류 확인 전 + 외부 연결",
+      overrides: {
+        classification: undefined,
+        classificationStatus: "pending",
+        owner: { id: OWNER_B, displayName: "최민재" },
+      } as Partial<AgentTeamMemoryGrant>,
+      expected:
+        "이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요.",
+    },
+  ])("외부 연결 켜기 확인 문장: $name", async ({ overrides, expected }) => {
+    listAgentTeamMemoryGrants.mockResolvedValue([
+      makeGrant({
+        agentId: AGENT_EXT_ID,
+        handle: "ext-helper",
+        displayName: "외부 보조 봇",
+        executionPlace: "external_connection",
+        authLocation: "external_provider",
+        modelLicenseOwner: "external_runtime",
+        grantState: "not_granted",
+        adminGranted: false,
+        ownerOptedOut: false,
+        ...overrides,
+      }),
+    ]);
+    const { host } = await renderSection({ role: "admin" });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "grants list");
+    click(getSwitch(host, "ext-helper"));
+    await waitUntil(
+      () => byTestId(document.body, "memory-agent-grant-confirm-dialog") !== null,
+      "outside confirm dialog"
+    );
+    const dialog = byTestId(document.body, "memory-agent-grant-confirm-dialog")!;
+    const notice = byTestId(dialog, "memory-agent-grant-confirm-outside-notice")?.textContent ?? "";
+    expect(notice).toContain(expected);
+    expect(dialog.textContent ?? "").toContain("아래 자리로 전달돼요");
   });
 
   it("팀 에이전트(서버 안) 켜기는 가운데 개인/외부 안내 상자 없이 상세와 꺼짐 안내만 보여 준다", async () => {

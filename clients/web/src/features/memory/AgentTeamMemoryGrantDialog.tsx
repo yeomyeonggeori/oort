@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
+  AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS,
   agentTeamMemoryExecutionPlaceDisplayKey,
+  agentTeamMemoryOutsideNoticeKind,
 } from "@momo/core/features/memory/agentGrantsCopyKeys";
 import {
   agentExecutionSide,
@@ -161,6 +163,8 @@ export function AgentTeamMemoryGrantDialog({
   const isPersonalInside =
     activeGrant !== null && !isOutside && activeGrant.classification === "personal";
   const isTeam = activeGrant !== null && activeGrant.classification === "team";
+  const outsideKind = activeGrant === null ? null : agentTeamMemoryOutsideNoticeKind(activeGrant);
+  const isOutsideLocal = outsideKind === "personal_local";
 
   const ownerLabel = isTeam
     ? formatMessage("memoryGrantsAdmin.field.managedBy")
@@ -219,9 +223,13 @@ export function AgentTeamMemoryGrantDialog({
                 })}
               </DialogTitle>
               <DialogDescription data-testid="memory-agent-grant-confirm-desc">
-                {isOutside
-                  ? formatMessage("memoryGrantsAdmin.confirm.descOutside")
-                  : formatMessage("memoryGrantsAdmin.confirm.descInside")}
+                {isOutsideLocal
+                  ? formatMessage("memoryGrantsAdmin.confirm.descOutsideLocal", {
+                      name: activeGrant.owner?.displayName ?? "",
+                    })
+                  : isOutside
+                    ? formatMessage("memoryGrantsAdmin.confirm.descOutside")
+                    : formatMessage("memoryGrantsAdmin.confirm.descInside")}
               </DialogDescription>
             </div>
 
@@ -273,17 +281,15 @@ export function AgentTeamMemoryGrantDialog({
                 </div>
               )}
 
-              {isOutside && (
+              {isOutside && outsideKind !== null && (
                 <div
                   className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted px-3 py-2 text-meta text-ink break-keep"
                   data-testid="memory-agent-grant-confirm-outside-notice"
                 >
                   <p>
-                    {isTeam || activeGrant.owner === undefined
-                      ? formatMessage("memoryGrantsAdmin.confirm.outsideNoOwner")
-                      : formatMessage("memoryGrantsAdmin.confirm.outsideOwnerOnly")}
+                    {formatMessage(AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS[outsideKind])}
                   </p>
-                  {operatorSwitches?.offServerDeliveryEnabled === false && (
+                  {!isOutsideLocal && operatorSwitches?.offServerDeliveryEnabled === false && (
                     <p>{formatMessage("memoryGrantsAdmin.confirm.outsideOperatorOff")}</p>
                   )}
                 </div>

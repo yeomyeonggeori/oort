@@ -145,6 +145,44 @@ export function agentTeamMemoryOperatorNoticeKey(
   return kind === null ? null : AGENT_TEAM_MEMORY_OPERATOR_NOTICE_KEYS[kind];
 }
 
+/**
+ * 서버 밖 켜기 확인의 안내 종류 (조사 문서 6절: 실행 자리 × 분류 × 분류 상태).
+ *  - `personal_external`: 외부 연결 + 분류 「개인」 확정 → 주인이 직접 부른 일에만
+ *  - `personal_local`: 주인 컴퓨터(`local_machine`) + 주인 표시 → 전달하는 길 없음
+ *  - `team_external`: 외부 연결 + 분류 「팀」 확정 → 누가 불러도, 부른 사람이 읽을 수 있는 범위까지
+ *  - `unconfirmed_external`: 그 밖의 모든 경우(분류 확인 전 · 값 누락) → 서버 밖 0 (닫는 쪽)
+ * 서버 안 자리는 이 안내를 쓰지 않으므로 `null`.
+ */
+export type AgentTeamMemoryOutsideNoticeKind =
+  | "personal_external"
+  | "personal_local"
+  | "team_external"
+  | "unconfirmed_external";
+
+export function agentTeamMemoryOutsideNoticeKind(
+  grant: Pick<
+    AgentTeamMemoryGrant,
+    "executionPlace" | "classification" | "classificationStatus" | "owner"
+  >
+): AgentTeamMemoryOutsideNoticeKind | null {
+  if (agentExecutionSide(grant.executionPlace) !== "outside_server") return null;
+  if (grant.executionPlace === "local_machine") {
+    return grant.owner !== undefined ? "personal_local" : "unconfirmed_external";
+  }
+  if (grant.classificationStatus === "classified") {
+    if (grant.classification === "personal") return "personal_external";
+    if (grant.classification === "team") return "team_external";
+  }
+  return "unconfirmed_external";
+}
+
+export const AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS = {
+  personal_external: "memoryGrantsAdmin.confirm.outsideOwnerOnly",
+  personal_local: "memoryGrantsAdmin.confirm.outsideLocalLater",
+  team_external: "memoryGrantsAdmin.confirm.outsideTeam",
+  unconfirmed_external: "memoryGrantsAdmin.confirm.outsideUnconfirmed",
+} as const satisfies Record<AgentTeamMemoryOutsideNoticeKind, PlainMessageKey>;
+
 export function agentTeamMemoryGrantErrorKey(error: unknown): PlainMessageKey {
   return AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS[classifyAgentTeamMemoryGrantError(error)];
 }

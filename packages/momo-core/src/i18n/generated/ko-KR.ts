@@ -24764,16 +24764,30 @@ export const catalog: MessageCatalog = {
       "value": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리로 전달돼요. 모델 이용권은 아래와 같아요."
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 컴퓨터에서 돌아요. 지금은 그 컴퓨터로 팀 기억을 보내는 길이 없어서, 허용해 두어도 전달되지 않아요."
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "꺼 두면 이 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "이 에이전트는 주인이 없어서 직접 부른 주인이 없어요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요."
+      "value": "나중에 길이 열리면 주인이 직접 부른 일에만 보내요."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -24786,6 +24800,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "팀 에이전트라서 주인이 따로 없어요. 채널에서 누가 부르든 서버 밖으로 보내고, 부른 사람이 읽을 수 있는 범위의 팀 기억까지만 보내요."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 개인용인지 팀용인지 아직 확인되지 않았어요. 확인될 때까지 서버 밖으로 팀 기억을 보내지 않아요."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

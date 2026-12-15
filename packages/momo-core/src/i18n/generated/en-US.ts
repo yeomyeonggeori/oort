@@ -27278,16 +27278,30 @@ export const catalog: MessageCatalog = {
       "value": "This agent runs outside the server. When allowed, memory items, summaries, and source messages are sent to the destination below. The model license is shown below."
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "This agent runs on "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s computer. There is currently no path for sending team memory to that computer, so nothing is delivered even if you allow it."
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "While turned off, this agent receives no team memory at all. The caller’s own personal memories in 1:1 conversations are not included either."
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "This agent has no owner, so no owner can call it directly. Team memories are never sent outside the server for teammate calls."
+      "value": "If a path opens later, memories will be sent only when the owner calls this agent directly."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -27300,6 +27314,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Memories are sent only when the owner calls this agent directly. Team memories are never sent outside the server for teammate calls."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "This is a team agent, so it has no separate owner. Whoever calls it in a channel, memories are sent outside the server, limited to the team memory the caller can read."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "It hasn’t been confirmed yet whether this agent is personal or for the team. Until that is confirmed, team memories are not sent outside the server."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

@@ -5238,16 +5238,30 @@ export const catalog: MessageCatalog = {
       "value": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes originales se enviarán al destino indicado abajo. La licencia del modelo se muestra abajo."
     }
   ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "Este agente se ejecuta en la computadora de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Por ahora no hay un camino para enviar la memoria del equipo a esa computadora, así que no se entrega nada aunque lo permitas."
+    }
+  ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
       "value": "Mientras esté desactivado, este agente no recibe ninguna memoria del equipo. Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1."
     }
   ],
-  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "Este agente no tiene propietario, así que ningún propietario puede llamarlo directamente. No se envían memorias del equipo fuera del servidor para llamadas de compañeros."
+      "value": "Si más adelante se abre un camino, solo se enviará cuando el propietario llame directamente al agente."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
@@ -5260,6 +5274,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo se envían cuando el propietario llama directamente al agente. No se envían memorias del equipo fuera del servidor para llamadas de compañeros."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "Este es un agente de equipo, así que no tiene propietario aparte. Quien lo llame en un canal, la memoria se envía fuera del servidor, limitada a la memoria del equipo que el solicitante puede leer."
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Aún no se confirmó si este agente es personal o de equipo. Hasta que se confirme, no se envían memorias del equipo fuera del servidor."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [

@@ -3292,10 +3292,13 @@ export const messageKeys = [
   "memoryGrantsAdmin.chip.ownerOptedOut",
   "memoryGrantsAdmin.confirm.descInside",
   "memoryGrantsAdmin.confirm.descOutside",
+  "memoryGrantsAdmin.confirm.descOutsideLocal",
   "memoryGrantsAdmin.confirm.offFooter",
-  "memoryGrantsAdmin.confirm.outsideNoOwner",
+  "memoryGrantsAdmin.confirm.outsideLocalLater",
   "memoryGrantsAdmin.confirm.outsideOperatorOff",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly",
+  "memoryGrantsAdmin.confirm.outsideTeam",
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed",
   "memoryGrantsAdmin.confirm.personalAdminAlert",
   "memoryGrantsAdmin.confirm.personalHiddenChannel",
   "memoryGrantsAdmin.confirm.personalOwnerOnly",
@@ -11593,10 +11596,15 @@ export const argumentSpecs = {
   "memoryGrantsAdmin.chip.ownerOptedOut": {},
   "memoryGrantsAdmin.confirm.descInside": {},
   "memoryGrantsAdmin.confirm.descOutside": {},
+  "memoryGrantsAdmin.confirm.descOutsideLocal": {
+    "name": "string"
+  },
   "memoryGrantsAdmin.confirm.offFooter": {},
-  "memoryGrantsAdmin.confirm.outsideNoOwner": {},
+  "memoryGrantsAdmin.confirm.outsideLocalLater": {},
   "memoryGrantsAdmin.confirm.outsideOperatorOff": {},
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": {},
+  "memoryGrantsAdmin.confirm.outsideTeam": {},
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": {},
   "memoryGrantsAdmin.confirm.personalAdminAlert": {},
   "memoryGrantsAdmin.confirm.personalHiddenChannel": {},
   "memoryGrantsAdmin.confirm.personalOwnerOnly": {},
@@ -20274,10 +20282,13 @@ export interface MessageArgs {
   "memoryGrantsAdmin.chip.ownerOptedOut": Record<string, never>;
   "memoryGrantsAdmin.confirm.descInside": Record<string, never>;
   "memoryGrantsAdmin.confirm.descOutside": Record<string, never>;
+  "memoryGrantsAdmin.confirm.descOutsideLocal": { name: string };
   "memoryGrantsAdmin.confirm.offFooter": Record<string, never>;
-  "memoryGrantsAdmin.confirm.outsideNoOwner": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideLocalLater": Record<string, never>;
   "memoryGrantsAdmin.confirm.outsideOperatorOff": Record<string, never>;
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideTeam": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": Record<string, never>;
   "memoryGrantsAdmin.confirm.personalAdminAlert": Record<string, never>;
   "memoryGrantsAdmin.confirm.personalHiddenChannel": Record<string, never>;
   "memoryGrantsAdmin.confirm.personalOwnerOnly": Record<string, never>;
