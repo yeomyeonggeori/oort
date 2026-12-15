@@ -7073,6 +7073,182 @@ export const catalog: MessageCatalog = {
       "value": "Ya instalada: abrir la app de oort"
     }
   ],
+  "onboarding.access.browserOnly": [
+    {
+      "type": 0,
+      "value": "Disponible en la app para Mac"
+    }
+  ],
+  "onboarding.access.commandClaude": [
+    {
+      "type": 0,
+      "value": "claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'"
+    }
+  ],
+  "onboarding.access.commandCodex": [
+    {
+      "type": 0,
+      "value": "codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN"
+    }
+  ],
+  "onboarding.access.copiedCommand": [
+    {
+      "type": 0,
+      "value": "Comando de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " copiado"
+    }
+  ],
+  "onboarding.access.copiedPrompt": [
+    {
+      "type": 0,
+      "value": "Prompt de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " copiado"
+    }
+  ],
+  "onboarding.access.copyCommand": [
+    {
+      "type": 0,
+      "value": "Copiar comando"
+    }
+  ],
+  "onboarding.access.copyFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo copiar"
+    }
+  ],
+  "onboarding.access.copyPrompt": [
+    {
+      "type": 0,
+      "value": "Copiar prompt"
+    }
+  ],
+  "onboarding.access.detail": [
+    {
+      "type": 0,
+      "value": "Conecta las herramientas de código de esta Mac con oort."
+    }
+  ],
+  "onboarding.access.emptyMessage": [
+    {
+      "type": 0,
+      "value": "No se encontraron herramientas de código en esta Mac. Abre una guía de instalación abajo."
+    }
+  ],
+  "onboarding.access.errorMessage": [
+    {
+      "type": 0,
+      "value": "No se pudo comprobar"
+    }
+  ],
+  "onboarding.access.guideOpened": [
+    {
+      "type": 0,
+      "value": "Se abrió la guía oficial de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " en tu navegador."
+    }
+  ],
+  "onboarding.access.guideOpenFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir la guía en tu navegador."
+    }
+  ],
+  "onboarding.access.installGuide": [
+    {
+      "type": 0,
+      "value": "Guía de instalación"
+    }
+  ],
+  "onboarding.access.notGuidedYet": [
+    {
+      "type": 0,
+      "value": "Aún sin guía"
+    }
+  ],
+  "onboarding.access.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "envVar"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of OORT_TOKEN to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN\n   - Claude Code: claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'\n     (Keep the single quotes so ${OORT_TOKEN} is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "onboarding.access.rescan": [
+    {
+      "type": 0,
+      "value": "Buscar de nuevo"
+    }
+  ],
+  "onboarding.access.rescanning": [
+    {
+      "type": 0,
+      "value": "Buscando"
+    }
+  ],
+  "onboarding.access.statusChecking": [
+    {
+      "type": 0,
+      "value": "Comprobando"
+    }
+  ],
+  "onboarding.access.statusInstalled": [
+    {
+      "type": 0,
+      "value": "Instalada"
+    }
+  ],
+  "onboarding.access.statusNotInstalled": [
+    {
+      "type": 0,
+      "value": "No instalada"
+    }
+  ],
+  "onboarding.access.title": [
+    {
+      "type": 0,
+      "value": "Conexiones y permisos"
+    }
+  ],
+  "onboarding.access.toolsDetail": [
+    {
+      "type": 0,
+      "value": "Copia un comando o un prompt para las herramientas encontradas en esta Mac."
+    }
+  ],
+  "onboarding.access.toolsHeading": [
+    {
+      "type": 0,
+      "value": "Conectar oort a herramientas de código"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,

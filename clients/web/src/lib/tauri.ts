@@ -636,6 +636,31 @@ export async function detectLocalTools(): Promise<LocalToolProbe[]> {
   }
 }
 
+export type LocalToolsProbeResult =
+  | { readonly ok: true; readonly probes: LocalToolProbe[] }
+  | { readonly ok: false };
+
+/**
+ * 「이 맥의 도구 보기」(`detect_local_harnesses`) 한 길로 도구 넷의 설치 상태를 읽는다.
+ * 셸 호출이 실패하면 빈 목록으로 숨기지 않고 `{ ok: false }`를 돌려줘 「못 읽음」과 「넷 다 없음」을 가른다.
+ */
+export async function probeLocalTools(): Promise<LocalToolsProbeResult> {
+  const { normalizeLocalToolProbes } = await import(
+    "@momo/core/features/hostedAgents/detect"
+  );
+  if (!IS_TAURI) return { ok: true, probes: normalizeLocalToolProbes([]) };
+  try {
+    return {
+      ok: true,
+      probes: normalizeLocalToolProbes(
+        await invoke<unknown>("detect_local_harnesses")
+      ),
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
 // ---- account profiles (#2878, ADR-0191 D1, ADR-0190 D3-f) ---------------------
 
 /**

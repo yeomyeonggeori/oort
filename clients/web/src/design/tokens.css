@@ -8792,6 +8792,173 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   color: var(--ink);
 }
 
+/* 연동과 권한 장(O3, #7438). 카드 하나에 「코딩 도구에 oort 연결」 네 줄.
+ * 좁은 폭(400)에서도 줄이 두 줄로 접혀 단추가 화면 안에 남고 가로 넘침 0이다. */
+.onboarding-access-step {
+  max-inline-size: calc(var(--spacing-onboarding-col) + var(--spacing-theme-tile-min));
+}
+
+.onboarding-access-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin-block-start: var(--spacing-1);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-2xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: start;
+}
+
+.onboarding-access-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.onboarding-access-card-titles {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.onboarding-access-card-title {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-access-card-sub,
+.onboarding-access-note {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-access-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
+  padding: var(--spacing-3);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-muted);
+}
+
+.onboarding-access-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-access-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
+  min-inline-size: 0;
+  padding-block: var(--spacing-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.onboarding-access-row:first-child {
+  border-block-start: 0;
+  padding-block-start: var(--spacing-1);
+}
+
+.onboarding-access-row:last-child {
+  padding-block-end: var(--spacing-1);
+}
+
+.onboarding-access-row-main {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.onboarding-access-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.onboarding-access-row-name {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-access-row-status {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-access-row-status[data-status="installed"] {
+  color: var(--ok);
+  font-weight: 500;
+}
+
+.onboarding-access-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.onboarding-access-not-guided {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-access-notice {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-access-notice:empty {
+  margin-block-start: calc(var(--spacing-3) * -1);
+}
+
+.onboarding-access-notice[data-tone="error"] {
+  color: var(--danger);
+}
+
 @media (width < 600px) {
   .onboarding-flow-stage {
     padding-inline: var(--spacing-4);
