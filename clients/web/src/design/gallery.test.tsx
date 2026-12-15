@@ -463,7 +463,11 @@ describe("src/design/ui export 전수", () => {
     expect(scrollBody?.querySelectorAll("[data-dialog-sentinel]").length).toBe(2);
 
     // 회색 안내 상자 0개
-    for (const note of [...(section?.querySelectorAll("[data-dialog-note]") ?? [])]) {
+    // 안내가 0개여도 통과하지 않게 개수(갤러리 견본 5개)와 뜻 종류를 먼저 센다.
+    const notes = [...(section?.querySelectorAll("[data-dialog-note]") ?? [])];
+    expect(notes.length).toBe(5);
+    expect(notes.filter((note) => note.getAttribute("data-dialog-note-tone") === "warn").length).toBe(2);
+    for (const note of notes) {
       expect(note.className).not.toContain("bg-surface-muted");
     }
   });

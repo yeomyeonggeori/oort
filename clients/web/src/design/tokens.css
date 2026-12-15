@@ -5386,6 +5386,13 @@
   inline-size: calc(100% - var(--spacing-4) * 2);
 }
 
+/* 화면 아래 가장자리에 붙어 올라오는 시트(`left-0 max-w-none translate-x-0`, 메시지 동작 · 이모지)는
+ * 가운데 창이 아니다. dialog-panel의 좌우 16px 여백이 걸리면 왼쪽에 붙은 채 오른쪽만 32px 비므로,
+ * 이 역할이 폭을 화면 전체(100%)로 되돌린다. 좁은 창 여백은 가운데 창에만 건다(#7486 r1 H1). */
+@utility sheet-panel {
+  inline-size: 100%;
+}
+
 /* 창 몸(`DialogBody`)의 위 · 아래 스크롤 가장자리 선(#7486, M4 Q10).
  * 넘침이 없으면 선 0개, 가려진 쪽(`data-scroll-top="true"` · `data-scroll-bottom="true"`)에만
  * 1px `--line`을 띄운다. 절대 위치 가상 요소라 머리 · 발의 위치 변화는 0px이고,

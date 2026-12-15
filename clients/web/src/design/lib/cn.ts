@@ -89,6 +89,7 @@ export const NAMED_MEASURES = [
   "menu-two-line",
   "tooltip-reason",
   "composer-banner",
+  "dialog-fact-min",
   "pane",
   "pane-md",
   "pane-calendar",

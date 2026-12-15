@@ -478,3 +478,103 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     }
   });
 });
+
+// -----------------------------------------------------------------------------
+// 폭 · 여백 계산값 (#7486 r1 H1 · M4). className 포함 검사가 아니라 컴파일된 CSS의 캐스케이드를
+// 읽어 뷰포트 폭마다 실제 폭과 좌우 여백을 센다. 가운데 창은 좁은 화면에서 양쪽 16px,
+// 아래 시트(`left-0 max-w-none`)는 화면 폭 전체(오른쪽 여백 0)여야 한다.
+// -----------------------------------------------------------------------------
+describe("창 폭 · 여백 계산값", () => {
+  const tokensCss = readFileSync(resolve(process.cwd(), "src/design/tokens.css"), "utf8");
+  const px = (name: string): number => {
+    const found = new RegExp(`--${name}:\\s*(\\d+)px`).exec(tokensCss);
+    if (!found) throw new Error(`token --${name} not found`);
+    return Number(found[1]);
+  };
+
+  /** 소스의 호출부 className 문자열(따옴표 안)을 클래스 목록으로 읽는다. */
+  const classesAfter = (source: string, anchor: RegExp): string[] => {
+    const found = anchor.exec(source);
+    if (!found) throw new Error(`anchor not found: ${anchor}`);
+    return found[1].split(/\s+/).filter(Boolean);
+  };
+
+  const declarationsOf = (css: string, className: string): Array<{ prop: string; value: string; at: number }> => {
+    const escaped = className.replace(/[/]/g, "\\\\/");
+    const block = new RegExp(`\\.${escaped.replace(/[-]/g, "\\-")}\\s*\\{([^}]*)\\}`).exec(css);
+    if (!block) return [];
+    return [...block[1].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((m) => ({
+      prop: m[1],
+      value: m[2].trim(),
+      at: (block.index ?? 0) + (m.index ?? 0),
+    }));
+  };
+
+  const evaluate = (expression: string, viewport: number): number => {
+    const substituted = expression
+      .replace(/var\(--spacing-(\d+)\)/g, (_, n: string) => String(px(`spacing-${n}`)))
+      .replace(/var\(--spacing-pane-md\)/g, String(px("spacing-pane-md")))
+      .replace(/100%/g, String(viewport))
+      .replace(/calc/g, "");
+    if (!/^[\d\s+\-*/().]+$/.test(substituted)) throw new Error(`not evaluable: ${expression}`);
+    return Function(`"use strict"; return (${substituted});`)() as number;
+  };
+
+  /** 같은 우선순위 유틸리티끼리는 CSS에서 나중에 나온 선언이 이긴다. */
+  const winning = (css: string, classes: string[], props: string[]) => {
+    const all = classes.flatMap((name) => declarationsOf(css, name)).filter((d) => props.includes(d.prop));
+    return all.sort((a, b) => a.at - b.at).at(-1);
+  };
+
+  const geometry = (css: string, classes: string[], viewport: number) => {
+    const width = winning(css, classes, ["width", "inline-size"]);
+    const maxWidth = winning(css, classes, ["max-width"]);
+    const left = winning(css, classes, ["left"]);
+    if (!width || !left) throw new Error("width/left not resolved");
+    const rawWidth = evaluate(width.value, viewport);
+    const capped = maxWidth && maxWidth.value !== "none" ? Math.min(rawWidth, evaluate(maxWidth.value, viewport)) : rawWidth;
+    const leftPx = left.value.includes("%") ? evaluate(left.value.replace("calc(1 / 2 * 100%)", "(1 / 2 * 100%)"), viewport) : evaluate(left.value, viewport);
+    return { width: capped, left: leftPx };
+  };
+
+  const sheetSources = [
+    ["MessageActions", "src/features/timeline/MessageActions.tsx", /className="((?:[^"]*\s)?safe-area-bottom bottom-0[^"]*)"/],
+    ["EmojiPickerDialog", "src/features/emoji/EmojiPickerDialog.tsx", /className="((?:[^"]*\s)?safe-area-bottom bottom-0[^"]*)"/],
+  ] as const;
+
+  it("가운데 창: 좁은 화면 320 · 390 · 512+32에서 양쪽 16px, 넓은 화면은 512 상한", async () => {
+    const base = classesAfter(
+      readFileSync(DIALOG_SOURCE_PATH, "utf8"),
+      /"(dialog-panel layer-overlay-surface fixed left-1\/2[^"]*)"/
+    );
+    const css = await compileTokensCss(base);
+    for (const viewport of [320, 390, 544]) {
+      const { width, left } = geometry(css, base, viewport);
+      const gapLeft = left - width / 2; // left-1/2 + -translate-x-1/2
+      const gapRight = viewport - (left + width / 2);
+      expect(width).toBe(viewport - 32);
+      expect([gapLeft, gapRight]).toEqual([16, 16]);
+    }
+    const wide = geometry(css, base, 1280);
+    expect(wide.width).toBe(512);
+    expect(1280 - wide.width).toBeGreaterThan(32 * 2);
+  });
+
+  it.each(sheetSources)("아래 시트 %s: 모든 좁은 화면 폭에서 화면 폭을 다 채우고 오른쪽 여백이 0이다", async (_name, file, anchor) => {
+    const sheet = classesAfter(readFileSync(resolve(process.cwd(), file), "utf8"), anchor);
+    expect(sheet).toContain("sheet-panel");
+    const centerBase = classesAfter(
+      readFileSync(DIALOG_SOURCE_PATH, "utf8"),
+      /"(dialog-panel layer-overlay-surface fixed left-1\/2[^"]*)"/
+    );
+    // DialogContent가 기본 클래스 뒤에 호출부 className을 붙인다(cn). 같은 순서로 합쳐 센다.
+    const merged = [...centerBase.filter((c) => !["left-1/2", "max-w-pane-md", "-translate-x-1/2", "w-full"].includes(c)), ...sheet];
+    const css = await compileTokensCss(merged);
+    for (const viewport of [320, 390, 428, 768]) {
+      const { width, left } = geometry(css, merged, viewport);
+      expect(left).toBe(0);
+      expect(width).toBe(viewport);
+      expect(viewport - (left + width)).toBe(0);
+    }
+  });
+});
