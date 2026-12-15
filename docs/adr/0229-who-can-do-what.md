@@ -10,6 +10,7 @@
 - 증보 2026-12-14 (`#7264`, 구현 칸이 기안 — **Accepted** 2026-12-14, planner 결정 · 독립 보안 검수 r1 PASS): D2에 업무 고치기 줄 하나(`R98`, 98줄 · 686칸)를 더한다. 제목을 고치는 사람은 ADR-0222 증보 H7을 보충해 기한 · 설명과 같게 둔다. 그 밖은 새 결정이 아니라 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보 2026-12-14 H5 · H7이 정한 「누가 예정 ↔ 진행 중을 옮기고 누가 제목 · 설명 · 기한을 고치나」를 표에 옮긴 것이다. 세부는 파일 끝 「증보 2026-12-14 (#7264)」 절.
 - 증보 포인터 2026-12-14 (`#7374`, [ADR-0196 증보](0196-team-memory-v2.md#memory-door), **Accepted**, 2026-12-14 owner 승인): 새 줄 · 새 칸은 없다(98줄 · 686칸 그대로). 기존 `R33`(읽은 기록) · `R55` · `R56`(에이전트별 허용) · `R57`(답에 싣기와 도구)의 비고에 포인터만 달았다.
 - 증보 2026-12-14 (`#7375`, **Accepted** (채택일 2026-12-14, owner 승인 · 독립 설계(보안) 검수 Blocker 0 · High 0)): D2의 `R54`(기억 수락·편집·잊기)에 [ADR-0196 D31](0196-team-memory-v2.md#propose-on-complete) 「완료와 함께 제안」의 결과 글 근거 수락 보충을 더하고 `docs/api/permission-matrix.golden.json`의 `R54` 원문 · 조건을 함께 맞춘다. 새 줄 · 새 칸 · 역할 기대값 변경은 없다(98줄 · 686칸 그대로). 세부는 파일 끝 「증보 2026-12-14 (#7375)」 절.
+- 증보 2026-12-15 (`#7461`, **Accepted** (채택일 2026-12-15, owner 승인 — D-2 · D-3)): 팀 기억 허용 화면(`R55` · `R56`)에서 확인된 모델 이름 한 가지와 모를 때의 까닭을 구별해 읽는 범위(D-2: 서버 안 개인 에이전트 모델 이름을 허용 화면에서 공간 관리자에게 이름만, D-3: 팀 기본 AI를 따르는 에이전트는 같은 공간 관리자 요청에서 제한된 정의자 함수로 `model_id` 한 열만 읽기)와 금지 사항 · 되돌리기 기준을 정한다. 새 역할 · 새 권한 행 · 기대값 변경은 없다(7역할 · 98줄 · 686칸 그대로, `docs/api/permission-matrix.golden.json` 불변). `R04` · `R55` · `R56` 비고에 같은 절의 포인터만 달았다. 세부는 파일 끝 [「증보 2026-12-15 (#7461)」](#team-memory-grant-model-name) 절.
 - owner(2026-12-02): 등록한 사람과 용도로 개인·팀을 가르고, 승격·자료 접근·팀 비용·보관은 각각 권한 표로 정한다.
 - 함께 읽을 증보는 [등록과 승격 D8·D9](0198-agents-vs-harnesses-work-request-routing.md), [명부와 채널 읽기 N1·N2](0162-external-agent-reception-agent-port.md), [호출과 비용 D19](0193-onboarding-2-subscription-agent-boundary.md), [프로필 결정 Q1·Q2](0186-agent-workspace-actions.md), [열린 일감의 인계 F1](0222-work-ledger-and-orchestrator-view.md), [사람의 개발자 연결 — 범위 · 상한 · 게스트는 읽기만](0216-oort-cli-terminal-access.md)이다.
 
@@ -53,7 +54,7 @@
 | R01 | 관리자가 팀 등록·팀용 바깥 연결 만들기 | ○ | × | × | × | × | × | × | 일반 생성은 공간 관리자가 주인을 지정한다. 공동 Hermes의 연결 설치는 운영자 자격도 따로 본다. |
 | R02 | 비게스트가 자기 것으로 개인 등록·내 컴퓨터 별칭 켜기 (공간 관리자도 자기 것으로 넣을 때 허용) | ◐ | ◐ | ◐ | × | ◐ | × | × | 별칭은 본인만 켠다. 종전 배정 키는 관리자 대행도 가능하다. 팀용 등록은 R01을 따르고 기존 별칭의 재개는 주인 자격을 확인한다. |
 | R03 | 개인 이름·소개·상태·역할 라벨·사진 직접 수정 또는 카드 결정 | × | × | × | × | ○ | × | × | 이름·프로필은 주인 또는 공간 관리자다. 이름 단독·혼합 카드도 같은 주인 검사로 좁힌다. |
-| R04 | 개인 지시·모델·연결의 설정 읽기·쓰기 | × | × | × | × | ○ | × | × | 공통 프로필 편집자는 주인·관리자다. 명부의 표시 필드는 별도다. |
+| R04 | 개인 지시·모델·연결의 설정 읽기·쓰기 | × | × | × | × | ○ | × | × | 공통 프로필 편집자는 주인·관리자다. 명부의 표시 필드는 별도다. 팀 기억 허용 화면(`R55`)에서 공간 관리자에게 서버 안 개인 에이전트의 확인된 모델 이름 한 가지만 보이는 좁은 예외(지시·연결 읽기, 모델 변경, 명부 가림 불변)는 [증보 2026-12-15 (#7461)](#team-memory-grant-model-name)(Accepted 2026-12-15, D-2 · D-3) 참조. |
 | R05 | 개인 에이전트 쉬게 하기·본인이 건 멈춤 풀기·공간에서 빼기 (활성 주인). 게스트 전환 때 자동으로 쉬며, 게스트인 주인은 빼기만 가능. 다시 팀원이 된 주인이 깨움(ADR-0198 D9) | × | × | × | × | ◐ | × | × | 응답 재개는 공통 편집자, 별칭 끄기는 본인, 멤버 내보내기는 관리자다. 현재 개인 별칭 끄기는 게스트를 받지 않는다. 주인이 빼도 옛 글의 작성자 번호를 보존한다. |
 | R06 | 남의 개인 에이전트를 자기 공간에서 멈추기·내보내기 (ADR-0128 서열 충족) | ◐ | × | × | × | × | × | × | 공간 멤버 정지·퇴출이 있다. 실제 조치마다 주인 알림 한 줄·감사 한 건을 더한다. |
 | R07 | 개인의 팀원 호출 켜기·끄기 (켤 때 주인 구독·키 부담 표시). 서버·주인의 바깥 연결에 허용. 주인 컴퓨터의 구독 별칭은 빈 폴더에서 답만 하고 주인의 폴더·도구·허락 동작을 막는 등 ADR-0198 D8 ①~④를 지킬 때만 허용 | × | × | × | × | ◐ | × | × | 개인 행에는 공동 호출로 바꾸는 일반 경로가 없다. 기기의 주인 전용 규칙을 바꾸는 범위는 ADR-0198 증보 3 D8, 주인과 부르는 팀원에게 보일 안내는 ADR-0193 D19를 따른다. |
@@ -124,8 +125,8 @@
 | R52 | 본인 1:1에서 개인 앱 결과 요청·읽기 (원글 작성자·요청자·연결 주인·에이전트 주인이 같고, 서버에서 도는 개인 키 에이전트이며 실행 자리·모델·독자가 허용됨) | × | × | × | × | ◐ | ◐ | × | ADR-0211 D5-5·증보 V-A 2에 따른다. 설치·본인 동의·에이전트별 허용을 확인한다. 주인이 팀원 호출을 켜도 주인이 직접 부른 1:1만 허용한다. 내 컴퓨터 별칭·Hermes·바깥 연결·팀 호출·요청자 없는 작업·예약·쓰기에는 결과를 주지 않는다. |
 | R53 | 기억 주제·수·요약·근거 보기 (모든 근거를 현재 읽을 수 있고 개인 기억은 본인) | ◐ | ◐ | ◐ | ◐ | ◐ | × | × | 근거별 독자와 게스트 입장 시각을 첫 화면에도 적용한다(0196 D6·D12). |
 | R54 | 기억 수락·편집·잊기 (모든 근거가 보이는 비게스트 — 완료와 함께 제안의 결과 글 포함, 개인 기억은 본인) | ◐ | ◐ | ◐ | × | ◐ | × | × | 기존 0196 D6·D9 유지. 완료와 함께 제안([ADR-0196 D31](0196-team-memory-v2.md#propose-on-complete), Accepted 2026-12-14)의 결과 글 근거도 수락 때 공용 검증으로 다시 확인한다. |
-| R55 | 에이전트별 팀 기억 읽기 허용·회수 | ○ | × | × | × | × | × | × | 서버가 요청자·답 자리별로 기억을 싣는다. 올리는 날 기존 에이전트도 모두 끈다. 관리자에게 알림과 허용할 에이전트 목록을 주고 소식 글에 변경을 알린다. 공간 관리자가 에이전트별로 허용해야 팀 기억이 실린다. 개인 에이전트의 허용 화면에는 현재 호출 범위를 보인다. 주인이 나중에 팀원 호출을 켜면 부른 팀원이 읽는 기억이 가고, 주인이 못 읽는 채널의 기억도 포함될 수 있음을 미리 알린다. 주인이 켜는 순간 허용한 관리자에게 알리고, 관리자가 허용을 거둘 때까지 R57에 따라 계속 싣는다. [ADR-0196 2026-12-14 증보(Accepted, 2026-12-14)](0196-team-memory-v2.md#memory-door) D30(올리는 날 초기 상태 · 서빙 판정과 허용 화면 동시 승격) · D32 참조. |
-| R56 | 자기 에이전트의 팀 기억 끄기·다시 받기 (다시 받기는 관리자 허용이 유효할 때) | × | × | × | × | ◐ | × | × | 주인 선택을 더한다. 주인이 관리자 거절을 풀 수 없다. [ADR-0196 2026-12-14 증보(Accepted, 2026-12-14)](0196-team-memory-v2.md#memory-door) D17 · D30 참조. |
+| R55 | 에이전트별 팀 기억 읽기 허용·회수 | ○ | × | × | × | × | × | × | 서버가 요청자·답 자리별로 기억을 싣는다. 올리는 날 기존 에이전트도 모두 끈다. 관리자에게 알림과 허용할 에이전트 목록을 주고 소식 글에 변경을 알린다. 공간 관리자가 에이전트별로 허용해야 팀 기억이 실린다. 개인 에이전트의 허용 화면에는 현재 호출 범위를 보인다. 주인이 나중에 팀원 호출을 켜면 부른 팀원이 읽는 기억이 가고, 주인이 못 읽는 채널의 기억도 포함될 수 있음을 미리 알린다. 주인이 켜는 순간 허용한 관리자에게 알리고, 관리자가 허용을 거둘 때까지 R57에 따라 계속 싣는다. [ADR-0196 2026-12-14 증보(Accepted, 2026-12-14)](0196-team-memory-v2.md#memory-door) D30(올리는 날 초기 상태 · 서빙 판정과 허용 화면 동시 승격) · D32 참조. 허용 목록·개별·허용·회수 응답의 모델 이름(서버 안 개인 에이전트 · 팀 기본 AI `model_id` 한 열 포함)과 모름 까닭·금지·되돌리기 기준은 [증보 2026-12-15 (#7461)](#team-memory-grant-model-name)(Accepted 2026-12-15, D-2 · D-3) 참조. |
+| R56 | 자기 에이전트의 팀 기억 끄기·다시 받기 (다시 받기는 관리자 허용이 유효할 때) | × | × | × | × | ◐ | × | × | 주인 선택을 더한다. 주인이 관리자 거절을 풀 수 없다. [ADR-0196 2026-12-14 증보(Accepted, 2026-12-14)](0196-team-memory-v2.md#memory-door) D17 · D30 참조. 주인 응답의 모델 이름과 모름 까닭 구별(비관리자 주인의 팀 기본 AI 비조회 포함)은 [증보 2026-12-15 (#7461)](#team-memory-grant-model-name)(Accepted 2026-12-15, D-2 · D-3) 참조. |
 | R57 | 사람이 부른 답에 팀 기억 싣기·도구로 찾기·읽기·주제 목차 보기 (R55의 에이전트별 관리자 허용, 주인 끄기 해제, 호출자·독자·실행 자리 범위). 허용 뒤 주인이 팀원 호출을 켜면 허용한 관리자에게 알리고 부른 팀원이 읽을 수 있는 팀 기억을 계속 싣는다 | × | × | × | × | × | ◐ | × | 자동으로 실을 때 요청자와 답 자리를 검사한다. 도구는 별도 허용된 직접 요청에서만 쓴다. 채널 답은 그 채널 근거만, 개인 범위는 실제 1:1만 쓴다. 그룹 출신 방은 인원이 줄어도 개인 기억을 모으거나 싣지 않는다. 실제 1:1에서 다른 채널의 팀 기억도 부른 사람이 읽을 수 있으면 싣는다. 다른 사람의 개인 기억은 제외한다. 근거 원문은 해당 채널의 승인 단계 안에서만 연다. 서버 밖 실행이나 바깥 연결 변경 때는 새 실행 자리와 모델을 관리자가 다시 허용하기 전까지 그곳에 팀 기억을 보내지 않는다. 처음부터 주인 컴퓨터에서 도는 별칭도 「팀원이 부른 일에도 이 컴퓨터로 보냄」을 관리자가 그 자리와 모델을 보고 따로 허용해야 한다. 허용 뒤에는 부른 팀원의 범위가 가고 주인이 기기에서 그 내용을 볼 수 있다. [ADR-0196 2026-12-14 증보(Accepted, 2026-12-14)](0196-team-memory-v2.md#memory-door) D17(읽은 범위) · D20(공개 전 검사) · D25(비공개 도구와 되풀이) · D26(바깥 연결 진입 함수 · 이번 묶음에서 내 컴퓨터 전달은 닫아 둠) · D30(켜는 차례) · D32(팀원이 부른 서버 안 개인 에이전트) 참조. |
 | R58 | 메신저 지도 찾기·읽기 (지도 도구가 허용된 실행) | × | × | × | × | × | ◐ | × | 지도 도구는 없다. 고정된 제품 안내만 읽는다(0230 D2·D3). |
 
@@ -517,3 +518,94 @@
 
 - **권1 표 대조**: `python3 scripts/check_permission_matrix.py`와 `momo-server`의 `permission_matrix_contract`가 98줄 · 686칸 · `R01`~`R98`과 `R54` 원문 일치를 대조한다.
 - **구현 칸 입구 시험**: 결과 글을 포함한 제안에 대해 모든 근거가 보이는 활성 비게스트 수락 허용(양성), 게스트 · 근거(결과 글 포함) 미열람자 · 결과 글 삭제 또는 제안 뒤 수정 후 수락 거절(음성).
+
+<a id="team-memory-grant-model-name"></a>
+
+## 증보 2026-12-15 (#7461) — 팀 기억 허용 화면에서 읽는 모델 이름과 팀 기본 AI (`D-2` · `D-3`, `R04` · `R55` · `R56`)
+
+- Status: **Accepted** (채택일 **2026-12-15**, owner 승인 — `D-2` · `D-3`), 묶음 `v0.1.48`, 이슈 `#7461` (`mem-model-adr`).
+- 근거 결정 · 관계: [ADR-0196 2026-12-02 증보 불변식 4](0196-team-memory-v2.md#topic-reading)(허용 화면에 실행 자리와 모델 표시) · 이 문서 `R04` · `R12` · `R55` · `R56` · [ADR-0147 2026-09-28 증보](0147-chat-agent-oauth-provider.md)(`provider_default_ai`의 `team_agent` 행) · [ADR-0228](0228-agent-execution-model-access-and-vault.md).
+- 코드 기준 `[V]`: `track/engine` `abedce6ab` (`server-rust/bins/momo-server/src/routes/agent_team_memory_grants.rs`, `server-rust/crates/momo-agent/src/team_memory_grant.rs`, `server-rust/bins/momo-server/src/routes/roster.rs:533-557`, `server/Migrations/093_provider_default_ai.sql`, `server/Migrations/110_mem_reset.sql:195-229`, `server/Migrations/212_vault_workspace_server_team_keys.sql`, `docs/api/openapi.yaml`).
+- 권한 표 영향: 새 역할은 0개, 새 권한 행은 0개다(7역할 · 98줄 · 686칸 그대로). `R04` · `R55` · `R56`의 행동/조건 원문과 역할 기대값은 바뀌지 않으며, `R04` · `R55` · `R56` 비고에서 모두 이 절(`#team-memory-grant-model-name`)을 가리킨다. `docs/api/permission-matrix.golden.json`은 바뀌지 않는다.
+
+### 맥락 `[V]`
+
+1. `#7428`에서 팀 기억 허용 5개 입구(`GET /v1/workspaces/{ws}/memory/agent-grants`, `GET/PUT/DELETE /v1/workspaces/{ws}/agents/{agent}/team-memory-grant`, `PUT /v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out`)의 응답에 `modelName`과 `modelUnknownReason`(둘 다 명시적 `null`, 배타)을 더했다.
+2. 당시에는 결정 문서 근거가 없어 두 경우를 닫아 두었다: ① 비주인 공간 관리자가 보는 서버 안 개인(및 분류 보류) 에이전트는 `R04`에 따라 `modelName: null`, `modelUnknownReason: "owner_only"`로 닫았고, ② 팀 기본 AI(`model_source = 'instance_default'`, 적용 `model_pref` 없음)를 따르는 에이전트는 `provider_default_ai`가 운영자 전용 RLS(`app.provider_link_admin = 'on'`)라 `modelName: null`, `modelUnknownReason: "team_default_ai"`로 닫았다.
+3. 공간 관리자가 에이전트별 팀 기억 읽기 허용(`R55`)을 판단할 때 어느 모델로 팀 기억이 전달되는지 알아야 한다. 2026-12-15 owner 승인으로 `D-2`(서버 안 개인 에이전트 모델 이름을 허용 화면에서 공간 관리자에게 이름만 공개)와 `D-3`(팀 기본 AI를 따르는 에이전트의 실제 모델 id 한 열 읽기)을 채택해 이 절에 한꺼번에 적는다.
+
+### 결정 (채택일 2026-12-15, owner 승인)
+
+#### 1. 응답 계약 — `R55` 4개 입구와 `R56` 주인 응답 (`D-2` · `D-3` 공통)
+
+1. 적용 대상 입구 5곳은 아래와 같다(모두 기존 `FullPersonSession` 사람 앱 세션 전용 · 기존 인가 경계 유지).
+   - `R55` 목록: `GET /v1/workspaces/{ws}/memory/agent-grants` (같은 공간 관리자 전용)
+   - `R55` · `R56` 개별: `GET /v1/workspaces/{ws}/agents/{agent}/team-memory-grant` (같은 공간 관리자 또는 해당 에이전트의 활성 비게스트 인간 주인)
+   - `R55` 허용: `PUT /v1/workspaces/{ws}/agents/{agent}/team-memory-grant` (같은 공간 관리자 전용)
+   - `R55` 회수: `DELETE /v1/workspaces/{ws}/agents/{agent}/team-memory-grant` (같은 공간 관리자 전용)
+   - `R56` 주인 끄기 · 다시 받기: `PUT /v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out` (해당 에이전트의 활성 비게스트 인간 주인 전용)
+2. 위 5개 응답의 각 에이전트 항목은 **확인된 이름 한 가지**(`modelName` 문자열 1개, `modelUnknownReason: null`)와 **모를 때의 까닭**(`modelName: null`, `modelUnknownReason` 닫힌 까닭 값 1개)을 엄격히 구별한다. 두 필드는 항상 명시적 `null`로 직렬화하고(생략 금지), 둘 다 값이 있거나 둘 다 `null`인 응답은 0건이다.
+3. 서버가 확인하지 못한 값(자리 표시자 `hosted-agent` · `hermes-agent` · `team-ai-default`, 공백/빈 문자열, 대소문자 무시)은 단일 필터에서 걸러 `modelName: null`, `modelUnknownReason: "unknown"`으로 바꾼다. `agent_run` · `agent_run_event` · `agent_usage`의 자가 보고 모델 문자열과 같은 서버 Hermes에 대한 실시간 HTTP 조회 결과는 쓰지 않는다.
+4. 닫힌 `modelUnknownReason` 값 목록은 `hermes_default` · `team_default_ai` · `owner_only` · `local_machine` · `external_runtime` · `unknown` 6가지를 유지한다(`owner_only`는 D-2 되돌리기와 옛 클라이언트 호환을 위해 목록에 남긴다).
+
+| 실행 자리 · 모델 출처 | 요청자 | 응답 (`modelName` / `modelUnknownReason`) |
+|---|---|---|
+| 서버 안(`shared_runner` · `dedicated_runner`), 자체 모델 또는 허용된 `model_pref` 있음 — **팀 · 서버 안 개인 · 분류 보류 포함** (`D-2`) | 같은 공간 관리자(`R55`) 또는 주인(`R56`) | 실행 시점 단일 판정(`resolve_agent_model`)이 확정한 이름 1개 / `null` |
+| 같은 서버 Hermes(`same_server`), `agent_provider_pin(kind = 'operator_env')`에 `(model_provider, model_id)` 쌍 있음 — **팀 · 서버 안 개인 · 분류 보류 포함** (`D-2`) | 같은 공간 관리자(`R55`) 또는 주인(`R56`) | 고정된 `model_id` / `null` |
+| 같은 서버 Hermes(`same_server`), 위 고정 쌍 없음 | 같은 공간 관리자(`R55`) 또는 주인(`R56`) | `null` / `"hermes_default"` (Hermes HTTP 호출 0회) |
+| 서버 안(`shared_runner` · `dedicated_runner`), 팀 기본 AI 추종(`model_source = 'instance_default'`, 적용 `model_pref` 없음) — **팀 · 서버 안 개인 · 분류 보류 포함** (`D-3`) | **같은 공간 관리자** (`R55` 4개 입구 및 공간 관리자이기도 한 주인의 `R56`) | 제한된 정의자 함수가 `provider_default_ai(role = 'team_agent')`에서 읽은 `model_id` 1개 / `null` (행 없음 · `model_id IS NULL`이면 `null` / `"team_default_ai"`, 자리 표시자면 `null` / `"unknown"`) |
+| 위와 같음 (팀 기본 AI 추종) | **비관리자 주인** (`R56` 개별 · 끄기/다시 받기) | 정의자 함수 비호출 → `null` / `"team_default_ai"` |
+| 주인 컴퓨터(`local_machine`) | 같은 공간 관리자(`R55`) 또는 주인(`R56`) | `null` / `"local_machine"` |
+| 바깥 연결(`external_connection` — 승인 연결 · 확인된 카드) | 같은 공간 관리자(`R55`) 또는 주인(`R56`) | `null` / `"external_runtime"` |
+| 위 확인된 이름 후보가 빈 값 또는 자리 표시자 3종일 때 | 모두 | `null` / `"unknown"` |
+
+#### 2. `D-2` — 서버 안 개인 에이전트 모델 이름의 좁은 예외와 `R04` · `R12` 경계 유지
+
+1. **좁은 예외**: 서버 안(`shared_runner` · `dedicated_runner` · `same_server`)에서 도는 개인 에이전트(분류 보류 포함)는 `R55` 4개 입구(목록 · 개별 · 허용 · 회수)에 한해 같은 공간의 활성 인간 관리자에게 **확인된 모델 이름 한 가지(또는 모름 까닭)**만 돌려준다. 주인 본인의 `R56` 응답도 같은 규칙으로 확인된 이름 한 가지와 모름 까닭을 구별한다.
+2. **`R04` 주인 전용 불변**:
+   - 개인 에이전트의 **지시(`system_prompt`)** 읽기 · 쓰기는 여전히 **주인만** 가능하다.
+   - 개인 에이전트의 **연결**(바깥 연결 `hosted_agent_connection` · 개인 키 · 구독 · 핀 · doorbell 등) 읽기 · 쓰기는 여전히 **주인만** 가능하다.
+   - 개인 에이전트의 **모델 설정 변경**(직접 수정 · `model`/`model_source`/`model_pref` 쓰기 · 승인 카드 결정)과 일반 설정 경로의 모델 설정 읽기는 여전히 **주인만** 가능하다.
+   - `R55` 허용 응답에는 지시 · 연결 · 개인 키 · 실행 손잡이(`maxConcurrentRuns`, `maxRunSteps`) · 기억 제목/본문/건수를 싣지 않는다.
+3. **`R12` 명부 가림 유지**: 명부 조회 경로(`routes/roster.rs:533-557`)에서 분류된 개인 에이전트의 `agentModel` · `maxConcurrentRuns` · `maxRunSteps`를 비주인(공간 관리자 포함)에게 가리는 규칙은 그대로 유지한다. `D-2`로 명부 응답을 넓히지 않는다.
+4. **기존 접근 통제 · 감사 불변**: 비관리자 7자격(멤버 · 채널 관리자 · 게스트 · 비주인 · 에이전트 · 설치 운영자 단독 자격 · 다른 공간 관리자)은 `R55`에서 403(모델 이름 0건)을 유지하고, `R56`은 해당 에이전트 주인 외 403을 유지한다. 감사 기록(`memory.agent_grant.*`)의 페이로드 모양은 바꾸지 않는다(모델 이름 · 기억 본문 0건).
+
+#### 3. `D-3` — 팀 기본 AI `model_id` 한 열 읽기와 제한된 정의자 함수 계약
+
+1. **읽기 경로**: 서버 안 에이전트가 팀 기본 AI(`model_source = 'instance_default'`, 적용 `model_pref` 없음)를 따를 때, **같은 공간의 활성 인간 관리자(`owner` · `admin`) 요청** 안에서만 제한된 **`SECURITY DEFINER` 함수 하나**를 불러 `provider_default_ai`의 `role = 'team_agent'` 행에서 **`model_id` 한 열만** 읽는다.
+2. **정의자 함수 필수 경계**:
+   - `SECURITY DEFINER`와 고정 `search_path`(`pg_catalog, pg_temp` 또는 스키마 한정 참조)를 쓰고, 소유자는 `NOLOGIN NOSUPERUSER NOBYPASSRLS` 최소 권한 정의자 역할로 둔다.
+   - DB 테이블 권한은 `provider_default_ai`의 `role = 'team_agent'` 행에 대한 **`model_id`(및 조건 판정용 `role`) SELECT만** 최소 권한으로 연다. 기존 `mem_summary_provider()`의 `mem_definer`는 `link_endpoint_label` 열 권한이 있으므로(`110_mem_reset.sql:195`), `role = 'team_agent'` 읽기는 `link_endpoint_label` 열 권한이 없는 전용 최소 권한 정의자 역할로 분리해(`212_vault_workspace_server_team_keys.sql` 선례) DB 권한 층에서 라벨 · 주소 · 키 접근을 원천 차단한다. `provider_link` · `provider_link_chain`에는 어떤 권한도 주지 않는다.
+   - 함수 `EXECUTE`는 `PUBLIC`에서 회수하고 API 역할(`momo_app`)에만 준다.
+   - 함수 안에서 DB가 직접 세 가지를 재검증하며 하나라도 어긋나면 `42501`로 거절한다: ① `session_user`가 `momo_app`(또는 슈퍼유저)인지, ② 트랜잭션에 묶인 `app.workspace_id`와 요청자 ID GUC가 비어 있지 않은지, ③ 그 요청자가 **같은 공간**(`app.workspace_id`)의 활성 · 미삭제 인간(`kind = 'human'`, `status = 'active'`, `deleted_at IS NULL`)이면서 `workspace_membership.role IN ('owner', 'admin')`인지. 따라서 비관리자 주인 · 일반 멤버 · 채널 관리자 · 게스트 · 에이전트 · 설치 운영자 단독 자격 · 다른 공간 관리자는 DB 층에서도 통과하지 못한다.
+3. **행이 없을 때 빈 값**: `provider_default_ai`에 `role = 'team_agent'` 행이 없거나 `model_id`가 `NULL`(링크 기본값 사용 설정) · 공백이면 함수는 빈 값(`NULL` 또는 0행)을 돌려준다. 서버는 이를 `modelName: null`, `modelUnknownReason: "team_default_ai"`로 닫으며, `provider_link` · `provider_link_chain` · 환경변수 기본값 · 라벨 · 자가 보고 기록으로 대체하지 않는다.
+
+### 금지 사항 (불변식)
+
+1. **운영자 권한 켜기 금지**: `R55` · `R56` 및 일반 테넌트 트랜잭션에서 `app.provider_link_admin = 'on'`을 켜거나(`with_provider_link_admin_tx` · `with_provider_link_admin_readonly_tx`) `BYPASSRLS`를 쓰지 않는다.
+2. **주소 · 라벨 · 키 노출 금지**: 엔드포인트 주소(`provider_link.base_url` · `provider_link_chain.base_url` 등), 가린 엔드포인트 라벨(`provider_default_ai.link_endpoint_label`), 키와 자격 원문/암호문(`bearer_ciphertext` · `sealed_envelope` · API 키 · 토큰 · 환경변수 비밀), 체인 위치(`link_position`), 운영자 ID(`updated_by`)는 정의자 함수 · API 응답 · 감사 · 오류 본문 어디에도 읽거나 싣지 않는다.
+3. **범위 확장 금지**: `D-2`와 `D-3`으로 읽은 모델 이름은 `R55` 4개 입구(및 `R56`의 허용 범위) 밖으로 번지지 않는다. 명부(`R12`) · 개인 설정(`R04`) · 감사 · 비관리자 응답에 싣지 않는다.
+4. **권한 표 불변**: 새 역할 0개 · 새 권한 행 0개(7역할 · 98줄 · 686칸 그대로).
+
+### 되돌릴 때 두 경우를 다시 닫는 기준
+
+`D-2` 또는 `D-3`에서 권한 경계 위반 · 비허용 필드 노출 · 오표시 · 운영 이상이 확인되면, 기존 팀 기억 허용 상태(`agent_team_memory_grant`)와 감사 기록을 건드리지 않고 두 경우의 모델 이름 노출만 `#7428`의 닫힌 동작으로 즉시 되돌린다.
+
+1. **`D-2` 다시 닫기 (서버 안 개인 에이전트)**:
+   - **닫는 기준**: 비주인 공간 관리자에게 지시 · 연결 · 명부 가림 필드가 노출되거나, 개인 에이전트 모델 이름이 `R55` 4개 입구 밖으로 새거나, 정책상 개인 모델 이름 공개를 중단해야 할 때.
+   - **닫힌 뒤 상태**: `R55` 4개 입구에서 비주인 공간 관리자가 보는 서버 안 개인(및 분류 보류) 에이전트는 모델 설정 분기 전에 먼저 차단되어 `modelName: null`, `modelUnknownReason: "owner_only"`를 돌려준다. 주인의 `R56` 응답과 팀 에이전트 모델 이름 표시는 그대로 유지한다.
+2. **`D-3` 다시 닫기 (팀 기본 AI `model_id` 읽기)**:
+   - **닫는 기준**: 제한된 정의자 함수에서 비관리자 통과 · `model_id` 외 열 접근 · 권한 검사 누락 · 장애가 발견되거나, 팀 기본 AI 모델 이름 공개를 중단해야 할 때.
+   - **닫힌 뒤 상태**: 팀 기본 AI 추종 에이전트는 정의자 함수를 호출하지 않고 즉시 `modelName: null`, `modelUnknownReason: "team_default_ai"`를 돌려준다. DB 층에서는 필요 시 해당 정의자 함수의 `momo_app` `EXECUTE` 권한을 회수해 물리 경로까지 닫는다. 기존 `provider_default_ai` 운영자 RLS(`provider_default_ai_operator`)와 `mem_summary_provider()`에는 영향이 0건이다.
+3. **보존 · 확인**: 두 경우를 닫아도 와이어 계약(`modelName`, `modelUnknownReason` 명시적 `null` + 6개 닫힌 enum)과 기존 허용/회수/주인 끄기 행은 보존된다. 되돌린 직후 ① 비주인 관리자의 개인 에이전트 응답이 `null` + `"owner_only"`인지, ② 팀 기본 AI 에이전트 응답이 `null` + `"team_default_ai"`인지, ③ 숨긴 모델 문자열이 응답에 0건인지 확인한다.
+
+### 수용 기준 (구현 칸이 잴 것 · 되돌리면 빨개지는 것)
+
+- **권1 표 대조 (이 문서 칸)**: `python3 scripts/check_permission_matrix.py`가 98줄 · 686칸 · `R01`~`R98` 일치를 통과한다.
+- **`D-2` 구현 칸 입구 시험**: 같은 공간 비주인 관리자가 `R55` 4개 입구(목록 · 개별 · 허용 · 회수)에서 서버 안 개인(및 분류 보류) 에이전트의 확인된 모델 이름 1개(`modelUnknownReason: null`) 또는 닫힌 모름 까닭(`modelName: null`)을 받는다(양성). 같은 비주인 관리자가 `R04` 개인 지시 · 연결 읽기 및 모델 변경을 시도하면 403이고, `R12` 명부에서는 `agentModel` · `maxConcurrentRuns` · `maxRunSteps`가 계속 가려진다(음성). 비관리자 7자격의 `R55`는 403(모델 0건), 다른 공간 교차는 0건이다.
+- **`D-3` 구현 칸 입구 · DB 시험**: 같은 공간 관리자의 `R55` 4개 입구(및 관리자=주인의 `R56`)에서 `provider_default_ai(role = 'team_agent')`의 유효한 `model_id`가 `modelName`에 실린다(양성). `role = 'team_agent'` 행이 없거나 `model_id IS NULL`이면 `modelName: null`, `modelUnknownReason: "team_default_ai"`다. 비관리자 주인의 `R56` 요청은 정의자 함수를 부르지 않고 `null` + `"team_default_ai"`다. 정의자 함수에 비관리자 · 게스트 · 에이전트 · 다른 공간 · 비`momo_app` 역할이 직접 접근하면 DB가 `42501`로 거절한다. `R55`/`R56` 코드와 트랜잭션에서 `app.provider_link_admin` 설정 · `BYPASSRLS` · `base_url` · `link_endpoint_label` · 키 열 조회 및 응답 노출은 0건이다.
+- **되돌리기 시험**: `D-2` · `D-3` 닫기 경로에서 각각 비주인 관리자의 개인 에이전트가 `null` + `"owner_only"`, 팀 기본 AI 추종 에이전트가 `null` + `"team_default_ai"`로 돌아가고 숨긴 모델 문자열이 0건임을 확인한다.
+
+### 하지 않는 것 (이 문서 칸 범위 밖)
+
+- 실행 코드(`momo-agent` · `momo-server`), 새 migration 파일, 허용 화면 UI 구현은 이 문서 칸(`#7461`) 범위 밖이며, 이 Accepted 증보를 근거로 후속 구현 칸에서 진행한다.

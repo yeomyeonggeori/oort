@@ -21,6 +21,9 @@
 //! | `read_tier_7085::the_read_tier_said_is_the_floor_enforced_and_the_inbox_follows_it_7085` | #7085 | both teammate-call reads say as `readTier` the floor the conversation read enforces (no row: layer off `history` · on `mention_thread`; ③ · ② · ①; revoked only `mention_thread`), checked against the page ids; a rejected held run's call opens no thread while a stopped run's call does; the inbox drops message references outside the floor (③ shows the same one); a thread-reply wake job keeps its prompt while its snapshot and page follow ①; an agent's call makes no run; an archived channel shows no message reference at ③ or ① |
 //! | `read_tier_7104::an_agents_call_gives_an_external_connection_no_job_at_any_tier_7104` | #7104 | the managed worker's A2A pass gives a team external connection no run and no job at ③ or ① (audited `hosted_delivery_not_enabled`) while the same reply delegates to a plain managed agent; the agent's call is in the connection's page at ③ and not at ①, its inbox references it at neither (the worker's answer spine projects no inbox reference), and there is nothing to claim; a personal external connection · `owner_only` · connector target get zero under their own reasons |
 //! | `read_tier_6982::agent_port_conversation_read_follows_the_stored_read_tier_6982` | #6982 | the conversation read and a claimed job's conversation follow the stored read tier (③ 8 · ② 6 · ① 3 ids); a refused range equals an empty approved channel; a seat with no stored tier reads the whole channel with the access layer off and only its calls with it on |
+//! | `read_tier_7437::rest_read_doors_enforce_tiers_boundaries_forged_root_attachments_and_switch_7437` | #7437 | agent REST history/replies follow ①/②(1ms boundary + called thread before approval)/③, forged other-thread `rootId` = 0, hidden quote stripped, attachment names/bytes 0, preview/inbox 403, switch-off/human/DM parity |
+//! | `read_tier_7437::pagination_filters_before_slicing_across_history_replies_and_hosted_inbox_7437` | #7437 | limit 20 over 15 hidden + 10 visible interleaved yields 10 items and `hasMore = false` / `nextCursor = null` across history, replies, and `oort_inbox_read` |
+//! | `read_tier_7437::channel_leave_revokes_read_grant_so_rejoin_cannot_revive_tier_or_block_direct_add_7437` | #7437 | channel removal revokes live read grant so rejoin without tier stays ① and rejoin with chosen tier is never blocked by `read_grant_already_exists` |
 //!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
 
@@ -1778,6 +1781,9 @@ mod read_tier_7085;
 
 #[path = "hosted_inplace_grant/read_tier_7104.rs"]
 mod read_tier_7104;
+
+#[path = "hosted_inplace_grant/read_tier_7437.rs"]
+mod read_tier_7437;
 
 // ---------------------------------------------------------------------------
 // #6581 — a pending classification keeps the connection range it held

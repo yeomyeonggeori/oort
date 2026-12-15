@@ -108,6 +108,7 @@ pub mod payload;
 mod personal;
 mod photo_keys;
 pub mod private_tools;
+mod probe_keys;
 pub mod provider;
 pub mod read_floor;
 pub mod responses;
@@ -885,6 +886,13 @@ impl AgentWorker {
             images: Arc::new(momo_image_model::ImageModelConfig::from_env()),
             env_provider: self.config.provider.clone(),
         })
+        .with_probe(vault_seal_door::ProbeDoorDeps::new(
+            Arc::new(momo_provider_probe::GuardedProviderProbe::new(
+                self.config.egress.clone(),
+                vault_seal_door::DEFAULT_PROBE_HOP_TIMEOUT,
+            )),
+            self.config.provider.clone(),
+        ))
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -1024,10 +1032,11 @@ impl AgentWorker {
             }
         }
 
-        // ADR-0229 D3 · 검증 표 「접근 회수·기록」 (#7023) — the queued conversation snapshot is held
-        // to the agent's stored read tier as it stands now, before anything reads it (memory
-        // serving, the context window). A failed read is retried, never run on the wide snapshot.
-        if let Err(error) = read_floor::hold_recent_messages_to_read_floor(
+        // ADR-0229 D3 · 검증 표 「접근 회수·기록」 (#7023 · #7437) — the queued conversation
+        // snapshot is held to the agent's stored read tier as it stands now, before anything reads
+        // it (memory serving, the context window). The captured floor snapshot is re-checked right
+        // before publishing the reply. A failed read is retried, never run on the wide snapshot.
+        let mut read_floor_snapshot = match read_floor::hold_recent_messages_to_read_floor(
             &self.pool,
             job.workspace_id,
             &mut payload,
@@ -1035,11 +1044,14 @@ impl AgentWorker {
         )
         .await
         {
-            let endpoint = self.resolve_transport().await.endpoint;
-            return self
-                .settle_retryable(&job, &format!("read-tier check: {error}"), &endpoint)
-                .await;
-        }
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("read-tier check: {error}"), &endpoint)
+                    .await;
+            }
+        };
 
         // ADR-0113 증보 2 E3 (#3938, 결재: claim 시점 재확인) — an agent that runs
         // its owner's connected apps takes a job from its owner only. A job
@@ -1563,7 +1575,7 @@ impl AgentWorker {
             // freezes a stale transcript. Re-read them right now under the same window,
             // prompt and read-tier rules as a first-turn `publish` job before running
             // the approved tool and assembling the model request.
-            if let Err(error) = self
+            match self
                 .hydrate_resume_context(
                     job.workspace_id,
                     &mut payload,
@@ -1573,13 +1585,16 @@ impl AgentWorker {
                 )
                 .await
             {
-                return self
-                    .settle_retryable(
-                        &job,
-                        &format!("resume context refresh failed: {error}"),
-                        &transport.endpoint,
-                    )
-                    .await;
+                Ok(snapshot) => read_floor_snapshot = snapshot,
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("resume context refresh failed: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
             }
             match self.execute_approved_tool(&job, &payload, run_id).await {
                 Ok(note) => resumed_tool_note = Some(note),
@@ -1928,6 +1943,7 @@ impl AgentWorker {
                         pin_ctx,
                         used_private_tool,
                         &mut live_key_job_state,
+                        read_floor_snapshot,
                     )
                     .await
                 {
@@ -2030,7 +2046,7 @@ impl AgentWorker {
                     }
                 } else {
                     let (delta_sink, deltas) = partial::delta_channel();
-                    let answer = stream::MessageStream::new(
+                    let answer = stream::MessageStream::with_read_floor(
                         self.pool.clone(),
                         job.workspace_id,
                         payload.channel_id,
@@ -2043,6 +2059,8 @@ impl AgentWorker {
                         // The turn's self-description rides the first slice, because the
                         // commit's deduped `send` cannot supply it later (stream rule 4).
                         success_props(&payload, run_id),
+                        read_floor_snapshot,
+                        self.config.channel_access_layer_enabled,
                     );
                     pump = Some(tokio::spawn(partial::run_partial_pump(
                         self.pool.clone(),
@@ -2328,6 +2346,7 @@ impl AgentWorker {
                                 run_id,
                                 PRIVATE_TOOL_TURN_FALLBACK_REPLY,
                                 loop_usage.total_usage(),
+                                read_floor_snapshot,
                             )
                             .await;
                     }
@@ -2524,6 +2543,7 @@ impl AgentWorker {
                         run_id,
                         PRIVATE_TOOL_TURN_FALLBACK_REPLY,
                         loop_usage.total_usage(),
+                        read_floor_snapshot,
                     )
                     .await;
             }
@@ -2561,6 +2581,7 @@ impl AgentWorker {
                     call,
                     loop_usage.total_usage(),
                     &transport,
+                    read_floor_snapshot,
                 )
                 .await;
         };
@@ -2722,6 +2743,7 @@ impl AgentWorker {
                 TurnOutcome::Succeeded,
                 None,
                 report,
+                read_floor_snapshot,
             )
             .await;
         match outcome {
@@ -2822,6 +2844,7 @@ impl AgentWorker {
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn handle_tool_call(
         &self,
         job: &ClaimedAgentJob,
@@ -2830,6 +2853,7 @@ impl AgentWorker {
         call: ProviderToolCall,
         usage: Option<ChatUsage>,
         transport: &ResolvedTransport,
+        read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Settlement {
         let tool_call = ToolCall {
             call_id: call.id.clone(),
@@ -2901,8 +2925,15 @@ impl AgentWorker {
                 .await
                 {
                     Ok(result) => {
-                        self.finish_tool_turn(job, payload, run_id, &result.output, usage)
-                            .await
+                        self.finish_tool_turn(
+                            job,
+                            payload,
+                            run_id,
+                            &result.output,
+                            usage,
+                            read_floor_snapshot,
+                        )
+                        .await
                     }
                     Err(error) => {
                         self.settle_retryable(
@@ -2944,8 +2975,15 @@ impl AgentWorker {
                 .await
                 {
                     Ok(result) => {
-                        self.finish_tool_turn(job, payload, run_id, &result.output, usage)
-                            .await
+                        self.finish_tool_turn(
+                            job,
+                            payload,
+                            run_id,
+                            &result.output,
+                            usage,
+                            read_floor_snapshot,
+                        )
+                        .await
                     }
                     Err(error) => {
                         self.settle_retryable(
@@ -3400,7 +3438,7 @@ impl AgentWorker {
         locked_channel_id: Uuid,
         locked_agent_member_id: Uuid,
         trigger_message_id: Option<Uuid>,
-    ) -> Result<(), DbError> {
+    ) -> Result<read_floor::ReadFloorSnapshot, DbError> {
         // #7398: use the locked `agent_run` row's channel, agent and trigger rather than trusting
         // what the outbox job payload carried, and sync `payload` before downstream read-floor,
         // approved-tool execution and memory serving.
@@ -3521,6 +3559,7 @@ impl AgentWorker {
         run_id: Uuid,
         body: &str,
         usage: Option<ChatUsage>,
+        read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Settlement {
         let props = success_props(payload, run_id);
         match self
@@ -3536,6 +3575,7 @@ impl AgentWorker {
                 // A tool turn's body is the tool's own output, not model prose,
                 // so there is no fence in it to read (#1454).
                 None,
+                read_floor_snapshot,
             )
             .await
         {
@@ -3586,6 +3626,9 @@ impl AgentWorker {
         // transaction. Measuring it outside would mean reading the run twice and
         // reporting a number from the wrong one.
         report: Option<serde_json::Map<String, Value>>,
+        // #7437 (ADR-0229 D1-5) — the read-floor snapshot recorded when the context window
+        // was built; re-checked inside this commit tx right before publishing the reply.
+        read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Result<TurnCommit, DbError> {
         let failure_reason = failure_reason.map(str::to_string);
         let workspace_id = job.workspace_id;
@@ -3601,6 +3644,7 @@ impl AgentWorker {
         let a2a_limits = self.config.a2a;
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
+        let access_layer_enabled = self.config.channel_access_layer_enabled;
 
         let commit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -3642,6 +3686,30 @@ impl AgentWorker {
                 if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
                     close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
+                }
+                // ADR-0229 D1-5 · 위협 표 「회수 · 보관 뒤에도 읽기 · 전달 · 게시가 이어짐」
+                // (#7437) — re-check the agent's channel read floor right before publishing:
+                // if the tier was downgraded (e.g. ③ → ②) or revoked while the answer was
+                // generated from wider context, close the run as cancelled and post 0 messages.
+                if read_floor::is_read_floor_narrowed_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    access_layer_enabled,
+                    read_floor_snapshot,
+                )
+                .await?
+                {
+                    close_run_for_read_tier_narrowed_in_tx(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        agent_member_id,
+                        run_id,
+                    )
+                    .await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_READ_TIER_NARROWED));
                 }
 
                 // #1454 — the one report key the model may not author. It is
@@ -4219,6 +4287,7 @@ impl AgentWorker {
                 // A failed turn reports no completion (#1454). The card is the
                 // record of finished work, and this turn did not finish.
                 None,
+                read_floor::ReadFloorSnapshot::Exempt,
             )
             .await
         {
@@ -6636,6 +6705,47 @@ async fn close_run_for_archived_channel_in_tx(
     )
     .await?;
     momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
+/// ADR-0229 D1-5 (#7437) — the suppression reason of a turn whose channel read tier was
+/// narrowed or revoked between context build and reply publish.
+const SUPPRESSED_READ_TIER_NARROWED: &str = "channel read tier narrowed";
+
+/// ADR-0229 D1-5 (#7437) — `agent_run.error.code` when a reply is withheld on pre-publish
+/// read-tier re-check.
+const READ_TIER_NARROWED_CLOSED: &str = "channel_read_tier_narrowed";
+
+/// ADR-0229 D1-5 (#7437): close a run whose channel read tier narrowed or was revoked mid-turn —
+/// `cancelled` with code [`READ_TIER_NARROWED_CLOSED`], status eye off, and terminal rail frame,
+/// without publishing any channel message.
+async fn close_run_for_read_tier_narrowed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({
+            "code": READ_TIER_NARROWED_CLOSED,
+            "reason": "the channel read tier was narrowed or revoked before publishing"
+        }),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    emit_terminal_agent_status(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        RunStatus::Cancelled,
+    )
+    .await?;
     Ok(())
 }
 

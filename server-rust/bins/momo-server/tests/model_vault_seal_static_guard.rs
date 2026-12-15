@@ -449,25 +449,7 @@ const API_OPEN_EXCEPTIONS: &[(&str, Option<&str>, &str, bool)] = &[
     (
         "routes/provider_link.rs",
         Some("master_key"),
-        "connection check + DELETE gate (split from ②-2a / ②-3)",
-        false,
-    ),
-    (
-        "routes/provider_link.rs",
-        Some("resolve_cascade_with_vault"),
-        "connection check, split from ②-2a",
-        true,
-    ),
-    (
-        "routes/provider_link.rs",
-        Some("resolve_cascade"),
-        "connection check, split from ②-2a",
-        true,
-    ),
-    (
-        "routes/provider_link.rs",
-        Some("test"),
-        "connection check, split from ②-2a",
+        "DELETE gate (vault ②-3)",
         false,
     ),
 ];
@@ -585,18 +567,38 @@ fn api_source_opens_no_model_key_envelope_outside_listed_exceptions() {
             );
         }
     }
+
+    // #7436 Acceptance #2: the connection-check handler (`test`) never touches the model master
+    // or any envelope opener and delegates live probing to the worker's internal door.
+    let test_body = extract_pub_async_fn_body(&provider_link_prod, "test");
+    assert!(
+        test_body.contains(".probe("),
+        "routes/provider_link.rs::test must delegate live probing to ModelVaultSealClient::probe"
+    );
+    for &forbidden in FORBIDDEN_POST_SAVE_OPEN_CALLS
+        .iter()
+        .chain(["provider_link_master_key"].iter())
+    {
+        assert!(
+            !contains_identifier(&test_body, forbidden),
+            "routes/provider_link.rs::test must not call `{forbidden}`"
+        );
+    }
 }
 
-/// Files that still open a model envelope directly, each waiting for its own slice. Only the
-/// connection test remains (split from ②-2a, #7235); when it moves, this list is empty. A new file
-/// here, or the photo route coming back, turns the scan red.
-const STILL_OPENING_DIRECTLY: &[&str] = &["routes/provider_link.rs"];
+/// Files that still open a model envelope directly. Empty since #7436 moved the connection check
+/// to the worker's internal door: 0 direct model-key opening calls remain in `momo-server/src`.
+const STILL_OPENING_DIRECTLY: &[&str] = &[];
 
-/// #7223 Acceptance: the API's production source opens model envelopes in no file but the ones
-/// still listed above, and the photo route reaches the team key and the image model only through
-/// the worker's door.
+/// #7223 / #7436 Acceptance: the API's production source opens model envelopes directly in 0
+/// files, and the photo route reaches the team key and the image model only through the worker's
+/// door.
 #[test]
 fn api_source_opens_model_envelopes_only_where_a_slice_is_still_open() {
+    assert!(
+        STILL_OPENING_DIRECTLY.is_empty(),
+        "STILL_OPENING_DIRECTLY must stay empty (ADR-0228 D4 #7436)"
+    );
     let server_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     collect_rs_files(&server_src, &mut files);

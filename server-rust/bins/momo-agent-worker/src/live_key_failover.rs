@@ -365,6 +365,7 @@ impl AgentWorker {
         pin_ctx: LiveKeyPinContext,
         used_private_tool: bool,
         job_state: &mut LiveKeyJobState,
+        read_floor_snapshot: crate::read_floor::ReadFloorSnapshot,
     ) -> LiveCallExecution {
         let workspace_id = job.workspace_id;
 
@@ -800,7 +801,7 @@ impl AgentWorker {
                 }
             } else {
                 let (delta_sink, deltas) = partial::delta_channel();
-                let answer = stream::MessageStream::new(
+                let answer = stream::MessageStream::with_read_floor(
                     self.pool.clone(),
                     workspace_id,
                     payload.channel_id,
@@ -809,6 +810,8 @@ impl AgentWorker {
                     quoted_message_id,
                     answer_root_id,
                     success_props(payload, run_id),
+                    read_floor_snapshot,
+                    self.config.channel_access_layer_enabled,
                 );
                 pump = Some(tokio::spawn(partial::run_partial_pump(
                     self.pool.clone(),

@@ -125,6 +125,9 @@ pub mod status_reaction;
 pub mod team_ai_alias;
 /// ADR-0206 증보 1 / #4889 — who follows which thread (`thread_follow`, migration 164).
 pub mod thread_follow;
+/// ADR-0196 증보 2026-12-14 D29 · ADR-0200 (#7414) — 30-day retention of built-in agent
+/// `tool_call` / `tool_result` message payloads (in-place blanking, zero outbox/edits).
+pub mod tool_message_retention;
 pub mod workspace_avatar;
 
 pub use approval_card::settle_approval_card_in_tx;
@@ -277,9 +280,9 @@ pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
     hosted_inbox_notify_payload, hosted_inbox_recipients_in_tx, list_hosted_inbox_in_tx,
-    parse_hosted_inbox_notify_payload, HostedInboxCursor, HostedInboxCursorError, HostedInboxEvent,
-    HostedInboxPage, HostedInboxReadError, HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX,
-    HOSTED_INBOX_NOTIFY_CHANNEL,
+    list_hosted_inbox_within_floors_in_tx, parse_hosted_inbox_notify_payload, HostedInboxCursor,
+    HostedInboxCursorError, HostedInboxEvent, HostedInboxPage, HostedInboxReadError,
+    HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX, HOSTED_INBOX_NOTIFY_CHANNEL,
 };
 pub use huddle::{
     active_huddle, join_huddle, leave_huddle, start_huddle, Huddle, HuddleActor, HuddleError,
@@ -373,8 +376,8 @@ pub use message::{
     find_message_in_tx, guest_redacted_subscription_notice_body,
     guest_redacted_subscription_notice_body_by_kind, list_channel_page,
     list_channel_page_within_floor, list_messages, list_thread_replies,
-    message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
-    patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
+    list_thread_replies_within_floor, message_ids_within_floor_in_tx, newest_channel_page_sql,
+    parse_replies_cursor, patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
     redact_paged_messages_for_guest, send_message, send_message_in_tx,
     send_message_with_mentions_and_refs_in_tx, send_message_with_mentions_in_tx,
     send_message_with_mentions_via_in_tx, send_run_line_in_tx, send_signed_message_in_tx,
@@ -485,6 +488,13 @@ pub use thread_follow::{
     set_thread_follow_in_tx, thread_follow_views_in_tx, FollowRefused, FollowView,
     FollowedThreadsReadAll, ThreadReadState, FOLLOWED_UNREAD_FRAME_TYPE, STATE_AUTO,
     STATE_FOLLOWED, STATE_UNFOLLOWED, THREAD_READ_ALL_MAX_CHANNEL_IDS, THREAD_READ_ALL_MAX_THREADS,
+};
+pub use tool_message_retention::{
+    prune_expired_tool_messages_in_tx, workspaces_with_expired_tool_messages,
+    ToolMessagePruneCounts, DEFAULT_TOOL_MESSAGE_RETENTION_BATCH,
+    DEFAULT_TOOL_MESSAGE_RETENTION_DAYS, MAX_TOOL_MESSAGE_RETENTION_BATCH,
+    MIN_TOOL_MESSAGE_RETENTION_BATCH, TOOL_ORIGINAL_ARGUMENTS_LENGTH_KEY,
+    TOOL_ORIGINAL_OUTPUT_LENGTH_KEY, TOOL_PAYLOAD_EXPIRED_KEY,
 };
 pub use workspace_avatar::{
     create_pending_avatar_upload_in_tx, load_avatar_media_in_tx, read_current_avatar_media_in_tx,
