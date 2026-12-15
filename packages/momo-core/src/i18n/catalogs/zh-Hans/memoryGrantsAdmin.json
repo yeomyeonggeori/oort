@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "要允许 {name} 读取团队记忆吗？",
   "memoryGrantsAdmin.empty.detail": "创建或连接代理后，即可在此管理团队记忆权限。",
   "memoryGrantsAdmin.error.grantFailed": "无法允许 {name} 读取团队记忆。{reason}",
+  "memoryGrantsAdmin.error.loadFailed": "无法加载团队记忆权限列表。{reason}",
   "memoryGrantsAdmin.error.retryLater": "请稍后再试。",
   "memoryGrantsAdmin.error.revokeFailed": "无法撤销 {name} 的团队记忆权限。{reason}",
   "memoryGrantsAdmin.fact.offLead": "已关闭的代理不会接收任何团队记忆。",

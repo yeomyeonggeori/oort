@@ -4964,6 +4964,16 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可リストを読み込めませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,

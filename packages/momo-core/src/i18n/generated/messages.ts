@@ -3305,6 +3305,7 @@ export const messageKeys = [
   "memoryGrantsAdmin.confirm.title",
   "memoryGrantsAdmin.empty.detail",
   "memoryGrantsAdmin.error.grantFailed",
+  "memoryGrantsAdmin.error.loadFailed",
   "memoryGrantsAdmin.error.retryLater",
   "memoryGrantsAdmin.error.revokeFailed",
   "memoryGrantsAdmin.fact.offLead",
@@ -11610,6 +11611,9 @@ export const argumentSpecs = {
   "memoryGrantsAdmin.empty.detail": {},
   "memoryGrantsAdmin.error.grantFailed": {
     "name": "string",
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.error.loadFailed": {
     "reason": "string"
   },
   "memoryGrantsAdmin.error.retryLater": {},
@@ -20283,6 +20287,7 @@ export interface MessageArgs {
   "memoryGrantsAdmin.confirm.title": { name: string };
   "memoryGrantsAdmin.empty.detail": Record<string, never>;
   "memoryGrantsAdmin.error.grantFailed": { name: string; reason: string };
+  "memoryGrantsAdmin.error.loadFailed": { reason: string };
   "memoryGrantsAdmin.error.retryLater": Record<string, never>;
   "memoryGrantsAdmin.error.revokeFailed": { name: string; reason: string };
   "memoryGrantsAdmin.fact.offLead": Record<string, never>;

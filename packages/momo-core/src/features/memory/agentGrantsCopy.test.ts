@@ -236,12 +236,16 @@ describe("team-memory grants admin 7-language dictionary parity (#7410)", () => 
         const template = enAdminCatalog[key as keyof typeof enAdminCatalog];
         const needsName = template.includes("{name}");
         const needsReason = template.includes("{reason}");
-        const formatted = needsName
-          ? service.formatMessage(
-              key as never,
-              (needsReason ? { name: "도구", reason: "까닭" } : { name: "도구" }) as never
-            )
-          : service.formatMessage(key as PlainMessageKey);
+        const formatted =
+          needsName || needsReason
+            ? service.formatMessage(
+                key as never,
+                {
+                  ...(needsName ? { name: "도구" } : {}),
+                  ...(needsReason ? { reason: "까닭" } : {}),
+                } as never
+              )
+            : service.formatMessage(key as PlainMessageKey);
         expect(formatted.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
       }
       expect(diagnostics, `${locale} admin diagnostics`).toEqual([]);

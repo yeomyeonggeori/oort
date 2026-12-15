@@ -24862,6 +24862,16 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "팀 기억 허용 목록을 불러오지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,

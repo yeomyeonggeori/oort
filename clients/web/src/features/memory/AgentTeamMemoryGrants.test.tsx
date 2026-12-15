@@ -882,6 +882,41 @@ describe("AC7 · 네 상태(불러오는 중·빈·오류·연결 없음)와 영
     await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "recovered list");
   });
 
+  it("목록을 못 불러오면 무엇을 못 했는지 말하고 이웃 문장과 같은 꼴로 다시 시도를 권한다", async () => {
+    listAgentTeamMemoryGrants.mockRejectedValue(new NetworkError("timeout", 5000));
+    const { host } = await renderSection({ role: "admin" });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-load-error") !== null, "load error");
+    const text = byTestId(host, "memory-agent-grants-load-error")?.textContent ?? "";
+    expect(text).toContain("팀 기억 허용 목록을 불러오지 못했어요. 연결이 끊겨 있어요.");
+    expect(text).not.toContain("처리하지 못했어요");
+  });
+
+  it("영어 화면의 목록 불러오기 오류도 목록을 못 불러왔다고 말한다", async () => {
+    listAgentTeamMemoryGrants.mockRejectedValue(new NetworkError("timeout", 5000));
+    const { host } = await renderSection({ role: "admin", locale: en });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-load-error") !== null, "load error");
+    expect(byTestId(host, "memory-agent-grants-load-error")?.textContent).toContain(
+      "Couldn’t load the team memory access list. You’re offline."
+    );
+  });
+
+  it("워크스페이스 팀 기억이 꺼져 있으면 이 구획도 이웃 카드와 같은 한 줄을 말한다", async () => {
+    getMemorySettings.mockResolvedValue(
+      settings({ workspace: { enabled: false, paused: false, resetEpoch: 0 } })
+    );
+    const { host } = await renderSection({ role: "admin" });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "grants list");
+    expect(byTestId(host, "memory-agent-grants-workspace-off")?.textContent).toBe(
+      "지금은 팀 설정에서 기억이 꺼져 있어요."
+    );
+  });
+
+  it("워크스페이스 팀 기억이 켜져 있으면 꺼짐 안내를 세우지 않는다", async () => {
+    const { host } = await renderSection({ role: "admin" });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "grants list");
+    expect(byTestId(host, "memory-agent-grants-workspace-off")).toBeNull();
+  });
+
   it("연결 없음 상태에서는 캐시된 목록이 유지되되 모든 스위치가 잠기고 이유를 가리킨다", async () => {
     const { host } = await renderSection({ role: "admin", offline: true });
     await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "offline list");

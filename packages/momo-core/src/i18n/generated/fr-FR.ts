@@ -5340,6 +5340,16 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des autorisations de mémoire d’équipe. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,

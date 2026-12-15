@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "要允許 {name} 讀取團隊記憶嗎？",
   "memoryGrantsAdmin.empty.detail": "建立或連線代理後，即可在此管理團隊記憶權限。",
   "memoryGrantsAdmin.error.grantFailed": "無法允許 {name} 讀取團隊記憶。{reason}",
+  "memoryGrantsAdmin.error.loadFailed": "無法載入團隊記憶權限清單。{reason}",
   "memoryGrantsAdmin.error.retryLater": "請稍後再試。",
   "memoryGrantsAdmin.error.revokeFailed": "無法撤銷 {name} 的團隊記憶權限。{reason}",
   "memoryGrantsAdmin.fact.offLead": "已關閉的代理不會接收任何團隊記憶。",

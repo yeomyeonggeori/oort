@@ -5028,6 +5028,16 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载团队记忆权限列表。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,

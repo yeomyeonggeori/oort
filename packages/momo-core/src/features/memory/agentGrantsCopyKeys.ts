@@ -159,6 +159,18 @@ export const AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS = {
  * 쓰기 실패의 뒤 문장(까닭). 일반 실패(`failed`)는 앞 문장이 이미 「못 했어요」를 말하므로
  * 「다시 시도」 안내만 잇고, 나머지는 기존 닫힌 까닭 문장을 그대로 쓴다.
  */
+/**
+ * 목록을 못 불러왔을 때의 뒤 문장(까닭). 앞 문장 `memoryGrantsAdmin.error.loadFailed`가 무엇을 못 했는지 말하므로
+ * 일반 실패(`failed`)는 「다시 시도」 안내만 잇는다(이웃 「기억 설정을 불러오지 못했어요. …」와 같은 꼴).
+ */
+export function agentTeamMemoryLoadErrorReasonKey(
+  kind: AgentTeamMemoryGrantErrorKind
+): PlainMessageKey {
+  return kind === "failed"
+    ? "memoryGrantsAdmin.error.retryLater"
+    : AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS[kind];
+}
+
 export function agentTeamMemoryWriteErrorReasonKey(error: unknown): PlainMessageKey {
   const kind = classifyAgentTeamMemoryGrantError(error);
   return kind === "failed"

@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "¿Permitir memoria del equipo para {name}?",
   "memoryGrantsAdmin.empty.detail": "Crea o conecta un agente para administrar aquí sus permisos de memoria del equipo.",
   "memoryGrantsAdmin.error.grantFailed": "No se pudo permitir la memoria del equipo para {name}. {reason}",
+  "memoryGrantsAdmin.error.loadFailed": "No se pudo cargar la lista de permisos de memoria del equipo. {reason}",
   "memoryGrantsAdmin.error.retryLater": "Intenta de nuevo en unos instantes.",
   "memoryGrantsAdmin.error.revokeFailed": "No se pudo revocar el permiso de memoria del equipo de {name}. {reason}",
   "memoryGrantsAdmin.fact.offLead": "Los agentes desactivados no reciben ninguna memoria del equipo.",

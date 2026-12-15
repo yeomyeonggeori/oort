@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "Allow team memory for {name}?",
   "memoryGrantsAdmin.empty.detail": "Create or connect an agent to manage team memory access here.",
   "memoryGrantsAdmin.error.grantFailed": "Couldn’t allow team memory for {name}. {reason}",
+  "memoryGrantsAdmin.error.loadFailed": "Couldn’t load the team memory access list. {reason}",
   "memoryGrantsAdmin.error.retryLater": "Try again shortly.",
   "memoryGrantsAdmin.error.revokeFailed": "Couldn’t revoke team memory access for {name}. {reason}",
   "memoryGrantsAdmin.fact.offLead": "Agents that are turned off receive no team memory at all.",

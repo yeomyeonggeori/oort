@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Brain, Info, Server, UserRound } from "lucide-react";
 import {
-  AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
   AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
   agentTeamMemoryClassificationKey,
   agentTeamMemoryExecutionPlaceDisplayKey,
+  agentTeamMemoryLoadErrorReasonKey,
   agentTeamMemoryWriteErrorReasonKey,
   agentTeamMemoryOperatorNoticeKey,
 } from "@momo/core/features/memory/agentGrantsCopyKeys";
@@ -263,6 +263,7 @@ export function AgentTeamMemoryGrantsSection({
   offline,
   offlineReasonId,
   operatorSwitches,
+  workspaceEnabled = true,
 }: {
   workspaceId: string;
   role: MembershipRole | undefined;
@@ -270,6 +271,8 @@ export function AgentTeamMemoryGrantsSection({
   offline: boolean;
   offlineReasonId: string;
   operatorSwitches?: MemoryOperatorSwitches;
+  /** 워크스페이스의 「팀 기억 켜기」. 꺼져 있으면 이 구획도 이웃 카드와 같은 한 줄로 말한다(#7410 M3). */
+  workspaceEnabled?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const teamMemoryProvided = isSurfaceProvided("teamMemory");
@@ -345,6 +348,17 @@ export function AgentTeamMemoryGrantsSection({
         description={formatMessage("memoryGrantsAdmin.section.description")}
         testId="memory-agent-grants"
       >
+        {!workspaceEnabled && (
+          <CardBody>
+            <p
+              className="break-keep text-meta text-ink-muted"
+              data-testid="memory-agent-grants-workspace-off"
+            >
+              {formatMessage("memory.settings.disabled")}
+            </p>
+          </CardBody>
+        )}
+
         <CardBody>
           <div className="flex min-w-0 flex-col gap-2" data-testid="memory-agent-grants-facts">
             <p className="flex items-start gap-2 break-keep text-meta text-ink-muted">
@@ -386,7 +400,9 @@ export function AgentTeamMemoryGrantsSection({
           <CardBody>
             <InlineBanner
               tone="error"
-              message={formatMessage(AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS[entry.errorKind])}
+              message={formatMessage("memoryGrantsAdmin.error.loadFailed", {
+                reason: formatMessage(agentTeamMemoryLoadErrorReasonKey(entry.errorKind)),
+              })}
               {...(offline
                 ? {}
                 : {

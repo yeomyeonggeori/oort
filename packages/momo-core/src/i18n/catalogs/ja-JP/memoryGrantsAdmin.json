@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "{name}にチーム記憶を許可しますか？",
   "memoryGrantsAdmin.empty.detail": "エージェントを作成または接続すると、ここでチーム記憶の許可を管理できます。",
   "memoryGrantsAdmin.error.grantFailed": "{name}にチーム記憶を許可できませんでした。{reason}",
+  "memoryGrantsAdmin.error.loadFailed": "チーム記憶の許可リストを読み込めませんでした。{reason}",
   "memoryGrantsAdmin.error.retryLater": "しばらくしてからもう一度お試しください。",
   "memoryGrantsAdmin.error.revokeFailed": "{name}のチーム記憶の許可を取り消せませんでした。{reason}",
   "memoryGrantsAdmin.fact.offLead": "オフのエージェントはチーム記憶を一切受け取りません。",

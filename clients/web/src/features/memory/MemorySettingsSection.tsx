@@ -346,6 +346,7 @@ export function MemorySettingsSection({
         offline={offline}
         offlineReasonId={offlineReasonId}
         operatorSwitches={settings.data.operatorSwitches}
+        workspaceEnabled={workspace.enabled}
       />
 
       {!(askingEnable && !workspace.enabled) && (

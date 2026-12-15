@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "Autoriser la mémoire d’équipe pour {name} ?",
   "memoryGrantsAdmin.empty.detail": "Créez ou connectez un agent pour gérer ici son accès à la mémoire d’équipe.",
   "memoryGrantsAdmin.error.grantFailed": "Impossible d’autoriser la mémoire d’équipe pour {name}. {reason}",
+  "memoryGrantsAdmin.error.loadFailed": "Impossible de charger la liste des autorisations de mémoire d’équipe. {reason}",
   "memoryGrantsAdmin.error.retryLater": "Réessayez dans un instant.",
   "memoryGrantsAdmin.error.revokeFailed": "Impossible de révoquer l’autorisation de mémoire d’équipe pour {name}. {reason}",
   "memoryGrantsAdmin.fact.offLead": "Les agents désactivés ne reçoivent aucune mémoire d’équipe.",

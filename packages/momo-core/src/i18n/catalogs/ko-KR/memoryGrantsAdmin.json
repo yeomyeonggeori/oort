@@ -15,6 +15,7 @@
   "memoryGrantsAdmin.confirm.title": "{name}에게 팀 기억을 허용할까요?",
   "memoryGrantsAdmin.empty.detail": "에이전트를 만들거나 연결하면 여기에서 팀 기억 허용을 정할 수 있어요.",
   "memoryGrantsAdmin.error.grantFailed": "{name}의 팀 기억을 허용하지 못했어요. {reason}",
+  "memoryGrantsAdmin.error.loadFailed": "팀 기억 허용 목록을 불러오지 못했어요. {reason}",
   "memoryGrantsAdmin.error.retryLater": "잠시 뒤에 다시 시도해 주세요.",
   "memoryGrantsAdmin.error.revokeFailed": "{name}의 팀 기억 허용을 거두지 못했어요. {reason}",
   "memoryGrantsAdmin.fact.offLead": "꺼진 에이전트는 팀 기억을 하나도 받지 않아요.",
