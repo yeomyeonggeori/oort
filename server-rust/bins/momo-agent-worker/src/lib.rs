@@ -106,6 +106,7 @@ pub mod payload;
 mod personal;
 mod photo_keys;
 pub mod private_tools;
+mod probe_keys;
 pub mod provider;
 pub mod read_floor;
 pub mod responses;
@@ -879,6 +880,13 @@ impl AgentWorker {
             images: Arc::new(momo_image_model::ImageModelConfig::from_env()),
             env_provider: self.config.provider.clone(),
         })
+        .with_probe(vault_seal_door::ProbeDoorDeps::new(
+            Arc::new(momo_provider_probe::GuardedProviderProbe::new(
+                self.config.egress.clone(),
+                vault_seal_door::DEFAULT_PROBE_HOP_TIMEOUT,
+            )),
+            self.config.provider.clone(),
+        ))
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
