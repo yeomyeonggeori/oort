@@ -818,7 +818,7 @@ fn the_participant_lockdown_is_one_text_in_three_files() {
             + start;
         &text[start..end]
     }
-    let migration = repo_file("server/Migrations/245_work_item_participant.sql");
+    let migration = repo_file("server/Migrations/256_work_item_participant.sql");
     let roles = repo_file("infra/rust/sql/bootstrap_roles.sql");
     let runtime = repo_file("infra/rust/sql/bootstrap_runtime_roles.sql");
     assert_eq!(block(&migration), block(&roles));

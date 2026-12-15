@@ -1,6 +1,6 @@
 -- 업무에 함께하는 사람 · 에이전트 표, 서버 틀 글 표지(message.sent_via = 'server_template'), 역할 잠금 (#7263)
 -- =============================================================================
--- 245_work_item_participant.sql — #7263 (ADR-0222 증보 2026-12-14 「업무」 H2 · H10, 칸 W9-A4 「함께 표 · 더하기」)
+-- 256_work_item_participant.sql — #7263 (ADR-0222 증보 2026-12-14 「업무」 H2 · H10, 칸 W9-A4 「함께 표 · 더하기」)
 --
 -- 업무 하나에 담당(사람) 말고도 함께하는 사람 · 에이전트를 여럿 붙이는 표와, 서버가 사람 이름으로 쓰는 틀 글의
 -- 보내기 경로 표지(message.sent_via = 'server_template', 검수 r1 M3).
@@ -145,7 +145,7 @@ ALTER TABLE work_item_participant VALIDATE CONSTRAINT work_item_participant_memb
 ALTER TABLE work_item_participant VALIDATE CONSTRAINT work_item_participant_added_by_fk;
 
 -- BEGIN work-item-participant-lockdown (#7263; ADR-0222 증보 2026-12-14 H2 · H10). Identical in
--- 245_work_item_participant.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
+-- 256_work_item_participant.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
 -- Only the api (momo_app) reads, adds and removes work_item_participant rows (SELECT, INSERT, DELETE — no UPDATE:
 -- a row is a fact of who was added by whom and when; removing is a DELETE that leaves its trace in the work
 -- item's progress log). All other runtime roles (including BYPASSRLS roles and SET ROLE targets) and PUBLIC hold

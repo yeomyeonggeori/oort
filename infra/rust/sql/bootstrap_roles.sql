@@ -2568,7 +2568,7 @@ END $$;
 -- END installation-alert-audit-lockdown
 
 -- BEGIN work-item-participant-lockdown (#7263; ADR-0222 증보 2026-12-14 H2 · H10). Identical in
--- 245_work_item_participant.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
+-- 256_work_item_participant.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
 -- Only the api (momo_app) reads, adds and removes work_item_participant rows (SELECT, INSERT, DELETE — no UPDATE:
 -- a row is a fact of who was added by whom and when; removing is a DELETE that leaves its trace in the work
 -- item's progress log). All other runtime roles (including BYPASSRLS roles and SET ROLE targets) and PUBLIC hold
