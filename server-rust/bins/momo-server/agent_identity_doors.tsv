@@ -1,14 +1,20 @@
-# ADR-0229 D1-6 · R12 (#7168): doors that answer an agent's name, owner or count.
-# Read by tests/unit_suite/agent_identity_doors.rs. Columns (tab): kind (route | call | grant) · door (GET path or -) ·
-# where (routes::<module>::<fn>, <file>::<fn>, or for a grant <allow-table file>::<segment>) · verdict: reader:<token> (the reader verdict; the body names it) ·
-# owner:<token> (narrower: owner · editor · admin · operator · self) · deferred:<why> (not judged here, ② and
-# the named rest) · internal:<why> (answers no viewer).
+# ADR-0229 D1-6 · R12 (#7168 · #7424): complete list of doors that answer an agent's name, owner, photo, audit or count.
+# Read by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door (GET path, registry name, or -) ·
+# where (routes::<module>::<fn>, <file>::<fn>, <allow-table file>::<segment>, or <tool name>) ·
+# verdict: reader:<token> (the shared reader verdict; body checked) ·
+# owner:<token> (narrower: owner · editor · admin · operator · self; body checked) ·
+# deferred:<why> (out-of-scope narrow/delegate doors) · internal:<why> (answers no viewer / non-roster tool).
 route	GET /v1/workspaces/{ws}/roster	routes::roster::roster	reader:list_workspace_roster_with_status
 route	GET /v1/workspaces/{ws}/members	routes::roster::roster	reader:list_workspace_roster_with_status
+route	GET /v1/workspaces/{ws}/search/messages	routes::search::messages	reader:search_messages_within
+route	GET /v1/workspaces/{ws}/members/{member}/avatar/content	routes::member_avatar::content	reader:members_visible_to_viewer_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/runs	routes::agent_runs::list_by_agent	reader:members_visible_to_viewer_in_tx
-call	-	bins/momo-server/src/routes/agent_mentions.rs::route_agent_mentions_in_tx	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/usage/agents	routes::usage::agents	reader:load_visibility
+route	GET /v1/workspaces/{ws}/usage/summary	routes::usage::summary	reader:load_visibility
+route	GET /v1/workspaces/{ws}/agent-owner-notifications	routes::agent_owner_notifications::list	reader:members_visible_to_viewer_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/profile	routes::agents::get_profile	owner:require_profile_editor_in_tx
-route	GET /v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	owner:agent_editor_authorizes
 route	GET /v1/workspaces/{ws}/agents/{agent}/liveness	routes::hosted_agent_connections::agent_liveness	owner:agent_connection_manager_authorizes
 route	GET /v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::list	owner:require_agent_credential_manager_in_tx
 route	GET /v1/workspaces/{ws}/personal-agents	routes::personal_agents::list	owner:require_owner
@@ -18,28 +24,73 @@ route	GET /v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider
 route	GET /v1/workspaces/{ws}/agents/{agent}/connector-trial	routes::cohosted_agent::get_connector_trial	owner:require_instance_operator_write
 route	GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels::get_agent_read_grant	owner:require_channel_read_grant_session
 route	GET /v1/workspaces/{ws}/agents/{agent}/gateway/jobs/pending	routes::agent_gateway::pending_jobs	owner:require_actor_is_target_agent
-route	GET /v1/workspaces/{ws}/usage/agents	routes::usage::agents	deferred:② aggregate
-call	-	bins/momo-server/src/routes/usage.rs::load_visibility	deferred:② aggregate
-route	GET /v1/workspaces/{ws}/agent-owner-notifications	routes::agent_owner_notifications::list	deferred:② audit-shaped owner notices
-call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_members	deferred:② helper answer (calls the roster query)
-route	GET /v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::get	deferred:not judged here
-route	GET /v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_targets	deferred:not judged here (delegates)
-route	GET /v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_poll	deferred:not judged here (delegates)
-route	GET /v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	deferred:not judged here (delegates)
-route	GET /v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_poll	deferred:not judged here (delegates)
-call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:not judged here (the caller's own app runtimes)
-call	-	bins/momo-server/src/routes/hosted_dm_approvals.rs::dm_delivery	deferred:not judged here (DM delivery state)
-call	-	bins/momo-server/src/routes/hosted_agent_connections.rs::attach_invocation_scopes	deferred:not judged here (connection list rows)
-call	-	crates/momo-messaging/src/identity.rs::list_workspace_roster	internal:the roster query's active-only wrapper
+route	GET /v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::get	owner:self_register::read_in_tx
+route	GET /v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_targets	deferred:operator/owner login relay delegate
+route	GET /v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_poll	deferred:operator/owner login relay delegate
+route	GET /v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	deferred:operator/owner login relay delegate
+route	GET /v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_poll	deferred:operator/owner login relay delegate
 call	-	bins/momo-server/src/routes/roster.rs::roster	reader:list_workspace_roster_with_status
 call	-	bins/momo-server/src/routes/roster.rs::dev_roster	reader:list_workspace_roster_with_status
+call	-	bins/momo-server/src/routes/agent_runs.rs::list_by_agent	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/agents.rs::allowed_models	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/member_avatar.rs::content	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/agent_mentions.rs::route_agent_mentions_in_tx	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/agent_owner_notifications.rs::list	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/usage.rs::load_visibility	reader:members_visible_to_viewer_in_tx
+call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_members	reader:members_visible_to_viewer_in_tx
+call	-	crates/momo-workspace-actions/src/team_ai_tools.rs::list_agent_runs	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:caller's own app runtimes
+call	-	bins/momo-server/src/routes/hosted_dm_approvals.rs::dm_delivery	deferred:channel DM delivery state
+call	-	bins/momo-server/src/routes/hosted_agent_connections.rs::attach_invocation_scopes	deferred:connection list rows
+call	-	crates/momo-messaging/src/identity.rs::list_workspace_roster	internal:the roster query's active-only wrapper
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_granted_mention_job_in_tx	internal:job after an approval
 call	-	bins/momo-server/src/routes/agent_mentions.rs::reprove_dm_admission_in_tx	internal:approval re-proof
 call	-	bins/momo-server/src/routes/agent_mentions.rs::prove_group_dm_agents_in_tx	internal:approval re-proof
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_dm_admission_trigger_in_tx	internal:job after an approval
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_forwarded_teammate_job_in_tx	internal:job after an owner's forward
 call	-	bins/momo-agent-worker/src/a2a.rs::route_a2a_mentions_in_tx	internal:agent-authored mention in the worker
-grant	-	crates/momo-auth/src/push_fetch_token.rs::roster	reader:the push-fetch token reaches routes::roster::roster, judged there
+grant	-	crates/momo-auth/src/push_fetch_token.rs::roster	reader:push-fetch token reaches routes::roster::roster, judged there
 grant	-	crates/momo-auth/src/agent_scope.rs::agents	owner:an agent's own gateway jobs (require_actor_is_target_agent)
 grant	-	crates/momo-auth/src/dev_token.rs::members	internal:an access-policy name, not a path
 grant	-	crates/momo-mcp/src/tools.rs::members	internal:a settings section name, not a path
+grant	dev-route	GET /v1/workspaces/{ws}/roster	reader:dev_roster via list_workspace_roster_with_status (dev:members:read)
+grant	dev-route	GET /v1/workspaces/{ws}/search/messages	reader:search::messages via search_messages_within (dev:search)
+tool	agent-port	oort_inbox_read	internal:approved-channel inbox events only; no workspace roster
+tool	agent-port	oort_conversation_read	internal:approved-channel history within read floor; no workspace roster
+tool	agent-port	oort_message_post	internal:write tool on approved channel; no workspace roster
+tool	agent-port	oort_picture_upload_begin	internal:self picture upload slot; no workspace roster
+tool	agent-port	oort_jobs_claim	internal:self gateway jobs only; no workspace roster
+tool	agent-port	oort_job_start	internal:self job lease + approved channel read; no workspace roster
+tool	agent-port	oort_job_renew	internal:self job lease renew; no workspace roster
+tool	agent-port	oort_job_release	internal:self job lease release; no workspace roster
+tool	agent-port	oort_run_event	internal:self run progress write; no workspace roster
+tool	agent-port	oort_run_complete	internal:self run completion write; no workspace roster
+tool	agent-port	oort_action_propose	internal:workspace action proposal write; no workspace roster
+tool	agent-port	oort_action_initiate	internal:workspace action initiate write; no workspace roster
+tool	agent-port	oort_action_claim_secret	internal:one-time secret claim; no workspace roster
+tool	agent-port	oort_card_suggest	internal:suggestion card write; no workspace roster
+tool	agent-port	oort_expression_assemble	internal:expression draft assemble; no workspace roster
+tool	agent-port	oort_expression_register	internal:self expression register; no workspace roster
+tool	agent-port	oort_reaction_set	internal:self reaction write; no workspace roster
+tool	agent-port	oort_expression_names	internal:workspace expression names only; no member identity
+tool	agent-port	oort_ping	internal:liveness ping; no member identity
+tool	human-mcp	oort_me_whoami	owner:caller's own identity only
+tool	human-mcp	oort_me_channels	internal:channel list via caller membership
+tool	human-mcp	oort_me_read	internal:channel history via caller membership
+tool	human-mcp	oort_me_post	internal:channel post via caller membership
+tool	human-mcp	oort_me_inbox	internal:caller's own inbox
+tool	human-mcp	oort_me_search	reader:delegates to routes::search::messages
+tool	human-mcp	oort_me_dm_open	internal:caller's DM open
+tool	human-mcp	oort_me_members	reader:delegates to routes::roster::dev_roster
+tool	human-mcp	oort_me_react	internal:reaction write
+tool	human-mcp	oort_me_mark_read	internal:read-state write
+tool	human-mcp	oort_me_inbox_mark_read	internal:inbox read-state write
+tool	helper	search_messages	reader:search_messages with requester membership + reply audience
+tool	helper	read_channel	reader:list_channel_page with requester membership + reply audience
+tool	helper	read_thread	reader:list_thread_replies with requester membership + reply audience
+tool	helper	list_members	reader:crates/momo-workspace-actions/src/team_ai_tools.rs::list_members
+tool	helper	list_agent_runs	reader:crates/momo-workspace-actions/src/team_ai_tools.rs::list_agent_runs
+tool	helper	get_agent_run	reader:load_agent_run_with_visibility_in_tx + reply audience
+tool	helper	list_plugins	internal:official plugin catalog + requester grant
+tool	helper	read_workspace_settings	owner:workspace admin allow-listed settings
+tool	helper	read_attachment	reader:attachment read inside requester channel + reply audience
