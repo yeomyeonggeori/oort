@@ -26,6 +26,11 @@ tenant-isolation momo-agent-worker group_dm_memory_exclusion_pg
 tenant-isolation momo-agent-worker memory_digest_audience_floor_pg
 tenant-isolation momo-agent-worker memory_team_memory_grant_serving_pg
 tenant-isolation momo-agent-worker memory_run_read_scope_pg
+tenant-isolation momo-agent-worker memory_read_tools_gate_pg
+tenant-isolation momo-server agent_port_memory_gate_pg
+tenant-isolation momo-server memory_operator_switches_pg
+tenant-isolation momo-agent-worker memory_operator_switches_pg
+tenant-isolation momo-server mem_proposal_evidence_shared_pg
 tenant-isolation momo-server agent_read_origin_pg
 tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
@@ -49,6 +54,9 @@ auth momo-server dev_login_oauth_conformance_pg
 auth momo-server human_mcp_conformance_pg
 auth momo-server status_reaction_doors_pg
 approval momo-server approval_push_audience_conformance_pg
+approval momo-agent-worker approval_resume_context_pg
+approval momo-server agent_team_memory_notifications_pg
+approval momo-notifier team_memory_rollout_sweep_pg
 approval momo-server tool_grants_conformance_pg
 approval momo-server hosted_inplace_grant_conformance_pg
 approval momo-server expression_self_register_pg

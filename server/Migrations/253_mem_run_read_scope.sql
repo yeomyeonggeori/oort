@@ -544,13 +544,14 @@ BEGIN
 END
 $$;
 
--- ── L-9: mem_definer 소유 SECURITY DEFINER 함수 허용 목록 (전체 시그니처; 207 것 87개 + 이 파일 3개 = 90개) ──
+-- ── L-9: mem_definer 소유 SECURITY DEFINER 함수 허용 목록 (전체 시그니처; 트랙 254·255 것 포함 89개 + 이 파일 3개 = 92개) ──
 DO $$
 DECLARE
   f text;
   allow text[] := ARRAY[
     'mem_accept_proposal(uuid)', 'mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)',
     'mem_adjust_tokens(bigint)', 'mem_advance_cursor(uuid,bigint,uuid,timestamp with time zone)',
+    'mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)',
     'mem_apply_digest(uuid,uuid,text,bigint,bigint,text,uuid[],text,text,text,uuid[],timestamp with time zone[],timestamp with time zone)',
     'mem_channel_eligible(uuid)', 'mem_channel_switch(uuid)', 'mem_cons_accept(uuid,uuid)',
     'mem_cons_apply(uuid,uuid,text)', 'mem_cons_begin(uuid,uuid,double precision,timestamp with time zone)',
@@ -584,6 +585,7 @@ DECLARE
     'mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)',
     'mem_search_items_for(uuid,text,integer,uuid)',
     'mem_search_items_fused(uuid,text,integer,uuid,text,text,real,real)',
+    'mem_run_read_tools_gate(uuid,boolean,boolean,uuid)',
     'mem_serve_candidates(uuid,bigint,integer,integer)', 'mem_serve_gate(uuid)',
     'mem_serve_items(uuid,integer,integer)',
     'mem_serve_items_fused(uuid,integer,integer,text,text,real,real)', 'mem_serve_query(uuid)',

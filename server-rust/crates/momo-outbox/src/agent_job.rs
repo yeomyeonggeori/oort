@@ -52,16 +52,24 @@
 //! | `channel_id` | ✅ | ✅ | **yes** — nowhere to answer |
 //! | `run_id` | ✅ | ✅ | in practice (a job without one is retired) |
 //! | `model`, `prompt` | ✅ | ✅ | no (defaults) |
-//! | `recent_messages`, `system_prompt`, `tools`, `tool_grants` | ✅ | ❌ | no |
+//! | `recent_messages`, `system_prompt`, `enabled_tools`, `tools`, `tool_grants` | ✅ | ❌ | no |
 //! | `resume_from_approval_id` | ❌ | ✅ | no — its **presence is the discriminator** |
 //! | `approved_tool_call`, `approved_by` | ❌ | ✅ | no, but a resume without them runs nothing |
 //! | `step_count`, `max_steps`, `depth` | ❌ | ✅ | no — carries the G3 budget across the pause |
 //!
 //! The two shapes agree on exactly the fields the consumer requires, which is
 //! what lets one claim, one decoder and one per-agent lease serve both. A
-//! `resume_approval` row is deliberately *smaller*: the transcript is re-read
-//! from the channel on resume, so re-shipping it would have made the approval
-//! payload a second, staler copy of the conversation.
+//! `resume_approval` row is deliberately *smaller*: rather than freezing a
+//! stale copy across an approval wait, `momo-agent-worker/src/lib.rs`
+//! (`AgentWorker::hydrate_resume_context`) re-reads the live channel window
+//! (`momo_messaging::agent_context_window_for_member_in_tx`), the agent's
+//! current effective system prompt and profile `enabled_tools`
+//! (`momo_agent::load_agent_resume_context_in_tx`), and applies the current
+//! channel read tier (`momo-agent-worker/src/read_floor.rs`
+//! `hold_recent_messages_to_read_floor`) right before running the approved tool.
+//! `AgentWorker::process` then re-evaluates team memory (`serving::serve`),
+//! assembles the chat array under `max_context_chars` (`context::assemble`),
+//! and appends the tool result as the final user turn.
 //!
 //! `partition_key` is `agent_member_id` for **both**, and that is not a detail:
 //! it is what stops a first-turn job and a resume job for the same agent from

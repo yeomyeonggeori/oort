@@ -176,6 +176,23 @@ impl AgentJobPayload {
             .unwrap_or_default()
     }
 
+    /// Raw tool names listed in the profile's `enabled_tools` column.
+    ///
+    /// A non-array value reads as none — the same fail-closed direction
+    /// [`AgentJobPayload::tool_schema`] takes for a misconfigured column.
+    pub fn enabled_tool_names(&self) -> Vec<String> {
+        self.enabled_tools
+            .as_ref()
+            .and_then(serde_json::Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The tool definitions this build can offer for the names the profile
     /// turned on (goal SRV-B3f).
     ///
@@ -187,18 +204,7 @@ impl AgentJobPayload {
     /// A non-array value reads as none — the same fail-closed direction
     /// [`AgentJobPayload::tool_schema`] takes for a misconfigured column.
     pub fn enabled_tools(&self) -> Vec<momo_agent::tools::ToolDefinition> {
-        let names: Vec<String> = self
-            .enabled_tools
-            .as_ref()
-            .and_then(serde_json::Value::as_array)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter_map(|entry| entry.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        momo_agent::tools::enabled_tool_definitions(&names)
+        momo_agent::tools::enabled_tool_definitions(&self.enabled_tool_names())
     }
 
     /// The G6 grant projection, or `None` when the payload carries none.
@@ -390,9 +396,12 @@ mod tests {
         assert_eq!(payload.run_id, Some(approval.run_id));
         assert_eq!(payload.model_or("fallback"), "gpt-5");
         assert_eq!(payload.prompt, "정리해줘");
-        // A resume ships no transcript on purpose — it is re-read from the
-        // channel, so shipping it would be a staler second copy.
+        // A resume ships no transcript or system prompt on purpose —
+        // `src/lib.rs` (`AgentWorker::hydrate_resume_context`) re-reads the
+        // live window, prompt and read tier from the database on resume so
+        // shipping them here would only freeze a stale copy.
         assert!(payload.recent_messages.is_empty());
+        assert!(payload.system_prompt.is_none());
         assert!(payload.tool_schema().is_empty());
     }
 

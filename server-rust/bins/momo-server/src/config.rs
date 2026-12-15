@@ -56,6 +56,10 @@ the key already in use; it re-issues nothing."
     /// the boot log can echo one.
     #[error("invalid security config: {0} must not reuse {1}")]
     SecretReuse(&'static str, &'static str),
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): invalid value on a team-memory
+    /// operator switch (`MEMORY_READ_TOOLS_ENABLED` or `MEMORY_OFF_SERVER_DELIVERY_ENABLED`).
+    #[error("invalid memory switch config: {0}")]
+    InvalidMemorySwitch(#[from] momo_agent::MemoryOperatorSwitchError),
 }
 
 /// Everything the server needs to boot.
@@ -174,6 +178,11 @@ pub struct Config {
     /// and `main` owns the boot log, so a warning written here would be a second
     /// place deciding what an operator hears at startup.
     pub turn_ttl_clamped_from: Option<i64>,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
 }
 
 /// LiveKit token issuer settings. The API secret is intentionally private and
@@ -1817,8 +1826,9 @@ pub struct DevAccessConfig {
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_PER_MEMBER` (default 480 per window — the Agent
     /// Port's per-agent number), shared by every developer token of one member.
     pub per_member_limit: u32,
-    /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send
-    /// row only. Counted on top of the per-token budget, never instead of it.
+    /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send, reaction
+    /// and read-mark rows together (ADR-0216 증보 D25). Counted on top of the per-token budget,
+    /// never instead of it.
     pub write_per_token_limit: u32,
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN` (default 20 per window, ADR-0216 증보 D25):
     /// L9 and the human MCP's search tool, one counter. On top of the per-token budget.
@@ -4186,6 +4196,11 @@ impl Config {
             return Err(ConfigError::InvalidSecurity(message));
         }
 
+        // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): read both memory operator switches
+        // through the single shared reader (`momo-server` + `momo-agent-worker`). Invalid values
+        // refuse server boot.
+        let memory_operator_switches = momo_agent::MemoryOperatorSwitches::from_env()?;
+
         Ok(Config {
             host: env_or("HOST", "0.0.0.0"),
             port: env_number("PORT", 8080u16)?,
@@ -4239,6 +4254,7 @@ impl Config {
             // then remove the old one), expressed as a default.
             turn,
             turn_ttl_clamped_from,
+            memory_operator_switches,
         })
     }
 }
@@ -6768,6 +6784,39 @@ mod tests {
         for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
             assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
         }
+    }
+
+    #[test]
+    fn config_from_env_wires_shared_memory_operator_switches_and_rejects_invalid_values() {
+        let source = include_str!("config.rs");
+        let start = source
+            .find("pub fn from_env() -> Result<Config, ConfigError> {")
+            .expect("Config::from_env");
+        let body = &source[start..];
+        let end = body.find("Ok(Config {").expect("Config::from_env body");
+        assert!(
+            body[..end].contains("momo_agent::MemoryOperatorSwitches::from_env()?"),
+            "Config::from_env must read memory switches through the single shared function"
+        );
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_READ_TOOLS_ENV).then(|| "yes".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err.to_string().contains(momo_agent::MEMORY_READ_TOOLS_ENV));
+        assert!(!err.to_string().contains("yes"));
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV).then(|| "1".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err
+            .to_string()
+            .contains(momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV));
     }
 
     /// Invalid model vault key ref, wrap generation, or installation id must

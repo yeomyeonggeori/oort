@@ -67,6 +67,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
         // token is configured. Booleans only — never the token.
         status_enabled = config.status.enabled,
+        // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): operator memory switches (booleans only).
+        memory_read_tools_enabled = config.memory_operator_switches.read_tools_enabled,
+        memory_off_server_delivery_enabled =
+            config.memory_operator_switches.off_server_delivery_enabled,
         // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
         metrics_enabled = config.status.metrics_mounted(),
         status_token_configured = config.status.token.is_some(),
@@ -502,6 +506,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0196 증보 2026-12-02 기1 (#6504): human memory topic reads stay off by default; only
         // an exact `MEMORY_TOPIC_READ_ENABLED=true` mounts the four topic routes.
         .with_memory_topic_read_enabled(momo_server::config::memory_topic_read_enabled_from_env())
+        // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): memory read-tools and off-server
+        // delivery operator switches (both default off, read via the single shared reader).
+        .with_memory_operator_switches(config.memory_operator_switches)
         // ADR-0234 D1 (#6713): installation status endpoint (`GET /v1/status`, default off).
         .with_status(config.status.clone())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
