@@ -10899,7 +10899,7 @@ paths:
       operationId: listAgentTeamMemoryGrants
       summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381). Full
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668, #7381, #7428). Full
         human app session of an active workspace owner/admin only; all other
         roles (non-admin agent owner, installation operator without
         target-workspace admin role, ordinary member, channel admin, guest,
@@ -10907,7 +10907,9 @@ paths:
         receive zero rows. Returns each non-deleted agent's identity,
         classification, owner, invocation scope, callable-by summary
         (`owner_only` | `teammates`), execution place, auth location, model
-        license owner (`owner` | `team` | `external_runtime`), closed
+        license owner (`owner` | `team` | `external_runtime`), server-verified
+        model name (`modelName`, 모르면 비움 `null`) and closed unknown reason
+        (`modelUnknownReason`, strictly one of the two is non-null), closed
         four-state grant status (`not_granted` | `granted` | `revoked` |
         `owner_opted_out`), and detailed grant/opt-out timestamps — never
         memory titles, bodies, or counts.
@@ -10939,10 +10941,12 @@ paths:
       operationId: getAgentTeamMemoryGrant
       summary: Read one agent's current team memory grant state (workspace admin or agent owner).
       description: >
-        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668). Full
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668, #7428). Full
         human app session of a workspace owner/admin or the target agent's
-        active non-guest owner only. Returns zero memory titles, bodies, or
-        counts.
+        active non-guest owner only. Includes server-verified `modelName`
+        (모르면 비움 `null`) and closed `modelUnknownReason` (personal server-side
+        agents show `modelName` to their owner and `owner_only` to non-owner
+        admins). Returns zero memory titles, bodies, or counts.
       security:
         - bearerAuth: []
       parameters:
@@ -29554,6 +29558,8 @@ components:
         - executionPlace
         - authLocation
         - modelLicenseOwner
+        - modelName
+        - modelUnknownReason
         - grantState
         - adminGranted
         - ownerOptedOut
@@ -29577,6 +29583,22 @@ components:
         modelLicenseOwner:
           type: string
           enum: [owner, team, external_runtime]
+        modelName:
+          type: string
+          nullable: true
+          description: >
+            Server-verified model name used by the agent when known, or explicit
+            `null` when unknown (모르면 비움 — never omitted and never populated
+            from placeholder strings or self-reported usage/events). Strictly
+            one of `modelName` and `modelUnknownReason` is non-null.
+        modelUnknownReason:
+          type: string
+          nullable: true
+          enum: [hermes_default, team_default_ai, owner_only, local_machine, external_runtime, unknown]
+          description: >
+            Closed reason why `modelName` is `null` (모르면 비움), or explicit
+            `null` when `modelName` is known. Strictly one of `modelName` and
+            `modelUnknownReason` is non-null.
         grantState:
           type: string
           enum: [not_granted, granted, revoked, owner_opted_out]

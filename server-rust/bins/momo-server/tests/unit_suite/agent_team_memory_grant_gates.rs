@@ -351,6 +351,10 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
         "AgentTeamMemoryGrant:",
         "grantState:",
         "modelLicenseOwner:",
+        "modelName:",
+        "modelUnknownReason:",
+        "enum: [hermes_default, team_default_ai, owner_only, local_machine, external_runtime, unknown]",
+        "모르면 비움",
         "callableBy:",
         "TeamMemoryAdminNotice:",
         "AgentTeamMemoryGrantListResponse:",
@@ -362,6 +366,35 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
             yaml.contains(required),
             "docs/api/openapi.yaml must declare `{required}`"
         );
+    }
+}
+
+/// #7428 AC3(④) · AC6: team-memory grant model resolution must never enable
+/// `app.provider_link_admin`, never read operator-only default AI settings
+/// (`provider_default_ai`), and never read self-reported model strings from
+/// `agent_run` / `agent_run_event` / `agent_usage`.
+#[test]
+fn team_memory_grant_model_resolution_stays_off_operator_tables_and_self_reports() {
+    let grant_src = include_str!("../../../../crates/momo-agent/src/team_memory_grant.rs");
+    let route_src = include_str!("../../src/routes/agent_team_memory_grants.rs");
+    for (name, src) in [
+        ("team_memory_grant.rs", grant_src),
+        ("agent_team_memory_grants.rs", route_src),
+    ] {
+        for forbidden in [
+            "provider_link_admin",
+            "FROM provider_default_ai",
+            "JOIN provider_default_ai",
+            "FROM agent_run_event",
+            "JOIN agent_run_event",
+            "FROM agent_usage",
+            "JOIN agent_usage",
+        ] {
+            assert!(
+                !src.contains(forbidden),
+                "{name} must not contain `{forbidden}`"
+            );
+        }
     }
 }
 
@@ -384,5 +417,8 @@ fn d7_memory_serving_reads_the_grant_only_through_the_sql_verdict() {
             sql.contains("CREATE OR REPLACE FUNCTION mem_run_team_memory_ok(")
                 && sql.contains("IF NOT public.mem_run_team_memory_ok(p_run_id) THEN")
         });
-    assert!(wired, "a migration defines the SQL verdict and calls it at the serving entries (#7353)");
+    assert!(
+        wired,
+        "a migration defines the SQL verdict and calls it at the serving entries (#7353)"
+    );
 }
