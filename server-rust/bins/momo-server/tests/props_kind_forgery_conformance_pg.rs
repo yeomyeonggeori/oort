@@ -371,6 +371,7 @@ async fn f3_an_edit_cannot_put_a_server_only_kind_on_a_message() {
         ("completion_report", "다시 쓴 글"),
         ("agent_invited", "다시 쓴 초대 줄"),
         ("dm_agent_membership", "다시 쓴 착석 줄"),
+        ("member_left", "다시 쓴 나가기 줄"),
     ] {
         let response = client
             .patch(format!(
@@ -472,7 +473,12 @@ async fn f4_the_agent_port_post_has_no_props_to_forge_with() {
         .clone()
         .expect("a live Agent Port connection");
 
-    for kind in ["completion_report", "agent_invited", "dm_agent_membership"] {
+    for kind in [
+        "completion_report",
+        "agent_invited",
+        "dm_agent_membership",
+        "member_left",
+    ] {
         let forged = port_call(
             &client,
             &base,

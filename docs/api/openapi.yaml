@@ -3888,10 +3888,16 @@ paths:
     delete:
       tags: [membership]
       operationId: leaveChannel
-      summary: Leave a public or private channel.
+      summary: Leave a public channel, private channel, or group DM.
       description: >
-        Direct-message channels cannot be left. A private channel is archived
-        atomically when its final active member leaves.
+        One-to-one direct-message channels cannot be left (403). A private
+        channel is archived atomically when its final active member leaves. A
+        group DM (`dm_is_group`, ADR-0221 D9 / ADR-0128 D4) can be left by any
+        active human participant in one transaction that cancels pending agent
+        admission requests, posts a `member_left` system line, removes the
+        caller's `dm_closure` row, keeps `dm_key` unchanged, and archives the
+        room (ending seated agent seats) when the final active human leaves or
+        when the creator leaves an empty room (`last_readable_seq = 0`).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -3899,7 +3905,7 @@ paths:
       responses:
         "200": {description: Channel membership ended, content: {application/json: {schema: {$ref: "#/components/schemas/ChannelLeaveResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Direct-message leave is forbidden, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: One-to-one direct-message leave is forbidden or caller is not an active human member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Active channel membership not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/preview:
