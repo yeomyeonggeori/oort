@@ -114,7 +114,7 @@
 
 # 증보 — 멘션 재알림과 D3 읽음 비공개 경계 (Accepted, #7507)
 
-- Status: **Accepted** (2026-12-15 owner 승인 — 밤 검수 장 Q-1 다: 재알림 이번 승격. 본문 D1~D5와 D6의 Accepted 결정은 바꾸지 않는다.)
+- Status: **Accepted** (2026-12-15 밤 검수 장 Q-1 다 — 이번 승격에 재알림 · QA 진척 알림 둘 다 포함 및 원칙 승인: 보낸 사람이 자기 글에 한 번 · 작성 24시간 뒤 ~ 7일 · 안 읽은 사람 받은편지함에만 · 보낸 사람에게 읽음 여부를 알리지 않음. API · 저장 세부 계약은 [ADR-0199 증보 3](0199-inbox-projection.md#mention-renotify)의 구현 규칙이다. 본문 D1~D5와 D6의 Accepted 결정은 바꾸지 않는다.)
 - 단일 정본: [ADR-0199 증보 3](0199-inbox-projection.md#mention-renotify) (대상 자격 R1 · 횟수 상한 및 추론 방어 비교 표 R2 · 수신자 본인 조회 R3 · API R4 · 최소 저장/7일 보존/RLS FORCE R5 · 구버전 호환 및 비변경 축 R6 · 구현 검증 계약 R7 · ADR-0100 거버넌스 및 독립 검수 조건).
 
 ## D3 경계 유지 (read receipt 비목표)
