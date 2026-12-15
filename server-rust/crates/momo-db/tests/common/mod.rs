@@ -165,9 +165,12 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
         "public.installation_alert_audit",
         "be1cc46bf334b55043262d18b75cd425",
     ),
+    // #7462 (ADR-0229 증보 2026-12-15 D-3): adds SELECT-only policy for NOLOGIN
+    // NOBYPASSRLS role `momo_default_ai_model_definer` (`role = 'team_agent'`,
+    // `role`/`model_id` columns only).
     (
         "public.provider_default_ai",
-        "9568566d2083e855dee267dda2ebf2cd",
+        "a0ce4ce30f01a41f382114f774cfb388",
     ),
     (
         "public.provider_key_budget",
@@ -191,6 +194,8 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
 /// one is a tenant-boundary decision. Baseline 2026-10-24; the ten `mem_*` ones are
 /// `momo_app`-only since migration 147 (#4381).
 pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
+    // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
+    "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",
     "momo_join_private.invite_workspace_id(text)",
     "momo_join_private.login_workspace_id(text)",
