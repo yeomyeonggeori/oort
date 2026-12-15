@@ -61,6 +61,39 @@ pub fn check_sealed_handle_matches_live(
     Ok(())
 }
 
+/// Resolve the refusal audit scope after the DB gate already returned `TeammateJobClosed`.
+///
+/// Uses `momo_agent::teammate_call::job_scope` when `personal_external_owner_id` is set, and falls
+/// back to the stored job payload author / trigger author and handle channel for unmarked personal
+/// agents (`personal_external_owner_id IS NULL`) so the refusal audit row still carries caller and
+/// channel with zero tool arguments.
+fn teammate_refusal_scope(
+    personal_owner: Option<Uuid>,
+    job_payload: Option<&serde_json::Value>,
+    run_trigger_author: Option<Uuid>,
+    handle_channel_id: Uuid,
+) -> momo_agent::teammate_call::JobScope {
+    let scope =
+        momo_agent::teammate_call::job_scope(personal_owner, job_payload, run_trigger_author);
+    match scope {
+        momo_agent::teammate_call::JobScope::Teammate { .. } => scope,
+        momo_agent::teammate_call::JobScope::Unrestricted => {
+            let payload_author = job_payload
+                .and_then(|p| p.get("author_member_id"))
+                .and_then(serde_json::Value::as_str)
+                .and_then(|raw| Uuid::parse_str(raw).ok());
+            let payload_channel = job_payload
+                .and_then(|p| p.get("channel_id"))
+                .and_then(serde_json::Value::as_str)
+                .and_then(|raw| Uuid::parse_str(raw).ok());
+            momo_agent::teammate_call::JobScope::Teammate {
+                invoker_member_id: payload_author.or(run_trigger_author),
+                channel_id: payload_channel.or(Some(handle_channel_id)),
+            }
+        }
+    }
+}
+
 /// Evaluate the Agent Port memory entry gate ① inside a tenant-scoped `momo_app` transaction.
 ///
 /// * Never reads memory tables and never returns memory titles, bodies, or counts.
@@ -129,7 +162,7 @@ pub async fn evaluate_agent_port_memory_gate_in_tx(
         let run_author =
             momo_agent::teammate_call::run_trigger_author_in_tx(conn, workspace_id, handle.run_id)
                 .await?;
-        let scope = momo_agent::teammate_call::job_scope(owner, payload.as_ref(), run_author);
+        let scope = teammate_refusal_scope(owner, payload.as_ref(), run_author, handle.channel_id);
         momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
             conn,
             workspace_id,
@@ -269,6 +302,43 @@ mod tests {
         assert_eq!(
             check_sealed_handle_matches_live(&ok, Some(conn), Some(ch)),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn teammate_refusal_scope_preserves_caller_and_channel_when_external_owner_mark_is_absent() {
+        let owner = Uuid::from_u128(10);
+        let teammate = Uuid::from_u128(20);
+        let ch = Uuid::from_u128(30);
+        let payload = serde_json::json!({
+            "author_member_id": teammate.to_string(),
+            "channel_id": ch.to_string(),
+        });
+
+        // Marked personal external connection delegates to `job_scope` as before.
+        assert_eq!(
+            teammate_refusal_scope(Some(owner), Some(&payload), Some(teammate), ch),
+            momo_agent::teammate_call::JobScope::Teammate {
+                invoker_member_id: Some(teammate),
+                channel_id: Some(ch),
+            }
+        );
+
+        // Unmarked personal agent (personal_external_owner_id IS NULL) still records caller & channel.
+        assert_eq!(
+            teammate_refusal_scope(None, Some(&payload), Some(teammate), ch),
+            momo_agent::teammate_call::JobScope::Teammate {
+                invoker_member_id: Some(teammate),
+                channel_id: Some(ch),
+            }
+        );
+        // Falls back to trigger author + handle channel if payload omits them.
+        assert_eq!(
+            teammate_refusal_scope(None, None, Some(teammate), ch),
+            momo_agent::teammate_call::JobScope::Teammate {
+                invoker_member_id: Some(teammate),
+                channel_id: Some(ch),
+            }
         );
     }
 
