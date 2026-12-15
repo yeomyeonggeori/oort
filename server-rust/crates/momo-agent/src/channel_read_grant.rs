@@ -532,6 +532,123 @@ pub async fn load_channel_read_grant_state_in_tx(
     })
 }
 
+/// Raw read-grant classification for ADR-0162 증보 17 quick-add (#7505):
+/// never panics or turns an unknown/corrupt stored row into a 500 — instead
+/// returns [`Self::Unresolvable`] so quick-add fails closed (`409
+/// read_tier_unresolvable`, excluded from one-tap candidates).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawChannelReadGrantState {
+    NeverTiered,
+    RevokedOnly,
+    Live {
+        id: Uuid,
+        tier: ChannelReadTier,
+        approved_at_ms: i64,
+    },
+    Unresolvable,
+}
+
+/// Raw columns of a live `agent_channel_read_grant` row fed into
+/// [`classify_raw_channel_read_grant`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RawLiveChannelReadGrant<'a> {
+    pub id: Uuid,
+    pub tier: Option<&'a str>,
+    pub approved_at: Option<DateTime<Utc>>,
+}
+
+/// Pure classifier over raw DB columns `(live_row, has_revoked)`.
+pub fn classify_raw_channel_read_grant(
+    live: Option<RawLiveChannelReadGrant<'_>>,
+    has_revoked: bool,
+) -> RawChannelReadGrantState {
+    match live {
+        Some(RawLiveChannelReadGrant {
+            id,
+            tier: Some(raw_tier),
+            approved_at: Some(approved_at),
+        }) => match ChannelReadTier::parse(raw_tier) {
+            Some(tier) => RawChannelReadGrantState::Live {
+                id,
+                tier,
+                approved_at_ms: approved_at.timestamp_millis(),
+            },
+            None => RawChannelReadGrantState::Unresolvable,
+        },
+        Some(_) => RawChannelReadGrantState::Unresolvable,
+        None if has_revoked => RawChannelReadGrantState::RevokedOnly,
+        None => RawChannelReadGrantState::NeverTiered,
+    }
+}
+
+/// Load (and optionally `FOR UPDATE`-lock) the raw read-grant state for
+/// `(channel_id, agent_member_id)` for ADR-0162 증보 17 quick-add (#7505).
+///
+/// When `lock_live_for_update` is `true`, takes `FOR UPDATE` on any live row
+/// (lock order step ⑤, matching [`lock_live_channel_read_grant_in_tx`]).
+pub async fn load_raw_channel_read_grant_for_quick_add_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    lock_live_for_update: bool,
+) -> Result<RawChannelReadGrantState, DbError> {
+    let live_sql = if lock_live_for_update {
+        "SELECT id, tier, approved_at \
+           FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND agent_member_id = $3 \
+            AND revoked_at IS NULL \
+          FOR UPDATE"
+    } else {
+        "SELECT id, tier, approved_at \
+           FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND agent_member_id = $3 \
+            AND revoked_at IS NULL"
+    };
+    let live_rows = sqlx::query(live_sql)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(agent_member_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    if live_rows.len() > 1 {
+        return Ok(RawChannelReadGrantState::Unresolvable);
+    }
+    if let Some(row) = live_rows.first() {
+        let id: Uuid = row.try_get("id")?;
+        let tier: Option<String> = row.try_get("tier")?;
+        let approved_at: Option<DateTime<Utc>> = row.try_get("approved_at")?;
+        return Ok(classify_raw_channel_read_grant(
+            Some(RawLiveChannelReadGrant {
+                id,
+                tier: tier.as_deref(),
+                approved_at,
+            }),
+            false,
+        ));
+    }
+    let has_revoked: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+            SELECT 1 \
+              FROM agent_channel_read_grant \
+             WHERE workspace_id = $1 \
+               AND channel_id = $2 \
+               AND agent_member_id = $3 \
+               AND revoked_at IS NOT NULL \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(classify_raw_channel_read_grant(None, has_revoked))
+}
+
 /// Lock (`FOR UPDATE`) the live read grant for `(channel_id, agent_member_id)`,
 /// if one exists.
 pub async fn lock_live_channel_read_grant_in_tx(
@@ -1251,6 +1368,83 @@ mod tests {
         assert_eq!(
             worker_read_floor(Some("everything"), Some(approved_at), false, false),
             Some(AgentPortReadFloor::MentionThreads)
+        );
+    }
+
+    #[test]
+    fn raw_channel_read_grant_fails_closed_on_unknown_tier_or_missing_approved_at() {
+        let id = Uuid::from_u128(42);
+        let approved_at = base_time();
+        assert_eq!(
+            classify_raw_channel_read_grant(
+                Some(RawLiveChannelReadGrant {
+                    id,
+                    tier: Some("history"),
+                    approved_at: Some(approved_at),
+                }),
+                false
+            ),
+            RawChannelReadGrantState::Live {
+                id,
+                tier: ChannelReadTier::History,
+                approved_at_ms: approved_at.timestamp_millis(),
+            }
+        );
+        assert_eq!(
+            classify_raw_channel_read_grant(
+                Some(RawLiveChannelReadGrant {
+                    id,
+                    tier: Some("since_approved"),
+                    approved_at: Some(approved_at),
+                }),
+                false
+            ),
+            RawChannelReadGrantState::Live {
+                id,
+                tier: ChannelReadTier::SinceApproved,
+                approved_at_ms: approved_at.timestamp_millis(),
+            }
+        );
+        assert_eq!(
+            classify_raw_channel_read_grant(
+                Some(RawLiveChannelReadGrant {
+                    id,
+                    tier: Some("unknown_tier"),
+                    approved_at: Some(approved_at),
+                }),
+                false
+            ),
+            RawChannelReadGrantState::Unresolvable
+        );
+        assert_eq!(
+            classify_raw_channel_read_grant(
+                Some(RawLiveChannelReadGrant {
+                    id,
+                    tier: Some("history"),
+                    approved_at: None,
+                }),
+                false
+            ),
+            RawChannelReadGrantState::Unresolvable
+        );
+        assert_eq!(
+            classify_raw_channel_read_grant(
+                Some(RawLiveChannelReadGrant {
+                    id,
+                    tier: None,
+                    approved_at: Some(approved_at),
+                }),
+                false
+            ),
+            RawChannelReadGrantState::Unresolvable
+        );
+        assert_eq!(
+            classify_raw_channel_read_grant(None, true),
+            RawChannelReadGrantState::RevokedOnly
+        );
+        assert_eq!(
+            classify_raw_channel_read_grant(None, false),
+            RawChannelReadGrantState::NeverTiered
         );
     }
 }

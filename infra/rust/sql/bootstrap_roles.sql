@@ -2901,4 +2901,45 @@ END
 $$;
 -- END team-memory-default-ai-model-lockdown
 
+-- BEGIN hosted-quick-add-preview-lockdown (#7505; ADR-0162 증보 17 QA2 §4 · QA3 §2).
+-- Identical in the hosted_quick_add_preview_consumption migration,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;
+-- tests compare the text between the markers.
+-- momo_app (RLS-bound API role) holds SELECT/INSERT/DELETE (unexpired DELETE refused by
+-- trigger). PUBLIC and every other runtime role hold zero privileges. Idempotent and order-proof.
+DO $$
+DECLARE
+  t CONSTANT text := 'hosted_quick_add_preview_consumption';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+    'momo_key_ledger_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END hosted-quick-add-preview-lockdown
+
 COMMIT;

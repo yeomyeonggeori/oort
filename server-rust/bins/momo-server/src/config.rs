@@ -183,6 +183,14 @@ pub struct Config {
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
+    /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add
+    /// (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; exact `"true"` AND
+    /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
+    pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key
+    /// for quick-add `previewToken` (derived via RFC 5869 HKDF-SHA256 from
+    /// `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET`, or from `JWT_HMAC` when unset).
+    pub hosted_quick_add_preview_key: [u8; 32],
 }
 
 /// LiveKit token issuer settings. The API secret is intentionally private and
@@ -1415,6 +1423,92 @@ pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
 /// tiers and revocations are preserved, and existing read paths stay unchanged.
 pub fn parse_channel_access_layer_enabled(raw: Option<&str>) -> bool {
     matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Environment variable controlling the hosted team channel quick-add surface
+/// (ADR-0162 증보 17 OD-Q4, #7505). Default OFF; exact `"true"` opens it in
+/// conjunction with `MOMO_HOSTED_DELIVERY_ENABLED=true`.
+pub const HOSTED_QUICK_ADD_ENABLED_ENV: &str = "MOMO_HOSTED_QUICK_ADD_ENABLED";
+
+/// Parse `MOMO_HOSTED_QUICK_ADD_ENABLED` (ADR-0162 증보 17 OD-Q4, #7505).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII
+/// whitespace) enables the channel quick-add surface.
+pub fn parse_hosted_quick_add_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0162 증보 17 OD-Q4 (#7505) — read the hosted channel quick-add switch at start-up.
+pub fn hosted_quick_add_enabled_from_env() -> bool {
+    parse_hosted_quick_add_enabled(env(HOSTED_QUICK_ADD_ENABLED_ENV).as_deref())
+}
+
+/// Dedicated secret for hosted team quick-add `previewToken` signing
+/// (ADR-0162 증보 17 QA2 §4, #7505).
+///
+/// * Absent: derives a domain-separated 32-byte key from `JWT_HMAC` via
+///   `HKDF-SHA256(..., "oort.hosted_quick_add.preview_token.v1")`.
+/// * Present: must be at least 32 bytes and distinct from `JWT_HMAC`, webhook
+///   master keys, and other server root secrets (otherwise boot is refused).
+///
+/// Held in memory only; never logged or echoed.
+pub const HOSTED_QUICK_ADD_PREVIEW_SECRET_ENV: &str = "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET";
+
+#[derive(Clone, Default)]
+pub struct HostedQuickAddPreviewSecretSettings {
+    pub secret: Option<String>,
+}
+
+impl std::fmt::Debug for HostedQuickAddPreviewSecretSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostedQuickAddPreviewSecretSettings")
+            .field("configured", &self.secret.is_some())
+            .finish()
+    }
+}
+
+impl HostedQuickAddPreviewSecretSettings {
+    pub fn from_env() -> Self {
+        Self {
+            secret: env(HOSTED_QUICK_ADD_PREVIEW_SECRET_ENV),
+        }
+    }
+
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        provider_link_master_key: Option<&str>,
+    ) -> Option<&'static str> {
+        let secret = self.secret.as_deref()?;
+        if secret.len() < momo_auth::HOSTED_QUICK_ADD_PREVIEW_SECRET_MIN_BYTES {
+            return Some("MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must be at least 32 bytes");
+        }
+        if secret == jwt_secret {
+            return Some("MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse JWT_HMAC");
+        }
+        if secret == webhook.outbound_master_key {
+            return Some(
+                "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse OUTBOUND_WEBHOOK_MASTER_KEY",
+            );
+        }
+        if secret == webhook.ingress_master_key {
+            return Some(
+                "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse WEBHOOK_INGRESS_MASTER_KEY",
+            );
+        }
+        if provider_link_master_key.is_some_and(|key| key == secret) {
+            return Some(
+                "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse PROVIDER_LINK_MASTER_KEY",
+            );
+        }
+        None
+    }
+
+    pub fn resolve_key(&self, jwt_secret: &str) -> [u8; 32] {
+        let ikm = self.secret.as_deref().unwrap_or(jwt_secret);
+        momo_auth::derive_preview_key_hkdf_sha256(ikm.as_bytes())
+    }
 }
 
 /// ADR-0229 D3 (#6646) — read the channel access layer switch at start-up.
@@ -3405,6 +3499,7 @@ pub fn distinct_server_secrets<'a>(
     github_app_master_key: Option<&'a str>,
     model_vault_internal_auth_key: Option<&'a str>,
     status_token: Option<&'a str>,
+    hosted_quick_add_preview_secret: Option<&'a str>,
 ) -> Vec<(&'static str, Option<&'a str>)> {
     vec![
         ("JWT_HMAC", Some(jwt_secret)),
@@ -3423,6 +3518,10 @@ pub fn distinct_server_secrets<'a>(
             model_vault_internal_auth_key,
         ),
         ("OORT_STATUS_TOKEN", status_token),
+        (
+            "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+            hosted_quick_add_preview_secret,
+        ),
     ]
 }
 
@@ -4172,6 +4271,17 @@ impl Config {
             return Err(ConfigError::InvalidSecurity(message));
         }
 
+        // ADR-0162 증보 17 QA2 §4 (#7505): dedicated previewToken signing secret validation.
+        let hosted_quick_add_preview = HostedQuickAddPreviewSecretSettings::from_env();
+        if let Some(message) = hosted_quick_add_preview.boot_error(
+            &jwt_secret,
+            &webhook,
+            settings.provider_link_master_key.as_deref(),
+        ) {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
+        let hosted_quick_add_preview_key = hosted_quick_add_preview.resolve_key(&jwt_secret);
+
         // #6942: every root secret against every other, from one list. The per-surface checks
         // above keep their sentences and run first; this catches the pairs none of them was
         // written to see (the status token was checked before the vault key was even parsed).
@@ -4182,6 +4292,7 @@ impl Config {
             github.master_key.as_deref(),
             model_vault_seal.internal_auth_key.as_deref(),
             status.token.as_deref(),
+            hosted_quick_add_preview.secret.as_deref(),
         )) {
             return Err(ConfigError::SecretReuse(secret, reused));
         }
@@ -4255,6 +4366,8 @@ impl Config {
             turn,
             turn_ttl_clamped_from,
             memory_operator_switches,
+            hosted_quick_add_enabled: hosted_quick_add_enabled_from_env(),
+            hosted_quick_add_preview_key,
         })
     }
 }
@@ -6920,7 +7033,7 @@ mod tests {
     }
     /// #6942 — the list is written out here by hand, **not** read from
     /// [`distinct_server_secrets`], so dropping a secret from the production list turns this red.
-    const EXPECTED_DISTINCT_SECRETS: [&str; 7] = [
+    const EXPECTED_DISTINCT_SECRETS: [&str; 8] = [
         "JWT_HMAC",
         "OUTBOUND_WEBHOOK_MASTER_KEY",
         "WEBHOOK_INGRESS_MASTER_KEY",
@@ -6928,10 +7041,11 @@ mod tests {
         "GITHUB_APP_MASTER_KEY",
         "MODEL_VAULT_INTERNAL_AUTH_KEY",
         "OORT_STATUS_TOKEN",
+        "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
     ];
 
-    /// Seven distinct values, in [`EXPECTED_DISTINCT_SECRETS`] order.
-    const DISTINCT_6942: [&str; 7] = [
+    /// Eight distinct values, in [`EXPECTED_DISTINCT_SECRETS`] order.
+    const DISTINCT_6942: [&str; 8] = [
         "jwt-6942-Qm4rX9sTk2vL7nB3cF6hJ1kD5zY0aE",
         "outbound-6942-Wq8eR5tY2uI9oP3aS6dF1gH4jK7",
         "ingress-6942-Zx3cV8bN1mQ6wE9rT2yU5iO7pA4s",
@@ -6939,9 +7053,10 @@ mod tests {
         "github-6942-Mn7bV4cX1zL8kJ5hG2fD9sA6pO3iU",
         "vault-6942-Tr2eW9qA6sD3fG8hJ5kL1zX4cV7bN",
         "status-6942-Yu6iO3pA9sD2fG5hJ8kL4zX1cV7bNm",
+        "quickadd-7505-Kp3mN8qR2vW5yB9cD4fG7hJ1kL6",
     ];
 
-    fn secrets_6942(values: [Option<&str>; 7]) -> Vec<(&'static str, Option<String>)> {
+    fn secrets_6942(values: [Option<&str>; 8]) -> Vec<(&'static str, Option<String>)> {
         let webhook = WebhookSettings {
             outbound_master_key: values[1].unwrap_or_default().to_string(),
             ingress_master_key: values[2].unwrap_or_default().to_string(),
@@ -6954,13 +7069,14 @@ mod tests {
             values[4],
             values[5],
             values[6],
+            values[7],
         )
         .into_iter()
         .map(|(name, value)| (name, value.map(str::to_string)))
         .collect()
     }
 
-    fn reused_6942(values: [Option<&str>; 7]) -> Option<(&'static str, &'static str)> {
+    fn reused_6942(values: [Option<&str>; 8]) -> Option<(&'static str, &'static str)> {
         let owned = secrets_6942(values);
         let borrowed: Vec<(&'static str, Option<&str>)> = owned
             .iter()
@@ -6995,7 +7111,7 @@ mod tests {
         assert_eq!(reused_6942(DISTINCT_6942.map(Some)), None);
         // Every optional secret unset (the webhook pair stays required and distinct).
         let mut unset = DISTINCT_6942.map(Some);
-        for slot in [3, 4, 5, 6] {
+        for slot in [3, 4, 5, 6, 7] {
             unset[slot] = None;
         }
         assert_eq!(reused_6942(unset), None);
@@ -7175,5 +7291,63 @@ mod tests {
         }
         // The scan itself must see the names it is meant to guard.
         assert!(checked >= 20, "scan found only {checked} names");
+    }
+
+    #[test]
+    fn hosted_quick_add_switch_ships_off_and_accepts_only_exact_true() {
+        assert!(!parse_hosted_quick_add_enabled(None));
+        assert!(parse_hosted_quick_add_enabled(Some("true")));
+        assert!(parse_hosted_quick_add_enabled(Some(" true ")));
+        for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
+            assert!(!parse_hosted_quick_add_enabled(Some(off)), "{off:?}");
+        }
+    }
+
+    #[test]
+    fn hosted_quick_add_preview_secret_refuses_short_or_reused_keys_and_redacts_debug() {
+        let jwt = format!("jwt-{}", "j".repeat(40));
+        let webhook = WebhookSettings {
+            outbound_master_key: format!("outbound-{}", "o".repeat(40)),
+            ingress_master_key: format!("ingress-{}", "i".repeat(40)),
+            ..WebhookSettings::default()
+        };
+        let provider = format!("provider-{}", "p".repeat(40));
+
+        // Unset is valid and derives domain-separated key via HKDF-SHA256 from JWT_HMAC.
+        let unset = HostedQuickAddPreviewSecretSettings { secret: None };
+        assert_eq!(unset.boot_error(&jwt, &webhook, Some(&provider)), None);
+        let derived = unset.resolve_key(&jwt);
+        assert_ne!(&derived[..], &jwt.as_bytes()[..32]);
+
+        // Too short (< 32 bytes) refuses boot.
+        let short = HostedQuickAddPreviewSecretSettings {
+            secret: Some("s".repeat(31)),
+        };
+        assert!(short.boot_error(&jwt, &webhook, Some(&provider)).is_some());
+
+        // Equal to JWT_HMAC / webhook / provider master key refuses boot.
+        for reused in [
+            jwt.as_str(),
+            webhook.outbound_master_key.as_str(),
+            webhook.ingress_master_key.as_str(),
+            provider.as_str(),
+        ] {
+            let cfg = HostedQuickAddPreviewSecretSettings {
+                secret: Some(reused.to_string()),
+            };
+            assert!(
+                cfg.boot_error(&jwt, &webhook, Some(&provider)).is_some(),
+                "reused key must refuse boot"
+            );
+        }
+
+        // Distinct 32+ byte secret passes boot, changes derived key, and is redacted in Debug.
+        let distinct_val = format!("preview-{}", "d".repeat(40));
+        let distinct = HostedQuickAddPreviewSecretSettings {
+            secret: Some(distinct_val.clone()),
+        };
+        assert_eq!(distinct.boot_error(&jwt, &webhook, Some(&provider)), None);
+        assert_ne!(distinct.resolve_key(&jwt), derived);
+        assert!(!format!("{distinct:?}").contains(&distinct_val));
     }
 }

@@ -305,6 +305,14 @@ pub struct AppState {
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
     /// and existing read paths stay unchanged.
     pub channel_access_layer_enabled: bool,
+    /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add of already
+    /// connected team hosted agents (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; requires
+    /// `hosted_delivery_enabled = true` as well).
+    pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key for
+    /// quick-add `previewToken` (`HKDF-SHA256` from `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` or
+    /// `JWT_HMAC`). Never logged or echoed.
+    pub hosted_quick_add_preview_key: Arc<[u8; 32]>,
     /// ADR-0162 증보 10 D4 (#6856) — the room a waiting `oort_inbox_read` parks in. On by default
     /// with the default bounds, but nobody parks until [`inbox_wait::listen`] has registered — so a
     /// state nobody started a listener for answers every read at once, exactly as before #6856.
@@ -514,6 +522,8 @@ impl AppState {
         realtime_ws_url: impl Into<RealtimeAdvert>,
     ) -> Self {
         let ephemeral_grant_key = momo_auth::ephemeral_grant_key(&jwt_secret);
+        let hosted_quick_add_preview_key =
+            momo_auth::derive_preview_key_hkdf_sha256(jwt_secret.as_bytes());
         AppState {
             pool,
             jwt_secret: Arc::new(jwt_secret),
@@ -537,6 +547,8 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             channel_access_layer_enabled: false,
+            hosted_quick_add_enabled: false,
+            hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
             inbox_wait: Arc::new(inbox_wait::InboxWaitHub::new(
                 inbox_wait::InboxWaitConfig::default(),
             )),
@@ -1014,6 +1026,18 @@ impl AppState {
     /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
     pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
         self.channel_access_layer_enabled = enabled;
+        self
+    }
+
+    /// Set the hosted team channel quick-add switch (ADR-0162 증보 17 OD-Q4, #7505). Default: off.
+    pub fn with_hosted_quick_add_enabled(mut self, enabled: bool) -> Self {
+        self.hosted_quick_add_enabled = enabled;
+        self
+    }
+
+    /// Override the 32-byte HMAC-SHA256 signing key for quick-add `previewToken` (QA2 §4, #7505).
+    pub fn with_hosted_quick_add_preview_key(mut self, key: [u8; 32]) -> Self {
+        self.hosted_quick_add_preview_key = Arc::new(key);
         self
     }
 
@@ -2985,6 +3009,27 @@ pub fn build_app(state: AppState) -> Router {
         auth::require_principal,
     ));
 
+    // ADR-0162 증보 17 (#7505, AI-E1) — admin channel quick-add for already-connected team
+    // hosted agents. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
+    // `require_principal` (401/403) and the handlers (200/400/403/404/409/500), guaranteeing
+    // `Cache-Control: no-store` on every outcome (QA-T14).
+    let hosted_team_quick_add = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/addable",
+            get(routes::hosted_team_quick_add::list_addable),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve",
+            post(routes::hosted_team_quick_add::approve),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
     // ADR-0216 D5 / #4661 — the human MCP: a developer token's MCP door.
     //
     // **Not in `protected`**, on purpose, for the reason `/v1/mcp/agent-port` is not: a generic
@@ -3277,6 +3322,7 @@ pub fn build_app(state: AppState) -> Router {
                 )),
         )
         .merge(protected)
+        .merge(hosted_team_quick_add)
         .merge(human_mcp);
 
     // The stand-in for Google's resumable session URL. Public for the same
