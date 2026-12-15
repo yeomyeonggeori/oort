@@ -7,7 +7,7 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "be73443813cc7794fcde6a5346d398c6bc14250c8f68a4f8dfa680d16a4e6842",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "3a9326b96a8487bad8c08c5084dd7eec8f17f39b7ce53605cf7d17746dcec7f6",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "ad47cb710d2fe38d6740e1a1b1f6cd2ad5f33832d6d3e9d4631be974983aa762"
@@ -15,7 +15,7 @@
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
     "clients_web_package_lock_sha256": "1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26",
-    "server_rust_cargo_lock_sha256": "2a5888c6fae6780868f2dc24e9b535a7b33951f779dadc836e7cd7be9b8c3d50",
+    "server_rust_cargo_lock_sha256": "60ea163e72aa09b1a7e230f942dc8b8f8912d46c830ca7a179c6c51d30c36561",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "be73443813cc7794fcde6a5346d398c6bc14250c8f68a4f8dfa680d16a4e6842",
-    "sha256_manifest_sha256": "7e8c11209a5ce3e0413ed7fb3bfb6057170d160cd1aa9f9b70c491a1cb26fb99"
+    "bundle_sha256": "3a9326b96a8487bad8c08c5084dd7eec8f17f39b7ce53605cf7d17746dcec7f6",
+    "sha256_manifest_sha256": "5ff25553bda6861fd48671053427f969ba839c9f353c5d7838506de5a67692ba"
   },
   "packages": [
     {

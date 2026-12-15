@@ -560,6 +560,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = state.with_channel_access_layer_enabled(
         momo_server::config::channel_access_layer_enabled_from_env(),
     );
+    // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
+    // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
+    // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
+    let state = state
+        .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
+        .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key);
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {

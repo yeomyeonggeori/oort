@@ -1965,12 +1965,15 @@ name = "momo-auth"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "ed25519-dalek",
  "getrandom 0.2.17",
+ "hmac 0.12.1",
  "jsonwebtoken",
  "momo-wire",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "thiserror 1.0.69",
  "uuid",
