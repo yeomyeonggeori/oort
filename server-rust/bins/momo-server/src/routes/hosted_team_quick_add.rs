@@ -21,7 +21,9 @@
 //! 4. **Personal connection separation (`QA4` · `PX2`)**: 0 personal candidates
 //!    on GET; foreign personal connection -> `404` (non-existence oracle);
 //!    caller's own personal connection -> `409 personal_connection_requires_seat_request`
-//!    (with bounded separate-tx refusal audit).
+//!    (with bounded separate-tx refusal audit). Unclassified (`classification IS NULL`)
+//!    agents with an owner are excluded from GET candidates, return `409 classification_pending`
+//!    to their owner, and return `404` to non-owners (existence does not leak).
 //! 5. **Lock order (`QA3 §2`)**: matches `channels::add_member` (R30) and
 //!    `hosted_connection::prove_hosted_binding_in_tx`:
 //!    `caller workspace_membership (FOR UPDATE) -> channel (FOR UPDATE OF c) ->`
@@ -280,6 +282,69 @@ pub(crate) fn parse_approve_body(bytes: &[u8]) -> Result<String, ApiError> {
         ));
     }
     Ok(raw.to_string())
+}
+
+/// Single confidential-channel predicate for quick-add (`list_addable` · `approve`).
+///
+/// ADR-0231 열이 생기면 여기서 읽는다 (`channel.is_confidential` 또는 ADR-0231 D7
+/// `channel_file_policy` 기밀 열). 현재 `channel` 표에 기밀 열이 아직 착륙하지 않아
+/// `false`를 반환하며, 기밀 열이 생기면 `hosted_team_quick_add_pg`의
+/// `information_schema` 가드 시험과 `unit_suite` 정적 가드가 실패해 이 함수를
+/// 실제 열 읽기로 잇도록 강제한다.
+async fn channel_is_confidential(
+    _conn: &mut PgConnection,
+    _workspace_id: Uuid,
+    _channel_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(false)
+}
+
+/// Classification & personal-connection visibility verdict for quick-add `approve`.
+///
+/// * Confirmed personal (`classification = 'personal'` or `personal_external_owner_id IS NOT NULL`):
+///   owner -> `OwnPersonal` (`409 personal_connection_requires_seat_request`),
+///   non-owner -> `HiddenNotFound` (`404 not_found`).
+/// * Unclassified / pending (`classification_status != 'classified'` or `classification IS NULL`):
+///   owner (or ownerless) -> `ClassificationPending` (`409 classification_pending`),
+///   non-owner when `owner_human_id IS NOT NULL` -> `HiddenNotFound` (`404 not_found`,
+///   existence does not leak).
+/// * Confirmed non-personal classified agent -> `ConfirmedTeam` (still gated by the
+///   readiness check requiring `classification == "team"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetClassificationVerdict {
+    ConfirmedTeam,
+    OwnPersonal,
+    HiddenNotFound,
+    ClassificationPending,
+}
+
+pub fn evaluate_target_classification_for_quick_add(
+    classification: Option<&str>,
+    classification_status: Option<&str>,
+    personal_external_owner_id: Option<Uuid>,
+    owner_human_id: Option<Uuid>,
+    actor_member_id: Uuid,
+) -> TargetClassificationVerdict {
+    let is_confirmed_personal =
+        classification == Some("personal") || personal_external_owner_id.is_some();
+    if is_confirmed_personal {
+        let effective_owner = personal_external_owner_id.or(owner_human_id);
+        if effective_owner == Some(actor_member_id) {
+            return TargetClassificationVerdict::OwnPersonal;
+        }
+        return TargetClassificationVerdict::HiddenNotFound;
+    }
+
+    if classification_status != Some("classified") || classification.is_none() {
+        if let Some(owner) = owner_human_id {
+            if owner != actor_member_id {
+                return TargetClassificationVerdict::HiddenNotFound;
+            }
+        }
+        return TargetClassificationVerdict::ClassificationPending;
+    }
+
+    TargetClassificationVerdict::ConfirmedTeam
 }
 
 fn map_raw_read_grant(state: RawChannelReadGrantState) -> QuickAddRawReadGrantState {
@@ -653,9 +718,8 @@ pub async fn list_addable(
                     let archived: bool = ch_row.try_get("archived")?;
                     let member_count: i64 = ch_row.try_get("member_count")?;
                     let has_guests: bool = ch_row.try_get("has_guests")?;
-                    // ADR-0231 D5 / C5: channel table does not carry is_confidential yet;
-                    // bound through the single ChannelQuickAddFacts predicate.
-                    let is_confidential = false;
+                    let is_confidential =
+                        channel_is_confidential(conn, workspace_id, channel_id).await?;
 
                     let channel_facts = ChannelQuickAddFacts {
                         kind: &channel_kind,
@@ -1039,7 +1103,8 @@ pub async fn approve(
                     let browse_listed: bool = ch_row.try_get("browse_listed")?;
                     let archived: bool = ch_row.try_get("archived")?;
                     let has_guests: bool = ch_row.try_get("has_guests")?;
-                    let is_confidential = false;
+                    let is_confidential =
+                        channel_is_confidential(conn, workspace_id, channel_id).await?;
 
                     let channel_facts = ChannelQuickAddFacts {
                         kind: &channel_kind,
@@ -1182,14 +1247,20 @@ pub async fn approve(
                         target_row.try_get("connector_owner_human_id")?;
                     let agent_paused: bool = target_row.try_get("agent_paused")?;
 
-                    // Personal connection separation (QA4 §1 · QA-P3 · QA-T8):
-                    // foreign personal -> 404 (oracle defense); own personal -> 409 + refusal audit.
-                    let is_personal = classification.as_deref() == Some("personal")
-                        || personal_external_owner_id.is_some()
-                        || (classification.is_none() && owner_human_id.is_some());
-                    if is_personal {
-                        let effective_owner = personal_external_owner_id.or(owner_human_id);
-                        if effective_owner == Some(actor_member_id) {
+                    // Personal connection separation (QA4 §1 · QA-P3 · QA-T8) &
+                    // pending classification check (QA4 §3 · planner decision):
+                    // - Confirmed personal: owner -> 409 personal (+ refusal audit), non-owner -> 404.
+                    // - Unclassified/pending with owner: owner -> 409 classification_pending, non-owner -> 404.
+                    // - Unclassified/pending without owner: 409 classification_pending.
+                    match evaluate_target_classification_for_quick_add(
+                        classification.as_deref(),
+                        classification_status.as_deref(),
+                        personal_external_owner_id,
+                        owner_human_id,
+                        actor_member_id,
+                    ) {
+                        TargetClassificationVerdict::ConfirmedTeam => {}
+                        TargetClassificationVerdict::OwnPersonal => {
                             return Err(QuickAddTxError::Refusal(QuickAddRefusal::audited(
                                 StatusCode::CONFLICT,
                                 CODE_PERSONAL_CONNECTION_REQUIRES_SEAT_REQUEST,
@@ -1197,20 +1268,20 @@ pub async fn approve(
                                 Some(agent_member_id),
                             )));
                         }
-                        return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
-                            StatusCode::NOT_FOUND,
-                            CODE_NOT_FOUND,
-                            "hosted connection not found",
-                        )));
-                    }
-
-                    // Pending classification check (QA4 §3).
-                    if classification_status.as_deref() != Some("classified") {
-                        return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
-                            StatusCode::CONFLICT,
-                            CODE_CLASSIFICATION_PENDING,
-                            "agent classification is pending; resolve classification before quick-add",
-                        )));
+                        TargetClassificationVerdict::HiddenNotFound => {
+                            return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
+                                StatusCode::NOT_FOUND,
+                                CODE_NOT_FOUND,
+                                "hosted connection not found",
+                            )));
+                        }
+                        TargetClassificationVerdict::ClassificationPending => {
+                            return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
+                                StatusCode::CONFLICT,
+                                CODE_CLASSIFICATION_PENDING,
+                                "agent classification is pending; resolve classification before quick-add",
+                            )));
+                        }
                     }
 
                     // Active, proved, team connection readiness check.
@@ -1599,6 +1670,81 @@ mod tests {
         assert_eq!(
             map_raw_read_grant(state),
             QuickAddRawReadGrantState::Unresolvable
+        );
+    }
+
+    #[test]
+    fn classification_verdict_distinguishes_owned_pending_from_personal_and_hides_from_non_owners()
+    {
+        let owner = Uuid::from_u128(10);
+        let other_admin = Uuid::from_u128(20);
+
+        // Unclassified + owner: owner gets ClassificationPending (NOT OwnPersonal), non-owner gets 404.
+        assert_eq!(
+            evaluate_target_classification_for_quick_add(
+                None,
+                Some("pending"),
+                None,
+                Some(owner),
+                owner,
+            ),
+            TargetClassificationVerdict::ClassificationPending
+        );
+        assert_eq!(
+            evaluate_target_classification_for_quick_add(
+                None,
+                Some("pending"),
+                None,
+                Some(owner),
+                other_admin,
+            ),
+            TargetClassificationVerdict::HiddenNotFound
+        );
+
+        // Unclassified + no owner: ClassificationPending for any admin.
+        assert_eq!(
+            evaluate_target_classification_for_quick_add(
+                None,
+                Some("pending"),
+                None,
+                None,
+                other_admin,
+            ),
+            TargetClassificationVerdict::ClassificationPending
+        );
+
+        // Confirmed personal: owner gets OwnPersonal, non-owner gets 404.
+        assert_eq!(
+            evaluate_target_classification_for_quick_add(
+                Some("personal"),
+                Some("classified"),
+                Some(owner),
+                Some(owner),
+                owner,
+            ),
+            TargetClassificationVerdict::OwnPersonal
+        );
+        assert_eq!(
+            evaluate_target_classification_for_quick_add(
+                Some("personal"),
+                Some("classified"),
+                Some(owner),
+                Some(owner),
+                other_admin,
+            ),
+            TargetClassificationVerdict::HiddenNotFound
+        );
+
+        // Confirmed team: ConfirmedTeam for both owner and other admins.
+        assert_eq!(
+            evaluate_target_classification_for_quick_add(
+                Some("team"),
+                Some("classified"),
+                None,
+                Some(owner),
+                other_admin,
+            ),
+            TargetClassificationVerdict::ConfirmedTeam
         );
     }
 }

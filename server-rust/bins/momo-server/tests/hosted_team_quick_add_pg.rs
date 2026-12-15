@@ -470,6 +470,7 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
     // Switches ON: test guest room, archived channel, DM, pending classification, paused, owner_only
     let w = World::boot(ServerKnobs::default()).await;
     let admin = w.human("Admin", "owner").await;
+    let other_admin = w.human("OtherAdmin", "admin").await;
     let guest = w.human("Guest", "guest").await;
 
     let clean_ch = w.channel("clean", "public", true, false).await;
@@ -479,6 +480,7 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
     for ch in [clean_ch, guest_ch, archived_ch, dm_ch] {
         w.seat(ch, admin.id, "member").await;
     }
+    w.seat(clean_ch, other_admin.id, "member").await;
     w.seat(guest_ch, guest.id, "guest").await;
 
     let ready = w
@@ -494,12 +496,13 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
     .execute(&w.su)
     .await
     .unwrap();
+    // Seed an owner-bound pending-classification agent (`owner_human_id = admin.id` kept).
     let pending_cls = w
         .team_connection(admin.id, "PendingCls", DEFAULT_TEAM_SCOPES, &[])
         .await;
     sqlx::raw_sql(&format!(
         "UPDATE agent SET classification_status = 'pending', classification = NULL, \
-                classification_source = NULL, classified_at = NULL, owner_human_id = NULL \
+                classification_source = NULL, classified_at = NULL \
           WHERE workspace_id = '{}' AND member_id = '{}';",
         w.ws, pending_cls.agent_id
     ))
@@ -534,14 +537,17 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
         );
     }
 
-    // Clean channel lists ONLY `ready` (paused and pending_cls excluded)
-    let (st, _, body) = w.get_addable(&admin.token, clean_ch).await;
-    assert_eq!(st, 200);
-    let cands = body["candidates"].as_array().unwrap();
-    assert_eq!(cands.len(), 1);
-    assert_eq!(cands[0]["connectionId"], ready.connection_id.to_string());
+    // Clean channel lists ONLY `ready` for BOTH the pending agent's owner and another admin
+    // (`paused` and owner-bound `pending_cls` are excluded from one-click candidates).
+    for caller in [&admin, &other_admin] {
+        let (st, _, body) = w.get_addable(&caller.token, clean_ch).await;
+        assert_eq!(st, 200);
+        let cands = body["candidates"].as_array().unwrap();
+        assert_eq!(cands.len(), 1);
+        assert_eq!(cands[0]["connectionId"], ready.connection_id.to_string());
+    }
 
-    // Direct POST on paused -> 409 connection_not_ready; pending classification -> 409 classification_pending
+    // Direct POST on paused -> 409 connection_not_ready
     let (pst, _, pbody) = w
         .post_approve(
             &admin.token,
@@ -553,6 +559,9 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
     assert_eq!(pst, 409);
     assert_eq!(error_code(&pbody), Some(CODE_CONNECTION_NOT_READY));
 
+    // Owner-bound pending classification:
+    // - owner (`admin`) -> 409 classification_pending (NOT 409 personal_connection_requires_seat_request)
+    // - non-owner (`other_admin`) -> 404 not_found (existence does not leak)
     let (pst, _, pbody) = w
         .post_approve(
             &admin.token,
@@ -563,6 +572,25 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
         .await;
     assert_eq!(pst, 409);
     assert_eq!(error_code(&pbody), Some(CODE_CLASSIFICATION_PENDING));
+
+    let (nost, _, nobody) = w
+        .post_approve(
+            &other_admin.token,
+            clean_ch,
+            pending_cls.connection_id,
+            json!({"previewToken": "qapv1.x.y"}),
+        )
+        .await;
+    assert_eq!(nost, 404);
+    assert_eq!(error_code(&nobody), Some(CODE_NOT_FOUND));
+    assert_eq!(
+        w.count_sql(&format!(
+            "SELECT count(*) FROM audit_log WHERE workspace_id = '{}' AND action = '{AUDIT_QUICK_ADD_REFUSED}'",
+            w.ws
+        ))
+        .await,
+        0
+    );
 }
 
 #[tokio::test]
@@ -1330,4 +1358,160 @@ async fn qa_t11_t12_t13_closed_body_v82_and_d13_boundary() {
     assert_eq!(ast, 200);
     assert_eq!(abody["approvedChannelCount"], 1);
     assert_eq!(abody["jobsEnqueued"], 0);
+}
+
+fn strip_rust_comments(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut rest = src;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("//") {
+            match after.find('\n') {
+                Some(nl) => {
+                    out.push('\n');
+                    rest = &after[nl + 1..];
+                }
+                None => break,
+            }
+        } else if let Some(after) = rest.strip_prefix("/*") {
+            match after.find("*/") {
+                Some(end) => rest = &after[end + 2..],
+                None => break,
+            }
+        } else {
+            let ch = rest.chars().next().unwrap();
+            out.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    out
+}
+
+fn extract_channel_is_confidential_body(route_src: &str) -> &str {
+    let prod = route_src.split("#[cfg(test)]").next().unwrap_or(route_src);
+    let fn_start = prod
+        .find("fn channel_is_confidential(")
+        .expect("hosted_team_quick_add.rs must define fn channel_is_confidential");
+    let after_sig = &prod[fn_start..];
+    let brace_open = after_sig
+        .find('{')
+        .expect("fn channel_is_confidential must have a body");
+    let body_slice = &after_sig[brace_open..];
+    let mut depth = 0usize;
+    for (idx, ch) in body_slice.char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &body_slice[..=idx];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("unbalanced braces in fn channel_is_confidential");
+}
+
+fn verify_confidential_predicate_wired(
+    landed_columns: &[(String, String)],
+    fn_body: &str,
+) -> Result<(), String> {
+    if landed_columns.is_empty() {
+        return Ok(());
+    }
+    let code = strip_rust_comments(fn_body);
+    let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact == "{Ok(false)}" || compact == "{false}" {
+        return Err(format!(
+            "ADR-0231 confidential schema landed ({landed_columns:?}), \
+             but channel_is_confidential still returns constant false"
+        ));
+    }
+    let code_lower = code.to_ascii_lowercase();
+    if !code_lower.contains("select") {
+        return Err(format!(
+            "ADR-0231 confidential schema landed ({landed_columns:?}), \
+             but channel_is_confidential does not execute a SELECT query"
+        ));
+    }
+    let reads_any = landed_columns.iter().any(|(table, col)| {
+        let table_lower = table.to_ascii_lowercase();
+        let col_lower = col.to_ascii_lowercase();
+        if table_lower == "channel" {
+            code_lower.contains(&col_lower)
+        } else {
+            code_lower.contains(&table_lower)
+                && (col_lower == "channel_id" || code_lower.contains(&col_lower))
+        }
+    });
+    if !reads_any {
+        return Err(format!(
+            "ADR-0231 confidential schema landed ({landed_columns:?}), \
+             but channel_is_confidential does not read the landed confidential column/table"
+        ));
+    }
+    Ok(())
+}
+
+/// Fail-closed schema guard for ADR-0231 confidential channels:
+/// inspects `information_schema.columns` on the migrated Postgres database and fails RED
+/// as soon as `channel` gains a confidential column (e.g. `is_confidential`) or ADR-0231 D7's
+/// `channel_file_policy` table lands unless `channel_is_confidential` reads that schema.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB with hosted_quick_add_preview_consumption"]
+async fn qa_confidential_channel_schema_guard() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+
+    const SCHEMA_SQL: &str = "SELECT table_name, column_name \
+         FROM information_schema.columns \
+        WHERE table_schema = current_schema() \
+          AND ( \
+                (table_name = 'channel' AND column_name ILIKE '%confidential%') \
+             OR (table_name = 'channel_file_policy' AND column_name ILIKE '%confidential%') \
+             OR (table_name = 'channel_file_policy' AND column_name = 'channel_id') \
+          ) \
+        ORDER BY table_name, column_name";
+
+    let landed: Vec<(String, String)> = sqlx::query_as(SCHEMA_SQL)
+        .fetch_all(&su)
+        .await
+        .expect("query information_schema for ADR-0231 confidential columns");
+
+    let route_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/routes/hosted_team_quick_add.rs");
+    let route_src = std::fs::read_to_string(&route_path).expect("read hosted_team_quick_add.rs");
+    let fn_body = extract_channel_is_confidential_body(&route_src);
+
+    verify_confidential_predicate_wired(&landed, fn_body).unwrap_or_else(|msg| panic!("{msg}"));
+
+    // Pre-ADR-0231 live self-check inside a rolled-back transaction: prove that adding
+    // `channel.is_confidential` is caught by `information_schema` and fails the guard RED
+    // while `channel_is_confidential` still returns constant `Ok(false)`.
+    if landed.is_empty() {
+        let mut tx = su.begin().await.expect("begin rollback-only DDL check tx");
+        sqlx::raw_sql(
+            "ALTER TABLE channel ADD COLUMN is_confidential boolean NOT NULL DEFAULT false",
+        )
+        .execute(&mut *tx)
+        .await
+        .expect("add temporary channel.is_confidential inside rolled-back tx");
+
+        let simulated: Vec<(String, String)> = sqlx::query_as(SCHEMA_SQL)
+            .fetch_all(&mut *tx)
+            .await
+            .expect("query information_schema after synthetic column add");
+        tx.rollback().await.expect("rollback synthetic DDL tx");
+
+        assert_eq!(
+            simulated,
+            vec![("channel".to_string(), "is_confidential".to_string())],
+            "information_schema query must detect channel.is_confidential"
+        );
+        assert!(
+            verify_confidential_predicate_wired(&simulated, fn_body).is_err(),
+            "guard MUST fail RED when channel.is_confidential exists but channel_is_confidential still returns constant false"
+        );
+    }
 }
