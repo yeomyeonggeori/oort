@@ -378,7 +378,7 @@ fn quoted_dto(quoted: &QuotedMessage) -> QuotedMessageDto {
     }
 }
 
-fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
+pub(crate) fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
     MessageRefStubDto {
         id: stub.id.to_string(),
         role: stub.role.as_db_label(),
@@ -1701,7 +1701,8 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         | InteractionRefused::NotAuthorForDelete
         // The caller authored it and may not rewrite it: the server owns the body.
         | InteractionRefused::ApprovalCardOwned
-        | InteractionRefused::HuddleRecordOwned => StatusCode::FORBIDDEN,
+        | InteractionRefused::HuddleRecordOwned
+        | InteractionRefused::ServerTemplateOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
         | InteractionRefused::PinDeleted

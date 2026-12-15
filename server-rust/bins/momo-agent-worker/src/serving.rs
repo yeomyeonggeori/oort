@@ -472,6 +472,47 @@ pub async fn read_topics(
     .await
 }
 
+/// Record the conversation-window messages for `run_id` before the model request is sent (#7380).
+/// Runs inside `momo_memory` (`NOBYPASSRLS`); any error must prevent the request from being sent.
+pub async fn record_window_reads(
+    pool: &PgPool,
+    cfg: &MemoryConfig,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<i32, momo_db::DbError> {
+    if message_ids.is_empty() {
+        return Ok(0);
+    }
+    let (lock_ms, stmt_ms) = tx_bounds(cfg);
+    let ids = message_ids.to_vec();
+    mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
+        Box::pin(async move { mem::record_run_window_reads(conn, run_id, &ids).await })
+    })
+    .await
+}
+
+/// Record references read by a tool during `run_id` before handing them to the model (#7380).
+/// Runs inside `momo_memory` (`NOBYPASSRLS`); callers in later slices invoke this for tool reads.
+pub async fn record_tool_reads(
+    pool: &PgPool,
+    cfg: &MemoryConfig,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    kind: mem::RunReadKind,
+    ref_ids: &[Uuid],
+) -> Result<i32, momo_db::DbError> {
+    if ref_ids.is_empty() {
+        return Ok(0);
+    }
+    let (lock_ms, stmt_ms) = tx_bounds(cfg);
+    let ids = ref_ids.to_vec();
+    mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
+        Box::pin(async move { mem::record_run_tool_reads(conn, run_id, kind, &ids).await })
+    })
+    .await
+}
+
 /// The memory block for `run_id`'s answer, or `None`. Never fails; see the module header.
 ///
 /// Only the read + pack half is under `cfg.serve_timeout` (the block is not decided before then).

@@ -755,6 +755,68 @@ impl AgentWorker {
         self
     }
 
+    fn memory_serve_timeout_ms(&self) -> u32 {
+        u32::try_from(self.config.memory.serve_timeout.as_millis()).unwrap_or(u32::MAX)
+    }
+
+    fn private_tool_call_options(
+        &self,
+        is_cohosted_hermes: bool,
+    ) -> private_tools::PrivateToolCallOptions {
+        private_tools::PrivateToolCallOptions {
+            operator_switches: self.config.memory.operator_switches,
+            is_cohosted_hermes,
+            memory_serve_timeout_ms: self.memory_serve_timeout_ms(),
+        }
+    }
+
+    /// Resolve the private tool definitions visible to one run using the single
+    /// shared memory-read-tools verdict (#7394).
+    ///
+    /// Fails closed (returns zero memory-read tools) on any database or timeout
+    /// error so a transient failure never widens visibility or breaks the turn.
+    pub async fn resolve_private_tools_for_run(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        enabled_names: &[String],
+        is_cohosted_hermes: bool,
+    ) -> Vec<momo_agent::tools::ToolDefinition> {
+        if is_cohosted_hermes {
+            return Vec::new();
+        }
+        let memory_verdict = if self.private_tools.has_memory_read_tools() {
+            match momo_agent::evaluate_memory_read_tools_gate(
+                &self.pool,
+                workspace_id,
+                run_id,
+                self.config.memory.operator_switches,
+                is_cohosted_hermes,
+                None,
+                self.memory_serve_timeout_ms(),
+            )
+            .await
+            {
+                Ok(verdict) => Some(verdict),
+                Err(error) => {
+                    tracing::warn!(
+                        run_id = %run_id,
+                        error = %error,
+                        "memory read tools gate evaluation failed; failing closed"
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        self.private_tools.enabled_definitions_with_verdict(
+            enabled_names,
+            memory_verdict,
+            is_cohosted_hermes,
+        )
+    }
+
     /// Execute one call directly through the worker's closed private-tool lane
     /// (without settling the surrounding turn). Exposed for conformance tests
     /// that assert exact zero-delta counts on `message`, `outbox`, and realtime
@@ -765,14 +827,28 @@ impl AgentWorker {
         call: &ToolCall,
         enabled_names: &[String],
     ) -> Result<private_tools::PrivateToolCallDisposition, DbError> {
+        self.dispatch_private_tool_call_with_hermes(context, call, enabled_names, false)
+            .await
+    }
+
+    /// Like [`Self::dispatch_private_tool_call`], with explicit co-hosted Hermes
+    /// flag so conformance tests can exercise direct-call closure on Hermes runs (#7394).
+    pub async fn dispatch_private_tool_call_with_hermes(
+        &self,
+        context: &private_tools::PrivateToolContext,
+        call: &ToolCall,
+        enabled_names: &[String],
+        is_cohosted_hermes: bool,
+    ) -> Result<private_tools::PrivateToolCallDisposition, DbError> {
         let step_ceiling = self.config.a2a.clamped().max_steps;
-        private_tools::execute_private_tool_call(
+        private_tools::execute_private_tool_call_with_options(
             &self.pool,
             &self.private_tools,
             context,
             call,
             enabled_names,
             step_ceiling,
+            self.private_tool_call_options(is_cohosted_hermes),
         )
         .await
     }
@@ -1538,15 +1614,17 @@ impl AgentWorker {
         // (GC-8, #2949) — so the rule and the tool are offered together or not
         // at all.
         let mut momo_tools = payload.enabled_tools();
-        // #7388 — co-hosted Hermes keeps its existing answer path untouched;
-        // built-in private tools and their multi-turn loop apply only to
-        // non-cohosted built-in agents.
-        let private_tool_defs = if cohosted_pin {
-            Vec::new()
-        } else {
-            self.private_tools
-                .enabled_definitions(&payload.enabled_tool_names())
-        };
+        // #7388 + #7394 — co-hosted Hermes keeps its existing answer path untouched;
+        // built-in memory read tools are assembled through the single shared
+        // `mem_run_read_tools_gate` verdict.
+        let private_tool_defs = self
+            .resolve_private_tools_for_run(
+                job.workspace_id,
+                run_id,
+                &payload.enabled_tool_names(),
+                cohosted_pin,
+            )
+            .await;
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
         // #3163 — team memory. The database decides who asked and what may ride this answer;
@@ -1626,6 +1704,34 @@ impl AgentWorker {
                 max_chars = self.config.max_context_chars,
                 "context window trimmed to budget"
             );
+        }
+
+        // #7380 (ADR-0196 증보 불변식 3): record every message riding the conversation window
+        // before the request leaves the worker. A recording failure stops the turn before the
+        // provider is called so no unrecorded window text can enter the model request.
+        if !assembled.included_message_ids.is_empty() {
+            if let Err(error) = serving::record_window_reads(
+                &self.pool,
+                &self.config.memory,
+                job.workspace_id,
+                run_id,
+                &assembled.included_message_ids,
+            )
+            .await
+            {
+                tracing::warn!(
+                    run_id = %run_id,
+                    error = %error,
+                    "run read-scope window record failed; retrying before calling provider"
+                );
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("run read-scope window record failed: {error}"),
+                        &transport.endpoint,
+                    )
+                    .await;
+            }
         }
 
         let mut messages = assembled.messages;
@@ -1988,11 +2094,13 @@ impl AgentWorker {
                 break completion;
             };
 
-            // #7379 + #7388: private tools take a dedicated lane BEFORE the
-            // `toolcall` rail frame and BEFORE `record_tool_call` so zero
+            // #7379 + #7388 + #7394: private tools take a dedicated lane BEFORE
+            // the `toolcall` rail frame and BEFORE `record_tool_call` so zero
             // channel messages, zero broadcast outbox rows, zero realtime
             // frames, and zero approval cards are ever created for them.
-            if !cohosted_pin && self.private_tools.is_private(&call.name) {
+            // Co-hosted Hermes calls to private tools are also trapped here and
+            // refused with zero bytes rather than falling into the public lane.
+            if self.private_tools.is_private(&call.name) {
                 used_private_tool = true;
                 // Guard 1: from here on every later model request offers only
                 // private tools, so a private result cannot be carried into an
@@ -2140,13 +2248,14 @@ impl AgentWorker {
                 };
                 let enabled_names = payload.enabled_tool_names();
                 let step_ceiling = self.config.a2a.clamped().max_steps;
-                let disposition = match private_tools::execute_private_tool_call(
+                let disposition = match private_tools::execute_private_tool_call_with_options(
                     &self.pool,
                     &self.private_tools,
                     &context,
                     &tool_call,
                     &enabled_names,
                     step_ceiling,
+                    self.private_tool_call_options(cohosted_pin),
                 )
                 .await
                 {
@@ -2209,6 +2318,29 @@ impl AgentWorker {
                         });
                         request.messages.push(ChatMessage::user(
                             private_tools::format_private_tool_not_enabled_turn(canonical_name),
+                        ));
+                    }
+                    private_tools::PrivateToolCallDisposition::NotAuthorized {
+                        canonical_name,
+                        ..
+                    } => {
+                        private_calls_used += 1;
+                        request
+                            .momo_tools
+                            .retain(|def| !self.private_tools.is_memory_read_tool(def.name));
+                        if private_calls_used >= PRIVATE_TOOL_MAX_CALLS {
+                            request
+                                .momo_tools
+                                .retain(|def| !self.private_tools.is_private(def.name));
+                        }
+                        request.messages.push(ChatMessage {
+                            role: "assistant".to_string(),
+                            content: private_tools::format_private_tool_assistant_turn(
+                                canonical_name,
+                            ),
+                        });
+                        request.messages.push(ChatMessage::user(
+                            private_tools::format_private_tool_not_authorized_turn(canonical_name),
                         ));
                     }
                     private_tools::PrivateToolCallDisposition::Executed {
@@ -6140,10 +6272,81 @@ impl AgentWorker {
             self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
+            self.run_read_scope_retention_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    /// #7380 (ADR-0196 증보 불변식 3): purge `mem_run_read_scope` rows for runs finished past
+    /// [`momo_agent::RUN_EVENT_RETENTION_DAYS`] (30 days), matching the run-event ledger lifetime.
+    /// Runs per workspace inside `momo_memory` (`NOBYPASSRLS`); never touches active runs.
+    async fn run_read_scope_retention_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(Duration::from_secs(3600));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                _ = stop.changed() => break,
+                _ = ticker.tick() => {}
+            }
+            tokio::select! {
+                _ = stop.changed() => break,
+                purged = self.purge_expired_run_read_scopes_once() => {
+                    if purged > 0 {
+                        tracing::info!(purged, "run read-scope retention sweep purged expired rows");
+                    }
+                }
+            }
+        }
+    }
+
+    /// One bounded pass across all workspaces, deleting expired `mem_run_read_scope` rows in
+    /// `momo_memory` transactions (`RUN_EVENT_RETENTION_DAYS`, 500 rows per workspace per pass).
+    pub async fn purge_expired_run_read_scopes_once(&self) -> u64 {
+        let mut after: Option<Uuid> = None;
+        let mut total = 0u64;
+        loop {
+            let page = match momo_agent::memory::workspace_ids(&self.pool, after, 100).await {
+                Ok(page) => page,
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        "run read-scope retention: workspace listing failed"
+                    );
+                    break;
+                }
+            };
+            if page.is_empty() {
+                break;
+            }
+            after = page.last().copied();
+            for ws in page {
+                match momo_agent::memory::with_memory_tx(&self.pool, ws, |conn| {
+                    Box::pin(async move {
+                        momo_agent::memory::purge_expired_run_read_scope(
+                            conn,
+                            momo_agent::RUN_EVENT_RETENTION_DAYS,
+                            500,
+                        )
+                        .await
+                    })
+                })
+                .await
+                {
+                    Ok(n) if n > 0 => total += n as u64,
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(
+                            workspace_id = %ws,
+                            error = %error,
+                            "run read-scope retention failed for workspace"
+                        );
+                    }
+                }
+            }
+        }
+        total
     }
 
     /// #7248: once after start, fill the masked state of team keys sealed before migration 238,

@@ -2425,6 +2425,20 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
         )
+        // #7263 (ADR-0222 증보 2026-12-14 H2) — 함께하는 사람 · 에이전트 더하기 · 빼기(사람 앱 세션만, 집 채널의
+        // 활성 비게스트 사람). 에이전트를 더하면 서버가 그 사람 이름으로 부르는 틀 글을 쓴다. 에이전트 · 개발자
+        // 토큰 · 서명 호스트 표에는 줄이 없다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/participants",
+            // Adding an agent sends a message in the caller's name, so it spends the send budget.
+            post(routes::work_item_participants::add)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSend))
+                .get(routes::work_item_participants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
+            delete(routes::work_item_participants::remove),
+        )
         // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
         // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
         .route(

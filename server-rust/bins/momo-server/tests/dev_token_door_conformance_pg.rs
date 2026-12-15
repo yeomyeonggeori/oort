@@ -2492,7 +2492,7 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
         ],
     ),
     (
-        "other mounted surfaces listed in neither contract file this test reads (inbox — L7 of the developer table among them —, typing and availability, avatar, connector trial and owner, co-hosted agent connect and probe, work-session reattach)",
+        "other mounted surfaces listed in neither contract file this test reads (the inbox writes — its L7 read is in openapi.yaml since #7237 —, typing and availability, avatar, connector trial and owner, co-hosted agent connect and probe, work-session reattach)",
         &[
             ("PUT", "/v1/workspaces/{}/agents/{}/connector-owner"),
             ("GET", "/v1/workspaces/{}/agents/{}/connector-trial"),
@@ -2505,7 +2505,6 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
             ("POST", "/v1/workspaces/{}/channels/{}/typing/grant"),
             ("POST", "/v1/workspaces/{}/cohosted-agent/connect"),
             ("POST", "/v1/workspaces/{}/cohosted-agent/probe"),
-            ("GET", "/v1/workspaces/{}/inbox"),
             ("POST", "/v1/workspaces/{}/inbox/read-all"),
             ("PUT", "/v1/workspaces/{}/inbox/{}/read"),
             ("GET", "/v1/workspaces/{}/work-sessions/{}/reattach"),

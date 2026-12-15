@@ -174,6 +174,7 @@ pub mod work_item_events;
 pub mod work_item_handoffs;
 /// #7266 (ADR-0222 증보 2026-12-14 H6 · H9) — the work-item list: views, filters, dots and counts in SQL.
 pub mod work_item_list;
+pub mod work_item_participants;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
 pub mod work_items;
 pub mod work_kill;

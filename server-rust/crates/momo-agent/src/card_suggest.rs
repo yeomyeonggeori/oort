@@ -1337,7 +1337,9 @@ pub struct SuggestionRequester {
 /// delegation), the person deleted the request, or the person is no longer an
 /// active member of the trigger's channel (#2959 review L1: a card for someone
 /// who cannot see it would only leave 「…에게 제안했어요」 in the room, and a
-/// deleted request must not come back as a card). The run row is the source rather than a job payload: the run is
+/// deleted request must not come back as a card), or the trigger is a fixed text the server
+/// wrote in a person's name (`sent_via = 'server_template'`, ADR-0222 증보 2026-12-14 H2 · M3 —
+/// nobody typed it, so nobody asked). The run row is the source rather than a job payload: the run is
 /// durable and survives a resume, and `resume_job_payload` writes no trigger.
 ///
 /// A read. This crate still owns no message *writes* (Cargo.toml).
@@ -1353,6 +1355,7 @@ pub async fn suggestion_requester_in_tx(
              ON t.id = r.trigger_message_id \
             AND t.workspace_id = $1 \
             AND t.deleted_at IS NULL \
+            AND t.sent_via IS DISTINCT FROM 'server_template' \
            JOIN member m \
              ON m.id = t.author_member_id \
             AND m.workspace_id = $1 \
