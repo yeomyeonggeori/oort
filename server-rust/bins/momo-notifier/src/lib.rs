@@ -80,6 +80,7 @@ pub mod run_event_retention_sweep;
 pub mod run_stall_sweep;
 pub mod share_retention_sweep;
 pub mod team_memory_rollout_sweep;
+pub mod tool_message_retention_sweep;
 pub mod webhook_payload_retention_sweep;
 pub mod work_permission_sweep;
 
@@ -836,6 +837,11 @@ impl Notifier {
                     }
                     Ok(write_pool) => {
                         let shares = self.clone();
+                        if shares.config.tool_message_retention_days == 0 {
+                            tracing::info!(
+                                "tool message retention sweep disabled (MOMO_TOOL_MESSAGE_RETENTION_DAYS=0)"
+                            );
+                        }
                         Some(tokio::spawn(async move {
                             backoff::supervise(
                                 "share retention sweep",
@@ -905,6 +911,23 @@ impl Notifier {
                                             "team memory rollout notification sweep failed"
                                         );
                                     }
+                                    // #7414 (ADR-0196 증보 2026-12-14 D29 · ADR-0200): built-in
+                                    // agent tool_call / tool_result payload retention (default 30
+                                    // days; 0 disables). Two-pool: SELECT discovery on notifier
+                                    // pool, RLS-bound UPDATE on momo_app write pool.
+                                    let tool_messages = tool_message_retention_sweep::run_tool_message_retention_tick(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.tool_message_retention_days,
+                                        shares.config.tool_message_retention_batch,
+                                    )
+                                    .await;
+                                    if let Err(error) = &tool_messages {
+                                        tracing::error!(
+                                            error = %error,
+                                            "tool message retention sweep failed"
+                                        );
+                                    }
                                     match (shared, inbox) {
                                         (Err(error), Err(inbox_error)) => {
                                             tracing::error!(error = %inbox_error, "inbox retention sweep failed");
@@ -912,7 +935,10 @@ impl Notifier {
                                         }
                                         (Err(error), Ok(_)) => Err(error),
                                         (Ok(_), Err(error)) => Err(error),
-                                        (Ok(_), Ok(_)) => ledger.and(raw_payloads).map(|_| ()),
+                                        (Ok(_), Ok(_)) => ledger
+                                            .and(raw_payloads)
+                                            .and(tool_messages)
+                                            .map(|_| ()),
                                     }
                                 },
                             )
