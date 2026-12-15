@@ -9546,7 +9546,18 @@ pub struct DevLoginPreviewResponse {
     /// Always present: a string, or `null` when the connecting side named none.
     pub device_name: Option<String>,
     pub requested_scopes: Vec<String>,
-    /// The request names `dev:messages:write`, so the person may choose to let the tool send.
+    /// Subset of `requestedScopes` allowed right now by both the workspace admin scope ceiling
+    /// and the caller's role ceiling (ADR-0216 D15~D16 · D29). Always includes `dev:identity`.
+    pub approvable_scopes: Vec<String>,
+    /// Subset of `requestedScopes` blocked right now by the workspace admin scope ceiling.
+    /// Scopes the request did not ask for are never listed here.
+    pub capped_scopes: Vec<String>,
+    /// Subset of `requestedScopes` blocked right now by the caller's role ceiling (for a guest,
+    /// every requested scope outside `DEV_GUEST_SCOPES`). Scopes the request did not ask for are
+    /// never listed here.
+    pub role_denied_scopes: Vec<String>,
+    /// `true` only when `dev:messages:write` is in `approvableScopes` (requested, within the
+    /// workspace admin cap, and within the caller's role ceiling).
     pub can_send: bool,
     pub expires_at_ms: i64,
     pub access_minutes: i64,
