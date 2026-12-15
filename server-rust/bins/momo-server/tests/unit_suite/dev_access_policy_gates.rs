@@ -36,7 +36,8 @@ use momo_mcp::human::{human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_POST, TOOL_REA
 use momo_server::auth::FullPersonSession;
 use momo_server::dev_credential::DevCredential;
 use momo_server::dto::{
-    DevAccessPolicyResponse, UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
+    DevAccessPolicyResponse, DevLoginPreviewResponse, UpdateDevAccessPolicyRequest,
+    UpdateDevAccessPolicyResponse,
 };
 use momo_server::{routes, AppState};
 use momo_settings::merge_workspace_settings;
@@ -486,7 +487,9 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         "UpdateDevAccessPolicyRequest:",
         "UpdateDevAccessPolicyResponse:",
         "allowedScopes:",
+        "approvableScopes:",
         "cappedScopes:",
+        "roleDeniedScopes:",
         "dev_scope_capped",
         "guestsAllowed:",
         "dev_scope_combination",
@@ -533,5 +536,56 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
             "revokedTokens": 0,
         })
     );
-}
 
+    let preview_json = serde_json::to_value(DevLoginPreviewResponse {
+        client_name: "oort CLI",
+        client_id: "oort-cli",
+        issuer: "https://oort.example".to_string(),
+        server_host: "oort.example".to_string(),
+        workspace_id: WORKSPACE.to_string(),
+        workspace_name: "달무리".to_string(),
+        member_display_name: "정유진".to_string(),
+        role: "guest",
+        device_name: None,
+        requested_scopes: vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+        ],
+        approvable_scopes: vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+        ],
+        capped_scopes: vec![SCOPE_DEV_MESSAGES_WRITE.to_string()],
+        role_denied_scopes: vec![SCOPE_DEV_MESSAGES_WRITE.to_string()],
+        can_send: false,
+        expires_at_ms: 1_700_000_000_000,
+        access_minutes: 15,
+        idle_days: 30,
+        max_days: 90,
+    })
+    .expect("serialize DevLoginPreviewResponse");
+    assert_eq!(
+        preview_json,
+        json!({
+            "clientName": "oort CLI",
+            "clientId": "oort-cli",
+            "issuer": "https://oort.example",
+            "serverHost": "oort.example",
+            "workspaceId": WORKSPACE.to_string(),
+            "workspaceName": "달무리",
+            "memberDisplayName": "정유진",
+            "role": "guest",
+            "deviceName": null,
+            "requestedScopes": [SCOPE_DEV_IDENTITY, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_MESSAGES_WRITE],
+            "approvableScopes": [SCOPE_DEV_IDENTITY, SCOPE_DEV_CHANNELS_READ],
+            "cappedScopes": [SCOPE_DEV_MESSAGES_WRITE],
+            "roleDeniedScopes": [SCOPE_DEV_MESSAGES_WRITE],
+            "canSend": false,
+            "expiresAtMs": 1_700_000_000_000_i64,
+            "accessMinutes": 15,
+            "idleDays": 30,
+            "maxDays": 90,
+        })
+    );
+}

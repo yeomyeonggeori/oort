@@ -3432,8 +3432,12 @@ paths:
         with PKCE `S256` alone). Nothing is stored by this call. The answer is
         `no-store`. `serverHost` is the host of the operator's configured issuer,
         never a request header; `deviceName` is a label the connecting side chose and
-        is never verified; `canSend` says the request named `dev:messages:write`, so
-        the person may choose to let the tool send. A forged, expired, foreign or
+        is never verified; `approvableScopes`, `cappedScopes` and `roleDeniedScopes`
+        compare `requestedScopes` against the same workspace's current admin scope
+        ceiling and the caller's role ceiling (ADR-0216 D15~D16 · D29) so the consent
+        screen tells unrequested scopes apart from policy-blocked ones without issuing
+        any credential; `canSend` is `true` only when `dev:messages:write` is in
+        `approvableScopes`. A forged, expired, foreign or
         stale envelope — and a server that has the login arm closed — is one and the
         same 404 `dev_login_request_not_found`.
       security:
@@ -23504,13 +23508,18 @@ components:
     DevLoginPreviewResponse:
       type: object
       additionalProperties: false
-      required: [clientName, clientId, issuer, serverHost, workspaceId, workspaceName, memberDisplayName, role, deviceName, requestedScopes, canSend, expiresAtMs, accessMinutes, idleDays, maxDays]
+      required: [clientName, clientId, issuer, serverHost, workspaceId, workspaceName, memberDisplayName, role, deviceName, requestedScopes, approvableScopes, cappedScopes, roleDeniedScopes, canSend, expiresAtMs, accessMinutes, idleDays, maxDays]
       description: >
-        What a browser login (`oort login`) asks the person to approve (#4700). Every
+        What a browser login (`oort login`) asks the person to approve (#4700, #7448). Every
         field is server-derived or was validated when the request was signed. Unlike
         the optional fields of this file, `deviceName` is always present — a string, or
         `null` when the connecting side named none — because the consent screen
-        branches on it.
+        branches on it. `approvableScopes`, `cappedScopes` and `roleDeniedScopes` are
+        strict subsets of `requestedScopes` evaluated against this workspace's current
+        developer-access policy and the caller's role ceiling (ADR-0216 D15~D16 · D29):
+        scopes outside `requestedScopes` appear in none of them, and a scope blocked by
+        both ceilings appears in both `cappedScopes` and `roleDeniedScopes` while
+        staying absent from `approvableScopes`.
       properties:
         clientName:
           type: string
@@ -23551,9 +23560,38 @@ components:
           items:
             $ref: "#/components/schemas/DevScope"
           description: What the request named, `dev:identity` included, in `DevScope` order.
+        approvableScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `requestedScopes` currently allowed by both the workspace admin
+            scope ceiling and the caller's role ceiling (ADR-0216 D15~D16 · D29), in
+            `DevScope` order. Always includes `dev:identity`. For a guest, only
+            allowed read scopes remain.
+        cappedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `requestedScopes` currently blocked by the workspace admin scope
+            ceiling (`allowedScopes`), in `DevScope` order. Scopes the request did not
+            ask for are never listed here.
+        roleDeniedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `requestedScopes` currently blocked by the caller's role ceiling
+            (for a guest, requested scopes outside the read preset), in `DevScope`
+            order. Empty for `owner`, `admin` and `member`. Scopes the request did not
+            ask for are never listed here.
         canSend:
           type: boolean
-          description: The request named `dev:messages:write`, so the person may choose to let the tool send.
+          description: >
+            `true` only when `dev:messages:write` is in `approvableScopes` (requested,
+            within the workspace admin scope ceiling, and within the caller's role
+            ceiling).
         expiresAtMs:
           type: integer
           format: int64
