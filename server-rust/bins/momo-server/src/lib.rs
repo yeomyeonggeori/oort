@@ -1259,6 +1259,14 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/messages/{id}",
             patch(routes::messages::edit).delete(routes::messages::delete_message),
         )
+        // ADR-0199 증보 3 (#7508 A1) — privacy-preserving mention re-notification request.
+        // Full human app session only (absent from agent, developer-token, push-fetch,
+        // push-action, and signed-host route tables; handler checks FullPersonSession too).
+        .route(
+            "/v1/workspaces/{ws}/messages/{id}/mention-renotify",
+            post(routes::mention_renotify::request)
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024)),
+        )
         // ADR-0226 D5 · D10 (#6366) — batch resolve of structured message references for a
         // person's full app session only (absent from agent, developer-token, push-fetch,
         // push-action, and signed-host route tables; handler checks FullPersonSession too).

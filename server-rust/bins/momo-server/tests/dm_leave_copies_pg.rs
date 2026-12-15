@@ -1092,6 +1092,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "team memory; a human 1:1 is not memory-eligible",
     ),
     (
+        "mention_renotify_request",
+        "non-DM channel mention renotify request keys and timestamps only (no body copy; DMs ineligible, read joins live message and inbox_item under recipient's tenant tx, #7508)",
+    ),
+    (
         "message",
         "replies and quotes are messages under the same policy",
     ),
@@ -1210,6 +1214,10 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_serve_topics", "team memory"),
     ("mem_topic_item_visible", "team memory"),
     ("mem_verify_proposal_evidence", "team memory"),
+    (
+        "mention_renotify_request_guard_insert",
+        "mention_renotify_request BEFORE INSERT integrity guard, SECURITY INVOKER, runs as the writer under RLS (#7508)",
+    ),
 ];
 
 #[tokio::test]

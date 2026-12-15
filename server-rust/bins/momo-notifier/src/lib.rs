@@ -73,6 +73,7 @@ pub mod config;
 pub mod control_window_sweep;
 pub mod huddle_sweep;
 pub mod inbox_retention_sweep;
+pub mod mention_renotify_retention_sweep;
 pub mod provider;
 pub mod push;
 pub mod push_relay;
@@ -863,6 +864,21 @@ impl Notifier {
                                         shares.config.claim_batch_size,
                                     )
                                     .await;
+                                    // #7508 (ADR-0199 증보 3 R5): expired mention renotify
+                                    // requests (`retain_until < now()`). Two-pool: column-SELECT
+                                    // discovery on notifier pool, RLS-bound DELETE on momo_app.
+                                    let mention_renotify = mention_renotify_retention_sweep::sweep_expired_mention_renotify_requests(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &mention_renotify {
+                                        tracing::error!(
+                                            error = %error,
+                                            "mention renotify retention sweep failed"
+                                        );
+                                    }
                                     // ADR-0218 D2: restart-safe draft byte TTL sweep,
                                     // using this tick's existing NOBYPASSRLS pool.
                                     if let Err(error) = momo_expressions::sweep_expired(&shares.pool, &write_pool).await {
@@ -938,6 +954,7 @@ impl Notifier {
                                         (Ok(_), Ok(_)) => ledger
                                             .and(raw_payloads)
                                             .and(tool_messages)
+                                            .and(mention_renotify)
                                             .map(|_| ()),
                                     }
                                 },

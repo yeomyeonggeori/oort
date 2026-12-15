@@ -175,6 +175,8 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/memory.rs", "evidence_for_digests_in_tx", "message", 1, Floor, "memory route"),
     ("crates/momo-messaging/src/memory.rs", "evidence_for_items_in_tx", "message", 1, Floor, "memory route"),
     ("crates/momo-messaging/src/memory.rs", "get_serving_in_tx", "message", 1, Floor, "memory route"),
+    ("crates/momo-messaging/src/mention_renotify.rs", "LATEST_VALID_MENTION_RENOTIFY_SQL", "message", 1, Floor, "recipient-only inbox mention renotify lookup joins live non-DM message in the recipient's tenant tx (#7508)"),
+    ("crates/momo-messaging/src/mention_renotify.rs", "request_mention_renotify_in_tx", "message", 1, Write, "mention renotify target check in the caller's tenant tx; non-DM active channel member author only, below-floor or missing answers the same 404 (#7508)"),
     ("crates/momo-messaging/src/message.rs", "PAGED_QUOTE_JOIN", "message", 1, Floor, "quote on a history page"),
     ("crates/momo-messaging/src/message.rs", "agent_auto_reply_streak_in_tx", "message", 2, Machine, "agent-to-agent gate"),
     ("crates/momo-messaging/src/message.rs", "agent_context_window_for_member_in_tx", "message", 4, Floor, "agent context; also read by the mention route"),

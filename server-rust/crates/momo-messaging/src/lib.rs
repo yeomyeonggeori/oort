@@ -95,6 +95,8 @@ pub mod member_avatar;
 pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
 pub mod memory;
+/// ADR-0199 증보 3 (#7508 A1) — privacy-preserving mention re-notification requests.
+pub mod mention_renotify;
 pub mod message;
 /// ADR-0162 addendum (#6710) — server-derived message origin for agent read surfaces.
 pub mod message_origin;
@@ -367,6 +369,15 @@ pub use memory::{
     MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT, MEM_ITEM_SEARCH_LIMIT_MAX,
     MEM_PROPOSAL_LIMIT_DEFAULT, MEM_PROPOSAL_LIMIT_MAX, MEM_TOPIC_LIMIT_DEFAULT,
     MEM_TOPIC_LIMIT_MAX,
+};
+pub use mention_renotify::{
+    body_mentions_only_single_target, delete_expired_mention_renotify_requests_in_tx,
+    is_message_age_eligible, latest_valid_mention_renotify_in_tx, mention_renotify_lock_keys,
+    parse_single_mention_target, request_mention_renotify_in_tx, retry_after_seconds,
+    workspaces_with_expired_mention_renotify_requests, MentionRenotifyOutcome,
+    MentionRenotifyReceipt, MentionRenotifyView, TargetMentionIdentity, GROUP_MENTION_WORDS,
+    LATEST_VALID_MENTION_RENOTIFY_SQL, MENTION_RENOTIFY_MAX_AGE_DAYS, MENTION_RENOTIFY_MAX_PER_24H,
+    MENTION_RENOTIFY_MIN_AGE_HOURS, MENTION_RENOTIFY_WINDOW_HOURS,
 };
 pub use message::{
     agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,

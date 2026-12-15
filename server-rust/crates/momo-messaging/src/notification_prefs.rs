@@ -432,6 +432,31 @@ pub struct Quiet {
     pub resumes_at_ms: Option<i64>,
 }
 
+/// Whether the member explicitly turned **both** phone and desktop surfaces off for
+/// `mentionHuman` (ADR-0199 증보 3 R3, ADR-0206 I5). A missing row, NULL `kinds`,
+/// missing cell, or wrong JSON type defaults to on (`false` here = not suppressed).
+pub fn mention_human_all_surfaces_off(kinds: Option<&Value>) -> bool {
+    let cells = parse_cells(kinds);
+    matches!(
+        cells.get(&NotificationKind::MentionHuman),
+        Some(Cells {
+            phone: Some(false),
+            desktop: Some(false),
+        })
+    )
+}
+
+/// Whether the stored work-hours schedule puts `now()` outside working hours (quiet).
+/// Unknown time zones or disabled/malformed schedules evaluate as not quiet (ADR-0206 D13).
+pub(crate) async fn is_schedule_quiet_now_in_tx(
+    conn: &mut PgConnection,
+    raw_schedule: Option<&Value>,
+) -> Result<bool, DbError> {
+    let schedule = raw_schedule.and_then(Schedule::from_json);
+    let (quiet, _) = evaluate_quiet(conn, schedule.as_ref()).await?;
+    Ok(quiet.active)
+}
+
 /// Evaluate a stored schedule now. A schedule that is off, absent or **whose zone the database no
 /// longer knows** is "no schedule": the second return value says the zone was unknown so the caller can
 /// log it — a stored name that stopped resolving (a tzdata change) must not break a read.
