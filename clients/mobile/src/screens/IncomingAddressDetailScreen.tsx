@@ -1,6 +1,5 @@
 import {serverSaysAbsent} from '@momo/core/features/capabilities/serverSurfaces';
 import {
-  canViewExternalWebhooks,
   externalWebhookErrorKey,
   filterVisibleIncomingAddresses,
   incomingAddressStatusKey,
@@ -13,7 +12,6 @@ import {
   type IncomingAddressSummary,
   type IncomingReceiptRecord,
 } from '@momo/core/features/webhooks/readonlyStatus';
-import {memberFor} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useMemo, useRef} from 'react';
 import {ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 
@@ -33,10 +31,12 @@ import {font, line, radius, SAFE_GUTTER, space, type Palette} from '../design/to
 import {StatusChip} from '../features/hostedAgents/StatusChip';
 import {useOnline} from '../features/inbox/useOnline';
 import {
+  useExternalWebhooksAccess,
   useIncomingAddresses,
   useIncomingAddressReceipts,
+  useObservedPrivateChannels,
 } from '../features/webhooks/queries';
-import {useChannels, useDirectory} from '../features/workspace/queries';
+import {useChannels} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {useSession} from '../session/useSession';
@@ -59,16 +59,20 @@ export default function IncomingAddressDetailScreen({
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const {member, workspaceId} = useSession();
-  const directoryQuery = useDirectory(workspaceId);
+  const {
+    directoryQuery,
+    guard,
+    rosterAuthDenied,
+    operatorDenied,
+    allowed,
+  } = useExternalWebhooksAccess(workspaceId, member);
   const channelsQuery = useChannels(workspaceId);
   const online = useOnline();
-
-  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
-  const allowed = canViewExternalWebhooks({
-    rosterReady: !directoryQuery.isPending,
-    memberKind: member.kind,
-    role: viewerRole,
-  });
+  const knownPrivateChannelIds = useObservedPrivateChannels(
+    workspaceId,
+    member.id,
+    channelsQuery.data,
+  );
 
   const listQuery = useIncomingAddresses(workspaceId, member.id, allowed);
   const refetchList = listQuery.refetch;
@@ -100,9 +104,12 @@ export default function IncomingAddressDetailScreen({
     }
   }, [allowed, channelSetKey, channelsQuery.isPending, refetchList, sessionScopeKey]);
 
+  const itemHidden = guard.hiddenIncomingIds.has(installationId.toLowerCase());
+
   const visibleAddress = useMemo<IncomingAddressSummary | undefined>(() => {
     if (
       !allowed ||
+      itemHidden ||
       directoryQuery.isPending ||
       channelsQuery.isPending ||
       listQuery.isPending ||
@@ -112,12 +119,17 @@ export default function IncomingAddressDetailScreen({
       return undefined;
     }
     const channels = channelsQuery.data ?? [];
-    const visible = filterVisibleIncomingAddresses(listQuery.data ?? [], channels);
+    const visible = filterVisibleIncomingAddresses(
+      listQuery.data ?? [],
+      channels,
+      knownPrivateChannelIds,
+    );
     return visible.find(
       row => row.id.toLowerCase() === installationId.toLowerCase(),
     );
   }, [
     allowed,
+    itemHidden,
     directoryQuery.isPending,
     channelsQuery.isPending,
     channelsQuery.isError,
@@ -125,11 +137,12 @@ export default function IncomingAddressDetailScreen({
     listQuery.isPending,
     listQuery.isError,
     listQuery.data,
+    knownPrivateChannelIds,
     installationId,
   ]);
 
-  // Only fetch receipts AFTER confirming allowed AND address is visible (never fetch for hidden private channels).
-  const canFetchReceipts = allowed && visibleAddress !== undefined;
+  // Only fetch receipts AFTER confirming allowed AND address is visible (never fetch for hidden/404 items).
+  const canFetchReceipts = allowed && !itemHidden && visibleAddress !== undefined;
 
   const receiptsQuery = useIncomingAddressReceipts(
     workspaceId,
@@ -139,8 +152,11 @@ export default function IncomingAddressDetailScreen({
   );
 
   const denied =
+    operatorDenied ||
+    rosterAuthDenied ||
     (!directoryQuery.isPending && !allowed) ||
     isExternalWebhookOperatorDenied(listQuery.error) ||
+    isExternalWebhookOperatorDenied(channelsQuery.error) ||
     isExternalWebhookOperatorDenied(receiptsQuery.error);
 
   const listNotFound = isExternalWebhookNotFound(listQuery.error);
@@ -148,6 +164,7 @@ export default function IncomingAddressDetailScreen({
 
   const loadError =
     !denied &&
+    !itemHidden &&
     !listNotFound &&
     !receiptsNotFound &&
     (listQuery.isError || channelsQuery.isError);
@@ -155,7 +172,8 @@ export default function IncomingAddressDetailScreen({
   const itemUnavailable =
     !denied &&
     !loadError &&
-    (listNotFound ||
+    (itemHidden ||
+      listNotFound ||
       receiptsNotFound ||
       (!directoryQuery.isPending &&
         !channelsQuery.isPending &&

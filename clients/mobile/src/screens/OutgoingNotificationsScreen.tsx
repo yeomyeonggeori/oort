@@ -1,5 +1,4 @@
 import {
-  canViewExternalWebhooks,
   externalWebhookErrorKey,
   filterVisibleOutgoingNotifications,
   isExternalWebhookOperatorDenied,
@@ -8,7 +7,6 @@ import {
   outgoingNotificationStatusKey,
   type OutgoingNotificationSummary,
 } from '@momo/core/features/webhooks/readonlyStatus';
-import {memberFor} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 
@@ -28,8 +26,12 @@ import {useStyles} from '../design/theme';
 import {font, line, SAFE_GUTTER, space, type Palette} from '../design/tokens';
 import {StatusChip} from '../features/hostedAgents/StatusChip';
 import {useOnline} from '../features/inbox/useOnline';
-import {useOutgoingNotifications} from '../features/webhooks/queries';
-import {useChannels, useDirectory} from '../features/workspace/queries';
+import {
+  useExternalWebhooksAccess,
+  useObservedPrivateChannels,
+  useOutgoingNotifications,
+} from '../features/webhooks/queries';
+import {useChannels} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {useSession} from '../session/useSession';
@@ -63,16 +65,20 @@ export default function OutgoingNotificationsScreen({
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const {member, workspaceId} = useSession();
-  const directoryQuery = useDirectory(workspaceId);
+  const {
+    directoryQuery,
+    guard,
+    rosterAuthDenied,
+    operatorDenied,
+    allowed,
+  } = useExternalWebhooksAccess(workspaceId, member);
   const channelsQuery = useChannels(workspaceId);
   const online = useOnline();
-
-  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
-  const allowed = canViewExternalWebhooks({
-    rosterReady: !directoryQuery.isPending,
-    memberKind: member.kind,
-    role: viewerRole,
-  });
+  const knownPrivateChannelIds = useObservedPrivateChannels(
+    workspaceId,
+    member.id,
+    channelsQuery.data,
+  );
 
   const listQuery = useOutgoingNotifications(workspaceId, member.id, allowed);
   const refetch = listQuery.refetch;
@@ -117,7 +123,11 @@ export default function OutgoingNotificationsScreen({
     }
     const raw = listQuery.data ?? [];
     const channels = channelsQuery.data ?? [];
-    const filtered = filterVisibleOutgoingNotifications(raw, channels);
+    const filtered = filterVisibleOutgoingNotifications(
+      raw,
+      channels,
+      knownPrivateChannelIds,
+    ).filter(item => !guard.hiddenOutgoingIds.has(item.id.toLowerCase()));
     const nameById = new Map(
       channels.map(channel => [channel.id.toLowerCase(), channel.name]),
     );
@@ -151,6 +161,8 @@ export default function OutgoingNotificationsScreen({
     listQuery.isPending,
     listQuery.isError,
     listQuery.data,
+    knownPrivateChannelIds,
+    guard.hiddenOutgoingIds,
     formatMessage,
   ]);
 
@@ -160,15 +172,20 @@ export default function OutgoingNotificationsScreen({
     {active: active && allowed},
   );
 
-  const state: OutgoingNotificationsViewState = directoryQuery.isPending
-    ? 'loading'
-    : !allowed || isExternalWebhookOperatorDenied(listQuery.error)
+  const state: OutgoingNotificationsViewState =
+    operatorDenied || rosterAuthDenied
       ? 'denied'
-      : listQuery.isPending || channelsQuery.isPending
+      : directoryQuery.isPending
         ? 'loading'
-        : listQuery.isError || channelsQuery.isError
-          ? 'error'
-          : 'ready';
+        : !allowed ||
+            isExternalWebhookOperatorDenied(listQuery.error) ||
+            isExternalWebhookOperatorDenied(channelsQuery.error)
+          ? 'denied'
+          : listQuery.isPending || channelsQuery.isPending
+            ? 'loading'
+            : listQuery.isError || channelsQuery.isError
+              ? 'error'
+              : 'ready';
 
   const loadError = listQuery.isError ? listQuery.error : channelsQuery.error;
 

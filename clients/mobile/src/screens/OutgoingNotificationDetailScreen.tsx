@@ -1,6 +1,5 @@
 import {serverSaysAbsent} from '@momo/core/features/capabilities/serverSurfaces';
 import {
-  canViewExternalWebhooks,
   externalWebhookErrorKey,
   filterVisibleOutgoingNotifications,
   isExternalWebhookNotFound,
@@ -15,7 +14,6 @@ import {
   type OutgoingDeliveryRecord,
   type OutgoingNotificationSummary,
 } from '@momo/core/features/webhooks/readonlyStatus';
-import {memberFor} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useMemo, useRef} from 'react';
 import {ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 
@@ -35,10 +33,12 @@ import {font, line, radius, SAFE_GUTTER, space, type Palette} from '../design/to
 import {StatusChip} from '../features/hostedAgents/StatusChip';
 import {useOnline} from '../features/inbox/useOnline';
 import {
+  useExternalWebhooksAccess,
+  useObservedPrivateChannels,
   useOutgoingNotificationDeliveries,
   useOutgoingNotifications,
 } from '../features/webhooks/queries';
-import {useChannels, useDirectory} from '../features/workspace/queries';
+import {useChannels} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {useSession} from '../session/useSession';
@@ -60,16 +60,20 @@ export default function OutgoingNotificationDetailScreen({
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const {member, workspaceId} = useSession();
-  const directoryQuery = useDirectory(workspaceId);
+  const {
+    directoryQuery,
+    guard,
+    rosterAuthDenied,
+    operatorDenied,
+    allowed,
+  } = useExternalWebhooksAccess(workspaceId, member);
   const channelsQuery = useChannels(workspaceId);
   const online = useOnline();
-
-  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
-  const allowed = canViewExternalWebhooks({
-    rosterReady: !directoryQuery.isPending,
-    memberKind: member.kind,
-    role: viewerRole,
-  });
+  const knownPrivateChannelIds = useObservedPrivateChannels(
+    workspaceId,
+    member.id,
+    channelsQuery.data,
+  );
 
   const listQuery = useOutgoingNotifications(workspaceId, member.id, allowed);
   const refetchList = listQuery.refetch;
@@ -101,9 +105,12 @@ export default function OutgoingNotificationDetailScreen({
     }
   }, [allowed, channelSetKey, channelsQuery.isPending, refetchList, sessionScopeKey]);
 
+  const itemHidden = guard.hiddenOutgoingIds.has(subscriptionId.toLowerCase());
+
   const visibleNotification = useMemo<OutgoingNotificationSummary | undefined>(() => {
     if (
       !allowed ||
+      itemHidden ||
       directoryQuery.isPending ||
       channelsQuery.isPending ||
       listQuery.isPending ||
@@ -116,12 +123,14 @@ export default function OutgoingNotificationDetailScreen({
     const visible = filterVisibleOutgoingNotifications(
       listQuery.data ?? [],
       channels,
+      knownPrivateChannelIds,
     );
     return visible.find(
       row => row.id.toLowerCase() === subscriptionId.toLowerCase(),
     );
   }, [
     allowed,
+    itemHidden,
     directoryQuery.isPending,
     channelsQuery.isPending,
     channelsQuery.isError,
@@ -129,11 +138,13 @@ export default function OutgoingNotificationDetailScreen({
     listQuery.isPending,
     listQuery.isError,
     listQuery.data,
+    knownPrivateChannelIds,
     subscriptionId,
   ]);
 
-  // Never fetch deliveries until allowed AND notification is confirmed visible (never for hidden private channels).
-  const canFetchDeliveries = allowed && visibleNotification !== undefined;
+  // Never fetch deliveries until allowed AND notification is confirmed visible (never for hidden/404 items).
+  const canFetchDeliveries =
+    allowed && !itemHidden && visibleNotification !== undefined;
 
   const deliveriesQuery = useOutgoingNotificationDeliveries(
     workspaceId,
@@ -143,8 +154,11 @@ export default function OutgoingNotificationDetailScreen({
   );
 
   const denied =
+    operatorDenied ||
+    rosterAuthDenied ||
     (!directoryQuery.isPending && !allowed) ||
     isExternalWebhookOperatorDenied(listQuery.error) ||
+    isExternalWebhookOperatorDenied(channelsQuery.error) ||
     isExternalWebhookOperatorDenied(deliveriesQuery.error);
 
   const listNotFound = isExternalWebhookNotFound(listQuery.error);
@@ -152,6 +166,7 @@ export default function OutgoingNotificationDetailScreen({
 
   const loadError =
     !denied &&
+    !itemHidden &&
     !listNotFound &&
     !deliveriesNotFound &&
     (listQuery.isError || channelsQuery.isError);
@@ -159,7 +174,8 @@ export default function OutgoingNotificationDetailScreen({
   const itemUnavailable =
     !denied &&
     !loadError &&
-    (listNotFound ||
+    (itemHidden ||
+      listNotFound ||
       deliveriesNotFound ||
       (!directoryQuery.isPending &&
         !channelsQuery.isPending &&

@@ -3,7 +3,6 @@ import {
   glossaryEntry,
 } from '@momo/core/features/ai/aiHubModel';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
-import {memberFor} from '@momo/core/features/workspace/directory';
 import React, {useMemo} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 
@@ -19,15 +18,14 @@ import {useStyles} from '../design/theme';
 import {font, space, type Palette} from '../design/tokens';
 import {
   aiSheetSections,
-  canShowExternalWebhookEntries,
   macChip,
   myToolsGateOpen,
   PERSONAL_BADGE,
   personalAgentRows,
 } from '../features/ai/aiSheetModel';
 import {useWorkHosts} from '../features/agents/queries';
+import {useExternalWebhooksAccess} from '../features/webhooks/queries';
 import {macState, ownMacs, type HarnessKey} from '../features/work/ask/model';
-import {useDirectory} from '../features/workspace/queries';
 import {haptics} from '../lib/haptics';
 import {useSession} from '../session/useSession';
 import {useFormatMessage} from '../i18n/useFormatMessage';
@@ -155,17 +153,12 @@ function SheetBody({
   const afterClose = usePageSheetAction();
   const open = gateOpen ?? myToolsGateOpen();
 
-  const directory = useDirectory(workspaceId);
+  const {directoryQuery: directory, allowed: canManageExternalWebhooks} =
+    useExternalWebhooksAccess(workspaceId, member);
   const personal = useMemo(
     () => personalAgentRows(directory.directory.members, member.id),
     [directory.directory.members, member.id],
   );
-  const viewerRole = memberFor(directory.directory, member.id)?.role;
-  const canManageExternalWebhooks = canShowExternalWebhookEntries({
-    rosterReady: !directory.isPending,
-    memberKind: member.kind,
-    role: viewerRole,
-  });
   const sections = aiSheetSections({
     gateOpen: open,
     personal,

@@ -46,13 +46,18 @@ export function isExternalWebhookAdminRole(role: string | null | undefined): boo
 /**
  * Only a human workspace owner or admin sees external webhook entry rows or
  * issues read requests. Non-admin members (including signal-assigned people and
- * channel admins), guests, agents, and unresolved rosters get `false`.
+ * channel admins), guests, agents, unresolved rosters, and rosters whose latest
+ * refresh was denied (401/403) get `false`.
  */
 export function canViewExternalWebhooks(input: {
   rosterReady: boolean;
+  rosterError?: unknown;
   memberKind: string | null | undefined;
   role: string | null | undefined;
 }): boolean {
+  if (isExternalWebhookAuthDenied(input.rosterError)) {
+    return false;
+  }
   return (
     input.rosterReady &&
     input.memberKind === "human" &&
@@ -81,6 +86,36 @@ function visibleChannelMap(
     map.set(channelIdKey(channel.id), channel);
   }
   return map;
+}
+
+function restrictedChannelIdSet(
+  ids: ReadonlySet<string> | readonly string[] | undefined
+): Set<string> {
+  const set = new Set<string>();
+  if (!ids) return set;
+  for (const id of ids) {
+    set.add(channelIdKey(id));
+  }
+  return set;
+}
+
+/**
+ * Collects channel IDs observed as `private` or forbidden (`dm`, `group_dm`,
+ * `confidential`). Passing the accumulated set into the visibility filters lets
+ * leaving a private channel hide its items immediately even when server rows
+ * omit `channelKind`, without hiding unjoined public channels.
+ */
+export function collectRestrictedChannelIds(
+  channels: readonly VisibleChannelFact[],
+  previous?: ReadonlySet<string> | readonly string[]
+): Set<string> {
+  const set = restrictedChannelIdSet(previous);
+  for (const channel of channels) {
+    if (channel.kind === "private" || isForbiddenChannelKind(channel.kind)) {
+      set.add(channelIdKey(channel.id));
+    }
+  }
+  return set;
 }
 
 type WireChannelKind = "public" | "private" | "dm" | "group_dm" | "confidential";
@@ -257,19 +292,27 @@ export function parseIncomingAddresses(
 /**
  * Defense-in-depth channel visibility filter (ADR-0115 증보 1 · ADR-0229 R19).
  *
- * Real engine `GET /webhooks` rows omit `channelKind`, so when a channel is not
- * in the viewer's live unarchived joined channels we fail closed unless the
- * server explicitly tagged the row as `channelKind: "public"`. That ensures
- * leaving a private channel immediately hides its addresses even while a prior
- * list is still in memory.
+ * Real engine `GET /webhooks` rows omit `channelKind` and already exclude
+ * unjoined private channels on the server while returning unjoined public
+ * channels to workspace admins. Therefore:
+ *  - Joined archived or forbidden-kind channels are always hidden.
+ *  - Channels NOT in the viewer's joined list are hidden ONLY when confirmed
+ *    private/restricted (explicitly tagged `channelKind: "private"` on the
+ *    wire, or previously observed as private/restricted in this session before
+ *    leaving via `knownPrivateChannelIds`).
+ *  - Channels that cannot be distinguished as private from server values stay
+ *    visible so unjoined public-channel addresses remain accessible to admins.
  */
 export function filterVisibleIncomingAddresses(
   rows: readonly IncomingAddressSummary[],
-  visibleChannels: readonly VisibleChannelFact[]
+  visibleChannels: readonly VisibleChannelFact[],
+  knownPrivateChannelIds?: ReadonlySet<string> | readonly string[]
 ): IncomingAddressSummary[] {
   const byId = visibleChannelMap(visibleChannels);
+  const knownRestricted = restrictedChannelIdSet(knownPrivateChannelIds);
   return rows.filter((row) => {
-    const channel = byId.get(channelIdKey(row.channelId));
+    const key = channelIdKey(row.channelId);
+    const channel = byId.get(key);
     if (channel) {
       if (channel.archivedAtMs !== undefined) return false;
       if (isForbiddenChannelKind(channel.kind)) return false;
@@ -278,7 +321,10 @@ export function filterVisibleIncomingAddresses(
       }
       return channel.kind === "public" || channel.kind === "private";
     }
-    return row.channelKind === "public";
+    if (row.channelKind === "private" || knownRestricted.has(key)) {
+      return false;
+    }
+    return true;
   });
 }
 
@@ -642,18 +688,20 @@ export function parseOutgoingNotifications(
 /**
  * Defense-in-depth channel visibility filter (ADR-0233 D4 · ADR-0229 R19).
  *
- * Workspace-scoped notifications stay visible; channel-scoped notifications
- * whose channel is missing from the viewer's live unarchived joined channels
- * fail closed unless the server explicitly tagged `channelKind: "public"`
- * (and not private). That hides private-channel notifications immediately when
- * channel leave updates before the subscription list refetches, even if the
- * server omitted `channelKind`/`privateChannel`.
+ * Workspace-scoped notifications stay visible. Channel-scoped notifications
+ * hide joined archived/forbidden channels and any non-joined channel confirmed
+ * private/restricted (wire `privateChannel`/`channelKind: "private"`, or
+ * previously observed as private/restricted in `knownPrivateChannelIds` before
+ * leaving). Unjoined channels that cannot be distinguished as private from
+ * server values stay visible so unjoined public channels are not hidden.
  */
 export function filterVisibleOutgoingNotifications(
   rows: readonly OutgoingNotificationSummary[],
-  visibleChannels: readonly VisibleChannelFact[]
+  visibleChannels: readonly VisibleChannelFact[],
+  knownPrivateChannelIds?: ReadonlySet<string> | readonly string[]
 ): OutgoingNotificationSummary[] {
   const byId = visibleChannelMap(visibleChannels);
+  const knownRestricted = restrictedChannelIdSet(knownPrivateChannelIds);
   return rows.filter((row) => {
     if (
       row.scope === "workspace" &&
@@ -664,14 +712,22 @@ export function filterVisibleOutgoingNotifications(
     }
     if (row.channelIds.length === 0) return false;
     return row.channelIds.every((id) => {
-      const channel = byId.get(channelIdKey(id));
+      const key = channelIdKey(id);
+      const channel = byId.get(key);
       if (channel) {
         if (channel.archivedAtMs !== undefined) return false;
         if (isForbiddenChannelKind(channel.kind)) return false;
         if (row.isPrivateChannel) return channel.kind === "private";
         return channel.kind === "public" || channel.kind === "private";
       }
-      return !row.isPrivateChannel && row.channelKind === "public";
+      if (
+        row.isPrivateChannel ||
+        row.channelKind === "private" ||
+        knownRestricted.has(key)
+      ) {
+        return false;
+      }
+      return true;
     });
   });
 }
@@ -977,6 +1033,10 @@ export function outgoingFailureClassKey(
 
 export function isExternalWebhookOperatorDenied(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
+}
+
+export function isExternalWebhookAuthDenied(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 401);
 }
 
 export function isExternalWebhookNotFound(error: unknown): boolean {

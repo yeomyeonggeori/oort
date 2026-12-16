@@ -23,6 +23,7 @@ import { parseInstallations, webhookModeName, webhookStatusChip } from "./model"
 import * as readonlyApi from "./readonlyApi";
 import {
   canViewExternalWebhooks,
+  collectRestrictedChannelIds,
   externalWebhookErrorKey,
   filterVisibleIncomingAddresses,
   filterVisibleOutgoingNotifications,
@@ -30,6 +31,7 @@ import {
   incomingReceiptOutcomeKey,
   incomingRejectionReasonKey,
   incomingWebhookModeKey,
+  isExternalWebhookAuthDenied,
   outgoingDeliveryOutcomeKey,
   outgoingDisabledReasonKey,
   outgoingEventKindKey,
@@ -77,15 +79,38 @@ const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 describe("canViewExternalWebhooks (role gate)", () => {
-  it("allows human owner and admin once roster is ready, refuses non-admins and pending rosters", () => {
+  it("allows human owner and admin once roster is ready, refuses non-admins, pending rosters, and 401/403 roster errors", () => {
     expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "human", role: "owner" })).toBe(true);
     expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "human", role: "admin" })).toBe(true);
+    expect(
+      canViewExternalWebhooks({ rosterReady: true, rosterError: null, memberKind: "human", role: "owner" })
+    ).toBe(true);
     // Negative controls: non-admin assigned member, guest, agent, unresolved roster
     expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "human", role: "member" })).toBe(false);
     expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "human", role: "guest" })).toBe(false);
     expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "agent", role: "admin" })).toBe(false);
     expect(canViewExternalWebhooks({ rosterReady: false, memberKind: "human", role: "owner" })).toBe(false);
     expect(canViewExternalWebhooks({ rosterReady: true, memberKind: "human", role: undefined })).toBe(false);
+    // High 2: stale owner/admin role MUST be invalidated when latest roster refresh returned 403 or 401
+    expect(
+      canViewExternalWebhooks({
+        rosterReady: true,
+        rosterError: new ApiError(403, "workspace membership required"),
+        memberKind: "human",
+        role: "owner",
+      })
+    ).toBe(false);
+    expect(
+      canViewExternalWebhooks({
+        rosterReady: true,
+        rosterError: new ApiError(401, "session expired"),
+        memberKind: "human",
+        role: "admin",
+      })
+    ).toBe(false);
+    expect(isExternalWebhookAuthDenied(new ApiError(403, "forbidden"))).toBe(true);
+    expect(isExternalWebhookAuthDenied(new ApiError(401, "unauthorized"))).toBe(true);
+    expect(isExternalWebhookAuthDenied(new ApiError(500, "server error"))).toBe(false);
   });
 });
 
@@ -212,7 +237,8 @@ describe("recent history cap (50) and rejection vs delivery failure distinction"
     }));
 
     const receipts = parseIncomingReceipts({ receipts: rawReceipts }, INST_1);
-    expect(receipts).toHaveLength(WEBHOOK_RECENT_HISTORY_LIMIT);
+    expect(WEBHOOK_RECENT_HISTORY_LIMIT).toBe(50);
+    expect(receipts).toHaveLength(50);
     expect(receipts[0].id).toBe("rcpt-064");
     expect(receipts[49].id).toBe("rcpt-015");
     expect(JSON.stringify(receipts)).not.toContain(BODY_MARKER);
@@ -235,7 +261,7 @@ describe("recent history cap (50) and rejection vs delivery failure distinction"
     }));
 
     const deliveries = parseOutgoingDeliveries({ deliveries: rawDeliveries }, SUB_1);
-    expect(deliveries).toHaveLength(WEBHOOK_RECENT_HISTORY_LIMIT);
+    expect(deliveries).toHaveLength(50);
     expect(deliveries[0].id).toBe("dlv-061");
     expect(deliveries[49].id).toBe("dlv-012");
     expect(JSON.stringify(deliveries)).not.toContain(BODY_MARKER);
@@ -458,7 +484,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     ]);
   });
 
-  it("hides left or unjoined channels immediately when real server responses omit channelKind, while keeping explicitly public unjoined channels", () => {
+  it("keeps unjoined public channels visible when real server rows omit channelKind, while hiding confirmed private channels immediately on leave", () => {
     const joinedBeforeLeave = [
       { id: CH_PUBLIC, kind: "public", name: "general" },
       { id: CH_PRIVATE_IN, kind: "private", name: "secret-in" },
@@ -468,6 +494,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
       { id: CH_PUBLIC, kind: "public", name: "general" },
       { id: CH_ARCHIVED, kind: "public", name: "old-public", archivedAtMs: 1_700_000_000_000 },
     ];
+    const knownRestricted = collectRestrictedChannelIds(joinedBeforeLeave);
 
     // Real engine WebhookInstallationDto omits channelKind and workspaceId
     const incomingRealShape = parseIncomingAddresses(
@@ -480,8 +507,8 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             mode: "native",
             label: "공개 주소",
             status: "active",
-            createdAtMs: 5000,
-            updatedAtMs: 5000,
+            createdAtMs: 6000,
+            updatedAtMs: 6000,
           },
           {
             id: "019f9b10-0000-7000-8000-000000000202",
@@ -489,6 +516,17 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             authorMemberId: "019f9b10-0000-7000-8000-000000000101",
             mode: "native",
             label: "비공개 채널 주소(종류 미기재)",
+            status: "active",
+            createdAtMs: 5000,
+            updatedAtMs: 5000,
+          },
+          {
+            // Real engine response for an unjoined public channel: NO channelKind field
+            id: "019f9b10-0000-7000-8000-000000000205",
+            channelId: CH_PUBLIC_UNJOINED,
+            authorMemberId: "019f9b10-0000-7000-8000-000000000101",
+            mode: "native",
+            label: "미가입 공개 주소(실제 응답)",
             status: "active",
             createdAtMs: 4000,
             updatedAtMs: 4000,
@@ -502,6 +540,16 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             status: "active",
             createdAtMs: 3000,
             updatedAtMs: 3000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000206",
+            channelId: CH_PRIVATE_OUT,
+            channelKind: "private",
+            mode: "native",
+            label: "미가입 비공개 주소(명시적 비공개)",
+            status: "active",
+            createdAtMs: 2500,
+            updatedAtMs: 2500,
           },
           {
             id: "019f9b10-0000-7000-8000-000000000204",
@@ -519,13 +567,27 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     );
 
     expect(
-      filterVisibleIncomingAddresses(incomingRealShape, joinedBeforeLeave).map((r) => r.label)
-    ).toEqual(["공개 주소", "비공개 채널 주소(종류 미기재)", "미가입 공개 주소(명시적 공개)"]);
+      filterVisibleIncomingAddresses(incomingRealShape, joinedBeforeLeave, knownRestricted).map(
+        (r) => r.label
+      )
+    ).toEqual([
+      "공개 주소",
+      "비공개 채널 주소(종류 미기재)",
+      "미가입 공개 주소(실제 응답)",
+      "미가입 공개 주소(명시적 공개)",
+    ]);
 
-    // Channel leave reflected before installations list refetches -> immediately hidden
+    // Private channel leave reflected before installations list refetches -> immediately hidden,
+    // while unjoined public channel (even without channelKind) stays visible.
     expect(
-      filterVisibleIncomingAddresses(incomingRealShape, joinedAfterLeave).map((r) => r.label)
-    ).toEqual(["공개 주소", "미가입 공개 주소(명시적 공개)"]);
+      filterVisibleIncomingAddresses(incomingRealShape, joinedAfterLeave, knownRestricted).map(
+        (r) => r.label
+      )
+    ).toEqual([
+      "공개 주소",
+      "미가입 공개 주소(실제 응답)",
+      "미가입 공개 주소(명시적 공개)",
+    ]);
 
     // Channel-scoped outgoing notifications without channelKind/privateChannel
     const outgoingRealShape = parseOutgoingNotifications(
@@ -540,8 +602,8 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             scope: "workspace",
             enabled: true,
             deliveryFailureCount: 0,
-            createdAtMs: 4000,
-            updatedAtMs: 4000,
+            createdAtMs: 5000,
+            updatedAtMs: 5000,
           },
           {
             id: "019f9b10-0000-7000-8000-000000000302",
@@ -552,6 +614,19 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             eventKinds: ["mention"],
             scope: "channel",
             channelIds: [CH_PRIVATE_IN],
+            enabled: true,
+            deliveryFailureCount: 0,
+            createdAtMs: 4000,
+            updatedAtMs: 4000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000304",
+            workspaceId: WS_A,
+            format: "oort",
+            url: "https://unjoined-public.example.com/events",
+            eventKinds: ["mention"],
+            scope: "channel",
+            channelIds: [CH_PUBLIC_UNJOINED],
             enabled: true,
             deliveryFailureCount: 0,
             createdAtMs: 3000,
@@ -577,17 +652,23 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     );
 
     expect(
-      filterVisibleOutgoingNotifications(outgoingRealShape, joinedBeforeLeave).map((r) => r.id)
+      filterVisibleOutgoingNotifications(outgoingRealShape, joinedBeforeLeave, knownRestricted).map(
+        (r) => r.id
+      )
     ).toEqual([
       "019f9b10-0000-7000-8000-000000000301",
       "019f9b10-0000-7000-8000-000000000302",
+      "019f9b10-0000-7000-8000-000000000304",
       "019f9b10-0000-7000-8000-000000000303",
     ]);
 
     expect(
-      filterVisibleOutgoingNotifications(outgoingRealShape, joinedAfterLeave).map((r) => r.id)
+      filterVisibleOutgoingNotifications(outgoingRealShape, joinedAfterLeave, knownRestricted).map(
+        (r) => r.id
+      )
     ).toEqual([
       "019f9b10-0000-7000-8000-000000000301",
+      "019f9b10-0000-7000-8000-000000000304",
       "019f9b10-0000-7000-8000-000000000303",
     ]);
   });

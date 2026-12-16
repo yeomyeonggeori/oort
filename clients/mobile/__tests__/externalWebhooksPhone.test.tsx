@@ -52,15 +52,18 @@ const MEMBER_ID = '11111111-1111-4111-8111-111111111103';
 const CH_PUBLIC = '33333333-3333-4333-8333-333333333301';
 const CH_PRIVATE_IN = '33333333-3333-4333-8333-333333333302';
 const CH_PRIVATE_OUT = '33333333-3333-4333-8333-333333333303';
+const CH_PUBLIC_UNJOINED = '33333333-3333-4333-8333-333333333304';
 
 const INST_PUBLIC = '44444444-4444-4444-8444-444444444401';
 const INST_PRIVATE_IN = '44444444-4444-4444-8444-444444444402';
 const INST_PRIVATE_OUT = '44444444-4444-4444-8444-444444444403';
+const INST_PUBLIC_UNJOINED = '44444444-4444-4444-8444-444444444404';
 const INST_WS_B = '44444444-4444-4444-8444-444444444499';
 
 const SUB_WS = '55555555-5555-4555-8555-555555555501';
 const SUB_PRIVATE_IN = '55555555-5555-4555-8555-555555555502';
 const SUB_PRIVATE_OUT = '55555555-5555-4555-8555-555555555503';
+const SUB_PUBLIC_UNJOINED = '55555555-5555-4555-8555-555555555504';
 const SUB_WS_B = '55555555-5555-4555-8555-555555555599';
 
 const SECRET_MARKER = 'whsec_00000000000000000000000000000000';
@@ -288,8 +291,13 @@ function collectAllTreeStrings(
   return out;
 }
 
-function collectAccessibilityStrings(node: unknown, out: string[] = []): string[] {
-  if (!node || typeof node !== 'object') return out;
+function collectAccessibilityStrings(
+  node: unknown,
+  out: string[] = [],
+  seen = new Set<unknown>(),
+): string[] {
+  if (!node || typeof node !== 'object' || seen.has(node)) return out;
+  seen.add(node);
   const candidate = node as {
     props?: Record<string, unknown>;
     children?: unknown[];
@@ -303,10 +311,31 @@ function collectAccessibilityStrings(node: unknown, out: string[] = []): string[
   if (Array.isArray(candidate.children)) {
     for (const child of candidate.children) {
       if (typeof child === 'string') out.push(child);
-      else collectAccessibilityStrings(child, out);
+      else collectAccessibilityStrings(child, out, seen);
     }
   }
   return out;
+}
+
+function assertPaneAndAppClean(
+  viewJson: unknown,
+  paneTestId: string,
+  globalForbidden: readonly string[],
+  paneForbidden: readonly string[],
+): void {
+  const allVisible = collectAllTreeStrings(viewJson).join('\n');
+  const allSpoken = collectAccessibilityStrings(viewJson).join('\n');
+  for (const token of globalForbidden) {
+    expect(allVisible).not.toContain(token);
+    expect(allSpoken).not.toContain(token);
+  }
+  const pane = screen.getByTestId(paneTestId);
+  const paneVisible = collectAllTreeStrings(pane).join('\n');
+  const paneSpoken = collectAccessibilityStrings(pane).join('\n');
+  for (const token of [...globalForbidden, ...paneForbidden]) {
+    expect(paneVisible).not.toContain(token);
+    expect(paneSpoken).not.toContain(token);
+  }
 }
 
 function installFetch(cfg: MockConfig): jest.Mock {
@@ -667,6 +696,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     setSession(member);
     let inPrivateChannel = true;
     let holdListRefetch = false;
+    const releaseHeldRefetches: Array<() => void> = [];
 
     const sharedClient = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: 60_000}},
@@ -686,7 +716,11 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
         });
       }
       if (url.endsWith('/webhooks')) {
-        if (holdListRefetch) return new Promise<Response>(() => undefined);
+        if (holdListRefetch) {
+          return new Promise<Response>(resolve => {
+            releaseHeldRefetches.push(() => resolve(reply(200, {installations: []})));
+          });
+        }
         // Real engine WebhookInstallationDto shape: NO channelKind, NO workspaceId
         return reply(200, {
           installations: [
@@ -744,6 +778,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       expect(spoken).not.toContain(prior);
     }
     view.unmount();
+    for (const release of releaseHeldRefetches) release();
     await sharedClient.cancelQueries();
     sharedClient.clear();
   });
@@ -822,6 +857,8 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     let deliveries404 = false;
     let holdListRefetch = false;
 
+    let deliveryFetchCount = 0;
+    const releaseHeldRefetches: Array<() => void> = [];
     const sharedClient = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: 60_000}},
     });
@@ -840,7 +877,11 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
         });
       }
       if (url.endsWith('/event-subscriptions')) {
-        if (holdListRefetch) return new Promise<Response>(() => undefined);
+        if (holdListRefetch) {
+          return new Promise<Response>(resolve => {
+            releaseHeldRefetches.push(() => resolve(reply(200, {eventSubscriptions: []})));
+          });
+        }
         // Channel-scoped subscription WITHOUT channelKind/privateChannel
         return reply(200, {
           eventSubscriptions: [
@@ -862,6 +903,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
         });
       }
       if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        deliveryFetchCount += 1;
         if (deliveries404) return reply(404, {error: {message: 'not found'}});
         return reply(200, {deliveries: makeDeliveries(SUB_PRIVATE_IN, 3)});
       }
@@ -887,7 +929,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       within(screen.getByTestId('outgoing-detail-scope')).getByText('#ops-private'),
     ).toBeTruthy();
 
-    // 1) Deliveries 404 hides title + summary + deliveries even while list is still cached
+    // 1) Deliveries 404 hides title + summary + deliveries and blocks further delivery fetches until server re-allows
     deliveries404 = true;
     await act(async () => {
       await sharedClient.invalidateQueries({
@@ -902,11 +944,21 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain(prior);
     }
 
-    // Restore deliveries to verify channel leave without channelKind
+    // Cannot re-request deliveries while hidden by 404
+    const countAfter404 = deliveryFetchCount;
     deliveries404 = false;
     await act(async () => {
       await sharedClient.invalidateQueries({
         queryKey: ['external-webhooks-readonly', 'outgoing-deliveries'],
+      });
+    });
+    expect(deliveryFetchCount).toBe(countAfter404);
+    expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy();
+
+    // Server re-allows via fresh list refresh -> deliveries reload so we can verify channel leave
+    await act(async () => {
+      await sharedClient.invalidateQueries({
+        queryKey: ['external-webhooks-readonly', 'outgoing-notifications'],
       });
     });
     await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
@@ -937,6 +989,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain(prior);
     }
     view.unmount();
+    for (const release of releaseHeldRefetches) release();
     await sharedClient.cancelQueries();
     sharedClient.clear();
   });
@@ -1016,6 +1069,739 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     view.unmount();
     await sharedClient.cancelQueries();
     sharedClient.clear();
+  });
+
+  it('Low 회귀 — AppShell에서 공간만(WS_A→WS_B) 또는 계정만(ADMIN_A→ADMIN_B) 바꿔도 전환 첫 화면부터 외부 연결 층과 이전 값이 0건이다', async () => {
+    const adminAWsA = makeMember(ADMIN_A_ID, WS_A, 'admin-a');
+    const adminAWsB = makeMember(ADMIN_A_ID, WS_B, 'admin-a');
+    const adminBWsB = makeMember(ADMIN_B_ID, WS_B, 'admin-b');
+    setSession(adminAWsA);
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes(`/workspaces/${WS_A}/webhooks/`) && url.endsWith('/receipts')) {
+        return reply(200, {receipts: makeReceipts(INST_PUBLIC, 2)});
+      }
+      if (url.includes(`/workspaces/${WS_A}/webhooks`)) {
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes(`/workspaces/${WS_B}/webhooks/`) && url.endsWith('/receipts')) {
+        return reply(200, {receipts: makeReceipts(INST_WS_B, 2)});
+      }
+      if (url.includes(`/workspaces/${WS_B}/webhooks`)) {
+        return reply(200, {
+          installations: [
+            {
+              id: INST_WS_B,
+              workspaceId: WS_B,
+              channelId: CH_PUBLIC,
+              mode: 'native',
+              label: '공간 B 전용 주소',
+              status: 'active',
+              createdAtMs: 2000,
+              updatedAtMs: 2000,
+            },
+          ],
+        });
+      }
+      if (url.includes(`/workspaces/${WS_A}/roster`)) {
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes(`/workspaces/${WS_B}/roster`)) {
+        return reply(200, {
+          members: [
+            ...makeRoster(ADMIN_A_ID, WS_B, 'owner'),
+            ...makeRoster(ADMIN_B_ID, WS_B, 'owner'),
+          ],
+        });
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        const ws = url.includes(WS_B) ? WS_B : WS_A;
+        return reply(200, {
+          channels: [{id: CH_PUBLIC, workspaceId: ws, kind: 'public', name: 'general', muted: false}],
+        });
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={adminAWsA} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // Open detail in WS_A as ADMIN_A
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      fireEvent.press(await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`)));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('QA 피드백 주소');
+
+      // 1) Workspace-only change (same member ID, WS_A -> WS_B)
+      setSession(adminAWsB);
+      view.rerender(
+        <ThemeProvider>
+          <QueryClientProvider client={sharedClient}>
+            <AppShell member={adminAWsB} />
+          </QueryClientProvider>
+        </ThemeProvider>,
+      );
+      expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull();
+      expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull();
+      expect(collectAllTreeStrings(view.toJSON()).join('\n')).not.toContain('QA 피드백 주소');
+      expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain('QA 피드백 주소');
+
+      // Open detail in WS_B as ADMIN_A
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      fireEvent.press(await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_WS_B}`)));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('공간 B 전용 주소');
+
+      // 2) Account-only change (same workspace WS_B, ADMIN_A -> ADMIN_B)
+      setSession(adminBWsB);
+      view.rerender(
+        <ThemeProvider>
+          <QueryClientProvider client={sharedClient}>
+            <AppShell member={adminBWsB} />
+          </QueryClientProvider>
+        </ThemeProvider>,
+      );
+      expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull();
+      expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull();
+      expect(collectAllTreeStrings(view.toJSON()).join('\n')).not.toContain('공간 B 전용 주소');
+      expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain('공간 B 전용 주소');
+    } finally {
+      view.unmount();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('High 1 회귀(AppShell 받는 주소) — 받기 기록 200 대조는 목록 유지, 404는 해당 비공개 항목을 목록·낭독에서도 제거, 403은 전체 차단', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let receiptsStatus = 200;
+    let receiptsCalls = 0;
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.endsWith('/webhooks')) {
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        receiptsCalls += 1;
+        if (receiptsStatus !== 200) {
+          return reply(receiptsStatus, {error: {message: 'denied or missing'}});
+        }
+        return reply(200, {receipts: makeReceipts(INST_PRIVATE_IN, 3)});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // Open AI sheet -> incoming list -> private detail
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      await waitFor(() => expect(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeTruthy());
+      fireEvent.press(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+
+      // 200 control: refetch receipts -> go back -> item remains in list
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'incoming-receipts'],
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      fireEvent.press(within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      expect(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeTruthy();
+
+      // Re-open private detail -> 404 hides detail AND removes item from list beneath
+      fireEvent.press(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      receiptsStatus = 404;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'incoming-receipts'],
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-unavailable')).toBeTruthy());
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-address-detail-pane',
+        ['내가 든 비공개 주소', 'rcpt-002'],
+        ['ops-private'],
+      );
+
+      // Further receipt invalidation issues 0 requests while hidden
+      const callsAfter404 = receiptsCalls;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'incoming-receipts'],
+        });
+      });
+      expect(receiptsCalls).toBe(callsAfter404);
+
+      // Go back to list: 404 item (title + private channel) is 0 in both visible text and VoiceOver
+      fireEvent.press(within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      expect(screen.queryByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeNull();
+      expect(screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`)).toBeTruthy();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-addresses-pane',
+        ['내가 든 비공개 주소'],
+        ['ops-private'],
+      );
+
+      // Open remaining public item -> 403 operator denial hides ENTIRE external webhooks (detail + list + AiSheet)
+      receiptsStatus = 200;
+      fireEvent.press(screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`));
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-summary')).toBeTruthy());
+      receiptsStatus = 403;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'incoming-receipts'],
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
+
+      // Go back to list -> list is ALREADY denied with 0 prior items in visible text & VoiceOver
+      fireEvent.press(within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      expect(screen.getByTestId('incoming-addresses-denied')).toBeTruthy();
+      expect(screen.queryByTestId(`incoming-address-row-${INST_PUBLIC}`)).toBeNull();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-addresses-pane',
+        ['QA 피드백 주소', '내가 든 비공개 주소'],
+        ['ops-private'],
+      );
+
+      // Go back to home -> AiSheet also hides both external webhook entries until roster reconfirms admin
+      fireEvent.press(within(screen.getByTestId('incoming-addresses-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull());
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // Server re-allows via fresh roster confirmation -> entries return
+      receiptsStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
+      });
+      await waitFor(() => expect(screen.getByTestId('ai-row-incoming')).toBeTruthy());
+      expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy();
+    } finally {
+      view.unmount();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('High 1 회귀(AppShell 보내는 알림) — 배달 기록 200 대조는 목록 유지, 404는 해당 비공개 항목을 목록·낭독에서도 제거, 403은 전체 차단', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let deliveriesStatus = 200;
+    let deliveriesCalls = 0;
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        return reply(200, {eventSubscriptions: DEFAULT_OUTGOING});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        deliveriesCalls += 1;
+        if (deliveriesStatus !== 200) {
+          return reply(deliveriesStatus, {error: {message: 'denied or missing'}});
+        }
+        const subId = url.includes(SUB_PRIVATE_IN) ? SUB_PRIVATE_IN : SUB_WS;
+        return reply(200, {deliveries: makeDeliveries(subId, 3)});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // Open AI sheet -> outgoing list -> private detail
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-outgoing')));
+      await waitFor(() => expect(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeTruthy());
+      fireEvent.press(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+
+      // 200 control: refetch deliveries -> go back -> item remains in list
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'outgoing-deliveries'],
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      fireEvent.press(within(screen.getByTestId('outgoing-notification-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('outgoing-notification-detail-pane')).toBeNull());
+      expect(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeTruthy();
+
+      // Re-open private detail -> 404 hides detail AND removes item from list beneath
+      fireEvent.press(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      deliveriesStatus = 404;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'outgoing-deliveries'],
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy());
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notification-detail-pane',
+        ['hooks.slack.com/••••0000', 'dlv-002'],
+        ['ops-private'],
+      );
+
+      const callsAfter404 = deliveriesCalls;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'outgoing-deliveries'],
+        });
+      });
+      expect(deliveriesCalls).toBe(callsAfter404);
+
+      // Go back to list: 404 item (masked destination + private channel) is 0 in visible text & VoiceOver
+      fireEvent.press(within(screen.getByTestId('outgoing-notification-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('outgoing-notification-detail-pane')).toBeNull());
+      expect(screen.queryByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeNull();
+      expect(screen.getByTestId(`outgoing-notification-row-${SUB_WS}`)).toBeTruthy();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notifications-pane',
+        ['hooks.slack.com/••••0000'],
+        ['ops-private'],
+      );
+
+      // Open remaining workspace subscription -> 403 hides ENTIRE external webhooks (detail + list + AiSheet)
+      deliveriesStatus = 200;
+      fireEvent.press(screen.getByTestId(`outgoing-notification-row-${SUB_WS}`));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      deliveriesStatus = 403;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: ['external-webhooks-readonly', 'outgoing-deliveries'],
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
+
+      // Go back to list -> list is ALREADY denied with 0 prior items in visible text & VoiceOver
+      fireEvent.press(within(screen.getByTestId('outgoing-notification-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('outgoing-notification-detail-pane')).toBeNull());
+      expect(screen.getByTestId('outgoing-notifications-denied')).toBeTruthy();
+      expect(screen.queryByTestId(`outgoing-notification-row-${SUB_WS}`)).toBeNull();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notifications-pane',
+        ['hooks.example.com', 'hooks.slack.com/••••0000'],
+        ['ops-private'],
+      );
+
+      // Go back to home -> AiSheet also hides both entries until roster confirms admin again
+      fireEvent.press(within(screen.getByTestId('outgoing-notifications-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('outgoing-notifications-pane')).toBeNull());
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      deliveriesStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
+      });
+      await waitFor(() => expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy());
+      expect(screen.getByTestId('ai-row-incoming')).toBeTruthy();
+    } finally {
+      view.unmount();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('High 2 회귀(양방향 AppShell) — 명부 갱신이 403으로 실패하면 이전 관리자 역할을 무효화해 입구·목록·상세·기록을 모두 막고, 명부 200 복구 시 다시 연다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let rosterStatus = 200;
+    let webhookReadCalls = 0;
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        if (rosterStatus !== 200) {
+          return reply(rosterStatus, {error: {message: 'not active workspace member'}});
+        }
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        webhookReadCalls += 1;
+        return reply(200, {receipts: makeReceipts(INST_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/webhooks')) {
+        webhookReadCalls += 1;
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        webhookReadCalls += 1;
+        return reply(200, {deliveries: makeDeliveries(SUB_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        webhookReadCalls += 1;
+        return reply(200, {eventSubscriptions: DEFAULT_OUTGOING});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // 1) Incoming: normal roster -> open list & private detail
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      fireEvent.press(await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('내가 든 비공개 주소');
+
+      // Roster refresh returns 403 while stale owner roster remains in cache
+      rosterStatus = 403;
+      const callsBeforeRoster403 = webhookReadCalls;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
+      });
+      expect(sharedClient.getQueryState(['roster', WS_A])?.data).toBeTruthy();
+      expect(sharedClient.getQueryState(['roster', WS_A])?.status).toBe('error');
+
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+      expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
+      expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-address-detail-pane',
+        ['내가 든 비공개 주소', 'rcpt-002'],
+        ['ops-private'],
+      );
+
+      // Back to list -> list is denied too, zero new webhook reads
+      fireEvent.press(within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      expect(screen.getByTestId('incoming-addresses-denied')).toBeTruthy();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-addresses-pane',
+        ['내가 든 비공개 주소', 'QA 피드백 주소'],
+        ['ops-private'],
+      );
+      expect(webhookReadCalls).toBe(callsBeforeRoster403);
+
+      // Back to home -> AI sheet hides both rows while roster is 403
+      fireEvent.press(within(screen.getByTestId('incoming-addresses-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull());
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // Roster recovers (200 owner) -> entries reappear; test Outgoing direction too
+      rosterStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
+      });
+      await waitFor(() => expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy());
+      fireEvent.press(screen.getByTestId('ai-row-outgoing'));
+      fireEvent.press(await waitFor(() => screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('hooks.slack.com/••••0000');
+
+      // Outgoing: roster refresh returns 403 -> detail & list & AiSheet immediately denied
+      rosterStatus = 403;
+      const callsBeforeOutgoingRoster403 = webhookReadCalls;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
+      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+      expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
+      expect(screen.queryByTestId('outgoing-deliveries-list')).toBeNull();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notification-detail-pane',
+        ['hooks.slack.com/••••0000', 'dlv-002'],
+        ['ops-private'],
+      );
+
+      fireEvent.press(within(screen.getByTestId('outgoing-notification-detail-pane')).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId('outgoing-notification-detail-pane')).toBeNull());
+      expect(screen.getByTestId('outgoing-notifications-denied')).toBeTruthy();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notifications-pane',
+        ['hooks.slack.com/••••0000', 'hooks.example.com'],
+        ['ops-private'],
+      );
+      expect(webhookReadCalls).toBe(callsBeforeOutgoingRoster403);
+
+      // Roster recovers (200 owner) -> outgoing list & detail re-fetch and render normally
+      rosterStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
+      });
+      await waitFor(() => expect(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeTruthy());
+      fireEvent.press(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('hooks.slack.com/••••0000');
+    } finally {
+      view.unmount();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('Medium 1 회귀 — 실제 서버 응답(channelKind 없음)에서 미가입 공개 채널은 보이고, 비공개 채널에서 빠지면 즉시 가려진다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let inPrivateChannel = true;
+    let holdListRefetch = false;
+    const releaseHeldRefetches: Array<() => void> = [];
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'admin')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        // Admin has NOT joined CH_PUBLIC_UNJOINED
+        return reply(200, {
+          channels: inPrivateChannel
+            ? [
+                {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+                {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+              ]
+            : [{id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false}],
+        });
+      }
+      if (url.endsWith('/webhooks')) {
+        if (holdListRefetch) {
+          return new Promise<Response>(resolve => {
+            releaseHeldRefetches.push(() => resolve(reply(200, {installations: []})));
+          });
+        }
+        // Real engine WebhookInstallationDto shape: NO channelKind, NO workspaceId
+        return reply(200, {
+          installations: [
+            {
+              id: INST_PUBLIC_UNJOINED,
+              channelId: CH_PUBLIC_UNJOINED,
+              authorMemberId: ADMIN_A_ID,
+              mode: 'native',
+              label: '미가입 공개 채널 주소',
+              status: 'active',
+              createdAtMs: 1_770_000_040_000,
+              updatedAtMs: 1_770_000_040_000,
+            },
+            {
+              id: INST_PRIVATE_IN,
+              channelId: CH_PRIVATE_IN,
+              authorMemberId: ADMIN_A_ID,
+              mode: 'native',
+              label: '가입 비공개 채널 주소',
+              status: 'active',
+              createdAtMs: 1_770_000_030_000,
+              updatedAtMs: 1_770_000_030_000,
+            },
+          ],
+        });
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        if (holdListRefetch) {
+          return new Promise<Response>(resolve => {
+            releaseHeldRefetches.push(() => resolve(reply(200, {eventSubscriptions: []})));
+          });
+        }
+        return reply(200, {
+          eventSubscriptions: [
+            {
+              id: SUB_PUBLIC_UNJOINED,
+              workspaceId: WS_A,
+              format: 'oort',
+              url: 'https://unjoined-public.example.com/hook',
+              eventKinds: ['mention'],
+              scope: 'channel',
+              channelIds: [CH_PUBLIC_UNJOINED],
+              enabled: true,
+              deliveryFailureCount: 0,
+              createdAtMs: 1_770_000_040_000,
+              updatedAtMs: 1_770_000_040_000,
+            },
+            {
+              id: SUB_PRIVATE_IN,
+              workspaceId: WS_A,
+              format: 'slack',
+              url: SLACK_SECRET_URL,
+              urlMasked: 'hooks.slack.com/••••0000',
+              eventKinds: ['mention'],
+              scope: 'channel',
+              channelIds: [CH_PRIVATE_IN],
+              enabled: true,
+              deliveryFailureCount: 0,
+              createdAtMs: 1_770_000_030_000,
+              updatedAtMs: 1_770_000_030_000,
+            },
+          ],
+        });
+      }
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <SessionProvider member={member}>
+            <IncomingAddressesScreen onBack={jest.fn()} onOpenAddress={jest.fn()} />
+            <OutgoingNotificationsScreen onBack={jest.fn()} onOpenNotification={jest.fn()} />
+          </SessionProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    try {
+      // Unjoined public channel (without channelKind) IS visible alongside joined private channel
+      await waitFor(() => expect(screen.getByTestId(`incoming-address-row-${INST_PUBLIC_UNJOINED}`)).toBeTruthy());
+      expect(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId(`outgoing-notification-row-${SUB_PUBLIC_UNJOINED}`)).toBeTruthy());
+      expect(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeTruthy();
+
+      // Leave private channel while list refetches are held -> private channel items disappear immediately,
+      // while unjoined public channel items stay visible!
+      inPrivateChannel = false;
+      holdListRefetch = true;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: ['channels', WS_A]});
+      });
+
+      await waitFor(() => expect(screen.queryByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeNull());
+      expect(screen.queryByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeNull();
+      expect(screen.getByTestId(`incoming-address-row-${INST_PUBLIC_UNJOINED}`)).toBeTruthy();
+      expect(screen.getByTestId(`outgoing-notification-row-${SUB_PUBLIC_UNJOINED}`)).toBeTruthy();
+      const visible = collectAllTreeStrings(view.toJSON()).join('\n');
+      const spoken = collectAccessibilityStrings(view.toJSON()).join('\n');
+      for (const leaked of ['가입 비공개 채널 주소', 'hooks.slack.com/••••0000', 'ops-private']) {
+        expect(visible).not.toContain(leaked);
+        expect(spoken).not.toContain(leaked);
+      }
+    } finally {
+      view.unmount();
+      for (const release of releaseHeldRefetches) release();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
   });
 });
 

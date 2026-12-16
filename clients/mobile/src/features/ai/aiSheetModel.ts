@@ -118,6 +118,7 @@ interface AiSheetSections {
 
 export function canShowExternalWebhookEntries(input: {
   rosterReady: boolean;
+  rosterError?: unknown;
   memberKind: string | null | undefined;
   role: string | null | undefined;
 }): boolean {
