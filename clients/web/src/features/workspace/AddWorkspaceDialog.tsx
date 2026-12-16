@@ -10,14 +10,15 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ChevronRight, Link as LinkIcon, Loader2, LogIn, Plus, type LucideIcon } from "lucide-react";
+import { ChevronRight, Link as LinkIcon, LogIn, Plus, type LucideIcon } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   restoreDialogOpenerFocus,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
@@ -858,88 +859,75 @@ function AddWorkspacePanel({
         if (create.isPending || adding || (created && step === "create")) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle className="break-keep text-display">
-          {title}
-        </DialogTitle>
-        {/* 고정 머리라 스크롤 상자 밖이고, 어떤 창 높이에서도 보인다. */}
-        <DialogDescription className="break-keep">{description}</DialogDescription>
-      </div>
+      <DialogHeader title={title} description={description} />
 
       {step === "choose" ? (
         <>
-          <div
-            className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4"
-            data-testid="add-workspace-choices"
-          >
-            {/* 아홉 칸이 다 찼다: 「이미 계정이 있어요」는 숨기지 않고 까닭과 함께 잠긴다. 「초대로 참여」는 열려 있다(다른
-                서버의 옛 길은 칸을 쓰지 않고, 이 서버의 초대는 링크를 넣은 뒤 멈춘다). 만들기는 칸을 쓰지 않는다. */}
-            {slotsFull && (
-              <InlineBanner
-                tone="neutral"
-                message={formatMessage("workspace.switch.reauthSlotsFull")}
-                testId="add-workspace-full"
+          <DialogBody>
+            <div className="flex min-w-0 flex-col gap-2" data-testid="add-workspace-choices">
+              {/* 아홉 칸이 다 찼다: 「이미 계정이 있어요」는 숨기지 않고 까닭과 함께 잠긴다. 「초대로 참여」는 열려 있다(다른
+                  서버의 옛 길은 칸을 쓰지 않고, 이 서버의 초대는 링크를 넣은 뒤 멈춘다). 만들기는 칸을 쓰지 않는다. */}
+              {slotsFull && (
+                <InlineBanner
+                  tone="neutral"
+                  message={formatMessage("workspace.switch.reauthSlotsFull")}
+                  testId="add-workspace-full"
+                />
+              )}
+              <ChoiceCard
+                icon={LinkIcon}
+                title={formatMessage("workspace.add.joinTitle")}
+                lead={formatMessage(IS_TAURI ? "workspace.add.joinLead" : "workspace.add.joinLeadWeb")}
+                onChoose={() => {
+                  setJoinOrigin("join");
+                  goTo("join", "join");
+                }}
+                buttonRef={joinCardRef}
+                onKeyDown={onCardKey}
+                testId="add-workspace-choose-join"
               />
-            )}
-            <ChoiceCard
-              icon={LinkIcon}
-              title={formatMessage("workspace.add.joinTitle")}
-              lead={formatMessage(IS_TAURI ? "workspace.add.joinLead" : "workspace.add.joinLeadWeb")}
-              onChoose={() => {
-                setJoinOrigin("join");
-                goTo("join", "join");
-              }}
-              buttonRef={joinCardRef}
-              onKeyDown={onCardKey}
-              testId="add-workspace-choose-join"
-            />
-            <ChoiceCard
-              icon={LogIn}
-              title={formatMessage("workspace.add.signInTitle")}
-              lead={formatMessage(
-                slotsFull ? "workspace.switch.reauthSlotsFull" : "workspace.add.signInLead"
-              )}
-              unavailable={slotsFull}
-              onChoose={() => {
-                clearAccountForm();
-                goTo("sign-in", "sign-in-workspace");
-              }}
-              buttonRef={signInCardRef}
-              onKeyDown={onCardKey}
-              testId="add-workspace-choose-sign-in"
-            />
-            <ChoiceCard
-              icon={Plus}
-              title={formatMessage("workspace.add.createTitle")}
-              lead={formatMessage(
-                confirmedNonOperator
-                  ? "workspace.add.createLeadNotOperator"
-                  : "workspace.add.createLead"
-              )}
-              unavailable={confirmedNonOperator}
-              onChoose={() => goTo("create", "name")}
-              buttonRef={createCardRef}
-              onKeyDown={onCardKey}
-              testId="add-workspace-choose-create"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              data-testid="add-workspace-cancel"
-            >
-              {formatMessage("workspace.add.cancel")}
-            </Button>
-          </div>
+              <ChoiceCard
+                icon={LogIn}
+                title={formatMessage("workspace.add.signInTitle")}
+                lead={formatMessage(
+                  slotsFull ? "workspace.switch.reauthSlotsFull" : "workspace.add.signInLead"
+                )}
+                unavailable={slotsFull}
+                onChoose={() => {
+                  clearAccountForm();
+                  goTo("sign-in", "sign-in-workspace");
+                }}
+                buttonRef={signInCardRef}
+                onKeyDown={onCardKey}
+                testId="add-workspace-choose-sign-in"
+              />
+              <ChoiceCard
+                icon={Plus}
+                title={formatMessage("workspace.add.createTitle")}
+                lead={formatMessage(
+                  confirmedNonOperator
+                    ? "workspace.add.createLeadNotOperator"
+                    : "workspace.add.createLead"
+                )}
+                unavailable={confirmedNonOperator}
+                onChoose={() => goTo("create", "name")}
+                buttonRef={createCardRef}
+                onKeyDown={onCardKey}
+                testId="add-workspace-choose-create"
+              />
+            </div>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.cancel")}
+            onCancel={() => onOpenChange(false)}
+            cancelTestId="add-workspace-cancel"
+          />
         </>
       ) : step === "link" ? (
         <>
           {/* 로그인한 채 받은 링크(ADR-0227 D8 · I-9): 이 걸음은 아무것도 더하거나 바꾸지 않는다. 「계속」을 눌러야
               참여 걸음으로 간다. 초점은 단추가 아니라 이 묶음으로 온다(Enter 한 번이 고르지 않은 일을 내지 않게). */}
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
+          <DialogBody>
             {slotsFull && linkAddsHere && (
               <InlineBanner
                 tone="neutral"
@@ -953,7 +941,7 @@ function AddWorkspacePanel({
               role="group"
               aria-label={title}
               aria-describedby={linkTargetId}
-              className="flex flex-col gap-2 rounded-lg border border-line p-3 focus-visible:focus-ring"
+              className="flex flex-col gap-2 rounded-lg bg-sheet p-3 focus-visible:focus-ring"
               data-testid="add-workspace-link-confirm"
             >
               <p
@@ -969,272 +957,249 @@ function AddWorkspacePanel({
                 </p>
               )}
             </div>
-          </div>
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              data-testid="add-workspace-link-cancel"
-            >
-              {formatMessage("workspace.add.cancel")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={offline || joinChecking || (slotsFull && linkAddsHere)}
-              aria-busy={joinChecking || undefined}
-              onClick={() => {
-                if (linkTarget) void routeJoinTarget(linkTarget, "link");
-              }}
-              data-testid="add-workspace-link-continue"
-            >
-              {joinChecking
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.cancel")}
+            onCancel={() => onOpenChange(false)}
+            cancelTestId="add-workspace-link-cancel"
+            primaryLabel={
+              joinChecking
                 ? formatMessage("workspace.add.joinChecking")
-                : formatMessage("workspace.add.joinNext")}
-            </Button>
-          </div>
+                : formatMessage("workspace.add.joinNext")
+            }
+            primaryDisabled={offline || (slotsFull && linkAddsHere)}
+            primaryBusy={joinChecking}
+            onPrimary={() => {
+              if (linkTarget) void routeJoinTarget(linkTarget, "link");
+            }}
+            primaryTestId="add-workspace-link-continue"
+          />
         </>
       ) : step === "join" ? (
         <>
-          {offline && (
-            <InlineBanner
-              tone="neutral"
-              message={<BlockedReason frame="doThisLater" />}
-              testId="add-workspace-join-offline"
-            />
-          )}
-          <form
-            id={JOIN_FORM_ID}
-            ref={joinFormRef}
-            onSubmit={submitJoin}
-            className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-          >
-            <WorkspaceDialogField
-              label={formatMessage("workspace.add.joinField")}
-              htmlFor="add-workspace-join-link"
-              hint={formatMessage("workspace.add.joinHint")}
-              error={joinError}
-            >
-              <Input
-                id="add-workspace-join-link"
-                ref={joinInputRef}
-                name="join-link"
-                value={joinLink}
-                onChange={(event) => {
-                  setJoinLink(event.target.value);
-                  setJoinError(null);
-                }}
-                autoComplete="off"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-invalid={joinError ? true : undefined}
-                aria-describedby={
-                  joinError
-                    ? "add-workspace-join-link-error"
-                    : "add-workspace-join-link-hint"
-                }
-                data-testid="add-workspace-join-link"
+          <DialogBody>
+            {offline && (
+              <InlineBanner
+                tone="neutral"
+                message={<BlockedReason frame="doThisLater" />}
+                testId="add-workspace-join-offline"
               />
-            </WorkspaceDialogField>
-          </form>
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => backToChoose("join")}
-              data-testid="add-workspace-back"
+            )}
+            <form
+              id={JOIN_FORM_ID}
+              ref={joinFormRef}
+              onSubmit={submitJoin}
+              className="flex min-w-0 flex-col gap-4"
             >
-              {formatMessage("workspace.add.back")}
-            </Button>
-            <Button
-              type="submit"
-              form={JOIN_FORM_ID}
-              size="sm"
-              disabled={offline || joinChecking}
-              aria-busy={joinChecking || undefined}
-              data-testid="add-workspace-join-next"
-            >
-              {joinChecking
-                ? formatMessage("workspace.add.joinChecking")
-                : formatMessage("workspace.add.joinNext")}
-            </Button>
-          </div>
-        </>
-      ) : isAccountStep ? (
-        <>
-          {offline && (
-            <InlineBanner
-              tone="neutral"
-              message={<BlockedReason frame="doThisLater" />}
-              testId="add-workspace-account-offline"
-            />
-          )}
-          <form
-            id={ACCOUNT_FORM_ID}
-            ref={accountFormRef}
-            onSubmit={submitAccount}
-            className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-            data-testid="add-workspace-account-form"
-          >
-            {step === "enter" && created ? (
-              // 채워 둔 값은 고칠 칸이 아니라 읽는 줄이다(X8): 들어갈 곳과 그 서버. 이메일은 알면 줄, 모르면 칸.
-              <KeyValueRows
-                rows={[
-                  {
-                    key: formatMessage("workspace.add.slugLabel"),
-                    value: (
-                      <span className="font-mono text-meta text-ink" data-testid="add-workspace-enter-slug">
-                        {created.slug}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: formatMessage("workspace.add.serverLabel"),
-                    value: (
-                      <span className="break-all text-meta text-ink" data-testid="add-workspace-enter-server">
-                        {currentServer}
-                      </span>
-                    ),
-                  },
-                  ...(enterEmailKnown
-                    ? [
-                        {
-                          key: formatMessage("auth.field.email"),
-                          value: (
-                            <span className="break-all text-meta text-ink" data-testid="add-workspace-enter-email">
-                              {email}
-                            </span>
-                          ),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            ) : null}
-            {step === "sign-in" && (
               <WorkspaceDialogField
-                label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
-                htmlFor="add-workspace-sign-in-workspace"
-                hint={formatMessage("workspace.add.workspaceHint")}
-                error={null}
+                label={formatMessage("workspace.add.joinField")}
+                htmlFor="add-workspace-join-link"
+                hint={formatMessage("workspace.add.joinHint")}
+                error={joinError}
               >
                 <Input
-                  id="add-workspace-sign-in-workspace"
-                  ref={signInWorkspaceRef}
-                  name="workspace"
-                  value={signInWorkspace}
-                  onChange={(event) => setSignInWorkspace(event.target.value)}
+                  id="add-workspace-join-link"
+                  ref={joinInputRef}
+                  name="join-link"
+                  value={joinLink}
+                  onChange={(event) => {
+                    setJoinLink(event.target.value);
+                    setJoinError(null);
+                  }}
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  disabled={adding}
-                  placeholder={formatMessage("auth.signIn.workspacePlaceholder")}
-                  aria-describedby="add-workspace-sign-in-workspace-hint"
-                  data-testid="add-workspace-sign-in-workspace"
+                  aria-invalid={joinError ? true : undefined}
+                  aria-describedby={
+                    joinError
+                      ? "add-workspace-join-link-error"
+                      : "add-workspace-join-link-hint"
+                  }
+                  data-testid="add-workspace-join-link"
                 />
               </WorkspaceDialogField>
+            </form>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.back")}
+            onCancel={() => backToChoose("join")}
+            cancelTestId="add-workspace-back"
+            primaryType="submit"
+            primaryForm={JOIN_FORM_ID}
+            primaryDisabled={offline}
+            primaryBusy={joinChecking}
+            primaryLabel={
+              joinChecking
+                ? formatMessage("workspace.add.joinChecking")
+                : formatMessage("workspace.add.joinNext")
+            }
+            primaryTestId="add-workspace-join-next"
+          />
+        </>
+      ) : isAccountStep ? (
+        <>
+          <DialogBody>
+            {offline && (
+              <InlineBanner
+                tone="neutral"
+                message={<BlockedReason frame="doThisLater" />}
+                testId="add-workspace-account-offline"
+              />
             )}
-            {(step !== "enter" || !enterEmailKnown) &&
-              accountField("email", {
+            <form
+              id={ACCOUNT_FORM_ID}
+              ref={accountFormRef}
+              onSubmit={submitAccount}
+              className="flex min-w-0 flex-col gap-4"
+              data-testid="add-workspace-account-form"
+            >
+              {step === "enter" && created ? (
+                // 채워 둔 값은 고칠 칸이 아니라 읽는 줄이다(X8): 들어갈 곳과 그 서버. 이메일은 알면 줄, 모르면 칸.
+                <KeyValueRows
+                  rows={[
+                    {
+                      key: formatMessage("workspace.add.slugLabel"),
+                      value: (
+                        <span className="font-mono text-meta text-ink" data-testid="add-workspace-enter-slug">
+                          {created.slug}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: formatMessage("workspace.add.serverLabel"),
+                      value: (
+                        <span className="break-all text-meta text-ink" data-testid="add-workspace-enter-server">
+                          {currentServer}
+                        </span>
+                      ),
+                    },
+                    ...(enterEmailKnown
+                      ? [
+                          {
+                            key: formatMessage("auth.field.email"),
+                            value: (
+                              <span className="break-all text-meta text-ink" data-testid="add-workspace-enter-email">
+                                {email}
+                              </span>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              ) : null}
+              {step === "sign-in" && (
+                <WorkspaceDialogField
+                  label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
+                  htmlFor="add-workspace-sign-in-workspace"
+                  hint={formatMessage("workspace.add.workspaceHint")}
+                  error={null}
+                >
+                  <Input
+                    id="add-workspace-sign-in-workspace"
+                    ref={signInWorkspaceRef}
+                    name="workspace"
+                    value={signInWorkspace}
+                    onChange={(event) => setSignInWorkspace(event.target.value)}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    disabled={adding}
+                    placeholder={formatMessage("auth.signIn.workspacePlaceholder")}
+                    aria-describedby="add-workspace-sign-in-workspace-hint"
+                    data-testid="add-workspace-sign-in-workspace"
+                  />
+                </WorkspaceDialogField>
+              )}
+              {(step !== "enter" || !enterEmailKnown) &&
+                accountField("email", {
+                  hint:
+                    step === "join-account"
+                      ? formatMessage("workspace.add.joinEmailHint")
+                      : formatMessage("workspace.add.emailHint"),
+                  autoComplete: "username",
+                })}
+              {accountField("password", {
                 hint:
-                  step === "join-account"
-                    ? formatMessage("workspace.add.joinEmailHint")
-                    : formatMessage("workspace.add.emailHint"),
-                autoComplete: "username",
+                  step === "enter"
+                    ? formatMessage("workspace.add.enterPasswordHint")
+                    : step === "join-account"
+                      ? formatMessage("workspace.add.joinPasswordHint")
+                      : formatMessage("workspace.add.passwordHint"),
+                autoComplete: step === "join-account" ? "new-password" : "current-password",
               })}
-            {accountField("password", {
-              hint:
-                step === "enter"
-                  ? formatMessage("workspace.add.enterPasswordHint")
-                  : step === "join-account"
-                    ? formatMessage("workspace.add.joinPasswordHint")
-                    : formatMessage("workspace.add.passwordHint"),
-              autoComplete: step === "join-account" ? "new-password" : "current-password",
-            })}
-            {step === "join-account" && (
-              <WorkspaceDialogField
-                label={formatMessage("auth.join.displayName")}
-                htmlFor="add-workspace-display-name"
-                hint={formatMessage("auth.join.displayNameHint")}
-                error={null}
-              >
-                <Input
-                  id="add-workspace-display-name"
-                  name="display-name"
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  autoComplete="name"
-                  disabled={adding}
-                  aria-describedby="add-workspace-display-name-hint"
-                  data-testid="add-workspace-display-name"
-                />
-              </WorkspaceDialogField>
-            )}
-            {addError && (
-              <p className="text-meta text-danger" role="alert" data-testid="add-workspace-account-error">
-                {addError}
-              </p>
-            )}
-          </form>
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={adding}
-              onClick={() => {
-                if (step === "sign-in") {
-                  backToChoose("sign-in");
-                } else if (step === "enter") {
-                  clearAccountForm();
-                  goTo("create", null);
-                } else if (joinOrigin === "link") {
-                  clearAccountForm();
-                  goTo("link", "link");
-                } else {
-                  clearAccountForm();
-                  goTo("join", "join");
-                }
-              }}
-              data-testid="add-workspace-account-back"
-            >
-              {formatMessage("workspace.add.back")}
-            </Button>
-            {/* 진행 중은 비활성이 아니라 바쁜 것이다(만들기와 같은 규율). 오프라인은 진짜 할 수 없는 일이라 disabled. */}
-            <Button
-              type="submit"
-              form={ACCOUNT_FORM_ID}
-              size="sm"
-              disabled={offline}
-              aria-busy={adding || undefined}
-              data-testid="add-workspace-account-submit"
-            >
-              {adding && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {adding
+              {step === "join-account" && (
+                <WorkspaceDialogField
+                  label={formatMessage("auth.join.displayName")}
+                  htmlFor="add-workspace-display-name"
+                  hint={formatMessage("auth.join.displayNameHint")}
+                  error={null}
+                >
+                  <Input
+                    id="add-workspace-display-name"
+                    name="display-name"
+                    value={displayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                    autoComplete="name"
+                    disabled={adding}
+                    aria-describedby="add-workspace-display-name-hint"
+                    data-testid="add-workspace-display-name"
+                  />
+                </WorkspaceDialogField>
+              )}
+              {addError && (
+                <p className="text-meta text-danger" role="alert" data-testid="add-workspace-account-error">
+                  {addError}
+                </p>
+              )}
+            </form>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.back")}
+            cancelDisabled={adding}
+            onCancel={() => {
+              if (step === "sign-in") {
+                backToChoose("sign-in");
+              } else if (step === "enter") {
+                clearAccountForm();
+                goTo("create", null);
+              } else if (joinOrigin === "link") {
+                clearAccountForm();
+                goTo("link", "link");
+              } else {
+                clearAccountForm();
+                goTo("join", "join");
+              }
+            }}
+            cancelTestId="add-workspace-account-back"
+            primaryType="submit"
+            primaryForm={ACCOUNT_FORM_ID}
+            primaryDisabled={offline}
+            primaryBusy={adding}
+            primaryLabel={
+              adding
                 ? formatMessage("auth.signIn.submitting")
                 : formatMessage(
                     step === "join-account" ? "workspace.add.joinSubmit" : "auth.signIn.submit"
-                  )}
-            </Button>
-          </div>
+                  )
+            }
+            primaryTestId="add-workspace-account-submit"
+          />
         </>
       ) : step === "confirm" ? (
         <>
           {/* 확인은 이 표면 안의 걸음이다(README §3.4). 다른 서버만 여기에 온다: 웹은 새 탭, 데스크탑은 복사 뒤
               로그아웃(지금 서버의 초대는 창 안의 참여 칸으로 간다). 초점은 위험 단추가 아니라 이 묶음으로 온다. */}
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
+          <DialogBody>
             <div
               ref={confirmRef}
               tabIndex={-1}
               role="group"
               aria-label={title}
               aria-describedby={confirmTargetId}
-              className="rounded-lg border border-line p-3 focus-visible:focus-ring"
+              className="rounded-lg bg-sheet p-3 focus-visible:focus-ring"
               data-testid="add-workspace-join-confirm"
             >
               {pasteLink ? (
@@ -1265,32 +1230,20 @@ function AddWorkspacePanel({
                 </p>
               )}
             </div>
-          </div>
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                joinOrigin === "link" ? goTo("link", "link") : goTo("join", "join")
-              }
-              data-testid="add-workspace-confirm-back"
-            >
-              {formatMessage("workspace.add.back")}
-            </Button>
-            {pasteLink ? (
-              // 보통의 로그아웃이다: 주소에 링크를 얹지 않는다. 로그인 화면은 지금 서버로 서고, 넘어갈 서버는 사람이 고른다.
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => logout()}
-                data-testid="add-workspace-join-signout"
-              >
-                {formatMessage("workspace.add.joinPasteAction")}
-              </Button>
-            ) : openHref ? (
-              <Button asChild size="sm">
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.back")}
+            onCancel={() =>
+              joinOrigin === "link" ? goTo("link", "link") : goTo("join", "join")
+            }
+            cancelTestId="add-workspace-confirm-back"
+            primaryLabel={pasteLink ? formatMessage("workspace.add.joinPasteAction") : undefined}
+            primaryTone={pasteLink ? "destructive" : "default"}
+            onPrimary={pasteLink ? () => logout() : undefined}
+            primaryTestId={pasteLink ? "add-workspace-join-signout" : undefined}
+          >
+            {!pasteLink && openHref ? (
+              <Button asChild>
                 <a
                   href={openHref}
                   target="_blank"
@@ -1302,13 +1255,13 @@ function AddWorkspacePanel({
                 </a>
               </Button>
             ) : null}
-          </div>
+          </DialogFooter>
         </>
       ) : created ? (
         <>
           {/* 폼 분기와 같은 구조다: 내용은 스크롤 상자 안에, 나가는 길은 상자 밖 바닥에 늘 보인다(design-review
               2차 B1, 실측). 「레일에 타일이 생겼어요」는 두지 않는다: 타일은 들어간 뒤에 생긴다(X8). */}
-          <div className="scrollbar-visible flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
+          <DialogBody scrollClassName="scrollbar-visible">
             {/* 아홉 칸이 다 찼으면 「들어가기」는 잠기고 그 까닭이 여기 선다(첫 장과 같은 문장). */}
             {slotsFull && (
               <InlineBanner
@@ -1358,175 +1311,145 @@ function AddWorkspacePanel({
                 ]}
               />
             </div>
-          </div>
+          </DialogBody>
           {/* 「들어가기」가 이 장의 기본 동작이고, 「나중에 들어가기」가 이름 붙은 출구다. 폰 폭에서 44로 자란다. */}
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="tap-target"
-              onClick={() => onOpenChange(false)}
-              data-testid="add-workspace-done"
-            >
-              {formatMessage("workspace.add.enterLater")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="tap-target"
-              disabled={slotsFull}
-              onClick={startEnter}
-              data-testid="add-workspace-enter"
-            >
-              {formatMessage("auth.signIn.submit")}
-            </Button>
-          </div>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.enterLater")}
+            onCancel={() => onOpenChange(false)}
+            cancelTestId="add-workspace-done"
+            primaryLabel={formatMessage("auth.signIn.submit")}
+            primaryDisabled={slotsFull}
+            onPrimary={startEnter}
+            primaryTestId="add-workspace-enter"
+          />
         </>
       ) : inCreate && operatorDenied ? (
-        <div className="flex flex-col gap-3 p-4">
-          <OperatorNotice
-            who={formatMessage("workspace.create.operatorOnly")}
-            contact={formatMessage("workspace.add.operatorContact")}
-          />
-          <div className="flex items-center justify-end gap-2">
+        <>
+          <DialogBody>
+            <OperatorNotice
+              who={formatMessage("workspace.create.operatorOnly")}
+              contact={formatMessage("workspace.add.operatorContact")}
+            />
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.back")}
+            onCancel={() => {
+              create.reset();
+              backToChoose("create");
+            }}
+            cancelTestId="add-workspace-back"
+          >
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              onClick={() => {
-                create.reset();
-                backToChoose("create");
-              }}
-              data-testid="add-workspace-back"
-            >
-              {formatMessage("workspace.add.back")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
               onClick={() => onOpenChange(false)}
               data-testid="add-workspace-close"
             >
               {formatMessage("common.action.close")}
             </Button>
-          </div>
-        </div>
+          </DialogFooter>
+        </>
       ) : (
         <>
-          {/* 오프라인이면 만들 수 없다고 말하고 버튼을 잠근다 (R-1 5장): 생성은
-              데드라인이 걸린 REST 한 번이라 끊긴 채로 누르면 15초 뒤 실패가
-              돌아온다. 설정 화면과 같은 사실을 같은 문장으로 말한다. */}
-          {offline && (
-            <InlineBanner
-              tone="neutral"
-              message={<BlockedReason frame="createWorkspaceLater" />}
-              testId="add-workspace-offline"
-            />
-          )}
-
-          <form
-            id={FORM_ID}
-            ref={formRef}
-            onSubmit={submit}
-            className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-          >
-            <WorkspaceDialogField
-              label={formatMessage("workspace.create.nameLabel")}
-              htmlFor="add-workspace-name"
-              hint={formatMessage("workspace.create.nameHint")}
-              error={nameError}
-            >
-              <Input
-                id="add-workspace-name"
-                ref={nameRef}
-                name="name"
-                value={name}
-                onChange={onInput("name")}
-                placeholder={formatMessage("workspace.create.namePlaceholder")}
-                autoComplete="off"
-                spellCheck={false}
-                disabled={create.isPending}
-                aria-invalid={nameError ? true : undefined}
-                aria-describedby={
-                  nameError ? "add-workspace-name-error" : "add-workspace-name-hint"
-                }
-                data-testid="add-workspace-name"
+          <DialogBody>
+            {/* 오프라인이면 만들 수 없다고 말하고 버튼을 잠근다 (R-1 5장): 생성은
+                데드라인이 걸린 REST 한 번이라 끊긴 채로 누르면 15초 뒤 실패가
+                돌아온다. 설정 화면과 같은 사실을 같은 문장으로 말한다. */}
+            {offline && (
+              <InlineBanner
+                tone="neutral"
+                message={<BlockedReason frame="createWorkspaceLater" />}
+                testId="add-workspace-offline"
               />
-            </WorkspaceDialogField>
-
-            <WorkspaceDialogField
-              label={formatMessage("workspace.create.slugLabel")}
-              htmlFor="add-workspace-slug"
-              hint={formatMessage("workspace.create.slugHint")}
-              error={slugFieldError}
-            >
-              <Input
-                id="add-workspace-slug"
-                ref={slugRef}
-                name="slug"
-                value={slug}
-                onChange={onInput("slug")}
-                placeholder={formatMessage("workspace.create.slugPlaceholder")}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                disabled={create.isPending}
-                aria-invalid={slugFieldError ? true : undefined}
-                aria-describedby={
-                  slugFieldError
-                    ? "add-workspace-slug-error"
-                    : "add-workspace-slug-hint"
-                }
-                data-testid="add-workspace-slug"
-              />
-            </WorkspaceDialogField>
-
-            {formError && (
-              <p
-                className="text-meta text-danger"
-                role="alert"
-                data-testid="add-workspace-error"
-              >
-                {formError}
-              </p>
             )}
-          </form>
+
+            <form
+              id={FORM_ID}
+              ref={formRef}
+              onSubmit={submit}
+              className="flex min-w-0 flex-col gap-4"
+            >
+              <WorkspaceDialogField
+                label={formatMessage("workspace.create.nameLabel")}
+                htmlFor="add-workspace-name"
+                hint={formatMessage("workspace.create.nameHint")}
+                error={nameError}
+              >
+                <Input
+                  id="add-workspace-name"
+                  ref={nameRef}
+                  name="name"
+                  value={name}
+                  onChange={onInput("name")}
+                  placeholder={formatMessage("workspace.create.namePlaceholder")}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={create.isPending}
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby={
+                    nameError ? "add-workspace-name-error" : "add-workspace-name-hint"
+                  }
+                  data-testid="add-workspace-name"
+                />
+              </WorkspaceDialogField>
+
+              <WorkspaceDialogField
+                label={formatMessage("workspace.create.slugLabel")}
+                htmlFor="add-workspace-slug"
+                hint={formatMessage("workspace.create.slugHint")}
+                error={slugFieldError}
+              >
+                <Input
+                  id="add-workspace-slug"
+                  ref={slugRef}
+                  name="slug"
+                  value={slug}
+                  onChange={onInput("slug")}
+                  placeholder={formatMessage("workspace.create.slugPlaceholder")}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={create.isPending}
+                  aria-invalid={slugFieldError ? true : undefined}
+                  aria-describedby={
+                    slugFieldError
+                      ? "add-workspace-slug-error"
+                      : "add-workspace-slug-hint"
+                  }
+                  data-testid="add-workspace-slug"
+                />
+              </WorkspaceDialogField>
+
+              {formError && (
+                <p
+                  className="text-meta text-danger"
+                  role="alert"
+                  data-testid="add-workspace-error"
+                >
+                  {formError}
+                </p>
+              )}
+            </form>
+          </DialogBody>
 
           {/* Standard bordered buttons, trailing-aligned, default action last
               (design-taste-web §8). 첫 걸음으로 돌아가는 것이 이 걸음의 「취소」다. */}
-          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={create.isPending}
-              onClick={() => backToChoose("create")}
-              data-testid="add-workspace-back"
-            >
-              {formatMessage("workspace.add.back")}
-            </Button>
-            {/* 진행 중은 비활성이 아니라 바쁜 것이다: 대비를 그대로 두고 버튼 안
-                스피너를 켜며 클릭은 submit이 막는다. 오프라인은 반대로 진짜 할 수
-                없는 일이라 진짜 disabled고, 이유는 폼 위 배너가 말한다 (채널
-                만들기와 같은 규율). */}
-            <Button
-              type="submit"
-              form={FORM_ID}
-              size="sm"
-              disabled={offline}
-              aria-busy={create.isPending || undefined}
-              data-testid="add-workspace-submit"
-            >
-              {create.isPending && (
-                <Loader2 aria-hidden="true" className="spinner-busy" />
-              )}
-              {create.isPending
+          <DialogFooter
+            cancelLabel={formatMessage("workspace.add.back")}
+            cancelDisabled={create.isPending}
+            onCancel={() => backToChoose("create")}
+            cancelTestId="add-workspace-back"
+            primaryType="submit"
+            primaryForm={FORM_ID}
+            primaryDisabled={offline}
+            primaryBusy={create.isPending}
+            primaryLabel={
+              create.isPending
                 ? formatMessage("common.state.creating")
-                : formatMessage("workspace.create.submit")}
-            </Button>
-          </div>
+                : formatMessage("workspace.create.submit")
+            }
+            primaryTestId="add-workspace-submit"
+          />
         </>
       )}
     </DialogContent>
