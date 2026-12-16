@@ -969,5 +969,124 @@ describe("채널 둘러보기 창", () => {
         vi.restoreAllMocks();
       }
     });
+
+    it("낮은 창에서 바깥 스크롤 선이 가려진 쪽을 표시하고 고정 발에 가린 행 초점이 발 위로 드러나며 끝까지 닿는다 (#7490 r2 M1)", async () => {
+      const resizeCallbacks: ResizeObserverCallback[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(cb: ResizeObserverCallback) {
+            resizeCallbacks.push(cb);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+
+      try {
+        const many = Array.from({ length: 24 }, (_, i) => row(100 + i, `small-view-${i + 1}`));
+        core.browseChannels.mockResolvedValue({ channels: many, nextCursor: "page-2" });
+
+        await mountAndOpen({ withComposer: true });
+
+        const dlg = document.querySelector<HTMLElement>('[data-testid="channel-browse-dialog"]')!;
+        const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+        const search = document.querySelector<HTMLInputElement>('[data-testid="channel-browse-search"]')!;
+        const searchChrome = search.closest("div.shrink-0") as HTMLElement;
+        const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+        const bodyContent = dlg.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+        const scrollport = dlg.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+        const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+        const panelHeight = 340;
+        const panelScrollHeight = 1480;
+        let panelScrollTop = 0;
+        Object.defineProperty(dlg, "clientHeight", { configurable: true, get: () => panelHeight });
+        Object.defineProperty(dlg, "scrollHeight", { configurable: true, get: () => panelScrollHeight });
+        Object.defineProperty(dlg, "scrollTop", {
+          configurable: true,
+          get: () => panelScrollTop,
+          set: (v: number) => {
+            panelScrollTop = v;
+          },
+        });
+        // 안쪽 scrollport는 완전히 펼쳐져 내부 넘침이 0이다.
+        Object.defineProperty(scrollport, "clientHeight", { configurable: true, get: () => 1200 });
+        Object.defineProperty(scrollport, "scrollHeight", { configurable: true, get: () => 1200 });
+
+        vi.spyOn(dlg, "getBoundingClientRect").mockImplementation(
+          () => ({ top: 32, bottom: 32 + panelHeight, height: panelHeight, width: 358 }) as DOMRect
+        );
+        vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: 108 }) as DOMRect);
+        vi.spyOn(searchChrome, "getBoundingClientRect").mockImplementation(() => ({ height: 56 }) as DOMRect);
+        vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 1200 }) as DOMRect);
+        vi.spyOn(footer, "getBoundingClientRect").mockImplementation(
+          () => ({ top: 32 + panelHeight - 76, bottom: 32 + panelHeight, height: 76, width: 358 }) as DOMRect
+        );
+
+        const joinBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="channel-browse-join"]')];
+        const moreBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-more"]')!;
+        joinBtns.forEach((btn, idx) => {
+          const baseTop = 212 + idx * 48;
+          vi.spyOn(btn, "getBoundingClientRect").mockImplementation(
+            () => ({ top: baseTop - panelScrollTop, bottom: baseTop + 34 - panelScrollTop, height: 34, width: 80 }) as DOMRect
+          );
+        });
+        const moreBaseTop = 212 + joinBtns.length * 48;
+        vi.spyOn(moreBtn, "getBoundingClientRect").mockImplementation(
+          () => ({ top: moreBaseTop - panelScrollTop, bottom: moreBaseTop + 34 - panelScrollTop, height: 34, width: 120 }) as DOMRect
+        );
+        vi.spyOn(window, "getComputedStyle").mockImplementation(
+          (el) =>
+            ({
+              display: "flex",
+              position: "static",
+              paddingTop: el === body ? "16px" : "0px",
+              marginTop: "0px",
+              marginBottom: "0px",
+              getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+            }) as unknown as CSSStyleDeclaration
+        );
+
+        act(() => {
+          for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+        });
+        expect(dlg.getAttribute("data-dialog-header-scroll")).toBe("true");
+        // 안쪽 scrollport가 다 펼쳐졌어도 바깥 판이 아래 가림을 감지한다(0/1).
+        expect(dlg.getAttribute("data-scroll-top")).toBe("false");
+        expect(dlg.getAttribute("data-scroll-bottom")).toBe("true");
+        expect(body.getAttribute("data-scroll-top")).toBe("false");
+        expect(body.getAttribute("data-scroll-bottom")).toBe("true");
+
+        // ↓로 24개 줄과 「더 보기」까지 이동하는 매 단계마다 초점 단추가 고정 발(top=296)에 가려지지 않는다.
+        const footerTop = footer.getBoundingClientRect().top;
+        for (let step = 0; step < 25; step += 1) {
+          act(() => {
+            (document.activeElement as HTMLElement).dispatchEvent(
+              new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+            );
+          });
+          const focused = document.activeElement as HTMLElement;
+          expect(focused.getBoundingClientRect().bottom).toBeLessThanOrEqual(footerTop - 8);
+        }
+        expect(document.activeElement).toBe(moreBtn);
+        expect(panelScrollTop).toBeGreaterThan(0);
+        expect(dlg.getAttribute("data-scroll-top")).toBe("true");
+
+        // 휠·터치로 맨 끝까지 굴리면 아래 선이 꺼지고 위 선만 남는다(1/0).
+        panelScrollTop = panelScrollHeight - panelHeight;
+        act(() => {
+          dlg.dispatchEvent(new Event("scroll"));
+        });
+        expect(dlg.getAttribute("data-scroll-top")).toBe("true");
+        expect(dlg.getAttribute("data-scroll-bottom")).toBe("false");
+        expect(body.getAttribute("data-scroll-top")).toBe("true");
+        expect(body.getAttribute("data-scroll-bottom")).toBe("false");
+      } finally {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
+    });
   });
 });

@@ -18,6 +18,7 @@ import {
   DialogNote,
   DialogTitle,
   computeDialogScrollEdges,
+  computeHeaderScrollFocusDelta,
   restoreDialogOpenerFocus,
   shouldScrollDialogHeader,
   type DialogFocusTarget,
@@ -844,6 +845,298 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
     });
     expect(dialog.getAttribute("data-dialog-header-scroll")).toBeNull();
+  });
+
+  it("DialogContent(headerScroll r2 M1): 바깥 판 스크롤 선 4상태를 감지하고 고정 발에 가린 초점을 자동 노출하며 발 없는 창·창 확대 복귀도 동작한다", async () => {
+    // 순수 계산: 고정 발 위/판 위/이미 보임/발 없음/너무 큰 대상
+    expect(
+      computeHeaderScrollFocusDelta({
+        panelTop: 32,
+        panelBottom: 372,
+        footerTop: 296,
+        targetTop: 270,
+        targetBottom: 304,
+      })
+    ).toBe(16);
+    expect(
+      computeHeaderScrollFocusDelta({
+        panelTop: 32,
+        panelBottom: 372,
+        footerTop: 296,
+        targetTop: 18,
+        targetBottom: 52,
+      })
+    ).toBe(-22);
+    expect(
+      computeHeaderScrollFocusDelta({
+        panelTop: 32,
+        panelBottom: 372,
+        footerTop: 296,
+        targetTop: 120,
+        targetBottom: 154,
+      })
+    ).toBe(0);
+    expect(
+      computeHeaderScrollFocusDelta({
+        panelTop: 32,
+        panelBottom: 372,
+        footerTop: null,
+        targetTop: 350,
+        targetBottom: 384,
+      })
+    ).toBe(20);
+    // visibleHeight(264)보다 큰 대상이 아래로 넘쳐도 위쪽을 판 위로 더 밀어내지 않는다
+    expect(
+      computeHeaderScrollFocusDelta({
+        panelTop: 32,
+        panelBottom: 372,
+        footerTop: 296,
+        targetTop: 20,
+        targetBottom: 320,
+      })
+    ).toBe(0);
+
+    const resizeCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogHeader, { title: "낮은 창 스크롤 선", description: "바깥 판이 굴러간다." }),
+          createElement(
+            DialogBody,
+            null,
+            createElement("button", { type: "button", "data-testid": "row-top" }, "첫 줄"),
+            createElement("button", { type: "button", "data-testid": "row-bottom" }, "끝 줄")
+          ),
+          createElement(DialogFooter, { cancelLabel: "닫기", cancelTestId: "dlg-footer-close" })
+        )
+      )
+    );
+
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const header = dialog.querySelector("[data-dialog-header]") as HTMLElement;
+    const body = dialog.querySelector("[data-dialog-body]") as HTMLElement;
+    const bodyContent = dialog.querySelector("[data-dialog-body-content]") as HTMLElement;
+    const scrollport = dialog.querySelector("[data-dialog-scrollport]") as HTMLElement;
+    const footer = dialog.querySelector("[data-dialog-footer]") as HTMLElement;
+    const rowTop = dialog.querySelector('[data-testid="row-top"]') as HTMLButtonElement;
+    const rowBottom = dialog.querySelector('[data-testid="row-bottom"]') as HTMLButtonElement;
+    const footerClose = dialog.querySelector('[data-testid="dlg-footer-close"]') as HTMLButtonElement;
+
+    let panelHeight = 300;
+    const panelScrollHeight = 1200;
+    let panelScrollTop = 0;
+    let innerScrollHeight = 1200;
+    let innerClientHeight = 1200;
+    Object.defineProperty(dialog, "clientHeight", { configurable: true, get: () => panelHeight });
+    Object.defineProperty(dialog, "scrollHeight", { configurable: true, get: () => panelScrollHeight });
+    Object.defineProperty(dialog, "scrollTop", {
+      configurable: true,
+      get: () => panelScrollTop,
+      set: (v: number) => {
+        panelScrollTop = v;
+      },
+    });
+    // 안쪽 scrollport는 headerScroll 시 자연 높이로 펼쳐져 내부 넘침이 0이다.
+    Object.defineProperty(scrollport, "clientHeight", { configurable: true, get: () => innerClientHeight });
+    Object.defineProperty(scrollport, "scrollHeight", { configurable: true, get: () => innerScrollHeight });
+    vi.spyOn(dialog, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 32, bottom: 32 + panelHeight, height: panelHeight, width: 358 }) as DOMRect
+    );
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: 112 }) as DOMRect);
+    vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 960 }) as DOMRect);
+    vi.spyOn(footer, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 32 + panelHeight - 76, bottom: 32 + panelHeight, height: 76, width: 358 }) as DOMRect
+    );
+    // 각 행의 화면 위치는 panelScrollTop 이동에 따라 실제로 위아래로 움직인다.
+    vi.spyOn(rowTop, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 160 - panelScrollTop, bottom: 194 - panelScrollTop, height: 34, width: 310 }) as DOMRect
+    );
+    vi.spyOn(rowBottom, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 270 - panelScrollTop, bottom: 304 - panelScrollTop, height: 34, width: 310 }) as DOMRect
+    );
+    vi.spyOn(footerClose, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 32 + panelHeight - 58, bottom: 32 + panelHeight - 24, height: 34, width: 72 }) as DOMRect
+    );
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el) =>
+        ({
+          display: "flex",
+          position: "static",
+          paddingTop: el === body ? "16px" : "0px",
+          marginTop: "0px",
+          marginBottom: "0px",
+          getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+        }) as unknown as CSSStyleDeclaration
+    );
+
+    // 300 - 112 - 76 - 16 = 96(<120) → 머리 스크롤 전환. 맨 위에서는 아래 선만 켜진다(0/1).
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(dialog.getAttribute("data-dialog-header-scroll")).toBe("true");
+    expect(dialog.getAttribute("data-scroll-top")).toBe("false");
+    expect(dialog.getAttribute("data-scroll-bottom")).toBe("true");
+    expect(body.getAttribute("data-scroll-top")).toBe("false");
+    expect(body.getAttribute("data-scroll-bottom")).toBe("true");
+
+    // 고정 발(top=256)에 가린 행(top=270, bottom=304)으로 초점이 가면 바깥 판이 자동 스크롤해 발 위로 드러낸다.
+    act(() => {
+      rowBottom.focus();
+    });
+    const footerTop = footer.getBoundingClientRect().top;
+    expect(panelScrollTop).toBeGreaterThan(0);
+    expect(rowBottom.getBoundingClientRect().bottom).toBeLessThanOrEqual(footerTop - 8);
+    expect(dialog.getAttribute("data-scroll-top")).toBe("true");
+    expect(dialog.getAttribute("data-scroll-bottom")).toBe("true");
+    expect(body.getAttribute("data-scroll-top")).toBe("true");
+    expect(body.getAttribute("data-scroll-bottom")).toBe("true");
+
+    // 휠·터치로 중간(400)과 끝(900)까지 스크롤하면 위·아래 선이 1/1 → 1/0으로 바뀐다.
+    panelScrollTop = 400;
+    act(() => {
+      dialog.dispatchEvent(new Event("scroll"));
+    });
+    expect(dialog.getAttribute("data-scroll-top")).toBe("true");
+    expect(dialog.getAttribute("data-scroll-bottom")).toBe("true");
+
+    // 고정 발 안의 닫기 단추로 초점이 가도 본문 스크롤이 튀지 않는다.
+    act(() => {
+      footerClose.focus();
+    });
+    expect(panelScrollTop).toBe(400);
+
+    // 위쪽 잘린 행으로 초점이 돌아오면 바깥 판이 위로 스크롤해 판 상단 아래로 드러낸다.
+    act(() => {
+      rowTop.focus();
+    });
+    expect(rowTop.getBoundingClientRect().top).toBeGreaterThanOrEqual(dialog.getBoundingClientRect().top + 8);
+
+    // 맨 끝(scrollTop = 900)에서는 위 선만 켜지고 아래 선은 꺼진다(1/0).
+    panelScrollTop = panelScrollHeight - panelHeight;
+    act(() => {
+      dialog.dispatchEvent(new Event("scroll"));
+    });
+    expect(dialog.getAttribute("data-scroll-top")).toBe("true");
+    expect(dialog.getAttribute("data-scroll-bottom")).toBe("false");
+    expect(body.getAttribute("data-scroll-top")).toBe("true");
+    expect(body.getAttribute("data-scroll-bottom")).toBe("false");
+
+    // 컴파일된 CSS가 바깥 판 상단 선, 고정 발 위 선, 발 없는 창 하단 선, 발 scroll-padding, 안쪽 선 중복 숨김을 선언한다.
+    const compiled = await compileTokensCss(["dialog-panel-header-scroll", "dialog-scroll-edge"]);
+    expect(compiled).toContain("scroll-padding-block-end:");
+    expect(compiled).toContain("scroll-padding-block-start:");
+    expect(compiled).toContain('[data-scroll-top="true"]::before');
+    expect(compiled).toContain('[data-scroll-bottom="true"] [data-dialog-footer]::before');
+    expect(compiled).toContain(":not(:has([data-dialog-footer]))::after");
+    expect(compiled).toMatch(
+      /\[data-dialog-body\][\s\S]*?&::before,\s*&::after\s*\{\s*opacity:\s*0;\s*\}/
+    );
+
+    // 창이 커지면(720) 바깥 판 스크롤이 0으로 복귀하고 안쪽 scrollport가 다시 선을 감지한다.
+    panelHeight = 720;
+    innerClientHeight = 360;
+    innerScrollHeight = 960;
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(dialog.getAttribute("data-dialog-header-scroll")).toBeNull();
+    expect(dialog.getAttribute("data-scroll-top")).toBeNull();
+    expect(dialog.getAttribute("data-scroll-bottom")).toBeNull();
+    expect(panelScrollTop).toBe(0);
+    expect(body.getAttribute("data-scroll-top")).toBe("false");
+    expect(body.getAttribute("data-scroll-bottom")).toBe("true");
+
+    // 발 없는 보기 창(예: 새 DM · 채널 주제)도 바깥 판 스크롤 선과 판 하단 기준 초점 노출이 동작한다.
+    if (mountedRoot) act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    mountedHost = null;
+    resizeCallbacks.length = 0;
+
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogHeader, { title: "발 없는 보기 창", showClose: true }),
+          createElement(
+            DialogBody,
+            null,
+            createElement("button", { type: "button", "data-testid": "no-footer-row" }, "아래 줄")
+          )
+        )
+      )
+    );
+
+    const viewDialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const viewHeader = viewDialog.querySelector("[data-dialog-header]") as HTMLElement;
+    const viewBody = viewDialog.querySelector("[data-dialog-body]") as HTMLElement;
+    const viewBodyContent = viewDialog.querySelector("[data-dialog-body-content]") as HTMLElement;
+    const viewRow = viewDialog.querySelector('[data-testid="no-footer-row"]') as HTMLButtonElement;
+    let viewScrollTop = 0;
+    Object.defineProperty(viewDialog, "clientHeight", { configurable: true, get: () => 220 });
+    Object.defineProperty(viewDialog, "scrollHeight", { configurable: true, get: () => 780 });
+    Object.defineProperty(viewDialog, "scrollTop", {
+      configurable: true,
+      get: () => viewScrollTop,
+      set: (v: number) => {
+        viewScrollTop = v;
+      },
+    });
+    vi.spyOn(viewDialog, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 32, bottom: 252, height: 220, width: 358 }) as DOMRect
+    );
+    vi.spyOn(viewHeader, "getBoundingClientRect").mockImplementation(() => ({ height: 112 }) as DOMRect);
+    vi.spyOn(viewBodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 640 }) as DOMRect);
+    vi.spyOn(viewRow, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 240 - viewScrollTop, bottom: 274 - viewScrollTop, height: 34, width: 310 }) as DOMRect
+    );
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el) =>
+        ({
+          display: "flex",
+          position: "static",
+          paddingTop: el === viewBody ? "16px" : "0px",
+          marginTop: "0px",
+          marginBottom: "0px",
+          getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+        }) as unknown as CSSStyleDeclaration
+    );
+
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(viewDialog.querySelector("[data-dialog-footer]")).toBeNull();
+    expect(viewDialog.getAttribute("data-dialog-header-scroll")).toBe("true");
+    expect(viewDialog.getAttribute("data-scroll-top")).toBe("false");
+    expect(viewDialog.getAttribute("data-scroll-bottom")).toBe("true");
+
+    act(() => {
+      viewRow.focus();
+    });
+    expect(viewScrollTop).toBeGreaterThan(0);
+    expect(viewRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      viewDialog.getBoundingClientRect().bottom - 8
+    );
+    expect(viewDialog.getAttribute("data-scroll-top")).toBe("true");
   });
 
   it("DialogContent는 headerScroll이 꺼져 있을 때도 Radix FocusScope 기본 tabindex=-1을 유지해 onOpenAutoFocus의 패널 직접 초점이 동작한다", () => {

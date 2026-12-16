@@ -5414,11 +5414,56 @@
  * 미만으로 눌리면 `DialogContent`가 `data-dialog-header-scroll="true"`를 찍어 판 자체를 단일
  * 스크롤 영역으로 전환한다(#7486 r2 M6). 머리도 본문과 함께 스크롤하고, 본문과 그 바깥 고정 높이
  * 껍데기(`[data-dialog-body-shell]`)는 최소 바닥을 확보한 자연 높이로 펼쳐지며, 발은 아래에 고정돼
- * 판과 화면 안에 남는다. */
+ * 판과 화면 안에 남는다. 바깥 판이 굴러갈 때는 판 자체의 `data-scroll-top` · `data-scroll-bottom`으로
+ * 가려진 쪽 1px `--line`을 판 상단과 고정 발 위(발 없는 창은 판 하단)에 띄우고, 발 높이만큼
+ * `scroll-padding-block-end`를 비워 초점이 발에 가려지지 않게 한다(#7490 r2 M1). */
 @utility dialog-panel-header-scroll {
   &[data-dialog-header-scroll="true"] {
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block-start: var(--spacing-2);
+
+    &:has([data-dialog-footer]) {
+      scroll-padding-block-end: calc(var(--spacing-6) * 2 + var(--spacing-control) + var(--spacing-2));
+    }
+
+    &::before {
+      content: "";
+      position: sticky;
+      inset-block-start: 0;
+      z-index: var(--layer-content-float);
+      display: block;
+      flex-shrink: 0;
+      inline-size: 100%;
+      block-size: var(--spacing-px);
+      margin-block-end: calc(var(--spacing-px) * -1);
+      background-color: var(--line);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &[data-scroll-top="true"]::before {
+      opacity: 1;
+    }
+
+    &:not(:has([data-dialog-footer]))::after {
+      content: "";
+      position: sticky;
+      inset-block-end: 0;
+      z-index: var(--layer-content-float);
+      display: block;
+      flex-shrink: 0;
+      inline-size: 100%;
+      block-size: var(--spacing-px);
+      margin-block-start: calc(var(--spacing-px) * -1);
+      background-color: var(--line);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &[data-scroll-bottom="true"]:not(:has([data-dialog-footer]))::after {
+      opacity: 1;
+    }
 
     & [data-dialog-body-shell] {
       flex: 1 0 auto;
@@ -5429,6 +5474,11 @@
     & [data-dialog-body] {
       flex: 1 0 auto;
       min-block-size: min(var(--spacing-dialog-body-min), 100%);
+
+      &::before,
+      &::after {
+        opacity: 0;
+      }
     }
 
     & [data-dialog-scrollport] {
@@ -5439,7 +5489,23 @@
     & [data-dialog-footer] {
       position: sticky;
       inset-block-end: 0;
+      z-index: var(--layer-content-float);
       background-color: var(--surface-raised);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline: 0;
+        block-size: var(--spacing-px);
+        background-color: var(--line);
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+
+    &[data-scroll-bottom="true"] [data-dialog-footer]::before {
+      opacity: 1;
     }
   }
 }

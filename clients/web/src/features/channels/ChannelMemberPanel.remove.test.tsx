@@ -514,6 +514,95 @@ describe("D5 · ChannelContextControls 두 창 · 위험 입구와 확인 단계
     expect(confirm.getAttribute("data-tone")).toBe("destructive");
   });
 
+  it("ChannelMemberPanel: 낮은 창에서 오프라인 띠를 반영하고 확인 단계 겹침은 중복 합산하지 않으며 data-dialog-body-shell과 바깥 스크롤 선이 동작한다 (#7490 r2 M1·M2)", async () => {
+    const resizeCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    try {
+      await mountOpen(SEOYEON, true);
+      const panel = byId("channel-member-panel")!;
+      const header = panel.querySelector<HTMLElement>("[data-dialog-header]")!;
+      const offlineBanner = byId("channel-member-offline")!;
+      const frame = byId("channel-member-frame")!;
+      const body = panel.querySelector<HTMLElement>("[data-dialog-body]")!;
+      const bodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+      const footer = panel.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+      expect(frame.hasAttribute("data-dialog-body-shell")).toBe(true);
+
+      let panelHeight = 340;
+      const panelScrollHeight = 1040;
+      let panelScrollTop = 0;
+      Object.defineProperty(panel, "clientHeight", { configurable: true, get: () => panelHeight });
+      Object.defineProperty(panel, "scrollHeight", { configurable: true, get: () => panelScrollHeight });
+      Object.defineProperty(panel, "scrollTop", {
+        configurable: true,
+        get: () => panelScrollTop,
+        set: (v: number) => {
+          panelScrollTop = v;
+        },
+      });
+      vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: 108 }) as DOMRect);
+      vi.spyOn(offlineBanner, "getBoundingClientRect").mockImplementation(() => ({ height: 40 }) as DOMRect);
+      vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 800 }) as DOMRect);
+      vi.spyOn(footer, "getBoundingClientRect").mockImplementation(() => ({ height: 76 }) as DOMRect);
+      vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (el) =>
+          ({
+            display: el === frame ? "grid" : "flex",
+            position: "static",
+            paddingTop: el === body ? "16px" : "0px",
+            marginTop: el === offlineBanner ? "16px" : "0px",
+            marginBottom: "0px",
+            getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+          }) as unknown as CSSStyleDeclaration
+      );
+
+      // 340 - 108 - 76 - 16 = 140(>=120)이지만 오프라인 띠(40 + mt 16)를 빼면 84(<120) → 머리 스크롤 전환
+      act(() => {
+        for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+      });
+      expect(panel.getAttribute("data-dialog-header-scroll")).toBe("true");
+      expect(panel.getAttribute("data-scroll-top")).toBe("false");
+      expect(panel.getAttribute("data-scroll-bottom")).toBe("true");
+
+      // 스크롤 후 확인 단계를 띄워도 grid 겹침 요소는 extraChromeHeight에 중복 합산되지 않는다.
+      panelScrollTop = 240;
+      act(() => {
+        panel.dispatchEvent(new Event("scroll"));
+      });
+      expect(panel.getAttribute("data-scroll-top")).toBe("true");
+      expect(panel.getAttribute("data-scroll-bottom")).toBe("true");
+
+      // 창이 충분히 커지면(420: 420 - 108 - 56 - 76 - 16 = 164 >= 120) 확인 단계가 서 있어도 일반 모드로 복귀하고 scrollTop이 0으로 초기화된다.
+      const trigger = rowOf(HANEUL)!.querySelector<HTMLElement>('[data-testid="channel-member-row-menu"]')!;
+      await press(trigger);
+      await press(byId("channel-member-remove")!);
+      const stage = byId("channel-member-remove-stage")!;
+      vi.spyOn(stage, "getBoundingClientRect").mockImplementation(() => ({ height: 220 }) as DOMRect);
+
+      panelHeight = 420;
+      act(() => {
+        for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+      });
+      expect(panel.getAttribute("data-dialog-header-scroll")).toBeNull();
+      expect(panelScrollTop).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("D5 대상 6파일 코드에 고정 머리·발 선(border-b/border-t), 회색 안내 상자, 직접 role=alertdialog가 0건이다", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const files = [

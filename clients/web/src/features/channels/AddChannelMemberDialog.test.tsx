@@ -403,4 +403,116 @@ describe("D5 · 멤버 추가 창 부품 이관 · 검색 · 긴 목록 키보�
     expect(document.querySelector('[data-testid="add-channel-member-dialog"]')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
+
+  it("낮은 창에서는 공용 높이 계산이 검색 줄을 반영해 머리 스크롤·바깥 스크롤 선을 켜고 고정 발에 가린 후보를 드러낸다 (#7490 r2 M1·M2)", async () => {
+    const resizeCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    try {
+      const owner = directoryState.members[0]!;
+      const candidates = Array.from({ length: 16 }, (_, i) =>
+        makeMember(`00000000-0000-7000-8000-000000002${String(i).padStart(3, "0")}`, {
+          displayName: `Candidate ${i + 1}`,
+          handle: `candidate-${i + 1}`,
+          channelIds: [],
+        })
+      );
+      directoryState.members = [owner, ...candidates];
+      await mountAndOpen(ko);
+
+      const dlg = document.querySelector<HTMLElement>('[data-testid="add-channel-member-dialog"]')!;
+      const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+      const search = document.querySelector<HTMLInputElement>('[data-testid="add-member-search"]')!;
+      const searchChrome = search.closest("div.shrink-0") as HTMLElement;
+      const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+      const bodyContent = dlg.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+      const scrollport = dlg.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+      const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+      let panelHeight = 340;
+      const panelScrollHeight = 1100;
+      let panelScrollTop = 0;
+      Object.defineProperty(dlg, "clientHeight", { configurable: true, get: () => panelHeight });
+      Object.defineProperty(dlg, "scrollHeight", { configurable: true, get: () => panelScrollHeight });
+      Object.defineProperty(dlg, "scrollTop", {
+        configurable: true,
+        get: () => panelScrollTop,
+        set: (v: number) => {
+          panelScrollTop = v;
+        },
+      });
+      Object.defineProperty(scrollport, "clientHeight", { configurable: true, get: () => 860 });
+      Object.defineProperty(scrollport, "scrollHeight", { configurable: true, get: () => 860 });
+      vi.spyOn(dlg, "getBoundingClientRect").mockImplementation(
+        () => ({ top: 32, bottom: 32 + panelHeight, height: panelHeight, width: 358 }) as DOMRect
+      );
+      vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: 108 }) as DOMRect);
+      vi.spyOn(searchChrome, "getBoundingClientRect").mockImplementation(() => ({ height: 56 }) as DOMRect);
+      vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 860 }) as DOMRect);
+      vi.spyOn(footer, "getBoundingClientRect").mockImplementation(
+        () => ({ top: 32 + panelHeight - 76, bottom: 32 + panelHeight, height: 76, width: 358 }) as DOMRect
+      );
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="add-member-button"]')];
+      buttons.forEach((btn, idx) => {
+        const baseTop = 212 + idx * 48;
+        vi.spyOn(btn, "getBoundingClientRect").mockImplementation(
+          () => ({ top: baseTop - panelScrollTop, bottom: baseTop + 34 - panelScrollTop, height: 34, width: 80 }) as DOMRect
+        );
+      });
+      vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (el) =>
+          ({
+            display: "flex",
+            position: "static",
+            paddingTop: el === body ? "16px" : "0px",
+            marginTop: "0px",
+            marginBottom: "0px",
+            getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+          }) as unknown as CSSStyleDeclaration
+      );
+
+      // 340 - 108 - 76 - 16 = 140(>=120)이지만 검색 줄 56px을 빼면 84(<120) → 머리 스크롤 전환
+      act(() => {
+        for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+      });
+      expect(dlg.getAttribute("data-dialog-header-scroll")).toBe("true");
+      expect(dlg.getAttribute("data-scroll-top")).toBe("false");
+      expect(dlg.getAttribute("data-scroll-bottom")).toBe("true");
+
+      // 고정 발 아래에 놓인 5번째 후보까지 ↓로 이동하면 자동 스크롤로 발 위에 드러난다.
+      const footerTop = footer.getBoundingClientRect().top;
+      for (let step = 0; step < 5; step += 1) {
+        act(() => {
+          (document.activeElement as HTMLElement).dispatchEvent(
+            new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+          );
+        });
+      }
+      expect(document.activeElement).toBe(buttons[4]);
+      expect(panelScrollTop).toBeGreaterThan(0);
+      expect(buttons[4]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(footerTop - 8);
+      expect(dlg.getAttribute("data-scroll-top")).toBe("true");
+
+      // 창이 커지면 일반 모드로 복귀하고 바깥 scrollTop이 0으로 돌아온다.
+      panelHeight = 720;
+      act(() => {
+        for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+      });
+      expect(dlg.getAttribute("data-dialog-header-scroll")).toBeNull();
+      expect(panelScrollTop).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
 });

@@ -899,7 +899,11 @@ function ChannelMemberPanelFrame({
   stageControl.current = { up: stageUp, pending: removal.pending, cancel: cancelRemove };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1" data-testid="channel-member-frame">
+    <div
+      className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1"
+      data-dialog-body-shell=""
+      data-testid="channel-member-frame"
+    >
       <div
         ref={bodyRef}
         className={cn(
