@@ -3382,6 +3382,49 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/dev-access/credentials/{credentialId}/calls:
+    get:
+      tags: [dev-access]
+      operationId: listDevCredentialCalls
+      summary: Read the latest 20 calls of one developer connection.
+      description: >
+        ADR-0216 D25–D26. Full person app session only. The credential holder
+        can read their own history. A workspace owner can read any member's,
+        an admin only a member's or guest's. A revoked connection keeps its
+        history. At most 200 rows are kept per connection. Rows aged 30 days
+        disappear from reads immediately and are deleted in retention batches.
+        These diagnostics are best effort. After 240 recording attempts
+        per connection in a rolling hour on this server, calls continue without
+        a new row. Arguments, resolved paths and secrets are never included.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: credentialId
+          in: path
+          required: true
+          description: Card token id or login session id from listDevCredentials.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Newest first, empty if no calls remain. Cache-Control is no-store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevCredentialCallsResponse"
+        "400":
+          description: Invalid workspace id or credential id.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Requires an active member's full app session for this workspace.
+        "404":
+          description: Unknown id, another workspace's id or a credential outside the caller's ladder.
+        "503":
+          description: Membership change in progress. Retry after the indicated delay.
+
   /v1/workspaces/{workspaceId}/dev-access/credentials/revoke-member:
     post:
       tags: [dev-access]
@@ -24565,6 +24608,40 @@ components:
           items:
             $ref: "#/components/schemas/DevCredential"
           description: The live developer tokens, newest first.
+
+    DevCredentialCallsResponse:
+      type: object
+      additionalProperties: false
+      required: [calls]
+      properties:
+        calls:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/DevCredentialCall"
+
+    DevCredentialCall:
+      type: object
+      additionalProperties: false
+      required: [name, result, calledAtMs]
+      properties:
+        name:
+          type: string
+          description: >
+            Registered human MCP tool name or HTTP method and registered route
+            template. Known tools retain their name even when denied by scope.
+            MCP transport calls and refusals before reading the body use
+            POST /v1/mcp/me. No path parameter values or query strings.
+        result:
+          type: string
+          enum: [success, scope_denied, scope_capped, role_denied, rate_limited]
+          description: >
+            Success, missing credential scope, workspace scope cap, role or
+            policy refusal, or call rate limit, respectively.
+        calledAtMs:
+          type: integer
+          format: int64
+          description: Unix time in milliseconds when the result was recorded.
 
     RevokeDevCredentialResponse:
       type: object

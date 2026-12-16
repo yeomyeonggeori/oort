@@ -8,6 +8,7 @@
 //! POST   /v1/workspaces/{ws}/dev-access/preview            admin   read-only impact preview for a proposed policy change
 //! GET    /v1/workspaces/{ws}/dev-access/credentials        person  mine; ?scope=all → everyone's (owner/admin)
 //! POST   /v1/workspaces/{ws}/dev-access/credentials        person  + current password → a card, secret once
+//! GET    /v1/workspaces/{ws}/dev-access/credentials/{id}/calls  person  recent calls, mine or down the ladder
 //! DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}   person  mine, or down the ladder; idempotent
 //! POST   /v1/workspaces/{ws}/dev-access/credentials/revoke-member  admin  one member's all (증보 D25)
 //! GET    /v1/workspaces/{ws}/dev-access/self               dev     L1 whoami (granted + capped scopes)
@@ -105,8 +106,9 @@ use crate::config::RateLimitConfig;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyPreviewResponse,
-    DevAccessPolicyResponse, DevAccessPolicySnapshotDto, DevAccessSelfResponse, DevCredentialDto,
-    DevCredentialListQuery, DevCredentialListResponse, OptionalPatch, RevokeDevCredentialResponse,
+    DevAccessPolicyResponse, DevAccessPolicySnapshotDto, DevAccessSelfResponse, DevCredentialCall,
+    DevCredentialCallsResponse, DevCredentialDto, DevCredentialListQuery,
+    DevCredentialListResponse, OptionalPatch, RevokeDevCredentialResponse,
     RevokeMemberDevCredentialsRequest, RevokeMemberDevCredentialsResponse,
     UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
 };
@@ -1267,6 +1269,69 @@ pub async fn list(
             credentials: records.iter().map(credential_dto).collect(),
         })
         .into_response(),
+    ))
+}
+
+/// D25. The same ladder as revoke, with one indistinguishable 404 for every
+/// hidden credential. Ownership survives revocation for the retention period.
+pub async fn calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(&principal, "only a person can read developer calls")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden("a person's app session is required"));
+    }
+    let workspace = workspace_scope(&workspace, &principal)?;
+    let id = path_uuid(&id, "invalid developer credential id")?;
+    let caller = principal.member_id;
+    let session = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+    let outcome = agent_tenant_tx(&state.pool, workspace, move |conn| {
+        Box::pin(async move {
+            if !try_share_membership_state(conn, workspace).await? {
+                return Ok(Err(ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS)));
+            }
+            if !has_active_realtime_credential(conn, session, caller, workspace).await? {
+                return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+            }
+            let Some(role) = active_workspace_role(conn, workspace, caller).await? else {
+                return Ok(Err(ApiError::forbidden("not a workspace member")));
+            };
+            let Some((owner, _)) = dev_credential_owner_in_tx(conn, workspace, id).await? else {
+                return Ok(Err(credential_not_found()));
+            };
+            let target = if caller != owner && role == WorkspaceRole::Admin {
+                active_workspace_role(conn, workspace, owner).await?
+            } else {
+                None
+            };
+            if !matches!(
+                revoke_ladder(caller == owner, role, target),
+                Ladder::Revoke(_)
+            ) {
+                return Ok(Err(credential_not_found()));
+            }
+            let rows = momo_db::dev_calls::recent_in_tx(conn, workspace, id).await?;
+            Ok(Ok(rows))
+        })
+    })
+    .await;
+    let calls = settle_db("dev_access.calls", outcome)?
+        .into_iter()
+        .map(|(name, result, called_at_ms)| DevCredentialCall {
+            name,
+            result,
+            called_at_ms,
+        })
+        .collect();
+    Ok(no_store(
+        Json(DevCredentialCallsResponse { calls }).into_response(),
     ))
 }
 
@@ -2437,6 +2502,38 @@ mod tests {
                 "{role:?} → self"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn calls_require_a_full_person_session_even_without_the_outer_door() {
+        let call = |principal: Principal, marker, full: bool| {
+            calls(
+                State(lazy_state()),
+                Extension(principal),
+                marker,
+                full.then_some(Extension(FullPersonSession)),
+                Path((WORKSPACE.to_string(), DEV_TOKEN.to_string())),
+            )
+        };
+        let mut agent = person();
+        agent.kind = PrincipalKind::Agent;
+        for error in [
+            refusal(call(person(), developer_marker(), true).await),
+            refusal(call(person(), None, false).await),
+            refusal(call(agent, None, true).await),
+        ] {
+            assert_eq!(error.status, StatusCode::FORBIDDEN);
+        }
+        // A full person session reaches path validation instead of being refused.
+        let control = calls(
+            State(lazy_state()),
+            Extension(person()),
+            None,
+            Some(Extension(FullPersonSession)),
+            Path((WORKSPACE.to_string(), "invalid".into())),
+        )
+        .await;
+        assert_eq!(refusal(control).status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
