@@ -820,7 +820,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     await act(async () => {
       prRadio.click();
     });
-    const repoBox = container.querySelector<HTMLInputElement>(
+    const repoBox = container.querySelector<HTMLButtonElement>(
       '[data-testid="webhook-repo-501"]'
     )!;
     await act(async () => {
@@ -884,7 +884,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
 
     await act(async () => {
       container
-        .querySelector<HTMLInputElement>('[data-testid="webhook-confirm-pr-secrets-checkbox"]')!
+        .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-pr-secrets-checkbox"]')!
         .click();
     });
     await act(async () => {
@@ -1260,7 +1260,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
       container.querySelector('[data-testid="webhook-branch-protection-503"]')?.textContent
     ).toContain("가지 보호 확인됨");
     await act(async () => {
-      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-503"]')!.click();
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-repo-503"]')!.click();
     });
     await flush();
     await act(async () => {
@@ -1272,8 +1272,8 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
 
     // Uncheck 503, check unprotected repo 502 (write approved, branch protection false) -> blocked (0 calls)
     await act(async () => {
-      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-503"]')!.click();
-      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-502"]')!.click();
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-repo-503"]')!.click();
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-repo-502"]')!.click();
     });
     await flush();
     await act(async () => {
@@ -1293,7 +1293,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     await flush();
     await act(async () => {
       container
-        .querySelector<HTMLInputElement>(
+        .querySelector<HTMLButtonElement>(
           `[data-testid="webhook-edit-${INST_PAUSED_AUTO}-repo-504"]`
         )!
         .click();
@@ -1311,7 +1311,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     // Confirm secrets checkbox -> 1 call with confirmedRepoIds & audit event
     await act(async () => {
       container
-        .querySelector<HTMLInputElement>('[data-testid="webhook-confirm-pr-secrets-checkbox"]')!
+        .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-pr-secrets-checkbox"]')!
         .click();
     });
     await act(async () => {
@@ -1378,7 +1378,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     await flush();
     await act(async () => {
       container
-        .querySelector<HTMLInputElement>(
+        .querySelector<HTMLButtonElement>(
           `[data-testid="webhook-edit-${INST_PAUSED_AUTO}-repo-504"]`
         )!
         .click();
@@ -1390,13 +1390,13 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     });
     await flush();
     expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).not.toBeNull();
-    const firstCheckbox = container.querySelector<HTMLInputElement>(
+    const firstCheckbox = container.querySelector<HTMLButtonElement>(
       '[data-testid="webhook-confirm-pr-secrets-checkbox"]'
     )!;
     await act(async () => {
       firstCheckbox.click();
     });
-    expect(firstCheckbox.checked).toBe(true);
+    expect(firstCheckbox.getAttribute("aria-checked")).toBe("true");
 
     // Cancel edit -> confirm card MUST disappear immediately
     await act(async () => {
@@ -1422,17 +1422,17 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
       container
         .querySelector<HTMLInputElement>('input[name="webhook-stage"][value="pull_request"]')!
         .click();
-      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-501"]')!.click();
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-repo-501"]')!.click();
     });
     await flush();
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
     });
     await flush();
-    const secondCheckbox = container.querySelector<HTMLInputElement>(
+    const secondCheckbox = container.querySelector<HTMLButtonElement>(
       '[data-testid="webhook-confirm-pr-secrets-checkbox"]'
     )!;
-    expect(secondCheckbox.checked).toBe(false);
+    expect(secondCheckbox.getAttribute("aria-checked")).toBe("false");
     await act(async () => {
       container
         .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-pr-cancel"]')!

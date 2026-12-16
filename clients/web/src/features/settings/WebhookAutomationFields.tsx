@@ -1,4 +1,5 @@
 import { Input } from "@/design/ui/input";
+import { Switch } from "@/design/ui/switch";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   automationStageChoices,
@@ -336,20 +337,25 @@ export function WebhookAutomationFields({
                 {repos.map((repo) => {
                   const checked = draft.allowedRepoIds.includes(repo.repoId);
                   const repoWriteOk = repo.writePermissionsAccepted === true;
+                  const switchId = `${idPrefix}-repo-${repo.repoId}`;
+                  const labelId = `${switchId}-label`;
                   return (
                     <li
                       key={repo.repoId}
                       className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2 last:border-b-0"
                     >
-                      <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm active:bg-surface-pressed">
-                        <input
-                          type="checkbox"
+                      <label
+                        htmlFor={switchId}
+                        className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm active:bg-surface-pressed"
+                      >
+                        <Switch
+                          id={switchId}
                           checked={checked}
-                          onChange={() => toggleRepo(repo.repoId)}
-                          className="accent-accent press focus-visible:focus-ring"
-                          data-testid={`${idPrefix}-repo-${repo.repoId}`}
+                          onCheckedChange={() => toggleRepo(repo.repoId)}
+                          labelledBy={labelId}
+                          testId={switchId}
                         />
-                        <span className="min-w-0 truncate text-body text-ink">
+                        <span id={labelId} className="min-w-0 truncate text-body text-ink">
                           {repo.fullName}
                         </span>
                       </label>

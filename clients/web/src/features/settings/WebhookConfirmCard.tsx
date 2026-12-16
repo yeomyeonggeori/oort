@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
+import { Switch } from "@/design/ui/switch";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -36,6 +37,8 @@ export function WebhookConfirmCard({
   onCancel: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const secretsSwitchId = useId();
+  const secretsLabelId = useId();
   const [secretsChecked, setSecretsChecked] = useState(false);
   const [secretsError, setSecretsError] = useState(false);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
@@ -143,20 +146,23 @@ export function WebhookConfirmCard({
           {formatMessage("inboundWebhooks.confirm.prBlockedReason")}
         </p>
       )}
-      <label className="flex min-w-0 cursor-pointer items-start gap-2 rounded-sm border border-line p-3 hover:bg-surface-hover active:bg-surface-pressed">
-        <input
-          type="checkbox"
+      <label
+        htmlFor={secretsSwitchId}
+        className="flex min-w-0 cursor-pointer items-start gap-2 rounded-sm border border-line p-3 hover:bg-surface-hover active:bg-surface-pressed"
+      >
+        <Switch
+          id={secretsSwitchId}
           checked={secretsChecked}
           disabled={submitting}
-          onChange={(event) => {
+          labelledBy={secretsLabelId}
+          onCheckedChange={(next) => {
             if (submitting) return;
-            setSecretsChecked(event.target.checked);
-            if (event.target.checked) setSecretsError(false);
+            setSecretsChecked(next);
+            if (next) setSecretsError(false);
           }}
-          className="mt-1 accent-accent press focus-visible:focus-ring"
-          data-testid="webhook-confirm-pr-secrets-checkbox"
+          testId="webhook-confirm-pr-secrets-checkbox"
         />
-        <span className="break-keep text-meta text-ink">
+        <span id={secretsLabelId} className="break-keep text-meta text-ink">
           {formatMessage("inboundWebhooks.confirm.prSecretsCheckLabel")}
         </span>
       </label>
