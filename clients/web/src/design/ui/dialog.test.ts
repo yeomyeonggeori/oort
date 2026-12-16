@@ -739,8 +739,37 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
     });
     expect(dialog.getAttribute("data-dialog-header-scroll")).toBeNull();
+    expect(dialog.getAttribute("tabindex")).toBe("-1");
     expect(scrollport.getAttribute("tabindex")).toBe("0");
     expect(scrollport.getAttribute("role")).toBe("region");
+  });
+
+  it("DialogContent는 headerScroll이 꺼져 있을 때도 Radix FocusScope 기본 tabindex=-1을 유지해 onOpenAutoFocus의 패널 직접 초점이 동작한다", () => {
+    let contentNode: HTMLDivElement | null = null;
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          {
+            ref: (node: HTMLDivElement | null) => {
+              contentNode = node;
+            },
+            onOpenAutoFocus: (event: Event) => {
+              event.preventDefault();
+              contentNode?.focus({ preventScroll: true });
+            },
+          },
+          createElement(DialogTitle, null, "업데이트 소식"),
+          createElement("button", { type: "button" }, "닫기")
+        )
+      )
+    );
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(dialog);
   });
 
   it("DialogGroup · DialogFacts · DialogNote: bg-sheet + rounded-lg, 안쪽 그림자 0, 대기·모름 경고색, 회색 안내 상자 0", () => {

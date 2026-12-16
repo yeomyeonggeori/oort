@@ -212,7 +212,7 @@ export const DialogContent = React.forwardRef<
     overlayMotion?: string;
     overlayRef?: React.Ref<HTMLDivElement>;
   }
->(({ className, children, onOpenAutoFocus, onCloseAutoFocus, opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
+>(({ className, children, tabIndex, onOpenAutoFocus, onCloseAutoFocus, opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
   // `document.activeElement` 추정은 Chromium에서만 맞다. WebKit은 마우스 클릭으로
   // <button>에 포커스를 주지 않아 캡처값이 <body>가 되고, 닫힐 때 돌려줄 자리가
   // 사라진다 — 데스크톱 셸이 WKWebView이므로 배포 대상의 절반이 그쪽이다.
@@ -310,6 +310,8 @@ export const DialogContent = React.forwardRef<
     [titleId, headerScroll]
   );
 
+  const resolvedTabIndex = headerScroll ? 0 : tabIndex;
+
   return (
     <DialogPortal container={container ?? undefined}>
       <DialogOverlay ref={overlayRef} motion={overlayMotion} />
@@ -317,7 +319,7 @@ export const DialogContent = React.forwardRef<
         <DialogLayoutContext.Provider value={layoutContext}>
           <DialogPrimitive.Content
             ref={setContentNode}
-            tabIndex={headerScroll ? 0 : undefined}
+            {...(resolvedTabIndex !== undefined ? { tabIndex: resolvedTabIndex } : {})}
             data-dialog-header-scroll={headerScroll ? "true" : undefined}
             className={cn(
               "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",

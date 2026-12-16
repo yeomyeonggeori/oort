@@ -16,8 +16,12 @@ async function waitForStable(page: Page, selector: string, kind: Kind, timeoutMs
       new Promise<void>((resolve) => {
         const read = () => {
           const el = document.querySelector(selector);
-          if (!el) return "missing";
+          if (!el) return null;
           if (kind === "scroll") return `${el.scrollTop},${el.scrollLeft}`;
+          // Radix Popper는 위치 계산(computePosition) 전까지 래퍼를 translate(0, -200%)에 세워 둔다.
+          // 그 대기 상태가 두 프레임 이어져도 「자리가 멈춤」으로 착각하지 않고 배치 뒤의 좌표를 기다린다.
+          const popper = el.closest<HTMLElement>("[data-radix-popper-content-wrapper]");
+          if (popper && popper.style.transform.includes("-200%")) return null;
           const r = el.getBoundingClientRect();
           return `${r.left},${r.top},${r.width},${r.height}`;
         };
@@ -26,7 +30,7 @@ async function waitForStable(page: Page, selector: string, kind: Kind, timeoutMs
         let streak = 0;
         const tick = () => {
           const current = read();
-          streak = current === previous ? streak + 1 : 0;
+          streak = current !== null && current === previous ? streak + 1 : 0;
           previous = current;
           if (streak >= 2 || performance.now() > deadline) resolve();
           else requestAnimationFrame(tick);
