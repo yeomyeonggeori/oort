@@ -18109,6 +18109,18 @@ export const catalog: MessageCatalog = {
       "value": "查看訊息"
     }
   ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "來自命令列"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "透過命令列或 AI 工具連線傳送的訊息"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

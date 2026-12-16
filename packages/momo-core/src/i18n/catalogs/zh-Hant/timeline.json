@@ -85,5 +85,7 @@
   "timeline.triggerChip.labelExpired": "代理 {who} 的請求已過期。",
   "timeline.triggerChip.labelUncollected": "代理 {who} 未領取請求。",
   "timeline.triggerChip.labelTimedOut": "代理 {who} 的執行以「{status}」結束。",
-  "timeline.triggerChip.labelFailed": "代理 {who} 的執行失敗。"
+  "timeline.triggerChip.labelFailed": "代理 {who} 的執行失敗。",
+  "timeline.sentVia.dev": "來自命令列",
+  "timeline.sentVia.devTooltip": "透過命令列或 AI 工具連線傳送的訊息"
 }

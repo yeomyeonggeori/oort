@@ -582,6 +582,28 @@ export interface QuotedMessage {
   propsKind?: string;
 }
 
+/**
+ * ADR-0216 D8 (#4660) · ADR-0222 증보 H2 (#7263) — 서버가 인증된 자격·경로에서 정한
+ * 글 보낸 길(`message.sent_via`, openapi `Message.sentVia`).
+ *
+ * - `"dev"`: 개발자 연결 토큰으로 보낸 글(화면은 「명령줄에서」를 표기 — 도구 이름은 싣지 않는다).
+ * - `"server_template"`: 업무 참여 추가 등으로 서버가 사람 이름으로 쓴 틀 글.
+ *
+ * 앱 세션·에이전트·예약·푸시 답장 등 그 밖의 글은 응답에서 키 자체가 생략된다(`null`을 싣지 않는다).
+ * 요청 본문으로 보내지 않는 읽기 전용 값이다.
+ */
+export type MessageSentVia = "dev" | "server_template";
+
+/**
+ * 와이어(`Message.sentVia` · 실시간 `payload.sent_via`)의 보낸 길 값을 닫힌 어휘로 읽는다.
+ *
+ * 키가 없거나(`undefined` · `null`) 모르는 값이면 `undefined`를 돌려주고 글 자체는 버리지 않는다:
+ * 옛 서버 응답이나 뒤 판의 새 값이 와도 글 손실은 0건이다.
+ */
+export function messageSentViaFromWire(value: unknown): MessageSentVia | undefined {
+  return value === "dev" || value === "server_template" ? value : undefined;
+}
+
 export interface Message {
   id: string;
   channelId: string;
@@ -689,6 +711,11 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
+  /**
+   * ADR-0216 D8 — 개발자 토큰(`"dev"`)이나 서버 템플릿(`"server_template"`)처럼
+   * 서버가 인증 자격에서 파생해 실어 주는 전송 경로. 앱 글이나 옛 응답에는 키가 없다.
+   */
+  sentVia?: MessageSentVia;
 }
 
 function isMessage(value: unknown): value is Message {
@@ -704,6 +731,25 @@ function isMessage(value: unknown): value is Message {
     (type === "text" || type === "tool_call" || type === "tool_result" || type === "diff" ||
       type === "artifact" || type === "approval_request" || type === "system")
   );
+}
+
+/**
+ * REST 응답으로 받은 글의 `sentVia`를 닫힌 어휘로 정규화한다(#7449 · #7454).
+ *
+ * 빈 응답·객체가 아닌 값·키가 없거나 이미 유효한 값(`"dev"` · `"server_template"`)이면
+ * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
+ */
+export function normalizeMessageFromWire(message: Message): Message {
+  if (message === null || typeof message !== "object" || !("sentVia" in message)) {
+    return message;
+  }
+  const raw = (message as { sentVia?: unknown }).sentVia;
+  const sentVia = messageSentViaFromWire(raw);
+  if (sentVia !== undefined && sentVia === raw) return message;
+  const copy: Message = { ...message };
+  delete copy.sentVia;
+  if (sentVia !== undefined) copy.sentVia = sentVia;
+  return copy;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -3671,7 +3717,7 @@ export async function fetchMessages(
   return {
     ...rest,
     ...(typeof nextBefore === "number" ? { nextBefore } : {}),
-    messages: (messages ?? []).filter(isMessage),
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
   };
 }
 
@@ -3943,7 +3989,7 @@ export interface ThreadRepliesPage {
  * clamped to 1...200 by the server; the work session panel asks for the ceiling
  * because a session thread is an event log, not a conversation.
  */
-export function fetchThreadReplies(
+export async function fetchThreadReplies(
   workspaceId: string,
   channelId: string,
   rootId: string,
@@ -3954,13 +4000,18 @@ export function fetchThreadReplies(
   if (cursor !== undefined) params.set("cursor", String(cursor));
   if (limit !== undefined) params.set("limit", String(limit));
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  return request<ThreadRepliesPage>(
+  const page = await request<ThreadRepliesPage>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(
       rootId
     )}/replies${suffix}`
   );
+  const messages = arrayField<Message>(page, "messages");
+  return {
+    ...page,
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
+  };
 }
 
 /** 「보낸 곳」 카드 한 장(OpenAPI `SentPlace`, ADR-0226 증보 E5 · #7207). */
@@ -4182,7 +4233,7 @@ export function sendMessage(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -4228,7 +4279,7 @@ export function sendThreadReply(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 // ---- 첨부 3경로 (ADR-0151 D1 / openapi tag `attachments`) --------------------
@@ -5288,7 +5339,7 @@ export function editMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "PATCH", body: JSON.stringify({ body: bodyText }) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -5304,7 +5355,7 @@ export function deleteMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "DELETE" }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /** One member's reaction moving one way (server `ReactionDeltaDto`). */

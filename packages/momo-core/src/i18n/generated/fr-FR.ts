@@ -18837,6 +18837,18 @@ export const catalog: MessageCatalog = {
       "value": "Voir le message"
     }
   ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "Depuis la ligne de commande"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "Envoyé depuis la ligne de commande ou une connexion d’outil IA"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

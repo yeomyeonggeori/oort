@@ -7616,6 +7616,8 @@ export const messageKeys = [
   "timeline.sentPlaces.listLabel",
   "timeline.sentPlaces.sentTo",
   "timeline.sentPlaces.viewMessage",
+  "timeline.sentVia.dev",
+  "timeline.sentVia.devTooltip",
   "timeline.spawnHost.candidateWithReason",
   "timeline.spawnHost.choiceLabel",
   "timeline.spawnHost.noEligibleHost",
@@ -18374,6 +18376,8 @@ export const argumentSpecs = {
     "channel": "string"
   },
   "timeline.sentPlaces.viewMessage": {},
+  "timeline.sentVia.dev": {},
+  "timeline.sentVia.devTooltip": {},
   "timeline.spawnHost.candidateWithReason": {
     "name": "string",
     "reason": "string"
@@ -26817,6 +26821,8 @@ export interface MessageArgs {
   "timeline.sentPlaces.listLabel": Record<string, never>;
   "timeline.sentPlaces.sentTo": { channel: string };
   "timeline.sentPlaces.viewMessage": Record<string, never>;
+  "timeline.sentVia.dev": Record<string, never>;
+  "timeline.sentVia.devTooltip": Record<string, never>;
   "timeline.spawnHost.candidateWithReason": { name: string; reason: string };
   "timeline.spawnHost.choiceLabel": Record<string, never>;
   "timeline.spawnHost.noEligibleHost": Record<string, never>;

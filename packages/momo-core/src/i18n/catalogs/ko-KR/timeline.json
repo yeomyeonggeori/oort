@@ -815,5 +815,7 @@
   "timeline.triggerChip.labelExpired": "{who} 에이전트의 요청이 만료됐어요.",
   "timeline.triggerChip.labelUncollected": "{who} 에이전트가 요청을 가져가지 않았어요.",
   "timeline.triggerChip.labelTimedOut": "{who} 에이전트의 실행이 {status}로 끝났어요.",
-  "timeline.triggerChip.labelFailed": "{who} 에이전트의 실행이 실패했어요."
+  "timeline.triggerChip.labelFailed": "{who} 에이전트의 실행이 실패했어요.",
+  "timeline.sentVia.dev": "명령줄에서",
+  "timeline.sentVia.devTooltip": "명령줄·AI 도구 연결로 보낸 글이에요"
 }

@@ -60742,6 +60742,18 @@ export const catalog: MessageCatalog = {
       "value": "View message"
     }
   ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "From command line"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "Sent via command line or AI tool connection"
+    }
+  ],
   "timeline.spawnHost.candidateWithReason": [
     {
       "type": 1,
