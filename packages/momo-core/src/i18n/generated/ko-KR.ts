@@ -36770,6 +36770,18 @@ export const catalog: MessageCatalog = {
       "value": "사람"
     }
   ],
+  "search.kind.reset": [
+    {
+      "type": 0,
+      "value": "초기화"
+    }
+  ],
+  "search.kind.resetLabel": [
+    {
+      "type": 0,
+      "value": "검색 조건 모두 지우기"
+    }
+  ],
   "search.noResults.channelNamed": [
     {
       "type": 1,
@@ -37354,6 +37366,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "모든 대화"
+    }
+  ],
+  "search.scope.chosenChip": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서"
     }
   ],
   "search.scope.chosenLabel": [

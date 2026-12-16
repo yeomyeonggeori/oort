@@ -39567,6 +39567,18 @@ export const catalog: MessageCatalog = {
       "value": "People"
     }
   ],
+  "search.kind.reset": [
+    {
+      "type": 0,
+      "value": "Reset"
+    }
+  ],
+  "search.kind.resetLabel": [
+    {
+      "type": 0,
+      "value": "Clear all search filters"
+    }
+  ],
   "search.noResults.channelNamed": [
     {
       "type": 0,
@@ -40105,6 +40117,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "All conversations"
+    }
+  ],
+  "search.scope.chosenChip": [
+    {
+      "type": 0,
+      "value": "in "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "search.scope.chosenLabel": [

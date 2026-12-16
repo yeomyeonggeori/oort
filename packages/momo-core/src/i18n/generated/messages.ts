@@ -4859,6 +4859,8 @@ export const messageKeys = [
   "search.kind.groupLabel",
   "search.kind.messages",
   "search.kind.people",
+  "search.kind.reset",
+  "search.kind.resetLabel",
   "search.noResults.channelNamed",
   "search.noResults.dmNamed",
   "search.noResults.thisChannel",
@@ -4909,6 +4911,7 @@ export const messageKeys = [
   "search.row.privateChannelLabel",
   "search.row.privateChannelSubtitle",
   "search.scope.all",
+  "search.scope.chosenChip",
   "search.scope.chosenLabel",
   "search.scope.groupLabel",
   "search.scope.pick",
@@ -14340,6 +14343,8 @@ export const argumentSpecs = {
   "search.kind.groupLabel": {},
   "search.kind.messages": {},
   "search.kind.people": {},
+  "search.kind.reset": {},
+  "search.kind.resetLabel": {},
   "search.noResults.channelNamed": {
     "josa": "string",
     "name": "string",
@@ -14446,6 +14451,9 @@ export const argumentSpecs = {
   },
   "search.row.privateChannelSubtitle": {},
   "search.scope.all": {},
+  "search.scope.chosenChip": {
+    "name": "string"
+  },
   "search.scope.chosenLabel": {
     "name": "string"
   },
@@ -23355,6 +23363,8 @@ export interface MessageArgs {
   "search.kind.groupLabel": Record<string, never>;
   "search.kind.messages": Record<string, never>;
   "search.kind.people": Record<string, never>;
+  "search.kind.reset": Record<string, never>;
+  "search.kind.resetLabel": Record<string, never>;
   "search.noResults.channelNamed": { josa: string; name: string; quoted: string };
   "search.noResults.dmNamed": { josa: string; name: string; quoted: string };
   "search.noResults.thisChannel": { josa: string; quoted: string };
@@ -23405,6 +23415,7 @@ export interface MessageArgs {
   "search.row.privateChannelLabel": { name: string };
   "search.row.privateChannelSubtitle": Record<string, never>;
   "search.scope.all": Record<string, never>;
+  "search.scope.chosenChip": { name: string };
   "search.scope.chosenLabel": { name: string };
   "search.scope.groupLabel": Record<string, never>;
   "search.scope.pick": Record<string, never>;
