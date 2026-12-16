@@ -12,18 +12,29 @@ import {
   ArrowUp,
   Bold,
   Bot,
+  CalendarClock,
   ChevronRight,
+  Clock,
   Code,
   EllipsisVertical,
+  Eye,
+  Globe,
   Hash,
   Headphones,
   Italic,
   KeyRound,
   Link,
+  Lock,
+  MessageSquare,
+  Minus,
   Moon,
+  Pencil,
+  Power,
   Search,
+  Send,
   Sun,
   SunMoon,
+  Terminal,
   User,
   Users,
 } from "lucide-react";
@@ -71,9 +82,15 @@ import {
 import { COPY_LINK_ACTION_KEY } from "@momo/core/features/timeline/copyLabels";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFacts,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   DialogTitle,
   DialogTrigger,
 } from "@/design/ui/dialog";
@@ -791,7 +808,7 @@ function OverlayExamples() {
                     />
                     <DialogContent
                       container={host}
-                      className="relative left-auto top-auto w-pane-md translate-x-0 gap-4 p-4"
+                      className="relative left-auto top-auto w-pane-md max-w-full translate-x-0 gap-4 p-4"
                       data-gallery-export="DialogContent"
                       onOpenAutoFocus={preventAutoFocus}
                     >
@@ -1922,6 +1939,7 @@ function GalleryBody() {
       </section>
 
       <OverlayExamples />
+      <DialogComponentsGallery />
 
       <section className="flex flex-col gap-3 border-b border-line py-6">
         <h2 className="text-title font-medium text-ink">press · motion · elevation</h2>
@@ -2267,6 +2285,341 @@ function AdminComponentsGallery() {
               <PermissionIndicator scope="workspaceAdmin" testId="gallery-permission-workspace-admin" />
             </Card>
           </Export>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 창 부품 견본 (#7486, 모달 재디자인 M2 · M4).
+ * 보기(닫기 X · 왼쪽 위험 입구) · 입력(취소 초점 · X 0개) · 짧은 확인(여백 24 · 위험 확정) ·
+ * 긴 몸(스크롤 가장자리 선) 네 장면을 공용 부품 여섯 개로 그린다.
+ */
+function DialogComponentsGallery() {
+  const t = useFormatMessage();
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="dialog-components-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.dialogGallery.heading")}
+      </h2>
+      <div className="grid gap-6 md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-view">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.viewLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    className="relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      data-gallery-export="DialogHeader"
+                      icon={<Terminal aria-hidden="true" />}
+                      title={t("common.dialogGallery.viewTitle")}
+                      chip={<StatusChip tone="neutral">{t("auth.devAccessKind.card")}</StatusChip>}
+                      description={t("common.dialogGallery.viewDescription")}
+                      showClose
+                    />
+                    <DialogBody data-gallery-export="DialogBody">
+                      <DialogFacts
+                        data-gallery-export="DialogFacts"
+                        items={[
+                          {
+                            icon: <Terminal aria-hidden="true" />,
+                            label: t("settings.devAccess.fieldTool"),
+                            value: t("common.dialogGallery.factToolClaude"),
+                          },
+                          {
+                            icon: <Hash aria-hidden="true" />,
+                            label: t("workItems.field.channel"),
+                            value: t("common.dialogGallery.factAllChannels"),
+                          },
+                          {
+                            icon: <Clock aria-hidden="true" />,
+                            label: t("settings.devAccess.factLastUsed"),
+                            value: t("common.dialogGallery.factHoursAgo"),
+                          },
+                          {
+                            icon: <CalendarClock aria-hidden="true" />,
+                            label: t("settings.devAccess.fieldExpiry"),
+                            value: t("auth.devAccessExpiry.daysAway", { days: 27 }),
+                          },
+                        ]}
+                      />
+                      <DialogGroup
+                        data-gallery-export="DialogGroup"
+                        title={t("teamAi.helper.rolesHeading")}
+                        summary={t("common.dialogScope.summary", { available: 3, blocked: 1 })}
+                        after={
+                          <div className="flex min-w-0 flex-col gap-1 px-1 text-meta">
+                            <p className="flex min-w-0 items-start gap-1 text-warn">
+                              <Lock aria-hidden="true" className="mt-1 size-3 shrink-0" />
+                              <span className="min-w-0 break-keep">
+                                {t("common.dialogGallery.blockedReason")}
+                              </span>
+                            </p>
+                            <p className="flex min-w-0 items-start gap-1 text-ink-muted">
+                              <Minus aria-hidden="true" className="mt-1 size-3 shrink-0" />
+                              <span className="min-w-0 break-keep">
+                                {t("common.dialogScope.unselected", {
+                                  items: t("common.dialogGallery.unselectedSample"),
+                                })}
+                              </span>
+                            </p>
+                          </div>
+                        }
+                      >
+                        <div className="flex min-w-0 flex-col gap-2 p-3">
+                          <span className="flex items-center gap-1 text-meta font-semibold text-ink-muted">
+                            <Eye aria-hidden="true" className="size-3 text-icon" />
+                            {t("timeline.workRecord.kindRead")}
+                          </span>
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              <MessageSquare aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                              {t("common.dialogScope.readChannels")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              <Search aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                              {t("sidebar.tab.search")}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-2 p-3">
+                          <span className="flex items-center gap-1 text-meta font-semibold text-ink-muted">
+                            <Pencil aria-hidden="true" className="size-3 text-icon" />
+                            {t("common.dialogGroup.write")}
+                          </span>
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              <Send aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                              {t("chat.composer.send")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md bg-warn-soft px-2 text-label font-medium text-warn">
+                              <Lock aria-hidden="true" className="size-4 shrink-0 text-warn" />
+                              {t("common.dialogScope.react")}
+                            </span>
+                          </div>
+                        </div>
+                      </DialogGroup>
+                    </DialogBody>
+                    <DialogFooter
+                      data-gallery-export="DialogFooter"
+                      dangerEntry={{
+                        label: t("common.dialogGallery.viewDeleteAction"),
+                        onClick: () => undefined,
+                      }}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-input">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.inputLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    className="relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      icon={<Hash aria-hidden="true" />}
+                      title={t("channels.create.title")}
+                      description={t("channels.create.description")}
+                    />
+                    <DialogBody>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <label
+                          htmlFor="gallery-dialog-channel-name"
+                          className="text-meta font-medium text-ink-muted"
+                        >
+                          {t("channels.create.nameLabel")}
+                        </label>
+                        <Input
+                          id="gallery-dialog-channel-name"
+                          readOnly
+                          value={t("channels.nameRule.placeholder")}
+                        />
+                      </div>
+                      <DialogGroup title={t("channels.create.visibilityLabel")}>
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-label text-ink">
+                          <span>{t("channels.create.public")}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-label text-ink-muted">
+                          <span>{t("channels.create.private")}</span>
+                        </div>
+                      </DialogGroup>
+                    </DialogBody>
+                    <DialogFooter
+                      cancelLabel={t("common.action.cancel")}
+                      onCancel={() => undefined}
+                      primaryLabel={t("channels.create.title")}
+                      onPrimary={() => undefined}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-confirm">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.confirmLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    role="alertdialog"
+                    className="relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      icon={<User aria-hidden="true" />}
+                      title={t("directory.lifecycle.removeTitle", {
+                        name: galleryMember().displayName,
+                      })}
+                      description={t("directory.lifecycle.removeLeaves")}
+                    />
+                    <DialogFooter
+                      cancelLabel={t("directory.lifecycle.cancel")}
+                      onCancel={() => undefined}
+                      primaryLabel={t("directory.lifecycle.removeAction")}
+                      primaryTone="destructive"
+                      onPrimary={() => undefined}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-scroll">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.scrollLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    className="gallery-dialog-scroll-panel relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      icon={<Bot aria-hidden="true" />}
+                      iconTone="agent"
+                      title={t("common.dialogGallery.scrollTitle")}
+                      description={t("common.dialogGallery.scrollDescription")}
+                    />
+                    <DialogBody>
+                      <DialogFacts
+                        items={[
+                          {
+                            icon: <User aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.owner"),
+                            value: t("memoryGrantsAdmin.value.noOwner"),
+                            muted: true,
+                            chip: (
+                              <StatusChip tone="warn">{t("memoryGrants.kind.pending")}</StatusChip>
+                            ),
+                          },
+                          {
+                            icon: <Globe aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.destination"),
+                            value: t("memoryGrants.place.externalConnection"),
+                          },
+                          {
+                            icon: <KeyRound aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.model"),
+                            value: t("memoryGrants.license.externalRuntime"),
+                          },
+                          {
+                            icon: <Users aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.callableBy"),
+                            value: t("memoryGrants.callable.teammates"),
+                          },
+                        ]}
+                      />
+                      <DialogGroup title={t("common.dialogGroup.whenEnabled")}>
+                        <DialogNote data-gallery-export="DialogNote" kind="send">
+                          <span>{t("common.dialogGroup.sends")}</span>
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              {t("common.dialogScope.memoryItems")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              {t("timeline.card.summary")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              {t("common.dialogScope.memoryEvidence")}
+                            </span>
+                          </div>
+                        </DialogNote>
+                        <DialogNote kind="unknown">
+                          {t("memoryGrantsAdmin.confirm.outsideUnconfirmed")}
+                        </DialogNote>
+                        <DialogNote kind="wait">
+                          {t("memoryGrantsAdmin.confirm.outsideOperatorOff")}
+                        </DialogNote>
+                        <DialogNote kind="scope">
+                          {t("memoryGrantsAdmin.confirm.outsideOwnerOnly")}
+                        </DialogNote>
+                        <DialogNote kind="scope">
+                          {t("common.dialogGallery.longBodyHint")}
+                        </DialogNote>
+                      </DialogGroup>
+                    </DialogBody>
+                    <DialogFooter
+                      footnote={t("memoryGrantsAdmin.confirm.offFooter")}
+                      footnoteIcon={<Power aria-hidden="true" />}
+                      cancelLabel={t("common.action.cancel")}
+                      onCancel={() => undefined}
+                      primaryLabel={t("memoryGrantsAdmin.confirm.submit")}
+                      onPrimary={() => undefined}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
         </div>
       </div>
     </section>

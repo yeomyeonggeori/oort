@@ -1665,6 +1665,32 @@ export const messageKeys = [
   "common.calendar.prevMonth",
   "common.calendar.timeLabel",
   "common.calendar.timeList",
+  "common.dialogGallery.blockedReason",
+  "common.dialogGallery.confirmLabel",
+  "common.dialogGallery.factAllChannels",
+  "common.dialogGallery.factHoursAgo",
+  "common.dialogGallery.factToolClaude",
+  "common.dialogGallery.heading",
+  "common.dialogGallery.inputLabel",
+  "common.dialogGallery.longBodyHint",
+  "common.dialogGallery.sampleChannelName",
+  "common.dialogGallery.scrollDescription",
+  "common.dialogGallery.scrollLabel",
+  "common.dialogGallery.scrollTitle",
+  "common.dialogGallery.unselectedSample",
+  "common.dialogGallery.viewDeleteAction",
+  "common.dialogGallery.viewDescription",
+  "common.dialogGallery.viewLabel",
+  "common.dialogGallery.viewTitle",
+  "common.dialogGroup.sends",
+  "common.dialogGroup.whenEnabled",
+  "common.dialogGroup.write",
+  "common.dialogScope.memoryEvidence",
+  "common.dialogScope.memoryItems",
+  "common.dialogScope.react",
+  "common.dialogScope.readChannels",
+  "common.dialogScope.summary",
+  "common.dialogScope.unselected",
   "common.floatingGallery.formatBarLabel",
   "common.floatingGallery.formatTriggerLabel",
   "common.floatingGallery.pillsLabel",
@@ -10046,6 +10072,37 @@ export const argumentSpecs = {
   "common.calendar.prevMonth": {},
   "common.calendar.timeLabel": {},
   "common.calendar.timeList": {},
+  "common.dialogGallery.blockedReason": {},
+  "common.dialogGallery.confirmLabel": {},
+  "common.dialogGallery.factAllChannels": {},
+  "common.dialogGallery.factHoursAgo": {},
+  "common.dialogGallery.factToolClaude": {},
+  "common.dialogGallery.heading": {},
+  "common.dialogGallery.inputLabel": {},
+  "common.dialogGallery.longBodyHint": {},
+  "common.dialogGallery.sampleChannelName": {},
+  "common.dialogGallery.scrollDescription": {},
+  "common.dialogGallery.scrollLabel": {},
+  "common.dialogGallery.scrollTitle": {},
+  "common.dialogGallery.unselectedSample": {},
+  "common.dialogGallery.viewDeleteAction": {},
+  "common.dialogGallery.viewDescription": {},
+  "common.dialogGallery.viewLabel": {},
+  "common.dialogGallery.viewTitle": {},
+  "common.dialogGroup.sends": {},
+  "common.dialogGroup.whenEnabled": {},
+  "common.dialogGroup.write": {},
+  "common.dialogScope.memoryEvidence": {},
+  "common.dialogScope.memoryItems": {},
+  "common.dialogScope.react": {},
+  "common.dialogScope.readChannels": {},
+  "common.dialogScope.summary": {
+    "available": "number",
+    "blocked": "number"
+  },
+  "common.dialogScope.unselected": {
+    "items": "string"
+  },
   "common.floatingGallery.formatBarLabel": {},
   "common.floatingGallery.formatTriggerLabel": {},
   "common.floatingGallery.pillsLabel": {},
@@ -20037,6 +20094,32 @@ export interface MessageArgs {
   "common.calendar.prevMonth": Record<string, never>;
   "common.calendar.timeLabel": Record<string, never>;
   "common.calendar.timeList": Record<string, never>;
+  "common.dialogGallery.blockedReason": Record<string, never>;
+  "common.dialogGallery.confirmLabel": Record<string, never>;
+  "common.dialogGallery.factAllChannels": Record<string, never>;
+  "common.dialogGallery.factHoursAgo": Record<string, never>;
+  "common.dialogGallery.factToolClaude": Record<string, never>;
+  "common.dialogGallery.heading": Record<string, never>;
+  "common.dialogGallery.inputLabel": Record<string, never>;
+  "common.dialogGallery.longBodyHint": Record<string, never>;
+  "common.dialogGallery.sampleChannelName": Record<string, never>;
+  "common.dialogGallery.scrollDescription": Record<string, never>;
+  "common.dialogGallery.scrollLabel": Record<string, never>;
+  "common.dialogGallery.scrollTitle": Record<string, never>;
+  "common.dialogGallery.unselectedSample": Record<string, never>;
+  "common.dialogGallery.viewDeleteAction": Record<string, never>;
+  "common.dialogGallery.viewDescription": Record<string, never>;
+  "common.dialogGallery.viewLabel": Record<string, never>;
+  "common.dialogGallery.viewTitle": Record<string, never>;
+  "common.dialogGroup.sends": Record<string, never>;
+  "common.dialogGroup.whenEnabled": Record<string, never>;
+  "common.dialogGroup.write": Record<string, never>;
+  "common.dialogScope.memoryEvidence": Record<string, never>;
+  "common.dialogScope.memoryItems": Record<string, never>;
+  "common.dialogScope.react": Record<string, never>;
+  "common.dialogScope.readChannels": Record<string, never>;
+  "common.dialogScope.summary": { available: number; blocked: number };
+  "common.dialogScope.unselected": { items: string };
   "common.floatingGallery.formatBarLabel": Record<string, never>;
   "common.floatingGallery.formatTriggerLabel": Record<string, never>;
   "common.floatingGallery.pillsLabel": Record<string, never>;
