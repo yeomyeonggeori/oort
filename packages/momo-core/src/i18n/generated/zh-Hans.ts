@@ -3066,6 +3066,168 @@ export const catalog: MessageCatalog = {
       "value": " 正在输入"
     }
   ],
+  "cliLogin.consent.allCapped": [
+    {
+      "type": 0,
+      "value": "请求的所有范围均受工作区上限限制，暂时无法允许。请联系管理员或拒绝此请求。"
+    }
+  ],
+  "cliLogin.consent.recheckAction": [
+    {
+      "type": 0,
+      "value": "重新确认范围"
+    }
+  ],
+  "cliLogin.consent.scopeChanged": [
+    {
+      "type": 0,
+      "value": "批准期间工作区允许的范围上限已更改，因此未批准。请重新确认更新后的范围后再试。"
+    }
+  ],
+  "cliLogin.custom.capped": [
+    {
+      "type": 0,
+      "value": "已被工作区管理员限制，因此无法选择。"
+    }
+  ],
+  "cliLogin.custom.channelRestricted": [
+    {
+      "type": 0,
+      "value": "仅限所选频道的请求无法添加此范围。"
+    }
+  ],
+  "cliLogin.custom.dmsDetail": [
+    {
+      "type": 0,
+      "value": "与成员开启新的私聊。会同时开启读取。"
+    }
+  ],
+  "cliLogin.custom.dmsLabel": [
+    {
+      "type": 0,
+      "value": "发起新私聊"
+    }
+  ],
+  "cliLogin.custom.hint": [
+    {
+      "type": 0,
+      "value": "选择依赖读取的项目时会同时开启读取。账号确认始终包含在内。"
+    }
+  ],
+  "cliLogin.custom.legend": [
+    {
+      "type": 0,
+      "value": "选择具体权限"
+    }
+  ],
+  "cliLogin.custom.membersDetail": [
+    {
+      "type": 0,
+      "value": "查看工作区成员的姓名、提及名和角色。"
+    }
+  ],
+  "cliLogin.custom.membersLabel": [
+    {
+      "type": 0,
+      "value": "查看成员"
+    }
+  ],
+  "cliLogin.custom.notRequested": [
+    {
+      "type": 0,
+      "value": "此登录请求未包含该范围，因此无法选择。"
+    }
+  ],
+  "cliLogin.custom.pickAtLeastOne": [
+    {
+      "type": 0,
+      "value": "请至少选择一项允许的操作。"
+    }
+  ],
+  "cliLogin.custom.reactionsDetail": [
+    {
+      "type": 0,
+      "value": "为消息添加或移除回应。会同时开启读取。"
+    }
+  ],
+  "cliLogin.custom.reactionsLabel": [
+    {
+      "type": 0,
+      "value": "回应"
+    }
+  ],
+  "cliLogin.custom.readDetail": [
+    {
+      "type": 0,
+      "value": "读取频道列表、消息、讨论串和收件箱。"
+    }
+  ],
+  "cliLogin.custom.readLabel": [
+    {
+      "type": 0,
+      "value": "读取"
+    }
+  ],
+  "cliLogin.custom.readStateDetail": [
+    {
+      "type": 0,
+      "value": "将频道和收件箱项目标记为已读。会同时开启读取。"
+    }
+  ],
+  "cliLogin.custom.readStateLabel": [
+    {
+      "type": 0,
+      "value": "标记已读"
+    }
+  ],
+  "cliLogin.custom.roleDenied": [
+    {
+      "type": 0,
+      "value": "当前角色无法选择此范围。"
+    }
+  ],
+  "cliLogin.custom.searchDetail": [
+    {
+      "type": 0,
+      "value": "搜索你可以访问的频道中的消息。会同时开启读取。"
+    }
+  ],
+  "cliLogin.custom.searchLabel": [
+    {
+      "type": 0,
+      "value": "搜索"
+    }
+  ],
+  "cliLogin.custom.sendDetail": [
+    {
+      "type": 0,
+      "value": "以你的名义立即发送消息。会同时开启读取。"
+    }
+  ],
+  "cliLogin.custom.sendLabel": [
+    {
+      "type": 0,
+      "value": "发送消息"
+    }
+  ],
+  "cliLogin.custom.workReadLabel": [
+    {
+      "type": 0,
+      "value": "查看任务"
+    }
+  ],
+  "cliLogin.custom.workUnavailable": [
+    {
+      "type": 0,
+      "value": "任务功能启用前无法选择。"
+    }
+  ],
+  "cliLogin.custom.workWriteLabel": [
+    {
+      "type": 0,
+      "value": "创建和关闭任务"
+    }
+  ],
   "cliLogin.expiry.expired": [
     {
       "type": 0,
@@ -3091,6 +3253,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "1分钟内过期"
+    }
+  ],
+  "cliLogin.preset.customDetail": [
+    {
+      "type": 0,
+      "value": "在请求和管理员上限范围内逐项选择允许的操作。"
+    }
+  ],
+  "cliLogin.preset.customLabel": [
+    {
+      "type": 0,
+      "value": "自定义选择"
+    }
+  ],
+  "cliLogin.preset.guestNote": [
+    {
+      "type": 0,
+      "value": "访客账号仅可允许读取权限。"
+    }
+  ],
+  "cliLogin.preset.readCapped": [
+    {
+      "type": 0,
+      "value": "工作区管理员已限制读取权限，因此无法选择。"
+    }
+  ],
+  "cliLogin.preset.readUnavailable": [
+    {
+      "type": 0,
+      "value": "此登录请求未包含读取权限，因此无法选择。"
+    }
+  ],
+  "cliLogin.preset.sendCapped": [
+    {
+      "type": 0,
+      "value": "工作区管理员已限制发送消息，因此无法选择。"
+    }
+  ],
+  "cliLogin.preset.sendRoleDenied": [
+    {
+      "type": 0,
+      "value": "当前角色无法允许发送消息。"
+    }
+  ],
+  "cliLogin.scope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "发起新的私聊"
+    }
+  ],
+  "cliLogin.scope.membersRead": [
+    {
+      "type": 0,
+      "value": "查看工作区成员列表"
+    }
+  ],
+  "cliLogin.scope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "添加和移除消息回应"
+    }
+  ],
+  "cliLogin.scope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "将频道和收件箱标记为已读"
+    }
+  ],
+  "cliLogin.scope.search": [
+    {
+      "type": 0,
+      "value": "搜索消息"
     }
   ],
   "common.action.cancel": [

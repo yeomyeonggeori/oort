@@ -1627,6 +1627,7 @@ export const messageKeys = [
   "chat.unfurl.videoLabel",
   "chat.working.body",
   "chat.working.spoken",
+  "cliLogin.consent.allCapped",
   "cliLogin.consent.approve",
   "cliLogin.consent.approveBusy",
   "cliLogin.consent.checkNote",
@@ -1649,12 +1650,38 @@ export const messageKeys = [
   "cliLogin.consent.passwordWrong",
   "cliLogin.consent.presetHint",
   "cliLogin.consent.presetLegend",
+  "cliLogin.consent.recheckAction",
   "cliLogin.consent.rerun",
   "cliLogin.consent.retryLater",
   "cliLogin.consent.returning",
+  "cliLogin.consent.scopeChanged",
   "cliLogin.consent.signinDetail",
   "cliLogin.consent.title",
   "cliLogin.consent.workspaceLabel",
+  "cliLogin.custom.capped",
+  "cliLogin.custom.channelRestricted",
+  "cliLogin.custom.dmsDetail",
+  "cliLogin.custom.dmsLabel",
+  "cliLogin.custom.hint",
+  "cliLogin.custom.legend",
+  "cliLogin.custom.membersDetail",
+  "cliLogin.custom.membersLabel",
+  "cliLogin.custom.notRequested",
+  "cliLogin.custom.pickAtLeastOne",
+  "cliLogin.custom.reactionsDetail",
+  "cliLogin.custom.reactionsLabel",
+  "cliLogin.custom.readDetail",
+  "cliLogin.custom.readLabel",
+  "cliLogin.custom.readStateDetail",
+  "cliLogin.custom.readStateLabel",
+  "cliLogin.custom.roleDenied",
+  "cliLogin.custom.searchDetail",
+  "cliLogin.custom.searchLabel",
+  "cliLogin.custom.sendDetail",
+  "cliLogin.custom.sendLabel",
+  "cliLogin.custom.workReadLabel",
+  "cliLogin.custom.workUnavailable",
+  "cliLogin.custom.workWriteLabel",
   "cliLogin.expiry.expired",
   "cliLogin.expiry.inMinutes",
   "cliLogin.expiry.underMinute",
@@ -1665,19 +1692,31 @@ export const messageKeys = [
   "cliLogin.failure.previewLead",
   "cliLogin.failure.retryAt",
   "cliLogin.failure.tooMany",
+  "cliLogin.preset.customDetail",
+  "cliLogin.preset.customLabel",
   "cliLogin.preset.detail",
+  "cliLogin.preset.guestNote",
+  "cliLogin.preset.readCapped",
   "cliLogin.preset.readClosed",
   "cliLogin.preset.readLabel",
+  "cliLogin.preset.readUnavailable",
+  "cliLogin.preset.sendCapped",
   "cliLogin.preset.sendCaution",
   "cliLogin.preset.sendLabel",
+  "cliLogin.preset.sendRoleDenied",
   "cliLogin.preset.sendUnavailable",
   "cliLogin.retry.inMinutes",
   "cliLogin.retry.inSeconds",
   "cliLogin.scope.channelsRead",
+  "cliLogin.scope.dmsOpen",
   "cliLogin.scope.identity",
   "cliLogin.scope.inboxRead",
+  "cliLogin.scope.membersRead",
   "cliLogin.scope.messagesRead",
   "cliLogin.scope.messagesWrite",
+  "cliLogin.scope.reactionsWrite",
+  "cliLogin.scope.readStateWrite",
+  "cliLogin.scope.search",
   "cliLogin.terminal.accessDeniedDetail",
   "cliLogin.terminal.accessDeniedHeadline",
   "cliLogin.terminal.alreadyDecidedDetail",
@@ -10605,6 +10644,7 @@ export const argumentSpecs = {
   "chat.working.spoken": {
     "name": "string"
   },
+  "cliLogin.consent.allCapped": {},
   "cliLogin.consent.approve": {},
   "cliLogin.consent.approveBusy": {},
   "cliLogin.consent.checkNote": {},
@@ -10631,12 +10671,38 @@ export const argumentSpecs = {
   "cliLogin.consent.passwordWrong": {},
   "cliLogin.consent.presetHint": {},
   "cliLogin.consent.presetLegend": {},
+  "cliLogin.consent.recheckAction": {},
   "cliLogin.consent.rerun": {},
   "cliLogin.consent.retryLater": {},
   "cliLogin.consent.returning": {},
+  "cliLogin.consent.scopeChanged": {},
   "cliLogin.consent.signinDetail": {},
   "cliLogin.consent.title": {},
   "cliLogin.consent.workspaceLabel": {},
+  "cliLogin.custom.capped": {},
+  "cliLogin.custom.channelRestricted": {},
+  "cliLogin.custom.dmsDetail": {},
+  "cliLogin.custom.dmsLabel": {},
+  "cliLogin.custom.hint": {},
+  "cliLogin.custom.legend": {},
+  "cliLogin.custom.membersDetail": {},
+  "cliLogin.custom.membersLabel": {},
+  "cliLogin.custom.notRequested": {},
+  "cliLogin.custom.pickAtLeastOne": {},
+  "cliLogin.custom.reactionsDetail": {},
+  "cliLogin.custom.reactionsLabel": {},
+  "cliLogin.custom.readDetail": {},
+  "cliLogin.custom.readLabel": {},
+  "cliLogin.custom.readStateDetail": {},
+  "cliLogin.custom.readStateLabel": {},
+  "cliLogin.custom.roleDenied": {},
+  "cliLogin.custom.searchDetail": {},
+  "cliLogin.custom.searchLabel": {},
+  "cliLogin.custom.sendDetail": {},
+  "cliLogin.custom.sendLabel": {},
+  "cliLogin.custom.workReadLabel": {},
+  "cliLogin.custom.workUnavailable": {},
+  "cliLogin.custom.workWriteLabel": {},
   "cliLogin.expiry.expired": {},
   "cliLogin.expiry.inMinutes": {
     "minutes": "number"
@@ -10658,14 +10724,21 @@ export const argumentSpecs = {
   "cliLogin.failure.tooMany": {
     "wait": "string"
   },
+  "cliLogin.preset.customDetail": {},
+  "cliLogin.preset.customLabel": {},
   "cliLogin.preset.detail": {
     "note": "string",
     "scopes": "string"
   },
+  "cliLogin.preset.guestNote": {},
+  "cliLogin.preset.readCapped": {},
   "cliLogin.preset.readClosed": {},
   "cliLogin.preset.readLabel": {},
+  "cliLogin.preset.readUnavailable": {},
+  "cliLogin.preset.sendCapped": {},
   "cliLogin.preset.sendCaution": {},
   "cliLogin.preset.sendLabel": {},
+  "cliLogin.preset.sendRoleDenied": {},
   "cliLogin.preset.sendUnavailable": {},
   "cliLogin.retry.inMinutes": {
     "minutes": "number"
@@ -10674,10 +10747,15 @@ export const argumentSpecs = {
     "seconds": "number"
   },
   "cliLogin.scope.channelsRead": {},
+  "cliLogin.scope.dmsOpen": {},
   "cliLogin.scope.identity": {},
   "cliLogin.scope.inboxRead": {},
+  "cliLogin.scope.membersRead": {},
   "cliLogin.scope.messagesRead": {},
   "cliLogin.scope.messagesWrite": {},
+  "cliLogin.scope.reactionsWrite": {},
+  "cliLogin.scope.readStateWrite": {},
+  "cliLogin.scope.search": {},
   "cliLogin.terminal.accessDeniedDetail": {},
   "cliLogin.terminal.accessDeniedHeadline": {},
   "cliLogin.terminal.alreadyDecidedDetail": {},
@@ -21334,6 +21412,7 @@ export interface MessageArgs {
   "chat.unfurl.videoLabel": { label: string };
   "chat.working.body": Record<string, never>;
   "chat.working.spoken": { name: string };
+  "cliLogin.consent.allCapped": Record<string, never>;
   "cliLogin.consent.approve": Record<string, never>;
   "cliLogin.consent.approveBusy": Record<string, never>;
   "cliLogin.consent.checkNote": Record<string, never>;
@@ -21356,12 +21435,38 @@ export interface MessageArgs {
   "cliLogin.consent.passwordWrong": Record<string, never>;
   "cliLogin.consent.presetHint": Record<string, never>;
   "cliLogin.consent.presetLegend": Record<string, never>;
+  "cliLogin.consent.recheckAction": Record<string, never>;
   "cliLogin.consent.rerun": Record<string, never>;
   "cliLogin.consent.retryLater": Record<string, never>;
   "cliLogin.consent.returning": Record<string, never>;
+  "cliLogin.consent.scopeChanged": Record<string, never>;
   "cliLogin.consent.signinDetail": Record<string, never>;
   "cliLogin.consent.title": Record<string, never>;
   "cliLogin.consent.workspaceLabel": Record<string, never>;
+  "cliLogin.custom.capped": Record<string, never>;
+  "cliLogin.custom.channelRestricted": Record<string, never>;
+  "cliLogin.custom.dmsDetail": Record<string, never>;
+  "cliLogin.custom.dmsLabel": Record<string, never>;
+  "cliLogin.custom.hint": Record<string, never>;
+  "cliLogin.custom.legend": Record<string, never>;
+  "cliLogin.custom.membersDetail": Record<string, never>;
+  "cliLogin.custom.membersLabel": Record<string, never>;
+  "cliLogin.custom.notRequested": Record<string, never>;
+  "cliLogin.custom.pickAtLeastOne": Record<string, never>;
+  "cliLogin.custom.reactionsDetail": Record<string, never>;
+  "cliLogin.custom.reactionsLabel": Record<string, never>;
+  "cliLogin.custom.readDetail": Record<string, never>;
+  "cliLogin.custom.readLabel": Record<string, never>;
+  "cliLogin.custom.readStateDetail": Record<string, never>;
+  "cliLogin.custom.readStateLabel": Record<string, never>;
+  "cliLogin.custom.roleDenied": Record<string, never>;
+  "cliLogin.custom.searchDetail": Record<string, never>;
+  "cliLogin.custom.searchLabel": Record<string, never>;
+  "cliLogin.custom.sendDetail": Record<string, never>;
+  "cliLogin.custom.sendLabel": Record<string, never>;
+  "cliLogin.custom.workReadLabel": Record<string, never>;
+  "cliLogin.custom.workUnavailable": Record<string, never>;
+  "cliLogin.custom.workWriteLabel": Record<string, never>;
   "cliLogin.expiry.expired": Record<string, never>;
   "cliLogin.expiry.inMinutes": { minutes: number };
   "cliLogin.expiry.underMinute": Record<string, never>;
@@ -21372,19 +21477,31 @@ export interface MessageArgs {
   "cliLogin.failure.previewLead": Record<string, never>;
   "cliLogin.failure.retryAt": { when: string };
   "cliLogin.failure.tooMany": { wait: string };
+  "cliLogin.preset.customDetail": Record<string, never>;
+  "cliLogin.preset.customLabel": Record<string, never>;
   "cliLogin.preset.detail": { note: string; scopes: string };
+  "cliLogin.preset.guestNote": Record<string, never>;
+  "cliLogin.preset.readCapped": Record<string, never>;
   "cliLogin.preset.readClosed": Record<string, never>;
   "cliLogin.preset.readLabel": Record<string, never>;
+  "cliLogin.preset.readUnavailable": Record<string, never>;
+  "cliLogin.preset.sendCapped": Record<string, never>;
   "cliLogin.preset.sendCaution": Record<string, never>;
   "cliLogin.preset.sendLabel": Record<string, never>;
+  "cliLogin.preset.sendRoleDenied": Record<string, never>;
   "cliLogin.preset.sendUnavailable": Record<string, never>;
   "cliLogin.retry.inMinutes": { minutes: number };
   "cliLogin.retry.inSeconds": { seconds: number };
   "cliLogin.scope.channelsRead": Record<string, never>;
+  "cliLogin.scope.dmsOpen": Record<string, never>;
   "cliLogin.scope.identity": Record<string, never>;
   "cliLogin.scope.inboxRead": Record<string, never>;
+  "cliLogin.scope.membersRead": Record<string, never>;
   "cliLogin.scope.messagesRead": Record<string, never>;
   "cliLogin.scope.messagesWrite": Record<string, never>;
+  "cliLogin.scope.reactionsWrite": Record<string, never>;
+  "cliLogin.scope.readStateWrite": Record<string, never>;
+  "cliLogin.scope.search": Record<string, never>;
   "cliLogin.terminal.accessDeniedDetail": Record<string, never>;
   "cliLogin.terminal.accessDeniedHeadline": Record<string, never>;
   "cliLogin.terminal.alreadyDecidedDetail": Record<string, never>;
