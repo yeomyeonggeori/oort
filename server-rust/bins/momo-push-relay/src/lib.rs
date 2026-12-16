@@ -13,6 +13,7 @@
 pub mod app;
 pub mod config;
 pub mod dispatch;
+mod live_activity;
 pub mod rate_limit;
 pub mod replay;
 pub mod sender;
