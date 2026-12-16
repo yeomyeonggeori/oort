@@ -9464,7 +9464,7 @@ pub struct DevCredentialListQuery {
 }
 
 /// One credential in the list: a card, or a login lineage (`id` is then the lineage id).
-/// No secret, no hash, no channel ids.
+/// No secret, no hash, no channel ids or channel names.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevCredentialDto {
@@ -9475,7 +9475,12 @@ pub struct DevCredentialDto {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// Scopes granted to this credential (unchanged when the workspace cap narrows).
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace's `allowedScopes` ceiling or the
+    /// owner's role ceiling (ADR-0216 D15~D16 · D26). Matches `GET …/dev-access/self`'s
+    /// `cappedScopes`; empty when none of the credential's scopes are blocked.
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,

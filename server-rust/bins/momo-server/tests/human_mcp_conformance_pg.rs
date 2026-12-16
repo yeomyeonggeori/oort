@@ -32,7 +32,7 @@
 //! | `the_search_budget_is_one_counter_for_both_doors_and_a_guest_connection_cannot_search` | 증보 D25 · R27 · D29: 20 searches over REST and MCP together, the 21st is 429 + `Retry-After` on both; a guest cannot be issued search, does not list it, and REST answers 403 `dev_scope_denied` | either door stops spending the shared counter, or a guest connection reaches search |
 //! | `a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_missing_message` | 증보 L10 · L11 · D21 · R24 (b) · R30: tool = REST body; one row for a repeated reaction; a deleted message is 400; for a restricted token B, C, a message below the read floor and a missing one are one 404 on both doors and both verbs; the unrestricted token keeps the app's 403 | the restriction check moves behind the membership check or is dropped |
 //! | `a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restriction_is_a_non_member` | 증보 L13 · D23: tool = REST body; never backwards; a mark-unread survives the token's read; `read_intent` · `mark_unread_before_seq` are 400 for a token; outside the restriction = the non-member 403 | the body gate or the restriction check is dropped |
-//! | `an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed` | 증보 L14 · D18 3 · D23: B, someone else's item and a missing id are one 404; the count is the restriction's; a left channel's item is 404 for a token only; the read-alls stay off the table | the reach check or the narrowed count is dropped |
+//! | `an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed` | 증보 L14 · D18 3 · D23: B, someone else's item, an admin notice and a missing id are one 404; the count is the restriction's and excludes admin notices; a left channel's item is 404 for a token only; the read-alls stay off the table | the reach check, admin-notice exclusion, or the narrowed count is dropped |
 //! | `the_write_budget_is_one_counter_for_send_reaction_and_marks_and_a_guest_cannot_write` | 증보 D25 · R27 · D29: send, reaction and marks share the token's write budget on both doors; a guest is never issued the scopes and a member turned guest loses them | a write row stops spending the shared counter, a guest reaches a write |
 //! | `a_connections_read_is_pinned_to_background_by_the_handler_itself` | 증보 D23 · review r1 H1: past the body gate, the handler still pins a connection's read to background and leaves the mark; the session's same bodies set and clear it | the handler stops pinning the intent or the mark for a connection |
 //! | `a_login_connection_keeps_its_write_budget_across_a_refresh` | 증보 D25 · review r1: a login lineage that spent its write budget is still 429 after a refresh (new access row, same connection) on REST and the tool; another lineage writes | the write key goes back to the access row |
@@ -3168,10 +3168,12 @@ async fn unread_items(w: &World, member: Uuid) -> i64 {
     .expect("count unread items")
 }
 
-/// L14 · 증보 D18 3 · D23: for a restricted {A} token an item in B, another person's item and a
-/// missing id are one 404 and nothing is read; an item in A is read and `unreadCount` counts A
-/// only; the tool equals REST. An item in a channel the person left is that 404 for any token
-/// while the session still reads it (the app is unchanged). The read-alls are the door's refusal
+/// L14 · 증보 D18 3 · D23: for a restricted {A} token an item in B, another person's item, a team
+/// memory admin notice and a missing id are one 404 and nothing is read; an item in A is read and
+/// `unreadCount` counts A only without admin notices (and matches `GET /inbox` for both restricted
+/// and unrestricted tokens); the tool equals REST. An item in a channel the person left is that 404
+/// for any token while the session still reads it and keeps counting admin notices (the app is
+/// unchanged). The read-alls are the door's refusal
 /// for a token and change nothing, while the session's read-all works.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
@@ -3206,6 +3208,17 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     let in_a = item_in(s.a, s.holder.id).await;
     let in_b = item_in(s.b, s.holder.id).await;
     let foreign = item_in(s.a, s.colleague.id).await;
+    let admin_notice: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_team_memory_notification \
+           (workspace_id, recipient_member_id, kind, dedup_key, summary_line) \
+         VALUES ($1, $2, 'rollout_required', 'rollout_required', '팀 기억 허용 설정이 필요합니다') \
+         RETURNING id",
+    )
+    .bind(s.w.ws)
+    .bind(s.holder.id)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("seed unread team memory admin notice");
     let full = s.full_card().await;
     let token =
         s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
@@ -3221,12 +3234,17 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
 
     let missing = mark(&token, Uuid::new_v4()).await;
     assert_eq!(missing.status, 404, "{missing:?}");
-    for outside in [in_b, foreign] {
+    for outside in [in_b, foreign, admin_notice] {
         assert_eq!(mark(&token, outside).await, missing, "{outside}");
         let args = json!({"itemId": outside});
         let tool = s.w.tool(&token, "oort_me_inbox_mark_read", args).await;
         assert_eq!(tool.structured, refusal_of(&missing), "{outside}");
     }
+    assert_eq!(
+        status_and_body(&mark(&full, admin_notice).await),
+        status_and_body(&missing),
+        "unrestricted dev token cannot mark a team memory admin notice read"
+    );
     assert_eq!(unread_items(&s.w, s.holder.id).await, 4, "nothing was read");
     // review r1 (Acceptance 4): a query or a body is 400 for a token and reads nothing
     let body = json!({"read": true});
@@ -3248,7 +3266,22 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     assert_eq!(tool.structured, rest);
     assert_eq!(
         rest["unreadCount"], 1,
-        "A's one item left, B's two not counted: {rest}"
+        "A's one item left, B's two and the admin notice not counted: {rest}"
+    );
+    let full_rest = mark(&full, in_a).await.expect(200).json();
+    assert_eq!(
+        full_rest["unreadCount"], 3,
+        "unrestricted dev token counts A+B items only, never the admin notice: {full_rest}"
+    );
+    let full_list = s.w.get(&full, "inbox").await.expect(200).json();
+    assert_eq!(
+        full_rest["unreadCount"], full_list["unreadCount"],
+        "L14 unreadCount must match GET inbox for the same developer token"
+    );
+    let session_list = s.w.get(&s.holder.jwt, "inbox").await.expect(200).json();
+    assert_eq!(
+        session_list["unreadCount"], 4,
+        "control: full app session still counts the 3 unread items plus the 1 admin notice: {session_list}"
     );
     assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
 
@@ -3262,11 +3295,28 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     let left = mark(&full, in_b).await;
     assert_eq!(status_and_body(&left), status_and_body(&missing));
     assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
-    // the control: the session's request, query and all, is served as before
+    // the control: the session's request, query and all, is served as before and keeps counting admin notices
     let session_tail = format!("inbox/{in_b}/read?muted=show");
-    s.w.rest(Method::PUT, &session_tail, &s.holder.jwt, None)
-        .await
-        .expect(200);
+    let session_read =
+        s.w.rest(Method::PUT, &session_tail, &s.holder.jwt, None)
+            .await
+            .expect(200)
+            .json();
+    assert_eq!(
+        session_read["unreadCount"], 2,
+        "control: full app session counts A's 1 remaining item plus the 1 unread admin notice: {session_read}"
+    );
+    let notice_unread: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_team_memory_notification WHERE id = $1 AND read_at IS NULL",
+    )
+    .bind(admin_notice)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("check admin notice still unread");
+    assert_eq!(
+        notice_unread, 1,
+        "dev token calls never marked admin notice read"
+    );
     assert_eq!(unread_items(&s.w, s.holder.id).await, 2);
 
     // the read-alls: the door's refusal for a token, nothing changes; the session's works

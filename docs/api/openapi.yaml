@@ -2035,12 +2035,14 @@ paths:
         suspended`) so a suspension can be found and undone (ADR-0128 D3
         amendment, #5814). Without that parameter every viewer gets the active
         roster, so a client that does not send it never meets a suspended row.
-        Anyone else who sends it (a member, a guest, an agent, a work host, a
-        developer credential, the notification extension's `push_fetch`
-        token) gets the active roster, not an error. Suspended agents,
+        Other app viewers, agents, work hosts and notification extensions
+        get the active roster. A developer token requires
+        `dev:members:read` and only accepts `kind` and `limit`. Other query keys
+        return 400. See `devTokenAuth` L19 for the reduced member fields. Suspended agents,
         `invited` and `deleted` members are never carried.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: kind
@@ -2065,7 +2067,8 @@ paths:
           description: >
             Comma-separated opt-in list (#5814). `suspended` adds the
             workspace's suspended humans when the viewer is an owner or admin
-            person on a full access token, and is ignored for anyone else.
+            person on a full access token. Other app viewers get no extra rows.
+            Developer tokens cannot use this parameter.
             Unknown items are ignored.
           schema:
             type: string
@@ -2084,7 +2087,9 @@ paths:
           description: >
             Active workspace roster, restricted to shared-channel members for
             guests; with `include=suspended` an owner or admin person also
-            receives suspended humans.
+            receives suspended humans. The schema below describes app sessions.
+            For developer tokens only the reduced fields in `devTokenAuth` L19
+            are returned for each member.
           content:
             application/json:
               schema:
@@ -3222,14 +3227,19 @@ paths:
       operationId: listDevCredentials
       summary: List developer tokens (the caller's own, or the whole workspace's for an owner or admin).
       description: >
-        ADR-0216 D6 (#4660). A person's app session only: a developer token cannot
-        list developer tokens (403 `dev_route_not_allowed`). Only live ones are
-        listed — unrevoked, unexpired card tokens and login sessions (one row per
-        session) — newest first; a revoked or expired token is gone from the list.
-        A row never carries the secret, its hash or the channel ids, only
-        `channelRestricted`. The answer is `no-store`. Without `scope` it is the
-        caller's own; `?scope=all` is every member's and needs an owner or admin
-        (403 otherwise). Any other `scope` value is a 400.
+        ADR-0216 D6 · D15~D16 · D26 (#4660, #7446). A person's app session only: a
+        developer token cannot list developer tokens (403 `dev_route_not_allowed`).
+        Only live ones are listed — unrevoked, unexpired card tokens and login
+        sessions (one row per session) — newest first; a revoked or expired token is
+        gone from the list. Each row preserves the granted `scopes` and reports
+        `cappedScopes` (the subset of `scopes` currently blocked by this workspace's
+        `allowedScopes` ceiling or the owner's role ceiling, matching
+        `GET /v1/workspaces/{workspaceId}/dev-access/self` under one read-only
+        snapshot; `dev:identity` is never blocked for an active member and entries
+        are unique). A row never carries the secret, its hash, channel ids or
+        channel names — only `channelRestricted`. The answer is `no-store`. Without
+        `scope` it is the caller's own; `?scope=all` is every member's and needs an
+        owner or admin (403 otherwise). Any other `scope` value is a 400.
       security:
         - bearerAuth: []
       parameters:
@@ -3257,6 +3267,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevCredentialListResponse"
+              examples:
+                partiallyCapped:
+                  summary: Additive `cappedScopes` alongside granted `scopes` under a partial workspace cap (#7446)
+                  value:
+                    credentials:
+                      - id: "00000000-0000-4000-8000-000000000501"
+                        memberId: "00000000-0000-4000-8000-000000000101"
+                        kind: "card"
+                        name: "노트북 CLI"
+                        tool: "claude_code"
+                        scopes:
+                          - "dev:identity"
+                          - "dev:channels:read"
+                          - "dev:messages:read"
+                          - "dev:messages:write"
+                          - "dev:inbox:read"
+                          - "dev:search"
+                        cappedScopes:
+                          - "dev:messages:write"
+                          - "dev:search"
+                        channelRestricted: true
+                        createdAtMs: 1797345000000
+                        lastUsedAtMs: 1797345200000
+                        expiresAtMs: 1799937000000
         "400":
           description: Invalid workspace id, a `scope` other than `all`, or a query string that cannot be read.
           content:
@@ -16850,6 +16884,7 @@ paths:
         be resumed against a different one.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: q
@@ -16948,6 +16983,7 @@ paths:
         read state, and never notifies the requester.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - {name: filter, in: query, required: false, schema: {type: string, enum: [all, unread, mention, reply, dm, thread]}}
@@ -16974,6 +17010,56 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/inbox/{itemId}/read:
+    put:
+      tags: [messages]
+      operationId: markInboxItemRead
+      summary: Mark one of the caller's inbox items read.
+      description: >
+        A developer token requires `dev:read-state:write` (ADR-0216 L14).
+        It sends only the path. The item's channel must be inside the token's
+        restriction and the caller must still belong to it. The unread item
+        count respects the same channel restriction.
+      security:
+        - bearerAuth: []
+        - devTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: itemId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The item's read timestamp and remaining unread count.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, readAt, unreadCount]
+                properties:
+                  id: {type: string, format: uuid}
+                  readAt: {type: string, format: date-time}
+                  unreadCount: {type: integer, format: int64, minimum: 0}
+        "400":
+          description: Invalid id or developer request with a query or body.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Workspace, membership, role or scope denied.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: No such item visible to the caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429": {$ref: "#/components/responses/RateLimited"}
 
   /v1/workspaces/{workspaceId}/message-refs/resolve:
     post:
@@ -17330,6 +17416,7 @@ paths:
       summary: Add the authenticated member's reaction idempotently.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: messageId
@@ -17374,6 +17461,7 @@ paths:
       summary: Remove the authenticated member's reaction idempotently.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: messageId
@@ -18608,6 +18696,7 @@ paths:
         decides whether this advertisement clears the mark.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - $ref: "#/components/parameters/ChannelId"
@@ -18924,6 +19013,7 @@ paths:
         alias accepted by the server, `member_id`.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       requestBody:
@@ -24431,11 +24521,13 @@ components:
     DevCredential:
       type: object
       additionalProperties: false
-      required: [id, memberId, kind, name, scopes, channelRestricted, createdAtMs, expiresAtMs]
+      required: [id, memberId, kind, name, scopes, cappedScopes, channelRestricted, createdAtMs, expiresAtMs]
       description: >
         One live developer token: a card token, or a login session (one row per
-        session). No secret, no hash and no channel ids — only whether a channel
-        restriction exists.
+        session). Distinguishes granted `scopes` from currently blocked
+        `cappedScopes` (ADR-0216 D15~D16 · D26, #7446). No secret, no hash, no
+        channel ids and no channel names — only whether a channel restriction
+        exists.
       properties:
         id:
           type: string
@@ -24458,6 +24550,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+          description: Scopes granted to this credential (unchanged when the workspace cap narrows).
+        cappedScopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevScope"
+          description: >
+            Subset of `scopes` currently blocked by this workspace's `allowedScopes`
+            ceiling or the owner's role ceiling (ADR-0216 D15~D16 · D26, #7446),
+            matching `GET /v1/workspaces/{workspaceId}/dev-access/self`'s
+            `cappedScopes`. `dev:identity` is never blocked for an active member,
+            entries are unique, and the list is empty when no granted scope is
+            blocked.
         channelRestricted:
           type: boolean
           description: Whether the token is limited to chosen channels. The channels themselves are never listed.

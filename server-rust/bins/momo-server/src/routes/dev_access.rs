@@ -576,6 +576,7 @@ fn credential_dto(record: &DevCredentialRecord) -> DevCredentialDto {
         name: record.label.clone(),
         tool: record.tool.clone(),
         scopes: record.scopes.clone(),
+        capped_scopes: record.capped_scopes.clone(),
         channel_restricted: record.channel_restricted,
         device_name: record.device_name.clone(),
         created_at_ms: record.created_at_ms,
@@ -1211,6 +1212,10 @@ pub async fn issue(
 }
 
 /// `GET /v1/workspaces/{ws}/dev-access/credentials[?scope=all]` → `no-store`.
+///
+/// Runs inside a `REPEATABLE READ, READ ONLY` tenant transaction so the caller's role check,
+/// the workspace's `allowedScopes` policy read and the live credential list all observe one
+/// atomic snapshot with zero writes or revocations.
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1225,8 +1230,20 @@ pub async fn list(
     let all = list_scope_is_all(query.scope.as_deref())?;
     let member_id = principal.member_id;
 
-    let outcome: DbRejectable<Vec<DevCredentialRecord>> =
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+    let outcome: DbRejectable<Vec<DevCredentialRecord>> = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| {
+            Box::pin(async move {
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                Ok(())
+            })
+        },
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
             Box::pin(async move {
                 let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
@@ -1243,8 +1260,9 @@ pub async fn list(
                     list_dev_credentials_in_tx(conn, workspace_id, scope).await?
                 ))
             })
-        })
-        .await;
+        },
+    )
+    .await;
     let records = settle_db("dev_access.list", outcome)?;
     Ok(no_store(
         Json(DevCredentialListResponse {
@@ -1550,7 +1568,8 @@ mod tests {
     use axum::body::Body;
     use axum::extract::FromRequest;
     use momo_auth::{
-        PrincipalKind, DEV_READ_ONLY_SCOPES, SCOPE_DEV_IDENTITY, SCOPE_DEV_MESSAGES_WRITE,
+        PrincipalKind, DEV_READ_ONLY_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
+        SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
     };
     use serde_json::Value;
 
@@ -1913,6 +1932,7 @@ mod tests {
             label: "달무리 노트북".to_string(),
             tool: Some("cli".to_string()),
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            capped_scopes: Vec::new(),
             channel_restricted: true,
             device_name: None,
             created_at_ms: 1_000,
@@ -1928,6 +1948,7 @@ mod tests {
             .map(String::as_str)
             .collect();
         let expected: BTreeSet<&str> = [
+            "cappedScopes",
             "channelRestricted",
             "createdAtMs",
             "expiresAtMs",
@@ -1942,7 +1963,117 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(keys, expected, "no token, no hash, no channel ids");
+        assert_eq!(listed["cappedScopes"], json!([]));
         assert_eq!(listed["channelRestricted"], true);
+    }
+
+    #[test]
+    fn list_projection_capped_scopes_match_whoami_across_cap_states() {
+        let granted = vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+            SCOPE_DEV_MESSAGES_READ.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+            SCOPE_DEV_INBOX_READ.to_string(),
+        ];
+        let unset = WorkspaceDevAccessPolicy::default_unconfigured();
+        let empty_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(Vec::new()),
+            guests_allowed: true,
+        };
+        let partial_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(vec![
+                SCOPE_DEV_IDENTITY.to_string(),
+                SCOPE_DEV_CHANNELS_READ.to_string(),
+                SCOPE_DEV_MESSAGES_READ.to_string(),
+                SCOPE_DEV_INBOX_READ.to_string(),
+            ]),
+            guests_allowed: true,
+        };
+        let restored = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(
+                momo_auth::DEV_SCOPES
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect(),
+            ),
+            guests_allowed: true,
+        };
+
+        for (label, policy, expected_capped) in [
+            ("unset", &unset, vec![]),
+            (
+                "empty_allow_list",
+                &empty_cap,
+                vec![
+                    SCOPE_DEV_CHANNELS_READ,
+                    SCOPE_DEV_MESSAGES_READ,
+                    SCOPE_DEV_MESSAGES_WRITE,
+                    SCOPE_DEV_INBOX_READ,
+                ],
+            ),
+            (
+                "partial_allow_list",
+                &partial_cap,
+                vec![SCOPE_DEV_MESSAGES_WRITE],
+            ),
+            ("restored", &restored, vec![]),
+        ] {
+            let (effective, capped) =
+                crate::dev_access::apply_scope_cap(&granted, policy, "member");
+            assert!(
+                effective.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                "{label}: dev:identity must remain effective"
+            );
+            assert!(
+                !capped.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                "{label}: dev:identity must never be capped"
+            );
+            let record = DevCredentialRecord {
+                id: DEV_TOKEN,
+                member_id: MEMBER,
+                kind: DEV_CREDENTIAL_KIND_CARD,
+                label: "달무리 노트북".to_string(),
+                tool: Some("cli".to_string()),
+                scopes: granted.clone(),
+                capped_scopes: policy.blocked_scopes_for_role(&granted, "member"),
+                channel_restricted: true,
+                device_name: None,
+                created_at_ms: 1_000,
+                last_used_at_ms: None,
+                expires_at_ms: 2_000,
+                lineage_expires_at_ms: None,
+            };
+            let mut card = identity(DevForm::Card, None, Some(vec![Uuid::from_u128(7)]));
+            card.scopes = granted.clone();
+
+            let listed = serde_json::to_value(credential_dto(&record)).expect("serializes");
+            let whoami = serde_json::to_value(self_response(&card, &capped)).expect("serializes");
+
+            assert_eq!(
+                listed["scopes"],
+                json!(granted),
+                "{label}: granted scopes unchanged"
+            );
+            assert_eq!(
+                listed["scopes"], whoami["scopes"],
+                "{label}: scopes match whoami"
+            );
+            assert_eq!(
+                listed["cappedScopes"],
+                json!(expected_capped),
+                "{label}: expected cappedScopes"
+            );
+            assert_eq!(
+                listed["cappedScopes"], whoami["cappedScopes"],
+                "{label}: list cappedScopes must equal whoami cappedScopes"
+            );
+            assert!(listed.get("channelIds").is_none());
+            assert!(listed.get("channelNames").is_none());
+        }
     }
 
     #[test]

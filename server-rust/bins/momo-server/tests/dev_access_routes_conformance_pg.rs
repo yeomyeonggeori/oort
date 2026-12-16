@@ -66,6 +66,7 @@ const LIST_ITEM_KEYS: &[&str] = &[
     "name",
     "tool",
     "scopes",
+    "cappedScopes",
     "channelRestricted",
     "deviceName",
     "createdAtMs",
