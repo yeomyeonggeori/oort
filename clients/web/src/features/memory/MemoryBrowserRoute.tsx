@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useShellNav } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
@@ -149,6 +150,7 @@ export function MemoryBrowserRoute() {
             <SidebarDrawerToggle />
             <h1 className="text-body font-semibold">{formatMessage("memory.browser.title")}</h1>
           </div>
+          <TryOnHeadSlot className="ms-auto" />
           <Button
             asChild
             variant="ghost"

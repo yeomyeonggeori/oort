@@ -22,6 +22,7 @@ import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useSession } from "@/app/session";
 import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -389,6 +390,7 @@ export function WorkItemsRoute() {
       <header className="flex py-3 shrink-0 items-center gap-2 border-b border-line px-4">
         <SidebarDrawerToggle />
         <h1 className="me-auto truncate text-title font-bold text-ink">{formatMessage("workItems.nav.title")}</h1>
+        <TryOnHeadSlot />
         <WorkItemsFilterMenu team={team} filters={filters} choices={filterChoices} onChange={setFilter} />
         <IconButton
           size="default"

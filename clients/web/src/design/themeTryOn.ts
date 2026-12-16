@@ -62,11 +62,13 @@ export interface AppliedUndo {
 
 let active: ActiveTryOn | null = null;
 let appliedUndo: AppliedUndo | null = null;
+let revertedNotice = false;
 let expiryTimer: ReturnType<typeof setTimeout> | null = null;
 let suppressThemeReset = false;
 
 const listeners = new Set<() => void>();
 const undoListeners = new Set<() => void>();
+const revertedListeners = new Set<() => void>();
 
 function notify(): void {
   for (const listener of listeners) listener();
@@ -74,6 +76,10 @@ function notify(): void {
 
 function notifyUndo(): void {
   for (const listener of undoListeners) listener();
+}
+
+function notifyReverted(): void {
+  for (const listener of revertedListeners) listener();
 }
 
 function clearTimer(): void {
@@ -120,6 +126,10 @@ export function startThemeTryOn(
     appliedUndo = null;
     notifyUndo();
   }
+  if (revertedNotice) {
+    revertedNotice = false;
+    notifyReverted();
+  }
   setAppearancePreview({ state: preview.appearance, userTheme: preview.userTheme });
   expiryTimer = setTimeout(() => {
     endThemeTryOn();
@@ -161,6 +171,10 @@ export function captureSavedAppearanceSnapshot(): Partial<Omit<AppearanceState, 
 export function recordAppliedUndo(entry: AppliedUndo): void {
   appliedUndo = entry;
   notifyUndo();
+  if (revertedNotice) {
+    revertedNotice = false;
+    notifyReverted();
+  }
 }
 
 /** 「되돌리기」 안내를 닫는다. */
@@ -170,6 +184,13 @@ export function clearAppliedUndo(): void {
   notifyUndo();
 }
 
+/** 「원래 모양으로 되돌렸어요」 안내를 닫는다. */
+export function clearRevertedNotice(): void {
+  if (!revertedNotice) return;
+  revertedNotice = false;
+  notifyReverted();
+}
+
 /**
  * 적용 전 모양으로 한 번에 되돌린다.
  * 저장한 내 테마 목록(`momo.web.userThemes.v1`)은 건드리지 않는다(C10-22 4: 모양만 돌아가고 저장한 항목은 남는다).
@@ -177,6 +198,7 @@ export function clearAppliedUndo(): void {
 export function undoLastAppliedTheme(): boolean {
   if (appliedUndo === null) return false;
   const target = appliedUndo.previous;
+  const hadBar = appliedUndo.showBar;
   appliedUndo = null;
   notifyUndo();
   suppressThemeReset = true;
@@ -185,7 +207,26 @@ export function undoLastAppliedTheme(): boolean {
   } finally {
     suppressThemeReset = false;
   }
+  if (hadBar) {
+    revertedNotice = true;
+    notifyReverted();
+  }
   return true;
+}
+
+export function getRevertedNotice(): boolean {
+  return revertedNotice;
+}
+
+export function subscribeRevertedNotice(listener: () => void): () => void {
+  revertedListeners.add(listener);
+  return () => {
+    revertedListeners.delete(listener);
+  };
+}
+
+export function useRevertedNotice(): boolean {
+  return useSyncExternalStore(subscribeRevertedNotice, getRevertedNotice, getRevertedNotice);
 }
 
 export function getAppliedUndo(): AppliedUndo | null {
@@ -219,12 +260,14 @@ subscribeTheme(() => {
   if (suppressThemeReset) return;
   if (active !== null) endThemeTryOn();
   if (appliedUndo !== null) clearAppliedUndo();
+  if (revertedNotice) clearRevertedNotice();
 });
 
 // 계정 전환 · 로그아웃 시 입어 보기와 되돌리기를 즉시 비운다(계정 격리).
 subscribeAccountErased(() => {
   endThemeTryOn();
   clearAppliedUndo();
+  clearRevertedNotice();
 });
 
 // 창 닫기 · 페이지 이탈 시 입어 보기를 정리한다(저장 0건이므로 다시 열어도 원래 모양).
@@ -238,4 +281,5 @@ if (typeof window !== "undefined") {
 export function resetThemeTryOnForTest(): void {
   endThemeTryOn();
   clearAppliedUndo();
+  clearRevertedNotice();
 }

@@ -1,33 +1,36 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
 // =============================================================================
-// 세팅 입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (#6245 디자인 검수 r1 · r2 수리).
+// 세팅 입어 보기 빛줄기 · 대화 머리 안 알약 CSS · 구조 계약 (#6245, owner 2026-12-16 확정 ②).
 //
-// 1. 빛줄기(r1 B1 · H1): `h-1.5` 등 이 저장소 Tailwind 닫힌 척도 밖 클래스 0건.
-//    실제 Tailwind v4 컴파일 결과로 모든 유틸리티가 규칙을 내는지 잰다.
-// 2. 빛줄기 모양(r1 H1): 창 네 가장자리를 도는 conic-gradient(3.8s, 3px --spacing-meter),
-//    동작 줄이기에서는 옅은 고정 테두리(2px --spacing-marker, opacity 0.4).
-// 3. 레이아웃 밀림 0 + 겹침 금지(r2 H1 · r1 B3): 알약 · 되돌리기 줄(.try-on-dock)은
-//    확정 장면 「가」대로 `position: fixed` 떠 있음으로 서서 앱 레이아웃을 밀지 않고(밀림 0),
-//    관제 요약 줄(대기 중인 작업) · 대화 머리 · 설정 탭 줄 아래로 자리해 덮지 않는다.
-// 4. 긴 이름 되돌리기 줄 잘림 금지(r2 B1): 이름 칸(.try-on-undo-name)만 min-inline-size: 0 +
-//    줄임표를 받고, 「적용했어요」 동사와 단추는 줄지 않는다.
-// 5. 터치 크기(r1 H2 · r2 H2): 600px 미만에서 알약 · 되돌리기 · 카드 단추뿐 아니라
-//    접은 알약을 다시 여는 빛줄기 누름 영역(.try-on-beam-hit)도 최소 터치 크기 44px(--tap-target)을
-//    확보하고, 보이는 빛줄기(3px 테두리) 모양은 그대로 유지한다.
+// 1. 닫힌 Tailwind 척도 밖 클래스 0건 + 실제 Tailwind v4 컴파일 검증.
+// 2. 빛줄기 모양: 창 네 가장자리 3px(--spacing-meter) 3.8초 conic-gradient,
+//    동작 줄이기 2px(--spacing-marker) · opacity 0.4 · animation: none.
+// 3. 빛줄기 누름(Q4 가): 넓은 창 왼 · 오른 · 아래 세 변(4px)만, 위 변(창 끌기) 없음,
+//    폰 폭(< 600px) 안 보이는 누름 면 없음.
+// 4. 떠 있는 dock(.try-on-dock)과 :root:has() 고정 셈 완전 제거(r1~r3 B1 · H1 해소).
+// 5. 대화 머리 안 칸(.try-on-head-slot): 흐름 안 배치, 넓은 창 높이 32px + 상하 음수 여백으로
+//    머리 높이 변화 0, 폰 칩 44×44(--tap-target), 아래 시트 단추 48px(transform: none).
+// 6. 긴 이름 되돌리기 줄(r2 B1): 이름 칸(.try-on-undo-name)만 줄임표, 동사 · 단추는 줄지 않음.
+// 7. 햄버거가 있는 머리 = 입어 보기 칸이 있는 머리(21곳) + 설정 머리 + 덮는 판 머리 5곳 전수 계약.
 // =============================================================================
 
 const DESIGN_DIR = dirname(fileURLToPath(new URL("../tokens.css", import.meta.url)));
+const WEB_SRC = fileURLToPath(new URL("../..", import.meta.url));
 const require_ = createRequire(import.meta.url);
 const TOKENS_CSS = readFileSync(new URL("../tokens.css", import.meta.url), "utf8");
 const TRY_ON_CSS = readFileSync(new URL("./try-on.css", import.meta.url), "utf8");
 const TRY_ON_BAR_TSX = readFileSync(
   new URL("../../features/settings/appearance/ThemeTryOnBar.tsx", import.meta.url),
+  "utf8"
+);
+const TRY_ON_SLOT_TSX = readFileSync(
+  new URL("../../features/settings/appearance/TryOnHeadSlot.tsx", import.meta.url),
   "utf8"
 );
 const CARD_BODY_TSX = readFileSync(
@@ -81,59 +84,45 @@ function mediaBlock(source: string, query: string): string {
   throw new Error(`${query} 블록 닫는 괄호가 없다`);
 }
 
-function allMediaBlocks(source: string, query: string): string {
-  const blocks: string[] = [];
-  let from = 0;
-  while (true) {
-    const start = source.indexOf(query, from);
-    if (start < 0) break;
-    const openBrace = source.indexOf("{", start);
-    let depth = 0;
-    let end = openBrace;
-    for (let i = openBrace; i < source.length; i += 1) {
-      if (source[i] === "{") depth += 1;
-      else if (source[i] === "}") {
-        depth -= 1;
-        if (depth === 0) {
-          end = i;
-          break;
-        }
-      }
-    }
-    blocks.push(source.slice(openBrace + 1, end));
-    from = end + 1;
-  }
-  expect(blocks.length, `${query} 미디어 블록이 없다`).toBeGreaterThan(0);
-  return blocks.join("\n");
-}
-
 function escapedSelector(candidate: string): string {
   return "." + candidate.replace(/[:[\]=.!]/g, (ch) => "\\" + ch);
 }
 
-describe("입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (#6245)", () => {
-  it("닫힌 Tailwind 척도 밖 클래스(h-1.5 · py-1.5 · max-w-44 · max-w-52 · mt-0.5)와 옛 별칭(bg-surface-raised)이 없다", () => {
+function walkTsx(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walkTsx(full, out);
+    else if (/\.tsx$/.test(full) && !/\.test\.tsx$/.test(full)) out.push(full);
+  }
+  return out;
+}
+
+describe("입어 보기 빛줄기 · 대화 머리 안 알약 CSS · 구조 계약 (#6245)", () => {
+  it("닫힌 Tailwind 척도 밖 클래스와 옛 별칭(bg-surface-raised)이 없다", () => {
     const forbidden = ["h-1.5", "py-1.5", "max-w-44", "max-w-52", "mt-0.5"];
     for (const bad of forbidden) {
       expect(TRY_ON_BAR_TSX, `ThemeTryOnBar: ${bad}`).not.toContain(bad);
+      expect(TRY_ON_SLOT_TSX, `TryOnHeadSlot: ${bad}`).not.toContain(bad);
       expect(CARD_BODY_TSX, `ThemeFileCardBody: ${bad}`).not.toContain(bad);
       expect(MY_THEMES_TSX, `MyThemesBody: ${bad}`).not.toContain(bad);
     }
     expect(TRY_ON_BAR_TSX).not.toContain("bg-surface-raised");
+    expect(TRY_ON_SLOT_TSX).not.toContain("bg-surface-raised");
   });
 
-  it("ThemeTryOnBar · ThemeFileCardBody · MyThemesBody 출처 줄에 쓴 모든 Tailwind 유틸리티가 실제로 컴파일된다", async () => {
+  it("ThemeTryOnBar · TryOnHeadSlot · ThemeFileCardBody · MyThemesBody의 모든 Tailwind 유틸리티가 컴파일된다", async () => {
     const utilities = [
       "shrink-0",
-      "h-2",
       "px-3",
       "py-1",
+      "pt-1",
       "active:bg-surface-pressed",
       "focus-visible:focus-ring",
       "rounded-full",
       "border",
       "border-line",
       "bg-surface",
+      "shadow-sm",
       "shadow-lg",
       "flex",
       "min-w-0",
@@ -142,18 +131,31 @@ describe("입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (
       "items-center",
       "gap-1",
       "gap-2",
+      "gap-3",
       "text-meta",
       "font-semibold",
       "text-ink",
       "text-ink-muted",
+      "text-signal-text",
       "text-danger",
       "whitespace-nowrap",
       "break-keep",
       "break-words",
+      "truncate",
       "tap-target",
       "min-h-control",
       "flex-wrap",
       "flex-col",
+      "relative",
+      "size-4",
+      "bottom-0",
+      "left-0",
+      "top-auto",
+      "max-w-none",
+      "origin-bottom",
+      "translate-x-0",
+      "safe-area-bottom",
+      "sr-only",
     ];
     const css = await compileClasses(utilities);
     for (const candidate of utilities) {
@@ -161,12 +163,12 @@ describe("입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (
     }
   });
 
-  it("빛줄기는 고정 간격 토큰으로 높이를 갖고(--spacing-2 = 8px), 창 네 가장자리를 3.8초 주기로 돈다(시안 C20 · S5)", () => {
+  it("빛줄기는 3px 3.8초로 창 네 가장자리를 돌고, 넓은 창 세 변(왼 · 오른 · 아래 4px)만 누름 면을 둔다(Q4 가)", () => {
+    expect(tokenPx("--spacing-1")).toBe(4);
     expect(tokenPx("--spacing-2")).toBe(8);
     expect(tokenPx("--spacing-meter")).toBe(3);
     expect(tokenPx("--spacing-marker")).toBe(2);
 
-    // 창 네 가장자리를 도는 빛줄기(시안 8b C20 · 시안 20 S5 그대로)
     expect(TRY_ON_CSS).toContain("@property --try-on-beam-angle");
     expect(TRY_ON_CSS).toContain("@keyframes try-on-beam-travel");
     const frame = ruleBody(TRY_ON_CSS, ".try-on-beam-frame");
@@ -179,72 +181,58 @@ describe("입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (
     expect(frame).toContain("animation: try-on-beam-travel 3.8s linear infinite");
     expect(TRY_ON_CSS).not.toContain("--motion-arrival");
 
-    // 동작 줄이기: 움직임 없음 · 2px(--spacing-marker) 고정 테두리 · opacity 0.4
+    // 동작 줄이기: 움직임 없음 · 2px(--spacing-marker) · opacity 0.4
     const reduceBlock = mediaBlock(TRY_ON_CSS, "@media (prefers-reduced-motion: reduce)");
     expect(reduceBlock).toContain("animation: none");
     expect(reduceBlock).toContain("opacity: 0.4");
     expect(reduceBlock).toContain("padding: var(--spacing-marker)");
 
-    // 넓은 창 누름 띠 높이 = --spacing-2 (8px, 절대 0이 되지 않는다) + 키보드 초점 표시
+    // 넓은 창 누름 면: 아래 변(4px) + 왼/오른 변(4px), 위 변 없음(데스크탑 창 끌기 보호)
     const hit = ruleBody(TRY_ON_CSS, ".try-on-beam-hit");
-    expect(hit).toContain("block-size: var(--spacing-2)");
-    expect(hit).toContain("z-index: var(--layer-content-float)");
-    expect(TRY_ON_CSS).toContain(':root:not([data-focus-modality="pointer"]) .try-on-beam-hit:focus-visible');
+    expect(hit).toContain("inset-block-end: 0");
+    expect(hit).toContain("block-size: var(--spacing-1)");
+    expect(hit).not.toContain("inset-block-start");
+    expect(TRY_ON_CSS).not.toContain(".try-on-beam-side-top");
+    expect(ruleBody(TRY_ON_CSS, ".try-on-beam-side-left")).toContain("inline-size: var(--spacing-1)");
+    expect(ruleBody(TRY_ON_CSS, ".try-on-beam-side-right")).toContain("inline-size: var(--spacing-1)");
+
+    // 폰 폭(< 600px): 안 보이는 누름 면 없음
+    const mobileBlock = mediaBlock(TRY_ON_CSS, "@media (width < 600px)");
+    expect(ruleBody(mobileBlock, ".try-on-beam-hit")).toContain("display: none");
   });
 
-  it("알약 · 되돌리기 줄(.try-on-dock)은 확정 장면 「가」대로 떠 있고(레이아웃 밀림 0), 대기 중인 작업 · 대화 머리를 덮지 않는다(r2 H1)", () => {
-    const dock = ruleBody(TRY_ON_CSS, ".try-on-dock");
-    // 앱을 밀어 내리는 in-flow 띠가 아니라 떠 있는 고정 층(레이아웃 밀림 0).
-    expect(dock).toContain("position: fixed");
-    expect(dock).toContain("inset-block-start: var(--try-on-dock-top)");
-    expect(dock).toContain("z-index: var(--layer-content-float)");
-    expect(dock).toContain("pointer-events: none");
-    expect(dock).not.toContain("background-color");
-    expect(dock).not.toContain("border-block-end");
+  it("r1 ~ r3의 떠 있는 dock(.try-on-dock)과 :root:has() 고정 셈이 완전히 사라지고, 머리 안 칸이 높이 변화 0 · 390 누름 44를 지킨다", () => {
+    expect(TRY_ON_CSS).not.toContain(".try-on-dock");
+    expect(TRY_ON_CSS).not.toContain("--try-on-dock-top");
+    expect(TRY_ON_CSS).not.toContain(':root:has([data-testid="ade-summary"])');
+    expect(TRY_ON_BAR_TSX).not.toContain("try-on-dock");
 
-    // 알약과 오류 줄만 포인터를 받는다.
-    expect(ruleBody(TRY_ON_CSS, ".try-on-pill")).toContain("pointer-events: auto");
-    expect(ruleBody(TRY_ON_CSS, ".try-on-error")).toContain("pointer-events: auto");
+    // 머리 안 칸은 흐름 안 배치(position: relative)이고 넓은 창에서 32px 높이를 상하 6px 음수 여백으로 눌러 머리 높이 변화 0.
+    const slot = ruleBody(TRY_ON_CSS, ".try-on-head-slot");
+    expect(slot).toContain("position: relative");
+    expect(slot).not.toContain("position: fixed");
+    expect(tokenPx("--spacing-control")).toBe(32);
+    expect(tokenPx("--spacing-row-fixed")).toBe(6);
+    expect(ruleBody(TRY_ON_CSS, ".try-on-head-pill")).toContain("block-size: var(--spacing-control)");
+    expect(ruleBody(TRY_ON_CSS, ".try-on-head-chip")).toContain("block-size: var(--spacing-control)");
 
-    // 모바일 블록에서도 배경 띠 · 아래 선이 붙지 않고 떠 있다.
-    const mobileBlocks = allMediaBlocks(TRY_ON_CSS, "@media (width < 600px)");
-    const mobileDock = ruleBody(mobileBlocks, ".try-on-dock");
-    expect(mobileDock).toContain("align-items: center");
-    expect(mobileDock).not.toContain("background-color");
-    expect(mobileDock).not.toContain("border-block-end");
-
-    // 1280 · 900(>=600)에서 대기 중인 작업(8..44) · 대화 머리(44..104) 아래로 내려와 겹치지 않는다.
-    const desktopBlocks = allMediaBlocks(TRY_ON_CSS, "@media (width >= 600px)");
-    expect(desktopBlocks).toContain(':root:has([data-testid="ade-summary"])');
-    expect(desktopBlocks).toContain(":root:has(.channel-head)");
-    expect(desktopBlocks).toContain(':root:has([data-testid="ade-summary"]):has(.channel-head)');
-    const controlLg = tokenPx("--spacing-control-lg");
-    const spacing3 = tokenPx("--spacing-3");
-    const spacing6 = tokenPx("--spacing-6");
-    const spacing8 = tokenPx("--spacing-8");
-    const spacingField = tokenPx("--spacing-field");
-    const tap = tokenPx("--tap-target");
-    const spacing1 = tokenPx("--spacing-1");
-    const spacing2 = tokenPx("--spacing-2");
-    // 데스크탑: ade만(52 > 44), head만(76 > 68), ade+head(112 > 104).
-    expect(controlLg + spacing3).toBeGreaterThan(44);
-    expect(controlLg + spacingField).toBeGreaterThan(68);
-    expect(controlLg + controlLg + spacing8).toBeGreaterThan(104);
-    // 모바일(390): ade만(52 > 44), settings-nav(56 > 48), head만(64 > 57), ade+head(112 > 101).
-    expect(tap + spacing2).toBeGreaterThan(44);
-    expect(tap + spacing3).toBeGreaterThan(48);
-    expect(controlLg + spacing6).toBeGreaterThan(57);
-    expect(tap + controlLg + spacing6 + spacing1).toBeGreaterThan(101);
-    expect(mobileBlocks).toContain(':root:has([data-testid="ade-summary"]):has(.channel-head)');
-    expect(mobileBlocks).toContain(":root:has(.settings-nav)");
+    // 폰 원형 칩: 보이는 면 = 누름 면 = 44×44(--tap-target), 아래 시트 단추 = 48px(transform: none).
+    expect(tokenPx("--tap-target")).toBe(44);
+    const phoneChip = ruleBody(TRY_ON_CSS, ".try-on-head-chip-phone");
+    expect(phoneChip).toContain("inline-size: var(--tap-target)");
+    expect(phoneChip).toContain("block-size: var(--tap-target)");
+    expect(phoneChip).toContain("min-inline-size: var(--tap-target)");
+    expect(phoneChip).toContain("min-block-size: var(--tap-target)");
+    expect(ruleBody(TRY_ON_CSS, ".try-on-sheet-action")).toContain(
+      "min-block-size: calc(var(--tap-target) + var(--spacing-1))"
+    );
+    expect(ruleBody(TRY_ON_CSS, ".try-on-sheet-action:active")).toContain("transform: none");
   });
 
   it("되돌리기 줄은 긴 이름에서도 이름 칸(.try-on-undo-name)만 줄이고 「적용했어요」 동사 · 단추는 줄이지 않는다(r2 B1)", () => {
-    // 입어 보기 알약 이름 칸은 기존 폭 토큰(--spacing-pane-sm = 192) 유지.
     expect(tokenPx("--spacing-pane-sm")).toBe(192);
     expect(ruleBody(TRY_ON_CSS, ".try-on-pill-subject")).toContain("max-inline-size: var(--spacing-pane-sm)");
 
-    // 되돌리기 줄은 전체 라벨에 240px 상한이나 ellipsis를 걸지 않고, 이름 칸만 줄임표를 받는다.
     const undoLabel = ruleBody(TRY_ON_CSS, ".try-on-undo-label");
     expect(undoLabel).toContain("min-inline-size: 0");
     expect(undoLabel).not.toContain("max-inline-size");
@@ -256,58 +244,14 @@ describe("입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (
     expect(undoName).toContain("text-overflow: ellipsis");
     expect(undoName).toContain("white-space: nowrap");
 
-    // 동사 칸(theme-undo-bar-status)은 shrink-0 + whitespace-nowrap으로 절대 잘리지 않는다.
-    const statusMatches = [...TRY_ON_BAR_TSX.matchAll(/<span[^>]*data-testid="theme-undo-bar-status"[^>]*>/g)];
+    const statusMatches = [...TRY_ON_SLOT_TSX.matchAll(/<span[^>]*data-testid="theme-undo-bar-status"[^>]*>/g)];
     expect(statusMatches.length).toBe(2);
     for (const m of statusMatches) {
       expect(m[0]).toContain("shrink-0");
       expect(m[0]).toContain("whitespace-nowrap");
     }
-  });
 
-  it("폰 폭(390 < 600)에서 접은 알약을 다시 여는 누름 영역과 모든 단추가 최소 터치 크기(44px, tap-target)를 확보한다(r1 H2 · r2 H2)", async () => {
-    expect(tokenPx("--tap-target")).toBe(44);
-    const built = await compileClasses(["tap-target"]);
-    expect(built).toContain("@media (width < 600px)");
-    expect(built).toContain("min-block-size: var(--tap-target)");
-    expect(built).toContain("min-inline-size: var(--tap-target)");
-
-    // 390px에서 접은 알약 다시 열기(.try-on-beam-hit): 보이는 테두리(.try-on-beam-frame)는 3px 그대로 두고,
-    // 누름 영역만 44×44(--tap-target)로 넓히며 머리 줄 아래에 자리해 대기 중인 작업 줄을 가로채지 않는다.
-    const mobileBlocks = allMediaBlocks(TRY_ON_CSS, "@media (width < 600px)");
-    const mobileBeamHit = ruleBody(mobileBlocks, ".try-on-beam-hit");
-    expect(mobileBeamHit).toContain("inline-size: var(--tap-target)");
-    expect(mobileBeamHit).toContain("block-size: var(--tap-target)");
-    expect(mobileBeamHit).toContain("min-inline-size: var(--tap-target)");
-    expect(mobileBeamHit).toContain("min-block-size: var(--tap-target)");
-    expect(mobileBeamHit).toContain("inset-block-start: var(--try-on-dock-top)");
-    expect(mobileBlocks).not.toContain(".try-on-beam-frame");
-
-    const beamIdx = TRY_ON_BAR_TSX.indexOf('data-testid="theme-try-on-beam"');
-    expect(beamIdx).toBeGreaterThan(0);
-    const beamTagEnd = TRY_ON_BAR_TSX.indexOf(">", beamIdx);
-    expect(TRY_ON_BAR_TSX.slice(beamIdx, beamTagEnd)).toContain("tap-target");
-
-    // 390px 폭 예산: 좌우 여백(8×2) 안쪽 374px 안에 단추 둘(44px 이상) + 여백이 넉넉히 들어간다.
-    const spacing2 = tokenPx("--spacing-2");
-    const spacing3 = tokenPx("--spacing-3");
-    const spacing1 = tokenPx("--spacing-1");
-    const tap = tokenPx("--tap-target");
-    const innerAt390 = 390 - 2 * spacing2 - spacing3 - spacing1 - 2;
-    expect(innerAt390).toBeGreaterThan(2 * tap + 180);
-
-    // 알약 · 되돌리기 단추 4개와 카드 단추 5개 모두 tap-target을 단다.
-    for (const id of [
-      "theme-try-on-apply",
-      "theme-try-on-revert",
-      "theme-undo-bar-revert",
-      "theme-undo-bar-close",
-    ]) {
-      const idx = TRY_ON_BAR_TSX.indexOf(`data-testid="${id}"`);
-      expect(idx, id).toBeGreaterThan(0);
-      const tagStart = TRY_ON_BAR_TSX.lastIndexOf("<Button", idx);
-      expect(TRY_ON_BAR_TSX.slice(tagStart, idx), `${id} tap-target`).toContain("tap-target");
-    }
+    // 카드 단추 5개도 tap-target 유지.
     for (const id of [
       "theme-file-card-try-on",
       "theme-file-card-apply",
@@ -319,6 +263,32 @@ describe("입어 보기 빛줄기 · 알약 · 카드 · 출처 줄 CSS 계약 (
       expect(idx, id).toBeGreaterThan(0);
       const tagStart = CARD_BODY_TSX.lastIndexOf("<Button", idx);
       expect(CARD_BODY_TSX.slice(tagStart, idx), `${id} tap-target`).toContain("tap-target");
+    }
+  });
+
+  it("햄버거(SidebarDrawerToggle)가 있는 모든 머리와 설정 머리 · 덮는 판 머리에 TryOnHeadSlot이 빠짐없이 들어 있다", () => {
+    const featureFiles = walkTsx(join(WEB_SRC, "features"));
+    const withHamburger = featureFiles.filter((file) =>
+      readFileSync(file, "utf8").includes("<SidebarDrawerToggle")
+    );
+    expect(withHamburger.length).toBeGreaterThanOrEqual(21);
+
+    const missing = withHamburger
+      .filter((file) => !readFileSync(file, "utf8").includes("<TryOnHeadSlot"))
+      .map((file) => relative(WEB_SRC, file));
+    expect(missing).toEqual([]);
+
+    // 설정 머리 + 덮는 판 머리 5곳(스레드 · 작업 패널 · 작업 세션 · 관제 서랍 · 터미널 도크)도 모두 TryOnHeadSlot을 가진다.
+    for (const rel of [
+      "features/settings/shell/SettingsPageHeader.tsx",
+      "features/timeline/ThreadPanel.tsx",
+      "features/agents/AgentWorkPanel.tsx",
+      "features/work/WorkPanel.tsx",
+      "features/ade/AdeDrawer.tsx",
+      "features/workbench/local/LocalTerminalDock.tsx",
+    ]) {
+      const src = readFileSync(join(WEB_SRC, rel), "utf8");
+      expect(src, `${rel} 에 TryOnHeadSlot이 없다`).toContain("<TryOnHeadSlot");
     }
   });
 });
