@@ -2069,6 +2069,18 @@ export const catalog: MessageCatalog = {
       "value": "例如：my-team 或工作区 ID"
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态，暂时无法更改或测试门铃。"
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到服务器，暂时无法更改或测试门铃。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -12734,6 +12746,548 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "连接凭据"
+    }
+  ],
+  "settings.doorbell.busyNote": [
+    {
+      "type": 0,
+      "value": "上一项操作尚未完成，请等待完成后继续。"
+    }
+  ],
+  "settings.doorbell.closeBanner": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。"
+    }
+  ],
+  "settings.doorbell.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在外部代理中创建 webhook 例程后，输入获取的 https 地址和 sender key。"
+    }
+  ],
+  "settings.doorbell.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "尚未配置门铃。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "仅可在活跃连接上操作门铃，请先激活连接。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "服务器上找不到此连接，请重新加载。"
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "输入内容不符合服务器要求，请检查地址和 sender key 后重试。"
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者或管理员可管理托管代理连接。"
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "此连接尚未注册门铃，请刷新页面。"
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "请求过于频繁，请稍后重试。"
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "请稍后重试。"
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "sender key 不能为空，请输入后重试。"
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "sender key 过长，请确认粘贴的是完整的原始密钥。"
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "登录会话已过期，请重新登录后重试。"
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "无法解析 webhook 地址的主机名，请检查拼写。"
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "webhook 地址必须使用 https，请改为 https:// 地址。"
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "webhook 地址不完整，请输入以 https:// 开头的完整地址。"
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "webhook 地址解析为私有或保留地址而被拒绝，请输入公网 https 地址。"
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "无法解析服务器响应，请重试。"
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "settings.doorbell.firedLabel": [
+    {
+      "type": 0,
+      "value": "上次响铃"
+    }
+  ],
+  "settings.doorbell.headline": [
+    {
+      "type": 0,
+      "value": "门铃设置"
+    }
+  ],
+  "settings.doorbell.lead": [
+    {
+      "type": 0,
+      "value": "有委派任务到达时唤醒外部代理。即使门铃失败，任务仍会保留在收件箱中。"
+    }
+  ],
+  "settings.doorbell.limitNotice": [
+    {
+      "type": 0,
+      "value": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃的策略基准为每个连接每小时 150 次（实际生效上限可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。"
+    }
+  ],
+  "settings.doorbell.loading": [
+    {
+      "type": 0,
+      "value": "正在加载门铃设置。"
+    }
+  ],
+  "settings.doorbell.neverFired": [
+    {
+      "type": 0,
+      "value": "尚未响铃"
+    }
+  ],
+  "settings.doorbell.notActiveNote": [
+    {
+      "type": 0,
+      "value": "仅可在活跃连接上注册或测试门铃。"
+    }
+  ],
+  "settings.doorbell.precheckHeadline": [
+    {
+      "type": 0,
+      "value": "开始前请准备三项内容"
+    }
+  ],
+  "settings.doorbell.precheckItem1": [
+    {
+      "type": 0,
+      "value": "服务器管理员已将 MOMO_DOORBELL_ENABLED 设为 true。"
+    }
+  ],
+  "settings.doorbell.precheckItem2": [
+    {
+      "type": 0,
+      "value": "已在外部代理中创建 webhook 例程。"
+    }
+  ],
+  "settings.doorbell.precheckItem3": [
+    {
+      "type": 0,
+      "value": "准备好例程提供的 https 地址和 sender key。"
+    }
+  ],
+  "settings.doorbell.register": [
+    {
+      "type": 0,
+      "value": "注册门铃"
+    }
+  ],
+  "settings.doorbell.registeredLive": [
+    {
+      "type": 0,
+      "value": "已注册门铃。"
+    }
+  ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "未能注册门铃。"
+    }
+  ],
+  "settings.doorbell.registering": [
+    {
+      "type": 0,
+      "value": "注册中"
+    }
+  ],
+  "settings.doorbell.replace": [
+    {
+      "type": 0,
+      "value": "更换门铃"
+    }
+  ],
+  "settings.doorbell.replacing": [
+    {
+      "type": 0,
+      "value": "更换中"
+    }
+  ],
+  "settings.doorbell.retryGate": [
+    {
+      "type": 0,
+      "value": "重新输入"
+    }
+  ],
+  "settings.doorbell.secretHint": [
+    {
+      "type": 0,
+      "value": "保存后仅显示末尾字符。重新输入将替换原密钥并重置上次响铃时间。"
+    }
+  ],
+  "settings.doorbell.secretLabel": [
+    {
+      "type": 0,
+      "value": "sender key"
+    }
+  ],
+  "settings.doorbell.secretReplaceLabel": [
+    {
+      "type": 0,
+      "value": "新 sender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "请输入 sender key。"
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "sender key 过长。"
+    }
+  ],
+  "settings.doorbell.serverCannotConfirm": [
+    {
+      "type": 0,
+      "value": "无法提前确认此服务器是否已启用门铃。保存或测试门铃时即可得知。"
+    }
+  ],
+  "settings.doorbell.serverOffDetail": [
+    {
+      "type": 0,
+      "value": "在管理员启用 MOMO_DOORBELL_ENABLED 之前，无法注册或测试门铃。关闭并非故障。"
+    }
+  ],
+  "settings.doorbell.serverOffHeadline": [
+    {
+      "type": 0,
+      "value": "此服务器已关闭门铃功能。"
+    }
+  ],
+  "settings.doorbell.statusFail": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "settings.doorbell.statusLabel": [
+    {
+      "type": 0,
+      "value": "上次状态"
+    }
+  ],
+  "settings.doorbell.statusNone": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "settings.doorbell.statusOk": [
+    {
+      "type": 0,
+      "value": "成功"
+    }
+  ],
+  "settings.doorbell.testButton": [
+    {
+      "type": 0,
+      "value": "测试门铃"
+    }
+  ],
+  "settings.doorbell.testCooldown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " 秒后可再次尝试。"
+    }
+  ],
+  "settings.doorbell.testHelp": [
+    {
+      "type": 0,
+      "value": "响铃一次，并分别确认敲门到达与代理前来读取收件箱的记录。"
+    }
+  ],
+  "settings.doorbell.testingButton": [
+    {
+      "type": 0,
+      "value": "测试中"
+    }
+  ],
+  "settings.doorbell.testKnockDelivered": [
+    {
+      "type": 0,
+      "value": "敲门信号已到达。"
+    }
+  ],
+  "settings.doorbell.testKnockFailed": [
+    {
+      "type": 0,
+      "value": "敲门信号未送达。"
+    }
+  ],
+  "settings.doorbell.testKnockLabel": [
+    {
+      "type": 0,
+      "value": "敲门到达"
+    }
+  ],
+  "settings.doorbell.testKnockTimedOut": [
+    {
+      "type": 0,
+      "value": "超时前未能确认敲门结果。"
+    }
+  ],
+  "settings.doorbell.testKnockWaiting": [
+    {
+      "type": 0,
+      "value": "正在发送敲门信号。"
+    }
+  ],
+  "settings.doorbell.testReadConfirmed": [
+    {
+      "type": 0,
+      "value": "代理已前来读取收件箱。"
+    }
+  ],
+  "settings.doorbell.testReadLabel": [
+    {
+      "type": 0,
+      "value": "代理读取"
+    }
+  ],
+  "settings.doorbell.testReadNoEvidence": [
+    {
+      "type": 0,
+      "value": "即使敲门已到达，若无代理实际读取记录，也不会显示读取成功。"
+    }
+  ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未确认"
+    }
+  ],
+  "settings.doorbell.testReadTimedOut": [
+    {
+      "type": 0,
+      "value": "超时前未记录到代理前来读取。"
+    }
+  ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认收件箱已被读取。"
+    }
+  ],
+  "settings.doorbell.testReadWaiting": [
+    {
+      "type": 0,
+      "value": "正在等待代理前来读取收件箱。"
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "收到了工作信号，但尚未确认收件箱已被读取。"
+    }
+  ],
+  "settings.doorbell.testRecheck": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "settings.doorbell.testRechecking": [
+    {
+      "type": 0,
+      "value": "检查中"
+    }
+  ],
+  "settings.doorbell.testRequestedLive": [
+    {
+      "type": 0,
+      "value": "已发送门铃测试请求，正在确认敲门到达与代理读取。"
+    }
+  ],
+  "settings.doorbell.unregister": [
+    {
+      "type": 0,
+      "value": "移除门铃"
+    }
+  ],
+  "settings.doorbell.unregisterConfirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "settings.doorbell.unregisteredLive": [
+    {
+      "type": 0,
+      "value": "已移除门铃。"
+    }
+  ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "未能移除门铃。"
+    }
+  ],
+  "settings.doorbell.unregistering": [
+    {
+      "type": 0,
+      "value": "移除中"
+    }
+  ],
+  "settings.doorbell.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "移除后会立即停止此连接的门铃唤醒。收件箱投递保持不变。"
+    }
+  ],
+  "settings.doorbell.urlHint": [
+    {
+      "type": 0,
+      "value": "仅支持 https 地址。私有网络和本地地址会被拒绝。"
+    }
+  ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "仅支持 https 地址。"
+    }
+  ],
+  "settings.doorbell.urlLabel": [
+    {
+      "type": 0,
+      "value": "webhook 地址"
+    }
+  ],
+  "settings.doorbell.urlReplaceLabel": [
+    {
+      "type": 0,
+      "value": "新 webhook 地址"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "请输入 https 地址。"
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "地址过长。"
+    }
+  ],
+  "settings.doorbell.wizardDoneButton": [
+    {
+      "type": 0,
+      "value": "完成"
+    }
+  ],
+  "settings.doorbell.wizardOpenButton": [
+    {
+      "type": 0,
+      "value": "设置门铃（可选）"
+    }
+  ],
+  "settings.doorbell.wizardSkipButton": [
+    {
+      "type": 0,
+      "value": "跳过"
+    }
+  ],
+  "settings.doorbell.wizardStepCompactTitle": [
+    {
+      "type": 0,
+      "value": "门铃（可选）"
+    }
+  ],
+  "settings.doorbell.wizardStepPurpose": [
+    {
+      "type": 0,
+      "value": "配置门铃可在有委派任务时立即唤醒外部代理。跳过后连接仍保持活跃。"
+    }
+  ],
+  "settings.doorbell.wizardStepTitle": [
+    {
+      "type": 0,
+      "value": "连接门铃（可选）"
     }
   ],
   "settings.eventSub.busyRowReason": [

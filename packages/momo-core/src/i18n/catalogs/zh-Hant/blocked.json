@@ -1,1 +1,4 @@
-{}
+{
+  "blocked.changeDoorbell.offline": "目前處於離線狀態，暫時無法更改或測試門鈴。",
+  "blocked.changeDoorbell.serverUnreachable": "無法連線到伺服器，暫時無法更改或測試門鈴。"
+}

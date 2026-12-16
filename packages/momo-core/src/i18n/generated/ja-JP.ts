@@ -2049,6 +2049,18 @@ export const catalog: MessageCatalog = {
       "value": "例: my-team またはワークスペースID"
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "オフラインのため、今はドアベルの変更や試験ができません。"
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "サーバーに届かないため、今はドアベルの変更や試験ができません。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -12590,6 +12602,548 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "接続値"
+    }
+  ],
+  "settings.doorbell.busyNote": [
+    {
+      "type": 0,
+      "value": "前の操作がまだ完了していません。完了後に続けてください。"
+    }
+  ],
+  "settings.doorbell.closeBanner": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "ドアベル（webhook）信号が届いたら、本文や待機件数がなくてもすぐに oort inbox を確認してください。"
+    }
+  ],
+  "settings.doorbell.emptyDetail": [
+    {
+      "type": 0,
+      "value": "外部エージェントでwebhookルーチンを作成し、取得したhttps URLとsender keyを入力してください。"
+    }
+  ],
+  "settings.doorbell.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "ドアベルはまだ設定されていません。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "有効な接続でのみドアベルを操作できます。先に接続を有効にしてください。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "この接続はサーバーに見つかりません。再読み込みしてください。"
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "入力値がサーバーの要件に合いません。URLとsender keyを確認して再試行してください。"
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "ホスト型ボットの招待はワークスペースのオーナーまたは管理者のみ操作できます。"
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "この接続には登録されたドアベルがありません。画面を更新してください。"
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。しばらくしてから再試行してください。"
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "しばらくしてから再試行してください。"
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "sender keyが空です。値を入力して再試行してください。"
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "sender keyが長すぎます。発行されたキーそのままか確認してください。"
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "ログインセッションの有効期限が切れました。再度ログインしてから試してください。"
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "webhook URLのホストを解決できませんでした。つづりを確認してください。"
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "webhook URLはhttpsのみ受け付けます。https:// のURLに変更してください。"
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "webhook URLが完全ではありません。https:// で始まる完全なURLを入力してください。"
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "webhook URLがプライベートまたは予約済みアドレスのため拒否されました。公開https URLを入力してください。"
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "サーバーの応答を確認できませんでした。再試行してください。"
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "settings.doorbell.firedLabel": [
+    {
+      "type": 0,
+      "value": "最終鳴動"
+    }
+  ],
+  "settings.doorbell.headline": [
+    {
+      "type": 0,
+      "value": "ドアベル設定"
+    }
+  ],
+  "settings.doorbell.lead": [
+    {
+      "type": 0,
+      "value": "依頼が届いたときに外部エージェントを起こします。ドアベルが失敗しても仕事は受信箱に残ります。"
+    }
+  ],
+  "settings.doorbell.limitNotice": [
+    {
+      "type": 0,
+      "value": "通常の投稿では鳴りません。信号に本文や待機件数は含まれません。自動鳴動はポリシー基準で接続ごとに1時間あたり150回（実際の適用値はサーバー設定により異なる場合があります）・依頼の最小10秒間隔、手動ベル試験は60秒に1回・1時間あたり5回までです。"
+    }
+  ],
+  "settings.doorbell.loading": [
+    {
+      "type": 0,
+      "value": "ドアベル設定を読み込んでいます。"
+    }
+  ],
+  "settings.doorbell.neverFired": [
+    {
+      "type": 0,
+      "value": "まだ鳴っていません"
+    }
+  ],
+  "settings.doorbell.notActiveNote": [
+    {
+      "type": 0,
+      "value": "有効な接続でのみドアベルを登録・試験できます。"
+    }
+  ],
+  "settings.doorbell.precheckHeadline": [
+    {
+      "type": 0,
+      "value": "始める前に3つ準備してください"
+    }
+  ],
+  "settings.doorbell.precheckItem1": [
+    {
+      "type": 0,
+      "value": "サーバー管理者がMOMO_DOORBELL_ENABLEDをtrueにしていること。"
+    }
+  ],
+  "settings.doorbell.precheckItem2": [
+    {
+      "type": 0,
+      "value": "外部エージェントにwebhookルーチンを作成してあること。"
+    }
+  ],
+  "settings.doorbell.precheckItem3": [
+    {
+      "type": 0,
+      "value": "ルーチンのhttps URLとsender keyが手元にあること。"
+    }
+  ],
+  "settings.doorbell.register": [
+    {
+      "type": 0,
+      "value": "ドアベルを登録"
+    }
+  ],
+  "settings.doorbell.registeredLive": [
+    {
+      "type": 0,
+      "value": "ドアベルを登録しました。"
+    }
+  ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "ドアベルを登録できませんでした。"
+    }
+  ],
+  "settings.doorbell.registering": [
+    {
+      "type": 0,
+      "value": "登録中"
+    }
+  ],
+  "settings.doorbell.replace": [
+    {
+      "type": 0,
+      "value": "ドアベルを更新"
+    }
+  ],
+  "settings.doorbell.replacing": [
+    {
+      "type": 0,
+      "value": "更新中"
+    }
+  ],
+  "settings.doorbell.retryGate": [
+    {
+      "type": 0,
+      "value": "再入力"
+    }
+  ],
+  "settings.doorbell.secretHint": [
+    {
+      "type": 0,
+      "value": "保存後は末尾のみ表示されます。再入力すると置き換わり、最終鳴動時刻はリセットされます。"
+    }
+  ],
+  "settings.doorbell.secretLabel": [
+    {
+      "type": 0,
+      "value": "sender key"
+    }
+  ],
+  "settings.doorbell.secretReplaceLabel": [
+    {
+      "type": 0,
+      "value": "新しいsender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "sender keyを入力してください。"
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "sender keyが長すぎます。"
+    }
+  ],
+  "settings.doorbell.serverCannotConfirm": [
+    {
+      "type": 0,
+      "value": "このサーバーでドアベルが有効かは事前には確認できません。保存またはベル試験を実行すると分かります。"
+    }
+  ],
+  "settings.doorbell.serverOffDetail": [
+    {
+      "type": 0,
+      "value": "管理者がMOMO_DOORBELL_ENABLEDを有効にするまで登録や試験はできません。無効は故障ではありません。"
+    }
+  ],
+  "settings.doorbell.serverOffHeadline": [
+    {
+      "type": 0,
+      "value": "このサーバーではドアベルが無効です。"
+    }
+  ],
+  "settings.doorbell.statusFail": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "settings.doorbell.statusLabel": [
+    {
+      "type": 0,
+      "value": "最終状態"
+    }
+  ],
+  "settings.doorbell.statusNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "settings.doorbell.statusOk": [
+    {
+      "type": 0,
+      "value": "成功"
+    }
+  ],
+  "settings.doorbell.testButton": [
+    {
+      "type": 0,
+      "value": "ベル試験"
+    }
+  ],
+  "settings.doorbell.testCooldown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "秒後に再試行できます。"
+    }
+  ],
+  "settings.doorbell.testHelp": [
+    {
+      "type": 0,
+      "value": "ドアベルを1回鳴らし、ノック到達とエージェントの受信箱読み取りを別々に確認します。"
+    }
+  ],
+  "settings.doorbell.testingButton": [
+    {
+      "type": 0,
+      "value": "ベル試験中"
+    }
+  ],
+  "settings.doorbell.testKnockDelivered": [
+    {
+      "type": 0,
+      "value": "ノックが到達しました。"
+    }
+  ],
+  "settings.doorbell.testKnockFailed": [
+    {
+      "type": 0,
+      "value": "ノックが到達しませんでした。"
+    }
+  ],
+  "settings.doorbell.testKnockLabel": [
+    {
+      "type": 0,
+      "value": "ノック到達"
+    }
+  ],
+  "settings.doorbell.testKnockTimedOut": [
+    {
+      "type": 0,
+      "value": "時間内にノック結果を確認できませんでした。"
+    }
+  ],
+  "settings.doorbell.testKnockWaiting": [
+    {
+      "type": 0,
+      "value": "ノック信号を送信しています。"
+    }
+  ],
+  "settings.doorbell.testReadConfirmed": [
+    {
+      "type": 0,
+      "value": "エージェントが受信箱を読みに来ました。"
+    }
+  ],
+  "settings.doorbell.testReadLabel": [
+    {
+      "type": 0,
+      "value": "エージェント読み取り"
+    }
+  ],
+  "settings.doorbell.testReadNoEvidence": [
+    {
+      "type": 0,
+      "value": "ノックが到達しても、エージェントの読み取り記録がなければ読み取り成功とは表示しません。"
+    }
+  ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未確認"
+    }
+  ],
+  "settings.doorbell.testReadTimedOut": [
+    {
+      "type": 0,
+      "value": "時間内にエージェントの読み取り記録を確認できませんでした。"
+    }
+  ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "受信箱の読み取りを確認できませんでした。"
+    }
+  ],
+  "settings.doorbell.testReadWaiting": [
+    {
+      "type": 0,
+      "value": "エージェントが受信箱を読みに来るのを待っています。"
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "作業信号はありましたが、受信箱の読み取りは確認できていません。"
+    }
+  ],
+  "settings.doorbell.testRecheck": [
+    {
+      "type": 0,
+      "value": "再確認"
+    }
+  ],
+  "settings.doorbell.testRechecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "settings.doorbell.testRequestedLive": [
+    {
+      "type": 0,
+      "value": "ベル試験を送信しました。ノック到達とエージェントの読み取りを確認します。"
+    }
+  ],
+  "settings.doorbell.unregister": [
+    {
+      "type": 0,
+      "value": "ドアベルを解除"
+    }
+  ],
+  "settings.doorbell.unregisterConfirm": [
+    {
+      "type": 0,
+      "value": "解除"
+    }
+  ],
+  "settings.doorbell.unregisteredLive": [
+    {
+      "type": 0,
+      "value": "ドアベルを解除しました。"
+    }
+  ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "ドアベルを解除できませんでした。"
+    }
+  ],
+  "settings.doorbell.unregistering": [
+    {
+      "type": 0,
+      "value": "解除中"
+    }
+  ],
+  "settings.doorbell.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "解除するとこの接続のドアベル起動が直ちに止まります。受信箱への配信は継続します。"
+    }
+  ],
+  "settings.doorbell.urlHint": [
+    {
+      "type": 0,
+      "value": "https URLのみ登録できます。プライベートアドレスやローカルアドレスは拒否されます。"
+    }
+  ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "https URLのみ登録できます。"
+    }
+  ],
+  "settings.doorbell.urlLabel": [
+    {
+      "type": 0,
+      "value": "webhook URL"
+    }
+  ],
+  "settings.doorbell.urlReplaceLabel": [
+    {
+      "type": 0,
+      "value": "新しいwebhook URL"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "https URLを入力してください。"
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "URLが長すぎます。"
+    }
+  ],
+  "settings.doorbell.wizardDoneButton": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "settings.doorbell.wizardOpenButton": [
+    {
+      "type": 0,
+      "value": "ドアベルを設定（任意）"
+    }
+  ],
+  "settings.doorbell.wizardSkipButton": [
+    {
+      "type": 0,
+      "value": "スキップ"
+    }
+  ],
+  "settings.doorbell.wizardStepCompactTitle": [
+    {
+      "type": 0,
+      "value": "ドアベル（任意）"
+    }
+  ],
+  "settings.doorbell.wizardStepPurpose": [
+    {
+      "type": 0,
+      "value": "ドアベルを設定すると依頼が届いた際に外部エージェントをすぐ起こせます。スキップしても接続は維持されます。"
+    }
+  ],
+  "settings.doorbell.wizardStepTitle": [
+    {
+      "type": 0,
+      "value": "ドアベル接続（任意）"
     }
   ],
   "settings.eventSub.busyRowReason": [
