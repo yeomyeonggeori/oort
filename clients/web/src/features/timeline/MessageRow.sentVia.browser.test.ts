@@ -28,49 +28,6 @@ const T0 = Date.UTC(2026, 10, 5, 5, 30);
 
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
 
-beforeAll(async () => {
-  koLocale = await koreanLocale();
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.defineProperty(HTMLElement.prototype, "offsetParent", {
-    configurable: true,
-    get() {
-      return this.parentElement;
-    },
-  });
-  HTMLElement.prototype.scrollIntoView = () => undefined;
-  HTMLElement.prototype.hasPointerCapture = () => false;
-  HTMLElement.prototype.setPointerCapture = () => undefined;
-  HTMLElement.prototype.releasePointerCapture = () => undefined;
-  if (typeof globalThis.ResizeObserver === "undefined") {
-    globalThis.ResizeObserver = class ResizeObserver {
-      observe() {
-        return undefined;
-      }
-      unobserve() {
-        return undefined;
-      }
-      disconnect() {
-        return undefined;
-      }
-    };
-  }
-  vi.useFakeTimers({ now: T0, toFake: ["Date"] });
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    dispatchEvent: () => false,
-  }));
-});
-
-afterAll(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
-
 function member(): RosterMember {
   return {
     id: ME,
@@ -196,8 +153,51 @@ html, body { margin: 0; }
 </style></head><body class="bg-surface text-ink"><div id="col">${html}</div></body></html>`;
 }
 
-describe.each(ENGINES)("꼬리 「명령줄에서」 브라우저 기하 (%s)", (engineName) => {
-  it("400px 좁은 폭·밝게·어둡게에서 잘림 0건, 아이콘 12px, 수정됨 앞 순서를 지킨다", async () => {
+describe.skipIf(ENGINES.length === 0)("꼬리 「명령줄에서」 브라우저 기하 (#7454)", () => {
+  beforeAll(async () => {
+    koLocale = await koreanLocale();
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get() {
+        return this.parentElement;
+      },
+    });
+    HTMLElement.prototype.scrollIntoView = () => undefined;
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    HTMLElement.prototype.setPointerCapture = () => undefined;
+    HTMLElement.prototype.releasePointerCapture = () => undefined;
+    if (typeof globalThis.ResizeObserver === "undefined") {
+      globalThis.ResizeObserver = class ResizeObserver {
+        observe() {
+          return undefined;
+        }
+        unobserve() {
+          return undefined;
+        }
+        disconnect() {
+          return undefined;
+        }
+      };
+    }
+    vi.useFakeTimers({ now: T0, toFake: ["Date"] });
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(ENGINES)("%s: 400px 좁은 폭·밝게·어둡게에서 잘림 0건, 아이콘 12px, 수정됨 앞 순서를 지킨다", async (engineName) => {
     const html = groupHtml();
     const css = await compileTokensCss(classesOf(html));
     const pw = await import("playwright");
