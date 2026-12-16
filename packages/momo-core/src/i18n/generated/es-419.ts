@@ -1786,6 +1786,12 @@ export const catalog: MessageCatalog = {
       "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -9263,10 +9269,28 @@ export const catalog: MessageCatalog = {
       "value": "Más tarde"
     }
   ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Se requiere iniciar sesión o la sesión de esta herramienta expiró en esta Mac. Inicia sesión y vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión"
+    }
+  ],
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
       "value": "Esta Mac ya está registrada como host de trabajo por otra cuenta."
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar la propiedad del host de trabajo en esta Mac. Vuelve a comprobarlo."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -9340,6 +9364,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este servidor todavía no acepta llamadas firmadas a tu computadora. Contacta al administrador."
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "El registro se detuvo porque cambió la cuenta o el espacio de trabajo. Inténtalo de nuevo."
     }
   ],
   "onboarding.readiness.signingAction": [
@@ -9426,6 +9456,18 @@ export const catalog: MessageCatalog = {
       "value": "Inicio de sesión de herramienta del host"
     }
   ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Verificar permiso del administrador"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar el estado de este paso. Vuelve a comprobarlo."
+    }
+  ],
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
@@ -9442,6 +9484,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aún no se pudo verificar el inicio de sesión de esta herramienta desde el host."
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar si el administrador permite esta herramienta. Vuelve a comprobarlo."
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
@@ -15458,6 +15512,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se pudo cargar la lista de temas. Recarga la app para volver a intentarlo."
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "Esta Mac ya está registrada como host. Vuelve a cargar la lista."
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "No se pudo actualizar el host de trabajo. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "Escribe un nombre de host de entre 1 y 80 caracteres."
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo borrar el registro de esta Mac. Vuelve a abrir la aplicación e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "No se encontró ningún adaptador ACP. Instala claude-agent-acp o codex-acp y vuelve a comprobar."
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "Tu sesión expiró. Vuelve a iniciar sesión antes de registrar."
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "El servidor no aceptó el registro. Revisa tu red y tu sesión e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "No se puede registrar un host con esta dirección de servidor. Comprueba que use https."
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "Esta compilación no incluye el programa de host de trabajo."
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "El registro no terminó en 90 segundos. Revisa tu red e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "El host de trabajo solo se puede activar en la aplicación de macOS."
     }
   ],
   "settings.thisSetting.keptPhoto": [

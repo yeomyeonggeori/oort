@@ -90,6 +90,7 @@ function ready(over: Partial<CallReadinessInput> = {}): CallReadinessInput {
     workspaceId: WS,
     serverOrigin: ORIGIN,
     harness: "claude_code",
+    toolProfileEnabled: true,
     ...over,
   };
 }
@@ -133,6 +134,7 @@ const ONE_MISSING: ReadonlyArray<[CallReadinessStep, Partial<CallReadinessInput>
     },
   ],
   ["no_question_folder", { hosts: [host({ defaultFolderId: undefined })] }],
+  ["tool_profile_disabled", { toolProfileEnabled: false }],
   ["tool_login", { ...grokReady(), hostToolLogin: "login_required" }],
 ];
 
@@ -245,6 +247,14 @@ describe("callReadiness — a material that could not be read is unknown, never 
     const result = callReadiness(ready({ hosts: [], localHost: { kind: "unknown" } }));
     expect(result.remaining).toEqual(["host_not_registered"]);
     expect(result.unknown).toEqual(expect.arrayContaining(["no_helper", "registered_elsewhere"]));
+  });
+
+  it("administrator tool profile unknown (null or omitted) is unknown, never ready", () => {
+    for (const toolProfileEnabled of [null, undefined] as const) {
+      const result = callReadiness(ready({ toolProfileEnabled }));
+      expect(result.unknown).toEqual(["tool_profile_disabled"]);
+      expect(result.ready).toBe(false);
+    }
   });
 });
 
@@ -409,6 +419,113 @@ describe("callReadinessStepProgress — single source for MA1 k / n and remainin
     expect(codexUnknown.ready).toBe(false);
     expect(codexUnknown.remainingCount).toBe(1);
     expect(codexUnknown.currentStep).toBe("tool_login");
+  });
+
+  it("MA6 High 3: ownership check (other account or unknown/unreadable) blocks before signing-device and work-host registration", () => {
+    const otherAccountAndUnsigned = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({
+                registered: { hostId: HOST, workspaceId: WS, ownerMemberId: OTHER, serverUrl: ORIGIN },
+                running: false,
+                heartbeat: null,
+              }),
+              ownership: { kind: "other", slot: 2 },
+            },
+          },
+        })
+      )
+    );
+    expect(otherAccountAndUnsigned.ready).toBe(false);
+    expect(otherAccountAndUnsigned.currentStep).toBe("registered_elsewhere");
+    expect(otherAccountAndUnsigned.currentIndex).toBe(1);
+
+    const unreadableOwnership = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [],
+          localHost: { kind: "unknown" },
+        })
+      )
+    );
+    expect(unreadableOwnership.ready).toBe(false);
+    expect(unreadableOwnership.currentStep).toBe("registered_elsewhere");
+    expect(
+      unreadableOwnership.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("unknown");
+
+    const ownerFileUnreadable = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          hosts: [],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({ registered: null, registrationUnreadable: true, running: false, heartbeat: null }),
+              ownership: { kind: "unreadable" },
+            },
+          },
+        })
+      )
+    );
+    expect(ownerFileUnreadable.ready).toBe(false);
+    expect(ownerFileUnreadable.currentStep).toBe("registered_elsewhere");
+    expect(
+      ownerFileUnreadable.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("unknown");
+  });
+
+  it("MA9 High 4: registered Mac missing current ACP adapter or Claude Code local login never reports ready", () => {
+    const adapterRemoved = callReadiness(
+      ready({
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({ adapters: [{ key: "claude", executable: "claude-agent-acp", found: false }] }),
+            ownership: { kind: "mine" },
+            allowedTools: ["claude"],
+          },
+        },
+      })
+    );
+    expect(adapterRemoved.ready).toBe(false);
+    expect(adapterRemoved.remaining).toContain("no_helper");
+
+    const claudeOk = callReadiness(ready({ harness: "claude_code", localToolLogin: "logged_in" }));
+    expect(claudeOk.ready).toBe(true);
+
+    const claudeExpired = callReadiness(ready({ harness: "claude_code", localToolLogin: "login_required" }));
+    expect(claudeExpired.ready).toBe(false);
+    expect(claudeExpired.remaining).toEqual(["tool_login"]);
+
+    const claudeUnknown = callReadiness(ready({ harness: "claude_code", localToolLogin: "unknown" }));
+    expect(claudeUnknown.ready).toBe(false);
+    expect(claudeUnknown.unknown).toEqual(["tool_login"]);
+
+    // Codex still ignores localToolLogin and requires the work host's report.
+    const codexStillUnknown = callReadiness(
+      ready({
+        harness: "codex",
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] }),
+            ownership: { kind: "mine" },
+            allowedTools: ["codex"],
+          },
+        },
+        localToolLogin: "logged_in",
+        hostToolLogin: null,
+      })
+    );
+    expect(codexStillUnknown.ready).toBe(false);
+    expect(codexStillUnknown.unknown).toEqual(["tool_login"]);
   });
 });
 

@@ -899,3 +899,102 @@ fn a_mac_more_than_five_minutes_off_the_server_is_told_before_the_dialog() {
     assert!(slow.contains("6분") && slow.contains("느립니다"), "{slow}");
     assert!(fast.chars().count() <= 120 && slow.chars().count() <= 120);
 }
+
+/// #7463 MA2 High 2: initial root binding requires native confirmation AND
+/// fresh user presence (Touch ID / Mac password) before pinning/saving, without
+/// widening the enclave's signing scope (`SIGNING_SCHEMAS` stays closed).
+#[test]
+fn bind_root_requires_confirm_then_user_presence_and_does_not_widen_signing_scope() {
+    let summary = Summary {
+        title: "oort: 이 맥을 지시 서명의 뿌리로 씁니다".into(),
+        body: "지문: AB:CD".into(),
+        confirm: "뿌리로 쓰기".into(),
+        full_text: None,
+    };
+
+    // 1. Declined native confirmation never asks Touch ID and never commits.
+    let (mut confirms, mut auths, mut commits) = (0usize, 0usize, 0usize);
+    let declined = bind_root_after_confirm_and_auth(
+        &summary,
+        |_| {
+            confirms += 1;
+            false
+        },
+        |_| {
+            auths += 1;
+            Ok(())
+        },
+        || -> Result<(), String> {
+            commits += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(declined, Err("device_key_declined".to_string()));
+    assert_eq!((confirms, auths, commits), (1, 0, 0));
+
+    // 2. Native confirmation accepted, Touch ID cancelled -> stops, 0 commits.
+    let (mut confirms, mut auths, mut commits) = (0usize, 0usize, 0usize);
+    let cancelled = bind_root_after_confirm_and_auth(
+        &summary,
+        |_| {
+            confirms += 1;
+            true
+        },
+        |reason| {
+            auths += 1;
+            assert_eq!(reason, BIND_AUTH_REASON);
+            Err(EnclaveError::Cancelled)
+        },
+        || -> Result<(), String> {
+            commits += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(cancelled, Err("device_key_cancelled".to_string()));
+    assert_eq!((confirms, auths, commits), (1, 1, 0));
+
+    // 3. Native confirmation accepted, Touch ID auth failed -> stops, 0 commits.
+    let (mut confirms, mut auths, mut commits) = (0usize, 0usize, 0usize);
+    let failed = bind_root_after_confirm_and_auth(
+        &summary,
+        |_| {
+            confirms += 1;
+            true
+        },
+        |_| {
+            auths += 1;
+            Err(EnclaveError::AuthFailed)
+        },
+        || -> Result<(), String> {
+            commits += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(failed, Err("device_key_auth_failed".to_string()));
+    assert_eq!((confirms, auths, commits), (1, 1, 0));
+
+    // 4. Both confirmation and Touch ID pass -> commits exactly once.
+    let order = std::cell::RefCell::new(Vec::new());
+    let ok = bind_root_after_confirm_and_auth(
+        &summary,
+        |_| {
+            order.borrow_mut().push("confirm");
+            true
+        },
+        |reason| {
+            assert_eq!(reason, BIND_AUTH_REASON);
+            order.borrow_mut().push("presence");
+            Ok(())
+        },
+        || -> Result<&'static str, String> {
+            order.borrow_mut().push("commit");
+            Ok("pinned")
+        },
+    );
+    assert_eq!(ok, Ok("pinned"));
+    assert_eq!(order.into_inner(), vec!["confirm", "presence", "commit"]);
+
+    // Existing signing scope must remain unchanged.
+    assert_eq!(SIGNING_SCHEMAS.len(), 6);
+    assert_eq!(SIGNABLE_CONTROL_KINDS, ["input", "spawn", "permission"]);
+}

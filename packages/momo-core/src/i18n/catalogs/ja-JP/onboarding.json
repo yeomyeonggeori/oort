@@ -147,5 +147,13 @@
   "onboarding.readiness.stepAllowlist": "実行ホストの許可リストを確認",
   "onboarding.readiness.stepHostOnline": "実行ホストの接続を確認",
   "onboarding.readiness.stepQuestionFolder": "質問用フォルダーの信号を待機",
-  "onboarding.readiness.stepToolLogin": "実行ホスト用ツールログイン"
+  "onboarding.readiness.stepToolLogin": "実行ホスト用ツールログイン",
+  "onboarding.readiness.stepToolProfileDisabled": "管理者のツール許可を確認",
+  "onboarding.readiness.toolProfileDisabledDetail": "管理者がこのツールのプロフィールをオフにしています。ワークスペース管理者にお問い合わせください。",
+  "onboarding.readiness.toolProfileUnknownDetail": "管理者のツール許可状態をまだ確認できていません。もう一度確認してください。",
+  "onboarding.readiness.localToolLoginRequired": "このMacでのこのツールのログインが必要か期限切れです。ログイン後にもう一度確認してください。",
+  "onboarding.readiness.ownershipUnknownDetail": "このMacの作業ホストの所有状態をまだ確認できていません。もう一度確認してください。",
+  "onboarding.readiness.stepUnknownDetail": "この手順の状態をまだ確認できていません。もう一度確認してください。",
+  "onboarding.readiness.sessionChanged": "アカウントまたはワークスペースが切り替わったため登録を中止しました。もう一度お試しください。",
+  "onboarding.readiness.openLoginAction": "ログイン"
 }

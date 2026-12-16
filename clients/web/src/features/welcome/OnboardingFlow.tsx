@@ -91,6 +91,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   );
   const [direction, setDirection] = useState<OnboardingTransitionDirection>("forward");
   const [connectedHandle, setConnectedHandle] = useState<string | null>(null);
+  const [primaryDeemphasized, setPrimaryDeemphasized] = useState(false);
 
   const stepActionsRef = useRef<OnboardingStepActions | null>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -167,17 +168,22 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
     () => ({
       setStepActions: (actions) => {
         stepActionsRef.current = actions;
+        if (actions === null) setPrimaryDeemphasized(false);
       },
       focusPrimary: () => primaryRef.current?.focus(),
       reportConnected: (handle) => {
         setConnectedHandle((prev) => (prev === handle ? prev : handle));
       },
+      setPrimaryDeemphasized: (deemphasized) => {
+        setPrimaryDeemphasized((prev) => (prev === deemphasized ? prev : deemphasized));
+      },
     }),
     []
   );
 
-  // 장이 바뀌면(처음 설 때도) 초점은 새 장의 제목으로 간다.
+  // 장이 바뀌면(처음 설 때도) 초점은 새 장의 제목으로 가고, 틀 주 단추 낮춤 상태는 초기화한다.
   useEffect(() => {
+    setPrimaryDeemphasized(false);
     if (step === null) return;
     stageRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, [step]);
@@ -268,6 +274,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
             <Button
               ref={primaryRef}
               type="button"
+              variant={!isLast && primaryDeemphasized ? "secondary" : "default"}
               size={isLast ? "lg" : "default"}
               onClick={primary}
               data-testid="onboarding-flow-next"

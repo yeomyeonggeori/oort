@@ -5129,6 +5129,12 @@ export const catalog: MessageCatalog = {
       "value": "Your Mac's work host doesn't allow this tool. Register the work host again."
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "An administrator has turned off this tool profile. Contact your workspace administrator."
+    }
+  ],
   "auth.claim.expired": [
     {
       "type": 0,
@@ -33147,10 +33153,28 @@ export const catalog: MessageCatalog = {
       "value": "Later"
     }
   ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Sign-in for this tool on this Mac is required or expired. Sign in and check again."
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "Sign in"
+    }
+  ],
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
       "value": "This Mac is already registered as a work host by another account."
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Could not verify this Mac's work host ownership yet. Please check again."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -33224,6 +33248,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This server does not accept signed calls to your computer yet. Contact your workspace operator."
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "Registration stopped because the account or workspace changed. Please try again."
     }
   ],
   "onboarding.readiness.signingAction": [
@@ -33310,6 +33340,18 @@ export const catalog: MessageCatalog = {
       "value": "Work host tool sign-in"
     }
   ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Check administrator tool policy"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Could not verify this step yet. Please check again."
+    }
+  ],
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
@@ -33326,6 +33368,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Could not verify this tool's sign-in status from the work host yet."
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "An administrator has disabled this tool profile. Contact your workspace administrator."
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Could not verify whether your administrator allows this tool yet. Please check again."
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
@@ -48982,6 +49036,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The registration changed. Check the current registration again."
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "This Mac is already registered as a host. Refresh the list."
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "Could not update the work host. Please try again shortly."
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "Enter a host name between 1 and 80 characters."
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "Could not clear this Mac's registration. Reopen the app and try again."
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "No ACP adapter was found. Install claude-agent-acp or codex-acp and check again."
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "Your sign-in expired. Sign in again before registering."
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "The server did not accept the registration. Check your network and sign-in status, then try again."
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "Cannot register a host with this server address. Check that it uses https."
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "This build does not include the work host helper."
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "Registration did not finish within 90 seconds. Check your network and try again."
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "The work host can only be turned on in the macOS app."
     }
   ],
   "settings.thisMac.orphanDetail": [

@@ -4776,6 +4776,12 @@ export const catalog: MessageCatalog = {
       "value": "내 맥의 작업 호스트가 이 도구를 허용하지 않아요. 작업 호스트를 다시 등록해 주세요."
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "관리자가 이 도구의 사용을 꺼 두었어요. 워크스페이스 관리자에게 문의해 주세요."
+    }
+  ],
   "auth.claim.expired": [
     {
       "type": 0,
@@ -30440,10 +30446,28 @@ export const catalog: MessageCatalog = {
       "value": "나중에"
     }
   ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "이 맥에서 이 도구의 로그인이 만료됐거나 필요해요. 로그인한 뒤 다시 확인해 주세요."
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
       "value": "이 맥은 다른 계정이 실행 자리로 쓰고 있어요."
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "이 맥의 실행 자리 소유 상태를 아직 확인하지 못했어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -30489,6 +30513,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 서버는 아직 내 컴퓨터로 보내는 부름을 받지 않아요. 워크스페이스 운영자에게 문의해 주세요."
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "계정이나 워크스페이스가 바뀌어 등록을 멈췄어요. 다시 시도해 주세요."
     }
   ],
   "onboarding.readiness.signingAction": [
@@ -30575,6 +30605,18 @@ export const catalog: MessageCatalog = {
       "value": "실행 자리용 도구 로그인"
     }
   ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "관리자 도구 허용 확인"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "이 걸음의 상태를 아직 확인하지 못했어요. 다시 확인해 주세요."
+    }
+  ],
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
@@ -30591,6 +30633,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "실행 자리에서 이 도구의 로그인 상태를 아직 확인하지 못했어요."
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "관리자가 이 도구의 도구 프로필을 꺼 두었어요. 워크스페이스 관리자에게 문의해 주세요."
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "관리자 도구 허용 여부를 아직 확인하지 못했어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
@@ -45873,6 +45927,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "등록 정보가 바뀌었어요. 지금 등록을 다시 확인해 주세요"
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "이 맥은 이미 호스트로 등록돼 있어요. 목록을 다시 불러오세요."
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "작업 호스트를 바꾸지 못했어요. 잠시 뒤 다시 시도하세요."
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "호스트 이름은 1자 이상 80자 이하로 적어 주세요."
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "이 맥의 등록 정보를 지우지 못했어요. 앱을 다시 연 뒤 시도하세요."
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "ACP 어댑터를 찾지 못했어요. claude-agent-acp나 codex-acp를 설치한 뒤 다시 확인하세요."
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "로그인이 만료됐어요. 다시 로그인한 뒤 등록하세요."
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "서버가 등록을 받지 않았어요. 네트워크와 로그인 상태를 확인하고 다시 시도하세요."
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "이 서버 주소로는 호스트를 등록할 수 없어요. https 주소인지 확인하세요."
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "이 빌드에는 작업 호스트 프로그램이 없어요."
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "등록이 90초 안에 끝나지 않았어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "작업 호스트는 macOS 앱에서만 켤 수 있어요."
     }
   ],
   "settings.thisMac.orphanDetail": [

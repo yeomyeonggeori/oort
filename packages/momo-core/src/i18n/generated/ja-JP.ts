@@ -1699,6 +1699,12 @@ export const catalog: MessageCatalog = {
       "value": "Macの作業ホストがこのツールを許可していません。作業ホストを登録し直してください。"
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "管理者がこのツールの使用をオフにしています。ワークスペース管理者にお問い合わせください。"
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -8694,10 +8700,28 @@ export const catalog: MessageCatalog = {
       "value": "あとで"
     }
   ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "このMacでのこのツールのログインが必要か期限切れです。ログイン後にもう一度確認してください。"
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "ログイン"
+    }
+  ],
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
       "value": "このMacは別のアカウントが実行ホストとして使用しています。"
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "このMacの作業ホストの所有状態をまだ確認できていません。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -8747,6 +8771,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このサーバーはまだ自分のコンピューターへの呼び出しを受け付けていません。管理者にお問い合わせください。"
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "アカウントまたはワークスペースが切り替わったため登録を中止しました。もう一度お試しください。"
     }
   ],
   "onboarding.readiness.signingAction": [
@@ -8833,6 +8863,18 @@ export const catalog: MessageCatalog = {
       "value": "実行ホスト用ツールログイン"
     }
   ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "管理者のツール許可を確認"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "この手順の状態をまだ確認できていません。もう一度確認してください。"
+    }
+  ],
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
@@ -8849,6 +8891,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "実行ホストからこのツールのログイン状態をまだ確認できませんでした。"
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "管理者がこのツールのプロフィールをオフにしています。ワークスペース管理者にお問い合わせください。"
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "管理者のツール許可状態をまだ確認できていません。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
@@ -14769,6 +14823,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "テーマ一覧を読み込めませんでした。アプリを再読み込みすると再取得します。"
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "このMacはすでにホストとして登録されています。一覧を再読み込みしてください。"
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "作業ホストを変更できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "ホスト名は1文字以上80文字以下で入力してください。"
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "このMacの登録情報を消去できませんでした。アプリを開き直してからお試しください。"
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "ACPアダプターが見つかりませんでした。claude-agent-acpまたはcodex-acpをインストールして再確認してください。"
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "ログインの有効期限が切れました。再度ログインしてから登録してください。"
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "サーバーが登録を受け付けませんでした。ネットワークとログイン状態を確認してもう一度お試しください。"
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "このサーバーアドレスではホストを登録できません。httpsアドレスか確認してください。"
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "このビルドには作業ホストプログラムが含まれていません。"
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "登録が90秒以内に完了しませんでした。ネットワークを確認してもう一度お試しください。"
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "作業ホストはmacOSアプリでのみオンにできます。"
     }
   ],
   "settings.thisSetting.keptPhoto": [

@@ -418,5 +418,13 @@
   "onboarding.readiness.stepAllowlist": "실행 자리 허용 목록 확인",
   "onboarding.readiness.stepHostOnline": "실행 자리 연결 확인",
   "onboarding.readiness.stepQuestionFolder": "질문용 폴더 신호 기다리기",
-  "onboarding.readiness.stepToolLogin": "실행 자리용 도구 로그인"
+  "onboarding.readiness.stepToolLogin": "실행 자리용 도구 로그인",
+  "onboarding.readiness.stepToolProfileDisabled": "관리자 도구 허용 확인",
+  "onboarding.readiness.toolProfileDisabledDetail": "관리자가 이 도구의 도구 프로필을 꺼 두었어요. 워크스페이스 관리자에게 문의해 주세요.",
+  "onboarding.readiness.toolProfileUnknownDetail": "관리자 도구 허용 여부를 아직 확인하지 못했어요. 다시 확인해 주세요.",
+  "onboarding.readiness.localToolLoginRequired": "이 맥에서 이 도구의 로그인이 만료됐거나 필요해요. 로그인한 뒤 다시 확인해 주세요.",
+  "onboarding.readiness.ownershipUnknownDetail": "이 맥의 실행 자리 소유 상태를 아직 확인하지 못했어요. 다시 확인해 주세요.",
+  "onboarding.readiness.stepUnknownDetail": "이 걸음의 상태를 아직 확인하지 못했어요. 다시 확인해 주세요.",
+  "onboarding.readiness.sessionChanged": "계정이나 워크스페이스가 바뀌어 등록을 멈췄어요. 다시 시도해 주세요.",
+  "onboarding.readiness.openLoginAction": "로그인"
 }

@@ -21,8 +21,10 @@ export interface OnboardingFlowSlot {
   setStepActions: (actions: OnboardingStepActions | null) => void;
   /** 장 안에서 초점이 갈 곳을 잃었을 때 틀의 주 단추로 보낸다. */
   focusPrimary: () => void;
-  /** 이 흐름에서 연결된(또는 이미 켜져 있던) 내 개인 에이전트의 이름. 끝 장의 칩이 읽는다. */
-  reportConnected: (handle: string) => void;
+  /** 이 흐름에서 연결된(또는 이미 켜져 있던) 내 개인 에이전트의 이름. 준비가 풀리면 null로 내린다. */
+  reportConnected: (handle: string | null) => void;
+  /** 장 안의 걸음 카드가 주 행동 단추를 들고 있는 동안 틀의 「계속」을 보조로 낮춰 주 단추를 1개로 유지한다. */
+  setPrimaryDeemphasized?: (deemphasized: boolean) => void;
 }
 
 export const OnboardingFlowSlotContext = createContext<OnboardingFlowSlot | null>(null);

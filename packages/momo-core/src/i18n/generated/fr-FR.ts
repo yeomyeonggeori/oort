@@ -1782,6 +1782,12 @@ export const catalog: MessageCatalog = {
       "value": "L'hôte de travail de votre Mac n'autorise pas cet outil. Enregistrez à nouveau l'hôte de travail."
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Un administrateur a désactivé le profil de cet outil. Contactez l'administrateur de l'espace de travail."
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -9235,10 +9241,28 @@ export const catalog: MessageCatalog = {
       "value": "Plus tard"
     }
   ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "La connexion à cet outil sur ce Mac est requise ou a expiré. Connectez-vous puis revérifiez."
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "Se connecter"
+    }
+  ],
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
       "value": "Ce Mac est déjà enregistré comme hôte de travail par un autre compte."
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier la propriété de l'hôte de travail sur ce Mac pour le moment. Veuillez revérifier."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -9308,6 +9332,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce serveur n'accepte pas encore les appels signés vers votre ordinateur. Contactez l'administrateur."
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "L'enregistrement s'est arrêté car le compte ou l'espace de travail a changé. Veuillez réessayer."
     }
   ],
   "onboarding.readiness.signingAction": [
@@ -9394,6 +9424,18 @@ export const catalog: MessageCatalog = {
       "value": "Connexion de l'outil sur l'hôte"
     }
   ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Vérifier l'autorisation de l'administrateur"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier l'état de cette étape pour le moment. Veuillez revérifier."
+    }
+  ],
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
@@ -9410,6 +9452,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible de vérifier l'état de connexion de cet outil depuis l'hôte."
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "Un administrateur a désactivé le profil de cet outil. Contactez l'administrateur de l'espace de travail."
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier pour le moment si l'administrateur autorise cet outil. Veuillez revérifier."
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
@@ -15414,6 +15468,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible de charger la liste des thèmes. Actualisez l'application pour réessayer."
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "Ce Mac est déjà enregistré comme hôte. Actualisez la liste."
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "Impossible de modifier l'hôte de travail. Veuillez réessayer dans un instant."
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "Saisissez un nom d'hôte compris entre 1 et 80 caractères."
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'effacer l'enregistrement de ce Mac. Rouvrez l'application et réessayez."
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "Aucun adaptateur ACP n'a été trouvé. Installez claude-agent-acp ou codex-acp puis revérifiez."
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Reconnectez-vous avant de procéder à l'enregistrement."
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "Le serveur n'a pas accepté l'enregistrement. Vérifiez votre réseau et votre connexion puis réessayez."
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer un hôte avec cette adresse de serveur. Vérifiez qu'elle utilise https."
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "Cette version n'inclut pas le programme d'hôte de travail."
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "L'enregistrement ne s'est pas terminé en 90 secondes. Vérifiez votre réseau et réessayez."
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "L'hôte de travail ne peut être activé que dans l'application macOS."
     }
   ],
   "settings.thisSetting.keptPhoto": [

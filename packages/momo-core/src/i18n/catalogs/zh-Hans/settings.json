@@ -876,5 +876,16 @@
   "settings.usage.allSettledNote": "AI 服务已确认此笔费用。",
   "settings.usage.partlyEstimatedNote": "部分费用尚未确认，因此分别显示已确认金额和预估金额。",
   "settings.quota.description": "按百分比查看连接到此服务器的 AI 订阅剩余用量。费用单独显示在下方。",
-  "settings.quota.emptyDetail": "当 AI 服务上报用量时，这里会显示各服务的短期限额和每周限额剩余百分比。"
+  "settings.quota.emptyDetail": "当 AI 服务上报用量时，这里会显示各服务的短期限额和每周限额剩余百分比。",
+  "settings.thisMac.errorNoAcpAdapter": "未找到 ACP 适配器。请安装 claude-agent-acp 或 codex-acp 后重新检查。",
+  "settings.thisMac.errorAlreadyRegistered": "此 Mac 已注册为主机。请刷新列表。",
+  "settings.thisMac.errorNotSignedIn": "登录已过期。请重新登录后再注册。",
+  "settings.thisMac.errorServerUrlInvalid": "无法使用此服务器地址注册主机。请确认其为 https 地址。",
+  "settings.thisMac.errorDisplayNameInvalid": "请输入 1 到 80 个字符的主机名称。",
+  "settings.thisMac.errorSidecarMissing": "此版本不包含工作主机程序。",
+  "settings.thisMac.errorTimeout": "注册未在 90 秒内完成。请检查网络后重试。",
+  "settings.thisMac.errorRegisterFailed": "服务器未接受此次注册。请检查网络和登录状态后重试。",
+  "settings.thisMac.errorForgetFailed": "未能清除此 Mac 的注册信息。请重新打开应用后再试。",
+  "settings.thisMac.errorUnsupportedPlatform": "仅可在 macOS 应用中开启工作主机。",
+  "settings.thisMac.errorDefault": "未能更新工作主机。请稍后重试。"
 }

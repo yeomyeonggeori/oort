@@ -10,6 +10,7 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { HostToolLogin } from "@momo/core/features/auth/callReadiness";
 import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
@@ -222,6 +223,7 @@ export function FirstAgentStage({
   const { directory } = useDirectory(workspaceId);
   const self = memberFor(directory, session.member.id);
   const canConnectPersonal = memberCanConnectPersonalAgent(self ?? session.member);
+  const isAdmin = self?.role === "owner" || self?.role === "admin";
 
   const workspace = useQuery({
     queryKey: workspaceIdentityKey(workspaceId),
@@ -244,7 +246,8 @@ export function FirstAgentStage({
   const personal = useQuery({
     queryKey: personalKey,
     queryFn: () => port.list(),
-    staleTime: 15_000,
+    staleTime: 0,
+    refetchOnMount: "always",
     retry: false,
     enabled: pose === null && desktop && !workspaceBlocked && canConnectPersonal && !serverRefused,
   });
@@ -259,14 +262,29 @@ export function FirstAgentStage({
     enabled: canScanTools,
     fixture: capture?.watch ?? null,
   });
+  const rescanTools = watch.rescanAll;
+
+  const handleExternalRecheck = useCallback(
+    (options?: { preserveLocal?: boolean }) => {
+      if (!options?.preserveLocal) {
+        setConnectedByHarness({});
+      }
+      rescanTools();
+      void queryClient.invalidateQueries({ queryKey: personalKey });
+    },
+    [personalKey, queryClient, rescanTools]
+  );
 
   const [pollingHosts, setPollingHosts] = useState(false);
+  const [cardHasPrimaryAction, setCardHasPrimaryAction] = useState(false);
   const readinessState = useOnboardingCallReadiness({
     workspaceId,
     selfId: session.member.id,
     desktop,
     enabled: canScanTools,
+    isAdmin,
     pollingHosts,
+    onRecheck: handleExternalRecheck,
   });
 
   const view: LocalAgentStageView =
@@ -330,12 +348,27 @@ export function FirstAgentStage({
   );
 
   const connectedHandleFor = (harness: LocalHarnessId): string | null => {
-    const local = connectedByHarness[harness];
-    if (local?.enabled) return local.handle;
+    if (personal.isError || personal.data?.state === "error") return null;
     const wire = PERSONAL_HARNESS_WIRE[harness];
-    const fromServer = personalAgents.find((agent) => agent.harness === wire && agent.enabled);
-    return fromServer ? fromServer.handle : null;
+    const fromServer = personalAgents.find((agent) => agent.harness === wire);
+    if (fromServer !== undefined) {
+      return fromServer.enabled ? fromServer.handle : null;
+    }
+    const local = connectedByHarness[harness];
+    return local?.enabled ? local.handle : null;
   };
+
+  const localToolLoginFor = (harness: LocalHarnessId): HostToolLogin => {
+    const pill = watch.pill(harness);
+    if (pill === "ready") return "logged_in";
+    if (pill === "login" || pill === "install") return "login_required";
+    return "unknown";
+  };
+
+  const readinessForHarness = (harness: LocalHarnessId) =>
+    readinessState.readinessFor(harness, {
+      localToolLogin: localToolLoginFor(harness),
+    });
 
   const handleAliasConnected = useCallback(
     (harness: LocalHarnessId, agent: PersonalAgentSummary) => {
@@ -345,7 +378,7 @@ export function FirstAgentStage({
       setActiveReadinessHarness(harness);
       void queryClient.invalidateQueries({ queryKey: personalKey });
       void queryClient.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
-      void readinessState.recheckAll();
+      void readinessState.recheckAll({ preserveLocal: true });
     },
     [personalKey, queryClient, readinessState, workspaceId]
   );
@@ -392,12 +425,13 @@ export function FirstAgentStage({
     return () => flowSlot.setStepActions(null);
   }, [flowSlot, framed, handleContinue, handleSkip]);
 
-  // 끝 장의 「연결됨 · @이름」 칩은 남은 걸음이 0개(ready === true)인 개인 에이전트만 보고한다(D24 · #7463).
+  // 끝 장의 「연결됨 · @이름」 칩은 남은 걸음이 0개(ready === true)이고 도구 로그인이 유효한
+  // 개인 에이전트만 보고하며, 준비가 풀리면 즉시 null을 알려 끝 장에서도 내린다(D24 · #7463 MA9).
   const activeReadinessHandle =
     activeReadinessHarness !== null ? connectedHandleFor(activeReadinessHarness) : null;
   const activeReadinessData =
     activeReadinessHarness !== null && activeReadinessHandle !== null
-      ? readinessState.readinessFor(activeReadinessHarness)
+      ? readinessForHarness(activeReadinessHarness)
       : null;
 
   const shouldPollHosts =
@@ -409,24 +443,25 @@ export function FirstAgentStage({
     setPollingHosts(shouldPollHosts);
   }, [shouldPollHosts]);
 
-  // 걸음 카드 안에 주 행동 단추가 서 있는 동안 바닥의 「계속」은 secondary로 낮춰 주 단추를 1개로 유지한다(MA1).
-  const cardHasPrimaryAction =
-    activeReadinessData !== null &&
-    !activeReadinessData.progress.ready &&
-    activeReadinessData.progress.currentStep !== null &&
-    activeReadinessData.progress.currentStep !== "registered_elsewhere" &&
-    activeReadinessData.progress.currentStep !== "server_not_accepting" &&
-    activeReadinessData.progress.currentStep !== "not_desktop_app";
+  // 걸음 카드가 닫혀 있으면 카드 주 단추는 없다.
+  const effectiveCardHasPrimary =
+    activeReadinessData !== null && cardHasPrimaryAction;
+  useEffect(() => {
+    if (!framed || flowSlot === null) return;
+    flowSlot.setPrimaryDeemphasized?.(effectiveCardHasPrimary);
+    return () => flowSlot.setPrimaryDeemphasized?.(false);
+  }, [effectiveCardHasPrimary, flowSlot, framed]);
 
   const readyConnectedForFlow = (() => {
     for (const id of LOCAL_HARNESS_IDS) {
+      if (watch.pill(id) !== "ready") continue;
       const handle = connectedHandleFor(id);
-      if (handle && readinessState.readinessFor(id).progress.ready) return handle;
+      if (handle && readinessForHarness(id).progress.ready) return handle;
     }
     return null;
   })();
   useEffect(() => {
-    if (!framed || flowSlot === null || readyConnectedForFlow === null) return;
+    if (!framed || flowSlot === null) return;
     flowSlot.reportConnected(readyConnectedForFlow);
   }, [readyConnectedForFlow, flowSlot, framed]);
 
@@ -542,7 +577,7 @@ export function FirstAgentStage({
                     <Button
                       ref={continueButtonRef}
                       type="button"
-                      variant={cardHasPrimaryAction ? "secondary" : "default"}
+                      variant={effectiveCardHasPrimary ? "secondary" : "default"}
                       size="sm"
                       className="tap-target"
                       onClick={handleContinue}
@@ -633,7 +668,7 @@ export function FirstAgentStage({
                     {LOCAL_HARNESS_IDS.map((id) => {
                       const handle = connectedHandleFor(id);
                       const rowReadiness =
-                        handle !== null ? readinessState.readinessFor(id).progress : null;
+                        handle !== null ? readinessForHarness(id).progress : null;
                       const row = localAgentHarnessRow({
                         pill: watch.pill(id),
                         connectedHandle: handle,
@@ -703,6 +738,7 @@ export function FirstAgentStage({
                                     setAliasFor(id);
                                   } else if (row.action === "resume") {
                                     setActiveReadinessHarness(id);
+                                    void readinessState.recheckAll();
                                   }
                                 }}
                                 data-testid={`local-agent-action-${id}`}
@@ -790,6 +826,12 @@ export function FirstAgentStage({
                       onSettleHost={readinessState.settleHost}
                       onRecheck={readinessState.recheckAll}
                       onLater={() => setActiveReadinessHarness(null)}
+                      onOpenToolLogin={
+                        activeReadinessHarness === "claude"
+                          ? () => setLoginFor("claude")
+                          : undefined
+                      }
+                      onPrimaryActionChange={setCardHasPrimaryAction}
                     />
                   )}
 
@@ -837,7 +879,7 @@ export function FirstAgentStage({
                     <Button
                       ref={continueButtonRef}
                       type="button"
-                      variant={cardHasPrimaryAction ? "secondary" : "default"}
+                      variant={effectiveCardHasPrimary ? "secondary" : "default"}
                       size="sm"
                       className="tap-target"
                       onClick={handleContinue}

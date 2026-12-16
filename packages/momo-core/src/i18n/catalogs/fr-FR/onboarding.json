@@ -147,5 +147,13 @@
   "onboarding.readiness.stepAllowlist": "Vérifier la liste autorisée de l'hôte",
   "onboarding.readiness.stepHostOnline": "Vérifier la connexion de l'hôte",
   "onboarding.readiness.stepQuestionFolder": "Attendre le signal du dossier de questions",
-  "onboarding.readiness.stepToolLogin": "Connexion de l'outil sur l'hôte"
+  "onboarding.readiness.stepToolLogin": "Connexion de l'outil sur l'hôte",
+  "onboarding.readiness.stepToolProfileDisabled": "Vérifier l'autorisation de l'administrateur",
+  "onboarding.readiness.toolProfileDisabledDetail": "Un administrateur a désactivé le profil de cet outil. Contactez l'administrateur de l'espace de travail.",
+  "onboarding.readiness.toolProfileUnknownDetail": "Impossible de vérifier pour le moment si l'administrateur autorise cet outil. Veuillez revérifier.",
+  "onboarding.readiness.localToolLoginRequired": "La connexion à cet outil sur ce Mac est requise ou a expiré. Connectez-vous puis revérifiez.",
+  "onboarding.readiness.ownershipUnknownDetail": "Impossible de vérifier la propriété de l'hôte de travail sur ce Mac pour le moment. Veuillez revérifier.",
+  "onboarding.readiness.stepUnknownDetail": "Impossible de vérifier l'état de cette étape pour le moment. Veuillez revérifier.",
+  "onboarding.readiness.sessionChanged": "L'enregistrement s'est arrêté car le compte ou l'espace de travail a changé. Veuillez réessayer.",
+  "onboarding.readiness.openLoginAction": "Se connecter"
 }

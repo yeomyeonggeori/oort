@@ -876,5 +876,16 @@
   "settings.usage.allSettledNote": "El servicio de IA confirmó este cargo.",
   "settings.usage.partlyEstimatedNote": "Algunos cargos están pendientes, por lo que los montos confirmados y estimados aparecen por separado.",
   "settings.quota.description": "Consulta el porcentaje restante de las suscripciones de IA conectadas a este servidor. Los costos se muestran por separado abajo.",
-  "settings.quota.emptyDetail": "Cuando los servicios de IA informen el uso, verás el porcentaje restante para cada límite a corto plazo y semanal."
+  "settings.quota.emptyDetail": "Cuando los servicios de IA informen el uso, verás el porcentaje restante para cada límite a corto plazo y semanal.",
+  "settings.thisMac.errorNoAcpAdapter": "No se encontró ningún adaptador ACP. Instala claude-agent-acp o codex-acp y vuelve a comprobar.",
+  "settings.thisMac.errorAlreadyRegistered": "Esta Mac ya está registrada como host. Vuelve a cargar la lista.",
+  "settings.thisMac.errorNotSignedIn": "Tu sesión expiró. Vuelve a iniciar sesión antes de registrar.",
+  "settings.thisMac.errorServerUrlInvalid": "No se puede registrar un host con esta dirección de servidor. Comprueba que use https.",
+  "settings.thisMac.errorDisplayNameInvalid": "Escribe un nombre de host de entre 1 y 80 caracteres.",
+  "settings.thisMac.errorSidecarMissing": "Esta compilación no incluye el programa de host de trabajo.",
+  "settings.thisMac.errorTimeout": "El registro no terminó en 90 segundos. Revisa tu red e inténtalo de nuevo.",
+  "settings.thisMac.errorRegisterFailed": "El servidor no aceptó el registro. Revisa tu red y tu sesión e inténtalo de nuevo.",
+  "settings.thisMac.errorForgetFailed": "No se pudo borrar el registro de esta Mac. Vuelve a abrir la aplicación e inténtalo de nuevo.",
+  "settings.thisMac.errorUnsupportedPlatform": "El host de trabajo solo se puede activar en la aplicación de macOS.",
+  "settings.thisMac.errorDefault": "No se pudo actualizar el host de trabajo. Inténtalo de nuevo en un momento."
 }

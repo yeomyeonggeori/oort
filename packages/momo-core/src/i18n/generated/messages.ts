@@ -593,6 +593,7 @@ export const messageKeys = [
   "auth.callReady.registeredElsewhere",
   "auth.callReady.toolLogin",
   "auth.callReady.toolNotAllowed",
+  "auth.callReady.toolProfileDisabled",
   "auth.claim.expired",
   "auth.claim.invalidLink",
   "auth.claim.passwordRecheck",
@@ -4082,12 +4083,16 @@ export const messageKeys = [
   "onboarding.readiness.hostRegistering",
   "onboarding.readiness.hostStartAction",
   "onboarding.readiness.later",
+  "onboarding.readiness.localToolLoginRequired",
+  "onboarding.readiness.openLoginAction",
   "onboarding.readiness.otherAccountDetail",
+  "onboarding.readiness.ownershipUnknownDetail",
   "onboarding.readiness.progressCount",
   "onboarding.readiness.recheckAction",
   "onboarding.readiness.remainingSummary",
   "onboarding.readiness.serverNotAcceptingBanner",
   "onboarding.readiness.serverNotAcceptingDetail",
+  "onboarding.readiness.sessionChanged",
   "onboarding.readiness.signingAction",
   "onboarding.readiness.signingBusy",
   "onboarding.readiness.signingDetail",
@@ -4102,9 +4107,13 @@ export const messageKeys = [
   "onboarding.readiness.stepServerNotAccepting",
   "onboarding.readiness.stepSigningDevice",
   "onboarding.readiness.stepToolLogin",
+  "onboarding.readiness.stepToolProfileDisabled",
+  "onboarding.readiness.stepUnknownDetail",
   "onboarding.readiness.stepWorkHost",
   "onboarding.readiness.toolLoginRequired",
   "onboarding.readiness.toolLoginUnknown",
+  "onboarding.readiness.toolProfileDisabledDetail",
+  "onboarding.readiness.toolProfileUnknownDetail",
   "onboarding.readiness.upcomingListLabel",
   "onboarding.readiness.wrongServerToken",
   "onboarding.startCards.agentAction",
@@ -6153,6 +6162,17 @@ export const messageKeys = [
   "settings.themeCard.styleLabel",
   "settings.themeCard.styleUnavailable",
   "settings.thisMac.changed",
+  "settings.thisMac.errorAlreadyRegistered",
+  "settings.thisMac.errorDefault",
+  "settings.thisMac.errorDisplayNameInvalid",
+  "settings.thisMac.errorForgetFailed",
+  "settings.thisMac.errorNoAcpAdapter",
+  "settings.thisMac.errorNotSignedIn",
+  "settings.thisMac.errorRegisterFailed",
+  "settings.thisMac.errorServerUrlInvalid",
+  "settings.thisMac.errorSidecarMissing",
+  "settings.thisMac.errorTimeout",
+  "settings.thisMac.errorUnsupportedPlatform",
   "settings.thisMac.orphanDetail",
   "settings.thisMac.otherAccountChip",
   "settings.thisMac.otherAccountDetail",
@@ -8698,6 +8718,7 @@ export const argumentSpecs = {
   "auth.callReady.registeredElsewhere": {},
   "auth.callReady.toolLogin": {},
   "auth.callReady.toolNotAllowed": {},
+  "auth.callReady.toolProfileDisabled": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
   "auth.claim.passwordRecheck": {},
@@ -13367,7 +13388,10 @@ export const argumentSpecs = {
   "onboarding.readiness.hostRegistering": {},
   "onboarding.readiness.hostStartAction": {},
   "onboarding.readiness.later": {},
+  "onboarding.readiness.localToolLoginRequired": {},
+  "onboarding.readiness.openLoginAction": {},
   "onboarding.readiness.otherAccountDetail": {},
+  "onboarding.readiness.ownershipUnknownDetail": {},
   "onboarding.readiness.progressCount": {
     "current": "number",
     "total": "number"
@@ -13378,6 +13402,7 @@ export const argumentSpecs = {
   },
   "onboarding.readiness.serverNotAcceptingBanner": {},
   "onboarding.readiness.serverNotAcceptingDetail": {},
+  "onboarding.readiness.sessionChanged": {},
   "onboarding.readiness.signingAction": {},
   "onboarding.readiness.signingBusy": {},
   "onboarding.readiness.signingDetail": {},
@@ -13392,9 +13417,13 @@ export const argumentSpecs = {
   "onboarding.readiness.stepServerNotAccepting": {},
   "onboarding.readiness.stepSigningDevice": {},
   "onboarding.readiness.stepToolLogin": {},
+  "onboarding.readiness.stepToolProfileDisabled": {},
+  "onboarding.readiness.stepUnknownDetail": {},
   "onboarding.readiness.stepWorkHost": {},
   "onboarding.readiness.toolLoginRequired": {},
   "onboarding.readiness.toolLoginUnknown": {},
+  "onboarding.readiness.toolProfileDisabledDetail": {},
+  "onboarding.readiness.toolProfileUnknownDetail": {},
   "onboarding.readiness.upcomingListLabel": {},
   "onboarding.readiness.wrongServerToken": {},
   "onboarding.startCards.agentAction": {},
@@ -16067,6 +16096,17 @@ export const argumentSpecs = {
   "settings.themeCard.styleLabel": {},
   "settings.themeCard.styleUnavailable": {},
   "settings.thisMac.changed": {},
+  "settings.thisMac.errorAlreadyRegistered": {},
+  "settings.thisMac.errorDefault": {},
+  "settings.thisMac.errorDisplayNameInvalid": {},
+  "settings.thisMac.errorForgetFailed": {},
+  "settings.thisMac.errorNoAcpAdapter": {},
+  "settings.thisMac.errorNotSignedIn": {},
+  "settings.thisMac.errorRegisterFailed": {},
+  "settings.thisMac.errorServerUrlInvalid": {},
+  "settings.thisMac.errorSidecarMissing": {},
+  "settings.thisMac.errorTimeout": {},
+  "settings.thisMac.errorUnsupportedPlatform": {},
   "settings.thisMac.orphanDetail": {},
   "settings.thisMac.otherAccountChip": {
     "account": "string"
@@ -19197,6 +19237,7 @@ export interface MessageArgs {
   "auth.callReady.registeredElsewhere": Record<string, never>;
   "auth.callReady.toolLogin": Record<string, never>;
   "auth.callReady.toolNotAllowed": Record<string, never>;
+  "auth.callReady.toolProfileDisabled": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
   "auth.claim.passwordRecheck": Record<string, never>;
@@ -22686,12 +22727,16 @@ export interface MessageArgs {
   "onboarding.readiness.hostRegistering": Record<string, never>;
   "onboarding.readiness.hostStartAction": Record<string, never>;
   "onboarding.readiness.later": Record<string, never>;
+  "onboarding.readiness.localToolLoginRequired": Record<string, never>;
+  "onboarding.readiness.openLoginAction": Record<string, never>;
   "onboarding.readiness.otherAccountDetail": Record<string, never>;
+  "onboarding.readiness.ownershipUnknownDetail": Record<string, never>;
   "onboarding.readiness.progressCount": { current: number; total: number };
   "onboarding.readiness.recheckAction": Record<string, never>;
   "onboarding.readiness.remainingSummary": { count: number };
   "onboarding.readiness.serverNotAcceptingBanner": Record<string, never>;
   "onboarding.readiness.serverNotAcceptingDetail": Record<string, never>;
+  "onboarding.readiness.sessionChanged": Record<string, never>;
   "onboarding.readiness.signingAction": Record<string, never>;
   "onboarding.readiness.signingBusy": Record<string, never>;
   "onboarding.readiness.signingDetail": Record<string, never>;
@@ -22706,9 +22751,13 @@ export interface MessageArgs {
   "onboarding.readiness.stepServerNotAccepting": Record<string, never>;
   "onboarding.readiness.stepSigningDevice": Record<string, never>;
   "onboarding.readiness.stepToolLogin": Record<string, never>;
+  "onboarding.readiness.stepToolProfileDisabled": Record<string, never>;
+  "onboarding.readiness.stepUnknownDetail": Record<string, never>;
   "onboarding.readiness.stepWorkHost": Record<string, never>;
   "onboarding.readiness.toolLoginRequired": Record<string, never>;
   "onboarding.readiness.toolLoginUnknown": Record<string, never>;
+  "onboarding.readiness.toolProfileDisabledDetail": Record<string, never>;
+  "onboarding.readiness.toolProfileUnknownDetail": Record<string, never>;
   "onboarding.readiness.upcomingListLabel": Record<string, never>;
   "onboarding.readiness.wrongServerToken": Record<string, never>;
   "onboarding.startCards.agentAction": Record<string, never>;
@@ -24757,6 +24806,17 @@ export interface MessageArgs {
   "settings.themeCard.styleLabel": Record<string, never>;
   "settings.themeCard.styleUnavailable": Record<string, never>;
   "settings.thisMac.changed": Record<string, never>;
+  "settings.thisMac.errorAlreadyRegistered": Record<string, never>;
+  "settings.thisMac.errorDefault": Record<string, never>;
+  "settings.thisMac.errorDisplayNameInvalid": Record<string, never>;
+  "settings.thisMac.errorForgetFailed": Record<string, never>;
+  "settings.thisMac.errorNoAcpAdapter": Record<string, never>;
+  "settings.thisMac.errorNotSignedIn": Record<string, never>;
+  "settings.thisMac.errorRegisterFailed": Record<string, never>;
+  "settings.thisMac.errorServerUrlInvalid": Record<string, never>;
+  "settings.thisMac.errorSidecarMissing": Record<string, never>;
+  "settings.thisMac.errorTimeout": Record<string, never>;
+  "settings.thisMac.errorUnsupportedPlatform": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;
   "settings.thisMac.otherAccountChip": { account: string };
   "settings.thisMac.otherAccountDetail": Record<string, never>;

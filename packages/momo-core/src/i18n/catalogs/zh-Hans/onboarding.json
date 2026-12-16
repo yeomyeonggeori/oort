@@ -147,5 +147,13 @@
   "onboarding.readiness.stepAllowlist": "检查执行主机允许列表",
   "onboarding.readiness.stepHostOnline": "检查执行主机连接",
   "onboarding.readiness.stepQuestionFolder": "等待提问文件夹信号",
-  "onboarding.readiness.stepToolLogin": "执行主机工具登录"
+  "onboarding.readiness.stepToolLogin": "执行主机工具登录",
+  "onboarding.readiness.stepToolProfileDisabled": "确认管理员工具许可",
+  "onboarding.readiness.toolProfileDisabledDetail": "管理员已关闭此工具配置。请联系工作区管理员。",
+  "onboarding.readiness.toolProfileUnknownDetail": "尚未能确认管理员是否允许使用此工具。请重新检查。",
+  "onboarding.readiness.localToolLoginRequired": "此 Mac 上该工具需要登录或登录已过期。请登录后重新检查。",
+  "onboarding.readiness.ownershipUnknownDetail": "尚未能确认此 Mac 的工作主机归属状态。请重新检查。",
+  "onboarding.readiness.stepUnknownDetail": "尚未能确认此步骤的状态。请重新检查。",
+  "onboarding.readiness.sessionChanged": "由于账号或工作区已切换，注册已停止。请重试。",
+  "onboarding.readiness.openLoginAction": "登录"
 }

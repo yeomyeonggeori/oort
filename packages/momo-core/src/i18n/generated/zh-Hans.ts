@@ -1715,6 +1715,12 @@ export const catalog: MessageCatalog = {
       "value": "你的 Mac 的工作主机不允许此工具。请重新注册工作主机。"
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -8806,10 +8812,28 @@ export const catalog: MessageCatalog = {
       "value": "稍后"
     }
   ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "此 Mac 上该工具需要登录或登录已过期。请登录后重新检查。"
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "登录"
+    }
+  ],
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
       "value": "此 Mac 已被其他账号用作执行主机。"
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认此 Mac 的工作主机归属状态。请重新检查。"
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -8859,6 +8883,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此服务器尚未接收发送到您电脑的签名调用，请联系管理员。"
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "由于账号或工作区已切换，注册已停止。请重试。"
     }
   ],
   "onboarding.readiness.signingAction": [
@@ -8945,6 +8975,18 @@ export const catalog: MessageCatalog = {
       "value": "执行主机工具登录"
     }
   ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "确认管理员工具许可"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认此步骤的状态。请重新检查。"
+    }
+  ],
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
@@ -8961,6 +9003,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "尚未从执行主机确认此工具的登录状态。"
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认管理员是否允许使用此工具。请重新检查。"
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
@@ -14929,6 +14983,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无法加载主题列表。刷新应用即可重新加载。"
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "此 Mac 已注册为主机。请刷新列表。"
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "未能更新工作主机。请稍后重试。"
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "请输入 1 到 80 个字符的主机名称。"
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "未能清除此 Mac 的注册信息。请重新打开应用后再试。"
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "未找到 ACP 适配器。请安装 claude-agent-acp 或 codex-acp 后重新检查。"
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "登录已过期。请重新登录后再注册。"
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "服务器未接受此次注册。请检查网络和登录状态后重试。"
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "无法使用此服务器地址注册主机。请确认其为 https 地址。"
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "此版本不包含工作主机程序。"
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "注册未在 90 秒内完成。请检查网络后重试。"
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "仅可在 macOS 应用中开启工作主机。"
     }
   ],
   "settings.thisSetting.keptPhoto": [

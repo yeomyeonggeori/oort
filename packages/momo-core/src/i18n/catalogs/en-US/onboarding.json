@@ -418,5 +418,13 @@
   "onboarding.readiness.stepAllowlist": "Check work host allowlist",
   "onboarding.readiness.stepHostOnline": "Check work host connection",
   "onboarding.readiness.stepQuestionFolder": "Wait for question folder signal",
-  "onboarding.readiness.stepToolLogin": "Work host tool sign-in"
+  "onboarding.readiness.stepToolLogin": "Work host tool sign-in",
+  "onboarding.readiness.stepToolProfileDisabled": "Check administrator tool policy",
+  "onboarding.readiness.toolProfileDisabledDetail": "An administrator has disabled this tool profile. Contact your workspace administrator.",
+  "onboarding.readiness.toolProfileUnknownDetail": "Could not verify whether your administrator allows this tool yet. Please check again.",
+  "onboarding.readiness.localToolLoginRequired": "Sign-in for this tool on this Mac is required or expired. Sign in and check again.",
+  "onboarding.readiness.ownershipUnknownDetail": "Could not verify this Mac's work host ownership yet. Please check again.",
+  "onboarding.readiness.stepUnknownDetail": "Could not verify this step yet. Please check again.",
+  "onboarding.readiness.sessionChanged": "Registration stopped because the account or workspace changed. Please try again.",
+  "onboarding.readiness.openLoginAction": "Sign in"
 }

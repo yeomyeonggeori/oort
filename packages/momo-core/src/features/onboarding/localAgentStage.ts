@@ -130,8 +130,8 @@ export function localAgentHarnessRow(input: {
   readonly connectedHandle: string | null;
   readonly readiness?: CallReadinessStepProgress | null;
 }): LocalAgentHarnessRowModel {
-  if (input.connectedHandle !== null && input.connectedHandle.trim() !== "") {
-    const handle = input.connectedHandle.trim();
+  const handle = input.connectedHandle?.trim() ?? "";
+  if (handle !== "" && input.pill === "ready") {
     if (input.readiness != null && !input.readiness.ready) {
       return {
         state: "steps_remaining",
@@ -275,6 +275,7 @@ export const ONBOARDING_READINESS_STEP_TITLE: Readonly<Record<CallReadinessStep,
   tool_not_allowed: "onboarding.readiness.stepAllowlist",
   host_offline: "onboarding.readiness.stepHostOnline",
   no_question_folder: "onboarding.readiness.stepQuestionFolder",
+  tool_profile_disabled: "onboarding.readiness.stepToolProfileDisabled",
   tool_login: "onboarding.readiness.stepToolLogin",
 };
 
@@ -304,8 +305,15 @@ export const ONBOARDING_READINESS_KEYS = {
   copiedCommand: "onboarding.readiness.copiedCommand",
   allowlistDetail: "onboarding.readiness.allowlistDetail",
   otherAccountDetail: "onboarding.readiness.otherAccountDetail",
+  ownershipUnknownDetail: "onboarding.readiness.ownershipUnknownDetail",
   serverNotAcceptingDetail: "onboarding.readiness.serverNotAcceptingDetail",
+  toolProfileDisabledDetail: "onboarding.readiness.toolProfileDisabledDetail",
+  toolProfileUnknownDetail: "onboarding.readiness.toolProfileUnknownDetail",
   toolLoginUnknown: "onboarding.readiness.toolLoginUnknown",
   toolLoginRequired: "onboarding.readiness.toolLoginRequired",
+  localToolLoginRequired: "onboarding.readiness.localToolLoginRequired",
+  openLoginAction: "onboarding.readiness.openLoginAction",
+  stepUnknownDetail: "onboarding.readiness.stepUnknownDetail",
   wrongServerToken: "onboarding.readiness.wrongServerToken",
+  sessionChanged: "onboarding.readiness.sessionChanged",
 } as const satisfies Record<string, PlainMessageKey>;

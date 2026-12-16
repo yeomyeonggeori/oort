@@ -73,6 +73,9 @@ const AUTH_REASON: &str = "지시에 서명";
 /// The same prompt for a rebind (#3103). macOS sets the reason inside its own
 /// sentence, so it stays a phrase like `AUTH_REASON`.
 const REBIND_AUTH_REASON: &str = "서명 키를 새 로그인에 다시 연결";
+/// Shown by Touch ID / the Mac password sheet when binding this Mac as the root
+/// signing device (#7463 MA2).
+pub(crate) const BIND_AUTH_REASON: &str = "이 맥을 지시 서명 기기로 등록";
 
 // ---- the testable core ------------------------------------------------------
 
@@ -762,9 +765,27 @@ pub struct BindResult {
     pub host: HostDelivery,
 }
 
+/// Gate root binding behind native confirmation followed by fresh user presence
+/// (Touch ID / Mac login password, #7463 MA2). Does not sign any payload or
+/// widen `SIGNING_SCHEMAS`: a decline or cancelled/failed presence check stops
+/// before pinning or writing the root binding.
+pub fn bind_root_after_confirm_and_auth<T>(
+    summary: &Summary,
+    confirm: impl FnOnce(&Summary) -> bool,
+    verify_presence: impl FnOnce(&str) -> Result<(), EnclaveError>,
+    commit: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    if !confirm(summary) {
+        return Err("device_key_declined".into());
+    }
+    verify_presence(BIND_AUTH_REASON).map_err(|error| error.code())?;
+    commit()
+}
+
 /// Remember the server's key id for this workspace and pin it on this Mac's
-/// workd. Confirmed natively: a pin is permanent until a local reset, so a
-/// script must not be able to pin a key id of its choosing.
+/// workd. Confirmed natively and then verified with Touch ID / Mac login
+/// password: a pin is permanent until a local reset, so a script must not be
+/// able to pin a key id of its choosing.
 #[tauri::command]
 pub async fn device_key_bind_root(
     app: tauri::AppHandle,
@@ -804,28 +825,35 @@ pub async fn device_key_bind_root(
             confirm: "뿌리로 쓰기".into(),
             full_text: None,
         };
-        if !worker.confirm(summary) {
-            return Err("device_key_declined".into());
-        }
-        let binding = RootBinding {
-            key_id: request.key_id,
-            member_id: request.member_id,
-            public_key: current,
-        };
-        // Pin first; the binding is written only when the host took it or
-        // there is no host here to take it yet (pinned at its next start).
-        let host = pin_binding(&worker.app, request.workspace_id, &binding);
-        if let HostDelivery::Refused { reason } = &host {
-            return Err(format!("device_key_pin_refused: {reason}"));
-        }
-        {
-            let state = worker.app.state::<DeviceKeyState>();
-            let _one = state.bindings.lock().unwrap_or_else(|p| p.into_inner());
-            let path = bindings_path(&worker.app_data()?);
-            let mut bindings = load_bindings(&path);
-            bindings.roots.insert(request.workspace_id, binding.clone());
-            save_bindings(&path, &bindings)?;
-        }
+        let app_for_commit = worker.app.clone();
+        let app_data = worker.app_data()?;
+        let host = bind_root_after_confirm_and_auth(
+            &summary,
+            |s| worker.confirm(s.clone()),
+            enclave::verify_user_presence,
+            || {
+                let binding = RootBinding {
+                    key_id: request.key_id,
+                    member_id: request.member_id,
+                    public_key: current,
+                };
+                // Pin first; the binding is written only when the host took it or
+                // there is no host here to take it yet (pinned at its next start).
+                let host = pin_binding(&app_for_commit, request.workspace_id, &binding);
+                if let HostDelivery::Refused { reason } = &host {
+                    return Err(format!("device_key_pin_refused: {reason}"));
+                }
+                {
+                    let state = app_for_commit.state::<DeviceKeyState>();
+                    let _one = state.bindings.lock().unwrap_or_else(|p| p.into_inner());
+                    let path = bindings_path(&app_data);
+                    let mut bindings = load_bindings(&path);
+                    bindings.roots.insert(request.workspace_id, binding.clone());
+                    save_bindings(&path, &bindings)?;
+                }
+                Ok(host)
+            },
+        )?;
         Ok(BindResult {
             status: status_of(worker, Some(request.workspace_id)),
             host,

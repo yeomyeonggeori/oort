@@ -876,5 +876,16 @@
   "settings.usage.allSettledNote": "Le service d’IA a confirmé ce montant facturé.",
   "settings.usage.partlyEstimatedNote": "Certains frais sont en attente ; les montants confirmés et estimés sont donc affichés séparément.",
   "settings.quota.description": "Consultez le pourcentage restant sur les abonnements IA connectés à ce serveur. Les coûts sont affichés séparément ci-dessous.",
-  "settings.quota.emptyDetail": "Lorsque les services d’IA signalent l’utilisation, vous voyez le pourcentage restant pour chaque limite à court terme et hebdomadaire."
+  "settings.quota.emptyDetail": "Lorsque les services d’IA signalent l’utilisation, vous voyez le pourcentage restant pour chaque limite à court terme et hebdomadaire.",
+  "settings.thisMac.errorNoAcpAdapter": "Aucun adaptateur ACP n'a été trouvé. Installez claude-agent-acp ou codex-acp puis revérifiez.",
+  "settings.thisMac.errorAlreadyRegistered": "Ce Mac est déjà enregistré comme hôte. Actualisez la liste.",
+  "settings.thisMac.errorNotSignedIn": "Votre session a expiré. Reconnectez-vous avant de procéder à l'enregistrement.",
+  "settings.thisMac.errorServerUrlInvalid": "Impossible d'enregistrer un hôte avec cette adresse de serveur. Vérifiez qu'elle utilise https.",
+  "settings.thisMac.errorDisplayNameInvalid": "Saisissez un nom d'hôte compris entre 1 et 80 caractères.",
+  "settings.thisMac.errorSidecarMissing": "Cette version n'inclut pas le programme d'hôte de travail.",
+  "settings.thisMac.errorTimeout": "L'enregistrement ne s'est pas terminé en 90 secondes. Vérifiez votre réseau et réessayez.",
+  "settings.thisMac.errorRegisterFailed": "Le serveur n'a pas accepté l'enregistrement. Vérifiez votre réseau et votre connexion puis réessayez.",
+  "settings.thisMac.errorForgetFailed": "Impossible d'effacer l'enregistrement de ce Mac. Rouvrez l'application et réessayez.",
+  "settings.thisMac.errorUnsupportedPlatform": "L'hôte de travail ne peut être activé que dans l'application macOS.",
+  "settings.thisMac.errorDefault": "Impossible de modifier l'hôte de travail. Veuillez réessayer dans un instant."
 }

@@ -55,10 +55,13 @@ export const CALL_READINESS_STEPS = [
   "host_offline",
   /** The host has not told the server its question folder yet. */
   "no_question_folder",
+  /** D24 step 7: an administrator disabled this tool's workspace profile. */
+  "tool_profile_disabled",
   /**
-   * D24 step 8 for a tool whose login only the work host can tell (Grok Build ·
-   * Antigravity, ADR-0188 §8.14 X6): the host's report is not "logged in".
-   * Judged for those tools only; other tools' checks leave it out.
+   * D24 step 8: the tool's login in the environment where the host runs it.
+   * For host-isolated tools (Codex · Grok Build · Antigravity), judged solely
+   * from the work host's report; for Claude Code (when `localToolLogin` is
+   * provided), judged from this Mac's login status.
    */
   "tool_login",
 ] as const;
@@ -180,11 +183,24 @@ export interface CallReadinessInput {
   /** The agent's harness (`claude_code`, `codex`) or tool key. */
   harness: string;
   /**
-   * Step 8 for Grok Build · Antigravity: what the work host reported, through
-   * the server. Absent or null = not reported: `unknown`, never `done`. The
-   * desktop shell's install probe is not a material for it.
+   * Step 8 for host-isolated tools (Codex · Grok Build · Antigravity): what the
+   * work host reported, through the server. Absent or null = not reported:
+   * `unknown`, never `done`. The desktop shell's install probe is never a
+   * material for it.
    */
   hostToolLogin?: HostToolLogin | null;
+  /**
+   * Step 8 for tools that use this Mac's own login (Claude Code, ADR-0193 D24 8).
+   * Ignored for `HOST_REPORTED_LOGIN_TOOLS`. When provided (`!== undefined`),
+   * `logged_in` -> `done`, `login_required` -> `missing`, `unknown`/null -> `unknown`.
+   */
+  localToolLogin?: HostToolLogin | null;
+  /**
+   * Step 7 (ADR-0193 D24 7): whether the workspace administrator allows this
+   * tool's profile (`work_tool_profile.enabled`). `true` -> `done`, `false` ->
+   * `missing`, `null` or omitted -> `unknown` (never `ready`).
+   */
+  toolProfileEnabled?: boolean | null;
 }
 
 function sameId(a: string, b: string): boolean {
@@ -218,10 +234,16 @@ function registeredElsewhere(input: CallReadinessInput, reading: LocalHostReadin
   return thisMacState(status, undefined, input.workspaceId, input.serverOrigin).kind === "elsewhere";
 }
 
-/** Does this Mac lack the helper it needs to become a work host? */
-function helperMissing(status: LocalWorkHostStatus): boolean {
+/** Does this Mac currently have the ACP adapter executable for `harness` on PATH? */
+function adapterFoundForHarness(status: LocalWorkHostStatus, harness: string): boolean {
+  const toolKey = toolKeyForHarness(harness);
+  return status.adapters.some((a) => toolKeyForHarness(a.key) === toolKey && a.found);
+}
+
+/** Does this Mac lack the helper or ACP adapter it needs for `harness`? */
+function helperMissing(status: LocalWorkHostStatus, harness: string): boolean {
   if (!status.sidecar) return true;
-  return status.registered === null && !status.registrationUnreadable && !status.adapters.some((a) => a.found);
+  return status.registered === null && !status.registrationUnreadable && !adapterFoundForHarness(status, harness);
 }
 
 export function callReadiness(input: CallReadinessInput): CallReadiness {
@@ -261,8 +283,15 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
     const local = input.localHost.kind === "value" ? input.localHost.value : null;
     if (host === null) {
       // None of my Macs is a host: this Mac's own state says why.
-      const noHelper = local === null ? "unknown" : helperMissing(local.status) ? "missing" : "done";
-      const elsewhere = local === null ? "unknown" : registeredElsewhere(input, local) ? "missing" : "done";
+      const noHelper = local === null ? "unknown" : helperMissing(local.status, input.harness) ? "missing" : "done";
+      const elsewhere =
+        local === null ||
+        local.ownership.kind === "unreadable" ||
+        local.status.registrationUnreadable === true
+          ? "unknown"
+          : registeredElsewhere(input, local)
+            ? "missing"
+            : "done";
       set("no_helper", noHelper);
       set("host_not_registered", noHelper === "missing" || elsewhere === "missing" ? "waiting" : "missing");
       set("registered_elsewhere", elsewhere);
@@ -270,12 +299,17 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
       set("host_offline", "waiting");
       set("no_question_folder", "waiting");
     } else {
-      // One of my Macs is a host: the helper and the registration stand.
-      set("no_helper", "done");
-      set("host_not_registered", "done");
-      set("registered_elsewhere", "done");
+      // One of my Macs is a host: verify this Mac still carries the helper & adapter when it is the chosen host.
       const isThisMac =
         local !== null && local.status.registered !== null && sameId(local.status.registered.hostId, host.id);
+      set(
+        "no_helper",
+        isThisMac && (!local.status.sidecar || !adapterFoundForHarness(local.status, input.harness))
+          ? "missing"
+          : "done"
+      );
+      set("host_not_registered", "done");
+      set("registered_elsewhere", "done");
       const allowed = isThisMac ? local.allowedTools : undefined;
       set(
         "tool_not_allowed",
@@ -300,8 +334,22 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
     }
   }
 
-  // 10. Step 8, the tool's login at the host — only the host's report counts.
+  // 10. Step 7: administrator workspace tool profile allowance (ADR-0193 D24 7).
+  set(
+    "tool_profile_disabled",
+    input.toolProfileEnabled === true
+      ? "done"
+      : input.toolProfileEnabled === false
+        ? "missing"
+        : "unknown"
+  );
+
+  // 11. Step 8: the tool's login.
+  //     Host-isolated tools (Codex · Grok · Antigravity) use ONLY the work host's report.
+  //     Other tools (Claude Code) use `localToolLogin` when provided by the caller.
   const hostReportsLogin = HOST_REPORTED_LOGIN_TOOLS.has(toolKeyForHarness(input.harness));
+  const checkLocalLogin = !hostReportsLogin && input.localToolLogin !== undefined;
+  const includeToolLogin = hostReportsLogin || checkLocalLogin;
   if (hostReportsLogin) {
     const login = input.hostToolLogin;
     set(
@@ -314,9 +362,15 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
             ? "missing"
             : "unknown"
     );
+  } else if (checkLocalLogin) {
+    const login = input.localToolLogin;
+    set(
+      "tool_login",
+      login === "logged_in" ? "done" : login === "login_required" ? "missing" : "unknown"
+    );
   }
 
-  const steps = CALL_READINESS_STEPS.filter((step) => hostReportsLogin || step !== "tool_login");
+  const steps = CALL_READINESS_STEPS.filter((step) => includeToolLogin || step !== "tool_login");
   const checks = steps.map((step) => ({ step, status: status.get(step) ?? "unknown" }));
   const of = (value: CallReadinessStatus) => checks.filter((check) => check.status === value).map((check) => check.step);
   const remaining = of("missing");
@@ -343,6 +397,7 @@ export const CALL_READINESS_MESSAGE = {
   tool_not_allowed: "auth.callReady.toolNotAllowed",
   host_offline: "auth.callReady.hostOffline",
   no_question_folder: "auth.callReady.noQuestionFolder",
+  tool_profile_disabled: "auth.callReady.toolProfileDisabled",
   tool_login: "auth.callReady.toolLogin",
 } as const satisfies Record<CallReadinessStep, PlainMessageKey>;
 
@@ -389,19 +444,47 @@ export interface CallReadinessStepProgress {
 }
 
 /**
+ * Ownership and server preconditions that must be settled before offering any
+ * registration action (signing device or work host) in the onboarding step card
+ * (MA6, #7463).
+ */
+const ONBOARDING_PRECONDITION_STEPS: readonly CallReadinessStep[] = [
+  "server_not_accepting",
+  "not_desktop_app",
+  "registered_elsewhere",
+];
+
+/**
  * Single source of truth for the onboarding step card (MA1, #7463): derives
  * remaining count, k / n, done checks, the one active step, and upcoming steps
  * directly from `callReadiness()`.
  */
 export function callReadinessStepProgress(readiness: CallReadiness): CallReadinessStepProgress {
-  const steps = readiness.checks.filter(
+  const rawSteps = readiness.checks.filter(
     (check) =>
       ALWAYS_TRACKED_ONBOARDING_STEPS.has(check.step) ||
       check.status === "missing" ||
       check.status === "unknown"
   );
+  // Place active precondition/ownership blockers ahead of registration steps so
+  // MA6 (other account's Mac, unreadable/checking ownership, server not accepting)
+  // always gates before MA2 signing-device or MA3 work-host registration.
+  const preconditions: CallReadinessCheck[] = [];
+  const rest: CallReadinessCheck[] = [];
+  for (const check of rawSteps) {
+    if (
+      ONBOARDING_PRECONDITION_STEPS.includes(check.step) &&
+      (check.status === "missing" || check.status === "unknown")
+    ) {
+      preconditions.push(check);
+    } else {
+      rest.push(check);
+    }
+  }
+  const steps = [...preconditions, ...rest];
   const doneSteps = steps.filter((check) => check.status === "done").map((check) => check.step);
   const current =
+    preconditions[0] ??
     steps.find((check) => check.status === "missing") ??
     steps.find((check) => check.status === "unknown") ??
     steps.find((check) => check.status === "waiting") ??

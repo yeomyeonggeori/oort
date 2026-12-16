@@ -876,5 +876,16 @@
   "settings.usage.allSettledNote": "AIサービスによって確定された請求額です。",
   "settings.usage.partlyEstimatedNote": "AIサービスで未確定の金額があるため、確定額と予想額を分けて表示しています。",
   "settings.quota.description": "このサーバーに接続されたAIサブスクリプションの残り利用量を割合で表示します。費用は下に別に表示します。",
-  "settings.quota.emptyDetail": "AIサービスから残り利用量が報告されると、サービス別の短期上限と週間上限の残り割合が表示されます。"
+  "settings.quota.emptyDetail": "AIサービスから残り利用量が報告されると、サービス別の短期上限と週間上限の残り割合が表示されます。",
+  "settings.thisMac.errorNoAcpAdapter": "ACPアダプターが見つかりませんでした。claude-agent-acpまたはcodex-acpをインストールして再確認してください。",
+  "settings.thisMac.errorAlreadyRegistered": "このMacはすでにホストとして登録されています。一覧を再読み込みしてください。",
+  "settings.thisMac.errorNotSignedIn": "ログインの有効期限が切れました。再度ログインしてから登録してください。",
+  "settings.thisMac.errorServerUrlInvalid": "このサーバーアドレスではホストを登録できません。httpsアドレスか確認してください。",
+  "settings.thisMac.errorDisplayNameInvalid": "ホスト名は1文字以上80文字以下で入力してください。",
+  "settings.thisMac.errorSidecarMissing": "このビルドには作業ホストプログラムが含まれていません。",
+  "settings.thisMac.errorTimeout": "登録が90秒以内に完了しませんでした。ネットワークを確認してもう一度お試しください。",
+  "settings.thisMac.errorRegisterFailed": "サーバーが登録を受け付けませんでした。ネットワークとログイン状態を確認してもう一度お試しください。",
+  "settings.thisMac.errorForgetFailed": "このMacの登録情報を消去できませんでした。アプリを開き直してからお試しください。",
+  "settings.thisMac.errorUnsupportedPlatform": "作業ホストはmacOSアプリでのみオンにできます。",
+  "settings.thisMac.errorDefault": "作業ホストを変更できませんでした。しばらくしてからもう一度お試しください。"
 }
