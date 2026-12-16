@@ -12647,6 +12647,180 @@ export const catalog: MessageCatalog = {
       "value": "시각 목록"
     }
   ],
+  "common.dialogGallery.blockedReason": [
+    {
+      "type": 0,
+      "value": "관리자가 막음: 반응. 다시 허락하면 바로 열려요."
+    }
+  ],
+  "common.dialogGallery.confirmLabel": [
+    {
+      "type": 0,
+      "value": "짧은 확인 창 (여백 24 · 위험 확정)"
+    }
+  ],
+  "common.dialogGallery.factAllChannels": [
+    {
+      "type": 0,
+      "value": "내가 볼 수 있는 모든 채널"
+    }
+  ],
+  "common.dialogGallery.factHoursAgo": [
+    {
+      "type": 0,
+      "value": "3시간 전"
+    }
+  ],
+  "common.dialogGallery.factToolClaude": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "common.dialogGallery.heading": [
+    {
+      "type": 0,
+      "value": "창 부품"
+    }
+  ],
+  "common.dialogGallery.inputLabel": [
+    {
+      "type": 0,
+      "value": "입력 창 (취소 초점 · X 없음)"
+    }
+  ],
+  "common.dialogGallery.longBodyHint": [
+    {
+      "type": 0,
+      "value": "긴 몸에서 스크롤할 때 가려진 쪽에만 1px 선이 보이고 머리와 발은 움직이지 않아요."
+    }
+  ],
+  "common.dialogGallery.sampleChannelName": [
+    {
+      "type": 0,
+      "value": "배포"
+    }
+  ],
+  "common.dialogGallery.scrollDescription": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 서버 밖에서 돌아요. 켜면 아래 자리로 팀 기억을 보내요."
+    }
+  ],
+  "common.dialogGallery.scrollLabel": [
+    {
+      "type": 0,
+      "value": "긴 몸 창 (스크롤 가장자리 선)"
+    }
+  ],
+  "common.dialogGallery.scrollTitle": [
+    {
+      "type": 0,
+      "value": "외부 분석 봇에게 팀 기억을 허용할까요?"
+    }
+  ],
+  "common.dialogGallery.unselectedSample": [
+    {
+      "type": 0,
+      "value": "멤버 보기 · 새 DM 열기 · 읽음 처리"
+    }
+  ],
+  "common.dialogGallery.viewDeleteAction": [
+    {
+      "type": 0,
+      "value": "연결 지우기"
+    }
+  ],
+  "common.dialogGallery.viewDescription": [
+    {
+      "type": 0,
+      "value": "이 연결이 할 수 있는 일과 최근에 한 일이에요."
+    }
+  ],
+  "common.dialogGallery.viewLabel": [
+    {
+      "type": 0,
+      "value": "보기 창 (닫기 X · 왼쪽 위험 입구)"
+    }
+  ],
+  "common.dialogGallery.viewTitle": [
+    {
+      "type": 0,
+      "value": "노트북 Claude Code"
+    }
+  ],
+  "common.dialogGroup.sends": [
+    {
+      "type": 0,
+      "value": "이것을 보내요"
+    }
+  ],
+  "common.dialogGroup.whenEnabled": [
+    {
+      "type": 0,
+      "value": "켜면"
+    }
+  ],
+  "common.dialogGroup.write": [
+    {
+      "type": 0,
+      "value": "쓰기"
+    }
+  ],
+  "common.dialogScope.memoryEvidence": [
+    {
+      "type": 0,
+      "value": "근거 메시지"
+    }
+  ],
+  "common.dialogScope.memoryItems": [
+    {
+      "type": 0,
+      "value": "기억 항목"
+    }
+  ],
+  "common.dialogScope.react": [
+    {
+      "type": 0,
+      "value": "반응"
+    }
+  ],
+  "common.dialogScope.readChannels": [
+    {
+      "type": 0,
+      "value": "채널 · 메시지 · 인박스"
+    }
+  ],
+  "common.dialogScope.summary": [
+    {
+      "type": 0,
+      "value": "쓸 수 있음 "
+    },
+    {
+      "type": 2,
+      "value": "available",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 막힘 "
+    },
+    {
+      "type": 2,
+      "value": "blocked",
+      "style": null
+    }
+  ],
+  "common.dialogScope.unselected": [
+    {
+      "type": 0,
+      "value": "고르지 않음: "
+    },
+    {
+      "type": 1,
+      "value": "items"
+    }
+  ],
   "common.floatingGallery.formatBarLabel": [
     {
       "type": 0,
