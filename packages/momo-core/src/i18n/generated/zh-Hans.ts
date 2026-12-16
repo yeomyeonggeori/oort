@@ -5700,6 +5700,70 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.approval.phoneConfirmApprove": [
+    {
+      "type": 0,
+      "value": "要批准此请求吗？发送后无法撤销。"
+    }
+  ],
+  "inbox.approval.phoneConfirmApproveAction": [
+    {
+      "type": 0,
+      "value": "确认批准"
+    }
+  ],
+  "inbox.approval.phoneConfirmReject": [
+    {
+      "type": 0,
+      "value": "要拒绝此请求吗？发送后无法撤销。"
+    }
+  ],
+  "inbox.approval.phoneConfirmRejectAction": [
+    {
+      "type": 0,
+      "value": "确认拒绝"
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "可在待处理标签页中批准或拒绝请求。"
+    }
+  ],
+  "inbox.row.agentActorAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，智能体"
+    }
+  ],
+  "inbox.row.decisionApproved": [
+    {
+      "type": 0,
+      "value": "已批准"
+    }
+  ],
+  "inbox.row.decisionCancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "inbox.row.decisionExpired": [
+    {
+      "type": 0,
+      "value": "已过期"
+    }
+  ],
+  "inbox.row.decisionRejected": [
+    {
+      "type": 0,
+      "value": "已拒绝"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -5717,6 +5781,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "人"
+    }
+  ],
+  "inbox.row.executionStatusAria": [
+    {
+      "type": 0,
+      "value": "执行状态："
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "inbox.row.previewAuthor": [
@@ -5753,6 +5827,12 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceApprovalUnknown": [
+    {
+      "type": 0,
+      "value": "审批请求"
+    }
+  ],
   "inbox.row.sourceExpressionSet": [
     {
       "type": 0,
@@ -5763,10 +5843,131 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceExpressionSetUnknown": [
+    {
+      "type": 0,
+      "value": "表情包"
+    }
+  ],
   "inbox.row.sourceWorkAssigned": [
     {
       "type": 0,
       "value": "任务 · 指派给我"
+    }
+  ],
+  "inbox.section.activeTodo": [
+    {
+      "type": 0,
+      "value": "待处理"
+    }
+  ],
+  "inbox.section.doneTodo": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "inbox.section.earlier": [
+    {
+      "type": 0,
+      "value": "昨天及更早"
+    }
+  ],
+  "inbox.section.headerWithCount": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "项"
+    }
+  ],
+  "inbox.section.quietMessages": [
+    {
+      "type": 0,
+      "value": "私信、提及和回复会显示在这里。"
+    }
+  ],
+  "inbox.section.seeAll": [
+    {
+      "type": 0,
+      "value": "查看全部"
+    }
+  ],
+  "inbox.section.today": [
+    {
+      "type": 0,
+      "value": "今天"
+    }
+  ],
+  "inbox.signal.adminOnlyNotice": [
+    {
+      "type": 0,
+      "value": "仅管理员可查看并重新启用此地址。"
+    }
+  ],
+  "inbox.signal.claim": [
+    {
+      "type": 0,
+      "value": "我来负责"
+    }
+  ],
+  "inbox.signal.open": [
+    {
+      "type": 0,
+      "value": "打开信号"
+    }
+  ],
+  "inbox.signal.openPr": [
+    {
+      "type": 0,
+      "value": "打开 PR"
+    }
+  ],
+  "inbox.signal.sourceAddressPaused": [
+    {
+      "type": 0,
+      "value": "地址已暂停 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceReviewWaiting": [
+    {
+      "type": 0,
+      "value": "等待确认 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceUnclaimed": [
+    {
+      "type": 0,
+      "value": "未认领信号 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.viewAddress": [
+    {
+      "type": 0,
+      "value": "查看地址"
     }
   ],
   "inbox.source.requested": [

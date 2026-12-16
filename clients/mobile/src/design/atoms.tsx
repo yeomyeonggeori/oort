@@ -321,6 +321,7 @@ const SMALL_SLOP = {top: slopTo(BUTTON.smallHeight), bottom: slopTo(BUTTON.small
 function ButtonFace({
   kind,
   onCard,
+  onMuted,
   label,
   onPress,
   onLongPress,
@@ -336,7 +337,7 @@ function ButtonFace({
   accessibilityLabel,
   accessibilityHint,
   testID,
-}: ButtonProps & {kind: ButtonKind; onCard?: boolean}): React.JSX.Element {
+}: ButtonProps & {kind: ButtonKind; onCard?: boolean; onMuted?: boolean}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const working = busy === true;
@@ -361,7 +362,11 @@ function ButtonFace({
       style={({pressed}) => [
         styles.btn,
         small && styles.btnSmall,
-        onCard ? styles.btnSecondaryOnCard : styles[BUTTON_FILL[kind]],
+        onMuted
+          ? styles.btnSecondaryOnMuted
+          : onCard
+            ? styles.btnSecondaryOnCard
+            : styles[BUTTON_FILL[kind]],
         flush === 'start' && styles.btnFlushStart,
         flush === 'end' && styles.btnFlushEnd,
         locked && (kind === 'danger' ? styles.btnDangerLocked : styles.btnLocked),
@@ -632,7 +637,9 @@ export function Sentence(
 }
 
 /** 보조 — 옅은 채움. 주 행동 곁의 다른 길(「취소」·「다시 불러오기」). */
-export function OutlineButton(buttonProps: ButtonProps & {onCard?: boolean}): React.JSX.Element {
+export function OutlineButton(
+  buttonProps: ButtonProps & {onCard?: boolean; onMuted?: boolean},
+): React.JSX.Element {
   return <ButtonFace kind="secondary" {...buttonProps} />;
 }
 
@@ -893,6 +900,13 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     boxShadow: color.elevationRest,
   },
   btnSecondaryOnCard: {backgroundColor: color.surfaceMuted},
+  // 옅은 상자(`surfaceMuted`, 예: 승인 확인 상자) 위 보조 단추: 바탕과 갈리는 `surface` 채움 +
+  // 3:1 컨트롤 경계선(`textFaint`)으로 밝게·어둡게 모두 경계를 구분하되 주·위험 단추보다 약한 위계를 지킨다(#7512).
+  btnSecondaryOnMuted: {
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.textFaint,
+  },
   btnQuiet: {},
   btnDanger: {backgroundColor: color.dangerFill},
   // 막대 끝의 조용한 단추: 여백을 걷고 낱말을 그쪽 끝에 붙인다. 상자는 44 아래로 좁아지지 않는다.

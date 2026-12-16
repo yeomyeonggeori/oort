@@ -50,7 +50,8 @@ export function canShowTeamMemoryNoticeEntry(input: {
 
 /**
  * Filters server admin notices for the active phone inbox chip.
- * Visible only in `all` and `unread` (when unread) for workspace admins.
+ * Visible in `all`, `unread` (unread only), and `needs-action` (`처리할 일`, #7512)
+ * for workspace admins.
  */
 export function filterVisibleTeamMemoryNotices(
   notices: readonly TeamMemoryAdminNotice[],
@@ -58,7 +59,7 @@ export function filterVisibleTeamMemoryNotices(
   canShow: boolean,
 ): readonly TeamMemoryAdminNotice[] {
   if (!canShow || notices.length === 0) return [];
-  if (tab === 'all') return notices;
+  if (tab === 'all' || tab === 'needs-action') return notices;
   if (tab === 'unread') return notices.filter(notice => notice.readAtMs === null);
   return [];
 }

@@ -916,6 +916,20 @@ export const FEED_ROW = {
   chipsPadX: SAFE_GUTTER,
   chipsPadTop: space.md,
   chipsPadBottom: space.xs,
+  /** 인박스 · 검색 큰 제목 자간(pt): 시안 `.lt` 30/36 700 · −1.05(홈과 같음). */
+  largeTitleTracking: -1.05,
+  /** 묶음 머리 위아래 여백(pt): 시안 `.sh` padding 14 20 6. */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 빈 상태 타일(pt): 시안 `.empty .tile` 56 · 반경 18 · 아이콘 26 · 설명 최대 폭 280. */
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyPadTop: 64,
+  emptyPadX: 32,
+  emptyMaxWidth: 280,
+  /** 조용한 안내 아이콘 크기(pt): 시안 `.quiet .ico` 16. */
+  quietIcon: 16,
 } as const;
 
 /**
