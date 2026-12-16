@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Clock, KeyRound, ShieldCheck, Tag, Wrench } from "lucide-react";
 import type { FilterTabsSpec } from "@momo/core/features/common/filterTabs";
 import { formatDay } from "@momo/core/features/settings/model";
 import type { CreatedDevCredential, DevTool } from "@momo/core/features/auth/devAccess";
@@ -18,17 +19,20 @@ import {
 } from "@momo/core/features/auth/devAccessModel";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFacts,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { FilterTabs } from "@/features/common/FilterTabs";
-import { OneTimeSecretCard } from "@/features/hostedAgents/OneTimeSecretCard";
 import { holdGlobalShortcuts } from "@/app/globalShortcutHold";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { absoluteApiBase } from "@/lib/serverBase";
-import { CopyButton, KeyValueRows } from "./SettingsFields";
+import { CopyButton } from "./SettingsFields";
 
 // Reading this as: settings for internal team users on web+Tauri,
 // density 6/10, motion 2/10.
@@ -90,6 +94,7 @@ export function DevAccessReveal({
   };
   const [tool, setTool] = useState<DevTool>(() => initialTool(created.tool));
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const secretCardRef = useRef<HTMLDivElement | null>(null);
   const options = commandTabsFor(tool, {
     serverOrigin: absoluteApiBase(),
     workspaceId,
@@ -100,13 +105,18 @@ export function DevAccessReveal({
   useEffect(() => holdGlobalShortcuts(), []);
 
   useEffect(() => {
+    const node = secretCardRef.current;
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  useEffect(() => {
     function pullBack(event: FocusEvent) {
       const content = contentRef.current;
       const target = event.target;
       if (content === null || !(target instanceof Node) || content.contains(target)) return;
-      content
-        .querySelector<HTMLElement>('[data-testid="dev-access-secret"]')
-        ?.focus({ preventScroll: true });
+      secretCardRef.current?.focus({ preventScroll: true });
     }
     document.addEventListener("focusin", pullBack);
     return () => document.removeEventListener("focusin", pullBack);
@@ -122,12 +132,19 @@ export function DevAccessReveal({
           detail: devScopeDetail(formatMessage, created.scopes),
         })
       : scopeLabel;
+  const secretValueLabel = formatMessage("settings.devAccess.secretValueLabel");
 
   return (
     <Dialog open onOpenChange={() => undefined}>
       <DialogContent
         ref={contentRef}
         opener={opener}
+        onOpenAutoFocus={(event) => {
+          if (secretCardRef.current) {
+            event.preventDefault();
+            secretCardRef.current.focus({ preventScroll: true });
+          }
+        }}
         onEscapeKeyDown={(event) => {
           // 다시 만들 수 없는 값 앞에서 Esc의 올바른 뜻은 무반응이다.
           event.preventDefault();
@@ -137,49 +154,83 @@ export function DevAccessReveal({
         }}
         data-testid="dev-access-reveal"
       >
-        <div className="flex min-w-0 flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>{formatMessage("settings.devAccess.revealTitle")}</DialogTitle>
-          <DialogDescription className="break-keep">
-            {formatMessage("settings.devAccess.revealDescription")}
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          icon={<KeyRound aria-hidden="true" />}
+          title={formatMessage("settings.devAccess.revealTitle")}
+          description={formatMessage("settings.devAccess.revealDescription")}
+        />
 
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
-          <KeyValueRows
-            rows={[
+        <DialogBody>
+          <DialogFacts
+            data-testid="dev-access-reveal-facts"
+            items={[
               {
-                key: formatMessage("settings.devAccess.fieldName"),
-                value: <span className="break-words">{created.name}</span>,
-                prose: true,
+                key: "name",
+                icon: <Tag aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldName"),
+                value: created.name,
               },
               {
-                key: formatMessage("settings.devAccess.fieldTool"),
+                key: "tool",
+                icon: <Wrench aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldTool"),
                 value: formatMessage(devToolLabelKey(created.tool)),
-                prose: true,
               },
-              { key: formatMessage("settings.devAccess.fieldScope"), value: scope, prose: true },
               {
-                key: formatMessage("settings.devAccess.fieldExpiry"),
+                key: "scope",
+                icon: <ShieldCheck aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldScope"),
+                value: scope,
+              },
+              {
+                key: "expiry",
+                icon: <Clock aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldExpiry"),
                 value: formatMessage("auth.devAccessReveal.expiryWithDate", {
                   expiry: formatMessage(expiry.message.key, expiry.message.values as never),
                   date: formatDay(created.expiresAtMs),
                 }),
-                prose: true,
               },
             ]}
           />
 
-          <OneTimeSecretCard
-            headline={formatMessage("settings.devAccess.secretValueLabel")}
-            warning={formatMessage(DEV_ONE_TIME_COPY.warningKey)}
-            notes={[formatMessage(DEV_ONE_TIME_COPY.cautionKey)]}
-            secretLabel={formatMessage("settings.devAccess.secretValueLabel")}
-            secret={created.token}
-            copyLabel={formatMessage("settings.devAccess.copy")}
-            onDone={onDone}
-            doneLabel={formatMessage(DEV_ONE_TIME_COPY.confirmKey)}
-            testId="dev-access-secret"
-          />
+          <div
+            ref={secretCardRef}
+            tabIndex={-1}
+            role="group"
+            aria-label={secretValueLabel}
+            className="flex min-w-0 flex-col gap-3 rounded-lg focus-visible:focus-ring"
+            data-testid="dev-access-secret"
+          >
+            <DialogGroup
+              title={secretValueLabel}
+              divided={false}
+              wellClassName="flex flex-col gap-3 p-3"
+            >
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <code
+                  className="min-w-0 flex-1 select-all break-all font-mono text-code text-ink"
+                  data-numeric=""
+                  data-testid="dev-access-secret-value"
+                >
+                  {created.token}
+                </code>
+                <CopyButton
+                  value={created.token}
+                  label={formatMessage("settings.devAccess.copy")}
+                  subject={secretValueLabel}
+                  testId="hosted-secret-copy"
+                  className="shrink-0"
+                />
+              </div>
+            </DialogGroup>
+            <DialogNote kind="wait">
+              {formatMessage(DEV_ONE_TIME_COPY.warningKey)}
+            </DialogNote>
+            <DialogNote kind="scope">
+              {formatMessage(DEV_ONE_TIME_COPY.cautionKey)}
+            </DialogNote>
+          </div>
 
           <section
             className="flex min-w-0 flex-col gap-3"
@@ -207,7 +258,13 @@ export function DevAccessReveal({
               )}
             </div>
           </section>
-        </div>
+        </DialogBody>
+
+        <DialogFooter
+          primaryLabel={formatMessage(DEV_ONE_TIME_COPY.confirmKey)}
+          onPrimary={onDone}
+          primaryTestId="hosted-secret-done"
+        />
       </DialogContent>
     </Dialog>
   );

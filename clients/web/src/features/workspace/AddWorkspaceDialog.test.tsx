@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -376,8 +379,12 @@ describe("워크스페이스 추가 완료 패널 (#4198)", () => {
     const scroller = group?.closest(".overflow-y-auto") ?? null;
     expect(scroller).not.toBeNull();
     expect(scroller?.contains(done ?? null)).toBe(false);
-    // 폼 분기와 같은 모양: 출구는 위에 선 한 줄 선(border-t) 바닥 줄에 있다.
-    expect(done?.parentElement?.className).toContain("border-t");
+    // 공용 DialogFooter(D7 #7492): 출구는 스크롤 상자 밖 바닥에 있고 고정 border-t 대신
+    // DialogBody(dialog-scroll-edge)가 넘칠 때만 가려진 쪽 선을 보인다.
+    const footer = done?.closest("[data-dialog-footer]") ?? null;
+    expect(footer).not.toBeNull();
+    expect(footer?.className).not.toContain("border-t");
+    expect(q("add-workspace-dialog")?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
   });
 
   it("만드는 중에도 Esc와 바깥 클릭으로는 닫히지 않는다", async () => {
@@ -1262,5 +1269,99 @@ describe("#6874 창 안에서 더한 계정의 첫 실행 표지", () => {
     expect(recordFreshMock).not.toHaveBeenCalled();
     expect(recordLoginMock).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("#7492 워크스페이스 추가 창 공용 부품과 D7 정적 가드", () => {
+  function assertDialogChrome(expectedFooterTestId: string) {
+    const dialog = q("add-workspace-dialog");
+    expect(dialog).not.toBeNull();
+    const header = dialog?.querySelector("[data-dialog-header]") ?? null;
+    const body = dialog?.querySelector("[data-dialog-body]") ?? null;
+    const footer = dialog?.querySelector("[data-dialog-footer]") ?? null;
+    expect(header).not.toBeNull();
+    expect(body).not.toBeNull();
+    expect(footer).not.toBeNull();
+    // 기존 ChoiceCard 정체 타일과 중복해 머리에 타일을 그리지 않는다.
+    expect(header?.querySelector("[data-dialog-header-tile]")).toBeNull();
+    expect(header?.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header?.className).not.toContain("border-b");
+    expect(footer?.className).not.toContain("border-t");
+    expect(body?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    const button = q(expectedFooterTestId);
+    expect(button).not.toBeNull();
+    expect(footer?.contains(button)).toBe(true);
+    expect(body?.contains(button)).toBe(false);
+  }
+
+  it("단계 7곳 모두 공용 머리·몸·발을 쓰고 고정 선 0곳 · 중복 정체 타일 0곳이며 단추가 가려지지 않는다", async () => {
+    // 1) choose
+    mount();
+    assertDialogChrome("add-workspace-cancel");
+
+    // 2) join
+    await act(async () => q("add-workspace-choose-join")?.click());
+    assertDialogChrome("add-workspace-join-next");
+
+    // 3) confirm (다른 서버 초대 링크)
+    type("add-workspace-join-link", "https://other.example.test/join/ABCDEFGHIJKLMNOPQRSTUVWX");
+    await act(async () => q("add-workspace-join-next")?.click());
+    await vi.waitFor(() => expect(q("add-workspace-join-confirm")).not.toBeNull());
+    assertDialogChrome("add-workspace-confirm-back");
+
+    // 4) sign-in (account step)
+    await act(async () => q("add-workspace-confirm-back")?.click());
+    await act(async () => q("add-workspace-back")?.click());
+    await act(async () => q("add-workspace-choose-sign-in")?.click());
+    assertDialogChrome("add-workspace-account-submit");
+
+    // 5) create -> 6) created
+    await act(async () => q("add-workspace-account-back")?.click());
+    await act(async () => q("add-workspace-choose-create")?.click());
+    assertDialogChrome("add-workspace-submit");
+
+    createWorkspaceMock.mockResolvedValueOnce({
+      schema: "momo.workspace.created.v1",
+      workspaceId: "019fa000-1111-7222-8333-444455556666",
+      slug: "design-team",
+      name: "디자인팀",
+    });
+    type("add-workspace-name", "디자인팀");
+    type("add-workspace-slug", "design-team");
+    await act(async () => {
+      q("add-workspace-submit")?.closest("dialog, [role=dialog]")
+        ?.querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => expect(q("add-workspace-created")).not.toBeNull());
+    assertDialogChrome("add-workspace-enter");
+  });
+
+  it("link 단계(7번째 단계)도 공용 머리·몸·발을 쓰고 고정 선 0곳 · 중복 정체 타일 0곳이다", () => {
+    mount(korean, { kind: "invite", serverUrl: "", inviteCode: "Q".repeat(24) });
+    assertDialogChrome("add-workspace-link-continue");
+  });
+
+  it("D7 대상 세 파일에 모달 고정 머리/발 선 · 회색 안내 상자 · 직접 alertdialog가 0곳이다", () => {
+    const webSrc = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const files = [
+      "features/plugins/PluginSection.tsx",
+      "features/settings/DevAccessReveal.tsx",
+      "features/workspace/AddWorkspaceDialog.tsx",
+    ];
+    for (const rel of files) {
+      const src = readFileSync(join(webSrc, rel), "utf8");
+      // 모달 머리/발의 고정 선 패턴이 없어야 한다.
+      expect(src, `${rel} fixed header border-b`).not.toMatch(/border-b border-line p-4/);
+      expect(src, `${rel} fixed footer border-t`).not.toMatch(/border-t border-line p-4/);
+      // 직접 role="alertdialog" 0곳.
+      expect(src, `${rel} direct alertdialog`).not.toContain('role="alertdialog"');
+      // 안내 문단을 감싼 rounded-md/lg + bg-surface-muted 조합 0곳 (ChoiceCard 정체 타일 size-control-lg 제외).
+      for (const line of src.split("\n")) {
+        if (line.includes("bg-surface-muted") && /rounded-(md|lg)/.test(line)) {
+          expect(line, `${rel} gray info box`).toContain("size-control-lg");
+        }
+      }
+    }
   });
 });
