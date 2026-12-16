@@ -6,10 +6,14 @@ import {
   matchName,
   matchPeople,
   previewOf,
+  SUGGEST_LIMIT,
+  suggestChannels,
+  suggestPeople,
 } from '../src/features/search/localSearch';
 import {
   __resetSearchRecentsCache,
   clearAllSearchRecents,
+  forgetSearch,
   forgetSearches,
   parseRecents,
   RECENT_CONVERSATION_MAX,
@@ -19,6 +23,7 @@ import {
   rememberConversation,
   rememberSearch,
   withConversation,
+  withoutSearch,
   withSearch,
   type RecentSearch,
 } from '../src/features/search/searchRecents';
@@ -246,5 +251,50 @@ describe('최근 검색·최근 연 대화는 이 기기에만, 열쇠마다 따
     // 망가진 저장값은 빈 목록으로 읽는다.
     expect(parseRecents('{not json')).toEqual({});
     expect(parseRecents('[1]')).toEqual({});
+  });
+
+  it('#7513 제안은 홈 순서 내 채널 최대 4개 · 나/비활성 제외한 사람 최대 6명을 돌려주고, 한 줄 지우기는 그 줄만 뺀다', () => {
+    const channels = [
+      channel('c-dm', 'dm-skip', 'dm'),
+      channel('c-noname', undefined),
+      channel('c1', '출시-준비'),
+      channel('c2', '디자인-리뷰'),
+      channel('c3', '루나-디자인', 'private'),
+      channel('c4', 'qa-피드백'),
+      channel('c5', '다섯째-제외'),
+    ];
+    expect(suggestChannels(channels).map(c => c.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
+    expect(SUGGEST_LIMIT.channels).toBe(4);
+
+    const roster = [
+      person(SELF_ID, '나', 'me'),
+      person('p-off', '정지', 'off', {status: 'suspended'}),
+      person('p1', '김인턴', 'kim', {kind: 'agent'}),
+      person('p2', '다온', 'daon'),
+      person('p3', '하루', 'haru'),
+      person('p4', '루나', 'luna'),
+      person('p5', '새봄', 'saebom'),
+      person('p6', '코메토', 'cometo', {kind: 'agent'}),
+      person('p7', '일곱째-제외', 'seven'),
+    ];
+    expect(suggestPeople(roster, SELF_ID).map(m => m.id)).toEqual([
+      'p1',
+      'p2',
+      'p3',
+      'p4',
+      'p5',
+      'p6',
+    ]);
+    expect(SUGGEST_LIMIT.people).toBe(6);
+
+    // 한 줄 지우기: 같은 글이라도 범위가 다른 줄은 남긴다.
+    const mine = recentsScope(WS_ID, SELF_ID);
+    rememberConversation(mine, 'CH-A');
+    rememberSearch(mine, '배포', 'ch-a');
+    rememberSearch(mine, '배포');
+    expect(withoutSearch(recentsFor(mine).searches, '배포', 'ch-a')).toEqual([{query: '배포'}]);
+    forgetSearch(mine, '배포', 'ch-a');
+    expect(recentsFor(mine).searches).toEqual([{query: '배포'}]);
+    expect(recentsFor(mine).conversations).toEqual(['ch-a']);
   });
 });

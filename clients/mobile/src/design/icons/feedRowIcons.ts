@@ -30,6 +30,7 @@ export const FEED_TILE_ICONS = {
   signal: require('./webhook22.png') as ImageSourcePropType,
   pullRequest: require('./git-pull-request22.png') as ImageSourcePropType,
   work: require('./list-todo22.png') as ImageSourcePropType,
+  file: require('./file22.png') as ImageSourcePropType,
 } as const;
 
 export type FeedTileIconName = keyof typeof FEED_TILE_ICONS;

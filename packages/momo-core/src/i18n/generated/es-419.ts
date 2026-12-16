@@ -9261,16 +9261,92 @@ export const catalog: MessageCatalog = {
       "value": "Programar envío"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "Buscar"
+    }
+  ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar búsqueda reciente "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " en "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar búsqueda reciente "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
   "search.row.channelSubtitle": [
     {
       "type": 0,
       "value": "Canal"
     }
   ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
   "search.row.privateChannelSubtitle": [
     {
       "type": 0,
       "value": "Canal privado"
+    }
+  ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "Buscar en todas las conversaciones"
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "Mis canales"
     }
   ],
   "settings.agentCreds.disconnect": [
