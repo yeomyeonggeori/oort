@@ -22253,6 +22253,30 @@ export const catalog: MessageCatalog = {
       "value": ", 에이전트"
     }
   ],
+  "inbox.row.decisionApproved": [
+    {
+      "type": 0,
+      "value": "승인함"
+    }
+  ],
+  "inbox.row.decisionCancelled": [
+    {
+      "type": 0,
+      "value": "취소됨"
+    }
+  ],
+  "inbox.row.decisionExpired": [
+    {
+      "type": 0,
+      "value": "만료됨"
+    }
+  ],
+  "inbox.row.decisionRejected": [
+    {
+      "type": 0,
+      "value": "거부함"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -22270,6 +22294,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "명"
+    }
+  ],
+  "inbox.row.executionStatusAria": [
+    {
+      "type": 0,
+      "value": "실행 상태: "
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "inbox.row.previewAuthor": [

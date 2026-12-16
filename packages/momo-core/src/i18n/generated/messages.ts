@@ -2956,7 +2956,12 @@ export const messageKeys = [
   "inbox.route.phonePartialLoad",
   "inbox.route.title",
   "inbox.row.agentActorAria",
+  "inbox.row.decisionApproved",
+  "inbox.row.decisionCancelled",
+  "inbox.row.decisionExpired",
+  "inbox.row.decisionRejected",
   "inbox.row.dmGroupTitle",
+  "inbox.row.executionStatusAria",
   "inbox.row.previewAuthor",
   "inbox.row.sourceAgent",
   "inbox.row.sourceApproval",
@@ -11805,9 +11810,16 @@ export const argumentSpecs = {
   "inbox.row.agentActorAria": {
     "name": "string"
   },
+  "inbox.row.decisionApproved": {},
+  "inbox.row.decisionCancelled": {},
+  "inbox.row.decisionExpired": {},
+  "inbox.row.decisionRejected": {},
   "inbox.row.dmGroupTitle": {
     "count": "number",
     "names": "string"
+  },
+  "inbox.row.executionStatusAria": {
+    "status": "string"
   },
   "inbox.row.previewAuthor": {
     "author": "string",
@@ -21361,7 +21373,12 @@ export interface MessageArgs {
   "inbox.route.phonePartialLoad": Record<string, never>;
   "inbox.route.title": Record<string, never>;
   "inbox.row.agentActorAria": { name: string };
+  "inbox.row.decisionApproved": Record<string, never>;
+  "inbox.row.decisionCancelled": Record<string, never>;
+  "inbox.row.decisionExpired": Record<string, never>;
+  "inbox.row.decisionRejected": Record<string, never>;
   "inbox.row.dmGroupTitle": { count: number; names: string };
+  "inbox.row.executionStatusAria": { status: string };
   "inbox.row.previewAuthor": { author: string; text: string };
   "inbox.row.sourceAgent": { channel: string };
   "inbox.row.sourceApproval": { channel: string };

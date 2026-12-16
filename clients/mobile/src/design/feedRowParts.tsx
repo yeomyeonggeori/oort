@@ -121,13 +121,22 @@ export function FeedSectionHeader({
         accessible
         accessibilityRole="header"
         accessibilityLabel={headerAccessibilityLabel ?? title}
-        style={styles.sectionTitleGroup}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {count !== undefined ? (
-          <Text style={styles.sectionCount} testID={countTestID}>
-            {count}
-          </Text>
-        ) : null}
+        style={styles.sectionTitleGroup}
+        testID={testID ? `${testID}-group` : undefined}>
+        <Text
+          lineBreakStrategyIOS="hangul-word"
+          style={styles.sectionTitle}
+          testID={testID ? `${testID}-title` : undefined}>
+          {title}
+          {count !== undefined ? (
+            <>
+              {'\u00A0'}
+              <Text style={styles.sectionCount} testID={countTestID}>
+                {count}
+              </Text>
+            </>
+          ) : null}
+        </Text>
       </View>
       {actionLabel !== undefined && onActionPress !== undefined ? (
         <Pressable
@@ -764,12 +773,8 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: FEED_ROW.padX,
     },
     sectionTitleGroup: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
       flexShrink: 1,
       minWidth: 0,
-      alignItems: 'baseline',
-      gap: space.xs,
     },
     sectionTitle: {
       fontSize: font.label,

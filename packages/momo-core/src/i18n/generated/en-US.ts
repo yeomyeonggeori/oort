@@ -24548,6 +24548,30 @@ export const catalog: MessageCatalog = {
       "value": ", Agent"
     }
   ],
+  "inbox.row.decisionApproved": [
+    {
+      "type": 0,
+      "value": "Approved"
+    }
+  ],
+  "inbox.row.decisionCancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "inbox.row.decisionExpired": [
+    {
+      "type": 0,
+      "value": "Expired"
+    }
+  ],
+  "inbox.row.decisionRejected": [
+    {
+      "type": 0,
+      "value": "Rejected"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -24586,6 +24610,16 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "inbox.row.executionStatusAria": [
+    {
+      "type": 0,
+      "value": "Execution status: "
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "inbox.row.previewAuthor": [

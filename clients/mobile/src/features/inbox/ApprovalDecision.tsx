@@ -472,7 +472,7 @@ export function ApprovalDecision({
             testID={`${testIDPrefix}-confirm-buttons`}>
             <OutlineButton
               size="small"
-              onCard
+              onMuted
               label={formatMessage('common.action.cancel')}
               disabled={busy}
               onPress={() => setPendingConfirm(null)}

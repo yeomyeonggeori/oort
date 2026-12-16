@@ -5,7 +5,10 @@ import {
   type RequestBundleState,
   type RequestBundleStateInput,
 } from "../timeline/requestBundle";
-import { parseApprovalStatus } from "../timeline/agentCardModel";
+import {
+  parseApprovalStatus,
+  type ApprovalStatus,
+} from "../timeline/agentCardModel";
 import type { Approval, AgentRun, Message } from "../../lib/api";
 import { uuidEq } from "../../lib/api";
 import type { SpawnExecutionPlan } from "../../lib/executionPlan";
@@ -247,6 +250,12 @@ export interface FeedItem {
    */
   decisionMode?: DecisionMode;
   /**
+   * 승인 원장이 기록한 상태(`pending` · `approved` · `rejected` · `expired` · `cancelled`).
+   * 모르는 상태에는 싣지 않는다. `outcome`은 실행 상태(`실행 중` · `끝` · `실패`)를 담으므로
+   * 끝난 승인 줄이 결정 결과를 먼저 보여 주고 실행 상태를 따로 구분할 때 읽는다(#7512).
+   */
+  approvalStatus?: ApprovalStatus;
+  /**
    * 워크스페이스 행동 승인의 레지스트리 id(`payload.action.id`), 서버 행이 실었을 때만. 행 문장(`predicate`)이 이 id로 만들어지는 것과
    * 같은 값이고, `approvalOpensOnCard`가 닫힌 목록에서 찾는 열쇠다. 그 밖의 승인(`tool_call`·`work.spawn`)에는 없다.
    */
@@ -431,7 +440,8 @@ export function approvalItem(
 ): FeedItem {
   // 모르는 상태 낱말(서버가 새 상태를 더한 경우)은 닫힌 다섯 중 하나로 우기지 않는다: 결정 컨트롤도
   // 결과 낱말도 없는 조용한 행이다. `requestBundleState`에 넘기면 「생각 중」으로 읽혀 거짓을 말한다.
-  const known = parseApprovalStatus(approval.status) !== null;
+  const parsedStatus = parseApprovalStatus(approval.status);
+  const known = parsedStatus !== null;
   const state = requestBundleState({
     ...context,
     status: approval.status,
@@ -468,6 +478,7 @@ export function approvalItem(
     ...(approval.decisionMode !== undefined
       ? { decisionMode: approval.decisionMode }
       : {}),
+    ...(parsedStatus !== null ? { approvalStatus: parsedStatus } : {}),
     ...(approval.workspaceActionId !== undefined
       ? { workspaceActionId: approval.workspaceActionId }
       : {}),

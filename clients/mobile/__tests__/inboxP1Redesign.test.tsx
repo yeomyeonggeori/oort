@@ -1,4 +1,7 @@
-import type {Member, MembershipRole} from '@momo/core/lib/api';
+import {contrast} from '@momo/core/design/color';
+import {approvalItem} from '@momo/core/features/inbox/model';
+import {makeDirectory} from '@momo/core/features/workspace/directory';
+import type {Approval, Member, MembershipRole, RosterMember} from '@momo/core/lib/api';
 import type {MessageKey} from '@momo/core/i18n/generated/messages';
 import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
 import {catalog as esCatalog} from '@momo/core/i18n/generated/es-419';
@@ -26,7 +29,11 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {BUTTON_MAX_SCALE} from '../src/design/atoms';
-import {FEED_ROW, TOUCH_TARGET} from '../src/design/tokens';
+import {DEFAULT_THEME_ID} from '../src/design/ds2Tokens';
+import {FixedScheme} from '../src/design/theme';
+import {FEED_ROW, paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
+import {ApprovalDecision} from '../src/features/inbox/ApprovalDecision';
+import {feedItemRowView, teamMemoryNoticeRowView} from '../src/features/inbox/inboxRowModel';
 import {
   ConnectionProvider,
   NO_FEED,
@@ -746,7 +753,10 @@ describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 �
     const doneWell = screen.getByTestId('inbox-done-todo-well');
     expect(within(doneWell).getByTestId(`feed-row-approval:${AP_SETTLED}`)).toBeTruthy();
     // 끝난 결정에는 결정 단추가 없고 칩 수에도 더하지 않는다.
-    expect(within(doneWell).queryByLabelText(/^승인/)).toBeNull();
+    expect(within(doneWell).queryByTestId(`inbox-approval-${AP_SETTLED}-actions`)).toBeNull();
+    expect(within(doneWell).queryByTestId(`inbox-approval-${AP_SETTLED}-approve`)).toBeNull();
+    expect(within(doneWell).queryByTestId(`inbox-approval-${AP_SETTLED}-reject`)).toBeNull();
+    expect(within(doneWell).queryByLabelText(/승인$|거부$/)).toBeNull();
     expect(
       within(screen.getByTestId('inbox-tab-needs-action')).getByTestId('inbox-tab-count-needs-action'),
     ).toHaveTextContent('1');
@@ -1238,6 +1248,11 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
     'inbox.row.sourceApprovalUnknown',
     'inbox.row.sourceExpressionSetUnknown',
     'inbox.row.agentActorAria',
+    'inbox.row.decisionApproved',
+    'inbox.row.decisionRejected',
+    'inbox.row.decisionExpired',
+    'inbox.row.decisionCancelled',
+    'inbox.row.executionStatusAria',
     'inbox.section.seeAll',
     'inbox.section.today',
     'inbox.section.earlier',
@@ -1259,7 +1274,7 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
     'inbox.signal.adminOnlyNotice',
   ];
 
-  it('새 문구 22개 키가 7개 언어 사전 모두에 비어 있지 않게 들어 있다', () => {
+  it('새 문구 27개 키가 7개 언어 사전 모두에 비어 있지 않게 들어 있다', () => {
     const catalogs = [
       ['ko-KR', koCatalog],
       ['en-US', enCatalog],
@@ -1621,4 +1636,468 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
       expect(screen.getByTestId('header-title')).toHaveTextContent('인박스');
     },
   );
+});
+
+// =============================================================================
+// 화면 검수 r1 수리 회귀 시험 (High 2건 · Medium 4건)
+// =============================================================================
+describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기억 출처·에이전트 표식, 402 헤더, 취소 경계', () => {
+  const koFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+  const enFormat = createMessageService({messageLocale: 'en-US', catalog: enCatalog}).formatMessage;
+  const testDir = makeDirectory(makeRoster('owner') as RosterMember[]);
+
+  it('High ① · Medium ③: 같은 승인 요청의 승인·거부·만료가 낭독에서 서로 다르게 읽히고 결정 결과가 실행 상태보다 먼저 선다', async () => {
+    const baseApproval = (status: Approval['status'], id: string): Approval => ({
+      id,
+      workspaceId: WS,
+      runId: 'run-r1',
+      channelId: CH_GENERAL,
+      requestedBy: BOT,
+      actionType: 'tool_call',
+      toolName: 'work.session.end',
+      status,
+      decidedBy: status === 'expired' ? undefined : ME,
+      decidedAtMs: NOW - HOUR,
+      expiresAtMs: NOW - HOUR + 5 * MIN,
+      createdAtMs: NOW - 2 * HOUR,
+    });
+    const botActor = {name: '김인턴', handle: 'kim-intern', isAgent: true, ownerName: '한지후'};
+
+    const approvedRow = feedItemRowView({
+      item: approvalItem(koFormat, baseApproval('approved', 'ap-a'), botActor, 'agent-lab', NOW),
+      formatMessage: koFormat,
+      directory: testDir,
+    });
+    const approvedDoneRow = feedItemRowView({
+      item: approvalItem(koFormat, baseApproval('approved', 'ap-d'), botActor, 'agent-lab', NOW, {
+        run: {phase: 'succeeded'},
+      }),
+      formatMessage: koFormat,
+      directory: testDir,
+    });
+    const approvedFailedRow = feedItemRowView({
+      item: approvalItem(koFormat, baseApproval('approved', 'ap-f'), botActor, 'agent-lab', NOW, {
+        run: {phase: 'failed'},
+      }),
+      formatMessage: koFormat,
+      directory: testDir,
+    });
+    const rejectedRow = feedItemRowView({
+      item: approvalItem(koFormat, baseApproval('rejected', 'ap-r'), botActor, 'agent-lab', NOW),
+      formatMessage: koFormat,
+      directory: testDir,
+    });
+    const expiredRow = feedItemRowView({
+      item: approvalItem(koFormat, baseApproval('expired', 'ap-e'), botActor, 'agent-lab', NOW),
+      formatMessage: koFormat,
+      directory: testDir,
+    });
+
+    // 같은 요청의 세 상태(승인 · 거부 · 만료)가 낭독에서 서로 다르게 읽힌다.
+    expect(
+      new Set([
+        approvedRow.accessibilityLabel,
+        rejectedRow.accessibilityLabel,
+        expiredRow.accessibilityLabel,
+      ]).size,
+    ).toBe(3);
+
+    // 낭독: 결정 결과가 맨 앞에 오고, 실행 상태는 따로 구분한다.
+    expect(approvedRow.accessibilityLabel.startsWith('승인함.')).toBe(true);
+    expect(approvedRow.accessibilityLabel).toContain('실행 상태: 실행 중');
+    expect(approvedRow.accessibilityLabel.indexOf('승인함')).toBeLessThan(
+      approvedRow.accessibilityLabel.indexOf('실행 상태: 실행 중'),
+    );
+    expect(approvedDoneRow.accessibilityLabel.startsWith('승인함.')).toBe(true);
+    expect(approvedDoneRow.accessibilityLabel).toContain('실행 상태: 끝');
+    expect(approvedFailedRow.accessibilityLabel.startsWith('승인함.')).toBe(true);
+    expect(approvedFailedRow.accessibilityLabel).toContain('실행 상태: 실패');
+
+    expect(rejectedRow.accessibilityLabel.startsWith('거부함.')).toBe(true);
+    expect(rejectedRow.accessibilityLabel).not.toContain('실행 상태');
+    expect(expiredRow.accessibilityLabel.startsWith('만료됨.')).toBe(true);
+    expect(expiredRow.accessibilityLabel).not.toContain('실행 상태');
+
+    // 화면 미리보기: 결정 결과가 실행 상태 · 요청보다 먼저 선다(한 줄 줄임표에서도 보존).
+    expect(approvedRow.preview.startsWith('승인함 · 실행 중 · ')).toBe(true);
+    expect(approvedRow.preview.indexOf('승인함')).toBeLessThan(approvedRow.preview.indexOf('실행 중'));
+    expect(approvedDoneRow.preview.startsWith('승인함 · 끝 · ')).toBe(true);
+    expect(approvedFailedRow.preview.startsWith('승인함 · 실패 · ')).toBe(true);
+    expect(rejectedRow.preview.startsWith('거부함 · ')).toBe(true);
+    expect(expiredRow.preview.startsWith('만료됨 · ')).toBe(true);
+
+    // 실제 InboxScreen(P1-A4 끝난 일) 통합 확인(한국어 + 영어 한글 0자).
+    const idApproved = 'eeeeeeee-2222-4111-8111-000000000001';
+    const idRejected = 'eeeeeeee-2222-4111-8111-000000000002';
+    const idExpired = 'eeeeeeee-2222-4111-8111-000000000003';
+    installFetch({
+      settledApprovals: [
+        wireApproval({id: idApproved, status: 'approved', decidedBy: ME, decidedAtMs: NOW - MIN}),
+      ],
+      rejectedApprovals: [
+        wireApproval({id: idRejected, status: 'rejected', decidedBy: ME, decidedAtMs: NOW - 2 * MIN}),
+      ],
+      expiredApprovals: [
+        wireApproval({id: idExpired, status: 'expired', decidedAtMs: NOW - 3 * MIN}),
+      ],
+    });
+    mountInbox({initialTab: 'needs-action'});
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+
+    const doneApprovedBtn = within(
+      screen.getByTestId(`feed-row-approval:${idApproved}`),
+    ).getByRole('button');
+    const doneRejectedBtn = within(
+      screen.getByTestId(`feed-row-approval:${idRejected}`),
+    ).getByRole('button');
+    const doneExpiredBtn = within(
+      screen.getByTestId(`feed-row-approval:${idExpired}`),
+    ).getByRole('button');
+
+    expect(doneApprovedBtn.props.accessibilityLabel).toMatch(/^승인함\./);
+    expect(doneApprovedBtn.props.accessibilityLabel).toContain('실행 상태: 실행 중');
+    expect(doneRejectedBtn.props.accessibilityLabel).toMatch(/^거부함\./);
+    expect(doneExpiredBtn.props.accessibilityLabel).toMatch(/^만료됨\./);
+    expect(screen.getByTestId(`feed-preview-approval:${idApproved}`)).toHaveTextContent(
+      /^승인함 · 실행 중 · /,
+    );
+    expect(screen.getByTestId(`feed-preview-approval:${idRejected}`)).toHaveTextContent(/^거부함 · /);
+    expect(screen.getByTestId(`feed-preview-approval:${idExpired}`)).toHaveTextContent(/^만료됨 · /);
+
+    // 영어 로케일 확인(한글 0자 · Approved/Rejected/Expired 구분).
+    const enApproved = feedItemRowView({
+      item: approvalItem(
+        enFormat,
+        baseApproval('approved', 'ap-en-a'),
+        {name: 'Kim Intern', handle: 'kim-intern', isAgent: true},
+        'agent-lab',
+        NOW,
+      ),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    const enRejected = feedItemRowView({
+      item: approvalItem(
+        enFormat,
+        baseApproval('rejected', 'ap-en-r'),
+        {name: 'Kim Intern', handle: 'kim-intern', isAgent: true},
+        'agent-lab',
+        NOW,
+      ),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    const enExpired = feedItemRowView({
+      item: approvalItem(
+        enFormat,
+        baseApproval('expired', 'ap-en-e'),
+        {name: 'Kim Intern', handle: 'kim-intern', isAgent: true},
+        'agent-lab',
+        NOW,
+      ),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    expect(enApproved.accessibilityLabel).toMatch(/^Approved\./);
+    expect(enApproved.accessibilityLabel).toContain('Execution status: Working');
+    expect(enApproved.preview).toMatch(/^Approved · Working · /);
+    expect(enRejected.accessibilityLabel).toMatch(/^Rejected\./);
+    expect(enExpired.accessibilityLabel).toMatch(/^Expired\./);
+    for (const row of [enApproved, enRejected, enExpired]) {
+      expect(row.accessibilityLabel).not.toMatch(/[가-힣]/);
+      expect(row.preview).not.toMatch(/[가-힣]/);
+    }
+  });
+
+  it('High ② · Medium ②: 팀 기억 알림은 안 읽음·읽음·영어 모두 종류만 남기고 실제 에이전트 이름일 때만 에이전트 표식을 더한다', async () => {
+    const rolloutNotice = {
+      id: 'tm-rollout',
+      kind: 'rollout_required' as const,
+      summaryLine: 'rollout',
+      createdAt: new Date(NOW - HOUR).toISOString(),
+      readAt: null,
+    };
+    const teammateReadNotice = {
+      id: 'tm-teammate-read',
+      kind: 'teammate_call_enabled' as const,
+      agentMemberId: BOT,
+      summaryLine: 'teammate',
+      createdAt: new Date(NOW - 2 * HOUR).toISOString(),
+      readAt: new Date(NOW - 90 * MIN).toISOString(),
+    };
+
+    // (a) 순수 모델: 실제 에이전트 vs 일반 「팀 기억」 vs 비에이전트 멤버
+    const agentView = teamMemoryNoticeRowView({
+      notice: {
+        id: 'tm-u1',
+        kind: 'teammate_call_enabled',
+        agentMemberId: BOT,
+        summaryLine: '',
+        createdAtMs: NOW - 2 * HOUR,
+        readAtMs: NOW - HOUR,
+      },
+      agentName: '김인턴',
+      agentIsAgent: true,
+      nowMs: NOW,
+      formatMessage: koFormat,
+    });
+    const rolloutView = teamMemoryNoticeRowView({
+      notice: {
+        id: 'tm-u2',
+        kind: 'rollout_required',
+        summaryLine: '',
+        createdAtMs: NOW - HOUR,
+        readAtMs: null,
+      },
+      nowMs: NOW,
+      formatMessage: koFormat,
+    });
+    const humanFallbackView = teamMemoryNoticeRowView({
+      notice: {
+        id: 'tm-u3',
+        kind: 'teammate_call_enabled',
+        agentMemberId: DAON,
+        summaryLine: '',
+        createdAtMs: NOW - HOUR,
+        readAtMs: null,
+      },
+      agentName: '다온',
+      agentIsAgent: false,
+      nowMs: NOW,
+      formatMessage: koFormat,
+    });
+    const missingMemberView = teamMemoryNoticeRowView({
+      notice: {
+        id: 'tm-u4',
+        kind: 'teammate_call_enabled',
+        agentMemberId: '00000000-0000-4000-8000-000000000999',
+        summaryLine: '',
+        createdAtMs: NOW - HOUR,
+        readAtMs: null,
+      },
+      agentName: undefined,
+      agentIsAgent: false,
+      nowMs: NOW,
+      formatMessage: koFormat,
+    });
+
+    expect(agentView.source).toBe('팀 기억 허용');
+    expect(rolloutView.source).toBe('팀 기억 허용');
+    expect(agentView.accessibilityLabel).toContain('팀 기억 허용, 김인턴, 에이전트, ');
+    expect(agentView.accessibilityLabel).not.toContain('처리할 일');
+    expect(rolloutView.accessibilityLabel).toContain('팀 기억 허용, 팀 기억, ');
+    expect(rolloutView.accessibilityLabel).not.toContain('팀 기억, 에이전트');
+    expect(rolloutView.accessibilityLabel).not.toContain('처리할 일');
+    expect(humanFallbackView.accessibilityLabel).toContain('팀 기억 허용, 다온, ');
+    expect(humanFallbackView.accessibilityLabel).not.toContain('다온, 에이전트');
+    expect(missingMemberView.title).toBe('팀 기억');
+    expect(missingMemberView.accessibilityLabel).toContain('팀 기억 허용, 팀 기억, ');
+    expect(missingMemberView.accessibilityLabel).not.toContain('팀 기억, 에이전트');
+
+    // (b) P1-A2(알림 2개) 및 P1-A4(처리할 일 — 지금 할 일 / 끝난 일) 한국어 확인
+    installFetch({
+      role: 'owner',
+      inboxItems: [],
+      teamMemoryNotices: [rolloutNotice, teammateReadNotice],
+    });
+    mountInbox();
+    await waitFor(
+      () => expect(screen.getAllByTestId(/^team-memory-notice-row-/)).toHaveLength(2),
+      SETTLE,
+    );
+    expect(screen.getByTestId('team-memory-notice-source-tm-rollout')).toHaveTextContent('팀 기억 허용');
+    expect(screen.getByTestId('team-memory-notice-source-tm-rollout')).not.toHaveTextContent(/처리할 일/);
+    expect(screen.getByTestId('team-memory-notice-source-tm-teammate-read')).toHaveTextContent('팀 기억 허용');
+    expect(screen.getByTestId('team-memory-notice-source-tm-teammate-read')).not.toHaveTextContent(/처리할 일/);
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-teammate-read').props.accessibilityLabel,
+    ).toContain('팀 기억 허용, 김인턴, 에이전트, ');
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-rollout').props.accessibilityLabel,
+    ).toContain('팀 기억 허용, 팀 기억, ');
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-rollout').props.accessibilityLabel,
+    ).not.toContain('팀 기억, 에이전트');
+
+    // 처리할 일 칩의 「끝난 일」에서도 「처리할 일 ·」이 붙지 않는다.
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+    const doneWell = screen.getByTestId('inbox-done-todo-well');
+    expect(within(doneWell).getByTestId('team-memory-notice-source-tm-teammate-read')).toHaveTextContent(
+      '팀 기억 허용',
+    );
+    expect(within(doneWell).getByTestId('team-memory-notice-source-tm-teammate-read')).not.toHaveTextContent(
+      /처리할 일/,
+    );
+    expect(
+      within(doneWell).getByTestId('team-memory-notice-press-tm-teammate-read').props
+        .accessibilityLabel,
+    ).toContain('김인턴, 에이전트');
+  });
+
+  it('High ② · Medium ② (영어): 팀 기억 알림은 Team memory access만 쓰고 Action needed 반복이 없으며 실제 에이전트에만 Agent 표식을 붙인다', async () => {
+    const rolloutNotice = {
+      id: 'tm-rollout',
+      kind: 'rollout_required' as const,
+      summaryLine: 'rollout',
+      createdAt: new Date(NOW - HOUR).toISOString(),
+      readAt: null,
+    };
+    const teammateReadNotice = {
+      id: 'tm-teammate-read',
+      kind: 'teammate_call_enabled' as const,
+      agentMemberId: BOT,
+      summaryLine: 'teammate',
+      createdAt: new Date(NOW - 2 * HOUR).toISOString(),
+      readAt: new Date(NOW - 90 * MIN).toISOString(),
+    };
+    installFetch({
+      role: 'owner',
+      inboxItems: [],
+      teamMemoryNotices: [rolloutNotice, teammateReadNotice],
+    });
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/roster')) {
+        return json(200, {
+          members: makeRoster('owner').map(m =>
+            m.id === BOT ? {...m, displayName: 'Code Review'} : m,
+          ),
+        });
+      }
+      return origFetch(url, init);
+    }) as unknown as typeof fetch;
+
+    mountInbox({locale: 'en-US', initialTab: 'needs-action'});
+    await waitFor(() => expect(screen.getByTestId('inbox-done-todo-well')).toBeTruthy(), SETTLE);
+    const enRolloutSource = screen.getByTestId('team-memory-notice-source-tm-rollout');
+    const enDoneSource = within(screen.getByTestId('inbox-done-todo-well')).getByTestId(
+      'team-memory-notice-source-tm-teammate-read',
+    );
+    expect(enRolloutSource).toHaveTextContent('Team memory access');
+    expect(enRolloutSource).not.toHaveTextContent(/Action needed/);
+    expect(enDoneSource).toHaveTextContent('Team memory access');
+    expect(enDoneSource).not.toHaveTextContent(/Action needed/);
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-teammate-read').props.accessibilityLabel,
+    ).toContain('Code Review, Agent');
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-teammate-read').props.accessibilityLabel,
+    ).not.toContain('Action needed');
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-rollout').props.accessibilityLabel,
+    ).toContain('Team memory access, Team memory, ');
+    expect(
+      screen.getByTestId('team-memory-notice-press-tm-rollout').props.accessibilityLabel,
+    ).not.toContain('Team memory, Agent');
+  });
+
+  it('Medium ①: 402pt 기본 글자에서 「지금 할 일」과 숫자가 한 텍스트로 묶여 숫자만 줄바꿈되지 않으며 큰 글자 줄바꿈은 유지된다', async () => {
+    const baseWindow = Dimensions.get('window');
+    const w402 = {...baseWindow, width: 402, height: 874, fontScale: 1.0};
+    Dimensions.set({window: w402, screen: w402});
+    try {
+      installFetch({
+        role: 'owner',
+        pendingApprovals: [wireApproval()],
+        teamMemoryNotices: [
+          {
+            id: 'tm-402',
+            kind: 'rollout_required',
+            summaryLine: 'rollout',
+            createdAt: new Date(NOW - HOUR).toISOString(),
+            readAt: null,
+          },
+        ],
+      });
+      mountInbox({initialTab: 'needs-action', signals: [makeSignals()[0]]});
+      await waitFor(
+        () => expect(screen.getByTestId('inbox-section-active-todo-count')).toHaveTextContent('3'),
+        SETTLE,
+      );
+
+      const header = screen.getByTestId('inbox-section-active-todo-header');
+      expect(StyleSheet.flatten(header.props.style).flexWrap).toBe('wrap');
+
+      const group = screen.getByTestId('inbox-section-active-todo-header-group');
+      const groupStyle = StyleSheet.flatten(group.props.style) ?? {};
+      expect(groupStyle.flexWrap).not.toBe('wrap');
+      expect(groupStyle.flexDirection).not.toBe('row');
+
+      // 제목과 숫자가 비분리 공백(\u00A0)으로 이어진 단일 Text 안에 함께 서고 numberOfLines 제한이 없다.
+      const titleNode = screen.getByTestId('inbox-section-active-todo-header-title');
+      expect(titleNode.props.numberOfLines).toBeUndefined();
+      expect(titleNode).toHaveTextContent('지금 할 일\u00A03');
+      const countNode = within(titleNode).getByTestId('inbox-section-active-todo-count');
+      expect(countNode).toHaveTextContent('3');
+    } finally {
+      cleanup();
+      Dimensions.set({window: baseWindow, screen: baseWindow});
+    }
+  });
+
+  it('Medium ④: 확인 상자의 「취소」 단추는 밝게·어둡게 모두 바탕과 갈리는 채움·경계를 가지며 확정 단추보다 약한 위계를 유지한다', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      const palette = paletteFrom(DEFAULT_THEME_ID, scheme);
+      for (const direction of ['approve', 'reject'] as const) {
+        const localClient = new QueryClient({
+          defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+        });
+        const view = render(
+          <QueryClientProvider client={localClient}>
+            <FixedScheme scheme={scheme}>
+              <SessionProvider member={SELF}>
+                <ApprovalDecision
+                  approvalId={AP_PENDING}
+                  confirmBeforeCommit
+                  initialConfirm={direction}
+                  onSettled={jest.fn()}
+                  testIDPrefix="confirm-r1"
+                />
+              </SessionProvider>
+            </FixedScheme>
+          </QueryClientProvider>,
+        );
+
+        const box = screen.getByTestId('confirm-r1-confirm');
+        const cancelBtn = screen.getByTestId('confirm-r1-confirm-cancel');
+        const commitBtn = screen.getByTestId('confirm-r1-confirm-commit');
+
+        const boxStyle = StyleSheet.flatten(box.props.style) ?? {};
+        const cancelStyle = StyleSheet.flatten(cancelBtn.props.style) ?? {};
+        const commitStyle = StyleSheet.flatten(commitBtn.props.style) ?? {};
+
+        // 바탕(surfaceMuted)과 다른 채움(surface) + 3:1 컨트롤 경계선(textFaint)
+        expect(boxStyle.backgroundColor).toBe(palette.surfaceMuted);
+        expect(cancelStyle.backgroundColor).toBe(palette.surface);
+        expect(cancelStyle.backgroundColor).not.toBe(boxStyle.backgroundColor);
+        expect(contrast(String(cancelStyle.backgroundColor), String(boxStyle.backgroundColor))).toBeGreaterThanOrEqual(
+          1.05,
+        );
+        expect(cancelStyle.borderWidth).toBe(1);
+        expect(cancelStyle.borderColor).toBe(palette.textFaint);
+        expect(contrast(String(cancelStyle.borderColor), String(boxStyle.backgroundColor))).toBeGreaterThanOrEqual(
+          3.0,
+        );
+
+        // 약한 위계 유지: 취소는 주/위험 채움이 아니고, 확정 단추만 주(primary) 또는 위험(dangerFill) 채움이다.
+        expect(cancelStyle.backgroundColor).not.toBe(palette.primary);
+        expect(cancelStyle.backgroundColor).not.toBe(palette.dangerFill);
+        expect(commitStyle.backgroundColor).toBe(
+          direction === 'approve' ? palette.primary : palette.dangerFill,
+        );
+
+        // 누름 영역 44pt + 큰 글자 상한 유지
+        const slop = cancelBtn.props.hitSlop as {top?: number; bottom?: number} | undefined;
+        expect(
+          Number(cancelStyle.minHeight ?? 0) + Number(slop?.top ?? 0) + Number(slop?.bottom ?? 0),
+        ).toBeGreaterThanOrEqual(TOUCH_TARGET);
+        const cancelLabel = within(cancelBtn).UNSAFE_getAllByType(Text)[0];
+        expect(cancelLabel.props.maxFontSizeMultiplier).toBe(BUTTON_MAX_SCALE);
+
+        view.unmount();
+        localClient.clear();
+      }
+    }
+  });
 });

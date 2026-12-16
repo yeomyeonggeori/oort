@@ -670,15 +670,16 @@ export default function InboxScreen({
     (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger') => {
       if (todo.kind === 'team-memory') {
         const noticeItem = todo.notice;
+        const agentMember =
+          noticeItem.agentMemberId !== undefined
+            ? memberFor(directoryQuery.directory, noticeItem.agentMemberId)
+            : null;
         return (
           <TeamMemoryNoticeRow
             key={todo.key}
             notice={noticeItem}
-            agentName={
-              noticeItem.agentMemberId !== undefined
-                ? memberFor(directoryQuery.directory, noticeItem.agentMemberId)?.displayName
-                : undefined
-            }
+            agentName={agentMember?.displayName}
+            agentIsAgent={agentMember?.kind === 'agent'}
             nowMs={nowMs}
             onPress={() => {
               markTeamMemoryNoticeRead(noticeItem);
@@ -995,6 +996,7 @@ export default function InboxScreen({
                       title: formatMessage('inbox.section.activeTodo'),
                       count: block.items.length,
                     })}
+                    testID="inbox-section-active-todo-header"
                     countTestID="inbox-section-active-todo-count"
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
@@ -1193,11 +1195,13 @@ function MailboxRow({
 function TeamMemoryNoticeRow({
   notice,
   agentName,
+  agentIsAgent,
   nowMs,
   onPress,
 }: {
   notice: TeamMemoryAdminNotice;
   agentName?: string;
+  agentIsAgent?: boolean;
   nowMs: number;
   onPress: () => void;
 }): React.JSX.Element {
@@ -1205,6 +1209,7 @@ function TeamMemoryNoticeRow({
   const view = teamMemoryNoticeRowView({
     notice,
     agentName,
+    agentIsAgent,
     nowMs,
     formatMessage,
   });
@@ -1395,6 +1400,7 @@ function FeedRow({
         onPress={onPress}
         accessibilityLabel={view.accessibilityLabel}
         sourceTestID={`feed-source-${item.key}`}
+        previewTestID={`feed-preview-${item.key}`}
       />
     </View>
   );

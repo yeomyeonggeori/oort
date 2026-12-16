@@ -5494,6 +5494,30 @@ export const catalog: MessageCatalog = {
       "value": "、エージェント"
     }
   ],
+  "inbox.row.decisionApproved": [
+    {
+      "type": 0,
+      "value": "承認済み"
+    }
+  ],
+  "inbox.row.decisionCancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル済み"
+    }
+  ],
+  "inbox.row.decisionExpired": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "inbox.row.decisionRejected": [
+    {
+      "type": 0,
+      "value": "拒否済み"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -5511,6 +5535,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "人"
+    }
+  ],
+  "inbox.row.executionStatusAria": [
+    {
+      "type": 0,
+      "value": "実行状態: "
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "inbox.row.previewAuthor": [

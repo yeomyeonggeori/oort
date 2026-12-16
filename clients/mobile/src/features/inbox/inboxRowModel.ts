@@ -12,7 +12,10 @@ import {
   mailboxSourceLine,
   SOURCE_DM_NAMES_MAX,
 } from '@momo/core/features/inbox/source';
-import {AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS} from '@momo/core/features/memory/agentGrantsCopyKeys';
+import {
+  AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
+} from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
   dmPeer,
   idKey,
@@ -233,28 +236,37 @@ export function mailboxRowView(input: {
 export function teamMemoryNoticeRowView(input: {
   notice: TeamMemoryAdminNotice;
   agentName?: string;
+  /** `agentName`이 실제 에이전트 멤버인지. 실제 에이전트일 때만 낭독에 에이전트 표식을 붙인다(#7512). */
+  agentIsAgent?: boolean;
   nowMs: number;
   formatMessage: FormatMessage;
 }): FeedRowPresentation {
-  const {notice, agentName, nowMs, formatMessage} = input;
+  const {notice, agentName, agentIsAgent, nowMs, formatMessage} = input;
   const unread = notice.readAtMs === null;
-  const title =
-    notice.kind === 'teammate_call_enabled' && agentName !== undefined
-      ? agentName
-      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
-  const source = formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.source);
+  const trimmedAgentName = agentName?.trim() ?? '';
+  const usesAgentName =
+    notice.kind === 'teammate_call_enabled' && trimmedAgentName !== '';
+  const title = usesAgentName
+    ? trimmedAgentName
+    : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
+  // 묶음(처리할 일 · 지금 할 일 · 끝난 일) 안의 줄이므로 출처에는 종류만 남긴다(R10 · R11 · #7512).
+  const source = formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
   const preview =
     notice.kind === 'teammate_call_enabled'
       ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
       : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.rolloutPreview);
   const time = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
+  const spokenActor =
+    usesAgentName && agentIsAgent !== false
+      ? formatMessage('inbox.row.agentActorAria', {name: title})
+      : title;
   const accessibilityLabel = formatMessage('inbox.mailbox.ariaLabel', {
     unread: unread ? 'one' : 'none',
     count: 0,
     showKind: 'no',
     kind: '',
     source,
-    actor: title,
+    actor: spokenActor,
     time,
     preview,
   });
@@ -270,6 +282,36 @@ export function teamMemoryNoticeRowView(input: {
     chevron: true,
     accessibilityLabel,
   };
+}
+
+function approvalDecisionLabel(
+  item: FeedItem,
+  formatMessage: FormatMessage,
+): string | null {
+  if (item.kind !== 'approval' || item.pending) return null;
+  switch (item.approvalStatus) {
+    case 'approved':
+      return formatMessage('inbox.row.decisionApproved');
+    case 'rejected':
+      return formatMessage('inbox.row.decisionRejected');
+    case 'expired':
+      return formatMessage('inbox.row.decisionExpired');
+    case 'cancelled':
+      return formatMessage('inbox.row.decisionCancelled');
+    default:
+      return item.outcome;
+  }
+}
+
+function approvalExecutionLabel(item: FeedItem): string | null {
+  if (
+    item.kind !== 'approval' ||
+    item.pending ||
+    item.approvalStatus !== 'approved'
+  ) {
+    return null;
+  }
+  return item.outcome;
 }
 
 export function feedItemRowView(input: {
@@ -302,7 +344,15 @@ export function feedItemRowView(input: {
       ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
       : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
-    preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+    if (!item.pending) {
+      const decision = approvalDecisionLabel(item, formatMessage);
+      const execution = approvalExecutionLabel(item);
+      // 결정 결과(승인함 · 거부함 · 만료됨 · 취소됨)를 실행 상태 · 요청보다 먼저 세워
+      // 한 줄 줄임표에서도 결과를 바로 읽을 수 있게 한다(#7512).
+      preview = [decision, execution, basePreview].filter(Boolean).join(' · ');
+    } else {
+      preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+    }
   } else if (item.kind === 'run') {
     source = formatMessage('inbox.row.sourceAgent', {
       channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage}),
@@ -313,7 +363,15 @@ export function feedItemRowView(input: {
         : {kind: 'fallback', isAgent: true, initial: firstInitial(title)};
     badge = 'done';
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
-    preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+    if (!item.pending) {
+      const decision = approvalDecisionLabel(item, formatMessage);
+      const execution = approvalExecutionLabel(item);
+      // 결정 결과(승인함 · 거부함 · 만료됨 · 취소됨)를 실행 상태 · 요청보다 먼저 세워
+      // 한 줄 줄임표에서도 결과를 바로 읽을 수 있게 한다(#7512).
+      preview = [decision, execution, basePreview].filter(Boolean).join(' · ');
+    } else {
+      preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+    }
   } else {
     source = feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage});
     lead =
@@ -329,7 +387,30 @@ export function feedItemRowView(input: {
     item.actorIsAgent || item.kind === 'run'
       ? formatMessage('inbox.row.agentActorAria', {name: title})
       : title;
-  const accessibilityLabel = `${spokenTitle} ${item.predicate}. ${item.channelLabel}. ${item.reason}`;
+  const decision = approvalDecisionLabel(item, formatMessage);
+  const execution = approvalExecutionLabel(item);
+  const executionAria =
+    execution !== null
+      ? formatMessage('inbox.row.executionStatusAria', {status: execution})
+      : null;
+  const spokenParts =
+    item.kind === 'approval' && !item.pending
+      ? [
+          decision,
+          `${spokenTitle} ${item.predicate}`,
+          executionAria,
+          item.channelLabel,
+          item.reason,
+        ]
+      : [
+          `${spokenTitle} ${item.predicate}`,
+          item.outcome,
+          item.channelLabel,
+          item.reason,
+        ];
+  const accessibilityLabel = spokenParts
+    .filter((part): part is string => part !== null && part.trim() !== '')
+    .join('. ');
 
   return {
     title,

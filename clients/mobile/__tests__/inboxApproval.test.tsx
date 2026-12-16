@@ -996,14 +996,17 @@ describe('RED PROOF ②: pending 아닌 항목에는 결정 컨트롤이 없다'
     });
     const pending = await openPendingRow();
     const settled = screen.getByTestId(`feed-row-approval:${SETTLED}`);
-    // 도구 승인은 결정 뒤 실행이 이어져요(요청 고리 §2.2). 결정 컨트롤은 없어요.
-    expect(settled).toHaveTextContent(/→ 실행 중/);
+    // 도구 승인은 결정 뒤 실행이 이어져요(요청 고리 §2.2). 결정 결과(승인함)가 실행 상태보다 먼저 서며 결정 컨트롤은 없어요.
+    expect(settled).toHaveTextContent(/승인함 · 실행 중/);
     // **test id가 아니라 라벨로 묻는다.** id는 `approvalId`에서 나오므로, 게이트가
     // 사라져 컨트롤이 id 없이 그려지면 id로 묻는 단언은 그것을 못 보고 초록으로
     // 남는다 (이 파일을 쓰면서 실제로 그 구멍에 한 번 빠졌다). 사람이 보는 것은
     // 라벨이고, 이 행에 「승인」이라고 적힌 버튼이 있으면 그것이 결함이다.
-    expect(within(settled).queryByLabelText(/^승인/)).toBeNull();
-    expect(within(settled).queryByLabelText(/^거부/)).toBeNull();
+    // 행 자체 낭독은 결정 결과(「승인함. …」)로 시작하므로 단추 라벨(「승인」/「… 승인」)을 정확히 묻는다.
+    expect(within(settled).queryByLabelText('승인')).toBeNull();
+    expect(within(settled).queryByLabelText('거부')).toBeNull();
+    expect(within(settled).queryByLabelText(/ 승인$/)).toBeNull();
+    expect(within(settled).queryByLabelText(/ 거부$/)).toBeNull();
     expect(within(settled).queryAllByRole('button')).toHaveLength(1); // 행 본문뿐
     // 그리고 대기 행에는 여전히 있다 — 이 단언이 없으면 위의 부재는 "아무 컨트롤도
     // 안 그렸다"로도 참이 된다.
