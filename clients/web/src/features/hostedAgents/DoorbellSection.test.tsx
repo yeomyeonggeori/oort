@@ -23,6 +23,11 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { connectionScene } from "@/testing/connectionViews";
 import { DoorbellSection } from "./DoorbellSection";
+import {
+  HOSTED_DOORBELL_MUTATION_KEY,
+  purgeHostedDoorbellMutations,
+} from "./doorbellScope";
+import { HOSTED_CREDENTIAL_MUTATION_KEY } from "./hostedCredentialScope";
 
 vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => {
   const actual =
@@ -784,5 +789,165 @@ describe("DoorbellSection (#7467)", () => {
       "서버에 닿지 못해 지금은 초인종을 바꾸거나 시험할 수 없어요."
     );
     expect(serverNote?.textContent).not.toContain("오프라인");
+  });
+
+  it("벨 시험(접수·403 거절·빈 404 서버 꺼짐) 요청은 화면을 닫으면 캐시에서 즉시 지워지고 다른 표면 요청만 남는다 (#7467)", async () => {
+    const locale = await makeLocale("ko-KR");
+    const FAKE_SECRET = "doorbell_fake_replace_key_9f2c4a71";
+    const registered = makeConnection({
+      doorbellUrl: "https://hooks.example.com/doorbell",
+      doorbellSecretMasked: "••••abcd",
+    });
+
+    async function seedUnrelatedMutation(client: QueryClient) {
+      const unrelated = client.getMutationCache().build(client, {
+        mutationKey: HOSTED_CREDENTIAL_MUTATION_KEY,
+        mutationFn: async () => ({ ok: true }),
+      });
+      await unrelated.execute(undefined);
+    }
+
+    function doorbellOrUnscoped(client: QueryClient) {
+      return client
+        .getMutationCache()
+        .getAll()
+        .filter(
+          (mutation) =>
+            JSON.stringify(mutation.options.mutationKey) !==
+            JSON.stringify(HOSTED_CREDENTIAL_MUTATION_KEY)
+        );
+    }
+
+    function unmountSection() {
+      if (root) {
+        act(() => root?.unmount());
+        root = null;
+      }
+      if (host) {
+        host.remove();
+        host = null;
+      }
+    }
+
+    function mountDoorbell(client: QueryClient) {
+      renderTree(
+        <LocaleProvider locale={locale}>
+          <QueryClientProvider client={client}>
+            <DoorbellSection
+              workspaceId={WS}
+              connectionId={CONN}
+              connection={registered}
+              loading={false}
+              offline={false}
+              writesLocked={false}
+            />
+          </QueryClientProvider>
+        </LocaleProvider>
+      );
+      setInputValue(
+        host!.querySelector('[data-testid="hosted-doorbell-secret"]') as HTMLInputElement,
+        FAKE_SECRET
+      );
+    }
+
+    // 1) 벨 시험 접수(200) — 닫기 전 요청이 캐시에 있고, 닫은 직후(queryClient.clear 전) 0건이 된다.
+    {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      await seedUnrelatedMutation(client);
+      vi.mocked(ringHostedDoorbell).mockResolvedValueOnce({
+        requestedAtMs: 1_700_000_000_000,
+        nextAllowedAtMs: 1_700_000_060_000,
+      });
+
+      mountDoorbell(client);
+      click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+      await flushMicrotasks();
+
+      const beforeClose = doorbellOrUnscoped(client);
+      expect(beforeClose).toHaveLength(1);
+      expect(beforeClose[0]?.options.mutationKey).toEqual(HOSTED_DOORBELL_MUTATION_KEY);
+      expect(beforeClose[0]?.gcTime).toBe(0);
+
+      unmountSection();
+
+      expect(doorbellOrUnscoped(client)).toHaveLength(0);
+      expect(client.getMutationCache().getAll()).toHaveLength(1);
+      expect(client.getMutationCache().getAll()[0]?.options.mutationKey).toEqual(
+        HOSTED_CREDENTIAL_MUTATION_KEY
+      );
+      expect(purgeHostedDoorbellMutations(client)).toBe(0);
+      client.clear();
+    }
+
+    // 2) 벨 시험 거절(403) — 닫기 전 요청이 캐시에 있고, 닫은 직후 해당 요청만 지워진다.
+    {
+      resetWakeCooldowns();
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      await seedUnrelatedMutation(client);
+      vi.mocked(ringHostedDoorbell).mockRejectedValueOnce(new ApiError(403, "forbidden"));
+
+      mountDoorbell(client);
+      click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+      await flushMicrotasks();
+
+      const beforeClose = doorbellOrUnscoped(client);
+      expect(beforeClose).toHaveLength(1);
+      expect(beforeClose[0]?.options.mutationKey).toEqual(HOSTED_DOORBELL_MUTATION_KEY);
+      expect(beforeClose[0]?.gcTime).toBe(0);
+
+      unmountSection();
+
+      expect(doorbellOrUnscoped(client)).toHaveLength(0);
+      expect(client.getMutationCache().getAll()).toHaveLength(1);
+      expect(client.getMutationCache().getAll()[0]?.options.mutationKey).toEqual(
+        HOSTED_CREDENTIAL_MUTATION_KEY
+      );
+      client.clear();
+    }
+
+    // 3) 벨 시험 거절(빈 404 서버 꺼짐) — 요청 중 캐시에 있었고, 시험 패널·섹션이 닫힌 직후 0건이 된다.
+    {
+      resetWakeCooldowns();
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      await seedUnrelatedMutation(client);
+      let rejectRing: ((error: unknown) => void) | null = null;
+      vi.mocked(ringHostedDoorbell).mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectRing = reject;
+          })
+      );
+
+      mountDoorbell(client);
+      click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+      await flushMicrotasks();
+
+      const inFlight = doorbellOrUnscoped(client);
+      expect(inFlight).toHaveLength(1);
+      expect(inFlight[0]?.options.mutationKey).toEqual(HOSTED_DOORBELL_MUTATION_KEY);
+      expect(inFlight[0]?.gcTime).toBe(0);
+
+      await act(async () => {
+        rejectRing?.(new ApiError(404, "HTTP 404"));
+      });
+      await flushMicrotasks();
+      expect(host!.querySelector('[data-testid="hosted-doorbell-gate-off"]')).not.toBeNull();
+      expect(doorbellOrUnscoped(client)).toHaveLength(0);
+
+      unmountSection();
+
+      expect(doorbellOrUnscoped(client)).toHaveLength(0);
+      expect(client.getMutationCache().getAll()).toHaveLength(1);
+      expect(client.getMutationCache().getAll()[0]?.options.mutationKey).toEqual(
+        HOSTED_CREDENTIAL_MUTATION_KEY
+      );
+      client.clear();
+    }
   });
 });

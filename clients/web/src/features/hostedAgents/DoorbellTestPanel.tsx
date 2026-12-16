@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
@@ -22,6 +22,10 @@ import {
   type DoorbellTestSession,
 } from "@momo/core/features/hostedAgents/doorbell";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import {
+  HOSTED_DOORBELL_MUTATION_SCOPE,
+  purgeHostedDoorbellMutations,
+} from "./doorbellScope";
 
 // =============================================================================
 // 초인종 벨 시험 패널 (#7467, ADR-0171 증보 · ADR-0200 D4).
@@ -61,10 +65,15 @@ export function DoorbellTestPanel({
   timeoutMs?: number;
 }) {
   const formatMessage = useFormatMessage();
+  const client = useQueryClient();
   const cooldownNoteId = useId();
   const [session, setSession] = useState<DoorbellTestSession | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [live, setLive] = useState("");
+
+  useEffect(() => () => {
+    purgeHostedDoorbellMutations(client);
+  }, [client]);
 
   const coolUntil = useWakeCooldownUntil(connectionId);
   const preliminaryNow = Date.now();
@@ -105,6 +114,7 @@ export function DoorbellTestPanel({
   }, [shouldPoll, pollIntervalMs, onRecheck]);
 
   const ring = useMutation({
+    ...HOSTED_DOORBELL_MUTATION_SCOPE,
     mutationFn: () => hostedAgentsApi.ringHostedDoorbell(workspaceId, connectionId),
     onSuccess: (result) => {
       const now = Date.now();

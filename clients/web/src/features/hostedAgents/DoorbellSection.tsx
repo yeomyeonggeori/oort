@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -110,8 +110,17 @@ export function DoorbellSection({
   const serverState = doorbellServerState(projection, gateClosed);
   const nowMs = useTickingNow(projection?.lastFiredAtMs !== undefined);
   const active = connection?.status === "active";
-  const handleRecheck =
-    onRecheck ?? (() => invalidateHostedConnection(client, workspaceId, connectionId));
+  const handleRecheck = useCallback(() => {
+    if (onRecheck) {
+      onRecheck();
+      return;
+    }
+    invalidateHostedConnection(client, workspaceId, connectionId);
+  }, [onRecheck, client, workspaceId, connectionId]);
+  const handleGateClosed = useCallback(() => {
+    setGateClosed(true);
+    setFailure(null);
+  }, []);
 
   function writeConnection(next: HostedAgentConnection) {
     const normId = normalizedId(next.id);
@@ -242,7 +251,7 @@ export function DoorbellSection({
     if (registerLocked || registering) return;
     setAttempted(true);
     setLive("");
-    if (doorbellUrlIssue(url) !== null || doorbellSecretIssue(secret) !== null) {
+    if (doorbellUrlIssue(url) !== null || doorbellSecretIssue(secretRef.current) !== null) {
       return;
     }
     setFailure(null);
@@ -401,10 +410,7 @@ export function DoorbellSection({
                 offline={offline}
                 locked={writesLocked || ownBusy}
                 lockReasonId={lockReasonId}
-                onGateClosed={() => {
-                  setGateClosed(true);
-                  setFailure(null);
-                }}
+                onGateClosed={handleGateClosed}
                 onRecheck={handleRecheck}
                 rechecking={rechecking}
                 pollIntervalMs={pollIntervalMs}
