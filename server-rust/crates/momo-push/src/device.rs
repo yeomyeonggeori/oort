@@ -602,6 +602,15 @@ pub async fn register_device(
                 true
             };
 
+            if previous_owner.is_some() {
+                crate::live_activity::end_device_live_activities_in_tx(
+                    conn,
+                    workspace_id,
+                    registration.device_id,
+                )
+                .await?;
+            }
+
             // 4) Rotate: invalidate every other still-active token on this
             //    (device, env) BEFORE upserting the incoming one. Rows are kept
             //    forever — push_dispatch_log references them.
@@ -806,6 +815,11 @@ pub async fn revoke_device(
             .await
             .map_err(DbError::from)?
             .rows_affected();
+
+            // ADR-0204 증보 8 R5 (#7520): close any active Live Activity on the revoked device
+            // under the same `device FOR UPDATE` lock.
+            crate::live_activity::end_device_live_activities_in_tx(conn, workspace_id, device_id)
+                .await?;
 
             sqlx::query(
                 "INSERT INTO audit_log \

@@ -363,6 +363,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
     ("agent_team_memory_notification", &["SELECT", "INSERT", "UPDATE"], "#7381"),
     ("hosted_quick_add_preview_consumption", &["SELECT", "INSERT", "DELETE"], "#7505"),
+    ("live_activity_registration", &["SELECT", "INSERT", "UPDATE", "DELETE"], "#7520"),
 ];
 
 /// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):

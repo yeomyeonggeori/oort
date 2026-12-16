@@ -165,6 +165,14 @@ pub async fn put(
             .await?;
             // 6. the closure watermark, for a device that does not know the floor yet
             close_dm_in_tx(conn, workspace_id, channel_id, member_id, stored - 1).await?;
+            // ADR-0204 증보 8 R3 (#7520): close leaving participant's active Live Activities in this DM.
+            momo_push::end_channel_member_live_activities_in_tx(
+                conn,
+                workspace_id,
+                channel_id,
+                member_id,
+            )
+            .await?;
             // 7. audit (only reached when the floor moved)
             write_audit(
                 conn,
