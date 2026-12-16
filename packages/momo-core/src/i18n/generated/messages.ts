@@ -3038,6 +3038,229 @@ export const messageKeys = [
   "huddleSurface.shortcut.resetNotice",
   "huddleSurface.sidebar.inCall",
   "huddleSurface.sidebar.joined",
+  "inboundWebhooks.confirm.cancel",
+  "inboundWebhooks.confirm.externalAuditNote",
+  "inboundWebhooks.confirm.externalCommit",
+  "inboundWebhooks.confirm.externalLead",
+  "inboundWebhooks.confirm.externalSecretAdvice",
+  "inboundWebhooks.confirm.externalTitle",
+  "inboundWebhooks.confirm.prAuditNote",
+  "inboundWebhooks.confirm.prBlockedReason",
+  "inboundWebhooks.confirm.prCommit",
+  "inboundWebhooks.confirm.prGuardSummary",
+  "inboundWebhooks.confirm.prLead",
+  "inboundWebhooks.confirm.prSecretsCheckLabel",
+  "inboundWebhooks.confirm.prSecretsRequired",
+  "inboundWebhooks.confirm.prTitle",
+  "inboundWebhooks.error.assignee",
+  "inboundWebhooks.error.automationNotSaved",
+  "inboundWebhooks.error.automationUpdateNotVerified",
+  "inboundWebhooks.error.create",
+  "inboundWebhooks.error.deliveries",
+  "inboundWebhooks.error.list",
+  "inboundWebhooks.error.revoke",
+  "inboundWebhooks.error.rotate",
+  "inboundWebhooks.error.status400",
+  "inboundWebhooks.error.status400Rotate",
+  "inboundWebhooks.error.status401",
+  "inboundWebhooks.error.status403",
+  "inboundWebhooks.error.status404Create",
+  "inboundWebhooks.error.status404Row",
+  "inboundWebhooks.error.status409",
+  "inboundWebhooks.error.status429",
+  "inboundWebhooks.error.statusGeneric",
+  "inboundWebhooks.error.test",
+  "inboundWebhooks.error.update",
+  "inboundWebhooks.error.wireShape",
+  "inboundWebhooks.form.agentHint",
+  "inboundWebhooks.form.agentIneligibleNotice",
+  "inboundWebhooks.form.agentLabel",
+  "inboundWebhooks.form.agentNone",
+  "inboundWebhooks.form.assigneeAutoOption",
+  "inboundWebhooks.form.assigneeHint",
+  "inboundWebhooks.form.assigneeLabel",
+  "inboundWebhooks.form.assigneePreviewAdminFallback",
+  "inboundWebhooks.form.assigneePreviewOther",
+  "inboundWebhooks.form.assigneePreviewOwner",
+  "inboundWebhooks.form.assigneePreviewOwnerSelf",
+  "inboundWebhooks.form.assigneePreviewSelf",
+  "inboundWebhooks.form.automationCollapsedNote",
+  "inboundWebhooks.form.automationLegend",
+  "inboundWebhooks.form.automationUnavailableNote",
+  "inboundWebhooks.form.branchProtectionOk",
+  "inboundWebhooks.form.branchProtectionUnknown",
+  "inboundWebhooks.form.cancelEdit",
+  "inboundWebhooks.form.channelHint",
+  "inboundWebhooks.form.channelLabel",
+  "inboundWebhooks.form.channelLostNotice",
+  "inboundWebhooks.form.channelNotFound",
+  "inboundWebhooks.form.channelRequired",
+  "inboundWebhooks.form.createLead",
+  "inboundWebhooks.form.createTitle",
+  "inboundWebhooks.form.editTitle",
+  "inboundWebhooks.form.excludedPathsFixed",
+  "inboundWebhooks.form.excludedPathsHint",
+  "inboundWebhooks.form.excludedPathsLabel",
+  "inboundWebhooks.form.excludedPathsPlaceholder",
+  "inboundWebhooks.form.externalHostNotice",
+  "inboundWebhooks.form.groupKeyHint",
+  "inboundWebhooks.form.groupKeyLabel",
+  "inboundWebhooks.form.groupKeyPlaceholder",
+  "inboundWebhooks.form.humanIneligibleNotice",
+  "inboundWebhooks.form.labelControlChar",
+  "inboundWebhooks.form.labelEmpty",
+  "inboundWebhooks.form.labelTooLong",
+  "inboundWebhooks.form.limitsSummary",
+  "inboundWebhooks.form.limitsTitle",
+  "inboundWebhooks.form.missingSelectedRepos",
+  "inboundWebhooks.form.modeLegend",
+  "inboundWebhooks.form.modeNativeDetail",
+  "inboundWebhooks.form.modeNativeLabel",
+  "inboundWebhooks.form.modeRawJsonDetail",
+  "inboundWebhooks.form.modeRawJsonLabel",
+  "inboundWebhooks.form.modeSlackDetail",
+  "inboundWebhooks.form.modeSlackLabel",
+  "inboundWebhooks.form.nameHint",
+  "inboundWebhooks.form.nameLabel",
+  "inboundWebhooks.form.namePlaceholder",
+  "inboundWebhooks.form.noAutoMergeNotice",
+  "inboundWebhooks.form.noAvailableChannels",
+  "inboundWebhooks.form.prReadinessBlocked",
+  "inboundWebhooks.form.reposEmpty",
+  "inboundWebhooks.form.reposLegend",
+  "inboundWebhooks.form.reposNeedForPr",
+  "inboundWebhooks.form.sameServerToolCaution",
+  "inboundWebhooks.form.saveAction",
+  "inboundWebhooks.form.saving",
+  "inboundWebhooks.form.severityInfo",
+  "inboundWebhooks.form.severityLabel",
+  "inboundWebhooks.form.severityNormal",
+  "inboundWebhooks.form.severityUrgent",
+  "inboundWebhooks.form.signalTypeAlert",
+  "inboundWebhooks.form.signalTypeFeedback",
+  "inboundWebhooks.form.signalTypeLabel",
+  "inboundWebhooks.form.signalTypeOther",
+  "inboundWebhooks.form.signalTypeSupport",
+  "inboundWebhooks.form.stageLegend",
+  "inboundWebhooks.form.stageNotifyDetail",
+  "inboundWebhooks.form.stageNotifyLabel",
+  "inboundWebhooks.form.stageOpenWorkDetail",
+  "inboundWebhooks.form.stageOpenWorkLabel",
+  "inboundWebhooks.form.stagePrDetail",
+  "inboundWebhooks.form.stagePrLabel",
+  "inboundWebhooks.form.unknownExecutionPlaceNotice",
+  "inboundWebhooks.form.writePermMissing",
+  "inboundWebhooks.form.writePermOk",
+  "inboundWebhooks.notes.native1",
+  "inboundWebhooks.notes.native2",
+  "inboundWebhooks.notes.native3",
+  "inboundWebhooks.notes.native4",
+  "inboundWebhooks.notes.rawJson1",
+  "inboundWebhooks.notes.rawJson2",
+  "inboundWebhooks.notes.rawJson3",
+  "inboundWebhooks.notes.rawJson4",
+  "inboundWebhooks.notes.slack1",
+  "inboundWebhooks.notes.slack2",
+  "inboundWebhooks.notes.slack3",
+  "inboundWebhooks.notes.slack4",
+  "inboundWebhooks.notes.summaryLabel",
+  "inboundWebhooks.reveal.addressLabel",
+  "inboundWebhooks.reveal.algorithmLabel",
+  "inboundWebhooks.reveal.copyAddressAction",
+  "inboundWebhooks.reveal.copySecretAction",
+  "inboundWebhooks.reveal.doneAction",
+  "inboundWebhooks.reveal.expiryHours",
+  "inboundWebhooks.reveal.expiryImmediate",
+  "inboundWebhooks.reveal.expiryMinutes",
+  "inboundWebhooks.reveal.headlineNative",
+  "inboundWebhooks.reveal.headlineUrlSecret",
+  "inboundWebhooks.reveal.keyIdLabel",
+  "inboundWebhooks.reveal.overlap24hNote",
+  "inboundWebhooks.reveal.overlapImmediateNote",
+  "inboundWebhooks.reveal.previousCredentialLabel",
+  "inboundWebhooks.reveal.secretLabel",
+  "inboundWebhooks.reveal.signatureVersionLabel",
+  "inboundWebhooks.reveal.unresolvableUrlNotice",
+  "inboundWebhooks.reveal.warningNative",
+  "inboundWebhooks.reveal.warningUrlSecret",
+  "inboundWebhooks.row.assignedAgentMeta",
+  "inboundWebhooks.row.assignedHumanMeta",
+  "inboundWebhooks.row.assigneeAcceptAction",
+  "inboundWebhooks.row.assigneeAcceptedBadge",
+  "inboundWebhooks.row.assigneeDeclineAction",
+  "inboundWebhooks.row.assigneeDeclinedBadge",
+  "inboundWebhooks.row.assigneePendingBadge",
+  "inboundWebhooks.row.assigneeTempNote",
+  "inboundWebhooks.row.automationPausedBanner",
+  "inboundWebhooks.row.automationPausedChip",
+  "inboundWebhooks.row.copyAddressAction",
+  "inboundWebhooks.row.createdDate",
+  "inboundWebhooks.row.deliveriesEmpty",
+  "inboundWebhooks.row.deliveriesLoading",
+  "inboundWebhooks.row.deliveriesMeta",
+  "inboundWebhooks.row.deliveriesNoBodyNote",
+  "inboundWebhooks.row.deliveriesOutcomeAccepted",
+  "inboundWebhooks.row.deliveriesOutcomeRejected",
+  "inboundWebhooks.row.deliveriesSignalId",
+  "inboundWebhooks.row.deliveriesTestBadge",
+  "inboundWebhooks.row.deliveriesTitle",
+  "inboundWebhooks.row.detailsToggle",
+  "inboundWebhooks.row.editSettingsAction",
+  "inboundWebhooks.row.lastReceivedLabel",
+  "inboundWebhooks.row.lastReceivedNever",
+  "inboundWebhooks.row.manualChip",
+  "inboundWebhooks.row.pauseAutomationAction",
+  "inboundWebhooks.row.pauseIngressAction",
+  "inboundWebhooks.row.pauseReasonDeclined",
+  "inboundWebhooks.row.pauseReasonFailures",
+  "inboundWebhooks.row.pauseReasonIneligible",
+  "inboundWebhooks.row.pauseReasonManual",
+  "inboundWebhooks.row.pauseReasonPrReject",
+  "inboundWebhooks.row.pauseReasonSwitch",
+  "inboundWebhooks.row.recreateAction",
+  "inboundWebhooks.row.recreateConfirmLabel",
+  "inboundWebhooks.row.recreateOverlap24h",
+  "inboundWebhooks.row.recreateOverlap24hDetail",
+  "inboundWebhooks.row.recreateOverlapImmediate",
+  "inboundWebhooks.row.recreateOverlapImmediateDetail",
+  "inboundWebhooks.row.recreateOverlapLegend",
+  "inboundWebhooks.row.recreateQuestion",
+  "inboundWebhooks.row.recreating",
+  "inboundWebhooks.row.rejectDuplicate",
+  "inboundWebhooks.row.rejectInvalidJson",
+  "inboundWebhooks.row.rejectModeDisabled",
+  "inboundWebhooks.row.rejectPaused",
+  "inboundWebhooks.row.rejectRateLimited",
+  "inboundWebhooks.row.rejectShapeExceeded",
+  "inboundWebhooks.row.rejectTooLarge",
+  "inboundWebhooks.row.rejectUnknown",
+  "inboundWebhooks.row.resumeAutomationAction",
+  "inboundWebhooks.row.resumeIngressAction",
+  "inboundWebhooks.row.revokeAction",
+  "inboundWebhooks.row.revokedDate",
+  "inboundWebhooks.row.revokeQuestion",
+  "inboundWebhooks.row.revoking",
+  "inboundWebhooks.row.snippetCopyAction",
+  "inboundWebhooks.row.snippetTitle",
+  "inboundWebhooks.row.stageMeta",
+  "inboundWebhooks.row.statusActive",
+  "inboundWebhooks.row.statusPaused",
+  "inboundWebhooks.row.statusRevoked",
+  "inboundWebhooks.row.testingSignal",
+  "inboundWebhooks.row.testSignalAction",
+  "inboundWebhooks.row.testSignalDone",
+  "inboundWebhooks.row.todayCountLabel",
+  "inboundWebhooks.row.urlSecretRecoveryHint",
+  "inboundWebhooks.section.busyCreateReason",
+  "inboundWebhooks.section.busyRowReason",
+  "inboundWebhooks.section.emptyDetail",
+  "inboundWebhooks.section.emptyHeadline",
+  "inboundWebhooks.section.introLine1",
+  "inboundWebhooks.section.introLine2",
+  "inboundWebhooks.section.noChannelCreateReason",
+  "inboundWebhooks.section.operatorOnlyContact",
+  "inboundWebhooks.section.operatorOnlyWho",
+  "inboundWebhooks.section.title",
   "inbox.action.loadMore",
   "inbox.action.markRead",
   "inbox.action.markUnread",
@@ -12273,6 +12496,285 @@ export const argumentSpecs = {
   "huddleSurface.sidebar.joined": {
     "count": "number"
   },
+  "inboundWebhooks.confirm.cancel": {},
+  "inboundWebhooks.confirm.externalAuditNote": {},
+  "inboundWebhooks.confirm.externalCommit": {},
+  "inboundWebhooks.confirm.externalLead": {
+    "agent": "string"
+  },
+  "inboundWebhooks.confirm.externalSecretAdvice": {},
+  "inboundWebhooks.confirm.externalTitle": {},
+  "inboundWebhooks.confirm.prAuditNote": {},
+  "inboundWebhooks.confirm.prBlockedReason": {},
+  "inboundWebhooks.confirm.prCommit": {},
+  "inboundWebhooks.confirm.prGuardSummary": {
+    "branchStatus": "string",
+    "writeStatus": "string"
+  },
+  "inboundWebhooks.confirm.prLead": {},
+  "inboundWebhooks.confirm.prSecretsCheckLabel": {},
+  "inboundWebhooks.confirm.prSecretsRequired": {},
+  "inboundWebhooks.confirm.prTitle": {},
+  "inboundWebhooks.error.assignee": {},
+  "inboundWebhooks.error.automationNotSaved": {},
+  "inboundWebhooks.error.automationUpdateNotVerified": {},
+  "inboundWebhooks.error.create": {},
+  "inboundWebhooks.error.deliveries": {},
+  "inboundWebhooks.error.list": {},
+  "inboundWebhooks.error.revoke": {},
+  "inboundWebhooks.error.rotate": {},
+  "inboundWebhooks.error.status400": {},
+  "inboundWebhooks.error.status400Rotate": {},
+  "inboundWebhooks.error.status401": {},
+  "inboundWebhooks.error.status403": {},
+  "inboundWebhooks.error.status404Create": {},
+  "inboundWebhooks.error.status404Row": {},
+  "inboundWebhooks.error.status409": {},
+  "inboundWebhooks.error.status429": {},
+  "inboundWebhooks.error.statusGeneric": {},
+  "inboundWebhooks.error.test": {},
+  "inboundWebhooks.error.update": {},
+  "inboundWebhooks.error.wireShape": {},
+  "inboundWebhooks.form.agentHint": {},
+  "inboundWebhooks.form.agentIneligibleNotice": {},
+  "inboundWebhooks.form.agentLabel": {},
+  "inboundWebhooks.form.agentNone": {},
+  "inboundWebhooks.form.assigneeAutoOption": {},
+  "inboundWebhooks.form.assigneeHint": {},
+  "inboundWebhooks.form.assigneeLabel": {},
+  "inboundWebhooks.form.assigneePreviewAdminFallback": {
+    "name": "string"
+  },
+  "inboundWebhooks.form.assigneePreviewOther": {
+    "name": "string"
+  },
+  "inboundWebhooks.form.assigneePreviewOwner": {
+    "name": "string"
+  },
+  "inboundWebhooks.form.assigneePreviewOwnerSelf": {},
+  "inboundWebhooks.form.assigneePreviewSelf": {},
+  "inboundWebhooks.form.automationCollapsedNote": {},
+  "inboundWebhooks.form.automationLegend": {},
+  "inboundWebhooks.form.automationUnavailableNote": {},
+  "inboundWebhooks.form.branchProtectionOk": {},
+  "inboundWebhooks.form.branchProtectionUnknown": {},
+  "inboundWebhooks.form.cancelEdit": {},
+  "inboundWebhooks.form.channelHint": {},
+  "inboundWebhooks.form.channelLabel": {},
+  "inboundWebhooks.form.channelLostNotice": {},
+  "inboundWebhooks.form.channelNotFound": {},
+  "inboundWebhooks.form.channelRequired": {},
+  "inboundWebhooks.form.createLead": {},
+  "inboundWebhooks.form.createTitle": {},
+  "inboundWebhooks.form.editTitle": {},
+  "inboundWebhooks.form.excludedPathsFixed": {},
+  "inboundWebhooks.form.excludedPathsHint": {},
+  "inboundWebhooks.form.excludedPathsLabel": {},
+  "inboundWebhooks.form.excludedPathsPlaceholder": {},
+  "inboundWebhooks.form.externalHostNotice": {},
+  "inboundWebhooks.form.groupKeyHint": {},
+  "inboundWebhooks.form.groupKeyLabel": {},
+  "inboundWebhooks.form.groupKeyPlaceholder": {},
+  "inboundWebhooks.form.humanIneligibleNotice": {},
+  "inboundWebhooks.form.labelControlChar": {},
+  "inboundWebhooks.form.labelEmpty": {},
+  "inboundWebhooks.form.labelTooLong": {
+    "max": "string"
+  },
+  "inboundWebhooks.form.limitsSummary": {
+    "daily": "number",
+    "dailyPr": "number",
+    "hourly": "number"
+  },
+  "inboundWebhooks.form.limitsTitle": {},
+  "inboundWebhooks.form.missingSelectedRepos": {},
+  "inboundWebhooks.form.modeLegend": {},
+  "inboundWebhooks.form.modeNativeDetail": {},
+  "inboundWebhooks.form.modeNativeLabel": {},
+  "inboundWebhooks.form.modeRawJsonDetail": {},
+  "inboundWebhooks.form.modeRawJsonLabel": {},
+  "inboundWebhooks.form.modeSlackDetail": {},
+  "inboundWebhooks.form.modeSlackLabel": {},
+  "inboundWebhooks.form.nameHint": {
+    "max": "string"
+  },
+  "inboundWebhooks.form.nameLabel": {},
+  "inboundWebhooks.form.namePlaceholder": {},
+  "inboundWebhooks.form.noAutoMergeNotice": {},
+  "inboundWebhooks.form.noAvailableChannels": {},
+  "inboundWebhooks.form.prReadinessBlocked": {},
+  "inboundWebhooks.form.reposEmpty": {},
+  "inboundWebhooks.form.reposLegend": {},
+  "inboundWebhooks.form.reposNeedForPr": {},
+  "inboundWebhooks.form.sameServerToolCaution": {},
+  "inboundWebhooks.form.saveAction": {},
+  "inboundWebhooks.form.saving": {},
+  "inboundWebhooks.form.severityInfo": {},
+  "inboundWebhooks.form.severityLabel": {},
+  "inboundWebhooks.form.severityNormal": {},
+  "inboundWebhooks.form.severityUrgent": {},
+  "inboundWebhooks.form.signalTypeAlert": {},
+  "inboundWebhooks.form.signalTypeFeedback": {},
+  "inboundWebhooks.form.signalTypeLabel": {},
+  "inboundWebhooks.form.signalTypeOther": {},
+  "inboundWebhooks.form.signalTypeSupport": {},
+  "inboundWebhooks.form.stageLegend": {},
+  "inboundWebhooks.form.stageNotifyDetail": {},
+  "inboundWebhooks.form.stageNotifyLabel": {},
+  "inboundWebhooks.form.stageOpenWorkDetail": {},
+  "inboundWebhooks.form.stageOpenWorkLabel": {},
+  "inboundWebhooks.form.stagePrDetail": {},
+  "inboundWebhooks.form.stagePrLabel": {},
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": {},
+  "inboundWebhooks.form.writePermMissing": {},
+  "inboundWebhooks.form.writePermOk": {},
+  "inboundWebhooks.notes.native1": {},
+  "inboundWebhooks.notes.native2": {},
+  "inboundWebhooks.notes.native3": {},
+  "inboundWebhooks.notes.native4": {},
+  "inboundWebhooks.notes.rawJson1": {},
+  "inboundWebhooks.notes.rawJson2": {},
+  "inboundWebhooks.notes.rawJson3": {},
+  "inboundWebhooks.notes.rawJson4": {},
+  "inboundWebhooks.notes.slack1": {},
+  "inboundWebhooks.notes.slack2": {},
+  "inboundWebhooks.notes.slack3": {},
+  "inboundWebhooks.notes.slack4": {},
+  "inboundWebhooks.notes.summaryLabel": {},
+  "inboundWebhooks.reveal.addressLabel": {},
+  "inboundWebhooks.reveal.algorithmLabel": {},
+  "inboundWebhooks.reveal.copyAddressAction": {},
+  "inboundWebhooks.reveal.copySecretAction": {},
+  "inboundWebhooks.reveal.doneAction": {},
+  "inboundWebhooks.reveal.expiryHours": {
+    "hours": "number"
+  },
+  "inboundWebhooks.reveal.expiryImmediate": {},
+  "inboundWebhooks.reveal.expiryMinutes": {
+    "minutes": "number"
+  },
+  "inboundWebhooks.reveal.headlineNative": {},
+  "inboundWebhooks.reveal.headlineUrlSecret": {},
+  "inboundWebhooks.reveal.keyIdLabel": {},
+  "inboundWebhooks.reveal.overlap24hNote": {},
+  "inboundWebhooks.reveal.overlapImmediateNote": {},
+  "inboundWebhooks.reveal.previousCredentialLabel": {},
+  "inboundWebhooks.reveal.secretLabel": {},
+  "inboundWebhooks.reveal.signatureVersionLabel": {},
+  "inboundWebhooks.reveal.unresolvableUrlNotice": {},
+  "inboundWebhooks.reveal.warningNative": {},
+  "inboundWebhooks.reveal.warningUrlSecret": {},
+  "inboundWebhooks.row.assignedAgentMeta": {
+    "name": "string"
+  },
+  "inboundWebhooks.row.assignedHumanMeta": {
+    "name": "string"
+  },
+  "inboundWebhooks.row.assigneeAcceptAction": {},
+  "inboundWebhooks.row.assigneeAcceptedBadge": {},
+  "inboundWebhooks.row.assigneeDeclineAction": {},
+  "inboundWebhooks.row.assigneeDeclinedBadge": {},
+  "inboundWebhooks.row.assigneePendingBadge": {},
+  "inboundWebhooks.row.assigneeTempNote": {
+    "admin": "string",
+    "nominee": "string"
+  },
+  "inboundWebhooks.row.automationPausedBanner": {},
+  "inboundWebhooks.row.automationPausedChip": {},
+  "inboundWebhooks.row.copyAddressAction": {},
+  "inboundWebhooks.row.createdDate": {
+    "date": "string"
+  },
+  "inboundWebhooks.row.deliveriesEmpty": {},
+  "inboundWebhooks.row.deliveriesLoading": {},
+  "inboundWebhooks.row.deliveriesMeta": {
+    "bytes": "number",
+    "redacted": "number"
+  },
+  "inboundWebhooks.row.deliveriesNoBodyNote": {},
+  "inboundWebhooks.row.deliveriesOutcomeAccepted": {},
+  "inboundWebhooks.row.deliveriesOutcomeRejected": {},
+  "inboundWebhooks.row.deliveriesSignalId": {
+    "id": "string"
+  },
+  "inboundWebhooks.row.deliveriesTestBadge": {},
+  "inboundWebhooks.row.deliveriesTitle": {
+    "limit": "number"
+  },
+  "inboundWebhooks.row.detailsToggle": {},
+  "inboundWebhooks.row.editSettingsAction": {},
+  "inboundWebhooks.row.lastReceivedLabel": {
+    "value": "string"
+  },
+  "inboundWebhooks.row.lastReceivedNever": {},
+  "inboundWebhooks.row.manualChip": {},
+  "inboundWebhooks.row.pauseAutomationAction": {},
+  "inboundWebhooks.row.pauseIngressAction": {},
+  "inboundWebhooks.row.pauseReasonDeclined": {},
+  "inboundWebhooks.row.pauseReasonFailures": {},
+  "inboundWebhooks.row.pauseReasonIneligible": {},
+  "inboundWebhooks.row.pauseReasonManual": {},
+  "inboundWebhooks.row.pauseReasonPrReject": {},
+  "inboundWebhooks.row.pauseReasonSwitch": {},
+  "inboundWebhooks.row.recreateAction": {},
+  "inboundWebhooks.row.recreateConfirmLabel": {},
+  "inboundWebhooks.row.recreateOverlap24h": {},
+  "inboundWebhooks.row.recreateOverlap24hDetail": {},
+  "inboundWebhooks.row.recreateOverlapImmediate": {},
+  "inboundWebhooks.row.recreateOverlapImmediateDetail": {},
+  "inboundWebhooks.row.recreateOverlapLegend": {},
+  "inboundWebhooks.row.recreateQuestion": {
+    "label": "string"
+  },
+  "inboundWebhooks.row.recreating": {},
+  "inboundWebhooks.row.rejectDuplicate": {},
+  "inboundWebhooks.row.rejectInvalidJson": {},
+  "inboundWebhooks.row.rejectModeDisabled": {},
+  "inboundWebhooks.row.rejectPaused": {},
+  "inboundWebhooks.row.rejectRateLimited": {},
+  "inboundWebhooks.row.rejectShapeExceeded": {},
+  "inboundWebhooks.row.rejectTooLarge": {},
+  "inboundWebhooks.row.rejectUnknown": {
+    "code": "string"
+  },
+  "inboundWebhooks.row.resumeAutomationAction": {},
+  "inboundWebhooks.row.resumeIngressAction": {},
+  "inboundWebhooks.row.revokeAction": {},
+  "inboundWebhooks.row.revokedDate": {
+    "date": "string"
+  },
+  "inboundWebhooks.row.revokeQuestion": {
+    "label": "string"
+  },
+  "inboundWebhooks.row.revoking": {},
+  "inboundWebhooks.row.snippetCopyAction": {},
+  "inboundWebhooks.row.snippetTitle": {},
+  "inboundWebhooks.row.stageMeta": {
+    "stage": "string"
+  },
+  "inboundWebhooks.row.statusActive": {},
+  "inboundWebhooks.row.statusPaused": {},
+  "inboundWebhooks.row.statusRevoked": {},
+  "inboundWebhooks.row.testingSignal": {},
+  "inboundWebhooks.row.testSignalAction": {},
+  "inboundWebhooks.row.testSignalDone": {
+    "jobs": "number",
+    "prs": "number"
+  },
+  "inboundWebhooks.row.todayCountLabel": {
+    "count": "number"
+  },
+  "inboundWebhooks.row.urlSecretRecoveryHint": {},
+  "inboundWebhooks.section.busyCreateReason": {},
+  "inboundWebhooks.section.busyRowReason": {},
+  "inboundWebhooks.section.emptyDetail": {},
+  "inboundWebhooks.section.emptyHeadline": {},
+  "inboundWebhooks.section.introLine1": {},
+  "inboundWebhooks.section.introLine2": {},
+  "inboundWebhooks.section.noChannelCreateReason": {},
+  "inboundWebhooks.section.operatorOnlyContact": {},
+  "inboundWebhooks.section.operatorOnlyWho": {},
+  "inboundWebhooks.section.title": {},
   "inbox.action.loadMore": {},
   "inbox.action.markRead": {},
   "inbox.action.markUnread": {},
@@ -22321,6 +22823,229 @@ export interface MessageArgs {
   "huddleSurface.shortcut.resetNotice": { count: number; names: string };
   "huddleSurface.sidebar.inCall": { count: number };
   "huddleSurface.sidebar.joined": { count: number };
+  "inboundWebhooks.confirm.cancel": Record<string, never>;
+  "inboundWebhooks.confirm.externalAuditNote": Record<string, never>;
+  "inboundWebhooks.confirm.externalCommit": Record<string, never>;
+  "inboundWebhooks.confirm.externalLead": { agent: string };
+  "inboundWebhooks.confirm.externalSecretAdvice": Record<string, never>;
+  "inboundWebhooks.confirm.externalTitle": Record<string, never>;
+  "inboundWebhooks.confirm.prAuditNote": Record<string, never>;
+  "inboundWebhooks.confirm.prBlockedReason": Record<string, never>;
+  "inboundWebhooks.confirm.prCommit": Record<string, never>;
+  "inboundWebhooks.confirm.prGuardSummary": { branchStatus: string; writeStatus: string };
+  "inboundWebhooks.confirm.prLead": Record<string, never>;
+  "inboundWebhooks.confirm.prSecretsCheckLabel": Record<string, never>;
+  "inboundWebhooks.confirm.prSecretsRequired": Record<string, never>;
+  "inboundWebhooks.confirm.prTitle": Record<string, never>;
+  "inboundWebhooks.error.assignee": Record<string, never>;
+  "inboundWebhooks.error.automationNotSaved": Record<string, never>;
+  "inboundWebhooks.error.automationUpdateNotVerified": Record<string, never>;
+  "inboundWebhooks.error.create": Record<string, never>;
+  "inboundWebhooks.error.deliveries": Record<string, never>;
+  "inboundWebhooks.error.list": Record<string, never>;
+  "inboundWebhooks.error.revoke": Record<string, never>;
+  "inboundWebhooks.error.rotate": Record<string, never>;
+  "inboundWebhooks.error.status400": Record<string, never>;
+  "inboundWebhooks.error.status400Rotate": Record<string, never>;
+  "inboundWebhooks.error.status401": Record<string, never>;
+  "inboundWebhooks.error.status403": Record<string, never>;
+  "inboundWebhooks.error.status404Create": Record<string, never>;
+  "inboundWebhooks.error.status404Row": Record<string, never>;
+  "inboundWebhooks.error.status409": Record<string, never>;
+  "inboundWebhooks.error.status429": Record<string, never>;
+  "inboundWebhooks.error.statusGeneric": Record<string, never>;
+  "inboundWebhooks.error.test": Record<string, never>;
+  "inboundWebhooks.error.update": Record<string, never>;
+  "inboundWebhooks.error.wireShape": Record<string, never>;
+  "inboundWebhooks.form.agentHint": Record<string, never>;
+  "inboundWebhooks.form.agentIneligibleNotice": Record<string, never>;
+  "inboundWebhooks.form.agentLabel": Record<string, never>;
+  "inboundWebhooks.form.agentNone": Record<string, never>;
+  "inboundWebhooks.form.assigneeAutoOption": Record<string, never>;
+  "inboundWebhooks.form.assigneeHint": Record<string, never>;
+  "inboundWebhooks.form.assigneeLabel": Record<string, never>;
+  "inboundWebhooks.form.assigneePreviewAdminFallback": { name: string };
+  "inboundWebhooks.form.assigneePreviewOther": { name: string };
+  "inboundWebhooks.form.assigneePreviewOwner": { name: string };
+  "inboundWebhooks.form.assigneePreviewOwnerSelf": Record<string, never>;
+  "inboundWebhooks.form.assigneePreviewSelf": Record<string, never>;
+  "inboundWebhooks.form.automationCollapsedNote": Record<string, never>;
+  "inboundWebhooks.form.automationLegend": Record<string, never>;
+  "inboundWebhooks.form.automationUnavailableNote": Record<string, never>;
+  "inboundWebhooks.form.branchProtectionOk": Record<string, never>;
+  "inboundWebhooks.form.branchProtectionUnknown": Record<string, never>;
+  "inboundWebhooks.form.cancelEdit": Record<string, never>;
+  "inboundWebhooks.form.channelHint": Record<string, never>;
+  "inboundWebhooks.form.channelLabel": Record<string, never>;
+  "inboundWebhooks.form.channelLostNotice": Record<string, never>;
+  "inboundWebhooks.form.channelNotFound": Record<string, never>;
+  "inboundWebhooks.form.channelRequired": Record<string, never>;
+  "inboundWebhooks.form.createLead": Record<string, never>;
+  "inboundWebhooks.form.createTitle": Record<string, never>;
+  "inboundWebhooks.form.editTitle": Record<string, never>;
+  "inboundWebhooks.form.excludedPathsFixed": Record<string, never>;
+  "inboundWebhooks.form.excludedPathsHint": Record<string, never>;
+  "inboundWebhooks.form.excludedPathsLabel": Record<string, never>;
+  "inboundWebhooks.form.excludedPathsPlaceholder": Record<string, never>;
+  "inboundWebhooks.form.externalHostNotice": Record<string, never>;
+  "inboundWebhooks.form.groupKeyHint": Record<string, never>;
+  "inboundWebhooks.form.groupKeyLabel": Record<string, never>;
+  "inboundWebhooks.form.groupKeyPlaceholder": Record<string, never>;
+  "inboundWebhooks.form.humanIneligibleNotice": Record<string, never>;
+  "inboundWebhooks.form.labelControlChar": Record<string, never>;
+  "inboundWebhooks.form.labelEmpty": Record<string, never>;
+  "inboundWebhooks.form.labelTooLong": { max: string };
+  "inboundWebhooks.form.limitsSummary": { daily: number; dailyPr: number; hourly: number };
+  "inboundWebhooks.form.limitsTitle": Record<string, never>;
+  "inboundWebhooks.form.missingSelectedRepos": Record<string, never>;
+  "inboundWebhooks.form.modeLegend": Record<string, never>;
+  "inboundWebhooks.form.modeNativeDetail": Record<string, never>;
+  "inboundWebhooks.form.modeNativeLabel": Record<string, never>;
+  "inboundWebhooks.form.modeRawJsonDetail": Record<string, never>;
+  "inboundWebhooks.form.modeRawJsonLabel": Record<string, never>;
+  "inboundWebhooks.form.modeSlackDetail": Record<string, never>;
+  "inboundWebhooks.form.modeSlackLabel": Record<string, never>;
+  "inboundWebhooks.form.nameHint": { max: string };
+  "inboundWebhooks.form.nameLabel": Record<string, never>;
+  "inboundWebhooks.form.namePlaceholder": Record<string, never>;
+  "inboundWebhooks.form.noAutoMergeNotice": Record<string, never>;
+  "inboundWebhooks.form.noAvailableChannels": Record<string, never>;
+  "inboundWebhooks.form.prReadinessBlocked": Record<string, never>;
+  "inboundWebhooks.form.reposEmpty": Record<string, never>;
+  "inboundWebhooks.form.reposLegend": Record<string, never>;
+  "inboundWebhooks.form.reposNeedForPr": Record<string, never>;
+  "inboundWebhooks.form.sameServerToolCaution": Record<string, never>;
+  "inboundWebhooks.form.saveAction": Record<string, never>;
+  "inboundWebhooks.form.saving": Record<string, never>;
+  "inboundWebhooks.form.severityInfo": Record<string, never>;
+  "inboundWebhooks.form.severityLabel": Record<string, never>;
+  "inboundWebhooks.form.severityNormal": Record<string, never>;
+  "inboundWebhooks.form.severityUrgent": Record<string, never>;
+  "inboundWebhooks.form.signalTypeAlert": Record<string, never>;
+  "inboundWebhooks.form.signalTypeFeedback": Record<string, never>;
+  "inboundWebhooks.form.signalTypeLabel": Record<string, never>;
+  "inboundWebhooks.form.signalTypeOther": Record<string, never>;
+  "inboundWebhooks.form.signalTypeSupport": Record<string, never>;
+  "inboundWebhooks.form.stageLegend": Record<string, never>;
+  "inboundWebhooks.form.stageNotifyDetail": Record<string, never>;
+  "inboundWebhooks.form.stageNotifyLabel": Record<string, never>;
+  "inboundWebhooks.form.stageOpenWorkDetail": Record<string, never>;
+  "inboundWebhooks.form.stageOpenWorkLabel": Record<string, never>;
+  "inboundWebhooks.form.stagePrDetail": Record<string, never>;
+  "inboundWebhooks.form.stagePrLabel": Record<string, never>;
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": Record<string, never>;
+  "inboundWebhooks.form.writePermMissing": Record<string, never>;
+  "inboundWebhooks.form.writePermOk": Record<string, never>;
+  "inboundWebhooks.notes.native1": Record<string, never>;
+  "inboundWebhooks.notes.native2": Record<string, never>;
+  "inboundWebhooks.notes.native3": Record<string, never>;
+  "inboundWebhooks.notes.native4": Record<string, never>;
+  "inboundWebhooks.notes.rawJson1": Record<string, never>;
+  "inboundWebhooks.notes.rawJson2": Record<string, never>;
+  "inboundWebhooks.notes.rawJson3": Record<string, never>;
+  "inboundWebhooks.notes.rawJson4": Record<string, never>;
+  "inboundWebhooks.notes.slack1": Record<string, never>;
+  "inboundWebhooks.notes.slack2": Record<string, never>;
+  "inboundWebhooks.notes.slack3": Record<string, never>;
+  "inboundWebhooks.notes.slack4": Record<string, never>;
+  "inboundWebhooks.notes.summaryLabel": Record<string, never>;
+  "inboundWebhooks.reveal.addressLabel": Record<string, never>;
+  "inboundWebhooks.reveal.algorithmLabel": Record<string, never>;
+  "inboundWebhooks.reveal.copyAddressAction": Record<string, never>;
+  "inboundWebhooks.reveal.copySecretAction": Record<string, never>;
+  "inboundWebhooks.reveal.doneAction": Record<string, never>;
+  "inboundWebhooks.reveal.expiryHours": { hours: number };
+  "inboundWebhooks.reveal.expiryImmediate": Record<string, never>;
+  "inboundWebhooks.reveal.expiryMinutes": { minutes: number };
+  "inboundWebhooks.reveal.headlineNative": Record<string, never>;
+  "inboundWebhooks.reveal.headlineUrlSecret": Record<string, never>;
+  "inboundWebhooks.reveal.keyIdLabel": Record<string, never>;
+  "inboundWebhooks.reveal.overlap24hNote": Record<string, never>;
+  "inboundWebhooks.reveal.overlapImmediateNote": Record<string, never>;
+  "inboundWebhooks.reveal.previousCredentialLabel": Record<string, never>;
+  "inboundWebhooks.reveal.secretLabel": Record<string, never>;
+  "inboundWebhooks.reveal.signatureVersionLabel": Record<string, never>;
+  "inboundWebhooks.reveal.unresolvableUrlNotice": Record<string, never>;
+  "inboundWebhooks.reveal.warningNative": Record<string, never>;
+  "inboundWebhooks.reveal.warningUrlSecret": Record<string, never>;
+  "inboundWebhooks.row.assignedAgentMeta": { name: string };
+  "inboundWebhooks.row.assignedHumanMeta": { name: string };
+  "inboundWebhooks.row.assigneeAcceptAction": Record<string, never>;
+  "inboundWebhooks.row.assigneeAcceptedBadge": Record<string, never>;
+  "inboundWebhooks.row.assigneeDeclineAction": Record<string, never>;
+  "inboundWebhooks.row.assigneeDeclinedBadge": Record<string, never>;
+  "inboundWebhooks.row.assigneePendingBadge": Record<string, never>;
+  "inboundWebhooks.row.assigneeTempNote": { admin: string; nominee: string };
+  "inboundWebhooks.row.automationPausedBanner": Record<string, never>;
+  "inboundWebhooks.row.automationPausedChip": Record<string, never>;
+  "inboundWebhooks.row.copyAddressAction": Record<string, never>;
+  "inboundWebhooks.row.createdDate": { date: string };
+  "inboundWebhooks.row.deliveriesEmpty": Record<string, never>;
+  "inboundWebhooks.row.deliveriesLoading": Record<string, never>;
+  "inboundWebhooks.row.deliveriesMeta": { bytes: number; redacted: number };
+  "inboundWebhooks.row.deliveriesNoBodyNote": Record<string, never>;
+  "inboundWebhooks.row.deliveriesOutcomeAccepted": Record<string, never>;
+  "inboundWebhooks.row.deliveriesOutcomeRejected": Record<string, never>;
+  "inboundWebhooks.row.deliveriesSignalId": { id: string };
+  "inboundWebhooks.row.deliveriesTestBadge": Record<string, never>;
+  "inboundWebhooks.row.deliveriesTitle": { limit: number };
+  "inboundWebhooks.row.detailsToggle": Record<string, never>;
+  "inboundWebhooks.row.editSettingsAction": Record<string, never>;
+  "inboundWebhooks.row.lastReceivedLabel": { value: string };
+  "inboundWebhooks.row.lastReceivedNever": Record<string, never>;
+  "inboundWebhooks.row.manualChip": Record<string, never>;
+  "inboundWebhooks.row.pauseAutomationAction": Record<string, never>;
+  "inboundWebhooks.row.pauseIngressAction": Record<string, never>;
+  "inboundWebhooks.row.pauseReasonDeclined": Record<string, never>;
+  "inboundWebhooks.row.pauseReasonFailures": Record<string, never>;
+  "inboundWebhooks.row.pauseReasonIneligible": Record<string, never>;
+  "inboundWebhooks.row.pauseReasonManual": Record<string, never>;
+  "inboundWebhooks.row.pauseReasonPrReject": Record<string, never>;
+  "inboundWebhooks.row.pauseReasonSwitch": Record<string, never>;
+  "inboundWebhooks.row.recreateAction": Record<string, never>;
+  "inboundWebhooks.row.recreateConfirmLabel": Record<string, never>;
+  "inboundWebhooks.row.recreateOverlap24h": Record<string, never>;
+  "inboundWebhooks.row.recreateOverlap24hDetail": Record<string, never>;
+  "inboundWebhooks.row.recreateOverlapImmediate": Record<string, never>;
+  "inboundWebhooks.row.recreateOverlapImmediateDetail": Record<string, never>;
+  "inboundWebhooks.row.recreateOverlapLegend": Record<string, never>;
+  "inboundWebhooks.row.recreateQuestion": { label: string };
+  "inboundWebhooks.row.recreating": Record<string, never>;
+  "inboundWebhooks.row.rejectDuplicate": Record<string, never>;
+  "inboundWebhooks.row.rejectInvalidJson": Record<string, never>;
+  "inboundWebhooks.row.rejectModeDisabled": Record<string, never>;
+  "inboundWebhooks.row.rejectPaused": Record<string, never>;
+  "inboundWebhooks.row.rejectRateLimited": Record<string, never>;
+  "inboundWebhooks.row.rejectShapeExceeded": Record<string, never>;
+  "inboundWebhooks.row.rejectTooLarge": Record<string, never>;
+  "inboundWebhooks.row.rejectUnknown": { code: string };
+  "inboundWebhooks.row.resumeAutomationAction": Record<string, never>;
+  "inboundWebhooks.row.resumeIngressAction": Record<string, never>;
+  "inboundWebhooks.row.revokeAction": Record<string, never>;
+  "inboundWebhooks.row.revokedDate": { date: string };
+  "inboundWebhooks.row.revokeQuestion": { label: string };
+  "inboundWebhooks.row.revoking": Record<string, never>;
+  "inboundWebhooks.row.snippetCopyAction": Record<string, never>;
+  "inboundWebhooks.row.snippetTitle": Record<string, never>;
+  "inboundWebhooks.row.stageMeta": { stage: string };
+  "inboundWebhooks.row.statusActive": Record<string, never>;
+  "inboundWebhooks.row.statusPaused": Record<string, never>;
+  "inboundWebhooks.row.statusRevoked": Record<string, never>;
+  "inboundWebhooks.row.testingSignal": Record<string, never>;
+  "inboundWebhooks.row.testSignalAction": Record<string, never>;
+  "inboundWebhooks.row.testSignalDone": { jobs: number; prs: number };
+  "inboundWebhooks.row.todayCountLabel": { count: number };
+  "inboundWebhooks.row.urlSecretRecoveryHint": Record<string, never>;
+  "inboundWebhooks.section.busyCreateReason": Record<string, never>;
+  "inboundWebhooks.section.busyRowReason": Record<string, never>;
+  "inboundWebhooks.section.emptyDetail": Record<string, never>;
+  "inboundWebhooks.section.emptyHeadline": Record<string, never>;
+  "inboundWebhooks.section.introLine1": Record<string, never>;
+  "inboundWebhooks.section.introLine2": Record<string, never>;
+  "inboundWebhooks.section.noChannelCreateReason": Record<string, never>;
+  "inboundWebhooks.section.operatorOnlyContact": Record<string, never>;
+  "inboundWebhooks.section.operatorOnlyWho": Record<string, never>;
+  "inboundWebhooks.section.title": Record<string, never>;
   "inbox.action.loadMore": Record<string, never>;
   "inbox.action.markRead": Record<string, never>;
   "inbox.action.markUnread": Record<string, never>;

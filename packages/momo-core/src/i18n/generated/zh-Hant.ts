@@ -7059,6 +7059,1555 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inboundWebhooks.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "inboundWebhooks.confirm.externalAuditNote": [
+    {
+      "type": 0,
+      "value": "確認後記錄 1 筆外部執行稽核紀錄；取消則不做任何變更。"
+    }
+  ],
+  "inboundWebhooks.confirm.externalCommit": [
+    {
+      "type": 0,
+      "value": "確認外部執行"
+    }
+  ],
+  "inboundWebhooks.confirm.externalLead": [
+    {
+      "type": 0,
+      "value": "訊號內容將離開 oort。負責代理 ("
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ") 在外部執行，oort 無法限縮其工具。"
+    }
+  ],
+  "inboundWebhooks.confirm.externalSecretAdvice": [
+    {
+      "type": 0,
+      "value": "請勿在處理訊號的執行環境中存放無關密鑰或憑證。"
+    }
+  ],
+  "inboundWebhooks.confirm.externalTitle": [
+    {
+      "type": 0,
+      "value": "確認外部執行位置"
+    }
+  ],
+  "inboundWebhooks.confirm.prAuditNote": [
+    {
+      "type": 0,
+      "value": "確認後記錄 1 筆 PR 階段稽核紀錄；取消則不做任何變更。"
+    }
+  ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "確認 PR 階段前，所選全部儲存庫都必須已通過寫入權限核准並驗證分支保護。"
+    }
+  ],
+  "inboundWebhooks.confirm.prCommit": [
+    {
+      "type": 0,
+      "value": "確認 PR 階段"
+    }
+  ],
+  "inboundWebhooks.confirm.prGuardSummary": [
+    {
+      "type": 0,
+      "value": "排除路徑 .github/** 鎖定 · 寫入權限: "
+    },
+    {
+      "type": 1,
+      "value": "writeStatus"
+    },
+    {
+      "type": 0,
+      "value": " · 分支保護: "
+    },
+    {
+      "type": 1,
+      "value": "branchStatus"
+    }
+  ],
+  "inboundWebhooks.confirm.prLead": [
+    {
+      "type": 0,
+      "value": "外部訊號將在允許儲存庫建立新分支與 PR。無自動合併，由人工合併。"
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsCheckLabel": [
+    {
+      "type": 0,
+      "value": "PR 工作流程不含儲存庫密鑰，或需密鑰的作業位於須人工核准的環境密鑰之後。"
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsRequired": [
+    {
+      "type": 0,
+      "value": "請先勾選 PR 工作流程密鑰確認。"
+    }
+  ],
+  "inboundWebhooks.confirm.prTitle": [
+    {
+      "type": 0,
+      "value": "確認自動執行至 PR"
+    }
+  ],
+  "inboundWebhooks.error.assignee": [
+    {
+      "type": 0,
+      "value": "無法更新負責人接受狀態。"
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "位址已建立，但伺服器未儲存自動執行設定或確認稽核。請勿重複建立，先儲存下方一次性位址或在清單中撤銷。"
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "無法從伺服器回應中確認已更新的自動執行設定或確認稽核。請重新載入清單檢查目前狀態。"
+    }
+  ],
+  "inboundWebhooks.error.create": [
+    {
+      "type": 0,
+      "value": "無法建立位址。"
+    }
+  ],
+  "inboundWebhooks.error.deliveries": [
+    {
+      "type": 0,
+      "value": "無法載入接收紀錄。"
+    }
+  ],
+  "inboundWebhooks.error.list": [
+    {
+      "type": 0,
+      "value": "無法載入入站位址清單。"
+    }
+  ],
+  "inboundWebhooks.error.revoke": [
+    {
+      "type": 0,
+      "value": "無法撤銷位址。"
+    }
+  ],
+  "inboundWebhooks.error.rotate": [
+    {
+      "type": 0,
+      "value": "無法重新建立位址。"
+    }
+  ],
+  "inboundWebhooks.error.status400": [
+    {
+      "type": 0,
+      "value": "伺服器拒絕了部分輸入，請檢查後重試。"
+    }
+  ],
+  "inboundWebhooks.error.status400Rotate": [
+    {
+      "type": 0,
+      "value": "重疊時間超出伺服器允許範圍。"
+    }
+  ],
+  "inboundWebhooks.error.status401": [
+    {
+      "type": 0,
+      "value": "登入工作階段已過期，請重新登入後重試。"
+    }
+  ],
+  "inboundWebhooks.error.status403": [
+    {
+      "type": 0,
+      "value": "只有工作區擁有者與管理員可以管理入站位址。"
+    }
+  ],
+  "inboundWebhooks.error.status404Create": [
+    {
+      "type": 0,
+      "value": "找不到所選頻道，請重新整理後重選。"
+    }
+  ],
+  "inboundWebhooks.error.status404Row": [
+    {
+      "type": 0,
+      "value": "伺服器上已不存在此位址，請重新整理清單。"
+    }
+  ],
+  "inboundWebhooks.error.status409": [
+    {
+      "type": 0,
+      "value": "此位址已撤銷，請重新整理清單。"
+    }
+  ],
+  "inboundWebhooks.error.status429": [
+    {
+      "type": 0,
+      "value": "請求過於頻繁，請稍後重試。"
+    }
+  ],
+  "inboundWebhooks.error.statusGeneric": [
+    {
+      "type": 0,
+      "value": "請稍後重試。"
+    }
+  ],
+  "inboundWebhooks.error.test": [
+    {
+      "type": 0,
+      "value": "無法傳送測試訊號。"
+    }
+  ],
+  "inboundWebhooks.error.update": [
+    {
+      "type": 0,
+      "value": "無法更新位址設定。"
+    }
+  ],
+  "inboundWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "無法驗證伺服器回應，請重新整理清單。"
+    }
+  ],
+  "inboundWebhooks.form.agentHint": [
+    {
+      "type": 0,
+      "value": "每個位址最多指定 1 名啟用代理，留空則為手動接收。"
+    }
+  ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "所選負責智能體已不符合該頻道資格。請改選其他智能體或設為無負責人後再儲存。"
+    }
+  ],
+  "inboundWebhooks.form.agentLabel": [
+    {
+      "type": 0,
+      "value": "負責代理"
+    }
+  ],
+  "inboundWebhooks.form.agentNone": [
+    {
+      "type": 0,
+      "value": "無負責代理 (手動接收)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeAutoOption": [
+    {
+      "type": 0,
+      "value": "自動指定 (代理擁有者，無則管理員)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeHint": [
+    {
+      "type": 0,
+      "value": "僅限訊號頻道內的啟用非訪客成員。指定他人須本人接受。"
+    }
+  ],
+  "inboundWebhooks.form.assigneeLabel": [
+    {
+      "type": 0,
+      "value": "負責人"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewAdminFallback": [
+    {
+      "type": 0,
+      "value": "無符合條件的代理擁有者，將改由管理員 ("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ") 負責。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOther": [
+    {
+      "type": 0,
+      "value": "需要 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 本人接受。接受前由建立管理員暫代。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwner": [
+    {
+      "type": 0,
+      "value": "未指定負責人，將由代理擁有者 ("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ") 接手。接受前由建立管理員暫代。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwnerSelf": [
+    {
+      "type": 0,
+      "value": "未指定負責人，將直接由身為代理擁有者的您接手。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewSelf": [
+    {
+      "type": 0,
+      "value": "您作為負責人立即生效。"
+    }
+  ],
+  "inboundWebhooks.form.automationCollapsedNote": [
+    {
+      "type": 0,
+      "value": "未指定負責代理，已收合自動執行設定。僅發頻道訊息，不建立工作。"
+    }
+  ],
+  "inboundWebhooks.form.automationLegend": [
+    {
+      "type": 0,
+      "value": "自動執行設定"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "目前伺服器僅支援建立與管理手動接收位址，暫不支援在此開啟負責智能體與自動執行設定。"
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionOk": [
+    {
+      "type": 0,
+      "value": "已確認分支保護"
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionUnknown": [
+    {
+      "type": 0,
+      "value": "未確認分支保護"
+    }
+  ],
+  "inboundWebhooks.form.cancelEdit": [
+    {
+      "type": 0,
+      "value": "取消編輯"
+    }
+  ],
+  "inboundWebhooks.form.channelHint": [
+    {
+      "type": 0,
+      "value": "只能選擇未封存的公開或私人頻道，不可選擇私訊或機密頻道。"
+    }
+  ],
+  "inboundWebhooks.form.channelLabel": [
+    {
+      "type": 0,
+      "value": "接收頻道"
+    }
+  ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "所選頻道已無法使用。請重新選擇接收頻道。"
+    }
+  ],
+  "inboundWebhooks.form.channelNotFound": [
+    {
+      "type": 0,
+      "value": "找不到頻道"
+    }
+  ],
+  "inboundWebhooks.form.channelRequired": [
+    {
+      "type": 0,
+      "value": "請先選擇接收頻道。"
+    }
+  ],
+  "inboundWebhooks.form.createLead": [
+    {
+      "type": 0,
+      "value": "僅顯示一次的位址或簽章密鑰關閉後無法再次查看。"
+    }
+  ],
+  "inboundWebhooks.form.createTitle": [
+    {
+      "type": 0,
+      "value": "建立位址"
+    }
+  ],
+  "inboundWebhooks.form.editTitle": [
+    {
+      "type": 0,
+      "value": "編輯位址設定"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsFixed": [
+    {
+      "type": 0,
+      "value": ".github/** (伺服器鎖定)"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsHint": [
+    {
+      "type": 0,
+      "value": "PR 不可修改的路徑。.github/** 由伺服器固定鎖定，可用逗號或換行新增。"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsLabel": [
+    {
+      "type": 0,
+      "value": "排除路徑"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsPlaceholder": [
+    {
+      "type": 0,
+      "value": "infra/prod/**, secrets/**"
+    }
+  ],
+  "inboundWebhooks.form.externalHostNotice": [
+    {
+      "type": 0,
+      "value": "此代理在 oort 外部執行，儲存前須確認外部執行位置。"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyHint": [
+    {
+      "type": 0,
+      "value": "識別同一事項的 JSON 鍵路徑(如 ticket.id)。留空則 10 分鐘內相同內容歸為一項。"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyLabel": [
+    {
+      "type": 0,
+      "value": "歸組鍵"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "ticket.id"
+    }
+  ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "所選負責人已不是該頻道的活躍成員，請重新選擇負責人。"
+    }
+  ],
+  "inboundWebhooks.form.labelControlChar": [
+    {
+      "type": 0,
+      "value": "名稱不能包含控制字元，請檢查是否貼上換行。"
+    }
+  ],
+  "inboundWebhooks.form.labelEmpty": [
+    {
+      "type": 0,
+      "value": "請輸入名稱以區分此位址。"
+    }
+  ],
+  "inboundWebhooks.form.labelTooLong": [
+    {
+      "type": 0,
+      "value": "名稱最多 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " 個字元。"
+    }
+  ],
+  "inboundWebhooks.form.limitsSummary": [
+    {
+      "type": 0,
+      "value": "每小時 "
+    },
+    {
+      "type": 2,
+      "value": "hourly",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次 · 每天 "
+    },
+    {
+      "type": 2,
+      "value": "daily",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次 · 每天 PR "
+    },
+    {
+      "type": 2,
+      "value": "dailyPr",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "inboundWebhooks.form.limitsTitle": [
+    {
+      "type": 0,
+      "value": "預設上限"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "允許清單中有儲存庫未在已連線清單中找到，請重新核對儲存庫選擇後再儲存。"
+    }
+  ],
+  "inboundWebhooks.form.modeLegend": [
+    {
+      "type": 0,
+      "value": "接收格式"
+    }
+  ],
+  "inboundWebhooks.form.modeNativeDetail": [
+    {
+      "type": 0,
+      "value": "HMAC-SHA256 簽章密鑰僅顯示一次，位址可由清單再次複製。"
+    }
+  ],
+  "inboundWebhooks.form.modeNativeLabel": [
+    {
+      "type": 0,
+      "value": "oort 簽章"
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonDetail": [
+    {
+      "type": 0,
+      "value": "接收任意 JSON 物件(256KiB、深度 12、2,000 鍵、500 陣列項)。位址本身即密鑰且僅顯示一次。"
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonLabel": [
+    {
+      "type": 0,
+      "value": "原始 JSON"
+    }
+  ],
+  "inboundWebhooks.form.modeSlackDetail": [
+    {
+      "type": 0,
+      "value": "位址本身即密鑰，僅顯示一次，關閉後無法再次查看。"
+    }
+  ],
+  "inboundWebhooks.form.modeSlackLabel": [
+    {
+      "type": 0,
+      "value": "Slack 相容"
+    }
+  ],
+  "inboundWebhooks.form.nameHint": [
+    {
+      "type": 0,
+      "value": "用於在清單中區分此位址，最多 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " 個字元。"
+    }
+  ],
+  "inboundWebhooks.form.nameLabel": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "inboundWebhooks.form.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "QA 回饋通知"
+    }
+  ],
+  "inboundWebhooks.form.noAutoMergeNotice": [
+    {
+      "type": 0,
+      "value": "PR 階段絕不自動合併，始終由人工在 GitHub 審查後合併。"
+    }
+  ],
+  "inboundWebhooks.form.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "沒有可用頻道"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "儲存 PR 階段前，請至少選擇一個已連線儲存庫，並確保所選全部儲存庫皆已核准寫入權限且通過分支保護驗證。"
+    }
+  ],
+  "inboundWebhooks.form.reposEmpty": [
+    {
+      "type": 0,
+      "value": "尚未連接 GitHub 儲存庫。連接並確認寫入權限與分支保護後可開啟 PR 階段。"
+    }
+  ],
+  "inboundWebhooks.form.reposLegend": [
+    {
+      "type": 0,
+      "value": "允許的儲存庫"
+    }
+  ],
+  "inboundWebhooks.form.reposNeedForPr": [
+    {
+      "type": 0,
+      "value": "啟用 PR 階段前請至少選擇 1 個儲存庫並確認寫入權限與分支保護。"
+    }
+  ],
+  "inboundWebhooks.form.sameServerToolCaution": [
+    {
+      "type": 0,
+      "value": "工具限制提醒: 此代理在同一伺服器執行，但無法按請求限縮工具。訊號內容不會離開 oort。"
+    }
+  ],
+  "inboundWebhooks.form.saveAction": [
+    {
+      "type": 0,
+      "value": "儲存設定"
+    }
+  ],
+  "inboundWebhooks.form.saving": [
+    {
+      "type": 0,
+      "value": "正在儲存"
+    }
+  ],
+  "inboundWebhooks.form.severityInfo": [
+    {
+      "type": 0,
+      "value": "通知"
+    }
+  ],
+  "inboundWebhooks.form.severityLabel": [
+    {
+      "type": 0,
+      "value": "重要程度"
+    }
+  ],
+  "inboundWebhooks.form.severityNormal": [
+    {
+      "type": 0,
+      "value": "一般"
+    }
+  ],
+  "inboundWebhooks.form.severityUrgent": [
+    {
+      "type": 0,
+      "value": "緊急"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeAlert": [
+    {
+      "type": 0,
+      "value": "警報"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeFeedback": [
+    {
+      "type": 0,
+      "value": "回饋"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeLabel": [
+    {
+      "type": 0,
+      "value": "類型"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeOther": [
+    {
+      "type": 0,
+      "value": "其他"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeSupport": [
+    {
+      "type": 0,
+      "value": "客服"
+    }
+  ],
+  "inboundWebhooks.form.stageLegend": [
+    {
+      "type": 0,
+      "value": "自動階段"
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyDetail": [
+    {
+      "type": 0,
+      "value": "僅在頻道發布訊號訊息，不建立代理工作。"
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyLabel": [
+    {
+      "type": 0,
+      "value": "僅通知"
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkDetail": [
+    {
+      "type": 0,
+      "value": "代理分類訊號並建立工作，儲存庫僅限唯讀。"
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkLabel": [
+    {
+      "type": 0,
+      "value": "分類並建立工作"
+    }
+  ],
+  "inboundWebhooks.form.stagePrDetail": [
+    {
+      "type": 0,
+      "value": "在允許的儲存庫建立新分支與 PR。無自動合併，由人工在 GitHub 審查合併。"
+    }
+  ],
+  "inboundWebhooks.form.stagePrLabel": [
+    {
+      "type": 0,
+      "value": "直到 PR"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "無法確認此智能體的執行位置，不能儲存為負責智能體。"
+    }
+  ],
+  "inboundWebhooks.form.writePermMissing": [
+    {
+      "type": 0,
+      "value": "未核准寫入權限"
+    }
+  ],
+  "inboundWebhooks.form.writePermOk": [
+    {
+      "type": 0,
+      "value": "已核准寫入權限"
+    }
+  ],
+  "inboundWebhooks.notes.native1": [
+    {
+      "type": 0,
+      "value": "簽章、時間戳或金鑰 ID 不符回傳 401。"
+    }
+  ],
+  "inboundWebhooks.notes.native2": [
+    {
+      "type": 0,
+      "value": "不支援的內容回傳 400，超過 256KiB 回傳 413。"
+    }
+  ],
+  "inboundWebhooks.notes.native3": [
+    {
+      "type": 0,
+      "value": "重複投遞 ID 回傳 200 且不重複建立訊息。"
+    }
+  ],
+  "inboundWebhooks.notes.native4": [
+    {
+      "type": 0,
+      "value": "暫停接收或請求過頻將回傳拒絕代碼(如 429)。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson1": [
+    {
+      "type": 0,
+      "value": "非 JSON 物件或超出深度 12、2,000 鍵、500 陣列項將直接回傳 400 不截斷。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson2": [
+    {
+      "type": 0,
+      "value": "超過 256KiB 回傳 413，單一字串超過 16KiB 會截斷並標記。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson3": [
+    {
+      "type": 0,
+      "value": "儲存前自動遮罩密鑰樣式，原文 30 天後刪除，頻道僅顯示純文字摘要。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson4": [
+    {
+      "type": 0,
+      "value": "無效、已立即切斷或已撤銷回傳 401，暫停接收回傳拒絕代碼。"
+    }
+  ],
+  "inboundWebhooks.notes.slack1": [
+    {
+      "type": 0,
+      "value": "無效、已立即切斷或已撤銷的位址回傳 401。"
+    }
+  ],
+  "inboundWebhooks.notes.slack2": [
+    {
+      "type": 0,
+      "value": "含 blocks 欄位回傳 400，僅讀取 text 與 attachments。"
+    }
+  ],
+  "inboundWebhooks.notes.slack3": [
+    {
+      "type": 0,
+      "value": "短時間內相同內容回傳 200 且不重複。"
+    }
+  ],
+  "inboundWebhooks.notes.slack4": [
+    {
+      "type": 0,
+      "value": "超過 256KiB 回傳 413，請求過頻回傳 429。"
+    }
+  ],
+  "inboundWebhooks.notes.summaryLabel": [
+    {
+      "type": 0,
+      "value": "入站位址沒有動靜時: 傳回給傳送端的拒絕代碼"
+    }
+  ],
+  "inboundWebhooks.reveal.addressLabel": [
+    {
+      "type": 0,
+      "value": "位址"
+    }
+  ],
+  "inboundWebhooks.reveal.algorithmLabel": [
+    {
+      "type": 0,
+      "value": "演算法"
+    }
+  ],
+  "inboundWebhooks.reveal.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "複製位址"
+    }
+  ],
+  "inboundWebhooks.reveal.copySecretAction": [
+    {
+      "type": 0,
+      "value": "複製簽章密鑰"
+    }
+  ],
+  "inboundWebhooks.reveal.doneAction": [
+    {
+      "type": 0,
+      "value": "我已儲存"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 小時後過期"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryImmediate": [
+    {
+      "type": 0,
+      "value": "立即切斷"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryMinutes": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分鐘後過期"
+    }
+  ],
+  "inboundWebhooks.reveal.headlineNative": [
+    {
+      "type": 0,
+      "value": "請立即儲存簽章密鑰。"
+    }
+  ],
+  "inboundWebhooks.reveal.headlineUrlSecret": [
+    {
+      "type": 0,
+      "value": "請立即儲存位址。"
+    }
+  ],
+  "inboundWebhooks.reveal.keyIdLabel": [
+    {
+      "type": 0,
+      "value": "金鑰 ID"
+    }
+  ],
+  "inboundWebhooks.reveal.overlap24hNote": [
+    {
+      "type": 0,
+      "value": "舊值將於 24 小時後過期，請在此之前更新傳送端。"
+    }
+  ],
+  "inboundWebhooks.reveal.overlapImmediateNote": [
+    {
+      "type": 0,
+      "value": "舊值已立即切斷，現在僅接受新值。"
+    }
+  ],
+  "inboundWebhooks.reveal.previousCredentialLabel": [
+    {
+      "type": 0,
+      "value": "舊值"
+    }
+  ],
+  "inboundWebhooks.reveal.secretLabel": [
+    {
+      "type": 0,
+      "value": "簽章密鑰"
+    }
+  ],
+  "inboundWebhooks.reveal.signatureVersionLabel": [
+    {
+      "type": 0,
+      "value": "簽章版本"
+    }
+  ],
+  "inboundWebhooks.reveal.unresolvableUrlNotice": [
+    {
+      "type": 0,
+      "value": "伺服器未傳回有效位址，請撤銷後重新建立。"
+    }
+  ],
+  "inboundWebhooks.reveal.warningNative": [
+    {
+      "type": 0,
+      "value": "關閉此卡片後無法再次查看簽章密鑰，伺服器不保存明文。"
+    }
+  ],
+  "inboundWebhooks.reveal.warningUrlSecret": [
+    {
+      "type": 0,
+      "value": "關閉此卡片後無法再次查看此位址，位址本身即密鑰。"
+    }
+  ],
+  "inboundWebhooks.row.assignedAgentMeta": [
+    {
+      "type": 0,
+      "value": "負責代理: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assignedHumanMeta": [
+    {
+      "type": 0,
+      "value": "負責人: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptAction": [
+    {
+      "type": 0,
+      "value": "接受負責"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptedBadge": [
+    {
+      "type": 0,
+      "value": "已接受"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclineAction": [
+    {
+      "type": 0,
+      "value": "拒絕負責"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclinedBadge": [
+    {
+      "type": 0,
+      "value": "已拒絕"
+    }
+  ],
+  "inboundWebhooks.row.assigneePendingBadge": [
+    {
+      "type": 0,
+      "value": "等待接受"
+    }
+  ],
+  "inboundWebhooks.row.assigneeTempNote": [
+    {
+      "type": 0,
+      "value": "等待 "
+    },
+    {
+      "type": 1,
+      "value": "nominee"
+    },
+    {
+      "type": 0,
+      "value": " 接受 (暫代負責人: "
+    },
+    {
+      "type": 1,
+      "value": "admin"
+    },
+    {
+      "type": 0,
+      "value": ")。僅本人可接受。"
+    }
+  ],
+  "inboundWebhooks.row.automationPausedBanner": [
+    {
+      "type": 0,
+      "value": "自動執行已暫停。接收與頻道訊息照常進行，僅不建立工作。"
+    }
+  ],
+  "inboundWebhooks.row.automationPausedChip": [
+    {
+      "type": 0,
+      "value": "僅暫停自動執行"
+    }
+  ],
+  "inboundWebhooks.row.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "複製位址"
+    }
+  ],
+  "inboundWebhooks.row.createdDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 建立"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesEmpty": [
+    {
+      "type": 0,
+      "value": "尚無接收紀錄。"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesLoading": [
+    {
+      "type": 0,
+      "value": "正在載入接收紀錄。"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesMeta": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "B · 遮罩 "
+    },
+    {
+      "type": 2,
+      "value": "redacted",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 處"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesNoBodyNote": [
+    {
+      "type": 0,
+      "value": "不記錄請求內容與簽章密鑰。"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeAccepted": [
+    {
+      "type": 0,
+      "value": "已接收"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeRejected": [
+    {
+      "type": 0,
+      "value": "已拒絕"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesSignalId": [
+    {
+      "type": 0,
+      "value": "訊號 "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTestBadge": [
+    {
+      "type": 0,
+      "value": "測試"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTitle": [
+    {
+      "type": 0,
+      "value": "最近接收紀錄 (含拒絕最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 筆 · 無內容)"
+    }
+  ],
+  "inboundWebhooks.row.detailsToggle": [
+    {
+      "type": 0,
+      "value": "詳情 · 接收紀錄 · 測試訊號"
+    }
+  ],
+  "inboundWebhooks.row.editSettingsAction": [
+    {
+      "type": 0,
+      "value": "編輯設定"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedLabel": [
+    {
+      "type": 0,
+      "value": "最後接收: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedNever": [
+    {
+      "type": 0,
+      "value": "尚無"
+    }
+  ],
+  "inboundWebhooks.row.manualChip": [
+    {
+      "type": 0,
+      "value": "手動接收"
+    }
+  ],
+  "inboundWebhooks.row.pauseAutomationAction": [
+    {
+      "type": 0,
+      "value": "僅暫停自動執行"
+    }
+  ],
+  "inboundWebhooks.row.pauseIngressAction": [
+    {
+      "type": 0,
+      "value": "暫停接收"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonDeclined": [
+    {
+      "type": 0,
+      "value": "負責人拒絕或撤回接受後自動暫停。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonFailures": [
+    {
+      "type": 0,
+      "value": "連續執行失敗後自動暫停。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonIneligible": [
+    {
+      "type": 0,
+      "value": "負責人資格變更後自動暫停。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonManual": [
+    {
+      "type": 0,
+      "value": "管理員暫停了自動執行。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonPrReject": [
+    {
+      "type": 0,
+      "value": "PR 閘道連續拒絕後自動暫停。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonSwitch": [
+    {
+      "type": 0,
+      "value": "工作區自動執行總開關已關閉。"
+    }
+  ],
+  "inboundWebhooks.row.recreateAction": [
+    {
+      "type": 0,
+      "value": "重新建立位址"
+    }
+  ],
+  "inboundWebhooks.row.recreateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "重新建立"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24h": [
+    {
+      "type": 0,
+      "value": "24 小時重疊"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24hDetail": [
+    {
+      "type": 0,
+      "value": "舊位址與密鑰持續有效 24 小時。"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediate": [
+    {
+      "type": 0,
+      "value": "立即切斷"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediateDetail": [
+    {
+      "type": 0,
+      "value": "立即停用舊位址與密鑰。"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapLegend": [
+    {
+      "type": 0,
+      "value": "舊位址處理方式"
+    }
+  ],
+  "inboundWebhooks.row.recreateQuestion": [
+    {
+      "type": 0,
+      "value": "重新建立 "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 後新值僅顯示一次。請選擇舊位址處理方式。"
+    }
+  ],
+  "inboundWebhooks.row.recreating": [
+    {
+      "type": 0,
+      "value": "正在重新建立"
+    }
+  ],
+  "inboundWebhooks.row.rejectDuplicate": [
+    {
+      "type": 0,
+      "value": "重複投遞"
+    }
+  ],
+  "inboundWebhooks.row.rejectInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON 無效(400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectModeDisabled": [
+    {
+      "type": 0,
+      "value": "格式已停用"
+    }
+  ],
+  "inboundWebhooks.row.rejectPaused": [
+    {
+      "type": 0,
+      "value": "接收已暫停"
+    }
+  ],
+  "inboundWebhooks.row.rejectRateLimited": [
+    {
+      "type": 0,
+      "value": "觸發限流(429)"
+    }
+  ],
+  "inboundWebhooks.row.rejectShapeExceeded": [
+    {
+      "type": 0,
+      "value": "結構超限(400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectTooLarge": [
+    {
+      "type": 0,
+      "value": "大小超限(413)"
+    }
+  ],
+  "inboundWebhooks.row.rejectUnknown": [
+    {
+      "type": 0,
+      "value": "已拒絕("
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "inboundWebhooks.row.resumeAutomationAction": [
+    {
+      "type": 0,
+      "value": "恢復自動執行"
+    }
+  ],
+  "inboundWebhooks.row.resumeIngressAction": [
+    {
+      "type": 0,
+      "value": "恢復接收"
+    }
+  ],
+  "inboundWebhooks.row.revokeAction": [
+    {
+      "type": 0,
+      "value": "撤銷"
+    }
+  ],
+  "inboundWebhooks.row.revokedDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 撤銷"
+    }
+  ],
+  "inboundWebhooks.row.revokeQuestion": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 的所有位址與密鑰將立即失效且無法復原，已撤銷列仍會保留在清單中。確定撤銷?"
+    }
+  ],
+  "inboundWebhooks.row.revoking": [
+    {
+      "type": 0,
+      "value": "正在撤銷"
+    }
+  ],
+  "inboundWebhooks.row.snippetCopyAction": [
+    {
+      "type": 0,
+      "value": "複製範例"
+    }
+  ],
+  "inboundWebhooks.row.snippetTitle": [
+    {
+      "type": 0,
+      "value": "傳送端請求範例"
+    }
+  ],
+  "inboundWebhooks.row.stageMeta": [
+    {
+      "type": 0,
+      "value": "自動階段: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "inboundWebhooks.row.statusActive": [
+    {
+      "type": 0,
+      "value": "啟用"
+    }
+  ],
+  "inboundWebhooks.row.statusPaused": [
+    {
+      "type": 0,
+      "value": "暫停接收"
+    }
+  ],
+  "inboundWebhooks.row.statusRevoked": [
+    {
+      "type": 0,
+      "value": "已撤銷"
+    }
+  ],
+  "inboundWebhooks.row.testingSignal": [
+    {
+      "type": 0,
+      "value": "正在傳送測試訊號"
+    }
+  ],
+  "inboundWebhooks.row.testSignalAction": [
+    {
+      "type": 0,
+      "value": "傳送測試訊號"
+    }
+  ],
+  "inboundWebhooks.row.testSignalDone": [
+    {
+      "type": 0,
+      "value": "已向頻道傳送 1 筆測試訊號。工作 "
+    },
+    {
+      "type": 2,
+      "value": "jobs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 筆 · PR "
+    },
+    {
+      "type": 2,
+      "value": "prs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 筆。"
+    }
+  ],
+  "inboundWebhooks.row.todayCountLabel": [
+    {
+      "type": 0,
+      "value": "今日 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "inboundWebhooks.row.urlSecretRecoveryHint": [
+    {
+      "type": 0,
+      "value": "此格式位址本身即密鑰，無法再次查看。如需新位址請重新建立。"
+    }
+  ],
+  "inboundWebhooks.section.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "前一項操作尚未完成，完成後可繼續建立。"
+    }
+  ],
+  "inboundWebhooks.section.busyRowReason": [
+    {
+      "type": 0,
+      "value": "前一項操作尚未完成，完成後可繼續操作。"
+    }
+  ],
+  "inboundWebhooks.section.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在下方選擇頻道與接收格式即可建立入站位址。"
+    }
+  ],
+  "inboundWebhooks.section.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "尚未建立入站位址。"
+    }
+  ],
+  "inboundWebhooks.section.introLine1": [
+    {
+      "type": 0,
+      "value": "建立並管理頻道入站位址，讓外部服務向此工作區傳送訊號。"
+    }
+  ],
+  "inboundWebhooks.section.introLine2": [
+    {
+      "type": 0,
+      "value": "僅顯示一次的位址或簽章密鑰關閉後無法再次查看，伺服器不保存明文。"
+    }
+  ],
+  "inboundWebhooks.section.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "尚無可用頻道。請先建立公開或私人頻道後再返回。"
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "如需入站位址，請向工作區擁有者或管理員提出請求。"
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "只有工作區擁有者與管理員可以建立或管理入站位址。"
+    }
+  ],
+  "inboundWebhooks.section.title": [
+    {
+      "type": 0,
+      "value": "入站位址"
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,

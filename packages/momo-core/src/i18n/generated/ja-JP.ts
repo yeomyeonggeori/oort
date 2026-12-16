@@ -6983,6 +6983,1543 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inboundWebhooks.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "inboundWebhooks.confirm.externalAuditNote": [
+    {
+      "type": 0,
+      "value": "確認すると外部実行の監査記録が1件残ります。キャンセルすると変更は0件です。"
+    }
+  ],
+  "inboundWebhooks.confirm.externalCommit": [
+    {
+      "type": 0,
+      "value": "外部実行を確認"
+    }
+  ],
+  "inboundWebhooks.confirm.externalLead": [
+    {
+      "type": 0,
+      "value": "シグナル本文がoort外へ送信されます。担当エージェント("
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ")は外部で動作しoortからツールを制限できません。"
+    }
+  ],
+  "inboundWebhooks.confirm.externalSecretAdvice": [
+    {
+      "type": 0,
+      "value": "シグナルを扱う実行環境には無関係なシークレットを置かないでください。"
+    }
+  ],
+  "inboundWebhooks.confirm.externalTitle": [
+    {
+      "type": 0,
+      "value": "外部実行環境の確認"
+    }
+  ],
+  "inboundWebhooks.confirm.prAuditNote": [
+    {
+      "type": 0,
+      "value": "確認するとPR段階の監査記録が1件残ります。キャンセルすると変更は0件です。"
+    }
+  ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "PR段階を確定するには、選択したすべてのリポジトリで書き込み承認とブランチ保護が確認されている必要があります。"
+    }
+  ],
+  "inboundWebhooks.confirm.prCommit": [
+    {
+      "type": 0,
+      "value": "PR段階を確認"
+    }
+  ],
+  "inboundWebhooks.confirm.prGuardSummary": [
+    {
+      "type": 0,
+      "value": "除外パス .github/** 固定 · 書き込み承認: "
+    },
+    {
+      "type": 1,
+      "value": "writeStatus"
+    },
+    {
+      "type": 0,
+      "value": " · ブランチ保護: "
+    },
+    {
+      "type": 1,
+      "value": "branchStatus"
+    }
+  ],
+  "inboundWebhooks.confirm.prLead": [
+    {
+      "type": 0,
+      "value": "外部シグナルをもとに許可リポジトリへブランチとPRを作成します。自動マージはありません。"
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsCheckLabel": [
+    {
+      "type": 0,
+      "value": "PRワークフローにリポジトリシークレットがないか、環境シークレットの必須承認者の後ろに配置しています。"
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsRequired": [
+    {
+      "type": 0,
+      "value": "先にPRワークフローのシークレット確認にチェックしてください。"
+    }
+  ],
+  "inboundWebhooks.confirm.prTitle": [
+    {
+      "type": 0,
+      "value": "PRまでの自動実行を確認"
+    }
+  ],
+  "inboundWebhooks.error.assignee": [
+    {
+      "type": 0,
+      "value": "担当者の承諾状態を更新できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "アドレスは作成されましたが、サーバーが自動実行設定または確認監査を保存しませんでした。重複作成せず、下のワンタイムアドレスを保存するか一覧から失効させてください。"
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "サーバー応答から更新された自動実行設定または確認監査を確認できませんでした。一覧を再読み込みして状態を確認してください。"
+    }
+  ],
+  "inboundWebhooks.error.create": [
+    {
+      "type": 0,
+      "value": "アドレスを作成できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.deliveries": [
+    {
+      "type": 0,
+      "value": "受信履歴を読み込めませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.list": [
+    {
+      "type": 0,
+      "value": "受信アドレス一覧を読み込めませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.revoke": [
+    {
+      "type": 0,
+      "value": "アドレスを廃止できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.rotate": [
+    {
+      "type": 0,
+      "value": "アドレスを再作成できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.status400": [
+    {
+      "type": 0,
+      "value": "入力値がサーバーに拒否されました。確認して再試行してください。"
+    }
+  ],
+  "inboundWebhooks.error.status400Rotate": [
+    {
+      "type": 0,
+      "value": "併用時間が許可範囲外です。"
+    }
+  ],
+  "inboundWebhooks.error.status401": [
+    {
+      "type": 0,
+      "value": "セッションが切れました。再ログインしてからお試しください。"
+    }
+  ],
+  "inboundWebhooks.error.status403": [
+    {
+      "type": 0,
+      "value": "受信アドレスの管理はオーナーと管理者のみ可能です。"
+    }
+  ],
+  "inboundWebhooks.error.status404Create": [
+    {
+      "type": 0,
+      "value": "選択したチャンネルが見つかりませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.status404Row": [
+    {
+      "type": 0,
+      "value": "このアドレスはサーバーに存在しません。一覧を更新してください。"
+    }
+  ],
+  "inboundWebhooks.error.status409": [
+    {
+      "type": 0,
+      "value": "すでに廃止されたアドレスです。一覧を更新してください。"
+    }
+  ],
+  "inboundWebhooks.error.status429": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。しばらくしてから再試行してください。"
+    }
+  ],
+  "inboundWebhooks.error.statusGeneric": [
+    {
+      "type": 0,
+      "value": "しばらくしてから再試行してください。"
+    }
+  ],
+  "inboundWebhooks.error.test": [
+    {
+      "type": 0,
+      "value": "テストシグナルを送信できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.update": [
+    {
+      "type": 0,
+      "value": "アドレス設定を更新できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "サーバー応答を確認できませんでした。一覧を更新してください。"
+    }
+  ],
+  "inboundWebhooks.form.agentHint": [
+    {
+      "type": 0,
+      "value": "アドレスごとにアクティブなエージェントを最大1名指定できます。空欄なら手動受信のみです。"
+    }
+  ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "選択した担当エージェントはこのチャンネルの資格を満たしていません。別のエージェントを選ぶか担当なしに変更して保存してください。"
+    }
+  ],
+  "inboundWebhooks.form.agentLabel": [
+    {
+      "type": 0,
+      "value": "担当エージェント"
+    }
+  ],
+  "inboundWebhooks.form.agentNone": [
+    {
+      "type": 0,
+      "value": "担当なし (手動受信)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeAutoOption": [
+    {
+      "type": 0,
+      "value": "自動指定 (エージェント所有者、不在なら管理者)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeHint": [
+    {
+      "type": 0,
+      "value": "チャンネルのアクティブな非ゲストメンバーのみ指定できます。他者の指定には本人の承諾が必要です。"
+    }
+  ],
+  "inboundWebhooks.form.assigneeLabel": [
+    {
+      "type": 0,
+      "value": "担当者"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewAdminFallback": [
+    {
+      "type": 0,
+      "value": "対象のエージェント所有者がいないため管理者("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ")に引き継がれます。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOther": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの承諾が必要です。承諾まで作成管理者が一時担当します。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwner": [
+    {
+      "type": 0,
+      "value": "未指定のためエージェント所有者("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ")に引き継がれます。承諾まで作成管理者が一時担当します。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwnerSelf": [
+    {
+      "type": 0,
+      "value": "未指定のためエージェント所有者であるあなたに即時引き継がれます。"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewSelf": [
+    {
+      "type": 0,
+      "value": "あなたが担当者として即時適用されます。"
+    }
+  ],
+  "inboundWebhooks.form.automationCollapsedNote": [
+    {
+      "type": 0,
+      "value": "担当エージェントが未指定のため自動実行設定を折りたたんでいます。ジョブは作成されません。"
+    }
+  ],
+  "inboundWebhooks.form.automationLegend": [
+    {
+      "type": 0,
+      "value": "自動実行設定"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "このサーバーでは手動受信アドレスの作成と管理のみ利用できます。担当エージェント指定と自動実行設定ここではまだ開けません。"
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionOk": [
+    {
+      "type": 0,
+      "value": "ブランチ保護確認済み"
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionUnknown": [
+    {
+      "type": 0,
+      "value": "ブランチ保護未確認"
+    }
+  ],
+  "inboundWebhooks.form.cancelEdit": [
+    {
+      "type": 0,
+      "value": "編集をキャンセル"
+    }
+  ],
+  "inboundWebhooks.form.channelHint": [
+    {
+      "type": 0,
+      "value": "アーカイブされていない公開・非公開チャンネルのみ選択できます。DMと機密チャンネルは選択できません。"
+    }
+  ],
+  "inboundWebhooks.form.channelLabel": [
+    {
+      "type": 0,
+      "value": "受信チャンネル"
+    }
+  ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "選択したチャンネルは利用できなくなりました。受信チャンネルをもう一度選んでください。"
+    }
+  ],
+  "inboundWebhooks.form.channelNotFound": [
+    {
+      "type": 0,
+      "value": "チャンネルが見つかりません"
+    }
+  ],
+  "inboundWebhooks.form.channelRequired": [
+    {
+      "type": 0,
+      "value": "先に受信チャンネルを選んでください。"
+    }
+  ],
+  "inboundWebhooks.form.createLead": [
+    {
+      "type": 0,
+      "value": "一度だけ表示されるアドレスや署名シークレットは閉じると再表示できません。"
+    }
+  ],
+  "inboundWebhooks.form.createTitle": [
+    {
+      "type": 0,
+      "value": "アドレスを作成"
+    }
+  ],
+  "inboundWebhooks.form.editTitle": [
+    {
+      "type": 0,
+      "value": "アドレス設定を編集"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsFixed": [
+    {
+      "type": 0,
+      "value": ".github/** (サーバー固定)"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsHint": [
+    {
+      "type": 0,
+      "value": "PRで変更できないパスです。.github/**はサーバー固定で除外されます。"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsLabel": [
+    {
+      "type": 0,
+      "value": "除外パス"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsPlaceholder": [
+    {
+      "type": 0,
+      "value": "infra/prod/**, secrets/**"
+    }
+  ],
+  "inboundWebhooks.form.externalHostNotice": [
+    {
+      "type": 0,
+      "value": "このエージェントはoort外で動作します。保存前に外部実行の確認が必要です。"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyHint": [
+    {
+      "type": 0,
+      "value": "同一案件をまとめるJSONキーパス(例: ticket.id)。空欄なら10分以内の同一本文をまとめます。"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyLabel": [
+    {
+      "type": 0,
+      "value": "まとめキー"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "ticket.id"
+    }
+  ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "選択した担当者はこのチャンネルの有効なメンバーではありません。別の担当者を選んでください。"
+    }
+  ],
+  "inboundWebhooks.form.labelControlChar": [
+    {
+      "type": 0,
+      "value": "名前に制御文字は使えません。改行が含まれていないか確認してください。"
+    }
+  ],
+  "inboundWebhooks.form.labelEmpty": [
+    {
+      "type": 0,
+      "value": "一覧で区別するための名前を入力してください。"
+    }
+  ],
+  "inboundWebhooks.form.labelTooLong": [
+    {
+      "type": 0,
+      "value": "名前は"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "文字以内で入力してください。"
+    }
+  ],
+  "inboundWebhooks.form.limitsSummary": [
+    {
+      "type": 0,
+      "value": "1時間あたり"
+    },
+    {
+      "type": 2,
+      "value": "hourly",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件・1日"
+    },
+    {
+      "type": 2,
+      "value": "daily",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件・1日PR "
+    },
+    {
+      "type": 2,
+      "value": "dailyPr",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "inboundWebhooks.form.limitsTitle": [
+    {
+      "type": 0,
+      "value": "既定の上限"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "許可リスト内のリポジトリの一部が接続済み一覧で確認できません。リポジトリ選択を見直してから保存してください。"
+    }
+  ],
+  "inboundWebhooks.form.modeLegend": [
+    {
+      "type": 0,
+      "value": "受信形式"
+    }
+  ],
+  "inboundWebhooks.form.modeNativeDetail": [
+    {
+      "type": 0,
+      "value": "HMAC-SHA256署名シークレットを一度だけ表示します。アドレスは一覧から再コピーできます。"
+    }
+  ],
+  "inboundWebhooks.form.modeNativeLabel": [
+    {
+      "type": 0,
+      "value": "oort 署名"
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonDetail": [
+    {
+      "type": 0,
+      "value": "任意のJSONオブジェクトを受け取ります(256KiB・深さ12・キー2,000・配列500)。アドレス自体がシークレットで一度だけ表示されます。"
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonLabel": [
+    {
+      "type": 0,
+      "value": "そのまま(JSON)"
+    }
+  ],
+  "inboundWebhooks.form.modeSlackDetail": [
+    {
+      "type": 0,
+      "value": "アドレス自体がシークレットです。今回一度だけ表示され、閉じると再表示できません。"
+    }
+  ],
+  "inboundWebhooks.form.modeSlackLabel": [
+    {
+      "type": 0,
+      "value": "Slack 互換"
+    }
+  ],
+  "inboundWebhooks.form.nameHint": [
+    {
+      "type": 0,
+      "value": "一覧でこのアドレスを区別する名前です。最大"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "文字。"
+    }
+  ],
+  "inboundWebhooks.form.nameLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "inboundWebhooks.form.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "QA フィードバック通知"
+    }
+  ],
+  "inboundWebhooks.form.noAutoMergeNotice": [
+    {
+      "type": 0,
+      "value": "PR段階でも自動マージは行いません。マージは人がGitHubで確認して実行します。"
+    }
+  ],
+  "inboundWebhooks.form.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "選択できるチャンネルがありません"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "PR段階を保存するには、接続済みリポジトリを1件以上選び、選択したすべてで書き込み承認とブランチ保護が確認されている必要があります。"
+    }
+  ],
+  "inboundWebhooks.form.reposEmpty": [
+    {
+      "type": 0,
+      "value": "接続済みのGitHubリポジトリがありません。書き込み権限とブランチ保護を確認するとPR段階を使えます。"
+    }
+  ],
+  "inboundWebhooks.form.reposLegend": [
+    {
+      "type": 0,
+      "value": "許可リポジトリ"
+    }
+  ],
+  "inboundWebhooks.form.reposNeedForPr": [
+    {
+      "type": 0,
+      "value": "PR段階を有効にするにはリポジトリを1件以上選び、書き込み承認とブランチ保護を確認してください。"
+    }
+  ],
+  "inboundWebhooks.form.sameServerToolCaution": [
+    {
+      "type": 0,
+      "value": "ツール制限の注意: 同一サーバーで動作しますがリクエスト単位のツール制限はできません。本文はoort外へ出ません。"
+    }
+  ],
+  "inboundWebhooks.form.saveAction": [
+    {
+      "type": 0,
+      "value": "設定を保存"
+    }
+  ],
+  "inboundWebhooks.form.saving": [
+    {
+      "type": 0,
+      "value": "保存中"
+    }
+  ],
+  "inboundWebhooks.form.severityInfo": [
+    {
+      "type": 0,
+      "value": "情報"
+    }
+  ],
+  "inboundWebhooks.form.severityLabel": [
+    {
+      "type": 0,
+      "value": "重要度"
+    }
+  ],
+  "inboundWebhooks.form.severityNormal": [
+    {
+      "type": 0,
+      "value": "通常"
+    }
+  ],
+  "inboundWebhooks.form.severityUrgent": [
+    {
+      "type": 0,
+      "value": "緊急"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeAlert": [
+    {
+      "type": 0,
+      "value": "アラート"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeFeedback": [
+    {
+      "type": 0,
+      "value": "フィードバック"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeLabel": [
+    {
+      "type": 0,
+      "value": "種別"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeOther": [
+    {
+      "type": 0,
+      "value": "その他"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeSupport": [
+    {
+      "type": 0,
+      "value": "問い合わせ"
+    }
+  ],
+  "inboundWebhooks.form.stageLegend": [
+    {
+      "type": 0,
+      "value": "自動段階"
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルに投稿するだけでジョブは作成しません。"
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyLabel": [
+    {
+      "type": 0,
+      "value": "通知のみ"
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkDetail": [
+    {
+      "type": 0,
+      "value": "担当エージェントが分類しタスクを作成します。リポジトリは読み取り専用です。"
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkLabel": [
+    {
+      "type": 0,
+      "value": "分類とタスク作成まで"
+    }
+  ],
+  "inboundWebhooks.form.stagePrDetail": [
+    {
+      "type": 0,
+      "value": "許可リポジトリに新しいブランチとPRを作成します。自動マージはなく人がGitHubでマージします。"
+    }
+  ],
+  "inboundWebhooks.form.stagePrLabel": [
+    {
+      "type": 0,
+      "value": "PRまで"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "このエージェントの実行場所を確認できないため、担当として保存できません。"
+    }
+  ],
+  "inboundWebhooks.form.writePermMissing": [
+    {
+      "type": 0,
+      "value": "書き込み未承認"
+    }
+  ],
+  "inboundWebhooks.form.writePermOk": [
+    {
+      "type": 0,
+      "value": "書き込み承認済み"
+    }
+  ],
+  "inboundWebhooks.notes.native1": [
+    {
+      "type": 0,
+      "value": "署名・タイムスタンプ・キーID不一致は401で拒否されます。"
+    }
+  ],
+  "inboundWebhooks.notes.native2": [
+    {
+      "type": 0,
+      "value": "未対応の本文は400、256KiB超は413で拒否されます。"
+    }
+  ],
+  "inboundWebhooks.notes.native3": [
+    {
+      "type": 0,
+      "value": "同一配信IDの再送は重複作成せず200を返します。"
+    }
+  ],
+  "inboundWebhooks.notes.native4": [
+    {
+      "type": 0,
+      "value": "受信停止中や過剰な送信は拒否コード(429など)を返します。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson1": [
+    {
+      "type": 0,
+      "value": "JSONオブジェクト以外、または深さ12・キー2,000・配列500超は切り捨てず400で拒否されます。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson2": [
+    {
+      "type": 0,
+      "value": "256KiB超は413で拒否されます。16KiB超の文字列は切り詰めて記録します。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson3": [
+    {
+      "type": 0,
+      "value": "保存前に秘密パターンをマスクし原文は30日後に削除します。チャンネルには平文要約のみ投稿します。"
+    }
+  ],
+  "inboundWebhooks.notes.rawJson4": [
+    {
+      "type": 0,
+      "value": "無効・即時停止・廃止済みアドレスは401、受信停止中は拒否コードを返します。"
+    }
+  ],
+  "inboundWebhooks.notes.slack1": [
+    {
+      "type": 0,
+      "value": "無効・即時停止・廃止済みアドレスは401で拒否されます。"
+    }
+  ],
+  "inboundWebhooks.notes.slack2": [
+    {
+      "type": 0,
+      "value": "blocksを含む本文は400で拒否されます。textとattachmentsのみ読みます。"
+    }
+  ],
+  "inboundWebhooks.notes.slack3": [
+    {
+      "type": 0,
+      "value": "短時間の同一本文は重複せず200を返します。"
+    }
+  ],
+  "inboundWebhooks.notes.slack4": [
+    {
+      "type": 0,
+      "value": "256KiB超は413、過剰な送信は429で拒否されます。"
+    }
+  ],
+  "inboundWebhooks.notes.summaryLabel": [
+    {
+      "type": 0,
+      "value": "受信が来ないとき: 送信側に返る拒否コード"
+    }
+  ],
+  "inboundWebhooks.reveal.addressLabel": [
+    {
+      "type": 0,
+      "value": "アドレス"
+    }
+  ],
+  "inboundWebhooks.reveal.algorithmLabel": [
+    {
+      "type": 0,
+      "value": "アルゴリズム"
+    }
+  ],
+  "inboundWebhooks.reveal.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
+    }
+  ],
+  "inboundWebhooks.reveal.copySecretAction": [
+    {
+      "type": 0,
+      "value": "署名シークレットをコピー"
+    }
+  ],
+  "inboundWebhooks.reveal.doneAction": [
+    {
+      "type": 0,
+      "value": "保存しました"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "時間後に失効"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryImmediate": [
+    {
+      "type": 0,
+      "value": "即時停止"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryMinutes": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分後に失効"
+    }
+  ],
+  "inboundWebhooks.reveal.headlineNative": [
+    {
+      "type": 0,
+      "value": "今すぐ署名シークレットを保存してください。"
+    }
+  ],
+  "inboundWebhooks.reveal.headlineUrlSecret": [
+    {
+      "type": 0,
+      "value": "今すぐアドレスを保存してください。"
+    }
+  ],
+  "inboundWebhooks.reveal.keyIdLabel": [
+    {
+      "type": 0,
+      "value": "キー ID"
+    }
+  ],
+  "inboundWebhooks.reveal.overlap24hNote": [
+    {
+      "type": 0,
+      "value": "旧値は24時間後に失効します。それまでに送信側を切り替えてください。"
+    }
+  ],
+  "inboundWebhooks.reveal.overlapImmediateNote": [
+    {
+      "type": 0,
+      "value": "旧値は即時停止されました。今後は新しい値のみ受け付けます。"
+    }
+  ],
+  "inboundWebhooks.reveal.previousCredentialLabel": [
+    {
+      "type": 0,
+      "value": "旧値"
+    }
+  ],
+  "inboundWebhooks.reveal.secretLabel": [
+    {
+      "type": 0,
+      "value": "署名シークレット"
+    }
+  ],
+  "inboundWebhooks.reveal.signatureVersionLabel": [
+    {
+      "type": 0,
+      "value": "署名バージョン"
+    }
+  ],
+  "inboundWebhooks.reveal.unresolvableUrlNotice": [
+    {
+      "type": 0,
+      "value": "有効なアドレスを取得できませんでした。廃止して再作成してください。"
+    }
+  ],
+  "inboundWebhooks.reveal.warningNative": [
+    {
+      "type": 0,
+      "value": "この画面を閉じると署名シークレットは再表示できません。サーバーは平文を保存しません。"
+    }
+  ],
+  "inboundWebhooks.reveal.warningUrlSecret": [
+    {
+      "type": 0,
+      "value": "この画面を閉じるとアドレスは再表示できません。アドレス自体がシークレットです。"
+    }
+  ],
+  "inboundWebhooks.row.assignedAgentMeta": [
+    {
+      "type": 0,
+      "value": "担当エージェント: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assignedHumanMeta": [
+    {
+      "type": 0,
+      "value": "担当者: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptAction": [
+    {
+      "type": 0,
+      "value": "担当を承諾"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptedBadge": [
+    {
+      "type": 0,
+      "value": "承諾済み"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclineAction": [
+    {
+      "type": 0,
+      "value": "辞退する"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclinedBadge": [
+    {
+      "type": 0,
+      "value": "辞退"
+    }
+  ],
+  "inboundWebhooks.row.assigneePendingBadge": [
+    {
+      "type": 0,
+      "value": "承諾待ち"
+    }
+  ],
+  "inboundWebhooks.row.assigneeTempNote": [
+    {
+      "type": 1,
+      "value": "nominee"
+    },
+    {
+      "type": 0,
+      "value": "さんの承諾待ちです(一時担当: "
+    },
+    {
+      "type": 1,
+      "value": "admin"
+    },
+    {
+      "type": 0,
+      "value": ")。本人のみ承諾できます。"
+    }
+  ],
+  "inboundWebhooks.row.automationPausedBanner": [
+    {
+      "type": 0,
+      "value": "自動実行が停止しています。受信とチャンネル投稿は継続し、ジョブのみ作成しません。"
+    }
+  ],
+  "inboundWebhooks.row.automationPausedChip": [
+    {
+      "type": 0,
+      "value": "自動実行停止"
+    }
+  ],
+  "inboundWebhooks.row.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
+    }
+  ],
+  "inboundWebhooks.row.createdDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 作成"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesEmpty": [
+    {
+      "type": 0,
+      "value": "受信履歴はまだありません。"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesLoading": [
+    {
+      "type": 0,
+      "value": "受信履歴を読み込んでいます。"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesMeta": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "B · マスク "
+    },
+    {
+      "type": 2,
+      "value": "redacted",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesNoBodyNote": [
+    {
+      "type": 0,
+      "value": "リクエスト本文と署名シークレットは記録されません。"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeAccepted": [
+    {
+      "type": 0,
+      "value": "受信"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeRejected": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesSignalId": [
+    {
+      "type": 0,
+      "value": "シグナル "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTestBadge": [
+    {
+      "type": 0,
+      "value": "テスト"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTitle": [
+    {
+      "type": 0,
+      "value": "最近の受信履歴 (拒否含む最大"
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件・本文なし)"
+    }
+  ],
+  "inboundWebhooks.row.detailsToggle": [
+    {
+      "type": 0,
+      "value": "詳細・受信履歴・テストシグナル"
+    }
+  ],
+  "inboundWebhooks.row.editSettingsAction": [
+    {
+      "type": 0,
+      "value": "設定を編集"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedLabel": [
+    {
+      "type": 0,
+      "value": "最終受信: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedNever": [
+    {
+      "type": 0,
+      "value": "まだなし"
+    }
+  ],
+  "inboundWebhooks.row.manualChip": [
+    {
+      "type": 0,
+      "value": "手動受信"
+    }
+  ],
+  "inboundWebhooks.row.pauseAutomationAction": [
+    {
+      "type": 0,
+      "value": "自動実行のみ停止"
+    }
+  ],
+  "inboundWebhooks.row.pauseIngressAction": [
+    {
+      "type": 0,
+      "value": "受信を停止"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonDeclined": [
+    {
+      "type": 0,
+      "value": "担当者が承諾を辞退または撤回したため自動停止しました。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonFailures": [
+    {
+      "type": 0,
+      "value": "連続失敗により自動停止しました。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonIneligible": [
+    {
+      "type": 0,
+      "value": "担当者の資格変更により自動停止しました。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonManual": [
+    {
+      "type": 0,
+      "value": "管理者が自動実行のみ停止しました。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonPrReject": [
+    {
+      "type": 0,
+      "value": "PRゲート連続拒否により自動停止しました。"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonSwitch": [
+    {
+      "type": 0,
+      "value": "ワークスペース全体の自動実行スイッチがオフです。"
+    }
+  ],
+  "inboundWebhooks.row.recreateAction": [
+    {
+      "type": 0,
+      "value": "アドレスを再作成"
+    }
+  ],
+  "inboundWebhooks.row.recreateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "再作成"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24h": [
+    {
+      "type": 0,
+      "value": "24時間併用"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24hDetail": [
+    {
+      "type": 0,
+      "value": "旧アドレスとシークレットは24時間有効のままになります。"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediate": [
+    {
+      "type": 0,
+      "value": "即時停止"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediateDetail": [
+    {
+      "type": 0,
+      "value": "旧アドレスとシークレットを直ちに無効化します。"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapLegend": [
+    {
+      "type": 0,
+      "value": "旧アドレスの扱い"
+    }
+  ],
+  "inboundWebhooks.row.recreateQuestion": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "のアドレスを再作成すると新しい値が一度だけ表示されます。旧アドレスの扱いを選んでください。"
+    }
+  ],
+  "inboundWebhooks.row.recreating": [
+    {
+      "type": 0,
+      "value": "再作成中"
+    }
+  ],
+  "inboundWebhooks.row.rejectDuplicate": [
+    {
+      "type": 0,
+      "value": "重複受信"
+    }
+  ],
+  "inboundWebhooks.row.rejectInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON不正(400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectModeDisabled": [
+    {
+      "type": 0,
+      "value": "形式無効"
+    }
+  ],
+  "inboundWebhooks.row.rejectPaused": [
+    {
+      "type": 0,
+      "value": "受信停止中"
+    }
+  ],
+  "inboundWebhooks.row.rejectRateLimited": [
+    {
+      "type": 0,
+      "value": "レート制限(429)"
+    }
+  ],
+  "inboundWebhooks.row.rejectShapeExceeded": [
+    {
+      "type": 0,
+      "value": "構造上限超過(400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectTooLarge": [
+    {
+      "type": 0,
+      "value": "サイズ超過(413)"
+    }
+  ],
+  "inboundWebhooks.row.rejectUnknown": [
+    {
+      "type": 0,
+      "value": "拒否("
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "inboundWebhooks.row.resumeAutomationAction": [
+    {
+      "type": 0,
+      "value": "自動実行を再開"
+    }
+  ],
+  "inboundWebhooks.row.resumeIngressAction": [
+    {
+      "type": 0,
+      "value": "受信を再開"
+    }
+  ],
+  "inboundWebhooks.row.revokeAction": [
+    {
+      "type": 0,
+      "value": "廃止"
+    }
+  ],
+  "inboundWebhooks.row.revokedDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 廃止"
+    }
+  ],
+  "inboundWebhooks.row.revokeQuestion": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "のアドレスとシークレットを即時無効化し元に戻せません。廃止行は一覧に残ります。廃止しますか?"
+    }
+  ],
+  "inboundWebhooks.row.revoking": [
+    {
+      "type": 0,
+      "value": "廃止中"
+    }
+  ],
+  "inboundWebhooks.row.snippetCopyAction": [
+    {
+      "type": 0,
+      "value": "例をコピー"
+    }
+  ],
+  "inboundWebhooks.row.snippetTitle": [
+    {
+      "type": 0,
+      "value": "送信リクエスト例"
+    }
+  ],
+  "inboundWebhooks.row.stageMeta": [
+    {
+      "type": 0,
+      "value": "自動段階: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "inboundWebhooks.row.statusActive": [
+    {
+      "type": 0,
+      "value": "有効"
+    }
+  ],
+  "inboundWebhooks.row.statusPaused": [
+    {
+      "type": 0,
+      "value": "受信停止"
+    }
+  ],
+  "inboundWebhooks.row.statusRevoked": [
+    {
+      "type": 0,
+      "value": "廃止済み"
+    }
+  ],
+  "inboundWebhooks.row.testingSignal": [
+    {
+      "type": 0,
+      "value": "テスト送信中"
+    }
+  ],
+  "inboundWebhooks.row.testSignalAction": [
+    {
+      "type": 0,
+      "value": "テストシグナル送信"
+    }
+  ],
+  "inboundWebhooks.row.testSignalDone": [
+    {
+      "type": 0,
+      "value": "テストシグナル1件を送信しました。ジョブ "
+    },
+    {
+      "type": 2,
+      "value": "jobs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件・PR "
+    },
+    {
+      "type": 2,
+      "value": "prs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件です。"
+    }
+  ],
+  "inboundWebhooks.row.todayCountLabel": [
+    {
+      "type": 0,
+      "value": "本日 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "inboundWebhooks.row.urlSecretRecoveryHint": [
+    {
+      "type": 0,
+      "value": "この形式はアドレス自体がシークレットのため再表示できません。新しく必要な場合は再作成してください。"
+    }
+  ],
+  "inboundWebhooks.section.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "前の操作が完了していません。完了してから作成してください。"
+    }
+  ],
+  "inboundWebhooks.section.busyRowReason": [
+    {
+      "type": 0,
+      "value": "前の操作が完了していません。完了してから操作してください。"
+    }
+  ],
+  "inboundWebhooks.section.emptyDetail": [
+    {
+      "type": 0,
+      "value": "下のフォームでチャンネルと受信形式を選ぶとアドレスを作成できます。"
+    }
+  ],
+  "inboundWebhooks.section.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "まだ受信アドレスがありません。"
+    }
+  ],
+  "inboundWebhooks.section.introLine1": [
+    {
+      "type": 0,
+      "value": "外部サービスからこのワークスペースのチャンネルへシグナルを送る受信アドレスを作成・管理します。"
+    }
+  ],
+  "inboundWebhooks.section.introLine2": [
+    {
+      "type": 0,
+      "value": "一度だけ表示されるアドレスや署名シークレットは閉じると再表示できません。サーバーは平文を保存しません。"
+    }
+  ],
+  "inboundWebhooks.section.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "選択できるチャンネルがありません。公開または非公開チャンネルを作成してから戻ってください。"
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "受信アドレスが必要な場合はオーナーまたは管理者に依頼してください。"
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "チャンネルの受信アドレスはオーナーと管理者のみ作成・管理できます。"
+    }
+  ],
+  "inboundWebhooks.section.title": [
+    {
+      "type": 0,
+      "value": "受信アドレス"
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,

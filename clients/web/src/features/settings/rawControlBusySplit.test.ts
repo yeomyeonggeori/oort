@@ -476,8 +476,8 @@ const REMAINDER = [
     marker: "data-testid={`webhook-rotate-${installation.id}`}",
     lock: "rotateLocked",
     busy: "rotating",
-    // 「회전」은 한자어 동작명사 → 「명사 + 중」 (#1501).
-    words: ["회전 중"],
+    // #7469 (Acceptance 4): 「주소 다시 만들기」 -> 「다시 만드는 중」.
+    words: ["다시 만드는 중"],
     // 낱말이 본문이 아니라 위에서 지어진다: 낭독되는 이름이 그 낱말을 따라
     // 움직여야 하므로(아래 label-in-name 절) 글자와 이름이 한 곳에서 나온다.
     rendersVia: "{rotateText}",
@@ -819,7 +819,7 @@ describe("#1559 회전 1 · 줄의 이름과 폭 (#1595 Low 둘)", () => {
     // 2.5.3 은 보이는 글자를 **포함**할 것만 요구한다. 스무 줄이 같은 이름의 탭
     // 스톱 스무 개가 되는 문제는 같은 줄의 `CopyButton` 이 `subject` 로 이미 푼다.
     expect(spoken(file)).toMatch(
-      /const rotateText = rotating\s*\?\s*회전 중\s*:\s*비밀값 회전;/
+      /const rotateText = rotating\s*\?\s*다시 만드는 중\s*:\s*주소 다시 만들기;/
     );
     expect(spoken(file)).toMatch(
       /const revokeText = revoking\s*\?\s*폐기 중\s*:\s*폐기;/

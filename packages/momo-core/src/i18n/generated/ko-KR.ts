@@ -22644,6 +22644,1539 @@ export const catalog: MessageCatalog = {
       "value": "명"
     }
   ],
+  "inboundWebhooks.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "inboundWebhooks.confirm.externalAuditNote": [
+    {
+      "type": 0,
+      "value": "확인하면 바깥 실행 자리 확인 감사 기록 1건이 남아요. 취소하면 아무것도 바뀌지 않아요."
+    }
+  ],
+  "inboundWebhooks.confirm.externalCommit": [
+    {
+      "type": 0,
+      "value": "바깥 실행 확인"
+    }
+  ],
+  "inboundWebhooks.confirm.externalLead": [
+    {
+      "type": 0,
+      "value": "신호 본문이 oort 밖으로 나가요. 담당 에이전트("
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ")는 바깥 실행 자리에서 돌며 oort가 도구를 좁히지 못해요."
+    }
+  ],
+  "inboundWebhooks.confirm.externalSecretAdvice": [
+    {
+      "type": 0,
+      "value": "신호를 맡는 실행 환경에는 배포 키나 클라우드 자격 같은 무관한 비밀 값을 두지 마세요."
+    }
+  ],
+  "inboundWebhooks.confirm.externalTitle": [
+    {
+      "type": 0,
+      "value": "바깥 실행 자리 확인"
+    }
+  ],
+  "inboundWebhooks.confirm.prAuditNote": [
+    {
+      "type": 0,
+      "value": "확인하면 PR까지 단계 확인 감사 기록 1건이 남아요. 취소하면 아무것도 바뀌지 않아요."
+    }
+  ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "선택한 모든 저장소의 쓰기 승인과 가지 보호가 확인되어야 PR까지 단계를 확정할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.confirm.prCommit": [
+    {
+      "type": 0,
+      "value": "PR까지 확인"
+    }
+  ],
+  "inboundWebhooks.confirm.prGuardSummary": [
+    {
+      "type": 0,
+      "value": "제외 경로 .github/** 고정 · 쓰기 승인: "
+    },
+    {
+      "type": 1,
+      "value": "writeStatus"
+    },
+    {
+      "type": 0,
+      "value": " · 가지 보호: "
+    },
+    {
+      "type": 1,
+      "value": "branchStatus"
+    }
+  ],
+  "inboundWebhooks.confirm.prLead": [
+    {
+      "type": 0,
+      "value": "바깥에서 들어온 신호가 허용 저장소에 새 가지와 PR을 올리는 재료가 돼요. 자동 병합은 없으며 머지는 사람이 직접 해요."
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsCheckLabel": [
+    {
+      "type": 0,
+      "value": "PR 워크플로에 저장소 비밀 값이 없거나, 비밀이 필요한 일감은 환경(environment) 비밀의 필수 승인자 뒤에 두었어요."
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsRequired": [
+    {
+      "type": 0,
+      "value": "PR 워크플로 비밀 확인란을 먼저 선택하세요."
+    }
+  ],
+  "inboundWebhooks.confirm.prTitle": [
+    {
+      "type": 0,
+      "value": "PR까지 자동 실행 확인"
+    }
+  ],
+  "inboundWebhooks.error.assignee": [
+    {
+      "type": 0,
+      "value": "담당 사람 수락 상태를 바꾸지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "주소는 만들어졌지만 서버가 자동 실행 설정이나 확인 감사를 저장하지 않았어요. 중복으로 다시 만들지 말고 아래 일회용 주소를 저장하거나 목록에서 폐기하세요."
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "서버 응답에서 바꾼 자동 실행 설정이나 확인 감사를 확인하지 못했어요. 목록을 새로 불러 상태를 확인하세요."
+    }
+  ],
+  "inboundWebhooks.error.create": [
+    {
+      "type": 0,
+      "value": "주소를 만들지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.deliveries": [
+    {
+      "type": 0,
+      "value": "최근 받기 기록을 불러오지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.list": [
+    {
+      "type": 0,
+      "value": "들어오는 주소 목록을 불러오지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.revoke": [
+    {
+      "type": 0,
+      "value": "주소를 폐기하지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.rotate": [
+    {
+      "type": 0,
+      "value": "주소를 다시 만들지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.status400": [
+    {
+      "type": 0,
+      "value": "입력한 값 중 하나를 서버가 거절했어요. 값을 확인하고 다시 시도하세요."
+    }
+  ],
+  "inboundWebhooks.error.status400Rotate": [
+    {
+      "type": 0,
+      "value": "겹침 시간이 서버가 허용하는 범위를 벗어났어요."
+    }
+  ],
+  "inboundWebhooks.error.status401": [
+    {
+      "type": 0,
+      "value": "로그인 세션이 만료되었어요. 다시 로그인한 뒤 시도하세요."
+    }
+  ],
+  "inboundWebhooks.error.status403": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스의 들어오는 주소는 소유자나 관리자만 관리할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.error.status404Create": [
+    {
+      "type": 0,
+      "value": "고른 채널을 서버에서 찾지 못했어요. 목록을 다시 불러온 뒤 다른 채널을 고르세요."
+    }
+  ],
+  "inboundWebhooks.error.status404Row": [
+    {
+      "type": 0,
+      "value": "이 주소가 서버에 없어요. 목록을 다시 불러오세요."
+    }
+  ],
+  "inboundWebhooks.error.status409": [
+    {
+      "type": 0,
+      "value": "이미 폐기된 주소예요. 목록을 다시 불러오세요."
+    }
+  ],
+  "inboundWebhooks.error.status429": [
+    {
+      "type": 0,
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "inboundWebhooks.error.statusGeneric": [
+    {
+      "type": 0,
+      "value": "잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "inboundWebhooks.error.test": [
+    {
+      "type": 0,
+      "value": "시험 신호를 보내지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.update": [
+    {
+      "type": 0,
+      "value": "주소 설정을 바꾸지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "서버 응답을 확인하지 못했어요. 목록을 다시 불러오세요."
+    }
+  ],
+  "inboundWebhooks.form.agentHint": [
+    {
+      "type": 0,
+      "value": "주소 하나에 활성 에이전트를 최대 1명까지 지정할 수 있어요. 비워 두면 수동 수신으로 동작해요."
+    }
+  ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "고른 담당 에이전트가 이 채널의 자격을 잃었어요. 다른 담당을 고르거나 담당 없음으로 바꾼 뒤 저장하세요."
+    }
+  ],
+  "inboundWebhooks.form.agentLabel": [
+    {
+      "type": 0,
+      "value": "담당 에이전트"
+    }
+  ],
+  "inboundWebhooks.form.agentNone": [
+    {
+      "type": 0,
+      "value": "담당 없음 (수동 수신)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeAutoOption": [
+    {
+      "type": 0,
+      "value": "자동 지정 (에이전트 주인, 없으면 관리자)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeHint": [
+    {
+      "type": 0,
+      "value": "신호 채널의 활성 멤버만 맡을 수 있어요(게스트 제외). 다른 사람을 지정하면 당사자 본인이 수락해야 해요."
+    }
+  ],
+  "inboundWebhooks.form.assigneeLabel": [
+    {
+      "type": 0,
+      "value": "담당 사람"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewAdminFallback": [
+    {
+      "type": 0,
+      "value": "에이전트 주인이 없거나 채널 활성 멤버가 아니어서 관리자("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ")로 이어져요."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOther": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 수락이 필요해요. 수락 전까지는 만든 관리자가 임시로 맡아요."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwner": [
+    {
+      "type": 0,
+      "value": "담당 사람이 비어 에이전트 주인("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ")으로 이어져요. 수락 전까지는 만든 관리자가 임시로 맡아요."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwnerSelf": [
+    {
+      "type": 0,
+      "value": "담당 사람이 비어 에이전트 주인인 본인으로 바로 이어져요."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewSelf": [
+    {
+      "type": 0,
+      "value": "본인이 담당 사람으로 바로 적용돼요."
+    }
+  ],
+  "inboundWebhooks.form.automationCollapsedNote": [
+    {
+      "type": 0,
+      "value": "담당 에이전트가 없어 자동 실행 설정을 접어 두었어요. 들어온 글은 채널에만 서고 일감은 만들지 않아요."
+    }
+  ],
+  "inboundWebhooks.form.automationLegend": [
+    {
+      "type": 0,
+      "value": "자동 실행 설정"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 수동 수신 주소만 만들고 관리할 수 있어요. 담당 에이전트 지정과 자동 실행 설정은 여기서 아직 열 수 없어요."
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionOk": [
+    {
+      "type": 0,
+      "value": "가지 보호 확인됨"
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionUnknown": [
+    {
+      "type": 0,
+      "value": "가지 보호 미확인"
+    }
+  ],
+  "inboundWebhooks.form.cancelEdit": [
+    {
+      "type": 0,
+      "value": "편집 취소"
+    }
+  ],
+  "inboundWebhooks.form.channelHint": [
+    {
+      "type": 0,
+      "value": "보관되지 않은 공개 · 비공개 채널만 고를 수 있어요. DM과 기밀 채널은 선택할 수 없어요."
+    }
+  ],
+  "inboundWebhooks.form.channelLabel": [
+    {
+      "type": 0,
+      "value": "받을 채널"
+    }
+  ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "고른 채널을 더 이상 쓸 수 없어요. 받을 채널을 다시 고르세요."
+    }
+  ],
+  "inboundWebhooks.form.channelNotFound": [
+    {
+      "type": 0,
+      "value": "채널을 찾을 수 없음"
+    }
+  ],
+  "inboundWebhooks.form.channelRequired": [
+    {
+      "type": 0,
+      "value": "받을 채널을 먼저 고르세요."
+    }
+  ],
+  "inboundWebhooks.form.createLead": [
+    {
+      "type": 0,
+      "value": "한 번만 보이는 주소나 서명 비밀은 화면을 닫으면 다시 볼 수 없어요."
+    }
+  ],
+  "inboundWebhooks.form.createTitle": [
+    {
+      "type": 0,
+      "value": "주소 만들기"
+    }
+  ],
+  "inboundWebhooks.form.editTitle": [
+    {
+      "type": 0,
+      "value": "주소 설정 바꾸기"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsFixed": [
+    {
+      "type": 0,
+      "value": ".github/** (서버 고정)"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsHint": [
+    {
+      "type": 0,
+      "value": "PR이 건드릴 수 없는 경로예요. .github/**는 서버가 항상 고정으로 막아요. 쉼표나 줄바꿈으로 경로를 더할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsLabel": [
+    {
+      "type": 0,
+      "value": "제외 경로"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsPlaceholder": [
+    {
+      "type": 0,
+      "value": "infra/prod/**, secrets/**"
+    }
+  ],
+  "inboundWebhooks.form.externalHostNotice": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 oort 밖에서 돌아요. 저장하기 전에 바깥 실행 자리 확인을 거쳐요."
+    }
+  ],
+  "inboundWebhooks.form.groupKeyHint": [
+    {
+      "type": 0,
+      "value": "원문 JSON에서 같은 일을 알아볼 키 경로예요(예: ticket.id). 비우면 같은 본문이 10분 안에 또 올 때 한 일로 묶여요."
+    }
+  ],
+  "inboundWebhooks.form.groupKeyLabel": [
+    {
+      "type": 0,
+      "value": "묶는 열쇠"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "ticket.id"
+    }
+  ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "고른 담당 사람이 이 채널의 활성 멤버가 아니에요. 담당 사람을 다시 고르세요."
+    }
+  ],
+  "inboundWebhooks.form.labelControlChar": [
+    {
+      "type": 0,
+      "value": "이름에 제어 문자를 쓸 수 없어요. 줄바꿈이 섞였는지 확인하세요."
+    }
+  ],
+  "inboundWebhooks.form.labelEmpty": [
+    {
+      "type": 0,
+      "value": "이름을 입력하세요. 목록에서 이 주소를 구별하는 값이에요."
+    }
+  ],
+  "inboundWebhooks.form.labelTooLong": [
+    {
+      "type": 0,
+      "value": "이름은 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "자까지 쓸 수 있어요."
+    }
+  ],
+  "inboundWebhooks.form.limitsSummary": [
+    {
+      "type": 0,
+      "value": "시간당 "
+    },
+    {
+      "type": 2,
+      "value": "hourly",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건 · 하루 "
+    },
+    {
+      "type": 2,
+      "value": "daily",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건 · 하루 PR "
+    },
+    {
+      "type": 2,
+      "value": "dailyPr",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "inboundWebhooks.form.limitsTitle": [
+    {
+      "type": 0,
+      "value": "기본 상한"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "허용 목록에 있던 저장소 중 연결 목록에서 확인되지 않는 항목이 있어요. 저장소 선택을 다시 확인한 뒤 저장하세요."
+    }
+  ],
+  "inboundWebhooks.form.modeLegend": [
+    {
+      "type": 0,
+      "value": "받는 꼴"
+    }
+  ],
+  "inboundWebhooks.form.modeNativeDetail": [
+    {
+      "type": 0,
+      "value": "HMAC-SHA256 서명 비밀을 한 번만 보여줘요. 주소는 목록에서 다시 복사할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.form.modeNativeLabel": [
+    {
+      "type": 0,
+      "value": "oort 서명"
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonDetail": [
+    {
+      "type": 0,
+      "value": "모르는 JSON 객체도 받아요(256KiB · 깊이 12 · 키 2,000 · 배열 500). 주소 자체가 비밀이며 한 번만 보여요."
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonLabel": [
+    {
+      "type": 0,
+      "value": "있는 그대로(JSON)"
+    }
+  ],
+  "inboundWebhooks.form.modeSlackDetail": [
+    {
+      "type": 0,
+      "value": "주소 자체가 비밀이에요. 지금 한 번만 보이고 닫은 뒤에는 다시 볼 수 없어요."
+    }
+  ],
+  "inboundWebhooks.form.modeSlackLabel": [
+    {
+      "type": 0,
+      "value": "Slack 호환"
+    }
+  ],
+  "inboundWebhooks.form.nameHint": [
+    {
+      "type": 0,
+      "value": "목록에서 이 주소를 구별하는 이름이에요. "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "자까지."
+    }
+  ],
+  "inboundWebhooks.form.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "inboundWebhooks.form.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "QA 피드백 알림"
+    }
+  ],
+  "inboundWebhooks.form.noAutoMergeNotice": [
+    {
+      "type": 0,
+      "value": "PR 단계에서도 자동 병합은 열리지 않아요. 머지는 사람이 GitHub에서 검토한 뒤 직접 진행해요."
+    }
+  ],
+  "inboundWebhooks.form.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "받을 수 있는 채널이 없어요"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "PR까지 단계를 저장하려면 연결된 저장소를 1개 이상 고르고, 선택한 모든 저장소의 쓰기 승인과 가지 보호가 확인되어야 해요."
+    }
+  ],
+  "inboundWebhooks.form.reposEmpty": [
+    {
+      "type": 0,
+      "value": "연결된 GitHub 저장소가 없어요. 저장소를 연결하고 쓰기 승인 · 가지 보호를 확인하면 PR까지 단계를 열 수 있어요."
+    }
+  ],
+  "inboundWebhooks.form.reposLegend": [
+    {
+      "type": 0,
+      "value": "저장소 허용 목록"
+    }
+  ],
+  "inboundWebhooks.form.reposNeedForPr": [
+    {
+      "type": 0,
+      "value": "PR까지 단계를 쓰려면 저장소를 1개 이상 고르고 쓰기 승인 · 가지 보호를 확인해야 해요."
+    }
+  ],
+  "inboundWebhooks.form.sameServerToolCaution": [
+    {
+      "type": 0,
+      "value": "도구 제한 주의: 이 에이전트는 같은 서버에서 돌지만 요청마다 도구를 좁히지 못해요. 신호 본문은 oort 밖으로 나가지 않아요."
+    }
+  ],
+  "inboundWebhooks.form.saveAction": [
+    {
+      "type": 0,
+      "value": "설정 저장"
+    }
+  ],
+  "inboundWebhooks.form.saving": [
+    {
+      "type": 0,
+      "value": "저장 중"
+    }
+  ],
+  "inboundWebhooks.form.severityInfo": [
+    {
+      "type": 0,
+      "value": "알림"
+    }
+  ],
+  "inboundWebhooks.form.severityLabel": [
+    {
+      "type": 0,
+      "value": "중요도"
+    }
+  ],
+  "inboundWebhooks.form.severityNormal": [
+    {
+      "type": 0,
+      "value": "보통"
+    }
+  ],
+  "inboundWebhooks.form.severityUrgent": [
+    {
+      "type": 0,
+      "value": "급함"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeAlert": [
+    {
+      "type": 0,
+      "value": "경보"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeFeedback": [
+    {
+      "type": 0,
+      "value": "피드백"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeLabel": [
+    {
+      "type": 0,
+      "value": "종류"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeOther": [
+    {
+      "type": 0,
+      "value": "기타"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeSupport": [
+    {
+      "type": 0,
+      "value": "문의"
+    }
+  ],
+  "inboundWebhooks.form.stageLegend": [
+    {
+      "type": 0,
+      "value": "자동 단계"
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyDetail": [
+    {
+      "type": 0,
+      "value": "채널에 신호 글만 세우고 에이전트 일감은 만들지 않아요."
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyLabel": [
+    {
+      "type": 0,
+      "value": "알림만"
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkDetail": [
+    {
+      "type": 0,
+      "value": "담당 에이전트가 신호를 분류하고 업무를 열어요. 저장소는 읽기만 가능해요."
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkLabel": [
+    {
+      "type": 0,
+      "value": "분류와 업무 열기까지"
+    }
+  ],
+  "inboundWebhooks.form.stagePrDetail": [
+    {
+      "type": 0,
+      "value": "허용 저장소에 새 가지와 PR만 올려요. 자동 병합은 없으며 머지는 사람이 GitHub에서 직접 해요."
+    }
+  ],
+  "inboundWebhooks.form.stagePrLabel": [
+    {
+      "type": 0,
+      "value": "PR까지"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "이 에이전트의 실행 자리를 확인하지 못해 담당으로 저장할 수 없어요."
+    }
+  ],
+  "inboundWebhooks.form.writePermMissing": [
+    {
+      "type": 0,
+      "value": "쓰기 미승인"
+    }
+  ],
+  "inboundWebhooks.form.writePermOk": [
+    {
+      "type": 0,
+      "value": "쓰기 승인됨"
+    }
+  ],
+  "inboundWebhooks.notes.native1": [
+    {
+      "type": 0,
+      "value": "서명, 타임스탬프, 키 ID 중 하나라도 맞지 않으면 401로 거절돼요."
+    }
+  ],
+  "inboundWebhooks.notes.native2": [
+    {
+      "type": 0,
+      "value": "지원하지 않는 본문은 400, 256KiB를 넘는 본문은 413으로 거절돼요."
+    }
+  ],
+  "inboundWebhooks.notes.native3": [
+    {
+      "type": 0,
+      "value": "같은 전송 ID가 다시 오면 메시지를 새로 만들지 않고 200으로 돌려줘요."
+    }
+  ],
+  "inboundWebhooks.notes.native4": [
+    {
+      "type": 0,
+      "value": "받기 멈춤 상태이거나 짧은 시간에 너무 많이 보내면 거절돼요(429 등)."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson1": [
+    {
+      "type": 0,
+      "value": "JSON 객체가 아니거나 깊이 12 · 키 2,000 · 배열 500을 넘으면 잘라 받지 않고 400으로 거절돼요."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson2": [
+    {
+      "type": 0,
+      "value": "256KiB를 넘는 본문은 413으로 거절돼요. 문자열 값 하나는 16KiB에서 잘리고 표시가 남아요."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson3": [
+    {
+      "type": 0,
+      "value": "저장 전에 비밀 무늬를 가리고 원문은 30일 뒤 지워요. 채널에는 평문 요약만 서요."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson4": [
+    {
+      "type": 0,
+      "value": "주소가 틀렸거나 즉시 끊기 · 폐기된 뒤라면 401, 받기 멈춤 상태면 거절 코드로 응답해요."
+    }
+  ],
+  "inboundWebhooks.notes.slack1": [
+    {
+      "type": 0,
+      "value": "주소가 틀렸거나 다시 만들기 · 폐기된 뒤라면 401로 거절돼요."
+    }
+  ],
+  "inboundWebhooks.notes.slack2": [
+    {
+      "type": 0,
+      "value": "blocks 필드가 있으면 400으로 거절돼요. text와 attachments만 읽어요."
+    }
+  ],
+  "inboundWebhooks.notes.slack3": [
+    {
+      "type": 0,
+      "value": "같은 본문이 짧은 시간 안에 다시 오면 원래 접수를 200으로 돌려줘요."
+    }
+  ],
+  "inboundWebhooks.notes.slack4": [
+    {
+      "type": 0,
+      "value": "256KiB를 넘는 본문은 413, 너무 잦은 요청은 429로 거절돼요."
+    }
+  ],
+  "inboundWebhooks.notes.summaryLabel": [
+    {
+      "type": 0,
+      "value": "들어오는 주소가 조용할 때: 보낸 쪽이 받은 거절 코드"
+    }
+  ],
+  "inboundWebhooks.reveal.addressLabel": [
+    {
+      "type": 0,
+      "value": "주소"
+    }
+  ],
+  "inboundWebhooks.reveal.algorithmLabel": [
+    {
+      "type": 0,
+      "value": "알고리즘"
+    }
+  ],
+  "inboundWebhooks.reveal.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "주소 복사"
+    }
+  ],
+  "inboundWebhooks.reveal.copySecretAction": [
+    {
+      "type": 0,
+      "value": "서명 비밀 복사"
+    }
+  ],
+  "inboundWebhooks.reveal.doneAction": [
+    {
+      "type": 0,
+      "value": "저장했어요"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "시간 뒤 만료"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryImmediate": [
+    {
+      "type": 0,
+      "value": "즉시 끊김"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryMinutes": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분 뒤 만료"
+    }
+  ],
+  "inboundWebhooks.reveal.headlineNative": [
+    {
+      "type": 0,
+      "value": "지금 서명 비밀을 저장하세요."
+    }
+  ],
+  "inboundWebhooks.reveal.headlineUrlSecret": [
+    {
+      "type": 0,
+      "value": "지금 주소를 저장하세요."
+    }
+  ],
+  "inboundWebhooks.reveal.keyIdLabel": [
+    {
+      "type": 0,
+      "value": "키 ID"
+    }
+  ],
+  "inboundWebhooks.reveal.overlap24hNote": [
+    {
+      "type": 0,
+      "value": "이전 값은 24시간 뒤 만료돼요. 그 전에 보내는 쪽을 새 값으로 바꾸세요."
+    }
+  ],
+  "inboundWebhooks.reveal.overlapImmediateNote": [
+    {
+      "type": 0,
+      "value": "이전 값은 즉시 끊겼어요. 지금부터 새 값만 받아요."
+    }
+  ],
+  "inboundWebhooks.reveal.previousCredentialLabel": [
+    {
+      "type": 0,
+      "value": "이전 값"
+    }
+  ],
+  "inboundWebhooks.reveal.secretLabel": [
+    {
+      "type": 0,
+      "value": "서명 비밀"
+    }
+  ],
+  "inboundWebhooks.reveal.signatureVersionLabel": [
+    {
+      "type": 0,
+      "value": "서명 버전"
+    }
+  ],
+  "inboundWebhooks.reveal.unresolvableUrlNotice": [
+    {
+      "type": 0,
+      "value": "서버가 이 서버 주소로 해석되는 주소를 주지 않았어요. 이 주소를 폐기하고 다시 만드세요."
+    }
+  ],
+  "inboundWebhooks.reveal.warningNative": [
+    {
+      "type": 0,
+      "value": "이 화면을 닫으면 서명 비밀을 다시 볼 수 없어요. 서버는 원문을 보관하지 않아요."
+    }
+  ],
+  "inboundWebhooks.reveal.warningUrlSecret": [
+    {
+      "type": 0,
+      "value": "이 화면을 닫으면 이 주소를 다시 볼 수 없어요. 주소 자체가 비밀이에요."
+    }
+  ],
+  "inboundWebhooks.row.assignedAgentMeta": [
+    {
+      "type": 0,
+      "value": "담당 에이전트: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assignedHumanMeta": [
+    {
+      "type": 0,
+      "value": "담당 사람: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptAction": [
+    {
+      "type": 0,
+      "value": "담당 수락"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptedBadge": [
+    {
+      "type": 0,
+      "value": "수락됨"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclineAction": [
+    {
+      "type": 0,
+      "value": "담당 거절"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclinedBadge": [
+    {
+      "type": 0,
+      "value": "수락 거절됨"
+    }
+  ],
+  "inboundWebhooks.row.assigneePendingBadge": [
+    {
+      "type": 0,
+      "value": "수락 기다림"
+    }
+  ],
+  "inboundWebhooks.row.assigneeTempNote": [
+    {
+      "type": 1,
+      "value": "nominee"
+    },
+    {
+      "type": 0,
+      "value": " 님의 수락을 기다려요(임시 담당: "
+    },
+    {
+      "type": 1,
+      "value": "admin"
+    },
+    {
+      "type": 0,
+      "value": "). 당사자 본인만 수락할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.row.automationPausedBanner": [
+    {
+      "type": 0,
+      "value": "자동 실행이 멈췄어요. 받기와 채널 글은 계속 들어오고 일감만 만들지 않아요."
+    }
+  ],
+  "inboundWebhooks.row.automationPausedChip": [
+    {
+      "type": 0,
+      "value": "자동 실행 멈춤"
+    }
+  ],
+  "inboundWebhooks.row.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "주소 복사"
+    }
+  ],
+  "inboundWebhooks.row.createdDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 생성"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesEmpty": [
+    {
+      "type": 0,
+      "value": "아직 받기 기록이 없어요."
+    }
+  ],
+  "inboundWebhooks.row.deliveriesLoading": [
+    {
+      "type": 0,
+      "value": "받기 기록을 불러오는 중이에요."
+    }
+  ],
+  "inboundWebhooks.row.deliveriesMeta": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "B · 가린 수 "
+    },
+    {
+      "type": 2,
+      "value": "redacted",
+      "style": null
+    }
+  ],
+  "inboundWebhooks.row.deliveriesNoBodyNote": [
+    {
+      "type": 0,
+      "value": "요청 본문과 서명 비밀은 기록하지 않아요."
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeAccepted": [
+    {
+      "type": 0,
+      "value": "받음"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeRejected": [
+    {
+      "type": 0,
+      "value": "거절"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesSignalId": [
+    {
+      "type": 0,
+      "value": "신호 "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTestBadge": [
+    {
+      "type": 0,
+      "value": "시험"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTitle": [
+    {
+      "type": 0,
+      "value": "최근 받기 기록 (거절 포함 최대 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건 · 본문 없음)"
+    }
+  ],
+  "inboundWebhooks.row.detailsToggle": [
+    {
+      "type": 0,
+      "value": "상세 · 받기 기록 · 시험 신호"
+    }
+  ],
+  "inboundWebhooks.row.editSettingsAction": [
+    {
+      "type": 0,
+      "value": "설정 편집"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedLabel": [
+    {
+      "type": 0,
+      "value": "마지막 받음: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedNever": [
+    {
+      "type": 0,
+      "value": "아직 없음"
+    }
+  ],
+  "inboundWebhooks.row.manualChip": [
+    {
+      "type": 0,
+      "value": "수동 수신"
+    }
+  ],
+  "inboundWebhooks.row.pauseAutomationAction": [
+    {
+      "type": 0,
+      "value": "자동 실행만 멈춤"
+    }
+  ],
+  "inboundWebhooks.row.pauseIngressAction": [
+    {
+      "type": 0,
+      "value": "받기 멈춤"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonDeclined": [
+    {
+      "type": 0,
+      "value": "담당 사람이 수락을 거절하거나 철회해 자동 실행이 멈췄어요."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonFailures": [
+    {
+      "type": 0,
+      "value": "연속 실행 실패로 자동 실행이 멈췄어요."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonIneligible": [
+    {
+      "type": 0,
+      "value": "담당 사람 자격이 바뀌어 자동 실행이 멈췄어요."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonManual": [
+    {
+      "type": 0,
+      "value": "관리자가 자동 실행만 멈췄어요."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonPrReject": [
+    {
+      "type": 0,
+      "value": "PR 문 연속 거절로 자동 실행이 멈췄어요."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonSwitch": [
+    {
+      "type": 0,
+      "value": "워크스페이스 자동 실행 전체 스위치가 꺼져 있어요."
+    }
+  ],
+  "inboundWebhooks.row.recreateAction": [
+    {
+      "type": 0,
+      "value": "주소 다시 만들기"
+    }
+  ],
+  "inboundWebhooks.row.recreateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "다시 만들기"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24h": [
+    {
+      "type": 0,
+      "value": "24시간 겹침"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24hDetail": [
+    {
+      "type": 0,
+      "value": "이전 주소와 비밀이 24시간 동안 함께 동작해요."
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediate": [
+    {
+      "type": 0,
+      "value": "즉시 끊기"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediateDetail": [
+    {
+      "type": 0,
+      "value": "이전 주소와 비밀을 바로 막아요."
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapLegend": [
+    {
+      "type": 0,
+      "value": "이전 주소 처리 방법"
+    }
+  ],
+  "inboundWebhooks.row.recreateQuestion": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "의 주소를 다시 만들면 새 값이 한 번만 보여요. 이전 주소 처리 방법을 골라 주세요."
+    }
+  ],
+  "inboundWebhooks.row.recreating": [
+    {
+      "type": 0,
+      "value": "다시 만드는 중"
+    }
+  ],
+  "inboundWebhooks.row.rejectDuplicate": [
+    {
+      "type": 0,
+      "value": "중복 전달"
+    }
+  ],
+  "inboundWebhooks.row.rejectInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON 오류(400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectModeDisabled": [
+    {
+      "type": 0,
+      "value": "받는 꼴 꺼짐"
+    }
+  ],
+  "inboundWebhooks.row.rejectPaused": [
+    {
+      "type": 0,
+      "value": "받기 멈춤"
+    }
+  ],
+  "inboundWebhooks.row.rejectRateLimited": [
+    {
+      "type": 0,
+      "value": "호출 제한(429)"
+    }
+  ],
+  "inboundWebhooks.row.rejectShapeExceeded": [
+    {
+      "type": 0,
+      "value": "모양 상한 초과(400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectTooLarge": [
+    {
+      "type": 0,
+      "value": "크기 초과(413)"
+    }
+  ],
+  "inboundWebhooks.row.rejectUnknown": [
+    {
+      "type": 0,
+      "value": "거절("
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "inboundWebhooks.row.resumeAutomationAction": [
+    {
+      "type": 0,
+      "value": "자동 실행 다시 켜기"
+    }
+  ],
+  "inboundWebhooks.row.resumeIngressAction": [
+    {
+      "type": 0,
+      "value": "받기 다시 켜기"
+    }
+  ],
+  "inboundWebhooks.row.revokeAction": [
+    {
+      "type": 0,
+      "value": "폐기"
+    }
+  ],
+  "inboundWebhooks.row.revokedDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 폐기"
+    }
+  ],
+  "inboundWebhooks.row.revokeQuestion": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "의 모든 주소와 비밀이 바로 막히고 되돌릴 수 없어요. 폐기한 줄은 목록에 남아요. 폐기할까요?"
+    }
+  ],
+  "inboundWebhooks.row.revoking": [
+    {
+      "type": 0,
+      "value": "폐기 중"
+    }
+  ],
+  "inboundWebhooks.row.snippetCopyAction": [
+    {
+      "type": 0,
+      "value": "예시 복사"
+    }
+  ],
+  "inboundWebhooks.row.snippetTitle": [
+    {
+      "type": 0,
+      "value": "보내는 쪽 요청 예시"
+    }
+  ],
+  "inboundWebhooks.row.stageMeta": [
+    {
+      "type": 0,
+      "value": "자동 단계: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "inboundWebhooks.row.statusActive": [
+    {
+      "type": 0,
+      "value": "활성"
+    }
+  ],
+  "inboundWebhooks.row.statusPaused": [
+    {
+      "type": 0,
+      "value": "받기 멈춤"
+    }
+  ],
+  "inboundWebhooks.row.statusRevoked": [
+    {
+      "type": 0,
+      "value": "폐기됨"
+    }
+  ],
+  "inboundWebhooks.row.testingSignal": [
+    {
+      "type": 0,
+      "value": "시험 신호 보내는 중"
+    }
+  ],
+  "inboundWebhooks.row.testSignalAction": [
+    {
+      "type": 0,
+      "value": "시험 신호 보내기"
+    }
+  ],
+  "inboundWebhooks.row.testSignalDone": [
+    {
+      "type": 0,
+      "value": "시험 신호 1건을 채널에 보냈어요. 일감 "
+    },
+    {
+      "type": 2,
+      "value": "jobs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건 · PR "
+    },
+    {
+      "type": 2,
+      "value": "prs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건이에요."
+    }
+  ],
+  "inboundWebhooks.row.todayCountLabel": [
+    {
+      "type": 0,
+      "value": "오늘 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "inboundWebhooks.row.urlSecretRecoveryHint": [
+    {
+      "type": 0,
+      "value": "이 받는 꼴은 주소 자체가 비밀이라 목록에서 다시 볼 수 없어요. 새 주소가 필요하면 주소 다시 만들기를 쓰세요."
+    }
+  ],
+  "inboundWebhooks.section.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "앞서 누른 작업이 아직 끝나지 않았어요. 끝나면 이어서 만들 수 있어요."
+    }
+  ],
+  "inboundWebhooks.section.busyRowReason": [
+    {
+      "type": 0,
+      "value": "앞서 누른 작업이 아직 끝나지 않았어요. 끝나면 이어서 조작할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.section.emptyDetail": [
+    {
+      "type": 0,
+      "value": "아래에서 받을 채널과 받는 꼴을 정하면 들어오는 주소가 만들어져요."
+    }
+  ],
+  "inboundWebhooks.section.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 만든 주소가 없어요."
+    }
+  ],
+  "inboundWebhooks.section.introLine1": [
+    {
+      "type": 0,
+      "value": "외부 서비스가 이 워크스페이스의 채널로 신호를 보내도록 들어오는 주소를 만들고 관리해요."
+    }
+  ],
+  "inboundWebhooks.section.introLine2": [
+    {
+      "type": 0,
+      "value": "한 번만 보이는 주소나 서명 비밀은 화면을 닫으면 다시 볼 수 없어요. 서버는 원문을 보관하지 않아요."
+    }
+  ],
+  "inboundWebhooks.section.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "받을 수 있는 채널이 없어 아직 만들 수 없어요. 공개 또는 비공개 채널을 만든 뒤 돌아오세요."
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "들어오는 주소가 필요하면 워크스페이스 소유자나 관리자에게 요청하세요."
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "채널로 들어오는 주소는 소유자나 관리자만 만들고 관리할 수 있어요."
+    }
+  ],
+  "inboundWebhooks.section.title": [
+    {
+      "type": 0,
+      "value": "들어오는 주소"
+    }
+  ],
   "inbox.action.loadMore": [
     {
       "type": 0,

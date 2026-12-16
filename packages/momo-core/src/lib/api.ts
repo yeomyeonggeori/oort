@@ -176,6 +176,8 @@ export interface RosterMember {
   capabilities: string[];
   /** AgentExecutionPlace (ADR-0228). Older rosters omit it. */
   executionPlace?: string;
+  /** AgentAuthLocation (ADR-0228). Older rosters omit it. */
+  authLocation?: string;
   /** Agents only: the human accountable for this agent (ADR-0131). */
   ownerHumanId?: string;
   agentModel?: string;
