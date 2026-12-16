@@ -2732,9 +2732,16 @@ export const messageKeys = [
   "hostedAgents.quickAdd.addedToChannel",
   "hostedAgents.quickAdd.adding",
   "hostedAgents.quickAdd.alreadyInChannel",
+  "hostedAgents.quickAdd.approvedChannelCount",
+  "hostedAgents.quickAdd.authModeOauth",
+  "hostedAgents.quickAdd.authModeStaticBearer",
   "hostedAgents.quickAdd.channelAddDescription",
+  "hostedAgents.quickAdd.channelIdLabel",
   "hostedAgents.quickAdd.channelInfoAddMember",
   "hostedAgents.quickAdd.channelLimitReached",
+  "hostedAgents.quickAdd.channelPrivate",
+  "hostedAgents.quickAdd.channelPublicListed",
+  "hostedAgents.quickAdd.channelPublicUnlisted",
   "hostedAgents.quickAdd.chipPersonal",
   "hostedAgents.quickAdd.chipTeam",
   "hostedAgents.quickAdd.confidentialPersonalNotice",
@@ -2777,10 +2784,15 @@ export const messageKeys = [
   "hostedAgents.quickAdd.permReadMentionThread",
   "hostedAgents.quickAdd.permReadNone",
   "hostedAgents.quickAdd.permReadSinceApproved",
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs",
+  "hostedAgents.quickAdd.permReceiveInboxOnly",
+  "hostedAgents.quickAdd.permReceiveJobsOnly",
   "hostedAgents.quickAdd.permReportRunsOnly",
   "hostedAgents.quickAdd.permTeamMemory",
+  "hostedAgents.quickAdd.permTeamMemoryNone",
   "hostedAgents.quickAdd.permWriteAndReportRuns",
   "hostedAgents.quickAdd.permWriteMessagesOnly",
+  "hostedAgents.quickAdd.permZeroExtraGrants",
   "hostedAgents.quickAdd.personalRequiresRequest",
   "hostedAgents.quickAdd.recheck",
   "hostedAgents.quickAdd.rechecking",
@@ -2805,6 +2817,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.unconfirmed",
   "hostedAgents.quickAdd.unknownScopeReason",
   "hostedAgents.quickAdd.unknownScopeTitle",
+  "hostedAgents.quickAdd.visibleIds",
   "hostedAgents.quickAdd.waitingForOtherAdmin",
   "huddles.bar.allowMicrophone",
   "huddles.bar.connecting",
@@ -11539,11 +11552,30 @@ export const argumentSpecs = {
   },
   "hostedAgents.quickAdd.adding": {},
   "hostedAgents.quickAdd.alreadyInChannel": {},
+  "hostedAgents.quickAdd.approvedChannelCount": {
+    "after": "number",
+    "before": "number",
+    "max": "number"
+  },
+  "hostedAgents.quickAdd.authModeOauth": {},
+  "hostedAgents.quickAdd.authModeStaticBearer": {},
   "hostedAgents.quickAdd.channelAddDescription": {
     "name": "string"
   },
+  "hostedAgents.quickAdd.channelIdLabel": {
+    "channelId": "string"
+  },
   "hostedAgents.quickAdd.channelInfoAddMember": {},
   "hostedAgents.quickAdd.channelLimitReached": {},
+  "hostedAgents.quickAdd.channelPrivate": {
+    "memberCount": "number"
+  },
+  "hostedAgents.quickAdd.channelPublicListed": {
+    "memberCount": "number"
+  },
+  "hostedAgents.quickAdd.channelPublicUnlisted": {
+    "memberCount": "number"
+  },
   "hostedAgents.quickAdd.chipPersonal": {},
   "hostedAgents.quickAdd.chipTeam": {},
   "hostedAgents.quickAdd.confidentialPersonalNotice": {},
@@ -11587,7 +11619,9 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.permProposeAllowed": {},
   "hostedAgents.quickAdd.permProposeNone": {},
   "hostedAgents.quickAdd.permReadHistory": {
-    "channel": "string"
+    "approvedAt": "date",
+    "channel": "string",
+    "grantId": "string"
   },
   "hostedAgents.quickAdd.permReadMentionThread": {
     "channel": "string"
@@ -11596,12 +11630,19 @@ export const argumentSpecs = {
     "channel": "string"
   },
   "hostedAgents.quickAdd.permReadSinceApproved": {
-    "channel": "string"
+    "approvedAt": "date",
+    "channel": "string",
+    "grantId": "string"
   },
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": {},
+  "hostedAgents.quickAdd.permReceiveInboxOnly": {},
+  "hostedAgents.quickAdd.permReceiveJobsOnly": {},
   "hostedAgents.quickAdd.permReportRunsOnly": {},
   "hostedAgents.quickAdd.permTeamMemory": {},
+  "hostedAgents.quickAdd.permTeamMemoryNone": {},
   "hostedAgents.quickAdd.permWriteAndReportRuns": {},
   "hostedAgents.quickAdd.permWriteMessagesOnly": {},
+  "hostedAgents.quickAdd.permZeroExtraGrants": {},
   "hostedAgents.quickAdd.personalRequiresRequest": {},
   "hostedAgents.quickAdd.recheck": {},
   "hostedAgents.quickAdd.rechecking": {},
@@ -11632,6 +11673,10 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.unconfirmed": {},
   "hostedAgents.quickAdd.unknownScopeReason": {},
   "hostedAgents.quickAdd.unknownScopeTitle": {},
+  "hostedAgents.quickAdd.visibleIds": {
+    "agentId": "string",
+    "connectionId": "string"
+  },
   "hostedAgents.quickAdd.waitingForOtherAdmin": {
     "channel": "string"
   },
@@ -21270,9 +21315,16 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.addedToChannel": { channel: string };
   "hostedAgents.quickAdd.adding": Record<string, never>;
   "hostedAgents.quickAdd.alreadyInChannel": Record<string, never>;
+  "hostedAgents.quickAdd.approvedChannelCount": { after: number; before: number; max: number };
+  "hostedAgents.quickAdd.authModeOauth": Record<string, never>;
+  "hostedAgents.quickAdd.authModeStaticBearer": Record<string, never>;
   "hostedAgents.quickAdd.channelAddDescription": { name: string };
+  "hostedAgents.quickAdd.channelIdLabel": { channelId: string };
   "hostedAgents.quickAdd.channelInfoAddMember": Record<string, never>;
   "hostedAgents.quickAdd.channelLimitReached": Record<string, never>;
+  "hostedAgents.quickAdd.channelPrivate": { memberCount: number };
+  "hostedAgents.quickAdd.channelPublicListed": { memberCount: number };
+  "hostedAgents.quickAdd.channelPublicUnlisted": { memberCount: number };
   "hostedAgents.quickAdd.chipPersonal": Record<string, never>;
   "hostedAgents.quickAdd.chipTeam": Record<string, never>;
   "hostedAgents.quickAdd.confidentialPersonalNotice": Record<string, never>;
@@ -21311,14 +21363,19 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.permPersonal": Record<string, never>;
   "hostedAgents.quickAdd.permProposeAllowed": Record<string, never>;
   "hostedAgents.quickAdd.permProposeNone": Record<string, never>;
-  "hostedAgents.quickAdd.permReadHistory": { channel: string };
+  "hostedAgents.quickAdd.permReadHistory": { approvedAt: number | Date; channel: string; grantId: string };
   "hostedAgents.quickAdd.permReadMentionThread": { channel: string };
   "hostedAgents.quickAdd.permReadNone": { channel: string };
-  "hostedAgents.quickAdd.permReadSinceApproved": { channel: string };
+  "hostedAgents.quickAdd.permReadSinceApproved": { approvedAt: number | Date; channel: string; grantId: string };
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": Record<string, never>;
+  "hostedAgents.quickAdd.permReceiveInboxOnly": Record<string, never>;
+  "hostedAgents.quickAdd.permReceiveJobsOnly": Record<string, never>;
   "hostedAgents.quickAdd.permReportRunsOnly": Record<string, never>;
   "hostedAgents.quickAdd.permTeamMemory": Record<string, never>;
+  "hostedAgents.quickAdd.permTeamMemoryNone": Record<string, never>;
   "hostedAgents.quickAdd.permWriteAndReportRuns": Record<string, never>;
   "hostedAgents.quickAdd.permWriteMessagesOnly": Record<string, never>;
+  "hostedAgents.quickAdd.permZeroExtraGrants": Record<string, never>;
   "hostedAgents.quickAdd.personalRequiresRequest": Record<string, never>;
   "hostedAgents.quickAdd.recheck": Record<string, never>;
   "hostedAgents.quickAdd.rechecking": Record<string, never>;
@@ -21343,6 +21400,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.unconfirmed": Record<string, never>;
   "hostedAgents.quickAdd.unknownScopeReason": Record<string, never>;
   "hostedAgents.quickAdd.unknownScopeTitle": Record<string, never>;
+  "hostedAgents.quickAdd.visibleIds": { agentId: string; connectionId: string };
   "hostedAgents.quickAdd.waitingForOtherAdmin": { channel: string };
   "huddles.bar.allowMicrophone": Record<string, never>;
   "huddles.bar.connecting": Record<string, never>;

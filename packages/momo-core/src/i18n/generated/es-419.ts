@@ -5790,6 +5790,47 @@ export const catalog: MessageCatalog = {
       "value": "Ya está en este canal"
     }
   ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "Canales aprobados "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "Autenticación: OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "Autenticación: Token estático"
+    }
+  ],
   "hostedAgents.quickAdd.channelAddDescription": [
     {
       "type": 0,
@@ -5804,6 +5845,16 @@ export const catalog: MessageCatalog = {
       "value": "."
     }
   ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "ID canal "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
   "hostedAgents.quickAdd.channelInfoAddMember": [
     {
       "type": 0,
@@ -5814,6 +5865,51 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Esta conexión alcanzó el límite de 50 canales aprobados."
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privado · No listado · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " miembros · Sin invitados · No confidencial"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "Canal público · Listado · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " miembros · Sin invitados · No confidencial"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "Canal público · No listado · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " miembros · Sin invitados · No confidencial"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -6060,17 +6156,47 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "Lee mensajes anteriores en #"
+      "value": "Alcance de lectura: Lee mensajes anteriores en #"
     },
     {
       "type": 1,
       "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ", incluidos los previos a esta aprobación (aprobación previa "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "Solo lee menciones y sus hilos en #"
+      "value": "Alcance de lectura: Solo lee menciones y sus hilos en #"
     },
     {
       "type": 1,
@@ -6084,7 +6210,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Solo ve menciones en #"
+      "value": "Alcance de lectura: Solo ve menciones en #"
     },
     {
       "type": 1,
@@ -6098,7 +6224,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "Lee mensajes en #"
+      "value": "Alcance de lectura: Lee mensajes en #"
     },
     {
       "type": 1,
@@ -6106,7 +6232,51 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " desde su aprobación"
+      "value": " desde la aprobación previa ("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ") · Incluye mensajes anteriores a esta aprobación"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "Recibe menciones · Recibe tareas"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "Recibe menciones · No recibe tareas"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "No recibe menciones · Recibe tareas"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
@@ -6121,6 +6291,12 @@ export const catalog: MessageCatalog = {
       "value": "La lectura de memoria del equipo ya está activa"
     }
   ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "Sin acceso previo a memoria del equipo"
+    }
+  ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
@@ -6131,6 +6307,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puede publicar mensajes normales · No publica resultados de tareas"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "0 nuevos permisos (alcances, memoria de equipo, lectura previa, llamadas) · 0 tareas automáticas"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -6292,13 +6474,31 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "No se puede agregar rápido hasta revisar el alcance en los ajustes de conexión."
+      "value": "No se puede agregar rápido · Verifica el alcance de lectura mediante el flujo de aprobación o ajustes de conexión."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
     {
       "type": 0,
       "value": "No se pudo verificar el alcance de lectura"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "ID agente "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · ID conexión "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
     }
   ],
   "hostedAgents.quickAdd.waitingForOtherAdmin": [

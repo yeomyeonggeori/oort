@@ -22,6 +22,7 @@ import {
   isQuickAddCandidateSafeToApprove,
   isQuickAddChannelEligible,
   quickAddRefusalFeedback,
+  type PersonalAgentCardLocalState,
   type PersonalAgentInviteRow,
   type QuickAddCandidate,
   type QuickAddListResult,
@@ -55,11 +56,7 @@ export type TeamCardLocalState =
   | { kind: "locked"; messageKey: PlainMessageKey }
   | { kind: "error"; messageKey: PlainMessageKey };
 
-export type PersonalCardLocalState =
-  | { kind: "pending" }
-  | { kind: "unconfirmed" }
-  | { kind: "rechecking" }
-  | { kind: "error"; messageKey: PlainMessageKey };
+export type PersonalCardLocalState = PersonalAgentCardLocalState;
 
 export function useChannelAgentQuickAddController({
   channelId,
@@ -99,7 +96,9 @@ export function useChannelAgentQuickAddController({
   const [personalStates, setPersonalStates] = useState<
     ReadonlyMap<string, PersonalCardLocalState>
   >(new Map());
-  const [serverUnsupported, setServerUnsupported] = useState(false);
+  const teamFetchSeqRef = useRef(0);
+  const [latestOkListSeq, setLatestOkListSeq] = useState(0);
+  const [unsupportedAtListSeq, setUnsupportedAtListSeq] = useState<number | null>(null);
 
   useEffect(() => {
     activeChannelRef.current = channelId;
@@ -110,7 +109,8 @@ export function useChannelAgentQuickAddController({
     setRetainedTeamCandidates(new Map());
     setPendingPersonalIds(new Set());
     setPersonalStates(new Map());
-    setServerUnsupported(false);
+    setLatestOkListSeq(0);
+    setUnsupportedAtListSeq(null);
     return () => {
       activeChannelRef.current = null;
       inFlightTeamRef.current.clear();
@@ -121,7 +121,15 @@ export function useChannelAgentQuickAddController({
   // 팀 빠른 추가 후보 목록: 채널에 참여 중인 공간 관리자만 조회한다.
   const teamQuery = useQuery<QuickAddListResult>({
     queryKey: hostedTeamQuickAddQueryKey(workspaceId, channelId),
-    queryFn: () => listAddableHostedTeamAgents(workspaceId, channelId),
+    queryFn: async () => {
+      const requestedChannel = channelId;
+      const res = await listAddableHostedTeamAgents(workspaceId, requestedChannel);
+      if (activeChannelRef.current === requestedChannel && res.kind === "ok") {
+        const seq = ++teamFetchSeqRef.current;
+        setLatestOkListSeq(seq);
+      }
+      return res;
+    },
     enabled: isAdmin,
     retry: false,
   });
@@ -179,13 +187,17 @@ export function useChannelAgentQuickAddController({
 
   const teamData = teamQuery.data?.kind === "ok" ? teamQuery.data.data : null;
   const teamFailed = teamQuery.data?.kind === "failed";
+  // 승인 요청에서 미지원·기능 꺼짐이 돌아오면 새 목록 응답으로 지원을 다시 확인할 때까지 승인을 잠근다.
+  const serverUnsupported =
+    unsupportedAtListSeq !== null && latestOkListSeq <= unsupportedAtListSeq;
   const teamUnsupported =
     serverUnsupported ||
     teamQuery.data?.kind === "unsupported" ||
     teamQuery.data?.kind === "disabled";
 
-  // 제한되거나 일관되지 않은 채널 응답에서는 라이브 승인 후보를 0개로 잠근다.
-  const channelEligible = teamData !== null && isQuickAddChannelEligible(teamData.channel);
+  // 제한되거나 일관되지 않거나 미지원 전환된 채널 응답에서는 라이브 승인 후보를 0개로 잠근다.
+  const channelEligible =
+    !teamUnsupported && teamData !== null && isQuickAddChannelEligible(teamData.channel);
   const liveTeamCandidates = useMemo(
     () => (channelEligible && teamData ? teamData.candidates : []),
     [channelEligible, teamData]
@@ -299,7 +311,7 @@ export function useChannelAgentQuickAddController({
 
   const approveTeam = useCallback(
     async (candidate: QuickAddCandidate) => {
-      if (!isAdmin || offline || !channelEligible) return;
+      if (!isAdmin || offline || teamUnsupported || !channelEligible) return;
       if (!liveTeamConnectionIds.has(candidate.connectionId)) return;
       if (!isQuickAddCandidateSafeToApprove(candidate)) return;
       if (inFlightTeamRef.current.has(candidate.connectionId)) return;
@@ -332,7 +344,7 @@ export function useChannelAgentQuickAddController({
         }
 
         if (result.kind === "unsupported") {
-          setServerUnsupported(true);
+          setUnsupportedAtListSeq(teamFetchSeqRef.current);
           return;
         }
 
@@ -360,7 +372,7 @@ export function useChannelAgentQuickAddController({
               messageKey: feedback.messageKey,
             });
           } else if (feedback.recovery === "unsupported") {
-            setServerUnsupported(true);
+            setUnsupportedAtListSeq(teamFetchSeqRef.current);
           } else {
             updateTeamState(candidate, {
               kind: "error",
@@ -386,6 +398,7 @@ export function useChannelAgentQuickAddController({
     [
       isAdmin,
       offline,
+      teamUnsupported,
       channelEligible,
       liveTeamConnectionIds,
       channelId,
@@ -429,9 +442,20 @@ export function useChannelAgentQuickAddController({
         channelId: requestedChannel,
         agentMemberId: row.agent.id,
       });
-      if (status === "pending") {
-        updatePersonalState(row.agent.id, { kind: "pending" });
-      } else if (status === "approved") {
+      if (status === "approved") {
+        void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
+        setPersonalStates((prev) => {
+          const next = new Map(prev);
+          next.delete(row.agent.id);
+          return next;
+        });
+      } else if (
+        status === "pending" ||
+        status === "declined" ||
+        status === "withdrawn" ||
+        status === "cancelled"
+      ) {
+        // 최신 서버 요청 목록을 쿼리 캐시에 방금 기록했으므로 로컬 대기 상태를 지우고 서버 상태를 우선한다.
         setPersonalStates((prev) => {
           const next = new Map(prev);
           next.delete(row.agent.id);
@@ -459,7 +483,11 @@ export function useChannelAgentQuickAddController({
         if (activeChannelRef.current !== requestedChannel) return;
 
         if (seatRequestSucceeded(result)) {
-          updatePersonalState(row.agent.id, { kind: "pending" });
+          updatePersonalState(row.agent.id, {
+            kind: "pending",
+            sentRequestId: result.seatRequestId,
+            priorRequestId: row.latestRequest?.seatRequestId ?? null,
+          });
           return;
         }
         if (result.kind === "unavailable") {

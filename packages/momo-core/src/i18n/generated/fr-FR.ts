@@ -5786,6 +5786,47 @@ export const catalog: MessageCatalog = {
       "value": "Déjà dans ce canal"
     }
   ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "Canaux approuvés "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "Auth : OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "Auth : Jeton fixe"
+    }
+  ],
   "hostedAgents.quickAdd.channelAddDescription": [
     {
       "type": 0,
@@ -5800,6 +5841,16 @@ export const catalog: MessageCatalog = {
       "value": "."
     }
   ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "ID canal "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
   "hostedAgents.quickAdd.channelInfoAddMember": [
     {
       "type": 0,
@@ -5810,6 +5861,51 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cette connexion a atteint la limite de 50 canaux approuvés."
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privé · Non listé · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " membres · Sans invités · Non confidentiel"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "Canal public · Listé · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " membres · Sans invités · Non confidentiel"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "Canal public · Non listé · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " membres · Sans invités · Non confidentiel"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -6056,17 +6152,47 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "Lit l’historique de #"
+      "value": "Portée de lecture : Lit l’historique de #"
     },
     {
       "type": 1,
       "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ", y compris avant cette approbation (approbation précédente "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "Lit uniquement les mentions et leurs fils dans #"
+      "value": "Portée de lecture : Lit uniquement les mentions et leurs fils dans #"
     },
     {
       "type": 1,
@@ -6080,7 +6206,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Voit uniquement les mentions dans #"
+      "value": "Portée de lecture : Voit uniquement les mentions dans #"
     },
     {
       "type": 1,
@@ -6094,7 +6220,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "Lit les messages dans #"
+      "value": "Portée de lecture : Lit les messages de #"
     },
     {
       "type": 1,
@@ -6102,7 +6228,51 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " depuis l’approbation"
+      "value": " depuis l’approbation précédente ("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ") · Inclut les messages antérieurs à cette approbation"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "Reçoit les mentions · Reçoit les tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "Reçoit les mentions · Ne reçoit pas les tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "Ne reçoit pas les mentions · Reçoit les tâches"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
@@ -6117,6 +6287,12 @@ export const catalog: MessageCatalog = {
       "value": "La lecture de la mémoire d’équipe est déjà active"
     }
   ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "Aucun accès existant à la mémoire d’équipe"
+    }
+  ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
@@ -6127,6 +6303,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Peut publier des messages ordinaires · Ne publie pas de résultats"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "0 nouvelle autorisation (portées, mémoire d’équipe, niveau de lecture, appels) · 0 tâche auto"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -6288,13 +6470,31 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "L’ajout direct est bloqué tant que la portée n’est pas relue dans les réglages."
+      "value": "L’ajout direct est bloqué · Vérifiez la portée de lecture via l’approbation habituelle ou les réglages."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
     {
       "type": 0,
       "value": "Portée de lecture non vérifiée"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "ID agent "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · ID connexion "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
     }
   ],
   "hostedAgents.quickAdd.waitingForOtherAdmin": [

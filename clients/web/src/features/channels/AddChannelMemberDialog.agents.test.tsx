@@ -7,6 +7,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
 import type { QuickAddCandidate, QuickAddListResult } from "@momo/core/features/hostedAgents/quickAdd";
+import {
+  hostedSeatRequestsQueryKey,
+  hostedTeamQuickAddQueryKey,
+} from "@momo/core/features/hostedAgents/api";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -518,6 +522,8 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
         "workspace:propose",
       ],
       effectiveReadTier: "history",
+      effectiveReadGrantId: "00000000-0000-7000-8000-000000000701",
+      effectiveReadApprovedAtMs: Date.UTC(2026, 2, 10, 9, 15, 0),
       canWriteMessages: false,
       canReportRuns: true,
       canReceiveInbox: false,
@@ -531,6 +537,8 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
       agentDisplayName: "Bad Scope Agent",
       effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read"],
       effectiveReadTier: "history",
+      effectiveReadGrantId: "00000000-0000-7000-8000-000000000702",
+      effectiveReadApprovedAtMs: Date.UTC(2026, 2, 10, 9, 15, 0),
       canWriteMessages: false,
       canReportRuns: false,
       canReceiveInbox: true,
@@ -587,7 +595,7 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     });
     approveQuickAddMock.mockResolvedValueOnce({ kind: "failed" });
 
-    await mount(ko);
+    const { client } = await mount(ko);
     await act(async () => {
       openFn!({ id: CH_A, name: "private-ops", kind: "private", initialTab: "agents" });
     });
@@ -607,6 +615,17 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
 
     expect(document.querySelector('[data-testid="quick-add-done"]')).toBeNull();
     expect(document.querySelector('[data-testid="quick-add-unconfirmed"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-recheck"]')).not.toBeNull();
+
+    // Low #1 회귀: 미확인 중에 빈 목록으로 실제 목록 갱신이 일어나도 카드와 재확인 단추가 남고 승인 재전송은 불가해야 한다.
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: hostedTeamQuickAddQueryKey(WS, CH_A) });
+    });
+    await flush();
+    expect(listAddableMock).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="quick-add-team-card"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
+    expect(approveQuickAddMock).toHaveBeenCalledTimes(1);
     const recheckBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-recheck"]')!;
     expect(recheckBtn).not.toBeNull();
 
@@ -747,5 +766,259 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     const testing = document.querySelector<HTMLElement>('[data-testid="agent-guide-testing"]')!;
     expect(testing.querySelectorAll("button")).toHaveLength(0);
     expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')?.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
+
+  it("보안 회귀(r2 High): 기존 읽기 승인 날짜·시각을 서로 다르게 표시하고 승인 전 글 읽기를 알리며, ID·시각 누락 후보는 잠그고 승인 요청 0회를 유지한다", async () => {
+    const CONN_1 = "00000000-0000-7000-8000-000000000311";
+    const CONN_2 = "00000000-0000-7000-8000-000000000312";
+    const CONN_MISSING_SINCE = "00000000-0000-7000-8000-000000000313";
+    const CONN_MISSING_HISTORY = "00000000-0000-7000-8000-000000000314";
+    const GRANT_1 = "00000000-0000-7000-8000-000000000711";
+    const GRANT_2 = "00000000-0000-7000-8000-000000000712";
+
+    const readScopes = ["agent:port:connect", "agent:inbox:read", "messages:read", "messages:write"];
+    const sinceEarly = makeCandidate({
+      connectionId: CONN_1,
+      agentMemberId: "00000000-0000-7000-8000-000000000411",
+      agentDisplayName: "Since Early Agent",
+      handle: "since-early",
+      alreadyChannelMember: true,
+      effectiveScopes: readScopes,
+      effectiveReadTier: "since_approved",
+      effectiveReadGrantId: GRANT_1,
+      effectiveReadApprovedAtMs: Date.UTC(2026, 2, 10, 9, 15, 0),
+    });
+    const sinceLater = makeCandidate({
+      connectionId: CONN_2,
+      agentMemberId: "00000000-0000-7000-8000-000000000412",
+      agentDisplayName: "Since Later Agent",
+      handle: "since-later",
+      alreadyChannelMember: true,
+      effectiveScopes: readScopes,
+      effectiveReadTier: "since_approved",
+      effectiveReadGrantId: GRANT_2,
+      effectiveReadApprovedAtMs: Date.UTC(2026, 8, 24, 18, 40, 0),
+    });
+    const missingSince = makeCandidate({
+      connectionId: CONN_MISSING_SINCE,
+      agentMemberId: "00000000-0000-7000-8000-000000000413",
+      agentDisplayName: "Missing Since Agent",
+      handle: "missing-since",
+      alreadyChannelMember: true,
+      effectiveScopes: readScopes,
+      effectiveReadTier: "since_approved",
+      effectiveReadGrantId: null,
+      effectiveReadApprovedAtMs: null,
+    });
+    const missingHistory = makeCandidate({
+      connectionId: CONN_MISSING_HISTORY,
+      agentMemberId: "00000000-0000-7000-8000-000000000414",
+      agentDisplayName: "Missing History Agent",
+      handle: "missing-history",
+      alreadyChannelMember: true,
+      effectiveScopes: readScopes,
+      effectiveReadTier: "history",
+      effectiveReadGrantId: "00000000-0000-7000-8000-000000000714",
+      effectiveReadApprovedAtMs: null,
+    });
+
+    listAddableMock.mockResolvedValueOnce(
+      makeListOk(CH_A, [sinceEarly, sinceLater, missingSince, missingHistory])
+    );
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="quick-add-team-card"]'));
+    const cardEarly = cards.find((c) => c.dataset.connectionId === CONN_1)!;
+    const cardLater = cards.find((c) => c.dataset.connectionId === CONN_2)!;
+    const permEarly = cardEarly.querySelector('[data-testid="quick-add-permission"]')?.textContent ?? "";
+    const permLater = cardLater.querySelector('[data-testid="quick-add-permission"]')?.textContent ?? "";
+
+    // 두 시각의 표시 문자열이 실제로 달라야 하며, 이번 연결 승인 전 글 읽기 사실을 밝혀야 한다.
+    expect(permEarly).not.toBe(permLater);
+    expect(permEarly).toContain("읽을 수 있는 범위");
+    expect(permEarly).toContain("이번 연결 승인 전의 글도 읽어요");
+    expect(permEarly).toContain(GRANT_1);
+    expect(permLater).toContain("이번 연결 승인 전의 글도 읽어요");
+    expect(permLater).toContain(GRANT_2);
+    expect(cardEarly.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
+    expect(cardLater.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
+
+    // ID 또는 시각 누락 후보는 잠금(승인 단추 없음 · 기존 승인 길 안내 · 클릭해도 POST 0회).
+    for (const connId of [CONN_MISSING_SINCE, CONN_MISSING_HISTORY]) {
+      const card = cards.find((c) => c.dataset.connectionId === connId)!;
+      expect(card.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
+      const lockedBtn = card.querySelector<HTMLButtonElement>('[data-testid="quick-add-locked-button"]')!;
+      expect(lockedBtn).not.toBeNull();
+      expect(lockedBtn.disabled).toBe(true);
+      expect(card.textContent).toContain("기존 승인 길");
+      await act(async () => {
+        lockedBtn.click();
+      });
+    }
+    expect(approveQuickAddMock).toHaveBeenCalledTimes(0);
+  });
+
+  it("보안 회귀(r2 Medium #1): 승인 전 카드에 인증 방식 · 승인 채널 수 변화 · 방 공개 상태 · 부름/일감 수신 · 새 권한 0건 · 표시용 ID를 노출하고 previewToken은 숨긴다", async () => {
+    const oauthCandidate = makeCandidate({
+      authMode: "oauth",
+      approvedChannelCountBefore: 3,
+      approvedChannelCountAfter: 4,
+      maxApprovedChannels: 50,
+      effectiveScopes: ["agent:port:connect", "agent:inbox:read", "agent:jobs:read", "messages:write"],
+      canReceiveInbox: true,
+      canClaimJobs: true,
+    });
+    listAddableMock.mockResolvedValueOnce(
+      makeListOk(CH_A, [oauthCandidate], {
+        channelName: "ops-room",
+      })
+    );
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const card = document.querySelector<HTMLElement>('[data-testid="quick-add-team-card"]')!;
+    expect(card.querySelector('[data-testid="quick-add-account-meta"]')?.textContent).toContain("OAuth");
+    expect(card.querySelector('[data-testid="quick-add-account-meta"]')?.textContent).toContain("3 → 4 / 50");
+    expect(card.querySelector('[data-testid="quick-add-visible-ids"]')?.textContent).toContain(TEAM_AGENT);
+    expect(card.querySelector('[data-testid="quick-add-visible-ids"]')?.textContent).toContain(TEAM_CONN);
+    expect(card.querySelector('[data-testid="quick-add-channel-meta"]')?.textContent).toContain("공개 채널 · 둘러보기 표시");
+    expect(card.querySelector('[data-testid="quick-add-channel-meta"]')?.textContent).toContain(CH_A);
+    expect(card.querySelector('[data-testid="quick-add-permission-capabilities"]')?.textContent).toContain("부름 수신 가능 · 일감 수신 가능");
+    expect(card.querySelector('[data-testid="quick-add-zero-grants"]')?.textContent).toContain("0개");
+    expect(card.querySelector('[data-testid="quick-add-zero-grants"]')?.textContent).toContain("0건");
+    expect(card.textContent ?? "").not.toContain("qapv1.secret-preview.mac");
+  });
+
+  it("보안 회귀(r2 Medium #2): 개인 요청은 서버 거절이 저장된 대기를 이기고, 명부만 있거나 승인만 있으면 대화로가 재확인을 가리지 않는다", async () => {
+    const REQ_ID = "00000000-0000-7000-8000-000000000911";
+    // 1. 요청 성공 -> 대기 저장 -> 서버가 거절로 바뀌면 거절 + 다시 요청이 표시돼야 한다.
+    requestSeatMock.mockResolvedValueOnce({
+      kind: "sent",
+      seatRequestId: REQ_ID,
+      channelId: CH_A,
+      hasGuests: false,
+    });
+    listOwnSeatRequestsMock
+      .mockResolvedValueOnce({ kind: "ok", requests: [] })
+      .mockResolvedValueOnce({
+        kind: "ok",
+        requests: [
+          {
+            seatRequestId: REQ_ID,
+            channelId: CH_A,
+            status: "pending",
+            requestedAt: "2026-12-16T00:00:00Z",
+            decidedAt: null,
+          },
+        ],
+      })
+      .mockResolvedValue({
+        kind: "ok",
+        requests: [
+          {
+            seatRequestId: REQ_ID,
+            channelId: CH_A,
+            status: "declined",
+            requestedAt: "2026-12-16T00:00:00Z",
+            decidedAt: "2026-12-16T00:02:00Z",
+          },
+        ],
+      });
+
+    const { client } = await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-personal-button"]')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="quick-add-personal-no-approver"]')).not.toBeNull();
+
+    // 서버가 declined 로 바뀌어 쿼리가 갱신되면 저장된 pending 이 declined 를 덮어쓰지 않아야 한다.
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: hostedSeatRequestsQueryKey(WS, ME, MY_CONN) });
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="quick-add-personal-waiting"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-no-approver"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-declined"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-button"]')?.textContent).toContain("다시 요청");
+
+    // 2. 명부에만 채널 멤버로 있고 승인은 없는 개인 에이전트: 응답 유실 뒤 재확인 단추가 대화로에 가려지지 않는다.
+    directoryState.members = directoryState.members.map((m) =>
+      m.id === MY_AGENT ? { ...m, channelIds: [CH_A] } : m
+    );
+    requestSeatMock.mockResolvedValueOnce({ kind: "failed" });
+    listOwnSeatRequestsMock.mockResolvedValue({ kind: "ok", requests: [] });
+    await act(async () => {
+      openFn!({ id: CH_B, name: "other", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    // 명부에만 있고 approvedChannelIds 에 CH_A 가 없으므로 대화로 단추가 뜨지 않고 요청/재확인 흐름이 열린다.
+    expect(document.querySelector('[data-testid="quick-add-personal-go-channel"]')).toBeNull();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-personal-button"]')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="quick-add-personal-go-channel"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-recheck"]')).not.toBeNull();
+  });
+
+  it("보안 회귀(r2 Medium #3): 승인 요청에서 미지원 또는 기능 꺼짐이 돌아오면 새 목록으로 지원을 확인할 때까지 승인을 잠근다", async () => {
+    const secondCandidate = makeCandidate({
+      connectionId: "00000000-0000-7000-8000-000000000398",
+      agentMemberId: "00000000-0000-7000-8000-000000000498",
+      agentDisplayName: "Team Agent 2",
+      handle: "team-agent-2",
+    });
+    listAddableMock
+      .mockResolvedValueOnce(makeListOk(CH_A, [makeCandidate(), secondCandidate]))
+      .mockResolvedValueOnce(makeListOk(CH_A, [makeCandidate(), secondCandidate]));
+    approveQuickAddMock.mockResolvedValueOnce({
+      kind: "refused",
+      code: "hosted_delivery_disabled",
+      status: 409,
+    });
+
+    const { client } = await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const firstBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-team-button"]')!;
+    await act(async () => {
+      firstBtn.click();
+    });
+    await flush();
+
+    // 미지원 안내가 켜지고 기존 모든 승인 단추가 잠겨야 한다.
+    expect(document.querySelector('[data-testid="quick-add-server-unsupported"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
+    expect(approveQuickAddMock).toHaveBeenCalledTimes(1);
+
+    // 새 목록 응답으로 지원을 다시 확인하면 승인 단추가 복구된다.
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: hostedTeamQuickAddQueryKey(WS, CH_A) });
+    });
+    await flush();
+    expect(listAddableMock).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="quick-add-server-unsupported"]')).toBeNull();
+    expect(document.querySelectorAll('[data-testid="quick-add-team-button"]')).toHaveLength(2);
   });
 });

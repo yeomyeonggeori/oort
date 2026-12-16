@@ -22526,6 +22526,47 @@ export const catalog: MessageCatalog = {
       "value": "In this channel"
     }
   ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "Approved channels "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "Auth: OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "Auth: Static bearer token"
+    }
+  ],
   "hostedAgents.quickAdd.channelAddDescription": [
     {
       "type": 0,
@@ -22540,6 +22581,16 @@ export const catalog: MessageCatalog = {
       "value": "."
     }
   ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "Channel ID "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
   "hostedAgents.quickAdd.channelInfoAddMember": [
     {
       "type": 0,
@@ -22550,6 +22601,51 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This connection reached the 50 approved channels limit."
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Private channel · Unlisted · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " members · No guests · Not confidential"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "Public channel · Listed · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " members · No guests · Not confidential"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "Public channel · Unlisted · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " members · No guests · Not confidential"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -22796,17 +22892,47 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "Reads past messages in #"
+      "value": "Read scope: Reads past messages in #"
     },
     {
       "type": 1,
       "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ", including before this connection approval (prior read approval "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · Grant ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "Reads only mentions and their threads in #"
+      "value": "Read scope: Reads only mentions and their threads in #"
     },
     {
       "type": 1,
@@ -22820,7 +22946,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Sees only messages that mention it in #"
+      "value": "Read scope: Sees only messages that mention it in #"
     },
     {
       "type": 1,
@@ -22834,7 +22960,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "Reads messages in #"
+      "value": "Read scope: Reads #"
     },
     {
       "type": 1,
@@ -22842,7 +22968,51 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " from approval onward"
+      "value": " messages since prior read approval ("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · Grant ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ") · Includes messages from before this connection approval"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "Receives mentions · Receives jobs"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "Receives mentions · Does not receive jobs"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "Does not receive mentions · Receives jobs"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
@@ -22857,6 +23027,12 @@ export const catalog: MessageCatalog = {
       "value": "Team memory read access is already enabled"
     }
   ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "No existing team memory access"
+    }
+  ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
@@ -22867,6 +23043,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Can post regular messages · Cannot publish result posts"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "0 new grants (scopes, team memory, read-tier upgrades, teammate call) · 0 auto-run jobs"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -23028,13 +23210,31 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "Quick-add is disabled until you recheck scope in connection settings."
+      "value": "Quick-add is disabled · Verify the read scope through the existing approval flow or connection settings."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
     {
       "type": 0,
       "value": "Could not verify read scope"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "Agent ID "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · Connection ID "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
     }
   ],
   "hostedAgents.quickAdd.waitingForOtherAdmin": [

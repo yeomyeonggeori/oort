@@ -5507,6 +5507,47 @@ export const catalog: MessageCatalog = {
       "value": "已在此頻道"
     }
   ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "已核准頻道 "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "認證: OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "認證: 固定權杖"
+    }
+  ],
   "hostedAgents.quickAdd.channelAddDescription": [
     {
       "type": 0,
@@ -5521,6 +5562,16 @@ export const catalog: MessageCatalog = {
       "value": "。"
     }
   ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "頻道 ID "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
   "hostedAgents.quickAdd.channelInfoAddMember": [
     {
       "type": 0,
@@ -5531,6 +5582,51 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此連線已達可核准頻道上限(50個)。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "私密頻道 · 列表隱藏 · 成員 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 無訪客 · 非機密"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "公開頻道 · 列表顯示 · 成員 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 無訪客 · 非機密"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "公開頻道 · 列表隱藏 · 成員 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 無訪客 · 非機密"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -5777,7 +5873,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "讀取 #"
+      "value": "讀取範圍: 讀取 #"
     },
     {
       "type": 1,
@@ -5785,13 +5881,39 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 的過去對話"
+      "value": " 的過去對話 · 包含此次連線核准前的訊息 (原有讀取核准 "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "僅讀取 #"
+      "value": "讀取範圍: 僅讀取 #"
     },
     {
       "type": 1,
@@ -5805,7 +5927,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "僅檢視 #"
+      "value": "讀取範圍: 僅檢視 #"
     },
     {
       "type": 1,
@@ -5819,7 +5941,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "讀取 #"
+      "value": "讀取範圍: 讀取 #"
     },
     {
       "type": 1,
@@ -5827,7 +5949,51 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 核准後的對話"
+      "value": " 原有讀取核准("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")後的對話 · 包含此次連線核准前的訊息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "可接收提及 · 可接收任務"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "可接收提及 · 不可接收任務"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "不可接收提及 · 可接收任務"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
@@ -5842,6 +6008,12 @@ export const catalog: MessageCatalog = {
       "value": "已開啟團隊記憶讀取權限"
     }
   ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "無原有團隊記憶權限"
+    }
+  ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
@@ -5852,6 +6024,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可發送一般訊息 · 不可發布任務結果"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "新增權限·團隊記憶·讀取升級·同事呼叫各 0 個 · 自動執行任務 0 件"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -6013,13 +6191,31 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "請先在連線設定重新讀取範圍，才能直接新增。"
+      "value": "無法直接新增 · 請透過原有核准流程或連線設定確認讀取範圍。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
     {
       "type": 0,
       "value": "無法確認讀取範圍"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "代理 ID "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · 連線 ID "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
     }
   ],
   "hostedAgents.quickAdd.waitingForOtherAdmin": [

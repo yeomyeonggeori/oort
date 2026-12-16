@@ -20544,6 +20544,47 @@ export const catalog: MessageCatalog = {
       "value": "이 채널에 있어요"
     }
   ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "승인 채널 "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "인증: 주소 연결(OAuth)"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "인증: 연결 값(고정 토큰)"
+    }
+  ],
   "hostedAgents.quickAdd.channelAddDescription": [
     {
       "type": 0,
@@ -20558,6 +20599,16 @@ export const catalog: MessageCatalog = {
       "value": " 채널에 워크스페이스 멤버나 에이전트를 추가해요."
     }
   ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "채널 ID "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
   "hostedAgents.quickAdd.channelInfoAddMember": [
     {
       "type": 0,
@@ -20568,6 +20619,51 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 연결에 승인할 수 있는 채널 수(50개)가 가득 찼어요."
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "비공개 채널 · 둘러보기 미표시 · 멤버 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · 게스트 없음 · 비기밀"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "공개 채널 · 둘러보기 표시 · 멤버 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · 게스트 없음 · 비기밀"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "공개 채널 · 둘러보기 미표시 · 멤버 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · 게스트 없음 · 비기밀"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -20814,7 +20910,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "#"
+      "value": "읽을 수 있는 범위: #"
     },
     {
       "type": 1,
@@ -20822,13 +20918,39 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 지난 대화를 읽어요"
+      "value": "의 지난 대화를 읽어요 · 이번 연결 승인 전의 글도 포함돼요 (기존 읽기 승인 "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · 승인 ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "#"
+      "value": "읽을 수 있는 범위: #"
     },
     {
       "type": 1,
@@ -20842,7 +20964,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "#"
+      "value": "읽을 수 있는 범위: #"
     },
     {
       "type": 1,
@@ -20856,7 +20978,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "#"
+      "value": "읽을 수 있는 범위: #"
     },
     {
       "type": 1,
@@ -20864,7 +20986,51 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에서 승인된 때부터의 대화를 읽어요"
+      "value": "의 기존 읽기 승인("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · 승인 ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ") 이후 글을 읽어요 · 이번 연결 승인 전의 글도 읽어요"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "부름 수신 가능 · 일감 수신 가능"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "부름 수신 가능 · 일감 수신 불가"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "부름 수신 불가 · 일감 수신 가능"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
@@ -20879,6 +21045,12 @@ export const catalog: MessageCatalog = {
       "value": "팀 기억 읽기 권한이 이미 켜져 있어요"
     }
   ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "기존 팀 기억 권한 없음"
+    }
+  ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
@@ -20889,6 +21061,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "일반 글 쓰기 가능 · 결과 글 게시 불가"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "새 권한·팀 기억·읽기 확대·동료 호출 부여 0개 · 자동 실행 일감 0건"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -21050,13 +21228,31 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "그래서 바로 추가할 수 없어요 · 연결 설정에서 범위를 다시 읽어 주세요."
+      "value": "그래서 바로 추가할 수 없어요 · 기존 승인 길이나 연결 설정에서 읽기 범위를 확인해 주세요."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
     {
       "type": 0,
-      "value": "읽는 범위를 확인하지 못했어요"
+      "value": "읽을 수 있는 범위를 확인하지 못했어요"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "에이전트 ID "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · 연결 ID "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
     }
   ],
   "hostedAgents.quickAdd.waitingForOtherAdmin": [

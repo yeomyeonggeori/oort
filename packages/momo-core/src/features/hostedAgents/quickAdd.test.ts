@@ -14,8 +14,11 @@ import {
   canViewTeamQuickAdd,
   confirmPersonalSeatStatus,
   confirmTeamQuickAddSeated,
+  describeQuickAddAuthMode,
+  describeQuickAddChannel,
   describeQuickAddPermission,
   hasChannelGuests,
+  hasKnownExistingReadGrant,
   hasOtherChannelAdmin,
   hasZeroExtraGrantsAndJobs,
   isQuickAddCandidateSafeToApprove,
@@ -25,11 +28,14 @@ import {
   QUICK_ADD_ERROR_CODES,
   quickAddIneligibleBannerRef,
   quickAddRefusalFeedback,
+  resolvePersonalAgentCardState,
   resolveQuickAddRestrictedState,
   resolveVerifiedBrandBadge,
   type QuickAddCandidate,
   type QuickAddReadTier,
 } from "./quickAdd";
+import { createMessageService } from "../../i18n/service";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 
 const WS = "00000000-0000-4000-8000-000000000001";
 const CH = "00000000-0000-4000-8000-000000000101";
@@ -410,6 +416,14 @@ describe("role & channel boundaries (positive + negative controls)", () => {
       ownerHumanId: ME,
       channelIds: [CH],
     });
+    const myRosterOnlyAgent = makeMember("a4", {
+      kind: "agent",
+      displayName: "Roster Only Bot",
+      handle: "roster-only-bot",
+      executionPlace: "external_connection",
+      ownerHumanId: ME,
+      channelIds: [CH],
+    });
     const otherPersonal = makeMember("a3", {
       kind: "agent",
       displayName: "Other Personal",
@@ -419,8 +433,12 @@ describe("role & channel boundaries (positive + negative controls)", () => {
       channelIds: [],
     });
     const rows = buildPersonalAgentInviteRows({
-      roster: [mySeatedAgent, otherPersonal, myAgent],
-      connections: [makeConnection("c1", "a1", "active"), makeConnection("c2", "a2", "active")],
+      roster: [mySeatedAgent, myRosterOnlyAgent, otherPersonal, myAgent],
+      connections: [
+        makeConnection("c1", "a1", "active"),
+        { ...makeConnection("c2", "a2", "active"), approvedChannelIds: [CH] },
+        makeConnection("c4", "a4", "active"),
+      ],
       ownRequestsByConnection: {
         c1: [
           {
@@ -436,9 +454,81 @@ describe("role & channel boundaries (positive + negative controls)", () => {
       viewerId: ME,
       query: "",
     });
-    expect(rows.map((r) => r.agent.id)).toEqual(["a1", "a2"]);
+    expect(rows.map((r) => r.agent.id)).toEqual(["a1", "a4", "a2"]);
     expect(rows[0]?.seatStatus).toBe("pending");
-    expect(rows[1]?.alreadySeated).toBe(true);
+    // 명부에만 있고 채널 승인이 없는 개인 에이전트는 alreadySeated=false 여야 한다(r2 Medium).
+    expect(rows[1]?.alreadySeated).toBe(false);
+    expect(rows[2]?.alreadySeated).toBe(true);
+  });
+
+  it("prioritizes latest personal request status over stale local pending and preserves recheck when unconfirmed (r2 Medium)", () => {
+    const myAgent = makeMember("a1", {
+      kind: "agent",
+      displayName: "My Bot",
+      handle: "my-bot",
+      executionPlace: "external_connection",
+      ownerHumanId: ME,
+      channelIds: [CH],
+    });
+    const declinedRow = {
+      seatRequestId: "r1",
+      channelId: CH,
+      status: "declined" as const,
+      requestedAt: "2026-12-16T00:00:00Z",
+      decidedAt: "2026-12-16T00:02:00Z",
+    };
+    const [rowAfterDecline] = buildPersonalAgentInviteRows({
+      roster: [myAgent],
+      connections: [{ ...makeConnection("c1", "a1", "active"), approvedChannelIds: [CH] }],
+      ownRequestsByConnection: { c1: [declinedRow] },
+      channelId: CH,
+      viewerId: ME,
+      query: "",
+    });
+    expect(rowAfterDecline?.alreadySeated).toBe(false);
+    const afterDeclineView = resolvePersonalAgentCardState(rowAfterDecline!, {
+      kind: "pending",
+      sentRequestId: "r1",
+      priorRequestId: null,
+    });
+    expect(afterDeclineView.isWaiting).toBe(false);
+    expect(afterDeclineView.isDeclined).toBe(true);
+
+    // unconfirmed 상태는 명부+승인이 있어도 대화로 단추에 가려지지 않는다.
+    const [seatedRow] = buildPersonalAgentInviteRows({
+      roster: [myAgent],
+      connections: [{ ...makeConnection("c1", "a1", "active"), approvedChannelIds: [CH] }],
+      ownRequestsByConnection: { c1: [] },
+      channelId: CH,
+      viewerId: ME,
+      query: "",
+    });
+    const unconfirmedView = resolvePersonalAgentCardState(seatedRow!, { kind: "unconfirmed" });
+    expect(unconfirmedView.isUnconfirmed).toBe(true);
+    expect(unconfirmedView.alreadySeated).toBe(false);
+
+    // 요청은 승인됐으나 명부 참여가 확인되지 않은 경우도 재확인 상태를 유지한다.
+    const [approvedWithoutRosterRow] = buildPersonalAgentInviteRows({
+      roster: [{ ...myAgent, channelIds: [] }],
+      connections: [makeConnection("c1", "a1", "active")],
+      ownRequestsByConnection: {
+        c1: [
+          {
+            seatRequestId: "r2",
+            channelId: CH,
+            status: "approved",
+            requestedAt: "2026-12-16T00:00:00Z",
+            decidedAt: "2026-12-16T00:02:00Z",
+          },
+        ],
+      },
+      channelId: CH,
+      viewerId: ME,
+      query: "",
+    });
+    const partialView = resolvePersonalAgentCardState(approvedWithoutRosterRow!, undefined);
+    expect(partialView.isUnconfirmed).toBe(true);
+    expect(partialView.alreadySeated).toBe(false);
   });
 
   it("detects presence of another workspace admin and guests in channel", () => {
@@ -598,7 +688,7 @@ describe("re-read confirmation & permission description", () => {
         channelId: CH,
         agentMemberId: AGENT,
       })
-    ).toBe("pending");
+    ).toBe("unknown");
     expect(
       confirmPersonalSeatStatus({
         requests: approvedRow,
@@ -608,18 +698,30 @@ describe("re-read confirmation & permission description", () => {
         agentMemberId: AGENT,
       })
     ).toBe("unknown");
+    expect(
+      confirmPersonalSeatStatus({
+        requests: [{ ...approvedRow[0]!, status: "declined" }],
+        roster: [makeMember(AGENT, { kind: "agent", channelIds: [] })],
+        workspaceId: WS,
+        channelId: CH,
+        agentMemberId: AGENT,
+      })
+    ).toBe("declined");
   });
 
-  it("describes Allowed A, Allowed B across all four read tiers, and locks unexplainable combinations", () => {
+  it("describes Allowed A, Allowed B across all four read tiers, requires existing read grant metadata for since_approved/history, and locks unexplainable combinations", () => {
     const tierExpectedKey: Record<QuickAddReadTier, string> = {
       none: "hostedAgents.quickAdd.permReadNone",
       mention_thread: "hostedAgents.quickAdd.permReadMentionThread",
       since_approved: "hostedAgents.quickAdd.permReadSinceApproved",
       history: "hostedAgents.quickAdd.permReadHistory",
     };
+    const GRANT_ID = "00000000-0000-4000-8000-000000000701";
+    const APPROVED_AT_1 = Date.UTC(2026, 2, 10, 9, 15, 0);
+    const APPROVED_AT_2 = Date.UTC(2026, 8, 24, 18, 40, 0);
 
     // Allowed B (jobs:read + runs:callback, NO messages:write) x 4 read tiers x propose toggle:
-    // Must NEVER be labeled read-only; must report actual read tier, result publishing, and propose.
+    // Must NEVER be labeled read-only; must report actual read tier, receive, result publishing, and propose.
     for (const tier of ["none", "mention_thread", "since_approved", "history"] as const) {
       for (const propose of [false, true]) {
         const scopes = [
@@ -629,9 +731,12 @@ describe("re-read confirmation & permission description", () => {
           ...(tier === "none" ? [] : ["messages:read"]),
           ...(propose ? ["workspace:propose"] : []),
         ];
+        const needsGrant = tier === "since_approved" || tier === "history";
         const desc = describeQuickAddPermission(
           {
             effectiveReadTier: tier,
+            effectiveReadGrantId: needsGrant ? GRANT_ID : null,
+            effectiveReadApprovedAtMs: needsGrant ? APPROVED_AT_1 : null,
             effectiveScopes: scopes,
             canWriteMessages: false,
             canReportRuns: true,
@@ -644,6 +749,7 @@ describe("re-read confirmation & permission description", () => {
         expect(desc.explainable).toBe(true);
         if (desc.explainable) {
           expect(desc.read.key).toBe(tierExpectedKey[tier]);
+          expect(desc.receive.key).toBe("hostedAgents.quickAdd.permReceiveJobsOnly");
           expect(desc.write.key).toBe("hostedAgents.quickAdd.permReportRunsOnly");
           expect(desc.propose.key).toBe(
             propose ? "hostedAgents.quickAdd.permProposeAllowed" : "hostedAgents.quickAdd.permProposeNone"
@@ -652,10 +758,124 @@ describe("re-read confirmation & permission description", () => {
       }
     }
 
+    // High (r2): since_approved / history MUST reflect distinct prior read approval timestamps and fail closed when grant ID or timestamp is missing.
+    const ko = createMessageService({ messageLocale: "ko-KR", timeZone: "UTC", catalog: koCatalog });
+    const since1 = describeQuickAddPermission(
+      {
+        effectiveReadTier: "since_approved",
+        effectiveReadGrantId: GRANT_ID,
+        effectiveReadApprovedAtMs: APPROVED_AT_1,
+        effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read", "messages:write"],
+        canWriteMessages: true,
+        canReportRuns: false,
+        canReceiveInbox: true,
+        canClaimJobs: false,
+        canProposeWorkspaceActions: false,
+      },
+      "ops-room"
+    );
+    const since2 = describeQuickAddPermission(
+      {
+        effectiveReadTier: "since_approved",
+        effectiveReadGrantId: GRANT_ID,
+        effectiveReadApprovedAtMs: APPROVED_AT_2,
+        effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read", "messages:write"],
+        canWriteMessages: true,
+        canReportRuns: false,
+        canReceiveInbox: true,
+        canClaimJobs: false,
+        canProposeWorkspaceActions: false,
+      },
+      "ops-room"
+    );
+    expect(since1.explainable).toBe(true);
+    expect(since2.explainable).toBe(true);
+    if (since1.explainable && since2.explainable) {
+      const text1 = ko.formatMessage(since1.read.key, since1.read.values as never);
+      const text2 = ko.formatMessage(since2.read.key, since2.read.values as never);
+      expect(text1).not.toBe(text2);
+      expect(text1).toContain("이번 연결 승인 전의 글도 읽어요");
+      expect(text2).toContain("이번 연결 승인 전의 글도 읽어요");
+      expect(text1).toContain(GRANT_ID);
+    }
+
+    for (const tier of ["since_approved", "history"] as const) {
+      for (const badGrant of [
+        { effectiveReadGrantId: null, effectiveReadApprovedAtMs: null },
+        { effectiveReadGrantId: GRANT_ID, effectiveReadApprovedAtMs: null },
+        { effectiveReadGrantId: null, effectiveReadApprovedAtMs: APPROVED_AT_1 },
+        { effectiveReadGrantId: "   ", effectiveReadApprovedAtMs: APPROVED_AT_1 },
+        { effectiveReadGrantId: GRANT_ID, effectiveReadApprovedAtMs: 0 },
+      ]) {
+        const candidate: QuickAddCandidate = {
+          ...SAMPLE_CANDIDATE,
+          effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read", "messages:write"],
+          effectiveReadTier: tier,
+          ...badGrant,
+        };
+        expect(hasKnownExistingReadGrant(candidate)).toBe(false);
+        expect(describeQuickAddPermission(candidate, "ops-room")).toEqual({ explainable: false });
+        expect(isQuickAddCandidateSafeToApprove(candidate)).toBe(false);
+        expect(
+          parseQuickAddList(
+            200,
+            {
+              channel: {
+                channelId: CH,
+                channelName: "ops-room",
+                kind: "public",
+                browseListed: true,
+                memberCount: 4,
+                hasGuests: false,
+                isConfidential: false,
+                archived: false,
+                eligibleForQuickAdd: true,
+                ineligibleReason: null,
+              },
+              maxApprovedChannels: 50,
+              candidates: [candidate],
+            },
+            CH
+          )
+        ).toEqual({ kind: "failed", status: 200 });
+      }
+    }
+
+    // Auth mode & channel visibility helpers (Medium #1)
+    expect(describeQuickAddAuthMode("static_bearer")).toEqual({
+      key: "hostedAgents.quickAdd.authModeStaticBearer",
+    });
+    expect(describeQuickAddAuthMode("oauth")).toEqual({
+      key: "hostedAgents.quickAdd.authModeOauth",
+    });
+    expect(describeQuickAddAuthMode("unknown_mode")).toBeNull();
+    expect(isQuickAddCandidateSafeToApprove({ ...SAMPLE_CANDIDATE, authMode: "unknown_mode" })).toBe(
+      false
+    );
+    expect(
+      describeQuickAddChannel({
+        channelId: CH,
+        channelName: "ops-room",
+        kind: "private",
+        browseListed: false,
+        memberCount: 5,
+        hasGuests: false,
+        isConfidential: false,
+        archived: false,
+        eligibleForQuickAdd: true,
+        ineligibleReason: null,
+      })
+    ).toEqual({
+      key: "hostedAgents.quickAdd.channelPrivate",
+      values: { memberCount: 5 },
+    });
+
     // Allowed A (write only) and Allowed A+B (write + report runs)
     const allowedA = describeQuickAddPermission(
       {
         effectiveReadTier: "none",
+        effectiveReadGrantId: null,
+        effectiveReadApprovedAtMs: null,
         effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
         canWriteMessages: true,
         canReportRuns: false,
@@ -668,6 +888,7 @@ describe("re-read confirmation & permission description", () => {
     expect(allowedA).toEqual({
       explainable: true,
       read: { key: "hostedAgents.quickAdd.permReadNone", values: { channel: "ops-room" } },
+      receive: { key: "hostedAgents.quickAdd.permReceiveInboxOnly" },
       write: { key: "hostedAgents.quickAdd.permWriteMessagesOnly" },
       propose: { key: "hostedAgents.quickAdd.permProposeNone" },
     });
@@ -675,6 +896,8 @@ describe("re-read confirmation & permission description", () => {
     const allowedAB = describeQuickAddPermission(
       {
         effectiveReadTier: "history",
+        effectiveReadGrantId: GRANT_ID,
+        effectiveReadApprovedAtMs: APPROVED_AT_1,
         effectiveScopes: [
           "agent:port:connect",
           "agent:jobs:read",
@@ -693,7 +916,11 @@ describe("re-read confirmation & permission description", () => {
     );
     expect(allowedAB).toEqual({
       explainable: true,
-      read: { key: "hostedAgents.quickAdd.permReadHistory", values: { channel: "ops-room" } },
+      read: {
+        key: "hostedAgents.quickAdd.permReadHistory",
+        values: { channel: "ops-room", approvedAt: APPROVED_AT_1, grantId: GRANT_ID },
+      },
+      receive: { key: "hostedAgents.quickAdd.permReceiveJobsOnly" },
       write: { key: "hostedAgents.quickAdd.permWriteAndReportRuns" },
       propose: { key: "hostedAgents.quickAdd.permProposeAllowed" },
     });
@@ -704,6 +931,8 @@ describe("re-read confirmation & permission description", () => {
       describeQuickAddPermission(
         {
           effectiveReadTier: "history",
+          effectiveReadGrantId: GRANT_ID,
+          effectiveReadApprovedAtMs: APPROVED_AT_1,
           effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read"],
           canWriteMessages: false,
           canReportRuns: false,
@@ -720,6 +949,8 @@ describe("re-read confirmation & permission description", () => {
       describeQuickAddPermission(
         {
           effectiveReadTier: "none",
+          effectiveReadGrantId: null,
+          effectiveReadApprovedAtMs: null,
           effectiveScopes: ["agent:port:connect", "agent:inbox:read", "agent:runs:callback"],
           canWriteMessages: false,
           canReportRuns: true,
@@ -736,6 +967,8 @@ describe("re-read confirmation & permission description", () => {
       describeQuickAddPermission(
         {
           effectiveReadTier: "none",
+          effectiveReadGrantId: null,
+          effectiveReadApprovedAtMs: null,
           effectiveScopes: [
             "agent:port:connect",
             "agent:inbox:read",
@@ -757,6 +990,8 @@ describe("re-read confirmation & permission description", () => {
       describeQuickAddPermission(
         {
           effectiveReadTier: "history",
+          effectiveReadGrantId: GRANT_ID,
+          effectiveReadApprovedAtMs: APPROVED_AT_1,
           effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
           canWriteMessages: true,
           canReportRuns: false,
