@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/design/ui/button";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Hash } from "lucide-react";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { PRIMARY_ACTION_SHORTCUT } from "@/app/keyboardShortcuts";
@@ -44,6 +44,7 @@ export function RenameChannelDialog({
 }) {
   const rename = useRenameChannel(workspaceId);
   const { clearFailure } = rename;
+  const formRef = useRef<HTMLFormElement>(null);
   // 닫히면 앞 거절은 다음 열기까지 따라오지 않는다.
   useEffect(() => {
     if (!open) clearFailure();
@@ -53,6 +54,12 @@ export function RenameChannelDialog({
       <DialogContent
         opener={opener}
         data-testid="rename-channel-dialog"
+        onKeyDown={(event) => {
+          if (PRIMARY_ACTION_SHORTCUT.matches(event)) {
+            event.preventDefault();
+            formRef.current?.requestSubmit();
+          }
+        }}
         onEscapeKeyDown={(event) => {
           if (rename.pending) event.preventDefault();
         }}
@@ -60,7 +67,7 @@ export function RenameChannelDialog({
           if (rename.pending) event.preventDefault();
         }}
       >
-        <RenameForm channel={channel} rename={rename} onClose={() => onOpenChange(false)} />
+        <RenameForm channel={channel} rename={rename} formRef={formRef} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -69,10 +76,12 @@ export function RenameChannelDialog({
 function RenameForm({
   channel,
   rename,
+  formRef,
   onClose,
 }: {
   channel: Channel;
   rename: ReturnType<typeof useRenameChannel>;
+  formRef: RefObject<HTMLFormElement>;
   onClose: () => void;
 }) {
   const locale = useLocaleService();
@@ -82,13 +91,6 @@ function RenameForm({
   // 이 폼은 창이 열릴 때마다 새로 서므로 지금 이름이 채워진 채로 시작한다(앞 시도의 글이 따라오지 않는다).
   const [name, setName] = useState(current);
   const nameRef = useRef<HTMLInputElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  // 열리면 칸에 초점, 지금 이름 전체 선택(바로 새 이름을 덮어쓸 수 있게).
-  useEffect(() => {
-    nameRef.current?.focus();
-    nameRef.current?.select();
-  }, []);
 
   // 거절이 돌아오면(보내는 중 칸이 잠겼다 풀릴 때 포함) 이름 칸으로 초점을 돌려준다(#5959).
   useEffect(() => {
@@ -134,59 +136,45 @@ function RenameForm({
   const busyTitle = formatMessage("channels.rename.busy");
   return (
     <>
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{formatMessage("channels.rename.title")}</DialogTitle>
-        <DialogDescription>{formatMessage("channels.rename.description")}</DialogDescription>
-      </div>
-      <form
-        id={FORM_ID}
-        ref={formRef}
-        onSubmit={submit}
-        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-        onKeyDown={(event) => {
-          if (PRIMARY_ACTION_SHORTCUT.matches(event)) {
-            event.preventDefault();
-            formRef.current?.requestSubmit();
-          }
-        }}
-      >
-        <ChannelNameField
-          id={FIELD_ID}
-          label={formatMessage("channels.rename.fieldLabel")}
-          placeholder={formatMessage("channels.nameRule.placeholder")}
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            clearFailure();
-          }}
-          field={nameField}
-          inputRef={nameRef}
-          disabled={pending}
-        />
-      </form>
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={pending}
-          onClick={onClose}
-          data-testid="rename-channel-cancel"
+      <DialogHeader
+        icon={<Hash aria-hidden="true" />}
+        title={formatMessage("channels.rename.title")}
+        description={formatMessage("channels.rename.description")}
+      />
+      <DialogBody>
+        <form
+          id={FORM_ID}
+          ref={formRef}
+          onSubmit={submit}
+          className="flex min-w-0 flex-col gap-4"
         >
-          {formatMessage("channels.rename.cancel")}
-        </Button>
-        <Button
-          type="submit"
-          form={FORM_ID}
-          size="sm"
-          disabled={blocked || nameField.frozen}
-          aria-busy={pending || undefined}
-          data-testid="rename-channel-submit"
-        >
-          {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {pending ? busyTitle : formatMessage("channels.rename.submit")}
-        </Button>
-      </div>
+          <ChannelNameField
+            id={FIELD_ID}
+            label={formatMessage("channels.rename.fieldLabel")}
+            placeholder={formatMessage("channels.nameRule.placeholder")}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              clearFailure();
+            }}
+            field={nameField}
+            inputRef={nameRef}
+            disabled={pending}
+          />
+        </form>
+      </DialogBody>
+      <DialogFooter
+        cancelLabel={formatMessage("channels.rename.cancel")}
+        onCancel={onClose}
+        cancelDisabled={pending}
+        cancelTestId="rename-channel-cancel"
+        primaryLabel={pending ? busyTitle : formatMessage("channels.rename.submit")}
+        primaryType="submit"
+        primaryForm={FORM_ID}
+        primaryBusy={pending}
+        primaryDisabled={blocked || nameField.frozen}
+        primaryTestId="rename-channel-submit"
+      />
     </>
   );
 }

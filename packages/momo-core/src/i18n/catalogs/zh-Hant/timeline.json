@@ -79,6 +79,7 @@
   "timeline.workLog.paused": "已暫停",
   "timeline.workLog.streaming": "正在回覆",
   "timeline.workLog.inProgress": "進行中",
+  "timeline.workRecord.kindRead": "讀取",
   "timeline.triggerChip.whoOthers": "{name}等{count, number}位",
   "timeline.triggerChip.labelDeclined": "代理 {who} 的請求已被拒絕。",
   "timeline.triggerChip.labelExpired": "代理 {who} 的請求已過期。",

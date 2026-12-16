@@ -577,3 +577,48 @@ describe("미리보기 문장은 부분마다 따로 선다: 이름만 줄고 �
     expect(q("create-channel-name-preview")!.textContent).toBe("Will be created as #design-review");
   });
 });
+
+describe("D5 · 채널 만들기 창 부품 이관 (#7490 · M5-1)", () => {
+  it("이름·주제·공개 범위 세 항목과 취소·만들기 두 단추, 취소 첫 초점, 고정 선 0곳을 지킨다", async () => {
+    await mount();
+    const dlg = q("create-channel-dialog")!;
+    const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+    expect(header).not.toBeNull();
+    expect(header.querySelector("[data-dialog-header-tile]")).not.toBeNull();
+    expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+
+    // 세 항목(이름 · 주제 · 공개 범위 바탕 묶음)과 두 단추(취소 · 만들기)
+    expect(q("create-channel-name")).not.toBeNull();
+    expect(q("create-channel-topic")).not.toBeNull();
+    const kindFieldset = q("create-channel-kind")!;
+    expect(kindFieldset.querySelector("[data-dialog-well]")?.className.split(/\s+/)).toContain("bg-sheet");
+    expect(footer.querySelectorAll("button")).toHaveLength(2);
+    expect(document.activeElement).toBe(q("create-channel-cancel"));
+
+    // 고정 머리·발 선 0곳
+    expect(header.className.split(/\s+/)).not.toContain("border-b");
+    expect(footer.className.split(/\s+/)).not.toContain("border-t");
+  });
+
+  it("유효하지 않은 입력의 요청은 0회이고, 정상 제출 1회에 요청 1회다", async () => {
+    api.createChannel.mockResolvedValue({ channel: { id: "c1", workspaceId: WS, kind: "public", name: "ops-room", muted: false } });
+    await mount();
+
+    await submit();
+    expect(api.createChannel).not.toHaveBeenCalled();
+
+    await type("bad.name");
+    await submit();
+    expect(api.createChannel).not.toHaveBeenCalled();
+
+    await type("ops-room");
+    await submit();
+    expect(api.createChannel).toHaveBeenCalledTimes(1);
+    expect(api.createChannel).toHaveBeenCalledWith(WS, { kind: "public", name: "ops-room", topic: undefined });
+  });
+});

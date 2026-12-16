@@ -5,13 +5,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Hash, Loader2, Lock } from "lucide-react";
-import { Button } from "@/design/ui/button";
+import { Hash, Lock } from "lucide-react";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
   restoreDialogOpenerFocus,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
@@ -306,169 +307,142 @@ function CreateChannelPanel({
         if (handedOff.current) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{formatMessage("channels.create.title")}</DialogTitle>
-        <DialogDescription>
-          {formatMessage("channels.create.description")}
-        </DialogDescription>
-      </div>
+      <DialogHeader
+        icon={<Hash aria-hidden="true" />}
+        title={formatMessage("channels.create.title")}
+        description={formatMessage("channels.create.description")}
+      />
 
-      {/* 오프라인이면 만들 수 없다고 말하고 버튼을 잠근다 (R-1 5장). 생성은
-          REST 한 번이고 그 경로에는 데드라인이 걸려 있어(lib/http) 끊긴 채로
-          누르면 15초 뒤 실패가 돌아온다. "지금 만들 수 있다"고 약속했다가 그
-          실패로 반박당하느니, 설정 화면과 같은 문장으로 같은 사실을 말한다. */}
-      {offline && (
-        <InlineBanner
-          tone="neutral"
-          message={<BlockedReason frame="createChannelLater" />}
-          testId="create-channel-offline"
-        />
-      )}
-
-      <form
-        id={FORM_ID}
-        ref={formRef}
-        onSubmit={submit}
-        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-      >
-        {/* 이름이 먼저다. 사람이 여기 온 이유이자 Radix가 기본으로 캐럿을 두는
-            첫 tabbable이라, 보이는 순서와 Tab 순서와 시작 위치가 하나로 맞는다.
-            공개 범위가 위에 있던 동안에는 정방향 Tab이 액션 버튼을 지나야 그
-            선택지에 닿았다. 순서는 mac 시트(이름, 주제)를 잇는다. */}
-        <ChannelNameField
-          id="create-channel-name"
-          label={formatMessage("channels.create.nameLabel")}
-          placeholder={formatMessage("channels.nameRule.placeholder")}
-          value={name}
-          onChange={onInput("name")}
-          field={nameField}
-          inputRef={nameRef}
-          disabled={pending}
-        />
-
-        <DialogField
-          label={formatMessage("channels.create.topicLabel")}
-          htmlFor="create-channel-topic"
-          hint={formatMessage("channels.create.topicHint")}
-          error={topicError === null ? null : formatMessage(topicError.key, topicError.values as never)}
-        >
-          <Input
-            id="create-channel-topic"
-            ref={topicRef}
-            name="topic"
-            value={topic}
-            onChange={onInput("topic")}
-            placeholder={formatMessage("channels.create.topicPlaceholder")}
-            autoComplete="off"
-            disabled={pending}
-            aria-invalid={topicError ? true : undefined}
-            aria-describedby={
-              topicError ? "create-channel-topic-error" : "create-channel-topic-hint"
-            }
-            data-testid="create-channel-topic"
+      <DialogBody>
+        {/* 오프라인이면 만들 수 없다고 말하고 버튼을 잠근다 (R-1 5장). 생성은
+            REST 한 번이고 그 경로에는 데드라인이 걸려 있어(lib/http) 끊긴 채로
+            누르면 15초 뒤 실패가 돌아온다. "지금 만들 수 있다"고 약속했다가 그
+            실패로 반박당하느니, 설정 화면과 같은 문장으로 같은 사실을 말한다. */}
+        {offline && (
+          <InlineBanner
+            tone="neutral"
+            separator={false}
+            message={<BlockedReason frame="createChannelLater" />}
+            testId="create-channel-offline"
           />
-        </DialogField>
-
-        <fieldset
-          className="flex min-w-0 flex-col gap-1"
-          disabled={pending}
-          data-testid="create-channel-kind"
-        >
-          <legend className="pb-1 text-meta text-ink-muted">
-            {formatMessage("channels.create.visibilityLabel")}
-          </legend>
-          {/* One bordered group with hairline rows, not a card per option: a box
-              around every choice is the web-card tell and costs density. */}
-          <div className="flex flex-col overflow-hidden rounded-md border border-line">
-            {KINDS.map((choice) => (
-              <label
-                key={choice.id}
-                htmlFor={`create-channel-kind-${choice.id}`}
-                className={cn(
-                  "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line p-2 last:border-b-0",
-                  kind === choice.id
-                    ? "bg-accent-soft active:bg-surface-pressed"
-                    : "hover:bg-surface-hover active:bg-surface-pressed"
-                )}
-              >
-                <input
-                  type="radio"
-                  id={`create-channel-kind-${choice.id}`}
-                  name="create-channel-kind"
-                  value={choice.id}
-                  checked={kind === choice.id}
-                  onChange={() => {
-                    setDraft({ ...draft, kind: choice.id });
-                    clearFailure();
-                  }}
-                  className="mt-1 accent-accent focus-visible:focus-ring"
-                />
-                <span aria-hidden="true" className="mt-px shrink-0 text-ink-muted">
-                  {choice.icon}
-                </span>
-                <span className="flex min-w-0 flex-col gap-px">
-                  <span className="text-body text-ink">{formatMessage(choice.labelKey)}</span>
-                  {/* 공개 설명이 두 문장으로 길어져 좁은 폭에서 「워크스페/이스」처럼 어절 가운데서 꺾였다 — 어절에서 꺾는다. */}
-                  <span className="break-keep text-meta text-ink-muted">
-                    {formatMessage(choice.detailKey)}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        {/* A rejection that belongs to the whole attempt rather than to one box
-            (권한, 네트워크). Inline in the form, never a toast. */}
-        {formError && (
-          <p ref={formErrorRef} className="text-meta text-danger" role="alert" data-testid="create-channel-error">
-            {formError}
-          </p>
         )}
-      </form>
 
-      {/* Standard bordered buttons, trailing-aligned, default action last: not a
-          pair of full-width filled bars (design-taste-web §8). */}
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={pending}
-          onClick={() => onOpenChange(false)}
-          data-testid="create-channel-cancel"
+        <form
+          id={FORM_ID}
+          ref={formRef}
+          onSubmit={submit}
+          className="flex min-w-0 flex-col gap-4"
         >
-          {formatMessage("common.action.cancel")}
-        </Button>
-        {/* 진행 중은 비활성이 아니라 바쁜 것이다. `disabled`를 걸면 하우스의
-            disabled 흐리기(opacity-50)가 라벨을 2.2:1로 낮추는데, 하필 그
-            순간의 라벨이 유일한 진행 신호다. 그래서 바쁜 동안에는 대비를 그대로
-            두고 버튼 안 스피너를 켜며(R-1 5장), 클릭은 submit이 막는다. 그
-            상태를 말하는 속성은 `aria-busy` 하나다: 조작이 실제로 가능한
-            컨트롤에 `aria-disabled`까지 붙이면 스크린리더는 "사용 불가"라고
-            읽는데 Enter는 그대로 먹는다(R2 M3).
+          {/* 이름은 첫 입력 칸이고, 공개 범위·주제와 함께 세 항목을 차례로 둔다.
+              열릴 때의 첫 초점은 공용 DialogFooter의 취소 단추다(Q7). */}
+          <ChannelNameField
+            id="create-channel-name"
+            label={formatMessage("channels.create.nameLabel")}
+            placeholder={formatMessage("channels.nameRule.placeholder")}
+            value={name}
+            onChange={onInput("name")}
+            field={nameField}
+            inputRef={nameRef}
+            disabled={pending}
+          />
 
-            오프라인은 반대로 진짜 할 수 없는 일이라 진짜 `disabled`다. 이유는
-            폼 위 배너가 이미 말한다. 여기 `title`을 달아도 하우스 버튼의
-            `disabled:pointer-events-none` 때문에 hover 자체가 도달하지 않아
-            영원히 뜨지 않는 툴팁이었다(R2 M2). 같은 사실을 두 번 약속하느니
-            한 번 지킨다. */}
-        {/* 한글이 아닌 조합이 진행 중인 동안(아래 줄이 얼어 있는 동안)도 잠근다: 얼린 줄이 말하는 이름과 칸 값으로 만들어질 이름이
-            다를 수 있다. 잠긴 까닭은 칸에 보이는 조합 글자이고, 줄이 녹는 때(조합 끝·붙여 넣기 같은 input·blur)에 함께 풀린다. */}
-        <Button
-          type="submit"
-          form={FORM_ID}
-          size="sm"
-          disabled={offline || nameField.frozen}
-          aria-busy={pending || undefined}
-          data-testid="create-channel-submit"
-        >
-          {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {formatMessage(
-            pending ? "channels.create.creating" : "channels.create.title"
+          <DialogField
+            label={formatMessage("channels.create.topicLabel")}
+            htmlFor="create-channel-topic"
+            hint={formatMessage("channels.create.topicHint")}
+            error={topicError === null ? null : formatMessage(topicError.key, topicError.values as never)}
+          >
+            <Input
+              id="create-channel-topic"
+              ref={topicRef}
+              name="topic"
+              value={topic}
+              onChange={onInput("topic")}
+              placeholder={formatMessage("channels.create.topicPlaceholder")}
+              autoComplete="off"
+              disabled={pending}
+              aria-invalid={topicError ? true : undefined}
+              aria-describedby={
+                topicError ? "create-channel-topic-error" : "create-channel-topic-hint"
+              }
+              data-testid="create-channel-topic"
+            />
+          </DialogField>
+
+          <fieldset
+            className="flex min-w-0 flex-col gap-2"
+            disabled={pending}
+            data-testid="create-channel-kind"
+          >
+            <legend className="text-meta font-semibold text-ink-muted">
+              {formatMessage("channels.create.visibilityLabel")}
+            </legend>
+            {/* 바탕 묶음(M5-1): DialogGroup의 bg-sheet + divide-y 그릇 안에 두 선택지를 둔다. */}
+            <DialogGroup>
+              {KINDS.map((choice) => (
+                <label
+                  key={choice.id}
+                  htmlFor={`create-channel-kind-${choice.id}`}
+                  className={cn(
+                    "flex min-w-0 cursor-pointer items-start gap-2 px-3 py-2",
+                    kind === choice.id
+                      ? "bg-accent-soft active:bg-surface-pressed"
+                      : "hover:bg-surface-hover active:bg-surface-pressed"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    id={`create-channel-kind-${choice.id}`}
+                    name="create-channel-kind"
+                    value={choice.id}
+                    checked={kind === choice.id}
+                    onChange={() => {
+                      setDraft({ ...draft, kind: choice.id });
+                      clearFailure();
+                    }}
+                    className="mt-1 accent-accent focus-visible:focus-ring"
+                  />
+                  <span aria-hidden="true" className="mt-px shrink-0 text-ink-muted">
+                    {choice.icon}
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-px">
+                    <span className="text-body text-ink">{formatMessage(choice.labelKey)}</span>
+                    {/* 공개 설명이 두 문장으로 길어져 좁은 폭에서 「워크스페/이스」처럼 어절 가운데서 꺾였다 — 어절에서 꺾는다. */}
+                    <span className="break-keep text-meta text-ink-muted">
+                      {formatMessage(choice.detailKey)}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </DialogGroup>
+          </fieldset>
+
+          {/* A rejection that belongs to the whole attempt rather than to one box
+              (권한, 네트워크). Inline in the form, never a toast. */}
+          {formError && (
+            <p ref={formErrorRef} className="text-meta text-danger" role="alert" data-testid="create-channel-error">
+              {formError}
+            </p>
           )}
-        </Button>
-      </div>
+        </form>
+      </DialogBody>
+
+      {/* 진행 중은 비활성이 아니라 바쁜 것이다(공용 Button busy 상태). 오프라인과 한글 외 조합
+          진행 중(얼린 줄)만 진짜 disabled다. */}
+      <DialogFooter
+        cancelLabel={formatMessage("common.action.cancel")}
+        onCancel={() => onOpenChange(false)}
+        cancelDisabled={pending}
+        cancelTestId="create-channel-cancel"
+        primaryLabel={formatMessage(
+          pending ? "channels.create.creating" : "channels.create.title"
+        )}
+        primaryType="submit"
+        primaryForm={FORM_ID}
+        primaryBusy={pending}
+        primaryDisabled={offline || nameField.frozen}
+        primaryTestId="create-channel-submit"
+      />
     </DialogContent>
   );
 }

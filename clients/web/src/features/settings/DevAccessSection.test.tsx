@@ -1241,3 +1241,46 @@ describe("명령줄·AI 도구: 고른 채널", () => {
     await screen.findByTestId("dev-access-channels");
   });
 });
+
+describe("#7492 연결 결과 창(D7)", () => {
+  it("이름·도구·범위·만료 4개 사실 타일과 값·복사·저장 확인을 구분하고, 복사 1회에 기존 값 1개가 복사되며 우회 닫기가 0건이다", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    await createAndReveal();
+    const dialog = byId("dev-access-reveal");
+    const header = dialog.querySelector("[data-dialog-header]");
+    const body = dialog.querySelector("[data-dialog-body]");
+    const footer = dialog.querySelector("[data-dialog-footer]");
+    expect(header).not.toBeNull();
+    expect(body).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(header?.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header?.className).not.toContain("border-b");
+    expect(footer?.className).not.toContain("border-t");
+    expect(body?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+
+    // 이름 · 도구 · 범위 · 만료 4개 사실 타일(<dl>).
+    const facts = byId("dev-access-reveal-facts");
+    expect(facts.tagName).toBe("DL");
+    const items = facts.querySelectorAll("[data-dialog-fact]");
+    expect(items).toHaveLength(4);
+    expect(facts.textContent).toContain("Claude Code");
+
+    // 값·복사 구역과 저장 확인(DialogFooter)이 구분된다.
+    const secretBlock = byId("dev-access-secret");
+    const copyButton = byId("hosted-secret-copy");
+    const doneButton = byId("hosted-secret-done");
+    expect(secretBlock.contains(copyButton)).toBe(true);
+    expect(secretBlock.contains(doneButton)).toBe(false);
+    expect(footer?.contains(doneButton)).toBe(true);
+
+    // 복사 1회에 기존 값 1개가 복사된다.
+    fireEvent.click(copyButton);
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith(TOKEN);
+  });
+});

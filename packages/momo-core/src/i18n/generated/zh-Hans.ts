@@ -16153,6 +16153,12 @@ export const catalog: MessageCatalog = {
       "value": "正在回复"
     }
   ],
+  "timeline.workRecord.kindRead": [
+    {
+      "type": 0,
+      "value": "读取"
+    }
+  ],
   "workItems.activity.doing": [
     {
       "type": 0,
