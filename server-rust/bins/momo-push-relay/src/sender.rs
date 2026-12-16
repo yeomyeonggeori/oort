@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::ApnsEnvironment;
 use crate::dispatch::{ApnsPayload, PushDispatch};
+use crate::live_activity::ActivityDispatch;
 
 const PROVIDER_TOKEN_TTL: Duration = Duration::from_secs(50 * 60);
 const APNS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -62,6 +63,50 @@ pub enum ApnsSender {
 }
 
 impl ApnsSender {
+    pub(crate) async fn send_activity(
+        &self,
+        dispatch: &ActivityDispatch,
+    ) -> Result<ApnsResult, SenderError> {
+        let payload = dispatch
+            .payload()
+            .ok_or_else(|| SenderError::Transport("invalid activity payload".into()))?;
+        let mut result = match self {
+            Self::Stub(sender) => sender.send_payload(payload).await?,
+            Self::Live(sender) => {
+                if dispatch.apns_env != sender.environment.as_str() {
+                    return Err(SenderError::EnvironmentMismatch);
+                }
+                sender
+                    .post(
+                        &dispatch.apns_token,
+                        &dispatch.apns_topic,
+                        "liveactivity",
+                        &dispatch.priority.to_string(),
+                        &dispatch.collapse_id,
+                        payload,
+                    )
+                    .await?
+            }
+        };
+        // Only closed reason codes and a well-formed provider id can enter replay storage.
+        result.reason = result.reason.filter(|reason| {
+            matches!(
+                reason.as_str(),
+                "BadDeviceToken"
+                    | "DeviceTokenNotForTopic"
+                    | "Unregistered"
+                    | "TooManyRequests"
+                    | "InternalServerError"
+                    | "ServiceUnavailable"
+                    | "Shutdown"
+            )
+        });
+        result.apns_id = result
+            .apns_id
+            .filter(|id| uuid::Uuid::parse_str(id).is_ok());
+        Ok(result)
+    }
+
     pub async fn send(&self, dispatch: &PushDispatch) -> Result<ApnsResult, SenderError> {
         match self {
             ApnsSender::Stub(sender) => sender.send(dispatch).await,
@@ -88,6 +133,10 @@ impl StubApnsSender {
     async fn send(&self, dispatch: &PushDispatch) -> Result<ApnsResult, SenderError> {
         let payload = serde_json::to_vec(&ApnsPayload::from_dispatch(dispatch))
             .map_err(|error| SenderError::Transport(error.to_string()))?;
+        self.send_payload(payload).await
+    }
+
+    async fn send_payload(&self, payload: Vec<u8>) -> Result<ApnsResult, SenderError> {
         if let Some(path) = &self.capture_path {
             append_jsonl(path, &payload).await?;
         }
@@ -166,6 +215,7 @@ impl LiveApnsSender {
         let encoding_key = EncodingKey::from_ec_pem(&pem).map_err(|_| SenderError::InvalidKey)?;
         let client = reqwest::Client::builder()
             .timeout(APNS_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| SenderError::Transport(error.to_string()))?;
         Ok(LiveApnsSender {
@@ -214,12 +264,6 @@ impl LiveApnsSender {
         if dispatch.apns_env != self.environment.as_str() {
             return Err(SenderError::EnvironmentMismatch);
         }
-        let provider_token = self.provider_token(SystemTime::now())?;
-        let url = format!(
-            "{}/3/device/{}",
-            self.endpoint.trim_end_matches('/'),
-            dispatch.apns_token
-        );
         let payload = serde_json::to_vec(&ApnsPayload::from_dispatch(dispatch))
             .map_err(|error| SenderError::Transport(error.to_string()))?;
         let (push_type, priority, apns_collapse_id) = if dispatch.is_silent_badge() {
@@ -227,19 +271,41 @@ impl LiveApnsSender {
         } else {
             ("alert", "10", dispatch.collapse_id.clone())
         };
+        self.post(
+            &dispatch.apns_token,
+            &dispatch.apns_topic,
+            push_type,
+            priority,
+            &apns_collapse_id,
+            payload,
+        )
+        .await
+    }
+
+    async fn post(
+        &self,
+        token: &str,
+        topic: &str,
+        push_type: &str,
+        priority: &str,
+        apns_collapse_id: &str,
+        payload: Vec<u8>,
+    ) -> Result<ApnsResult, SenderError> {
+        let provider_token = self.provider_token(SystemTime::now())?;
+        let url = format!("{}/3/device/{}", self.endpoint.trim_end_matches('/'), token);
         let response = self
             .client
             .post(url)
             .header("authorization", format!("bearer {provider_token}"))
-            .header("apns-topic", &dispatch.apns_topic)
+            .header("apns-topic", topic)
             .header("apns-push-type", push_type)
             .header("apns-priority", priority)
-            .header("apns-collapse-id", &apns_collapse_id)
+            .header("apns-collapse-id", apns_collapse_id)
             .header("content-type", "application/json")
             .body(payload)
             .send()
             .await
-            .map_err(|error| SenderError::Transport(error.to_string()))?;
+            .map_err(|_| SenderError::Transport("APNs request failed".into()))?;
         let status = i32::from(response.status().as_u16());
         let apns_id = response
             .headers()
@@ -266,11 +332,14 @@ struct ValueReason {
 }
 
 #[cfg(test)]
+mod live_activity_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::dispatch::{PushDispatch, TEST_DISPATCH_JSON};
 
-    fn temp_p8() -> std::path::PathBuf {
+    pub(super) fn temp_p8() -> std::path::PathBuf {
         let dir = std::env::temp_dir();
         let path = dir.join(format!(
             "momo-push-relay-test-{}-{}.p8",

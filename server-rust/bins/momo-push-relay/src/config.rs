@@ -15,6 +15,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
 use ed25519_dalek::VerifyingKey;
 
+use crate::live_activity::ActivityConfig;
+
 /// sysexits(3) EX_CONFIG. `main` prints one operator-readable line and exits
 /// with this code so a compose restart loop is diagnosable from `docker logs`.
 pub const EX_CONFIG: i32 = 78;
@@ -101,6 +103,7 @@ pub struct RelayConfig {
     pub stub_status: i32,
     pub stub_reason: Option<String>,
     pub apns_environment: Option<ApnsEnvironment>,
+    pub live_activity: Option<ActivityConfig>,
     pub apns_key_path: Option<String>,
     pub apns_key_id: Option<String>,
     pub apns_team_id: Option<String>,
@@ -203,6 +206,12 @@ impl RelayConfig {
                 .filter(|value| !value.is_empty())
                 .cloned(),
             apns_environment,
+            live_activity: environment
+                .get("MOMO_APNS_ENV")
+                .and_then(|raw| ApnsEnvironment::parse(raw))
+                .and_then(|env| {
+                    ActivityConfig::new(env, environment.get("MOMO_APNS_IOS_BUNDLE_ID")?)
+                }),
             apns_key_path,
             apns_key_id,
             apns_team_id,
@@ -334,6 +343,23 @@ mod tests {
         assert_eq!(config.port, 28195);
         assert_eq!(config.host, "127.0.0.1");
         assert_eq!(config.sender_mode, SenderMode::Stub);
+    }
+
+    #[test]
+    fn live_activity_needs_both_environment_and_bundle_even_with_a_stub() {
+        let mut env = stub_environment();
+        let enabled = |env: &HashMap<String, String>| {
+            RelayConfig::load(env, |_| true)
+                .unwrap()
+                .live_activity
+                .is_some()
+        };
+        env.insert("MOMO_APNS_ENV".into(), "sandbox".into());
+        assert!(!enabled(&env));
+        env.insert("MOMO_APNS_IOS_BUNDLE_ID".into(), "app.momo.ios".into());
+        assert!(enabled(&env));
+        env.remove("MOMO_APNS_ENV");
+        assert!(!enabled(&env));
     }
 
     /// Delete the MOMO_APNS_ALLOW_STUB guard and this goes red.

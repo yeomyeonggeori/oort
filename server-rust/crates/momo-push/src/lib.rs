@@ -42,6 +42,7 @@ pub mod dispatch_log;
 pub mod error;
 pub mod judgment;
 pub mod live_activity;
+pub mod live_activity_dispatch;
 pub mod refine;
 pub mod system;
 
