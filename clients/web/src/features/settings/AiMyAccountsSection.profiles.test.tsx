@@ -21,6 +21,7 @@ import {
   type HarnessProfileRef,
   type ProfileRemoveOutcome,
 } from "@momo/core/features/settings/harnessProfiles";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import type { PtyExit } from "@/lib/tauri";
 import { AiMyAccountsSection } from "./AiMyAccountsSection";
@@ -229,6 +230,17 @@ async function until(testId: string): Promise<HTMLElement> {
   });
 }
 
+async function untilArmed(testId: string): Promise<HTMLElement> {
+  return waitFor(
+    () => {
+      const el = q(testId);
+      if (!el || el.dataset.armed !== "true") throw new Error(`not armed ${testId}`);
+      return el;
+    },
+    { timeout: CONFIRM_ARM_MS * 3 },
+  );
+}
+
 async function flush() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -314,7 +326,8 @@ describe("기본 로그인 줄: 목록에서만 뺀다 (Q2)", () => {
     expect(q("my-account-unlink-body")?.textContent).toContain(
       "로그아웃하지 않아요",
     );
-    await act(async () => q("my-account-unlink-confirm")!.click());
+    const confirm = await untilArmed("my-account-unlink-confirm");
+    await act(async () => confirm.click());
     await flush();
     expect(q("my-account-claude")).toBeNull();
     expect(q("my-account-codex")).not.toBeNull();
@@ -374,7 +387,8 @@ describe("프로필 줄: #2816 모달과 해제 (ADR-0190 D3-f)", () => {
     );
     // 확인 전에는 아무것도 돌지 않는다.
     expect(shell.spawns).toEqual([]);
-    await act(async () => q("my-account-unlink-confirm")!.click());
+    const confirm = await untilArmed("my-account-unlink-confirm");
+    await act(async () => confirm.click());
     await waitFor(() => expect(shell.spawns).toHaveLength(1));
     expect(shell.spawns[0]!.program).toEqual({
       kind: "logout",
@@ -404,7 +418,7 @@ describe("프로필 줄: #2816 모달과 해제 (ADR-0190 D3-f)", () => {
       await act(async () => el.click());
     }
     {
-      const el = await until("my-account-unlink-confirm");
+      const el = await untilArmed("my-account-unlink-confirm");
       await act(async () => el.click());
     }
     await waitFor(() => expect(shell.spawns).toHaveLength(1));
@@ -435,7 +449,7 @@ describe("프로필 줄: #2816 모달과 해제 (ADR-0190 D3-f)", () => {
       await act(async () => el.click());
     }
     {
-      const el = await until("my-account-unlink-confirm");
+      const el = await untilArmed("my-account-unlink-confirm");
       await act(async () => el.click());
     }
     await waitFor(() => expect(shell.spawns).toHaveLength(1));
