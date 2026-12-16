@@ -1715,6 +1715,260 @@ export const catalog: MessageCatalog = {
       "value": "你的 Mac 的工作主機不允許此工具。請重新註冊工作主機。"
     }
   ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "管理員可在電腦版設定中檢視整個團隊的連線。"
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 0,
+      "value": "要移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 連線嗎？"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "請在電腦版設定 › 命令列與 AI 工具中建立新連線。"
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "裝置 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "尚未建立連線"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "連線已關閉。重新開啟前無法建立新連線。"
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "尚未建立連線。新連線僅限唯讀範圍。"
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 1,
+      "value": "expiry"
+    },
+    {
+      "type": 0,
+      "value": "到期"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "上次使用 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入連線清單"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "載入中"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "網路已中斷。重新連線後即可移除。"
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "重新載入"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "已移除連線。"
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "移除前會再次確認。"
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "移除中…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "檢視並移除我建立的連線。"
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "管理員已暫停訪客連線。目前無法使用，如不需要可以移除。"
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "此工作區已關閉命令列與 AI 工具連線。"
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "此工作區目前僅允許唯讀權限。"
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "訪客連線僅允許唯讀權限。"
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "命令列與 AI 工具"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "目前無法使用"
+    }
+  ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 0,
+      "value": "目前受限："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "開啟新私訊"
+    }
+  ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "檢視成員"
+    }
+  ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "表情符號"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "讀取"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "標記為已讀"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "搜尋"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "檢視工作"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "建立與關閉工作"
+    }
+  ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,

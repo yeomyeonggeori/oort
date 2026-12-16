@@ -436,7 +436,12 @@ function SubPage({
           ) : page === 'deviceKey' ? (
             <DeviceKeyPage workspaceId={workspaceId} />
           ) : page === 'devTools' ? (
-            <DevToolsPage workspaceId={workspaceId} selfId={member.id} onTop={scrollToTop} />
+            <DevToolsPage
+              workspaceId={workspaceId}
+              selfId={member.id}
+              memberRole={memberFor(directory, member.id)?.role}
+              onTop={scrollToTop}
+            />
           ) : page === 'avatar' ? (
             <AvatarPage
               workspaceId={workspaceId}

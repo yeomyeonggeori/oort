@@ -16,22 +16,33 @@ import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { uuidEq } from "../../lib/api";
 import { relativeLabel } from "../inbox/model";
 import {
+  DEV_ALL_KNOWN_SCOPES,
+  DEV_BASE_SCOPES,
   DEV_EXPIRY_DEFAULT_DAYS,
   DEV_EXPIRY_MAX_DAYS,
   DEV_READ_SCOPES,
   DEV_READ_WRITE_SCOPES,
-  DEV_SCOPES,
-  isDevScope,
+  DEV_WORK_SCOPES,
+  isDevKnownScope,
   type DevAccessFailure,
   type DevAccessPolicy,
   type DevCredential,
   type DevCredentialKind,
+  type DevKnownScope,
   type DevPresetId,
   type DevScope,
   type DevTool,
 } from "./devAccess";
 
-export { DEV_EXPIRY_DEFAULT_DAYS, DEV_EXPIRY_MAX_DAYS, DEV_READ_SCOPES, DEV_READ_WRITE_SCOPES };
+export {
+  DEV_ALL_KNOWN_SCOPES,
+  DEV_BASE_SCOPES,
+  DEV_EXPIRY_DEFAULT_DAYS,
+  DEV_EXPIRY_MAX_DAYS,
+  DEV_READ_SCOPES,
+  DEV_READ_WRITE_SCOPES,
+  DEV_WORK_SCOPES,
+};
 
 /** The server's cap on live card tokens per member (409 `dev_credential_limit`). */
 export const DEV_CARD_LIMIT = 20;
@@ -103,12 +114,51 @@ const SCOPE_NAME_KEYS = {
   "dev:messages:read": "auth.devAccessScope.messagesRead",
   "dev:messages:write": "auth.devAccessScope.messagesWrite",
   "dev:inbox:read": "auth.devAccessScope.inboxRead",
-} as const satisfies Record<DevScope, PlainMessageKey>;
+  "dev:search": "auth.devAccessScope.search",
+  "dev:reactions:write": "auth.devAccessScope.reactionsWrite",
+  "dev:dms:open": "auth.devAccessScope.dmsOpen",
+  "dev:read-state:write": "auth.devAccessScope.readStateWrite",
+  "dev:members:read": "auth.devAccessScope.membersRead",
+  "dev:work:read": "auth.devAccessScope.workRead",
+  "dev:work:write": "auth.devAccessScope.workWrite",
+} as const satisfies Record<DevKnownScope, PlainMessageKey>;
+
+const READ_DATA_SCOPES: readonly DevKnownScope[] = [
+  "dev:channels:read",
+  "dev:messages:read",
+  "dev:inbox:read",
+];
+
+const READ_GROUP_KEY = "auth.devAccessScope.readGroup" satisfies PlainMessageKey;
+
+export interface DevScopeGroup {
+  id: string;
+  labelKey: PlainMessageKey;
+  scopes: readonly DevKnownScope[];
+}
+
+/** Base seven selectable scope groups (ADR-0216 D15). */
+export const DEV_SCOPE_GROUPS_BASE: readonly DevScopeGroup[] = [
+  { id: "read", labelKey: READ_GROUP_KEY, scopes: READ_DATA_SCOPES },
+  { id: "messages_write", labelKey: SCOPE_NAME_KEYS["dev:messages:write"], scopes: ["dev:messages:write"] },
+  { id: "search", labelKey: SCOPE_NAME_KEYS["dev:search"], scopes: ["dev:search"] },
+  { id: "reactions_write", labelKey: SCOPE_NAME_KEYS["dev:reactions:write"], scopes: ["dev:reactions:write"] },
+  { id: "dms_open", labelKey: SCOPE_NAME_KEYS["dev:dms:open"], scopes: ["dev:dms:open"] },
+  { id: "read_state_write", labelKey: SCOPE_NAME_KEYS["dev:read-state:write"], scopes: ["dev:read-state:write"] },
+  { id: "members_read", labelKey: SCOPE_NAME_KEYS["dev:members:read"], scopes: ["dev:members:read"] },
+];
+
+/** Nine selectable scope groups once work scopes are enabled (ADR-0216 D15 / D19). */
+export const DEV_SCOPE_GROUPS_WITH_WORK: readonly DevScopeGroup[] = [
+  ...DEV_SCOPE_GROUPS_BASE,
+  { id: "work_read", labelKey: SCOPE_NAME_KEYS["dev:work:read"], scopes: ["dev:work:read"] },
+  { id: "work_write", labelKey: SCOPE_NAME_KEYS["dev:work:write"], scopes: ["dev:work:write"] },
+];
 
 const UNKNOWN_SCOPE_KEY = "auth.devAccessScope.unknown" satisfies PlainMessageKey;
 
 export function devScopeNameKey(scope: string): PlainMessageKey {
-  return isDevScope(scope) ? SCOPE_NAME_KEYS[scope] : UNKNOWN_SCOPE_KEY;
+  return isDevKnownScope(scope) ? SCOPE_NAME_KEYS[scope] : UNKNOWN_SCOPE_KEY;
 }
 
 /**
@@ -120,11 +170,50 @@ export function devScopeDetail(
   scopes: readonly string[]
 ): string {
   const set = new Set(scopes);
-  const names: string[] = DEV_SCOPES.filter((scope) => set.has(scope)).map((scope) =>
+  const names: string[] = DEV_ALL_KNOWN_SCOPES.filter((scope) => set.has(scope)).map((scope) =>
     formatMessage(SCOPE_NAME_KEYS[scope])
   );
-  if (scopes.some((scope) => !isDevScope(scope))) names.push(formatMessage(UNKNOWN_SCOPE_KEY));
+  if (scopes.some((scope) => !isDevKnownScope(scope))) names.push(formatMessage(UNKNOWN_SCOPE_KEY));
   return names.join(", ");
+}
+
+/**
+ * Plain-language names of scopes currently blocked by workspace ceiling or role cap.
+ * `dev:identity` is never blocked and is ignored if present; duplicates are collapsed;
+ * if all three read scopes are blocked together, they collapse into the single 「읽기」 word.
+ */
+export function devCappedScopeNames(
+  formatMessage: LocaleService["formatMessage"],
+  cappedScopes: readonly string[] | undefined
+): string[] {
+  if (cappedScopes === undefined || cappedScopes.length === 0) return [];
+  const filtered = cappedScopes.filter((scope) => scope !== "dev:identity");
+  if (filtered.length === 0) return [];
+  const set = new Set(filtered);
+  const names: string[] = [];
+  const allReadBlocked = READ_DATA_SCOPES.every((scope) => set.has(scope));
+  if (allReadBlocked) {
+    names.push(formatMessage(READ_GROUP_KEY));
+  }
+  for (const scope of DEV_ALL_KNOWN_SCOPES) {
+    if (scope === "dev:identity") continue;
+    if (allReadBlocked && READ_DATA_SCOPES.includes(scope)) continue;
+    if (set.has(scope)) names.push(formatMessage(SCOPE_NAME_KEYS[scope]));
+  }
+  if (filtered.some((scope) => !isDevKnownScope(scope))) {
+    names.push(formatMessage(UNKNOWN_SCOPE_KEY));
+  }
+  return names;
+}
+
+/** Single-line summary of blocked scopes for a credential row, or `undefined` when none are blocked. */
+export function devCappedScopesLabel(
+  formatMessage: LocaleService["formatMessage"],
+  cappedScopes: readonly string[] | undefined
+): string | undefined {
+  const names = devCappedScopeNames(formatMessage, cappedScopes);
+  if (names.length === 0) return undefined;
+  return formatMessage("auth.devAccessRow.cappedScopes", { scopes: names.join(", ") });
 }
 
 const SCOPE_LABEL_KEYS = {
@@ -157,6 +246,8 @@ export function devScopeLabelKey(
 const TOOL_LABEL_KEYS = {
   claude_code: "auth.devAccessTool.claudeCode",
   codex: "auth.devAccessTool.codex",
+  grok_build: "auth.devAccessTool.grokBuild",
+  antigravity: "auth.devAccessTool.antigravity",
   cli: "auth.devAccessTool.cli",
   other: "auth.devAccessTool.other",
 } as const satisfies Record<DevTool, PlainMessageKey>;
@@ -353,6 +444,10 @@ export interface DevCredentialRow {
   scopeLabel: string;
   /** Every power in plain words, only for a combination that is not a preset. */
   scopeDetail?: string;
+  /** Deduplicated names of scopes currently blocked by workspace ceiling or role cap. Absent when none. */
+  cappedScopeNames?: string[];
+  /** Single-line amber notice text for blocked scopes. Absent when none. */
+  cappedScopesLabel?: string;
   channelRestricted: boolean;
   /** Only a login session has a device name. A card row has none and never gets an invented one. */
   deviceName?: string;
@@ -377,6 +472,11 @@ export function devCredentialRow(
 ): DevCredentialRow {
   const { formatMessage } = options;
   const scopeKind = devScopeKind(credential.scopes);
+  const cappedScopeNames = devCappedScopeNames(formatMessage, credential.cappedScopes);
+  const cappedScopesLabel =
+    cappedScopeNames.length > 0
+      ? formatMessage("auth.devAccessRow.cappedScopes", { scopes: cappedScopeNames.join(", ") })
+      : undefined;
   const expiry = devExpiry(credential.expiresAtMs, options.now);
   const neverUsed = credential.lastUsedAtMs === undefined;
   return {
@@ -391,6 +491,7 @@ export function devCredentialRow(
     ...(scopeKind === "custom"
       ? { scopeDetail: devScopeDetail(formatMessage, credential.scopes) }
       : {}),
+    ...(cappedScopeNames.length > 0 ? { cappedScopeNames, cappedScopesLabel } : {}),
     channelRestricted: credential.channelRestricted,
     ...(credential.deviceName === undefined ? {} : { deviceName: credential.deviceName }),
     lastUsedLabel:
@@ -451,6 +552,51 @@ export function devAccessGate(policy: DevAccessPolicy): DevAccessGate {
     return { state: "needs_admin", message: { key: "auth.devAccessGate.membersDenied" } };
   }
   return { state: "needs_admin", message: { key: "auth.devAccessGate.adminsOnly" } };
+}
+
+/**
+ * Distinct phone policy states (ADR-0216 D16 · D26 · D29, S10 · S13):
+ * - `off`: workspace switch is off
+ * - `guest_paused`: workspace switch is `members` and only guest access is paused (`guestsAllowed === false`)
+ * - `read_only`: guest role under `members` (with guest access on) or workspace ceiling allows read scopes only
+ * - `needs_admin`: caller cannot create (e.g. `admins` policy for a non-admin)
+ * - `open`: caller can create on desktop
+ * - `unknown`: policy has not loaded or failed to load
+ */
+export type DevPhonePolicyState =
+  | "off"
+  | "guest_paused"
+  | "read_only"
+  | "needs_admin"
+  | "open"
+  | "unknown";
+
+function isReadOnlyCeiling(allowedScopes: readonly string[] | undefined): boolean {
+  if (allowedScopes === undefined) return false;
+  const selectable = allowedScopes.filter((scope) => scope !== "dev:identity");
+  if (selectable.length === 0) return false;
+  return selectable.every((scope) => (READ_DATA_SCOPES as readonly string[]).includes(scope));
+}
+
+export function devPhonePolicyState(
+  policy: DevAccessPolicy | undefined,
+  memberRole?: string
+): DevPhonePolicyState {
+  if (policy === undefined) return "unknown";
+  if (policy.policy === "off") return "off";
+  if (
+    policy.policy === "members" &&
+    policy.guestsAllowed === false &&
+    (memberRole === "guest" || (memberRole === undefined && !policy.canCreate))
+  ) {
+    return "guest_paused";
+  }
+  const guestReadOnly =
+    memberRole === "guest" && policy.policy === "members" && policy.guestsAllowed !== false;
+  if (guestReadOnly) return "read_only";
+  if (!policy.canCreate) return "needs_admin";
+  if (isReadOnlyCeiling(policy.allowedScopes)) return "read_only";
+  return "open";
 }
 
 // ---- fixed notices ----------------------------------------------------------------------------

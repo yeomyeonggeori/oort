@@ -6063,10 +6063,190 @@ export const catalog: MessageCatalog = {
       "value": "You can't see this again once you close this screen. Copy it now and keep it somewhere safe."
     }
   ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "Admins can view all workspace connections in desktop settings."
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "Create new connections on a computer under Settings › CLI & AI tools."
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "Device "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "No connections yet"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "Connections are turned off. New connections can't be created until turned back on."
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "No connections yet. New connections are limited to read-only."
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 0,
+      "value": "Expires "
+    },
+    {
+      "type": 1,
+      "value": "expiry"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "Last used "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load connections"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "Loading"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "You're offline. Reconnect to remove a connection."
+    }
+  ],
   "auth.devAccessPhone.passwordAndToolNote": [
     {
       "type": 0,
       "value": "Changing your password disconnects every connection. The tool is whatever the creator picked. It isn't a verified fact."
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "Connection removed."
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "Asks once more before removing."
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "Removing…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "View and remove connections you created."
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "An admin paused guest connections. They are unavailable right now, and you can remove them if you no longer need them."
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "CLI and AI tool connections are turned off in this workspace."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "Only read access is allowed in this workspace right now."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "Guest connections are limited to read access only."
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "CLI & AI tools"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "Unavailable right now"
     }
   ],
   "auth.devAccessPreset.readDescription": [
@@ -6141,6 +6321,16 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 0,
+      "value": "Blocked right now: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "auth.devAccessRow.neverUsed": [
     {
       "type": 0,
@@ -6151,6 +6341,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read channel list"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Open new DMs"
     }
   ],
   "auth.devAccessScope.identity": [
@@ -6165,6 +6361,12 @@ export const catalog: MessageCatalog = {
       "value": "Read inbox"
     }
   ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "View members"
+    }
+  ],
   "auth.devAccessScope.messagesRead": [
     {
       "type": 0,
@@ -6177,10 +6379,46 @@ export const catalog: MessageCatalog = {
       "value": "Send messages"
     }
   ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Reactions"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "Read"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Mark as read"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
   "auth.devAccessScope.unknown": [
     {
       "type": 0,
       "value": "Unknown scope"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "View work"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "Create & close work"
     }
   ],
   "auth.devAccessScopeLabel.custom": [
@@ -6219,6 +6457,12 @@ export const catalog: MessageCatalog = {
       "value": "Read and send · chosen channels only"
     }
   ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
   "auth.devAccessTool.claudeCode": [
     {
       "type": 0,
@@ -6235,6 +6479,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Codex CLI"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
     }
   ],
   "auth.devAccessTool.other": [
