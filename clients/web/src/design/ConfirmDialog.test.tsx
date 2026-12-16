@@ -181,22 +181,54 @@ describe("ConfirmDialog", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("진행 중에는 확정이 진행 낱말이고 다시 눌러도 부르지 않으며 Esc·바깥 누름이 닫지 않는다", () => {
-    const onConfirm = vi.fn();
-    render(<DialogHarness busy onConfirm={onConfirm} />);
-    const confirm = screen.getByTestId("c-confirm");
-    expect(confirm.textContent).toBe("바꾸는 중");
-    expect(confirm.getAttribute("aria-busy")).toBe("true");
-    fireEvent.click(confirm);
-    expect(onConfirm).not.toHaveBeenCalled();
-    act(() => {
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-    });
-    expect(screen.getByTestId("state").textContent).toBe("open");
-    act(() => {
-      fireEvent.pointerDown(document.body);
-    });
-    expect(screen.getByTestId("state").textContent).toBe("open");
+  it("500ms 보호가 지난 뒤에도 진행 중에는 확정이 진행 낱말이고 다시 눌러도 부르지 않으며 Esc·바깥 누름이 닫지 않지만, 평상시에는 확정과 바깥 누름·Esc 닫기가 모두 동작한다", () => {
+    vi.useFakeTimers();
+    try {
+      const onConfirm = vi.fn();
+      const { rerender } = render(<DialogHarness busy onConfirm={onConfirm} />);
+      // 500ms 보호 시간과 Radix의 setTimeout(0) 바깥 누름 리스너 등록이 모두 지난 뒤 비교한다.
+      act(() => {
+        vi.advanceTimersByTime(CONFIRM_ARM_MS);
+      });
+      const confirm = screen.getByTestId("c-confirm");
+      expect(confirm.dataset.armed).toBe("true");
+      expect(confirm.textContent).toBe("바꾸는 중");
+      expect(confirm.getAttribute("aria-busy")).toBe("true");
+      fireEvent.click(confirm);
+      expect(onConfirm).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      });
+      expect(screen.getByTestId("state").textContent).toBe("open");
+      act(() => {
+        fireEvent.pointerDown(document.body);
+      });
+      expect(screen.getByTestId("state").textContent).toBe("open");
+
+      // 같은 창이 평상시(busy=false)로 돌아오면 확정 1회와 바깥 누름·Esc 닫기가 정상 동작한다.
+      rerender(<DialogHarness busy={false} onConfirm={onConfirm} />);
+      const idleConfirm = screen.getByTestId("c-confirm");
+      expect(idleConfirm.dataset.armed).toBe("true");
+      expect(idleConfirm.getAttribute("aria-busy")).toBeNull();
+      fireEvent.click(idleConfirm);
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      act(() => {
+        fireEvent.pointerDown(document.body);
+      });
+      expect(screen.getByTestId("state").textContent).toBe("closed");
+
+      fireEvent.click(screen.getByTestId("opener"));
+      act(() => {
+        vi.advanceTimersByTime(CONFIRM_ARM_MS);
+      });
+      expect(screen.getByTestId("state").textContent).toBe("open");
+      act(() => {
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      });
+      expect(screen.getByTestId("state").textContent).toBe("closed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("진행 중에는 취소도 잠긴다: aria-disabled 이고 눌러도 닫히지 않는다(요청이 이미 나갔다, #5780 검수 r1 H1)", () => {
@@ -325,7 +357,7 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     vi.useRealTimers();
   });
 
-  it.each(["stage", "dialog"] as const)("%s: 0·250·400·499 밀리초의 누름·Enter·Space 는 확정을 부르지 않고, 모양은 그대로이며, 500밀리초 뒤 한 번 받는다", (host) => {
+  it.each(["stage", "dialog"] as const)("%s: 0·250·400·499 밀리초의 누름·Enter·Space 는 확정을 부르지 않고, 모양은 그대로이며, 500밀리초 뒤 Enter·Space·클릭으로 활성화된다", (host) => {
     vi.useFakeTimers();
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
@@ -337,6 +369,15 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     expect(CONFIRM_ARM_MS).toBe(500);
     const confirm = screen.getByTestId("c-confirm");
     const look = { className: confirm.className, disabled: confirm.getAttribute("aria-disabled") };
+    // 브라우저 기본 <button> 키보드 활성화 계약: Enter는 keydown이 막히지 않으면, Space는 keydown·keyup이 막히지 않으면 클릭을 일으킨다.
+    const activateByKey = (key: "Enter" | " ") => {
+      confirm.focus();
+      const downAllowed = fireEvent.keyDown(confirm, { key });
+      const upAllowed = fireEvent.keyUp(confirm, { key });
+      const triggersClick = key === "Enter" ? downAllowed : downAllowed && upAllowed;
+      if (triggersClick) fireEvent.click(confirm);
+      return { downAllowed, upAllowed, triggersClick };
+    };
     let elapsed = 0;
     for (const at of [0, 250, 400, 499]) {
       act(() => {
@@ -345,12 +386,15 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
       elapsed = at;
       fireEvent.pointerDown(confirm);
       fireEvent.click(confirm);
-      const enter = fireEvent.keyDown(confirm, { key: "Enter" });
-      const space = fireEvent.keyUp(confirm, { key: " " });
+      const enter = activateByKey("Enter");
+      const space = activateByKey(" ");
       expect(onConfirm).not.toHaveBeenCalled();
       // Enter·Space 의 기본 동작(단추 누름)도 막는다.
-      expect(enter).toBe(false);
-      expect(space).toBe(false);
+      expect(enter.downAllowed).toBe(false);
+      expect(enter.triggersClick).toBe(false);
+      expect(space.downAllowed).toBe(false);
+      expect(space.upAllowed).toBe(false);
+      expect(space.triggersClick).toBe(false);
       // 눈과 보조기술에는 평소 모양 그대로다(흐림·잠김 표시 없음).
       expect({ className: confirm.className, disabled: confirm.getAttribute("aria-disabled") }).toEqual(look);
     }
@@ -358,9 +402,17 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
       vi.advanceTimersByTime(CONFIRM_ARM_MS - elapsed);
     });
     expect(confirm.dataset.armed).toBe("true");
-    expect(fireEvent.keyDown(confirm, { key: "Enter" })).toBe(true);
-    fireEvent.click(confirm);
+    const enterAfter = activateByKey("Enter");
+    expect(enterAfter.downAllowed).toBe(true);
+    expect(enterAfter.triggersClick).toBe(true);
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    const spaceAfter = activateByKey(" ");
+    expect(spaceAfter.downAllowed).toBe(true);
+    expect(spaceAfter.upAllowed).toBe(true);
+    expect(spaceAfter.triggersClick).toBe(true);
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(3);
   });
 
   it("취소는 처음부터 받는다", () => {

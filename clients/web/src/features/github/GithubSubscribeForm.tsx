@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 import { Lock } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
@@ -42,6 +42,12 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 type Step = "form" | "confirm";
 
+export interface GithubSubscribeStageControl {
+  confirming: boolean;
+  busy: boolean;
+  cancelConfirm: () => void;
+}
+
 export function GithubSubscribeForm({
   workspaceId,
   channel,
@@ -49,6 +55,8 @@ export function GithubSubscribeForm({
   overview,
   offline,
   onSubscribed,
+  stageControlRef,
+  onBusyChange,
 }: {
   workspaceId: string;
   channel: { id: string; kind: string };
@@ -56,6 +64,8 @@ export function GithubSubscribeForm({
   overview: GithubWorkspaceOverview;
   offline: boolean;
   onSubscribed?: (subscription: GithubSubscription) => void;
+  stageControlRef?: MutableRefObject<GithubSubscribeStageControl>;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
@@ -136,33 +146,52 @@ export function GithubSubscribeForm({
   });
 
   const busy = subscribe.isPending;
+  const confirming = step === "confirm" && frozen !== null;
+  const restoreSubmitFocusRef = useRef(false);
 
-  function cancelConfirm() {
-    if (busy) return;
+  const cancelConfirm = useCallback(() => {
+    if (!confirming || busy) return;
+    restoreSubmitFocusRef.current = true;
     setStep("form");
     setFrozen(null);
     setMessage(null);
-    requestAnimationFrame(() => submitRef.current?.focus({ preventScroll: true }));
+  }, [confirming, busy]);
+
+  useEffect(() => {
+    if (step !== "form" || !restoreSubmitFocusRef.current) return;
+    restoreSubmitFocusRef.current = false;
+    submitRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  if (stageControlRef) {
+    stageControlRef.current = { confirming, busy, cancelConfirm };
   }
 
-  // 열린 창 안의 확인 단계(ConfirmStage): Esc 는 바깥 창 대신 이 단계만 닫고(진행 중에는 막는다),
-  // 폼으로 돌아오면 제출 단추로 초점을 돌려준다.
   useEffect(() => {
-    if (step !== "confirm") return;
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      if (stageControlRef) {
+        stageControlRef.current = { confirming: false, busy: false, cancelConfirm: () => undefined };
+      }
+      onBusyChange?.(false);
+    };
+  }, [stageControlRef, onBusyChange]);
+
+  // 상위 창(ChannelGithubDialog)이 닫기 경로를 한곳에서 맡지 않는 단독 렌더에서만 Esc 폴백을 건다.
+  useEffect(() => {
+    if (stageControlRef !== undefined || !confirming) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || isComposingEvent(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!busy) {
-        setStep("form");
-        setFrozen(null);
-        setMessage(null);
-        requestAnimationFrame(() => submitRef.current?.focus({ preventScroll: true }));
-      }
+      cancelConfirm();
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [step, busy]);
+  }, [stageControlRef, confirming, cancelConfirm]);
 
   function freeze() {
     if (installation === undefined || repositoryName === null) return;

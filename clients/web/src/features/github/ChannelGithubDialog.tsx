@@ -1,6 +1,8 @@
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
@@ -23,7 +25,7 @@ import {
 } from "@momo/core/features/github/model";
 import type { Channel } from "@momo/core/lib/api";
 import { GithubLoadFailure } from "./GithubStates";
-import { GithubSubscribeForm } from "./GithubSubscribeForm";
+import { GithubSubscribeForm, type GithubSubscribeStageControl } from "./GithubSubscribeForm";
 import { GithubSubscriptionList } from "./GithubSubscriptionList";
 import { githubOverviewPrefix, useGithubOverview } from "./githubQueries";
 
@@ -56,6 +58,12 @@ export function ChannelGithubDialog({
   const client = useQueryClient();
   const overview = useGithubOverview(workspaceId, open, channel.id);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [subscribeBusy, setSubscribeBusy] = useState(false);
+  const subscribeStageRef = useRef<GithubSubscribeStageControl>({
+    confirming: false,
+    busy: false,
+    cancelConfirm: () => undefined,
+  });
   const remove = useMutation({
     mutationFn: (subscriptionId: string) => unsubscribeGithub(workspaceId, subscriptionId),
     onSuccess: () => {
@@ -81,13 +89,40 @@ export function ChannelGithubDialog({
     (subscription) => subscription.channelId.toLowerCase() === channel.id.toLowerCase()
   );
   const hasUsableInstallation = (data?.installations ?? []).some((installation) => !installation.suspended);
+  const dialogBusy = subscribeBusy || remove.isPending || reconfirm.isPending;
+  const isBusy = () =>
+    subscribeStageRef.current.busy || remove.isPending || reconfirm.isPending;
+
+  // 닫는 길(Esc · 바깥 누름 · 닫기 단추 · 외부 진입 해제)을 한곳에서 관리한다:
+  // 요청 중에는 창을 유지해 결과를 놓치거나 중복 요청하지 않게 한다(#7487).
+  const requestClose = (next: boolean) => {
+    if (!next && isBusy()) return;
+    onOpenChange(next);
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent
         opener={opener.current}
         className="max-h-pane-lg gap-4 overflow-y-auto p-4"
         data-testid="channel-github-dialog"
+        onEscapeKeyDown={(event) => {
+          if (isComposingEvent(event)) {
+            if (subscribeStageRef.current.confirming || isBusy()) event.preventDefault();
+            return;
+          }
+          if (subscribeStageRef.current.confirming) {
+            event.preventDefault();
+            subscribeStageRef.current.cancelConfirm();
+            return;
+          }
+          if (isBusy()) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (isBusy()) event.preventDefault();
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreDialogOpenerFocus(opener.current);
@@ -115,7 +150,7 @@ export function ChannelGithubDialog({
             detail="서버를 관리하는 분이 먼저 앱을 만들어야 해요."
             actions={
               <Button asChild variant="secondary" size="sm">
-                <Link to={GITHUB_PANE_PATH} onClick={() => onOpenChange(false)}>
+                <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
                   GitHub 설정 열기
                 </Link>
               </Button>
@@ -129,7 +164,7 @@ export function ChannelGithubDialog({
             detail="먼저 이 워크스페이스에 GitHub 계정을 연결해야 저장소를 고를 수 있어요."
             actions={
               <Button asChild variant="secondary" size="sm">
-                <Link to={GITHUB_PANE_PATH} onClick={() => onOpenChange(false)}>
+                <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
                   GitHub 연결하러 가기
                 </Link>
               </Button>
@@ -166,6 +201,8 @@ export function ChannelGithubDialog({
                 channelTitle={channelTitle}
                 overview={data}
                 offline={offline}
+                stageControlRef={subscribeStageRef}
+                onBusyChange={setSubscribeBusy}
               />
             </section>
           </div>
@@ -176,7 +213,9 @@ export function ChannelGithubDialog({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => onOpenChange(false)}
+            aria-disabled={dialogBusy || undefined}
+            className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
+            onClick={() => requestClose(false)}
             data-testid="channel-github-close"
           >
             닫기

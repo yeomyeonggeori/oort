@@ -72,14 +72,17 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     expect(subscribeGithub).toHaveBeenCalledTimes(0);
   });
 
-  it("취소하면 요청은 여전히 0번이고 폼으로 돌아온다", async () => {
+  it("취소하면 요청은 여전히 0번이고 폼으로 돌아오며 제출 단추에 초점이 간다", async () => {
     render();
     pickRepo("yeomyeonggeori/billing-internal");
     submit();
+    await flush();
+    expect(document.activeElement).toBe(q("github-private-cancel"));
     click(q("github-private-cancel"));
     await flush();
     expect(q("github-private-confirm")).toBeNull();
     expect(q("github-subscribe-submit")).not.toBeNull();
+    expect(document.activeElement).toBe(q("github-subscribe-submit"));
     expect(subscribeGithub).toHaveBeenCalledTimes(0);
   });
 
@@ -158,11 +161,12 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     expect(q("github-private-cancel")?.className).toContain("bg-surface-muted");
     expect(q("github-private-accept")?.className).not.toContain("bg-danger-fill");
 
-    // Esc로 확인 단계에서 폼으로 돌아온다(요청 0회).
+    // Esc로 확인 단계에서 폼으로 돌아오며 제출 단추에 초점이 간다(요청 0회).
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await flush();
     expect(q("github-private-confirm")).toBeNull();
     expect(q("github-subscribe-submit")).not.toBeNull();
+    expect(document.activeElement).toBe(q("github-subscribe-submit"));
     expect(subscribeGithub).toHaveBeenCalledTimes(0);
 
     // 다시 확인 단계로 들어가 500ms 뒤 확정하면 대기 중 취소·Esc·중복 요청이 모두 막힌다.
