@@ -74,8 +74,88 @@ const AUTH_REASON: &str = "지시에 서명";
 /// sentence, so it stays a phrase like `AUTH_REASON`.
 const REBIND_AUTH_REASON: &str = "서명 키를 새 로그인에 다시 연결";
 /// Shown by Touch ID / the Mac password sheet when binding this Mac as the root
-/// signing device (#7463 MA2).
-pub(crate) const BIND_AUTH_REASON: &str = "이 맥을 지시 서명 기기로 등록";
+/// signing device (#7463 MA2), localized across all seven supported languages.
+/// macOS embeds this phrase inside its own sentence, so each entry stays a phrase.
+pub(crate) fn bind_auth_reason(locale: &str) -> &'static str {
+    match locale {
+        "ko-KR" => "이 맥을 지시 서명 기기로 등록",
+        "en-US" => "register this Mac as an instruction-signing device",
+        "ja-JP" => "このMacを指示署名デバイスとして登録",
+        "zh-Hans" => "将此 Mac 注册为指令签名设备",
+        "zh-Hant" => "將此 Mac 註冊為指令簽章裝置",
+        "es-419" => "registrar esta Mac como dispositivo de firma de instrucciones",
+        "fr-FR" => "enregistrer ce Mac comme appareil de signature d'instructions",
+        _ => "register this Mac as an instruction-signing device",
+    }
+}
+
+/// Native confirmation dialog copy when binding this Mac as the root signing
+/// device (#7463 MA2), localized across all seven supported languages.
+pub(crate) fn bind_root_summary(
+    locale: &str,
+    fingerprint: &str,
+    workspace_short: &str,
+    key_short: &str,
+) -> Summary {
+    match locale {
+        "ko-KR" => Summary {
+            title: "oort: 이 맥을 지시 서명의 뿌리로 씁니다".into(),
+            body: format!(
+                "지문: {fingerprint}\n워크스페이스 {workspace_short}, 키 {key_short}\n이 맥의 작업 호스트가 이 키를 뿌리로 고정합니다. 고정은 이 맥에서만 되돌릴 수 있습니다."
+            ),
+            confirm: "뿌리로 쓰기".into(),
+            full_text: None,
+        },
+        "ja-JP" => Summary {
+            title: "oort: このMacを指示署名のルートとして使用します".into(),
+            body: format!(
+                "フィンガープリント: {fingerprint}\nワークスペース {workspace_short}、キー {key_short}\nこのMacの作業ホストがこのキーをルートとして固定します。固定の解除はこのMacからのみ行えます。"
+            ),
+            confirm: "ルートとして使う".into(),
+            full_text: None,
+        },
+        "zh-Hans" => Summary {
+            title: "oort: 将此 Mac 用作指令签名的根设备".into(),
+            body: format!(
+                "指纹：{fingerprint}\n工作区 {workspace_short}，密钥 {key_short}\n此 Mac 的工作主机将固定此密钥为根密钥。只能在此 Mac 上重置固定。"
+            ),
+            confirm: "用作根设备".into(),
+            full_text: None,
+        },
+        "zh-Hant" => Summary {
+            title: "oort: 將此 Mac 用作指令簽章的根裝置".into(),
+            body: format!(
+                "指紋：{fingerprint}\n工作區 {workspace_short}，金鑰 {key_short}\n此 Mac 的工作主機將固定此金鑰為根金鑰。只能在此 Mac 上重設固定。"
+            ),
+            confirm: "用作根裝置".into(),
+            full_text: None,
+        },
+        "es-419" => Summary {
+            title: "oort: Usar esta Mac como dispositivo raíz de firma".into(),
+            body: format!(
+                "Huella digital: {fingerprint}\nEspacio de trabajo {workspace_short}, clave {key_short}\nEl host de trabajo de esta Mac fijará esta clave como raíz. Solo puedes restablecerla desde esta Mac."
+            ),
+            confirm: "Usar como raíz".into(),
+            full_text: None,
+        },
+        "fr-FR" => Summary {
+            title: "oort: Utiliser ce Mac comme appareil racine de signature".into(),
+            body: format!(
+                "Empreinte : {fingerprint}\nEspace de travail {workspace_short}, clé {key_short}\nL'hôte de travail de ce Mac épinglera cette clé comme racine. La réinitialisation n'est possible que depuis ce Mac."
+            ),
+            confirm: "Utiliser comme racine".into(),
+            full_text: None,
+        },
+        _ => Summary {
+            title: "oort: Use this Mac as your root signing device".into(),
+            body: format!(
+                "Fingerprint: {fingerprint}\nWorkspace {workspace_short}, key {key_short}\nThis Mac's work host will pin this key as its root. You can only reset the pin from this Mac."
+            ),
+            confirm: "Use as root".into(),
+            full_text: None,
+        },
+    }
+}
 
 // ---- the testable core ------------------------------------------------------
 
@@ -449,7 +529,11 @@ impl Worker {
                 return false;
             }
         }
-        let yes = confirm::ask(&self.app, summary);
+        let cancel = self
+            .app_data()
+            .map(|root| confirm::cancel_label(crate::locale::effective_locale_in(&root)))
+            .unwrap_or_else(|_| confirm::cancel_label("en-US"));
+        let yes = confirm::ask(&self.app, summary, cancel);
         self.declined_at = (!yes).then(std::time::Instant::now);
         yes
     }
@@ -771,6 +855,7 @@ pub struct BindResult {
 /// before pinning or writing the root binding.
 pub fn bind_root_after_confirm_and_auth<T>(
     summary: &Summary,
+    auth_reason: &str,
     confirm: impl FnOnce(&Summary) -> bool,
     verify_presence: impl FnOnce(&str) -> Result<(), EnclaveError>,
     commit: impl FnOnce() -> Result<T, String>,
@@ -778,7 +863,7 @@ pub fn bind_root_after_confirm_and_auth<T>(
     if !confirm(summary) {
         return Err("device_key_declined".into());
     }
-    verify_presence(BIND_AUTH_REASON).map_err(|error| error.code())?;
+    verify_presence(auth_reason).map_err(|error| error.code())?;
     commit()
 }
 
@@ -814,21 +899,19 @@ pub async fn device_key_bind_root(
                 }
             }
         }
-        let summary = Summary {
-            title: "oort: 이 맥을 지시 서명의 뿌리로 씁니다".into(),
-            body: format!(
-                "지문: {}\n워크스페이스 {}, 키 {}\n이 맥의 작업 호스트가 이 키를 뿌리로 고정합니다. 고정은 이 맥에서만 되돌릴 수 있습니다.",
-                payload::fingerprint(&current).unwrap_or_default(),
-                short(request.workspace_id),
-                short(request.key_id),
-            ),
-            confirm: "뿌리로 쓰기".into(),
-            full_text: None,
-        };
         let app_for_commit = worker.app.clone();
         let app_data = worker.app_data()?;
+        let locale = crate::locale::effective_locale_in(&app_data);
+        let summary = bind_root_summary(
+            locale,
+            &payload::fingerprint(&current).unwrap_or_default(),
+            &short(request.workspace_id),
+            &short(request.key_id),
+        );
+        let auth_reason = bind_auth_reason(locale);
         let host = bind_root_after_confirm_and_auth(
             &summary,
+            auth_reason,
             |s| worker.confirm(s.clone()),
             enclave::verify_user_presence,
             || {

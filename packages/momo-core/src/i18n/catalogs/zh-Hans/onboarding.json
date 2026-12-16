@@ -151,6 +151,7 @@
   "onboarding.readiness.stepToolProfileDisabled": "确认管理员工具许可",
   "onboarding.readiness.toolProfileDisabledDetail": "管理员已关闭此工具配置。请联系工作区管理员。",
   "onboarding.readiness.toolProfileUnknownDetail": "尚未能确认管理员是否允许使用此工具。请重新检查。",
+  "onboarding.readiness.toolProfileMemberLimitDetail": "普通成员权限无法在此页面查看工作区工具允许状态。请向工作区管理员确认此工具已启用。",
   "onboarding.readiness.localToolLoginRequired": "此 Mac 上该工具需要登录或登录已过期。请登录后重新检查。",
   "onboarding.readiness.ownershipUnknownDetail": "尚未能确认此 Mac 的工作主机归属状态。请重新检查。",
   "onboarding.readiness.stepUnknownDetail": "尚未能确认此步骤的状态。请重新检查。",

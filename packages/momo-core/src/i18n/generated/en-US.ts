@@ -33376,6 +33376,12 @@ export const catalog: MessageCatalog = {
       "value": "An administrator has disabled this tool profile. Contact your workspace administrator."
     }
   ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "Standard members cannot verify workspace tool policies on this screen. Ask your workspace administrator to confirm this tool is enabled."
+    }
+  ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,

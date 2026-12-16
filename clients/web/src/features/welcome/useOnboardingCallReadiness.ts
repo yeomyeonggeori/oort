@@ -69,7 +69,7 @@ export interface OnboardingCallReadinessState {
     options?: OnboardingReadinessOptions
   ) => { readiness: CallReadiness; progress: CallReadinessStepProgress };
   /** 모든 재료를 처음부터 다시 읽는다(등록 뒤 목록 재조회 · MA4/MA5 다시 확인 · 카드 재진입 · MA9 재판정). */
-  readonly recheckAll: (options?: { preserveLocal?: boolean }) => Promise<void>;
+  readonly recheckAll: () => Promise<void>;
   /** 실행 자리 등록 직후 캐시를 갱신하고 서버 호스트 목록을 즉시 다시 읽는다(MA3 → MA4). */
   readonly settleHost: (status: LocalWorkHostStatus) => Promise<void>;
 }
@@ -84,7 +84,7 @@ export function useOnboardingCallReadiness(input: {
   /** MA4 질문용 폴더 신호 대기 중이면 목록을 짧은 주기로 다시 읽는다. */
   pollingHosts: boolean;
   /** 재판정 시 도구 스캔 · 개인 에이전트 목록도 함께 갱신하는 훅. */
-  onRecheck?: (options?: { preserveLocal?: boolean }) => void;
+  onRecheck?: () => void;
 }): OnboardingCallReadinessState {
   const { workspaceId, selfId, desktop, enabled, isAdmin, pollingHosts, onRecheck } = input;
   const queryClient = useQueryClient();
@@ -157,9 +157,9 @@ export function useOnboardingCallReadiness(input: {
   });
 
   const recheckAll = useCallback(
-    async (options?: { preserveLocal?: boolean }) => {
+    async () => {
       if (!active) return;
-      onRecheck?.(options);
+      onRecheck?.();
       const tasks: Array<Promise<unknown>> = [
         queryClient.invalidateQueries({ queryKey: SIGNING_REQUIRED_KEY(workspaceId) }),
         queryClient.invalidateQueries({ queryKey: DEVICE_KEY_LOCAL_QUERY_KEY(workspaceId) }),
@@ -203,17 +203,24 @@ export function useOnboardingCallReadiness(input: {
     };
   }, [active, recheckAll]);
 
-  // 재조회 오류가 나면 직전 데이터를 재사용하지 않고 미확인(null / undefined)으로 닫는다.
-  const signatureRequired = signing.isError ? null : (signing.data ?? null);
-  const hostsValue = hosts.isError ? undefined : hosts.data;
-  const deviceLocalValue = deviceLocal.isError ? null : (deviceLocal.data ?? null);
-  const deviceKeysValue = deviceKeys.isError ? undefined : deviceKeys.data;
-  const thisMacValue = thisMac.isError ? null : (thisMac.data ?? null);
-  const toolProfilesValue = isAdmin && !toolProfiles.isError ? toolProfiles.data : undefined;
+  // 재조회 중(`isFetching`)이거나 오류가 나면 직전 캐시 데이터를 재사용하지 않고
+  // 미확인(null / undefined)으로 닫아 새 소유·서명 판정이 끝나기 전에 등록을 열지 않는다.
+  const signatureRequired =
+    signing.isError || signing.isFetching ? null : (signing.data ?? null);
+  const hostsValue =
+    hosts.isError || (hosts.isFetching && !pollingHosts) ? undefined : hosts.data;
+  const deviceLocalValue =
+    deviceLocal.isError || deviceLocal.isFetching ? null : (deviceLocal.data ?? null);
+  const deviceKeysUnready = deviceKeys.isError || deviceKeys.isFetching;
+  const deviceKeysValue = deviceKeysUnready ? undefined : deviceKeys.data;
+  const thisMacValue = thisMac.isError || thisMac.isFetching ? null : (thisMac.data ?? null);
+  const toolProfilesValue =
+    isAdmin && !toolProfiles.isError && !toolProfiles.isFetching ? toolProfiles.data : undefined;
 
-  const signingState: SigningDeviceState = deviceLocalValue
-    ? signingDeviceState(deviceLocalValue, deviceKeysValue)
-    : "unknown";
+  const signingState: SigningDeviceState =
+    deviceLocalValue && !deviceKeysUnready
+      ? signingDeviceState(deviceLocalValue, deviceKeysValue)
+      : "unknown";
 
   const readinessFor = useCallback(
     (
@@ -222,7 +229,7 @@ export function useOnboardingCallReadiness(input: {
     ): { readiness: CallReadiness; progress: CallReadinessStepProgress } => {
       const signingDevice: Parameters<typeof callReadiness>[0]["signingDevice"] = !desktop
         ? { kind: "none" }
-        : deviceLocalValue
+        : deviceLocalValue && !deviceKeysUnready
           ? { kind: "value", value: { local: deviceLocalValue, keys: deviceKeysValue } }
           : { kind: "unknown" };
 
@@ -266,12 +273,14 @@ export function useOnboardingCallReadiness(input: {
         hostToolLogin: options.hostToolLogin ?? null,
         localToolLogin: options.localToolLogin,
         toolProfileEnabled,
+        verifyThisMacOwnership: true,
       });
       return { readiness, progress: callReadinessStepProgress(readiness) };
     },
     [
       desktop,
       deviceLocalValue,
+      deviceKeysUnready,
       deviceKeysValue,
       thisMacValue,
       signatureRequired,

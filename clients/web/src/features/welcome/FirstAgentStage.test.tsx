@@ -864,14 +864,23 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
   });
 
   it("별칭 창을 취소 · Esc로 닫으면 원래 연결 단추로, 확인으로 연결을 마치면 연결된 줄로 초점이 이동한다", async () => {
-    personalPort.enable.mockImplementation(async (harness, alias) => ({
-      id: "agent-codex-1",
-      handle: alias,
-      displayName: alias,
-      harness,
-      enabled: true,
-      label: "내 Codex",
+    const savedAgents: PersonalAgentSummary[] = [];
+    personalPort.list.mockImplementation(async () => ({
+      state: "ok",
+      agents: [...savedAgents],
     }));
+    personalPort.enable.mockImplementation(async (harness, alias) => {
+      const created: PersonalAgentSummary = {
+        id: "agent-codex-1",
+        handle: alias,
+        displayName: alias,
+        harness,
+        enabled: true,
+        label: "내 Codex",
+      };
+      savedAgents.push(created);
+      return created;
+    });
     const { unmount } = mountStage({ role: "owner" });
     await waitFor(
       () => document.querySelector('[data-testid="local-agent-action-codex"]') !== null,

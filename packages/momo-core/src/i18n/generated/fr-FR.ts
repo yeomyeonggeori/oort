@@ -9460,6 +9460,12 @@ export const catalog: MessageCatalog = {
       "value": "Un administrateur a désactivé le profil de cet outil. Contactez l'administrateur de l'espace de travail."
     }
   ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "Les membres standard ne peuvent pas vérifier les règles d'outils de l'espace de travail sur cet écran. Demandez à l'administrateur de confirmer que cet outil est activé."
+    }
+  ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,

@@ -129,9 +129,20 @@ export function localAgentHarnessRow(input: {
   readonly pill: HarnessPill;
   readonly connectedHandle: string | null;
   readonly readiness?: CallReadinessStepProgress | null;
+  /**
+   * True for tools whose runtime login is judged solely from the work host's
+   * isolated report (e.g. Codex `CODEX_HOME`, ADR-0193 D24 8). Once an alias
+   * exists and the CLI is installed, Mac's default login state must not hijack
+   * the row away from `steps_remaining` / `resume` into default Mac login.
+   */
+  readonly hostReportedLogin?: boolean;
 }): LocalAgentHarnessRowModel {
   const handle = input.connectedHandle?.trim() ?? "";
-  if (handle !== "" && input.pill === "ready") {
+  const canShowConnectedAlias =
+    handle !== "" &&
+    (input.pill === "ready" ||
+      (input.hostReportedLogin === true && input.pill !== "checking" && input.pill !== "install"));
+  if (canShowConnectedAlias) {
     if (input.readiness != null && !input.readiness.ready) {
       return {
         state: "steps_remaining",
@@ -139,6 +150,18 @@ export function localAgentHarnessRow(input: {
         status: {
           key: "onboarding.localAgent.statusStepsRemaining",
           values: { handle, count: Math.max(1, input.readiness.remainingCount) },
+        },
+        action: "resume",
+        actionKey: "onboarding.localAgent.actionResume",
+      };
+    }
+    if (input.hostReportedLogin === true && input.readiness == null) {
+      return {
+        state: "steps_remaining",
+        tone: "warn",
+        status: {
+          key: "onboarding.localAgent.statusStepsRemaining",
+          values: { handle, count: 1 },
         },
         action: "resume",
         actionKey: "onboarding.localAgent.actionResume",
@@ -309,6 +332,7 @@ export const ONBOARDING_READINESS_KEYS = {
   serverNotAcceptingDetail: "onboarding.readiness.serverNotAcceptingDetail",
   toolProfileDisabledDetail: "onboarding.readiness.toolProfileDisabledDetail",
   toolProfileUnknownDetail: "onboarding.readiness.toolProfileUnknownDetail",
+  toolProfileMemberLimitDetail: "onboarding.readiness.toolProfileMemberLimitDetail",
   toolLoginUnknown: "onboarding.readiness.toolLoginUnknown",
   toolLoginRequired: "onboarding.readiness.toolLoginRequired",
   localToolLoginRequired: "onboarding.readiness.localToolLoginRequired",

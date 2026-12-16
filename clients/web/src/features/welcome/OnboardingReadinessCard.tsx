@@ -118,6 +118,8 @@ export interface OnboardingReadinessCardProps {
   onSettleHost: (status: LocalWorkHostStatus) => Promise<void>;
   onRecheck: () => Promise<void>;
   onLater: () => void;
+  /** 관리자(owner · admin) 권한으로 도구 프로필 허용 여부를 직접 조회할 수 있는지. 일반 멤버는 false. */
+  canCheckToolProfile?: boolean;
   /** Claude Code 등 로컬 로그인 만료 시 공식 로그인 창을 여는 손. */
   onOpenToolLogin?: () => void;
   /** 카드 안에 주 단추(`variant="default"`)가 서 있는지 부모(및 온보딩 틀)에 알린다. */
@@ -141,6 +143,7 @@ export function OnboardingReadinessCard({
   onSettleHost,
   onRecheck,
   onLater,
+  canCheckToolProfile = true,
   onOpenToolLogin,
   onPrimaryActionChange,
 }: OnboardingReadinessCardProps) {
@@ -225,7 +228,10 @@ export function OnboardingReadinessCard({
   const cardHasPrimaryAction = (() => {
     if (progress.ready || currentStep === null) return false;
     if (currentStep === "not_desktop_app") return false;
-    if (currentStatus === "unknown") return true; // 모든 미확인 상태는 「다시 확인」 주 단추를 둔다.
+    if (currentStep === "tool_profile_disabled" && currentStatus === "unknown" && !canCheckToolProfile) {
+      return false;
+    }
+    if (currentStatus === "unknown") return true; // 조회 가능한 미확인 상태는 「다시 확인」 주 단추를 둔다.
     if (
       currentStep === "registered_elsewhere" ||
       currentStep === "server_not_accepting" ||
@@ -265,7 +271,10 @@ export function OnboardingReadinessCard({
     if (signingInFlightRef.current || signingBusy || offline) return;
     if (
       stepStatus("registered_elsewhere") !== "done" ||
-      stepStatus("server_not_accepting") !== "done"
+      stepStatus("server_not_accepting") !== "done" ||
+      localHost === null ||
+      localHost.registrationUnreadable === true ||
+      localHost.registered?.ownerRecordUnreadable === true
     ) {
       return;
     }
@@ -467,7 +476,11 @@ export function OnboardingReadinessCard({
     if (hostInFlightRef.current || hostBusy || offline) return;
     if (
       stepStatus("registered_elsewhere") !== "done" ||
-      stepStatus("server_not_accepting") !== "done"
+      stepStatus("server_not_accepting") !== "done" ||
+      stepStatus("not_signing_device") !== "done" ||
+      localHost === null ||
+      localHost.registrationUnreadable === true ||
+      localHost.registered?.ownerRecordUnreadable === true
     ) {
       return;
     }
@@ -773,9 +786,35 @@ export function OnboardingReadinessCard({
 
           {currentStep === "tool_profile_disabled" &&
             (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-ma6-tool-profile-unknown",
-                ONBOARDING_READINESS_KEYS.toolProfileUnknownDetail
+              !canCheckToolProfile ? (
+                <div
+                  className="flex min-w-0 flex-col gap-3"
+                  data-testid="readiness-step-ma6-tool-profile-member"
+                >
+                  <div className="flex items-start gap-2">
+                    <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
+                    <p className="onboarding-readiness-detail">
+                      {formatMessage(ONBOARDING_READINESS_KEYS.toolProfileMemberLimitDetail)}
+                    </p>
+                  </div>
+                  <div className="onboarding-readiness-actions">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleLater}
+                      data-testid="readiness-later"
+                    >
+                      {formatMessage(ONBOARDING_READINESS_KEYS.later)}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                renderRecheckOnly(
+                  "readiness-step-ma6-tool-profile-unknown",
+                  ONBOARDING_READINESS_KEYS.toolProfileUnknownDetail
+                )
               )
             ) : (
               <div

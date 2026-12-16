@@ -8899,6 +8899,12 @@ export const catalog: MessageCatalog = {
       "value": "管理者がこのツールのプロフィールをオフにしています。ワークスペース管理者にお問い合わせください。"
     }
   ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "一般メンバー権限ではこの画面からワークスペースのツール許可状態を確認できません。ワークスペース管理者にこのツールが有効か確認してください。"
+    }
+  ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,

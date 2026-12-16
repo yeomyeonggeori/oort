@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
+  callReadiness,
+  type HostToolLogin,
+} from "@momo/core/features/auth/callReadiness";
+import {
+  fetchHumanControlSignatureRequired,
+  listDeviceKeys,
+} from "@momo/core/features/auth/deviceKeys";
+import { toolKeyForHarness } from "@momo/core/features/auth/personalAgentCall";
+import { PERSONAL_HARNESS_WIRE } from "@momo/core/features/ai/harnessCard";
+import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
+import { harnessPill } from "@momo/core/features/onboarding/aiConnect";
+import {
   currentOnboardingStep,
   finishOnboardingFlow,
   nextOnboardingStep,
@@ -12,21 +24,33 @@ import {
   type OnboardingFlowState,
   type OnboardingFlowStepId,
 } from "@momo/core/features/onboarding/flow";
+import {
+  fetchWorkToolProfiles,
+  resolveServerBaseUrl,
+} from "@momo/core/features/settings/api";
+import {
+  workHostOwnership,
+  type WorkHostAccount,
+} from "@momo/core/features/settings/thisMacHost";
+import { fetchWorkHosts } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { Button } from "@/design/ui/button";
+import { createPersonalAgentPort } from "@/features/aiHub/tools/personalAgentPort";
 import { OnboardingSlideTransition } from "@/features/auth/OnboardingSlideTransition";
 import type { OnboardingTransitionDirection } from "@/features/auth/onboardingFlow";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { isDesktop } from "@/lib/tauri";
+import { accountClaimOf, currentAccountClaim, getAccountLedger } from "@/lib/session";
+import { desktopDeviceKey, desktopWorkHost, detectLocalTools, isDesktop } from "@/lib/tauri";
 import { FirstAgentStage } from "./FirstAgentStage";
 import { setFirstAgentResumeHash, writeFirstAgentMarker } from "./firstAgentStore";
 import { OnboardingDoneStep } from "./OnboardingDoneStep";
 import { OnboardingLookStep } from "./OnboardingLookStep";
 import {
   OnboardingFlowSlotContext,
+  type OnboardingConnectedContext,
   type OnboardingFlowSlot,
   type OnboardingStepActions,
 } from "./onboardingFlowSlot";
@@ -82,7 +106,7 @@ function enterGoesToPrimary(event: KeyboardEvent<HTMLElement>): boolean {
 
 export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   const formatMessage = useFormatMessage();
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
   const welcomeChannelId = useWelcomeChannelId(workspaceId);
   const desktop = isDesktop();
   const reducedMotion = usePrefersReducedMotion();
@@ -94,6 +118,8 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   const [primaryDeemphasized, setPrimaryDeemphasized] = useState(false);
 
   const stepActionsRef = useRef<OnboardingStepActions | null>(null);
+  const connectedContextRef = useRef<OnboardingConnectedContext | null>(null);
+  const doneVerifySeqRef = useRef(0);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -171,7 +197,8 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
         if (actions === null) setPrimaryDeemphasized(false);
       },
       focusPrimary: () => primaryRef.current?.focus(),
-      reportConnected: (handle) => {
+      reportConnected: (handle, context) => {
+        connectedContextRef.current = handle === null ? null : (context ?? connectedContextRef.current);
         setConnectedHandle((prev) => (prev === handle ? prev : handle));
       },
       setPrimaryDeemphasized: (deemphasized) => {
@@ -180,6 +207,142 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
     }),
     []
   );
+
+  // MA9 High 4: 끝 장에 머무는 동안에도 앱이 다시 앞에 오면(focus / visibilitychange)
+  // 도구 로그인 · 어댑터 · 실행 자리 · 서명 · 서버 별칭을 처음부터 다시 확인해 만료·미확인은 내리고 정상은 유지한다.
+  useEffect(() => {
+    if (step !== "done" || !desktop || connectedHandle === null) return;
+    let cancelled = false;
+    const expectedHandle = connectedHandle;
+    const selfId = session.member.id;
+
+    const reverifyOnDone = async () => {
+      const seq = ++doneVerifySeqRef.current;
+      const ctx = connectedContextRef.current;
+      const port = ctx?.port ?? createPersonalAgentPort(workspaceId);
+      const isAdmin = ctx?.isAdmin ?? false;
+      const safe = <T,>(promise: Promise<T>): Promise<T | null> => promise.catch(() => null);
+
+      const [
+        probes,
+        signatureRequired,
+        deviceLocal,
+        deviceKeys,
+        thisMac,
+        hosts,
+        personalList,
+        toolProfiles,
+      ] = await Promise.all([
+        safe(detectLocalTools()),
+        safe(fetchHumanControlSignatureRequired(workspaceId)),
+        safe(desktopDeviceKey.status(workspaceId)),
+        safe(listDeviceKeys(workspaceId)),
+        safe(desktopWorkHost.status()),
+        safe(fetchWorkHosts(workspaceId)),
+        safe(port.list()),
+        isAdmin ? safe(fetchWorkToolProfiles(workspaceId)) : Promise.resolve(null),
+      ]);
+
+      if (cancelled || doneVerifySeqRef.current !== seq) return;
+      if (personalList === null || personalList.state !== "ok") {
+        setConnectedHandle(null);
+        return;
+      }
+
+      const expectedWire = ctx ? PERSONAL_HARNESS_WIRE[ctx.harness] : null;
+      const matchedAgent = personalList.agents.find(
+        (agent) =>
+          agent.enabled &&
+          agent.handle === expectedHandle &&
+          (expectedWire === null || agent.harness === expectedWire)
+      );
+      if (!matchedAgent) {
+        setConnectedHandle(null);
+        return;
+      }
+
+      const harness: LocalHarnessId =
+        ctx?.harness ?? (matchedAgent.harness === "codex" ? "codex" : "claude");
+      const rawProbe = probes?.find((item) => item.id === harness) ?? null;
+      const pill = harnessPill(
+        rawProbe ? { id: harness, installed: rawProbe.installed, auth: rawProbe.auth } : null
+      );
+      if (harness === "codex") {
+        if (pill === "checking" || pill === "install") {
+          setConnectedHandle(null);
+          return;
+        }
+      } else if (pill !== "ready") {
+        setConnectedHandle(null);
+        return;
+      }
+
+      const localToolLogin: HostToolLogin =
+        pill === "ready"
+          ? "logged_in"
+          : pill === "login"
+            ? "login_required"
+            : "unknown";
+
+      const signingDevice: Parameters<typeof callReadiness>[0]["signingDevice"] =
+        deviceLocal !== null && deviceKeys !== null
+          ? { kind: "value", value: { local: deviceLocal, keys: deviceKeys } }
+          : { kind: "unknown" };
+
+      let localHost: Parameters<typeof callReadiness>[0]["localHost"] = { kind: "unknown" };
+      if (thisMac !== null) {
+        const accounts = (getAccountLedger()?.rows ?? [])
+          .map((line) => accountClaimOf(line.slot))
+          .filter((account): account is WorkHostAccount => account !== null);
+        const ownership = workHostOwnership(thisMac, currentAccountClaim(), accounts);
+        localHost = {
+          kind: "value",
+          value: { status: thisMac, ownership, allowedTools: thisMac.allowedTools ?? null },
+        };
+      }
+
+      const wireHarness = PERSONAL_HARNESS_WIRE[harness];
+      const toolKey = toolKeyForHarness(wireHarness);
+      let toolProfileEnabled: boolean | null = null;
+      if (toolProfiles !== null) {
+        const found = toolProfiles.find((profile) => toolKeyForHarness(profile.toolKey) === toolKey);
+        toolProfileEnabled = found ? found.enabled : false;
+      }
+
+      const readiness = callReadiness({
+        client: "desktop",
+        signatureRequired,
+        signingDevice,
+        localHost,
+        hosts: hosts ?? undefined,
+        selfId,
+        workspaceId,
+        serverOrigin: resolveServerBaseUrl(),
+        harness: wireHarness,
+        hostToolLogin: null,
+        localToolLogin,
+        toolProfileEnabled,
+        verifyThisMacOwnership: true,
+      });
+
+      if (!readiness.ready) {
+        setConnectedHandle(null);
+      }
+    };
+
+    const onResume = () => {
+      if (document.visibilityState === "hidden") return;
+      void reverifyOnDone();
+    };
+
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onResume);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onResume);
+      document.removeEventListener("visibilitychange", onResume);
+    };
+  }, [step, desktop, connectedHandle, session.member.id, workspaceId]);
 
   // 장이 바뀌면(처음 설 때도) 초점은 새 장의 제목으로 가고, 틀 주 단추 낮춤 상태는 초기화한다.
   useEffect(() => {

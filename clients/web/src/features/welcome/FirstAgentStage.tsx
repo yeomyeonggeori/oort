@@ -21,7 +21,6 @@ import {
 import {
   PERSONAL_AGENT_KEYS,
   PERSONAL_HARNESS_WIRE,
-  type PersonalAgentSummary,
 } from "@momo/core/features/ai/harnessCard";
 import {
   INSTALL_ONLY_STATUS_KEYS,
@@ -202,10 +201,6 @@ export function FirstAgentStage({
     capture?.login ? "claude" : null
   );
   const [aliasFor, setAliasFor] = useState<LocalHarnessId | null>(null);
-  const [connectedByHarness, setConnectedByHarness] = useState<
-    Partial<Record<LocalHarnessId, PersonalAgentSummary>>
-  >({});
-  const [lastConnected, setLastConnected] = useState<PersonalAgentSummary | null>(null);
   const [activeReadinessHarness, setActiveReadinessHarness] = useState<LocalHarnessId | null>(null);
   const [folderWaitStartedAt, setFolderWaitStartedAt] = useState<number | null>(null);
   const [guideOpenFailed, setGuideOpenFailed] = useState(false);
@@ -264,16 +259,10 @@ export function FirstAgentStage({
   });
   const rescanTools = watch.rescanAll;
 
-  const handleExternalRecheck = useCallback(
-    (options?: { preserveLocal?: boolean }) => {
-      if (!options?.preserveLocal) {
-        setConnectedByHarness({});
-      }
-      rescanTools();
-      void queryClient.invalidateQueries({ queryKey: personalKey });
-    },
-    [personalKey, queryClient, rescanTools]
-  );
+  const handleExternalRecheck = useCallback(() => {
+    rescanTools();
+    void queryClient.invalidateQueries({ queryKey: personalKey });
+  }, [personalKey, queryClient, rescanTools]);
 
   const [pollingHosts, setPollingHosts] = useState(false);
   const [cardHasPrimaryAction, setCardHasPrimaryAction] = useState(false);
@@ -343,19 +332,17 @@ export function FirstAgentStage({
   const closeAlias = useCallback(() => setAliasFor(null), []);
 
   const personalAgents = useMemo(
-    () => (personal.data?.state === "ok" ? personal.data.agents : []),
-    [personal.data]
+    () => (personal.data?.state === "ok" && !personal.isError ? personal.data.agents : []),
+    [personal.data, personal.isError]
   );
 
+  // MA9 High 4: 서버 목록에서 켜진(`enabled: true`) 별칭을 직접 확인한 경우에만 연결 별칭으로 인정한다.
+  // 별칭 생성 직후 서버가 빈 목록을 돌려주면 로컬 별칭을 살려 두지 않는다.
   const connectedHandleFor = (harness: LocalHarnessId): string | null => {
-    if (personal.isError || personal.data?.state === "error") return null;
+    if (personal.isError || personal.data?.state !== "ok") return null;
     const wire = PERSONAL_HARNESS_WIRE[harness];
     const fromServer = personalAgents.find((agent) => agent.harness === wire);
-    if (fromServer !== undefined) {
-      return fromServer.enabled ? fromServer.handle : null;
-    }
-    const local = connectedByHarness[harness];
-    return local?.enabled ? local.handle : null;
+    return fromServer?.enabled ? fromServer.handle : null;
   };
 
   const localToolLoginFor = (harness: LocalHarnessId): HostToolLogin => {
@@ -371,14 +358,12 @@ export function FirstAgentStage({
     });
 
   const handleAliasConnected = useCallback(
-    (harness: LocalHarnessId, agent: PersonalAgentSummary) => {
+    (harness: LocalHarnessId) => {
       aliasReturnRef.current = { kind: "connected", harness };
-      setConnectedByHarness((prev) => ({ ...prev, [harness]: agent }));
-      setLastConnected(agent);
       setActiveReadinessHarness(harness);
       void queryClient.invalidateQueries({ queryKey: personalKey });
       void queryClient.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
-      void readinessState.recheckAll({ preserveLocal: true });
+      void readinessState.recheckAll();
     },
     [personalKey, queryClient, readinessState, workspaceId]
   );
@@ -404,19 +389,29 @@ export function FirstAgentStage({
     (onSkip ?? onContinue)();
   }, [closeReentry, onContinue, onSkip, reentry, welcomeChannelId, workspaceId]);
 
+  const serverSeedHandle = useMemo(() => {
+    if (activeReadinessHarness !== null) {
+      const wire = PERSONAL_HARNESS_WIRE[activeReadinessHarness];
+      const active = personalAgents.find((agent) => agent.harness === wire && agent.enabled);
+      if (active && active.handle !== "") return active.handle;
+    }
+    const anyEnabled = personalAgents.find((agent) => agent.enabled && agent.handle !== "");
+    return anyEnabled?.handle ?? null;
+  }, [activeReadinessHarness, personalAgents]);
+
   const handleContinue = useCallback(() => {
     if (reentry) {
       closeReentry();
       return;
     }
-    if (welcomeChannelId !== "" && lastConnected && lastConnected.handle !== "") {
-      seedComposerText(workspaceId, welcomeChannelId, firstMentionDraft(lastConnected.handle));
+    if (welcomeChannelId !== "" && serverSeedHandle !== null) {
+      seedComposerText(workspaceId, welcomeChannelId, firstMentionDraft(serverSeedHandle));
       markFirstAgentFocusTarget();
     }
     setFirstAgentResumeHash(welcomeChannelHash(welcomeChannelId));
     writeFirstAgentMarker(workspaceId, "done");
     onContinue();
-  }, [closeReentry, lastConnected, onContinue, reentry, welcomeChannelId, workspaceId]);
+  }, [closeReentry, onContinue, reentry, serverSeedHandle, welcomeChannelId, workspaceId]);
 
   // 틀 안이면 틀의 「계속」 · 「지금은 건너뛰기」가 이 장의 손을 부른다(#6816).
   useEffect(() => {
@@ -452,18 +447,29 @@ export function FirstAgentStage({
     return () => flowSlot.setPrimaryDeemphasized?.(false);
   }, [effectiveCardHasPrimary, flowSlot, framed]);
 
-  const readyConnectedForFlow = (() => {
+  const readyConnectedForFlow: { handle: string; harness: LocalHarnessId } | null = (() => {
+    if (personal.isFetching || personal.isError || personal.data?.state !== "ok") return null;
     for (const id of LOCAL_HARNESS_IDS) {
-      if (watch.pill(id) !== "ready") continue;
+      const pill = watch.pill(id);
+      if (id === "codex") {
+        if (pill === "checking" || pill === "install") continue;
+      } else if (pill !== "ready") {
+        continue;
+      }
       const handle = connectedHandleFor(id);
-      if (handle && readinessForHarness(id).progress.ready) return handle;
+      if (handle && readinessForHarness(id).progress.ready) return { handle, harness: id };
     }
     return null;
   })();
   useEffect(() => {
     if (!framed || flowSlot === null) return;
-    flowSlot.reportConnected(readyConnectedForFlow);
-  }, [readyConnectedForFlow, flowSlot, framed]);
+    flowSlot.reportConnected(
+      readyConnectedForFlow?.handle ?? null,
+      readyConnectedForFlow
+        ? { harness: readyConnectedForFlow.harness, isAdmin, port }
+        : undefined
+    );
+  }, [readyConnectedForFlow, flowSlot, framed, isAdmin, port]);
 
   const HeaderIcon = view === "browser" ? AppWindow : Laptop;
 
@@ -667,12 +673,17 @@ export function FirstAgentStage({
                   >
                     {LOCAL_HARNESS_IDS.map((id) => {
                       const handle = connectedHandleFor(id);
-                      const rowReadiness =
+                      const rowProgress =
                         handle !== null ? readinessForHarness(id).progress : null;
+                      const rowReadiness =
+                        rowProgress !== null && personal.isFetching
+                          ? { ...rowProgress, ready: false, remainingCount: Math.max(1, rowProgress.remainingCount) }
+                          : rowProgress;
                       const row = localAgentHarnessRow({
                         pill: watch.pill(id),
                         connectedHandle: handle,
                         readiness: rowReadiness,
+                        hostReportedLogin: id === "codex",
                       });
                       const statusText =
                         "values" in row.status && row.status.values !== undefined
@@ -826,6 +837,7 @@ export function FirstAgentStage({
                       onSettleHost={readinessState.settleHost}
                       onRecheck={readinessState.recheckAll}
                       onLater={() => setActiveReadinessHarness(null)}
+                      canCheckToolProfile={isAdmin}
                       onOpenToolLogin={
                         activeReadinessHarness === "claude"
                           ? () => setLoginFor("claude")
@@ -909,8 +921,8 @@ export function FirstAgentStage({
         port={port}
         offline={offline}
         onClose={closeAlias}
-        onConnected={(agent) => {
-          if (aliasFor !== null) handleAliasConnected(aliasFor, agent);
+        onConnected={() => {
+          if (aliasFor !== null) handleAliasConnected(aliasFor);
         }}
         onServerBlocked={() => {
           aliasReturnRef.current = null;

@@ -201,6 +201,12 @@ export interface CallReadinessInput {
    * `missing`, `null` or omitted -> `unknown` (never `ready`).
    */
   toolProfileEnabled?: boolean | null;
+  /**
+   * When true (onboarding setup on this Mac, #7463 MA6), always verify this
+   * Mac's own work-host ownership (`registered_elsewhere`) independently of
+   * whether another Mac of mine appears in `hosts`.
+   */
+  verifyThisMacOwnership?: boolean;
 }
 
 function sameId(a: string, b: string): boolean {
@@ -246,6 +252,27 @@ function helperMissing(status: LocalWorkHostStatus, harness: string): boolean {
   return status.registered === null && !status.registrationUnreadable && !adapterFoundForHarness(status, harness);
 }
 
+/**
+ * Evaluate this Mac's own work-host ownership status independently of the server host list.
+ *   unknown  shell status/ownership could not be read or is corrupted;
+ *   missing  registered to another account, orphan, or another workspace/server;
+ *   done     unregistered or owned by this account on this workspace/server.
+ */
+function thisMacOwnershipStatus(
+  input: CallReadinessInput,
+  local: LocalHostReading | null
+): CallReadinessStatus {
+  if (
+    local === null ||
+    local.ownership.kind === "unreadable" ||
+    local.status.registrationUnreadable === true ||
+    local.status.registered?.ownerRecordUnreadable === true
+  ) {
+    return "unknown";
+  }
+  return registeredElsewhere(input, local) ? "missing" : "done";
+}
+
 export function callReadiness(input: CallReadinessInput): CallReadiness {
   const status = new Map<CallReadinessStep, CallReadinessStatus>();
   const set = (step: CallReadinessStep, value: CallReadinessStatus) => status.set(step, value);
@@ -276,24 +303,28 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
     "host_offline",
     "no_question_folder",
   ];
+  const local = input.localHost.kind === "value" ? input.localHost.value : null;
+  const localOwnership = thisMacOwnershipStatus(input, local);
   if (input.hosts === undefined) {
     for (const step of hostSteps) set(step, "unknown");
+    if (input.verifyThisMacOwnership && input.client === "desktop") {
+      set("registered_elsewhere", localOwnership);
+    }
   } else {
     const host = chosenHost(input.hosts, input.selfId);
-    const local = input.localHost.kind === "value" ? input.localHost.value : null;
     if (host === null) {
       // None of my Macs is a host: this Mac's own state says why.
       const noHelper = local === null ? "unknown" : helperMissing(local.status, input.harness) ? "missing" : "done";
-      const elsewhere =
-        local === null ||
-        local.ownership.kind === "unreadable" ||
-        local.status.registrationUnreadable === true
-          ? "unknown"
-          : registeredElsewhere(input, local)
-            ? "missing"
-            : "done";
+      const elsewhere = localOwnership;
+      const signingUnknownOnDesktop =
+        input.verifyThisMacOwnership === true &&
+        input.client === "desktop" &&
+        status.get("not_signing_device") === "unknown";
       set("no_helper", noHelper);
-      set("host_not_registered", noHelper === "missing" || elsewhere === "missing" ? "waiting" : "missing");
+      set(
+        "host_not_registered",
+        noHelper === "missing" || elsewhere === "missing" || signingUnknownOnDesktop ? "waiting" : "missing"
+      );
       set("registered_elsewhere", elsewhere);
       set("tool_not_allowed", "waiting");
       set("host_offline", "waiting");
@@ -309,7 +340,13 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
           : "done"
       );
       set("host_not_registered", "done");
-      set("registered_elsewhere", "done");
+      if (input.verifyThisMacOwnership && input.client === "desktop") {
+        set("registered_elsewhere", localOwnership);
+      } else if (isThisMac && localOwnership === "unknown") {
+        set("registered_elsewhere", "unknown");
+      } else {
+        set("registered_elsewhere", "done");
+      }
       const allowed = isThisMac ? local.allowedTools : undefined;
       set(
         "tool_not_allowed",
@@ -319,13 +356,14 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
             ? "done"
             : "missing"
       );
-      // Online: the server's word, or — for this Mac — the shell's live heartbeat
-      // (`thisMacState`, the settings card's rule), so a fresh registration is not off.
-      const online =
-        host.online ||
-        (isThisMac &&
-          thisMacState(local.status, input.hosts as WorkHost[], input.workspaceId, input.serverOrigin).kind ===
-            "online");
+      // Online: for this Mac, trust `thisMacState` directly so a locally stopped
+      // workd (`running: false`) is immediately offline even while the server's
+      // 90 s heartbeat window (`work_host_online.rs`) still reports online, while
+      // a fresh registration reads online from its live heartbeat right away.
+      const online = isThisMac
+        ? thisMacState(local.status, input.hosts as WorkHost[], input.workspaceId, input.serverOrigin).kind ===
+          "online"
+        : host.online;
       set("host_offline", online ? "done" : "missing");
       set(
         "no_question_folder",
@@ -483,10 +521,12 @@ export function callReadinessStepProgress(readiness: CallReadiness): CallReadine
   }
   const steps = [...preconditions, ...rest];
   const doneSteps = steps.filter((check) => check.status === "done").map((check) => check.step);
+  // Pick the first precondition blocker, then the earliest missing OR unknown step
+  // in dependency order so an unverified earlier step (e.g. MA2 signing device unknown)
+  // never gets skipped to open a later registration step (e.g. MA3 work host).
   const current =
     preconditions[0] ??
-    steps.find((check) => check.status === "missing") ??
-    steps.find((check) => check.status === "unknown") ??
+    steps.find((check) => check.status === "missing" || check.status === "unknown") ??
     steps.find((check) => check.status === "waiting") ??
     null;
   const currentStep = current?.step ?? null;

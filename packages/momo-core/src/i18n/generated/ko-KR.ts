@@ -30641,6 +30641,12 @@ export const catalog: MessageCatalog = {
       "value": "관리자가 이 도구의 도구 프로필을 꺼 두었어요. 워크스페이스 관리자에게 문의해 주세요."
     }
   ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "일반 멤버 권한에서는 워크스페이스 도구 허용 여부를 이 화면에서 확인할 수 없어요. 워크스페이스 관리자에게 이 도구가 켜져 있는지 확인해 주세요."
+    }
+  ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,

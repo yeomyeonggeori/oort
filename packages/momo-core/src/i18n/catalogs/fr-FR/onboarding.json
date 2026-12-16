@@ -151,6 +151,7 @@
   "onboarding.readiness.stepToolProfileDisabled": "Vérifier l'autorisation de l'administrateur",
   "onboarding.readiness.toolProfileDisabledDetail": "Un administrateur a désactivé le profil de cet outil. Contactez l'administrateur de l'espace de travail.",
   "onboarding.readiness.toolProfileUnknownDetail": "Impossible de vérifier pour le moment si l'administrateur autorise cet outil. Veuillez revérifier.",
+  "onboarding.readiness.toolProfileMemberLimitDetail": "Les membres standard ne peuvent pas vérifier les règles d'outils de l'espace de travail sur cet écran. Demandez à l'administrateur de confirmer que cet outil est activé.",
   "onboarding.readiness.localToolLoginRequired": "La connexion à cet outil sur ce Mac est requise ou a expiré. Connectez-vous puis revérifiez.",
   "onboarding.readiness.ownershipUnknownDetail": "Impossible de vérifier la propriété de l'hôte de travail sur ce Mac pour le moment. Veuillez revérifier.",
   "onboarding.readiness.stepUnknownDetail": "Impossible de vérifier l'état de cette étape pour le moment. Veuillez revérifier.",

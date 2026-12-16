@@ -4113,6 +4113,7 @@ export const messageKeys = [
   "onboarding.readiness.toolLoginRequired",
   "onboarding.readiness.toolLoginUnknown",
   "onboarding.readiness.toolProfileDisabledDetail",
+  "onboarding.readiness.toolProfileMemberLimitDetail",
   "onboarding.readiness.toolProfileUnknownDetail",
   "onboarding.readiness.upcomingListLabel",
   "onboarding.readiness.wrongServerToken",
@@ -13423,6 +13424,7 @@ export const argumentSpecs = {
   "onboarding.readiness.toolLoginRequired": {},
   "onboarding.readiness.toolLoginUnknown": {},
   "onboarding.readiness.toolProfileDisabledDetail": {},
+  "onboarding.readiness.toolProfileMemberLimitDetail": {},
   "onboarding.readiness.toolProfileUnknownDetail": {},
   "onboarding.readiness.upcomingListLabel": {},
   "onboarding.readiness.wrongServerToken": {},
@@ -22757,6 +22759,7 @@ export interface MessageArgs {
   "onboarding.readiness.toolLoginRequired": Record<string, never>;
   "onboarding.readiness.toolLoginUnknown": Record<string, never>;
   "onboarding.readiness.toolProfileDisabledDetail": Record<string, never>;
+  "onboarding.readiness.toolProfileMemberLimitDetail": Record<string, never>;
   "onboarding.readiness.toolProfileUnknownDetail": Record<string, never>;
   "onboarding.readiness.upcomingListLabel": Record<string, never>;
   "onboarding.readiness.wrongServerToken": Record<string, never>;

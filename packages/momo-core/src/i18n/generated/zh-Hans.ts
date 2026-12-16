@@ -9011,6 +9011,12 @@ export const catalog: MessageCatalog = {
       "value": "管理员已关闭此工具配置。请联系工作区管理员。"
     }
   ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "普通成员权限无法在此页面查看工作区工具允许状态。请向工作区管理员确认此工具已启用。"
+    }
+  ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,

@@ -9492,6 +9492,12 @@ export const catalog: MessageCatalog = {
       "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
     }
   ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "Los miembros estándar no pueden verificar las políticas de herramientas del espacio de trabajo en esta pantalla. Pide al administrador que confirme si esta herramienta está habilitada."
+    }
+  ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,

@@ -527,6 +527,138 @@ describe("callReadinessStepProgress — single source for MA1 k / n and remainin
     expect(codexStillUnknown.ready).toBe(false);
     expect(codexStillUnknown.unknown).toEqual(["tool_login"]);
   });
+
+  it("MA6 High 3 (r2): onboarding verifies this Mac's ownership even when another of my Macs is in hosts", () => {
+    const myOtherMac = host({ id: "00000000-0000-7000-8000-00000000f099" });
+
+    // 1. Another account owns this Mac + another Mac of mine exists in server hosts -> blocked by MA6.
+    const otherMacWithMyServerRow = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [myOtherMac],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({
+                registered: { hostId: HOST, workspaceId: WS, ownerMemberId: OTHER, serverUrl: ORIGIN },
+                running: false,
+                heartbeat: null,
+              }),
+              ownership: { kind: "other", slot: 2 },
+            },
+          },
+        })
+      )
+    );
+    expect(otherMacWithMyServerRow.ready).toBe(false);
+    expect(otherMacWithMyServerRow.currentStep).toBe("registered_elsewhere");
+    expect(
+      otherMacWithMyServerRow.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("missing");
+
+    // 2. This Mac could not be read + another Mac of mine exists -> unknown, never opens signing registration.
+    const unreadableWithMyServerRow = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [myOtherMac],
+          localHost: { kind: "unknown" },
+        })
+      )
+    );
+    expect(unreadableWithMyServerRow.ready).toBe(false);
+    expect(unreadableWithMyServerRow.currentStep).toBe("registered_elsewhere");
+    expect(
+      unreadableWithMyServerRow.steps.find((s) => s.step === "registered_elsewhere")?.status
+    ).toBe("unknown");
+
+    // 3. Same hostId on server and this Mac, but owner record is unreadable -> NEVER ready (even without onboarding flag).
+    const sameHostUnreadableOwner = callReadiness(
+      ready({
+        hosts: [host()],
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({
+              registered: {
+                hostId: HOST,
+                workspaceId: WS,
+                ownerMemberId: ME,
+                serverUrl: ORIGIN,
+                ownerRecordUnreadable: true,
+              },
+            }),
+            ownership: { kind: "unreadable" },
+            allowedTools: ["claude"],
+          },
+        },
+      })
+    );
+    expect(sameHostUnreadableOwner.ready).toBe(false);
+    expect(sameHostUnreadableOwner.unknown).toContain("registered_elsewhere");
+
+    // 4. Positive check: this Mac is unregistered (not another account) + another Mac of mine exists -> signing registration opens.
+    const ownUnregisteredMac = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          hosts: [myOtherMac],
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({ registered: null, running: false, heartbeat: null }),
+              ownership: { kind: "none" },
+            },
+          },
+        })
+      )
+    );
+    expect(ownUnregisteredMac.currentStep).toBe("not_signing_device");
+  });
+
+  it("MA9 High 4 (r2): locally stopped workd is host_offline even while server online grace flag is true", () => {
+    const stoppedLocally = callReadiness(
+      ready({
+        hosts: [host({ online: true })],
+        localHost: {
+          kind: "value",
+          value: {
+            status: macStatus({ running: false, heartbeat: null }),
+            ownership: { kind: "mine" },
+            allowedTools: ["claude"],
+          },
+        },
+      })
+    );
+    expect(stoppedLocally.ready).toBe(false);
+    expect(stoppedLocally.remaining).toEqual(["host_offline"]);
+    expect(stoppedLocally.first).toBe("host_offline");
+  });
+
+  it("Medium A (r2): unknown signing device blocks work-host registration instead of opening MA3", () => {
+    for (const signingDevice of [
+      { kind: "unknown" as const },
+      { kind: "value" as const, value: { local: deviceLocal(), keys: undefined } },
+    ]) {
+      const readiness = callReadiness(
+        ready({
+          verifyThisMacOwnership: true,
+          signingDevice,
+          ...unregisteredMac(),
+        })
+      );
+      expect(readiness.ready).toBe(false);
+      expect(readiness.first).toBeNull();
+      expect(readiness.unknown).toContain("not_signing_device");
+      const progress = callReadinessStepProgress(readiness);
+      expect(progress.currentStep).toBe("not_signing_device");
+      expect(progress.steps.find((s) => s.step === "not_signing_device")?.status).toBe("unknown");
+    }
+  });
 });
 
 // 설정 카드와 어긋나지 않음 — 같은 표본을 카드가 쓰는 함수로도 잰다.
