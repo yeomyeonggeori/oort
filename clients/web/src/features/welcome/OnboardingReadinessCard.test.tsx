@@ -165,10 +165,6 @@ vi.mock("@momo/core/lib/requestBinding", async (importOriginal) => {
   };
 });
 
-vi.mock("@/features/common/useOffline", () => ({
-  useOffline: () => false,
-}));
-
 vi.mock("@/lib/session", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/session")>();
   return {
@@ -440,6 +436,7 @@ beforeEach(() => {
     { toolKey: "codex", enabled: true },
   ]);
   vi.mocked(listDeviceKeys).mockResolvedValue([]);
+  vi.mocked(fetchWorkHosts).mockReset();
   vi.mocked(fetchWorkHosts).mockResolvedValue([]);
   vi.mocked(fetchRoster).mockResolvedValue([makeHuman()]);
   vi.mocked(listChannels).mockResolvedValue([
@@ -461,9 +458,11 @@ beforeEach(() => {
     pin: { origin: ORIGIN, pageOrigin: ORIGIN },
   });
   vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal({ root: null }));
+  vi.mocked(desktopWorkHost.status).mockReset();
   vi.mocked(desktopWorkHost.status).mockResolvedValue(
     makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })
   );
+  vi.mocked(detectLocalTools).mockReset();
   vi.mocked(detectLocalTools).mockResolvedValue([
     { id: "claude", installed: true, auth: "logged_in" },
     { id: "codex", installed: true, auth: "logged_in" },
@@ -2952,5 +2951,566 @@ describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중
     } finally {
       onlineManager.setOnline(true);
     }
+  });
+});
+
+describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라인 끊김·복귀 · 겹친 재확인·늦은 응답 · 소유 조회 실패 뒤 회복)", () => {
+  it("High 4 (r4) · 창 복귀 없이 오프라인이 되면 연결 화면 행·카드와 마지막 화면 칩이 즉시 내려가고, 창 복귀 없는 온라인 복귀는 최신 확인 결과에 따라 갈린다", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r4-offline",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    const healthyProbes: LocalToolProbe[] = [
+      { id: "claude", installed: true, auth: "logged_in" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ];
+    const expiredProbes: LocalToolProbe[] = [
+      { id: "claude", installed: true, auth: "needs_login" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ];
+    mockState.flowPort.list.mockImplementation(async () => ({ state: "ok" as const, agents: [...saved] }));
+    vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+
+    const openConnectedStageWithCard = async () => {
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
+      writeOnboardingFlowStep("local-agent");
+      const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
+          "resume",
+        "resume available to open card"
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
+        "readiness card open"
+      );
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+        "row and card both ready"
+      );
+      return flow;
+    };
+
+    try {
+      // 1) 연결 화면에서 창 복귀(focus) 없이 브라우저 offline 이벤트만 발생 →
+      //    오프라인 안내가 뜨며 행·카드 완료 표시가 즉시 내려가고, 계속을 눌러도 마지막 화면에 연결됨 칩이 없다.
+      const offlineStageFlow = await openConnectedStageWithCard();
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-offline"]') !== null &&
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') === null,
+        "offline without focus immediately drops connected on row and card"
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done"]') !== null,
+        "done step entered while offline"
+      );
+      expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+      offlineStageFlow.unmount();
+
+      // 1b) 같은 틱에서 오프라인 전환과 마지막 화면 진입이 겹쳐도 마지막 화면 진입 시점에 완료 칩을 내린다.
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+        onlineManager.setOnline(true);
+      });
+      const sameTickFlow = await openConnectedStageWithCard();
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done"]') !== null,
+        "done step entered in same tick as offline"
+      );
+      expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+      sameTickFlow.unmount();
+
+      // 2) 연결 화면에서 창 복귀 없이 오프라인 → 온라인 복귀 (만료 대조 vs 정상 대조).
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+        onlineManager.setOnline(true);
+      });
+      const recoveryStageFlow = await openConnectedStageWithCard();
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') === null,
+        "dropped connected on offline without focus"
+      );
+
+      // 2a) 만료 대조: 오프라인 사이 로그인 만료 → 온라인 복귀 중 대기 상태에서도, 완료 후에도 연결됨 없음.
+      vi.mocked(detectLocalTools).mockResolvedValue(expiredProbes);
+      let resolveHostsExpired!: (hosts: WorkHost[]) => void;
+      vi.mocked(fetchWorkHosts).mockImplementationOnce(
+        () =>
+          new Promise<WorkHost[]>((resolve) => {
+            resolveHostsExpired = resolve;
+          })
+      );
+      const hostsBeforeOnlineExpired = vi.mocked(fetchWorkHosts).mock.calls.length;
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await waitFor(
+        () => vi.mocked(fetchWorkHosts).mock.calls.length > hostsBeforeOnlineExpired,
+        "online recovery started fresh work-hosts check (expired)"
+      );
+      expect(
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
+      ).not.toBe("connected");
+      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      act(() => {
+        resolveHostsExpired([makeWorkHost()]);
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "needs_login",
+        "expired login reflected after online recovery"
+      );
+      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+
+      // 2b) 정상 대조: 다시 오프라인 → 정상 로그인 상태로 온라인 복귀 → 응답 대기 중에는 보류, 완료 후 복원.
+      vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="local-agent-offline"]') !== null,
+        "offline before healthy recovery"
+      );
+      let resolveHostsHealthy!: (hosts: WorkHost[]) => void;
+      vi.mocked(fetchWorkHosts).mockImplementationOnce(
+        () =>
+          new Promise<WorkHost[]>((resolve) => {
+            resolveHostsHealthy = resolve;
+          })
+      );
+      const hostsBeforeOnlineHealthy = vi.mocked(fetchWorkHosts).mock.calls.length;
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await waitFor(
+        () => vi.mocked(fetchWorkHosts).mock.calls.length > hostsBeforeOnlineHealthy,
+        "online recovery started fresh work-hosts check (healthy)"
+      );
+      expect(
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
+      ).not.toBe("connected");
+      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      act(() => {
+        resolveHostsHealthy([makeWorkHost()]);
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+        "row and card restore after online recovery passes"
+      );
+      recoveryStageFlow.unmount();
+
+      // 3) 마지막 화면에서 창 복귀 없이 오프라인 → 즉시 칩 사라짐 → 창 복귀 없이 온라인 복귀 (만료·정상 대조).
+      vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+      writeOnboardingFlowStep("local-agent");
+      const doneFlow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "connected",
+        "connected before entering done"
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done-connected"]') !== null,
+        "done chip shown online"
+      );
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done-connected"]') === null,
+        "done chip cleared immediately on offline without focus"
+      );
+      // 만료 대조
+      vi.mocked(detectLocalTools).mockResolvedValue(expiredProbes);
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+      // 정상 대조
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="onboarding-done-connected"]')?.textContent?.includes("@owner1-claude") ??
+          false,
+        "done chip restored after online recovery without focus (healthy)"
+      );
+      doneFlow.unmount();
+    } finally {
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+        onlineManager.setOnline(true);
+      });
+    }
+  });
+
+  it("High 4 (r4) · 연결 화면에서 두 번 연속 복귀가 겹치면 최신 도구 로그인 조회까지 마친 뒤에만 복원한다 (만료·정상 대조)", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r4-overlap",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    const healthyProbes: LocalToolProbe[] = [
+      { id: "claude", installed: true, auth: "logged_in" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ];
+    const expiredProbes: LocalToolProbe[] = [
+      { id: "claude", installed: true, auth: "needs_login" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ];
+    mockState.flowPort.list.mockImplementation(async () => ({ state: "ok" as const, agents: [...saved] }));
+    vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+
+    const runOverlapCase = async (secondOutcome: "expired" | "healthy") => {
+      vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
+      writeOnboardingFlowStep("local-agent");
+      const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
+          "resume",
+        `resume ready (${secondOutcome})`
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
+        `card open (${secondOutcome})`
+      );
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+        `connected before overlapping focus (${secondOutcome})`
+      );
+
+      let resolveProbe1!: (probes: LocalToolProbe[]) => void;
+      let resolveProbe2!: (probes: LocalToolProbe[]) => void;
+      vi.mocked(detectLocalTools)
+        .mockImplementationOnce(
+          () =>
+            new Promise<LocalToolProbe[]>((resolve) => {
+              resolveProbe1 = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<LocalToolProbe[]>((resolve) => {
+              resolveProbe2 = resolve;
+            })
+        );
+      const detectBefore = vi.mocked(detectLocalTools).mock.calls.length;
+
+      // 첫 복귀로 1회차 도구 조회 시작(보류), 곧바로 두 번째 복귀가 겹친다.
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () => vi.mocked(detectLocalTools).mock.calls.length === detectBefore + 1,
+        `first overlapping detectLocalTools started (${secondOutcome})`
+      );
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () => vi.mocked(detectLocalTools).mock.calls.length === detectBefore + 2,
+        `second overlapping detectLocalTools must not be skipped (${secondOutcome})`
+      );
+
+      // 1회차의 늦은 정상 응답이 먼저 도착해도 2회차가 끝나기 전에는 행·카드가 완료로 돌아가지 않는다.
+      act(() => {
+        resolveProbe1(healthyProbes);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
+      ).not.toBe("connected");
+      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+
+      // 이제 2회차(최신) 응답을 돌려준다.
+      act(() => {
+        resolveProbe2(secondOutcome === "expired" ? expiredProbes : healthyProbes);
+      });
+
+      if (secondOutcome === "expired") {
+        await waitFor(
+          () =>
+            document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+            "needs_login",
+          "second expired probe updates row to needs_login"
+        );
+        expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+        act(() => {
+          document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+        });
+        await waitFor(
+          () => document.querySelector('[data-testid="onboarding-done"]') !== null,
+          "done step reached after expired overlap"
+        );
+        expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+      } else {
+        await waitFor(
+          () =>
+            document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+              "connected" &&
+            document.querySelector('[data-testid="readiness-done-card"]') !== null,
+          "second healthy probe restores connected row and done card"
+        );
+        act(() => {
+          document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+        });
+        await waitFor(
+          () =>
+            document.querySelector('[data-testid="onboarding-done-connected"]')?.textContent?.includes("@owner1-claude") ??
+            false,
+          "done chip shown after healthy second probe"
+        );
+      }
+      flow.unmount();
+    };
+
+    await runOverlapCase("expired");
+    await runOverlapCase("healthy");
+  });
+
+  it("High 4 (r4) · 소유 조회 실패 뒤 회복 중 늦은 정상 응답이 겹쳐도 최신 소유 판정 후에만 완료를 복원한다", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r4-ownership",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    const healthyProbes: LocalToolProbe[] = [
+      { id: "claude", installed: true, auth: "logged_in" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ];
+    const otherMac = makeLocalHost({
+      registered: {
+        hostId: HOST,
+        serverUrl: "https://secret-other.example.test",
+        workspaceId: "00000000-0000-7000-8000-000000000999",
+        ownerMemberId: OTHER,
+        accountSlot: 2,
+        accountGeneration: "gen-other",
+      },
+    });
+    mockState.flowPort.list.mockImplementation(async () => ({ state: "ok" as const, agents: [...saved] }));
+    vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+    vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
+
+    writeOnboardingFlowStep("local-agent");
+    const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
+        "resume",
+      "resume ready"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
+      "card open"
+    );
+    vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "connected" &&
+        document.querySelector('[data-testid="readiness-done-card"]') !== null,
+      "connected before ownership lookup failure"
+    );
+
+    // 1) 소유 조회 실패 → 완료 표시 즉시 내리고 MA6 unknown 안내.
+    vi.mocked(desktopWorkHost.status).mockRejectedValue(new Error("shell_unavailable"));
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="readiness-step-ma6-unknown"]') !== null &&
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
+          "connected" &&
+        document.querySelector('[data-testid="readiness-done-card"]') === null,
+      "ownership failure drops connected immediately"
+    );
+
+    // 2) 실패 뒤 회복 재확인 2회가 겹침: 1회차는 늦은 내 맥, 2회차는 타 계정 맥.
+    let resolveMac1!: (status: LocalWorkHostStatus) => void;
+    let resolveMac2!: (status: LocalWorkHostStatus) => void;
+    vi.mocked(desktopWorkHost.status)
+      .mockImplementationOnce(
+        () =>
+          new Promise<LocalWorkHostStatus>((resolve) => {
+            resolveMac1 = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<LocalWorkHostStatus>((resolve) => {
+            resolveMac2 = resolve;
+          })
+      );
+    const macCallsBefore = vi.mocked(desktopWorkHost.status).mock.calls.length;
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () => vi.mocked(desktopWorkHost.status).mock.calls.length === macCallsBefore + 1,
+      "first recovery ownership lookup started"
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () => vi.mocked(desktopWorkHost.status).mock.calls.length === macCallsBefore + 2,
+      "second overlapping ownership lookup started"
+    );
+    // 1회차의 늦은 정상 응답이 먼저 와도 완료로 복원되지 않는다.
+    act(() => {
+      resolveMac1(makeLocalHost());
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
+    ).not.toBe("connected");
+    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+
+    // 2회차가 타 계정 맥으로 답하면 차단 안내를 보이고 끝 화면 칩도 없다.
+    act(() => {
+      resolveMac2(otherMac);
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="readiness-step-ma6-other"]') !== null,
+      "other-account Mac blocks readiness after overlap"
+    );
+    expect(
+      document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
+    ).not.toBe("connected");
+    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+
+    // 3) 정상 대조: 내 맥으로 다시 확인하면 행·카드·마지막 화면 칩이 복원된다.
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "connected" &&
+        document.querySelector('[data-testid="readiness-done-card"]') !== null,
+      "healthy Mac ownership restores connected row and card"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="onboarding-done-connected"]')?.textContent?.includes("@owner1-claude") ??
+        false,
+      "done chip shown after healthy ownership recovery"
+    );
+    flow.unmount();
   });
 });

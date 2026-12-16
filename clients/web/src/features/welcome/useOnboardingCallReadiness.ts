@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   callReadiness,
   callReadinessStepProgress,
@@ -27,6 +27,8 @@ import {
   type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
 import { fetchWorkHosts } from "@momo/core/lib/api";
+import { useBrowserOffline } from "@/features/common/browserOffline";
+import { useOffline } from "@/features/common/useOffline";
 import {
   DEVICE_KEY_LOCAL_QUERY_KEY,
   DEVICE_KEYS_QUERY_KEY,
@@ -48,6 +50,27 @@ import { desktopDeviceKey, desktopWorkHost, type DesktopDeviceKeyStatus } from "
 
 const FOLDER_WAIT_POLL_MS = 2_500;
 
+const subscribeOnlineManager = (onChange: () => void) =>
+  onlineManager.subscribe(() => onChange());
+const getOnlineManagerOnline = () => onlineManager.isOnline();
+const getServerOnline = () => true;
+
+/**
+ * 온보딩 MA9 판정이 참조하는 실시간 오프라인 상태.
+ * 앱 연결 모델(`useOffline`) · 브라우저 `offline`/`navigator.onLine` · React Query `onlineManager`
+ * 중 어느 하나라도 끊김이면 창 복귀 없이 즉시 오프라인으로 판정한다.
+ */
+export function useOnboardingOffline(): boolean {
+  const connectionOffline = useOffline();
+  const browserOffline = useBrowserOffline();
+  const queryOnline = useSyncExternalStore(
+    subscribeOnlineManager,
+    getOnlineManagerOnline,
+    getServerOnline
+  );
+  return connectionOffline || browserOffline || !queryOnline;
+}
+
 export const WORK_TOOL_PROFILES_QUERY_KEY = (workspaceId: string) =>
   ["settings", "work-tool-profiles", workspaceId] as const;
 
@@ -63,6 +86,8 @@ export interface OnboardingCallReadinessState {
   readonly deviceLocal: DesktopDeviceKeyStatus | null;
   readonly deviceKeys: readonly DeviceKey[] | undefined;
   readonly localHost: LocalWorkHostStatus | null;
+  /** 오프라인이거나 오프라인에서 돌아온 직후 최신 재확인이 아직 끝나지 않았는지 여부. */
+  readonly offlineOrRechecking: boolean;
   /** 공용 판정(`callReadiness`)과 단계 진행(`callReadinessStepProgress`)을 돌려준다. */
   readonly readinessFor: (
     harness: LocalHarnessId,
@@ -83,12 +108,24 @@ export function useOnboardingCallReadiness(input: {
   isAdmin: boolean;
   /** MA4 질문용 폴더 신호 대기 중이면 목록을 짧은 주기로 다시 읽는다. */
   pollingHosts: boolean;
+  /** 실시간 오프라인 상태. 생략 시 `useOnboardingOffline()`을 읽는다. */
+  offline?: boolean;
   /** 재판정 시 도구 스캔 · 개인 에이전트 목록도 함께 갱신하는 훅. */
-  onRecheck?: () => void;
+  onRecheck?: () => void | Promise<void>;
 }): OnboardingCallReadinessState {
   const { workspaceId, selfId, desktop, enabled, isAdmin, pollingHosts, onRecheck } = input;
+  const detectedOffline = useOnboardingOffline();
+  const offline = input.offline ?? detectedOffline;
   const queryClient = useQueryClient();
   const active = enabled && desktop;
+  const [awaitingOnlineRecheck, setAwaitingOnlineRecheck] = useState(false);
+  const onlineRecheckSeqRef = useRef(0);
+
+  if (active && offline && !awaitingOnlineRecheck) {
+    setAwaitingOnlineRecheck(true);
+  } else if (!active && awaitingOnlineRecheck) {
+    setAwaitingOnlineRecheck(false);
+  }
 
   const signing = useQuery({
     queryKey: SIGNING_REQUIRED_KEY(workspaceId),
@@ -156,25 +193,32 @@ export function useOnboardingCallReadiness(input: {
     refetchOnMount: "always",
   });
 
+  const cancelAndInvalidate = useCallback(
+    (queryKey: readonly unknown[]) => {
+      // data가 아직 없는 초기 조회·오류 직후에도 이전 회차 promise를 재사용하지 않도록 먼저 취소한다.
+      void queryClient.cancelQueries({ queryKey }, { silent: true, revert: false });
+      return queryClient.invalidateQueries({ queryKey });
+    },
+    [queryClient]
+  );
+
   const recheckAll = useCallback(
     async () => {
       if (!active) return;
-      onRecheck?.();
       const tasks: Array<Promise<unknown>> = [
-        queryClient.invalidateQueries({ queryKey: SIGNING_REQUIRED_KEY(workspaceId) }),
-        queryClient.invalidateQueries({ queryKey: DEVICE_KEY_LOCAL_QUERY_KEY(workspaceId) }),
-        queryClient.invalidateQueries({ queryKey: DEVICE_KEYS_QUERY_KEY(workspaceId) }),
-        queryClient.invalidateQueries({ queryKey: THIS_MAC_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ["work-hosts", workspaceId] }),
+        Promise.resolve(onRecheck?.()),
+        cancelAndInvalidate(SIGNING_REQUIRED_KEY(workspaceId)),
+        cancelAndInvalidate(DEVICE_KEY_LOCAL_QUERY_KEY(workspaceId)),
+        cancelAndInvalidate(DEVICE_KEYS_QUERY_KEY(workspaceId)),
+        cancelAndInvalidate(THIS_MAC_QUERY_KEY),
+        cancelAndInvalidate(["work-hosts", workspaceId]),
       ];
       if (isAdmin) {
-        tasks.push(
-          queryClient.invalidateQueries({ queryKey: WORK_TOOL_PROFILES_QUERY_KEY(workspaceId) })
-        );
+        tasks.push(cancelAndInvalidate(WORK_TOOL_PROFILES_QUERY_KEY(workspaceId)));
       }
       await Promise.all(tasks);
     },
-    [active, isAdmin, onRecheck, queryClient, workspaceId]
+    [active, cancelAndInvalidate, isAdmin, onRecheck, workspaceId]
   );
 
   const settleHost = useCallback(
@@ -187,6 +231,22 @@ export function useOnboardingCallReadiness(input: {
     },
     [queryClient, workspaceId]
   );
+
+  // 오프라인에서 온라인으로 돌아오면 창 복귀 없이도 최신 회차 재조회를 마친 뒤에만 잠금을 푼다.
+  useEffect(() => {
+    if (!active || offline || !awaitingOnlineRecheck) return;
+    const seq = ++onlineRecheckSeqRef.current;
+    let cancelled = false;
+    void recheckAll().finally(() => {
+      if (!cancelled && onlineRecheckSeqRef.current === seq) {
+        setAwaitingOnlineRecheck(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+      onlineRecheckSeqRef.current += 1;
+    };
+  }, [active, awaitingOnlineRecheck, offline, recheckAll]);
 
   // D24 · MA9: 앱이 다시 앞에 올 때마다 처음부터 다시 판정한다.
   useEffect(() => {
@@ -203,13 +263,15 @@ export function useOnboardingCallReadiness(input: {
     };
   }, [active, recheckAll]);
 
-  // 재조회 중(`isFetching`)·오프라인 보류(`isPaused`)이거나 오류가 나면 직전 캐시 데이터를
-  // 재사용하지 않고 미확인(null / undefined)으로 닫아 새 소유·서명·연결 판정이 끝나기 전에
-  // 등록이나 완료 표시를 남기지 않는다.
+  // 오프라인·온라인 복귀 재확인 대기·재조회 중(`isFetching`)·보류(`isPaused`)·오류에서는
+  // 직전 캐시 데이터를 재사용하지 않고 미확인(null / undefined)으로 닫아 완료 표시를 남기지 않는다.
+  const offlineOrRechecking = offline || awaitingOnlineRecheck;
   const signatureRequired =
-    signing.isError || signing.isFetching || signing.isPaused ? null : (signing.data ?? null);
+    offlineOrRechecking || signing.isError || signing.isFetching || signing.isPaused
+      ? null
+      : (signing.data ?? null);
   const hostsValue =
-    hosts.isError || hosts.isPaused || (hosts.isFetching && !pollingHosts)
+    offlineOrRechecking || hosts.isError || hosts.isPaused || (hosts.isFetching && !pollingHosts)
       ? undefined
       : hosts.data;
   const deviceLocalValue =
@@ -217,12 +279,13 @@ export function useOnboardingCallReadiness(input: {
       ? null
       : (deviceLocal.data ?? null);
   const deviceKeysUnready =
-    deviceKeys.isError || deviceKeys.isFetching || deviceKeys.isPaused;
+    offlineOrRechecking || deviceKeys.isError || deviceKeys.isFetching || deviceKeys.isPaused;
   const deviceKeysValue = deviceKeysUnready ? undefined : deviceKeys.data;
   const thisMacValue =
     thisMac.isError || thisMac.isFetching || thisMac.isPaused ? null : (thisMac.data ?? null);
   const toolProfilesValue =
     isAdmin &&
+    !offlineOrRechecking &&
     !toolProfiles.isError &&
     !toolProfiles.isFetching &&
     !toolProfiles.isPaused
@@ -309,6 +372,7 @@ export function useOnboardingCallReadiness(input: {
     deviceLocal: deviceLocalValue,
     deviceKeys: deviceKeysValue,
     localHost: thisMacValue,
+    offlineOrRechecking,
     readinessFor,
     recheckAll,
     settleHost,

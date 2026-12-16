@@ -60,7 +60,6 @@ import {
 import { OnboardingSlideTransition } from "@/features/auth/OnboardingSlideTransition";
 import { seedComposerText } from "@/features/chat/draftStore";
 import { InlineBanner } from "@/features/common/States";
-import { useOffline } from "@/features/common/useOffline";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
 import { OnboardingFrame } from "@/features/onboarding/guide/OnboardingFrame";
 import {
@@ -92,6 +91,7 @@ import {
 } from "./harnessLogin/HarnessLoginDialog";
 import {
   useOnboardingCallReadiness,
+  useOnboardingOffline,
 } from "./useOnboardingCallReadiness";
 import { OnboardingReadinessCard } from "./OnboardingReadinessCard";
 import { useOnboardingFlowSlot } from "./onboardingFlowSlot";
@@ -190,7 +190,7 @@ export function FirstAgentStage({
   const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
   const queryClient = useQueryClient();
-  const offline = useOffline();
+  const offline = useOnboardingOffline();
   const desktop = isDesktop();
   const pose = readFirstAgentCapturePoseFromLocation();
   const capture = captureFixture(pose);
@@ -257,12 +257,15 @@ export function FirstAgentStage({
     enabled: canScanTools,
     fixture: capture?.watch ?? null,
   });
-  const rescanTools = watch.rescanAll;
+  const forceRescanTools = watch.forceRescanAll;
 
   const handleExternalRecheck = useCallback(() => {
-    rescanTools();
-    void queryClient.invalidateQueries({ queryKey: personalKey });
-  }, [personalKey, queryClient, rescanTools]);
+    void queryClient.cancelQueries({ queryKey: personalKey }, { silent: true, revert: false });
+    return Promise.all([
+      forceRescanTools(),
+      queryClient.invalidateQueries({ queryKey: personalKey }),
+    ]).then(() => undefined);
+  }, [forceRescanTools, personalKey, queryClient]);
 
   const [pollingHosts, setPollingHosts] = useState(false);
   const [cardHasPrimaryAction, setCardHasPrimaryAction] = useState(false);
@@ -273,6 +276,7 @@ export function FirstAgentStage({
     enabled: canScanTools,
     isAdmin,
     pollingHosts,
+    offline,
     onRecheck: handleExternalRecheck,
   });
 
@@ -352,7 +356,8 @@ export function FirstAgentStage({
     return "unknown";
   };
 
-  const personalPending = personal.isFetching || personal.isPaused;
+  const personalPending =
+    offline || readinessState.offlineOrRechecking || personal.isFetching || personal.isPaused;
 
   const readinessForHarness = (harness: LocalHarnessId) => {
     const base = readinessState.readinessFor(harness, {
