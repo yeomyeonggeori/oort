@@ -274,3 +274,105 @@ describe("AddChannelMemberDialog (#5800): 공용 목록 줄(StaticListRow) · �
     expect(css).toContain("overflow-wrap: break-word");
   });
 });
+
+describe("D5 · 멤버 추가 창 부품 이관 · 검색 · 긴 목록 키보드 선택 · 초점 복귀 (#7490)", () => {
+  const setSearch = async (value: string) => {
+    const search = document.querySelector<HTMLInputElement>('[data-testid="add-member-search"]')!;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setter.call(search, value);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+    });
+  };
+
+  it("공용 머리·몸(감지점 2개)·발을 쓰고 고정 선 0곳, 닫기 뒤 opener로 초점이 돌아온다", async () => {
+    await mountAndOpen(ko);
+    const dlg = document.querySelector<HTMLElement>('[data-testid="add-channel-member-dialog"]')!;
+    const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+    expect(header).not.toBeNull();
+    expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(footer).not.toBeNull();
+    expect(header.className.split(/\s+/)).not.toContain("border-b");
+    expect(footer.className.split(/\s+/)).not.toContain("border-t");
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="add-member-search"]'));
+
+    const opener = document.querySelector<HTMLButtonElement>('[data-testid="open-add-member"]')!;
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="add-member-close"]')!.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.querySelector('[data-testid="add-channel-member-dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("검색·빈 결과·긴 목록(25명)에서 방향키 이동과 선택, Esc 초점 복귀가 동작한다", async () => {
+    addChannelMemberMock.mockResolvedValue({ ok: true });
+    directoryState.members = [
+      makeMember(ME, { displayName: "Alex Park", handle: "alex", role: "owner", channelIds: [CH] }),
+      ...Array.from({ length: 25 }, (_, i) =>
+        makeMember(`00000000-0000-7000-8000-000000001${String(i).padStart(3, "0")}`, {
+          displayName: `Member ${i + 1}`,
+          handle: `member-${i + 1}`,
+          channelIds: [],
+        })
+      ),
+    ];
+    await mountAndOpen(ko);
+
+    const search = document.querySelector<HTMLInputElement>('[data-testid="add-member-search"]')!;
+    expect(document.querySelectorAll('[data-testid="add-member-button"]')).toHaveLength(25);
+
+    // 빈 결과 + 검색 지우기
+    await setSearch("no-such-person");
+    expect(document.querySelector('[data-testid="add-member-no-match"]')).not.toBeNull();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="add-member-no-match"] button')!.click();
+      await Promise.resolve();
+    });
+    expect(document.querySelectorAll('[data-testid="add-member-button"]')).toHaveLength(25);
+
+    // 긴 목록에서 ↓/↑ 키보드 이동 + 추가
+    search.focus();
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="add-member-button"]')];
+    act(() => {
+      search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(buttons[0]);
+    act(() => {
+      buttons[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(buttons[1]);
+    act(() => {
+      buttons[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(buttons[0]);
+    await act(async () => {
+      (document.activeElement as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(addChannelMemberMock).toHaveBeenCalledTimes(1);
+
+    // Esc로 닫으면 opener로 초점 복귀
+    const opener = document.querySelector<HTMLButtonElement>('[data-testid="open-add-member"]')!;
+    await act(async () => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.querySelector('[data-testid="add-channel-member-dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});

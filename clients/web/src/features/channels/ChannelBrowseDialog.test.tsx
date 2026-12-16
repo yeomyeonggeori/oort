@@ -113,7 +113,14 @@ const channelOf = (r: BrowseChannel): Channel => ({
 
 function Opener() {
   const open = useOpenChannelBrowse();
-  return createElement("button", { "data-testid": "opener", onClick: () => open?.() }, "open");
+  return createElement(
+    "button",
+    {
+      "data-testid": "opener",
+      onClick: (event: React.MouseEvent<HTMLElement>) => open?.({ opener: event.currentTarget }),
+    },
+    "open"
+  );
 }
 function Where() {
   return createElement("span", { "data-testid": "where" }, useLocation().pathname);
@@ -762,6 +769,64 @@ describe("채널 둘러보기 창", () => {
         expect(switchBusy).not.toMatch(/…|\.\.\.$/);
         expect(switchBusyAria).toContain(switchBusy);
       }
+    });
+  });
+
+  describe("D5 · 창 부품 이관 · 긴 목록 키보드 선택 · 닫기 뒤 초점 복귀 (#7490)", () => {
+    it("공용 머리·몸(감지점 2개)·발을 쓰고 고정 선 0곳, 긴 목록 방향키 탐색과 닫기 뒤 opener 초점 복귀를 지킨다", async () => {
+      const many = Array.from({ length: 24 }, (_, i) => row(10 + i, `channel-${i + 1}`));
+      core.browseChannels.mockResolvedValue({ channels: many });
+      await mountAndOpen();
+
+      const dlg = document.querySelector<HTMLElement>('[data-testid="channel-browse-dialog"]')!;
+      const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+      const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+      const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+      expect(header).not.toBeNull();
+      expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+      expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+      expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+      expect(footer).not.toBeNull();
+      expect(header.className.split(/\s+/)).not.toContain("border-b");
+      expect(footer.className.split(/\s+/)).not.toContain("border-t");
+
+      // 긴 목록 방향키 이동
+      const search = document.querySelector<HTMLInputElement>('[data-testid="channel-browse-search"]')!;
+      expect(document.activeElement).toBe(search);
+      const joinBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="channel-browse-join"]')];
+      expect(joinBtns).toHaveLength(24);
+      act(() => {
+        search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      });
+      expect(document.activeElement).toBe(joinBtns[0]);
+      act(() => {
+        joinBtns[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      });
+      expect(document.activeElement).toBe(joinBtns[1]);
+      act(() => {
+        joinBtns[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      });
+      expect(document.activeElement).toBe(joinBtns[0]);
+
+      // 빈 결과 → 검색 지우기 → 찾기 칸 초점 복귀
+      act(() => setInput("no-such-channel", false));
+      expect(document.querySelector('[data-testid="channel-browse-no-match"]')).not.toBeNull();
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-clear"]')!.click();
+        await Promise.resolve();
+      });
+      expect(document.activeElement).toBe(search);
+
+      // 닫기 단추로 닫으면 opener로 초점 복귀
+      const opener = document.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-close"]')!.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(document.querySelector('[data-testid="channel-browse-dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(opener);
     });
   });
 });

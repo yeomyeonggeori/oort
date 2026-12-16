@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { act, createElement, useRef, useState } from "react";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +38,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
-import { ChannelMemberPanel } from "./ChannelContextControls";
+import { ChannelMemberPanel, ChannelTopicDialog } from "./ChannelContextControls";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000201";
@@ -417,5 +420,118 @@ describe("확인 단계 → 서버 → 줄과 영수증 (#5778)", () => {
     expect(rowOf(HANEUL)).not.toBeNull();
     expect(document.activeElement).toBe(rowOf(HANEUL)!.querySelector('[data-testid="channel-member-row-menu"]'));
     expect(api.removeChannelMember).not.toHaveBeenCalled();
+  });
+});
+
+describe("D5 · ChannelContextControls 두 창 · 위험 입구와 확인 단계 · 6파일 정적 가드 (#7490)", () => {
+  it("ChannelTopicDialog: 머리 X 1개, 발 닫기 0개, X 첫 초점, 닫으면 opener로 초점 복귀", async () => {
+    function TopicHost() {
+      const [open, setOpen] = useState(false);
+      const openerRef = useRef<HTMLButtonElement | null>(null);
+      return createElement(
+        "div",
+        null,
+        createElement(
+          "button",
+          { ref: openerRef, type: "button", "data-testid": "topic-opener", onClick: () => setOpen(true) },
+          "열기"
+        ),
+        createElement(ChannelTopicDialog, {
+          topic: "배포 일정과 릴리스 체크리스트를 공유하는 채널이에요.",
+          open,
+          onOpenChange: setOpen,
+          opener: openerRef,
+        })
+      );
+    }
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(createElement(LocaleProvider, { locale: korean, children: createElement(TopicHost) }));
+    });
+    await settle();
+
+    const opener = byId("topic-opener")!;
+    opener.focus();
+    await act(async () => {
+      opener.click();
+    });
+    await settle();
+
+    const dlg = byId("channel-topic-dialog")!;
+    const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const closeX = header.querySelector<HTMLButtonElement>("[data-dialog-close]")!;
+    expect(header).not.toBeNull();
+    expect(closeX).not.toBeNull();
+    expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(1);
+    expect(dlg.querySelector("[data-dialog-footer]")).toBeNull();
+    expect(byId("channel-topic-close")).toBeNull();
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(byId("channel-topic-full")?.textContent).toBe("배포 일정과 릴리스 체크리스트를 공유하는 채널이에요.");
+    expect(document.activeElement).toBe(closeX);
+
+    await act(async () => {
+      closeX.click();
+    });
+    await settle();
+    expect(byId("channel-topic-dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("ChannelMemberPanel: 고정 머리·발 선 0곳, 위험 입구는 빨강 글자만, 확인 단계의 위험 확정만 채운다", async () => {
+    await mountOpen(SEOYEON);
+    const panel = byId("channel-member-panel")!;
+    const header = panel.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = panel.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const footer = panel.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+    expect(header).not.toBeNull();
+    expect(header.className.split(/\s+/)).not.toContain("border-b");
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(footer.className.split(/\s+/)).not.toContain("border-t");
+    expect(panel.className.split(/\s+/)).toContain("dialog-panel-full");
+
+    // 위험 입구(메뉴 항목): 빨강 글자만(text-danger), 빨강 채움(bg-danger-fill) 없음
+    const trigger = rowOf(HANEUL)!.querySelector<HTMLElement>('[data-testid="channel-member-row-menu"]')!;
+    await press(trigger);
+    const dangerEntry = byId("channel-member-remove")!;
+    expect(dangerEntry.className.split(/\s+/)).toContain("text-danger");
+    expect(dangerEntry.className.split(/\s+/)).not.toContain("bg-danger-fill");
+
+    // 확인 단계: 고정 border-b 없음, 취소 채움 없음, 위험 확정만 bg-danger-fill
+    await press(dangerEntry);
+    const stage = byId("channel-member-remove-stage")!;
+    const cancel = byId("channel-member-remove-stage-cancel")!;
+    const confirm = byId("channel-member-remove-stage-confirm")!;
+    expect(stage.className.split(/\s+/)).not.toContain("border-b");
+    expect(cancel.className.split(/\s+/)).not.toContain("bg-danger-fill");
+    expect(confirm.className.split(/\s+/)).toContain("bg-danger-fill");
+    expect(confirm.getAttribute("data-tone")).toBe("destructive");
+  });
+
+  it("D5 대상 6파일 코드에 고정 머리·발 선(border-b/border-t), 회색 안내 상자, 직접 role=alertdialog가 0건이다", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const files = [
+      resolve(here, "AddChannelMemberDialog.tsx"),
+      resolve(here, "ChannelBrowseDialog.tsx"),
+      resolve(here, "ChannelContextControls.tsx"),
+      resolve(here, "CreateChannelDialog.tsx"),
+      resolve(here, "RenameChannelDialog.tsx"),
+      resolve(here, "../directory/NewDmDialog.tsx"),
+    ];
+    for (const file of files) {
+      const code = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(?<!:)\/\/.*$/gm, "");
+      expect(code, `${file}: border-b`).not.toMatch(/border-b( |")/);
+      expect(code, `${file}: border-t`).not.toMatch(/border-t( |")/);
+      expect(code, `${file}: bg-surface-muted`).not.toMatch(/bg-surface-muted/);
+      expect(code, `${file}: role=alertdialog`).not.toMatch(/role="alertdialog"/);
+    }
   });
 });

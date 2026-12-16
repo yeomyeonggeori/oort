@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Check, Hash } from "lucide-react";
+import { Check, Hash, Search } from "lucide-react";
 import type { Channel } from "@momo/core/lib/api";
 import {
   browseChannels,
@@ -26,7 +26,7 @@ import {
 import { looseTailIncludes } from "@momo/core/features/channels/nameSearch";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { ListGroup } from "@/design/ui/list-row";
 import { cn } from "@/design/lib/cn";
@@ -337,6 +337,9 @@ function ChannelBrowsePanel({
   const listRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const offlineNoteId = useId();
+  const setBrowseScrollRef = useCallback((node: HTMLDivElement | null) => {
+    if (node) node.setAttribute("data-testid", "channel-browse-scroll");
+  }, []);
   // 참여 성공으로 닫을 때는 연 자리(opener)로 초점을 되돌리지 않고 새 채널 입력창으로 넘긴다(#5959).
   const joinedChannelRef = useRef(false);
   // 초점이 있던 줄 단추가 참여 404 · 「둘러보기에 보이기」로 DOM에서 사라지면 이웃 단추나 찾기 칸으로 옮긴다(#5959).
@@ -536,7 +539,7 @@ function ChannelBrowsePanel({
     body = (
       <div role="status" data-testid="channel-browse-loading">
         <span className="sr-only">{formatMessage("channels.browse.loading")}</span>
-        <Skeleton ready={false} rows={5} className="p-4" />
+        <Skeleton ready={false} rows={5} />
       </div>
     );
   } else if (query.isError && rows.length === 0) {
@@ -555,6 +558,7 @@ function ChannelBrowsePanel({
   } else if (rows.length === 0 && hidden.length === 0 && typedQuery !== "") {
     body = (
       <EmptyInvite
+        className="px-0"
         headline={formatMessage("channels.browse.noMatch", { query: typedQuery })}
         actions={
           <Button
@@ -581,6 +585,7 @@ function ChannelBrowsePanel({
             그대로 남는다. 소유자 · 관리자에게는 이미 있는 채널을 여는 길을 한 줄 더 말한다. */}
         {notJoined.length === 0 && typedQuery === "" && (
           <EmptyInvite
+            className="px-0"
             headline={formatMessage("channels.browse.emptyHeadline")}
             detail={isAdmin ? formatMessage("channels.browse.emptyAdminDetail") : undefined}
             testId="channel-browse-empty"
@@ -588,7 +593,7 @@ function ChannelBrowsePanel({
           />
         )}
         {hasGroups && (
-          <div className="flex flex-col gap-4 px-4 py-3">
+          <div className="flex flex-col gap-4">
             {group(formatMessage("channels.browse.groupNotJoined"), "channel-browse-not-joined", notJoined)}
             {group(formatMessage("channels.browse.groupJoined"), "channel-browse-joined-group", joined)}
             {hidden.length > 0 && (
@@ -683,38 +688,46 @@ function ChannelBrowsePanel({
       onKeyDown={onKeyDown}
       onFocusCapture={onFocusCapture}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{formatMessage("channels.browse.title")}</DialogTitle>
-        <DialogDescription>{formatMessage("channels.browse.description")}</DialogDescription>
+      <DialogHeader
+        icon={<Hash aria-hidden="true" />}
+        title={formatMessage("channels.browse.title")}
+        description={formatMessage("channels.browse.description")}
+      />
+
+      <div className="shrink-0 px-6 pt-4">
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+          />
+          <Input
+            ref={searchRef}
+            type="search"
+            value={typed}
+            maxLength={CHANNEL_BROWSE_QUERY_MAX}
+            onChange={(event) => {
+              const value = event.target.value;
+              setTyped(value);
+              if (!composing.current && !(event.nativeEvent as InputEvent).isComposing) setCommitted(value);
+            }}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              setCommitted(event.currentTarget.value);
+            }}
+            aria-label={formatMessage("channels.browse.searchLabel")}
+            placeholder={formatMessage("channels.browse.searchPlaceholder")}
+            autoComplete="off"
+            spellCheck={false}
+            className="ps-8"
+            data-testid="channel-browse-search"
+          />
+        </div>
       </div>
 
-      <div className="border-b border-line p-4">
-        <Input
-          ref={searchRef}
-          type="search"
-          value={typed}
-          maxLength={CHANNEL_BROWSE_QUERY_MAX}
-          onChange={(event) => {
-            const value = event.target.value;
-            setTyped(value);
-            if (!composing.current && !(event.nativeEvent as InputEvent).isComposing) setCommitted(value);
-          }}
-          onCompositionStart={() => {
-            composing.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            composing.current = false;
-            setCommitted(event.currentTarget.value);
-          }}
-          aria-label={formatMessage("channels.browse.searchLabel")}
-          placeholder={formatMessage("channels.browse.searchPlaceholder")}
-          autoComplete="off"
-          spellCheck={false}
-          data-testid="channel-browse-search"
-        />
-      </div>
-
-      {/* 높이가 정해진 목록 자리(`h-pane`): 오프라인 띠는 맨 위에 `shrink-0`로 남고 본문만 아래 칸에서 굴러 창 높이가 변하지 않고 아래 줄도 가리지 않는다(#5959). */}
+      {/* 높이가 정해진 목록 자리(`h-pane`): 오프라인 띠는 맨 위에 `shrink-0`로 남고 본문만 아래 DialogBody에서 굴러 창 높이가 변하지 않고 아래 줄도 가리지 않는다(#5959). */}
       <div
         ref={listRef}
         className="flex h-pane flex-col overflow-hidden"
@@ -726,27 +739,22 @@ function ChannelBrowsePanel({
             tone="neutral"
             message={formatMessage("channels.browse.offline")}
             messageId={offlineNoteId}
-            className="shrink-0"
+            separator={false}
+            className="mt-4 shrink-0 px-6"
             testId="channel-browse-offline"
           />
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto" data-testid="channel-browse-scroll">
+        <DialogBody scrollRef={setBrowseScrollRef} className="min-h-0 flex-1">
           {body}
-        </div>
+        </DialogBody>
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={anyPending}
-          onClick={onClose}
-          data-testid="channel-browse-close"
-        >
-          {formatMessage("channels.browse.close")}
-        </Button>
-      </div>
+      <DialogFooter
+        cancelLabel={formatMessage("channels.browse.close")}
+        onCancel={onClose}
+        cancelDisabled={anyPending}
+        cancelTestId="channel-browse-close"
+      />
     </DialogContent>
   );
 }
