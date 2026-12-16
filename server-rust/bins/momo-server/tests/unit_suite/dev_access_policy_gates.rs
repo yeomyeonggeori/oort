@@ -37,7 +37,8 @@ use momo_server::auth::FullPersonSession;
 use momo_server::dev_credential::DevCredential;
 use momo_server::dto::{
     DevAccessPolicyPreviewResponse, DevAccessPolicyResponse, DevAccessPolicySnapshotDto,
-    DevLoginPreviewResponse, UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
+    DevCredentialDto, DevLoginPreviewResponse, UpdateDevAccessPolicyRequest,
+    UpdateDevAccessPolicyResponse,
 };
 use momo_server::{routes, AppState};
 use momo_settings::merge_workspace_settings;
@@ -601,10 +602,14 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
     for needle in [
         "operationId: updateDevAccessPolicy",
         "operationId: previewDevAccessPolicy",
+        "operationId: listDevCredentials",
+        "partiallyCapped:",
         "UpdateDevAccessPolicyRequest:",
         "UpdateDevAccessPolicyResponse:",
         "DevAccessPolicySnapshot:",
         "DevAccessPolicyPreviewResponse:",
+        "DevCredential:",
+        "required: [id, memberId, kind, name, scopes, cappedScopes, channelRestricted, createdAtMs, expiresAtMs]",
         "allowedScopes:",
         "approvableScopes:",
         "cappedScopes:",
@@ -748,6 +753,51 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
             "accessMinutes": 15,
             "idleDays": 30,
             "maxDays": 90,
+        })
+    );
+
+    let credential_json = serde_json::to_value(DevCredentialDto {
+        id: DEV_TOKEN.to_string(),
+        member_id: MEMBER.to_string(),
+        kind: "card",
+        name: "노트북 CLI".to_string(),
+        tool: Some("claude_code".to_string()),
+        scopes: vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+            SCOPE_DEV_MESSAGES_READ.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+            SCOPE_DEV_INBOX_READ.to_string(),
+        ],
+        capped_scopes: vec![SCOPE_DEV_MESSAGES_WRITE.to_string()],
+        channel_restricted: true,
+        device_name: None,
+        created_at_ms: 1_700_000_000_000,
+        last_used_at_ms: Some(1_700_000_100_000),
+        expires_at_ms: 1_702_592_000_000,
+        lineage_expires_at_ms: None,
+    })
+    .expect("serialize DevCredentialDto");
+    assert_eq!(
+        credential_json,
+        json!({
+            "id": DEV_TOKEN.to_string(),
+            "memberId": MEMBER.to_string(),
+            "kind": "card",
+            "name": "노트북 CLI",
+            "tool": "claude_code",
+            "scopes": [
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_MESSAGES_WRITE,
+                SCOPE_DEV_INBOX_READ,
+            ],
+            "cappedScopes": [SCOPE_DEV_MESSAGES_WRITE],
+            "channelRestricted": true,
+            "createdAtMs": 1_700_000_000_000_i64,
+            "lastUsedAtMs": 1_700_000_100_000_i64,
+            "expiresAtMs": 1_702_592_000_000_i64,
         })
     );
 }
