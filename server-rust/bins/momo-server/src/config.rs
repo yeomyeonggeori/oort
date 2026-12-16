@@ -191,6 +191,16 @@ pub struct Config {
     /// for quick-add `previewToken` (derived via RFC 5869 HKDF-SHA256 from
     /// `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET`, or from `JWT_HMAC` when unset).
     pub hosted_quick_add_preview_key: [u8; 32],
+    /// ADR-0204 증보 8 LA-P1 (#7520) — operator switch for Live Activity token registration
+    /// (`MOMO_LIVE_ACTIVITY_ENABLED`, default **off**; exact `"true"` opens the surface).
+    pub live_activity_enabled: bool,
+    /// ADR-0204 증보 8 LA1-2 (#7520) — configured iOS bundle ID used to require exact
+    /// `<bundle_id>.push-type.liveactivity` APNs topic matching (`MOMO_APNS_IOS_BUNDLE_ID`,
+    /// default `"app.momo.ios"`).
+    pub apns_ios_bundle_id: String,
+    /// ADR-0204 증보 8 LA1-3 (#7520) — optional APNs environment (`MOMO_APNS_ENV`,
+    /// `"sandbox"` or `"production"`). When set, `PUT .../live-activity` rejects mismatched envs.
+    pub apns_env: Option<String>,
 }
 
 /// LiveKit token issuer settings. The API secret is intentionally private and
@@ -1441,6 +1451,60 @@ pub fn parse_hosted_quick_add_enabled(raw: Option<&str>) -> bool {
 /// ADR-0162 증보 17 OD-Q4 (#7505) — read the hosted channel quick-add switch at start-up.
 pub fn hosted_quick_add_enabled_from_env() -> bool {
     parse_hosted_quick_add_enabled(env(HOSTED_QUICK_ADD_ENABLED_ENV).as_deref())
+}
+
+/// Environment variable controlling the Live Activity registration surface
+/// (ADR-0204 증보 8 LA-P1, #7520). Ships off (`false`); exact `"true"` opens it.
+pub const LIVE_ACTIVITY_ENABLED_ENV: &str = "MOMO_LIVE_ACTIVITY_ENABLED";
+
+/// Environment variable fixing the allowed iOS bundle ID for Live Activity APNs topic matching
+/// (ADR-0204 증보 8 LA1-2, #7520). Defaults to `app.momo.ios`.
+pub const APNS_IOS_BUNDLE_ID_ENV: &str = "MOMO_APNS_IOS_BUNDLE_ID";
+
+/// Optional environment variable fixing the server's expected APNs environment
+/// (`sandbox` or `production`, ADR-0204 증보 8 LA1-3, #7520).
+pub const APNS_ENV_ENV: &str = "MOMO_APNS_ENV";
+
+/// Parse `MOMO_LIVE_ACTIVITY_ENABLED` (#7520). Ships off (`false`); only exact `"true"` opens it.
+pub fn parse_live_activity_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+pub fn live_activity_enabled_from_env() -> bool {
+    parse_live_activity_enabled(env(LIVE_ACTIVITY_ENABLED_ENV).as_deref())
+}
+
+/// Parse `MOMO_APNS_IOS_BUNDLE_ID` (#7520). Defaults to `app.momo.ios`.
+pub fn parse_apns_ios_bundle_id(raw: Option<&str>) -> Result<String, &'static str> {
+    let Some(raw) = raw else {
+        return Ok(momo_push::DEFAULT_IOS_BUNDLE_ID.to_string());
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(momo_push::DEFAULT_IOS_BUNDLE_ID.to_string());
+    }
+    let clean = trimmed
+        .chars()
+        .all(|c| !c.is_whitespace() && (c as u32) >= 0x20 && (c as u32) != 0x7F);
+    if !clean || trimmed.chars().count() > 200 {
+        return Err("MOMO_APNS_IOS_BUNDLE_ID must be 1-200 non-whitespace printable characters");
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Parse optional `MOMO_APNS_ENV` (#7520). Absent/blank -> `None`; otherwise `"sandbox"` or `"production"`.
+pub fn parse_optional_apns_env(raw: Option<&str>) -> Result<Option<String>, &'static str> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    match trimmed {
+        "sandbox" | "production" => Ok(Some(trimmed.to_string())),
+        _ => Err("MOMO_APNS_ENV must be sandbox or production"),
+    }
 }
 
 /// Dedicated secret for hosted team quick-add `previewToken` signing
@@ -4368,6 +4432,11 @@ impl Config {
             memory_operator_switches,
             hosted_quick_add_enabled: hosted_quick_add_enabled_from_env(),
             hosted_quick_add_preview_key,
+            live_activity_enabled: live_activity_enabled_from_env(),
+            apns_ios_bundle_id: parse_apns_ios_bundle_id(env(APNS_IOS_BUNDLE_ID_ENV).as_deref())
+                .map_err(ConfigError::InvalidSecurity)?,
+            apns_env: parse_optional_apns_env(env(APNS_ENV_ENV).as_deref())
+                .map_err(ConfigError::InvalidSecurity)?,
         })
     }
 }
@@ -7349,5 +7418,42 @@ mod tests {
         assert_eq!(distinct.boot_error(&jwt, &webhook, Some(&provider)), None);
         assert_ne!(distinct.resolve_key(&jwt), derived);
         assert!(!format!("{distinct:?}").contains(&distinct_val));
+    }
+
+    #[test]
+    fn live_activity_config_defaults_off_and_validates_bundle_and_env() {
+        assert!(!parse_live_activity_enabled(None));
+        assert!(parse_live_activity_enabled(Some("true")));
+        assert!(parse_live_activity_enabled(Some(" true ")));
+        for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
+            assert!(!parse_live_activity_enabled(Some(off)), "{off:?}");
+        }
+
+        assert_eq!(
+            parse_apns_ios_bundle_id(None).unwrap(),
+            momo_push::DEFAULT_IOS_BUNDLE_ID
+        );
+        assert_eq!(
+            parse_apns_ios_bundle_id(Some("  ")).unwrap(),
+            momo_push::DEFAULT_IOS_BUNDLE_ID
+        );
+        assert_eq!(
+            parse_apns_ios_bundle_id(Some("app.momo.ios.dev")).unwrap(),
+            "app.momo.ios.dev"
+        );
+        assert!(parse_apns_ios_bundle_id(Some("app momo ios")).is_err());
+        assert!(parse_apns_ios_bundle_id(Some(&"a".repeat(201))).is_err());
+
+        assert_eq!(parse_optional_apns_env(None).unwrap(), None);
+        assert_eq!(parse_optional_apns_env(Some("  ")).unwrap(), None);
+        assert_eq!(
+            parse_optional_apns_env(Some("sandbox")).unwrap(),
+            Some("sandbox".to_string())
+        );
+        assert_eq!(
+            parse_optional_apns_env(Some("production")).unwrap(),
+            Some("production".to_string())
+        );
+        assert!(parse_optional_apns_env(Some("staging")).is_err());
     }
 }

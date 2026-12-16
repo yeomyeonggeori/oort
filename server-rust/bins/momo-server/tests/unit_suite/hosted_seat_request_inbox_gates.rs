@@ -90,6 +90,8 @@ fn seat_decision_route_reconfirms_permissions_and_keeps_single_decision_path() {
         "verify_personal_seat_permissions_for_approval_in_tx(",
         "evaluate_personal_seat_scopes_and_read_tier(",
         "load_raw_channel_read_grant_for_quick_add_in_tx(",
+        "should_persist_initial_personal_seat_tier1(",
+        "ensure_initial_mention_thread_read_grant_in_tx(",
         "momo_agent::teammate_call::seat_decider(",
         "momo_auth::grant_hosted_channels_in_tx(",
         "momo_agent::teammate_call::settle_seat_request_in_tx(",
@@ -184,5 +186,100 @@ fn personal_seat_tier1_guard_blocks_never_tiered_messages_read_when_access_layer
     assert_eq!(
         revoked.effective_read_tier,
         QuickAddEffectiveReadTier::MentionThread
+    );
+}
+
+#[test]
+fn personal_seat_tier1_persisted_floor_survives_access_layer_toggle_while_preserving_existing_grants()
+{
+    use chrono::DateTime;
+    use momo_agent::{
+        agent_port_read_floor, should_persist_initial_personal_seat_tier1, worker_read_floor,
+        AgentChannelReadGrant, AgentPortReadFloor, ChannelReadGrantSnapshot,
+        ChannelReadGrantSource, ChannelReadTier, RawChannelReadGrantState,
+    };
+    use uuid::Uuid;
+
+    let approved_at = DateTime::from_timestamp_millis(1_796_000_000_000).expect("valid ts");
+    let ws = Uuid::from_u128(1);
+    let ch = Uuid::from_u128(2);
+    let agent = Uuid::from_u128(3);
+    let admin = Uuid::from_u128(4);
+
+    // Without persisting ①, a NeverTiered seat falls back to None (unrestricted history)
+    // as soon as the channel access layer is switched back off.
+    let untiered = ChannelReadGrantSnapshot {
+        effective_tier: ChannelReadTier::MentionThread,
+        live_grant: None,
+        last_revoked_at_ms: None,
+    };
+    assert_eq!(agent_port_read_floor(&untiered, false), None);
+
+    // High 1 fix: NeverTiered MUST trigger persisting ① in the approval transaction.
+    assert!(should_persist_initial_personal_seat_tier1(
+        RawChannelReadGrantState::NeverTiered
+    ));
+
+    // Once persisted as a live ① (`mention_thread`) row, turning the access layer off
+    // keeps both Agent Port and worker locked to ① (`MentionThreads`).
+    let persisted_tier1 = ChannelReadGrantSnapshot {
+        effective_tier: ChannelReadTier::MentionThread,
+        live_grant: Some(AgentChannelReadGrant {
+            id: Uuid::from_u128(5),
+            workspace_id: ws,
+            channel_id: ch,
+            agent_member_id: agent,
+            tier: ChannelReadTier::MentionThread,
+            grant_source: ChannelReadGrantSource::DirectChannelAdd,
+            approved_by_member_id: Some(admin),
+            approved_at,
+            approved_at_ms: approved_at.timestamp_millis(),
+            revoked_by_member_id: None,
+            revoked_at: None,
+            revoked_at_ms: None,
+        }),
+        last_revoked_at_ms: None,
+    };
+    assert_eq!(
+        agent_port_read_floor(&persisted_tier1, false),
+        Some(AgentPortReadFloor::MentionThreads)
+    );
+    assert_eq!(
+        worker_read_floor(Some("mention_thread"), Some(approved_at), false, false),
+        Some(AgentPortReadFloor::MentionThreads)
+    );
+    assert_eq!(
+        momo_agent::teammate_call::reported_read_tier(agent_port_read_floor(
+            &persisted_tier1,
+            false
+        )),
+        ChannelReadTier::MentionThread
+    );
+
+    // Existing separate approvals (② / ③) and revocations MUST NOT be overwritten.
+    for tier in [
+        ChannelReadTier::MentionThread,
+        ChannelReadTier::SinceApproved,
+        ChannelReadTier::History,
+    ] {
+        assert!(!should_persist_initial_personal_seat_tier1(
+            RawChannelReadGrantState::Live {
+                id: Uuid::from_u128(6),
+                tier,
+                approved_at_ms: approved_at.timestamp_millis(),
+            }
+        ));
+    }
+    assert!(!should_persist_initial_personal_seat_tier1(
+        RawChannelReadGrantState::RevokedOnly
+    ));
+    let revoked_only = ChannelReadGrantSnapshot {
+        effective_tier: ChannelReadTier::MentionThread,
+        live_grant: None,
+        last_revoked_at_ms: Some(approved_at.timestamp_millis()),
+    };
+    assert_eq!(
+        agent_port_read_floor(&revoked_only, false),
+        Some(AgentPortReadFloor::MentionThreads)
     );
 }

@@ -565,7 +565,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
-        .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key);
+        .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
+        .with_live_activity_enabled(config.live_activity_enabled)
+        .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())
+        .with_apns_env(config.apns_env.clone());
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {

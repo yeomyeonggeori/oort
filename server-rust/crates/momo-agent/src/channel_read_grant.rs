@@ -708,6 +708,61 @@ pub async fn lock_live_channel_read_grant_in_tx(
     row.as_ref().map(decode_grant_row).transpose()
 }
 
+/// Whether approving a personal external agent seat request must persist an
+/// initial ① (`mention_thread`) floor row in `agent_channel_read_grant` inside
+/// the same transaction (ADR-0162 N2 · 증보 13 PX2, ADR-0229 D3).
+///
+/// * `NeverTiered` → `true`: persist ① so turning off the channel access layer
+///   later never reopens the seat to unrestricted channel history.
+/// * `Live { .. }` → `false`: preserve any existing separate read grant.
+/// * `RevokedOnly` → `false`: preserve any existing revocation (already
+///   enforces ① even when the access layer is off).
+/// * `Unresolvable` → `false`: never mask a corrupt grant row.
+pub const fn should_persist_initial_personal_seat_tier1(state: RawChannelReadGrantState) -> bool {
+    matches!(state, RawChannelReadGrantState::NeverTiered)
+}
+
+/// Persist an initial ① (`mention_thread`) channel read floor for a newly
+/// approved personal seat inside the approval transaction, **only** when the
+/// `(channel_id, agent_member_id)` seat has no prior live or revoked rows in
+/// `agent_channel_read_grant` (ADR-0162 N2 · 증보 13 PX2, ADR-0229 D3).
+///
+/// Preserves any existing separate approval (`Live`) or revocation
+/// (`RevokedOnly`) untouched (`WHERE NOT EXISTS (...)`). Returns `Some(grant)`
+/// if the ① floor row was inserted, or `None` if a row already existed.
+pub async fn ensure_initial_mention_thread_read_grant_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    approved_by_member_id: Uuid,
+) -> Result<Option<AgentChannelReadGrant>, DbError> {
+    let row = sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, \
+            approved_by_member_id, approved_at) \
+         SELECT $1, $2, $3, $4, $5, $6, clock_timestamp() \
+          WHERE NOT EXISTS ( \
+            SELECT 1 \
+              FROM agent_channel_read_grant g \
+             WHERE g.workspace_id = $1 \
+               AND g.channel_id = $2 \
+               AND g.agent_member_id = $3 \
+          ) \
+         RETURNING id, workspace_id, channel_id, agent_member_id, tier, grant_source, \
+                   approved_by_member_id, approved_at, revoked_by_member_id, revoked_at",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
+    .bind(ChannelReadTier::MentionThread.as_str())
+    .bind(ChannelReadGrantSource::DirectChannelAdd.as_str())
+    .bind(approved_by_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.as_ref().map(decode_grant_row).transpose()
+}
+
 /// Insert one direct-add channel read grant (R30). Caller has already verified
 /// permissions, team classification, channel liveness, and absence of an
 /// existing live grant inside the same tenant transaction.
@@ -1369,6 +1424,60 @@ mod tests {
         };
         assert_eq!(agent_port_read_floor(&untiered, false), None);
         assert_eq!(agent_port_read_floor(&untiered, true), one);
+    }
+
+    /// #7526 High 1 (ADR-0162 N2 · PX2, ADR-0229 D3): a newly approved personal
+    /// seat with no prior rows must persist ① (`mention_thread`) so turning off
+    /// the access layer later still enforces ①, while existing separate grants
+    /// and revocations are preserved untouched.
+    #[test]
+    fn initial_personal_seat_tier1_persistence_targets_never_tiered_only_and_survives_layer_off() {
+        let approved_at = base_time();
+        assert!(should_persist_initial_personal_seat_tier1(
+            RawChannelReadGrantState::NeverTiered
+        ));
+        for tier in ChannelReadTier::ALL {
+            assert!(!should_persist_initial_personal_seat_tier1(
+                RawChannelReadGrantState::Live {
+                    id: Uuid::from_u128(10),
+                    tier,
+                    approved_at_ms: approved_at.timestamp_millis(),
+                }
+            ));
+        }
+        assert!(!should_persist_initial_personal_seat_tier1(
+            RawChannelReadGrantState::RevokedOnly
+        ));
+        assert!(!should_persist_initial_personal_seat_tier1(
+            RawChannelReadGrantState::Unresolvable
+        ));
+
+        let persisted_tier1 = ChannelReadGrantSnapshot {
+            effective_tier: ChannelReadTier::MentionThread,
+            live_grant: Some(AgentChannelReadGrant {
+                id: Uuid::from_u128(200),
+                workspace_id: Uuid::from_u128(1),
+                channel_id: CH_A,
+                agent_member_id: Uuid::from_u128(2),
+                tier: ChannelReadTier::MentionThread,
+                grant_source: ChannelReadGrantSource::DirectChannelAdd,
+                approved_by_member_id: Some(Uuid::from_u128(3)),
+                approved_at,
+                approved_at_ms: approved_at.timestamp_millis(),
+                revoked_by_member_id: None,
+                revoked_at: None,
+                revoked_at_ms: None,
+            }),
+            last_revoked_at_ms: None,
+        };
+        assert_eq!(
+            agent_port_read_floor(&persisted_tier1, false),
+            Some(AgentPortReadFloor::MentionThreads)
+        );
+        assert_eq!(
+            agent_port_read_floor(&persisted_tier1, true),
+            Some(AgentPortReadFloor::MentionThreads)
+        );
     }
 
     /// #7023 — the worker's floor is the Agent Port's floor, read from the definer function's three

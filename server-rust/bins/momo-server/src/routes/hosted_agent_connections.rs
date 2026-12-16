@@ -10,8 +10,10 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_agent::{
     agent_connection_manager_authorizes, create_agent_identity_in_tx,
-    load_agent_subject_any_status_in_tx, load_raw_channel_read_grant_for_quick_add_in_tx,
-    member_qualification_in_tx, set_agent_paused_in_tx, AgentCreation, NewAgentMember,
+    ensure_initial_mention_thread_read_grant_in_tx, load_agent_subject_any_status_in_tx,
+    load_raw_channel_read_grant_for_quick_add_in_tx, member_qualification_in_tx,
+    set_agent_paused_in_tx, should_persist_initial_personal_seat_tier1, AgentCreation,
+    NewAgentMember, RawChannelReadGrantState,
 };
 use momo_auth::{
     acknowledge_hosted_artifact_in_tx, active_workspace_role, active_workspace_role_for_update,
@@ -1776,7 +1778,7 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
     agent_member_id: Uuid,
     channel_id: Uuid,
     access_layer_enabled: bool,
-) -> Result<Result<(), ApiError>, DbError> {
+) -> Result<Result<RawChannelReadGrantState, ApiError>, DbError> {
     let conn_row = sqlx::query(
         "SELECT status::text AS status, \
                 (proved_at IS NOT NULL) AS proved, \
@@ -1899,7 +1901,7 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
         map_raw_read_grant(raw_read_state),
         access_layer_enabled,
     ) {
-        Ok(_) => Ok(Ok(())),
+        Ok(_) => Ok(Ok(raw_read_state)),
         Err(QuickAddScopeError::ReadTierUnresolvable) => Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
             CODE_READ_TIER_UNRESOLVABLE,
@@ -2048,7 +2050,7 @@ pub async fn decide_seat_request(
                     )));
                 }
                 let status = if approve {
-                    if let Err(err) = verify_personal_seat_permissions_for_approval_in_tx(
+                    let raw_read_state = match verify_personal_seat_permissions_for_approval_in_tx(
                         conn,
                         workspace_id,
                         seat.connection_id,
@@ -2058,8 +2060,9 @@ pub async fn decide_seat_request(
                     )
                     .await?
                     {
-                        return Ok(Err(err));
-                    }
+                        Ok(state) => state,
+                        Err(err) => return Ok(Err(err)),
+                    };
                     let granted = momo_auth::grant_hosted_channels_in_tx(
                         conn,
                         workspace_id,
@@ -2074,6 +2077,21 @@ pub async fn decide_seat_request(
                             StatusCode::CONFLICT,
                             "the connection is not active or cannot be seated in this channel",
                         )));
+                    }
+                    // ADR-0162 N2 · 증보 13 PX2 · ADR-0229 D3 (#7526 High 1): persist the
+                    // initial ① (`mention_thread`) floor in the same transaction for seats
+                    // with no prior read-grant rows so turning off the access layer later
+                    // never reopens past channel history. Existing live grants and revocations
+                    // are preserved untouched.
+                    if should_persist_initial_personal_seat_tier1(raw_read_state) {
+                        ensure_initial_mention_thread_read_grant_in_tx(
+                            conn,
+                            workspace_id,
+                            seat.channel_id,
+                            seat.agent_member_id,
+                            actor,
+                        )
+                        .await?;
                     }
                     "approved"
                 } else {

@@ -27,6 +27,9 @@ use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, 
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+const AGENT_PORT_PATH: &str = "/v1/mcp/agent-port";
+const AGENT_PORT_PROTOCOL_VERSION: &str = "2026-07-28";
+
 const PERSONAL_READ_SCOPES: &[&str] = &[
     "agent:port:connect",
     "agent:inbox:read",
@@ -54,6 +57,7 @@ struct PersonalConnSeed {
     connection_id: Uuid,
     token_id: Uuid,
     handle: String,
+    bearer: String,
 }
 
 impl World {
@@ -80,6 +84,9 @@ impl World {
         )
         .with_rate_limit(RateLimitConfig::default())
         .with_agent_port(AgentPortConfig {
+            per_token_limit: 0,
+            per_agent_limit: 0,
+            per_ip_limit: 0,
             hosted_delivery_enabled: true,
             subscription_agents_enabled: true,
             ..Default::default()
@@ -169,6 +176,11 @@ impl World {
     ) -> PersonalConnSeed {
         let (agent, conn, tok) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let handle = format!("p{}", &agent.simple().to_string()[..10]);
+        let bearer = format!(
+            "momo_agent_v1.{ws}.{}{}",
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple()
+        );
         let scopes_sql = format!(
             "ARRAY[{}]::text[]",
             scopes
@@ -197,7 +209,7 @@ impl World {
                        '{owner}', now(), ARRAY[]::uuid[], {scopes_sql}, '{owner}'); \
              INSERT INTO token (id, workspace_id, kind, actor_member_id, token_hash, scopes, label, \
                                 credential_class, hosted_connection_id, audience, created_by) \
-               VALUES ('{tok}', '{ws}', 'agent_bearer', '{agent}', digest('{conn}-sr', 'sha256'), \
+               VALUES ('{tok}', '{ws}', 'agent_bearer', '{agent}', digest('{bearer}', 'sha256'), \
                        {scopes_sql}, 'hosted agent port', 'hosted_active', '{conn}', \
                        '{HOSTED_AGENT_PORT_AUDIENCE}', '{owner}'); \
              UPDATE hosted_agent_connection SET status = 'active', proved_at = now(), \
@@ -212,6 +224,7 @@ impl World {
             connection_id: conn,
             token_id: tok,
             handle,
+            bearer,
         }
     }
 
@@ -282,6 +295,116 @@ impl World {
         let status = resp.status().as_u16();
         let body: Value = resp.json().await.unwrap();
         (status, body)
+    }
+
+    async fn seed_channel_message(
+        &self,
+        channel_id: Uuid,
+        author_id: Uuid,
+        body: &str,
+        age_seconds: i64,
+        root_id: Option<Uuid>,
+        mention_agent: Option<Uuid>,
+    ) -> Uuid {
+        let props = match mention_agent {
+            Some(agent_id) => {
+                json!({"mention_member_ids": [agent_id.to_string().to_uppercase()]})
+            }
+            None => json!({}),
+        };
+        let msg_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO message (workspace_id, channel_id, author_member_id, seq, body, \
+                 client_msg_id, hlc_ts, hlc_count, created_at, root_id, props) \
+              SELECT $1, $2, $3, COALESCE(max(seq), 0) + 1, $4, gen_random_uuid(), 1, 0, \
+                     now() - make_interval(secs => $5::double precision), $6, $7 \
+                FROM message WHERE channel_id = $2 \
+              RETURNING id",
+        )
+        .bind(self.ws)
+        .bind(channel_id)
+        .bind(author_id)
+        .bind(body)
+        .bind(age_seconds as f64)
+        .bind(root_id)
+        .bind(props)
+        .fetch_one(&self.su)
+        .await
+        .expect("seed channel message");
+        sqlx::query(
+            "UPDATE channel_seq SET last_seq = GREATEST(last_seq, \
+                (SELECT COALESCE(max(seq), 0) FROM message m WHERE m.channel_id = channel_seq.channel_id)) \
+              WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(self.ws)
+        .bind(channel_id)
+        .execute(&self.su)
+        .await
+        .expect("sync channel_seq");
+        msg_id
+    }
+
+    async fn agent_port_conversation_read(&self, bearer: &str, channel_id: Uuid) -> HashSet<Uuid> {
+        let body = json!({
+            "jsonrpc": "2.0",
+            "id": Uuid::new_v4().to_string(),
+            "method": "tools/call",
+            "params": {
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": AGENT_PORT_PROTOCOL_VERSION,
+                    "io.modelcontextprotocol/clientCapabilities": {}
+                },
+                "name": "oort_conversation_read",
+                "arguments": { "channelId": channel_id, "limit": 100 }
+            }
+        });
+        let resp = self
+            .http
+            .post(format!("{}{AGENT_PORT_PATH}", self.base))
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", AGENT_PORT_PROTOCOL_VERSION)
+            .header("mcp-method", "tools/call")
+            .header("mcp-name", "oort_conversation_read")
+            .bearer_auth(bearer)
+            .json(&body)
+            .send()
+            .await
+            .expect("oort_conversation_read responds");
+        assert_eq!(resp.status().as_u16(), 200);
+        let value: Value = resp.json().await.expect("JSON-RPC body");
+        assert!(value["error"].is_null(), "{value}");
+        value["result"]["structuredContent"]["messages"]
+            .as_array()
+            .unwrap_or_else(|| panic!("expected messages array: {value}"))
+            .iter()
+            .map(|m| Uuid::parse_str(m["id"].as_str().unwrap()).unwrap())
+            .collect()
+    }
+
+    async fn wait_for_lock_waiter(&self, blocker_pid: i32) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 \
+                     FROM pg_stat_activity \
+                    WHERE wait_event_type = 'Lock' \
+                      AND $1 = ANY(pg_blocking_pids(pid)) \
+                 )",
+            )
+            .bind(blocker_pid)
+            .fetch_one(&self.su)
+            .await
+            .unwrap();
+            if waiting {
+                return;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "decision query never blocked on lock held by backend pid {blocker_pid}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 
     async fn seed_dev_token(&self, ws: Uuid, owner_id: Uuid) -> String {
@@ -1196,6 +1319,20 @@ async fn high1_access_layer_off_blocks_never_tiered_personal_read_seat_and_prese
             &req_read_id,
         )
         .await;
+    let grants_after_refusal: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(w_off.ws)
+    .bind(ch_read)
+    .bind(personal_read.agent_id)
+    .fetch_one(&w_off.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        grants_after_refusal, 0,
+        "refused approval must write zero agent_channel_read_grant rows"
+    );
 
     // Contrast control: `req_no_read_id` (no `messages:read`) approves cleanly even with layer OFF.
     let (dst_no_read, body_no_read) = w_off
@@ -1244,6 +1381,240 @@ async fn high1_access_layer_off_blocks_never_tiered_personal_read_seat_and_prese
     .await
     .unwrap();
     assert_eq!(audit_rows, 1);
+
+    // High 1 (r2): approval MUST have persisted tier ① (`mention_thread`) in the same
+    // transaction so turning the channel access layer OFF afterwards still restricts
+    // real Agent Port `oort_conversation_read` to the calling message and its thread.
+    let persisted_tier: Option<(String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT tier, approved_by_member_id FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND revoked_at IS NULL",
+    )
+    .bind(w_on.ws)
+    .bind(ch_read)
+    .bind(personal_read.agent_id)
+    .fetch_optional(&w_on.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        persisted_tier,
+        Some(("mention_thread".to_string(), Some(admin.id))),
+        "personal seat approval must persist tier ① (`mention_thread`) in the same transaction"
+    );
+
+    // Seed unrelated past messages and one calling thread in `ch_read`.
+    let past_plain = w_on
+        .seed_channel_message(
+            ch_read,
+            requester.id,
+            "unrelated past message",
+            300,
+            None,
+            None,
+        )
+        .await;
+    let past_other_reply = w_on
+        .seed_channel_message(
+            ch_read,
+            admin.id,
+            "unrelated past thread reply",
+            240,
+            Some(past_plain),
+            None,
+        )
+        .await;
+    let called_msg = w_on
+        .seed_channel_message(
+            ch_read,
+            requester.id,
+            &format!("@{} please help here", personal_read.handle),
+            120,
+            None,
+            Some(personal_read.agent_id),
+        )
+        .await;
+    sqlx::query(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, trigger_message_id, status) \
+         VALUES ($1, $2, $3, $4, 'succeeded')",
+    )
+    .bind(w_on.ws)
+    .bind(personal_read.agent_id)
+    .bind(ch_read)
+    .bind(called_msg)
+    .execute(&w_on.su)
+    .await
+    .unwrap();
+    let called_reply = w_on
+        .seed_channel_message(
+            ch_read,
+            admin.id,
+            "follow-up in called thread",
+            60,
+            Some(called_msg),
+            None,
+        )
+        .await;
+
+    // Turn the access layer BACK OFF on the same DB and perform a real Agent Port conversation read.
+    // On the old code (no persisted ① row), `oort_conversation_read` returns all 4 messages.
+    let visible_when_off = w_off
+        .agent_port_conversation_read(&personal_read.bearer, ch_read)
+        .await;
+    assert_eq!(
+        visible_when_off,
+        HashSet::from([called_msg, called_reply]),
+        "turning access layer off after approval must keep ①: called thread only, zero past history (leaked: past_plain={past_plain}, past_other_reply={past_other_reply})"
+    );
+    assert!(!visible_when_off.contains(&past_plain));
+    assert!(!visible_when_off.contains(&past_other_reply));
+
+    // Contrast 1: existing separate approval (② `since_approved`) is preserved untouched.
+    let ch_existing_tier2 = w_on.channel("existing-tier2", "public", true).await;
+    w_on.seat(ch_existing_tier2, requester.id, "member").await;
+    w_on.seat(ch_existing_tier2, admin.id, "member").await;
+    let existing_grant_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'since_approved', 'direct_channel_add', $4) \
+         RETURNING id",
+    )
+    .bind(w_on.ws)
+    .bind(ch_existing_tier2)
+    .bind(personal_read.agent_id)
+    .bind(admin.id)
+    .fetch_one(&w_on.su)
+    .await
+    .unwrap();
+    let (st_t2, req_t2) = w_on
+        .request_seat(
+            w_on.ws,
+            &requester.token,
+            personal_read.connection_id,
+            ch_existing_tier2,
+        )
+        .await;
+    assert_eq!(st_t2, 201, "{req_t2}");
+    let req_t2_id = req_t2["seatRequestId"].as_str().unwrap().to_string();
+    let (dst_t2, body_t2) = w_on
+        .decide_seat(w_on.ws, &admin.token, &req_t2_id, true)
+        .await;
+    assert_eq!(dst_t2, 200, "{body_t2}");
+    let preserved_grant: (Uuid, String) = sqlx::query_as(
+        "SELECT id, tier FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND revoked_at IS NULL",
+    )
+    .bind(w_on.ws)
+    .bind(ch_existing_tier2)
+    .bind(personal_read.agent_id)
+    .fetch_one(&w_on.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        preserved_grant,
+        (existing_grant_id, "since_approved".to_string()),
+        "existing separate read grant must be preserved on seat approval"
+    );
+
+    // Contrast 2: existing revocation (`RevokedOnly`) is preserved (0 new live rows) and
+    // keeps enforcing ① even when the access layer is off.
+    let ch_revoked = w_on.channel("existing-revoked", "public", true).await;
+    w_on.seat(ch_revoked, requester.id, "member").await;
+    w_on.seat(ch_revoked, admin.id, "member").await;
+    sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4)",
+    )
+    .bind(w_on.ws)
+    .bind(ch_revoked)
+    .bind(personal_read.agent_id)
+    .bind(admin.id)
+    .execute(&w_on.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE agent_channel_read_grant \
+            SET revoked_at = GREATEST(clock_timestamp(), approved_at), \
+                revoked_by_member_id = $4 \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND revoked_at IS NULL",
+    )
+    .bind(w_on.ws)
+    .bind(ch_revoked)
+    .bind(personal_read.agent_id)
+    .bind(admin.id)
+    .execute(&w_on.su)
+    .await
+    .unwrap();
+    let (st_rev, req_rev) = w_on
+        .request_seat(
+            w_on.ws,
+            &requester.token,
+            personal_read.connection_id,
+            ch_revoked,
+        )
+        .await;
+    assert_eq!(st_rev, 201, "{req_rev}");
+    let req_rev_id = req_rev["seatRequestId"].as_str().unwrap().to_string();
+    let (dst_rev, body_rev) = w_on
+        .decide_seat(w_on.ws, &admin.token, &req_rev_id, true)
+        .await;
+    assert_eq!(dst_rev, 200, "{body_rev}");
+    let live_rows_after_revoked_approve: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND revoked_at IS NULL",
+    )
+    .bind(w_on.ws)
+    .bind(ch_revoked)
+    .bind(personal_read.agent_id)
+    .fetch_one(&w_on.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        live_rows_after_revoked_approve, 0,
+        "existing revocation must be preserved with zero new live rows"
+    );
+    let rev_past = w_on
+        .seed_channel_message(
+            ch_revoked,
+            requester.id,
+            "revoked room past",
+            200,
+            None,
+            None,
+        )
+        .await;
+    let rev_call = w_on
+        .seed_channel_message(
+            ch_revoked,
+            requester.id,
+            &format!("@{} in revoked room", personal_read.handle),
+            60,
+            None,
+            Some(personal_read.agent_id),
+        )
+        .await;
+    sqlx::query(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, trigger_message_id, status) \
+         VALUES ($1, $2, $3, $4, 'succeeded')",
+    )
+    .bind(w_on.ws)
+    .bind(personal_read.agent_id)
+    .bind(ch_revoked)
+    .bind(rev_call)
+    .execute(&w_on.su)
+    .await
+    .unwrap();
+    let visible_revoked_off = w_off
+        .agent_port_conversation_read(&personal_read.bearer, ch_revoked)
+        .await;
+    assert_eq!(
+        visible_revoked_off,
+        HashSet::from([rev_call]),
+        "revoked seat keeps ① floor even with access layer off (must not leak {rev_past})"
+    );
 }
 
 /// High 2 (ADR-0162 증보 13 PX2 · AC 4): if the decider's workspace admin role
@@ -1274,6 +1645,10 @@ async fn high2_concurrent_demotion_or_channel_leave_blocks_approval_with_zero_ef
 
     // Case A: Concurrent workspace role demotion holds lock on `workspace_membership`.
     let mut tx_demote = w.su.begin().await.unwrap();
+    let demote_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_demote)
+        .await
+        .unwrap();
     sqlx::query(
         "UPDATE workspace_membership SET role = 'member' \
           WHERE workspace_id = $1 AND member_id = $2",
@@ -1304,12 +1679,13 @@ async fn high2_concurrent_demotion_or_channel_leave_blocks_approval_with_zero_ef
         (status, body)
     });
 
-    assert!(
-        tokio::time::timeout(Duration::from_millis(120), &mut decide_a)
-            .await
-            .is_err(),
-        "decision must wait on decider's locked workspace_membership row rather than reading stale admin role"
-    );
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(demote_pid) => {}
+        finished = &mut decide_a => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on locked workspace_membership row");
+        }
+    }
     tx_demote.commit().await.unwrap();
     let (st_a, body_a) = decide_a.await.unwrap();
     assert_eq!(
@@ -1331,6 +1707,10 @@ async fn high2_concurrent_demotion_or_channel_leave_blocks_approval_with_zero_ef
     .unwrap();
 
     let mut tx_leave = w.su.begin().await.unwrap();
+    let leave_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_leave)
+        .await
+        .unwrap();
     sqlx::query(
         "UPDATE membership SET left_at = now() \
           WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
@@ -1362,12 +1742,13 @@ async fn high2_concurrent_demotion_or_channel_leave_blocks_approval_with_zero_ef
         (status, body)
     });
 
-    assert!(
-        tokio::time::timeout(Duration::from_millis(120), &mut decide_b)
-            .await
-            .is_err(),
-        "decision must wait on decider's locked channel membership row rather than reading stale EXISTS"
-    );
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(leave_pid) => {}
+        finished = &mut decide_b => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on locked channel membership row");
+        }
+    }
     tx_leave.commit().await.unwrap();
     let (st_b, body_b) = decide_b.await.unwrap();
     assert_eq!(

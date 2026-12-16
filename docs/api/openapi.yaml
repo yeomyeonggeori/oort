@@ -7196,6 +7196,389 @@ paths:
                   summary: Stored channel read tier cannot be resolved (fail-closed)
                   value: {error: {message: "stored channel read tier cannot be resolved; use the standard approval path", code: "read_tier_unresolvable"}}
 
+  /v1/workspaces/{workspaceId}/devices/{deviceId}/live-activity:
+    put:
+      tags: [notifications]
+      operationId: putDeviceLiveActivity
+      summary: Register, rotate, or atomically replace the single active Live Activity token on one iOS device (ADR-0204 증보 8, #7520).
+      description: >
+        Requires `MOMO_LIVE_ACTIVITY_ENABLED=true`, a full human app session (`FullPersonSession`),
+        an active non-deleted human workspace member, an iOS device owned by the caller in the same
+        workspace, and a non-terminal agent run requested by the caller (`ActiveRunScope::Mine`) in an
+        unarchived channel the caller actively belongs to. Rejects agent bearers, work hosts,
+        developer tokens/CLI, `push_fetch`, `push_action`, regular alert push tokens, non-iOS
+        devices, mismatched APNs environments, foreign bundle topics, finished runs, and previously
+        closed activity IDs. Every response sets `Cache-Control: no-store` and never returns raw
+        `activityPushToken` (only 8-char `tokenSuffix`). Status is computed by the single reducer:
+        `queued`/`claimed`/`running`/`paused`, `awaiting_approval` ONLY when the caller can approve
+        the pending approval (otherwise masked as `running`), and terminal codes
+        `succeeded`/`failed`/`timed_out`/`cancelled`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: deviceId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PutLiveActivityRequest"}
+            examples:
+              initialRegister:
+                summary: Initial registration for activity A
+                value:
+                  runId: "55555555-5555-5555-5555-555555555555"
+                  activityId: "8F6E2A1C-4B2D-4C11-9E02-112233445566"
+                  activityPushToken: "0000000000000000000000000000000000000000000000000000000000000001"
+                  apnsEnv: "production"
+                  apnsTopic: "app.momo.ios.push-type.liveactivity"
+              rotateToken:
+                summary: Token rotation on the same active activity A
+                value:
+                  runId: "55555555-5555-5555-5555-555555555555"
+                  activityId: "8F6E2A1C-4B2D-4C11-9E02-112233445566"
+                  activityPushToken: "0000000000000000000000000000000000000000000000000000000000000002"
+                  apnsEnv: "production"
+                  apnsTopic: "app.momo.ios.push-type.liveactivity"
+              replaceWithActivityB:
+                summary: Atomic replacement of activity A with activity B on the same iOS device
+                value:
+                  runId: "66666666-6666-6666-6666-666666666666"
+                  activityId: "9A7F3B2D-5C3E-4D22-AF13-223344556677"
+                  activityPushToken: "0000000000000000000000000000000000000000000000000000000000000003"
+                  apnsEnv: "production"
+                  apnsTopic: "app.momo.ios.push-type.liveactivity"
+      responses:
+        "200":
+          description: Idempotent repeat or token rotation on the same active activity (`selectedAtMs` and `expiresAtMs` unchanged).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PutLiveActivityResponse"}
+              examples:
+                rotated:
+                  summary: Token rotated on activity A (active row count remains 1)
+                  value:
+                    liveActivity:
+                      id: "019b2c10-4b2a-7c10-8a11-000000000001"
+                      deviceId: "22222222-2222-2222-2222-222222222222"
+                      runId: "55555555-5555-5555-5555-555555555555"
+                      activityId: "8F6E2A1C-4B2D-4C11-9E02-112233445566"
+                      tokenSuffix: "00000002"
+                      apnsEnv: "production"
+                      status: "running"
+                      selectedAtMs: 1797340800000
+                      lastConfirmedAtMs: 1797340920000
+                      expiresAtMs: 1797369600000
+                      replacedPrevious: false
+        "201":
+          description: Initial registration or atomic replacement of a previous active Live Activity on this device.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PutLiveActivityResponse"}
+              examples:
+                created:
+                  summary: Initial registration for activity A
+                  value:
+                    liveActivity:
+                      id: "019b2c10-4b2a-7c10-8a11-000000000001"
+                      deviceId: "22222222-2222-2222-2222-222222222222"
+                      runId: "55555555-5555-5555-5555-555555555555"
+                      activityId: "8F6E2A1C-4B2D-4C11-9E02-112233445566"
+                      tokenSuffix: "00000001"
+                      apnsEnv: "production"
+                      status: "queued"
+                      selectedAtMs: 1797340800000
+                      lastConfirmedAtMs: 1797340800000
+                      expiresAtMs: 1797369600000
+                      replacedPrevious: false
+                replaced:
+                  summary: Activity B replaced activity A (A closed with activity_push_token=NULL)
+                  value:
+                    liveActivity:
+                      id: "019b2c10-4b2a-7c10-8a11-000000000002"
+                      deviceId: "22222222-2222-2222-2222-222222222222"
+                      runId: "66666666-6666-6666-6666-666666666666"
+                      activityId: "9A7F3B2D-5C3E-4D22-AF13-223344556677"
+                      tokenSuffix: "00000003"
+                      apnsEnv: "production"
+                      status: "claimed"
+                      selectedAtMs: 1797341000000
+                      lastConfirmedAtMs: 1797341000000
+                      expiresAtMs: 1797369800000
+                      replacedPrevious: true
+        "400":
+          description: "Validation failure (`invalid_request`: malformed UUID, activityId, hex token, apnsEnv, apnsTopic, or unknown JSON key)."
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                invalidRequest:
+                  value: {error: {message: "apnsTopic must match the server's Live Activity APNs topic", code: "invalid_request"}}
+        "401":
+          description: Session token expired or revoked mid-transaction (`token_revoked`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                tokenRevoked:
+                  value: {error: {message: "token has been revoked", code: "token_revoked"}}
+        "403":
+          description: Credential, workspace, member, device ownership, or run requester rejection (`forbidden` or `live_activity_requester_only`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                forbidden:
+                  value: {error: {message: "a full human app session is required", code: "forbidden"}}
+                requesterOnly:
+                  value: {error: {message: "only the run requester may register a live activity", code: "live_activity_requester_only"}}
+        "404":
+          description: Non-existent, foreign-workspace, dormant-foreign device, or non-visible/archived run (`not_found`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                notFound:
+                  value: {error: {message: "device not found", code: "not_found"}}
+        "409":
+          description: >
+            Conflict (`device_platform_not_ios`, `apns_env_mismatch`, `run_already_finished`,
+            `activity_already_ended`, `activity_run_mismatch`, `live_activity_token_conflict`,
+            `concurrent_live_activity_update`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                platformNotIos:
+                  value: {error: {message: "live activity requires an ios device", code: "device_platform_not_ios"}}
+                apnsEnvMismatch:
+                  value: {error: {message: "apns environment does not match device or server configuration", code: "apns_env_mismatch"}}
+                runAlreadyFinished:
+                  value: {error: {message: "agent run has already finished", code: "run_already_finished"}}
+                activityAlreadyEnded:
+                  value: {error: {message: "live activity has already ended", code: "activity_already_ended"}}
+                activityRunMismatch:
+                  value: {error: {message: "activityId is already bound to a different run", code: "activity_run_mismatch"}}
+                tokenConflict:
+                  summary: Opaque single conflict for cross-workspace/cross-device/regular push_token collisions
+                  value: {error: {message: "activity push token cannot be registered", code: "live_activity_token_conflict"}}
+                concurrentUpdate:
+                  value: {error: {message: "concurrent live activity update; retry", code: "concurrent_live_activity_update"}}
+        "413":
+          description: Request body exceeded the 4 KiB route ceiling (`payload_too_large`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                payloadTooLarge:
+                  value: {error: {message: "request body exceeds 4 KiB limit", code: "payload_too_large"}}
+        "429":
+          description: Per-device registration/rotation rate limit exceeded (`rate_limited`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+            Retry-After: {schema: {type: integer, minimum: 1}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                rateLimited:
+                  value: {error: {message: "too many live activity updates; retry shortly", code: "rate_limited"}}
+        "503":
+          description: Live Activity surface is disabled (`live_activity_disabled`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                disabled:
+                  value: {error: {message: "live activity is not enabled on this server", code: "live_activity_disabled"}}
+    get:
+      tags: [notifications]
+      operationId: getDeviceLiveActivity
+      summary: Read the caller's current active Live Activity and reduced status for one iOS device (ADR-0204 증보 8, #7520).
+      description: >
+        Foreground sync and offline-revocation reconciliation endpoint. Returns the active,
+        unexpired registration summary (never raw `activityPushToken`, zero names, zero free text)
+        with status reduced by the single reducer (`awaiting_approval` only when caller can approve,
+        otherwise masked as `running`), or `{"liveActivity": null}` when none is active or channel
+        visibility was lost. Always sets `Cache-Control: no-store`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: deviceId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Current active Live Activity summary or null.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GetLiveActivityResponse"}
+              examples:
+                approverSeesAwaitingApproval:
+                  summary: Caller is authorized to approve the pending approval
+                  value:
+                    liveActivity:
+                      id: "019b2c10-4b2a-7c10-8a11-000000000001"
+                      deviceId: "22222222-2222-2222-2222-222222222222"
+                      runId: "55555555-5555-5555-5555-555555555555"
+                      activityId: "8F6E2A1C-4B2D-4C11-9E02-112233445566"
+                      tokenSuffix: "00000001"
+                      apnsEnv: "production"
+                      status: "awaiting_approval"
+                      selectedAtMs: 1797340800000
+                      lastConfirmedAtMs: 1797341040000
+                      expiresAtMs: 1797369600000
+                      replacedPrevious: false
+                nonApproverMaskedAsRunning:
+                  summary: Run is awaiting an admin-only approval; non-admin requester sees running
+                  value:
+                    liveActivity:
+                      id: "019b2c10-4b2a-7c10-8a11-000000000001"
+                      deviceId: "22222222-2222-2222-2222-222222222222"
+                      runId: "55555555-5555-5555-5555-555555555555"
+                      activityId: "8F6E2A1C-4B2D-4C11-9E02-112233445566"
+                      tokenSuffix: "00000001"
+                      apnsEnv: "production"
+                      status: "running"
+                      selectedAtMs: 1797340800000
+                      lastConfirmedAtMs: 1797341040000
+                      expiresAtMs: 1797369600000
+                      replacedPrevious: false
+                noneActive:
+                  summary: No active registration (or stopped/revoked/expired)
+                  value:
+                    liveActivity: null
+        "401":
+          description: Session token revoked (`token_revoked`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "403":
+          description: Forbidden (`forbidden`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: Device not found (`not_found`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: Non-iOS device (`device_platform_not_ios`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: Live Activity surface is disabled (`live_activity_disabled`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+    delete:
+      tags: [notifications]
+      operationId: deleteDeviceLiveActivity
+      summary: Idempotently stop the active Live Activity on one iOS device and clear its raw token (ADR-0204 증보 8, #7520).
+      description: >
+        When `activityId` is supplied, closes the active row ONLY if its `activityId` matches,
+        so a late local stop from a replaced activity never closes the newer activity. Immediately
+        clears `activity_push_token = NULL`. Repeated calls are idempotent. Always sets
+        `Cache-Control: no-store`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: deviceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - name: activityId
+          in: query
+          required: false
+          description: Optional ActivityKit activity ID guard to ignore late deletes for already-replaced activities.
+          schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        "200":
+          description: Idempotent stop result.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DeleteLiveActivityResponse"}
+              examples:
+                ended:
+                  summary: Active registration stopped and raw token cleared
+                  value: {ended: true, activityId: "9A7F3B2D-5C3E-4D22-AF13-223344556677", endReason: "stopped_by_user"}
+                lateOldActivityIgnored:
+                  summary: Late DELETE carrying an older activityId leaves current active registration intact
+                  value: {ended: false, reason: "already_ended_or_replaced"}
+                repeatedNoActive:
+                  summary: Repeated DELETE when no active registration remains
+                  value: {ended: false}
+        "400":
+          description: Invalid query or path parameter (`invalid_request`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401":
+          description: Session token revoked (`token_revoked`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "403":
+          description: Forbidden (`forbidden`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: Device not found (`not_found`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: Non-iOS device or concurrent lock race (`device_platform_not_ios`, `concurrent_live_activity_update`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: Live Activity surface is disabled (`live_activity_disabled`).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+
   /v1/workspaces/{workspaceId}/teammate-forwards/{forwardId}/decision:
     post:
       tags: [agents]
@@ -38742,3 +39125,92 @@ components:
         effectiveReadApprovedAtMs: {type: integer, format: int64, nullable: true}
         reSeated: {type: boolean}
         jobsEnqueued: {type: integer, enum: [0]}
+
+    LiveActivityStatus:
+      type: string
+      description: >
+        Closed Live Activity status code computed by the single reducer (#7520, ADR-0204 증보 8).
+        `awaiting_approval` is emitted ONLY when the viewer can approve the pending approval
+        (otherwise masked as `running`). `delayed` and `ended` are reserved for remote delivery/dismissal.
+      enum:
+        - queued
+        - claimed
+        - running
+        - paused
+        - awaiting_approval
+        - delayed
+        - succeeded
+        - failed
+        - timed_out
+        - cancelled
+        - ended
+
+    PutLiveActivityRequest:
+      type: object
+      additionalProperties: false
+      required: [runId, activityId, activityPushToken, apnsEnv, apnsTopic]
+      properties:
+        runId: {type: string, format: uuid}
+        activityId: {type: string, minLength: 1, maxLength: 128}
+        activityPushToken:
+          type: string
+          minLength: 16
+          maxLength: 512
+          pattern: "^[0-9a-fA-F]+$"
+        apnsEnv: {type: string, enum: [sandbox, production]}
+        apnsTopic: {type: string, minLength: 1, maxLength: 256}
+
+    LiveActivityDto:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - deviceId
+        - runId
+        - activityId
+        - tokenSuffix
+        - apnsEnv
+        - status
+        - selectedAtMs
+        - lastConfirmedAtMs
+        - expiresAtMs
+        - replacedPrevious
+      properties:
+        id: {type: string, format: uuid}
+        deviceId: {type: string, format: uuid}
+        runId: {type: string, format: uuid}
+        activityId: {type: string, minLength: 1, maxLength: 128}
+        tokenSuffix: {type: string, minLength: 8, maxLength: 8, pattern: "^[0-9a-f]{8}$"}
+        apnsEnv: {type: string, enum: [sandbox, production]}
+        status: {$ref: "#/components/schemas/LiveActivityStatus"}
+        selectedAtMs: {type: integer, format: int64}
+        lastConfirmedAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64}
+        replacedPrevious: {type: boolean}
+
+    PutLiveActivityResponse:
+      type: object
+      additionalProperties: false
+      required: [liveActivity]
+      properties:
+        liveActivity: {$ref: "#/components/schemas/LiveActivityDto"}
+
+    GetLiveActivityResponse:
+      type: object
+      additionalProperties: false
+      required: [liveActivity]
+      properties:
+        liveActivity:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/LiveActivityDto"}
+
+    DeleteLiveActivityResponse:
+      type: object
+      additionalProperties: false
+      required: [ended]
+      properties:
+        ended: {type: boolean}
+        activityId: {type: string, minLength: 1, maxLength: 128}
+        endReason: {type: string, enum: [stopped_by_user]}
+        reason: {type: string, enum: [already_ended_or_replaced]}
