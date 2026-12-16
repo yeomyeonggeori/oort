@@ -5459,6 +5459,561 @@ export const catalog: MessageCatalog = {
       "value": "endsAt"
     }
   ],
+  "hostedAgents.quickAdd.accountPersonal": [
+    {
+      "type": 0,
+      "value": "我的个人账号 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeam": [
+    {
+      "type": 0,
+      "value": "外部团队连接 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.addAction": [
+    {
+      "type": 0,
+      "value": "添加到此频道"
+    }
+  ],
+  "hostedAgents.quickAdd.addedToChannel": [
+    {
+      "type": 0,
+      "value": "已加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.quickAdd.adding": [
+    {
+      "type": 0,
+      "value": "正在添加"
+    }
+  ],
+  "hostedAgents.quickAdd.alreadyInChannel": [
+    {
+      "type": 0,
+      "value": "已在此频道"
+    }
+  ],
+  "hostedAgents.quickAdd.channelAddDescription": [
+    {
+      "type": 0,
+      "value": "向 #"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 添加工作区成员或智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelInfoAddMember": [
+    {
+      "type": 0,
+      "value": "添加成员"
+    }
+  ],
+  "hostedAgents.quickAdd.channelLimitReached": [
+    {
+      "type": 0,
+      "value": "此连接已达到可批准频道数上限(50个)。"
+    }
+  ],
+  "hostedAgents.quickAdd.chipPersonal": [
+    {
+      "type": 0,
+      "value": "个人"
+    }
+  ],
+  "hostedAgents.quickAdd.chipTeam": [
+    {
+      "type": 0,
+      "value": "团队"
+    }
+  ],
+  "hostedAgents.quickAdd.confidentialPersonalNotice": [
+    {
+      "type": 0,
+      "value": "这是机密频道。申请卡片会注明该信息，加入后也无法打开文件。"
+    }
+  ],
+  "hostedAgents.quickAdd.connectOther": [
+    {
+      "type": 0,
+      "value": "连接其他智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.disconnected": [
+    {
+      "type": 0,
+      "value": "连接已断开 · 请在连接设置中重新连接后再添加"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailDesktop": [
+    {
+      "type": 0,
+      "value": "已连接的智能体会显示在这里。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailPhone": [
+    {
+      "type": 0,
+      "value": "已连接的智能体会显示在这里。新建连接需要在桌面端完成。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无可直接添加的智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannel": [
+    {
+      "type": 0,
+      "value": "前往对话"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAvailableGroup": [
+    {
+      "type": 0,
+      "value": "现可连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideConnectAction": [
+    {
+      "type": 0,
+      "value": "连接方法"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogDescription": [
+    {
+      "type": 0,
+      "value": "引入外部服务的智能体。连接完成后会显示在添加成员列表中。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogTitle": [
+    {
+      "type": 0,
+      "value": "连接智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsDetail": [
+    {
+      "type": 0,
+      "value": "正在验证免复制 OAuth 连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsName": [
+    {
+      "type": 0,
+      "value": "Dots"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericDetail": [
+    {
+      "type": 0,
+      "value": "团队或个人 · 将 MCP 地址和连接凭据填入外部服务"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericName": [
+    {
+      "type": 0,
+      "value": "通用连接 (Agent Port)"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokDetail": [
+    {
+      "type": 0,
+      "value": "团队用 · 配置连接器后切换为正式凭据"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokName": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "hostedAgents.quickAdd.guideLogoNotice": [
+    {
+      "type": 0,
+      "value": "仅在确认官方来源与使用条款后显示产品徽标，确认前显示默认图标。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseDetail": [
+    {
+      "type": 0,
+      "value": "正在测试兼容性，完成后可在此直接连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseName": [
+    {
+      "type": 0,
+      "value": "Muse"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleDetail": [
+    {
+      "type": 0,
+      "value": "正在确认安装方式"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleName": [
+    {
+      "type": 0,
+      "value": "Pickle"
+    }
+  ],
+  "hostedAgents.quickAdd.guideTestingGroup": [
+    {
+      "type": 0,
+      "value": "测试中"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddCount": [
+    {
+      "type": 0,
+      "value": "未加入 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddHint": [
+    {
+      "type": 0,
+      "value": "不会作为消息发送"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddRow": [
+    {
+      "type": 0,
+      "value": "添加智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroup": [
+    {
+      "type": 0,
+      "value": "我的智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroupNote": [
+    {
+      "type": 0,
+      "value": "需管理员批准"
+    }
+  ],
+  "hostedAgents.quickAdd.noApproverInChannel": [
+    {
+      "type": 0,
+      "value": "暂无审批人 · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中没有其他工作区管理员。管理员加入后即可决定。"
+    }
+  ],
+  "hostedAgents.quickAdd.offline": [
+    {
+      "type": 0,
+      "value": "当前离线，重新连接后即可添加。"
+    }
+  ],
+  "hostedAgents.quickAdd.pendingApprovalExists": [
+    {
+      "type": 0,
+      "value": "已有待处理的审批卡片，请先处理频道中的现有卡片。"
+    }
+  ],
+  "hostedAgents.quickAdd.permHistory": [
+    {
+      "type": 0,
+      "value": "读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 的历史消息，并在被提及时回复"
+    }
+  ],
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "权限已变更 · 已刷新列表"
+    }
+  ],
+  "hostedAgents.quickAdd.permMentionOnly": [
+    {
+      "type": 0,
+      "value": "仅在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 被提及时读取该消息并回复 · 不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permMentionThread": [
+    {
+      "type": 0,
+      "value": "仅在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 被提及时读取该消息与话题并回复 · 不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "初始仅我可调用 · 仅在被提及时运行，不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadOnly": [
+    {
+      "type": 0,
+      "value": "在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 仅以只读方式连接"
+    }
+  ],
+  "hostedAgents.quickAdd.permSinceApproved": [
+    {
+      "type": 0,
+      "value": "读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 批准后的消息，并在被提及时回复"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemory": [
+    {
+      "type": 0,
+      "value": "已开启团队记忆读取权限"
+    }
+  ],
+  "hostedAgents.quickAdd.personalRequiresRequest": [
+    {
+      "type": 0,
+      "value": "个人智能体只能通过申请方式添加到频道。"
+    }
+  ],
+  "hostedAgents.quickAdd.recheck": [
+    {
+      "type": 0,
+      "value": "重新确认"
+    }
+  ],
+  "hostedAgents.quickAdd.rechecking": [
+    {
+      "type": 0,
+      "value": "正在确认"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAction": [
+    {
+      "type": 0,
+      "value": "申请添加"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgain": [
+    {
+      "type": 0,
+      "value": "重新申请"
+    }
+  ],
+  "hostedAgents.quickAdd.requesting": [
+    {
+      "type": 0,
+      "value": "正在申请"
+    }
+  ],
+  "hostedAgents.quickAdd.requestNote": [
+    {
+      "type": 0,
+      "value": "申请后会在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 发布一张卡片，由频道中的其他工作区管理员批准。"
+    }
+  ],
+  "hostedAgents.quickAdd.requestUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认请求是否已发送"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedArchived": [
+    {
+      "type": 0,
+      "value": "已归档频道无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedChannel": [
+    {
+      "type": 0,
+      "value": "此频道无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedConfidential": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 是机密频道，无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedDm": [
+    {
+      "type": 0,
+      "value": "此会话无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedGuests": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 包含访客，无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持快速添加，请在「我的工具」卡片中申请。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedPhone": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持快速添加，请在桌面端使用申请窗口。"
+    }
+  ],
+  "hostedAgents.quickAdd.tabAgents": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.tabPeople": [
+    {
+      "type": 0,
+      "value": "成员"
+    }
+  ],
+  "hostedAgents.quickAdd.tabsLabel": [
+    {
+      "type": 0,
+      "value": "添加类型"
+    }
+  ],
+  "hostedAgents.quickAdd.teamAdminOnly": [
+    {
+      "type": 0,
+      "value": "团队智能体由工作区管理员添加到此频道，需要时请联系管理员。"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroup": [
+    {
+      "type": 0,
+      "value": "团队智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroupNote": [
+    {
+      "type": 0,
+      "value": "管理员可直接添加"
+    }
+  ],
+  "hostedAgents.quickAdd.unconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认是否已添加"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeReason": [
+    {
+      "type": 0,
+      "value": "请在连接设置中重新读取范围后再直接添加。"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeTitle": [
+    {
+      "type": 0,
+      "value": "无法确认读取范围"
+    }
+  ],
+  "hostedAgents.quickAdd.waitingForOtherAdmin": [
+    {
+      "type": 0,
+      "value": "等待批准 · 由 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中的其他工作区管理员决定"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,

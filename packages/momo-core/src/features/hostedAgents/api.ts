@@ -16,6 +16,12 @@ import {
   type HostedSeatListResult,
   type HostedSeatSendResult,
 } from "./seatRequest";
+import {
+  parseQuickAddApprove,
+  parseQuickAddList,
+  type QuickAddApproveResult,
+  type QuickAddListResult,
+} from "./quickAdd";
 
 // =============================================================================
 // REST client for hosted agent connections (ADR-0162 HAP-E3, openapi `agents`).
@@ -559,4 +565,45 @@ export async function listOwnHostedAgentSeatRequests(
 ): Promise<HostedSeatListResult> {
   const res = await seatExchange(`${connection(workspaceId, connectionId)}/seat-requests`, { method: "GET" });
   return res === null ? { kind: "failed" } : parseHostedSeatList(res.status, res.jsonOrNull(), connectionId);
+}
+
+// ---- 채널 팀 에이전트 빠른 추가 (ADR-0162 증보 17 · #7505 / #7506) ----------
+// 둘 다 던지지 않고 닫힌 결과(`./quickAdd`)를 돌려준다. `cache: "no-store"`, 로그 0.
+// previewToken 은 POST 본문 `{"previewToken": ...}` 외에 어디에도 쓰지 않는다.
+
+/** 채널별 팀 에이전트 빠른 추가 후보 목록 키. 방을 바꾸면 키가 달라져 이전 응답과 섞이지 않는다. */
+export function hostedTeamQuickAddQueryKey(workspaceId: string, channelId: string) {
+  return ["hosted-agents", "quick-add", workspaceId, channelId] as const;
+}
+
+function quickAddCollection(workspaceId: string, channelId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/hosted-team-agents`;
+}
+
+/** GET …/channels/{channel}/hosted-team-agents/addable — 공간 관리자 전용. */
+export async function listAddableHostedTeamAgents(
+  workspaceId: string,
+  channelId: string
+): Promise<QuickAddListResult> {
+  const res = await seatExchange(`${quickAddCollection(workspaceId, channelId)}/addable`, {
+    method: "GET",
+  });
+  return res === null ? { kind: "failed" } : parseQuickAddList(res.status, res.jsonOrNull(), channelId);
+}
+
+/** POST …/channels/{channel}/hosted-team-agents/{connection}/approve — 닫힌 1키 본문. */
+export async function approveHostedTeamAgentQuickAdd(
+  workspaceId: string,
+  channelId: string,
+  connectionId: string,
+  previewToken: string
+): Promise<QuickAddApproveResult> {
+  const path = `${quickAddCollection(workspaceId, channelId)}/${encodeURIComponent(connectionId)}/approve`;
+  const res = await seatExchange(path, {
+    method: "POST",
+    body: JSON.stringify({ previewToken }),
+  });
+  return res === null
+    ? { kind: "failed" }
+    : parseQuickAddApprove(res.status, res.jsonOrNull(), channelId, connectionId);
 }

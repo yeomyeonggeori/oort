@@ -5459,6 +5459,561 @@ export const catalog: MessageCatalog = {
       "value": "endsAt"
     }
   ],
+  "hostedAgents.quickAdd.accountPersonal": [
+    {
+      "type": 0,
+      "value": "我的個人帳號 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeam": [
+    {
+      "type": 0,
+      "value": "外部團隊連線 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.addAction": [
+    {
+      "type": 0,
+      "value": "新增至此頻道"
+    }
+  ],
+  "hostedAgents.quickAdd.addedToChannel": [
+    {
+      "type": 0,
+      "value": "已加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.quickAdd.adding": [
+    {
+      "type": 0,
+      "value": "新增中"
+    }
+  ],
+  "hostedAgents.quickAdd.alreadyInChannel": [
+    {
+      "type": 0,
+      "value": "已在此頻道"
+    }
+  ],
+  "hostedAgents.quickAdd.channelAddDescription": [
+    {
+      "type": 0,
+      "value": "將工作區成員或代理新增至 #"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelInfoAddMember": [
+    {
+      "type": 0,
+      "value": "新增成員"
+    }
+  ],
+  "hostedAgents.quickAdd.channelLimitReached": [
+    {
+      "type": 0,
+      "value": "此連線已達可核准頻道上限(50個)。"
+    }
+  ],
+  "hostedAgents.quickAdd.chipPersonal": [
+    {
+      "type": 0,
+      "value": "個人用"
+    }
+  ],
+  "hostedAgents.quickAdd.chipTeam": [
+    {
+      "type": 0,
+      "value": "團隊用"
+    }
+  ],
+  "hostedAgents.quickAdd.confidentialPersonalNotice": [
+    {
+      "type": 0,
+      "value": "這是機密頻道。申請卡片會顯示該資訊，加入後也無法開啟檔案。"
+    }
+  ],
+  "hostedAgents.quickAdd.connectOther": [
+    {
+      "type": 0,
+      "value": "連線其他代理"
+    }
+  ],
+  "hostedAgents.quickAdd.disconnected": [
+    {
+      "type": 0,
+      "value": "連線已中斷 · 請在連線設定重新連線後再新增"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailDesktop": [
+    {
+      "type": 0,
+      "value": "已連線的代理會顯示在這裡。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailPhone": [
+    {
+      "type": 0,
+      "value": "已連線的代理會顯示在這裡。建立新連線需在桌面版進行。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "沒有可直接新增的代理"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannel": [
+    {
+      "type": 0,
+      "value": "前往對話"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAvailableGroup": [
+    {
+      "type": 0,
+      "value": "目前可連線"
+    }
+  ],
+  "hostedAgents.quickAdd.guideConnectAction": [
+    {
+      "type": 0,
+      "value": "連線方式"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogDescription": [
+    {
+      "type": 0,
+      "value": "引入其他服務的代理。完成連線後會出現在新增成員清單中。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogTitle": [
+    {
+      "type": 0,
+      "value": "連線代理"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsDetail": [
+    {
+      "type": 0,
+      "value": "正在驗證免複製 OAuth 連線"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsName": [
+    {
+      "type": 0,
+      "value": "Dots"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericDetail": [
+    {
+      "type": 0,
+      "value": "團隊或個人 · 將 MCP 位址與連線值填入外部服務"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericName": [
+    {
+      "type": 0,
+      "value": "一般連線 (Agent Port)"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokDetail": [
+    {
+      "type": 0,
+      "value": "團隊用 · 設定連接器後切換為正式憑證"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokName": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "hostedAgents.quickAdd.guideLogoNotice": [
+    {
+      "type": 0,
+      "value": "僅在確認官方來源與使用條款後顯示產品標誌，確認前使用預設圖示。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseDetail": [
+    {
+      "type": 0,
+      "value": "正先測試相容性，完成後即可在此直接連線"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseName": [
+    {
+      "type": 0,
+      "value": "Muse"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleDetail": [
+    {
+      "type": 0,
+      "value": "正在確認安裝方式"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleName": [
+    {
+      "type": 0,
+      "value": "Pickle"
+    }
+  ],
+  "hostedAgents.quickAdd.guideTestingGroup": [
+    {
+      "type": 0,
+      "value": "測試中"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddCount": [
+    {
+      "type": 0,
+      "value": "未加入 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddHint": [
+    {
+      "type": 0,
+      "value": "不會當成訊息傳送"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddRow": [
+    {
+      "type": 0,
+      "value": "新增代理"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroup": [
+    {
+      "type": 0,
+      "value": "我的代理"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroupNote": [
+    {
+      "type": 0,
+      "value": "需管理員核准"
+    }
+  ],
+  "hostedAgents.quickAdd.noApproverInChannel": [
+    {
+      "type": 0,
+      "value": "目前無核准者 · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中沒有其他工作區管理員。管理員加入後即可決定。"
+    }
+  ],
+  "hostedAgents.quickAdd.offline": [
+    {
+      "type": 0,
+      "value": "目前離線，重新連線後即可新增。"
+    }
+  ],
+  "hostedAgents.quickAdd.pendingApprovalExists": [
+    {
+      "type": 0,
+      "value": "已有待處理的核准卡片，請先決定頻道中的現有卡片。"
+    }
+  ],
+  "hostedAgents.quickAdd.permHistory": [
+    {
+      "type": 0,
+      "value": "讀取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 的過去對話，並在被提及時回覆"
+    }
+  ],
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "權限已變更 · 已重新整理清單"
+    }
+  ],
+  "hostedAgents.quickAdd.permMentionOnly": [
+    {
+      "type": 0,
+      "value": "僅在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 被提及時讀取該則訊息並回覆 · 不讀取過去對話"
+    }
+  ],
+  "hostedAgents.quickAdd.permMentionThread": [
+    {
+      "type": 0,
+      "value": "僅在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 被提及時讀取該則訊息與討論串並回覆 · 不讀取過去對話"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "起初僅我可呼叫 · 僅在被呼叫時運作，不讀取過去訊息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadOnly": [
+    {
+      "type": 0,
+      "value": "在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 僅以唯讀方式連線"
+    }
+  ],
+  "hostedAgents.quickAdd.permSinceApproved": [
+    {
+      "type": 0,
+      "value": "讀取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 核准後的對話，並在被提及時回覆"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemory": [
+    {
+      "type": 0,
+      "value": "已開啟團隊記憶讀取權限"
+    }
+  ],
+  "hostedAgents.quickAdd.personalRequiresRequest": [
+    {
+      "type": 0,
+      "value": "個人代理僅能透過申請加入頻道。"
+    }
+  ],
+  "hostedAgents.quickAdd.recheck": [
+    {
+      "type": 0,
+      "value": "重新確認"
+    }
+  ],
+  "hostedAgents.quickAdd.rechecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAction": [
+    {
+      "type": 0,
+      "value": "申請新增"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgain": [
+    {
+      "type": 0,
+      "value": "再次申請"
+    }
+  ],
+  "hostedAgents.quickAdd.requesting": [
+    {
+      "type": 0,
+      "value": "申請中"
+    }
+  ],
+  "hostedAgents.quickAdd.requestNote": [
+    {
+      "type": 0,
+      "value": "申請後會在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 張貼一張卡片，由該頻道其他工作區管理員核准。"
+    }
+  ],
+  "hostedAgents.quickAdd.requestUnconfirmed": [
+    {
+      "type": 0,
+      "value": "無法確認請求是否已送出"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedArchived": [
+    {
+      "type": 0,
+      "value": "已封存頻道無法直接新增團隊代理。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedChannel": [
+    {
+      "type": 0,
+      "value": "此頻道無法直接新增團隊代理。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedConfidential": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 為機密頻道，無法直接新增團隊代理。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedDm": [
+    {
+      "type": 0,
+      "value": "此對話無法直接新增團隊代理。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedGuests": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 含有訪客，無法直接新增團隊代理。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未支援快速新增，請從「我的工具」卡片提出申請。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedPhone": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未支援快速新增，請在桌面版使用申請視窗。"
+    }
+  ],
+  "hostedAgents.quickAdd.tabAgents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "hostedAgents.quickAdd.tabPeople": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "hostedAgents.quickAdd.tabsLabel": [
+    {
+      "type": 0,
+      "value": "新增類型"
+    }
+  ],
+  "hostedAgents.quickAdd.teamAdminOnly": [
+    {
+      "type": 0,
+      "value": "團隊代理是由工作區管理員新增至此頻道。若有需要，請告知管理員。"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroup": [
+    {
+      "type": 0,
+      "value": "團隊代理"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroupNote": [
+    {
+      "type": 0,
+      "value": "管理員直接新增"
+    }
+  ],
+  "hostedAgents.quickAdd.unconfirmed": [
+    {
+      "type": 0,
+      "value": "無法確認是否已新增"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeReason": [
+    {
+      "type": 0,
+      "value": "請先在連線設定重新讀取範圍，才能直接新增。"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeTitle": [
+    {
+      "type": 0,
+      "value": "無法確認讀取範圍"
+    }
+  ],
+  "hostedAgents.quickAdd.waitingForOtherAdmin": [
+    {
+      "type": 0,
+      "value": "等待核准 · 由 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 的其他工作區管理員決定"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,

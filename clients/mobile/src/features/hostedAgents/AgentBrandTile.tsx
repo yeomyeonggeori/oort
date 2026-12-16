@@ -1,0 +1,95 @@
+import {
+  resolveVerifiedBrandBadge,
+  type VerifiedAgentBrandBadge,
+} from '@momo/core/features/hostedAgents/quickAdd';
+import React from 'react';
+import {Image, StyleSheet, View, type ImageSourcePropType} from 'react-native';
+
+import {MENU_ICONS} from '../../design/icons';
+import {useStyles} from '../../design/theme';
+import type {Palette} from '../../design/tokens';
+
+// =============================================================================
+// 폰 초대 카드용 에이전트 로고 타일 (시안 I2 · 44×44 모서리 13, #7506).
+//
+// 공식 출처와 사용 조건이 확인되어 번들에 포함된 로고 파일만 등록한다.
+// 이름 · 핸들 · 로컬 감지만으로 로고를 붙이지 않고, 서버가 검증해 내려준
+// `verifiedBrandBadge` enum 과 번들 표 둘 다 일치할 때만 그림을 그린다.
+// 확인 전이거나 일반 연결은 Lucide `bot` 기본 아이콘(`agentSurface` / `agent`)이다.
+// =============================================================================
+
+export const VERIFIED_MOBILE_BRAND_LOGOS: Partial<
+  Record<VerifiedAgentBrandBadge, ImageSourcePropType>
+> = {};
+
+const TILE_SIZE = 44;
+const TILE_RADIUS = 13;
+const BOT_ICON_SIZE = 22;
+
+export function AgentBrandTile({
+  verifiedBrandBadge,
+  logoRegistry = VERIFIED_MOBILE_BRAND_LOGOS,
+  testID = 'agent-brand-tile',
+}: {
+  verifiedBrandBadge: VerifiedAgentBrandBadge | null | undefined;
+  logoRegistry?: Partial<Record<VerifiedAgentBrandBadge, ImageSourcePropType>>;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const verified = resolveVerifiedBrandBadge(verifiedBrandBadge);
+  const source = verified ? logoRegistry[verified] : undefined;
+
+  if (source) {
+    return (
+      <View
+        style={styles.verifiedTile}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID={testID}>
+        <Image source={source} style={styles.logoImage} resizeMode="cover" />
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={styles.defaultTile}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID={testID}>
+      <Image source={MENU_ICONS.agent} style={styles.botIcon} />
+    </View>
+  );
+}
+
+const buildStyles = (color: Palette) =>
+  StyleSheet.create({
+    verifiedTile: {
+      width: TILE_SIZE,
+      height: TILE_SIZE,
+      borderRadius: TILE_RADIUS,
+      overflow: 'hidden',
+      backgroundColor: color.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: color.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logoImage: {
+      width: TILE_SIZE,
+      height: TILE_SIZE,
+    },
+    defaultTile: {
+      width: TILE_SIZE,
+      height: TILE_SIZE,
+      borderRadius: TILE_RADIUS,
+      backgroundColor: color.agentSurface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    botIcon: {
+      width: BOT_ICON_SIZE,
+      height: BOT_ICON_SIZE,
+      tintColor: color.agent,
+    },
+  });

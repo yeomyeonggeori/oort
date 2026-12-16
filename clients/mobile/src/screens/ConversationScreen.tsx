@@ -202,7 +202,9 @@ import {ChannelAudienceContext} from '../features/conversation/appsTail';
 import {useSession} from '../session/useSession';
 import {useDmDeliveryHint} from '../features/conversation/useDmDeliveryHint';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
+import {canOpenChannelAgentInvite} from '@momo/core/features/hostedAgents/quickAdd';
 import {MissedDigestCard} from '../features/memory/MissedDigestCard';
+import type {ChannelMemberAddTarget} from '../shell/ChannelMemberAddSheet';
 
 /** 비어 있는 영수증 표. 첫 값이자 채널이 바뀔 때 돌아가는 자리다. */
 const NO_RECEIPTS: ReadonlyMap<string, ApprovalReceipt> = new Map();
@@ -374,6 +376,7 @@ export default function ConversationScreen({
   onOpenSettings,
   onOpenSearch,
   onDmLeftReceipt,
+  onOpenMemberAdd,
 }: {
   channelId: string;
   title: string;
@@ -439,6 +442,8 @@ export default function ConversationScreen({
   onOpenSearch?: (initialQuery: string) => void;
   /** 1:1 대화에서 나간 뒤(204) 그 한 줄 알림을 셸의 영수증 자리에 세운다(ADR-0177 증보 2026-11-14 D21). */
   onDmLeftReceipt?: (message: string) => void;
+  /** 시안 I1-a · I1-b: 대화 정보 「멤버 추가」와 멘션 「에이전트 추가」가 같은 멤버 추가 시트를 연다. */
+  onOpenMemberAdd?: (target: ChannelMemberAddTarget) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
@@ -2699,6 +2704,25 @@ export default function ConversationScreen({
               onKeyBlockedChange={setComposerKeyBlocked}
               // 이모티콘·GIF 는 입력창 위 미리 보기에 올려 글과 함께 보낸다(#5452). 답글 머리말이 걸려 있어도 같고(#5490), 스레드 입력창(`ThreadPanel`)도 켠다.
               expressionBundle
+              onOpenAgentInvite={
+                onOpenMemberAdd &&
+                channel &&
+                canOpenChannelAgentInvite(
+                  memberFor(directory, member.id)?.role,
+                  channel.kind,
+                  channel.archivedAtMs !== undefined,
+                )
+                  ? ({onAfterClose}) =>
+                      onOpenMemberAdd({
+                        id: channel.id,
+                        name: channel.name ?? title,
+                        kind: channel.kind === 'private' ? 'private' : 'public',
+                        afterCreate: false,
+                        initialTab: 'agents',
+                        onAfterClose,
+                      })
+                  : undefined
+              }
             />
             </View>
           </>
@@ -2824,6 +2848,25 @@ export default function ConversationScreen({
               : undefined
           }
           onEnlargeAvatar={setAvatarViewer}
+          onAddMember={
+            onOpenMemberAdd &&
+            canOpenChannelAgentInvite(
+              memberFor(directory, member.id)?.role,
+              channel.kind,
+              channel.archivedAtMs !== undefined,
+            )
+              ? () => {
+                  closeInfo();
+                  onOpenMemberAdd({
+                    id: channel.id,
+                    name: channel.name ?? title,
+                    kind: channel.kind === 'private' ? 'private' : 'public',
+                    afterCreate: false,
+                    initialTab: 'people',
+                  });
+                }
+              : undefined
+          }
         />
       ) : null}
 

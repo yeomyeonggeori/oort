@@ -81,7 +81,7 @@ import {Sentence} from '../../design/atoms';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {GlassSurface, useGlassMaterial} from '../../design/glass';
-import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
+import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, SHEET_ICONS} from '../../design/icons';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
 import {isPhoneSlashRow} from '../aiConnect/AiConnectCard';
 import {CONV, composerFloat, PHONE_COMPOSER_MAX_ROWS as COMPOSER_MAX_ROWS} from './convDesign';
@@ -1172,6 +1172,7 @@ export function Composer({
   onKeyBlockedChange,
   expressionBundle = false,
   onRequestChannelAddition,
+  onOpenAgentInvite,
 }: {
   channelLabel: string;
   channel?: Channel | null;
@@ -1297,6 +1298,8 @@ export function Composer({
   expressionBundle?: boolean;
   /** E-5a3: 「이 채널에 없는 내 에이전트」 줄의 「채널에 추가 요청」. 넘기지 않으면 단추 없이 덧말만 선다(처리는 #7152). */
   onRequestChannelAddition?: (agent: RosterMember) => void;
+  /** 시안 I1-b: 멘션 시트 맨 아래 「에이전트 추가」 한 줄 입구. 비게스트 채널에서만 넘긴다. */
+  onOpenAgentInvite?: (opts: {onAfterClose: () => void}) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -1652,7 +1655,10 @@ export function Composer({
   }, [query, directory.members, channel, viewerHumanId, absent]);
   const absentMatches = useMemo(() => (query ? matchMembers(absent, query.text) : []), [query, absent]);
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
-  const showMentions = candidates.length > 0 || absentMatches.length > 0;
+  const showMentions =
+    candidates.length > 0 ||
+    absentMatches.length > 0 ||
+    (query !== null && onOpenAgentInvite !== undefined);
   const phoneEntry = usePhoneEntry(
     {source: 'mention', channelId: entryChannelId},
     directory, showMentions ? viewerHumanId ?? undefined : undefined,
@@ -2716,8 +2722,46 @@ export function Composer({
                 </Pressable>
               );
             })}
-            <AbsentAgentGroup agents={absentMatches} directory={directory} query={query?.text ?? ''}
-              onRequest={onRequestChannelAddition} />
+            {onOpenAgentInvite ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={formatMessage('hostedAgents.quickAdd.mentionAddRow')}
+                onPress={() =>
+                  onOpenAgentInvite({
+                    onAfterClose: () => {
+                      inputRef.current?.focus();
+                    },
+                  })
+                }
+                style={({pressed}) => [styles.mentionAddRow, pressed && styles.pressed]}
+                testID="mention-add-agent-row">
+                <Image
+                  source={CONV_ICONS.plus}
+                  style={styles.mentionAddIcon}
+                  accessibilityElementsHidden
+                />
+                <Text style={styles.mentionAddTitle} numberOfLines={1}>
+                  {formatMessage('hostedAgents.quickAdd.mentionAddRow')}
+                </Text>
+                {absent.length > 0 ? (
+                  <Text style={styles.mentionAddCount} numberOfLines={1}>
+                    {formatMessage('hostedAgents.quickAdd.mentionAddCount', {count: absent.length})}
+                  </Text>
+                ) : null}
+                <Image
+                  source={SHEET_ICONS.chevron}
+                  style={styles.mentionAddChevron}
+                  accessibilityElementsHidden
+                />
+              </Pressable>
+            ) : (
+              <AbsentAgentGroup
+                agents={absentMatches}
+                directory={directory}
+                query={query?.text ?? ''}
+                onRequest={onRequestChannelAddition}
+              />
+            )}
             {phoneEntry.row}
           </ScrollView>
           {sheetHasMore && !sheetAtEnd ? (
@@ -3626,5 +3670,37 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     lineHeight: line.meta,
     fontWeight: '500',
     color: color.text,
+  },
+  mentionAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: TOUCH_TARGET,
+    paddingHorizontal: SAFE_GUTTER,
+    paddingVertical: space.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  mentionAddIcon: {
+    width: 18,
+    height: 18,
+    tintColor: color.text,
+  },
+  mentionAddTitle: {
+    flex: 1,
+    fontSize: font.label,
+    lineHeight: line.label,
+    fontWeight: '600',
+    color: color.text,
+  },
+  mentionAddCount: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.textMuted,
+  },
+  mentionAddChevron: {
+    width: 16,
+    height: 16,
+    tintColor: color.textMuted,
   },
 });
