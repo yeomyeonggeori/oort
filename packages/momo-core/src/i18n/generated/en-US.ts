@@ -4740,6 +4740,20 @@ export const catalog: MessageCatalog = {
       "value": "Applies to this device only."
     }
   ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "Trying on · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left · This device only"
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 6,
@@ -46578,6 +46592,54 @@ export const catalog: MessageCatalog = {
       "value": "Use a name of 1 to 40 characters."
     }
   ],
+  "settings.myTheme.originFile": [
+    {
+      "type": 0,
+      "value": "Imported from file · "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "settings.myTheme.originMine": [
+    {
+      "type": 0,
+      "value": "Mine"
+    }
+  ],
+  "settings.myTheme.originReceived": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.myTheme.originStartedFrom": [
+    {
+      "type": 0,
+      "value": "Mine · Started from "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s setup"
+    }
+  ],
   "settings.myTheme.preview": [
     {
       "type": 0,
@@ -48979,6 +49041,18 @@ export const catalog: MessageCatalog = {
       "value": "Received"
     }
   ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Revert"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Reverted to your previous look"
+    }
+  ],
   "settings.thisSetting.saved": [
     {
       "type": 0,
@@ -49181,6 +49255,74 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This file is too large. Theme files can be up to 8 KB."
+    }
+  ],
+  "settings.thisSetting.tryingOn": [
+    {
+      "type": 0,
+      "value": "Trying on "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Try on"
+    }
+  ],
+  "settings.thisSetting.tryOnAppliedUndo": [
+    {
+      "type": 0,
+      "value": "Applied "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.thisSetting.tryOnBeamLabel": [
+    {
+      "type": 0,
+      "value": "Toggle try-on bar · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "settings.thisSetting.tryOnPillStatus": [
+    {
+      "type": 0,
+      "value": "Trying on · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    }
+  ],
+  "settings.thisSetting.tryOnRemaining": [
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left"
     }
   ],
   "settings.thisSetting.unreadable": [

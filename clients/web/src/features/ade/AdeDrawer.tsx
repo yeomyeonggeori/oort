@@ -33,6 +33,7 @@ import {
 import { restoreDialogOpenerFocus } from "@/design/ui/dialog";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useAdeControl } from "./useAdeControl";
 import {
   ADE_DRAWER_DOM_ID,
@@ -454,6 +455,7 @@ export function AdeDrawer() {
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           작업 목록
         </h2>
+        <TryOnHeadSlot layer="drawer-overlay" />
         <IconButton
           size="sm"
           label={formatMessage("desktop.adeDrawer.close")}

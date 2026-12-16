@@ -4429,6 +4429,20 @@ export const catalog: MessageCatalog = {
       "value": "이 기기에만 적용돼요."
     }
   ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음 · 이 기기에만"
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 0,
@@ -43537,6 +43551,50 @@ export const catalog: MessageCatalog = {
       "value": "이름은 1~40자로 적어 주세요."
     }
   ],
+  "settings.myTheme.originFile": [
+    {
+      "type": 0,
+      "value": "파일에서 가져옴 · "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "settings.myTheme.originMine": [
+    {
+      "type": 0,
+      "value": "내 것"
+    }
+  ],
+  "settings.myTheme.originReceived": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 받음 · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.myTheme.originStartedFrom": [
+    {
+      "type": 0,
+      "value": "내 것 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 세팅에서 시작"
+    }
+  ],
   "settings.myTheme.preview": [
     {
       "type": 0,
@@ -45876,6 +45934,18 @@ export const catalog: MessageCatalog = {
       "value": "받은 것"
     }
   ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "원래 모양으로 되돌렸어요"
+    }
+  ],
   "settings.thisSetting.saved": [
     {
       "type": 1,
@@ -46036,6 +46106,74 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "파일이 너무 커요. 테마 파일은 8KB까지 받아요."
+    }
+  ],
+  "settings.thisSetting.tryingOn": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 입어 보는 중"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "입어 보기"
+    }
+  ],
+  "settings.thisSetting.tryOnAppliedUndo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 적용했어요"
+    }
+  ],
+  "settings.thisSetting.tryOnBeamLabel": [
+    {
+      "type": 0,
+      "value": "입어 보기 안내 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음"
+    }
+  ],
+  "settings.thisSetting.tryOnPillStatus": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    }
+  ],
+  "settings.thisSetting.tryOnRemaining": [
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음"
     }
   ],
   "settings.thisSetting.unreadable": [

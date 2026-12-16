@@ -123,6 +123,7 @@ import {
   useDockState,
 } from "./dockState";
 import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 
 // Reading this as: 로컬 터미널 도크(⌃`) for internal team users on Tauri desktop,
 // density 7/10, motion 0/10.
@@ -1204,6 +1205,7 @@ export function LocalTerminalDock({
               {WORK_NAV.mine}
             </h1>
             <span className="flex-1" />
+            <TryOnHeadSlot layer="route" />
             {list.open ? null : sessionMenus}
           </header>
           <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col px-3 pb-1">
@@ -1232,6 +1234,7 @@ export function LocalTerminalDock({
         <SquareTerminal aria-hidden className="size-4 shrink-0 text-icon" />
         <h2 className="min-w-0 truncate pl-1 text-meta font-medium text-ink">로컬 터미널</h2>
         <span className="flex-1" />
+        {dock.fullscreen ? <TryOnHeadSlot layer="fullscreen-overlay" /> : null}
         {sessionMenus}
         <DockIconButton
           label={dock.fullscreen ? "전체 화면 끄기" : "전체 화면 켜기"}
