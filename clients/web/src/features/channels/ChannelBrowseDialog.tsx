@@ -569,6 +569,8 @@ function ChannelBrowsePanel({
               setCommitted("");
               searchRef.current?.focus();
             }}
+            data-browse-action=""
+            data-browse-key="clear"
             data-testid="channel-browse-clear"
           >
             {formatMessage("channels.browse.clearSearch")}
@@ -727,10 +729,11 @@ function ChannelBrowsePanel({
         </div>
       </div>
 
-      {/* 높이가 정해진 목록 자리(`h-pane`): 오프라인 띠는 맨 위에 `shrink-0`로 남고 본문만 아래 DialogBody에서 굴러 창 높이가 변하지 않고 아래 줄도 가리지 않는다(#5959). */}
+      {/* 높이가 정해진 목록 자리(`h-pane`): 오프라인 띠는 맨 위에 `shrink-0`로 남고 본문만 아래 DialogBody에서 굴러 창 높이가 변하지 않고 아래 줄도 가리지 않는다(#5959). 머리 스크롤 전환 시에는 `[data-dialog-body-shell]`이 고정 높이와 잘림을 풀어 마지막 줄·더 보기까지 닿는다. */}
       <div
         ref={listRef}
-        className="flex h-pane flex-col overflow-hidden"
+        className="flex h-pane min-h-0 flex-col overflow-hidden"
+        data-dialog-body-shell=""
         aria-busy={query.isFetching || undefined}
         data-testid="channel-browse-list"
       >

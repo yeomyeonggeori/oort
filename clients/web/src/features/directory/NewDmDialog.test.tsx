@@ -494,7 +494,7 @@ describe("D5 · 새 다이렉트 메시지 창 부품 이관 (#7490)", () => {
     }
   });
 
-  it("에이전트를 고르면 POST /dms로 열고 그 대화로 이동하며, 닫기 X로 닫으면 opener로 초점이 돌아온다", async () => {
+  it("에이전트를 고르면 POST /dms로 열고 그 대화로 이동하며, 닫기 X와 Esc 모두 opener로 초점이 돌아온다", async () => {
     openDirectMessage.mockResolvedValue({
       channel: { id: CREATED_DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, INTERN] },
     });
@@ -502,10 +502,27 @@ describe("D5 · 새 다이렉트 메시지 창 부품 이관 (#7490)", () => {
     const opener = h.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
     opener.focus();
     await openDialog(h);
+    expect(document.activeElement).toBe(dialog()!.querySelector('[data-testid="new-dm-search"]'));
 
+    // 머리 X 닫기 → opener 초점 복귀
     await act(async () => {
       dialog()!.querySelector<HTMLButtonElement>("[data-dialog-close]")!.click();
       await Promise.resolve();
+    });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    // 다시 연 뒤 실제 키보드 Esc 닫기 → opener 초점 복귀
+    await openDialog(h);
+    expect(document.activeElement).toBe(dialog()!.querySelector('[data-testid="new-dm-search"]'));
+    await act(async () => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(opener);
@@ -522,7 +539,7 @@ describe("D5 · 새 다이렉트 메시지 창 부품 이관 (#7490)", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("대화를 여는 요청이 진행 중인 동안에는 머리 X를 눌러도 닫히지 않는다", async () => {
+  it("대화를 여는 요청이 진행 중인 동안에는 머리 X와 Esc를 눌러도 닫히지 않는다", async () => {
     let finish!: (value: unknown) => void;
     openDirectMessage.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const h = await mount(ko);
@@ -534,6 +551,13 @@ describe("D5 · 새 다이렉트 메시지 창 부품 이관 (#7490)", () => {
     });
     await act(async () => {
       dialog()!.querySelector<HTMLButtonElement>("[data-dialog-close]")!.click();
+      await Promise.resolve();
+    });
+    expect(dialog()).not.toBeNull();
+    await act(async () => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
       await Promise.resolve();
     });
     expect(dialog()).not.toBeNull();

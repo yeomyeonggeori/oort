@@ -276,7 +276,9 @@ function AddChannelMemberPanel({
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     if (event.nativeEvent.isComposing) return;
     const buttons = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('[data-testid="add-member-button"]:not([disabled])') ?? []
+      listRef.current?.querySelectorAll<HTMLElement>(
+        '[data-testid="add-member-button"]:not([disabled]), [data-testid="add-member-clear"]:not([disabled])'
+      ) ?? []
     );
     const stops: HTMLElement[] = [...(searchRef.current ? [searchRef.current] : []), ...buttons];
     const at = stops.indexOf(document.activeElement as HTMLElement);
@@ -376,7 +378,15 @@ function AddChannelMemberPanel({
           query: query.trim(),
         })}
         actions={
-          <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setQuery("");
+              searchRef.current?.focus();
+            }}
+            data-testid="add-member-clear"
+          >
             {formatMessage("channels.memberAdd.clearSearch")}
           </Button>
         }

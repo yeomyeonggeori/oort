@@ -744,6 +744,108 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     expect(scrollport.getAttribute("role")).toBe("region");
   });
 
+  it("DialogContent(headerScroll): 검색 줄·오프라인 띠 같은 고정 형제 높이까지 빼서 본문 바닥(120px)을 판정하고 data-dialog-body-shell의 잘림을 푼다", async () => {
+    // 머리+발만 빼면 140px(>=120px)이라 전환되지 않지만, 검색 줄(56px)을 빼면 84px(<120px)이라 머리 스크롤로 전환된다.
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 340,
+        headerHeight: 108,
+        footerHeight: 76,
+        bodyPaddingTop: 16,
+        bodyContentHeight: 960,
+      })
+    ).toBe(false);
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 340,
+        headerHeight: 108,
+        extraChromeHeight: 56,
+        footerHeight: 76,
+        bodyPaddingTop: 16,
+        bodyContentHeight: 960,
+      })
+    ).toBe(true);
+
+    const resizeCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogHeader, { title: "채널 둘러보기", description: "공개 채널을 찾아요." }),
+          createElement("div", { "data-testid": "search-chrome", className: "shrink-0 px-6 pt-4" }, "검색"),
+          createElement(
+            "div",
+            { "data-dialog-body-shell": "", className: "flex h-pane min-h-0 flex-col overflow-hidden" },
+            createElement("div", { "data-testid": "offline-chrome", className: "mt-4 shrink-0 px-6" }, "오프라인"),
+            createElement(DialogBody, null, createElement("p", null, "긴 채널 목록"))
+          ),
+          createElement(DialogFooter, { cancelLabel: "닫기" })
+        )
+      )
+    );
+
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const header = dialog.querySelector("[data-dialog-header]") as HTMLElement;
+    const searchChrome = dialog.querySelector('[data-testid="search-chrome"]') as HTMLElement;
+    const offlineChrome = dialog.querySelector('[data-testid="offline-chrome"]') as HTMLElement;
+    const body = dialog.querySelector("[data-dialog-body]") as HTMLElement;
+    const bodyContent = dialog.querySelector("[data-dialog-body-content]") as HTMLElement;
+    const footer = dialog.querySelector("[data-dialog-footer]") as HTMLElement;
+
+    let metrics = { panel: 380, header: 108, search: 56, offline: 40, offlineMarginTop: 16, bodyContent: 960, footer: 76 };
+    Object.defineProperty(dialog, "clientHeight", { configurable: true, get: () => metrics.panel });
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.header }) as DOMRect);
+    vi.spyOn(searchChrome, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.search }) as DOMRect);
+    vi.spyOn(offlineChrome, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.offline }) as DOMRect);
+    vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.bodyContent }) as DOMRect);
+    vi.spyOn(footer, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.footer }) as DOMRect);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el) =>
+        ({
+          display: "flex",
+          position: "static",
+          paddingTop: el === body ? "16px" : "0px",
+          marginTop: el === offlineChrome ? `${metrics.offlineMarginTop}px` : "0px",
+          marginBottom: "0px",
+          getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+        }) as unknown as CSSStyleDeclaration
+    );
+
+    // 380 - 108 - 76 - 16 = 180(>=120)이지만 검색(56) + 오프라인(40+16) = 112를 빼면 68(<120) → 머리 스크롤 전환
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(dialog.getAttribute("data-dialog-header-scroll")).toBe("true");
+
+    // 컴파일된 CSS가 [data-dialog-body-shell]의 고정 높이와 overflow-hidden을 풀어 바깥 창 스크롤에서 잘리지 않게 한다
+    const compiled = await compileTokensCss(["dialog-panel-header-scroll"]);
+    expect(compiled).toContain("[data-dialog-body-shell]");
+    expect(compiled).toContain("block-size: auto");
+    expect(compiled).toContain("overflow: visible");
+
+    // 창이 커지면(700) 일반 본문 스크롤로 복귀한다
+    metrics = { ...metrics, panel: 700 };
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(dialog.getAttribute("data-dialog-header-scroll")).toBeNull();
+  });
+
   it("DialogContent는 headerScroll이 꺼져 있을 때도 Radix FocusScope 기본 tabindex=-1을 유지해 onOpenAutoFocus의 패널 직접 초점이 동작한다", () => {
     let contentNode: HTMLDivElement | null = null;
     mount(

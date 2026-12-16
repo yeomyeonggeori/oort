@@ -5412,12 +5412,19 @@
 
 /* 좁은 창(320) · 큰 글자 · 아주 긴 제목에서 본문(`DialogBody`)이 `--spacing-dialog-body-min`(120px)
  * 미만으로 눌리면 `DialogContent`가 `data-dialog-header-scroll="true"`를 찍어 판 자체를 단일
- * 스크롤 영역으로 전환한다(#7486 r2 M6). 머리도 본문과 함께 스크롤하고, 본문은 최소 바닥을 확보한
- * 자연 높이로 펼쳐지며, 발은 아래에 고정돼 판과 화면 안에 남는다. */
+ * 스크롤 영역으로 전환한다(#7486 r2 M6). 머리도 본문과 함께 스크롤하고, 본문과 그 바깥 고정 높이
+ * 껍데기(`[data-dialog-body-shell]`)는 최소 바닥을 확보한 자연 높이로 펼쳐지며, 발은 아래에 고정돼
+ * 판과 화면 안에 남는다. */
 @utility dialog-panel-header-scroll {
   &[data-dialog-header-scroll="true"] {
     overflow-y: auto;
     overscroll-behavior: contain;
+
+    & [data-dialog-body-shell] {
+      flex: 1 0 auto;
+      block-size: auto;
+      overflow: visible;
+    }
 
     & [data-dialog-body] {
       flex: 1 0 auto;

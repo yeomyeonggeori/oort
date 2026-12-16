@@ -314,45 +314,72 @@ describe("D5 · 멤버 추가 창 부품 이관 · 검색 · 긴 목록 키보�
     expect(document.activeElement).toBe(opener);
   });
 
-  it("검색·빈 결과·긴 목록(25명)에서 방향키 이동과 선택, Esc 초점 복귀가 동작한다", async () => {
+  it("검색·빈 결과·긴 목록(25명)에서 수동 초점 이동 없이 방향키 탐색·지우기 초점 복귀·선택·Esc 초점 복귀가 동작한다", async () => {
     addChannelMemberMock.mockResolvedValue({ ok: true });
-    directoryState.members = [
-      makeMember(ME, { displayName: "Alex Park", handle: "alex", role: "owner", channelIds: [CH] }),
-      ...Array.from({ length: 25 }, (_, i) =>
-        makeMember(`00000000-0000-7000-8000-000000001${String(i).padStart(3, "0")}`, {
-          displayName: `Member ${i + 1}`,
-          handle: `member-${i + 1}`,
-          channelIds: [],
-        })
-      ),
-    ];
+    const owner = directoryState.members[0]!;
+    const candidates = Array.from({ length: 25 }, (_, i) =>
+      makeMember(`00000000-0000-7000-8000-000000001${String(i).padStart(3, "0")}`, {
+        displayName: `Member ${i + 1}`,
+        handle: `member-${i + 1}`,
+        channelIds: [],
+      })
+    );
+    directoryState.members = [owner, ...candidates];
     await mountAndOpen(ko);
 
     const search = document.querySelector<HTMLInputElement>('[data-testid="add-member-search"]')!;
+    expect(document.activeElement).toBe(search);
     expect(document.querySelectorAll('[data-testid="add-member-button"]')).toHaveLength(25);
 
-    // 빈 결과 + 검색 지우기
+    // 빈 결과 → 실제 키보드(↓/↑/↓)로 검색 지우기 이동 후 누르면 수동 focus() 없이 검색 칸으로 초점이 돌아온다.
     await setSearch("no-such-person");
     expect(document.querySelector('[data-testid="add-member-no-match"]')).not.toBeNull();
+    const clearBtn = document.querySelector<HTMLButtonElement>('[data-testid="add-member-clear"]')!;
+    expect(clearBtn).not.toBeNull();
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+      );
+    });
+    expect(document.activeElement).toBe(clearBtn);
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+      );
+    });
+    expect(document.activeElement).toBe(search);
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+      );
+    });
+    expect(document.activeElement).toBe(clearBtn);
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-testid="add-member-no-match"] button')!.click();
+      (document.activeElement as HTMLButtonElement).click();
       await Promise.resolve();
     });
+    expect(search.value).toBe("");
     expect(document.querySelectorAll('[data-testid="add-member-button"]')).toHaveLength(25);
+    expect(document.activeElement).toBe(search);
 
-    // 긴 목록에서 ↓/↑ 키보드 이동 + 추가
-    search.focus();
+    // 수동 focus() 없이 검색 칸에서 이어서 긴 목록 ↓/↑ 키보드 이동 + 마지막 후보 선택
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="add-member-button"]')];
     act(() => {
-      search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+      );
     });
     expect(document.activeElement).toBe(buttons[0]);
     act(() => {
-      buttons[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+      );
     });
     expect(document.activeElement).toBe(buttons[1]);
     act(() => {
-      buttons[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+      );
     });
     expect(document.activeElement).toBe(buttons[0]);
     await act(async () => {
@@ -360,6 +387,7 @@ describe("D5 · 멤버 추가 창 부품 이관 · 검색 · 긴 목록 키보�
       await Promise.resolve();
     });
     expect(addChannelMemberMock).toHaveBeenCalledTimes(1);
+    expect(addChannelMemberMock).toHaveBeenCalledWith(WS, CH, candidates[0]!.id);
 
     // Esc로 닫으면 opener로 초점 복귀
     const opener = document.querySelector<HTMLButtonElement>('[data-testid="open-add-member"]')!;

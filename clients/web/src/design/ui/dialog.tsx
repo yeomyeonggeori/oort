@@ -170,6 +170,7 @@ export function shouldScrollDialogHeader(metrics: {
   headerHeight: number;
   bodyContentHeight: number;
   footerHeight: number;
+  extraChromeHeight?: number;
   bodyPaddingTop?: number;
   bodyMinHeight?: number;
 }): boolean {
@@ -178,11 +179,13 @@ export function shouldScrollDialogHeader(metrics: {
     headerHeight,
     bodyContentHeight,
     footerHeight,
+    extraChromeHeight = 0,
     bodyPaddingTop = 0,
     bodyMinHeight = DIALOG_BODY_MIN_HEIGHT_PX,
   } = metrics;
   if (panelHeight <= 0) return false;
-  const availableForBody = panelHeight - headerHeight - footerHeight - bodyPaddingTop;
+  const availableForBody =
+    panelHeight - headerHeight - extraChromeHeight - footerHeight - bodyPaddingTop;
   if (bodyContentHeight <= 0) {
     return availableForBody + 1 < 0;
   }
@@ -248,16 +251,69 @@ export const DialogContent = React.forwardRef<
     const body = panel.querySelector<HTMLElement>("[data-dialog-body]");
     if (!header && !body) return;
 
+    const observed = new Set<Element>();
+    let ro: ResizeObserver | null = null;
+    const observeOnce = (el: Element | null) => {
+      if (!ro || !el || observed.has(el)) return;
+      observed.add(el);
+      ro.observe(el);
+    };
+
+    const collectChromeSiblings = (
+      currentBody: HTMLElement | null,
+      currentHeader: HTMLElement | null,
+      currentFooter: HTMLElement | null
+    ): HTMLElement[] => {
+      if (!currentBody) return [];
+      const siblings: HTMLElement[] = [];
+      let node: HTMLElement | null = currentBody;
+      while (node && node !== panel) {
+        const parent: HTMLElement | null = node.parentElement;
+        if (!parent) break;
+        const parentStyle = window.getComputedStyle(parent);
+        const isOverlayGrid =
+          parent.classList.contains("grid") ||
+          parentStyle.display === "grid" ||
+          parentStyle.display === "inline-grid";
+        if (!isOverlayGrid) {
+          for (const child of Array.from(parent.children)) {
+            if (!(child instanceof HTMLElement)) continue;
+            if (child === node) continue;
+            if (child === currentHeader || child === currentFooter) continue;
+            if (
+              (currentHeader && child.contains(currentHeader)) ||
+              (currentFooter && child.contains(currentFooter))
+            ) {
+              continue;
+            }
+            const style = window.getComputedStyle(child);
+            if (style.position === "absolute" || style.position === "fixed") continue;
+            siblings.push(child);
+          }
+        }
+        node = parent;
+      }
+      return siblings;
+    };
+
     const measure = () => {
       const currentHeader = panel.querySelector<HTMLElement>("[data-dialog-header]");
       const currentBody = panel.querySelector<HTMLElement>("[data-dialog-body]");
       const currentBodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]");
       const currentFooter = panel.querySelector<HTMLElement>("[data-dialog-footer]");
+      const chromeSiblings = collectChromeSiblings(currentBody, currentHeader, currentFooter);
+      for (const chromeEl of chromeSiblings) observeOnce(chromeEl);
       const panelHeight = panel.clientHeight;
       if (panelHeight <= 0) return;
 
       const headerHeight = currentHeader ? currentHeader.getBoundingClientRect().height : 0;
       const footerHeight = currentFooter ? currentFooter.getBoundingClientRect().height : 0;
+      const extraChromeHeight = chromeSiblings.reduce((sum, el) => {
+        const style = window.getComputedStyle(el);
+        const marginTop = Number.parseFloat(style.marginTop) || 0;
+        const marginBottom = Number.parseFloat(style.marginBottom) || 0;
+        return sum + el.getBoundingClientRect().height + marginTop + marginBottom;
+      }, 0);
       const bodyContentHeight = currentBodyContent
         ? currentBodyContent.getBoundingClientRect().height
         : 0;
@@ -273,6 +329,7 @@ export const DialogContent = React.forwardRef<
       const next = shouldScrollDialogHeader({
         panelHeight,
         headerHeight,
+        extraChromeHeight,
         bodyContentHeight,
         footerHeight,
         bodyPaddingTop,
@@ -281,19 +338,15 @@ export const DialogContent = React.forwardRef<
       setHeaderScroll((prev) => (prev === next ? prev : next));
     };
 
-    measure();
-
-    let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(measure);
-      ro.observe(panel);
-      if (header) ro.observe(header);
-      if (body) ro.observe(body);
-      const bodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]");
-      if (bodyContent) ro.observe(bodyContent);
-      const footer = panel.querySelector<HTMLElement>("[data-dialog-footer]");
-      if (footer) ro.observe(footer);
+      observeOnce(panel);
+      observeOnce(header);
+      observeOnce(body);
+      observeOnce(panel.querySelector<HTMLElement>("[data-dialog-body-content]"));
+      observeOnce(panel.querySelector<HTMLElement>("[data-dialog-footer]"));
     }
+    measure();
     window.addEventListener("resize", measure, { passive: true });
     return () => {
       ro?.disconnect();
