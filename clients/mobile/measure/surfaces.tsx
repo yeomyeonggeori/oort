@@ -4907,15 +4907,19 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <SearchFallthrough query="배포" onPress={() => {}} />
         </Frame>
       );
-    // #5365: 검색 탭은 한 화면(`SearchView`)이고 장면마다 데이터만 다르다 — 서버가 못 주는 상태(빈 결과·오류)도 이 화면 그대로 찍는다.
+    // #5365 · #7513: 검색 탭은 한 화면(`SearchView`)이고 장면마다 데이터만 다르다 — 서버가 못 주는 상태(빈 결과·오류·제안·한 대화 0건)도 이 화면 그대로 찍는다.
     case 'search-idle':
     case 'search-home':
       return <SearchSurface which="home" />;
+    case 'search-suggest':
+      return <SearchSurface which="suggest" />;
     case 'search-all':
     case 'search-results':
       return <SearchSurface which="all" />;
     case 'search-messages':
       return <SearchSurface which="messages" />;
+    case 'search-scoped-empty':
+      return <SearchSurface which="scoped-empty" />;
     case 'search-picker':
       return <SearchSurface which="picker" />;
     case 'search-searching':
@@ -4924,6 +4928,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <SearchSurface which="empty" />;
     case 'search-error':
       return <SearchSurface which="error" />;
+    case 'search-s4':
+      return <SearchSurface which="s4" />;
     // #7511 IFS-1: 인박스 · 검색 공용 줄 표본 (R1~R17 · S1~S3 · 칩 · 바탕 카드 · 눌림)
     case 'feedrows':
     case 'feedrows-all':
