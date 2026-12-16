@@ -2578,6 +2578,135 @@ export const messageKeys = [
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "externalWebhooks.common.attempts",
+  "externalWebhooks.common.channelLabel",
+  "externalWebhooks.common.destinationLabel",
+  "externalWebhooks.common.disabledReasonLabel",
+  "externalWebhooks.common.durationMs",
+  "externalWebhooks.common.eventsLabel",
+  "externalWebhooks.common.failureStreak",
+  "externalWebhooks.common.formatLabel",
+  "externalWebhooks.common.historyLimitHeading",
+  "externalWebhooks.common.httpStatus",
+  "externalWebhooks.common.modeLabel",
+  "externalWebhooks.common.offline",
+  "externalWebhooks.common.payloadBytes",
+  "externalWebhooks.common.permissionDetail",
+  "externalWebhooks.common.permissionHeadline",
+  "externalWebhooks.common.readonlyNote",
+  "externalWebhooks.common.redactedCount",
+  "externalWebhooks.common.redeliveryBadge",
+  "externalWebhooks.common.scopeChannel",
+  "externalWebhooks.common.scopeLabel",
+  "externalWebhooks.common.scopePrivateChannel",
+  "externalWebhooks.common.scopeWorkspace",
+  "externalWebhooks.common.signalLinked",
+  "externalWebhooks.common.staleAt",
+  "externalWebhooks.common.statusLabel",
+  "externalWebhooks.common.summaryHeading",
+  "externalWebhooks.common.testBadge",
+  "externalWebhooks.common.unknownChannel",
+  "externalWebhooks.delivery.delivered",
+  "externalWebhooks.delivery.failed",
+  "externalWebhooks.delivery.failureClientError",
+  "externalWebhooks.delivery.failureConnect",
+  "externalWebhooks.delivery.failureGone",
+  "externalWebhooks.delivery.failureRateLimited",
+  "externalWebhooks.delivery.failureRefused",
+  "externalWebhooks.delivery.failureServerError",
+  "externalWebhooks.delivery.failureTimeout",
+  "externalWebhooks.delivery.pending",
+  "externalWebhooks.delivery.retrying",
+  "externalWebhooks.delivery.skipped",
+  "externalWebhooks.error.forbidden",
+  "externalWebhooks.error.network",
+  "externalWebhooks.error.notFound",
+  "externalWebhooks.error.rateLimited",
+  "externalWebhooks.error.unauthorized",
+  "externalWebhooks.error.unknown",
+  "externalWebhooks.error.wireShape",
+  "externalWebhooks.event.approvalRequest",
+  "externalWebhooks.event.approvalResolved",
+  "externalWebhooks.event.mention",
+  "externalWebhooks.event.messageCreated",
+  "externalWebhooks.event.ping",
+  "externalWebhooks.event.signalClaimed",
+  "externalWebhooks.event.signalPaused",
+  "externalWebhooks.event.signalReceived",
+  "externalWebhooks.event.signalResolved",
+  "externalWebhooks.event.subscriptionDisabled",
+  "externalWebhooks.event.workItemAssigned",
+  "externalWebhooks.event.workItemClosed",
+  "externalWebhooks.event.workItemCreated",
+  "externalWebhooks.event.workStatusChanged",
+  "externalWebhooks.incoming.automationPausedBadge",
+  "externalWebhooks.incoming.automationPausedNote",
+  "externalWebhooks.incoming.backToAi",
+  "externalWebhooks.incoming.backToList",
+  "externalWebhooks.incoming.emptyDetail",
+  "externalWebhooks.incoming.emptyHeadline",
+  "externalWebhooks.incoming.errorHeadline",
+  "externalWebhooks.incoming.historyEmptyDetail",
+  "externalWebhooks.incoming.historyEmptyHeadline",
+  "externalWebhooks.incoming.historyErrorHeadline",
+  "externalWebhooks.incoming.historyHeading",
+  "externalWebhooks.incoming.historyLoading",
+  "externalWebhooks.incoming.historyUnavailableDetail",
+  "externalWebhooks.incoming.historyUnavailableHeadline",
+  "externalWebhooks.incoming.loading",
+  "externalWebhooks.incoming.modeNative",
+  "externalWebhooks.incoming.modeRawJson",
+  "externalWebhooks.incoming.modeSlack",
+  "externalWebhooks.incoming.statusActive",
+  "externalWebhooks.incoming.statusPaused",
+  "externalWebhooks.incoming.statusRevoked",
+  "externalWebhooks.incoming.subtitle",
+  "externalWebhooks.incoming.title",
+  "externalWebhooks.outgoing.backToAi",
+  "externalWebhooks.outgoing.backToList",
+  "externalWebhooks.outgoing.emptyDetail",
+  "externalWebhooks.outgoing.emptyHeadline",
+  "externalWebhooks.outgoing.errorHeadline",
+  "externalWebhooks.outgoing.formatDiscord",
+  "externalWebhooks.outgoing.formatOort",
+  "externalWebhooks.outgoing.formatSlack",
+  "externalWebhooks.outgoing.historyEmptyDetail",
+  "externalWebhooks.outgoing.historyEmptyHeadline",
+  "externalWebhooks.outgoing.historyErrorHeadline",
+  "externalWebhooks.outgoing.historyHeading",
+  "externalWebhooks.outgoing.historyLoading",
+  "externalWebhooks.outgoing.historyUnavailableDetail",
+  "externalWebhooks.outgoing.historyUnavailableHeadline",
+  "externalWebhooks.outgoing.loading",
+  "externalWebhooks.outgoing.reasonAdmin",
+  "externalWebhooks.outgoing.reasonConsecutive",
+  "externalWebhooks.outgoing.reasonDestinationGone",
+  "externalWebhooks.outgoing.reasonServer5xx",
+  "externalWebhooks.outgoing.reasonUnknown",
+  "externalWebhooks.outgoing.statusAutoDisabled",
+  "externalWebhooks.outgoing.statusDisabledByAdmin",
+  "externalWebhooks.outgoing.statusEnabled",
+  "externalWebhooks.outgoing.statusNeedsReview",
+  "externalWebhooks.outgoing.subtitle",
+  "externalWebhooks.outgoing.title",
+  "externalWebhooks.receipt.accepted",
+  "externalWebhooks.receipt.reasonArrayExceeded",
+  "externalWebhooks.receipt.reasonChannelArchived",
+  "externalWebhooks.receipt.reasonDepthExceeded",
+  "externalWebhooks.receipt.reasonInvalidJson",
+  "externalWebhooks.receipt.reasonInvalidPayload",
+  "externalWebhooks.receipt.reasonKeysExceeded",
+  "externalWebhooks.receipt.reasonPaused",
+  "externalWebhooks.receipt.reasonPayloadTooLarge",
+  "externalWebhooks.receipt.reasonRateLimited",
+  "externalWebhooks.receipt.reasonRevoked",
+  "externalWebhooks.receipt.reasonUnknown",
+  "externalWebhooks.receipt.reasonUnsupportedBlocks",
+  "externalWebhooks.receipt.rejected",
+  "externalWebhooks.sheet.incomingDetail",
+  "externalWebhooks.sheet.incomingHint",
+  "externalWebhooks.sheet.outgoingDetail",
+  "externalWebhooks.sheet.outgoingHint",
   "hostedAgents.entry.absent",
   "hostedAgents.entry.absentGroup",
   "hostedAgents.entry.addToChannel",
@@ -11282,6 +11411,155 @@ export const argumentSpecs = {
   },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "externalWebhooks.common.attempts": {
+    "count": "number"
+  },
+  "externalWebhooks.common.channelLabel": {},
+  "externalWebhooks.common.destinationLabel": {},
+  "externalWebhooks.common.disabledReasonLabel": {},
+  "externalWebhooks.common.durationMs": {
+    "ms": "number"
+  },
+  "externalWebhooks.common.eventsLabel": {},
+  "externalWebhooks.common.failureStreak": {
+    "count": "number"
+  },
+  "externalWebhooks.common.formatLabel": {},
+  "externalWebhooks.common.historyLimitHeading": {
+    "limit": "number"
+  },
+  "externalWebhooks.common.httpStatus": {
+    "status": "number"
+  },
+  "externalWebhooks.common.modeLabel": {},
+  "externalWebhooks.common.offline": {},
+  "externalWebhooks.common.payloadBytes": {
+    "bytes": "number"
+  },
+  "externalWebhooks.common.permissionDetail": {},
+  "externalWebhooks.common.permissionHeadline": {},
+  "externalWebhooks.common.readonlyNote": {},
+  "externalWebhooks.common.redactedCount": {
+    "count": "number"
+  },
+  "externalWebhooks.common.redeliveryBadge": {},
+  "externalWebhooks.common.scopeChannel": {},
+  "externalWebhooks.common.scopeLabel": {},
+  "externalWebhooks.common.scopePrivateChannel": {},
+  "externalWebhooks.common.scopeWorkspace": {},
+  "externalWebhooks.common.signalLinked": {},
+  "externalWebhooks.common.staleAt": {
+    "time": "string"
+  },
+  "externalWebhooks.common.statusLabel": {},
+  "externalWebhooks.common.summaryHeading": {},
+  "externalWebhooks.common.testBadge": {},
+  "externalWebhooks.common.unknownChannel": {},
+  "externalWebhooks.delivery.delivered": {},
+  "externalWebhooks.delivery.failed": {},
+  "externalWebhooks.delivery.failureClientError": {},
+  "externalWebhooks.delivery.failureConnect": {},
+  "externalWebhooks.delivery.failureGone": {},
+  "externalWebhooks.delivery.failureRateLimited": {},
+  "externalWebhooks.delivery.failureRefused": {},
+  "externalWebhooks.delivery.failureServerError": {},
+  "externalWebhooks.delivery.failureTimeout": {},
+  "externalWebhooks.delivery.pending": {},
+  "externalWebhooks.delivery.retrying": {},
+  "externalWebhooks.delivery.skipped": {},
+  "externalWebhooks.error.forbidden": {},
+  "externalWebhooks.error.network": {},
+  "externalWebhooks.error.notFound": {},
+  "externalWebhooks.error.rateLimited": {},
+  "externalWebhooks.error.unauthorized": {},
+  "externalWebhooks.error.unknown": {},
+  "externalWebhooks.error.wireShape": {},
+  "externalWebhooks.event.approvalRequest": {},
+  "externalWebhooks.event.approvalResolved": {},
+  "externalWebhooks.event.mention": {},
+  "externalWebhooks.event.messageCreated": {},
+  "externalWebhooks.event.ping": {},
+  "externalWebhooks.event.signalClaimed": {},
+  "externalWebhooks.event.signalPaused": {},
+  "externalWebhooks.event.signalReceived": {},
+  "externalWebhooks.event.signalResolved": {},
+  "externalWebhooks.event.subscriptionDisabled": {},
+  "externalWebhooks.event.workItemAssigned": {},
+  "externalWebhooks.event.workItemClosed": {},
+  "externalWebhooks.event.workItemCreated": {},
+  "externalWebhooks.event.workStatusChanged": {},
+  "externalWebhooks.incoming.automationPausedBadge": {},
+  "externalWebhooks.incoming.automationPausedNote": {},
+  "externalWebhooks.incoming.backToAi": {},
+  "externalWebhooks.incoming.backToList": {},
+  "externalWebhooks.incoming.emptyDetail": {},
+  "externalWebhooks.incoming.emptyHeadline": {},
+  "externalWebhooks.incoming.errorHeadline": {},
+  "externalWebhooks.incoming.historyEmptyDetail": {},
+  "externalWebhooks.incoming.historyEmptyHeadline": {},
+  "externalWebhooks.incoming.historyErrorHeadline": {},
+  "externalWebhooks.incoming.historyHeading": {
+    "limit": "number"
+  },
+  "externalWebhooks.incoming.historyLoading": {},
+  "externalWebhooks.incoming.historyUnavailableDetail": {},
+  "externalWebhooks.incoming.historyUnavailableHeadline": {},
+  "externalWebhooks.incoming.loading": {},
+  "externalWebhooks.incoming.modeNative": {},
+  "externalWebhooks.incoming.modeRawJson": {},
+  "externalWebhooks.incoming.modeSlack": {},
+  "externalWebhooks.incoming.statusActive": {},
+  "externalWebhooks.incoming.statusPaused": {},
+  "externalWebhooks.incoming.statusRevoked": {},
+  "externalWebhooks.incoming.subtitle": {},
+  "externalWebhooks.incoming.title": {},
+  "externalWebhooks.outgoing.backToAi": {},
+  "externalWebhooks.outgoing.backToList": {},
+  "externalWebhooks.outgoing.emptyDetail": {},
+  "externalWebhooks.outgoing.emptyHeadline": {},
+  "externalWebhooks.outgoing.errorHeadline": {},
+  "externalWebhooks.outgoing.formatDiscord": {},
+  "externalWebhooks.outgoing.formatOort": {},
+  "externalWebhooks.outgoing.formatSlack": {},
+  "externalWebhooks.outgoing.historyEmptyDetail": {},
+  "externalWebhooks.outgoing.historyEmptyHeadline": {},
+  "externalWebhooks.outgoing.historyErrorHeadline": {},
+  "externalWebhooks.outgoing.historyHeading": {
+    "limit": "number"
+  },
+  "externalWebhooks.outgoing.historyLoading": {},
+  "externalWebhooks.outgoing.historyUnavailableDetail": {},
+  "externalWebhooks.outgoing.historyUnavailableHeadline": {},
+  "externalWebhooks.outgoing.loading": {},
+  "externalWebhooks.outgoing.reasonAdmin": {},
+  "externalWebhooks.outgoing.reasonConsecutive": {},
+  "externalWebhooks.outgoing.reasonDestinationGone": {},
+  "externalWebhooks.outgoing.reasonServer5xx": {},
+  "externalWebhooks.outgoing.reasonUnknown": {},
+  "externalWebhooks.outgoing.statusAutoDisabled": {},
+  "externalWebhooks.outgoing.statusDisabledByAdmin": {},
+  "externalWebhooks.outgoing.statusEnabled": {},
+  "externalWebhooks.outgoing.statusNeedsReview": {},
+  "externalWebhooks.outgoing.subtitle": {},
+  "externalWebhooks.outgoing.title": {},
+  "externalWebhooks.receipt.accepted": {},
+  "externalWebhooks.receipt.reasonArrayExceeded": {},
+  "externalWebhooks.receipt.reasonChannelArchived": {},
+  "externalWebhooks.receipt.reasonDepthExceeded": {},
+  "externalWebhooks.receipt.reasonInvalidJson": {},
+  "externalWebhooks.receipt.reasonInvalidPayload": {},
+  "externalWebhooks.receipt.reasonKeysExceeded": {},
+  "externalWebhooks.receipt.reasonPaused": {},
+  "externalWebhooks.receipt.reasonPayloadTooLarge": {},
+  "externalWebhooks.receipt.reasonRateLimited": {},
+  "externalWebhooks.receipt.reasonRevoked": {},
+  "externalWebhooks.receipt.reasonUnknown": {},
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": {},
+  "externalWebhooks.receipt.rejected": {},
+  "externalWebhooks.sheet.incomingDetail": {},
+  "externalWebhooks.sheet.incomingHint": {},
+  "externalWebhooks.sheet.outgoingDetail": {},
+  "externalWebhooks.sheet.outgoingHint": {},
   "hostedAgents.entry.absent": {},
   "hostedAgents.entry.absentGroup": {},
   "hostedAgents.entry.addToChannel": {},
@@ -21086,6 +21364,135 @@ export interface MessageArgs {
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "externalWebhooks.common.attempts": { count: number };
+  "externalWebhooks.common.channelLabel": Record<string, never>;
+  "externalWebhooks.common.destinationLabel": Record<string, never>;
+  "externalWebhooks.common.disabledReasonLabel": Record<string, never>;
+  "externalWebhooks.common.durationMs": { ms: number };
+  "externalWebhooks.common.eventsLabel": Record<string, never>;
+  "externalWebhooks.common.failureStreak": { count: number };
+  "externalWebhooks.common.formatLabel": Record<string, never>;
+  "externalWebhooks.common.historyLimitHeading": { limit: number };
+  "externalWebhooks.common.httpStatus": { status: number };
+  "externalWebhooks.common.modeLabel": Record<string, never>;
+  "externalWebhooks.common.offline": Record<string, never>;
+  "externalWebhooks.common.payloadBytes": { bytes: number };
+  "externalWebhooks.common.permissionDetail": Record<string, never>;
+  "externalWebhooks.common.permissionHeadline": Record<string, never>;
+  "externalWebhooks.common.readonlyNote": Record<string, never>;
+  "externalWebhooks.common.redactedCount": { count: number };
+  "externalWebhooks.common.redeliveryBadge": Record<string, never>;
+  "externalWebhooks.common.scopeChannel": Record<string, never>;
+  "externalWebhooks.common.scopeLabel": Record<string, never>;
+  "externalWebhooks.common.scopePrivateChannel": Record<string, never>;
+  "externalWebhooks.common.scopeWorkspace": Record<string, never>;
+  "externalWebhooks.common.signalLinked": Record<string, never>;
+  "externalWebhooks.common.staleAt": { time: string };
+  "externalWebhooks.common.statusLabel": Record<string, never>;
+  "externalWebhooks.common.summaryHeading": Record<string, never>;
+  "externalWebhooks.common.testBadge": Record<string, never>;
+  "externalWebhooks.common.unknownChannel": Record<string, never>;
+  "externalWebhooks.delivery.delivered": Record<string, never>;
+  "externalWebhooks.delivery.failed": Record<string, never>;
+  "externalWebhooks.delivery.failureClientError": Record<string, never>;
+  "externalWebhooks.delivery.failureConnect": Record<string, never>;
+  "externalWebhooks.delivery.failureGone": Record<string, never>;
+  "externalWebhooks.delivery.failureRateLimited": Record<string, never>;
+  "externalWebhooks.delivery.failureRefused": Record<string, never>;
+  "externalWebhooks.delivery.failureServerError": Record<string, never>;
+  "externalWebhooks.delivery.failureTimeout": Record<string, never>;
+  "externalWebhooks.delivery.pending": Record<string, never>;
+  "externalWebhooks.delivery.retrying": Record<string, never>;
+  "externalWebhooks.delivery.skipped": Record<string, never>;
+  "externalWebhooks.error.forbidden": Record<string, never>;
+  "externalWebhooks.error.network": Record<string, never>;
+  "externalWebhooks.error.notFound": Record<string, never>;
+  "externalWebhooks.error.rateLimited": Record<string, never>;
+  "externalWebhooks.error.unauthorized": Record<string, never>;
+  "externalWebhooks.error.unknown": Record<string, never>;
+  "externalWebhooks.error.wireShape": Record<string, never>;
+  "externalWebhooks.event.approvalRequest": Record<string, never>;
+  "externalWebhooks.event.approvalResolved": Record<string, never>;
+  "externalWebhooks.event.mention": Record<string, never>;
+  "externalWebhooks.event.messageCreated": Record<string, never>;
+  "externalWebhooks.event.ping": Record<string, never>;
+  "externalWebhooks.event.signalClaimed": Record<string, never>;
+  "externalWebhooks.event.signalPaused": Record<string, never>;
+  "externalWebhooks.event.signalReceived": Record<string, never>;
+  "externalWebhooks.event.signalResolved": Record<string, never>;
+  "externalWebhooks.event.subscriptionDisabled": Record<string, never>;
+  "externalWebhooks.event.workItemAssigned": Record<string, never>;
+  "externalWebhooks.event.workItemClosed": Record<string, never>;
+  "externalWebhooks.event.workItemCreated": Record<string, never>;
+  "externalWebhooks.event.workStatusChanged": Record<string, never>;
+  "externalWebhooks.incoming.automationPausedBadge": Record<string, never>;
+  "externalWebhooks.incoming.automationPausedNote": Record<string, never>;
+  "externalWebhooks.incoming.backToAi": Record<string, never>;
+  "externalWebhooks.incoming.backToList": Record<string, never>;
+  "externalWebhooks.incoming.emptyDetail": Record<string, never>;
+  "externalWebhooks.incoming.emptyHeadline": Record<string, never>;
+  "externalWebhooks.incoming.errorHeadline": Record<string, never>;
+  "externalWebhooks.incoming.historyEmptyDetail": Record<string, never>;
+  "externalWebhooks.incoming.historyEmptyHeadline": Record<string, never>;
+  "externalWebhooks.incoming.historyErrorHeadline": Record<string, never>;
+  "externalWebhooks.incoming.historyHeading": { limit: number };
+  "externalWebhooks.incoming.historyLoading": Record<string, never>;
+  "externalWebhooks.incoming.historyUnavailableDetail": Record<string, never>;
+  "externalWebhooks.incoming.historyUnavailableHeadline": Record<string, never>;
+  "externalWebhooks.incoming.loading": Record<string, never>;
+  "externalWebhooks.incoming.modeNative": Record<string, never>;
+  "externalWebhooks.incoming.modeRawJson": Record<string, never>;
+  "externalWebhooks.incoming.modeSlack": Record<string, never>;
+  "externalWebhooks.incoming.statusActive": Record<string, never>;
+  "externalWebhooks.incoming.statusPaused": Record<string, never>;
+  "externalWebhooks.incoming.statusRevoked": Record<string, never>;
+  "externalWebhooks.incoming.subtitle": Record<string, never>;
+  "externalWebhooks.incoming.title": Record<string, never>;
+  "externalWebhooks.outgoing.backToAi": Record<string, never>;
+  "externalWebhooks.outgoing.backToList": Record<string, never>;
+  "externalWebhooks.outgoing.emptyDetail": Record<string, never>;
+  "externalWebhooks.outgoing.emptyHeadline": Record<string, never>;
+  "externalWebhooks.outgoing.errorHeadline": Record<string, never>;
+  "externalWebhooks.outgoing.formatDiscord": Record<string, never>;
+  "externalWebhooks.outgoing.formatOort": Record<string, never>;
+  "externalWebhooks.outgoing.formatSlack": Record<string, never>;
+  "externalWebhooks.outgoing.historyEmptyDetail": Record<string, never>;
+  "externalWebhooks.outgoing.historyEmptyHeadline": Record<string, never>;
+  "externalWebhooks.outgoing.historyErrorHeadline": Record<string, never>;
+  "externalWebhooks.outgoing.historyHeading": { limit: number };
+  "externalWebhooks.outgoing.historyLoading": Record<string, never>;
+  "externalWebhooks.outgoing.historyUnavailableDetail": Record<string, never>;
+  "externalWebhooks.outgoing.historyUnavailableHeadline": Record<string, never>;
+  "externalWebhooks.outgoing.loading": Record<string, never>;
+  "externalWebhooks.outgoing.reasonAdmin": Record<string, never>;
+  "externalWebhooks.outgoing.reasonConsecutive": Record<string, never>;
+  "externalWebhooks.outgoing.reasonDestinationGone": Record<string, never>;
+  "externalWebhooks.outgoing.reasonServer5xx": Record<string, never>;
+  "externalWebhooks.outgoing.reasonUnknown": Record<string, never>;
+  "externalWebhooks.outgoing.statusAutoDisabled": Record<string, never>;
+  "externalWebhooks.outgoing.statusDisabledByAdmin": Record<string, never>;
+  "externalWebhooks.outgoing.statusEnabled": Record<string, never>;
+  "externalWebhooks.outgoing.statusNeedsReview": Record<string, never>;
+  "externalWebhooks.outgoing.subtitle": Record<string, never>;
+  "externalWebhooks.outgoing.title": Record<string, never>;
+  "externalWebhooks.receipt.accepted": Record<string, never>;
+  "externalWebhooks.receipt.reasonArrayExceeded": Record<string, never>;
+  "externalWebhooks.receipt.reasonChannelArchived": Record<string, never>;
+  "externalWebhooks.receipt.reasonDepthExceeded": Record<string, never>;
+  "externalWebhooks.receipt.reasonInvalidJson": Record<string, never>;
+  "externalWebhooks.receipt.reasonInvalidPayload": Record<string, never>;
+  "externalWebhooks.receipt.reasonKeysExceeded": Record<string, never>;
+  "externalWebhooks.receipt.reasonPaused": Record<string, never>;
+  "externalWebhooks.receipt.reasonPayloadTooLarge": Record<string, never>;
+  "externalWebhooks.receipt.reasonRateLimited": Record<string, never>;
+  "externalWebhooks.receipt.reasonRevoked": Record<string, never>;
+  "externalWebhooks.receipt.reasonUnknown": Record<string, never>;
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": Record<string, never>;
+  "externalWebhooks.receipt.rejected": Record<string, never>;
+  "externalWebhooks.sheet.incomingDetail": Record<string, never>;
+  "externalWebhooks.sheet.incomingHint": Record<string, never>;
+  "externalWebhooks.sheet.outgoingDetail": Record<string, never>;
+  "externalWebhooks.sheet.outgoingHint": Record<string, never>;
   "hostedAgents.entry.absent": Record<string, never>;
   "hostedAgents.entry.absentGroup": Record<string, never>;
   "hostedAgents.entry.addToChannel": Record<string, never>;
