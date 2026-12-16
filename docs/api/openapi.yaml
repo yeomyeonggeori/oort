@@ -16522,26 +16522,32 @@ paths:
         `todoCount`, or read state, and never notifies the requester.
 
 
-        **`hostedSeatRequestsPending` and `todoCount` (ADR-0162 증보 13 PX2 · ADR-0229 R92, #7526).**
+        **`hostedSeatRequestsPending`, `hostedSeatRequestsNextCursor`, and `todoCount` (ADR-0162 증보 13 PX2 · ADR-0229 R92, #7526).**
         Pending personal hosted-agent channel seat requests (`hosted_seat_request.status = 'pending'`)
         that the signed-in human can currently decide, evaluated with the exact same decider judgment
         as `POST /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision`: active
         workspace owner/admin who is an active member of the target channel and is neither the
         requester nor the connection's owner. Requests whose actual permissions (active proved
-        connection, live active token, valid scopes, resolvable channel read tier) cannot be confirmed
-        are never opened. Populated only on the first page (`cursor` absent) of a full human app
-        session when `filter` is `all` (default) or `unread` (at most 1 row per `seatRequestId`,
-        0 duplicates on continuation pages or refresh); empty for continuation pages, other filters,
-        developer tokens, and non-eligible viewers. `todoCount` counts visible pending approvals plus
-        decidable pending personal seat requests (1 per distinct request ID, capped at 1000, zero
-        addition from `mentionRenotify`, `0` for developer tokens). Carries zero connection values,
-        tokens, URLs, or external `clientInfo`.
+        connection, live active token, valid scopes, resolvable channel read tier, and guaranteed
+        tier ① `mention_thread` initial floor for never-tiered `messages:read` seats) cannot be
+        confirmed fail closed and are excluded from both list and count. Populated on a full human
+        app session when `filter` is `all` (default) or `unread` (up to 50 items per page, ordered
+        newest first, at most 1 row per `seatRequestId`, 0 duplicates on refresh or message-only
+        `cursor` continuation); when more than 50 decidable requests exist, `hostedSeatRequestsNextCursor`
+        returns a keyset token to pass back in `seatRequestsCursor` to reach every remaining request
+        without omissions or duplicates. Empty (`[]`, `hostedSeatRequestsNextCursor: null`) on
+        message-only `cursor` continuation pages, other filters, developer tokens, and non-eligible
+        viewers. `todoCount` counts visible pending approvals plus decidable pending personal seat
+        requests (1 per distinct request ID, capped at 1000, zero addition from `mentionRenotify`,
+        `0` for developer tokens). Carries zero connection values, tokens, URLs, or external
+        `clientInfo`.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - {name: filter, in: query, required: false, schema: {type: string, enum: [all, unread, mention, reply, dm, thread]}}
         - {name: cursor, in: query, required: false, schema: {type: string}}
+        - {name: seatRequestsCursor, in: query, required: false, description: 'Opaque keyset continuation cursor returned in `hostedSeatRequestsNextCursor` to read past the first 50 decidable personal seat requests on `filter=all` or `filter=unread` (full human session only; malformed cursor returns 400).', schema: {type: string}}
         - {name: limit, in: query, required: false, description: 'Clamped to 1..100; unparsable is the default 30.', schema: {type: integer}}
         - {name: muted, in: query, required: false, schema: {type: string, enum: [hide, show]}}
       responses:
@@ -16594,6 +16600,7 @@ paths:
                         canClaimJobs: false
                         canProposeWorkspaceActions: false
                         callableAudience: "owner_only"
+                    hostedSeatRequestsNextCursor: null
                     todoCount: 1
         "400":
           description: Unknown `filter` or `muted` value, or a malformed cursor.
@@ -34869,6 +34876,7 @@ components:
         - unreadCount
         - approvalsPending
         - hostedSeatRequestsPending
+        - hostedSeatRequestsNextCursor
         - todoCount
       properties:
         items:
@@ -34881,15 +34889,23 @@ components:
           items: {$ref: "#/components/schemas/ApprovalProjection"}
         hostedSeatRequestsPending:
           type: array
+          maxItems: 50
           items: {$ref: "#/components/schemas/HostedSeatRequestInboxItem"}
           description: >
             Decidable pending personal hosted-agent seat requests for the signed-in workspace admin
             (#7526 AI-E2, ADR-0162 증보 13 PX2 · ADR-0229 R92). Distinct from `approvalsPending`
             (`kind: "hosted_seat_request"`), decided via the existing
             `POST /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision` route.
-            Populated on the first page (`cursor` absent) of a full human session for `filter=all`
-            or `filter=unread`; empty on continuation pages, other filters, developer tokens, and
-            non-eligible viewers.
+            Up to 50 items per page on a full human session for `filter=all` or `filter=unread`
+            (first page or `seatRequestsCursor` continuation); empty on message-only `cursor`
+            continuation pages, other filters, developer tokens, and non-eligible viewers.
+        hostedSeatRequestsNextCursor:
+          type: string
+          nullable: true
+          description: >
+            Opaque keyset cursor to pass as `seatRequestsCursor` when more than 50 decidable
+            personal seat requests exist; `null` on the last page or when seat requests are not
+            collected on this response.
         todoCount:
           type: integer
           minimum: 0

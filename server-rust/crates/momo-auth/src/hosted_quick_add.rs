@@ -320,11 +320,13 @@ pub fn evaluate_quick_add_scopes_and_read_tier(
 /// * If `messages:read` is held and the channel's stored read-grant state is
 ///   `Unresolvable` (unknown tier, duplicate live rows, or missing
 ///   `approved_at`), fails closed with `ReadTierUnresolvable`.
-/// * Unlike team quick-add (`OD-Q2`), a personal seat request when
-///   `channel_access_layer_enabled == false` and `NeverTiered` truthfully
-///   reports `QuickAddEffectiveReadTier::History` (matching
-///   `agent_port_read_floor` returning `None` = unrestricted channel history
-///   and `teammate_call::reported_read_tier(None)`).
+/// * ADR-0162 N2 · 증보 13 PX2: a personal external connection seated into a
+///   channel starts at tier ① (`mention_thread`) and never inherits the team
+///   migration full-history exception. When `messages:read` is held and the
+///   seat is `NeverTiered` while `channel_access_layer_enabled == false`,
+///   `agent_port_read_floor` would leave the seat unrestricted (`History`), so
+///   this evaluator fails closed with `ScopeCombinationNotEligible` (excluded
+///   from inbox list/count and refused before write on decision).
 pub fn evaluate_personal_seat_scopes_and_read_tier(
     approved_scopes: &[String],
     token_scopes: &[String],
@@ -398,12 +400,13 @@ pub fn evaluate_personal_seat_scopes_and_read_tier(
                     (QuickAddEffectiveReadTier::MentionThread, None, None)
                 }
                 QuickAddRawReadGrantState::NeverTiered => {
-                    let tier = if channel_access_layer_enabled {
-                        QuickAddEffectiveReadTier::MentionThread
-                    } else {
-                        QuickAddEffectiveReadTier::History
-                    };
-                    (tier, None, None)
+                    if !channel_access_layer_enabled {
+                        // ADR-0162 N2 · 증보 13 PX2: personal seats start at tier ①
+                        // (`mention_thread`) and never inherit the team migration
+                        // History exception. Fail closed while the access layer is off.
+                        return Err(QuickAddScopeError::ScopeCombinationNotEligible);
+                    }
+                    (QuickAddEffectiveReadTier::MentionThread, None, None)
                 }
             }
         };
@@ -1457,7 +1460,8 @@ mod tests {
         assert_eq!(v.effective_read_tier, QuickAddEffectiveReadTier::None);
         assert!(v.can_write_messages && v.can_receive_inbox);
 
-        // messages:read + NeverTiered: truthful floor (access layer on -> MentionThread, off -> History).
+        // messages:read + NeverTiered: tier ① is guaranteed only when the channel access layer is on;
+        // when it is off, fail closed so a new personal seat can never open past channel history (PX2).
         let on = evaluate_personal_seat_scopes_and_read_tier(
             &with_read,
             &with_read,
@@ -1469,14 +1473,15 @@ mod tests {
             on.effective_read_tier,
             QuickAddEffectiveReadTier::MentionThread
         );
-        let off = evaluate_personal_seat_scopes_and_read_tier(
-            &with_read,
-            &with_read,
-            QuickAddRawReadGrantState::NeverTiered,
-            false,
-        )
-        .unwrap();
-        assert_eq!(off.effective_read_tier, QuickAddEffectiveReadTier::History);
+        assert_eq!(
+            evaluate_personal_seat_scopes_and_read_tier(
+                &with_read,
+                &with_read,
+                QuickAddRawReadGrantState::NeverTiered,
+                false,
+            ),
+            Err(QuickAddScopeError::ScopeCombinationNotEligible)
+        );
 
         // RevokedOnly falls back to MentionThread even when access layer is off.
         let revoked = evaluate_personal_seat_scopes_and_read_tier(

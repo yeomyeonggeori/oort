@@ -581,6 +581,39 @@ pub fn classify_raw_channel_read_grant(
     }
 }
 
+/// Pure classifier over set-aggregated `agent_channel_read_grant` columns
+/// (e.g., from a `LEFT JOIN LATERAL` in inbox list/count queries), matching
+/// [`load_raw_channel_read_grant_for_quick_add_in_tx`] identically without per-row
+/// round-trips.
+pub fn classify_aggregated_channel_read_grant(
+    live_count: i64,
+    live_id: Option<Uuid>,
+    live_tier: Option<&str>,
+    live_approved_at: Option<DateTime<Utc>>,
+    has_revoked: bool,
+) -> RawChannelReadGrantState {
+    if live_count > 1 {
+        return RawChannelReadGrantState::Unresolvable;
+    }
+    if live_count == 1 {
+        let Some(id) = live_id else {
+            return RawChannelReadGrantState::Unresolvable;
+        };
+        return classify_raw_channel_read_grant(
+            Some(RawLiveChannelReadGrant {
+                id,
+                tier: live_tier,
+                approved_at: live_approved_at,
+            }),
+            false,
+        );
+    }
+    if live_count < 0 {
+        return RawChannelReadGrantState::Unresolvable;
+    }
+    classify_raw_channel_read_grant(None, has_revoked)
+}
+
 /// Load (and optionally `FOR UPDATE`-lock) the raw read-grant state for
 /// `(channel_id, agent_member_id)` for ADR-0162 증보 17 quick-add (#7505).
 ///
@@ -1445,6 +1478,69 @@ mod tests {
         assert_eq!(
             classify_raw_channel_read_grant(None, false),
             RawChannelReadGrantState::NeverTiered
+        );
+    }
+
+    #[test]
+    fn classify_aggregated_channel_read_grant_matches_single_row_fail_closed_rules() {
+        let id = Uuid::from_u128(0x7526_0000_0000_4000_8000_0000_0000_0001);
+        let approved_at = base_time();
+        assert_eq!(
+            classify_aggregated_channel_read_grant(0, None, None, None, false),
+            RawChannelReadGrantState::NeverTiered
+        );
+        assert_eq!(
+            classify_aggregated_channel_read_grant(0, None, None, None, true),
+            RawChannelReadGrantState::RevokedOnly
+        );
+        assert_eq!(
+            classify_aggregated_channel_read_grant(
+                1,
+                Some(id),
+                Some("since_approved"),
+                Some(approved_at),
+                false,
+            ),
+            RawChannelReadGrantState::Live {
+                id,
+                tier: ChannelReadTier::SinceApproved,
+                approved_at_ms: approved_at.timestamp_millis(),
+            }
+        );
+        // Duplicate live rows, corrupt tier, missing id/approved_at, or negative count fail closed.
+        assert_eq!(
+            classify_aggregated_channel_read_grant(
+                2,
+                Some(id),
+                Some("mention_thread"),
+                Some(approved_at),
+                false,
+            ),
+            RawChannelReadGrantState::Unresolvable
+        );
+        assert_eq!(
+            classify_aggregated_channel_read_grant(
+                1,
+                Some(id),
+                Some("unknown_corrupt_tier"),
+                Some(approved_at),
+                false,
+            ),
+            RawChannelReadGrantState::Unresolvable
+        );
+        assert_eq!(
+            classify_aggregated_channel_read_grant(
+                1,
+                None,
+                Some("mention_thread"),
+                Some(approved_at),
+                false,
+            ),
+            RawChannelReadGrantState::Unresolvable
+        );
+        assert_eq!(
+            classify_aggregated_channel_read_grant(-1, None, None, None, false,),
+            RawChannelReadGrantState::Unresolvable
         );
     }
 }

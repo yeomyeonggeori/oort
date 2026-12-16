@@ -239,10 +239,10 @@ pub use card_suggest::{
     COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
 };
 pub use channel_read_grant::{
-    agent_port_read_floor, can_agent_read_channel_message, classify_raw_channel_read_grant,
-    downgrade_channel_read_grant_in_tx, insert_direct_add_channel_read_grant_in_tx,
-    judge_channel_read_grant_manager_access, judge_direct_add_grant_authority,
-    judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    agent_port_read_floor, can_agent_read_channel_message, classify_aggregated_channel_read_grant,
+    classify_raw_channel_read_grant, downgrade_channel_read_grant_in_tx,
+    insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
+    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
     load_raw_channel_read_grant_for_quick_add_in_tx, lock_live_channel_read_grant_in_tx,
     migrate_workspace_agent_channel_read_grants_in_tx, revoke_channel_read_grant_in_tx,
     worker_read_floor, worker_read_floor_in_tx, AgentChannelReadGrant, AgentPortReadFloor,

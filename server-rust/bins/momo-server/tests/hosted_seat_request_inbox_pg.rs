@@ -7,6 +7,9 @@
 
 mod common;
 
+use std::collections::HashSet;
+use std::time::Duration;
+
 use common::{serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_auth::{
     derive_preview_key_hkdf_sha256, issue_dev_card_in_tx, DevTool, NewDevCard, DEV_FIXED_POLICY,
@@ -16,7 +19,7 @@ use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_server::config::{AgentPortConfig, RateLimitConfig};
 use momo_server::routes::hosted_team_quick_add::{
-    CODE_CONNECTION_NOT_READY, CODE_READ_TIER_UNRESOLVABLE,
+    CODE_CONNECTION_NOT_READY, CODE_READ_TIER_UNRESOLVABLE, CODE_SCOPE_COMBINATION_NOT_ELIGIBLE,
 };
 use momo_server::routes::inbox::INBOX_HOSTED_SEAT_REQUEST_KIND;
 use momo_server::AppState;
@@ -301,6 +304,73 @@ impl World {
         .expect("issue dev card");
         issued.secret
     }
+
+    async fn assert_seat_not_granted(
+        &self,
+        ws: Uuid,
+        connection_id: Uuid,
+        agent_id: Uuid,
+        channel_id: Uuid,
+        seat_request_id: &str,
+    ) {
+        let approved_channels: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT approved_channel_ids FROM hosted_agent_connection \
+              WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(ws)
+        .bind(connection_id)
+        .fetch_one(&self.su)
+        .await
+        .unwrap();
+        assert!(
+            !approved_channels.contains(&channel_id),
+            "refused decision must not append channel to approved_channel_ids: {approved_channels:?}"
+        );
+
+        let active_membership: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM membership \
+              WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+                AND left_at IS NULL",
+        )
+        .bind(ws)
+        .bind(channel_id)
+        .bind(agent_id)
+        .fetch_one(&self.su)
+        .await
+        .unwrap();
+        assert_eq!(
+            active_membership, 0,
+            "refused decision must not create active channel membership"
+        );
+
+        let req_status: String = sqlx::query_scalar(
+            "SELECT status FROM hosted_seat_request WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(ws)
+        .bind(Uuid::parse_str(seat_request_id).unwrap())
+        .fetch_one(&self.su)
+        .await
+        .unwrap();
+        assert_eq!(
+            req_status, "pending",
+            "refused decision must preserve pending seat request"
+        );
+
+        let audit_rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'hosted_agent.seat.approved' \
+                AND detail->>'seat_request_id' = $2",
+        )
+        .bind(ws)
+        .bind(seat_request_id)
+        .fetch_one(&self.su)
+        .await
+        .unwrap();
+        assert_eq!(
+            audit_rows, 0,
+            "refused decision must write zero approval audit rows"
+        );
+    }
 }
 
 /// AC 1 & AC 2: exact decider visibility, product/permission/guest/confidential
@@ -498,6 +568,14 @@ async fn ac1_ac2_visibility_payload_guests_unresolvable_and_zero_secrets() {
         .await;
     assert_eq!(dst, 409, "{dbody}");
     assert_eq!(dbody["error"]["code"], CODE_READ_TIER_UNRESOLVABLE);
+    w.assert_seat_not_granted(
+        w.ws,
+        personal.connection_id,
+        personal.agent_id,
+        ch_plain,
+        &req_plain_id,
+    )
+    .await;
     corrupt.app.close().await;
 
     // Revoking the connection's active token makes actual permissions unconfirmable ->
@@ -523,6 +601,14 @@ async fn ac1_ac2_visibility_payload_guests_unresolvable_and_zero_secrets() {
         .await;
     assert_eq!(dst, 409, "{dbody}");
     assert_eq!(dbody["error"]["code"], CODE_CONNECTION_NOT_READY);
+    w.assert_seat_not_granted(
+        w.ws,
+        personal.connection_id,
+        personal.agent_id,
+        ch_plain,
+        &req_plain_id,
+    )
+    .await;
 }
 
 /// AC 3: 1 row per request ID across list/filter/todoCount, 0 duplicates on
@@ -631,6 +717,7 @@ async fn ac3_filters_pagination_refresh_and_mention_renotify_zero_addition() {
     assert_eq!(p1["approvalsPending"].as_array().unwrap().len(), 1);
     assert_eq!(p1["hostedSeatRequestsPending"].as_array().unwrap().len(), 1);
     assert_eq!(p1["hostedSeatRequestsPending"][0]["seatRequestId"], req_id);
+    assert!(p1["hostedSeatRequestsNextCursor"].is_null());
     assert!(
         p1.get("mentionRenotify").is_some(),
         "mentionRenotify must be active in this test: {p1}"
@@ -651,6 +738,7 @@ async fn ac3_filters_pagination_refresh_and_mention_renotify_zero_addition() {
         .await;
     assert_eq!(st, 200, "{p2}");
     assert_eq!(p2["hostedSeatRequestsPending"].as_array().unwrap().len(), 0);
+    assert!(p2["hostedSeatRequestsNextCursor"].is_null());
     assert_eq!(p2["approvalsPending"].as_array().unwrap().len(), 0);
     assert!(p2.get("mentionRenotify").is_none());
     assert_eq!(p2["todoCount"], 2);
@@ -1026,4 +1114,369 @@ async fn ac5_two_workspaces_rls_force_and_concurrent_two_admin_decision() {
         1
     );
     assert_eq!(ws2_still["todoCount"], 1);
+}
+
+/// High 1 (ADR-0162 N2 · 증보 13 PX2): when the channel access layer is OFF
+/// (the default), a brand-new (`NeverTiered`) personal seat request carrying
+/// `messages:read` cannot guarantee tier ① (`mention_thread`) and would expose
+/// full channel history. It MUST be excluded from inbox list/count and refused
+/// before any write (`409 scope_combination_not_eligible`), while a request
+/// without `messages:read` (contrast) and the same request once the access
+/// layer is ON (positive control) succeed cleanly.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn high1_access_layer_off_blocks_never_tiered_personal_read_seat_and_preserves_state() {
+    let _guard = test_lock().await;
+    let w_off = World::boot(false).await;
+
+    let requester = w_off.human("Requester", "member").await;
+    let admin = w_off.human("Admin", "admin").await;
+    let ch_read = w_off.channel("read-room", "public", true).await;
+    let ch_write_only = w_off.channel("write-only-room", "public", true).await;
+    for ch in [ch_read, ch_write_only] {
+        w_off.seat(ch, requester.id, "member").await;
+        w_off.seat(ch, admin.id, "member").await;
+    }
+
+    let personal_read = w_off
+        .personal_connection(requester.id, "Personal Reader", PERSONAL_READ_SCOPES)
+        .await;
+    let personal_no_read = w_off
+        .personal_connection(
+            requester.id,
+            "Personal Writer",
+            &["agent:port:connect", "agent:inbox:read", "messages:write"],
+        )
+        .await;
+
+    let (st1, req_read) = w_off
+        .request_seat(
+            w_off.ws,
+            &requester.token,
+            personal_read.connection_id,
+            ch_read,
+        )
+        .await;
+    assert_eq!(st1, 201, "{req_read}");
+    let req_read_id = req_read["seatRequestId"].as_str().unwrap().to_string();
+
+    let (st2, req_no_read) = w_off
+        .request_seat(
+            w_off.ws,
+            &requester.token,
+            personal_no_read.connection_id,
+            ch_write_only,
+        )
+        .await;
+    assert_eq!(st2, 201, "{req_no_read}");
+    let req_no_read_id = req_no_read["seatRequestId"].as_str().unwrap().to_string();
+
+    // Negative control (access layer OFF): `personal_read` is hidden from list & count;
+    // contrast control (`personal_no_read`, no `messages:read`) stays visible with tier `none`.
+    let (st, page_off) = w_off.inbox(w_off.ws, &admin.token, "").await;
+    assert_eq!(st, 200, "{page_off}");
+    let rows_off = page_off["hostedSeatRequestsPending"].as_array().unwrap();
+    assert_eq!(rows_off.len(), 1, "{page_off}");
+    assert_eq!(rows_off[0]["seatRequestId"], req_no_read_id);
+    assert_eq!(rows_off[0]["effectiveReadTier"], "none");
+    assert_eq!(page_off["todoCount"], 1, "{page_off}");
+
+    // Decision on `req_read_id` while access layer is OFF -> 409 + 0 writes.
+    let (dst, dbody) = w_off
+        .decide_seat(w_off.ws, &admin.token, &req_read_id, true)
+        .await;
+    assert_eq!(dst, 409, "{dbody}");
+    assert_eq!(dbody["error"]["code"], CODE_SCOPE_COMBINATION_NOT_ELIGIBLE);
+    w_off
+        .assert_seat_not_granted(
+            w_off.ws,
+            personal_read.connection_id,
+            personal_read.agent_id,
+            ch_read,
+            &req_read_id,
+        )
+        .await;
+
+    // Contrast control: `req_no_read_id` (no `messages:read`) approves cleanly even with layer OFF.
+    let (dst_no_read, body_no_read) = w_off
+        .decide_seat(w_off.ws, &admin.token, &req_no_read_id, true)
+        .await;
+    assert_eq!(dst_no_read, 200, "{body_no_read}");
+
+    // Positive control: boot server with channel access layer ON -> `req_read_id` appears
+    // with `effectiveReadTier == "mention_thread"` and approves cleanly with 1 audit row.
+    let w_on = World {
+        base: World::serve(&w_off.app, true).await,
+        app: w_off.app.clone(),
+        su: w_off.su.clone(),
+        http: w_off.http.clone(),
+        ws: w_off.ws,
+    };
+    let (st_on, page_on) = w_on.inbox(w_on.ws, &admin.token, "").await;
+    assert_eq!(st_on, 200, "{page_on}");
+    let rows_on = page_on["hostedSeatRequestsPending"].as_array().unwrap();
+    assert_eq!(rows_on.len(), 1, "{page_on}");
+    assert_eq!(rows_on[0]["seatRequestId"], req_read_id);
+    assert_eq!(rows_on[0]["effectiveReadTier"], "mention_thread");
+    assert_eq!(page_on["todoCount"], 1, "{page_on}");
+
+    let (dst_on, body_on) = w_on
+        .decide_seat(w_on.ws, &admin.token, &req_read_id, true)
+        .await;
+    assert_eq!(dst_on, 200, "{body_on}");
+    let approved_channels: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT approved_channel_ids FROM hosted_agent_connection WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(w_on.ws)
+    .bind(personal_read.connection_id)
+    .fetch_one(&w_on.su)
+    .await
+    .unwrap();
+    assert!(approved_channels.contains(&ch_read));
+    let audit_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'hosted_agent.seat.approved' \
+            AND detail->>'seat_request_id' = $2",
+    )
+    .bind(w_on.ws)
+    .bind(&req_read_id)
+    .fetch_one(&w_on.su)
+    .await
+    .unwrap();
+    assert_eq!(audit_rows, 1);
+}
+
+/// High 2 (ADR-0162 증보 13 PX2 · AC 4): if the decider's workspace admin role
+/// or channel membership is revoked concurrently in an in-flight transaction
+/// that commits first, the approval MUST block on the decider's locked rows,
+/// re-evaluate against the committed revocation, fail (`403`/`404`), and leave
+/// zero approval effects (approved_channel_ids, membership, seat request, audit).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn high2_concurrent_demotion_or_channel_leave_blocks_approval_with_zero_effects() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+
+    let requester = w.human("Owner", "member").await;
+    let admin = w.human("Admin", "admin").await;
+    let ch = w.channel("race-room", "public", true).await;
+    w.seat(ch, requester.id, "member").await;
+    w.seat(ch, admin.id, "member").await;
+
+    let personal = w
+        .personal_connection(requester.id, "Race Personal", PERSONAL_READ_SCOPES)
+        .await;
+    let (st, req) = w
+        .request_seat(w.ws, &requester.token, personal.connection_id, ch)
+        .await;
+    assert_eq!(st, 201, "{req}");
+    let req_id = req["seatRequestId"].as_str().unwrap().to_string();
+
+    // Case A: Concurrent workspace role demotion holds lock on `workspace_membership`.
+    let mut tx_demote = w.su.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(admin.id)
+    .execute(&mut *tx_demote)
+    .await
+    .unwrap();
+
+    let base_a = w.base.clone();
+    let http_a = w.http.clone();
+    let token_a = admin.token.clone();
+    let ws_a = w.ws;
+    let req_id_a = req_id.clone();
+    let mut decide_a = tokio::spawn(async move {
+        let resp = http_a
+            .post(format!(
+                "{base_a}/v1/workspaces/{ws_a}/hosted-seat-requests/{req_id_a}/decision"
+            ))
+            .bearer_auth(&token_a)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    assert!(
+        tokio::time::timeout(Duration::from_millis(120), &mut decide_a)
+            .await
+            .is_err(),
+        "decision must wait on decider's locked workspace_membership row rather than reading stale admin role"
+    );
+    tx_demote.commit().await.unwrap();
+    let (st_a, body_a) = decide_a.await.unwrap();
+    assert_eq!(
+        st_a, 403,
+        "committed demotion must refuse approval: {body_a}"
+    );
+    w.assert_seat_not_granted(w.ws, personal.connection_id, personal.agent_id, ch, &req_id)
+        .await;
+
+    // Restore admin role for Case B: Concurrent channel departure holds lock on `membership`.
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'admin' \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(admin.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+
+    let mut tx_leave = w.su.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE membership SET left_at = now() \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+    )
+    .bind(w.ws)
+    .bind(ch)
+    .bind(admin.id)
+    .execute(&mut *tx_leave)
+    .await
+    .unwrap();
+
+    let base_b = w.base.clone();
+    let http_b = w.http.clone();
+    let token_b = admin.token.clone();
+    let ws_b = w.ws;
+    let req_id_b = req_id.clone();
+    let mut decide_b = tokio::spawn(async move {
+        let resp = http_b
+            .post(format!(
+                "{base_b}/v1/workspaces/{ws_b}/hosted-seat-requests/{req_id_b}/decision"
+            ))
+            .bearer_auth(&token_b)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    assert!(
+        tokio::time::timeout(Duration::from_millis(120), &mut decide_b)
+            .await
+            .is_err(),
+        "decision must wait on decider's locked channel membership row rather than reading stale EXISTS"
+    );
+    tx_leave.commit().await.unwrap();
+    let (st_b, body_b) = decide_b.await.unwrap();
+    assert_eq!(
+        st_b, 404,
+        "committed channel leave must refuse approval with 404: {body_b}"
+    );
+    w.assert_seat_not_granted(w.ws, personal.connection_id, personal.agent_id, ch, &req_id)
+        .await;
+
+    // Positive control: once admin is back in the channel with admin role, approval succeeds.
+    w.seat(ch, admin.id, "member").await;
+    let (st_ok, body_ok) = w.decide_seat(w.ws, &admin.token, &req_id, true).await;
+    assert_eq!(st_ok, 200, "{body_ok}");
+}
+
+/// Medium (AC 3): when an admin has more than 50 decidable personal seat
+/// requests (55 here), `hostedSeatRequestsNextCursor` + `seatRequestsCursor`
+/// reaches every request with zero omissions and zero duplicates, `todoCount`
+/// stays exact across pages/filters, and an invalid cursor is rejected with 400.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn medium_fifty_one_seat_requests_paginate_without_omission_or_duplicates() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+
+    let requester = w.human("Requester", "member").await;
+    let admin = w.human("Admin", "admin").await;
+    let personal = w
+        .personal_connection(requester.id, "Many Channels Bot", PERSONAL_READ_SCOPES)
+        .await;
+
+    let total_requests: usize = 55;
+    let mut created_ids: HashSet<String> = HashSet::with_capacity(total_requests);
+    for idx in 0..total_requests {
+        let ch = w.channel(&format!("room-{idx:02}"), "public", true).await;
+        w.seat(ch, requester.id, "member").await;
+        w.seat(ch, admin.id, "member").await;
+        let (st, body) = w
+            .request_seat(w.ws, &requester.token, personal.connection_id, ch)
+            .await;
+        assert_eq!(st, 201, "idx={idx}: {body}");
+        assert!(created_ids.insert(body["seatRequestId"].as_str().unwrap().to_string()));
+    }
+    assert_eq!(created_ids.len(), total_requests);
+
+    // Page 1: 50 rows, non-null hostedSeatRequestsNextCursor, todoCount == 55.
+    let (st1, p1) = w.inbox(w.ws, &admin.token, "?filter=all").await;
+    assert_eq!(st1, 200, "{p1}");
+    let rows1 = p1["hostedSeatRequestsPending"].as_array().unwrap();
+    assert_eq!(rows1.len(), 50, "{p1}");
+    assert_eq!(p1["todoCount"], total_requests as i64);
+    let next_cursor = p1["hostedSeatRequestsNextCursor"]
+        .as_str()
+        .expect("page 1 must emit hostedSeatRequestsNextCursor for >50 requests")
+        .to_string();
+
+    // Page 2: remaining 5 rows, null cursor, todoCount == 55.
+    let (st2, p2) = w
+        .inbox(
+            w.ws,
+            &admin.token,
+            &format!("?filter=all&seatRequestsCursor={next_cursor}"),
+        )
+        .await;
+    assert_eq!(st2, 200, "{p2}");
+    let rows2 = p2["hostedSeatRequestsPending"].as_array().unwrap();
+    assert_eq!(rows2.len(), 5, "{p2}");
+    assert_eq!(p2["todoCount"], total_requests as i64);
+    assert!(
+        p2["hostedSeatRequestsNextCursor"].is_null(),
+        "last page must return null cursor: {p2}"
+    );
+
+    let ids1: HashSet<String> = rows1
+        .iter()
+        .map(|r| r["seatRequestId"].as_str().unwrap().to_string())
+        .collect();
+    let ids2: HashSet<String> = rows2
+        .iter()
+        .map(|r| r["seatRequestId"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids1.len(), 50);
+    assert_eq!(ids2.len(), 5);
+    assert!(
+        ids1.is_disjoint(&ids2),
+        "continuation page must contain zero duplicates"
+    );
+    let all_seen: HashSet<String> = ids1.union(&ids2).cloned().collect();
+    assert_eq!(
+        all_seen, created_ids,
+        "paginating seat requests must reach all 55 without omission"
+    );
+
+    // Non-todo filter still returns [] + null cursor while preserving todoCount == 55.
+    let (st_m, pm) = w
+        .inbox(
+            w.ws,
+            &admin.token,
+            &format!("?filter=mention&seatRequestsCursor={next_cursor}"),
+        )
+        .await;
+    assert_eq!(st_m, 200, "{pm}");
+    assert_eq!(pm["hostedSeatRequestsPending"].as_array().unwrap().len(), 0);
+    assert!(pm["hostedSeatRequestsNextCursor"].is_null());
+    assert_eq!(pm["todoCount"], total_requests as i64);
+
+    // Invalid seatRequestsCursor is rejected strictly with 400.
+    let (st_bad, _) = w
+        .inbox(w.ws, &admin.token, "?seatRequestsCursor=!!!not-base64!!!")
+        .await;
+    assert_eq!(st_bad, 400);
 }

@@ -32,8 +32,8 @@ use momo_agent::approval::{
 };
 use momo_agent::teammate_call::{seat_decider, SeatDecider, TeammateCallValue};
 use momo_agent::{
-    inert_display_name, list_team_memory_admin_notices_in_tx,
-    load_raw_channel_read_grant_for_quick_add_in_tx, mark_all_team_memory_admin_notices_read_in_tx,
+    classify_aggregated_channel_read_grant, inert_display_name,
+    list_team_memory_admin_notices_in_tx, mark_all_team_memory_admin_notices_read_in_tx,
     mark_team_memory_admin_notice_read_in_tx, unread_team_memory_admin_notice_count_in_tx,
     TeamMemoryAdminNotice,
 };
@@ -68,9 +68,16 @@ use crate::AppState;
 /// Pending approvals shown on the first page (ADR-0199 D2: merged at read time,
 /// never stored). One screenful; the approvals route has the full list.
 const APPROVALS_PENDING_LIMIT: i64 = 20;
-/// Pending personal hosted-agent seat requests shown on the first page of a full
+/// Pending personal hosted-agent seat requests shown per page of a full
 /// human session for eligible workspace admins (#7526 AI-E2, ADR-0162 증보 13 PX2).
+/// Callers pass `seatRequestsCursor` from `hostedSeatRequestsNextCursor` to read
+/// past the first 50 requests without duplicates or omissions.
 const HOSTED_SEAT_REQUESTS_PENDING_LIMIT: i64 = 50;
+/// Bounded SQL batch size when scanning full seat-request DTO rows (covers one
+/// 50-item page + 1 lookahead + room for skipped rows in a single round-trip).
+const HOSTED_SEAT_REQUESTS_PAGE_BATCH_LIMIT: i64 = 64;
+/// Bounded SQL batch size when scanning slim seat-request rows for `todoCount`.
+const HOSTED_SEAT_REQUESTS_COUNT_BATCH_LIMIT: i64 = 200;
 /// Distinct item kind separating personal seat requests from existing `approval`
 /// rows (`approvalsPending`) on `GET /v1/workspaces/{ws}/inbox` (#7526 AC 3).
 pub const INBOX_HOSTED_SEAT_REQUEST_KIND: &str = "hosted_seat_request";
@@ -89,6 +96,10 @@ pub struct InboxQuery {
     /// `hide` (default) | `show` — muted channels (ADR-0124).
     #[serde(default)]
     pub muted: Option<String>,
+    /// Keyset continuation cursor for `hostedSeatRequestsPending` (same opaque
+    /// base64url `(created_at_micros, seat_request_id)` shape as `cursor`).
+    #[serde(default, rename = "seatRequestsCursor")]
+    pub seat_requests_cursor: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -250,9 +261,14 @@ pub struct InboxPageDto {
     /// First page only (ADR-0199 D2); empty on a continuation page.
     pub approvals_pending: Vec<ApprovalDto>,
     /// Pending personal hosted-agent seat requests the caller can currently decide
-    /// (#7526 AI-E2). First page of a full person session on `all`/`unread` only;
-    /// empty on continuation pages, other filters, developer tokens, and non-eligible viewers.
+    /// (#7526 AI-E2). Up to 50 per page on a full person session for `all`/`unread`
+    /// (first page or `seatRequestsCursor` continuation); empty on `cursor`-only
+    /// continuation pages, other filters, developer tokens, and non-eligible viewers.
     pub hosted_seat_requests_pending: Vec<HostedSeatRequestInboxDto>,
+    /// Keyset continuation cursor for `hostedSeatRequestsPending` when more than 50
+    /// decidable personal seat requests exist; `null` on the last page or when seat
+    /// requests are not collected on this response.
+    pub hosted_seat_requests_next_cursor: Option<String>,
     /// Actionable pending todo count for this full person session:
     /// pending `approval` rows + decidable pending `hosted_seat_request` rows
     /// (1 per distinct request ID; zero addition from `mentionRenotify`).
@@ -357,6 +373,222 @@ fn parse_muted(raw: Option<&str>) -> Result<bool, ApiError> {
     }
 }
 
+/// Count decidable pending `hosted_seat_request` rows strictly after `after_cursor`
+/// (or from the top when `None`), stopping immediately once `count_budget` is
+/// reached. Uses a slim projection with a single `LEFT JOIN LATERAL` over
+/// `agent_channel_read_grant` (zero N+1 queries) and SQL pushdown of static
+/// eligibility predicates.
+async fn count_decidable_hosted_seat_requests_after_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    access_layer_enabled: bool,
+    after_cursor: Option<InboxCursor>,
+    count_budget: i64,
+) -> Result<i64, DbError> {
+    if count_budget <= 0 {
+        return Ok(0);
+    }
+    let mut scan_cursor = after_cursor;
+    let mut seen_ids: HashSet<Uuid> = HashSet::new();
+    let mut total_count: i64 = 0;
+
+    loop {
+        let remaining = count_budget.saturating_sub(total_count);
+        if remaining <= 0 {
+            break;
+        }
+        let batch_limit = remaining.clamp(1, HOSTED_SEAT_REQUESTS_COUNT_BATCH_LIMIT);
+        let cursor_ts = scan_cursor.map(|c| c.created_at);
+        let cursor_id = scan_cursor.map(|c| c.id);
+
+        let rows = sqlx::query(
+            "SELECT r.id AS seat_request_id, \
+                    r.created_at AS requested_at, \
+                    r.requested_by_member_id, \
+                    a.personal_external_owner_id, \
+                    c.kind::text AS channel_kind, \
+                    c.browse_listed, \
+                    (agent_ms.id IS NOT NULL) AS agent_active_in_channel, \
+                    hc.approved_scopes, \
+                    t.scopes AS token_scopes, \
+                    rg.live_grant_count, \
+                    rg.live_grant_id, \
+                    rg.live_grant_tier, \
+                    rg.live_grant_approved_at, \
+                    rg.has_revoked_grant \
+               FROM hosted_seat_request r \
+               JOIN membership actor_ms \
+                 ON actor_ms.workspace_id = r.workspace_id \
+                AND actor_ms.channel_id = r.channel_id \
+                AND actor_ms.member_id = $2 \
+                AND actor_ms.left_at IS NULL \
+               JOIN hosted_agent_connection hc \
+                 ON hc.workspace_id = r.workspace_id \
+                AND hc.id = r.connection_id \
+                AND hc.agent_member_id = r.agent_member_id \
+                AND hc.status = 'active' \
+                AND hc.proved_at IS NOT NULL \
+               JOIN member agm \
+                 ON agm.workspace_id = r.workspace_id \
+                AND agm.id = r.agent_member_id \
+                AND agm.kind = 'agent' \
+                AND agm.status = 'active' \
+                AND agm.deleted_at IS NULL \
+               JOIN workspace_membership agwm \
+                 ON agwm.workspace_id = agm.workspace_id \
+                AND agwm.member_id = agm.id \
+               JOIN agent a \
+                 ON a.workspace_id = r.workspace_id \
+                AND a.member_id = r.agent_member_id \
+                AND a.personal_external_owner_id IS NOT NULL \
+                AND a.classification_status = 'classified' \
+               JOIN agent_profile ap \
+                 ON ap.workspace_id = r.workspace_id \
+                AND ap.agent_member_id = r.agent_member_id \
+                AND ap.paused = false \
+               JOIN channel c \
+                 ON c.workspace_id = r.workspace_id \
+                AND c.id = r.channel_id \
+                AND c.archived_at IS NULL \
+                AND c.kind IN ('public', 'private') \
+               JOIN token t \
+                 ON t.workspace_id = hc.workspace_id \
+                AND t.id = hc.active_token_id \
+                AND t.actor_member_id = hc.agent_member_id \
+                AND t.kind = 'agent_bearer' \
+                AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
+                AND t.hosted_connection_id = hc.id \
+                AND t.audience = $3 \
+                AND t.revoked_at IS NULL \
+                AND (t.expires_at IS NULL OR t.expires_at > now()) \
+               LEFT JOIN membership agent_ms \
+                 ON agent_ms.workspace_id = r.workspace_id \
+                AND agent_ms.channel_id = r.channel_id \
+                AND agent_ms.member_id = r.agent_member_id \
+                AND agent_ms.left_at IS NULL \
+               LEFT JOIN LATERAL ( \
+                 SELECT count(*) FILTER (WHERE g.revoked_at IS NULL) AS live_grant_count, \
+                        (array_agg(g.id ORDER BY g.id) FILTER (WHERE g.revoked_at IS NULL))[1] AS live_grant_id, \
+                        (array_agg(g.tier ORDER BY g.id) FILTER (WHERE g.revoked_at IS NULL))[1] AS live_grant_tier, \
+                        (array_agg(g.approved_at ORDER BY g.id) FILTER (WHERE g.revoked_at IS NULL))[1] AS live_grant_approved_at, \
+                        COALESCE(bool_or(g.revoked_at IS NOT NULL), false) AS has_revoked_grant \
+                   FROM agent_channel_read_grant g \
+                  WHERE g.workspace_id = r.workspace_id \
+                    AND g.channel_id = r.channel_id \
+                    AND g.agent_member_id = r.agent_member_id \
+               ) rg ON true \
+              WHERE r.workspace_id = $1 \
+                AND r.status = 'pending' \
+                AND r.requested_by_member_id <> $2 \
+                AND a.personal_external_owner_id <> $2 \
+                AND NOT (r.channel_id = ANY(hc.approved_channel_ids) AND agent_ms.id IS NOT NULL) \
+                AND (r.channel_id = ANY(hc.approved_channel_ids) OR cardinality(hc.approved_channel_ids) < $4) \
+                AND ((c.kind = 'public' AND c.browse_listed) OR agent_ms.id IS NOT NULL) \
+                AND EXISTS ( \
+                  SELECT 1 FROM member owner_m \
+                    JOIN workspace_membership owner_wm \
+                      ON owner_wm.workspace_id = owner_m.workspace_id \
+                     AND owner_wm.member_id = owner_m.id \
+                   WHERE owner_m.workspace_id = r.workspace_id \
+                     AND owner_m.id = a.personal_external_owner_id \
+                     AND owner_m.kind = 'human' \
+                     AND owner_m.status = 'active' \
+                     AND owner_m.deleted_at IS NULL \
+                     AND owner_wm.role <> 'guest' \
+                ) \
+                AND ($5::timestamptz IS NULL OR (r.created_at, r.id) < ($5, $6)) \
+              ORDER BY r.created_at DESC, r.id DESC \
+              LIMIT $7",
+        )
+        .bind(workspace_id)
+        .bind(actor_member_id)
+        .bind(HOSTED_AGENT_PORT_AUDIENCE)
+        .bind(MAX_HOSTED_APPROVED_CHANNELS as i32)
+        .bind(cursor_ts)
+        .bind(cursor_id)
+        .bind(batch_limit)
+        .fetch_all(&mut *conn)
+        .await?;
+
+        let fetched = rows.len() as i64;
+        let mut last_scanned: Option<InboxCursor> = None;
+
+        for row in rows {
+            let seat_request_id: Uuid = row.try_get("seat_request_id")?;
+            let requested_at: DateTime<Utc> = row.try_get("requested_at")?;
+            last_scanned = Some(InboxCursor {
+                created_at: requested_at,
+                id: seat_request_id,
+            });
+            if !seen_ids.insert(seat_request_id) {
+                continue;
+            }
+            let requested_by_member_id: Uuid = row.try_get("requested_by_member_id")?;
+            let owner_member_id: Option<Uuid> = row.try_get("personal_external_owner_id")?;
+            if seat_decider(
+                actor_member_id,
+                true,
+                true,
+                owner_member_id,
+                requested_by_member_id,
+            ) != SeatDecider::Allowed
+            {
+                continue;
+            }
+            let channel_kind: String = row.try_get("channel_kind")?;
+            let browse_listed: bool = row.try_get("browse_listed")?;
+            let agent_active_in_channel: bool = row.try_get("agent_active_in_channel")?;
+            let channel_facts = ChannelQuickAddFacts {
+                kind: &channel_kind,
+                browse_listed,
+                archived: false,
+                has_guests: false,
+                is_confidential: false,
+            };
+            if !channel_is_open_to_agent_d13(&channel_facts, agent_active_in_channel) {
+                continue;
+            }
+            let approved_scopes: Vec<String> = row.try_get("approved_scopes")?;
+            let token_scopes: Vec<String> = row.try_get("token_scopes")?;
+            let live_grant_count: i64 = row.try_get("live_grant_count")?;
+            let live_grant_id: Option<Uuid> = row.try_get("live_grant_id")?;
+            let live_grant_tier: Option<String> = row.try_get("live_grant_tier")?;
+            let live_grant_approved_at: Option<DateTime<Utc>> =
+                row.try_get("live_grant_approved_at")?;
+            let has_revoked_grant: bool = row.try_get("has_revoked_grant")?;
+            let raw_read_state = classify_aggregated_channel_read_grant(
+                live_grant_count,
+                live_grant_id,
+                live_grant_tier.as_deref(),
+                live_grant_approved_at,
+                has_revoked_grant,
+            );
+            if evaluate_personal_seat_scopes_and_read_tier(
+                &approved_scopes,
+                &token_scopes,
+                map_raw_read_grant(raw_read_state),
+                access_layer_enabled,
+            )
+            .is_err()
+            {
+                continue;
+            }
+            total_count = total_count.saturating_add(1);
+            if total_count >= count_budget {
+                return Ok(count_budget);
+            }
+        }
+
+        if fetched < batch_limit || last_scanned.is_none() {
+            break;
+        }
+        scan_cursor = last_scanned;
+    }
+
+    Ok(total_count)
+}
+
 /// Load currently decidable pending `hosted_seat_request` rows for one
 /// workspace admin (#7526 AI-E2, ADR-0162 증보 13 PX2 · ADR-0229 R92).
 ///
@@ -368,67 +600,161 @@ fn parse_muted(raw: Option<&str>) -> Result<bool, ApiError> {
 /// * caller must be an active member (`left_at IS NULL`) of the target channel;
 /// * caller must not be the requester or the personal connection's owner;
 /// * actual permissions (active proved connection + live active token +
-///   valid scopes + resolvable channel read tier) and live channel eligibility
-///   must be confirmed — otherwise fail closed (0 rows, 0 count; the pending
-///   DB row is preserved untouched).
+///   valid scopes + guaranteed tier ① / resolvable channel read tier) and live
+///   channel eligibility must be confirmed — otherwise fail closed (0 rows, 0
+///   count; the pending DB row is preserved untouched).
 ///
-/// When `collect_rows` is `false` (continuation page or non-todo filter),
-/// returns `Vec::new()` with the exact decidable count so `todoCount` stays
-/// consistent while producing zero duplicates across pages/filters.
+/// Bundles `agent_channel_read_grant` lookup via `LEFT JOIN LATERAL` (zero N+1),
+/// paginates up to 50 items per page via keyset `seat_requests_cursor`, and
+/// stops early once both the requested page and `count_budget` are satisfied.
 async fn load_decidable_hosted_seat_requests_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     actor_member_id: Uuid,
     access_layer_enabled: bool,
     collect_rows: bool,
-) -> Result<(Vec<HostedSeatRequestInboxDto>, i64), DbError> {
+    seat_requests_cursor: Option<InboxCursor>,
+    count_budget: i64,
+) -> Result<(Vec<HostedSeatRequestInboxDto>, Option<String>, i64), DbError> {
     let is_admin = active_workspace_role(conn, workspace_id, actor_member_id)
         .await
         .map_err(DbError::from)?
         .is_some_and(|role| role.is_admin());
     if !is_admin {
-        return Ok((Vec::new(), 0));
+        return Ok((Vec::new(), None, 0));
     }
 
-    let rows = sqlx::query(
-        "SELECT r.id AS seat_request_id, \
-                r.agent_member_id, \
-                r.channel_id, \
-                r.requested_by_member_id, \
-                r.created_at AS requested_at, \
-                req.display_name AS requester_display_name, \
-                req.handle AS requester_handle, \
-                agm.display_name AS agent_display_name, \
-                agm.handle AS agent_handle, \
-                a.personal_external_owner_id, \
-                a.classification_status, \
-                hc.status::text AS connection_status, \
-                (hc.proved_at IS NOT NULL) AS connection_proved, \
-                hc.approved_channel_ids, \
-                hc.approved_scopes, \
-                t.scopes AS token_scopes, \
-                c.name AS channel_name, \
-                c.kind::text AS channel_kind, \
-                c.browse_listed, \
-                (c.archived_at IS NOT NULL) AS channel_archived, \
-                EXISTS ( \
-                  SELECT 1 FROM membership gm \
-                  LEFT JOIN workspace_membership gwm \
-                    ON gwm.workspace_id = gm.workspace_id \
-                   AND gwm.member_id = gm.member_id \
-                  WHERE gm.workspace_id = c.workspace_id \
-                    AND gm.channel_id = c.id \
-                    AND gm.left_at IS NULL \
-                    AND (gm.role = 'guest' OR gwm.role = 'guest') \
-                ) AS has_guests, \
-                EXISTS ( \
-                  SELECT 1 FROM membership agent_ms \
-                   WHERE agent_ms.workspace_id = r.workspace_id \
-                     AND agent_ms.channel_id = r.channel_id \
-                     AND agent_ms.member_id = r.agent_member_id \
-                     AND agent_ms.left_at IS NULL \
-                ) AS agent_active_in_channel, \
-                EXISTS ( \
+    if !collect_rows {
+        let count = count_decidable_hosted_seat_requests_after_in_tx(
+            conn,
+            workspace_id,
+            actor_member_id,
+            access_layer_enabled,
+            None,
+            count_budget,
+        )
+        .await?;
+        return Ok((Vec::new(), None, count));
+    }
+
+    let page_limit = HOSTED_SEAT_REQUESTS_PENDING_LIMIT as usize;
+    let mut out = Vec::with_capacity(page_limit.min(16));
+    let mut seen_ids: HashSet<Uuid> = HashSet::new();
+    let mut last_collected: Option<InboxCursor> = None;
+    let mut has_more = false;
+    let mut total_count_from_top: i64 = 0;
+    let mut scan_cursor = seat_requests_cursor;
+    let mut exhausted = false;
+
+    loop {
+        let batch_limit = HOSTED_SEAT_REQUESTS_PAGE_BATCH_LIMIT;
+        let cursor_ts = scan_cursor.map(|c| c.created_at);
+        let cursor_id = scan_cursor.map(|c| c.id);
+
+        let rows = sqlx::query(
+            "SELECT r.id AS seat_request_id, \
+                    r.agent_member_id, \
+                    r.channel_id, \
+                    r.requested_by_member_id, \
+                    r.created_at AS requested_at, \
+                    req.display_name AS requester_display_name, \
+                    req.handle AS requester_handle, \
+                    agm.display_name AS agent_display_name, \
+                    agm.handle AS agent_handle, \
+                    a.personal_external_owner_id, \
+                    hc.approved_scopes, \
+                    t.scopes AS token_scopes, \
+                    c.name AS channel_name, \
+                    c.kind::text AS channel_kind, \
+                    c.browse_listed, \
+                    (agent_ms.id IS NOT NULL) AS agent_active_in_channel, \
+                    EXISTS ( \
+                      SELECT 1 FROM membership gm \
+                      LEFT JOIN workspace_membership gwm \
+                        ON gwm.workspace_id = gm.workspace_id \
+                       AND gwm.member_id = gm.member_id \
+                      WHERE gm.workspace_id = c.workspace_id \
+                        AND gm.channel_id = c.id \
+                        AND gm.left_at IS NULL \
+                        AND (gm.role = 'guest' OR gwm.role = 'guest') \
+                    ) AS has_guests, \
+                    rg.live_grant_count, \
+                    rg.live_grant_id, \
+                    rg.live_grant_tier, \
+                    rg.live_grant_approved_at, \
+                    rg.has_revoked_grant \
+               FROM hosted_seat_request r \
+               JOIN membership actor_ms \
+                 ON actor_ms.workspace_id = r.workspace_id \
+                AND actor_ms.channel_id = r.channel_id \
+                AND actor_ms.member_id = $2 \
+                AND actor_ms.left_at IS NULL \
+               JOIN member req \
+                 ON req.workspace_id = r.workspace_id \
+                AND req.id = r.requested_by_member_id \
+               JOIN hosted_agent_connection hc \
+                 ON hc.workspace_id = r.workspace_id \
+                AND hc.id = r.connection_id \
+                AND hc.agent_member_id = r.agent_member_id \
+                AND hc.status = 'active' \
+                AND hc.proved_at IS NOT NULL \
+               JOIN member agm \
+                 ON agm.workspace_id = r.workspace_id \
+                AND agm.id = r.agent_member_id \
+                AND agm.kind = 'agent' \
+                AND agm.status = 'active' \
+                AND agm.deleted_at IS NULL \
+               JOIN workspace_membership agwm \
+                 ON agwm.workspace_id = agm.workspace_id \
+                AND agwm.member_id = agm.id \
+               JOIN agent a \
+                 ON a.workspace_id = r.workspace_id \
+                AND a.member_id = r.agent_member_id \
+                AND a.personal_external_owner_id IS NOT NULL \
+                AND a.classification_status = 'classified' \
+               JOIN agent_profile ap \
+                 ON ap.workspace_id = r.workspace_id \
+                AND ap.agent_member_id = r.agent_member_id \
+                AND ap.paused = false \
+               JOIN channel c \
+                 ON c.workspace_id = r.workspace_id \
+                AND c.id = r.channel_id \
+                AND c.archived_at IS NULL \
+                AND c.kind IN ('public', 'private') \
+               JOIN token t \
+                 ON t.workspace_id = hc.workspace_id \
+                AND t.id = hc.active_token_id \
+                AND t.actor_member_id = hc.agent_member_id \
+                AND t.kind = 'agent_bearer' \
+                AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
+                AND t.hosted_connection_id = hc.id \
+                AND t.audience = $3 \
+                AND t.revoked_at IS NULL \
+                AND (t.expires_at IS NULL OR t.expires_at > now()) \
+               LEFT JOIN membership agent_ms \
+                 ON agent_ms.workspace_id = r.workspace_id \
+                AND agent_ms.channel_id = r.channel_id \
+                AND agent_ms.member_id = r.agent_member_id \
+                AND agent_ms.left_at IS NULL \
+               LEFT JOIN LATERAL ( \
+                 SELECT count(*) FILTER (WHERE g.revoked_at IS NULL) AS live_grant_count, \
+                        (array_agg(g.id ORDER BY g.id) FILTER (WHERE g.revoked_at IS NULL))[1] AS live_grant_id, \
+                        (array_agg(g.tier ORDER BY g.id) FILTER (WHERE g.revoked_at IS NULL))[1] AS live_grant_tier, \
+                        (array_agg(g.approved_at ORDER BY g.id) FILTER (WHERE g.revoked_at IS NULL))[1] AS live_grant_approved_at, \
+                        COALESCE(bool_or(g.revoked_at IS NOT NULL), false) AS has_revoked_grant \
+                   FROM agent_channel_read_grant g \
+                  WHERE g.workspace_id = r.workspace_id \
+                    AND g.channel_id = r.channel_id \
+                    AND g.agent_member_id = r.agent_member_id \
+               ) rg ON true \
+              WHERE r.workspace_id = $1 \
+                AND r.status = 'pending' \
+                AND r.requested_by_member_id <> $2 \
+                AND a.personal_external_owner_id <> $2 \
+                AND NOT (r.channel_id = ANY(hc.approved_channel_ids) AND agent_ms.id IS NOT NULL) \
+                AND (r.channel_id = ANY(hc.approved_channel_ids) OR cardinality(hc.approved_channel_ids) < $4) \
+                AND ((c.kind = 'public' AND c.browse_listed) OR agent_ms.id IS NOT NULL) \
+                AND EXISTS ( \
                   SELECT 1 FROM member owner_m \
                     JOIN workspace_membership owner_wm \
                       ON owner_wm.workspace_id = owner_m.workspace_id \
@@ -439,201 +765,193 @@ async fn load_decidable_hosted_seat_requests_in_tx(
                      AND owner_m.status = 'active' \
                      AND owner_m.deleted_at IS NULL \
                      AND owner_wm.role <> 'guest' \
-                ) AS owner_standing \
-           FROM hosted_seat_request r \
-           JOIN membership actor_ms \
-             ON actor_ms.workspace_id = r.workspace_id \
-            AND actor_ms.channel_id = r.channel_id \
-            AND actor_ms.member_id = $2 \
-            AND actor_ms.left_at IS NULL \
-           JOIN member req \
-             ON req.workspace_id = r.workspace_id \
-            AND req.id = r.requested_by_member_id \
-           JOIN hosted_agent_connection hc \
-             ON hc.workspace_id = r.workspace_id \
-            AND hc.id = r.connection_id \
-            AND hc.agent_member_id = r.agent_member_id \
-           JOIN member agm \
-             ON agm.workspace_id = r.workspace_id \
-            AND agm.id = r.agent_member_id \
-            AND agm.kind = 'agent' \
-            AND agm.status = 'active' \
-            AND agm.deleted_at IS NULL \
-           JOIN workspace_membership agwm \
-             ON agwm.workspace_id = agm.workspace_id \
-            AND agwm.member_id = agm.id \
-           JOIN agent a \
-             ON a.workspace_id = r.workspace_id \
-            AND a.member_id = r.agent_member_id \
-            AND a.personal_external_owner_id IS NOT NULL \
-           JOIN agent_profile ap \
-             ON ap.workspace_id = r.workspace_id \
-            AND ap.agent_member_id = r.agent_member_id \
-            AND ap.paused = false \
-           JOIN channel c \
-             ON c.workspace_id = r.workspace_id \
-            AND c.id = r.channel_id \
-           LEFT JOIN token t \
-             ON t.workspace_id = hc.workspace_id \
-            AND t.id = hc.active_token_id \
-            AND t.actor_member_id = hc.agent_member_id \
-            AND t.kind = 'agent_bearer' \
-            AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
-            AND t.hosted_connection_id = hc.id \
-            AND t.audience = $3 \
-            AND t.revoked_at IS NULL \
-            AND (t.expires_at IS NULL OR t.expires_at > now()) \
-          WHERE r.workspace_id = $1 \
-            AND r.status = 'pending' \
-            AND r.requested_by_member_id <> $2 \
-            AND a.personal_external_owner_id <> $2 \
-          ORDER BY r.created_at DESC, r.id DESC",
-    )
-    .bind(workspace_id)
-    .bind(actor_member_id)
-    .bind(HOSTED_AGENT_PORT_AUDIENCE)
-    .fetch_all(&mut *conn)
-    .await?;
-
-    let mut out = Vec::new();
-    let mut seen_ids: HashSet<Uuid> = HashSet::with_capacity(rows.len());
-    let mut total_count: i64 = 0;
-
-    for row in rows {
-        let seat_request_id: Uuid = row.try_get("seat_request_id")?;
-        if !seen_ids.insert(seat_request_id) {
-            continue;
-        }
-        let requested_by_member_id: Uuid = row.try_get("requested_by_member_id")?;
-        let owner_member_id: Option<Uuid> = row.try_get("personal_external_owner_id")?;
-        if seat_decider(
-            actor_member_id,
-            true,
-            is_admin,
-            owner_member_id,
-            requested_by_member_id,
-        ) != SeatDecider::Allowed
-        {
-            continue;
-        }
-        let owner_standing: bool = row.try_get("owner_standing")?;
-        let classification_status: Option<String> = row.try_get("classification_status")?;
-        let connection_status: String = row.try_get("connection_status")?;
-        let connection_proved: bool = row.try_get("connection_proved")?;
-        if !owner_standing
-            || classification_status.as_deref() != Some("classified")
-            || connection_status != "active"
-            || !connection_proved
-        {
-            continue;
-        }
-        let Some(token_scopes): Option<Vec<String>> = row.try_get("token_scopes")? else {
-            continue;
-        };
-        let channel_archived: bool = row.try_get("channel_archived")?;
-        let channel_kind: String = row.try_get("channel_kind")?;
-        if channel_archived || !matches!(channel_kind.as_str(), "public" | "private") {
-            continue;
-        }
-        let channel_id: Uuid = row.try_get("channel_id")?;
-        let agent_member_id: Uuid = row.try_get("agent_member_id")?;
-        let approved_channel_ids: Vec<Uuid> = row.try_get("approved_channel_ids")?;
-        let agent_active_in_channel: bool = row.try_get("agent_active_in_channel")?;
-        let already_approved = approved_channel_ids.contains(&channel_id);
-        if already_approved && agent_active_in_channel {
-            continue;
-        }
-        if !already_approved && approved_channel_ids.len() >= MAX_HOSTED_APPROVED_CHANNELS {
-            continue;
-        }
-
-        let browse_listed: bool = row.try_get("browse_listed")?;
-        let has_guests: bool = row.try_get("has_guests")?;
-        let is_confidential = channel_is_confidential(conn, workspace_id, channel_id).await?;
-        let channel_facts = ChannelQuickAddFacts {
-            kind: &channel_kind,
-            browse_listed,
-            archived: channel_archived,
-            has_guests,
-            is_confidential,
-        };
-        if !channel_is_open_to_agent_d13(&channel_facts, agent_active_in_channel) {
-            continue;
-        }
-
-        let approved_scopes: Vec<String> = row.try_get("approved_scopes")?;
-        let raw_read_state = load_raw_channel_read_grant_for_quick_add_in_tx(
-            conn,
-            workspace_id,
-            channel_id,
-            agent_member_id,
-            false,
+                ) \
+                AND ($5::timestamptz IS NULL OR (r.created_at, r.id) < ($5, $6)) \
+              ORDER BY r.created_at DESC, r.id DESC \
+              LIMIT $7",
         )
+        .bind(workspace_id)
+        .bind(actor_member_id)
+        .bind(HOSTED_AGENT_PORT_AUDIENCE)
+        .bind(MAX_HOSTED_APPROVED_CHANNELS as i32)
+        .bind(cursor_ts)
+        .bind(cursor_id)
+        .bind(batch_limit)
+        .fetch_all(&mut *conn)
         .await?;
-        let Ok(scope_verdict) = evaluate_personal_seat_scopes_and_read_tier(
-            &approved_scopes,
-            &token_scopes,
-            map_raw_read_grant(raw_read_state),
-            access_layer_enabled,
-        ) else {
-            continue;
-        };
 
-        total_count = total_count
-            .saturating_add(1)
-            .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
+        let fetched = rows.len() as i64;
+        let mut last_scanned: Option<InboxCursor> = None;
 
-        if !collect_rows || out.len() >= HOSTED_SEAT_REQUESTS_PENDING_LIMIT as usize {
-            continue;
-        }
-
-        let requested_at: DateTime<Utc> = row.try_get("requested_at")?;
-        let raw_requester_name: String = row.try_get("requester_display_name")?;
-        let requester_handle: String = row.try_get("requester_handle")?;
-        let raw_agent_name: String = row.try_get("agent_display_name")?;
-        let agent_handle: String = row.try_get("agent_handle")?;
-        let channel_name: Option<String> = row.try_get("channel_name")?;
-
-        out.push(HostedSeatRequestInboxDto {
-            kind: INBOX_HOSTED_SEAT_REQUEST_KIND,
-            seat_request_id: seat_request_id.to_string(),
-            requested_at: iso(requested_at),
-            requester: HostedSeatRequestRequesterDto {
-                member_id: requested_by_member_id.to_string(),
-                display_name: inert_display_name(&raw_requester_name),
-                handle: requester_handle,
-            },
-            agent: HostedSeatRequestAgentDto {
-                member_id: agent_member_id.to_string(),
-                display_name: inert_display_name(&raw_agent_name),
-                handle: agent_handle,
-                classification: "personal",
-                execution_place: "external_connection",
-                verified_brand_badge: None,
-            },
-            channel: HostedSeatRequestChannelDto {
-                id: channel_id.to_string(),
-                name: channel_name,
-                kind: channel_kind,
+        for row in rows {
+            let seat_request_id: Uuid = row.try_get("seat_request_id")?;
+            let requested_at: DateTime<Utc> = row.try_get("requested_at")?;
+            let row_cursor = InboxCursor {
+                created_at: requested_at,
+                id: seat_request_id,
+            };
+            last_scanned = Some(row_cursor);
+            if !seen_ids.insert(seat_request_id) {
+                continue;
+            }
+            let requested_by_member_id: Uuid = row.try_get("requested_by_member_id")?;
+            let owner_member_id: Option<Uuid> = row.try_get("personal_external_owner_id")?;
+            if seat_decider(
+                actor_member_id,
+                true,
+                is_admin,
+                owner_member_id,
+                requested_by_member_id,
+            ) != SeatDecider::Allowed
+            {
+                continue;
+            }
+            let channel_id: Uuid = row.try_get("channel_id")?;
+            let agent_member_id: Uuid = row.try_get("agent_member_id")?;
+            let channel_kind: String = row.try_get("channel_kind")?;
+            let browse_listed: bool = row.try_get("browse_listed")?;
+            let agent_active_in_channel: bool = row.try_get("agent_active_in_channel")?;
+            let has_guests: bool = row.try_get("has_guests")?;
+            let is_confidential = channel_is_confidential(conn, workspace_id, channel_id).await?;
+            let channel_facts = ChannelQuickAddFacts {
+                kind: &channel_kind,
+                browse_listed,
+                archived: false,
                 has_guests,
                 is_confidential,
-            },
-            effective_scopes: scope_verdict.effective_scopes,
-            effective_read_tier: scope_verdict.effective_read_tier.as_str(),
-            effective_read_grant_id: scope_verdict
-                .effective_read_grant_id
-                .map(|id| id.to_string()),
-            effective_read_approved_at_ms: scope_verdict.effective_read_approved_at_ms,
-            can_write_messages: scope_verdict.can_write_messages,
-            can_report_runs: scope_verdict.can_report_runs,
-            can_receive_inbox: scope_verdict.can_receive_inbox,
-            can_claim_jobs: scope_verdict.can_claim_jobs,
-            can_propose_workspace_actions: scope_verdict.can_propose_workspace_actions,
-            callable_audience: TeammateCallValue::OwnerOnly.as_wire(),
-        });
+            };
+            if !channel_is_open_to_agent_d13(&channel_facts, agent_active_in_channel) {
+                continue;
+            }
+
+            let approved_scopes: Vec<String> = row.try_get("approved_scopes")?;
+            let token_scopes: Vec<String> = row.try_get("token_scopes")?;
+            let live_grant_count: i64 = row.try_get("live_grant_count")?;
+            let live_grant_id: Option<Uuid> = row.try_get("live_grant_id")?;
+            let live_grant_tier: Option<String> = row.try_get("live_grant_tier")?;
+            let live_grant_approved_at: Option<DateTime<Utc>> =
+                row.try_get("live_grant_approved_at")?;
+            let has_revoked_grant: bool = row.try_get("has_revoked_grant")?;
+            let raw_read_state = classify_aggregated_channel_read_grant(
+                live_grant_count,
+                live_grant_id,
+                live_grant_tier.as_deref(),
+                live_grant_approved_at,
+                has_revoked_grant,
+            );
+            let Ok(scope_verdict) = evaluate_personal_seat_scopes_and_read_tier(
+                &approved_scopes,
+                &token_scopes,
+                map_raw_read_grant(raw_read_state),
+                access_layer_enabled,
+            ) else {
+                continue;
+            };
+
+            if seat_requests_cursor.is_none() {
+                total_count_from_top = total_count_from_top.saturating_add(1).min(count_budget);
+            }
+
+            if out.len() >= page_limit {
+                has_more = true;
+                // On a continuation page we only need the page + lookahead here;
+                // total count is computed separately from the top.
+                // On the first page we can stop immediately once count_budget is also met.
+                if seat_requests_cursor.is_some() || total_count_from_top >= count_budget {
+                    break;
+                }
+                continue;
+            }
+
+            let raw_requester_name: String = row.try_get("requester_display_name")?;
+            let requester_handle: String = row.try_get("requester_handle")?;
+            let raw_agent_name: String = row.try_get("agent_display_name")?;
+            let agent_handle: String = row.try_get("agent_handle")?;
+            let channel_name: Option<String> = row.try_get("channel_name")?;
+
+            last_collected = Some(row_cursor);
+            out.push(HostedSeatRequestInboxDto {
+                kind: INBOX_HOSTED_SEAT_REQUEST_KIND,
+                seat_request_id: seat_request_id.to_string(),
+                requested_at: iso(requested_at),
+                requester: HostedSeatRequestRequesterDto {
+                    member_id: requested_by_member_id.to_string(),
+                    display_name: inert_display_name(&raw_requester_name),
+                    handle: requester_handle,
+                },
+                agent: HostedSeatRequestAgentDto {
+                    member_id: agent_member_id.to_string(),
+                    display_name: inert_display_name(&raw_agent_name),
+                    handle: agent_handle,
+                    classification: "personal",
+                    execution_place: "external_connection",
+                    verified_brand_badge: None,
+                },
+                channel: HostedSeatRequestChannelDto {
+                    id: channel_id.to_string(),
+                    name: channel_name,
+                    kind: channel_kind,
+                    has_guests,
+                    is_confidential,
+                },
+                effective_scopes: scope_verdict.effective_scopes,
+                effective_read_tier: scope_verdict.effective_read_tier.as_str(),
+                effective_read_grant_id: scope_verdict
+                    .effective_read_grant_id
+                    .map(|id| id.to_string()),
+                effective_read_approved_at_ms: scope_verdict.effective_read_approved_at_ms,
+                can_write_messages: scope_verdict.can_write_messages,
+                can_report_runs: scope_verdict.can_report_runs,
+                can_receive_inbox: scope_verdict.can_receive_inbox,
+                can_claim_jobs: scope_verdict.can_claim_jobs,
+                can_propose_workspace_actions: scope_verdict.can_propose_workspace_actions,
+                callable_audience: TeammateCallValue::OwnerOnly.as_wire(),
+            });
+        }
+
+        if fetched < batch_limit || last_scanned.is_none() {
+            exhausted = true;
+            break;
+        }
+        scan_cursor = last_scanned;
+        if out.len() >= page_limit && has_more {
+            break;
+        }
     }
 
-    Ok((out, total_count))
+    let next_cursor = if has_more {
+        last_collected.map(|cursor| cursor.encode())
+    } else {
+        None
+    };
+
+    let total_count = if seat_requests_cursor.is_some() {
+        count_decidable_hosted_seat_requests_after_in_tx(
+            conn,
+            workspace_id,
+            actor_member_id,
+            access_layer_enabled,
+            None,
+            count_budget,
+        )
+        .await?
+    } else if !exhausted && total_count_from_top < count_budget {
+        let remaining_budget = count_budget.saturating_sub(total_count_from_top);
+        let tail = count_decidable_hosted_seat_requests_after_in_tx(
+            conn,
+            workspace_id,
+            actor_member_id,
+            access_layer_enabled,
+            scan_cursor,
+            remaining_budget,
+        )
+        .await?;
+        total_count_from_top.saturating_add(tail).min(count_budget)
+    } else {
+        total_count_from_top.min(count_budget)
+    };
+
+    Ok((out, next_cursor, total_count))
 }
 
 /// `GET /v1/workspaces/{ws}/inbox`
@@ -670,6 +988,13 @@ pub async fn list(
                 .ok_or_else(|| ApiError::bad_request("invalid inbox cursor"))?,
         ),
     };
+    let seat_requests_cursor = match query.seat_requests_cursor.as_deref() {
+        None | Some("") => None,
+        Some(token) => Some(
+            InboxCursor::decode(token)
+                .ok_or_else(|| ApiError::bad_request("invalid seatRequestsCursor"))?,
+        ),
+    };
     let limit = clamp_inbox_limit(query.limit.as_deref().and_then(|raw| raw.parse().ok()));
     let member_id = principal.member_id;
     let first_page = cursor.is_none();
@@ -679,11 +1004,12 @@ pub async fn list(
     // ADR-0216 F17 — decided before the transaction and from the marker alone: a
     // developer token's page never carries approval cards, on any page.
     let with_approvals = first_page && is_person_session;
-    // #7526 AI-E2 — personal seat requests surface only on the first page of a full
-    // human app session when the filter includes todo items (`all` or `unread`).
-    let collect_seat_requests = first_page
-        && is_full_person_session
-        && matches!(filter, InboxFilter::All | InboxFilter::Unread);
+    // #7526 AI-E2 — personal seat requests surface on a full human app session
+    // when the filter includes todo items (`all` or `unread`), either on the
+    // first page or when explicitly continuing with `seatRequestsCursor`.
+    let collect_seat_requests = is_full_person_session
+        && matches!(filter, InboxFilter::All | InboxFilter::Unread)
+        && (first_page || seat_requests_cursor.is_some());
     // ADR-0216 D4 — the token's channel restriction, owned so the transaction carries it.
     let restricted_to: Option<Vec<Uuid>> =
         dev_credential.and_then(|credential| credential.channel_ids);
@@ -695,6 +1021,7 @@ pub async fn list(
         page: momo_messaging::InboxPage,
         approvals_pending: Vec<ApprovalDto>,
         hosted_seat_requests_pending: Vec<HostedSeatRequestInboxDto>,
+        hosted_seat_requests_next_cursor: Option<String>,
         todo_count: i64,
         team_memory_notices: Vec<TeamMemoryAdminNoticeDto>,
         mention_renotify: Option<MentionRenotifyDto>,
@@ -736,19 +1063,6 @@ pub async fn list(
                 } else {
                     Vec::new()
                 };
-                let (hosted_seat_requests_pending, seat_requests_count) = if is_full_person_session
-                {
-                    load_decidable_hosted_seat_requests_in_tx(
-                        conn,
-                        workspace_id,
-                        member_id,
-                        access_layer_enabled,
-                        collect_seat_requests,
-                    )
-                    .await?
-                } else {
-                    (Vec::new(), 0)
-                };
                 let pending_approvals_count = if is_full_person_session {
                     count_pending_approvals_in_tx(
                         conn,
@@ -759,6 +1073,26 @@ pub async fn list(
                     .await?
                 } else {
                     0
+                };
+                let seat_requests_count_budget =
+                    momo_messaging::INBOX_UNREAD_COUNT_CAP.saturating_sub(pending_approvals_count);
+                let (
+                    hosted_seat_requests_pending,
+                    hosted_seat_requests_next_cursor,
+                    seat_requests_count,
+                ) = if is_full_person_session {
+                    load_decidable_hosted_seat_requests_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        access_layer_enabled,
+                        collect_seat_requests,
+                        seat_requests_cursor,
+                        seat_requests_count_budget,
+                    )
+                    .await?
+                } else {
+                    (Vec::new(), None, 0)
                 };
                 let todo_count = pending_approvals_count
                     .saturating_add(seat_requests_count)
@@ -794,6 +1128,7 @@ pub async fn list(
                     page,
                     approvals_pending,
                     hosted_seat_requests_pending,
+                    hosted_seat_requests_next_cursor,
                     todo_count,
                     team_memory_notices,
                     mention_renotify,
@@ -807,6 +1142,7 @@ pub async fn list(
         page,
         approvals_pending,
         hosted_seat_requests_pending,
+        hosted_seat_requests_next_cursor,
         todo_count,
         team_memory_notices,
         mention_renotify,
@@ -822,6 +1158,7 @@ pub async fn list(
         unread_count,
         approvals_pending,
         hosted_seat_requests_pending,
+        hosted_seat_requests_next_cursor,
         todo_count,
         team_memory_notices,
         mention_renotify,
@@ -1166,12 +1503,14 @@ mod tests {
             unread_count: 0,
             approvals_pending: Vec::new(),
             hosted_seat_requests_pending: vec![dto],
+            hosted_seat_requests_next_cursor: None,
             todo_count: 1,
             team_memory_notices: Vec::new(),
             mention_renotify: None,
         };
         let page_wire = serde_json::to_value(&page).unwrap();
         assert_eq!(page_wire["todoCount"], 1);
+        assert!(page_wire["hostedSeatRequestsNextCursor"].is_null());
         assert_eq!(
             page_wire["hostedSeatRequestsPending"]
                 .as_array()

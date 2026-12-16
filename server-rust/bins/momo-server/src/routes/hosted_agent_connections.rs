@@ -14,8 +14,8 @@ use momo_agent::{
     member_qualification_in_tx, set_agent_paused_in_tx, AgentCreation, NewAgentMember,
 };
 use momo_auth::{
-    acknowledge_hosted_artifact_in_tx, active_workspace_role, artifact_audit_detail,
-    complete_hosted_disconnect_in_tx, confirm_hosted_connection_in_tx,
+    acknowledge_hosted_artifact_in_tx, active_workspace_role, active_workspace_role_for_update,
+    artifact_audit_detail, complete_hosted_disconnect_in_tx, confirm_hosted_connection_in_tx,
     count_unresolved_required_artifacts_in_tx, create_hosted_connection_in_tx,
     create_hosted_oauth_connection_in_tx, evaluate_personal_seat_scopes_and_read_tier,
     expire_stale_oauth_pending_in_tx, get_hosted_connection_in_tx, list_hosted_artifacts_in_tx,
@@ -1908,7 +1908,7 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
         Err(QuickAddScopeError::ScopeCombinationNotEligible) => Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
             CODE_SCOPE_COMBINATION_NOT_ELIGIBLE,
-            "actual connection scopes cannot be confirmed; approval refused",
+            "actual connection scopes or initial read-tier floor cannot be confirmed; approval refused",
         ))),
     }
 }
@@ -1936,6 +1936,68 @@ pub async fn decide_seat_request(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 use momo_agent::teammate_call::SeatDecider;
+                // Lock order (deadlock-free with leave_channel_in_tx,
+                // terminate_workspace_membership_in_tx, change_workspace_role_in_tx, and
+                // retire_personal_external_connections_for_departed_owner_in_tx):
+                //   L1: decider's channel `membership` (`FOR SHARE`)
+                //   L2: decider's `workspace_membership` (`FOR UPDATE`) + `member` (`FOR NO KEY UPDATE`)
+                //   L3: `hosted_agent_connection` (`FOR UPDATE`, on approve)
+                //   L4: `hosted_seat_request` (`FOR UPDATE`)
+                // Holding L1 + L2 across the full transaction guarantees a concurrent leave,
+                // suspension, removal, or demotion cannot commit underneath a pending approval.
+                let Some((target_channel_id, target_connection_id)) =
+                    momo_agent::teammate_call::peek_pending_seat_request_target_in_tx(
+                        conn,
+                        workspace_id,
+                        request_id,
+                    )
+                    .await?
+                else {
+                    return Ok(Err(ApiError::not_found("seat request not found")));
+                };
+                let actor_in_channel_locked =
+                    momo_agent::teammate_call::lock_actor_channel_membership_in_tx(
+                        conn,
+                        workspace_id,
+                        target_channel_id,
+                        actor,
+                    )
+                    .await?;
+                if !actor_in_channel_locked {
+                    return Ok(Err(ApiError::not_found("seat request not found")));
+                }
+                let locked_role = active_workspace_role_for_update(conn, workspace_id, actor)
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                let actor_is_active_human: bool = sqlx::query_scalar(
+                    "SELECT EXISTS ( \
+                        SELECT 1 FROM member \
+                         WHERE workspace_id = $1 AND id = $2 \
+                           AND kind = 'human' AND status = 'active' AND deleted_at IS NULL \
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(actor)
+                .fetch_one(&mut *conn)
+                .await?;
+                let is_admin =
+                    actor_is_active_human && locked_role.is_some_and(|role| role.is_admin());
+                if !is_admin {
+                    return Ok(Err(ApiError::forbidden(
+                        "a workspace admin in this channel is required",
+                    )));
+                }
+                if approve {
+                    let _ = sqlx::query_scalar::<_, Uuid>(
+                        "SELECT id FROM hosted_agent_connection \
+                          WHERE workspace_id = $1 AND id = $2 \
+                          FOR UPDATE",
+                    )
+                    .bind(workspace_id)
+                    .bind(target_connection_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+                }
                 let Some((seat, actor_in_channel, owner)) =
                     momo_agent::teammate_call::lock_pending_seat_request_in_tx(
                         conn,
@@ -1947,12 +2009,9 @@ pub async fn decide_seat_request(
                 else {
                     return Ok(Err(ApiError::not_found("seat request not found")));
                 };
-                let is_admin = active_workspace_role(conn, workspace_id, actor)
-                    .await?
-                    .is_some_and(|role| role.is_admin());
                 match momo_agent::teammate_call::seat_decider(
                     actor,
-                    actor_in_channel,
+                    actor_in_channel && actor_in_channel_locked,
                     is_admin,
                     owner,
                     seat.requested_by_member_id,
