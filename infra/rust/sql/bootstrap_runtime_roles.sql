@@ -3292,4 +3292,29 @@ BEGIN
 END $$;
 -- END live-activity-registration-lockdown
 
+-- BEGIN dev-credential-call-lockdown (#7453, ADR-0216 D25).
+-- Repeat after the blanket grants and in the migration, in either order.
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.dev_credential_call') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.dev_credential_call FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.dev_credential_call FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, DELETE ON TABLE public.dev_credential_call TO momo_app;
+    ELSIF r = 'momo_notifier' THEN
+      -- Expiry discovery only. No credential id, name, result or writes.
+      GRANT SELECT (workspace_id, called_at) ON public.dev_credential_call TO momo_notifier;
+    END IF;
+  END LOOP;
+END $$;
+-- END dev-credential-call-lockdown
+
 COMMIT;

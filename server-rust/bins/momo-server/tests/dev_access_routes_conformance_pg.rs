@@ -2300,3 +2300,169 @@ async fn a_developer_token_cannot_issue_list_or_revoke_developer_tokens() {
         "the person's revoke",
     );
 }
+
+impl World {
+    async fn calls(&self, workspace: Uuid, bearer: &str, id: Uuid) -> Reply {
+        self.send(
+            Method::GET,
+            &dev_path(workspace, &format!("/credentials/{id}/calls")),
+            bearer,
+            None,
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn calls_follow_the_ladder_and_the_lineage_even_after_revocation() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace;
+    let holder = w.person("admin", "holder").await;
+    let admin = w.person("admin", "manager").await;
+    let owner = w.person("owner", "owner").await;
+    let peer = w.person("member", "peer").await;
+    let login = w.login_by_function(holder.id, "lineage").await;
+    let id = login.session_id;
+    let empty = w.calls(ws, &holder.jwt, id).await;
+    expect_status(&empty, 200, "holder");
+    assert_eq!(empty.json(), json!({"calls":[]}));
+    expect_status(&w.whoami(&login.access).await, 200, "access");
+    let recorded = w.calls(ws, &holder.jwt, id).await;
+    assert_eq!(
+        recorded.header("cache-control").as_deref(),
+        Some("no-store")
+    );
+    let body = recorded.json();
+    let at = body["calls"][0]["calledAtMs"].as_i64().unwrap();
+    assert!(at > 0);
+    assert_eq!(
+        body,
+        json!({"calls":[{"name":"GET /v1/workspaces/{ws}/dev-access/self",
+        "result":"success", "calledAtMs":at}]})
+    );
+    let missing = w.calls(ws, &peer.jwt, Uuid::new_v4()).await;
+    expect_status(&missing, 404, "absent");
+    for denied in [&peer, &admin] {
+        assert_eq!(
+            w.calls(ws, &denied.jwt, id).await.fingerprint(),
+            missing.fingerprint()
+        );
+    }
+    expect_code(
+        &w.calls(ws, &login.access, id).await,
+        403,
+        "dev_route_not_allowed",
+        "no developer read",
+    );
+    assert_eq!(w.calls(ws, &owner.jwt, id).await.json(), body);
+    w.set_role(holder.id, "member").await;
+    assert_eq!(w.calls(ws, &admin.jwt, id).await.json(), body);
+    let other = seed_workspace(&w.su).await;
+    let foreign = w.person_in(other, "owner", "foreign", None).await;
+    expect_status(
+        &w.calls(ws, &foreign.jwt, id).await,
+        403,
+        "workspace mismatch",
+    );
+    assert_eq!(
+        w.calls(other, &foreign.jwt, id).await.fingerprint(),
+        missing.fingerprint()
+    );
+    expect_status(&w.revoke(&holder.jwt, id).await, 200, "revoke");
+    expect_status(&w.whoami(&login.access).await, 401, "revoked");
+    assert_eq!(w.calls(ws, &holder.jwt, id).await.json(), body);
+
+    // No workspace predicate here: the database policy alone must hide the real row.
+    for (workspace, expected) in [(ws, 1_i64), (other, 0)] {
+        let visible: i64 = with_tenant_tx(&w.app, workspace, move |conn| {
+            Box::pin(async move {
+                Ok(sqlx::query_scalar(
+                    "SELECT count(*) FROM dev_credential_call WHERE credential_id = $1",
+                )
+                .bind(id)
+                .fetch_one(conn)
+                .await?)
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(visible, expected);
+    }
+    let cross = with_tenant_tx(&w.app, other, move |conn| {
+        Box::pin(async move {
+            momo_db::dev_calls::append_in_tx(conn, ws, id, "oort_me_read", "success").await
+        })
+    })
+    .await;
+    assert!(
+        matches!(cross, Err(momo_db::DbError::Sqlx(sqlx::Error::Database(e))) if e.code().as_deref() == Some("42501"))
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn calls_keep_two_hundred_per_card_and_show_only_the_latest_twenty() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace;
+    let holder = w.person("admin", "holder").await;
+    let card = w.card_by_function(holder.id, "first").await;
+    let other = w.card_by_function(holder.id, "second").await;
+    expect_status(&w.whoami(&other.secret).await, 200, "second card");
+    sqlx::query(
+        "INSERT INTO dev_credential_call (workspace_id,credential_id,name,result,called_at)
+         SELECT $1,$2,'oort_me_read','success',now() - n * interval '1 minute'
+         FROM generate_series(1,200) n",
+    )
+    .bind(ws)
+    .bind(card.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let times = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT floor(extract(epoch FROM called_at)*1000)::bigint FROM dev_credential_call
+             WHERE workspace_id = $1 AND credential_id = $2 ORDER BY called_at DESC",
+        )
+        .bind(ws)
+        .bind(card.id)
+        .fetch_all(&w.su)
+        .await
+        .unwrap()
+    };
+    let before = times().await;
+    assert_eq!(before.len(), 200);
+    expect_status(&w.whoami(&card.secret).await, 200, "201st call");
+    let after = times().await;
+    assert_eq!(&after[1..], &before[..199]);
+    let body = w.calls(ws, &holder.jwt, card.id).await.json();
+    let rows = body["calls"].as_array().unwrap();
+    assert_eq!(rows.len(), 20);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row["calledAtMs"], after[i]);
+    }
+    assert_eq!(
+        w.calls(ws, &holder.jwt, other.id).await.json()["calls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // No new call follows this fixture: the query must hide stale rows between sweeps.
+    sqlx::query(
+        "UPDATE dev_credential_call SET called_at = called_at - interval '720 hours'
+                  WHERE workspace_id = $1 AND credential_id = $2",
+    )
+    .bind(ws)
+    .bind(card.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        w.calls(ws, &holder.jwt, card.id).await.json(),
+        json!({"calls":[]})
+    );
+}

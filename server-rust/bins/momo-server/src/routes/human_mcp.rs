@@ -80,6 +80,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::dev_access;
+use crate::dev_calls::{self, CallResult};
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     HistoryQuery, OpenDirectMessageRequest, RepliesQuery, RosterQuery, SearchQuery,
@@ -236,7 +237,23 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         body: &bytes,
     };
     match momo_mcp::dispatch_with_tools(wire, &view) {
-        Outcome::Response(response) => dispatched_response(response),
+        Outcome::Response(response) => {
+            if let Some(tool) = hidden_tool(&bytes, &response, &view) {
+                let result = CallResult::denied(&caller.identity, tool.required_scope);
+                dev_calls::tool(&state, &caller.identity, tool, result).await;
+            } else if (200..300).contains(&response.status) {
+                dev_calls::route(
+                    &state,
+                    caller.identity.workspace_id,
+                    caller.credential.connection_id,
+                    "POST",
+                    ROUTE,
+                    CallResult::Success,
+                )
+                .await;
+            }
+            dispatched_response(response)
+        }
         Outcome::Tool(call) => execute(&state, &caller, call).await,
     }
 }
@@ -244,6 +261,25 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
 // ---------------------------------------------------------------------------
 // the tools
 // ---------------------------------------------------------------------------
+
+/// A hidden tool and an invented name have the same wire error. Only the
+/// former has a catalog descriptor to record. Never echo a caller's name.
+fn hidden_tool(
+    bytes: &[u8],
+    response: &momo_mcp::HttpResponse,
+    view: &momo_mcp::ToolView,
+) -> Option<&'static momo_mcp::ToolDescriptor> {
+    if response.status != 400
+        || momo_mcp::refusal_reason(response.body.as_deref()) != Some("unknown_tool")
+    {
+        return None;
+    }
+    let request: Value = serde_json::from_slice(bytes).ok()?;
+    let name = request["params"]["name"].as_str()?;
+    momo_mcp::human::HUMAN_TOOL_CATALOG
+        .iter()
+        .find(|tool| tool.name == name && view.callable(name).is_none())
+}
 
 /// Why a tool did not produce a result.
 #[derive(Debug)]
@@ -267,7 +303,19 @@ impl From<ApiError> for ToolError {
 
 /// Run one validated tool call and shape its answer (module docs, "Refusals").
 async fn execute(state: &AppState, caller: &Caller, call: ToolCall) -> Response {
-    match run_tool(state, caller, &call).await {
+    let outcome = run_tool(state, caller, &call).await;
+    let result = match &outcome {
+        Ok(_) => Some(CallResult::Success),
+        Err(ToolError::OverBudget { .. }) => Some(CallResult::RateLimited),
+        Err(ToolError::Rest(error)) if error.status == StatusCode::TOO_MANY_REQUESTS => {
+            Some(CallResult::RateLimited)
+        }
+        _ => None,
+    };
+    if let Some(result) = result {
+        dev_calls::tool(state, &caller.identity, call.tool, result).await;
+    }
+    match outcome {
         Ok(structured) => dispatched_response(momo_mcp::tool_success(&call, structured)),
         Err(ToolError::Rest(error)) if error.status.is_client_error() => {
             dispatched_response(momo_mcp::tool_error_result(&call, refusal_body(&error)))
@@ -682,6 +730,30 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_registered_hidden_tool_has_a_diagnostic_name() {
+        let view = human_view(&["dev:identity".into()]);
+        for (name, expected) in [(TOOL_POST, Some(TOOL_POST)), ("private_marker", None)] {
+            let body = serde_json::to_vec(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": {}}
+            }))
+            .unwrap();
+            let request = HttpRequest {
+                content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                accept: Some("application/json, text/event-stream"),
+                protocol_version: Some(momo_mcp::LEGACY_PROTOCOL_VERSION),
+                mcp_method: Some("tools/call"),
+                mcp_name: Some(name),
+                body: &body,
+            };
+            let Outcome::Response(answer) = momo_mcp::dispatch_with_tools(request, &view) else {
+                panic!("a refused tool ran");
+            };
+            assert_eq!(hidden_tool(&body, &answer, &view).map(|t| t.name), expected);
+        }
+    }
 
     #[test]
     fn a_refusal_is_the_rest_rows_status_and_error_body() {

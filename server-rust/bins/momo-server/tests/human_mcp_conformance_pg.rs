@@ -3683,3 +3683,159 @@ async fn a_login_connections_dm_open_and_rest_send_share_one_write_budget_across
         .await;
     assert!(!served.is_error, "{served:?}");
 }
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn call_history_is_one_closed_verdict_per_rest_or_mcp_call() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state.with_dev_access(budgets(100, 200, 1))).await;
+    let w = &s.w;
+    let (id, token) = w.card_row(s.holder.id, &DEV_SCOPES, None).await;
+    let (limited_id, limited) = w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    let args = json!({"channelId": s.a, "clientMsgId": Uuid::new_v4(), "body": "body7453"});
+    let query = json!({"query": "query7453"});
+    let search = search_tail("q=query7453");
+    let dm = json!({"memberId": s.third.id});
+    w.call(&limited, "oort_me_dm_open", dm.clone())
+        .await
+        .expect(400);
+    w.call(&limited, "unknown7453", dm.clone())
+        .await
+        .expect(400);
+    w.get(&limited, &search).await.expect(403);
+    w.get(&token, &search).await.expect(200);
+    assert!(!w.tool(&token, "oort_me_post", args.clone()).await.is_error);
+    w.call(&token, "oort_me_post", args.clone())
+        .await
+        .expect(429);
+    w.rest_send(&token, s.a, &args).await.expect(429);
+    // An HTTP 200 tool error is not a successful read.
+    assert!(
+        w.tool(&token, "oort_me_read", json!({"channelId": s.c}))
+            .await
+            .is_error
+    );
+
+    sqlx::query(
+        "INSERT INTO workspace_dev_access_policy (workspace_id, policy, allowed_scopes)
+                 VALUES ($1, 'members', ARRAY['dev:identity']::text[])",
+    )
+    .bind(w.ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    w.call_in(&token, Era::Modern, "oort_me_search", query.clone())
+        .await
+        .expect(400);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(s.holder.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    w.call(&token, "oort_me_search", query).await.expect(400);
+
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(c) FROM dev_credential_call c WHERE workspace_id = $1 ORDER BY called_at",
+    )
+    .bind(w.ws)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    let all = json!(rows).to_string();
+    for marker in [
+        "body7453",
+        "query7453",
+        "unknown7453",
+        &s.a.to_string(),
+        &s.third.id.to_string(),
+        &token[token.len() - 12..],
+        &limited[limited.len() - 12..],
+    ] {
+        assert!(!all.contains(marker), "private data entered the call table");
+    }
+    let expected = [
+        (limited_id, "oort_me_dm_open", "scope_denied"),
+        (
+            limited_id,
+            "GET /v1/workspaces/{ws}/search/messages",
+            "scope_denied",
+        ),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "success"),
+        (id, "oort_me_post", "success"),
+        (id, "oort_me_post", "rate_limited"),
+        (
+            id,
+            "POST /v1/workspaces/{ws}/channels/{ch}/messages",
+            "rate_limited",
+        ),
+        (
+            id,
+            "GET /v1/workspaces/{ws}/search/messages",
+            "scope_capped",
+        ),
+        (id, "oort_me_search", "scope_capped"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+        (id, "oort_me_search", "role_denied"),
+    ];
+    assert_eq!(rows.len(), expected.len());
+    for (row, (credential, name, result)) in rows.iter().zip(expected) {
+        assert_eq!(
+            *row,
+            json!({"workspace_id": w.ws, "credential_id": credential,
+            "name": name, "result": result, "called_at": row["called_at"].as_str().unwrap()})
+        );
+    }
+    for (name, result) in [("unknown7453", "success"), ("oort_me_post", "unknown7453")] {
+        let err = sqlx::query(
+            "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at)
+                               VALUES ($1, $2, $3, $4, now())",
+        )
+        .bind(w.ws)
+        .bind(id)
+        .bind(name)
+        .bind(result)
+        .execute(&w.su)
+        .await
+        .unwrap_err();
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("23514")
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn the_hourly_call_budget_stops_only_diagnostics() {
+    let _guard = test_lock().await;
+    let budget = std::sync::Arc::new(momo_server::rate_limit::CallTraceBudget::default());
+    let s = studio_with(|mut state| {
+        state.dev_call_budget = budget.clone();
+        state
+    })
+    .await;
+    let (id, card) = s.w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    for _ in 0..239 {
+        assert!(budget.admit(id).allowed);
+    }
+    s.w.get(&card, "channels").await.expect(200);
+    assert!(!s.w.tool(&card, "oort_me_whoami", json!({})).await.is_error);
+    let other = s.full_card().await;
+    assert!(!s.w.tool(&other, "oort_me_whoami", json!({})).await.is_error);
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM dev_credential_call WHERE workspace_id = $1 ORDER BY called_at",
+    )
+    .bind(s.w.ws)
+    .fetch_all(&s.w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        names,
+        ["GET /v1/workspaces/{ws}/channels", "oort_me_whoami"]
+    );
+}

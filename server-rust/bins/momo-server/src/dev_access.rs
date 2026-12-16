@@ -82,6 +82,7 @@ use momo_db::{with_tenant_tx, DbError};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use crate::dev_calls::{self, CallResult};
 use crate::dev_credential::DevCredential;
 use crate::error::ApiError;
 use crate::rate_limit::SlidingWindowRateLimiter;
@@ -237,6 +238,7 @@ fn path_names_workspace(template: &str, raw_path: &str, envelope_workspace: Uuid
 /// The stable ids a door audit row names — never the envelope, never its hash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Holder {
+    connection_id: Uuid,
     token_id: Uuid,
     member_id: Uuid,
     workspace_id: Uuid,
@@ -245,6 +247,7 @@ struct Holder {
 impl Holder {
     fn of(identity: &DevIdentity) -> Self {
         Holder {
+            connection_id: connection_id(identity),
             token_id: identity.token_id,
             member_id: identity.member_id,
             workspace_id: identity.workspace_id,
@@ -340,6 +343,7 @@ enum DoorVerdict {
     Refused {
         holder: Holder,
         refusal: Refusal,
+        result: CallResult,
     },
     RateLimited {
         holder: Holder,
@@ -411,15 +415,40 @@ pub(crate) async fn require_dev_principal(
                 channel_ids: identity.channel_ids.clone(),
             });
             let member_id = identity.member_id;
+            let credential = connection_id(&identity);
             request.extensions_mut().insert(identity);
             // ADR-0177 증보 D17: a developer token speaks for its human; every tenant transaction
             // the request opens (CLI routes and the human MCP alike) binds that requester.
-            Ok(momo_db::tenant::REQUEST_HUMAN_MEMBER
+            let response = momo_db::tenant::REQUEST_HUMAN_MEMBER
                 .scope(member_id, next.run(request))
-                .await)
+                .await;
+            // MCP knows the actual tool and its verdict (a refusal can be HTTP 200).
+            if route != crate::routes::human_mcp::ROUTE {
+                let result = match response.status() {
+                    StatusCode::TOO_MANY_REQUESTS => Some(CallResult::RateLimited),
+                    status if status.is_success() => Some(CallResult::Success),
+                    _ => None,
+                };
+                if let Some(result) = result {
+                    dev_calls::route(
+                        state,
+                        claimed_workspace,
+                        credential,
+                        &method,
+                        &route,
+                        result,
+                    )
+                    .await;
+                }
+            }
+            Ok(response)
         }
         DoorVerdict::Unknown => Err(invalid_token()),
-        DoorVerdict::Refused { holder, refusal } => {
+        DoorVerdict::Refused {
+            holder,
+            refusal,
+            result,
+        } => {
             record_bounded_refusal(
                 state,
                 format!("dev:audit:refused:{}", holder.token_id),
@@ -429,6 +458,15 @@ pub(crate) async fn require_dev_principal(
                     USE_SCHEMA,
                     use_detail(&method, &route, required_scope, Some(refusal)),
                 ),
+            )
+            .await;
+            dev_calls::route(
+                state,
+                claimed_workspace,
+                holder.connection_id,
+                &method,
+                &route,
+                result,
             )
             .await;
             Err(refusal.answer())
@@ -454,6 +492,15 @@ pub(crate) async fn require_dev_principal(
                         "window_seconds": window_seconds,
                     }),
                 ),
+            )
+            .await;
+            dev_calls::route(
+                state,
+                claimed_workspace,
+                holder.connection_id,
+                &method,
+                &route,
+                CallResult::RateLimited,
             )
             .await;
             Ok(crate::rate_limit::too_many_requests(retry_after_seconds))
@@ -495,6 +542,7 @@ async fn decide(
                     return Ok(DoorVerdict::Refused {
                         holder: Holder::of(&identity),
                         refusal: Refusal::Policy,
+                        result: CallResult::RoleDenied,
                     })
                 }
                 DevResolution::Active(identity) => identity,
@@ -503,6 +551,7 @@ async fn decide(
                 return Ok(DoorVerdict::Refused {
                     holder: Holder::of(&identity),
                     refusal,
+                    result: CallResult::denied(&identity, required_scope),
                 });
             }
 
@@ -1544,6 +1593,7 @@ mod tests {
         );
         let entry = door_audit(
             Holder {
+                connection_id: Uuid::from_u128(3),
                 token_id: Uuid::from_u128(3),
                 member_id: Uuid::from_u128(4),
                 workspace_id: WS,

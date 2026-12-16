@@ -9492,6 +9492,19 @@ pub struct DevCredentialListResponse {
     pub credentials: Vec<DevCredentialDto>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevCredentialCall {
+    pub name: String,
+    pub result: String,
+    pub called_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DevCredentialCallsResponse {
+    pub calls: Vec<DevCredentialCall>,
+}
+
 /// `DELETE …/dev-access/credentials/{id}` and `DELETE …/dev-access/self` (both idempotent).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
