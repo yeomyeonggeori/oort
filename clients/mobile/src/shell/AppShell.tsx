@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Animated, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, findNodeHandle, StyleSheet, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
 import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
@@ -205,6 +205,11 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
+  // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
+  const plusButtonRef = useRef<View>(null);
+  const wasMenuOpenRef = useRef(false);
+  const menuPickedRef = useRef(false);
+  const menuTabRef = useRef<Tab>(nav.tab);
   // 채널을 만든 직후 잇는 「멤버 추가」 시트(#5784, 공개·비공개). 새 채널 시트가 iOS 에서 다 내려간 뒤 새 채널로 들어가고 그 위에 선다.
   const [addMembersTo, setAddMembersTo] = useState<ChannelMemberAddTarget | null>(null);
   const closeAddMembers = useCallback(() => setAddMembersTo(null), []);
@@ -404,7 +409,10 @@ export function Shell({
         icon: 'dm',
         labelKey: 'sidebar.newDm.title',
         hintKey: 'sidebar.plus.newDmHint',
-        onPress: () => setCreate('dm'),
+        onPress: () => {
+          menuPickedRef.current = true;
+          setCreate('dm');
+        },
       },
     ];
     if (canCreateChannel) {
@@ -413,7 +421,10 @@ export function Shell({
         icon: 'channel',
         labelKey: 'channels.create.phoneTitle',
         hintKey: 'sidebar.plus.newChannelHint',
-        onPress: () => setCreate('channel'),
+        onPress: () => {
+          menuPickedRef.current = true;
+          setCreate('channel');
+        },
       });
     }
     // 에이전트 부르기 · 작업 맡기기 · 내 맥에 물어보기는 「AI」 시트 하나로 모였다(N10 #3598).
@@ -425,6 +436,7 @@ export function Shell({
       labelKey: 'sidebar.ai.title',
       hintKey: 'sidebar.plus.aiHint',
       onPress: () => {
+        menuPickedRef.current = true;
         haptics.light();
         setAi(true);
       },
@@ -438,7 +450,10 @@ export function Shell({
       key: 'work',
       icon: 'work',
       ...workMenuEntry(WORK_ITEMS_LEDGER_ENABLED),
-      onPress: () => dispatch({type: 'openWorkList'}),
+      onPress: () => {
+        menuPickedRef.current = true;
+        dispatch({type: 'openWorkList'});
+      },
     });
     return items;
   }, [canCreateChannel]);
@@ -503,6 +518,23 @@ export function Shell({
   useEffect(() => {
     if (covered) setCreate(open => (open === 'menu' ? null : open));
   }, [covered]);
+
+  // + 메뉴가 바깥 누름·VoiceOver escape로 실행 없이 닫히면 초점을 + 로 돌려놓는다(#7514).
+  const menuOpen = create === 'menu' && !covered;
+  useEffect(() => {
+    if (wasMenuOpenRef.current && !menuOpen) {
+      const picked = menuPickedRef.current;
+      menuPickedRef.current = false;
+      if (!picked && create === null && !ai && !covered && nav.tab === menuTabRef.current) {
+        const handle = findNodeHandle(plusButtonRef.current);
+        if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
+      }
+    } else if (menuOpen) {
+      menuPickedRef.current = false;
+      menuTabRef.current = nav.tab;
+    }
+    wasMenuOpenRef.current = menuOpen;
+  }, [menuOpen, create, ai, covered, nav.tab]);
 
   const huddle = useOptionalHuddleCall();
   const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
@@ -604,6 +636,7 @@ export function Shell({
         onSelect={selectTab}
         onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
+        plusRef={plusButtonRef}
         covered={covered}
       />
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는

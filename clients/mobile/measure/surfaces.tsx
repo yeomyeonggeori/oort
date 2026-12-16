@@ -182,6 +182,7 @@ import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal'
 import {NoticeBlock} from '../src/design/atoms';
 import {SearchSurface} from './searchSurfaces';
 import {FeedRowSurface} from './feedRowSurfaces';
+import {BottomChromeSurface} from './bottomChromeSurfaces';
 import SidebarScreen, {
   SearchEntryAction,
   SearchFallthrough,
@@ -4932,6 +4933,11 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <FeedRowSurface which="compact" />;
     case 'feedrows-search':
       return <FeedRowSurface which="search" />;
+    // #7514 IFS-4: 하단 크롬 한 묶음 가운데 · 스크롤 끝(P3-S1) · 업무 켬+권한 없음 + 메뉴(P3-M2)
+    case 'bottom-chrome-scroll-end':
+      return <BottomChromeSurface which="scroll-end" />;
+    case 'bottom-chrome-menu-work-member':
+      return <BottomChromeSurface which="menu-work-member" />;
     // ---- #1210 D2: 되돌릴 수 없는 확정 버튼 ----------------------------------
     //
     // 이 제품에서 **파괴 채움이 실제로 그려지는 유일한 화면**이고, 그동안 한 번도
