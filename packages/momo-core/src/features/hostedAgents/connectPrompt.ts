@@ -55,7 +55,7 @@ export function buildConnectPrompt(
     CONNECT_PROMPT_ROUTINE_HEAD,
     `- 이름: ${input.routineLabel}`,
     `- 지시: ${HOSTED_ROUTINE_TEMPLATE}`,
-    "- 만든 뒤 한 번 수동으로 실행해 줘.",
+    "- 만든 뒤 한 번 수동으로 실행해 줘. 초인종(webhook) 신호가 오면 글 내용이나 대기 건수가 없더라도 바로 oort inbox를 확인해 줘.",
   ].join("\n");
 }
 

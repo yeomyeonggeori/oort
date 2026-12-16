@@ -187,7 +187,7 @@ describe("그록봇 승인과 교체 프롬프트 (#3773)", () => {
     // 승인 화면: 진행 표시 셋 중 2번이 현재, 승인 버튼은 사람이 누른다.
     await waitFor(() => q('[data-testid="hosted-confirm"]') !== null, "confirm button");
     const chips = [...document.querySelectorAll('[data-testid="hosted-step-chip"]')];
-    expect(chips).toHaveLength(3);
+    expect(chips).toHaveLength(4);
     expect(chips[1]?.getAttribute("data-step-state")).toBe("current");
     expect(vi.mocked(confirmHostedConnection)).not.toHaveBeenCalled();
     await act(async () => {
@@ -199,7 +199,7 @@ describe("그록봇 승인과 교체 프롬프트 (#3773)", () => {
 
     // 교체 화면: 프롬프트 복사가 주 행동이고 비밀은 접힌 구획에 한 번뿐이다.
     await waitFor(() => q('[data-testid="hosted-swap-prompt-copy"]') !== null, "swap prompt");
-    expect(chips.length).toBe(3);
+    expect(chips.length).toBe(4);
     const preview = q('[data-testid="hosted-prompt-preview"]')?.textContent ?? "";
     expect(preview).not.toContain(ACTIVE_SECRET);
     expect((document.body.textContent ?? "").split(ACTIVE_SECRET).length - 1).toBe(1);

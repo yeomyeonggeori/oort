@@ -63,4 +63,11 @@ describe("연결 프롬프트 한 덩어리", () => {
     expect(buildConnectPrompt(input)).not.toMatch(/[—–]/);
     expect(buildSwapPrompt({ endpoint: input.endpoint, activeCredential: ACTIVE, routineLabel: "x" })).not.toMatch(/[—–]/);
   });
+
+  it("연결 프롬프트 routine 구획에 초인종 안내를 포함하되 비밀값은 넣지 않는다 (#7467)", () => {
+    const prompt = buildConnectPrompt(input);
+    const routine = connectPromptSection(prompt, CONNECT_PROMPT_ROUTINE_HEAD);
+    expect(routine).toContain("초인종");
+    expect(routine).not.toContain(PAIRING);
+  });
 });

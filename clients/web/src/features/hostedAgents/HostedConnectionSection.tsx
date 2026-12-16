@@ -404,6 +404,8 @@ export function HostedConnectionSection({
                 loading={detail.isPending}
                 offline={offline}
                 writesLocked={busy}
+                onRecheck={() => void detail.refetch()}
+                rechecking={detail.isFetching}
               />
             )}
 

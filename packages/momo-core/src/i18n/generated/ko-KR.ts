@@ -37551,7 +37551,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.doorbellSettings": [
     {
       "type": 0,
-      "value": "도어벨 설정"
+      "value": "초인종 설정"
     }
   ],
   "settings.agentCreds.emptyDetail": [
@@ -41945,6 +41945,388 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지시 권한 해제에 서명하지 못했어요. 연결을 끊으면 서버에서는 그 폰의 키도 함께 해제돼요."
+    }
+  ],
+  "settings.doorbell.busyNote": [
+    {
+      "type": 0,
+      "value": "앞서 누른 작업이 아직 끝나지 않았어요. 끝난 뒤에 이어서 할 수 있어요."
+    }
+  ],
+  "settings.doorbell.closeBanner": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "settings.doorbell.emptyDetail": [
+    {
+      "type": 0,
+      "value": "바깥 에이전트에 webhook 루틴을 만든 뒤, 받은 https 주소와 sender key를 넣으세요."
+    }
+  ],
+  "settings.doorbell.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "초인종이 아직 없어요."
+    }
+  ],
+  "settings.doorbell.firedLabel": [
+    {
+      "type": 0,
+      "value": "마지막 울림"
+    }
+  ],
+  "settings.doorbell.headline": [
+    {
+      "type": 0,
+      "value": "초인종 설정"
+    }
+  ],
+  "settings.doorbell.lead": [
+    {
+      "type": 0,
+      "value": "맡긴 일이 쌓일 때 바깥 에이전트를 깨워요. 초인종이 실패해도 일감은 받은함에 그대로 남아요."
+    }
+  ],
+  "settings.doorbell.limitNotice": [
+    {
+      "type": 0,
+      "value": "일반 글에는 울리지 않아요. 신호에는 글 내용과 대기 건수가 전혀 들어가지 않고, 연결마다 시간당 150회 · 최소 10초 간격으로 울려요."
+    }
+  ],
+  "settings.doorbell.loading": [
+    {
+      "type": 0,
+      "value": "초인종 설정을 불러오는 중이에요."
+    }
+  ],
+  "settings.doorbell.neverFired": [
+    {
+      "type": 0,
+      "value": "아직 울린 적 없음"
+    }
+  ],
+  "settings.doorbell.notActiveNote": [
+    {
+      "type": 0,
+      "value": "활성 연결에서만 초인종을 등록하거나 시험할 수 있어요."
+    }
+  ],
+  "settings.doorbell.offlineNote": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어 지금은 초인종을 바꾸거나 시험할 수 없어요."
+    }
+  ],
+  "settings.doorbell.precheckHeadline": [
+    {
+      "type": 0,
+      "value": "시작하기 전에 세 가지를 준비해요"
+    }
+  ],
+  "settings.doorbell.precheckItem1": [
+    {
+      "type": 0,
+      "value": "서버 운영자가 MOMO_DOORBELL_ENABLED를 true로 켜 둬야 해요."
+    }
+  ],
+  "settings.doorbell.precheckItem2": [
+    {
+      "type": 0,
+      "value": "바깥 에이전트에 webhook 루틴을 만들어 둬야 해요."
+    }
+  ],
+  "settings.doorbell.precheckItem3": [
+    {
+      "type": 0,
+      "value": "루틴이 준 https 주소와 sender key가 있어야 해요."
+    }
+  ],
+  "settings.doorbell.register": [
+    {
+      "type": 0,
+      "value": "초인종 등록"
+    }
+  ],
+  "settings.doorbell.registeredLive": [
+    {
+      "type": 0,
+      "value": "초인종을 등록했어요."
+    }
+  ],
+  "settings.doorbell.registering": [
+    {
+      "type": 0,
+      "value": "등록 중"
+    }
+  ],
+  "settings.doorbell.replace": [
+    {
+      "type": 0,
+      "value": "초인종 교체"
+    }
+  ],
+  "settings.doorbell.replacing": [
+    {
+      "type": 0,
+      "value": "교체 중"
+    }
+  ],
+  "settings.doorbell.retryGate": [
+    {
+      "type": 0,
+      "value": "다시 입력"
+    }
+  ],
+  "settings.doorbell.secretHint": [
+    {
+      "type": 0,
+      "value": "저장 후에는 끝자리만 보여요. 다시 넣으면 교체되고 마지막 울림 시각은 초기화돼요."
+    }
+  ],
+  "settings.doorbell.secretLabel": [
+    {
+      "type": 0,
+      "value": "sender key"
+    }
+  ],
+  "settings.doorbell.secretReplaceLabel": [
+    {
+      "type": 0,
+      "value": "새 sender key"
+    }
+  ],
+  "settings.doorbell.serverCannotConfirm": [
+    {
+      "type": 0,
+      "value": "서버가 초인종을 켜 뒀는지는 미리 확인할 수 없어요. 저장하거나 벨 시험을 눌러 보면 알 수 있어요."
+    }
+  ],
+  "settings.doorbell.serverOffDetail": [
+    {
+      "type": 0,
+      "value": "운영자가 MOMO_DOORBELL_ENABLED를 켜기 전에는 초인종을 등록하거나 시험할 수 없어요. 꺼진 것은 고장이 아니에요."
+    }
+  ],
+  "settings.doorbell.serverOffHeadline": [
+    {
+      "type": 0,
+      "value": "이 서버는 초인종이 꺼져 있어요."
+    }
+  ],
+  "settings.doorbell.statusFail": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "settings.doorbell.statusLabel": [
+    {
+      "type": 0,
+      "value": "마지막 상태"
+    }
+  ],
+  "settings.doorbell.statusNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.doorbell.statusOk": [
+    {
+      "type": 0,
+      "value": "성공"
+    }
+  ],
+  "settings.doorbell.testButton": [
+    {
+      "type": 0,
+      "value": "벨 시험"
+    }
+  ],
+  "settings.doorbell.testCooldown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "초 뒤에 다시 누를 수 있어요."
+    }
+  ],
+  "settings.doorbell.testHelp": [
+    {
+      "type": 0,
+      "value": "초인종을 한 번 울려 두드림 도착과 에이전트가 받은함을 읽으러 온 사실을 따로 확인해요."
+    }
+  ],
+  "settings.doorbell.testingButton": [
+    {
+      "type": 0,
+      "value": "벨 시험 중"
+    }
+  ],
+  "settings.doorbell.testKnockDelivered": [
+    {
+      "type": 0,
+      "value": "두드림이 도착했어요."
+    }
+  ],
+  "settings.doorbell.testKnockFailed": [
+    {
+      "type": 0,
+      "value": "두드림이 닿지 않았어요."
+    }
+  ],
+  "settings.doorbell.testKnockLabel": [
+    {
+      "type": 0,
+      "value": "두드림 도착"
+    }
+  ],
+  "settings.doorbell.testKnockTimedOut": [
+    {
+      "type": 0,
+      "value": "시간 안에 두드림 결과를 확인하지 못했어요."
+    }
+  ],
+  "settings.doorbell.testKnockWaiting": [
+    {
+      "type": 0,
+      "value": "두드림을 보내는 중이에요."
+    }
+  ],
+  "settings.doorbell.testReadConfirmed": [
+    {
+      "type": 0,
+      "value": "에이전트가 받은함을 읽으러 왔어요."
+    }
+  ],
+  "settings.doorbell.testReadLabel": [
+    {
+      "type": 0,
+      "value": "에이전트 읽기"
+    }
+  ],
+  "settings.doorbell.testReadNoEvidence": [
+    {
+      "type": 0,
+      "value": "두드림이 닿았더라도 에이전트가 실제로 읽으러 온 기록이 없으면 읽음 성공으로 표시하지 않아요."
+    }
+  ],
+  "settings.doorbell.testReadTimedOut": [
+    {
+      "type": 0,
+      "value": "시간 안에 에이전트가 읽으러 온 기록을 확인하지 못했어요."
+    }
+  ],
+  "settings.doorbell.testReadWaiting": [
+    {
+      "type": 0,
+      "value": "에이전트가 받은함을 읽으러 오기를 기다리는 중이에요."
+    }
+  ],
+  "settings.doorbell.testRecheck": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
+  "settings.doorbell.testRechecking": [
+    {
+      "type": 0,
+      "value": "확인 중"
+    }
+  ],
+  "settings.doorbell.testRequestedLive": [
+    {
+      "type": 0,
+      "value": "벨 시험 요청을 보냈어요. 두드림 도착과 에이전트 읽기를 확인해요."
+    }
+  ],
+  "settings.doorbell.unregister": [
+    {
+      "type": 0,
+      "value": "초인종 해제"
+    }
+  ],
+  "settings.doorbell.unregisterConfirm": [
+    {
+      "type": 0,
+      "value": "해제"
+    }
+  ],
+  "settings.doorbell.unregisteredLive": [
+    {
+      "type": 0,
+      "value": "초인종을 해제했어요."
+    }
+  ],
+  "settings.doorbell.unregistering": [
+    {
+      "type": 0,
+      "value": "해제 중"
+    }
+  ],
+  "settings.doorbell.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "해제하면 이 연결의 초인종 깨우기가 즉시 멈춰요. 받은함 전달은 그대로예요."
+    }
+  ],
+  "settings.doorbell.urlHint": [
+    {
+      "type": 0,
+      "value": "https 주소만 등록돼요. 사설망과 로컬 주소는 거절돼요."
+    }
+  ],
+  "settings.doorbell.urlLabel": [
+    {
+      "type": 0,
+      "value": "webhook 주소"
+    }
+  ],
+  "settings.doorbell.urlReplaceLabel": [
+    {
+      "type": 0,
+      "value": "새 webhook 주소"
+    }
+  ],
+  "settings.doorbell.wizardDoneButton": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "settings.doorbell.wizardOpenButton": [
+    {
+      "type": 0,
+      "value": "초인종 설정 (선택)"
+    }
+  ],
+  "settings.doorbell.wizardSkipButton": [
+    {
+      "type": 0,
+      "value": "건너뛰기"
+    }
+  ],
+  "settings.doorbell.wizardStepCompactTitle": [
+    {
+      "type": 0,
+      "value": "초인종 (선택)"
+    }
+  ],
+  "settings.doorbell.wizardStepPurpose": [
+    {
+      "type": 0,
+      "value": "초인종을 붙이면 맡긴 일이 생길 때 바깥 에이전트를 바로 깨워요. 건너뛰어도 연결은 그대로 유지돼요."
+    }
+  ],
+  "settings.doorbell.wizardStepTitle": [
+    {
+      "type": 0,
+      "value": "초인종 연결 (선택)"
     }
   ],
   "settings.eventSub.busyRowReason": [

@@ -6,17 +6,22 @@ import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import {
   applyDoorbellRegistration,
+  DOORBELL_HOURLY_CAP,
+  DOORBELL_MIN_GAP_SECONDS,
+  DOORBELL_TEST_TIMEOUT_MS,
   doorbellFailureMessage,
   doorbellLastStatusLabel,
   doorbellLastStatusTone,
   doorbellProjection,
   doorbellSecretIssue,
+  doorbellServerState,
   doorbellUrlIssue,
+  evaluateDoorbellTest,
   isDoorbellGateClosed,
   parseHostedDoorbellResponse,
   type HostedDoorbellRegistration,
 } from "./doorbell";
-import type { HostedAgentConnection } from "./model";
+import { toHostedConnection, type HostedAgentConnection } from "./model";
 
 const CONNECTION = "00000000-0000-7000-8000-0000000000c1";
 const AGENT = "00000000-0000-7000-8000-0000000000a1";
@@ -181,7 +186,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       new ApiError(400, "doorbell secret must not be empty")
     );
     expect(empty).toBe(
-      "도어벨을 등록하지 못했어요. sender key가 비어 있어요. 값을 넣고 다시 시도하세요."
+      "초인종을 등록하지 못했어요. sender key가 비어 있어요. 값을 넣고 다시 시도하세요."
     );
     const notActive = doorbellFailureMessage(
       ko,
@@ -195,7 +200,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       "unregister",
       new ApiError(404, "doorbell is not registered")
     );
-    expect(gone).toContain("등록된 도어벨이 없어요");
+    expect(gone).toContain("등록된 초인종이 없어요");
     expect(gone).not.toContain("not registered");
     const ssrf = doorbellFailureMessage(
       ko,
@@ -221,7 +226,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       new ApiError(500, SECRET)
     );
     expect(message).not.toContain(SECRET);
-    expect(message).toContain("도어벨을 등록하지 못했어요.");
+    expect(message).toContain("초인종을 등록하지 못했어요.");
   });
 
   it("아무도 답하지 않은 것과 서버가 거절한 것은 다른 문장이다", () => {
@@ -230,7 +235,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       "register",
       new NetworkError("timeout", 15_000)
     );
-    expect(network).toContain("도어벨을 등록하지 못했어요.");
+    expect(network).toContain("초인종을 등록하지 못했어요.");
     expect(network).toContain("15초");
     expect(
       doorbellFailureMessage(ko, "unregister", new WireShapeError())
@@ -250,5 +255,116 @@ describe("마지막 상태 톤", () => {
     expect(doorbellLastStatusLabel("ok_200")).toBe("성공");
     expect(doorbellLastStatusLabel("http_500")).toBe("실패");
     expect(doorbellLastStatusLabel(undefined)).toBe("없음");
+  });
+});
+
+describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#7467)", () => {
+  it("서버 꺼짐(빈 404 수신)과 확인 불가(쓰기·시험 전)를 구별한다", () => {
+    expect(doorbellServerState(null, false)).toBe("cannot_confirm");
+    expect(doorbellServerState(null, true)).toBe("server_off");
+    expect(
+      doorbellServerState(
+        { url: "https://hooks.example/a", secretMasked: "••••abcd" },
+        false
+      )
+    ).toBe("registered");
+  });
+
+  it("두드림 도착(ok_200)만 있고 lastWorkSignalAtMs가 없으면 읽음 성공은 0건이다", () => {
+    const req = 1_700_000_000_000;
+    const result = evaluateDoorbellTest(
+      { requestedAtMs: req, startedAtMs: req },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "ok_200",
+        liveness: {
+          state: "alive_idle",
+          lastPingAtMs: req + 800,
+          // lastWorkSignalAtMs 없음 (또는 요청 이전)
+          lastWorkSignalAtMs: req - 1_000,
+        },
+      }),
+      req + 2_000
+    );
+    expect(result.knock).toBe("delivered");
+    expect(result.knockStatus).toBe("ok_200");
+    expect(result.agentRead).toBe("waiting");
+    expect(result.settled).toBe(false);
+  });
+
+  it("두 번째 근거(lastWorkSignalAtMs >= requestedAtMs)가 들어와야 읽음 성공이다", () => {
+    const req = 1_700_000_000_000;
+    const result = evaluateDoorbellTest(
+      { requestedAtMs: req, startedAtMs: req, baselineWorkSignalAtMs: req - 5_000 },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "ok_200",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: req + 1_500,
+        },
+      }),
+      req + 2_000
+    );
+    expect(result.knock).toBe("delivered");
+    expect(result.agentRead).toBe("confirmed");
+    expect(result.settled).toBe(true);
+  });
+
+  it("시간 초과 뒤에도 두드림 도착과 읽음 미확인을 따로 유지한다", () => {
+    const req = 1_700_000_000_000;
+    const result = evaluateDoorbellTest(
+      { requestedAtMs: req, startedAtMs: req },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "ok_200",
+      }),
+      req + DOORBELL_TEST_TIMEOUT_MS
+    );
+    expect(result.timedOut).toBe(true);
+    expect(result.knock).toBe("delivered");
+    expect(result.agentRead).toBe("timed_out");
+    expect(result.settled).toBe(false);
+  });
+
+  it("커넥션 파서가 liveness.lastWorkSignalAtMs를 보존하고 등록 반영도 유지한다", () => {
+    const parsed = toHostedConnection({
+      id: CONNECTION,
+      agentMemberId: AGENT,
+      status: "active",
+      authMode: "static_bearer",
+      audience: "/v1/mcp/agent-port",
+      approvedChannelIds: [],
+      approvedScopes: ["agent:port:connect"],
+      createdAtMs: 1,
+      updatedAtMs: 1,
+      liveness: {
+        state: "responsive",
+        lastSignalAtMs: 100,
+        lastWorkSignalAtMs: 90,
+        lastPingAtMs: 100,
+      },
+    });
+    expect(parsed?.liveness?.lastWorkSignalAtMs).toBe(90);
+    const updated = applyDoorbellRegistration(parsed!, {
+      connectionId: CONNECTION,
+      url: "https://hooks.example/a",
+      secretMasked: "••••abcd",
+      registeredAtMs: 200,
+    });
+    expect(updated.liveness?.lastWorkSignalAtMs).toBe(90);
+  });
+
+  it("실제 한도(시간당 150회 · 10초 간격)와 일반 글·내용 0개 안내를 7개 언어 사전에서 유지한다", () => {
+    expect(DOORBELL_HOURLY_CAP).toBe(150);
+    expect(DOORBELL_MIN_GAP_SECONDS).toBe(10);
+    const koNotice = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog })(
+      "settings.doorbell.limitNotice"
+    );
+    expect(koNotice).toContain("150회");
+    expect(koNotice).toContain("10초");
+    expect(koNotice).toContain("일반 글");
+    expect(koNotice).toContain("내용");
+    expect(koNotice).toContain("대기 건수");
   });
 });

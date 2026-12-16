@@ -12086,6 +12086,392 @@ export const catalog: MessageCatalog = {
       "value": "Valeur de connexion"
     }
   ],
+  "settings.doorbell.busyNote": [
+    {
+      "type": 0,
+      "value": "L'action précédente est encore en cours. Attendez qu'elle se termine."
+    }
+  ],
+  "settings.doorbell.closeBanner": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "settings.doorbell.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Créez une routine webhook dans votre agent externe, puis saisissez l'URL https et la sender key."
+    }
+  ],
+  "settings.doorbell.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucune sonnette configurée."
+    }
+  ],
+  "settings.doorbell.firedLabel": [
+    {
+      "type": 0,
+      "value": "Dernière sonnerie"
+    }
+  ],
+  "settings.doorbell.headline": [
+    {
+      "type": 0,
+      "value": "Paramètres de la sonnette"
+    }
+  ],
+  "settings.doorbell.lead": [
+    {
+      "type": 0,
+      "value": "Réveille votre agent externe lorsqu'une tâche déléguée arrive. Même si la sonnette échoue, la tâche reste dans la boîte de réception."
+    }
+  ],
+  "settings.doorbell.limitNotice": [
+    {
+      "type": 0,
+      "value": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente, avec une limite de 150 sonneries par heure et un intervalle minimal de 10 secondes par connexion."
+    }
+  ],
+  "settings.doorbell.loading": [
+    {
+      "type": 0,
+      "value": "Chargement des paramètres de la sonnette."
+    }
+  ],
+  "settings.doorbell.neverFired": [
+    {
+      "type": 0,
+      "value": "Jamais sonné"
+    }
+  ],
+  "settings.doorbell.notActiveNote": [
+    {
+      "type": 0,
+      "value": "La sonnette ne peut être enregistrée ou testée que sur une connexion active."
+    }
+  ],
+  "settings.doorbell.offlineNote": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne : impossible de modifier ou tester la sonnette pour l'instant."
+    }
+  ],
+  "settings.doorbell.precheckHeadline": [
+    {
+      "type": 0,
+      "value": "Préparez trois éléments avant de commencer"
+    }
+  ],
+  "settings.doorbell.precheckItem1": [
+    {
+      "type": 0,
+      "value": "L'opérateur du serveur doit activer MOMO_DOORBELL_ENABLED sur true."
+    }
+  ],
+  "settings.doorbell.precheckItem2": [
+    {
+      "type": 0,
+      "value": "Créez une routine webhook dans votre agent externe."
+    }
+  ],
+  "settings.doorbell.precheckItem3": [
+    {
+      "type": 0,
+      "value": "Gardez l'URL https et la sender key de la routine à portée de main."
+    }
+  ],
+  "settings.doorbell.register": [
+    {
+      "type": 0,
+      "value": "Enregistrer la sonnette"
+    }
+  ],
+  "settings.doorbell.registeredLive": [
+    {
+      "type": 0,
+      "value": "Sonnette enregistrée."
+    }
+  ],
+  "settings.doorbell.registering": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "settings.doorbell.replace": [
+    {
+      "type": 0,
+      "value": "Remplacer la sonnette"
+    }
+  ],
+  "settings.doorbell.replacing": [
+    {
+      "type": 0,
+      "value": "Remplacement"
+    }
+  ],
+  "settings.doorbell.retryGate": [
+    {
+      "type": 0,
+      "value": "Saisir à nouveau"
+    }
+  ],
+  "settings.doorbell.secretHint": [
+    {
+      "type": 0,
+      "value": "Seuls les derniers caractères restent visibles après enregistrement. Une nouvelle clé remplace l'ancienne et réinitialise l'heure du dernier appel."
+    }
+  ],
+  "settings.doorbell.secretLabel": [
+    {
+      "type": 0,
+      "value": "Sender key"
+    }
+  ],
+  "settings.doorbell.secretReplaceLabel": [
+    {
+      "type": 0,
+      "value": "Nouvelle sender key"
+    }
+  ],
+  "settings.doorbell.serverCannotConfirm": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier à l'avance si la sonnette est activée sur ce serveur. Vous le saurez lors de l'enregistrement ou du test."
+    }
+  ],
+  "settings.doorbell.serverOffDetail": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez ni enregistrer ni tester de sonnette tant qu'un opérateur n'active pas MOMO_DOORBELL_ENABLED. Ce n'est pas une panne."
+    }
+  ],
+  "settings.doorbell.serverOffHeadline": [
+    {
+      "type": 0,
+      "value": "La sonnette est désactivée sur ce serveur."
+    }
+  ],
+  "settings.doorbell.statusFail": [
+    {
+      "type": 0,
+      "value": "Échec"
+    }
+  ],
+  "settings.doorbell.statusLabel": [
+    {
+      "type": 0,
+      "value": "Dernier statut"
+    }
+  ],
+  "settings.doorbell.statusNone": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "settings.doorbell.statusOk": [
+    {
+      "type": 0,
+      "value": "Réussi"
+    }
+  ],
+  "settings.doorbell.testButton": [
+    {
+      "type": 0,
+      "value": "Tester la sonnette"
+    }
+  ],
+  "settings.doorbell.testCooldown": [
+    {
+      "type": 0,
+      "value": "Nouvel essai possible dans "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s."
+    }
+  ],
+  "settings.doorbell.testHelp": [
+    {
+      "type": 0,
+      "value": "Fait sonner une fois et vérifie séparément la réception du signal et la lecture par l'agent."
+    }
+  ],
+  "settings.doorbell.testingButton": [
+    {
+      "type": 0,
+      "value": "Test en cours"
+    }
+  ],
+  "settings.doorbell.testKnockDelivered": [
+    {
+      "type": 0,
+      "value": "Le signal est arrivé."
+    }
+  ],
+  "settings.doorbell.testKnockFailed": [
+    {
+      "type": 0,
+      "value": "Le signal n'a pas pu être livré."
+    }
+  ],
+  "settings.doorbell.testKnockLabel": [
+    {
+      "type": 0,
+      "value": "Réception du signal"
+    }
+  ],
+  "settings.doorbell.testKnockTimedOut": [
+    {
+      "type": 0,
+      "value": "Impossible de confirmer la réception du signal dans le délai imparti."
+    }
+  ],
+  "settings.doorbell.testKnockWaiting": [
+    {
+      "type": 0,
+      "value": "Envoi du signal en cours."
+    }
+  ],
+  "settings.doorbell.testReadConfirmed": [
+    {
+      "type": 0,
+      "value": "L'agent est venu lire sa boîte de réception."
+    }
+  ],
+  "settings.doorbell.testReadLabel": [
+    {
+      "type": 0,
+      "value": "Lecture par l'agent"
+    }
+  ],
+  "settings.doorbell.testReadNoEvidence": [
+    {
+      "type": 0,
+      "value": "Même si le signal arrive, la lecture réussie n'est jamais affichée sans preuve enregistrée de l'agent."
+    }
+  ],
+  "settings.doorbell.testReadTimedOut": [
+    {
+      "type": 0,
+      "value": "Aucune lecture par l'agent enregistrée dans le délai imparti."
+    }
+  ],
+  "settings.doorbell.testReadWaiting": [
+    {
+      "type": 0,
+      "value": "En attente que l'agent lise sa boîte de réception."
+    }
+  ],
+  "settings.doorbell.testRecheck": [
+    {
+      "type": 0,
+      "value": "Vérifier à nouveau"
+    }
+  ],
+  "settings.doorbell.testRechecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "settings.doorbell.testRequestedLive": [
+    {
+      "type": 0,
+      "value": "Test de sonnette envoyé. Vérification du signal et de la lecture par l'agent."
+    }
+  ],
+  "settings.doorbell.unregister": [
+    {
+      "type": 0,
+      "value": "Retirer la sonnette"
+    }
+  ],
+  "settings.doorbell.unregisterConfirm": [
+    {
+      "type": 0,
+      "value": "Retirer"
+    }
+  ],
+  "settings.doorbell.unregisteredLive": [
+    {
+      "type": 0,
+      "value": "Sonnette retirée."
+    }
+  ],
+  "settings.doorbell.unregistering": [
+    {
+      "type": 0,
+      "value": "Retrait"
+    }
+  ],
+  "settings.doorbell.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "Le retrait arrête immédiatement les réveils par sonnette pour cette connexion. La boîte de réception continue normalement."
+    }
+  ],
+  "settings.doorbell.urlHint": [
+    {
+      "type": 0,
+      "value": "Seules les URL https sont acceptées. Les adresses privées et locales sont refusées."
+    }
+  ],
+  "settings.doorbell.urlLabel": [
+    {
+      "type": 0,
+      "value": "URL webhook"
+    }
+  ],
+  "settings.doorbell.urlReplaceLabel": [
+    {
+      "type": 0,
+      "value": "Nouvelle URL webhook"
+    }
+  ],
+  "settings.doorbell.wizardDoneButton": [
+    {
+      "type": 0,
+      "value": "Terminer"
+    }
+  ],
+  "settings.doorbell.wizardOpenButton": [
+    {
+      "type": 0,
+      "value": "Configurer la sonnette (facultatif)"
+    }
+  ],
+  "settings.doorbell.wizardSkipButton": [
+    {
+      "type": 0,
+      "value": "Ignorer"
+    }
+  ],
+  "settings.doorbell.wizardStepCompactTitle": [
+    {
+      "type": 0,
+      "value": "Sonnette (facultatif)"
+    }
+  ],
+  "settings.doorbell.wizardStepPurpose": [
+    {
+      "type": 0,
+      "value": "Ajoutez une sonnette pour réveiller votre agent externe dès qu'une tâche arrive. Ignorer cette étape garde la connexion active."
+    }
+  ],
+  "settings.doorbell.wizardStepTitle": [
+    {
+      "type": 0,
+      "value": "Connecter la sonnette (facultatif)"
+    }
+  ],
   "settings.eventSub.busyRowReason": [
     {
       "type": 0,

@@ -121,6 +121,13 @@ export function isHostedScope(value: string): value is HostedAgentScope {
  * `doorbellSecret` 을 실어도 파서가 읽지 않는다. 미등록이거나 게이트가 닫히면
  * 네 칸 자체가 생략된다.
  */
+export interface HostedConnectionLiveness {
+  state?: string;
+  lastSignalAtMs?: number;
+  lastWorkSignalAtMs?: number;
+  lastPingAtMs?: number;
+}
+
 export interface HostedAgentConnection {
   id: string;
   agentMemberId: string;
@@ -137,6 +144,12 @@ export interface HostedAgentConnection {
   doorbellSecretMasked?: string;
   doorbellLastFiredAtMs?: number;
   doorbellLastStatus?: string;
+  /**
+   * 서버가 커넥션 투영에 실어 주는 생존 사실(ADR-0200 D4).
+   * `lastWorkSignalAtMs` 는 에이전트가 실제로 받은함을 읽거나 일을 가져간 시각이다.
+   * `lastPingAtMs` 는 핑일 뿐 읽음 근거가 아니다.
+   */
+  liveness?: HostedConnectionLiveness;
   /**
    * ADR-0193 D4 (#2815, openapi `HostedAgentConnection.invocationScope`).
    * `owner_only` = 구독 경로로 합류해 소유자만 부를 수 있는 에이전트. create·list·get
@@ -209,6 +222,31 @@ function toScopes(value: unknown): HostedAgentScope[] | null {
   return kept;
 }
 
+function toConnectionLiveness(
+  value: unknown
+): HostedConnectionLiveness | undefined {
+  const row = record(value);
+  if (!row) return undefined;
+  const state = str(row, "state");
+  const lastSignalAtMs = num(row, "lastSignalAtMs");
+  const lastWorkSignalAtMs = num(row, "lastWorkSignalAtMs");
+  const lastPingAtMs = num(row, "lastPingAtMs");
+  if (
+    state === undefined &&
+    lastSignalAtMs === undefined &&
+    lastWorkSignalAtMs === undefined &&
+    lastPingAtMs === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...(state !== undefined ? { state } : {}),
+    ...(lastSignalAtMs !== undefined ? { lastSignalAtMs } : {}),
+    ...(lastWorkSignalAtMs !== undefined ? { lastWorkSignalAtMs } : {}),
+    ...(lastPingAtMs !== undefined ? { lastPingAtMs } : {}),
+  };
+}
+
 /**
  * 한 줄을 필드 이름으로 다시 짓는다. 스프레드도 캐스트도 아니다 (규율 1).
  * 필수 칸이 하나라도 빠지면 반쯤 그린 줄 대신 `null` 을 돌려준다.
@@ -247,6 +285,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
   const doorbellSecretMasked = str(row, "doorbellSecretMasked");
   const doorbellLastFiredAtMs = num(row, "doorbellLastFiredAtMs");
   const doorbellLastStatus = str(row, "doorbellLastStatus");
+  const liveness = toConnectionLiveness(row["liveness"]);
   const invocationScope = toInvocationScope(str(row, "invocationScope"));
   const subscriptionHarness = toSubscriptionHarness(str(row, "subscriptionHarness"));
   return {
@@ -269,6 +308,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
       ? { doorbellLastFiredAtMs }
       : {}),
     ...(doorbellLastStatus ? { doorbellLastStatus } : {}),
+    ...(liveness ? { liveness } : {}),
     ...(invocationScope ? { invocationScope } : {}),
     ...(subscriptionHarness ? { subscriptionHarness } : {}),
   };
