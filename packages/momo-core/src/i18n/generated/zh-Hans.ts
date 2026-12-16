@@ -8134,6 +8134,12 @@ export const catalog: MessageCatalog = {
       "value": "重新检查"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "继续设置"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -8314,6 +8320,29 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未找到"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "已创建别名(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · 剩余 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
     }
   ],
   "onboarding.localAgent.title": [
@@ -8659,6 +8688,291 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "在 Mac 应用中连接后会显示在这里。"
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 未安装 ACP 适配器。请复制下方命令在终端中安装后再重新检查。"
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "执行主机允许列表中不包含此工具。请在设置 › 设备中更新执行主机。"
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "复制命令"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "现在可以在频道中调用 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 并获取第一条回复。"
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "已准备好调用"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "已完成步骤"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "尚未收到提问文件夹信号，请重新检查。"
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "正在准备执行主机，等待提问文件夹信号。"
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "已存在同名执行主机，请输入其他名称。"
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "执行主机名称"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "任务完成后会向您的所有设备发送通知。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "您指派的任务将在此 Mac 上运行。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "仅在指定的工作文件夹内运行。"
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为执行主机"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "注册中…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "启动执行主机"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "稍后"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 已被其他账号用作执行主机。"
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 0,
+      "value": "剩余 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "此服务器尚未接收发送到您电脑的签名调用。"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "此服务器尚未接收发送到您电脑的签名调用，请联系管理员。"
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "注册签名设备"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "确认中…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "重新输入密码，并通过系统确认与 Touch ID 将此 Mac 注册为签名设备。不会保存密码。"
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "账号密码"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "重新连接签名设备"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "检查 ACP 适配器"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "检查执行主机允许列表"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "检查执行主机连接"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用中打开"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "已被其他账号使用的 Mac"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "等待提问文件夹信号"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "检查服务器签名调用"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "注册签名设备"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "执行主机工具登录"
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为执行主机"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "需要在执行主机专用环境中登录此工具。"
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "尚未从执行主机确认此工具的登录状态。"
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "后续步骤"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "当前服务器与会话不匹配，未发送注册请求。"
     }
   ],
   "onboarding.startCards.agentAction": [

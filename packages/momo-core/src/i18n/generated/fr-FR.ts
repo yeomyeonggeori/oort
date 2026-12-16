@@ -8522,6 +8522,12 @@ export const catalog: MessageCatalog = {
       "value": "Revérifier"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "Reprendre la configuration"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -8698,6 +8704,53 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Introuvable"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "Alias créé (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "étape restante"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "étapes restantes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "onboarding.localAgent.title": [
@@ -9064,6 +9117,311 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les agents connectés dans l’app Mac apparaissent ici."
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "Aucun adaptateur ACP n'a été trouvé sur ce Mac. Copiez la commande ci-dessous, installez-la dans le terminal puis vérifiez à nouveau."
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "Cet outil ne figure pas dans la liste autorisée de l'hôte. Mettez à jour l'hôte dans Réglages › Appareils."
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "Copié"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "Copier la commande"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "Vous pouvez maintenant appeler @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " dans un canal pour recevoir votre première réponse."
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "Prêt à appeler"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "Étapes terminées"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "Le signal du dossier de questions n'est pas encore arrivé. Veuillez vérifier à nouveau."
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "Préparation de l'hôte de travail. En attente du signal du dossier de questions."
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "Un hôte porte déjà ce nom. Veuillez en saisir un autre."
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "Nom de l'hôte de travail"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "Les notifications arrivent sur tous vos appareils."
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "Les tâches que vous lancez s'exécutent sur ce Mac."
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "Le travail reste limité au dossier de travail défini."
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "Enregistrer ce Mac comme hôte de travail"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "Enregistrement…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "Démarrer l'hôte de travail"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "Plus tard"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "Ce Mac est déjà enregistré comme hôte de travail par un autre compte."
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "Vérifier à nouveau"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "étape restante"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "étapes restantes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "Ce serveur n'accepte pas encore les appels signés vers votre ordinateur."
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "Ce serveur n'accepte pas encore les appels signés vers votre ordinateur. Contactez l'administrateur."
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "Enregistrer l'appareil de signature"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "Vérification…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "Saisissez à nouveau votre mot de passe, puis validez l'invite système et Touch ID pour enregistrer ce Mac. Le mot de passe n'est jamais enregistré."
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Mot de passe du compte"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "Reconnecter l'appareil de signature"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "Vérifier l'adaptateur ACP"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "Vérifier la liste autorisée de l'hôte"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "Vérifier la connexion de l'hôte"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "Ouvrir dans l'app Mac"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "Mac utilisé par un autre compte"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Attendre le signal du dossier de questions"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "Vérifier les appels signés du serveur"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "Enregistrer l'appareil de signature"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "Connexion de l'outil sur l'hôte"
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "Enregistrer ce Mac comme hôte de travail"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Cet outil doit être connecté dans l'environnement propre de l'hôte de travail."
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier l'état de connexion de cet outil depuis l'hôte."
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "Étapes suivantes"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "L'enregistrement n'a pas été envoyé car la session appartient à un autre serveur."
     }
   ],
   "onboarding.startCards.agentAction": [

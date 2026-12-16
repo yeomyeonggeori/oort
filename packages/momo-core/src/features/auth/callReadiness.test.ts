@@ -5,6 +5,7 @@ import {
   CALL_READINESS_MESSAGE,
   CALL_READINESS_STEPS,
   callReadiness,
+  callReadinessStepProgress,
   signingDeviceState,
   type CallReadinessInput,
   type CallReadinessStep,
@@ -303,11 +304,111 @@ describe("callReadiness — step 8 reads the host's report only", () => {
     expect(result.checks.find((check) => check.step === "tool_login")?.status).toBe("waiting");
   });
 
-  it("Claude Code and Codex never get the step, whatever is passed", () => {
-    for (const harness of ["claude_code", "codex"]) {
-      const result = callReadiness(ready({ harness, hostToolLogin: "login_required" }));
-      expect(result.checks.some((check) => check.step === "tool_login"), harness).toBe(false);
+  it("Claude Code never gets step 8, while Codex uses the host report only (ADR-0193 D24 8, #7463)", () => {
+    const claude = callReadiness(ready({ harness: "claude_code", hostToolLogin: "login_required" }));
+    expect(claude.checks.some((check) => check.step === "tool_login")).toBe(false);
+
+    // Codex runs in the work host's own CODEX_HOME: no report -> unknown (never ready),
+    // login_required -> missing, logged_in -> done.
+    const codexBase: Partial<CallReadinessInput> = {
+      harness: "codex",
+      localHost: {
+        kind: "value",
+        value: {
+          status: macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] }),
+          ownership: { kind: "mine" },
+          allowedTools: ["codex"],
+        },
+      },
+    };
+    for (const hostToolLogin of [undefined, null, "unknown"] as const) {
+      const unknown = callReadiness(ready({ ...codexBase, hostToolLogin }));
+      expect(unknown.unknown, `codex ${String(hostToolLogin)}`).toEqual(["tool_login"]);
+      expect(unknown.ready, `codex ${String(hostToolLogin)}`).toBe(false);
     }
+    const missing = callReadiness(ready({ ...codexBase, hostToolLogin: "login_required" }));
+    expect(missing.remaining).toEqual(["tool_login"]);
+    expect(missing.ready).toBe(false);
+    const done = callReadiness(ready({ ...codexBase, hostToolLogin: "logged_in" }));
+    expect(done.remaining).toEqual([]);
+    expect(done.unknown).toEqual([]);
+    expect(done.ready).toBe(true);
+  });
+});
+
+describe("callReadinessStepProgress — single source for MA1 k / n and remaining count (#7463)", () => {
+  it("reports remainingCount 0 and ready true only when every step is done", () => {
+    const progress = callReadinessStepProgress(callReadiness(ready()));
+    expect(progress.ready).toBe(true);
+    expect(progress.remainingCount).toBe(0);
+    expect(progress.currentStep).toBeNull();
+    expect(progress.totalSteps).toBe(4);
+    expect(progress.currentIndex).toBe(4);
+    expect(progress.doneSteps).toEqual([
+      "not_signing_device",
+      "host_not_registered",
+      "host_offline",
+      "no_question_folder",
+    ]);
+    expect(progress.upcomingSteps).toEqual([]);
+  });
+
+  it("advances k / n as signing device, work host, and folder signal complete in order", () => {
+    const step1 = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          signingDevice: { kind: "value", value: { local: deviceLocal({ root: null }), keys: [] } },
+          ...unregisteredMac(),
+        })
+      )
+    );
+    expect(step1.ready).toBe(false);
+    expect(step1.currentStep).toBe("not_signing_device");
+    expect(step1.currentIndex).toBe(1);
+    expect(step1.totalSteps).toBe(4);
+    expect(step1.remainingCount).toBe(4);
+    expect(step1.doneSteps).toEqual([]);
+    expect(step1.upcomingSteps).toEqual(["host_not_registered", "host_offline", "no_question_folder"]);
+
+    const step2 = callReadinessStepProgress(callReadiness(ready(unregisteredMac())));
+    expect(step2.currentStep).toBe("host_not_registered");
+    expect(step2.currentIndex).toBe(2);
+    expect(step2.totalSteps).toBe(4);
+    expect(step2.remainingCount).toBe(3);
+    expect(step2.doneSteps).toEqual(["not_signing_device"]);
+    expect(step2.upcomingSteps).toEqual(["host_offline", "no_question_folder"]);
+
+    const step4 = callReadinessStepProgress(
+      callReadiness(ready({ hosts: [host({ defaultFolderId: undefined })] }))
+    );
+    expect(step4.currentStep).toBe("no_question_folder");
+    expect(step4.currentIndex).toBe(4);
+    expect(step4.totalSteps).toBe(4);
+    expect(step4.remainingCount).toBe(1);
+    expect(step4.doneSteps).toEqual(["not_signing_device", "host_not_registered", "host_offline"]);
+    expect(step4.upcomingSteps).toEqual([]);
+  });
+
+  it("never reports ready when an unknown step exists (e.g. Codex login not reported)", () => {
+    const codexUnknown = callReadinessStepProgress(
+      callReadiness(
+        ready({
+          harness: "codex",
+          localHost: {
+            kind: "value",
+            value: {
+              status: macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] }),
+              ownership: { kind: "mine" },
+              allowedTools: ["codex"],
+            },
+          },
+          hostToolLogin: null,
+        })
+      )
+    );
+    expect(codexUnknown.ready).toBe(false);
+    expect(codexUnknown.remainingCount).toBe(1);
+    expect(codexUnknown.currentStep).toBe("tool_login");
   });
 });
 

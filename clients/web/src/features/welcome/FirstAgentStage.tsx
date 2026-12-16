@@ -90,6 +90,10 @@ import {
   HarnessLoginDialog,
   type HarnessLoginFixture,
 } from "./harnessLogin/HarnessLoginDialog";
+import {
+  useOnboardingCallReadiness,
+} from "./useOnboardingCallReadiness";
+import { OnboardingReadinessCard } from "./OnboardingReadinessCard";
 import { useOnboardingFlowSlot } from "./onboardingFlowSlot";
 import { PersonalAgentAliasDialog } from "./PersonalAgentAliasDialog";
 import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
@@ -201,6 +205,8 @@ export function FirstAgentStage({
     Partial<Record<LocalHarnessId, PersonalAgentSummary>>
   >({});
   const [lastConnected, setLastConnected] = useState<PersonalAgentSummary | null>(null);
+  const [activeReadinessHarness, setActiveReadinessHarness] = useState<LocalHarnessId | null>(null);
+  const [folderWaitStartedAt, setFolderWaitStartedAt] = useState<number | null>(null);
   const [guideOpenFailed, setGuideOpenFailed] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -252,6 +258,15 @@ export function FirstAgentStage({
   const watch = useLocalToolsWatch({
     enabled: canScanTools,
     fixture: capture?.watch ?? null,
+  });
+
+  const [pollingHosts, setPollingHosts] = useState(false);
+  const readinessState = useOnboardingCallReadiness({
+    workspaceId,
+    selfId: session.member.id,
+    desktop,
+    enabled: canScanTools,
+    pollingHosts,
   });
 
   const view: LocalAgentStageView =
@@ -327,10 +342,12 @@ export function FirstAgentStage({
       aliasReturnRef.current = { kind: "connected", harness };
       setConnectedByHarness((prev) => ({ ...prev, [harness]: agent }));
       setLastConnected(agent);
+      setActiveReadinessHarness(harness);
       void queryClient.invalidateQueries({ queryKey: personalKey });
       void queryClient.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+      void readinessState.recheckAll();
     },
-    [personalKey, queryClient, workspaceId]
+    [personalKey, queryClient, readinessState, workspaceId]
   );
 
   const handleOpenGuide = useCallback(async (url: string) => {
@@ -375,14 +392,43 @@ export function FirstAgentStage({
     return () => flowSlot.setStepActions(null);
   }, [flowSlot, framed, handleContinue, handleSkip]);
 
-  // 끝 장의 「연결됨 · @이름」 칩은 이 장의 줄이 「연결됨」을 그리는 값과 같은 값을 읽는다:
-  // 이번에 연결한 에이전트, 없으면 서버가 켜진 것으로 돌려준 내 개인 에이전트.
-  const connectedForFlow =
-    lastConnected?.handle ?? personalAgents.find((agent) => agent.enabled)?.handle ?? null;
+  // 끝 장의 「연결됨 · @이름」 칩은 남은 걸음이 0개(ready === true)인 개인 에이전트만 보고한다(D24 · #7463).
+  const activeReadinessHandle =
+    activeReadinessHarness !== null ? connectedHandleFor(activeReadinessHarness) : null;
+  const activeReadinessData =
+    activeReadinessHarness !== null && activeReadinessHandle !== null
+      ? readinessState.readinessFor(activeReadinessHarness)
+      : null;
+
+  const shouldPollHosts =
+    activeReadinessData !== null &&
+    !activeReadinessData.progress.ready &&
+    (activeReadinessData.progress.currentStep === "no_question_folder" ||
+      activeReadinessData.progress.currentStep === "host_offline");
   useEffect(() => {
-    if (!framed || flowSlot === null || connectedForFlow === null || connectedForFlow === "") return;
-    flowSlot.reportConnected(connectedForFlow);
-  }, [connectedForFlow, flowSlot, framed]);
+    setPollingHosts(shouldPollHosts);
+  }, [shouldPollHosts]);
+
+  // 걸음 카드 안에 주 행동 단추가 서 있는 동안 바닥의 「계속」은 secondary로 낮춰 주 단추를 1개로 유지한다(MA1).
+  const cardHasPrimaryAction =
+    activeReadinessData !== null &&
+    !activeReadinessData.progress.ready &&
+    activeReadinessData.progress.currentStep !== null &&
+    activeReadinessData.progress.currentStep !== "registered_elsewhere" &&
+    activeReadinessData.progress.currentStep !== "server_not_accepting" &&
+    activeReadinessData.progress.currentStep !== "not_desktop_app";
+
+  const readyConnectedForFlow = (() => {
+    for (const id of LOCAL_HARNESS_IDS) {
+      const handle = connectedHandleFor(id);
+      if (handle && readinessState.readinessFor(id).progress.ready) return handle;
+    }
+    return null;
+  })();
+  useEffect(() => {
+    if (!framed || flowSlot === null || readyConnectedForFlow === null) return;
+    flowSlot.reportConnected(readyConnectedForFlow);
+  }, [readyConnectedForFlow, flowSlot, framed]);
 
   const HeaderIcon = view === "browser" ? AppWindow : Laptop;
 
@@ -496,6 +542,7 @@ export function FirstAgentStage({
                     <Button
                       ref={continueButtonRef}
                       type="button"
+                      variant={cardHasPrimaryAction ? "secondary" : "default"}
                       size="sm"
                       className="tap-target"
                       onClick={handleContinue}
@@ -538,6 +585,14 @@ export function FirstAgentStage({
                   />
                 )}
 
+                {readinessState.signatureRequired === false && (
+                  <InlineBanner
+                    tone="neutral"
+                    message={formatMessage(LOCAL_AGENT_STAGE_KEYS.serverNotAcceptingBanner)}
+                    testId="local-agent-server-not-accepting"
+                  />
+                )}
+
                 {personal.data?.state === "error" && !offline && (
                   <InlineBanner
                     message={formatMessage(PERSONAL_AGENT_KEYS.loadFailed)}
@@ -576,9 +631,13 @@ export function FirstAgentStage({
                     aria-label={formatMessage(LOCAL_AGENT_STAGE_KEYS.toolsHeading)}
                   >
                     {LOCAL_HARNESS_IDS.map((id) => {
+                      const handle = connectedHandleFor(id);
+                      const rowReadiness =
+                        handle !== null ? readinessState.readinessFor(id).progress : null;
                       const row = localAgentHarnessRow({
                         pill: watch.pill(id),
-                        connectedHandle: connectedHandleFor(id),
+                        connectedHandle: handle,
+                        readiness: rowReadiness,
                       });
                       const statusText =
                         "values" in row.status && row.status.values !== undefined
@@ -614,7 +673,10 @@ export function FirstAgentStage({
                               {statusText}
                             </span>
                           </div>
-                          {row.action !== null && actionLabel !== null && actionAria !== null && (
+                          {row.action !== null &&
+                            !(row.action === "resume" && activeReadinessHarness === id) &&
+                            actionLabel !== null &&
+                            actionAria !== null && (
                             <div className="local-agent-row-action">
                               <Button
                                 ref={(node) => {
@@ -639,6 +701,8 @@ export function FirstAgentStage({
                                       element: event.currentTarget,
                                     };
                                     setAliasFor(id);
+                                  } else if (row.action === "resume") {
+                                    setActiveReadinessHarness(id);
                                   }
                                 }}
                                 data-testid={`local-agent-action-${id}`}
@@ -706,6 +770,29 @@ export function FirstAgentStage({
                   </ul>
                 </Card>
 
+                {activeReadinessHarness !== null &&
+                  activeReadinessHandle !== null &&
+                  activeReadinessData !== null && (
+                    <OnboardingReadinessCard
+                      harness={activeReadinessHarness}
+                      handle={activeReadinessHandle}
+                      workspaceId={workspaceId}
+                      memberId={session.member.id}
+                      offline={offline}
+                      readiness={activeReadinessData.readiness}
+                      progress={activeReadinessData.progress}
+                      signingState={readinessState.signingState}
+                      deviceLocal={readinessState.deviceLocal}
+                      deviceKeys={readinessState.deviceKeys}
+                      localHost={readinessState.localHost}
+                      folderWaitStartedAt={folderWaitStartedAt}
+                      onHostRegistered={() => setFolderWaitStartedAt(Date.now())}
+                      onSettleHost={readinessState.settleHost}
+                      onRecheck={readinessState.recheckAll}
+                      onLater={() => setActiveReadinessHarness(null)}
+                    />
+                  )}
+
                 {view === "empty" && (
                   <p className="local-agent-sub" data-testid="local-agent-empty-hint">
                     {formatMessage(LOCAL_AGENT_STAGE_KEYS.emptyHint)}
@@ -750,6 +837,7 @@ export function FirstAgentStage({
                     <Button
                       ref={continueButtonRef}
                       type="button"
+                      variant={cardHasPrimaryAction ? "secondary" : "default"}
                       size="sm"
                       className="tap-target"
                       onClick={handleContinue}

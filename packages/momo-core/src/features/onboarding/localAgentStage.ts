@@ -1,6 +1,7 @@
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { InstallOnlyToolView } from "../ai/localTools";
-import type { LocalToolProbe } from "../hostedAgents/detect";
+import type { CallReadinessStep, CallReadinessStepProgress } from "../auth/callReadiness";
+import type { LocalHarnessId, LocalToolProbe } from "../hostedAgents/detect";
 import type { HarnessPill } from "./aiConnect";
 
 // =============================================================================
@@ -69,6 +70,21 @@ export function resolveLocalAgentStageView(
   return "tools";
 }
 
+/**
+ * 실측된 ACP 어댑터 설치 명령(ADR-0188 · #7463 MA5).
+ * 온보딩은 명령 복사만 제공하고 대신 설치(실행)하지 않는다.
+ */
+export const ACP_ADAPTER_INSTALL_COMMAND: Readonly<Record<LocalHarnessId, string>> = {
+  claude: "npm install -g @agentclientprotocol/claude-agent-acp",
+  codex: "npm install -g @agentclientprotocol/codex-acp",
+};
+
+/**
+ * 실행 자리 등록 직후 질문용 폴더 신호를 기다리는 시간 상수(ms, #7463 MA4).
+ * 이 값 직전까지는 「준비 중」, 직후에는 「다시 확인」으로 구분한다.
+ */
+export const HOST_FOLDER_WAIT_MS = 15_000;
+
 export type LocalAgentChipTone = "ok" | "warn" | "mute";
 
 export type LocalAgentHarnessRowState =
@@ -77,12 +93,20 @@ export type LocalAgentHarnessRowState =
   | "needs_login"
   | "unknown"
   | "logged_in"
+  | "steps_remaining"
   | "connected";
 
-export type LocalAgentHarnessAction = "install" | "login" | "recheck" | "connect" | null;
+export type LocalAgentHarnessAction =
+  | "install"
+  | "login"
+  | "recheck"
+  | "connect"
+  | "resume"
+  | null;
 
 export type LocalAgentStatusMessage =
   | MessageRef<"onboarding.localAgent.statusConnected">
+  | MessageRef<"onboarding.localAgent.statusStepsRemaining">
   | MessageRef<PlainMessageKey>;
 
 export interface LocalAgentHarnessRowModel {
@@ -104,14 +128,28 @@ export interface LocalAgentHarnessRowModel {
 export function localAgentHarnessRow(input: {
   readonly pill: HarnessPill;
   readonly connectedHandle: string | null;
+  readonly readiness?: CallReadinessStepProgress | null;
 }): LocalAgentHarnessRowModel {
   if (input.connectedHandle !== null && input.connectedHandle.trim() !== "") {
+    const handle = input.connectedHandle.trim();
+    if (input.readiness != null && !input.readiness.ready) {
+      return {
+        state: "steps_remaining",
+        tone: "warn",
+        status: {
+          key: "onboarding.localAgent.statusStepsRemaining",
+          values: { handle, count: Math.max(1, input.readiness.remainingCount) },
+        },
+        action: "resume",
+        actionKey: "onboarding.localAgent.actionResume",
+      };
+    }
     return {
       state: "connected",
       tone: "ok",
       status: {
         key: "onboarding.localAgent.statusConnected",
-        values: { handle: input.connectedHandle.trim() },
+        values: { handle },
       },
       action: null,
       actionKey: null,
@@ -222,4 +260,52 @@ export const LOCAL_AGENT_STAGE_KEYS = {
   aliasConfirm: "onboarding.localAgent.aliasConfirm",
   aliasConnecting: "onboarding.localAgent.aliasConnecting",
   commandStatus: "onboarding.localAgent.commandStatus",
+  actionResume: "onboarding.localAgent.actionResume",
+  serverNotAcceptingBanner: "onboarding.readiness.serverNotAcceptingBanner",
+} as const satisfies Record<string, PlainMessageKey>;
+
+/** 온보딩 걸음 카드(MA1~MA7 · MA9)의 단계별 짧은 이름 사전 키. */
+export const ONBOARDING_READINESS_STEP_TITLE: Readonly<Record<CallReadinessStep, PlainMessageKey>> = {
+  server_not_accepting: "onboarding.readiness.stepServerNotAccepting",
+  not_desktop_app: "onboarding.readiness.stepNotDesktopApp",
+  not_signing_device: "onboarding.readiness.stepSigningDevice",
+  no_helper: "onboarding.readiness.stepAdapter",
+  host_not_registered: "onboarding.readiness.stepWorkHost",
+  registered_elsewhere: "onboarding.readiness.stepOtherAccount",
+  tool_not_allowed: "onboarding.readiness.stepAllowlist",
+  host_offline: "onboarding.readiness.stepHostOnline",
+  no_question_folder: "onboarding.readiness.stepQuestionFolder",
+  tool_login: "onboarding.readiness.stepToolLogin",
+};
+
+export const ONBOARDING_READINESS_KEYS = {
+  later: "onboarding.readiness.later",
+  doneHeading: "onboarding.readiness.doneHeading",
+  doneListLabel: "onboarding.readiness.doneListLabel",
+  upcomingListLabel: "onboarding.readiness.upcomingListLabel",
+  signingDetail: "onboarding.readiness.signingDetail",
+  signingPasswordLabel: "onboarding.readiness.signingPasswordLabel",
+  signingAction: "onboarding.readiness.signingAction",
+  signingRelinkAction: "onboarding.readiness.signingRelinkAction",
+  signingBusy: "onboarding.readiness.signingBusy",
+  hostNoticeRunHere: "onboarding.readiness.hostNoticeRunHere",
+  hostNoticeWorkFolder: "onboarding.readiness.hostNoticeWorkFolder",
+  hostNoticeAllDevices: "onboarding.readiness.hostNoticeAllDevices",
+  hostRegisterAction: "onboarding.readiness.hostRegisterAction",
+  hostRegistering: "onboarding.readiness.hostRegistering",
+  hostNameConflictHint: "onboarding.readiness.hostNameConflictHint",
+  hostNameLabel: "onboarding.readiness.hostNameLabel",
+  folderWaiting: "onboarding.readiness.folderWaiting",
+  folderTimedOut: "onboarding.readiness.folderTimedOut",
+  recheckAction: "onboarding.readiness.recheckAction",
+  hostStartAction: "onboarding.readiness.hostStartAction",
+  adapterDetail: "onboarding.readiness.adapterDetail",
+  copyCommand: "onboarding.readiness.copyCommand",
+  copiedCommand: "onboarding.readiness.copiedCommand",
+  allowlistDetail: "onboarding.readiness.allowlistDetail",
+  otherAccountDetail: "onboarding.readiness.otherAccountDetail",
+  serverNotAcceptingDetail: "onboarding.readiness.serverNotAcceptingDetail",
+  toolLoginUnknown: "onboarding.readiness.toolLoginUnknown",
+  toolLoginRequired: "onboarding.readiness.toolLoginRequired",
+  wrongServerToken: "onboarding.readiness.wrongServerToken",
 } as const satisfies Record<string, PlainMessageKey>;

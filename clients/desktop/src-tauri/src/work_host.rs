@@ -210,6 +210,10 @@ pub struct LocalStatus {
     /// did not answer on the control socket.
     pub heartbeat: Option<Heartbeat>,
     pub adapters: Vec<AdapterFound>,
+    /// The tool keys configured in `workd.json` when this Mac is registered (#7463).
+    /// `None` when not registered or the config file cannot be read (`unknown` in readiness).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allowed_tools: Option<Vec<String>>,
     pub work_folder: String,
     pub display_name_suggestion: String,
 }
@@ -518,6 +522,15 @@ enum Registration {
     Absent,
     Present(Registered),
     Unreadable,
+}
+
+fn read_configured_tools(layout: &Layout) -> Option<Vec<String>> {
+    let raw = std::fs::read_to_string(&layout.config).ok()?;
+    let value: Value = serde_json::from_str(&raw).ok()?;
+    let fields = value.get("tools").and_then(Value::as_object)?;
+    let mut keys: Vec<String> = fields.keys().cloned().collect();
+    keys.sort();
+    Some(keys)
 }
 
 fn registration(layout: &Layout) -> Registration {
@@ -966,6 +979,11 @@ impl Service<'_> {
             Registration::Present(registered) => (Some(registered), false),
             Registration::Unreadable => (None, true),
         };
+        let allowed_tools = if registered.is_some() {
+            read_configured_tools(&self.layout)
+        } else {
+            None
+        };
         LocalStatus {
             sidecar: self.sidecar.is_some(),
             registered,
@@ -973,6 +991,7 @@ impl Service<'_> {
             running: running.is_some(),
             heartbeat,
             adapters: find_adapters(&crate::harness_path::current_search_path()),
+            allowed_tools,
             work_folder: self.layout.work_folder.display().to_string(),
             display_name_suggestion: host_name(),
         }
@@ -2989,5 +3008,59 @@ echo '{"hostId":"h"}'"#;
             r#"{"unsigned":true}"#
         );
         assert!(signing_answer_line(&Err("x".repeat(500))).len() < 160);
+    }
+
+    #[test]
+    fn status_reports_configured_tools_only_when_registered() {
+        const WS: &str = "00000000-0000-7000-8000-000000000001";
+        const HOST: &str = "00000000-0000-7000-8000-00000000f001";
+        const OWNER: &str = "00000000-0000-7000-8000-00000000000a";
+        let dir =
+            std::env::temp_dir().join(format!("oort-configured-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout = Layout::new(&dir.join("app"), &dir.join("home"));
+        std::fs::create_dir_all(&layout.root).unwrap();
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        let state = WorkHostState::default();
+        let service = Service {
+            layout: layout.clone(),
+            sidecar: None,
+            development: true,
+            state: &state,
+        };
+        assert_eq!(service.status().allowed_tools, None);
+
+        let config = build_config(
+            &layout,
+            "https://oort.example.com",
+            WS,
+            "Mac",
+            &[found("codex"), found("claude")],
+        )
+        .unwrap();
+        write_private(
+            &layout.config,
+            serde_json::to_string(&config).unwrap().as_bytes(),
+        )
+        .unwrap();
+        // Not registered yet: config alone does not claim allowed tools.
+        assert_eq!(service.status().allowed_tools, None);
+
+        let host_state = json!({
+            "host_id": HOST,
+            "workspace_id": WS,
+            "owner_member_id": OWNER,
+            "server_url": "https://oort.example.com",
+        });
+        write_private(&layout.state, host_state.to_string().as_bytes()).unwrap();
+        assert_eq!(
+            service.status().allowed_tools,
+            Some(vec!["claude".to_string(), "codex".to_string()])
+        );
+
+        // Unreadable config fails closed to None (unknown).
+        write_private(&layout.config, b"{ bad json").unwrap();
+        assert_eq!(service.status().allowed_tools, None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

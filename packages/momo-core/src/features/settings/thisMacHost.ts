@@ -37,6 +37,8 @@ export interface LocalWorkHostStatus {
   running: boolean;
   heartbeat: { lastOkAtMs: number | null; failing: boolean } | null;
   adapters: { key: string; executable: string; found: boolean }[];
+  /** Configured tool allowlist keys from `workd.json` when registered (#7463). */
+  allowedTools?: string[] | null;
   workFolder: string;
   displayNameSuggestion: string;
 }

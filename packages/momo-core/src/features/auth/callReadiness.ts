@@ -151,8 +151,16 @@ export interface LocalHostReading {
 /** The login the work host reported for the place it runs a tool from (three words only). */
 export type HostToolLogin = "logged_in" | "login_required" | "unknown";
 
-/** Tools the Mac shell never checks a login for; their step 8 is the host's report alone. */
-const HOST_REPORTED_LOGIN_TOOLS: ReadonlySet<string> = new Set([...INSTALL_ONLY_TOOL_IDS, "grok_build"]);
+/**
+ * Tools whose step 8 login is judged solely from the work host's report (ADR-0193 D24 8 ·
+ * ADR-0188 §8.14 X6, #7216 · #7463). Codex runs in the work host's own CODEX_HOME, so the
+ * Mac shell's default `codex login status` is never used as evidence for step 8.
+ */
+const HOST_REPORTED_LOGIN_TOOLS: ReadonlySet<string> = new Set([
+  ...INSTALL_ONLY_TOOL_IDS,
+  "grok_build",
+  "codex",
+]);
 
 export interface CallReadinessInput {
   /** The client calling: the Mac app, the phone, or a browser tab. */
@@ -346,3 +354,81 @@ export const CALL_READINESS_SETTINGS_STEPS: ReadonlySet<CallReadinessStep> = new
   "registered_elsewhere",
   "tool_not_allowed",
 ]);
+
+/**
+ * Steps always shown in the onboarding step card (MA1~MA9) even once done, so
+ * k / n advances smoothly as the user finishes each one. Precondition/blocker
+ * steps (`server_not_accepting`, `not_desktop_app`, `registered_elsewhere`,
+ * `no_helper`, `tool_not_allowed`) appear whenever they are not `done`.
+ */
+const ALWAYS_TRACKED_ONBOARDING_STEPS: ReadonlySet<CallReadinessStep> = new Set<CallReadinessStep>([
+  "not_signing_device",
+  "host_not_registered",
+  "host_offline",
+  "no_question_folder",
+  "tool_login",
+]);
+
+export interface CallReadinessStepProgress {
+  /** Ordered onboarding steps for this readiness snapshot. */
+  readonly steps: readonly CallReadinessCheck[];
+  /** Number of steps not yet `done` (`missing` + `unknown` + `waiting`). 0 iff `ready`. */
+  readonly remainingCount: number;
+  /** Total number of tracked steps (`n`). */
+  readonly totalSteps: number;
+  /** 1-based index of the current step (`k`), or `totalSteps` when all are done. */
+  readonly currentIndex: number;
+  /** Current step to highlight: first `missing`, else first `unknown`, else first `waiting`, else null. */
+  readonly currentStep: CallReadinessStep | null;
+  /** Steps already `done` (checked off). */
+  readonly doneSteps: readonly CallReadinessStep[];
+  /** Steps after `currentStep` that are not yet `done`. */
+  readonly upcomingSteps: readonly CallReadinessStep[];
+  /** True iff `readiness.ready` (nothing missing, unknown, or waiting). */
+  readonly ready: boolean;
+}
+
+/**
+ * Single source of truth for the onboarding step card (MA1, #7463): derives
+ * remaining count, k / n, done checks, the one active step, and upcoming steps
+ * directly from `callReadiness()`.
+ */
+export function callReadinessStepProgress(readiness: CallReadiness): CallReadinessStepProgress {
+  const steps = readiness.checks.filter(
+    (check) =>
+      ALWAYS_TRACKED_ONBOARDING_STEPS.has(check.step) ||
+      check.status === "missing" ||
+      check.status === "unknown"
+  );
+  const doneSteps = steps.filter((check) => check.status === "done").map((check) => check.step);
+  const current =
+    steps.find((check) => check.status === "missing") ??
+    steps.find((check) => check.status === "unknown") ??
+    steps.find((check) => check.status === "waiting") ??
+    null;
+  const currentStep = current?.step ?? null;
+  const currentPos = currentStep === null ? -1 : steps.findIndex((check) => check.step === currentStep);
+  const upcomingSteps =
+    currentPos < 0
+      ? []
+      : steps
+          .slice(currentPos + 1)
+          .filter((check) => check.status !== "done")
+          .map((check) => check.step);
+  const remainingCount = readiness.ready
+    ? 0
+    : steps.filter((check) => check.status !== "done").length;
+  const totalSteps = steps.length;
+  const currentIndex =
+    totalSteps === 0 ? 0 : currentPos >= 0 ? currentPos + 1 : totalSteps;
+  return {
+    steps,
+    remainingCount,
+    totalSteps,
+    currentIndex,
+    currentStep,
+    doneSteps,
+    upcomingSteps,
+    ready: readiness.ready,
+  };
+}
