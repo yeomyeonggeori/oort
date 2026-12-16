@@ -149,9 +149,46 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 interface DialogChromeContextValue {
   closeButtonRef: React.MutableRefObject<HTMLButtonElement | null>;
   cancelButtonRef: React.MutableRefObject<HTMLButtonElement | null>;
+  setTitleId: (id: string | null) => void;
+}
+
+interface DialogLayoutContextValue {
+  titleId: string | null;
+  headerScroll: boolean;
 }
 
 const DialogChromeContext = React.createContext<DialogChromeContextValue | null>(null);
+const DialogLayoutContext = React.createContext<DialogLayoutContextValue | null>(null);
+
+/** 창 본문(DialogBody)의 최소 높이 바닥(px). tokens.css의 --spacing-dialog-body-min과 같은 값이다. */
+export const DIALOG_BODY_MIN_HEIGHT_PX = 120;
+
+/** 좁은 화면·큰 글자·긴 제목에서 머리와 발이 판 높이를 잠식해 본문이 바닥 높이 미만으로
+ *  눌리면 판 자체가 단일 스크롤 영역으로 전환돼 머리도 함께 스크롤한다(#7486 r2 M6). */
+export function shouldScrollDialogHeader(metrics: {
+  panelHeight: number;
+  headerHeight: number;
+  bodyContentHeight: number;
+  footerHeight: number;
+  bodyPaddingTop?: number;
+  bodyMinHeight?: number;
+}): boolean {
+  const {
+    panelHeight,
+    headerHeight,
+    bodyContentHeight,
+    footerHeight,
+    bodyPaddingTop = 0,
+    bodyMinHeight = DIALOG_BODY_MIN_HEIGHT_PX,
+  } = metrics;
+  if (panelHeight <= 0) return false;
+  const availableForBody = panelHeight - headerHeight - footerHeight - bodyPaddingTop;
+  if (bodyContentHeight <= 0) {
+    return availableForBody + 1 < 0;
+  }
+  const requiredBodyHeight = Math.min(bodyContentHeight, bodyMinHeight);
+  return availableForBody + 1 < requiredBodyHeight;
+}
 
 function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
   if (!ref) return;
@@ -186,48 +223,133 @@ export const DialogContent = React.forwardRef<
     openerRef.current = active instanceof HTMLElement ? active : null;
   }
 
+  const [panelEl, setPanelEl] = React.useState<HTMLDivElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const cancelButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const [titleId, setTitleIdState] = React.useState<string | null>(null);
+  const [headerScroll, setHeaderScroll] = React.useState(false);
+
+  const setTitleId = React.useCallback((id: string | null) => {
+    setTitleIdState((prev) => (prev === id ? prev : id));
+  }, []);
+
+  const setContentNode = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      setPanelEl(node);
+      assignRef(ref, node);
+    },
+    [ref]
+  );
+
+  React.useEffect(() => {
+    const panel = panelEl;
+    if (!panel) return;
+    const header = panel.querySelector<HTMLElement>("[data-dialog-header]");
+    const body = panel.querySelector<HTMLElement>("[data-dialog-body]");
+    if (!header && !body) return;
+
+    const measure = () => {
+      const currentHeader = panel.querySelector<HTMLElement>("[data-dialog-header]");
+      const currentBody = panel.querySelector<HTMLElement>("[data-dialog-body]");
+      const currentBodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]");
+      const currentFooter = panel.querySelector<HTMLElement>("[data-dialog-footer]");
+      const panelHeight = panel.clientHeight;
+      if (panelHeight <= 0) return;
+
+      const headerHeight = currentHeader ? currentHeader.getBoundingClientRect().height : 0;
+      const footerHeight = currentFooter ? currentFooter.getBoundingClientRect().height : 0;
+      const bodyContentHeight = currentBodyContent
+        ? currentBodyContent.getBoundingClientRect().height
+        : 0;
+      const bodyPaddingTop = currentBody
+        ? Number.parseFloat(window.getComputedStyle(currentBody).paddingTop) || 0
+        : 0;
+      const tokenMin = Number.parseFloat(
+        window.getComputedStyle(panel).getPropertyValue("--spacing-dialog-body-min")
+      );
+      const bodyMinHeight =
+        Number.isFinite(tokenMin) && tokenMin > 0 ? tokenMin : DIALOG_BODY_MIN_HEIGHT_PX;
+
+      const next = shouldScrollDialogHeader({
+        panelHeight,
+        headerHeight,
+        bodyContentHeight,
+        footerHeight,
+        bodyPaddingTop,
+        bodyMinHeight,
+      });
+      setHeaderScroll((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure);
+      ro.observe(panel);
+      if (header) ro.observe(header);
+      if (body) ro.observe(body);
+      const bodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]");
+      if (bodyContent) ro.observe(bodyContent);
+      const footer = panel.querySelector<HTMLElement>("[data-dialog-footer]");
+      if (footer) ro.observe(footer);
+    }
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [panelEl]);
+
   const chromeContext = React.useMemo(
-    () => ({ closeButtonRef, cancelButtonRef }),
-    []
+    () => ({ closeButtonRef, cancelButtonRef, setTitleId }),
+    [setTitleId]
+  );
+  const layoutContext = React.useMemo(
+    () => ({ titleId, headerScroll }),
+    [titleId, headerScroll]
   );
 
   return (
     <DialogPortal container={container ?? undefined}>
       <DialogOverlay ref={overlayRef} motion={overlayMotion} />
       <DialogChromeContext.Provider value={chromeContext}>
-        <DialogPrimitive.Content
-          ref={ref}
-          className={cn(
-            "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg",
-            motion ?? MODAL_CONTENT_MOTION,
-            className
-          )}
-          onOpenAutoFocus={(event) => {
-            onOpenAutoFocus?.(event);
-            if (event.defaultPrevented) return;
-            const target = closeButtonRef.current ?? cancelButtonRef.current;
-            if (target) {
-              event.preventDefault();
-              target.focus({ preventScroll: true });
-            }
-          }}
-          onCloseAutoFocus={(event) => {
-            onCloseAutoFocus?.(event);
-            if (event.defaultPrevented) return;
-            const target = opener ?? openerRef.current;
-            // preventDefault also skips Radix's own handler, which would send the
-            // caret to a trigger that does not exist here.
-            if (restoreDialogOpenerFocus(target)) {
-              event.preventDefault();
-            }
-          }}
-          {...props}
-          data-overlay-layer="surface"
-        >
-          {children}
-        </DialogPrimitive.Content>
+        <DialogLayoutContext.Provider value={layoutContext}>
+          <DialogPrimitive.Content
+            ref={setContentNode}
+            tabIndex={headerScroll ? 0 : undefined}
+            data-dialog-header-scroll={headerScroll ? "true" : undefined}
+            className={cn(
+              "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+              headerScroll && "focus-visible:focus-ring",
+              motion ?? MODAL_CONTENT_MOTION,
+              className
+            )}
+            onOpenAutoFocus={(event) => {
+              onOpenAutoFocus?.(event);
+              if (event.defaultPrevented) return;
+              const target = closeButtonRef.current ?? cancelButtonRef.current;
+              if (target) {
+                event.preventDefault();
+                target.focus({ preventScroll: true });
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              onCloseAutoFocus?.(event);
+              if (event.defaultPrevented) return;
+              const target = opener ?? openerRef.current;
+              // preventDefault also skips Radix's own handler, which would send the
+              // caret to a trigger that does not exist here.
+              if (restoreDialogOpenerFocus(target)) {
+                event.preventDefault();
+              }
+            }}
+            {...props}
+            data-overlay-layer="surface"
+          >
+            {children}
+          </DialogPrimitive.Content>
+        </DialogLayoutContext.Provider>
       </DialogChromeContext.Provider>
     </DialogPortal>
   );
@@ -244,13 +366,34 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 export const DialogTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn("text-title font-semibold text-ink", className)}
-    {...props}
-  />
-));
+>(({ className, ...props }, ref) => {
+  const chrome = React.useContext(DialogChromeContext);
+  const setTitleId = chrome?.setTitleId;
+  const innerRef = React.useRef<HTMLHeadingElement | null>(null);
+  const setTitleRef = React.useCallback(
+    (node: HTMLHeadingElement | null) => {
+      innerRef.current = node;
+      assignRef(ref, node);
+    },
+    [ref]
+  );
+
+  React.useEffect(() => {
+    if (!setTitleId) return;
+    setTitleId(innerRef.current?.id || null);
+    return () => {
+      setTitleId(null);
+    };
+  }, [setTitleId, props.id]);
+
+  return (
+    <DialogPrimitive.Title
+      ref={setTitleRef}
+      className={cn("text-title font-semibold text-ink", className)}
+      {...props}
+    />
+  );
+});
 DialogTitle.displayName = DialogPrimitive.Title.displayName;
 
 export const DialogDescription = React.forwardRef<
@@ -417,11 +560,16 @@ export interface DialogBodyProps extends React.HTMLAttributes<HTMLDivElement> {
   scrollRef?: React.Ref<HTMLDivElement>;
   /** 내부 스크롤 상자에 더할 클래스. */
   scrollClassName?: string;
+  /** 넘치는 본문 스크롤 영역의 접근 이름. 생략하면 창의 DialogTitle(aria-labelledby)을 가리킨다. */
+  scrollLabel?: string;
 }
 
 export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
-  ({ className, scrollRef, scrollClassName, children, ...props }, ref) => {
+  ({ className, scrollRef, scrollClassName, scrollLabel, children, ...props }, ref) => {
+    const layout = React.useContext(DialogLayoutContext);
+    const headerScroll = layout?.headerScroll ?? false;
     const innerScrollRef = React.useRef<HTMLDivElement | null>(null);
+    const contentRef = React.useRef<HTMLDivElement | null>(null);
     const topSentinelRef = React.useRef<HTMLSpanElement | null>(null);
     const bottomSentinelRef = React.useRef<HTMLSpanElement | null>(null);
     const ioVisibilityRef = React.useRef({ top: true, bottom: true });
@@ -429,6 +577,8 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
       top: false,
       bottom: false,
     });
+    const [scrollable, setScrollable] = React.useState(false);
+    const [fallbackTitleId, setFallbackTitleId] = React.useState<string | null>(null);
 
     const setScrollNode = React.useCallback(
       (node: HTMLDivElement | null) => {
@@ -443,6 +593,14 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
       const topSentinel = topSentinelRef.current;
       const bottomSentinel = bottomSentinelRef.current;
       if (!scrollEl || !topSentinel || !bottomSentinel) return;
+
+      const dialogLabelledBy =
+        scrollEl
+          .closest('[role="dialog"], [role="alertdialog"]')
+          ?.getAttribute("aria-labelledby") || null;
+      if (dialogLabelledBy) {
+        setFallbackTitleId((prev) => (prev === dialogLabelledBy ? prev : dialogLabelledBy));
+      }
 
       const updateEdges = (next: DialogScrollEdges) => {
         setEdges((prev) =>
@@ -459,6 +617,8 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
             scrollHeight: scrollEl.scrollHeight,
           })
         );
+        const nextScrollable = scrollEl.scrollHeight > scrollEl.clientHeight + 1;
+        setScrollable((prev) => (prev === nextScrollable ? prev : nextScrollable));
       };
 
       syncFromMetrics();
@@ -474,10 +634,14 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
                 ioVisibilityRef.current.bottom = entry.isIntersecting;
               }
             }
-            updateEdges({
-              top: !ioVisibilityRef.current.top,
-              bottom: !ioVisibilityRef.current.bottom,
-            });
+            const top = !ioVisibilityRef.current.top;
+            const bottom = !ioVisibilityRef.current.bottom;
+            updateEdges({ top, bottom });
+            const hasLayoutMetrics = scrollEl.scrollHeight > 0 || scrollEl.clientHeight > 0;
+            const nextScrollable = hasLayoutMetrics
+              ? scrollEl.scrollHeight > scrollEl.clientHeight + 1
+              : top || bottom;
+            setScrollable((prev) => (prev === nextScrollable ? prev : nextScrollable));
           },
           { root: scrollEl, threshold: 0 }
         );
@@ -490,6 +654,7 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
       if (typeof ResizeObserver !== "undefined") {
         ro = new ResizeObserver(syncFromMetrics);
         ro.observe(scrollEl);
+        if (contentRef.current) ro.observe(contentRef.current);
       }
 
       return () => {
@@ -498,6 +663,11 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
         scrollEl.removeEventListener("scroll", syncFromMetrics);
       };
     }, []);
+
+    const isScrollableRegion = scrollable && !headerScroll;
+    const resolvedLabelledBy = scrollLabel
+      ? undefined
+      : (layout?.titleId ?? fallbackTitleId ?? undefined);
 
     return (
       <div
@@ -511,6 +681,10 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
         <div
           ref={setScrollNode}
           data-dialog-scrollport=""
+          tabIndex={isScrollableRegion ? 0 : undefined}
+          role={isScrollableRegion ? "region" : undefined}
+          aria-label={isScrollableRegion ? scrollLabel : undefined}
+          aria-labelledby={isScrollableRegion ? resolvedLabelledBy : undefined}
           className={cn(
             "flex min-h-0 flex-1 flex-col overflow-y-auto rounded-sm px-6 pb-0 focus-visible:focus-ring",
             scrollClassName
@@ -522,7 +696,7 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
             data-dialog-sentinel="top"
             className="pointer-events-none block h-px w-full shrink-0 -mb-px"
           />
-          <div data-dialog-body-content="" className="flex min-w-0 flex-col gap-4">
+          <div ref={contentRef} data-dialog-body-content="" className="flex min-w-0 flex-col gap-4">
             {children}
           </div>
           <span

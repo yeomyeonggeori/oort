@@ -312,6 +312,10 @@
    * `--spacing-theme-tile-min`(160)과 같은 꼴로, 최대 2열에서 칸당 140px 미만이면
    * 1열로 내려 좁은 창(320)과 큰 글자에서도 가로 넘침 없이 읽힌다. */
   --spacing-dialog-fact-min: 140px;
+  /* 창 본문(`DialogBody`, #7486 r2 M6)의 최소 높이 바닥. 좁은 폭(320) · 큰 글자 · 아주 긴 제목에서
+   * 머리와 발이 판 높이를 잠식해 본문 높이가 120px 미만으로 눌리면, 판 자체가 단일 스크롤 영역으로
+   * 전환돼 머리도 함께 스크롤하고 발은 아래에 붙어 판과 화면 안에 남는다. */
+  --spacing-dialog-body-min: 120px;
 
   /* 드로어로 설 때의 사이드바 (B6). 폰에서는 사이드바가 행을 나눠 갖지 않고 채널
    * 표면을 **덮으므로**, 열을 좁게 유지할 이유가 사라진다. 280px는 390px 폰
@@ -5406,6 +5410,33 @@
   inline-size: 100%;
 }
 
+/* 좁은 창(320) · 큰 글자 · 아주 긴 제목에서 본문(`DialogBody`)이 `--spacing-dialog-body-min`(120px)
+ * 미만으로 눌리면 `DialogContent`가 `data-dialog-header-scroll="true"`를 찍어 판 자체를 단일
+ * 스크롤 영역으로 전환한다(#7486 r2 M6). 머리도 본문과 함께 스크롤하고, 본문은 최소 바닥을 확보한
+ * 자연 높이로 펼쳐지며, 발은 아래에 고정돼 판과 화면 안에 남는다. */
+@utility dialog-panel-header-scroll {
+  &[data-dialog-header-scroll="true"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    & [data-dialog-body] {
+      flex: 1 0 auto;
+      min-block-size: min(var(--spacing-dialog-body-min), 100%);
+    }
+
+    & [data-dialog-scrollport] {
+      flex: 1 0 auto;
+      overflow-y: visible;
+    }
+
+    & [data-dialog-footer] {
+      position: sticky;
+      inset-block-end: 0;
+      background-color: var(--surface-raised);
+    }
+  }
+}
+
 /* 창 몸(`DialogBody`)의 위 · 아래 스크롤 가장자리 선(#7486, M4 Q10).
  * 넘침이 없으면 선 0개, 가려진 쪽(`data-scroll-top="true"` · `data-scroll-bottom="true"`)에만
  * 1px `--line`을 띄운다. 절대 위치 가상 요소라 머리 · 발의 위치 변화는 0px이고,
@@ -5454,7 +5485,9 @@
 
 /* 이미지 라이트박스는 다이얼로그의 포커스·Esc 계약을 쓰되, 패널이 아니라 화면
  * 자체가 뷰어다. dialog-panel의 32px 인셋 상한을 이름 없는 important 값으로
- * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). */
+ * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). `cn.ts`에서
+ * `lightbox-panel`이 `w`(`dialog-panel-width`)와 `max-h`(`dialog-panel`) 두 축을
+ * 함께 교체하므로 빌드 CSS 순서와 무관하게 화면 전체(100% × 100dvh)를 채운다(#7486 r2 H1). */
 @utility lightbox-panel {
   inline-size: 100%;
   max-block-size: 100dvh;

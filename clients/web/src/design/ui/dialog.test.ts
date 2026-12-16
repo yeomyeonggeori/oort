@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hash, Power, Terminal } from "lucide-react";
 import {
+  DIALOG_BODY_MIN_HEIGHT_PX,
   Dialog,
   DialogBody,
   DialogContent,
@@ -18,6 +19,7 @@ import {
   DialogTitle,
   computeDialogScrollEdges,
   restoreDialogOpenerFocus,
+  shouldScrollDialogHeader,
   type DialogFocusTarget,
 } from "./dialog";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
@@ -350,18 +352,32 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       });
     };
 
-    // 1) 넘침 없음: 0/0
+    // 1) 넘침 없음: 0/0 — 넘치지 않을 때는 불필요한 Tab 정류장을 만들지 않는다
     fireIO(true, true);
     expect([body.dataset.scrollTop, body.dataset.scrollBottom]).toEqual(["false", "false"]);
-    // 2) 맨 위: 0/1
+    expect(scrollport.hasAttribute("tabindex")).toBe(false);
+    expect(scrollport.hasAttribute("role")).toBe(false);
+
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const dialogTitleId = dialog.getAttribute("aria-labelledby");
+    expect(dialogTitleId).toBeTruthy();
+
+    // 2) 맨 위: 0/1 — 넘치면 WebKit에서도 Tab으로 닿도록 tabIndex=0 + role=region + 접근 이름 부여 (#7486 r2 M2)
     fireIO(true, false);
     expect([body.dataset.scrollTop, body.dataset.scrollBottom]).toEqual(["false", "true"]);
+    expect(scrollport.getAttribute("tabindex")).toBe("0");
+    expect(scrollport.getAttribute("role")).toBe("region");
+    expect(scrollport.getAttribute("aria-labelledby")).toBe(dialogTitleId);
+    expect(document.getElementById(scrollport.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("긴 내용");
+
     // 3) 중간: 1/1
     fireIO(false, false);
     expect([body.dataset.scrollTop, body.dataset.scrollBottom]).toEqual(["true", "true"]);
+    expect(scrollport.getAttribute("tabindex")).toBe("0");
     // 4) 맨 아래: 1/0
     fireIO(false, true);
     expect([body.dataset.scrollTop, body.dataset.scrollBottom]).toEqual(["true", "false"]);
+    expect(scrollport.getAttribute("tabindex")).toBe("0");
 
     // CSS 규칙 자체가 절대 위치 가상 요소라 머리·발 위치 변화 0px이고, 스크롤 칸은 집 초점 고리를 쓴다
     const css = await compileTokensCss([
@@ -531,6 +547,202 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     }
   });
 
+  it("DialogBody(r2 M2): 명시 scrollLabel을 주면 넘치는 스크롤 칸이 aria-label로 접근 이름을 갖고, 넘치지 않으면 tabIndex를 걷는다", () => {
+    const resizeCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogHeader, { title: "권한 상세" }),
+          createElement(DialogBody, { scrollLabel: "권한 세부 내용" }, createElement("p", null, "긴 본문")),
+          createElement(DialogFooter, { cancelLabel: "취소" })
+        )
+      )
+    );
+
+    const scrollport = document.querySelector("[data-dialog-scrollport]") as HTMLElement;
+    const currentClientHeight = 180;
+    let currentScrollHeight = 420;
+    Object.defineProperty(scrollport, "clientHeight", { configurable: true, get: () => currentClientHeight });
+    Object.defineProperty(scrollport, "scrollHeight", { configurable: true, get: () => currentScrollHeight });
+
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(scrollport.getAttribute("tabindex")).toBe("0");
+    expect(scrollport.getAttribute("role")).toBe("region");
+    expect(scrollport.getAttribute("aria-label")).toBe("권한 세부 내용");
+    expect(scrollport.hasAttribute("aria-labelledby")).toBe(false);
+
+    // 내용이 줄어 넘침이 없어지면 Tab 정류장과 region 역할을 걷는다
+    currentScrollHeight = 160;
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(scrollport.hasAttribute("tabindex")).toBe(false);
+    expect(scrollport.hasAttribute("role")).toBe(false);
+    expect(scrollport.hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("좁은 폭(320) · 크게 글자 · 아주 긴 영어 제목(r2 M6): 본문 최소 높이(120px) 아래로 눌리면 머리도 스크롤 영역으로 들어가고 발은 판 안에 남는다", async () => {
+    expect(DIALOG_BODY_MIN_HEIGHT_PX).toBe(120);
+
+    // 순수 계산 경계: 320×568 크게 긴 영어 제목(r2 실측: 판 504, 머리 241, 발 252, 본문 420, pt 16)
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 504,
+        headerHeight: 241,
+        bodyContentHeight: 420,
+        footerHeight: 252,
+        bodyPaddingTop: 16,
+      })
+    ).toBe(true);
+    // 본문 없는 확인 창에서도 루트 20px 긴 제목(머리 450 + 발 86 > 판 504)이면 머리 스크롤로 발이 판 안에 남는다
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 504,
+        headerHeight: 450,
+        bodyContentHeight: 0,
+        footerHeight: 86,
+      })
+    ).toBe(true);
+    // 정확히 120px 확보되면 일반 본문 스크롤 유지, 118px로 내려가면 머리 스크롤 전환
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 504,
+        headerHeight: 160,
+        bodyContentHeight: 420,
+        footerHeight: 208,
+        bodyPaddingTop: 16,
+      })
+    ).toBe(false);
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 504,
+        headerHeight: 162,
+        bodyContentHeight: 420,
+        footerHeight: 208,
+        bodyPaddingTop: 16,
+      })
+    ).toBe(true);
+    // 짧은 본문(60px)이 충분히 들어가면 불필요하게 전환하지 않는다
+    expect(
+      shouldScrollDialogHeader({
+        panelHeight: 286,
+        headerHeight: 92,
+        bodyContentHeight: 60,
+        footerHeight: 86,
+        bodyPaddingTop: 16,
+      })
+    ).toBe(false);
+
+    // 실제 DialogContent + ResizeObserver 전환 검증
+    const resizeCallbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    mount(
+      createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogHeader, {
+            title:
+              "Allow team memory for External Analysis & Cross-Workspace Operations Assistant with Extended Audit Logging?",
+            description: "This agent runs outside the server.",
+          }),
+          createElement(
+            DialogBody,
+            null,
+            createElement("p", null, "Long body content with facts and groups.")
+          ),
+          createElement(DialogFooter, {
+            footnote: "You can turn this off at any time in workspace memory settings.",
+            cancelLabel: "Cancel",
+            primaryLabel: "Confirm and turn on",
+          })
+        )
+      )
+    );
+
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    const header = dialog.querySelector("[data-dialog-header]") as HTMLElement;
+    const body = dialog.querySelector("[data-dialog-body]") as HTMLElement;
+    const bodyContent = dialog.querySelector("[data-dialog-body-content]") as HTMLElement;
+    const scrollport = dialog.querySelector("[data-dialog-scrollport]") as HTMLElement;
+    const footer = dialog.querySelector("[data-dialog-footer]") as HTMLElement;
+
+    let metrics = { panel: 504, header: 241, bodyContent: 420, footer: 252, scrollHeight: 420, scrollClient: 0 };
+    Object.defineProperty(dialog, "clientHeight", { configurable: true, get: () => metrics.panel });
+    Object.defineProperty(scrollport, "clientHeight", { configurable: true, get: () => metrics.scrollClient });
+    Object.defineProperty(scrollport, "scrollHeight", { configurable: true, get: () => metrics.scrollHeight });
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.header }) as DOMRect);
+    vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.bodyContent }) as DOMRect);
+    vi.spyOn(footer, "getBoundingClientRect").mockImplementation(() => ({ height: metrics.footer }) as DOMRect);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el) =>
+        ({
+          paddingTop: el === body ? "16px" : "0px",
+          getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+        }) as unknown as CSSStyleDeclaration
+    );
+
+    // 320×568 크게: 머리 241 + 발 252 + pt 16 → 본문 공간 < 120 → 머리 스크롤 모드로 전환
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(dialog.getAttribute("data-dialog-header-scroll")).toBe("true");
+    expect(dialog.getAttribute("tabindex")).toBe("0");
+    expect(dialog.className).toContain("dialog-panel-header-scroll");
+    expect(dialog.className).toContain("focus-visible:focus-ring");
+    // 판 자체가 단일 스크롤 영역이 되므로 안쪽 scrollport는 이중 정류장이 되지 않는다
+    expect(scrollport.hasAttribute("tabindex")).toBe(false);
+
+    // 컴파일된 CSS가 머리+본문 단일 스크롤, 본문 최소 높이(120px), 발 sticky 고정을 선언한다
+    const compiled = await compileTokensCss(["dialog-panel-header-scroll"]);
+    expect(compiled).toContain('[data-dialog-header-scroll="true"]');
+    expect(compiled).toContain("overflow-y: auto");
+    expect(compiled).toContain("min-block-size: min(var(--spacing-dialog-body-min), 100%)");
+    expect(compiled).toContain("overflow-y: visible");
+    expect(compiled).toContain("position: sticky");
+    expect(compiled).toContain("inset-block-end: 0");
+
+    // 1280×800으로 넓어지면 일반 본문 스크롤로 복귀하고 scrollport가 키보드 정류장을 되찾는다
+    metrics = { panel: 736, header: 92, bodyContent: 420, footer: 86, scrollHeight: 420, scrollClient: 360 };
+    act(() => {
+      for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+    });
+    expect(dialog.getAttribute("data-dialog-header-scroll")).toBeNull();
+    expect(scrollport.getAttribute("tabindex")).toBe("0");
+    expect(scrollport.getAttribute("role")).toBe("region");
+  });
+
   it("DialogGroup · DialogFacts · DialogNote: bg-sheet + rounded-lg, 안쪽 그림자 0, 대기·모름 경고색, 회색 안내 상자 0", () => {
     mount(
       createElement(
@@ -646,6 +858,8 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       "ChannelMemberPanel",
       "dialog-panel-full",
       "dialog-panel-width",
+      "dialog-panel-header-scroll",
+      "--spacing-dialog-body-min",
       "tap-target",
       "focus-visible:focus-ring",
     ]) {
@@ -809,6 +1023,76 @@ describe("창 폭 · 여백 계산값", () => {
 
       const css = await compileTokensCss(classes);
       expect(geometry(css, classes, viewport).width, className).toBe(expectedWidth);
+    }
+  });
+
+  it("전체 화면 뷰어(ImageLightbox · DecisionStage): cn()이 dialog-panel과 dialog-panel-width를 모두 제거해 화면 전체(100dvh × 100%)를 채운다 (#7486 r2 H1)", async () => {
+    const evaluateHeight = (expression: string, viewportHeight: number): number => {
+      const substituted = expression
+        .replace(/var\(--spacing-(\d+)\)/g, (_, n: string) => String(px(`spacing-${n}`)))
+        .replace(/var\(--spacing-([a-z][a-z-]*)\)/g, (_, name: string) => String(px(`spacing-${name}`)))
+        .replace(/100dvh/g, String(viewportHeight))
+        .replace(/100%/g, String(viewportHeight))
+        .replace(/calc/g, "");
+      if (!/^[\d\s+\-*/().]+$/.test(substituted)) throw new Error(`not evaluable height: ${expression}`);
+      return Function(`"use strict"; return (${substituted});`)() as number;
+    };
+
+    const fullViewportSources = [
+      ["ImageLightbox", "src/features/attachments/ImageLightbox.tsx", /className="(lightbox-panel[^"]*)"/],
+      ["DecisionStage", "src/features/decisionStage/DecisionStage.tsx", /className="(lightbox-panel[^"]*)"/],
+    ] as const;
+
+    for (const [name, file, anchor] of fullViewportSources) {
+      const callerClasses = classesAfter(readFileSync(resolve(process.cwd(), file), "utf8"), anchor);
+      expect(callerClasses, name).toContain("lightbox-panel");
+      expect(callerClasses, name).toContain("h-full");
+
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      mountedHost?.remove();
+      mountedHost = null;
+
+      mount(
+        createElement(
+          Dialog,
+          { open: true },
+          createElement(
+            DialogContent,
+            { className: callerClasses.join(" ") },
+            createElement(DialogTitle, null, name)
+          )
+        )
+      );
+
+      const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+      const merged = dialog.className.split(/\s+/).filter(Boolean);
+      // 빌드 CSS 순서에서 .dialog-panel이 .lightbox-panel 뒤에 나와도 퇴행하지 않도록
+      // dialog-panel과 dialog-panel-width가 DOM 클래스 목록에서 완전히 빠져 있어야 한다.
+      expect(merged, name).toContain("lightbox-panel");
+      expect(merged, name).not.toContain("dialog-panel");
+      expect(merged, name).not.toContain("dialog-panel-width");
+      expect(merged, name).not.toContain("max-w-pane-md");
+
+      // dialog-panel을 같은 스타일시트에 함께 컴파일해 실제 번들과 같은 CSS 환경을 만든다.
+      const css = await compileTokensCss([...merged, "dialog-panel", "dialog-panel-width"]);
+      const heightDecl = winning(css, merged, ["height", "block-size"]);
+      const maxHeightDecl = winning(css, merged, ["max-height", "max-block-size"]);
+      expect(heightDecl, name).toBeTruthy();
+      expect(maxHeightDecl?.value, name).toBe("100dvh");
+
+      for (const [vw, vh] of [
+        [1280, 800],
+        [390, 844],
+      ] as const) {
+        const { width, left } = geometry(css, merged, vw);
+        expect(left, `${name} ${vw}x${vh}`).toBe(0);
+        expect(width, `${name} ${vw}x${vh}`).toBe(vw);
+
+        const rawHeight = evaluateHeight(heightDecl!.value, vh);
+        const capHeight = evaluateHeight(maxHeightDecl!.value, vh);
+        expect(Math.min(rawHeight, capHeight), `${name} ${vw}x${vh} must fill 100dvh`).toBe(vh);
+      }
     }
   });
 });

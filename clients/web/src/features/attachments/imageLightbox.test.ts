@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import { cn } from "@/design/lib/cn";
 import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   LIGHTBOX_FIT_VIEW,
@@ -151,6 +153,43 @@ describe("image lightbox integration contract", () => {
     // 버튼 한 벌 상수로 바뀌어, 리터럴 개수를 세던 이 줄은 더 이상 같은 일을 보지 않는다).
     expect(COMPONENT).toContain('from "@/design/ui/button"');
     expect(LIST).toContain("focus-visible:focus-ring");
+  });
+
+  it("fills the full viewport (100dvh x 100%) by evicting DialogContent's dialog-panel cap (#7486 r2 H1)", async () => {
+    const dialogSource = readFileSync(new URL("../../design/ui/dialog.tsx", import.meta.url), "utf8");
+    const baseMatch = /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/.exec(dialogSource);
+    const lightboxMatch = /className="(lightbox-panel[^"]*)"/.exec(COMPONENT);
+    expect(baseMatch).not.toBeNull();
+    expect(lightboxMatch).not.toBeNull();
+
+    const merged = cn(baseMatch![1], lightboxMatch![1]).split(/\s+/).filter(Boolean);
+    expect(merged).toContain("lightbox-panel");
+    expect(merged).toContain("h-full");
+    expect(merged).not.toContain("dialog-panel");
+    expect(merged).not.toContain("dialog-panel-width");
+
+    const css = await compileTokensCss([...merged, "dialog-panel", "dialog-panel-width"]);
+    const declsOf = (cls: string) => {
+      const escaped = cls.replace(/[/]/g, "\\\\/").replace(/[-]/g, "\\-");
+      const block = new RegExp(`\\.${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+      if (!block) return [];
+      return [...block[1].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((m) => ({
+        prop: m[1],
+        value: m[2].trim(),
+        at: (block.index ?? 0) + (m.index ?? 0),
+      }));
+    };
+    const winning = (props: string[]) =>
+      merged
+        .flatMap(declsOf)
+        .filter((d) => props.includes(d.prop))
+        .sort((a, b) => a.at - b.at)
+        .at(-1);
+
+    expect(winning(["max-block-size", "max-height"])?.value).toBe("100dvh");
+    expect(winning(["block-size", "height"])?.value).toBe("100%");
+    expect(winning(["inline-size", "width"])?.value).toBe("100%");
+    expect(winning(["max-inline-size", "max-width"])?.value).toBe("none");
   });
 });
 
