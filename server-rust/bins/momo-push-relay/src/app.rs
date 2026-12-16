@@ -1,4 +1,4 @@
-//! `GET /health` and `POST /v1/push`.
+//! Health, signed alert/badge dispatches and signed Live Activity dispatches.
 //!
 //! Status codes are the set `momo-notifier` `classify_relay_status` branches
 //! on: 200 (receipt), 429/5xx (transient), everything else (permanent).
@@ -22,6 +22,7 @@ use tokio::sync::Mutex;
 
 use crate::config::RelayConfig;
 use crate::dispatch::PushDispatch;
+use crate::live_activity::{ActivityConfig, ActivityDispatch};
 use crate::rate_limit::ServerRateLimiter;
 use crate::replay::ReplayCache;
 use crate::sender::{ApnsSender, PushReceipt, SenderError, StubApnsSender};
@@ -37,12 +38,14 @@ pub struct AppState {
     replay: Arc<Mutex<ReplayCache>>,
     sender: Arc<ApnsSender>,
     apns_environment: Option<String>,
+    live_activity: Option<ActivityConfig>,
 }
 
 impl AppState {
     pub fn from_config(config: &RelayConfig, sender: ApnsSender) -> Self {
         AppState {
             servers: Arc::new(config.servers.clone()),
+            live_activity: config.live_activity.clone(),
             limiter: Arc::new(Mutex::new(ServerRateLimiter::new(
                 config.rate_limit_per_minute,
             ))),
@@ -74,6 +77,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/v1/push", post(push))
+        .route("/v1/push/live-activity", post(live_activity))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(state)
 }
@@ -85,11 +89,31 @@ async fn health() -> Json<HealthResponse> {
     })
 }
 
-async fn push(
+type PushResponse = Result<Json<PushReceipt>, (StatusCode, &'static str)>;
+
+async fn live_activity(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<Json<PushReceipt>, (StatusCode, &'static str)> {
+) -> PushResponse {
+    dispatch(state, headers, body, true).await
+}
+
+async fn push(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> PushResponse {
+    dispatch(state, headers, body, false).await
+}
+
+enum Dispatch {
+    Notification(PushDispatch),
+    Activity(ActivityDispatch),
+}
+
+async fn dispatch(
+    state: AppState,
+    headers: HeaderMap,
+    body: Bytes,
+    activity: bool,
+) -> PushResponse {
     let server_id = headers
         .get(SERVER_ID_HEADER)
         .and_then(|value| value.to_str().ok())
@@ -121,32 +145,57 @@ async fn push(
         ));
     }
 
-    let now = Instant::now();
-    {
-        let mut replay = state.replay.lock().await;
-        if let Some(receipt) = replay.lookup(server_id, &body, now) {
-            return Ok(Json(receipt));
+    // Validate the path-specific schema before a shared replay hit. A signed
+    // body accepted on one route must still be refused on the other.
+    let dispatch = if activity {
+        let activity = state
+            .live_activity
+            .as_ref()
+            .and_then(|config| ActivityDispatch::decode_closed(&body, config))
+            .ok_or((
+                StatusCode::BAD_REQUEST,
+                "invalid momo.push.live_activity.v1 payload",
+            ))?;
+        Dispatch::Activity(activity)
+    } else {
+        let notification = PushDispatch::decode_closed(&body).map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                "invalid momo.push.dispatch.v2 payload",
+            )
+        })?;
+        if notification.apns_topic.ends_with(".push-type.liveactivity") {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "invalid momo.push.dispatch.v2 payload",
+            ));
         }
-    }
-
-    let dispatch = PushDispatch::decode_closed(&body).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            "invalid momo.push.dispatch.v2 payload",
-        )
-    })?;
-    if dispatch.server_id != server_id {
+        Dispatch::Notification(notification)
+    };
+    let (signed_id, environment) = match &dispatch {
+        Dispatch::Notification(d) => (&d.server_id, &d.apns_env),
+        Dispatch::Activity(d) => (&d.server_id, &d.apns_env),
+    };
+    if signed_id != server_id {
         return Err((
             StatusCode::UNAUTHORIZED,
             "signed server_id does not match request header",
         ));
     }
     if let Some(configured) = &state.apns_environment {
-        if dispatch.apns_env != *configured {
+        if environment != configured {
             return Err((
                 StatusCode::BAD_REQUEST,
                 "dispatch APNs environment does not match relay",
             ));
+        }
+    }
+
+    let now = Instant::now();
+    {
+        let mut replay = state.replay.lock().await;
+        if let Some(receipt) = replay.lookup(server_id, &body, now) {
+            return Ok(Json(receipt));
         }
     }
 
@@ -160,17 +209,17 @@ async fn push(
         }
     }
 
-    let result = state
-        .sender
-        .send(&dispatch)
-        .await
-        .map_err(|error| match error {
-            SenderError::EnvironmentMismatch => (
-                StatusCode::BAD_REQUEST,
-                "dispatch APNs environment does not match relay",
-            ),
-            _ => (StatusCode::BAD_GATEWAY, "APNs transport failed"),
-        })?;
+    let result = match &dispatch {
+        Dispatch::Notification(d) => state.sender.send(d).await,
+        Dispatch::Activity(d) => state.sender.send_activity(d).await,
+    }
+    .map_err(|error| match error {
+        SenderError::EnvironmentMismatch => (
+            StatusCode::BAD_REQUEST,
+            "dispatch APNs environment does not match relay",
+        ),
+        _ => (StatusCode::BAD_GATEWAY, "APNs transport failed"),
+    })?;
     let receipt = PushReceipt::from(result);
     {
         let mut replay = state.replay.lock().await;
@@ -212,6 +261,7 @@ mod tests {
             stub_status: 200,
             stub_reason: None,
             apns_environment: None,
+            live_activity: None,
             apns_key_path: None,
             apns_key_id: None,
             apns_team_id: None,
@@ -240,6 +290,7 @@ mod tests {
             stub_status: status,
             stub_reason: reason.map(str::to_string),
             apns_environment,
+            live_activity: None,
             apns_key_path: None,
             apns_key_id: None,
             apns_team_id: None,

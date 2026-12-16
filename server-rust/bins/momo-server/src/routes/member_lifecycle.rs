@@ -979,6 +979,23 @@ pub async fn leave_channel(
                     };
                 match leave_result {
                     Ok(applied) => {
+                        // ADR-0204 증보 8 R3 (#7520): close active Live Activities on channel leave/archive.
+                        if applied.archived {
+                            momo_push::end_channel_live_activities_in_tx(
+                                conn,
+                                workspace_id,
+                                channel_id,
+                            )
+                            .await?;
+                        } else {
+                            momo_push::end_channel_member_live_activities_in_tx(
+                                conn,
+                                workspace_id,
+                                channel_id,
+                                member_id,
+                            )
+                            .await?;
+                        }
                         let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "channel.left")
