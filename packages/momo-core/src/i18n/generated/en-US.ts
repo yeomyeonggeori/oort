@@ -13373,6 +13373,12 @@ export const catalog: MessageCatalog = {
       "value": ", agent, working, waiting for a response"
     }
   ],
+  "cliLogin.consent.allCapped": [
+    {
+      "type": 0,
+      "value": "Every requested scope is blocked by your workspace limit, so this cannot be allowed right now. Ask an admin or deny the request."
+    }
+  ],
   "cliLogin.consent.approve": [
     {
       "type": 0,
@@ -13607,6 +13613,12 @@ export const catalog: MessageCatalog = {
       "value": "Access to allow"
     }
   ],
+  "cliLogin.consent.recheckAction": [
+    {
+      "type": 0,
+      "value": "Review scopes"
+    }
+  ],
   "cliLogin.consent.rerun": [
     {
       "type": 0,
@@ -13625,6 +13637,12 @@ export const catalog: MessageCatalog = {
       "value": "Your decision is saved. Returning to your terminal."
     }
   ],
+  "cliLogin.consent.scopeChanged": [
+    {
+      "type": 0,
+      "value": "Your workspace's allowed scope limit changed before approval, so nothing was allowed. Review the updated scopes and try again."
+    }
+  ],
   "cliLogin.consent.signinDetail": [
     {
       "type": 0,
@@ -13641,6 +13659,150 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Workspace"
+    }
+  ],
+  "cliLogin.custom.capped": [
+    {
+      "type": 0,
+      "value": "Blocked by your workspace admin's scope limit."
+    }
+  ],
+  "cliLogin.custom.channelRestricted": [
+    {
+      "type": 0,
+      "value": "Cannot be added to a request limited to chosen channels."
+    }
+  ],
+  "cliLogin.custom.dmsDetail": [
+    {
+      "type": 0,
+      "value": "Start new 1:1 DMs with members. Turns on Read as well."
+    }
+  ],
+  "cliLogin.custom.dmsLabel": [
+    {
+      "type": 0,
+      "value": "Open new DMs"
+    }
+  ],
+  "cliLogin.custom.hint": [
+    {
+      "type": 0,
+      "value": "Choosing an item that needs Read turns Read on as well. Confirming your account is always included."
+    }
+  ],
+  "cliLogin.custom.legend": [
+    {
+      "type": 0,
+      "value": "Choose individual access"
+    }
+  ],
+  "cliLogin.custom.membersDetail": [
+    {
+      "type": 0,
+      "value": "View workspace members' names, handles, and roles."
+    }
+  ],
+  "cliLogin.custom.membersLabel": [
+    {
+      "type": 0,
+      "value": "View members"
+    }
+  ],
+  "cliLogin.custom.notRequested": [
+    {
+      "type": 0,
+      "value": "Not included in this sign-in request."
+    }
+  ],
+  "cliLogin.custom.pickAtLeastOne": [
+    {
+      "type": 0,
+      "value": "Choose at least one item to allow."
+    }
+  ],
+  "cliLogin.custom.reactionsDetail": [
+    {
+      "type": 0,
+      "value": "Add or remove reactions on messages. Turns on Read as well."
+    }
+  ],
+  "cliLogin.custom.reactionsLabel": [
+    {
+      "type": 0,
+      "value": "Reactions"
+    }
+  ],
+  "cliLogin.custom.readDetail": [
+    {
+      "type": 0,
+      "value": "Read channels, messages, threads, and your inbox."
+    }
+  ],
+  "cliLogin.custom.readLabel": [
+    {
+      "type": 0,
+      "value": "Read"
+    }
+  ],
+  "cliLogin.custom.readStateDetail": [
+    {
+      "type": 0,
+      "value": "Mark channels and inbox items as read. Turns on Read as well."
+    }
+  ],
+  "cliLogin.custom.readStateLabel": [
+    {
+      "type": 0,
+      "value": "Mark as read"
+    }
+  ],
+  "cliLogin.custom.roleDenied": [
+    {
+      "type": 0,
+      "value": "Not available for your current role."
+    }
+  ],
+  "cliLogin.custom.searchDetail": [
+    {
+      "type": 0,
+      "value": "Search messages in channels you can access. Turns on Read as well."
+    }
+  ],
+  "cliLogin.custom.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
+  "cliLogin.custom.sendDetail": [
+    {
+      "type": 0,
+      "value": "Send messages right away as you. Turns on Read as well."
+    }
+  ],
+  "cliLogin.custom.sendLabel": [
+    {
+      "type": 0,
+      "value": "Send messages"
+    }
+  ],
+  "cliLogin.custom.workReadLabel": [
+    {
+      "type": 0,
+      "value": "View work items"
+    }
+  ],
+  "cliLogin.custom.workUnavailable": [
+    {
+      "type": 0,
+      "value": "Not available until work items are enabled."
+    }
+  ],
+  "cliLogin.custom.workWriteLabel": [
+    {
+      "type": 0,
+      "value": "Create and close work items"
     }
   ],
   "cliLogin.expiry.expired": [
@@ -13761,6 +13923,18 @@ export const catalog: MessageCatalog = {
       "value": "wait"
     }
   ],
+  "cliLogin.preset.customDetail": [
+    {
+      "type": 0,
+      "value": "Pick individual actions within what was requested and allowed by your workspace."
+    }
+  ],
+  "cliLogin.preset.customLabel": [
+    {
+      "type": 0,
+      "value": "Choose scopes"
+    }
+  ],
   "cliLogin.preset.detail": [
     {
       "type": 1,
@@ -13775,6 +13949,18 @@ export const catalog: MessageCatalog = {
       "value": "note"
     }
   ],
+  "cliLogin.preset.guestNote": [
+    {
+      "type": 0,
+      "value": "Guest accounts can only allow read access."
+    }
+  ],
+  "cliLogin.preset.readCapped": [
+    {
+      "type": 0,
+      "value": "A workspace admin has blocked read access, so you cannot choose this."
+    }
+  ],
   "cliLogin.preset.readClosed": [
     {
       "type": 0,
@@ -13787,6 +13973,18 @@ export const catalog: MessageCatalog = {
       "value": "Read only"
     }
   ],
+  "cliLogin.preset.readUnavailable": [
+    {
+      "type": 0,
+      "value": "This sign-in request does not include read access, so you cannot choose this."
+    }
+  ],
+  "cliLogin.preset.sendCapped": [
+    {
+      "type": 0,
+      "value": "A workspace admin has blocked sending messages, so you cannot choose this."
+    }
+  ],
   "cliLogin.preset.sendCaution": [
     {
       "type": 0,
@@ -13797,6 +13995,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read and send"
+    }
+  ],
+  "cliLogin.preset.sendRoleDenied": [
+    {
+      "type": 0,
+      "value": "Your current role cannot allow sending messages."
     }
   ],
   "cliLogin.preset.sendUnavailable": [
@@ -13883,6 +14087,12 @@ export const catalog: MessageCatalog = {
       "value": "Read the channel list"
     }
   ],
+  "cliLogin.scope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Open new 1:1 DMs"
+    }
+  ],
   "cliLogin.scope.identity": [
     {
       "type": 0,
@@ -13895,6 +14105,12 @@ export const catalog: MessageCatalog = {
       "value": "Read your inbox"
     }
   ],
+  "cliLogin.scope.membersRead": [
+    {
+      "type": 0,
+      "value": "View the workspace member directory"
+    }
+  ],
   "cliLogin.scope.messagesRead": [
     {
       "type": 0,
@@ -13905,6 +14121,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Send messages as you"
+    }
+  ],
+  "cliLogin.scope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Add and remove message reactions"
+    }
+  ],
+  "cliLogin.scope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Mark channels and inbox items as read"
+    }
+  ],
+  "cliLogin.scope.search": [
+    {
+      "type": 0,
+      "value": "Search messages"
     }
   ],
   "cliLogin.terminal.accessDeniedDetail": [

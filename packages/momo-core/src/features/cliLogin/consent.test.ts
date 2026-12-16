@@ -3,32 +3,54 @@ import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
 import { createLocaleService, resolveLocaleContext } from "../../i18n";
 import { createMessageCopy } from "../../testkit";
 import {
   buildCliApprove,
   buildCliDeny,
   classifyCliDecisionError,
+  CLI_CONSENT_ALL_CAPPED_KEY,
   CLI_CONSENT_CREDENTIAL_LIMIT_KEY,
   CLI_CONSENT_RERUN_KEY,
   CLI_CONSENT_RETRY_LATER_KEY,
+  CLI_CONSENT_SCOPE_CHANGED_KEY,
+  CLI_ERROR_SCOPE_CAPPED,
+  CLI_ERROR_SCOPE_DENIED,
+  CLI_PRESET_SEND_CAPPED_KEY,
+  CLI_PRESET_SEND_ROLE_DENIED_KEY,
   CLI_PRESET_SEND_UNAVAILABLE_KEY,
-  cliConsentFailureMessage,
+  CLI_READ_ONLY_SCOPES,
+  CLI_READ_SEND_SCOPES,
+  CLI_SCOPE_GROUP_ORDER,
   CLI_SCOPES,
+  CLI_WORK_SCOPES,
   cliCanApprove,
   cliCanDeny,
-  CliLoginApiError,
+  cliConsentFailureMessage,
   cliConsentLifetime,
   cliConsentRoleLabel,
   cliConsentScreen,
+  cliCustomScopeChoices,
   cliGrantedScopes,
+  cliGrantedScopesForPreview,
+  cliHasApprovableScope,
+  CliLoginApiError,
   cliRetryWhen,
+  cliScopeGroupState,
   cliScopePresetChoices,
   cliScopeSentenceKeys,
   CliRedirectRefusedError,
   displayDeviceName,
   effectiveCliPreset,
+  initialCliCustomGroups,
+  nextCliCustomGroups,
+  normalizeCliCustomGroups,
   parseCliConsentPreview,
   parseCliDecision,
   safeCliRedirect,
@@ -101,6 +123,10 @@ describe("parseCliConsentPreview", () => {
       role: "owner",
       deviceName: "oort CLI · macOS",
       requestedScopes: [...CLI_SCOPES],
+      approvableScopes: [...CLI_SCOPES],
+      cappedScopes: [],
+      roleDeniedScopes: [],
+      channelRestricted: false,
       canSend: true,
       expiresAtMs: 1_000_000,
       accessMinutes: 15,
@@ -233,14 +259,9 @@ describe("displayDeviceName", () => {
 });
 
 describe("허용 범위 프리셋", () => {
-  it("읽기만은 요청 ∩ 읽기이고, 읽기와 보내기는 요청 전체다", () => {
-    expect(cliGrantedScopes([...CLI_SCOPES], "read")).toEqual([
-      "dev:identity",
-      "dev:channels:read",
-      "dev:messages:read",
-      "dev:inbox:read",
-    ]);
-    expect(cliGrantedScopes([...CLI_SCOPES], "read-send")).toEqual([...CLI_SCOPES]);
+  it("읽기만은 요청 ∩ 읽기이고, 읽기와 보내기는 요청 ∩ 읽기+보내기다", () => {
+    expect(cliGrantedScopes([...CLI_SCOPES], "read")).toEqual([...CLI_READ_ONLY_SCOPES]);
+    expect(cliGrantedScopes([...CLI_SCOPES], "read-send")).toEqual([...CLI_READ_SEND_SCOPES]);
     expect(cliGrantedScopes(["dev:identity", WRITE], "read")).toEqual(["dev:identity"]);
   });
 
@@ -276,11 +297,12 @@ describe("허용 범위 프리셋", () => {
       canSend: false,
       requestedScopes: [...CLI_SCOPES],
     });
-    expect(blocked.map((choice) => choice.id)).toEqual(["read", "read-send"]);
+    expect(blocked.map((choice) => choice.id)).toEqual(["read", "read-send", "custom"]);
     expect(blocked[0]?.disabled).toBeUndefined();
     expect(blocked[1]?.disabled).toBe(true);
     expect(blocked[1]?.detail).toBe(ko(CLI_PRESET_SEND_UNAVAILABLE_KEY));
     expect(blocked[1]?.detail).toBe("이 로그인 요청에는 메시지 보내기가 들어 있지 않아서 고를 수 없어요.");
+    expect(blocked[2]?.disabled).toBeUndefined();
     const open = cliScopePresetChoices(formatMessage, {
       canSend: true,
       requestedScopes: [...CLI_SCOPES],
@@ -659,5 +681,359 @@ describe("cliConsentRoleLabel (#6473)", () => {
     const unknown = parseCliConsentPreview(wirePreview({ role: "custom_role" }));
     expect(unknown.role).toBeNull();
     expect(cliConsentRoleLabel(unknown, en)).toBeNull();
+  });
+});
+
+describe("허용할 범위 고르기 · 상한 대조 · 게스트 · 계약 전 업무 (#7455)", () => {
+  it("preview 파서는 10개 범위와 approvable · capped · roleDenied · channelRestricted 를 교집합으로 정규화한다", () => {
+    const parsed = parseCliConsentPreview(
+      wirePreview({
+        requestedScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:messages:write",
+          "dev:inbox:read",
+          "dev:search",
+          "dev:work:read",
+          "dev:work:write",
+        ],
+        approvableScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:search",
+          "dev:members:read",
+          "dev:work:read",
+        ],
+        cappedScopes: ["dev:messages:write", "dev:dms:open"],
+        roleDeniedScopes: [],
+        canSend: true,
+      })
+    );
+    expect(parsed.requestedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:messages:write",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
+    expect(parsed.approvableScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
+    expect(parsed.cappedScopes).toEqual(["dev:messages:write"]);
+    expect(parsed.canSend).toBe(false);
+    // 업무 둘은 계약 전이라 어떤 배열에도 실리지 않는다.
+    for (const workScope of CLI_WORK_SCOPES) {
+      expect(parsed.requestedScopes).not.toContain(workScope);
+      expect(parsed.approvableScopes).not.toContain(workScope);
+    }
+  });
+
+  it("업무 범위만 청한 요청과 잘못된 상한 · 역할 배열은 WireShapeError 로 막는다", () => {
+    expect(() =>
+      parseCliConsentPreview(wirePreview({ requestedScopes: [...CLI_WORK_SCOPES] }))
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseCliConsentPreview(wirePreview({ approvableScopes: "bad" }))
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseCliConsentPreview(wirePreview({ cappedScopes: [1, 2] }))
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseCliConsentPreview(wirePreview({ roleDeniedScopes: null }))
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseCliConsentPreview(wirePreview({ channelRestricted: "yes" }))
+    ).toThrow(WireShapeError);
+  });
+
+  it("직접 고르기에서 요청 밖 · 상한 밖 · 역할 밖 · 업무 계약 전을 각각 잠그고 다른 까닭을 보인다", () => {
+    const p = parseCliConsentPreview(
+      wirePreview({
+        role: "member",
+        requestedScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:messages:write",
+          "dev:search",
+          "dev:reactions:write",
+        ],
+        approvableScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:search",
+        ],
+        cappedScopes: ["dev:messages:write"],
+        roleDeniedScopes: ["dev:reactions:write"],
+        canSend: false,
+      })
+    );
+    expect(cliScopeGroupState(p, "read")).toBe("allowed");
+    expect(cliScopeGroupState(p, "search")).toBe("allowed");
+    expect(cliScopeGroupState(p, "send")).toBe("capped");
+    expect(cliScopeGroupState(p, "reactions")).toBe("role-denied");
+    expect(cliScopeGroupState(p, "dms")).toBe("not-requested");
+    expect(cliScopeGroupState(p, "members")).toBe("not-requested");
+    expect(cliScopeGroupState(p, "work_read")).toBe("pre-contract");
+    expect(cliScopeGroupState(p, "work_write")).toBe("pre-contract");
+
+    const choices = cliCustomScopeChoices(formatMessage, p);
+    expect(choices.map((c) => c.id)).toEqual([...CLI_SCOPE_GROUP_ORDER]);
+    const byId = Object.fromEntries(choices.map((c) => [c.id, c]));
+    expect(byId.read?.disabled).toBe(false);
+    expect(byId.search?.disabled).toBe(false);
+    expect(byId.send?.disabled).toBe(true);
+    expect(byId.dms?.disabled).toBe(true);
+    expect(byId.work_read?.disabled).toBe(true);
+    expect(byId.work_write?.disabled).toBe(true);
+    // 요청 밖과 상한 밖과 업무 계약 전의 까닭 문구가 서로 다르다.
+    expect(new Set([byId.send?.detail, byId.dms?.detail, byId.work_read?.detail]).size).toBe(3);
+
+    // 상한으로 막힌 보내기 프리셋은 요청 없음과 다른 상한 차단 까닭을 말한다.
+    const presets = cliScopePresetChoices(formatMessage, p);
+    expect(presets.map((c) => c.id)).toEqual(["read", "read-send", "custom"]);
+    expect(presets[1]?.disabled).toBe(true);
+    expect(presets[1]?.detail).toBe(ko(CLI_PRESET_SEND_CAPPED_KEY));
+  });
+
+  it("읽기에 딸린 범위를 고르면 읽기도 켜지고, 읽기를 끄면 딸린 범위만 함께 꺼진다(멤버 보기는 독립)", () => {
+    const p = parseCliConsentPreview(wirePreview());
+    expect(initialCliCustomGroups(p)).toEqual(["read"]);
+
+    // 빈 선택에서 검색을 켜면 읽기도 자동으로 켜진다.
+    expect(nextCliCustomGroups(p, [], ["search"])).toEqual(["read", "search"]);
+    // 빈 선택에서 보내기 · 반응 · 새 DM · 읽음 처리 각각도 읽기를 켠다.
+    for (const dep of ["send", "reactions", "dms", "read_state"] as const) {
+      expect(nextCliCustomGroups(p, [], [dep])).toEqual(["read", dep]);
+    }
+    // 멤버 보기는 읽기에 딸리지 않아서 혼자 켜도 읽기가 강제되지 않는다.
+    expect(nextCliCustomGroups(p, [], ["members"])).toEqual(["members"]);
+    // 읽기를 끄면 딸린 범위(검색)는 꺼지고 독립 항목(멤버 보기)은 남는다.
+    expect(nextCliCustomGroups(p, ["read", "search", "members"], ["search", "members"])).toEqual([
+      "members",
+    ]);
+  });
+
+  it("고른 채널만 쓰는 요청에서는 새 DM · 멤버 보기 추가가 0건이고 잠긴 까닭을 보인다", () => {
+    const p = parseCliConsentPreview(
+      wirePreview({
+        channelRestricted: true,
+        requestedScopes: [...CLI_SCOPES],
+        approvableScopes: [...CLI_SCOPES],
+      })
+    );
+    expect(p.approvableScopes).not.toContain("dev:dms:open");
+    expect(p.approvableScopes).not.toContain("dev:members:read");
+    expect(cliScopeGroupState(p, "dms")).toBe("channel-restricted");
+    expect(cliScopeGroupState(p, "members")).toBe("channel-restricted");
+    expect(cliScopeGroupState(p, "search")).toBe("allowed");
+
+    // 직접 고르기에서 강제로 넣어도 0건.
+    expect(normalizeCliCustomGroups(p, ["read", "dms", "members", "work_read", "work_write"])).toEqual([
+      "read",
+    ]);
+    const body = buildCliApprove({
+      request: "req",
+      currentPassword: "pw",
+      preset: "custom",
+      preview: p,
+      customGroups: ["read", "search", "dms", "members", "work_read", "work_write"],
+    });
+    expect(body.approvedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
+    expect(body.approvedScopes).not.toContain("dev:dms:open");
+    expect(body.approvedScopes).not.toContain("dev:members:read");
+  });
+
+  it("게스트는 읽기만 1개이고, 허용 교집합도 읽기 밖으로 넓어지지 않는다", () => {
+    const guest = parseCliConsentPreview(
+      wirePreview({
+        role: "guest",
+        requestedScopes: [...CLI_SCOPES],
+        approvableScopes: [...CLI_SCOPES],
+        canSend: true,
+      })
+    );
+    expect(guest.canSend).toBe(false);
+    expect(guest.approvableScopes).toEqual([...CLI_READ_ONLY_SCOPES]);
+    expect(effectiveCliPreset("custom", guest)).toBe("read");
+    expect(effectiveCliPreset("read-send", guest)).toBe("read");
+
+    const presets = cliScopePresetChoices(formatMessage, guest);
+    expect(presets.map((c) => c.id)).toEqual(["read"]);
+    expect(presets).toHaveLength(1);
+
+    const granted = cliGrantedScopesForPreview(guest, "custom", ["read", "send", "search"]);
+    expect(granted).toEqual([...CLI_READ_ONLY_SCOPES]);
+
+    const body = buildCliApprove({
+      request: "req",
+      currentPassword: "pw",
+      preset: "custom",
+      preview: guest,
+      customGroups: ["read", "send", "search"],
+    });
+    expect(body).toEqual({ request: "req", currentPassword: "pw" });
+  });
+
+  it("읽기 일부가 상한에 막혔을 때 읽기만 허용은 허용된 교집합만 싣고, 전부 막히면 승인 불가다", () => {
+    const partialRead = parseCliConsentPreview(
+      wirePreview({
+        requestedScopes: [...CLI_READ_ONLY_SCOPES],
+        approvableScopes: ["dev:identity", "dev:channels:read", "dev:messages:read"],
+        cappedScopes: ["dev:inbox:read"],
+        canSend: false,
+      })
+    );
+    expect(cliHasApprovableScope(partialRead)).toBe(true);
+    const body = buildCliApprove({
+      request: "req",
+      currentPassword: "pw",
+      preset: "read",
+      preview: partialRead,
+    });
+    expect(body.approvedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+    ]);
+
+    const allCapped = parseCliConsentPreview(
+      wirePreview({
+        requestedScopes: [...CLI_READ_SEND_SCOPES],
+        approvableScopes: ["dev:identity"],
+        cappedScopes: [
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:messages:write",
+          "dev:inbox:read",
+        ],
+        canSend: false,
+      })
+    );
+    expect(cliHasApprovableScope(allCapped)).toBe(false);
+    expect(cliGrantedScopesForPreview(allCapped, "read")).toEqual([]);
+    expect(
+      cliCanApprove({
+        hasPassword: true,
+        hasScopes: false,
+        offline: false,
+        busy: false,
+        decided: false,
+      })
+    ).toBe(false);
+    const presets = cliScopePresetChoices(formatMessage, allCapped);
+    expect(presets[2]?.disabled).toBe(true);
+    expect(presets[2]?.detail).toBe(ko(CLI_CONSENT_ALL_CAPPED_KEY));
+  });
+
+  it("역할 상한으로 보내기가 막힌 경우 역할 차단 까닭을 말한다", () => {
+    const roleBlocked = parseCliConsentPreview(
+      wirePreview({
+        role: "member",
+        requestedScopes: [...CLI_READ_SEND_SCOPES],
+        approvableScopes: [...CLI_READ_ONLY_SCOPES],
+        cappedScopes: [],
+        roleDeniedScopes: ["dev:messages:write"],
+        canSend: false,
+      })
+    );
+    const presets = cliScopePresetChoices(formatMessage, roleBlocked);
+    expect(presets[1]?.disabled).toBe(true);
+    expect(presets[1]?.detail).toBe(ko(CLI_PRESET_SEND_ROLE_DENIED_KEY));
+  });
+
+  it("승인 사이 상한 · 역할 변경 거절(400 dev_scope_capped · dev_scope_denied)은 다시 확인할 안내로 분류한다", () => {
+    for (const code of [CLI_ERROR_SCOPE_CAPPED, CLI_ERROR_SCOPE_DENIED]) {
+      const err = apiError(400, code);
+      expect(classifyCliDecisionError("approve", err)).toEqual({
+        kind: "scope-changed",
+        error: err,
+      });
+      const text = cliConsentFailureMessage(formatMessage, "approve", err);
+      expect(text).toBe(ko(CLI_CONSENT_SCOPE_CHANGED_KEY));
+      expect(text).not.toContain("server sentence");
+    }
+  });
+
+  it("새 문구 키 39개가 일곱 언어 사전에 모두 있고 비한국어 사전에 한글이 0자다", () => {
+    const newKeys = [
+      "cliLogin.consent.allCapped",
+      "cliLogin.consent.scopeChanged",
+      "cliLogin.consent.recheckAction",
+      "cliLogin.preset.customLabel",
+      "cliLogin.preset.customDetail",
+      "cliLogin.preset.sendCapped",
+      "cliLogin.preset.sendRoleDenied",
+      "cliLogin.preset.readCapped",
+      "cliLogin.preset.readUnavailable",
+      "cliLogin.preset.guestNote",
+      "cliLogin.scope.search",
+      "cliLogin.scope.reactionsWrite",
+      "cliLogin.scope.dmsOpen",
+      "cliLogin.scope.readStateWrite",
+      "cliLogin.scope.membersRead",
+      "cliLogin.custom.legend",
+      "cliLogin.custom.hint",
+      "cliLogin.custom.pickAtLeastOne",
+      "cliLogin.custom.readLabel",
+      "cliLogin.custom.readDetail",
+      "cliLogin.custom.sendLabel",
+      "cliLogin.custom.sendDetail",
+      "cliLogin.custom.searchLabel",
+      "cliLogin.custom.searchDetail",
+      "cliLogin.custom.reactionsLabel",
+      "cliLogin.custom.reactionsDetail",
+      "cliLogin.custom.dmsLabel",
+      "cliLogin.custom.dmsDetail",
+      "cliLogin.custom.readStateLabel",
+      "cliLogin.custom.readStateDetail",
+      "cliLogin.custom.membersLabel",
+      "cliLogin.custom.membersDetail",
+      "cliLogin.custom.workReadLabel",
+      "cliLogin.custom.workWriteLabel",
+      "cliLogin.custom.notRequested",
+      "cliLogin.custom.capped",
+      "cliLogin.custom.roleDenied",
+      "cliLogin.custom.channelRestricted",
+      "cliLogin.custom.workUnavailable",
+    ] as const;
+    const locales = [
+      ["ko-KR", koCatalog],
+      ["en-US", enCatalog],
+      ["ja-JP", jaCatalog],
+      ["zh-Hans", zhHansCatalog],
+      ["zh-Hant", zhHantCatalog],
+      ["es-419", esCatalog],
+      ["fr-FR", frCatalog],
+    ] as const;
+    for (const [locale, catalog] of locales) {
+      const fmt = createMessageCopy({ messageLocale: locale, catalog });
+      for (const key of newKeys) {
+        expect(Object.hasOwn(catalog, key), `${locale} missing ${key}`).toBe(true);
+        const text = fmt(key);
+        expect(text.trim().length, `${locale} blank ${key}`).toBeGreaterThan(0);
+        expect(text, `${locale} em-dash in ${key}`).not.toMatch(/[—–]/);
+        if (locale !== "ko-KR") {
+          expect(text, `${locale} Hangul in ${key}`).not.toMatch(/[가-힣]/);
+        }
+      }
+    }
   });
 });

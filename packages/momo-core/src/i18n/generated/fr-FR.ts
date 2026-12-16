@@ -2952,6 +2952,168 @@ export const catalog: MessageCatalog = {
       "value": " sont en train d'écrire"
     }
   ],
+  "cliLogin.consent.allCapped": [
+    {
+      "type": 0,
+      "value": "Tous les accès demandés sont bloqués par la limite de l'espace de travail. Contactez un administrateur ou refusez la demande."
+    }
+  ],
+  "cliLogin.consent.recheckAction": [
+    {
+      "type": 0,
+      "value": "Vérifier les accès"
+    }
+  ],
+  "cliLogin.consent.scopeChanged": [
+    {
+      "type": 0,
+      "value": "La limite d'accès de l'espace de travail a changé avant l'approbation, rien n'a donc été autorisé. Vérifiez les accès mis à jour puis réessayez."
+    }
+  ],
+  "cliLogin.custom.capped": [
+    {
+      "type": 0,
+      "value": "Bloqué par la limite d'accès de l'administrateur."
+    }
+  ],
+  "cliLogin.custom.channelRestricted": [
+    {
+      "type": 0,
+      "value": "Impossible d'ajouter cela à une demande limitée aux canaux choisis."
+    }
+  ],
+  "cliLogin.custom.dmsDetail": [
+    {
+      "type": 0,
+      "value": "Démarrer de nouveaux messages directs 1:1 avec des membres. Active aussi la lecture."
+    }
+  ],
+  "cliLogin.custom.dmsLabel": [
+    {
+      "type": 0,
+      "value": "Ouvrir de nouveaux DM"
+    }
+  ],
+  "cliLogin.custom.hint": [
+    {
+      "type": 0,
+      "value": "Choisir une option qui dépend de la lecture active aussi la lecture. La confirmation du compte est toujours incluse."
+    }
+  ],
+  "cliLogin.custom.legend": [
+    {
+      "type": 0,
+      "value": "Choisir les accès individuellement"
+    }
+  ],
+  "cliLogin.custom.membersDetail": [
+    {
+      "type": 0,
+      "value": "Voir le nom, le pseudo et le rôle des membres de l'espace de travail."
+    }
+  ],
+  "cliLogin.custom.membersLabel": [
+    {
+      "type": 0,
+      "value": "Voir les membres"
+    }
+  ],
+  "cliLogin.custom.notRequested": [
+    {
+      "type": 0,
+      "value": "Non inclus dans cette demande de connexion."
+    }
+  ],
+  "cliLogin.custom.pickAtLeastOne": [
+    {
+      "type": 0,
+      "value": "Choisissez au moins une option à autoriser."
+    }
+  ],
+  "cliLogin.custom.reactionsDetail": [
+    {
+      "type": 0,
+      "value": "Ajouter ou retirer des réactions aux messages. Active aussi la lecture."
+    }
+  ],
+  "cliLogin.custom.reactionsLabel": [
+    {
+      "type": 0,
+      "value": "Réactions"
+    }
+  ],
+  "cliLogin.custom.readDetail": [
+    {
+      "type": 0,
+      "value": "Lire les canaux, les messages, les fils et votre boîte de réception."
+    }
+  ],
+  "cliLogin.custom.readLabel": [
+    {
+      "type": 0,
+      "value": "Lecture"
+    }
+  ],
+  "cliLogin.custom.readStateDetail": [
+    {
+      "type": 0,
+      "value": "Marquer les canaux et la boîte de réception comme lus. Active aussi la lecture."
+    }
+  ],
+  "cliLogin.custom.readStateLabel": [
+    {
+      "type": 0,
+      "value": "Marquer comme lu"
+    }
+  ],
+  "cliLogin.custom.roleDenied": [
+    {
+      "type": 0,
+      "value": "Indisponible pour votre rôle actuel."
+    }
+  ],
+  "cliLogin.custom.searchDetail": [
+    {
+      "type": 0,
+      "value": "Rechercher des messages dans les canaux accessibles. Active aussi la lecture."
+    }
+  ],
+  "cliLogin.custom.searchLabel": [
+    {
+      "type": 0,
+      "value": "Rechercher"
+    }
+  ],
+  "cliLogin.custom.sendDetail": [
+    {
+      "type": 0,
+      "value": "Envoyer des messages immédiatement en votre nom. Active aussi la lecture."
+    }
+  ],
+  "cliLogin.custom.sendLabel": [
+    {
+      "type": 0,
+      "value": "Envoyer des messages"
+    }
+  ],
+  "cliLogin.custom.workReadLabel": [
+    {
+      "type": 0,
+      "value": "Voir les tâches"
+    }
+  ],
+  "cliLogin.custom.workUnavailable": [
+    {
+      "type": 0,
+      "value": "Indisponible tant que les tâches ne sont pas activées."
+    }
+  ],
+  "cliLogin.custom.workWriteLabel": [
+    {
+      "type": 0,
+      "value": "Créer et fermer des tâches"
+    }
+  ],
   "cliLogin.expiry.expired": [
     {
       "type": 0,
@@ -2977,6 +3139,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Expire dans moins d’1 min"
+    }
+  ],
+  "cliLogin.preset.customDetail": [
+    {
+      "type": 0,
+      "value": "Choisissez chaque action autorisée dans la limite de la demande et de votre espace de travail."
+    }
+  ],
+  "cliLogin.preset.customLabel": [
+    {
+      "type": 0,
+      "value": "Choisir les accès"
+    }
+  ],
+  "cliLogin.preset.guestNote": [
+    {
+      "type": 0,
+      "value": "Les comptes invités peuvent uniquement autoriser l'accès en lecture."
+    }
+  ],
+  "cliLogin.preset.readCapped": [
+    {
+      "type": 0,
+      "value": "Un administrateur de l'espace de travail a bloqué la lecture, vous ne pouvez donc pas choisir cette option."
+    }
+  ],
+  "cliLogin.preset.readUnavailable": [
+    {
+      "type": 0,
+      "value": "Cette demande de connexion n'inclut pas la lecture, vous ne pouvez donc pas choisir cette option."
+    }
+  ],
+  "cliLogin.preset.sendCapped": [
+    {
+      "type": 0,
+      "value": "Un administrateur de l'espace de travail a bloqué l'envoi de messages, vous ne pouvez donc pas choisir cette option."
+    }
+  ],
+  "cliLogin.preset.sendRoleDenied": [
+    {
+      "type": 0,
+      "value": "Votre rôle actuel ne permet pas d'autoriser l'envoi de messages."
+    }
+  ],
+  "cliLogin.scope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Ouvrir de nouveaux messages directs 1:1"
+    }
+  ],
+  "cliLogin.scope.membersRead": [
+    {
+      "type": 0,
+      "value": "Voir la liste des membres de l'espace de travail"
+    }
+  ],
+  "cliLogin.scope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Ajouter et retirer des réactions aux messages"
+    }
+  ],
+  "cliLogin.scope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Marquer les canaux et la boîte de réception comme lus"
+    }
+  ],
+  "cliLogin.scope.search": [
+    {
+      "type": 0,
+      "value": "Rechercher des messages"
     }
   ],
   "common.action.cancel": [

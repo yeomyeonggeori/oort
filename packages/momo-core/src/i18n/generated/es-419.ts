@@ -2960,6 +2960,168 @@ export const catalog: MessageCatalog = {
       "value": " están escribiendo"
     }
   ],
+  "cliLogin.consent.allCapped": [
+    {
+      "type": 0,
+      "value": "Todos los permisos solicitados están bloqueados por el límite del espacio de trabajo. Pregunta a un administrador o rechaza la solicitud."
+    }
+  ],
+  "cliLogin.consent.recheckAction": [
+    {
+      "type": 0,
+      "value": "Revisar permisos"
+    }
+  ],
+  "cliLogin.consent.scopeChanged": [
+    {
+      "type": 0,
+      "value": "El límite de permisos del espacio de trabajo cambió antes de aprobar, así que no se permitió nada. Revisa los permisos actualizados e inténtalo de nuevo."
+    }
+  ],
+  "cliLogin.custom.capped": [
+    {
+      "type": 0,
+      "value": "Bloqueado por el límite de permisos del administrador."
+    }
+  ],
+  "cliLogin.custom.channelRestricted": [
+    {
+      "type": 0,
+      "value": "No se puede agregar a una solicitud limitada a canales elegidos."
+    }
+  ],
+  "cliLogin.custom.dmsDetail": [
+    {
+      "type": 0,
+      "value": "Iniciar nuevos mensajes directos 1:1 con miembros. También activa Lectura."
+    }
+  ],
+  "cliLogin.custom.dmsLabel": [
+    {
+      "type": 0,
+      "value": "Abrir nuevos DM"
+    }
+  ],
+  "cliLogin.custom.hint": [
+    {
+      "type": 0,
+      "value": "Elegir una opción que depende de Lectura también activa Lectura. La confirmación de cuenta siempre se incluye."
+    }
+  ],
+  "cliLogin.custom.legend": [
+    {
+      "type": 0,
+      "value": "Elegir accesos individuales"
+    }
+  ],
+  "cliLogin.custom.membersDetail": [
+    {
+      "type": 0,
+      "value": "Ver nombres, alias y roles de los miembros del espacio de trabajo."
+    }
+  ],
+  "cliLogin.custom.membersLabel": [
+    {
+      "type": 0,
+      "value": "Ver miembros"
+    }
+  ],
+  "cliLogin.custom.notRequested": [
+    {
+      "type": 0,
+      "value": "No está incluido en esta solicitud de inicio de sesión."
+    }
+  ],
+  "cliLogin.custom.pickAtLeastOne": [
+    {
+      "type": 0,
+      "value": "Elige al menos una opción para permitir."
+    }
+  ],
+  "cliLogin.custom.reactionsDetail": [
+    {
+      "type": 0,
+      "value": "Agregar o quitar reacciones en los mensajes. También activa Lectura."
+    }
+  ],
+  "cliLogin.custom.reactionsLabel": [
+    {
+      "type": 0,
+      "value": "Reacciones"
+    }
+  ],
+  "cliLogin.custom.readDetail": [
+    {
+      "type": 0,
+      "value": "Leer canales, mensajes, hilos y tu bandeja de entrada."
+    }
+  ],
+  "cliLogin.custom.readLabel": [
+    {
+      "type": 0,
+      "value": "Lectura"
+    }
+  ],
+  "cliLogin.custom.readStateDetail": [
+    {
+      "type": 0,
+      "value": "Marcar canales y elementos de la bandeja de entrada como leídos. También activa Lectura."
+    }
+  ],
+  "cliLogin.custom.readStateLabel": [
+    {
+      "type": 0,
+      "value": "Marcar como leído"
+    }
+  ],
+  "cliLogin.custom.roleDenied": [
+    {
+      "type": 0,
+      "value": "No está disponible para tu rol actual."
+    }
+  ],
+  "cliLogin.custom.searchDetail": [
+    {
+      "type": 0,
+      "value": "Buscar mensajes en los canales a los que tienes acceso. También activa Lectura."
+    }
+  ],
+  "cliLogin.custom.searchLabel": [
+    {
+      "type": 0,
+      "value": "Buscar"
+    }
+  ],
+  "cliLogin.custom.sendDetail": [
+    {
+      "type": 0,
+      "value": "Enviar mensajes de inmediato en tu nombre. También activa Lectura."
+    }
+  ],
+  "cliLogin.custom.sendLabel": [
+    {
+      "type": 0,
+      "value": "Enviar mensajes"
+    }
+  ],
+  "cliLogin.custom.workReadLabel": [
+    {
+      "type": 0,
+      "value": "Ver tareas"
+    }
+  ],
+  "cliLogin.custom.workUnavailable": [
+    {
+      "type": 0,
+      "value": "No disponible hasta que se habiliten las tareas."
+    }
+  ],
+  "cliLogin.custom.workWriteLabel": [
+    {
+      "type": 0,
+      "value": "Crear y cerrar tareas"
+    }
+  ],
   "cliLogin.expiry.expired": [
     {
       "type": 0,
@@ -2985,6 +3147,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Expira en menos de 1 min"
+    }
+  ],
+  "cliLogin.preset.customDetail": [
+    {
+      "type": 0,
+      "value": "Elige una por una las acciones dentro de lo solicitado y el límite de tu espacio de trabajo."
+    }
+  ],
+  "cliLogin.preset.customLabel": [
+    {
+      "type": 0,
+      "value": "Elegir permisos"
+    }
+  ],
+  "cliLogin.preset.guestNote": [
+    {
+      "type": 0,
+      "value": "Las cuentas de invitado solo pueden permitir acceso de lectura."
+    }
+  ],
+  "cliLogin.preset.readCapped": [
+    {
+      "type": 0,
+      "value": "Un administrador del espacio de trabajo bloqueó la lectura, así que no puedes elegir esta opción."
+    }
+  ],
+  "cliLogin.preset.readUnavailable": [
+    {
+      "type": 0,
+      "value": "Esta solicitud de inicio de sesión no incluye lectura, así que no puedes elegir esta opción."
+    }
+  ],
+  "cliLogin.preset.sendCapped": [
+    {
+      "type": 0,
+      "value": "Un administrador del espacio de trabajo bloqueó el envío de mensajes, así que no puedes elegir esta opción."
+    }
+  ],
+  "cliLogin.preset.sendRoleDenied": [
+    {
+      "type": 0,
+      "value": "Tu rol actual no permite autorizar el envío de mensajes."
+    }
+  ],
+  "cliLogin.scope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Abrir nuevos mensajes directos 1:1"
+    }
+  ],
+  "cliLogin.scope.membersRead": [
+    {
+      "type": 0,
+      "value": "Ver la lista de miembros del espacio de trabajo"
+    }
+  ],
+  "cliLogin.scope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Agregar y quitar reacciones a mensajes"
+    }
+  ],
+  "cliLogin.scope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Marcar canales y bandeja de entrada como leídos"
+    }
+  ],
+  "cliLogin.scope.search": [
+    {
+      "type": 0,
+      "value": "Buscar mensajes"
     }
   ],
   "common.action.cancel": [

@@ -12,7 +12,12 @@ import {
   CLI_CONSENT_DEVICE_MISSING_KEY,
   CLI_CONSENT_PASSWORD_LABEL_KEY,
   CLI_CONSENT_RETRY_ACTION_KEY,
+  CLI_CONSENT_SCOPE_CHANGED_KEY,
+  CLI_PRESET_GUEST_NOTE_KEY,
+  CLI_READ_ONLY_SCOPES,
+  CLI_READ_SEND_SCOPES,
   CLI_SCOPES,
+  CLI_WORK_SCOPES,
   cliScopeSentenceKeys,
 } from "@momo/core/features/cliLogin/consent";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
@@ -380,14 +385,14 @@ describe("동의 화면: 허용과 거절", () => {
     expect(screen.queryByTestId("cli-consent-form")).toBeNull();
   });
 
-  it("읽기와 보내기를 고르면 요청 범위 전체를 싣는다", async () => {
+  it("읽기와 보내기를 고르면 읽기와 보내기 범위만 싣고 추가 범위는 섞지 않는다", async () => {
     mountRoute();
     await form();
     fireEvent.click(radio("read-send"));
     typePassword("pw");
     fireEvent.click(approveButton());
     await screen.findByTestId("cli-consent-returning");
-    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual([...CLI_SCOPES]);
+    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual([...CLI_READ_SEND_SCOPES]);
   });
 
   it("폼 제출(Enter)도 허용이고, 비밀번호가 비어 있으면 요청을 만들지 않는다", async () => {
@@ -745,5 +750,436 @@ describe("동의 화면: 영어 화면 역할 이름 (#6473)", () => {
       expect(expiry.textContent ?? "").toMatch(/^Expires in /);
       expect(expiry.textContent ?? "").not.toMatch(/[가-힣]/);
     }
+  });
+});
+
+function checkbox(value: string): HTMLInputElement {
+  const found = screen
+    .getAllByRole("checkbox")
+    .find((node) => (node as HTMLInputElement).value === value);
+  if (!found) throw new Error(`checkbox ${value}`);
+  return found as HTMLInputElement;
+}
+
+function describedText(input: HTMLInputElement): string {
+  const ids = (input.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
+  return ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+}
+
+describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · 계약 전 업무 (#7455)", () => {
+  it("읽기만 · 읽기와 보내기 · 직접 고르기 세 갈래이고, 직접 고르기에서 요청 밖 · 상한 밖 · 업무 둘을 각각 까닭과 함께 잠근다", async () => {
+    handlers.preview = () => ({
+      body: wirePreview({
+        role: "member",
+        requestedScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:messages:write",
+          "dev:search",
+          "dev:members:read",
+          ...CLI_WORK_SCOPES,
+        ],
+        approvableScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:search",
+          "dev:members:read",
+        ],
+        cappedScopes: ["dev:messages:write"],
+        roleDeniedScopes: [],
+        canSend: false,
+      }),
+    });
+    mountRoute();
+    await form();
+
+    expect(
+      screen.getAllByRole("radio").map((node) => (node as HTMLInputElement).value)
+    ).toEqual(["read", "read-send", "custom"]);
+    expect(radio("read-send").disabled).toBe(true);
+    expect(describedText(radio("read-send"))).toContain("관리자");
+
+    fireEvent.click(radio("custom"));
+    expect(screen.getByTestId("cli-custom-scopes")).toBeTruthy();
+
+    // 허용 범위(양성 대조)는 열려 있고, 기본값으로 읽기만 켜져 있다.
+    expect(checkbox("read").disabled).toBe(false);
+    expect(checkbox("read").checked).toBe(true);
+    expect(checkbox("search").disabled).toBe(false);
+    expect(checkbox("search").checked).toBe(false);
+    expect(checkbox("members").disabled).toBe(false);
+
+    // 상한 밖(send) · 요청 밖(dms) · 업무 둘(work_read, work_write)은 모두 잠기고 까닭이 각각 다르다.
+    expect(checkbox("send").disabled).toBe(true);
+    expect(checkbox("dms").disabled).toBe(true);
+    expect(checkbox("work_read").disabled).toBe(true);
+    expect(checkbox("work_write").disabled).toBe(true);
+
+    const cappedReason = describedText(checkbox("send"));
+    const notRequestedReason = describedText(checkbox("dms"));
+    const workReason = describedText(checkbox("work_read"));
+    expect(cappedReason).toContain("관리자");
+    expect(notRequestedReason).toContain("요청");
+    expect(workReason).toContain("업무");
+    expect(new Set([cappedReason, notRequestedReason, workReason]).size).toBe(3);
+
+    // 잠긴 항목을 눌러도 선택되지 않고, 열린 항목만 허용 교집합으로 나간다.
+    fireEvent.click(checkbox("send"));
+    fireEvent.click(checkbox("dms"));
+    fireEvent.click(checkbox("work_read"));
+    fireEvent.click(checkbox("work_write"));
+    fireEvent.click(checkbox("search"));
+    expect(checkbox("search").checked).toBe(true);
+    expect(checkbox("send").checked).toBe(false);
+    expect(checkbox("work_read").checked).toBe(false);
+
+    typePassword("pw");
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)).toHaveLength(1);
+    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
+  });
+
+  it("직접 고르기에서 읽기에 딸린 범위를 고르면 읽기도 함께 켜지고, 멤버 보기는 독립적이다", async () => {
+    mountRoute();
+    await form();
+    fireEvent.click(radio("custom"));
+    expect(checkbox("read").checked).toBe(true);
+
+    // 읽기를 끄면 0개 선택 → 허용 비활성.
+    fireEvent.click(checkbox("read"));
+    expect(checkbox("read").checked).toBe(false);
+    typePassword("pw");
+    expect(approveButton().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(approveButton());
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+
+    // 멤버 보기만 켜면 읽기는 켜지지 않는다.
+    fireEvent.click(checkbox("members"));
+    expect(checkbox("members").checked).toBe(true);
+    expect(checkbox("read").checked).toBe(false);
+
+    // 읽기에 딸린 검색을 켜면 읽기도 자동으로 켜진다.
+    fireEvent.click(checkbox("search"));
+    expect(checkbox("search").checked).toBe(true);
+    expect(checkbox("read").checked).toBe(true);
+
+    // 읽기를 다시 끄면 딸린 검색은 꺼지고 멤버 보기는 유지된다.
+    fireEvent.click(checkbox("read"));
+    expect(checkbox("read").checked).toBe(false);
+    expect(checkbox("search").checked).toBe(false);
+    expect(checkbox("members").checked).toBe(true);
+
+    // 반응을 켜면 읽기가 다시 켜지고, 허용 시 교집합으로 전송된다.
+    fireEvent.click(checkbox("reactions"));
+    expect(checkbox("read").checked).toBe(true);
+    expect(checkbox("reactions").checked).toBe(true);
+
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:reactions:write",
+      "dev:members:read",
+    ]);
+  });
+
+  it("고른 채널만 쓰는 요청에서는 새 DM · 멤버 보기 추가가 0건이다", async () => {
+    handlers.preview = () => ({
+      body: wirePreview({
+        channelRestricted: true,
+        requestedScopes: [...CLI_SCOPES],
+        approvableScopes: [...CLI_SCOPES],
+      }),
+    });
+    mountRoute();
+    await form();
+    fireEvent.click(radio("custom"));
+
+    expect(checkbox("dms").disabled).toBe(true);
+    expect(checkbox("members").disabled).toBe(true);
+    expect(describedText(checkbox("dms"))).toContain("고른 채널만");
+    expect(describedText(checkbox("members"))).toContain("고른 채널만");
+
+    fireEvent.click(checkbox("dms"));
+    fireEvent.click(checkbox("members"));
+    fireEvent.click(checkbox("search"));
+    typePassword("pw");
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+
+    const approved = posts(APPROVE_PATH)[0]?.body?.approvedScopes as string[];
+    expect(approved).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
+    expect(approved).not.toContain("dev:dms:open");
+    expect(approved).not.toContain("dev:members:read");
+  });
+
+  it("게스트는 읽기만 1개만 보이고 직접 고르기나 보내기가 없다", async () => {
+    handlers.preview = () => ({
+      body: wirePreview({
+        role: "guest",
+        requestedScopes: [...CLI_SCOPES],
+        approvableScopes: [...CLI_READ_ONLY_SCOPES],
+        roleDeniedScopes: CLI_SCOPES.filter((s) => !CLI_READ_ONLY_SCOPES.includes(s)),
+        canSend: false,
+      }),
+    });
+    mountRoute();
+    await form();
+
+    expect(
+      screen.getAllByRole("radio").map((node) => (node as HTMLInputElement).value)
+    ).toEqual(["read"]);
+    expect(screen.queryByTestId("cli-custom-scopes")).toBeNull();
+    expect(screen.getByTestId("cli-consent-guest-note").textContent).toBe(
+      ko(CLI_PRESET_GUEST_NOTE_KEY)
+    );
+
+    typePassword("pw");
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)).toHaveLength(1);
+    expect(posts(APPROVE_PATH)[0]?.body).toEqual({
+      request: REQUEST,
+      currentPassword: "pw",
+    });
+  });
+
+  it("허용 꺼짐 · 전부 상한 차단 · 정책 오류 · 취소에서 승인 요청은 0회다", async () => {
+    // (1) 허용 꺼짐 (403 dev_access_denied)
+    handlers.preview = () => error(403, "dev_access_denied");
+    mountRoute();
+    const denied = await screen.findByTestId("cli-consent-terminal");
+    expect(denied.getAttribute("data-terminal")).toBe("access-denied");
+    expect(screen.queryByTestId("cli-consent-approve")).toBeNull();
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+    cleanup();
+
+    // (2) 정책 오류 (500 / 잘못된 상한 형식)
+    handlers.preview = () => error(500);
+    mountRoute();
+    await screen.findByTestId("cli-consent-preview-error");
+    expect(screen.queryByTestId("cli-consent-approve")).toBeNull();
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+    cleanup();
+
+    handlers.preview = () => ({ body: wirePreview({ cappedScopes: "broken" }) });
+    mountRoute();
+    await screen.findByTestId("cli-consent-preview-error");
+    expect(screen.queryByTestId("cli-consent-approve")).toBeNull();
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+    cleanup();
+
+    // (3) 요청 범위 전부 상한 차단
+    handlers.preview = () => ({
+      body: wirePreview({
+        requestedScopes: [...CLI_READ_SEND_SCOPES],
+        approvableScopes: ["dev:identity"],
+        cappedScopes: [
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:messages:write",
+          "dev:inbox:read",
+        ],
+        canSend: false,
+      }),
+    });
+    mountRoute();
+    await form();
+    expect(screen.getByTestId("cli-consent-all-capped")).toBeTruthy();
+    typePassword("pw");
+    expect(approveButton().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(approveButton());
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+
+    // (4) 취소(거절)
+    fireEvent.click(denyButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+    expect(posts(DENY_PATH)).toHaveLength(1);
+  });
+
+  it("직접 고르기에서 두 번 눌러도 허용된 교집합으로 1회만 보낸다", async () => {
+    let release: (reply: Reply) => void = () => undefined;
+    handlers.preview = () => ({
+      body: wirePreview({
+        requestedScopes: [...CLI_SCOPES],
+        approvableScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:search",
+        ],
+        cappedScopes: [
+          "dev:messages:write",
+          "dev:reactions:write",
+          "dev:dms:open",
+          "dev:read-state:write",
+          "dev:members:read",
+        ],
+        canSend: false,
+      }),
+    });
+    handlers.approve = () => new Promise<Reply>((resolve) => (release = resolve));
+    mountRoute();
+    await form();
+    fireEvent.click(radio("custom"));
+    fireEvent.click(checkbox("search"));
+    typePassword("pw");
+
+    const btn = approveButton();
+    act(() => {
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("cli-consent-approve").getAttribute("aria-busy")).toBe("true")
+    );
+    release({ body: { redirectTo: CALLBACK } });
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)).toHaveLength(1);
+    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
+  });
+
+  it("승인 사이에 상한이 바뀌어 거절되면 성공 화면 0회, 다시 확인할 안내 1개이고 바뀐 상한을 반영한다", async () => {
+    let previewCalls = 0;
+    let approveCalls = 0;
+    handlers.preview = () => {
+      previewCalls += 1;
+      if (previewCalls === 1) {
+        return {
+          body: wirePreview({
+            requestedScopes: [...CLI_SCOPES],
+            approvableScopes: [...CLI_SCOPES],
+            cappedScopes: [],
+            canSend: true,
+          }),
+        };
+      }
+      return {
+        body: wirePreview({
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [
+            "dev:identity",
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:inbox:read",
+          ],
+          cappedScopes: ["dev:search", "dev:messages:write"],
+          canSend: false,
+        }),
+      };
+    };
+    handlers.approve = () => {
+      approveCalls += 1;
+      if (approveCalls === 1) return error(400, "dev_scope_capped");
+      return { body: { redirectTo: CALLBACK } };
+    };
+
+    mountRoute();
+    await form();
+    fireEvent.click(radio("custom"));
+    fireEvent.click(checkbox("search"));
+    typePassword("pw");
+    fireEvent.click(approveButton());
+
+    const notice = await screen.findByTestId("cli-consent-scope-changed");
+    expect(notice.textContent).toContain(ko(CLI_CONSENT_SCOPE_CHANGED_KEY));
+    // 성공 화면 0회, 중복 실패 배너 0개(안내 정확히 1개).
+    expect(screen.queryByTestId("cli-consent-returning")).toBeNull();
+    expect(screen.queryByTestId("cli-consent-failure")).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+
+    // 자동 재조회 뒤 검색이 상한 잠금으로 바뀌고 선택에서 빠진다.
+    await waitFor(() => expect(checkbox("search").disabled).toBe(true));
+    expect(checkbox("search").checked).toBe(false);
+    expect(checkbox("read").checked).toBe(true);
+
+    // 바뀐 교집합으로 다시 허용하면 성공.
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)).toHaveLength(2);
+    expect(posts(APPROVE_PATH)[1]?.body?.approvedScopes).toEqual([...CLI_READ_ONLY_SCOPES]);
+  });
+
+  it("영어 화면(en-US)의 직접 고르기 · 게스트 · 상한 변경 안내에 한글이 0자다", async () => {
+    handlers.preview = () => ({
+      body: wirePreview({
+        workspaceName: "Dawn Studio",
+        memberDisplayName: "Alex Park",
+        deviceName: "oort CLI · macOS",
+        role: "member",
+        requestedScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:messages:write",
+          "dev:search",
+        ],
+        approvableScopes: [
+          "dev:identity",
+          "dev:channels:read",
+          "dev:messages:read",
+          "dev:inbox:read",
+          "dev:search",
+        ],
+        cappedScopes: ["dev:messages:write"],
+        canSend: false,
+      }),
+    });
+    handlers.approve = () => error(400, "dev_scope_capped");
+    mountRoute({ locale: enLocale });
+    const root = await form();
+    fireEvent.click(radio("custom"));
+    expect(root.textContent ?? "").not.toMatch(/[가-힣]/);
+
+    fireEvent.change(screen.getByTestId("cli-consent-password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByTestId("cli-consent-approve"));
+    await screen.findByTestId("cli-consent-scope-changed");
+    expect(document.body.textContent ?? "").not.toMatch(/[가-힣]/);
+    cleanup();
+
+    handlers.preview = () => ({
+      body: wirePreview({
+        workspaceName: "Dawn Studio",
+        memberDisplayName: "Alex Park",
+        deviceName: "oort CLI · macOS",
+        role: "guest",
+        requestedScopes: [...CLI_SCOPES],
+        approvableScopes: [...CLI_READ_ONLY_SCOPES],
+        canSend: false,
+      }),
+    });
+    mountRoute({ locale: enLocale });
+    await form();
+    expect(screen.getByTestId("cli-consent-guest-note")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 });

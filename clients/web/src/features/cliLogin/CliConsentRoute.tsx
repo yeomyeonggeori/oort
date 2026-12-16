@@ -36,11 +36,18 @@ import {
   cliConsentLifetime,
   cliConsentRoleLabel,
   cliConsentScreen,
+  cliCustomScopeChoices,
+  cliGrantedScopesForPreview,
+  cliHasApprovableScope,
   cliScopePresetChoices,
   effectiveCliPreset,
+  initialCliCustomGroups,
   isCliSessionExpired,
+  nextCliCustomGroups,
+  normalizeCliCustomGroups,
   parseCliConsentPreview,
   parseCliDecision,
+  CLI_CONSENT_ALL_CAPPED_KEY,
   CLI_CONSENT_APPROVE_BUSY_KEY,
   CLI_CONSENT_APPROVE_LABEL_KEY,
   CLI_CONSENT_CHECK_NOTE_KEY,
@@ -59,17 +66,24 @@ import {
   CLI_CONSENT_PASSWORD_HINT_KEY,
   CLI_CONSENT_PASSWORD_LABEL_KEY,
   CLI_CONSENT_PASSWORD_WRONG_KEY,
+  CLI_CONSENT_RECHECK_ACTION_KEY,
   CLI_CONSENT_RETRY_ACTION_KEY,
   CLI_CONSENT_RETURNING_KEY,
+  CLI_CONSENT_SCOPE_CHANGED_KEY,
   CLI_CONSENT_SIGNIN_DETAIL_KEY,
   CLI_CONSENT_TITLE_KEY,
   CLI_CONSENT_WORKSPACE_KEY,
+  CLI_CUSTOM_HINT_KEY,
+  CLI_CUSTOM_LEGEND_KEY,
+  CLI_CUSTOM_PICK_AT_LEAST_ONE_KEY,
   CLI_DEFAULT_PRESET,
+  CLI_PRESET_GUEST_NOTE_KEY,
   CLI_PRESET_HINT_KEY,
   CLI_PRESET_LEGEND_KEY,
   CLI_TERMINAL_KEYS,
   cliConsentFailureMessage,
   type CliScopePreset,
+  type CliSelectableScopeGroupId,
   type CliTerminalKind,
 } from "@momo/core/features/cliLogin/consent";
 import { oauthRequestExpiry } from "@momo/core/features/hostedAgents/oauthConsent";
@@ -244,9 +258,14 @@ function ConsentBody({
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const [preset, setPreset] = useState<CliScopePreset>(CLI_DEFAULT_PRESET);
+  const [customGroupsDraft, setCustomGroupsDraft] = useState<
+    CliSelectableScopeGroupId[] | null
+  >(null);
   const [password, setPassword] = useState("");
   // 틀린 비밀번호와 실패 배너는 문장이 아니라 사실을 들고 있다가 그릴 때 지금 언어로 푼다.
   const [passwordWrong, setPasswordWrong] = useState(false);
+  // 승인 사이에 상한·역할이 바뀌어 거절된 경우: 성공 화면 0회, 다시 확인할 안내 1개.
+  const [scopeChanged, setScopeChanged] = useState(false);
   const [failure, setFailure] = useState<{
     action: "approve" | "deny";
     error: unknown;
@@ -323,8 +342,16 @@ function ConsentBody({
         setPasswordWrong(true);
         setRefocusTick((tick) => tick + 1);
         return;
+      case "scope-changed":
+        phase.current = "idle";
+        setFailure(null);
+        setPasswordWrong(false);
+        setScopeChanged(true);
+        void preview.refetch();
+        return;
       case "failure":
         phase.current = "idle";
+        setScopeChanged(false);
         setFailure({ action: outcome.action, error: outcome.error });
         return;
     }
@@ -333,11 +360,16 @@ function ConsentBody({
   const approve = useMutation({
     mutationFn: async () => {
       if (data === null) throw new Error("no preview");
+      const currentCustomGroups = normalizeCliCustomGroups(
+        data,
+        customGroupsDraft ?? initialCliCustomGroups(data)
+      );
       const body = buildCliApprove({
         request: requestId,
         currentPassword: password,
         preset: effectiveCliPreset(preset, data),
-        requestedScopes: data.requestedScopes,
+        preview: data,
+        customGroups: currentCustomGroups,
       });
       return parseCliDecision(await approveCliConsent(workspaceId, body));
     },
@@ -354,7 +386,7 @@ function ConsentBody({
     networkMode: "always",
   });
 
-  const busy = approve.isPending || deny.isPending;
+  const busy = approve.isPending || deny.isPending || preview.isFetching;
 
   // ---- 상태 갈림 ----
   // 어느 화면인가는 코어의 순수 selector 가 정한다. 컴포넌트는 결과를 그리기만 한다.
@@ -411,9 +443,18 @@ function ConsentBody({
   // 아래는 타입 좁힘용 가드(도달 불가).
   if (data === null) return <ConsentLoading />;
 
+  const effective = effectiveCliPreset(preset, data);
+  const selectedCustomGroups = normalizeCliCustomGroups(
+    data,
+    customGroupsDraft ?? initialCliCustomGroups(data)
+  );
+  const hasApprovableScope = cliHasApprovableScope(data);
+  const grantedScopes = cliGrantedScopesForPreview(data, effective, selectedCustomGroups);
+
   const decided = phase.current === "done";
   const canApprove = cliCanApprove({
     hasPassword: password.length > 0,
+    hasScopes: hasApprovableScope && grantedScopes.length > 0,
     offline,
     busy,
     decided,
@@ -424,6 +465,7 @@ function ConsentBody({
     if (!canApprove || phase.current !== "idle") return;
     phase.current = "inflight";
     setFailure(null);
+    setScopeChanged(false);
     setPasswordWrong(false);
     approve.mutate();
   }
@@ -432,6 +474,7 @@ function ConsentBody({
     if (!canDeny || phase.current !== "idle") return;
     phase.current = "inflight";
     setFailure(null);
+    setScopeChanged(false);
     setPasswordWrong(false);
     deny.mutate();
   }
@@ -439,13 +482,21 @@ function ConsentBody({
   const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs, formatMessage);
   const lifetime = cliConsentLifetime(data);
   const consentRoleLabel = cliConsentRoleLabel(data, formatMessage);
-  const effective = effectiveCliPreset(preset, data);
   const presetItems: ChoiceListItem[] = cliScopePresetChoices(formatMessage, data).map((choice) => ({
     id: choice.id,
     label: choice.label,
     detail: choice.detail,
     ...(choice.disabled ? { disabled: true } : {}),
   }));
+  const customItems: ChoiceListItem[] =
+    data.role !== "guest" && effective === "custom"
+      ? cliCustomScopeChoices(formatMessage, data).map((choice) => ({
+          id: choice.id,
+          label: choice.label,
+          detail: choice.detail,
+          ...(choice.disabled ? { disabled: true } : {}),
+        }))
+      : [];
 
   return (
     <form
@@ -464,7 +515,15 @@ function ConsentBody({
           testId="cli-consent-offline"
         />
       )}
-      {failure && (
+      {scopeChanged && (
+        <InlineBanner
+          message={formatMessage(CLI_CONSENT_SCOPE_CHANGED_KEY)}
+          actionLabel={formatMessage(CLI_CONSENT_RECHECK_ACTION_KEY)}
+          onAction={() => void preview.refetch()}
+          testId="cli-consent-scope-changed"
+        />
+      )}
+      {!scopeChanged && failure && (
         <InlineBanner
           message={cliConsentFailureMessage(formatMessage, failure.action, failure.error)}
           actionLabel={formatMessage(CLI_CONSENT_DISMISS_ACTION_KEY)}
@@ -521,11 +580,48 @@ function ConsentBody({
         selected={[effective]}
         onChange={(next) => {
           const id = next[0];
-          if (id === "read" || id === "read-send") setPreset(id);
+          if (id === "read" || id === "read-send" || id === "custom") setPreset(id);
         }}
         disabled={busy}
         testId="cli-preset"
       />
+
+      {data.role === "guest" && (
+        <p
+          className="break-keep text-meta text-ink-muted"
+          data-testid="cli-consent-guest-note"
+        >
+          {formatMessage(CLI_PRESET_GUEST_NOTE_KEY)}
+        </p>
+      )}
+
+      {!hasApprovableScope && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage(CLI_CONSENT_ALL_CAPPED_KEY)}
+          testId="cli-consent-all-capped"
+        />
+      )}
+
+      {data.role !== "guest" && effective === "custom" && (
+        <ChoiceList
+          name="cli-custom-scopes"
+          legend={formatMessage(CLI_CUSTOM_LEGEND_KEY)}
+          hint={formatMessage(
+            selectedCustomGroups.length === 0
+              ? CLI_CUSTOM_PICK_AT_LEAST_ONE_KEY
+              : CLI_CUSTOM_HINT_KEY
+          )}
+          multiple={true}
+          items={customItems}
+          selected={selectedCustomGroups}
+          onChange={(next) => {
+            setCustomGroupsDraft(nextCliCustomGroups(data, selectedCustomGroups, next));
+          }}
+          disabled={busy}
+          testId="cli-custom-scopes"
+        />
+      )}
 
       <p
         className="break-keep text-meta text-ink-muted"

@@ -12100,6 +12100,12 @@ export const catalog: MessageCatalog = {
       "value": ", 에이전트, 작업 중, 답을 기다리는 중입니다"
     }
   ],
+  "cliLogin.consent.allCapped": [
+    {
+      "type": 0,
+      "value": "요청한 범위가 모두 워크스페이스 상한에 막혀 있어서 지금은 허용할 수 없어요. 관리자에게 문의하거나 거절해 주세요."
+    }
+  ],
   "cliLogin.consent.approve": [
     {
       "type": 0,
@@ -12256,6 +12262,12 @@ export const catalog: MessageCatalog = {
       "value": "허용할 범위"
     }
   ],
+  "cliLogin.consent.recheckAction": [
+    {
+      "type": 0,
+      "value": "범위 다시 확인"
+    }
+  ],
   "cliLogin.consent.rerun": [
     {
       "type": 0,
@@ -12274,6 +12286,12 @@ export const catalog: MessageCatalog = {
       "value": "결정을 저장했어요. 터미널로 돌아가는 중이에요."
     }
   ],
+  "cliLogin.consent.scopeChanged": [
+    {
+      "type": 0,
+      "value": "승인하는 사이에 워크스페이스 허용 상한이 바뀌어서 승인하지 못했어요. 바뀐 범위를 다시 확인한 뒤 허용해 주세요."
+    }
+  ],
   "cliLogin.consent.signinDetail": [
     {
       "type": 0,
@@ -12290,6 +12308,150 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스"
+    }
+  ],
+  "cliLogin.custom.capped": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자가 막아 둔 범위라 고를 수 없어요."
+    }
+  ],
+  "cliLogin.custom.channelRestricted": [
+    {
+      "type": 0,
+      "value": "고른 채널만 쓰는 요청에서는 선택할 수 없어요."
+    }
+  ],
+  "cliLogin.custom.dmsDetail": [
+    {
+      "type": 0,
+      "value": "다른 멤버와 1:1 DM을 새로 열어요. 읽기와 함께 켜져요."
+    }
+  ],
+  "cliLogin.custom.dmsLabel": [
+    {
+      "type": 0,
+      "value": "새 DM 열기"
+    }
+  ],
+  "cliLogin.custom.hint": [
+    {
+      "type": 0,
+      "value": "읽기에 딸린 항목을 고르면 읽기도 함께 켜져요. 내 계정 확인은 늘 포함돼요."
+    }
+  ],
+  "cliLogin.custom.legend": [
+    {
+      "type": 0,
+      "value": "직접 고를 범위"
+    }
+  ],
+  "cliLogin.custom.membersDetail": [
+    {
+      "type": 0,
+      "value": "워크스페이스 멤버의 이름, 멘션 이름, 역할을 봐요."
+    }
+  ],
+  "cliLogin.custom.membersLabel": [
+    {
+      "type": 0,
+      "value": "멤버 보기"
+    }
+  ],
+  "cliLogin.custom.notRequested": [
+    {
+      "type": 0,
+      "value": "이 로그인 요청에 들어 있지 않아서 고를 수 없어요."
+    }
+  ],
+  "cliLogin.custom.pickAtLeastOne": [
+    {
+      "type": 0,
+      "value": "허용할 일을 하나 이상 골라 주세요."
+    }
+  ],
+  "cliLogin.custom.reactionsDetail": [
+    {
+      "type": 0,
+      "value": "메시지에 반응을 달거나 떼요. 읽기와 함께 켜져요."
+    }
+  ],
+  "cliLogin.custom.reactionsLabel": [
+    {
+      "type": 0,
+      "value": "반응"
+    }
+  ],
+  "cliLogin.custom.readDetail": [
+    {
+      "type": 0,
+      "value": "채널 목록, 메시지와 스레드, 받은 편지함을 읽어요."
+    }
+  ],
+  "cliLogin.custom.readLabel": [
+    {
+      "type": 0,
+      "value": "읽기"
+    }
+  ],
+  "cliLogin.custom.readStateDetail": [
+    {
+      "type": 0,
+      "value": "채널과 받은 편지함 항목을 읽음으로 표시해요. 읽기와 함께 켜져요."
+    }
+  ],
+  "cliLogin.custom.readStateLabel": [
+    {
+      "type": 0,
+      "value": "읽음 처리"
+    }
+  ],
+  "cliLogin.custom.roleDenied": [
+    {
+      "type": 0,
+      "value": "현재 역할에서는 고를 수 없어요."
+    }
+  ],
+  "cliLogin.custom.searchDetail": [
+    {
+      "type": 0,
+      "value": "접근할 수 있는 채널의 메시지를 검색해요. 읽기와 함께 켜져요."
+    }
+  ],
+  "cliLogin.custom.searchLabel": [
+    {
+      "type": 0,
+      "value": "검색"
+    }
+  ],
+  "cliLogin.custom.sendDetail": [
+    {
+      "type": 0,
+      "value": "내 이름으로 메시지를 바로 보내요. 읽기와 함께 켜져요."
+    }
+  ],
+  "cliLogin.custom.sendLabel": [
+    {
+      "type": 0,
+      "value": "보내기"
+    }
+  ],
+  "cliLogin.custom.workReadLabel": [
+    {
+      "type": 0,
+      "value": "업무 보기"
+    }
+  ],
+  "cliLogin.custom.workUnavailable": [
+    {
+      "type": 0,
+      "value": "업무 계약 전에는 선택할 수 없어요."
+    }
+  ],
+  "cliLogin.custom.workWriteLabel": [
+    {
+      "type": 0,
+      "value": "업무 만들기 · 닫기"
     }
   ],
   "cliLogin.expiry.expired": [
@@ -12381,6 +12543,18 @@ export const catalog: MessageCatalog = {
       "value": "wait"
     }
   ],
+  "cliLogin.preset.customDetail": [
+    {
+      "type": 0,
+      "value": "요청과 관리자 상한 안에서 허용할 일을 하나씩 골라요."
+    }
+  ],
+  "cliLogin.preset.customLabel": [
+    {
+      "type": 0,
+      "value": "직접 고르기"
+    }
+  ],
   "cliLogin.preset.detail": [
     {
       "type": 1,
@@ -12395,6 +12569,18 @@ export const catalog: MessageCatalog = {
       "value": "note"
     }
   ],
+  "cliLogin.preset.guestNote": [
+    {
+      "type": 0,
+      "value": "게스트 계정은 읽기만 허용할 수 있어요."
+    }
+  ],
+  "cliLogin.preset.readCapped": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자가 읽기 범위를 막아 두어서 고를 수 없어요."
+    }
+  ],
   "cliLogin.preset.readClosed": [
     {
       "type": 0,
@@ -12407,6 +12593,18 @@ export const catalog: MessageCatalog = {
       "value": "읽기만"
     }
   ],
+  "cliLogin.preset.readUnavailable": [
+    {
+      "type": 0,
+      "value": "이 로그인 요청에는 읽기 범위가 들어 있지 않아서 고를 수 없어요."
+    }
+  ],
+  "cliLogin.preset.sendCapped": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자가 메시지 보내기를 막아 두어서 고를 수 없어요."
+    }
+  ],
   "cliLogin.preset.sendCaution": [
     {
       "type": 0,
@@ -12417,6 +12615,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "읽기와 보내기"
+    }
+  ],
+  "cliLogin.preset.sendRoleDenied": [
+    {
+      "type": 0,
+      "value": "현재 역할에서는 메시지 보내기를 고를 수 없어요."
     }
   ],
   "cliLogin.preset.sendUnavailable": [
@@ -12455,6 +12659,12 @@ export const catalog: MessageCatalog = {
       "value": "채널 목록 읽기"
     }
   ],
+  "cliLogin.scope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "새 1:1 DM 열기"
+    }
+  ],
   "cliLogin.scope.identity": [
     {
       "type": 0,
@@ -12467,6 +12677,12 @@ export const catalog: MessageCatalog = {
       "value": "받은 편지함 읽기"
     }
   ],
+  "cliLogin.scope.membersRead": [
+    {
+      "type": 0,
+      "value": "워크스페이스 멤버 목록 보기"
+    }
+  ],
   "cliLogin.scope.messagesRead": [
     {
       "type": 0,
@@ -12477,6 +12693,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 이름으로 메시지 보내기"
+    }
+  ],
+  "cliLogin.scope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "메시지에 반응 달기와 떼기"
+    }
+  ],
+  "cliLogin.scope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "채널과 받은 편지함 읽음 처리"
+    }
+  ],
+  "cliLogin.scope.search": [
+    {
+      "type": 0,
+      "value": "메시지 검색"
     }
   ],
   "cliLogin.terminal.accessDeniedDetail": [

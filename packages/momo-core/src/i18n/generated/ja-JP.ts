@@ -2764,6 +2764,168 @@ export const catalog: MessageCatalog = {
       "value": " が入力中"
     }
   ],
+  "cliLogin.consent.allCapped": [
+    {
+      "type": 0,
+      "value": "リクエストされた範囲はすべてワークスペースの上限で制限されているため、今は許可できません。管理者に確認するか拒否してください。"
+    }
+  ],
+  "cliLogin.consent.recheckAction": [
+    {
+      "type": 0,
+      "value": "範囲を再確認"
+    }
+  ],
+  "cliLogin.consent.scopeChanged": [
+    {
+      "type": 0,
+      "value": "承認の途中でワークスペースの許可上限が変更されたため、承認できませんでした。変更後の範囲を確認してからやり直してください。"
+    }
+  ],
+  "cliLogin.custom.capped": [
+    {
+      "type": 0,
+      "value": "ワークスペースの管理者が制限しているため選べません。"
+    }
+  ],
+  "cliLogin.custom.channelRestricted": [
+    {
+      "type": 0,
+      "value": "選択したチャンネルのみのリクエストでは選べません。"
+    }
+  ],
+  "cliLogin.custom.dmsDetail": [
+    {
+      "type": 0,
+      "value": "メンバーと新しい1対1のDMを開きます。読み取りも一緒にオンになります。"
+    }
+  ],
+  "cliLogin.custom.dmsLabel": [
+    {
+      "type": 0,
+      "value": "新しいDMを開く"
+    }
+  ],
+  "cliLogin.custom.hint": [
+    {
+      "type": 0,
+      "value": "読み取りが必要な項目を選ぶと、読み取りも一緒にオンになります。アカウント確認は常に含まれます。"
+    }
+  ],
+  "cliLogin.custom.legend": [
+    {
+      "type": 0,
+      "value": "許可する範囲を選ぶ"
+    }
+  ],
+  "cliLogin.custom.membersDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースメンバーの名前、ハンドル、役割を表示します。"
+    }
+  ],
+  "cliLogin.custom.membersLabel": [
+    {
+      "type": 0,
+      "value": "メンバーを見る"
+    }
+  ],
+  "cliLogin.custom.notRequested": [
+    {
+      "type": 0,
+      "value": "このログインリクエストに含まれていないため選べません。"
+    }
+  ],
+  "cliLogin.custom.pickAtLeastOne": [
+    {
+      "type": 0,
+      "value": "許可する操作を1つ以上選んでください。"
+    }
+  ],
+  "cliLogin.custom.reactionsDetail": [
+    {
+      "type": 0,
+      "value": "メッセージにリアクションを追加または削除します。読み取りも一緒にオンになります。"
+    }
+  ],
+  "cliLogin.custom.reactionsLabel": [
+    {
+      "type": 0,
+      "value": "リアクション"
+    }
+  ],
+  "cliLogin.custom.readDetail": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧、メッセージとスレッド、受信トレイを読み取ります。"
+    }
+  ],
+  "cliLogin.custom.readLabel": [
+    {
+      "type": 0,
+      "value": "読み取り"
+    }
+  ],
+  "cliLogin.custom.readStateDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルと受信トレイの項目を既読にします。読み取りも一緒にオンになります。"
+    }
+  ],
+  "cliLogin.custom.readStateLabel": [
+    {
+      "type": 0,
+      "value": "既読にする"
+    }
+  ],
+  "cliLogin.custom.roleDenied": [
+    {
+      "type": 0,
+      "value": "現在の役割では選べません。"
+    }
+  ],
+  "cliLogin.custom.searchDetail": [
+    {
+      "type": 0,
+      "value": "アクセスできるチャンネルのメッセージを検索します。読み取りも一緒にオンになります。"
+    }
+  ],
+  "cliLogin.custom.searchLabel": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "cliLogin.custom.sendDetail": [
+    {
+      "type": 0,
+      "value": "あなたの名前でメッセージをすぐに送信します。読み取りも一緒にオンになります。"
+    }
+  ],
+  "cliLogin.custom.sendLabel": [
+    {
+      "type": 0,
+      "value": "送信"
+    }
+  ],
+  "cliLogin.custom.workReadLabel": [
+    {
+      "type": 0,
+      "value": "タスクを見る"
+    }
+  ],
+  "cliLogin.custom.workUnavailable": [
+    {
+      "type": 0,
+      "value": "タスク機能が有効になる前は選べません。"
+    }
+  ],
+  "cliLogin.custom.workWriteLabel": [
+    {
+      "type": 0,
+      "value": "タスクの作成・完了"
+    }
+  ],
   "cliLogin.expiry.expired": [
     {
       "type": 0,
@@ -2789,6 +2951,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "1分以内に期限切れ"
+    }
+  ],
+  "cliLogin.preset.customDetail": [
+    {
+      "type": 0,
+      "value": "リクエストと管理者の上限の範囲内で許可する操作を個別に選びます。"
+    }
+  ],
+  "cliLogin.preset.customLabel": [
+    {
+      "type": 0,
+      "value": "個別に選ぶ"
+    }
+  ],
+  "cliLogin.preset.guestNote": [
+    {
+      "type": 0,
+      "value": "ゲストアカウントは読み取りのみ許可できます。"
+    }
+  ],
+  "cliLogin.preset.readCapped": [
+    {
+      "type": 0,
+      "value": "ワークスペースの管理者が読み取りを制限しているため選べません。"
+    }
+  ],
+  "cliLogin.preset.readUnavailable": [
+    {
+      "type": 0,
+      "value": "このログインリクエストには読み取りが含まれていないため選べません。"
+    }
+  ],
+  "cliLogin.preset.sendCapped": [
+    {
+      "type": 0,
+      "value": "ワークスペースの管理者がメッセージ送信を制限しているため選べません。"
+    }
+  ],
+  "cliLogin.preset.sendRoleDenied": [
+    {
+      "type": 0,
+      "value": "現在の役割ではメッセージ送信を許可できません。"
+    }
+  ],
+  "cliLogin.scope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "新しい1対1のDMを開く"
+    }
+  ],
+  "cliLogin.scope.membersRead": [
+    {
+      "type": 0,
+      "value": "ワークスペースのメンバー一覧を表示"
+    }
+  ],
+  "cliLogin.scope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "メッセージにリアクションを追加・削除"
+    }
+  ],
+  "cliLogin.scope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "チャンネルと受信トレイを既読にする"
+    }
+  ],
+  "cliLogin.scope.search": [
+    {
+      "type": 0,
+      "value": "メッセージを検索"
     }
   ],
   "common.action.cancel": [
