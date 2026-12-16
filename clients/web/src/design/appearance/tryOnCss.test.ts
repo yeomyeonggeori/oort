@@ -216,6 +216,20 @@ describe("입어 보기 빛줄기 · 대화 머리 안 알약 CSS · 구조 계�
     expect(ruleBody(TRY_ON_CSS, ".try-on-head-pill")).toContain("block-size: var(--spacing-control)");
     expect(ruleBody(TRY_ON_CSS, ".try-on-head-chip")).toContain("block-size: var(--spacing-control)");
 
+    // 넓은 창에서 입어 보기 칸이 있는 동안 대화 머리는 줄바꿈 0(flex-wrap: nowrap)과 3rem 바닥을 지켜 한 줄을 유지한다(r4 High 1).
+    const wideBlock = mediaBlock(TRY_ON_CSS, "@media (width >= 600px)");
+    expect(ruleBody(wideBlock, ".channel-head:has([data-try-on-slot])")).toContain("flex-wrap: nowrap");
+    expect(ruleBody(wideBlock, ".channel-head:has([data-try-on-slot]) .channel-head-body")).toContain(
+      "min-inline-size: 3rem"
+    );
+
+    // 넓은 창 아이콘 전용 칩: 32×32(--spacing-control), 패딩 0.
+    const iconChip = ruleBody(TRY_ON_CSS, ".try-on-head-chip-icon");
+    expect(iconChip).toContain("inline-size: var(--spacing-control)");
+    expect(iconChip).toContain("block-size: var(--spacing-control)");
+    expect(iconChip).toContain("min-inline-size: var(--spacing-control)");
+    expect(iconChip).toContain("padding: 0");
+
     // 폰 원형 칩: 보이는 면 = 누름 면 = 44×44(--tap-target), 아래 시트 단추 = 48px(transform: none).
     expect(tokenPx("--tap-target")).toBe(44);
     const phoneChip = ruleBody(TRY_ON_CSS, ".try-on-head-chip-phone");

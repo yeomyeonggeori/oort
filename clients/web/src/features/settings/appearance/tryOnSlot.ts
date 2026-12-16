@@ -5,8 +5,8 @@ import { useEffectiveAppearance } from "@/design/theme";
 // 입어 보기 머리 칸 규격 · 크기 고름 · 덮는 판 우선순위 (#6245, owner 2026-12-16 확정 ②).
 //
 // 1. 꼴 고름(Q2 가): 제목은 지금 폭을 지키고, 칸은 남는 자리만 써서
-//    알약(322) → 줄인 알약(236) → 칩(78×32 / 폰 44×44) 차례로 작아진다.
-//    칩조차 안 들어갈 때만 제목이 칩 몫(칩 + 간격)만큼 양보한다.
+//    알약(322) → 줄인 알약(236) → 칩(아이콘 + 짧은 말) → 아이콘만(32×32 / 폰 44×44) 차례로 작아진다.
+//    아이콘만조차 안 들어갈 때만 제목이 최소 몫만큼 양보하며, 머리는 언제나 한 줄을 지킨다.
 // 2. 덮는 판 우선순위: 스레드 · 작업 패널(900 미만 또는 몰입 배치) · 관제 서랍 ·
 //    터미널 전체 화면이 라우트를 덮으면 칸은 덮은 판의 머리로 옮겨 가고,
 //    밑에 깔린 라우트의 칸은 DOM에서 물러나 중복 0을 지킨다.
@@ -18,13 +18,21 @@ export const TRY_ON_PANE_OVERLAY_QUERY = "(width < 900px)";
 export const TRY_ON_PILL_WIDTH = 322;
 export const TRY_ON_COMPACT_WIDTH = 236;
 export const TRY_ON_CHIP_WIDTH = 78;
+export const TRY_ON_ICON_CHIP_WIDTH = 32;
 export const TRY_ON_PHONE_CHIP_SIZE = 44;
 export const TRY_ON_UNDO_PILL_MIN_WIDTH = 236;
 export const TRY_ON_UNDO_CHIP_WIDTH = 92;
 export const TRY_ON_REVERTED_MIN_WIDTH = 236;
+export const TRY_ON_REVERTED_CHIP_WIDTH = 48;
 
 export type TryOnHeadForm = "pill" | "compact" | "chip";
+export type TryOnChipDensity = "labeled" | "icon";
 export type TryOnHeadKind = "try-on" | "undo" | "reverted";
+
+export interface TryOnFormThresholds {
+  readonly pill?: number;
+  readonly compact?: number;
+}
 
 export type TryOnSlotLayer =
   | "route"
@@ -44,31 +52,67 @@ export interface PickTryOnHeadFormInput {
   readonly pillOpen: boolean;
   readonly availableWidth: number;
   readonly kind: TryOnHeadKind;
+  /** 현재 글자 크기 · 언어에서 실측한 각 꼴의 폭(px). 기본 규격보다 크면 큰 값을 문턱으로 쓴다. */
+  readonly thresholds?: TryOnFormThresholds;
 }
 
 /**
  * 머리 줄의 남는 폭에서 머리 높이가 바뀌지 않는 가장 큰 꼴을 고른다.
  * - 폰 폭(< 600px): 늘 44×44 칩(누르면 아래 시트).
- * - 넓은 창 입어 보기: 빛줄기로 접었으면(`!pillOpen`) 칩, 아니면 322 → 236 → 칩.
- * - 넓은 창 되돌리기 · 되돌림 알림: 236 이상이면 알약, 모자라면 칩.
+ * - 넓은 창 입어 보기: 빛줄기로 접었으면(`!pillOpen`) 칩, 아니면 322 → 236 → 칩(실측 폭이 더 크면 실측 폭 기준).
+ * - 넓은 창 되돌리기 · 되돌림 알림: 236(또는 실측 폭) 이상이면 알약, 모자라면 칩.
  */
 export function pickTryOnHeadForm({
   isPhone,
   pillOpen,
   availableWidth,
   kind,
+  thresholds,
 }: PickTryOnHeadFormInput): TryOnHeadForm {
   if (isPhone) return "chip";
   if (kind === "try-on") {
     if (!pillOpen) return "chip";
-    if (availableWidth >= TRY_ON_PILL_WIDTH) return "pill";
-    if (availableWidth >= TRY_ON_COMPACT_WIDTH) return "compact";
+    const pillMin = Math.max(TRY_ON_PILL_WIDTH, thresholds?.pill ?? 0);
+    const compactMin = Math.max(TRY_ON_COMPACT_WIDTH, thresholds?.compact ?? 0);
+    if (availableWidth >= pillMin) return "pill";
+    if (availableWidth >= compactMin) return "compact";
     return "chip";
   }
   if (kind === "undo") {
-    return availableWidth >= TRY_ON_UNDO_PILL_MIN_WIDTH ? "pill" : "chip";
+    const undoMin = Math.max(TRY_ON_UNDO_PILL_MIN_WIDTH, thresholds?.pill ?? 0);
+    return availableWidth >= undoMin ? "pill" : "chip";
   }
-  return availableWidth >= TRY_ON_REVERTED_MIN_WIDTH ? "pill" : "chip";
+  const revertedMin = Math.max(TRY_ON_REVERTED_MIN_WIDTH, thresholds?.pill ?? 0);
+  return availableWidth >= revertedMin ? "pill" : "chip";
+}
+
+export interface PickTryOnChipDensityInput {
+  readonly isPhone: boolean;
+  readonly availableWidth: number;
+  readonly kind: TryOnHeadKind;
+  /** 현재 글자 크기 · 언어에서 실측한 아이콘 + 짧은 말 칩의 폭(px). */
+  readonly labeledWidth?: number;
+}
+
+/**
+ * 칩 꼴일 때 아이콘 + 짧은 말(`labeled`)이 남는 폭에 들어가면 그대로,
+ * 그조차 모자라면 아이콘만(`icon`, 32×32)으로 한 단계 더 줄여 머리를 한 줄로 지킨다.
+ */
+export function pickTryOnChipDensity({
+  isPhone,
+  availableWidth,
+  kind,
+  labeledWidth,
+}: PickTryOnChipDensityInput): TryOnChipDensity {
+  if (isPhone) return "icon";
+  const baseMin =
+    kind === "undo"
+      ? TRY_ON_UNDO_CHIP_WIDTH
+      : kind === "reverted"
+        ? TRY_ON_REVERTED_CHIP_WIDTH
+        : TRY_ON_CHIP_WIDTH;
+  const needed = Math.max(baseMin, labeledWidth ?? 0);
+  return availableWidth >= needed ? "labeled" : "icon";
 }
 
 function readMediaMatch(query: string): boolean {
@@ -211,7 +255,60 @@ function isPureFlexSpacer(el: HTMLElement): boolean {
 function measureElementNaturalWidth(el: HTMLElement): number {
   const rectWidth = Math.ceil(el.getBoundingClientRect().width);
   const scrollWidth = Math.ceil(el.scrollWidth);
-  return Math.max(rectWidth, scrollWidth);
+  let natural = Math.max(rectWidth, scrollWidth);
+  if (el.matches("h1, h2")) {
+    const interactive = el.querySelector<HTMLElement>("button, a");
+    if (interactive && !isHiddenElement(interactive)) {
+      natural = Math.max(
+        natural,
+        Math.ceil(interactive.getBoundingClientRect().width),
+        Math.ceil(interactive.scrollWidth)
+      );
+    }
+  }
+  return natural;
+}
+
+/**
+ * 가로 `flex-wrap` 묶음(`channel-header-controls` · `FilterTabs` 등)이 일시적으로
+ * 두 줄로 접혀 있더라도, 한 줄에 설 때 필요한 본래 폭을 잰다.
+ */
+function measureSingleLineWidth(el: HTMLElement, depth = 0): number {
+  const rectWidth = Math.ceil(el.getBoundingClientRect().width);
+  if (depth >= 2) return rectWidth;
+  const style = getComputedStyle(el);
+  if (
+    style.display.includes("flex") &&
+    !style.flexDirection.startsWith("column") &&
+    style.flexWrap !== "nowrap"
+  ) {
+    const gap = parsePx(style.columnGap) || parsePx(style.gap);
+    const pad = parsePx(style.paddingLeft) + parsePx(style.paddingRight);
+    let sum = 0;
+    let count = 0;
+    for (const rawChild of Array.from(el.children)) {
+      if (!(rawChild instanceof HTMLElement) || isHiddenElement(rawChild) || isPureFlexSpacer(rawChild)) {
+        continue;
+      }
+      const w = measureSingleLineWidth(rawChild, depth + 1);
+      if (w <= 0) continue;
+      sum += w;
+      count += 1;
+    }
+    if (count > 0) {
+      const singleLine = sum + (count > 1 ? gap * (count - 1) : 0) + pad;
+      return Math.max(rectWidth, singleLine);
+    }
+  }
+  return rectWidth;
+}
+
+/** 현재 렌더된 입어 보기 칸의 실제 가로 폭(px). 레이아웃이 0인 jsdom 기본값에서는 null을 돌린다. */
+export function measureSlotNaturalWidth(slotEl: HTMLElement): number | null {
+  const rectWidth = Math.ceil(slotEl.getBoundingClientRect().width);
+  const scrollWidth = Math.ceil(slotEl.scrollWidth);
+  const width = Math.max(rectWidth, scrollWidth);
+  return width > 0 ? width : null;
 }
 
 /**
@@ -286,7 +383,7 @@ function measureSiblingWidth(el: HTMLElement): number {
       return sum;
     }
   }
-  return Math.ceil(el.getBoundingClientRect().width);
+  return measureSingleLineWidth(el);
 }
 
 export interface HeaderRowContext {
@@ -335,29 +432,50 @@ export function measureHeaderSpareWidth(slotEl: HTMLElement): number | null {
   const branchRect = branch.getBoundingClientRect();
   const branchHasBox = branchRect.height > 0;
 
+  const visibleChildren = Array.from(row.children).filter(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement && !isHiddenElement(child) && !isPureFlexSpacer(child)
+  );
+  const branchIndex = visibleChildren.indexOf(branch);
+
   let used = 0;
   let sameRowItems = 1; // branch 자리 1개 포함
+  let lineOneWithoutSlot = 0;
+  let lineOneItems = 0;
 
-  for (const rawChild of Array.from(row.children)) {
-    if (!(rawChild instanceof HTMLElement) || rawChild === branch) continue;
-    if (isHiddenElement(rawChild) || isPureFlexSpacer(rawChild)) continue;
-    // 인박스 900처럼 `FilterTabs`가 이미 둘째 줄로 내려간 형제는 첫 줄 폭에서 빼지 않는다.
-    const childRect = rawChild.getBoundingClientRect();
-    if (branchHasBox && childRect.height > 0 && childRect.top >= branchRect.bottom - 2) {
+  for (let i = 0; i < visibleChildren.length; i += 1) {
+    const child = visibleChildren[i]!;
+    if (child === branch) continue;
+    const w = measureSiblingWidth(child);
+
+    // branch 앞쪽 형제(제목 등)는 branch가 둘째 줄로 내려가 있더라도 한 줄 기준 폭에서 반드시 뺀다(r4 High 1).
+    if (branchIndex < 0 || i < branchIndex) {
+      used += w;
+      sameRowItems += 1;
+      lineOneWithoutSlot += (lineOneItems > 0 ? rowGap : 0) + w;
+      lineOneItems += 1;
       continue;
     }
-    if (branchHasBox && childRect.height > 0 && childRect.bottom <= branchRect.top + 2) {
+
+    // branch 뒤쪽 형제(인박스 FilterTabs 등)는 알약 없이도 첫 줄에 못 서는 폭일 때만(이미 2줄) 건너뛴다.
+    // 알약이 크다는 이유로만 아래로 밀렸다면 첫 줄 폭에서 빼서 알약이 스스로 줄어들게 한다.
+    const childRect = child.getBoundingClientRect();
+    const isBelowBranch = branchHasBox && childRect.height > 0 && childRect.top >= branchRect.bottom - 2;
+    const nextLineOne = lineOneWithoutSlot + (lineOneItems > 0 ? rowGap : 0) + w;
+    if (isBelowBranch && nextLineOne > rowInner) {
       continue;
     }
-    used += measureSiblingWidth(rawChild);
+    used += w;
     sameRowItems += 1;
+    lineOneWithoutSlot = nextLineOne;
+    lineOneItems += 1;
   }
 
   if (sameRowItems > 1) {
     used += rowGap * (sameRowItems - 1);
   }
 
-  // `branch`가 `channel-head-tools` 같은 묶음이면 `slotEl`을 뺀 나머지 단추 폭 + 틈도 뺀다.
+  // `branch`가 `channel-head-tools` 같은 묶음이면 `slotEl`을 뺀 나머지 단추의 한 줄 폭 + 틈도 뺀다.
   if (branch !== slotEl) {
     const branchStyle = getComputedStyle(branch);
     const branchGap = parsePx(branchStyle.columnGap) || parsePx(branchStyle.gap);
@@ -366,7 +484,7 @@ export function measureHeaderSpareWidth(slotEl: HTMLElement): number | null {
     for (const rawSibling of Array.from(branch.children)) {
       if (!(rawSibling instanceof HTMLElement) || rawSibling === slotEl) continue;
       if (isHiddenElement(rawSibling) || isPureFlexSpacer(rawSibling)) continue;
-      const w = Math.ceil(rawSibling.getBoundingClientRect().width);
+      const w = measureSingleLineWidth(rawSibling);
       if (w <= 0) continue;
       siblingTools += w;
       siblingCount += 1;

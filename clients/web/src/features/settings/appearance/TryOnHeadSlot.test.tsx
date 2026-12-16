@@ -6,17 +6,24 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { reloadAppearanceForTest } from "@/design/theme";
-import { resetThemeTryOnForTest, startThemeTryOn } from "@/design/themeTryOn";
+import {
+  recordAppliedUndo,
+  resetThemeTryOnForTest,
+  startThemeTryOn,
+} from "@/design/themeTryOn";
 import { reloadUserThemesForTest } from "@/design/userThemes";
 import { ThemeTryOnBar } from "./ThemeTryOnBar";
 import { TryOnHeadSlot } from "./TryOnHeadSlot";
 import {
   TRY_ON_CHIP_WIDTH,
   TRY_ON_COMPACT_WIDTH,
+  TRY_ON_ICON_CHIP_WIDTH,
   TRY_ON_PHONE_CHIP_SIZE,
   TRY_ON_PHONE_QUERY,
   TRY_ON_PILL_WIDTH,
+  TRY_ON_UNDO_CHIP_WIDTH,
   measureHeaderSpareWidth,
+  pickTryOnChipDensity,
   pickTryOnHeadForm,
   resetTryOnSlotRegistryForTest,
 } from "./tryOnSlot";
@@ -400,5 +407,307 @@ describe("입어 보기 대화 머리 안 알약 · 검수가 잴 숫자 (#6245 
     );
     expect(screen.getAllByTestId("theme-try-on-head-slot")).toHaveLength(1);
     expect(screen.getByTestId("route-header").contains(screen.getByTestId("theme-try-on-head-slot"))).toBe(true);
+  });
+
+  it("r4 High 1 회귀: 도구가 둘째 줄로 감겼더라도 제목과 단추의 한 줄 폭을 빼서 알약 → 줄인 알약 → 칩 → 아이콘으로 줄어든다", () => {
+    // 1) 900 #general에서 초기 렌더 때 channel-head-tools가 둘째 줄(top=86)로 내려간 상태.
+    //    예전 코드는 위쪽 channel-head-main(bottom=77 <= 86+2)을 건너뛰어 spare=353(큰 알약)으로 오판했다.
+    const header = document.createElement("header");
+    header.className = "channel-head";
+    const main = document.createElement("div");
+    main.className = "channel-head-main";
+    const icon = document.createElement("span");
+    const body = document.createElement("div");
+    body.className = "channel-head-body";
+    const h1 = document.createElement("h1");
+    h1.textContent = "general";
+    body.append(h1);
+    main.append(icon, body);
+
+    const toolsWrap = document.createElement("div");
+    toolsWrap.className = "channel-head-tools";
+    const slot = document.createElement("div");
+    const controls = document.createElement("div");
+    const btnGroup = document.createElement("div");
+    controls.append(btnGroup);
+    toolsWrap.append(slot, controls);
+    header.append(main, toolsWrap);
+    document.body.appendChild(header);
+
+    const originalGetComputedStyle = window.getComputedStyle;
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
+      const base = originalGetComputedStyle(el);
+      if (el === header) {
+        return { ...base, paddingLeft: "24px", paddingRight: "18px", columnGap: "12px", gap: "12px" } as CSSStyleDeclaration;
+      }
+      if (el === main || el === body || el === toolsWrap) {
+        return { ...base, columnGap: "8px", gap: "8px" } as CSSStyleDeclaration;
+      }
+      if (el === controls) {
+        return {
+          ...base,
+          display: "flex",
+          flexDirection: "row",
+          flexWrap: "wrap",
+          columnGap: "4px",
+          gap: "4px",
+        } as CSSStyleDeclaration;
+      }
+      return base;
+    });
+
+    // toolsWrap이 둘째 줄(top=86)에 있고, controls까지 일시적으로 120px로 줄바꿈된 상황에서도 한 줄 폭(168px)을 쓴다.
+    setBox(header, { left: 0, top: 43, width: 568, height: 72 });
+    setBox(main, { left: 24, top: 49, width: 526, height: 28 });
+    setBox(icon, { left: 24, top: 54, width: 18, height: 18 });
+    setBox(body, { left: 50, top: 52, width: 500, height: 22 });
+    setBox(h1, { left: 50, top: 52, width: 56, height: 22 }, 56);
+    setBox(toolsWrap, { left: 60, top: 86, width: 490, height: 32 });
+    setBox(slot, { left: 60, top: 86, width: 323, height: 32 });
+    setBox(controls, { left: 391, top: 86, width: 120, height: 64 });
+    setBox(btnGroup, { left: 391, top: 86, width: 168, height: 32 });
+
+    const spare900 = measureHeaderSpareWidth(slot);
+    expect(spare900).toBe(526 - (18 + 8 + 56) - 12 - 168 - 8); // 256
+    expect(pickTryOnHeadForm({ isPhone: false, pillOpen: true, availableWidth: spare900!, kind: "try-on" })).toBe(
+      "compact"
+    );
+
+    // 2) 1280 에이전트 화면(r4 캡처 3): 오른쪽 행동 묶음이 둘째 줄로 감겼어도 왼쪽 제목+설명(520px)을 빼서 칩(91px)을 고른다.
+    const agentHeader = document.createElement("header");
+    const agentRow = document.createElement("div");
+    const agentLeft = document.createElement("div");
+    const agentH1 = document.createElement("h1");
+    agentH1.textContent = "에이전트";
+    const agentDesc = document.createElement("p");
+    agentDesc.textContent = "워크스페이스 에이전트를 만들고, 상태와 기억, 작업 이력을 한 곳에서 봐요.";
+    agentLeft.append(agentH1, agentDesc);
+
+    const agentActions = document.createElement("div");
+    const agentSlot = document.createElement("div");
+    const agentCount = document.createElement("span");
+    const agentInvite = document.createElement("button");
+    const agentCreate = document.createElement("button");
+    agentActions.append(agentSlot, agentCount, agentInvite, agentCreate);
+    agentRow.append(agentLeft, agentActions);
+    agentHeader.append(agentRow);
+    document.body.appendChild(agentHeader);
+
+    styleSpy.mockImplementation((el: Element) => {
+      const base = originalGetComputedStyle(el);
+      if (el === agentRow || el === agentActions) {
+        return { ...base, display: "flex", flexDirection: "row", flexWrap: "wrap", columnGap: "12px", gap: "12px" } as CSSStyleDeclaration;
+      }
+      return base;
+    });
+
+    setBox(agentRow, { left: 0, top: 0, width: 916, height: 96 });
+    setBox(agentLeft, { left: 0, top: 0, width: 520, height: 42 });
+    setBox(agentActions, { left: 0, top: 54, width: 640, height: 32 });
+    setBox(agentSlot, { left: 0, top: 54, width: 323, height: 32 });
+    setBox(agentCount, { left: 335, top: 60, width: 25, height: 18 });
+    setBox(agentInvite, { left: 372, top: 54, width: 112, height: 32 });
+    setBox(agentCreate, { left: 496, top: 54, width: 110, height: 32 });
+
+    const spareAgent = measureHeaderSpareWidth(agentSlot);
+    expect(spareAgent).toBe(916 - 520 - 12 - (25 + 112 + 110) - 12 * 3); // 101
+    expect(pickTryOnHeadForm({ isPhone: false, pillOpen: true, availableWidth: spareAgent!, kind: "try-on" })).toBe(
+      "chip"
+    );
+    expect(pickTryOnChipDensity({ isPhone: false, availableWidth: spareAgent!, kind: "try-on", labeledWidth: 88 })).toBe(
+      "labeled"
+    );
+    // 큰 글자에서 남는 폭이 54px로 줄면 아이콘 전용(32×32)으로 한 단계 더 줄어든다.
+    expect(pickTryOnChipDensity({ isPhone: false, availableWidth: 54, kind: "try-on", labeledWidth: 92 })).toBe(
+      "icon"
+    );
+    expect(TRY_ON_ICON_CHIP_WIDTH).toBe(32);
+
+    // 3) 인박스: FilterTabs가 알약 없이 한 줄에 들어가면(536 >= 80+12+380) 밀려 내려갔더라도 뺀다.
+    //    반대로 알약 없이도 한 줄에 못 들어가면(400 < 80+12+380) 건너뛰어 첫 줄 남는 폭을 쓴다.
+    const inboxHeader = document.createElement("header");
+    const inboxTitle = document.createElement("div");
+    const inboxH1 = document.createElement("h1");
+    inboxH1.textContent = "인박스";
+    inboxTitle.append(inboxH1);
+    const inboxSlot = document.createElement("div");
+    const inboxTabs = document.createElement("div");
+    inboxHeader.append(inboxTitle, inboxSlot, inboxTabs);
+    document.body.appendChild(inboxHeader);
+
+    styleSpy.mockImplementation((el: Element) => {
+      const base = originalGetComputedStyle(el);
+      if (el === inboxHeader) {
+        return { ...base, paddingLeft: "16px", paddingRight: "16px", columnGap: "12px", gap: "12px" } as CSSStyleDeclaration;
+      }
+      return base;
+    });
+
+    setBox(inboxHeader, { left: 0, top: 0, width: 568, height: 84 }); // inner 536
+    setBox(inboxTitle, { left: 16, top: 8, width: 80, height: 24 });
+    setBox(inboxSlot, { left: 180, top: 8, width: 323, height: 32 });
+    setBox(inboxTabs, { left: 16, top: 48, width: 380, height: 28 }); // 알약 때문에 밀림
+    expect(measureHeaderSpareWidth(inboxSlot)).toBe(536 - 80 - 380 - 24); // 52 → 아이콘 전용으로 줄어 한 줄 복구
+
+    setBox(inboxHeader, { left: 0, top: 0, width: 432, height: 84 }); // inner 400 (< 80+12+380=472)
+    expect(measureHeaderSpareWidth(inboxSlot)).toBe(400 - 80 - 12); // 308 → 이미 2줄인 탭은 제외
+
+    styleSpy.mockRestore();
+    header.remove();
+    agentHeader.remove();
+    inboxHeader.remove();
+  });
+
+  it("폭 900 기본 · 큰 글자 · 긴 제목에서 TryOnHeadSlot이 실측 폭으로 스스로 줄어 한 줄을 지킨다(접기·다시 열기·적용 포함)", async () => {
+    // 900×700 #general 시뮬레이션: header=568(inner 526), tools=168, gap=12/8.
+    // 기본 글자(title=56 → spare=256): pill=323 → compact(236) 안착, 접기→칩(88), 다시 열기→compact, 적용(undo=238)→pill.
+    // 큰 글자(title=64 → spare=248): pill=339 → compact=252(>248) → 칩(92), 적용(undo=254>248)→칩(98).
+    // 긴 제목(title=270 → spare=42): 칩(92>42) → 아이콘만(32×32), 클릭 시 작은 창 열림.
+    let mode: "default" | "large" | "long-title" = "default";
+    const originalGetComputedStyle = window.getComputedStyle;
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
+      const base = originalGetComputedStyle(el);
+      if (el instanceof HTMLElement) {
+        if (el.classList.contains("channel-head")) {
+          return { ...base, paddingLeft: "24px", paddingRight: "18px", columnGap: "12px", gap: "12px" } as CSSStyleDeclaration;
+        }
+        if (
+          el.classList.contains("channel-head-main") ||
+          el.classList.contains("channel-head-body") ||
+          el.classList.contains("channel-head-tools")
+        ) {
+          return { ...base, columnGap: "8px", gap: "8px" } as CSSStyleDeclaration;
+        }
+        if (el.dataset.testid === "theme-try-on-head-slot") {
+          return { ...base, fontSize: mode === "large" ? "17.0667px" : "16px" } as CSSStyleDeclaration;
+        }
+      }
+      return base;
+    });
+
+    const originalGetRect = HTMLElement.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains("channel-head")) return makeRect(0, 43, 568, 60);
+      if (this.classList.contains("channel-head-main")) return makeRect(24, 55, 200, 32);
+      if (this.dataset.headIcon !== undefined) return makeRect(24, 61, 18, 18);
+      if (this.classList.contains("channel-head-body")) return makeRect(50, 59, 174, 22);
+      if (this.tagName === "H1") {
+        const w = mode === "default" ? 56 : mode === "large" ? 64 : 270;
+        return makeRect(50, 59, w, 22);
+      }
+      if (this.classList.contains("channel-head-tools")) return makeRect(100, 54, 450, 32);
+      if (this.dataset.testid === "channel-header-controls") return makeRect(382, 57, 168, 32);
+      if (this.dataset.testid === "theme-try-on-head-slot") {
+        const slotForm = this.dataset.tryOnSlot;
+        const slotKind = this.dataset.tryOnKind;
+        const chipEl = this.querySelector<HTMLElement>("[data-try-on-chip-density]");
+        const density = chipEl?.dataset.tryOnChipDensity;
+        if (slotKind === "try-on") {
+          if (slotForm === "pill") return makeRect(0, 0, mode === "large" ? 339 : 323, 32);
+          if (slotForm === "compact") return makeRect(0, 0, mode === "large" ? 252 : 236, 32);
+          return makeRect(0, 0, density === "icon" ? 32 : mode === "large" ? 92 : 88, 32);
+        }
+        if (slotKind === "undo") {
+          if (slotForm === "pill") return makeRect(0, 0, mode === "large" ? 254 : 238, 32);
+          return makeRect(0, 0, density === "icon" ? 32 : mode === "large" ? 98 : TRY_ON_UNDO_CHIP_WIDTH, 32);
+        }
+      }
+      return originalGetRect.call(this);
+    });
+
+    try {
+      const renderHost = () =>
+        wrap(
+          <>
+            <ThemeTryOnBar />
+            <header className="channel-head flex min-w-0 flex-wrap items-center gap-y-1 py-row-fixed">
+              <div className="channel-head-main flex items-center gap-2">
+                <span data-head-icon="">#</span>
+                <div className="channel-head-body flex items-center gap-2">
+                  <h1>general</h1>
+                </div>
+              </div>
+              <div className="channel-head-tools flex items-center justify-end gap-2">
+                <TryOnHeadSlot />
+                <div data-testid="channel-header-controls">단추</div>
+              </div>
+            </header>
+          </>
+        );
+
+      const { rerender } = render(renderHost());
+
+      // 1) 폭 900 기본 글자: 시작 → 줄인 알약(236), 접기 → 칩(88), 다시 열기 → 줄인 알약(236).
+      startSampleTryOn();
+      await waitFor(() => {
+        expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnSlot).toBe("compact");
+      });
+      fireEvent.click(screen.getByTestId("theme-try-on-beam"));
+      expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnSlot).toBe("chip");
+      expect(screen.getByTestId("theme-try-on-chip").dataset.tryOnChipDensity).toBe("labeled");
+      fireEvent.click(screen.getByTestId("theme-try-on-beam"));
+      await waitFor(() => {
+        expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnSlot).toBe("compact");
+      });
+
+      // 2) 폭 900 큰 글자: pill(339) · compact(252) 둘 다 spare(248)보다 커서 자동으로 칩(92)으로 줄어든다.
+      mode = "large";
+      act(() => {
+        document.documentElement.dataset.fontSize = "larger";
+        window.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnSlot).toBe("chip");
+        expect(screen.getByTestId("theme-try-on-chip").dataset.tryOnChipDensity).toBe("labeled");
+      });
+
+      // 3) 폭 900 긴 제목(spare=42): 칩(92)도 모자라 아이콘 전용(32×32)으로 줄고, 누르면 작은 창이 열린다.
+      mode = "long-title";
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() => {
+        const chip = screen.getByTestId("theme-try-on-chip");
+        expect(chip.dataset.tryOnChipDensity).toBe("icon");
+        expect(chip.className).toContain("try-on-head-chip-icon");
+        expect(screen.queryByTestId("theme-try-on-remaining")).toBeNull();
+      });
+      fireEvent.click(screen.getByTestId("theme-try-on-chip"));
+      expect(await screen.findByTestId("theme-try-on-popover")).toBeTruthy();
+
+      // 4) 적용 뒤 되돌리기 줄: 기본 글자(238 <= 256)는 알약, 큰 글자(254 > 248)는 칩으로 줄어 한 줄을 지킨다.
+      mode = "default";
+      act(() => {
+        delete document.documentElement.dataset.fontSize;
+        resetThemeTryOnForTest();
+        recordAppliedUndo({
+          sourceKey: "card:att-slot",
+          appliedName: "바다 안개",
+          previous: {},
+          showBar: true,
+        });
+      });
+      rerender(renderHost());
+      await waitFor(() => {
+        expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnKind).toBe("undo");
+        expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnSlot).toBe("pill");
+      });
+
+      mode = "large";
+      act(() => {
+        document.documentElement.dataset.fontSize = "larger";
+        window.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("theme-try-on-head-slot").dataset.tryOnSlot).toBe("chip");
+        expect(screen.getByTestId("theme-undo-chip").dataset.tryOnChipDensity).toBe("labeled");
+      });
+    } finally {
+      delete document.documentElement.dataset.fontSize;
+      rectSpy.mockRestore();
+      styleSpy.mockRestore();
+    }
   });
 });

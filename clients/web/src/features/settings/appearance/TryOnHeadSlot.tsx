@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Shirt } from "lucide-react";
 import { formatTryOnRemaining, tryOnRemainingMs } from "@momo/core/design/themeTryOn";
+import { useEffectiveAppearance } from "@/design/theme";
 import {
   clearAppliedUndo,
   clearRevertedNotice,
@@ -25,6 +26,8 @@ import {
   TRY_ON_PILL_WIDTH,
   findHeaderRowContext,
   measureHeaderSpareWidth,
+  measureSlotNaturalWidth,
+  pickTryOnChipDensity,
   pickTryOnHeadForm,
   useIsPhoneWidth,
   useTryOnSlotOwner,
@@ -46,6 +49,14 @@ import "@/design/appearance/try-on.css";
 // =============================================================================
 
 const UNDO_NAME_SLOT = "\u0000";
+
+interface MeasuredSlotWidths {
+  readonly scope: string;
+  readonly widths: Readonly<Record<string, number>>;
+}
+
+const EMPTY_MEASURED_WIDTHS: Readonly<Record<string, number>> = {};
+const INITIAL_MEASURED: MeasuredSlotWidths = { scope: "", widths: EMPTY_MEASURED_WIDTHS };
 
 function splitAppliedUndoTemplate(templateWithSlot: string): { prefix: string; suffix: string } {
   const idx = templateWithSlot.indexOf(UNDO_NAME_SLOT);
@@ -71,6 +82,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
   const undo = useAppliedUndo();
   const reverted = useRevertedNotice();
   const isPhone = useIsPhoneWidth();
+  const { fontSize } = useEffectiveAppearance();
 
   const kind: TryOnHeadKind | null =
     tryOn !== null
@@ -89,10 +101,12 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
   const [error, setError] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [availableWidth, setAvailableWidth] = useState<number>(TRY_ON_PILL_WIDTH);
+  const [measured, setMeasured] = useState<MeasuredSlotWidths>(INITIAL_MEASURED);
 
   const slotRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
+  const measureRef = useRef<() => void>(() => {});
 
   useRestoreFocusOnClose(isPhone && panelOpen, chipRef);
 
@@ -112,44 +126,18 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
     setPanelOpen(false);
   }, [kind, visible]);
 
-  const measure = useCallback(() => {
-    const el = slotRef.current;
-    if (!el) return;
-    const spare = measureHeaderSpareWidth(el);
-    setAvailableWidth(spare ?? TRY_ON_PILL_WIDTH);
-  }, []);
-
-  // 머리 폭과 제목 길이가 바뀔 때마다 남는 폭을 다시 잰다.
-  useLayoutEffect(() => {
-    if (!visible || isPhone) return;
-    const el = slotRef.current;
-    if (!el) return;
-    measure();
-
-    const ctx = findHeaderRowContext(el);
-    const row = ctx?.row ?? el.parentElement;
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && row) {
-      ro = new ResizeObserver(() => measure());
-      ro.observe(row);
-      for (const child of Array.from(row.children)) {
-        if (child instanceof HTMLElement && child !== ctx?.branch && child !== el) {
-          ro.observe(child);
-        }
-      }
-    }
-    let mo: MutationObserver | null = null;
-    if (typeof MutationObserver !== "undefined" && row) {
-      mo = new MutationObserver(() => measure());
-      mo.observe(row, { childList: true, subtree: true, characterData: true });
-    }
-    window.addEventListener("resize", measure);
-    return () => {
-      ro?.disconnect();
-      mo?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [visible, isPhone, measure, kind]);
+  const contentKey =
+    kind === "try-on" && tryOn !== null
+      ? tryOn.source.origin.kind === "received"
+        ? tryOn.source.origin.from
+        : tryOn.name
+      : kind === "undo" && undo !== null
+        ? undo.appliedName
+        : "";
+  const scopePrefix = `${kind ?? "none"}|${fontSize}|${contentKey}`;
+  const activeWidths = measured.scope.startsWith(`${scopePrefix}|`)
+    ? measured.widths
+    : EMPTY_MEASURED_WIDTHS;
 
   const form =
     kind === null
@@ -159,7 +147,90 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
           pillOpen: tryOn?.pillOpen ?? true,
           availableWidth,
           kind,
+          thresholds: {
+            pill: activeWidths.pill,
+            compact: activeWidths.compact,
+          },
         });
+  const chipDensity =
+    kind === null
+      ? "icon"
+      : pickTryOnChipDensity({
+          isPhone,
+          availableWidth,
+          kind,
+          labeledWidth: activeWidths["chip-labeled"],
+        });
+  const formKey = form === "chip" ? `chip-${chipDensity}` : form;
+
+  const measure = useCallback(() => {
+    const el = slotRef.current;
+    if (!el) return;
+    const spare = measureHeaderSpareWidth(el);
+    const nextAvailable = spare ?? TRY_ON_PILL_WIDTH;
+    setAvailableWidth((prev) => (prev === nextAvailable ? prev : nextAvailable));
+
+    const actual = measureSlotNaturalWidth(el);
+    if (actual !== null) {
+      const domFont = getComputedStyle(el).fontSize;
+      const nextScope = `${scopePrefix}|${domFont}`;
+      setMeasured((prev) => {
+        const base = prev.scope === nextScope ? prev.widths : EMPTY_MEASURED_WIDTHS;
+        const recorded = base[formKey] ?? 0;
+        const nextRecorded = Math.max(recorded, actual);
+        if (prev.scope === nextScope && nextRecorded === recorded) return prev;
+        return { scope: nextScope, widths: { ...base, [formKey]: nextRecorded } };
+      });
+    }
+  }, [scopePrefix, formKey]);
+  measureRef.current = measure;
+
+  // 꼴 · 글자 크기 · 내용 전환 직후 그리기 전에 남는 폭과 실제 꼴 폭을 다시 잰다.
+  useLayoutEffect(() => {
+    if (!visible || isPhone) return;
+    measure();
+  }, [visible, isPhone, measure]);
+
+  // 머리 폭 · 제목 길이 · 루트 글자 크기 속성이 바뀔 때마다 남는 폭을 다시 잰다.
+  useLayoutEffect(() => {
+    if (!visible || isPhone) return;
+    const el = slotRef.current;
+    if (!el) return;
+
+    const trigger = () => measureRef.current();
+    const ctx = findHeaderRowContext(el);
+    const row = ctx?.row ?? el.parentElement;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && row) {
+      ro = new ResizeObserver(trigger);
+      ro.observe(row);
+      for (const child of Array.from(row.children)) {
+        if (child instanceof HTMLElement && child !== ctx?.branch && child !== el) {
+          ro.observe(child);
+        }
+      }
+    }
+    let mo: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined" && row) {
+      mo = new MutationObserver(trigger);
+      mo.observe(row, { childList: true, subtree: true, characterData: true });
+    }
+    let rootMo: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+      rootMo = new MutationObserver(trigger);
+      rootMo.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-font-size", "data-density"],
+      });
+    }
+    window.addEventListener("resize", trigger);
+    return () => {
+      ro?.disconnect();
+      mo?.disconnect();
+      rootMo?.disconnect();
+      window.removeEventListener("resize", trigger);
+    };
+  }, [visible, isPhone, kind]);
 
   useEffect(() => {
     if (form !== "chip" && panelOpen) setPanelOpen(false);
@@ -380,17 +451,25 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
               ref={chipRef}
               type="button"
               variant="ghost"
-              size="sm"
+              size={chipDensity === "icon" ? "icon" : "sm"}
               aria-label={chipLabel}
               aria-expanded={panelOpen}
               data-testid="theme-try-on-chip"
-              className="try-on-head-chip rounded-full border border-line bg-surface font-semibold text-ink shadow-sm"
+              data-try-on-chip-density={chipDensity}
+              className={cn(
+                "try-on-head-chip rounded-full border border-line bg-surface font-semibold text-ink shadow-sm",
+                chipDensity === "icon" && "try-on-head-chip-icon"
+              )}
             >
               <Shirt aria-hidden="true" className="try-on-chip-icon text-signal-text" />
-              <span data-numeric="" data-testid="theme-try-on-remaining">
-                {remaining}
-              </span>
-              <ChevronDown aria-hidden="true" className="try-on-chip-chevron text-ink-muted" />
+              {chipDensity === "labeled" ? (
+                <>
+                  <span data-numeric="" data-testid="theme-try-on-remaining">
+                    {remaining}
+                  </span>
+                  <ChevronDown aria-hidden="true" className="try-on-chip-chevron text-ink-muted" />
+                </>
+              ) : null}
             </Button>
           </PopoverTrigger>
           <PopoverContent
@@ -613,15 +692,23 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
               ref={chipRef}
               type="button"
               variant="ghost"
-              size="sm"
+              size={chipDensity === "icon" ? "icon" : "sm"}
               aria-label={fullUndoLabel}
               aria-expanded={panelOpen}
               data-testid="theme-undo-chip"
-              className="try-on-head-chip try-on-head-chip-undo rounded-full border border-line bg-surface font-semibold text-ink shadow-sm"
+              data-try-on-chip-density={chipDensity}
+              className={cn(
+                "try-on-head-chip try-on-head-chip-undo rounded-full border border-line bg-surface font-semibold text-ink shadow-sm",
+                chipDensity === "icon" && "try-on-head-chip-icon"
+              )}
             >
               <Check aria-hidden="true" className="try-on-chip-icon text-signal-text" />
-              <span className="shrink-0 whitespace-nowrap">{undoStatusBadge}</span>
-              <ChevronDown aria-hidden="true" className="try-on-chip-chevron text-ink-muted" />
+              {chipDensity === "labeled" ? (
+                <>
+                  <span className="shrink-0 whitespace-nowrap">{undoStatusBadge}</span>
+                  <ChevronDown aria-hidden="true" className="try-on-chip-chevron text-ink-muted" />
+                </>
+              ) : null}
             </Button>
           </PopoverTrigger>
           <PopoverContent
@@ -771,14 +858,20 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
             ref={chipRef}
             type="button"
             variant="ghost"
-            size="sm"
+            size={chipDensity === "icon" ? "icon" : "sm"}
             aria-label={revertedText}
             aria-expanded={panelOpen}
             data-testid="theme-reverted-chip"
-            className="try-on-head-chip rounded-full border border-line bg-surface font-semibold text-ink shadow-sm"
+            data-try-on-chip-density={chipDensity}
+            className={cn(
+              "try-on-head-chip rounded-full border border-line bg-surface font-semibold text-ink shadow-sm",
+              chipDensity === "icon" && "try-on-head-chip-icon"
+            )}
           >
             <Check aria-hidden="true" className="try-on-chip-icon text-signal-text" />
-            <ChevronDown aria-hidden="true" className="try-on-chip-chevron text-ink-muted" />
+            {chipDensity === "labeled" ? (
+              <ChevronDown aria-hidden="true" className="try-on-chip-chevron text-ink-muted" />
+            ) : null}
           </Button>
         </PopoverTrigger>
         <PopoverContent

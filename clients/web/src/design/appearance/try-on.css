@@ -129,9 +129,15 @@
     margin-block: calc(var(--spacing-row-fixed) * -1);
   }
 
-  /* 900px 스레드 열림(머리 368px)처럼 칩조차 제목 최소 폭(8자)과 부딪히는 좁은 머리에서는
-   * 제목이 칩 몫만큼만 양보하고 머리는 한 줄을 지킨다(줄바꿈 0 · 높이 변화 0). */
-  .channel-head:has([data-try-on-slot="chip"]) .channel-head-body {
+  /* 넓은 창에서 입어 보기 칸이 열려 있는 동안 대화 머리는 한 줄을 지킨다(줄바꿈 0 · 높이 변화 0).
+   * 제목 본래 폭은 tryOnSlot.ts가 남는 폭에서 먼저 빼 알약 → 줄인 알약 → 칩 → 아이콘으로 줄이며,
+   * 짧은 제목(#general · #엔진)이 8자 바닥(--text-heading × 8) 때문에 도구를 둘째 줄로 밀지 않게
+   * 제목 칸의 최소 바닥을 3rem으로 낮춘다. */
+  .channel-head:has([data-try-on-slot]) {
+    flex-wrap: nowrap;
+  }
+
+  .channel-head:has([data-try-on-slot]) .channel-head-body {
     min-inline-size: 3rem;
   }
 }
@@ -192,6 +198,14 @@
 .try-on-head-chip .try-on-chip-chevron {
   inline-size: var(--spacing-3);
   block-size: var(--spacing-3);
+}
+
+/* 넓은 창에서 칩 글자(시간 · 적용됨)조차 자리가 모자랄 때 물러나는 32×32 아이콘 전용 칩. */
+.try-on-head-chip-icon {
+  inline-size: var(--spacing-control);
+  block-size: var(--spacing-control);
+  min-inline-size: var(--spacing-control);
+  padding: 0;
 }
 
 /* 폰 폭(390) 원형 칩: 보이는 면 = 누름 면 = 44×44(--tap-target). */
