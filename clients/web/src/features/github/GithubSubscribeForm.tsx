@@ -94,6 +94,19 @@ export function GithubSubscribeForm({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const submitRef = useRef<HTMLButtonElement | null>(null);
+  // React Query의 isPending 알림은 타이머로 미뤄지므로 요청 시작 직전 동기 잠금을 먼저 세운다(#7487).
+  const inFlightRef = useRef(false);
+  const [inFlight, setInFlight] = useState(false);
+  const confirmingRef = useRef(false);
+  const onBusyChangeRef = useRef(onBusyChange);
+  onBusyChangeRef.current = onBusyChange;
+
+  const releaseInFlight = useCallback(() => {
+    if (!inFlightRef.current) return;
+    inFlightRef.current = false;
+    setInFlight(false);
+    onBusyChangeRef.current?.(false);
+  }, []);
 
   const repositories = installation?.repositories ?? [];
   const repositoryName =
@@ -124,6 +137,7 @@ export function GithubSubscribeForm({
             }
       ),
     onSuccess: (subscription) => {
+      releaseInFlight();
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
       setStep("form");
       setFrozen(null);
@@ -134,6 +148,7 @@ export function GithubSubscribeForm({
       onSubscribed?.(subscription);
     },
     onError: (error) => {
+      releaseInFlight();
       if (isPrivateConfirmationRequired(error)) {
         // 서버가 먼저 막았다: 같은 확인 장면으로 간다. 오류 문장을 따로 세우지 않는다.
         freeze();
@@ -143,42 +158,77 @@ export function GithubSubscribeForm({
       }
       setMessage(githubFailureMessage(formatMessage, "subscribe", error));
     },
+    onSettled: () => {
+      releaseInFlight();
+    },
   });
 
-  const busy = subscribe.isPending;
+  const busy = inFlight;
   const confirming = step === "confirm" && frozen !== null;
+  confirmingRef.current = confirming;
   const restoreSubmitFocusRef = useRef(false);
 
+  const startSubscribe = useCallback(
+    (confirmPrivate: boolean) => {
+      if (inFlightRef.current || offline) return;
+      inFlightRef.current = true;
+      setInFlight(true);
+      onBusyChangeRef.current?.(true);
+      try {
+        subscribe.mutate(confirmPrivate);
+      } catch (error) {
+        releaseInFlight();
+        throw error;
+      }
+    },
+    [offline, releaseInFlight, subscribe]
+  );
+
   const cancelConfirm = useCallback(() => {
-    if (!confirming || busy) return;
+    if (!confirmingRef.current || inFlightRef.current) return;
     restoreSubmitFocusRef.current = true;
     setStep("form");
     setFrozen(null);
     setMessage(null);
-  }, [confirming, busy]);
+  }, []);
 
   useEffect(() => {
     if (step !== "form" || !restoreSubmitFocusRef.current) return;
     restoreSubmitFocusRef.current = false;
-    submitRef.current?.focus({ preventScroll: true });
+    // 확인 단계가 폼보다 짧아 스크롤이 위로 접힌 좁은 창에서도 제출 단추가 보이도록 스크롤을 막지 않는다.
+    submitRef.current?.focus();
   }, [step]);
 
   if (stageControlRef) {
-    stageControlRef.current = { confirming, busy, cancelConfirm };
+    stageControlRef.current = {
+      confirming,
+      get busy() {
+        return inFlightRef.current;
+      },
+      cancelConfirm,
+    };
   }
 
   useEffect(() => {
-    onBusyChange?.(busy);
-  }, [busy, onBusyChange]);
-
-  useEffect(() => {
     return () => {
+      if (inFlightRef.current) {
+        if (stageControlRef) {
+          stageControlRef.current = {
+            confirming: false,
+            get busy() {
+              return inFlightRef.current;
+            },
+            cancelConfirm: () => undefined,
+          };
+        }
+        return;
+      }
       if (stageControlRef) {
         stageControlRef.current = { confirming: false, busy: false, cancelConfirm: () => undefined };
       }
-      onBusyChange?.(false);
+      onBusyChangeRef.current?.(false);
     };
-  }, [stageControlRef, onBusyChange]);
+  }, [stageControlRef]);
 
   // 상위 창(ChannelGithubDialog)이 닫기 경로를 한곳에서 맡지 않는 단독 렌더에서만 Esc 폴백을 건다.
   useEffect(() => {
@@ -215,7 +265,7 @@ export function GithubSubscribeForm({
   }
 
   function submit() {
-    if (busy || offline || installation === undefined) return;
+    if (inFlightRef.current || offline || installation === undefined) return;
     setDone(null);
     setMessage(null);
     if (repositoryName === null) {
@@ -233,7 +283,7 @@ export function GithubSubscribeForm({
       setStep("confirm");
       return;
     }
-    subscribe.mutate(false);
+    startSubscribe(false);
   }
 
   if (installation === undefined) return null;
@@ -262,8 +312,7 @@ export function GithubSubscribeForm({
           lockedReason={offline ? <BlockedReason frame="subscribe" /> : undefined}
           onCancel={cancelConfirm}
           onConfirm={() => {
-            if (busy || offline) return;
-            subscribe.mutate(true);
+            startSubscribe(true);
           }}
           testId="github-private-confirm"
           cancelTestId="github-private-cancel"

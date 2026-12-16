@@ -22,6 +22,7 @@ import {
   githubFailureMessage,
   reconfirmInput,
   type GithubSubscription,
+  type GithubWorkspaceOverview,
 } from "@momo/core/features/github/model";
 import type { Channel } from "@momo/core/lib/api";
 import { GithubLoadFailure } from "./GithubStates";
@@ -59,29 +60,84 @@ export function ChannelGithubDialog({
   const overview = useGithubOverview(workspaceId, open, channel.id);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [subscribeBusy, setSubscribeBusy] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [reconfirmingId, setReconfirmingId] = useState<string | null>(null);
+  const removeInFlightRef = useRef(false);
+  const reconfirmInFlightRef = useRef(false);
+  const lastUsableOverviewRef = useRef<GithubWorkspaceOverview | undefined>(undefined);
   const subscribeStageRef = useRef<GithubSubscribeStageControl>({
     confirming: false,
     busy: false,
     cancelConfirm: () => undefined,
   });
+
+  const releaseRemove = () => {
+    if (!removeInFlightRef.current) return;
+    removeInFlightRef.current = false;
+    setRemovingId(null);
+  };
+  const releaseReconfirm = () => {
+    if (!reconfirmInFlightRef.current) return;
+    reconfirmInFlightRef.current = false;
+    setReconfirmingId(null);
+  };
+
   const remove = useMutation({
     mutationFn: (subscriptionId: string) => unsubscribeGithub(workspaceId, subscriptionId),
     onSuccess: () => {
+      releaseRemove();
       setRemoveError(null);
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setRemoveError(githubFailureMessage(formatMessage, "unsubscribe", error)),
+    onError: (error) => {
+      releaseRemove();
+      setRemoveError(githubFailureMessage(formatMessage, "unsubscribe", error));
+    },
+    onSettled: () => {
+      releaseRemove();
+    },
   });
 
   const reconfirm = useMutation({
     mutationFn: (subscription: GithubSubscription) =>
       subscribeGithub(workspaceId, reconfirmInput(subscription)),
     onSuccess: () => {
+      releaseReconfirm();
       setRemoveError(null);
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setRemoveError(githubFailureMessage(formatMessage, "subscribe", error)),
+    onError: (error) => {
+      releaseReconfirm();
+      setRemoveError(githubFailureMessage(formatMessage, "subscribe", error));
+    },
+    onSettled: () => {
+      releaseReconfirm();
+    },
   });
+
+  const startRemove = (subscriptionId: string) => {
+    if (removeInFlightRef.current || offline) return;
+    removeInFlightRef.current = true;
+    setRemovingId(subscriptionId);
+    try {
+      remove.mutate(subscriptionId);
+    } catch (error) {
+      releaseRemove();
+      throw error;
+    }
+  };
+
+  const startReconfirm = (subscription: GithubSubscription) => {
+    if (reconfirmInFlightRef.current || offline) return;
+    reconfirmInFlightRef.current = true;
+    setReconfirmingId(subscription.id);
+    try {
+      reconfirm.mutate(subscription);
+    } catch (error) {
+      releaseReconfirm();
+      throw error;
+    }
+  };
 
   const data = overview.data;
   // 서버가 `?channelId=` 로 거르지 못하는 옛 응답에도 이 채널 것만 보인다.
@@ -89,9 +145,18 @@ export function ChannelGithubDialog({
     (subscription) => subscription.channelId.toLowerCase() === channel.id.toLowerCase()
   );
   const hasUsableInstallation = (data?.installations ?? []).some((installation) => !installation.suspended);
-  const dialogBusy = subscribeBusy || remove.isPending || reconfirm.isPending;
+  if (data !== undefined && data.appRegistered && hasUsableInstallation) {
+    lastUsableOverviewRef.current = data;
+  }
+  const usableOverview =
+    data !== undefined && data.appRegistered && hasUsableInstallation
+      ? data
+      : subscribeBusy || subscribeStageRef.current.busy
+        ? lastUsableOverviewRef.current
+        : undefined;
+  const dialogBusy = subscribeBusy || removingId !== null || reconfirmingId !== null;
   const isBusy = () =>
-    subscribeStageRef.current.busy || remove.isPending || reconfirm.isPending;
+    subscribeStageRef.current.busy || removeInFlightRef.current || reconfirmInFlightRef.current;
 
   // 닫는 길(Esc · 바깥 누름 · 닫기 단추 · 외부 진입 해제)을 한곳에서 관리한다:
   // 요청 중에는 창을 유지해 결과를 놓치거나 중복 요청하지 않게 한다(#7487).
@@ -135,77 +200,88 @@ export function ChannelGithubDialog({
           </DialogDescription>
         </div>
 
-        {overview.isPending ? (
+        {overview.isPending && data === undefined ? (
           <Skeleton ready={false} rows={3} />
-        ) : overview.isError || data === undefined ? (
+        ) : data === undefined ? (
           <GithubLoadFailure
             error={overview.error}
             onRetry={() => void overview.refetch()}
             testId="channel-github-load"
           />
-        ) : !data.appRegistered ? (
-          <EmptyInvite
-            className="px-0"
-            headline="이 서버에는 아직 GitHub 앱이 없어요"
-            detail="서버를 관리하는 분이 먼저 앱을 만들어야 해요."
-            actions={
-              <Button asChild variant="secondary" size="sm">
-                <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
-                  GitHub 설정 열기
-                </Link>
-              </Button>
-            }
-            testId="channel-github-no-app"
-          />
-        ) : !hasUsableInstallation ? (
-          <EmptyInvite
-            className="px-0"
-            headline="연결된 GitHub 계정이 없어요"
-            detail="먼저 이 워크스페이스에 GitHub 계정을 연결해야 저장소를 고를 수 있어요."
-            actions={
-              <Button asChild variant="secondary" size="sm">
-                <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
-                  GitHub 연결하러 가기
-                </Link>
-              </Button>
-            }
-            testId="channel-github-no-installation"
-          />
         ) : (
-          <div className="flex min-w-0 flex-col gap-4">
-            <section className="flex min-w-0 flex-col gap-1" aria-label="이 채널의 구독">
-              <h3 className="text-body font-semibold text-ink">이 채널의 구독</h3>
-              {mine.length === 0 ? (
-                <p className="break-keep text-meta text-ink-muted" data-testid="channel-github-empty">
-                  아직 구독한 저장소가 없어요. 아래에서 저장소를 골라 더해요.
-                </p>
-              ) : (
-                <GithubSubscriptionList
-                  subscriptions={mine}
-                  onRemove={(subscription) => remove.mutate(subscription.id)}
-                  onReconfirm={(subscription) => reconfirm.mutate(subscription)}
-                  reconfirmingId={reconfirm.isPending ? (reconfirm.variables?.id ?? null) : null}
-                  removingId={remove.isPending ? (remove.variables ?? null) : null}
-                  offline={offline}
-                />
-              )}
-              {removeError !== null && (
-                <InlineBanner message={removeError} testId="channel-github-remove-error" />
-              )}
-            </section>
-            <section className="flex min-w-0 flex-col gap-2" aria-label="저장소 더하기">
-              <h3 className="text-body font-semibold text-ink">저장소 더하기</h3>
-              <GithubSubscribeForm
-                workspaceId={workspaceId}
-                channel={channel}
-                channelTitle={channelTitle}
-                overview={data}
-                offline={offline}
-                stageControlRef={subscribeStageRef}
-                onBusyChange={setSubscribeBusy}
+          <>
+            {overview.isError && (
+              <GithubLoadFailure
+                error={overview.error}
+                onRetry={() => void overview.refetch()}
+                testId="channel-github-load"
               />
-            </section>
-          </div>
+            )}
+            {usableOverview !== undefined ? (
+              <div className="flex min-w-0 flex-col gap-4">
+                <section className="flex min-w-0 flex-col gap-1" aria-label="이 채널의 구독">
+                  <h3 className="text-body font-semibold text-ink">이 채널의 구독</h3>
+                  {mine.length === 0 ? (
+                    <p className="break-keep text-meta text-ink-muted" data-testid="channel-github-empty">
+                      아직 구독한 저장소가 없어요. 아래에서 저장소를 골라 더해요.
+                    </p>
+                  ) : (
+                    <GithubSubscriptionList
+                      subscriptions={mine}
+                      onRemove={(subscription) => startRemove(subscription.id)}
+                      onReconfirm={(subscription) => startReconfirm(subscription)}
+                      reconfirmingId={reconfirmingId}
+                      removingId={removingId}
+                      offline={offline}
+                    />
+                  )}
+                  {removeError !== null && (
+                    <InlineBanner message={removeError} testId="channel-github-remove-error" />
+                  )}
+                </section>
+                <section className="flex min-w-0 flex-col gap-2" aria-label="저장소 더하기">
+                  <h3 className="text-body font-semibold text-ink">저장소 더하기</h3>
+                  <GithubSubscribeForm
+                    workspaceId={workspaceId}
+                    channel={channel}
+                    channelTitle={channelTitle}
+                    overview={usableOverview}
+                    offline={offline}
+                    stageControlRef={subscribeStageRef}
+                    onBusyChange={setSubscribeBusy}
+                  />
+                </section>
+              </div>
+            ) : !data.appRegistered ? (
+              <EmptyInvite
+                className="px-0"
+                headline="이 서버에는 아직 GitHub 앱이 없어요"
+                detail="서버를 관리하는 분이 먼저 앱을 만들어야 해요."
+                actions={
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
+                      GitHub 설정 열기
+                    </Link>
+                  </Button>
+                }
+                testId="channel-github-no-app"
+              />
+            ) : (
+              <EmptyInvite
+                className="px-0"
+                headline="연결된 GitHub 계정이 없어요"
+                detail="먼저 이 워크스페이스에 GitHub 계정을 연결해야 저장소를 고를 수 있어요."
+                actions={
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
+                      GitHub 연결하러 가기
+                    </Link>
+                  </Button>
+                }
+                testId="channel-github-no-installation"
+              />
+            )}
+          </>
         )}
 
         <div className="flex justify-end">

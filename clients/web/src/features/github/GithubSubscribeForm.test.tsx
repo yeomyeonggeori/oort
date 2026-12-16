@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import type { GithubWorkspaceOverview } from "@momo/core/features/github/model";
@@ -187,6 +187,83 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     resolveSub(SAVED);
     await flush();
     expect(q("github-private-confirm")).toBeNull();
+  });
+
+  it("단독 폼에서도 첫 확정 직후 화면 갱신 전 중복 확정·취소·Esc를 즉시 막고 성공·실패 모두에서 잠금을 푼다 (#7487)", async () => {
+    let rejectFirst!: (error: unknown) => void;
+    let resolveSecond!: (value: typeof SAVED) => void;
+    subscribeGithub
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<typeof SAVED>((resolve) => {
+            resolveSecond = resolve;
+          })
+      );
+
+    render();
+    pickRepo("yeomyeonggeori/billing-internal");
+    submit();
+    await flush();
+    await waitUntilArmed("github-private-accept");
+
+    const accept = q<HTMLButtonElement>("github-private-accept")!;
+    const cancel = q<HTMLButtonElement>("github-private-cancel")!;
+
+    // 첫 호출 직후 flush() 없이 같은 틱에서 중복 확정·취소·Esc를 곧장 보낸다.
+    act(() => {
+      accept.click();
+      accept.click();
+      cancel.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    expect(q("github-private-confirm")).not.toBeNull();
+    expect(q("github-private-cancel")?.getAttribute("aria-disabled")).toBe("true");
+
+    // 첫 호출이 실행된 직후(setTimeout 전)에도 중복 확정·취소·Esc가 모두 막힌다.
+    act(() => {
+      accept.click();
+      cancel.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    expect(q("github-private-confirm")).not.toBeNull();
+
+    // 실패하면 오류 문장이 보이고 잠금이 풀려 재시도가 가능하다.
+    act(() => {
+      rejectFirst(new ApiError(404, "server wording leaks", "repository_not_in_installation"));
+    });
+    await flush();
+    expect(q("github-subscribe-error")?.getAttribute("role")).toBe("alert");
+    expect(q("github-private-cancel")?.getAttribute("aria-disabled")).toBeNull();
+
+    // 재시도 역시 첫 호출 직후 동기 잠금이 작동하고 성공하면 잠금이 풀려 폼으로 돌아온다.
+    act(() => {
+      q<HTMLButtonElement>("github-private-accept")!.click();
+      q<HTMLButtonElement>("github-private-accept")!.click();
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(subscribeGithub).toHaveBeenCalledTimes(2);
+    expect(q("github-private-confirm")).not.toBeNull();
+
+    act(() => {
+      resolveSecond(SAVED);
+    });
+    await flush();
+    expect(q("github-private-confirm")).toBeNull();
+    expect(q("github-subscribe-done")?.textContent).toContain("yeomyeonggeori/oort");
+    expect(q("github-subscribe-submit")?.getAttribute("aria-busy")).toBeNull();
   });
 
   it("우리 눈에는 공개였는데 서버가 409 로 막으면 같은 확인 장면으로 간다", async () => {

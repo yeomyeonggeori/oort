@@ -368,10 +368,15 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     }
     expect(CONFIRM_ARM_MS).toBe(500);
     const confirm = screen.getByTestId("c-confirm");
+    expect(confirm).toBeInstanceOf(HTMLButtonElement);
+    expect((confirm as HTMLButtonElement).type).toBe("button");
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    expect(confirm.tabIndex).toBe(0);
     const look = { className: confirm.className, disabled: confirm.getAttribute("aria-disabled") };
     // 브라우저 기본 <button> 키보드 활성화 계약: Enter는 keydown이 막히지 않으면, Space는 keydown·keyup이 막히지 않으면 클릭을 일으킨다.
     const activateByKey = (key: "Enter" | " ") => {
       confirm.focus();
+      expect(document.activeElement).toBe(confirm);
       const downAllowed = fireEvent.keyDown(confirm, { key });
       const upAllowed = fireEvent.keyUp(confirm, { key });
       const triggersClick = key === "Enter" ? downAllowed : downAllowed && upAllowed;
