@@ -578,6 +578,46 @@ describe("미리보기 문장은 부분마다 따로 선다: 이름만 줄고 �
   });
 });
 
+it("진행 표시까지 넣으면 두 줄인 폭에서만 제출 전부터 두 줄을 쓴다 (#7571)", async () => {
+  const observers = new Map<Element, () => void>();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly notify: () => void) {}
+    observe(target: Element) { observers.set(target, this.notify); }
+    disconnect() {}
+  });
+  try {
+    let reject!: (error: Error) => void;
+    api.createChannel.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await mount();
+    const footer = document.querySelector<HTMLElement>("[data-dialog-footer]")!;
+    const probe = footer.querySelector<HTMLElement>('div[aria-hidden="true"]')!;
+    expect(probe.classList.contains("invisible")).toBe(true);
+    const stacked = () => footer.classList.contains("[&_:has(>button)]:flex-col");
+    expect(stacked()).toBe(false);
+    // jsdom은 줄바꿈을 계산하지 않는다. 측정용 두 번째 칸의 위치만 바꾼다.
+    const top = vi.spyOn(probe.children[1], "getBoundingClientRect");
+    top.mockReturnValue({ top: 48 } as DOMRect);
+    act(() => observers.get(probe)!());
+    expect(stacked()).toBe(true);
+    await type("ops-room");
+    await submit();
+    const primary = q("create-channel-submit")!;
+    expect(primary.getAttribute("aria-busy")).toBe("true");
+    expect(probe.children[1].textContent).toContain(primary.textContent);
+    expect(probe.children[1].querySelector(".size-4")).not.toBeNull();
+    expect(stacked()).toBe(true);
+    await act(async () => reject(new ApiError(409, "exists")));
+    expect(primary.hasAttribute("aria-busy")).toBe(false);
+    expect(stacked()).toBe(true);
+    top.mockReturnValue({ top: 0 } as DOMRect);
+    act(() => observers.get(probe)!());
+    expect(stacked()).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("D5 · 채널 만들기 창 부품 이관 (#7490 · M5-1)", () => {
   it("이름·주제·공개 범위 세 항목과 취소·만들기 두 단추, 취소 첫 초점, 고정 선 0곳을 지킨다", async () => {
     await mount();

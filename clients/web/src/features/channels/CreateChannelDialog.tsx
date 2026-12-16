@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -186,6 +187,25 @@ function CreateChannelPanel({
   const topicRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const formErrorRef = useRef<HTMLParagraphElement>(null);
+
+  // 제출할 때만 단추가 두 줄로 갈리면 취소 단추가 한 줄 위로 밀린다 (#7571).
+  // 같은 폭에서 두 상태 중 더 긴 쪽이 줄을 바꾸는지 재고, 그때만 처음부터 두 줄로 둔다.
+  const cancelLabel = formatMessage("common.action.cancel");
+  const createLabel = formatMessage("channels.create.title");
+  const busyLabel = formatMessage("channels.create.creating");
+  const [actionProbe, setActionProbe] = useState<HTMLDivElement | null>(null);
+  const [stackActions, setStackActions] = useState(false);
+  useLayoutEffect(() => {
+    if (!actionProbe) return;
+    const [cancel, primary] = actionProbe.children;
+    const measure = () => setStackActions(cancel.getBoundingClientRect().top !== primary.getBoundingClientRect().top);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(actionProbe);
+    return () => observer.disconnect();
+  }, [actionProbe]);
+
   // 이 다이얼로그가 닫힌 적이 있는가 — 마지막 제출 이후로(#5058). 만드는 동안 알림 클릭이 착지하면 다이얼로그는 걷히고(Esc 와 바깥
   // 클릭을 막는 것은 Radix 의 입력이라 방송은 그 규칙을 지나지 않는다) 요청은 계속 간다. 늦은 응답이 알림이 세운 목적지를
   // 덮어쓰지 않게 이 값으로 이동을 가른다. 다시 열렸어도 「닫힌 적 있음」은 남는다 — 새로 연 다이얼로그를 이 요청이 닫지 않는다.
@@ -309,7 +329,7 @@ function CreateChannelPanel({
     >
       <DialogHeader
         icon={<Hash aria-hidden="true" />}
-        title={formatMessage("channels.create.title")}
+        title={createLabel}
         description={formatMessage("channels.create.description")}
       />
 
@@ -430,13 +450,28 @@ function CreateChannelPanel({
       {/* 진행 중은 비활성이 아니라 바쁜 것이다(공용 Button busy 상태). 오프라인과 한글 외 조합
           진행 중(얼린 줄)만 진짜 disabled다. */}
       <DialogFooter
-        cancelLabel={formatMessage("common.action.cancel")}
+        className={cn("relative", stackActions && "[&_:has(>button)]:flex-col [&_button]:self-end")}
+        leading={
+          <div
+            ref={setActionProbe}
+            aria-hidden="true"
+            className="invisible absolute inset-x-6 top-0 flex flex-wrap gap-2 overflow-hidden text-label font-bold whitespace-nowrap"
+          >
+            <span className="px-pill-inline">{cancelLabel}</span>
+            <span className="grid px-pill-inline">
+              <span className="col-start-1 row-start-1">{createLabel}</span>
+              <span className="col-start-1 row-start-1 flex items-center gap-2">
+                <span className="size-4 shrink-0" />
+                {busyLabel}
+              </span>
+            </span>
+          </div>
+        }
+        cancelLabel={cancelLabel}
         onCancel={() => onOpenChange(false)}
         cancelDisabled={pending}
         cancelTestId="create-channel-cancel"
-        primaryLabel={formatMessage(
-          pending ? "channels.create.creating" : "channels.create.title"
-        )}
+        primaryLabel={pending ? busyLabel : createLabel}
         primaryType="submit"
         primaryForm={FORM_ID}
         primaryBusy={pending}
