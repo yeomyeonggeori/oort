@@ -792,6 +792,7 @@
     "clients/web/src/features/expressions/TeamExpressionsPanel.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/expressions/makeFixtures.ts": {"ko": 0, "en": 0},
     "clients/web/src/features/expressions/makeFlow.ts": {"ko": 0, "en": 0},
+    "clients/web/src/features/github/GithubSubscribeForm.tsx": {"ko": 16, "en": 1},
     "clients/web/src/features/huddles/HuddleHeaderControl.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/huddles/HuddleMicMenu.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/huddles/useAudioInputDevices.ts": {"ko": 0, "en": 0},

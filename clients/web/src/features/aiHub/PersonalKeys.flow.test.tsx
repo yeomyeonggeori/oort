@@ -22,6 +22,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 import { MyPersonalKeysSection } from "./MyPersonalKeysSection";
 
@@ -181,6 +182,9 @@ async function until(id: string): Promise<HTMLElement> {
   return byId(id) as HTMLElement;
 }
 const click = (id: string) => act(() => void fireEvent.click(byId(id) as HTMLElement));
+async function waitUntilArmed(id: string) {
+  await waitFor(() => expect(byId(id)?.dataset.armed).toBe("true"), { timeout: CONFIRM_ARM_MS * 3 });
+}
 
 beforeAll(async () => {
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
@@ -384,6 +388,10 @@ describe("운영자: 목록과 회수", () => {
     expect(dialog.textContent).toContain("서연 님의 Anthropic 키를 회수할까요?");
     expect(dialog.textContent).toContain("팀 키로 대신 대답하지 않아요");
     expect(revokePersonalKey).not.toHaveBeenCalled();
+    // 500ms 전에는 확정이 눌리지 않는다(ConfirmDialog 계약, #7487).
+    click("ai-personal-revoke-confirm");
+    expect(revokePersonalKey).not.toHaveBeenCalled();
+    await waitUntilArmed("ai-personal-revoke-confirm");
     click("ai-personal-revoke-confirm");
     await waitFor(() => expect(revokePersonalKey).toHaveBeenCalledWith(WS, "00000000-0000-7000-8000-0000000004a1"));
     await waitFor(() => expect(byId("ai-personal-revoke-dialog")).toBeNull());
@@ -503,6 +511,7 @@ describe("멤버: 받은 개인 키", () => {
     await until("ai-my-personal-keys-list");
     click("ai-my-personal-key-revoke");
     await until("ai-personal-revoke-dialog");
+    await waitUntilArmed("ai-personal-revoke-confirm");
     click("ai-personal-revoke-confirm");
     await waitFor(() => expect(revokePersonalKey).toHaveBeenCalledTimes(1));
   });

@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { KeyRound } from "lucide-react";
 import { CONFIRM_ARM_MS, ConfirmDialog, ConfirmStage } from "@/design/ui/confirm-dialog";
+import { Dialog, DialogContent } from "@/design/ui/dialog";
+import { ChannelLeaveConfirmDialog, type ChannelActions } from "@/features/chat/channelActions";
 
-// #5780 — 공용 확인 창의 계약: 초점은 취소로, 위험 확정은 위험 채움, 진행 중에는 한 번만·닫히지 않음,
-// 잠긴 까닭을 가리킴. 대화상자(처음 뜨는 창)와 단계(떠 있는 표면 안, §3.4)가 같은 몸이다.
+// #5780 · #7487 — 공용 확인 창의 계약: 여백 24px, 선택 정체 타일 · 대상 줄, 설명 상자 0개,
+// 취소는 secondary 채움 알약 1개(ghost 취소 0 · X 0), 초점은 취소로, 위험 확정만 destructive 채움,
+// 499ms까지 누름·Enter·Space 0회 · 500ms 뒤 1회, 진행 중에는 취소·중복·Esc·바깥 누름 0회,
+// 잠긴 까닭과 실패가 읽히고, 본문 넘침 시 가려진 쪽의 동적 선만 보인다.
 
 afterEach(() => {
   cleanup();
@@ -21,21 +26,50 @@ const COPY = {
   testId: "c",
 };
 
-function DialogHarness({ busy = false, onConfirm = () => {} }: { busy?: boolean; onConfirm?: () => void }) {
+function DialogHarness({
+  busy = false,
+  tone = "destructive",
+  error = null,
+  lockedReason,
+  icon,
+  subject,
+  children,
+  onConfirm = () => {},
+}: {
+  busy?: boolean;
+  tone?: "default" | "destructive";
+  error?: string | null;
+  lockedReason?: React.ReactNode;
+  icon?: React.ReactNode;
+  subject?: React.ReactNode;
+  children?: React.ReactNode;
+  onConfirm?: () => void;
+}) {
   const [open, setOpen] = useState(true);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
   return (
     <>
+      <button ref={openerRef} type="button" data-testid="opener" onClick={() => setOpen(true)}>
+        열기
+      </button>
       <span data-testid="state">{open ? "open" : "closed"}</span>
       <ConfirmDialog
         {...COPY}
         open={open}
         onOpenChange={setOpen}
+        opener={openerRef.current}
         busy={busy}
-        tone="destructive"
+        tone={tone}
+        icon={icon}
+        subject={subject}
         warning="되돌릴 수 없어요."
         description="관리자 → 소유자"
+        error={error}
+        lockedReason={lockedReason}
         onConfirm={onConfirm}
-      />
+      >
+        {children}
+      </ConfirmDialog>
     </>
   );
 }
@@ -52,6 +86,52 @@ describe("ConfirmDialog", () => {
     expect(screen.getByTestId("c-warning").textContent).toBe("되돌릴 수 없어요.");
   });
 
+  it("여백 24px, 선택 대상 줄·정체 타일, 설명 상자 0개, secondary 채움 알약 취소 1개, ghost 취소·X 0개, 위험만 destructive (#7487)", () => {
+    const { rerender } = render(
+      <DialogHarness
+        tone="default"
+        icon={<KeyRound aria-hidden="true" data-testid="tile-icon" />}
+        subject={<div data-testid="subject-row">대상 줄</div>}
+      />
+    );
+    const dialog = screen.getByRole("alertdialog");
+    const header = dialog.querySelector("[data-dialog-header]")!;
+    const footer = dialog.querySelector("[data-dialog-footer]")!;
+    const subjectWrap = dialog.querySelector("[data-confirm-subject]")!;
+    const tile = dialog.querySelector("[data-dialog-header-tile]")!;
+    const cancel = screen.getByTestId("c-cancel");
+    const confirm = screen.getByTestId("c-confirm");
+
+    // 24px 여백 규격(px-6 pt-6 / p-6)과 대상 줄이 제목보다 앞에 선다.
+    expect(subjectWrap.className).toContain("px-6");
+    expect(subjectWrap.className).toContain("pt-6");
+    expect(subjectWrap.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.className).toContain("px-6");
+    expect(footer.className).toContain("p-6");
+    expect(tile.getAttribute("data-dialog-header-tile")).toBe("muted");
+    expect(tile.className).toContain("size-control-lg");
+    expect(tile.querySelector('[data-testid="tile-icon"]')).not.toBeNull();
+
+    // 짧은 설명을 둘러싼 상자 0개(배경·테두리·둥근 상자 없음).
+    const desc = document.getElementById(dialog.getAttribute("aria-describedby") ?? "")!;
+    expect(desc.className).not.toMatch(/\bbg-|\bborder\b|\bborder-|\brounded-/);
+
+    // 취소는 secondary 채움 알약 1개, ghost 취소 0개, 닫기 X 0개.
+    expect(cancel.className).toContain("bg-surface-muted");
+    expect(cancel.className).toContain("rounded-button");
+    expect(cancel.className).toContain("h-pill");
+    expect(dialog.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+
+    // 기본 톤은 주 단추(bg-primary), 위험 채움 없음.
+    expect(confirm.dataset.tone).toBe("default");
+    expect(confirm.className).toContain("bg-primary");
+    expect(confirm.className).not.toContain("bg-danger-fill");
+
+    // 위험 최종 확정만 destructive 채움.
+    rerender(<DialogHarness tone="destructive" />);
+    expect(screen.getByTestId("c-confirm").className).toContain("bg-danger-fill");
+  });
+
   it("창의 접근 가능한 이름은 제목이다(aria-labelledby 가 실제 제목 요소를 가리킨다) (#5818 검수 r2)", () => {
     render(<DialogHarness />);
     // 이름으로 찾아져야 한다: 가리키는 요소가 없으면 이름이 비어 0건이다.
@@ -61,13 +141,47 @@ describe("ConfirmDialog", () => {
     expect(target?.textContent).toBe(COPY.title);
   });
 
-  it("취소는 닫는다", () => {
-    render(<DialogHarness />);
+  it("취소는 닫고 초점을 opener로 되돌린다", async () => {
+    function OpenerHarness() {
+      const [open, setOpen] = useState(false);
+      const openerRef = useRef<HTMLButtonElement | null>(null);
+      return (
+        <>
+          <button ref={openerRef} type="button" data-testid="opener" onClick={() => setOpen(true)}>
+            열기
+          </button>
+          <span data-testid="state">{open ? "open" : "closed"}</span>
+          <ConfirmDialog
+            {...COPY}
+            open={open}
+            onOpenChange={setOpen}
+            opener={openerRef.current}
+            description="관리자 → 소유자"
+            onConfirm={() => undefined}
+          />
+        </>
+      );
+    }
+    render(<OpenerHarness />);
+    const opener = screen.getByTestId("opener");
+    opener.focus();
+    fireEvent.click(opener);
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("c-cancel")));
     fireEvent.click(screen.getByTestId("c-cancel"));
     expect(screen.getByTestId("state").textContent).toBe("closed");
+    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+
+    // Esc로 닫아도 opener로 초점이 돌아온다.
+    fireEvent.click(opener);
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("c-cancel")));
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    });
+    expect(screen.getByTestId("state").textContent).toBe("closed");
+    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("진행 중에는 확정이 진행 낱말이고 다시 눌러도 부르지 않으며 Esc 가 닫지 않는다", () => {
+  it("진행 중에는 확정이 진행 낱말이고 다시 눌러도 부르지 않으며 Esc·바깥 누름이 닫지 않는다", () => {
     const onConfirm = vi.fn();
     render(<DialogHarness busy onConfirm={onConfirm} />);
     const confirm = screen.getByTestId("c-confirm");
@@ -79,6 +193,10 @@ describe("ConfirmDialog", () => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     });
     expect(screen.getByTestId("state").textContent).toBe("open");
+    act(() => {
+      fireEvent.pointerDown(document.body);
+    });
+    expect(screen.getByTestId("state").textContent).toBe("open");
   });
 
   it("진행 중에는 취소도 잠긴다: aria-disabled 이고 눌러도 닫히지 않는다(요청이 이미 나갔다, #5780 검수 r1 H1)", () => {
@@ -88,6 +206,48 @@ describe("ConfirmDialog", () => {
     expect((cancel as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(cancel);
     expect(screen.getByTestId("state").textContent).toBe("open");
+  });
+
+  it("실패(error)는 role=alert 로 읽히고, 몸이 넘칠 때 가려진 쪽의 동적 선(DialogBody)만 켠다 (#7487)", () => {
+    render(
+      <DialogHarness error="저장에 실패했어요.">
+        <div data-testid="extra-body">긴 영향 목록</div>
+      </DialogHarness>
+    );
+    const errorEl = screen.getByTestId("c-error");
+    expect(errorEl.getAttribute("role")).toBe("alert");
+    expect(errorEl.textContent).toBe("저장에 실패했어요.");
+
+    const dialog = screen.getByRole("alertdialog");
+    const header = dialog.querySelector("[data-dialog-header]")!;
+    const footer = dialog.querySelector("[data-dialog-footer]")!;
+    // 머리 아래 고정 선 0, 발 위 고정 선 0.
+    expect(header.className).not.toMatch(/\bborder-b\b/);
+    expect(footer.className).not.toMatch(/\bborder-t\b/);
+
+    const body = dialog.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const scrollport = dialog.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+    expect(body.className).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(body.dataset.scrollTop).toBe("false");
+    expect(body.dataset.scrollBottom).toBe("false");
+
+    Object.defineProperty(scrollport, "clientHeight", { configurable: true, value: 120 });
+    Object.defineProperty(scrollport, "scrollHeight", { configurable: true, value: 360 });
+    Object.defineProperty(scrollport, "scrollTop", { configurable: true, writable: true, value: 0 });
+    fireEvent.scroll(scrollport);
+    expect(body.dataset.scrollTop).toBe("false");
+    expect(body.dataset.scrollBottom).toBe("true");
+
+    scrollport.scrollTop = 100;
+    fireEvent.scroll(scrollport);
+    expect(body.dataset.scrollTop).toBe("true");
+    expect(body.dataset.scrollBottom).toBe("true");
+
+    scrollport.scrollTop = 240;
+    fireEvent.scroll(scrollport);
+    expect(body.dataset.scrollTop).toBe("true");
+    expect(body.dataset.scrollBottom).toBe("false");
   });
 });
 
@@ -105,12 +265,13 @@ describe("ConfirmStage", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("표면 안의 단계: 대화상자를 더 세우지 않고, 초점은 취소, 잠긴 까닭을 가리키며 확정을 막는다", async () => {
+  it("표면 안의 단계: 대화상자를 더 세우지 않고, 여백 24px · secondary 채움 알약 취소 · 선택 타일 · 초점은 취소, 잠긴 까닭을 가리키며 확정을 막는다", async () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
     render(
       <ConfirmStage
         {...COPY}
+        icon={<KeyRound aria-hidden="true" />}
         description="멤버 → 관리자"
         lockedReason="오프라인이라 지금은 바꿀 수 없어요."
         onConfirm={onConfirm}
@@ -120,29 +281,51 @@ describe("ConfirmStage", () => {
     expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
     const stage = screen.getByTestId("c");
     expect(stage.getAttribute("role")).toBe("group");
+    expect(stage.querySelector("[data-dialog-header]")?.className).toContain("px-6");
+    expect(stage.querySelector("[data-dialog-header]")?.className).toContain("pt-6");
+    expect(stage.querySelector("[data-dialog-footer]")?.className).toContain("p-6");
+    expect(stage.querySelector("[data-dialog-header-tile]")?.getAttribute("data-dialog-header-tile")).toBe("muted");
+    expect(stage.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
     expect(document.getElementById(stage.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(COPY.title);
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("c-cancel")));
+    const cancel = screen.getByTestId("c-cancel");
+    expect(cancel.className).toContain("bg-surface-muted");
+    expect(cancel.className).toContain("rounded-button");
     const confirm = screen.getByTestId("c-confirm");
     expect(confirm.dataset.tone).toBe("default");
+    expect(confirm.className).not.toContain("bg-danger-fill");
     expect(confirm.getAttribute("aria-disabled")).toBe("true");
     expect(document.getElementById(confirm.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
       "오프라인이라 지금은 바꿀 수 없어요."
     );
     fireEvent.click(confirm);
     expect(onConfirm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId("c-cancel"));
+    fireEvent.click(cancel);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("열린 Dialog 안에 서도 겹친 창(alertdialog)을 만들지 않는다 (#7487)", () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <ConfirmStage {...COPY} description="비공개 저장소 확인" onConfirm={() => {}} onCancel={() => {}} />
+        </DialogContent>
+      </Dialog>
+    );
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(0);
+    expect(screen.getByTestId("c").getAttribute("role")).toBe("group");
   });
 });
 
-// #5781 · #5818 검수 High: 메뉴 줄·관리 줄을 누른 자리에 위험 확정 단추가 서면, 더블클릭·떨리는 손의 둘째 누름(250~400ms 뒤)이
-// 그대로 확정을 눌렀다. 확정은 선 뒤 `CONFIRM_ARM_MS` 동안 누름·Enter·Space 를 받지 않고, 취소는 처음부터 받는다.
-describe("확정의 첫 반 초 (#5781)", () => {
+// #5781 · #5818 검수 High · #7487: 메뉴 줄·관리 줄을 누른 자리에 위험 확정 단추가 서면, 더블클릭·떨리는 손의 둘째 누름(499ms 안)이
+// 그대로 확정을 눌렀다. 확정은 선 뒤 `CONFIRM_ARM_MS`(500ms) 동안 누름·Enter·Space 를 받지 않고, 취소는 처음부터 받는다.
+describe("확정의 첫 반 초 (#5781 · #7487)", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it.each(["stage", "dialog"] as const)("%s: 서자마자·250·400 밀리초의 누름·Enter·Space 는 확정을 부르지 않고, 모양은 그대로이며, 시간이 지나면 받는다", (host) => {
+  it.each(["stage", "dialog"] as const)("%s: 0·250·400·499 밀리초의 누름·Enter·Space 는 확정을 부르지 않고, 모양은 그대로이며, 500밀리초 뒤 한 번 받는다", (host) => {
     vi.useFakeTimers();
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
@@ -154,10 +337,12 @@ describe("확정의 첫 반 초 (#5781)", () => {
     expect(CONFIRM_ARM_MS).toBe(500);
     const confirm = screen.getByTestId("c-confirm");
     const look = { className: confirm.className, disabled: confirm.getAttribute("aria-disabled") };
-    for (const at of [0, 250, 400]) {
+    let elapsed = 0;
+    for (const at of [0, 250, 400, 499]) {
       act(() => {
-        vi.advanceTimersByTime(at === 0 ? 0 : at - (at === 400 ? 250 : 0));
+        vi.advanceTimersByTime(at - elapsed);
       });
+      elapsed = at;
       fireEvent.pointerDown(confirm);
       fireEvent.click(confirm);
       const enter = fireEvent.keyDown(confirm, { key: "Enter" });
@@ -170,7 +355,7 @@ describe("확정의 첫 반 초 (#5781)", () => {
       expect({ className: confirm.className, disabled: confirm.getAttribute("aria-disabled") }).toEqual(look);
     }
     act(() => {
-      vi.advanceTimersByTime(CONFIRM_ARM_MS - 400);
+      vi.advanceTimersByTime(CONFIRM_ARM_MS - elapsed);
     });
     expect(confirm.dataset.armed).toBe("true");
     expect(fireEvent.keyDown(confirm, { key: "Enter" })).toBe(true);
@@ -200,5 +385,51 @@ describe("확정의 첫 반 초 (#5781)", () => {
     const dialogWidthBlock = /@utility dialog-panel-width\s*\{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? "";
     expect(dialogWidthBlock).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
     expect(dialogWidthBlock).not.toContain('&[role="alertdialog"]');
+  });
+
+  it("이관 4곳에 직접 조립한 role=alertdialog · 고정 선 · 회색 안내 상자가 0건이다 (#7487)", () => {
+    const migrated = [
+      "src/features/aiHub/PersonalKeyRevokeDialog.tsx",
+      "src/features/settings/TeamUnlinkDialog.tsx",
+      "src/features/welcome/harnessLogin/HarnessUnlinkDialog.tsx",
+      "src/features/github/GithubSubscribeForm.tsx",
+    ] as const;
+    for (const rel of migrated) {
+      const code = readFileSync(resolve(process.cwd(), rel), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^[ \t]*\/\/.*$/gm, "");
+      expect(code, `${rel}: 직접 조립한 role="alertdialog"`).not.toContain('role="alertdialog"');
+      expect(code, `${rel}: 회색 안내 상자(bg-surface-muted)`).not.toContain("bg-surface-muted");
+      expect(code, `${rel}: ghost 취소 단추`).not.toContain('variant="ghost"');
+    }
+    const confirmCode = readFileSync(resolve(process.cwd(), "src/design/ui/confirm-dialog.tsx"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^[ \t]*\/\/.*$/gm, "");
+    expect(confirmCode).not.toContain('variant="ghost"');
+    expect(confirmCode).not.toMatch(/\bborder-[bt]\b/);
+  });
+
+  it("채널 나가기 확인 창은 호출부 수정 없이 열리고 대상 채널 이름이 1번 보이며 취소로 닫힌다 (#7487)", async () => {
+    const close = vi.fn();
+    const actions = {
+      leave: {
+        kind: "public",
+        browseListed: true,
+        confirmOpen: true,
+        open: () => undefined,
+        close,
+        error: null,
+        pending: false,
+        confirm: () => undefined,
+      },
+    } as unknown as ChannelActions;
+    render(<ChannelLeaveConfirmDialog actions={actions} title="design-review-room" testId="leave-target-check" />);
+    const dialog = screen.getByRole("alertdialog");
+    const matches = (dialog.textContent ?? "").match(/design-review-room/g) ?? [];
+    expect(matches).toHaveLength(1);
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("leave-target-check-cancel")));
+    expect(screen.getByTestId("leave-target-check-cancel").className).toContain("bg-surface-muted");
+    fireEvent.click(screen.getByTestId("leave-target-check-cancel"));
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

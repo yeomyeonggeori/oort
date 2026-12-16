@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import type { GithubWorkspaceOverview } from "@momo/core/features/github/model";
 import { click, flush, mount, type as typeInto, unmount } from "../memory/memoryTestKit";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { GithubSubscribeForm } from "./GithubSubscribeForm";
 import { GH_PRIVATE_CH, GH_PUBLIC_CH, GH_WS, allReposOverview, choose, overview, q } from "./githubTestKit";
 
@@ -52,6 +53,9 @@ function render(options: { kind?: string; data?: GithubWorkspaceOverview; offlin
 const submit = () => click(q("github-subscribe-submit"));
 const pickRepo = (name: string) => choose(q<HTMLElement>("github-subscribe-repo"), name);
 // SelectField 의 testId 는 combobox 단추 자신에게 달린다(#4126).
+async function waitUntilArmed(testId: string) {
+  await vi.waitFor(() => expect(q(testId)?.dataset.armed).toBe("true"), { timeout: CONFIRM_ARM_MS * 3 });
+}
 
 describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
   it("공개 채널에 비공개 저장소: 확인 장면만 서고 구독 요청은 0번이다", async () => {
@@ -83,6 +87,11 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     render();
     pickRepo("yeomyeonggeori/billing-internal");
     submit();
+    // 500ms 전에는 확정이 눌리지 않는다(ConfirmStage 계약, #7487).
+    click(q("github-private-accept"));
+    await flush();
+    expect(subscribeGithub).toHaveBeenCalledTimes(0);
+    await waitUntilArmed("github-private-accept");
     click(q("github-private-accept"));
     await flush();
     expect(subscribeGithub).toHaveBeenCalledTimes(1);
@@ -123,6 +132,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     await flush();
     expect(q("github-private-confirm")).not.toBeNull();
     expect(subscribeGithub).toHaveBeenCalledTimes(0);
+    await waitUntilArmed("github-private-accept");
     click(q("github-private-accept"));
     await flush();
     expect(subscribeGithub).toHaveBeenCalledTimes(1);
@@ -130,6 +140,49 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
       repository: "dawn-labs/landing",
       confirmPrivate: true,
     });
+  });
+
+  it("비공개 확인은 겹친 alertdialog가 아니라 ConfirmStage(role=group)로 서고, 취소 첫 초점·Esc 복귀·대기 중 취소 잠금을 지킨다 (#7487)", async () => {
+    let resolveSub!: (value: typeof SAVED) => void;
+    subscribeGithub.mockImplementationOnce(
+      () => new Promise<typeof SAVED>((resolve) => { resolveSub = resolve; })
+    );
+    render();
+    pickRepo("yeomyeonggeori/billing-internal");
+    submit();
+    await flush();
+    const stage = q("github-private-confirm");
+    expect(stage?.getAttribute("role")).toBe("group");
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.activeElement).toBe(q("github-private-cancel"));
+    expect(q("github-private-cancel")?.className).toContain("bg-surface-muted");
+    expect(q("github-private-accept")?.className).not.toContain("bg-danger-fill");
+
+    // Esc로 확인 단계에서 폼으로 돌아온다(요청 0회).
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flush();
+    expect(q("github-private-confirm")).toBeNull();
+    expect(q("github-subscribe-submit")).not.toBeNull();
+    expect(subscribeGithub).toHaveBeenCalledTimes(0);
+
+    // 다시 확인 단계로 들어가 500ms 뒤 확정하면 대기 중 취소·Esc·중복 요청이 모두 막힌다.
+    submit();
+    await flush();
+    await waitUntilArmed("github-private-accept");
+    click(q("github-private-accept"));
+    await flush();
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    expect(q("github-private-cancel")?.getAttribute("aria-disabled")).toBe("true");
+    click(q("github-private-cancel"));
+    click(q("github-private-accept"));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flush();
+    expect(q("github-private-confirm")).not.toBeNull();
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+
+    resolveSub(SAVED);
+    await flush();
+    expect(q("github-private-confirm")).toBeNull();
   });
 
   it("우리 눈에는 공개였는데 서버가 409 로 막으면 같은 확인 장면으로 간다", async () => {
@@ -142,6 +195,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     await flush();
     expect(q("github-private-confirm")).not.toBeNull();
     expect(q("github-subscribe-error")).toBeNull();
+    await waitUntilArmed("github-private-accept");
     click(q("github-private-accept"));
     await flush();
     expect(subscribeGithub).toHaveBeenCalledTimes(2);
