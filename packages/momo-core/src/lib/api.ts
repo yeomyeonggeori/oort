@@ -583,26 +583,25 @@ export interface QuotedMessage {
 }
 
 /**
- * ADR-0216 D8 — 서버가 인증 자격의 종류에서 파생해 내려주는 글 출처(`message.sent_via`).
- * 응답 전용이며 요청 본문으로 보내거나 바꿀 수 없다.
+ * ADR-0216 D8 (#4660) · ADR-0222 증보 H2 (#7263) — 서버가 인증된 자격·경로에서 정한
+ * 글 보낸 길(`message.sent_via`, openapi `Message.sentVia`).
+ *
+ * - `"dev"`: 개발자 연결 토큰으로 보낸 글(화면은 「명령줄에서」를 표기 — 도구 이름은 싣지 않는다).
+ * - `"server_template"`: 업무 참여 추가 등으로 서버가 사람 이름으로 쓴 틀 글.
+ *
+ * 앱 세션·에이전트·예약·푸시 답장 등 그 밖의 글은 응답에서 키 자체가 생략된다(`null`을 싣지 않는다).
+ * 요청 본문으로 보내지 않는 읽기 전용 값이다.
  */
 export type MessageSentVia = "dev" | "server_template";
 
+/**
+ * 와이어(`Message.sentVia` · 실시간 `payload.sent_via`)의 보낸 길 값을 닫힌 어휘로 읽는다.
+ *
+ * 키가 없거나(`undefined` · `null`) 모르는 값이면 `undefined`를 돌려주고 글 자체는 버리지 않는다:
+ * 옛 서버 응답이나 뒤 판의 새 값이 와도 글 손실은 0건이다.
+ */
 export function messageSentViaFromWire(value: unknown): MessageSentVia | undefined {
-  if (value === "dev" || value === "server_template") return value;
-  return undefined;
-}
-
-function normalizeMessageFromWire(message: Message): Message {
-  const raw = (message as { sentVia?: unknown }).sentVia;
-  const sentVia = messageSentViaFromWire(raw);
-  if (sentVia !== undefined) {
-    return raw === sentVia ? message : { ...message, sentVia };
-  }
-  if (!("sentVia" in message)) return message;
-  const rest = { ...message };
-  delete rest.sentVia;
-  return rest;
+  return value === "dev" || value === "server_template" ? value : undefined;
 }
 
 export interface Message {
@@ -732,6 +731,25 @@ function isMessage(value: unknown): value is Message {
     (type === "text" || type === "tool_call" || type === "tool_result" || type === "diff" ||
       type === "artifact" || type === "approval_request" || type === "system")
   );
+}
+
+/**
+ * REST 응답으로 받은 글의 `sentVia`를 닫힌 어휘로 정규화한다(#7449 · #7454).
+ *
+ * 빈 응답·객체가 아닌 값·키가 없거나 이미 유효한 값(`"dev"` · `"server_template"`)이면
+ * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
+ */
+export function normalizeMessageFromWire(message: Message): Message {
+  if (message === null || typeof message !== "object" || !("sentVia" in message)) {
+    return message;
+  }
+  const raw = (message as { sentVia?: unknown }).sentVia;
+  const sentVia = messageSentViaFromWire(raw);
+  if (sentVia !== undefined && sentVia === raw) return message;
+  const copy: Message = { ...message };
+  delete copy.sentVia;
+  if (sentVia !== undefined) copy.sentVia = sentVia;
+  return copy;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -3989,11 +4007,10 @@ export async function fetchThreadReplies(
       rootId
     )}/replies${suffix}`
   );
+  const messages = arrayField<Message>(page, "messages");
   return {
     ...page,
-    messages: Array.isArray(page.messages)
-      ? page.messages.filter(isMessage).map(normalizeMessageFromWire)
-      : [],
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
   };
 }
 

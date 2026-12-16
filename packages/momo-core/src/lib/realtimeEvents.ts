@@ -67,7 +67,12 @@ export interface MessageNewEvent {
      * 서버 필드는 호환을 위해 유지).
      */
     also_in_channel?: boolean;
-    /** ADR-0216 D8 — 서버가 인증 자격에서 파생해 실어 주는 전송 경로(`"dev"` 등). */
+    /**
+     * ADR-0216 D8 (#4660) · D24 — 서버가 인증된 자격·경로에서 정한 글 보낸 길(`"dev"` · `"server_template"`).
+     *
+     * 값이 있을 때만 키가 실린다(`null`을 싣지 않는다). `message.new` 와 `message.edited` 둘 다
+     * snake_case 키 `sent_via` 로 싣고, 앱 세션 글이나 옛 서버 프레임에는 키가 없다.
+     */
     sent_via?: string | null;
     /**
      * Server-decided message properties, forwarded verbatim by the relay
@@ -367,13 +372,14 @@ export function payloadToMessage(p: MessageNewEvent["payload"]): Message {
   if (typeof p.reply_to_id === "string") message.replyToId = p.reply_to_id;
   // #4887 — `=== true` 로만 읽는다: 키가 없거나 다른 값이면 「꺼짐」이고 필드는 만들지 않는다(화면은 그리는 데 쓰지 않는다 — 코어 `threadHome` 머리말).
   if (p.also_in_channel === true) message.alsoInChannel = true;
+  // ADR-0216 D8 (#4660) · #7449 — 닫힌 어휘(`"dev"` · `"server_template"`)만 옮기고, 키가 없거나 모르는 값이면 키를 만들지 않는다(글 손실 0건).
+  const sentVia = messageSentViaFromWire(p.sent_via);
+  if (sentVia !== undefined) message.sentVia = sentVia;
   if (p.props && typeof p.props === "object") message.props = p.props;
   if (typeof p.edited_at_ms === "number") message.editedAtMs = p.edited_at_ms;
   if (typeof p.deleted_at_ms === "number") message.deletedAtMs = p.deleted_at_ms;
   const attachments = attachmentsFromWire(p.attachments);
   if (attachments.length > 0) message.attachments = attachments;
-  const sentVia = messageSentViaFromWire(p.sent_via);
-  if (sentVia !== undefined) message.sentVia = sentVia;
   return message;
 }
 

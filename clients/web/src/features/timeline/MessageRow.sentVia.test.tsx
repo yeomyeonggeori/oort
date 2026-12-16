@@ -11,11 +11,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Message, RosterMember } from "@momo/core/lib/api";
+import { fetchMessages, type Message, type RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { emptyTimeline, reconcileMessages } from "@momo/core/features/timeline/model";
 import { payloadToMessage } from "@momo/core/lib/realtimeEvents";
+import { installCoreHost, resetCoreHost, type SessionPort } from "@momo/core/runtime/host";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { TOOLTIP_DELAY_MS } from "@/design/motion";
+import { tooltipGroup } from "@/design/ui/tooltipGroup";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
@@ -85,7 +88,52 @@ afterEach(() => {
   mountedRoot = null;
   host?.remove();
   host = null;
+  tooltipGroup.reset();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  resetCoreHost();
 });
+
+function installTestCoreHost(): void {
+  const session: SessionPort = {
+    getAccessToken: () => "access",
+    getRefreshToken: () => null,
+    getPersistedSession: () => null,
+    applyLogin: () => {},
+    applyRotation: () => {},
+    markAuthExpired: () => {},
+    clearSession: () => {},
+  };
+  installCoreHost({
+    apiBase: () => "https://oort.test",
+    absoluteApiBase: () => "https://oort.test",
+    buildMode: () => "test",
+    session,
+  });
+}
+
+function pointerEvent(
+  el: Element,
+  type: "pointerover" | "pointerout",
+  pointerType = "mouse"
+): void {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    relatedTarget: type === "pointerout" ? document.body : null,
+  });
+  Object.defineProperty(event, "pointerType", { value: pointerType });
+  act(() => {
+    el.dispatchEvent(event);
+  });
+}
+
+function stubFocusVisible(el: HTMLElement, visible: boolean): void {
+  const original = el.matches.bind(el);
+  vi.spyOn(el, "matches").mockImplementation((selector: string) =>
+    selector === ":focus-visible" ? visible : original(selector)
+  );
+}
 
 function member(id: string, displayName: string, handle: string): RosterMember {
   return {
@@ -234,7 +282,7 @@ describe("꼬리 「명령줄에서」 표식 (#7454)", () => {
     ).toBe(true);
   });
 
-  it("세 글을 묶어 둘째만 연결로 보냈을 때 둘째에만 서고 다시 읽어도 같다", () => {
+  it("세 글을 묶어 둘째만 연결로 보냈을 때 둘째에만 서고 실시간 · REST 재조회 뒤에도 같다", async () => {
     const m1 = message({ id: "0199eeee-0000-7000-8000-000000000711", seq: 11, body: "첫째 글" });
     const m2 = message({
       id: "0199eeee-0000-7000-8000-000000000712",
@@ -254,11 +302,18 @@ describe("꼬리 「명령줄에서」 표식 (#7454)", () => {
               key: row.id,
               message: row,
               startsGroup: idx === 0,
-                    directory,
+              directory,
             })
           )
         )
       );
+
+    const unmountGroup = () => {
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = null;
+    };
 
     const firstMount = renderGroup([m1, m2, m3]);
     const rowsBefore = firstMount.querySelectorAll("[data-message-id]");
@@ -266,13 +321,9 @@ describe("꼬리 「명령줄에서」 표식 (#7454)", () => {
     expect(rowsBefore[0].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
     expect(rowsBefore[1].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(1);
     expect(rowsBefore[2].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
+    unmountGroup();
 
-    act(() => mountedRoot?.unmount());
-    mountedRoot = null;
-    host?.remove();
-    host = null;
-
-    // 실시간/다시 읽기(reconcile) 후에도 둘째 글에만 그대로 선다.
+    // 1) 실시간 수신(payloadToMessage) 합류 후에도 둘째 글에만 선다.
     const liveSecond = payloadToMessage({
       id: m2.id,
       channel_id: CH,
@@ -287,15 +338,77 @@ describe("꼬리 「명령줄에서」 표식 (#7454)", () => {
       sent_via: "dev",
     });
     const baseState = reconcileMessages(emptyTimeline(), [m1, m2, m3]);
-    const reloaded = reconcileMessages(baseState, [m1, liveSecond, m3]).messages;
-    const secondMount = renderGroup(reloaded);
-    const rowsAfter = secondMount.querySelectorAll("[data-message-id]");
-    expect(rowsAfter[0].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
-    expect(rowsAfter[1].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(1);
-    expect(rowsAfter[2].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
+    const afterLive = reconcileMessages(baseState, [m1, liveSecond, m3]);
+    const liveMount = renderGroup(afterLive.messages);
+    const rowsAfterLive = liveMount.querySelectorAll("[data-message-id]");
+    expect(rowsAfterLive[0].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
+    expect(rowsAfterLive[1].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(1);
+    expect(rowsAfterLive[2].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
+    unmountGroup();
+
+    // 2) 실제 REST 재조회(fetchMessages)로 다시 읽어도 둘째 글에만 0·1·0으로 유지된다.
+    installTestCoreHost();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            messages: [
+              {
+                id: m3.id,
+                channelId: CH,
+                seq: 13,
+                hlcTs: 13,
+                hlcCount: 0,
+                authorMemberId: ME,
+                type: "text",
+                body: "셋째 글",
+                state: "sent",
+                createdAtMs: 13_000,
+              },
+              {
+                id: m2.id,
+                channelId: CH,
+                seq: 12,
+                hlcTs: 12,
+                hlcCount: 0,
+                authorMemberId: ME,
+                type: "text",
+                body: "둘째 글",
+                state: "sent",
+                createdAtMs: 12_000,
+                sentVia: "dev",
+              },
+              {
+                id: m1.id,
+                channelId: CH,
+                seq: 11,
+                hlcTs: 11,
+                hlcCount: 0,
+                authorMemberId: ME,
+                type: "text",
+                body: "첫째 글",
+                state: "sent",
+                createdAtMs: 11_000,
+              },
+            ],
+            nextBefore: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    const fetched = await fetchMessages(WS, CH, { limit: 50 });
+    const afterRest = reconcileMessages(afterLive, fetched.messages).messages;
+    const restMount = renderGroup(afterRest);
+    const rowsAfterRest = restMount.querySelectorAll("[data-message-id]");
+    expect(rowsAfterRest).toHaveLength(3);
+    expect(rowsAfterRest[0].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
+    expect(rowsAfterRest[1].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(1);
+    expect(rowsAfterRest[2].querySelectorAll('[data-testid="sent-via-mark"]')).toHaveLength(0);
   });
 
-  it("웹에서 올리거나 초점을 주면 설명 툴팁이 보이고 도구 이름과 요청자 머리 줄을 덧붙이지 않는다", () => {
+  it("초점을 주면 보이는 설명 툴팁이 뜨고 초점을 떼면 즉시 닫히며 도구 이름과 요청자 머리 줄을 덧붙이지 않는다", () => {
     const root = mountTree(
       createElement(MessageRow, {
         message: message({
@@ -316,21 +429,96 @@ describe("꼬리 「명령줄에서」 표식 (#7454)", () => {
     expect(root.textContent).not.toContain("Claude Code");
     expect(root.textContent).not.toContain("Codex");
 
-    // 초점 시 툴팁 표시
-    expect(root.querySelector(".tooltip-surface")).toBeNull();
+    stubFocusVisible(mark, true);
+    expect(root.querySelector('[data-testid="tooltip"]')).toBeNull();
     act(() => mark.focus());
-    const tipOnFocus = root.querySelector(".tooltip-surface");
+    const tipOnFocus = root.querySelector<HTMLElement>('[data-testid="tooltip"]');
     expect(tipOnFocus).not.toBeNull();
+    expect(tipOnFocus?.hidden).toBe(false);
     expect(tipOnFocus?.textContent).toBe("명령줄·AI 도구 연결로 보낸 글이에요");
 
-    // 초점 해제 후 마우스 올리기 시 툴팁 표시
+    // 초점 해제 직후 보이는 툴팁 표지는 즉시 사라져야 한다(숨은 leaving 노드에 속지 않는다).
     act(() => mark.blur());
-    act(() => {
-      mark.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
-    });
-    const tipOnHover = root.querySelector(".tooltip-surface");
+    expect(root.querySelector('[data-testid="tooltip"]')).toBeNull();
+  });
+
+  it("초점 없이 마우스 포인터를 올리면 지연 뒤에 보이는 설명 툴팁이 뜨고 나가면 닫힌다", () => {
+    vi.useFakeTimers();
+    tooltipGroup.reset();
+    const root = mountTree(
+      createElement(MessageRow, {
+        message: message({ sentVia: "dev" }),
+        startsGroup: true,
+        directory,
+      })
+    );
+    const mark = root.querySelector<HTMLElement>('[data-testid="sent-via-mark"]')!;
+    expect(root.querySelector('[data-testid="tooltip"]')).toBeNull();
+    expect(root.querySelector(".tooltip-surface")).toBeNull();
+
+    pointerEvent(mark, "pointerover", "mouse");
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1));
+    expect(root.querySelector('[data-testid="tooltip"]')).toBeNull();
+
+    act(() => void vi.advanceTimersByTime(1));
+    const tipOnHover = root.querySelector<HTMLElement>('[data-testid="tooltip"]');
     expect(tipOnHover).not.toBeNull();
+    expect(tipOnHover?.hidden).toBe(false);
     expect(tipOnHover?.textContent).toBe("명령줄·AI 도구 연결로 보낸 글이에요");
+
+    pointerEvent(mark, "pointerout", "mouse");
+    expect(root.querySelector('[data-testid="tooltip"]')).toBeNull();
+  });
+
+  it("행 키보드 방향키(rowFocus)로 표식에 도달하면 초점과 설명 툴팁이 열린다", () => {
+    const root = mountTree(
+      createElement(MessageRow, {
+        message: message({
+          sentVia: "dev",
+          state: "edited",
+          editedAtMs: Date.UTC(2026, 10, 5, 5, 10),
+        }),
+        startsGroup: true,
+        directory,
+      })
+    );
+    const mark = root.querySelector<HTMLElement>('[data-testid="sent-via-mark"]')!;
+    const edited = root.querySelector<HTMLElement>('[data-testid="edited-mark"]')!;
+    const items = Array.from(root.querySelectorAll<HTMLElement>("[data-row-action]"));
+    const markIndex = items.indexOf(mark);
+    expect(markIndex).toBeGreaterThan(0);
+    expect(items.indexOf(edited)).toBe(markIndex + 1);
+
+    stubFocusVisible(mark, true);
+
+    // 앞 정거장에서 ArrowRight로 이동해 표식에 도달한다(rowFocus.ts:156-169).
+    const before = items[markIndex - 1];
+    act(() => before.focus());
+    expect(document.activeElement).toBe(before);
+    act(() => {
+      before.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(mark);
+    expect(mark.tabIndex).toBe(0);
+    expect(before.tabIndex).toBe(-1);
+    const tipFromRight = root.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(tipFromRight).not.toBeNull();
+    expect(tipFromRight?.hidden).toBe(false);
+    expect(tipFromRight?.textContent).toBe("명령줄·AI 도구 연결로 보낸 글이에요");
+
+    // 수정됨에서 ArrowLeft로 되돌아와도 표식에 도달해 툴팁이 열린다.
+    act(() => edited.focus());
+    expect(document.activeElement).toBe(edited);
+    act(() => {
+      edited.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(mark);
+    expect(mark.tabIndex).toBe(0);
+    expect(edited.tabIndex).toBe(-1);
+    const tipFromLeft = root.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(tipFromLeft).not.toBeNull();
+    expect(tipFromLeft?.hidden).toBe(false);
+    expect(tipFromLeft?.textContent).toBe("명령줄·AI 도구 연결로 보낸 글이에요");
   });
 
   it("영어 화면에서는 영어 사전 문구만 쓰고 새 한글 문구가 0개다", () => {
@@ -350,8 +538,11 @@ describe("꼬리 「명령줄에서」 표식 (#7454)", () => {
     expect(mark.getAttribute("aria-label")).toBe("Sent via command line or AI tool connection");
     expect(mark.textContent).not.toMatch(/[가-힣]/);
     expect(mark.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
+    stubFocusVisible(mark, true);
     act(() => mark.focus());
-    const tip = root.querySelector(".tooltip-surface");
+    const tip = root.querySelector<HTMLElement>('[data-testid="tooltip"]');
+    expect(tip).not.toBeNull();
+    expect(tip?.hidden).toBe(false);
     expect(tip?.textContent).toBe("Sent via command line or AI tool connection");
     expect(tip?.textContent).not.toMatch(/[가-힣]/);
   });

@@ -4156,7 +4156,7 @@ function MessageRowInner({
                   importantForAccessibility="no"
                   testID="sent-via-icon"
                 />
-                <Text style={styles.tailMark}>{devMarkLabel}</Text>
+                <Text style={[styles.tailMark, styles.sentViaLabel]}>{devMarkLabel}</Text>
               </View>
             ) : null}
             {editedTail === null ? null : editedTail.hasTime ? (
@@ -5598,6 +5598,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.xs,
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  sentViaLabel: {
     flexShrink: 1,
   },
   sentViaIcon: {

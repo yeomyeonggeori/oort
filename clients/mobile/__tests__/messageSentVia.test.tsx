@@ -1,8 +1,14 @@
-import type {Message, RosterMember} from '@momo/core/lib/api';
+import {createLocaleService} from '@momo/core/i18n/context';
+import {catalog as esCatalog} from '@momo/core/i18n/generated/es-419';
+import {catalog as frCatalog} from '@momo/core/i18n/generated/fr-FR';
+import {resolveLocaleContext} from '@momo/core/i18n/locale';
+import type {CatalogLocale, MessageCatalog} from '@momo/core/i18n/types';
+import {fetchMessages, type Message, type RosterMember} from '@momo/core/lib/api';
 import {contrast} from '@momo/core/design/color';
 import {emptyTimeline, reconcileMessages} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {payloadToMessage} from '@momo/core/lib/realtimeEvents';
+import {installCoreHost, resetCoreHost, type SessionPort} from '@momo/core/runtime/host';
 import {cleanup, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -10,8 +16,9 @@ import {StyleSheet, View} from 'react-native';
 import {CONV_ICONS} from '../src/design/icons';
 import {FixedScheme, paletteFor} from '../src/design/theme';
 import {MessageRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
-import {createMobileLocaleController} from '../src/i18n/controller';
+import {createMobileLocaleController, type MobileLocaleController} from '../src/i18n/controller';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import {installFetch, jsonResponse} from './testkit';
 
 jest.mock('../src/session/useSession', () => ({
   useSession: () => ({workspaceId: 'ws', member: {id: 'self'}, signOut: jest.fn()}),
@@ -69,7 +76,32 @@ function actions(over: Partial<MessageRowActions> = {}): MessageRowActions {
   };
 }
 
-afterEach(cleanup);
+const originalFetch = globalThis.fetch;
+
+function installTestCoreHost(): void {
+  const session: SessionPort = {
+    getAccessToken: () => 'access',
+    getRefreshToken: () => null,
+    getPersistedSession: () => null,
+    applyLogin: () => {},
+    applyRotation: () => {},
+    markAuthExpired: () => {},
+    clearSession: () => {},
+  };
+  installCoreHost({
+    apiBase: () => 'https://oort.test',
+    absoluteApiBase: () => 'https://oort.test',
+    buildMode: () => 'test',
+    session,
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  globalThis.fetch = originalFetch;
+  resetCoreHost();
+  jest.restoreAllMocks();
+});
 
 describe('폰 꼬리 「명령줄에서」 표식 (#7454)', () => {
   it('sentVia가 dev인 글에만 터미널 아이콘 12와 「명령줄에서」가 1번 서고 누르는 동작이 0개다', () => {
@@ -155,7 +187,7 @@ describe('폰 꼬리 「명령줄에서」 표식 (#7454)', () => {
     expect(sentPos).toBeGreaterThanOrEqual(0);
     expect(editedPosInTree).toBeGreaterThan(sentPos);
 
-    // 큰 글자(Dynamic Type) 대응: 꼬리 줄은 flexWrap: wrap, 표식은 flexShrink: 1
+    // 큰 글자(Dynamic Type) 대응: 꼬리 줄은 flexWrap: wrap, 표식 바깥 상자와 안쪽 글자 모두 flexShrink: 1
     let cur = sentVia.parent;
     let hasWrap = false;
     while (cur) {
@@ -169,6 +201,16 @@ describe('폰 꼬리 「명령줄에서」 표식 (#7454)', () => {
     expect(hasWrap).toBe(true);
     const markStyle = StyleSheet.flatten(sentVia.props.style);
     expect(markStyle.flexShrink).toBe(1);
+    expect(markStyle.maxWidth).toBe('100%');
+    const iconStyle = StyleSheet.flatten(
+      within(sentVia).getByTestId('sent-via-icon', {includeHiddenElements: true}).props.style,
+    );
+    expect(iconStyle.flexShrink).toBe(0);
+    const label = within(sentVia).getByText('명령줄에서');
+    const labelStyle = StyleSheet.flatten(label.props.style);
+    expect(labelStyle.flexShrink).toBe(1);
+    expect(label.props.numberOfLines).toBeUndefined();
+    expect(label.props.allowFontScaling).not.toBe(false);
 
     // 화면 낭독 순서: 본문 → 명령줄에서 → 수정됨
     const row = screen.getByTestId('message-row');
@@ -181,7 +223,7 @@ describe('폰 꼬리 「명령줄에서」 표식 (#7454)', () => {
     expect(editedPos).toBeGreaterThan(devPos);
   });
 
-  it('세 글을 묶어 둘째만 연결로 보냈을 때 둘째에만 서고 다시 읽어도 같다', () => {
+  it('세 글을 묶어 둘째만 연결로 보냈을 때 둘째에만 서고 실시간 · REST 재조회 뒤에도 같다', async () => {
     const m1 = message({id: 'msg-11', seq: 11, body: '첫째 글'});
     const m2 = message({id: 'msg-12', seq: 12, body: '둘째 글', sentVia: 'dev'});
     const m3 = message({id: 'msg-13', seq: 13, body: '셋째 글'});
@@ -225,12 +267,129 @@ describe('폰 꼬리 「명령줄에서」 표식 (#7454)', () => {
       sent_via: 'dev',
     });
     const baseState = reconcileMessages(emptyTimeline(), [m1, m2, m3]);
-    const reloaded = reconcileMessages(baseState, [m1, liveSecond, m3]).messages;
-    const second = renderGroup(reloaded);
-    const rowsAfter = second.getAllByTestId('message-row');
-    expect(within(rowsAfter[0]).queryAllByTestId('sent-via-mark')).toHaveLength(0);
-    expect(within(rowsAfter[1]).queryAllByTestId('sent-via-mark')).toHaveLength(1);
-    expect(within(rowsAfter[2]).queryAllByTestId('sent-via-mark')).toHaveLength(0);
+    const afterLive = reconcileMessages(baseState, [m1, liveSecond, m3]);
+    const second = renderGroup(afterLive.messages);
+    const rowsAfterLive = second.getAllByTestId('message-row');
+    expect(within(rowsAfterLive[0]).queryAllByTestId('sent-via-mark')).toHaveLength(0);
+    expect(within(rowsAfterLive[1]).queryAllByTestId('sent-via-mark')).toHaveLength(1);
+    expect(within(rowsAfterLive[2]).queryAllByTestId('sent-via-mark')).toHaveLength(0);
+    second.unmount();
+
+    // 실제 REST 재조회(fetchMessages)로 다시 읽어도 둘째 글에만 0·1·0으로 유지된다.
+    installTestCoreHost();
+    installFetch(url => {
+      if (url.includes('/channels/ch/messages')) {
+        return jsonResponse(200, {
+          messages: [
+            {
+              id: m3.id,
+              channelId: 'ch',
+              seq: 13,
+              hlcTs: 13,
+              hlcCount: 0,
+              authorMemberId: OTHER,
+              type: 'text',
+              body: '셋째 글',
+              state: 'sent',
+              createdAtMs: BASE_MS,
+            },
+            {
+              id: m2.id,
+              channelId: 'ch',
+              seq: 12,
+              hlcTs: 12,
+              hlcCount: 0,
+              authorMemberId: OTHER,
+              type: 'text',
+              body: '둘째 글',
+              state: 'sent',
+              createdAtMs: BASE_MS,
+              sentVia: 'dev',
+            },
+            {
+              id: m1.id,
+              channelId: 'ch',
+              seq: 11,
+              hlcTs: 11,
+              hlcCount: 0,
+              authorMemberId: OTHER,
+              type: 'text',
+              body: '첫째 글',
+              state: 'sent',
+              createdAtMs: BASE_MS,
+            },
+          ],
+          nextBefore: null,
+        });
+      }
+      return undefined;
+    });
+    const fetched = await fetchMessages('ws', 'ch', {limit: 50});
+    const afterRest = reconcileMessages(afterLive, fetched.messages).messages;
+    const third = renderGroup(afterRest);
+    const rowsAfterRest = third.getAllByTestId('message-row');
+    expect(rowsAfterRest).toHaveLength(3);
+    expect(within(rowsAfterRest[0]).queryAllByTestId('sent-via-mark')).toHaveLength(0);
+    expect(within(rowsAfterRest[1]).queryAllByTestId('sent-via-mark')).toHaveLength(1);
+    expect(within(rowsAfterRest[2]).queryAllByTestId('sent-via-mark')).toHaveLength(0);
+  });
+
+  it('긴 프랑스어·스페인어 번역에서도 수정됨 앞 순서와 안쪽 글자 줄어듦(flexShrink)을 유지한다', async () => {
+    const locales: Array<[CatalogLocale, MessageCatalog, string]> = [
+      ['fr-FR', frCatalog, 'Depuis la ligne de commande'],
+      ['es-419', esCatalog, 'Desde la línea de comandos'],
+    ];
+    for (const [localeTag, catalog, expected] of locales) {
+      const snapshot = Object.freeze({
+        preference: 'system' as const,
+        effectiveLocale: localeTag,
+        locale: createLocaleService({
+          ...resolveLocaleContext(localeTag, {languages: [localeTag], timeZone: 'UTC'}),
+          catalog,
+        }),
+      });
+      const controller: MobileLocaleController = {
+        getSnapshot: () => snapshot,
+        subscribe: () => () => {},
+        setPreference: async () => true,
+        refresh: async () => {},
+        dispose: () => {},
+      };
+      const view = render(
+        <MobileLocaleProvider createController={async () => controller}>
+          <MessageRow
+            message={message({
+              body: 'Release deployed',
+              sentVia: 'dev',
+              state: 'edited',
+              editedAtMs: BASE_MS + 60_000,
+            })}
+            startsGroup
+            directory={DIRECTORY}
+            chips={[]}
+            nowMs={BASE_MS + 120_000}
+            actions={actions()}
+          />
+        </MobileLocaleProvider>,
+      );
+
+      const mark = await view.findByTestId('sent-via-mark');
+      const label = within(mark).getByText(expected);
+      expect(label.props.children).not.toMatch(/[가-힣]/);
+      expect(label.props.allowFontScaling).not.toBe(false);
+      expect(label.props.numberOfLines).toBeUndefined();
+      expect(StyleSheet.flatten(label.props.style).flexShrink).toBe(1);
+      expect(StyleSheet.flatten(mark.props.style).flexShrink).toBe(1);
+      expect(StyleSheet.flatten(mark.props.style).maxWidth).toBe('100%');
+      const icon = within(mark).getByTestId('sent-via-icon', {includeHiddenElements: true});
+      expect(StyleSheet.flatten(icon.props.style).flexShrink).toBe(0);
+
+      const treeJson = JSON.stringify(view.toJSON());
+      expect(treeJson.indexOf('"testID":"edited-mark"')).toBeGreaterThan(
+        treeJson.indexOf('"testID":"sent-via-mark"'),
+      );
+      view.unmount();
+    }
   });
 
   it('밝게·어둡게 모두 textMuted 대비 4.5:1 이상이고 영어 화면에서 새 한글 문구는 0개다', async () => {
