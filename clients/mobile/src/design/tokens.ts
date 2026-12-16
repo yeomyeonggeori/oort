@@ -919,6 +919,27 @@ export const FEED_ROW = {
 } as const;
 
 /**
+ * + 메뉴 작은 팝오버 규격 (#7514 IFS-4, 12-15 확정 시안 P3-M1~M2 · Q15).
+ *
+ * `PlusMenu.tsx` 가 이 상수를 그대로 `PLUS_MENU` 로 재노출한다. 색은 `Palette` 역할만,
+ * 글자 크기는 `font.body`(16) · `line.heading`(22) 만 쓴다.
+ */
+export const PLUS_MENU_CHROME = {
+  /** 기본 팝오버 폭(pt). */
+  width: 236,
+  /** + 원 위쪽과의 틈(pt). */
+  gap: space.sm,
+  /** 그릇 안쪽 여백(pt): 시안 `.pop { padding: 6px }`. */
+  padding: 6,
+  /** 항목 줄 최소 높이(pt, 터치 44pt 이상): 시안 `.pop .mi { height: 48px }`. */
+  rowHeight: 48,
+  /** 항목 아이콘 크기(pt): 시안 `.pop .mi .ico` 20pt. */
+  iconSize: 20,
+  /** 열림 애니메이션 길이(ms). */
+  appearMs: 140,
+} as const;
+
+/**
  * 검색 탭 머리 · 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5).
  *
  * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
