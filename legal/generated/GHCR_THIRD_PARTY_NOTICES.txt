@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: 60ea163e72aa09b1a7e230f942dc8b8f8912d46c830ca7a179c6c51d30c36561
-# web.package-lock.sha256: 1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26
+# web.package-lock.sha256: c0c365f8e766f0ad4b0d11c179e6ab1d82f361d5bcdd3dc562eb765dfcd00200
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 476
@@ -870,8 +870,8 @@ npm	saxes	6.0.0	ISC	copyright notice and this permission notice appear in all co
 npm	scheduler	0.23.2	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85
 npm	sdp	3.2.2	MIT	Copyright (c) 2017 Philipp Hancke	package-tree	798e82590af6a84bfbde3d6bb0fb9162c519edf16122404fea00acefdc55cbd9
 npm	sdp-transform	2.15.0	MIT	Copyright (c) 2013 Eirik Albrigtsen	package-tree	653b7af11548d1bf4a73d0d9dcca68d709d2b78633088b75332c02d739559afa
-npm	semver	6.3.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
-npm	semver	7.8.5	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
+npm	semver	6.3.2	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
+npm	semver	7.8.6	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	set-cookie-parser	2.7.3	MIT	Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)	package-tree	c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962
 npm	shebang-command	2.0.0	MIT	Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)	package-tree	69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3
 npm	shebang-regex	3.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
