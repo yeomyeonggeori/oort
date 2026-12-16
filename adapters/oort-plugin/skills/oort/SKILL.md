@@ -144,9 +144,9 @@ description: >-
 - Scope: `dev:work:write` (write)
 - When to use: 본인이 요청자 · 담당자 · 작성자인 업무를 만들 때 써요. 업무 보기 범위도 필요해요.
 - Inputs:
-  - `title` (required, string): 업무 제목 1~200자.
+  - `title` (required, string, `1..800` UTF-8 bytes): 업무 제목 1~200자.
   - `homeChannelId` (required, UUID): 집 채널 ID.
-  - `clientRequestId` (required, string): 영문자, 숫자, 밑줄, 하이픈으로 만든 새 키 1~128자. 같은 요청을 다시 보낼 때만 같은 키를 써요.
+  - `clientRequestId` (required, string, `1..128` UTF-8 bytes): 영문자, 숫자, 밑줄, 하이픈으로 만든 새 키 1~128자. 같은 요청을 다시 보낼 때만 같은 키를 써요.
 
 ### `oort_me_work_close`
 
@@ -154,7 +154,7 @@ description: >-
 - When to use: 지금 본인이 담당하는 업무를 닫을 때 써요. 업무 보기 범위도 필요해요. 되돌릴 수 없고 이미 닫힌 업무는 409예요.
 - Inputs:
   - `number` (required, integer `>= 1`): 워크스페이스의 업무 번호.
-  - `state` (required, string): 완료는 `done`, 취소는 `cancelled`.
+  - `state` (required, enum: `done` | `cancelled`): 완료는 `done`, 취소는 `cancelled`.
 
 ### `oort_me_inbox`
 

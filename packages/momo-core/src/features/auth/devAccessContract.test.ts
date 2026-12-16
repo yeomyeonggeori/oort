@@ -41,7 +41,10 @@ describe("developer access across server generations (ADR-0216 D15–16)", () =>
 
   it("groups three reads as one choice and never counts identity", () => {
     const current = samples.unconfigured;
-    const future = { ...current, allowedScopes: [...current.allowedScopes, ...work] };
+    const beforeWork = {
+      ...current,
+      allowedScopes: current.allowedScopes.filter((s) => !work.includes(s)),
+    };
     expect(DEV_READ_SCOPES).toEqual(["dev:identity", ...read]);
     const choices = (scopes: string[]) => [
       scopes.filter((s) => read.includes(s)),
@@ -51,8 +54,8 @@ describe("developer access across server generations (ADR-0216 D15–16)", () =>
       read, "dev:messages:write", "dev:search", "dev:reactions:write",
       "dev:dms:open", "dev:read-state:write", "dev:members:read",
     ];
-    expect(choices(parseDevAccessPolicy(current).allowedScopes ?? [])).toEqual(seven);
-    expect(choices(parseDevAccessPolicy(future).allowedScopes ?? [])).toEqual([...seven, ...work]);
+    expect(choices(parseDevAccessPolicy(beforeWork).allowedScopes ?? [])).toEqual(seven);
+    expect(choices(parseDevAccessPolicy(current).allowedScopes ?? [])).toEqual([...seven, ...work]);
   });
 
   it("keeps both work scopes out of every card preset and browser approval", () => {
@@ -71,8 +74,9 @@ describe("developer access across server generations (ADR-0216 D15–16)", () =>
       memberDisplayName: "test", role: "member", requestedScopes, canSend: true,
       expiresAtMs: 100000, accessMinutes: 15, idleDays: 30, maxDays: 90,
     });
+    expect(samples.unconfigured.allowedScopes).toEqual(expect.arrayContaining(work));
     expect(() => preview(work)).toThrow(WireShapeError);
-    const { requestedScopes } = preview([...samples.unconfigured.allowedScopes, ...work]);
+    const { requestedScopes } = preview(samples.unconfigured.allowedScopes);
     for (const preset of ["read", "read-send"] as const) {
       const body = buildCliApprove({ request: "test", currentPassword: "test", preset, requestedScopes });
       if (preset === "read") expect(body).not.toHaveProperty("approvedScopes");
