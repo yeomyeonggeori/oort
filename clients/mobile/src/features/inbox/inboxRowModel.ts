@@ -24,7 +24,11 @@ import {
 import {uuidEq, type Channel} from '@momo/core/lib/api';
 import type {LocaleService} from '@momo/core/i18n/context';
 
-import {feedChannelSource, type FeedLeadSpec} from '../../design/feedRowParts';
+import {
+  feedChannelSource,
+  type FeedLeadSpec,
+  type FeedPreviewOutcome,
+} from '../../design/feedRowParts';
 import type {FeedBadgeKind} from '../../design/icons/feedRowIcons';
 
 type FormatMessage = LocaleService['formatMessage'];
@@ -34,6 +38,7 @@ export interface FeedRowPresentation {
   source: string;
   time: string;
   preview: string;
+  previewOutcome?: FeedPreviewOutcome;
   previewLines: 1 | 2;
   lead: FeedLeadSpec;
   badge?: FeedBadgeKind;
@@ -314,6 +319,22 @@ function approvalExecutionLabel(item: FeedItem): string | null {
   return item.outcome;
 }
 
+function runBadgeFor(item: FeedItem): FeedBadgeKind {
+  if (item.pending) {
+    return item.outcomeTone === 'warn' ? 'warn' : 'running';
+  }
+  switch (item.outcomeTone) {
+    case 'ok':
+      return 'done';
+    case 'danger':
+      return 'failed';
+    case 'warn':
+      return 'warn';
+    case 'muted':
+      return 'cancelled';
+  }
+}
+
 export function feedItemRowView(input: {
   item: FeedItem;
   formatMessage: FormatMessage;
@@ -326,6 +347,7 @@ export function feedItemRowView(input: {
   let lead: FeedLeadSpec;
   let badge: FeedBadgeKind | undefined;
   let preview: string;
+  let previewOutcome: FeedPreviewOutcome | undefined;
 
   if (item.kind === 'approval') {
     const expressionSet = approvalOpensOnCard(item);
@@ -361,16 +383,15 @@ export function feedItemRowView(input: {
       item.actorMemberId !== undefined
         ? {kind: 'member', directory, memberId: item.actorMemberId}
         : {kind: 'fallback', isAgent: true, initial: firstInitial(title)};
-    badge = 'done';
+    badge = runBadgeFor(item);
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
-    if (!item.pending) {
-      const decision = approvalDecisionLabel(item, formatMessage);
-      const execution = approvalExecutionLabel(item);
-      // 결정 결과(승인함 · 거부함 · 만료됨 · 취소됨)를 실행 상태 · 요청보다 먼저 세워
-      // 한 줄 줄임표에서도 결과를 바로 읽을 수 있게 한다(#7512).
-      preview = [decision, execution, basePreview].filter(Boolean).join(' · ');
+    if (item.outcome !== null) {
+      // 작업 결과(완료 · 실패 · 취소 · 응답 없음 등)를 미리보기 맨 앞에 두고 색으로 구분해
+      // 작은 폭(375pt)과 큰 글자(AX5) 줄임표에서도 결과가 잘리지 않게 한다(#7512).
+      preview = `${item.outcome} · ${basePreview}`;
+      previewOutcome = {label: item.outcome, tone: item.outcomeTone};
     } else {
-      preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+      preview = basePreview;
     }
   } else {
     source = feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage});
@@ -402,12 +423,20 @@ export function feedItemRowView(input: {
           item.channelLabel,
           item.reason,
         ]
-      : [
-          `${spokenTitle} ${item.predicate}`,
-          item.outcome,
-          item.channelLabel,
-          item.reason,
-        ];
+      : item.kind === 'run' && item.outcome !== null
+        ? [
+            item.outcome,
+            `${spokenTitle} ${item.predicate}`,
+            item.detail ?? null,
+            item.channelLabel,
+            item.reason,
+          ]
+        : [
+            `${spokenTitle} ${item.predicate}`,
+            item.outcome,
+            item.channelLabel,
+            item.reason,
+          ];
   const accessibilityLabel = spokenParts
     .filter((part): part is string => part !== null && part.trim() !== '')
     .join('. ');
@@ -417,6 +446,7 @@ export function feedItemRowView(input: {
     source,
     time: item.timeLabel,
     preview,
+    previewOutcome,
     previewLines: 1,
     lead,
     badge,

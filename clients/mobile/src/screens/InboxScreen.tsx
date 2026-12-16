@@ -55,7 +55,7 @@ import {
   FeedWell,
 } from '../design/feedRowParts';
 import {SHELL_ICONS} from '../design/icons';
-import {PULL_FILL, usePullRefresh, type PullScrollProps} from '../design/refresh';
+import {PULL_FILL, usePullRefresh, withPullScroll, type PullScrollProps} from '../design/refresh';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {
   FEED_ROW,
@@ -268,7 +268,13 @@ export default function InboxScreen({
   );
   const [tab, setTab] = useState<InboxTab>(initialTab);
   const [doneVisibleLimit, setDoneVisibleLimit] = useState(TODO_DONE_PAGE_SIZE);
+  const mailboxListRef = useRef<FlatList<MailboxListBlock>>(null);
+  const todoListRef = useRef<FlatList<TodoTabBlock>>(null);
+  const scrollOffsetRef = useRef(0);
+  const confirmScrollOffsetsRef = useRef<Map<string, number>>(new Map());
   useEffect(() => {
+    scrollOffsetRef.current = 0;
+    confirmScrollOffsetsRef.current.clear();
     if (tab !== 'needs-action') {
       setDoneVisibleLimit(TODO_DONE_PAGE_SIZE);
     }
@@ -499,6 +505,13 @@ export default function InboxScreen({
     'inbox-refresh',
     {active, resetKey: tab},
   );
+  const listScrollProps = useMemo(
+    () =>
+      withPullScroll(event => {
+        scrollOffsetRef.current = Math.max(0, event.nativeEvent.contentOffset.y);
+      }, scrollProps),
+    [scrollProps],
+  );
 
   const invalidateLedgers = useInvalidateInboxLedgers();
   const feedStateRef = useRef({isLoading: feed.isLoading, absent: feed.absent});
@@ -542,6 +555,7 @@ export default function InboxScreen({
   const [receipts, setReceipts] = useState<{id: string; note: string}[]>([]);
   const onDecided = useCallback(
     (approvalId: string, outcome: DecisionOutcome) => {
+      confirmScrollOffsetsRef.current.delete(approvalId);
       const note = decisionReceiptCopy(outcome, formatMessage);
       setReceipts(previous => [
         ...previous.filter(entry => entry.id !== approvalId),
@@ -551,6 +565,28 @@ export default function InboxScreen({
       invalidateApprovals();
     },
     [formatMessage, invalidateApprovals],
+  );
+  const onConfirmOpen = useCallback((approvalId: string) => {
+    confirmScrollOffsetsRef.current.set(approvalId, scrollOffsetRef.current);
+  }, []);
+  const onConfirmCancel = useCallback(
+    (approvalId: string, collapsedHeight: number) => {
+      const savedOffset = confirmScrollOffsetsRef.current.get(approvalId);
+      confirmScrollOffsetsRef.current.delete(approvalId);
+      const currentOffset = scrollOffsetRef.current;
+      const targetOffset =
+        savedOffset !== undefined
+          ? savedOffset
+          : collapsedHeight > 0
+            ? Math.max(0, currentOffset - collapsedHeight)
+            : undefined;
+      if (targetOffset !== undefined && targetOffset < currentOffset) {
+        scrollOffsetRef.current = targetOffset;
+        const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
+        activeList?.scrollToOffset({offset: targetOffset, animated: false});
+      }
+    },
+    [mailboxActive],
   );
   const dismissReceipt = useCallback((approvalId: string) => {
     setReceipts(previous => previous.filter(entry => entry.id !== approvalId));
@@ -590,9 +626,9 @@ export default function InboxScreen({
       if (item.kind !== 'approval' || !item.pending) return null;
       if (!approvalsProvided) {
         return (
-          <Text style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
+          <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
             {formatMessage('inbox.approval.phoneDecideOnDesktop')}
-          </Text>
+          </Sentence>
         );
       }
       if (item.approvalId === undefined) return null;
@@ -618,39 +654,42 @@ export default function InboxScreen({
       }
       if (!allowInlineDecision) {
         return (
-          <Text style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
+          <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
             {formatMessage('inbox.approval.phoneDecideInTab')}
-          </Text>
+          </Sentence>
         );
       }
       const receipt = receipts.find(entry => entry.id === item.approvalId);
       if (receipt) {
         return (
-          <Text style={styles.receipt} testID={`decision-receipt-${item.key}`}>
+          <Sentence style={styles.receipt} testID={`decision-receipt-${item.key}`}>
             {receipt.note}
-          </Text>
+          </Sentence>
         );
       }
       if (!online) {
         return (
-          <Text style={styles.managed} testID={`decision-offline-${item.key}`}>
+          <Sentence style={styles.managed} testID={`decision-offline-${item.key}`}>
             {formatMessage(APPROVAL_OFFLINE_KEY)}
-          </Text>
+          </Sentence>
         );
       }
+      const approvalId = item.approvalId;
       return (
         <ApprovalDecision
-          approvalId={item.approvalId}
+          approvalId={approvalId}
           execution={item.execution ?? null}
           deadlinePassed={item.deadlinePassed}
           lead={null}
           shape="pill"
           confirmBeforeCommit
           initialConfirm={
-            initialConfirmApprovalId === item.approvalId ? 'approve' : null
+            initialConfirmApprovalId === approvalId ? 'approve' : null
           }
-          onSettled={outcome => onDecided(item.approvalId as string, outcome)}
-          testIDPrefix={`inbox-approval-${item.approvalId}`}
+          onConfirmOpen={() => onConfirmOpen(approvalId)}
+          onConfirmCancel={collapsedHeight => onConfirmCancel(approvalId, collapsedHeight)}
+          onSettled={outcome => onDecided(approvalId, outcome)}
+          testIDPrefix={`inbox-approval-${approvalId}`}
         />
       );
     },
@@ -658,6 +697,8 @@ export default function InboxScreen({
       approvalsProvided,
       formatMessage,
       initialConfirmApprovalId,
+      onConfirmCancel,
+      onConfirmOpen,
       onDecided,
       onOpenConversation,
       online,
@@ -863,6 +904,7 @@ export default function InboxScreen({
           />
         ) : (
           <FlatList
+            ref={mailboxListRef}
             data={mailboxBlocks}
             keyExtractor={block => block.key}
             renderItem={({item: block}) => {
@@ -935,9 +977,9 @@ export default function InboxScreen({
             ListFooterComponent={
               <>
                 {mailbox.capped ? (
-                  <Text style={styles.capped} testID="inbox-capped">
+                  <Sentence style={styles.capped} testID="inbox-capped">
                     {formatMessage('inbox.route.phonePartialLoad')}
-                  </Text>
+                  </Sentence>
                 ) : null}
                 {mailbox.hasMore ? (
                   <Pressable
@@ -955,7 +997,7 @@ export default function InboxScreen({
             }
             contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
             refreshControl={refreshControl}
-            {...scrollProps}
+            {...listScrollProps}
             testID="inbox-list"
           />
         )
@@ -984,6 +1026,7 @@ export default function InboxScreen({
           />
         ) : (
           <FlatList
+            ref={todoListRef}
             data={todoTabBlocks}
             keyExtractor={block => block.key}
             renderItem={({item: block}) =>
@@ -1028,7 +1071,7 @@ export default function InboxScreen({
             }
             contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
             refreshControl={refreshControl}
-            {...scrollProps}
+            {...listScrollProps}
             testID="inbox-list"
           />
         )
@@ -1154,11 +1197,11 @@ function MailboxRow({
   const footnote =
     entry.task && (entry.task.note || entry.task.managedBy) ? (
       <View style={styles.footnoteGroup}>
-        {entry.task.note ? <Text style={styles.note}>{entry.task.note}</Text> : null}
+        {entry.task.note ? <Sentence style={styles.note}>{entry.task.note}</Sentence> : null}
         {entry.task.managedBy ? (
-          <Text style={styles.managed}>
+          <Sentence style={styles.managed}>
             {formatMessage('inbox.approval.phoneManagedBy', {name: entry.task.managedBy})}
-          </Text>
+          </Sentence>
         ) : null}
       </View>
     ) : undefined;
@@ -1359,11 +1402,11 @@ function FeedRow({
   const footnote =
     item.note || item.managedBy ? (
       <View style={styles.footnoteGroup}>
-        {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+        {item.note ? <Sentence style={styles.note}>{item.note}</Sentence> : null}
         {item.managedBy ? (
-          <Text style={styles.managed}>
+          <Sentence style={styles.managed}>
             {formatMessage('inbox.approval.phoneManagedBy', {name: item.managedBy})}
-          </Text>
+          </Sentence>
         ) : null}
       </View>
     ) : undefined;
@@ -1391,6 +1434,7 @@ function FeedRow({
         source={view.source}
         time={view.time}
         preview={view.preview}
+        previewOutcome={view.previewOutcome}
         previewLines={view.previewLines}
         unread={view.unread}
         chevron={view.chevron}
@@ -1401,6 +1445,7 @@ function FeedRow({
         accessibilityLabel={view.accessibilityLabel}
         sourceTestID={`feed-source-${item.key}`}
         previewTestID={`feed-preview-${item.key}`}
+        previewOutcomeTestID={view.previewOutcome ? `feed-outcome-${item.key}` : undefined}
       />
     </View>
   );

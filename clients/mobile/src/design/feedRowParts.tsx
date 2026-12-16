@@ -1,3 +1,4 @@
+import type {OutcomeTone} from '@momo/core/features/inbox/model';
 import {
   mailboxSourceLine,
   type InboxRequester,
@@ -78,6 +79,21 @@ export function feedChannelSource(input: {
 }
 
 export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'neutral';
+
+export interface FeedPreviewOutcome {
+  label: string;
+  tone: OutcomeTone;
+}
+
+/**
+ * 큰 글자(AX5) 줄바꿈에서 앞쪽 출처와 `#채널`을 별도 줄바꿈 덩어리로 나눠
+ * `#`만 윗줄에 남고 한글 채널 이름이 다음 줄로 떨어지지 않게 한다(#7512).
+ */
+function splitStackedHashSource(text: string): readonly string[] | null {
+  const index = text.search(/#\S/);
+  if (index <= 0) return null;
+  return [text.slice(0, index), text.slice(index)];
+}
 
 export type FeedLeadSpec =
   | {kind: 'member'; directory: Directory; memberId: string}
@@ -449,6 +465,35 @@ export function FeedLead({
     }
   };
 
+  const badgeBoxStyle =
+    badge === 'mention'
+      ? styles.badgeMention
+      : badge === 'done'
+        ? styles.badgeOk
+        : badge === 'failed'
+          ? styles.badgeDanger
+          : badge === 'cancelled'
+            ? styles.badgeCancelled
+            : badge === 'warn'
+              ? styles.badgeWarn
+              : badge === 'running'
+                ? styles.badgeRunning
+                : styles.badgeNeutral;
+  const badgeIconStyle =
+    badge === 'mention'
+      ? styles.badgeIconMention
+      : badge === 'done'
+        ? styles.badgeIconOk
+        : badge === 'failed'
+          ? styles.badgeIconDanger
+          : badge === 'cancelled'
+            ? styles.badgeIconCancelled
+            : badge === 'warn'
+              ? styles.badgeIconWarn
+              : badge === 'running'
+                ? styles.badgeIconRunning
+                : styles.badgeIconNeutral;
+
   return (
     <View
       accessibilityElementsHidden
@@ -458,17 +503,11 @@ export function FeedLead({
       {renderFace()}
       {badge !== undefined ? (
         <View
-          style={[
-            styles.badge,
-            badge === 'mention' ? styles.badgeMention : styles.badgeNeutral,
-          ]}
+          style={[styles.badge, badgeBoxStyle]}
           testID={`feed-badge-${badge}`}>
           <Image
             source={FEED_BADGE_ICONS[badge]}
-            style={[
-              styles.badgeIcon,
-              badge === 'mention' ? styles.badgeIconMention : styles.badgeIconNeutral,
-            ]}
+            style={[styles.badgeIcon, badgeIconStyle]}
             accessibilityElementsHidden
           />
         </View>
@@ -491,6 +530,7 @@ export function FeedListRow({
   source,
   time,
   preview,
+  previewOutcome,
   previewLines = 1,
   unread = false,
   chevron = false,
@@ -508,6 +548,7 @@ export function FeedListRow({
   sourceTestID,
   timeTestID,
   previewTestID,
+  previewOutcomeTestID,
   actionsTestID,
   unreadTestID,
 }: {
@@ -517,6 +558,7 @@ export function FeedListRow({
   source?: string | React.ReactNode;
   time?: string;
   preview?: string | React.ReactNode;
+  previewOutcome?: FeedPreviewOutcome;
   previewLines?: 1 | 2;
   unread?: boolean;
   chevron?: boolean;
@@ -535,6 +577,7 @@ export function FeedListRow({
   sourceTestID?: string;
   timeTestID?: string;
   previewTestID?: string;
+  previewOutcomeTestID?: string;
   actionsTestID?: string;
   unreadTestID?: string;
 }): React.JSX.Element {
@@ -577,6 +620,21 @@ export function FeedListRow({
     if (source === undefined || source === null || source === '') return null;
     const resolvedSourceTestID = sourceTestID ?? 'feed-row-source';
     if (typeof source === 'string') {
+      const stackedParts = largeType ? splitStackedHashSource(source) : null;
+      if (stackedParts !== null) {
+        return (
+          <View style={styles.sourceStackedGroup} testID={resolvedSourceTestID}>
+            {stackedParts.map((part, index) => (
+              <Text
+                key={index}
+                lineBreakStrategyIOS="hangul-word"
+                style={styles.sourceStackedPart}>
+                {part}
+              </Text>
+            ))}
+          </View>
+        );
+      }
       return (
         <Text
           lineBreakStrategyIOS="hangul-word"
@@ -598,6 +656,19 @@ export function FeedListRow({
 
   const renderPreview = () => {
     if (!hasPreview) return null;
+    const outcomeToneStyle =
+      previewOutcome?.tone === 'ok'
+        ? styles.previewOutcomeOk
+        : previewOutcome?.tone === 'danger'
+          ? styles.previewOutcomeDanger
+          : previewOutcome?.tone === 'warn'
+            ? styles.previewOutcomeWarn
+            : styles.previewOutcomeMuted;
+    const hasLeadingOutcome =
+      typeof preview === 'string' &&
+      previewOutcome !== undefined &&
+      previewOutcome.label !== '' &&
+      preview.startsWith(previewOutcome.label);
     return (
       <View style={styles.row2}>
         {typeof preview === 'string' ? (
@@ -606,7 +677,18 @@ export function FeedListRow({
             numberOfLines={largeType ? previewLines + 1 : previewLines}
             style={[styles.preview, unread && styles.previewUnread]}
             testID={previewTestID}>
-            {preview}
+            {hasLeadingOutcome ? (
+              <>
+                <Text
+                  style={[styles.previewOutcome, outcomeToneStyle]}
+                  testID={previewOutcomeTestID}>
+                  {previewOutcome.label}
+                </Text>
+                {preview.slice(previewOutcome.label.length)}
+              </>
+            ) : (
+              preview
+            )}
           </Text>
         ) : (
           <View style={styles.previewNode} testID={previewTestID}>
@@ -979,12 +1061,42 @@ const buildStyles = (color: Palette) =>
       borderWidth: 1,
       borderColor: color.border,
     },
+    badgeOk: {
+      backgroundColor: color.okSurface,
+      borderWidth: 1,
+      borderColor: color.okBorder,
+    },
+    badgeDanger: {
+      backgroundColor: color.dangerSurface,
+      borderWidth: 1,
+      borderColor: color.dangerBorder,
+    },
+    badgeCancelled: {
+      backgroundColor: color.surfaceMuted,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    badgeWarn: {
+      backgroundColor: color.warnSurface,
+      borderWidth: 1,
+      borderColor: color.warnBorder,
+    },
+    badgeRunning: {
+      backgroundColor: color.agentSurface,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
     badgeIcon: {
       width: FEED_ROW.badgeIcon,
       height: FEED_ROW.badgeIcon,
     },
     badgeIconMention: {tintColor: color.onAccent},
     badgeIconNeutral: {tintColor: color.text},
+    badgeIconOk: {tintColor: color.ok},
+    badgeIconDanger: {tintColor: color.danger},
+    badgeIconCancelled: {tintColor: color.textMuted},
+    badgeIconWarn: {tintColor: color.warn},
+    badgeIconRunning: {tintColor: color.agent},
     row: {
       flexDirection: 'row',
       alignItems: 'flex-start',
@@ -1075,6 +1187,17 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    sourceStackedGroup: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      minWidth: 0,
+    },
+    sourceStackedPart: {
+      flexShrink: 1,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
     sourceNode: {
       flex: 1,
       minWidth: FEED_ROW.sourceMinWidth,
@@ -1116,6 +1239,21 @@ const buildStyles = (color: Palette) =>
     },
     previewUnread: {
       color: color.text,
+    },
+    previewOutcome: {
+      fontWeight: '600',
+    },
+    previewOutcomeOk: {
+      color: color.ok,
+    },
+    previewOutcomeDanger: {
+      color: color.danger,
+    },
+    previewOutcomeWarn: {
+      color: color.warn,
+    },
+    previewOutcomeMuted: {
+      color: color.textMuted,
     },
     previewNode: {
       flex: 1,

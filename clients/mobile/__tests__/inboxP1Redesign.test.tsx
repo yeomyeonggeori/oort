@@ -1,7 +1,7 @@
 import {contrast} from '@momo/core/design/color';
-import {approvalItem} from '@momo/core/features/inbox/model';
+import {approvalItem, runItem} from '@momo/core/features/inbox/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import type {Approval, Member, MembershipRole, RosterMember} from '@momo/core/lib/api';
+import type {AgentRun, Approval, Member, MembershipRole, RosterMember} from '@momo/core/lib/api';
 import type {MessageKey} from '@momo/core/i18n/generated/messages';
 import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
 import {catalog as esCatalog} from '@momo/core/i18n/generated/es-419';
@@ -23,13 +23,14 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {Dimensions, StyleSheet, Text} from 'react-native';
+import {Dimensions, FlatList, Image, StyleSheet, Text} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {BUTTON_MAX_SCALE} from '../src/design/atoms';
 import {DEFAULT_THEME_ID} from '../src/design/ds2Tokens';
+import {FEED_BADGE_ICONS} from '../src/design/icons/feedRowIcons';
 import {FixedScheme} from '../src/design/theme';
 import {FEED_ROW, paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
 import {ApprovalDecision} from '../src/features/inbox/ApprovalDecision';
@@ -373,7 +374,8 @@ function mountInbox(props: {
   onOpenConversation?: jest.Mock;
   onOpenTeamMemoryGrants?: jest.Mock;
   locale?: 'ko-KR' | 'en-US';
-  initialTab?: 'all' | 'needs-action';
+  scheme?: 'light' | 'dark';
+  initialTab?: 'all' | 'needs-action' | 'agents';
   initialConfirmApprovalId?: string;
 } = {}) {
   queryClient = new QueryClient({
@@ -411,13 +413,20 @@ function mountInbox(props: {
     </SessionProvider>
   );
 
-  const tree =
+  const localized =
     locale === 'ko-KR' ? (
       <QueryClientProvider client={queryClient}>{core}</QueryClientProvider>
     ) : (
       <QueryClientProvider client={queryClient}>
         <MobileLocaleProvider createController={createController}>{core}</MobileLocaleProvider>
       </QueryClientProvider>
+    );
+
+  const tree =
+    props.scheme !== undefined ? (
+      <FixedScheme scheme={props.scheme}>{localized}</FixedScheme>
+    ) : (
+      localized
     );
 
   const rendered = render(tree);
@@ -2100,4 +2109,442 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
       }
     }
   });
+});
+
+// =============================================================================
+// 화면 재검수 r2 수리 회귀 시험 (High 1건 · Medium 1건 · Nitpick 1건)
+// =============================================================================
+describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(아이콘·색·글·낭독), AX5 취소 스크롤, 줄바꿈', () => {
+  const koFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+  const enFormat = createMessageService({messageLocale: 'en-US', catalog: enCatalog}).formatMessage;
+  const testDir = makeDirectory(makeRoster('owner') as RosterMember[]);
+  const botActor = {name: '김인턴', handle: 'kim-intern', isAgent: true, ownerName: '한지후'};
+
+  function makeRun(
+    status: AgentRun['status'],
+    id: string,
+    ageMinutes: number,
+    title = '로그 정리',
+  ): AgentRun {
+    const isLive =
+      status === 'queued' ||
+      status === 'running' ||
+      status === 'awaiting_approval' ||
+      status === 'paused';
+    return {
+      id,
+      workspaceId: WS,
+      channelId: CH_GENERAL,
+      agentMemberId: BOT,
+      status,
+      input: {title},
+      stepCount: 3,
+      maxSteps: 10,
+      createdAtMs: NOW - (ageMinutes + 10) * MIN,
+      startedAtMs: NOW - (ageMinutes + 8) * MIN,
+      updatedAtMs: NOW - ageMinutes * MIN,
+      ...(isLive ? {} : {finishedAtMs: NOW - ageMinutes * MIN}),
+    };
+  }
+
+  it('High ① (순수 모델 · 한영): 같은 제목·단계의 에이전트 작업이 성공·실패·취소·응답 없음·실행 중마다 아이콘·색·글·낭독이 모두 다르게 구분된다', () => {
+    const statuses: readonly AgentRun['status'][] = [
+      'succeeded',
+      'failed',
+      'cancelled',
+      'timed_out',
+      'running',
+    ];
+    const views = Object.fromEntries(
+      statuses.map((status, idx) => [
+        status,
+        feedItemRowView({
+          item: runItem(koFormat, makeRun(status, `run-${status}`, (idx + 1) * 10), botActor, 'agent-lab', NOW),
+          formatMessage: koFormat,
+          directory: testDir,
+        }),
+      ]),
+    ) as Record<(typeof statuses)[number], ReturnType<typeof feedItemRowView>>;
+
+    // 1) 아이콘(배지 종류 + 실제 래스터 아이콘 자산)이 5가지 모두 다르다.
+    expect(views.succeeded.badge).toBe('done');
+    expect(views.failed.badge).toBe('failed');
+    expect(views.cancelled.badge).toBe('cancelled');
+    expect(views.timed_out.badge).toBe('warn');
+    expect(views.running.badge).toBe('running');
+    expect(new Set(statuses.map(s => views[s].badge)).size).toBe(5);
+    expect(
+      new Set(statuses.map(s => FEED_BADGE_ICONS[views[s].badge as keyof typeof FEED_BADGE_ICONS])).size,
+    ).toBe(5);
+
+    // 2) 끝난 작업은 결과를 미리보기 맨 앞에 세워 작은 폰·큰 글자 줄임표에서도 잘리지 않으며, 색 톤도 구분된다.
+    expect(views.succeeded.preview).toMatch(/^완료 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.succeeded.previewOutcome).toEqual({label: '완료', tone: 'ok'});
+    expect(views.succeeded.unread).toBe(false);
+
+    expect(views.failed.preview).toMatch(/^실패 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.failed.previewOutcome).toEqual({label: '실패', tone: 'danger'});
+    expect(views.failed.unread).toBe(false);
+
+    expect(views.cancelled.preview).toMatch(/^취소 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.cancelled.previewOutcome).toEqual({label: '취소', tone: 'muted'});
+    expect(views.cancelled.unread).toBe(false);
+
+    expect(views.timed_out.preview).toMatch(/^응답 없음 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.timed_out.previewOutcome).toEqual({label: '응답 없음', tone: 'warn'});
+    expect(views.timed_out.unread).toBe(false);
+
+    expect(views.running.preview).toBe('"로그 정리" 작업을 실행했습니다 · 3/10 단계');
+    expect(views.running.previewOutcome).toBeUndefined();
+    expect(views.running.unread).toBe(true);
+
+    expect(new Set(statuses.map(s => views[s].preview)).size).toBe(5);
+
+    // 3) 낭독(accessibilityLabel): 끝난 4가지 상태는 결과가 맨 앞에 서고, 5가지 상태 모두 서로 다르게 읽힌다.
+    expect(views.succeeded.accessibilityLabel).toMatch(/^완료\. 김인턴, 에이전트 /);
+    expect(views.failed.accessibilityLabel).toMatch(/^실패\. 김인턴, 에이전트 /);
+    expect(views.cancelled.accessibilityLabel).toMatch(/^취소\. 김인턴, 에이전트 /);
+    expect(views.timed_out.accessibilityLabel).toMatch(/^응답 없음\. 김인턴, 에이전트 /);
+    expect(views.running.accessibilityLabel).toMatch(/^김인턴, 에이전트 /);
+    expect(views.running.accessibilityLabel).not.toMatch(/^(완료|실패|취소|응답 없음)\./);
+    expect(new Set(statuses.map(s => views[s].accessibilityLabel)).size).toBe(5);
+
+    // 4) 영어 로케일에서도 성공·실패·취소·응답 없음이 서로 다르고 한글이 0자다.
+    const enActor = {name: 'Kim Intern', handle: 'kim-intern', isAgent: true};
+    const enDone = feedItemRowView({
+      item: runItem(enFormat, makeRun('succeeded', 'run-en-ok', 10, 'Log cleanup'), enActor, 'agent-lab', NOW),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    const enFail = feedItemRowView({
+      item: runItem(enFormat, makeRun('failed', 'run-en-fail', 20, 'Log cleanup'), enActor, 'agent-lab', NOW),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    const enCancel = feedItemRowView({
+      item: runItem(enFormat, makeRun('cancelled', 'run-en-cancel', 30, 'Log cleanup'), enActor, 'agent-lab', NOW),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    const enTimeout = feedItemRowView({
+      item: runItem(enFormat, makeRun('timed_out', 'run-en-to', 40, 'Log cleanup'), enActor, 'agent-lab', NOW),
+      formatMessage: enFormat,
+      directory: testDir,
+    });
+    expect(enDone.preview).toMatch(/^Done · /);
+    expect(enFail.preview).toMatch(/^Failed · /);
+    expect(enCancel.preview).toMatch(/^Cancelled · /);
+    expect(enTimeout.preview).toMatch(/^No response · /);
+    expect(enDone.accessibilityLabel).toMatch(/^Done\./);
+    expect(enFail.accessibilityLabel).toMatch(/^Failed\./);
+    expect(enCancel.accessibilityLabel).toMatch(/^Cancelled\./);
+    expect(enTimeout.accessibilityLabel).toMatch(/^No response\./);
+    for (const row of [enDone, enFail, enCancel, enTimeout]) {
+      expect(row.preview).not.toMatch(/[가-힣]/);
+      expect(row.accessibilityLabel).not.toMatch(/[가-힣]/);
+    }
+  });
+
+  it.each([
+    {label: '밝게·375pt 기본', scheme: 'light' as const, width: 375, height: 667, fontScale: 1.0},
+    {label: '어둡게·375pt AX5', scheme: 'dark' as const, width: 375, height: 667, fontScale: 3.571},
+  ])(
+    'High ① (실제 InboxScreen 에이전트 탭 · $label): 성공·실패·취소·응답 없음이 아이콘·색·글·낭독으로 뚜렷이 구분되고 대비를 지킨다',
+    async spec => {
+      const baseWindow = Dimensions.get('window');
+      const runs = [
+        makeRun('running', 'run-ui-live', 5),
+        makeRun('succeeded', 'run-ui-ok', 15),
+        makeRun('failed', 'run-ui-fail', 25),
+        makeRun('cancelled', 'run-ui-cancel', 35),
+        makeRun('timed_out', 'run-ui-timeout', 45),
+      ];
+
+      try {
+        const win = {...baseWindow, width: spec.width, height: spec.height, fontScale: spec.fontScale};
+        Dimensions.set({window: win, screen: win});
+        const palette = paletteFrom(DEFAULT_THEME_ID, spec.scheme);
+
+        installFetch({agentRuns: runs});
+        mountInbox({initialTab: 'agents', scheme: spec.scheme});
+
+        await waitFor(
+          () => expect(screen.getByTestId('feed-row-run:run-ui-timeout')).toBeTruthy(),
+          SETTLE,
+        );
+
+        const expected = [
+          {
+            id: 'run-ui-ok',
+            badge: 'done',
+            badgeBg: palette.okSurface,
+            badgeTint: palette.ok,
+            outcomeText: '완료',
+            outcomeColor: palette.ok,
+          },
+          {
+            id: 'run-ui-fail',
+            badge: 'failed',
+            badgeBg: palette.dangerSurface,
+            badgeTint: palette.danger,
+            outcomeText: '실패',
+            outcomeColor: palette.danger,
+          },
+          {
+            id: 'run-ui-cancel',
+            badge: 'cancelled',
+            badgeBg: palette.surfaceMuted,
+            badgeTint: palette.textMuted,
+            outcomeText: '취소',
+            outcomeColor: palette.textMuted,
+          },
+          {
+            id: 'run-ui-timeout',
+            badge: 'warn',
+            badgeBg: palette.warnSurface,
+            badgeTint: palette.warn,
+            outcomeText: '응답 없음',
+            outcomeColor: palette.warn,
+          },
+        ] as const;
+
+        const badgeSources = new Set<unknown>();
+        const badgeBgColors = new Set<string>();
+        const outcomeColors = new Set<string>();
+        const spokenLabels = new Set<string>();
+
+        for (const item of expected) {
+          const row = screen.getByTestId(`feed-row-run:${item.id}`);
+          const badgeNode = within(row).getByTestId(`feed-badge-${item.badge}`, {
+            includeHiddenElements: true,
+          });
+          const badgeStyle = StyleSheet.flatten(badgeNode.props.style) ?? {};
+          expect(badgeStyle.backgroundColor).toBe(item.badgeBg);
+          const badgeImg = within(badgeNode).UNSAFE_getByType(Image);
+          const badgeIconStyle = StyleSheet.flatten(badgeImg.props.style) ?? {};
+          expect(badgeIconStyle.tintColor).toBe(item.badgeTint);
+          expect(contrast(String(badgeIconStyle.tintColor), String(badgeStyle.backgroundColor))).toBeGreaterThanOrEqual(
+            3.0,
+          );
+          badgeSources.add(badgeImg.props.source);
+          badgeBgColors.add(String(badgeStyle.backgroundColor));
+
+          const outcomeNode = within(row).getByTestId(`feed-outcome-run:${item.id}`);
+          expect(outcomeNode).toHaveTextContent(item.outcomeText);
+          const outcomeStyle = StyleSheet.flatten(outcomeNode.props.style) ?? {};
+          expect(outcomeStyle.color).toBe(item.outcomeColor);
+          expect(contrast(String(outcomeStyle.color), palette.bg)).toBeGreaterThanOrEqual(4.5);
+          outcomeColors.add(String(outcomeStyle.color));
+
+          const previewNode = within(row).getByTestId(`feed-preview-run:${item.id}`);
+          expect(previewNode).toHaveTextContent(new RegExp(`^${item.outcomeText} · `));
+
+          const rowBtn = within(row).getByRole('button');
+          expect(rowBtn.props.accessibilityLabel).toMatch(new RegExp(`^${item.outcomeText}\\.`));
+          spokenLabels.add(String(rowBtn.props.accessibilityLabel));
+        }
+
+        // 실행 중인 작업은 완료 체크 표시가 아니라 running 배지를 쓴다.
+        const liveRow = screen.getByTestId('feed-row-run:run-ui-live');
+        expect(
+          within(liveRow).queryByTestId('feed-badge-done', {includeHiddenElements: true}),
+        ).toBeNull();
+        const liveBadge = within(liveRow).getByTestId('feed-badge-running', {
+          includeHiddenElements: true,
+        });
+        expect(StyleSheet.flatten(liveBadge.props.style)?.backgroundColor).toBe(palette.agentSurface);
+        expect(within(liveRow).queryByTestId('feed-outcome-run:run-ui-live')).toBeNull();
+
+        // 성공 · 실패 · 취소 · 응답 없음 4종이 아이콘 · 배지 색 · 결과 글자 색 · 낭독 모두 서로 다르다.
+        expect(badgeSources.size).toBe(4);
+        expect(badgeBgColors.size).toBe(4);
+        expect(outcomeColors.size).toBe(4);
+        expect(spokenLabels.size).toBe(4);
+      } finally {
+        cleanup();
+        Dimensions.set({window: baseWindow, screen: baseWindow});
+      }
+    },
+  );
+
+  it.each(['all', 'needs-action'] as const)(
+    'Medium ① (%s 탭): 최대 글자(AX5)에서 확인 상자까지 스크롤해 내린 뒤 취소하면 원래 요청과 단추가 보이도록 스크롤 위치를 복원한다',
+    async initialTab => {
+      const baseWindow = Dimensions.get('window');
+      const ax5 = {...baseWindow, width: 375, height: 667, fontScale: 3.571};
+      Dimensions.set({window: ax5, screen: ax5});
+      const scrollSpy = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+
+      try {
+        const {decisions} = installFetch({
+          pendingApprovals: [wireApproval()],
+          inboxItems: [wireInboxItem('m1')],
+          teamMemoryNotices: [
+            {
+              id: 'tm-scroll',
+              kind: 'rollout_required',
+              summaryLine: 'rollout',
+              createdAt: new Date(NOW - HOUR).toISOString(),
+              readAt: null,
+            },
+          ],
+        });
+        mountInbox({initialTab});
+        await waitFor(
+          () => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(),
+          SETTLE,
+        );
+
+        const list = screen.getByTestId('inbox-list');
+        const fireScroll = (y: number) =>
+          fireEvent.scroll(list, {
+            nativeEvent: {
+              contentOffset: {x: 0, y},
+              contentSize: {width: 375, height: 2400},
+              layoutMeasurement: {width: 375, height: 667},
+            },
+          });
+
+        // 1) 승인 단추가 보이는 위치(y=420)에서 승인 탭 → 확인 상자 끝(y=700)까지 스크롤 → 취소
+        fireScroll(420);
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+        expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
+
+        fireScroll(700);
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+        expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeNull();
+        expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy();
+        expect(decisions).toHaveLength(0);
+        expect(scrollSpy).toHaveBeenCalledTimes(1);
+        expect(scrollSpy).toHaveBeenLastCalledWith({offset: 420, animated: false});
+
+        // 2) 바로 이어서 거부 → 아래(y=710)로 스크롤 → 취소해도 같은 원래 위치(420)로 돌아온다.
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-reject`));
+        expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
+        fireScroll(710);
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+        expect(decisions).toHaveLength(0);
+        expect(scrollSpy).toHaveBeenCalledTimes(2);
+        expect(scrollSpy).toHaveBeenLastCalledWith({offset: 420, animated: false});
+
+        // 3) 스크롤하지 않은 채 바로 취소하면 불필요한 스크롤 점프가 없다.
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+        expect(scrollSpy).toHaveBeenCalledTimes(2);
+
+        // 4) 취소 직후 같은 화면에서 바로 승인 → 확정하면 1회 전송된다.
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+        await waitFor(() => expect(decisions).toHaveLength(1), SETTLE);
+        expect(decisions[0]).toEqual({approvalId: AP_PENDING, approve: true, hostId: undefined});
+      } finally {
+        scrollSpy.mockRestore();
+        cleanup();
+        Dimensions.set({window: baseWindow, screen: baseWindow});
+      }
+    },
+  );
+
+  it('Medium ① (initialConfirmApprovalId 경로): 펼침 전 기록이 없어도 접힌 확인 상자 높이만큼 스크롤을 되돌린다', async () => {
+    const baseWindow = Dimensions.get('window');
+    const ax5 = {...baseWindow, width: 375, height: 667, fontScale: 3.571};
+    Dimensions.set({window: ax5, screen: ax5});
+    const scrollSpy = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+
+    try {
+      installFetch({pendingApprovals: [wireApproval()]});
+      mountInbox({initialTab: 'all', initialConfirmApprovalId: AP_PENDING});
+      await waitFor(
+        () => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy(),
+        SETTLE,
+      );
+      fireEvent(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`), 'layout', {
+        nativeEvent: {layout: {x: 0, y: 0, width: 320, height: 280}},
+      });
+      fireEvent.scroll(screen.getByTestId('inbox-list'), {
+        nativeEvent: {
+          contentOffset: {x: 0, y: 650},
+          contentSize: {width: 375, height: 2400},
+          layoutMeasurement: {width: 375, height: 667},
+        },
+      });
+      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
+      expect(scrollSpy).toHaveBeenCalledWith({offset: 370, animated: false});
+    } finally {
+      scrollSpy.mockRestore();
+      cleanup();
+      Dimensions.set({window: baseWindow, screen: baseWindow});
+    }
+  });
+
+  it.each([
+    {label: 'AX5(3.571)', fontScale: 3.571, stacked: true},
+    {label: '기본(1.0)', fontScale: 1.0, stacked: false},
+  ])(
+    'Nitpick ① (402pt $label): 출처의 #채널이 한 덩어리로 묶이고 관리·주의 각주가 한글 어절 단위로 줄바꿈된다',
+    async spec => {
+      const baseWindow = Dimensions.get('window');
+      const CH_KR_RELEASE = 'aaaaaaaa-0000-4000-8000-000000007599';
+      const win = {...baseWindow, width: 402, height: 874, fontScale: spec.fontScale};
+      Dimensions.set({window: win, screen: win});
+
+      installFetch({
+        pendingApprovals: [
+          wireApproval({id: AP_PENDING, channelId: CH_KR_RELEASE}),
+          {...wireExpressionPlan(AP_SET_PLAN), channelId: CH_KR_RELEASE},
+        ],
+      });
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).includes('/channels')) {
+          return json(200, {
+            channels: [
+              ...CHANNELS,
+              {id: CH_KR_RELEASE, workspaceId: WS, kind: 'public', name: '출시-준비', muted: false},
+            ],
+          });
+        }
+        return origFetch(url, init);
+      }) as unknown as typeof fetch;
+
+      try {
+        mountInbox({initialTab: 'all'});
+        await waitFor(
+          () => expect(screen.getByTestId(`mailbox-source-approval:${AP_SET_PLAN}`)).toBeTruthy(),
+          SETTLE,
+        );
+
+        const exprSource = screen.getByTestId(`mailbox-source-approval:${AP_SET_PLAN}`);
+        const approvalSource = screen.getByTestId(`mailbox-source-approval:${AP_PENDING}`);
+        expect(exprSource).toHaveTextContent('이모티콘 세트 · #출시-준비');
+        expect(approvalSource).toHaveTextContent('승인 요청 · #출시-준비');
+
+        if (spec.stacked) {
+          // AX5: 앞쪽 출처와 `#출시-준비`가 flexWrap 안 별도 Text 덩어리로 분리되어 `#`만 윗줄에 남지 않는다.
+          const exprStyle = StyleSheet.flatten(exprSource.props.style) ?? {};
+          expect(exprStyle.flexDirection).toBe('row');
+          expect(exprStyle.flexWrap).toBe('wrap');
+          const exprParts = within(exprSource).UNSAFE_getAllByType(Text);
+          expect(exprParts.map(node => node.props.children)).toEqual(['이모티콘 세트 · ', '#출시-준비']);
+          expect(exprParts.every(node => node.props.lineBreakStrategyIOS === 'hangul-word')).toBe(true);
+
+          const approvalParts = within(approvalSource).UNSAFE_getAllByType(Text);
+          expect(approvalParts.map(node => node.props.children)).toEqual(['승인 요청 · ', '#출시-준비']);
+        } else {
+          // 기본 글자(1.0): 한 줄 규격 단일 Text 유지
+          expect(exprSource.props.numberOfLines).toBe(1);
+          expect(exprSource.props.children).toBe('이모티콘 세트 · #출시-준비');
+        }
+
+        const approvalRow = screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`);
+        const managedText = within(approvalRow).getByText('한지후 님이 관리');
+        const noteText = within(approvalRow).getByText('되돌릴 수 없음');
+        expect(managedText.props.lineBreakStrategyIOS).toBe('hangul-word');
+        expect(noteText.props.lineBreakStrategyIOS).toBe('hangul-word');
+      } finally {
+        cleanup();
+        Dimensions.set({window: baseWindow, screen: baseWindow});
+      }
+    },
+  );
 });

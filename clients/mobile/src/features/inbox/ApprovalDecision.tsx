@@ -112,6 +112,8 @@ export function ApprovalDecision({
   approveDisabled = false,
   confirmBeforeCommit = false,
   initialConfirm = null,
+  onConfirmOpen,
+  onConfirmCancel,
 }: {
   /** 무대는 요청 중에 장을 바꾸지 않아요. 결정 경로는 이 컴포넌트 한 곳이에요. */
   onBusyChange?: (busy: boolean) => void;
@@ -126,6 +128,10 @@ export function ApprovalDecision({
   confirmBeforeCommit?: boolean;
   /** 캡처 하네스 전용: 승인 확인 단계가 열린 모습을 바로 보여 줄 때만 넘긴다. */
   initialConfirm?: Direction | null;
+  /** 인박스 목록이 확인 상자 펼침 전 스크롤 위치를 기억할 수 있게 알린다(#7512). */
+  onConfirmOpen?: () => void;
+  /** 확인 상자를 취소로 접을 때 줄어드는 높이(pt)를 알려 목록이 원래 단추를 다시 보이게 한다(#7512). */
+  onConfirmCancel?: (collapsedHeight: number) => void;
   /**
    * 버튼 모양. `pill` 은 대화 안 에이전트 카드의 행동 줄(DS2-4, 시안 A `.a-pill`:
    * 주 = 잉크, 보조 = surface2, 반경 알약)이다. 인박스·잠금화면은 `box`다 — 반경과 보조
@@ -189,6 +195,8 @@ export function ApprovalDecision({
   );
   /** 같은 틱의 두 번째 탭을 거르는 동기 문. state 는 다음 렌더에야 바뀐다. */
   const sendingRef = useRef(false);
+  const confirmHeightRef = useRef(0);
+  const buttonsHeightRef = useRef(0);
   const [errorCopy, setErrorCopy] = useState<string | null>(null);
   const [noticeTone, setNoticeTone] = useState<NoticeTone>('error');
   // (행, 방향)당 하나. 같은 결정을 다시 누르면 서버가 원래 영수증을 그대로
@@ -300,6 +308,7 @@ export function ApprovalDecision({
       if (busy) return;
       if (direction === 'approve' && !canApprove) return;
       setErrorCopy(null);
+      onConfirmOpen?.();
       setPendingConfirm(direction);
       const prompt = deadlinePassed
         ? formatMessage(DEADLINE_PASSED_LEAD_KEY)
@@ -310,7 +319,7 @@ export function ApprovalDecision({
           );
       AccessibilityInfo.announceForAccessibility(prompt);
     },
-    [busy, canApprove, deadlinePassed, formatMessage],
+    [busy, canApprove, deadlinePassed, formatMessage, onConfirmOpen],
   );
 
   const onActionPress = useCallback(
@@ -463,7 +472,12 @@ export function ApprovalDecision({
         />
       ) : null}
       {pendingConfirm !== null ? (
-        <View style={styles.confirmBox} testID={`${testIDPrefix}-confirm`}>
+        <View
+          onLayout={event => {
+            confirmHeightRef.current = event.nativeEvent.layout.height;
+          }}
+          style={styles.confirmBox}
+          testID={`${testIDPrefix}-confirm`}>
           <Sentence style={styles.confirmPrompt} testID={`${testIDPrefix}-confirm-prompt`}>
             {confirmPrompt}
           </Sentence>
@@ -475,7 +489,14 @@ export function ApprovalDecision({
               onMuted
               label={formatMessage('common.action.cancel')}
               disabled={busy}
-              onPress={() => setPendingConfirm(null)}
+              onPress={() => {
+                const collapsedHeight = Math.max(
+                  0,
+                  confirmHeightRef.current - buttonsHeightRef.current,
+                );
+                setPendingConfirm(null);
+                onConfirmCancel?.(collapsedHeight);
+              }}
               testID={`${testIDPrefix}-confirm-cancel`}
             />
             {pendingConfirm === 'approve' ? (
@@ -503,6 +524,9 @@ export function ApprovalDecision({
         </View>
       ) : (
         <View
+          onLayout={event => {
+            buttonsHeightRef.current = event.nativeEvent.layout.height;
+          }}
           style={[styles.buttons, confirmBeforeCommit && styles.buttonsWrap]}
           testID={`${testIDPrefix}-buttons`}>
           {confirmBeforeCommit ? (
