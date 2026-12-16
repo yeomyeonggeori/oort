@@ -226,8 +226,9 @@ impl World {
         let ch = Uuid::new_v4();
         let archived_expr = if archived { "now()" } else { "NULL" };
         sqlx::raw_sql(&format!(
-            "INSERT INTO channel (id, workspace_id, kind, name, archived_at) \
-               VALUES ('{ch}', '{ws}', '{kind}', '{name}', {archived_expr}); \
+            "INSERT INTO channel (id, workspace_id, kind, name, archived_at, dm_key) \
+               VALUES ('{ch}', '{ws}', '{kind}', '{name}', {archived_expr}, \
+                       CASE WHEN '{kind}' = 'dm' THEN 'la7520-{ch}' END); \
              INSERT INTO channel_seq (workspace_id, channel_id, last_seq) \
                VALUES ('{ws}', '{ch}', 0);"
         ))
