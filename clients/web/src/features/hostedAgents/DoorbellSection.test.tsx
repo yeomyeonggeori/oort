@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, type ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -153,22 +153,18 @@ describe("DoorbellSection (#7467)", () => {
   it("초인종 용어, 준비물 3가지, 확인 불가, 실제 한도(150회·10초)·내용 0개 안내를 표시하고 쓰기 0회다", async () => {
     const locale = await makeLocale("ko-KR");
     renderTree(
-      createElement(
-        LocaleProvider,
-        { locale },
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(DoorbellSection, {
-            workspaceId: WS,
-            connectionId: CONN,
-            connection: makeConnection(),
-            loading: false,
-            offline: false,
-            writesLocked: false,
-          })
-        )
-      )
+      <LocaleProvider locale={locale}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={makeConnection()}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
     );
 
     const section = host!.querySelector('[data-testid="hosted-doorbell-section"]');
@@ -228,22 +224,18 @@ describe("DoorbellSection (#7467)", () => {
       doorbellLastStatus: "ok_200",
     });
     renderTree(
-      createElement(
-        LocaleProvider,
-        { locale },
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(DoorbellSection, {
-            workspaceId: WS,
-            connectionId: CONN,
-            connection: registered,
-            loading: false,
-            offline: false,
-            writesLocked: false,
-          })
-        )
-      )
+      <LocaleProvider locale={locale}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={registered}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
     );
 
     const sectionText = () =>
@@ -347,22 +339,18 @@ describe("DoorbellSection (#7467)", () => {
     });
 
     renderTree(
-      createElement(
-        LocaleProvider,
-        { locale },
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(DoorbellSection, {
-            workspaceId: WS,
-            connectionId: CONN,
-            connection: registered,
-            loading: false,
-            offline: false,
-            writesLocked: false,
-          })
-        )
-      )
+      <LocaleProvider locale={locale}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={registered}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
     );
 
     click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
@@ -392,23 +380,19 @@ describe("DoorbellSection (#7467)", () => {
     });
 
     renderTree(
-      createElement(
-        LocaleProvider,
-        { locale },
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(DoorbellSection, {
-            workspaceId: WS,
-            connectionId: CONN,
-            connection: registered,
-            loading: false,
-            offline: false,
-            writesLocked: false,
-            onRecheck,
-          })
-        )
-      )
+      <LocaleProvider locale={locale}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={registered}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+            onRecheck={onRecheck}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
     );
 
     const testBtn = host!.querySelector('[data-testid="hosted-doorbell-test"]');
@@ -445,22 +429,18 @@ describe("DoorbellSection (#7467)", () => {
     });
 
     renderTree(
-      createElement(
-        LocaleProvider,
-        { locale },
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(DoorbellSection, {
-            workspaceId: WS,
-            connectionId: CONN,
-            connection: registered,
-            loading: false,
-            offline: false,
-            writesLocked: false,
-          })
-        )
-      )
+      <LocaleProvider locale={locale}>
+        <QueryClientProvider client={queryClient}>
+          <DoorbellSection
+            workspaceId={WS}
+            connectionId={CONN}
+            connection={registered}
+            loading={false}
+            offline={false}
+            writesLocked={false}
+          />
+        </QueryClientProvider>
+      </LocaleProvider>
     );
 
     const testBtn = host!.querySelector('[data-testid="hosted-doorbell-test"]');
@@ -487,25 +467,21 @@ describe("DoorbellSection (#7467)", () => {
 
     const mountWith = (conn: HostedAgentConnection) =>
       renderTree(
-        createElement(
-          LocaleProvider,
-          { locale },
-          createElement(
-            QueryClientProvider,
-            { client: queryClient },
-            createElement(DoorbellSection, {
-              workspaceId: WS,
-              connectionId: CONN,
-              connection: conn,
-              loading: false,
-              offline: false,
-              writesLocked: false,
-              onRecheck,
-              pollIntervalMs: 5_000,
-              timeoutMs: 15_000,
-            })
-          )
-        )
+        <LocaleProvider locale={locale}>
+          <QueryClientProvider client={queryClient}>
+            <DoorbellSection
+              workspaceId={WS}
+              connectionId={CONN}
+              connection={conn}
+              loading={false}
+              offline={false}
+              writesLocked={false}
+              onRecheck={onRecheck}
+              pollIntervalMs={5_000}
+              timeoutMs={15_000}
+            />
+          </QueryClientProvider>
+        </LocaleProvider>
       );
 
     const initial = makeConnection({
@@ -597,22 +573,18 @@ describe("DoorbellSection (#7467)", () => {
     });
     const mountWith = (conn: HostedAgentConnection) =>
       renderTree(
-        createElement(
-          LocaleProvider,
-          { locale },
-          createElement(
-            QueryClientProvider,
-            { client: queryClient },
-            createElement(DoorbellSection, {
-              workspaceId: WS,
-              connectionId: CONN,
-              connection: conn,
-              loading: false,
-              offline: false,
-              writesLocked: false,
-            })
-          )
-        )
+        <LocaleProvider locale={locale}>
+          <QueryClientProvider client={queryClient}>
+            <DoorbellSection
+              workspaceId={WS}
+              connectionId={CONN}
+              connection={conn}
+              loading={false}
+              offline={false}
+              writesLocked={false}
+            />
+          </QueryClientProvider>
+        </LocaleProvider>
       );
 
     const base = makeConnection({
@@ -651,22 +623,18 @@ describe("DoorbellSection (#7467)", () => {
     const locale = await makeLocale("ko-KR");
     const mountWith = (conn: HostedAgentConnection) =>
       renderTree(
-        createElement(
-          LocaleProvider,
-          { locale },
-          createElement(
-            QueryClientProvider,
-            { client: queryClient },
-            createElement(DoorbellSection, {
-              workspaceId: WS,
-              connectionId: CONN,
-              connection: conn,
-              loading: false,
-              offline: false,
-              writesLocked: false,
-            })
-          )
-        )
+        <LocaleProvider locale={locale}>
+          <QueryClientProvider client={queryClient}>
+            <DoorbellSection
+              workspaceId={WS}
+              connectionId={CONN}
+              connection={conn}
+              loading={false}
+              offline={false}
+              writesLocked={false}
+            />
+          </QueryClientProvider>
+        </LocaleProvider>
       );
 
     const base = makeConnection({
