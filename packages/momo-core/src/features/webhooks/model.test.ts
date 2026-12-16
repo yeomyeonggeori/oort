@@ -1,27 +1,58 @@
 import { describe, expect, it } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import {
+  buildCreateWebhookPayload,
+  buildUpdateWebhookPayload,
+} from "./api";
+import {
+  AUTOMATION_STAGES,
+  buildConfirmationAuditEvents,
+  buildWebhookRequestSnippet,
+  canAcceptWebhookAssignment,
+  canManageInboundWebhooks,
+  classifyAgentExecutionRisk,
+  effectiveExcludedPaths,
+  eligibleAgentsForChannel,
+  eligibleHumansForChannel,
+  evaluatePrStageReadiness,
+  formatDeliveryRejectionCode,
+  formatRevealDetailRows,
+  formatWebhookFailureMessage,
+  formatWebhookModeName,
+  formatWebhookStatusChip,
   installationReceiveUrl,
+  isSelectableWebhookChannel,
+  overlapSecondsForChoice,
+  parseInboundDeliveries,
   parseInstallations,
   parseRevealedCredential,
   parseRevokedInstallation,
+  parseTestWebhookSignal,
+  requiredConfirmationsForSave,
+  resolveAssigneeHuman,
   resolveReceiveUrl,
   revealDetailRows,
   revokeConfirmQuestion,
   rotateConfirmQuestion,
+  SERVER_LOCKED_EXCLUDED_PATHS,
+  SIGNAL_DEFAULT_LIMITS,
   UNRESOLVABLE_RECEIVE_URL_NOTICE,
   webhookCreatedLabel,
+  WEBHOOK_DELIVERY_LOG_LIMIT,
   WEBHOOK_DELIVERY_RECORD_NOTE,
   webhookFailureMessage,
   webhookIngressNotes,
   webhookLabelIssue,
+  webhookModeChoices,
   webhookRevokedLabel,
   WEBHOOK_LABEL_MAX,
   type WebhookInstallation,
+  type WebhookRosterCandidate,
 } from "./model";
 
 // A value shaped like a real credential, so a leak in any direction is visible
@@ -422,5 +453,426 @@ describe("webhookIngressNotes", () => {
     expect(webhookIngressNotes("native").join(" ")).toContain("413");
     expect(webhookIngressNotes("slack_compatible").join(" ")).toContain("blocks");
     expect(webhookIngressNotes("slack_compatible").join(" ")).toContain("429");
+  });
+});
+
+// =============================================================================
+// #7469 (wh-U2, ADR-0115 증보 1, ADR-0235 D2~D3 · D6~D10)
+// =============================================================================
+
+describe("canManageInboundWebhooks (owner/admin only)", () => {
+  it("allows active human owner and admin, rejects member, guest, suspended, and agent", () => {
+    expect(canManageInboundWebhooks({ kind: "human", role: "owner", status: "active" })).toBe(true);
+    expect(canManageInboundWebhooks({ kind: "human", role: "admin", status: "active" })).toBe(true);
+    expect(canManageInboundWebhooks({ kind: "human", role: "member", status: "active" })).toBe(false);
+    expect(canManageInboundWebhooks({ kind: "human", role: "guest", status: "active" })).toBe(false);
+    expect(canManageInboundWebhooks({ kind: "human", role: "admin", status: "suspended" })).toBe(false);
+    expect(canManageInboundWebhooks({ kind: "agent", role: "admin", status: "active" })).toBe(false);
+  });
+});
+
+describe("raw_json mode & URL-secret discipline", () => {
+  it("parses raw_json installations and never exposes a recoverable list URL", () => {
+    const rows = parseInstallations({
+      installations: [
+        installationWire({
+          mode: "raw_json",
+          status: "paused",
+          automationPaused: true,
+          automationPausedReason: "consecutive_failures",
+          lastReceivedAtMs: 1_754_700_123_000,
+          todayCount: 14,
+          automationStage: "pull_request",
+        }),
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].mode).toBe("raw_json");
+    expect(rows[0].status).toBe("paused");
+    expect(rows[0].automationPaused).toBe(true);
+    expect(rows[0].automationPausedReason).toBe("consecutive_failures");
+    expect(rows[0].todayCount).toBe(14);
+    expect(installationReceiveUrl(rows[0], WORKSPACE, BASE)).toBeNull();
+
+    const activeRaw = installation({ mode: "raw_json", status: "active" });
+    expect(installationReceiveUrl(activeRaw, WORKSPACE, BASE)).toBeNull();
+
+    const revealed = parseRevealedCredential({
+      installation: installationWire({ mode: "raw_json" }),
+      keyId: "019f9b10-0000-7000-8000-0000000009b9",
+      url: SLACK_URL_TOKEN,
+    });
+    expect(revealed.secret).toBeUndefined();
+    expect(revealed.installation.mode).toBe("raw_json");
+  });
+
+  it("drops invalid auto_merge stage values from wire", () => {
+    const rows = parseInstallations({
+      installations: [installationWire({ automationStage: "auto_merge" })],
+    });
+    expect(rows[0].automationStage).toBeUndefined();
+    expect(AUTOMATION_STAGES).toEqual(["notify_only", "open_work", "pull_request"]);
+  });
+});
+
+describe("isSelectableWebhookChannel (0 DMs, 0 confidential, 0 non-member private)", () => {
+  const ME = "mem-admin-1";
+  it("excludes DMs, group DMs, confidential, archived, and unjoined private channels", () => {
+    expect(isSelectableWebhookChannel({ id: "c1", kind: "public", name: "qa" }, ME)).toBe(true);
+    expect(
+      isSelectableWebhookChannel({ id: "c2", kind: "private", name: "ops", memberIds: [ME] }, ME)
+    ).toBe(true);
+    expect(
+      isSelectableWebhookChannel({ id: "c3", kind: "private", name: "secret-ops", memberIds: ["other"] }, ME)
+    ).toBe(false);
+    expect(isSelectableWebhookChannel({ id: "c4", kind: "dm", name: "dm-1" }, ME)).toBe(false);
+    expect(
+      isSelectableWebhookChannel({ id: "c5", kind: "group_dm" as unknown as "dm", name: "gdm" }, ME)
+    ).toBe(false);
+    expect(
+      isSelectableWebhookChannel({ id: "c6", kind: "public", name: "conf", confidential: true }, ME)
+    ).toBe(false);
+    expect(
+      isSelectableWebhookChannel({ id: "c7", kind: "private", name: "conf-priv", confidential: true, memberIds: [ME] }, ME)
+    ).toBe(false);
+    expect(
+      isSelectableWebhookChannel({ id: "c8", kind: "public", name: "old", archivedAtMs: 1_000 }, ME)
+    ).toBe(false);
+  });
+});
+
+describe("assignee human fallback chain & nominee-only acceptance", () => {
+  const admin: WebhookRosterCandidate = {
+    id: "human-admin",
+    kind: "human",
+    status: "active",
+    displayName: "관리자",
+    handle: "admin",
+    role: "admin",
+    channelIds: ["ch-qa"],
+    capabilities: [],
+  };
+  const owner: WebhookRosterCandidate = {
+    id: "human-owner",
+    kind: "human",
+    status: "active",
+    displayName: "에이전트 주인",
+    handle: "agentowner",
+    role: "member",
+    channelIds: ["ch-qa"],
+    capabilities: [],
+  };
+  const guest: WebhookRosterCandidate = {
+    id: "human-guest",
+    kind: "human",
+    status: "active",
+    displayName: "외부 손님",
+    handle: "guest1",
+    role: "guest",
+    channelIds: ["ch-qa"],
+    capabilities: [],
+  };
+  const outsideOwner: WebhookRosterCandidate = {
+    id: "human-outside",
+    kind: "human",
+    status: "active",
+    displayName: "다른 채널 주인",
+    handle: "outside",
+    role: "member",
+    channelIds: ["ch-other"],
+    capabilities: [],
+  };
+  const agentWithOwner: WebhookRosterCandidate = {
+    id: "agent-1",
+    kind: "agent",
+    status: "active",
+    displayName: "트리아지 봇",
+    handle: "triage",
+    channelIds: ["ch-qa"],
+    capabilities: [],
+    ownerHumanId: owner.id,
+    brain: "team_key",
+  };
+  const agentWithOutsideOwner: WebhookRosterCandidate = {
+    ...agentWithOwner,
+    id: "agent-2",
+    ownerHumanId: outsideOwner.id,
+  };
+
+  it("filters channel agents and non-guest humans", () => {
+    const roster = [admin, owner, guest, outsideOwner, agentWithOwner];
+    expect(eligibleAgentsForChannel(roster, "ch-qa").map((a) => a.id)).toEqual(["agent-1"]);
+    expect(eligibleHumansForChannel(roster, "ch-qa").map((h) => h.id)).toEqual([
+      "human-admin",
+      "human-owner",
+    ]);
+  });
+
+  it("falls back blank -> agent owner (needs owner acceptance) -> admin when owner unavailable", () => {
+    const humans = eligibleHumansForChannel([admin, owner, guest, outsideOwner], "ch-qa");
+
+    const viaOwner = resolveAssigneeHuman({
+      selectedHumanId: "",
+      assignedAgent: agentWithOwner,
+      eligibleHumans: humans,
+      actorMemberId: admin.id,
+    });
+    expect(viaOwner.humanId).toBe(owner.id);
+    expect(viaOwner.source).toBe("agent_owner");
+    expect(viaOwner.needsAcceptance).toBe(true);
+    expect(viaOwner.temporaryAdminId).toBe(admin.id);
+
+    const viaAdminFallback = resolveAssigneeHuman({
+      selectedHumanId: "",
+      assignedAgent: agentWithOutsideOwner,
+      eligibleHumans: humans,
+      actorMemberId: admin.id,
+    });
+    expect(viaAdminFallback.humanId).toBe(admin.id);
+    expect(viaAdminFallback.source).toBe("admin_fallback");
+    expect(viaAdminFallback.needsAcceptance).toBe(false);
+
+    const explicitSelf = resolveAssigneeHuman({
+      selectedHumanId: admin.id,
+      assignedAgent: agentWithOwner,
+      eligibleHumans: humans,
+      actorMemberId: admin.id,
+    });
+    expect(explicitSelf.source).toBe("explicit");
+    expect(explicitSelf.needsAcceptance).toBe(false);
+  });
+
+  it("allows only the nominated human to accept (blocks admin proxy acceptance)", () => {
+    const pendingRow = {
+      assignedHumanId: owner.id,
+      assignedHumanStatus: "pending" as const,
+      status: "active" as const,
+    };
+    expect(canAcceptWebhookAssignment(pendingRow, owner.id)).toBe(true);
+    expect(canAcceptWebhookAssignment(pendingRow, admin.id)).toBe(false);
+    expect(canAcceptWebhookAssignment({ ...pendingRow, status: "revoked" }, owner.id)).toBe(false);
+  });
+});
+
+describe("execution risk classification, S7 confirmations & audit events", () => {
+  it("separates external host, same-server tool-unrestricted runner, and server-controlled agent", () => {
+    const externalAgent: WebhookRosterCandidate = {
+      id: "a-ext",
+      kind: "agent",
+      status: "active",
+      displayName: "외부 에이전트",
+      handle: "ext",
+      channelIds: ["ch-1"],
+      capabilities: [],
+      brain: "external",
+    };
+    const sameServerHermes: WebhookRosterCandidate = {
+      id: "a-hermes",
+      kind: "agent",
+      status: "active",
+      displayName: "기본 헤르메스",
+      handle: "hermes",
+      channelIds: ["ch-1"],
+      capabilities: [],
+      brain: "team_key",
+      executionPlace: "cohosted_hermes",
+    };
+    const controlledAgent: WebhookRosterCandidate = {
+      id: "a-team",
+      kind: "agent",
+      status: "active",
+      displayName: "팀 키 에이전트",
+      handle: "team",
+      channelIds: ["ch-1"],
+      capabilities: [],
+      brain: "team_key",
+    };
+
+    expect(classifyAgentExecutionRisk(externalAgent)).toBe("external_host");
+    expect(classifyAgentExecutionRisk(sameServerHermes)).toBe("same_server_tool_unrestricted");
+    expect(classifyAgentExecutionRisk(controlledAgent)).toBe("server_controlled");
+
+    // Same-server unrestricted runner does NOT trigger external-host confirmation
+    expect(
+      requiredConfirmationsForSave({
+        assignedAgent: sameServerHermes,
+        automationStage: "open_work",
+      })
+    ).toEqual({ needsExternalConfirm: false, needsPrConfirm: false });
+
+    // External host + PR triggers BOTH distinct confirmations
+    expect(
+      requiredConfirmationsForSave({
+        assignedAgent: externalAgent,
+        automationStage: "pull_request",
+      })
+    ).toEqual({ needsExternalConfirm: true, needsPrConfirm: true });
+
+    // Audit events: 0 on cancel, 1 each on confirm
+    expect(buildConfirmationAuditEvents({ confirmedExternal: false, confirmedPr: false })).toEqual([]);
+    expect(buildConfirmationAuditEvents({ confirmedExternal: true, confirmedPr: false })).toEqual([
+      "webhook.execution_site.confirmed",
+    ]);
+    expect(buildConfirmationAuditEvents({ confirmedExternal: false, confirmedPr: true })).toEqual([
+      "webhook.pr_stage.confirmed",
+    ]);
+    expect(buildConfirmationAuditEvents({ confirmedExternal: true, confirmedPr: true })).toEqual([
+      "webhook.execution_site.confirmed",
+      "webhook.pr_stage.confirmed",
+    ]);
+  });
+});
+
+describe("defaults, PR guards, payloads (no auto-merge) & overlap", () => {
+  it("holds default limits 6/30/5, locks .github/**, and checks write permission + branch protection", () => {
+    expect(SIGNAL_DEFAULT_LIMITS).toEqual({ hourlyRuns: 6, dailyRuns: 30, dailyPrs: 5 });
+    expect(SERVER_LOCKED_EXCLUDED_PATHS).toEqual([".github/**"]);
+    expect(effectiveExcludedPaths(["infra/prod/**", ".github/**", "secrets/**", "infra/prod/**"])).toEqual([
+      ".github/**",
+      "infra/prod/**",
+      "secrets/**",
+    ]);
+
+    const ready = evaluatePrStageReadiness({
+      selectedRepoIds: [1],
+      repos: [{ repoId: 1, fullName: "org/app", private: true, branchProtectionVerified: true }],
+      writePermissionApproved: true,
+    });
+    expect(ready).toEqual({
+      writePermissionApproved: true,
+      allSelectedReposProtected: true,
+      hasSelectedRepos: true,
+    });
+
+    const missingWrite = evaluatePrStageReadiness({
+      selectedRepoIds: [1],
+      repos: [{ repoId: 1, fullName: "org/app", private: true, branchProtectionVerified: false }],
+      writePermissionApproved: false,
+    });
+    expect(missingWrite.writePermissionApproved).toBe(false);
+    expect(missingWrite.allSelectedReposProtected).toBe(false);
+  });
+
+  it("keeps manual create minimal and never emits autoMerge in PR payloads", () => {
+    const manual = buildCreateWebhookPayload({
+      channelId: "ch-1",
+      mode: "raw_json",
+      label: "수동 알림",
+    });
+    expect(Object.keys(manual).sort()).toEqual(["channelId", "label", "mode"]);
+
+    const prCreate = buildCreateWebhookPayload({
+      channelId: "ch-1",
+      mode: "raw_json",
+      label: "QA 자동 PR",
+      assignedAgentId: "agent-1",
+      automationStage: "pull_request",
+      allowedRepoIds: [101],
+      excludedPaths: ["secrets/**"],
+      confirmations: {
+        prStageConfirmed: true,
+        prWorkflowSecretsConfirmed: true,
+        auditEvents: ["webhook.pr_stage.confirmed"],
+      },
+    });
+    expect(JSON.stringify(prCreate)).not.toContain("autoMerge");
+    expect(prCreate.automationStage).toBe("pull_request");
+
+    const prUpdate = buildUpdateWebhookPayload({
+      automationStage: "pull_request",
+      automationPaused: false,
+      ingressStatus: "active",
+    });
+    expect(JSON.stringify(prUpdate)).not.toContain("autoMerge");
+  });
+
+  it("distinguishes 24h overlap (86400) from immediate cutoff (0)", () => {
+    expect(overlapSecondsForChoice("overlap_24h")).toBe(86_400);
+    expect(overlapSecondsForChoice("immediate")).toBe(0);
+  });
+});
+
+describe("parseInboundDeliveries (max 50, rejections included, 0 body) & test signal (0 jobs, 0 PRs)", () => {
+  it("strips request bodies and secrets, keeps rejections, and caps to 50 newest", () => {
+    const rawDeliveries = Array.from({ length: 60 }, (_, idx) => ({
+      id: `del-${String(idx).padStart(2, "0")}`,
+      receivedAtMs: 1_754_700_000_000 + idx * 1_000,
+      outcome: idx % 3 === 0 ? "rejected" : "accepted",
+      rejectionCode: idx % 3 === 0 ? "payload_too_large" : undefined,
+      payloadBytes: 512 + idx,
+      redactedCount: 2,
+      signalId: idx % 3 === 0 ? undefined : `sig-${idx}`,
+      isTest: idx === 59,
+      body: `TOP_SECRET_BODY_${idx}`,
+      payload: { secret: SECRET },
+      headers: { authorization: `Bearer ${SECRET}` },
+      url: SLACK_URL_TOKEN,
+    }));
+
+    const parsed = parseInboundDeliveries({ deliveries: rawDeliveries });
+    expect(parsed).toHaveLength(WEBHOOK_DELIVERY_LOG_LIMIT);
+    expect(parsed[0].id).toBe("del-59");
+    expect(parsed[0].isTest).toBe(true);
+    expect(parsed.some((row) => row.outcome === "rejected" && row.rejectionCode === "payload_too_large")).toBe(
+      true
+    );
+    const flat = JSON.stringify(parsed);
+    expect(flat).not.toContain("TOP_SECRET_BODY");
+    expect(flat).not.toContain(SECRET);
+    expect(flat).not.toContain(SLACK_URL_TOKEN);
+  });
+
+  it("validates test signal produces 0 jobs and 0 PRs", () => {
+    expect(
+      parseTestWebhookSignal({
+        signalId: "sig-test-1",
+        messageId: "msg-test-1",
+        testMarker: true,
+        jobsCreated: 0,
+        prsCreated: 0,
+      })
+    ).toEqual({
+      signalId: "sig-test-1",
+      messageId: "msg-test-1",
+      testMarker: true,
+      jobsCreated: 0,
+      prsCreated: 0,
+    });
+    expect(() =>
+      parseTestWebhookSignal({ testMarker: true, jobsCreated: 1, prsCreated: 0 })
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseTestWebhookSignal({ testMarker: true, jobsCreated: 0, prsCreated: 1 })
+    ).toThrow(WireShapeError);
+  });
+});
+
+describe("English locale copy contains 0 Hangul characters", () => {
+  const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+  const HANGUL_RE = /[가-힣]/;
+
+  it("renders all localized webhook helpers in en-US with 0 Hangul", () => {
+    for (const mode of ["native", "slack_compatible", "raw_json"] as const) {
+      expect(formatWebhookModeName(en, mode)).not.toMatch(HANGUL_RE);
+      expect(buildWebhookRequestSnippet(mode, `${BASE}/v1/webhooks/ws/id`)).not.toMatch(HANGUL_RE);
+    }
+    for (const choice of webhookModeChoices(en)) {
+      expect(choice.label).not.toMatch(HANGUL_RE);
+      expect(choice.detail).not.toMatch(HANGUL_RE);
+    }
+    for (const status of ["active", "paused", "revoked"] as const) {
+      expect(formatWebhookStatusChip(en, status).label).not.toMatch(HANGUL_RE);
+    }
+    expect(formatDeliveryRejectionCode(en, "payload_too_large")).not.toMatch(HANGUL_RE);
+    expect(formatWebhookFailureMessage(en, "create", new ApiError(403, "nope"))).not.toMatch(HANGUL_RE);
+    const rows = formatRevealDetailRows(en, {
+      installation: installation(),
+      keyId: "key-1",
+      url: "/v1/webhooks/ws/id",
+      algorithm: "HMAC-SHA256",
+      signatureVersion: "v1",
+      overlapSeconds: 0,
+    });
+    expect(JSON.stringify(rows)).not.toMatch(HANGUL_RE);
   });
 });

@@ -1,41 +1,38 @@
 // =============================================================================
-// REST client for incoming webhook installations (#1202, openapi `webhooks`).
+// REST client for incoming webhook installations (#1202, #7469, ADR-0115 증보 1,
+// ADR-0235 D2~D3 · D6~D10).
 //
-// Four operations, all already on the server and all documented; nothing here
-// invents wire. Transcribed from docs/api/openapi.yaml, not guessed:
+// Core four operations on the server today:
 //   GET    /v1/workspaces/{ws}/webhooks                     listWebhookInstallations
 //   POST   /v1/workspaces/{ws}/webhooks                     createWebhookInstallation
 //   POST   /v1/workspaces/{ws}/webhooks/{id}/rotate         rotateWebhookSecret
 //   DELETE /v1/workspaces/{ws}/webhooks/{id}                revokeWebhookInstallation
 //
-// The transport is a small funnel of its own rather than an addition to
-// features/settings/api.ts, for the same reason that file states in its own
-// header: parallel tickets edit the settings surface, and the shared client is
-// the file most likely to collide. It reuses `ApiError`, `fetchWithDeadline`
-// and the in-memory access token, so there is still exactly one auth path.
+// Additive wh-IN2 / wh-IN3 operations for signal address management:
+//   PATCH  /v1/workspaces/{ws}/webhooks/{id}                updateWebhookInstallation
+//   POST   /v1/workspaces/{ws}/webhooks/{id}/assignee/{d}   respondWebhookAssignee
+//   POST   /v1/workspaces/{ws}/webhooks/{id}/test           sendTestWebhookSignal
+//   GET    /v1/workspaces/{ws}/webhooks/{id}/deliveries     listWebhookDeliveries
 //
 // ## The secret boundary (ADR-0004 in spirit, ADR-0115 in letter)
 //
-// Exactly two of these four responses can carry a credential — create and
-// rotate — and the server reveals it once, never persists it in raw form, and
-// answers `no-store`. Two consequences are held here rather than left to the
-// caller:
-//
-//   1. Those two requests are sent with `cache: "no-store"`, so the browser's
-//      HTTP cache is not asked to hold a body that the server refuses to hold.
+// Exactly two responses can carry a credential — create and rotate — and the
+// server reveals it once, never persists it in raw form, and answers `no-store`.
+//   1. Those two requests are sent with `cache: "no-store"`.
 //   2. NOTHING in this file logs. Not the URL, not the body, not the failure.
-//      A `console.warn(error)` on a create failure would be enough to put a
-//      one-time secret into a devtools buffer that outlives the panel.
-//
-// The list response carries no secret by contract ("Secrets and Slack URL
-// tokens are never returned"), and `parseInstallations` (./model) rebuilds each
-// row field by field so a server that broke that promise still cannot paint one.
 // =============================================================================
 
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { responseRecord } from "../../lib/wire";
+import type {
+  AutomationStage,
+  SignalSeverity,
+  SignalType,
+  WebhookConfirmationAuditEvent,
+  WebhookMode,
+} from "./model";
 
 async function webhookRequest(
   path: string,
@@ -48,10 +45,10 @@ async function webhookRequest(
   if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
   const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
-    // The wire message is read for the STATUS only. Callers render Korean copy
-    // keyed by status (`webhookFailureMessage`) instead of this string, so an
-    // operator English sentence — or anything a broken server put in it — never
-    // reaches the panel. It stays on the error for diagnostics.
+    // The wire message is read for the STATUS only. Callers render localized
+    // copy keyed by status (`webhookFailureMessage`) instead of this string, so
+    // an operator English sentence — or anything a broken server put in it —
+    // never reaches the panel. It stays on the error for diagnostics.
     const body = res.jsonOrNull<{ error?: { message?: string } }>();
     throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`);
   }
@@ -71,10 +68,72 @@ export function listWebhookInstallations(workspaceId: string): Promise<unknown> 
   return webhookRequest(collection(workspaceId));
 }
 
+export interface WebhookConfirmationsInput {
+  externalExecutionConfirmed?: boolean;
+  prStageConfirmed?: boolean;
+  prWorkflowSecretsConfirmed?: boolean;
+  auditEvents?: readonly WebhookConfirmationAuditEvent[];
+}
+
 export interface CreateWebhookInput {
   channelId: string;
-  mode: string;
+  mode: WebhookMode | string;
   label: string;
+  assignedAgentId?: string;
+  assignedHumanId?: string;
+  signalType?: SignalType;
+  signalSeverity?: SignalSeverity;
+  groupKeyPath?: string;
+  automationStage?: AutomationStage;
+  allowedRepoIds?: readonly number[];
+  excludedPaths?: readonly string[];
+  confirmations?: WebhookConfirmationsInput;
+}
+
+/**
+ * Strip undefined optional fields so a manual (no-agent) creation sends only
+ * `{ channelId, mode, label }` — staying compatible with servers that enforce
+ * `deny_unknown_fields` on the base create payload. Never emits `autoMerge`.
+ */
+export function buildCreateWebhookPayload(input: CreateWebhookInput): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    channelId: input.channelId,
+    mode: input.mode,
+    label: input.label,
+  };
+  if (input.assignedAgentId) {
+    payload.assignedAgentId = input.assignedAgentId;
+    if (input.assignedHumanId) payload.assignedHumanId = input.assignedHumanId;
+    if (input.signalType) payload.signalType = input.signalType;
+    if (input.signalSeverity) payload.signalSeverity = input.signalSeverity;
+    if (input.groupKeyPath && input.groupKeyPath.trim() !== "") {
+      payload.groupKeyPath = input.groupKeyPath.trim();
+    }
+    if (input.automationStage) payload.automationStage = input.automationStage;
+    if (input.allowedRepoIds && input.allowedRepoIds.length > 0) {
+      payload.allowedRepoIds = [...input.allowedRepoIds];
+    }
+    if (input.excludedPaths && input.excludedPaths.length > 0) {
+      payload.excludedPaths = [...input.excludedPaths];
+    }
+    if (input.confirmations) {
+      const conf: Record<string, unknown> = {};
+      if (input.confirmations.externalExecutionConfirmed) {
+        conf.externalExecutionConfirmed = true;
+      }
+      if (input.confirmations.prStageConfirmed) {
+        conf.prStageConfirmed = true;
+      }
+      if (input.confirmations.prWorkflowSecretsConfirmed) {
+        conf.prWorkflowSecretsConfirmed = true;
+      }
+      if (input.confirmations.auditEvents && input.confirmations.auditEvents.length > 0) {
+        conf.auditEvents = [...input.confirmations.auditEvents];
+      }
+      if (Object.keys(conf).length > 0) payload.confirmations = conf;
+    }
+  }
+  return payload;
 }
 
 /** 201. The only response besides rotate that ever carries a raw credential. */
@@ -85,14 +144,78 @@ export function createWebhookInstallation(
   return webhookRequest(collection(workspaceId), {
     method: "POST",
     cache: "no-store",
-    body: JSON.stringify(input),
+    body: JSON.stringify(buildCreateWebhookPayload(input)),
+  });
+}
+
+export interface UpdateWebhookInput {
+  label?: string;
+  ingressStatus?: "active" | "paused";
+  automationPaused?: boolean;
+  assignedAgentId?: string | null;
+  assignedHumanId?: string | null;
+  signalType?: SignalType;
+  signalSeverity?: SignalSeverity;
+  groupKeyPath?: string | null;
+  automationStage?: AutomationStage;
+  allowedRepoIds?: readonly number[];
+  excludedPaths?: readonly string[];
+  confirmations?: WebhookConfirmationsInput;
+}
+
+/** Never emits `autoMerge` or credential fields. */
+export function buildUpdateWebhookPayload(input: UpdateWebhookInput): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  if (input.label !== undefined) payload.label = input.label;
+  if (input.ingressStatus !== undefined) payload.ingressStatus = input.ingressStatus;
+  if (input.automationPaused !== undefined) payload.automationPaused = input.automationPaused;
+  if (input.assignedAgentId !== undefined) payload.assignedAgentId = input.assignedAgentId;
+  if (input.assignedHumanId !== undefined) payload.assignedHumanId = input.assignedHumanId;
+  if (input.signalType !== undefined) payload.signalType = input.signalType;
+  if (input.signalSeverity !== undefined) payload.signalSeverity = input.signalSeverity;
+  if (input.groupKeyPath !== undefined) {
+    payload.groupKeyPath =
+      input.groupKeyPath === null || input.groupKeyPath.trim() === ""
+        ? null
+        : input.groupKeyPath.trim();
+  }
+  if (input.automationStage !== undefined) payload.automationStage = input.automationStage;
+  if (input.allowedRepoIds !== undefined) payload.allowedRepoIds = [...input.allowedRepoIds];
+  if (input.excludedPaths !== undefined) payload.excludedPaths = [...input.excludedPaths];
+  if (input.confirmations) {
+    const conf: Record<string, unknown> = {};
+    if (input.confirmations.externalExecutionConfirmed) {
+      conf.externalExecutionConfirmed = true;
+    }
+    if (input.confirmations.prStageConfirmed) {
+      conf.prStageConfirmed = true;
+    }
+    if (input.confirmations.prWorkflowSecretsConfirmed) {
+      conf.prWorkflowSecretsConfirmed = true;
+    }
+    if (input.confirmations.auditEvents && input.confirmations.auditEvents.length > 0) {
+      conf.auditEvents = [...input.confirmations.auditEvents];
+    }
+    if (Object.keys(conf).length > 0) payload.confirmations = conf;
+  }
+  return payload;
+}
+
+/** Update address routing/automation settings or toggle ingress/automation pause. */
+export function updateWebhookInstallation(
+  workspaceId: string,
+  installationId: string,
+  input: UpdateWebhookInput
+): Promise<unknown> {
+  return webhookRequest(installation(workspaceId, installationId), {
+    method: "PATCH",
+    body: JSON.stringify(buildUpdateWebhookPayload(input)),
   });
 }
 
 /**
  * Replacement credential, revealed once. `overlapSeconds` is how long the
- * PREVIOUS credential keeps working, so a sender can be updated without a gap;
- * 0..604800 per the spec, and the panel offers one day.
+ * PREVIOUS credential keeps working: 0 = cut off immediately, 86400 = 24h overlap.
  */
 export function rotateWebhookSecret(
   workspaceId: string,
@@ -114,4 +237,45 @@ export function revokeWebhookInstallation(
   return webhookRequest(installation(workspaceId, installationId), {
     method: "DELETE",
   });
+}
+
+/** Nominee-only acceptance or decline of assigned-human responsibility (ADR-0235 D2). */
+export function respondWebhookAssignee(
+  workspaceId: string,
+  installationId: string,
+  decision: "accept" | "decline"
+): Promise<unknown> {
+  return webhookRequest(
+    `${installation(workspaceId, installationId)}/assignee/${decision}`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    }
+  );
+}
+
+/**
+ * Send 1 test signal through the server (ADR-0115 amendment 1, ADR-0235 D10).
+ * Posts 1 marked test message to the channel with 0 jobs and 0 PRs.
+ */
+export function sendTestWebhookSignal(
+  workspaceId: string,
+  installationId: string
+): Promise<unknown> {
+  return webhookRequest(`${installation(workspaceId, installationId)}/test`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+/** Recent receive log (up to 50 items, rejections included, 0 body). */
+export function listWebhookDeliveries(
+  workspaceId: string,
+  installationId: string,
+  limit = 50
+): Promise<unknown> {
+  const bounded = Math.max(1, Math.min(50, Math.floor(limit)));
+  return webhookRequest(
+    `${installation(workspaceId, installationId)}/deliveries?limit=${bounded}`
+  );
 }
