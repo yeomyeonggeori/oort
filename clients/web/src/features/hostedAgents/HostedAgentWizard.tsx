@@ -148,6 +148,7 @@ import {
 import { absoluteApiBase } from "@/lib/serverBase";
 import { agentPortReplaceCredential } from "@/lib/tauri";
 import { ChoiceList, type ChoiceListItem } from "./ChoiceList";
+import { DoorbellSection } from "./DoorbellSection";
 import {
   hostedConnectionQuery,
   hostedConnectionQueryKey,
@@ -319,7 +320,9 @@ function HostedWizardBody({
 
   const connection: HostedAgentConnection | null =
     detail.data ?? issued?.connection ?? pairing?.connection ?? null;
-  const step = hostedWizardStep(connection, pairing !== null);
+  const [doorbellStepOpen, setDoorbellStepOpen] = useState(false);
+  const [doorbellBusy, setDoorbellBusy] = useState(false);
+  const step = hostedWizardStep(connection, pairing !== null, doorbellStepOpen);
   const screen: WizardScreen = resolveScreen({
     step,
     selectedId,
@@ -355,6 +358,8 @@ function HostedWizardBody({
   const [swapTicks, setSwapTicks] = useState({ replace: false, run: false });
   useEffect(() => {
     setSwapTicks({ replace: false, run: false });
+    setDoorbellStepOpen(false);
+    setDoorbellBusy(false);
   }, [selectedId]);
   const stall = appManaged ? null : hostedSwapStall(connection, nowMs, swapTicks.replace);
 
@@ -564,7 +569,8 @@ function HostedWizardBody({
     },
   });
 
-  const busy = create.isPending || regenerate.isPending || confirm.isPending;
+  const wizardBusy = create.isPending || regenerate.isPending || confirm.isPending;
+  const busy = wizardBusy || doorbellBusy;
   // 자동 시도가 발사한 뮤테이션에만 스켈레톤을 묶는다. 실패 뒤 수동 재시도는
   // 푸터 버튼 안 스피너로 남기고 identity 초점을 유지한다.
   const advancingToPairing = autoAdvancePending && pairing === null;
@@ -578,7 +584,9 @@ function HostedWizardBody({
         ? "연결 상태를 불러오는 중이에요."
         : presetId === "grok" && step === "pairing"
           ? "1단계. 연결 프롬프트가 만들어졌어요. 복사해 그록봇에게 붙여 넣으세요."
-          : hostedLiveMessage(step, connection);
+          : step === "doorbell"
+            ? formatMessage("settings.doorbell.wizardStepPurpose")
+            : hostedLiveMessage(step, connection);
 
   return (
     <DialogContent
@@ -756,6 +764,7 @@ function HostedWizardBody({
             checking={detail.isFetching}
             channelName={approvedChannelName(connection, channelInputs)}
             onRecheck={() => void detail.refetch()}
+            onOpenDoorbell={() => setDoorbellStepOpen(true)}
             swapPrompt={
               preset.id === "grok" && endpoint !== null
                 ? {
@@ -778,6 +787,30 @@ function HostedWizardBody({
               purgeHostedCredentials(client);
             }}
           />
+        )}
+
+        {screen === "doorbell" && connection !== null && (
+          <div
+            className="flex min-w-0 flex-col gap-4"
+            data-testid="hosted-wizard-doorbell-step"
+          >
+            <StepHeading
+              step="doorbell"
+              connection={connection}
+              purpose={formatMessage("settings.doorbell.wizardStepPurpose")}
+            />
+            <DoorbellSection
+              workspaceId={workspaceId}
+              connectionId={connection.id}
+              connection={connection}
+              loading={detail.isPending}
+              offline={offline}
+              writesLocked={wizardBusy}
+              onBusyChange={setDoorbellBusy}
+              onRecheck={() => void detail.refetch()}
+              rechecking={detail.isFetching}
+            />
+          </div>
         )}
 
         {screen === "closed" && (
@@ -887,15 +920,24 @@ function approvedChannelName(
  * 이 화면이 아니라 서버가 연다. 순서가 있는 목록이므로 `ol` 이다.
  */
 function StepRail({ current, compact = false }: { current: number; compact?: boolean }) {
-  // 그록봇은 프롬프트 한 덩어리로 전하므로 다섯이 아니라 셋이다(#3773, 번호만 묶고
-  // 서버 단계 기계는 그대로).
+  const formatMessage = useFormatMessage();
+  // 그록봇은 프롬프트 한 덩어리로 전하므로 기존 셋 + 초인종(선택) 넷이다(#3773 · #7467).
   const steps: readonly { id: string; number: number; title: string }[] = compact
     ? HOSTED_COMPACT_STEPS.map((item) => ({
         id: `compact-${item.number}`,
         number: item.number,
-        title: item.title,
+        title: item.covers.includes("doorbell")
+          ? formatMessage("settings.doorbell.wizardStepCompactTitle")
+          : item.title,
       }))
-    : HOSTED_WIZARD_STEPS;
+    : HOSTED_WIZARD_STEPS.map((item) => ({
+        id: item.id,
+        number: item.number,
+        title:
+          item.id === "doorbell"
+            ? formatMessage("settings.doorbell.wizardStepTitle")
+            : item.title,
+      }));
   return (
     <nav aria-label="연결 단계" className="pt-2" data-step-count={steps.length}>
       <ol className="flex flex-wrap gap-2">
@@ -962,10 +1004,15 @@ function StepHeading({
   /** 있으면 단계 기계의 일반 purpose 대신 쓴다. Grok pairing 이 그 자리다. */
   purpose?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const spec = hostedStepSpec(step);
+  const title =
+    step === "doorbell"
+      ? formatMessage("settings.doorbell.wizardStepTitle")
+      : spec.title;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <h3 className="break-keep text-body font-semibold text-ink">{spec.title}</h3>
+      <h3 className="break-keep text-body font-semibold text-ink">{title}</h3>
       <p className="break-keep text-meta text-ink-muted">
         {purpose ?? hostedStepPurpose(step, connection)}
       </p>
@@ -1231,6 +1278,7 @@ function PairingStep({
   nowMs: number;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const grok = preset.id === "grok";
   const expiry = pairingExpiry(pairing.pairingExpiresAtMs, nowMs);
   const rows = [
@@ -1256,8 +1304,8 @@ function PairingStep({
       : null;
   const prompt = promptInput
     ? {
-        value: buildConnectPrompt(promptInput),
-        preview: buildConnectPrompt(promptInput, { reveal: false }),
+        value: buildConnectPrompt(promptInput, { reveal: true, formatMessage }),
+        preview: buildConnectPrompt(promptInput, { reveal: false, formatMessage }),
         label: "연결 프롬프트 복사",
         subject: "그록봇에게 전할 연결 프롬프트",
         hint: GROK_PROMPT_HINT,
@@ -1677,6 +1725,7 @@ function ActivationStep({
   checking,
   channelName,
   onRecheck,
+  onOpenDoorbell,
   swapPrompt,
   onDone,
 }: {
@@ -1692,8 +1741,10 @@ function ActivationStep({
   checking: boolean;
   channelName: string | null;
   onRecheck: () => void;
+  onOpenDoorbell: () => void;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const waiting = awaitingProof(connection);
   const mention = testMentionGate(connection);
   const firstChannel = connection.approvedChannelIds[0];
@@ -1790,19 +1841,42 @@ function ActivationStep({
               <p className="break-keep text-body text-ink-muted">
                 {testMentionSentence(channelName ?? "승인한 채널", agentHandle)}
               </p>
-              <Button variant="secondary" size="sm" className="self-start" asChild>
-                <Link
-                  to={`/c/${normalizedId(firstChannel)}?firstMention=${normalizedId(connection.agentMemberId)}`}
-                  data-testid="hosted-test-mention"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" asChild>
+                  <Link
+                    to={`/c/${normalizedId(firstChannel)}?firstMention=${normalizedId(connection.agentMemberId)}`}
+                    data-testid="hosted-test-mention"
+                  >
+                    채널 열고 테스트 멘션
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={onOpenDoorbell}
+                  data-testid="hosted-wizard-open-doorbell"
                 >
-                  채널 열고 테스트 멘션
-                </Link>
-              </Button>
+                  {formatMessage("settings.doorbell.wizardOpenButton")}
+                </Button>
+              </div>
             </div>
           ) : (
-            <p className="break-keep text-body text-ink-muted" data-testid="hosted-mention-blocked">
-              {mention.blockedCopy}
-            </p>
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="break-keep text-body text-ink-muted" data-testid="hosted-mention-blocked">
+                {mention.blockedCopy}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="self-start"
+                onClick={onOpenDoorbell}
+                data-testid="hosted-wizard-open-doorbell"
+              >
+                {formatMessage("settings.doorbell.wizardOpenButton")}
+              </Button>
+            </div>
           )}
         </div>
       )}
@@ -1855,6 +1929,7 @@ function WizardActions({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   // 값이 떠 있는 동안 나가는 길은 그 카드의 「저장했습니다」 하나다. 닫기 버튼을
   // 함께 세우면 다시 만들 수 없는 값 옆에 그것을 버리는 버튼을 놓는 셈이다.
   if (holdingSecret) {
@@ -1873,6 +1948,30 @@ function WizardActions({
 
   const regen = regenerateGate(connection);
   const confirmState = confirmStateGate(connection);
+
+  if (screen === "doorbell") {
+    const hasDoorbell =
+      connection?.doorbellUrl !== undefined &&
+      connection?.doorbellSecretMasked !== undefined;
+    return (
+      <Button
+        type="button"
+        variant={hasDoorbell ? "default" : "secondary"}
+        size="sm"
+        aria-disabled={busy || undefined}
+        className={cn(busy && "opacity-50")}
+        onClick={() => {
+          if (busy) return;
+          onClose();
+        }}
+        data-testid={hasDoorbell ? "hosted-close" : "hosted-doorbell-skip"}
+      >
+        {hasDoorbell
+          ? formatMessage("settings.doorbell.wizardDoneButton")
+          : formatMessage("settings.doorbell.wizardSkipButton")}
+      </Button>
+    );
+  }
 
   return (
     <>

@@ -202,7 +202,10 @@ function useCallReadiness(input: {
             .map((line) => accountClaimOf(line.slot))
             .filter((account): account is WorkHostAccount => account !== null);
           const ownership = workHostOwnership(status, currentAccountClaim(), accounts);
-          localHost = { kind: "value", value: { status, ownership } };
+          localHost = {
+            kind: "value",
+            value: { status, ownership, allowedTools: status.allowedTools ?? null },
+          };
         } else {
           localHost = { kind: "unknown" };
         }

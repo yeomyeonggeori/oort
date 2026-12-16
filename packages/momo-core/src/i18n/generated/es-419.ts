@@ -1786,6 +1786,268 @@ export const catalog: MessageCatalog = {
       "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+    }
+  ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "Las personas administradoras pueden ver todas las conexiones del equipo en la computadora."
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 0,
+      "value": "¿Eliminar la conexión "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "Crea nuevas conexiones en la computadora en Configuración › CLI y herramientas de IA."
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "Dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "Aún no creaste conexiones"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "Las conexiones están desactivadas. No se pueden crear nuevas hasta volver a activarlas."
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "Aún no creaste conexiones. Las nuevas solo permiten lectura."
+    }
+  ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "Desactivado"
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 0,
+      "value": "Vence "
+    },
+    {
+      "type": 1,
+      "value": "expiry"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "Último uso "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de conexiones"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "Cargando"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "Sin conexión a internet. Vuelve a conectarte para eliminar."
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "Volver a cargar"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "Conexión eliminada."
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "Pide confirmación antes de eliminar."
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "Eliminando…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "Consulta y elimina las conexiones que creaste."
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "La administración pausó las conexiones de invitados. No están disponibles ahora y puedes eliminarlas si no las necesitas."
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "Las conexiones de CLI y herramientas de IA están desactivadas en este espacio."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "En este espacio ahora solo se permite lectura."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "Las conexiones de invitados solo permiten lectura."
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "CLI y herramientas de IA"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "No disponible en este momento"
+    }
+  ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 0,
+      "value": "Bloqueado ahora: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Abrir nuevos mensajes directos"
+    }
+  ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "Ver miembros"
+    }
+  ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Reacciones"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "Lectura"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Marcar como leído"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "Búsqueda"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "Ver tareas"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "Crear y cerrar tareas"
+    }
+  ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -1878,6 +2140,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ej.: my-team o ID del espacio de trabajo"
+    }
+  ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "Estás sin conexión, así que no puedes cambiar ni probar el timbre ahora."
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "No podemos conectar con el servidor, así que no puedes cambiar ni probar el timbre ahora."
     }
   ],
   "channels.browse.clearSearch": [
@@ -4260,6 +4534,904 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
+    }
+  ],
+  "externalWebhooks.common.attempts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " intento"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " intentos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.channelLabel": [
+    {
+      "type": 0,
+      "value": "Canal destino"
+    }
+  ],
+  "externalWebhooks.common.destinationLabel": [
+    {
+      "type": 0,
+      "value": "Destino"
+    }
+  ],
+  "externalWebhooks.common.disabledReasonLabel": [
+    {
+      "type": 0,
+      "value": "Motivo de pausa"
+    }
+  ],
+  "externalWebhooks.common.durationMs": [
+    {
+      "type": 2,
+      "value": "ms",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "externalWebhooks.common.eventsLabel": [
+    {
+      "type": 0,
+      "value": "Eventos"
+    }
+  ],
+  "externalWebhooks.common.failureStreak": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fallo consecutivo de envío"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fallos consecutivos de envío"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.formatLabel": [
+    {
+      "type": 0,
+      "value": "Formato de envío"
+    }
+  ],
+  "externalWebhooks.common.historyLimitHeading": [
+    {
+      "type": 0,
+      "value": "Registros recientes (hasta "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.common.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 2,
+      "value": "status",
+      "style": null
+    }
+  ],
+  "externalWebhooks.common.modeLabel": [
+    {
+      "type": 0,
+      "value": "Formato de recepción"
+    }
+  ],
+  "externalWebhooks.common.offline": [
+    {
+      "type": 0,
+      "value": "Sin conexión. Mostrando los últimos registros obtenidos."
+    }
+  ],
+  "externalWebhooks.common.payloadBytes": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " B"
+    }
+  ],
+  "externalWebhooks.common.permissionDetail": [
+    {
+      "type": 0,
+      "value": "Solo propietarios y administradores del espacio de trabajo pueden ver las direcciones y notificaciones externas."
+    }
+  ],
+  "externalWebhooks.common.permissionHeadline": [
+    {
+      "type": 0,
+      "value": "Solo propietarios y administradores"
+    }
+  ],
+  "externalWebhooks.common.readonlyNote": [
+    {
+      "type": 0,
+      "value": "En el teléfono solo puedes ver el estado y los registros recientes. Para crear, cambiar, probar, copiar o reenviar, usa la web o el escritorio."
+    }
+  ],
+  "externalWebhooks.common.redactedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ocultado"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ocultados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.redeliveryBadge": [
+    {
+      "type": 0,
+      "value": "Reenvío"
+    }
+  ],
+  "externalWebhooks.common.scopeChannel": [
+    {
+      "type": 0,
+      "value": "Canales seleccionados"
+    }
+  ],
+  "externalWebhooks.common.scopeLabel": [
+    {
+      "type": 0,
+      "value": "Alcance"
+    }
+  ],
+  "externalWebhooks.common.scopePrivateChannel": [
+    {
+      "type": 0,
+      "value": "Canal privado"
+    }
+  ],
+  "externalWebhooks.common.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "Todo el espacio (canales públicos)"
+    }
+  ],
+  "externalWebhooks.common.signalLinked": [
+    {
+      "type": 0,
+      "value": "Señal vinculada"
+    }
+  ],
+  "externalWebhooks.common.staleAt": [
+    {
+      "type": 0,
+      "value": "Última comprobación: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "externalWebhooks.common.statusLabel": [
+    {
+      "type": 0,
+      "value": "Estado"
+    }
+  ],
+  "externalWebhooks.common.summaryHeading": [
+    {
+      "type": 0,
+      "value": "Resumen de estado"
+    }
+  ],
+  "externalWebhooks.common.testBadge": [
+    {
+      "type": 0,
+      "value": "Prueba"
+    }
+  ],
+  "externalWebhooks.common.unknownChannel": [
+    {
+      "type": 0,
+      "value": "Canal no disponible"
+    }
+  ],
+  "externalWebhooks.delivery.delivered": [
+    {
+      "type": 0,
+      "value": "Enviado"
+    }
+  ],
+  "externalWebhooks.delivery.failed": [
+    {
+      "type": 0,
+      "value": "Error de envío"
+    }
+  ],
+  "externalWebhooks.delivery.failureClientError": [
+    {
+      "type": 0,
+      "value": "Destino rechazó la solicitud (4xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureConnect": [
+    {
+      "type": 0,
+      "value": "Error de conexión"
+    }
+  ],
+  "externalWebhooks.delivery.failureGone": [
+    {
+      "type": 0,
+      "value": "Destino inexistente (410)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "Límite de solicitudes (429)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRefused": [
+    {
+      "type": 0,
+      "value": "Bloqueado por política de destino"
+    }
+  ],
+  "externalWebhooks.delivery.failureServerError": [
+    {
+      "type": 0,
+      "value": "Error del servidor destino (5xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureTimeout": [
+    {
+      "type": 0,
+      "value": "Tiempo de respuesta agotado"
+    }
+  ],
+  "externalWebhooks.delivery.pending": [
+    {
+      "type": 0,
+      "value": "Pendiente"
+    }
+  ],
+  "externalWebhooks.delivery.retrying": [
+    {
+      "type": 0,
+      "value": "Reintentando"
+    }
+  ],
+  "externalWebhooks.delivery.skipped": [
+    {
+      "type": 0,
+      "value": "Omitido"
+    }
+  ],
+  "externalWebhooks.error.forbidden": [
+    {
+      "type": 0,
+      "value": "Solo propietarios y administradores pueden ver esto."
+    }
+  ],
+  "externalWebhooks.error.network": [
+    {
+      "type": 0,
+      "value": "Revisa tu conexión de red e intenta de nuevo."
+    }
+  ],
+  "externalWebhooks.error.notFound": [
+    {
+      "type": 0,
+      "value": "Elemento no encontrado. Recarga la lista."
+    }
+  ],
+  "externalWebhooks.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Demasiadas solicitudes. Intenta de nuevo en unos momentos."
+    }
+  ],
+  "externalWebhooks.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Tu sesión expiró. Vuelve a iniciar sesión."
+    }
+  ],
+  "externalWebhooks.error.unknown": [
+    {
+      "type": 0,
+      "value": "Intenta de nuevo en unos momentos."
+    }
+  ],
+  "externalWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "No se pudo leer la respuesta del servidor. Intenta de nuevo."
+    }
+  ],
+  "externalWebhooks.event.approvalRequest": [
+    {
+      "type": 0,
+      "value": "Solicitud de aprobación"
+    }
+  ],
+  "externalWebhooks.event.approvalResolved": [
+    {
+      "type": 0,
+      "value": "Decisión de aprobación"
+    }
+  ],
+  "externalWebhooks.event.mention": [
+    {
+      "type": 0,
+      "value": "Mención"
+    }
+  ],
+  "externalWebhooks.event.messageCreated": [
+    {
+      "type": 0,
+      "value": "Nuevo mensaje"
+    }
+  ],
+  "externalWebhooks.event.ping": [
+    {
+      "type": 0,
+      "value": "Envío de prueba"
+    }
+  ],
+  "externalWebhooks.event.signalClaimed": [
+    {
+      "type": 0,
+      "value": "Señal tomada"
+    }
+  ],
+  "externalWebhooks.event.signalPaused": [
+    {
+      "type": 0,
+      "value": "Automatización de señal pausada"
+    }
+  ],
+  "externalWebhooks.event.signalReceived": [
+    {
+      "type": 0,
+      "value": "Señal recibida"
+    }
+  ],
+  "externalWebhooks.event.signalResolved": [
+    {
+      "type": 0,
+      "value": "Señal resuelta"
+    }
+  ],
+  "externalWebhooks.event.subscriptionDisabled": [
+    {
+      "type": 0,
+      "value": "Notificación pausada automáticamente"
+    }
+  ],
+  "externalWebhooks.event.workItemAssigned": [
+    {
+      "type": 0,
+      "value": "Tarea asignada"
+    }
+  ],
+  "externalWebhooks.event.workItemClosed": [
+    {
+      "type": 0,
+      "value": "Tarea cerrada"
+    }
+  ],
+  "externalWebhooks.event.workItemCreated": [
+    {
+      "type": 0,
+      "value": "Tarea creada"
+    }
+  ],
+  "externalWebhooks.event.workStatusChanged": [
+    {
+      "type": 0,
+      "value": "Cambio de estado del trabajo"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedBadge": [
+    {
+      "type": 0,
+      "value": "Automatización pausada"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedNote": [
+    {
+      "type": 0,
+      "value": "La recepción y los mensajes continúan, pero las ejecuciones automáticas están pausadas."
+    }
+  ],
+  "externalWebhooks.incoming.backToAi": [
+    {
+      "type": 0,
+      "value": "Cerrar direcciones entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.backToList": [
+    {
+      "type": 0,
+      "value": "Volver a direcciones entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Crea una dirección entrante en la web o el escritorio para ver aquí su estado y los registros recientes."
+    }
+  ],
+  "externalWebhooks.incoming.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No hay direcciones entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.errorHeadline": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar las direcciones entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Cuando lleguen solicitudes a esta dirección, aparecerán aquí hasta 50 recepciones recientes."
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "Sin recepciones recientes"
+    }
+  ],
+  "externalWebhooks.incoming.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar las recepciones recientes"
+    }
+  ],
+  "externalWebhooks.incoming.historyHeading": [
+    {
+      "type": 0,
+      "value": "Recepciones recientes (hasta "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.incoming.historyLoading": [
+    {
+      "type": 0,
+      "value": "Cargando recepciones recientes."
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "Aún puedes ver el estado actual de la dirección."
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "El historial de recepciones no está disponible en este servidor"
+    }
+  ],
+  "externalWebhooks.incoming.loading": [
+    {
+      "type": 0,
+      "value": "Cargando direcciones entrantes."
+    }
+  ],
+  "externalWebhooks.incoming.modeNative": [
+    {
+      "type": 0,
+      "value": "Firma oort"
+    }
+  ],
+  "externalWebhooks.incoming.modeRawJson": [
+    {
+      "type": 0,
+      "value": "JSON sin cambios"
+    }
+  ],
+  "externalWebhooks.incoming.modeSlack": [
+    {
+      "type": 0,
+      "value": "Compatible con Slack"
+    }
+  ],
+  "externalWebhooks.incoming.statusActive": [
+    {
+      "type": 0,
+      "value": "Activa"
+    }
+  ],
+  "externalWebhooks.incoming.statusPaused": [
+    {
+      "type": 0,
+      "value": "Recepción pausada"
+    }
+  ],
+  "externalWebhooks.incoming.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revocada"
+    }
+  ],
+  "externalWebhooks.incoming.subtitle": [
+    {
+      "type": 0,
+      "value": "Solo lectura"
+    }
+  ],
+  "externalWebhooks.incoming.title": [
+    {
+      "type": 0,
+      "value": "Direcciones entrantes"
+    }
+  ],
+  "externalWebhooks.outgoing.backToAi": [
+    {
+      "type": 0,
+      "value": "Cerrar notificaciones salientes"
+    }
+  ],
+  "externalWebhooks.outgoing.backToList": [
+    {
+      "type": 0,
+      "value": "Volver a notificaciones salientes"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Crea una notificación saliente en la web o el escritorio para ver aquí su estado y los envíos recientes."
+    }
+  ],
+  "externalWebhooks.outgoing.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No hay notificaciones salientes"
+    }
+  ],
+  "externalWebhooks.outgoing.errorHeadline": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar las notificaciones salientes"
+    }
+  ],
+  "externalWebhooks.outgoing.formatDiscord": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "externalWebhooks.outgoing.formatOort": [
+    {
+      "type": 0,
+      "value": "Firma oort"
+    }
+  ],
+  "externalWebhooks.outgoing.formatSlack": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Cuando se envíen notificaciones, aparecerán aquí hasta 50 envíos recientes."
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "Sin envíos recientes"
+    }
+  ],
+  "externalWebhooks.outgoing.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar los envíos recientes"
+    }
+  ],
+  "externalWebhooks.outgoing.historyHeading": [
+    {
+      "type": 0,
+      "value": "Envíos recientes (hasta "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.outgoing.historyLoading": [
+    {
+      "type": 0,
+      "value": "Cargando envíos recientes."
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "Aún puedes ver el estado actual de la notificación."
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "El historial de envíos no está disponible en este servidor"
+    }
+  ],
+  "externalWebhooks.outgoing.loading": [
+    {
+      "type": 0,
+      "value": "Cargando notificaciones salientes."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonAdmin": [
+    {
+      "type": 0,
+      "value": "Un administrador pausó esta notificación."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonConsecutive": [
+    {
+      "type": 0,
+      "value": "Se pausó automáticamente tras fallos consecutivos de envío."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonDestinationGone": [
+    {
+      "type": 0,
+      "value": "Se pausó automáticamente porque el destino ya no existe."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonServer5xx": [
+    {
+      "type": 0,
+      "value": "Se pausó automáticamente tras errores repetidos del servidor destino."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "No se registró el motivo de la pausa."
+    }
+  ],
+  "externalWebhooks.outgoing.statusAutoDisabled": [
+    {
+      "type": 0,
+      "value": "Pausada automáticamente"
+    }
+  ],
+  "externalWebhooks.outgoing.statusDisabledByAdmin": [
+    {
+      "type": 0,
+      "value": "Pausada por administrador"
+    }
+  ],
+  "externalWebhooks.outgoing.statusEnabled": [
+    {
+      "type": 0,
+      "value": "Activa"
+    }
+  ],
+  "externalWebhooks.outgoing.statusNeedsReview": [
+    {
+      "type": 0,
+      "value": "Requiere revisión"
+    }
+  ],
+  "externalWebhooks.outgoing.subtitle": [
+    {
+      "type": 0,
+      "value": "Solo lectura"
+    }
+  ],
+  "externalWebhooks.outgoing.title": [
+    {
+      "type": 0,
+      "value": "Notificaciones salientes"
+    }
+  ],
+  "externalWebhooks.receipt.accepted": [
+    {
+      "type": 0,
+      "value": "Recibido"
+    }
+  ],
+  "externalWebhooks.receipt.reasonArrayExceeded": [
+    {
+      "type": 0,
+      "value": "Rechazado: límite de arreglo JSON excedido"
+    }
+  ],
+  "externalWebhooks.receipt.reasonChannelArchived": [
+    {
+      "type": 0,
+      "value": "Rechazado: canal archivado"
+    }
+  ],
+  "externalWebhooks.receipt.reasonDepthExceeded": [
+    {
+      "type": 0,
+      "value": "Rechazado: profundidad JSON excedida"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidJson": [
+    {
+      "type": 0,
+      "value": "Rechazado: JSON inválido"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidPayload": [
+    {
+      "type": 0,
+      "value": "Rechazado: contenido no admitido"
+    }
+  ],
+  "externalWebhooks.receipt.reasonKeysExceeded": [
+    {
+      "type": 0,
+      "value": "Rechazado: límite de claves JSON excedido"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPaused": [
+    {
+      "type": 0,
+      "value": "Rechazado por recepción pausada"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPayloadTooLarge": [
+    {
+      "type": 0,
+      "value": "Rechazado: contenido demasiado grande"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "Rechazado: límite de solicitudes excedido"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRevoked": [
+    {
+      "type": 0,
+      "value": "Rechazado porque la dirección fue revocada"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "Solicitud rechazada"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": [
+    {
+      "type": 0,
+      "value": "Rechazado: formato blocks no admitido"
+    }
+  ],
+  "externalWebhooks.receipt.rejected": [
+    {
+      "type": 0,
+      "value": "Recepción rechazada"
+    }
+  ],
+  "externalWebhooks.sheet.incomingDetail": [
+    {
+      "type": 0,
+      "value": "Solo consulta el estado y el registro reciente de recepción."
+    }
+  ],
+  "externalWebhooks.sheet.incomingHint": [
+    {
+      "type": 0,
+      "value": "Abre la lista de direcciones entrantes."
+    }
+  ],
+  "externalWebhooks.sheet.outgoingDetail": [
+    {
+      "type": 0,
+      "value": "Solo consulta el estado y el registro reciente de envíos."
+    }
+  ],
+  "externalWebhooks.sheet.outgoingHint": [
+    {
+      "type": 0,
+      "value": "Abre la lista de notificaciones salientes."
     }
   ],
   "hostedAgents.entry.absent": [
@@ -10099,6 +11271,12 @@ export const catalog: MessageCatalog = {
       "value": "Volver a comprobar"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "Continuar configuración"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -10275,6 +11453,53 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No encontrada"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "Alias creado (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · faltan "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "paso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pasos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "onboarding.localAgent.title": [
@@ -10641,6 +11866,369 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los agentes que conectes en la app de Mac aparecen aquí."
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "No se encontró un adaptador ACP en esta Mac. Copia el comando, instálalo en la terminal y vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "Esta herramienta no está en la lista permitida del host. Actualiza el host en Configuración › Dispositivos."
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "Copiar comando"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "Ya puedes llamar a @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " en un canal para recibir tu primera respuesta."
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "Listo para llamar"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "Pasos completados"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "La señal de la carpeta de consultas aún no llega. Vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "Preparando el host de trabajo. Esperando la señal de la carpeta de consultas."
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "Ya existe un host con ese nombre. Escribe otro nombre."
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "Nombre del host de trabajo"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "Las notificaciones llegan a todos tus dispositivos."
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "Las tareas que asignes se ejecutan en esta Mac."
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "Solo trabaja dentro de la carpeta de trabajo definida."
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "Registrar esta Mac como host de trabajo"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "Registrando…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "Iniciar host de trabajo"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "Más tarde"
+    }
+  ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Se requiere iniciar sesión o la sesión de esta herramienta expiró en esta Mac. Inicia sesión y vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "Esta Mac ya está registrada como host de trabajo por otra cuenta."
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar la propiedad del host de trabajo en esta Mac. Vuelve a comprobarlo."
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "Comprobar de nuevo"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 0,
+      "value": "Faltan "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "paso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pasos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no acepta llamadas firmadas a tu computadora."
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no acepta llamadas firmadas a tu computadora. Contacta al administrador."
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "El registro se detuvo porque cambió la cuenta o el espacio de trabajo. Inténtalo de nuevo."
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "Registrar dispositivo de firma"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "Comprobando…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "Vuelve a escribir tu contraseña y confirma en el sistema y con Touch ID para registrar esta Mac. No guardamos tu contraseña."
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Contraseña de la cuenta"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "Reconectar dispositivo de firma"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "Comprobar adaptador ACP"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "Comprobar lista permitida del host"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "Comprobar conexión del host"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "Abrir en la app de Mac"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "Mac usada por otra cuenta"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Esperar señal de carpeta de consultas"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "Comprobar llamadas firmadas del servidor"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "Registrar dispositivo de firma"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "Inicio de sesión de herramienta del host"
+    }
+  ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Verificar permiso del administrador"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar el estado de este paso. Vuelve a comprobarlo."
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "Registrar esta Mac como host de trabajo"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Esta herramienta requiere iniciar sesión en el entorno propio del host de trabajo."
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "Aún no se pudo verificar el inicio de sesión de esta herramienta desde el host."
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+    }
+  ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "Los miembros estándar no pueden verificar las políticas de herramientas del espacio de trabajo en esta pantalla. Pide al administrador que confirme si esta herramienta está habilitada."
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar si el administrador permite esta herramienta. Vuelve a comprobarlo."
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "Siguientes pasos"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "No se envió el registro porque la sesión pertenece a otro servidor."
     }
   ],
   "onboarding.startCards.agentAction": [
@@ -13671,6 +15259,556 @@ export const catalog: MessageCatalog = {
       "value": "Valor de conexión"
     }
   ],
+  "settings.doorbell.busyNote": [
+    {
+      "type": 0,
+      "value": "La acción anterior sigue en curso. Espera a que termine para continuar."
+    }
+  ],
+  "settings.doorbell.closeBanner": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "Cuando llegue una señal del timbre (webhook), revisa tu oort inbox de inmediato aunque no incluya contenido ni cantidad pendiente."
+    }
+  ],
+  "settings.doorbell.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Crea una rutina webhook en tu agente externo e ingresa la URL https y la sender key."
+    }
+  ],
+  "settings.doorbell.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aún no hay timbre."
+    }
+  ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "El timbre solo está disponible en una conexión activa. Activa la conexión primero."
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "Esta conexión no existe en el servidor. Recarga e inténtalo de nuevo."
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "Los datos no cumplen los requisitos del servidor. Revisa la URL y la sender key e inténtalo de nuevo."
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "Solo propietarios o administradores del espacio pueden gestionar conexiones de agentes alojados."
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "No hay ningún timbre registrado para esta conexión. Actualiza la pantalla."
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "Demasiadas solicitudes. Inténtalo de nuevo en unos momentos."
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "Inténtalo de nuevo en unos momentos."
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "La sender key está vacía. Ingresa un valor e inténtalo de nuevo."
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "La sender key es demasiado larga. Verifica que pegaste exactamente la clave emitida."
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "Tu sesión expiró. Vuelve a iniciar sesión e inténtalo de nuevo."
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "No se pudo resolver el host de la URL de webhook. Revisa la ortografía."
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "La URL de webhook debe usar https. Cámbiala por una URL https://."
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "La URL de webhook está incompleta. Ingresa una URL completa que empiece con https://."
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "La URL de webhook resuelve a una dirección privada o reservada y fue rechazada. Ingresa una URL https pública."
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "No se pudo leer la respuesta del servidor. Inténtalo de nuevo."
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "settings.doorbell.firedLabel": [
+    {
+      "type": 0,
+      "value": "Último toque"
+    }
+  ],
+  "settings.doorbell.headline": [
+    {
+      "type": 0,
+      "value": "Configuración del timbre"
+    }
+  ],
+  "settings.doorbell.lead": [
+    {
+      "type": 0,
+      "value": "Despierta a tu agente externo cuando llega trabajo delegado. Aunque el timbre falle, el trabajo permanece en la bandeja."
+    }
+  ],
+  "settings.doorbell.limitNotice": [
+    {
+      "type": 0,
+      "value": "Los mensajes normales nunca hacen sonar el timbre. La señal no incluye contenido ni cantidad pendiente. Los toques automáticos toman como referencia de política 150 por hora por conexión (el límite aplicado puede variar según la configuración del servidor) y un intervalo mínimo de 10 segundos para trabajo delegado; las pruebas manuales se limitan a una cada 60 segundos y 5 por hora."
+    }
+  ],
+  "settings.doorbell.loading": [
+    {
+      "type": 0,
+      "value": "Cargando configuración del timbre."
+    }
+  ],
+  "settings.doorbell.neverFired": [
+    {
+      "type": 0,
+      "value": "Nunca ha sonado"
+    }
+  ],
+  "settings.doorbell.notActiveNote": [
+    {
+      "type": 0,
+      "value": "El timbre solo puede registrarse o probarse en una conexión activa."
+    }
+  ],
+  "settings.doorbell.precheckHeadline": [
+    {
+      "type": 0,
+      "value": "Prepara tres cosas antes de empezar"
+    }
+  ],
+  "settings.doorbell.precheckItem1": [
+    {
+      "type": 0,
+      "value": "El operador del servidor debe activar MOMO_DOORBELL_ENABLED en true."
+    }
+  ],
+  "settings.doorbell.precheckItem2": [
+    {
+      "type": 0,
+      "value": "Crea una rutina webhook en tu agente externo."
+    }
+  ],
+  "settings.doorbell.precheckItem3": [
+    {
+      "type": 0,
+      "value": "Ten lista la URL https y la sender key de la rutina."
+    }
+  ],
+  "settings.doorbell.register": [
+    {
+      "type": 0,
+      "value": "Registrar timbre"
+    }
+  ],
+  "settings.doorbell.registeredLive": [
+    {
+      "type": 0,
+      "value": "Timbre registrado."
+    }
+  ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "No se pudo registrar el timbre."
+    }
+  ],
+  "settings.doorbell.registering": [
+    {
+      "type": 0,
+      "value": "Registrando"
+    }
+  ],
+  "settings.doorbell.replace": [
+    {
+      "type": 0,
+      "value": "Reemplazar timbre"
+    }
+  ],
+  "settings.doorbell.replacing": [
+    {
+      "type": 0,
+      "value": "Reemplazando"
+    }
+  ],
+  "settings.doorbell.retryGate": [
+    {
+      "type": 0,
+      "value": "Ingresar de nuevo"
+    }
+  ],
+  "settings.doorbell.secretHint": [
+    {
+      "type": 0,
+      "value": "Solo se muestran los últimos caracteres tras guardar. Ingresar otra clave la reemplaza y reinicia la última hora de toque."
+    }
+  ],
+  "settings.doorbell.secretLabel": [
+    {
+      "type": 0,
+      "value": "Sender key"
+    }
+  ],
+  "settings.doorbell.secretReplaceLabel": [
+    {
+      "type": 0,
+      "value": "Nueva sender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "Ingresa la sender key."
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "La sender key es demasiado larga."
+    }
+  ],
+  "settings.doorbell.serverCannotConfirm": [
+    {
+      "type": 0,
+      "value": "No se puede confirmar por adelantado si el timbre está activo en este servidor. Lo sabrás al guardar o probar el timbre."
+    }
+  ],
+  "settings.doorbell.serverOffDetail": [
+    {
+      "type": 0,
+      "value": "No puedes registrar ni probar un timbre hasta que un operador active MOMO_DOORBELL_ENABLED. Estar desactivado no es un error."
+    }
+  ],
+  "settings.doorbell.serverOffHeadline": [
+    {
+      "type": 0,
+      "value": "El timbre está desactivado en este servidor."
+    }
+  ],
+  "settings.doorbell.statusFail": [
+    {
+      "type": 0,
+      "value": "Fallido"
+    }
+  ],
+  "settings.doorbell.statusLabel": [
+    {
+      "type": 0,
+      "value": "Último estado"
+    }
+  ],
+  "settings.doorbell.statusNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
+  "settings.doorbell.statusOk": [
+    {
+      "type": 0,
+      "value": "Exitoso"
+    }
+  ],
+  "settings.doorbell.testButton": [
+    {
+      "type": 0,
+      "value": "Probar timbre"
+    }
+  ],
+  "settings.doorbell.testCooldown": [
+    {
+      "type": 0,
+      "value": "Puedes intentarlo de nuevo en "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s."
+    }
+  ],
+  "settings.doorbell.testHelp": [
+    {
+      "type": 0,
+      "value": "Toca el timbre una vez y comprueba por separado la llegada del toque y la lectura del agente."
+    }
+  ],
+  "settings.doorbell.testingButton": [
+    {
+      "type": 0,
+      "value": "Probando timbre"
+    }
+  ],
+  "settings.doorbell.testKnockDelivered": [
+    {
+      "type": 0,
+      "value": "El toque llegó."
+    }
+  ],
+  "settings.doorbell.testKnockFailed": [
+    {
+      "type": 0,
+      "value": "El toque no pudo entregarse."
+    }
+  ],
+  "settings.doorbell.testKnockLabel": [
+    {
+      "type": 0,
+      "value": "Llegada del toque"
+    }
+  ],
+  "settings.doorbell.testKnockTimedOut": [
+    {
+      "type": 0,
+      "value": "No se pudo confirmar la llegada del toque antes del tiempo límite."
+    }
+  ],
+  "settings.doorbell.testKnockWaiting": [
+    {
+      "type": 0,
+      "value": "Enviando señal de toque."
+    }
+  ],
+  "settings.doorbell.testReadConfirmed": [
+    {
+      "type": 0,
+      "value": "El agente vino a leer su bandeja."
+    }
+  ],
+  "settings.doorbell.testReadLabel": [
+    {
+      "type": 0,
+      "value": "Lectura del agente"
+    }
+  ],
+  "settings.doorbell.testReadNoEvidence": [
+    {
+      "type": 0,
+      "value": "Aunque el toque llegue, nunca se muestra lectura exitosa sin evidencia registrada del agente."
+    }
+  ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Sin confirmar"
+    }
+  ],
+  "settings.doorbell.testReadTimedOut": [
+    {
+      "type": 0,
+      "value": "No se registró ninguna lectura del agente antes del tiempo límite."
+    }
+  ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "No se confirmó la lectura de la bandeja."
+    }
+  ],
+  "settings.doorbell.testReadWaiting": [
+    {
+      "type": 0,
+      "value": "Esperando a que el agente lea su bandeja."
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "Se registró una señal de trabajo, pero no se confirmó la lectura de la bandeja."
+    }
+  ],
+  "settings.doorbell.testRecheck": [
+    {
+      "type": 0,
+      "value": "Comprobar de nuevo"
+    }
+  ],
+  "settings.doorbell.testRechecking": [
+    {
+      "type": 0,
+      "value": "Comprobando"
+    }
+  ],
+  "settings.doorbell.testRequestedLive": [
+    {
+      "type": 0,
+      "value": "Prueba de timbre enviada. Comprobando llegada del toque y lectura del agente."
+    }
+  ],
+  "settings.doorbell.unregister": [
+    {
+      "type": 0,
+      "value": "Quitar timbre"
+    }
+  ],
+  "settings.doorbell.unregisterConfirm": [
+    {
+      "type": 0,
+      "value": "Quitar"
+    }
+  ],
+  "settings.doorbell.unregisteredLive": [
+    {
+      "type": 0,
+      "value": "Timbre quitado."
+    }
+  ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "No se pudo quitar el timbre."
+    }
+  ],
+  "settings.doorbell.unregistering": [
+    {
+      "type": 0,
+      "value": "Quitando"
+    }
+  ],
+  "settings.doorbell.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "Quitarlo detiene de inmediato los avisos del timbre para esta conexión. La entrega en bandeja continúa igual."
+    }
+  ],
+  "settings.doorbell.urlHint": [
+    {
+      "type": 0,
+      "value": "Solo se aceptan URLs https. Se rechazan direcciones privadas y locales."
+    }
+  ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "Solo se aceptan URLs https."
+    }
+  ],
+  "settings.doorbell.urlLabel": [
+    {
+      "type": 0,
+      "value": "URL de webhook"
+    }
+  ],
+  "settings.doorbell.urlReplaceLabel": [
+    {
+      "type": 0,
+      "value": "Nueva URL de webhook"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "Ingresa una URL https."
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "La URL es demasiado larga."
+    }
+  ],
+  "settings.doorbell.wizardDoneButton": [
+    {
+      "type": 0,
+      "value": "Listo"
+    }
+  ],
+  "settings.doorbell.wizardOpenButton": [
+    {
+      "type": 0,
+      "value": "Configurar timbre (opcional)"
+    }
+  ],
+  "settings.doorbell.wizardSkipButton": [
+    {
+      "type": 0,
+      "value": "Omitir"
+    }
+  ],
+  "settings.doorbell.wizardStepCompactTitle": [
+    {
+      "type": 0,
+      "value": "Timbre (opcional)"
+    }
+  ],
+  "settings.doorbell.wizardStepPurpose": [
+    {
+      "type": 0,
+      "value": "Agrega un timbre para despertar a tu agente externo al recibir trabajo delegado. Omitirlo mantiene la conexión activa."
+    }
+  ],
+  "settings.doorbell.wizardStepTitle": [
+    {
+      "type": 0,
+      "value": "Conectar timbre (opcional)"
+    }
+  ],
   "settings.eventSub.busyRowReason": [
     {
       "type": 0,
@@ -16647,6 +18785,72 @@ export const catalog: MessageCatalog = {
       "value": "No se pudo cargar la lista de temas. Recarga la app para volver a intentarlo."
     }
   ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "Esta Mac ya está registrada como host. Vuelve a cargar la lista."
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "No se pudo actualizar el host de trabajo. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "Escribe un nombre de host de entre 1 y 80 caracteres."
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo borrar el registro de esta Mac. Vuelve a abrir la aplicación e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "No se encontró ningún adaptador ACP. Instala claude-agent-acp o codex-acp y vuelve a comprobar."
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "Tu sesión expiró. Vuelve a iniciar sesión antes de registrar."
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "El servidor no aceptó el registro. Revisa tu red y tu sesión e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "No se puede registrar un host con esta dirección de servidor. Comprueba que use https."
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "Esta compilación no incluye el programa de host de trabajo."
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "El registro no terminó en 90 segundos. Revisa tu red e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "El host de trabajo solo se puede activar en la aplicación de macOS."
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
@@ -18236,6 +20440,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ver mensaje"
+    }
+  ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "Desde la línea de comandos"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "Enviado desde la línea de comandos o una conexión de herramienta de IA"
     }
   ],
   "timeline.triggerChip.labelDeclined": [

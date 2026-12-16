@@ -1715,6 +1715,272 @@ export const catalog: MessageCatalog = {
       "value": "你的 Mac 的工作主机不允许此工具。请重新注册工作主机。"
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+    }
+  ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "管理员可在电脑端设置中查看整个团队的连接。"
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 0,
+      "value": "要删除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 连接吗？"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "请在电脑端设置 › 命令行与 AI 工具中创建新连接。"
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "设备 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "还没有创建连接"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "连接已关闭。重新开启前无法创建新连接。"
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "还没有创建连接。新连接仅限只读范围。"
+    }
+  ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 1,
+      "value": "expiry"
+    },
+    {
+      "type": 0,
+      "value": "到期"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "上次使用 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载连接列表"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "正在加载"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "网络已断开。重新连接后即可删除。"
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "重新加载"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 0,
+      "value": "删除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "已删除连接。"
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "删除前会再次确认。"
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "删除"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "正在删除…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "查看并删除我创建的连接。"
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "管理员已暂停访客连接。当前无法使用，若不需要可以删除。"
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "此工作区已关闭命令行与 AI 工具连接。"
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "此工作区当前仅允许只读权限。"
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "访客连接仅允许只读权限。"
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "命令行与 AI 工具"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "当前无法使用"
+    }
+  ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 0,
+      "value": "当前受限："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "发起新私信"
+    }
+  ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "查看成员"
+    }
+  ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "表情回应"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "读取"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "标记已读"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "搜索"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "查看任务"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "创建和关闭任务"
+    }
+  ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
@@ -1807,6 +2073,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "例如：my-team 或工作区 ID"
+    }
+  ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态，暂时无法更改或测试门铃。"
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "无法连接到服务器，暂时无法更改或测试门铃。"
     }
   ],
   "channels.browse.clearSearch": [
@@ -4046,6 +4324,853 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
+    }
+  ],
+  "externalWebhooks.common.attempts": [
+    {
+      "type": 0,
+      "value": "尝试 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "externalWebhooks.common.channelLabel": [
+    {
+      "type": 0,
+      "value": "接收频道"
+    }
+  ],
+  "externalWebhooks.common.destinationLabel": [
+    {
+      "type": 0,
+      "value": "目标地址"
+    }
+  ],
+  "externalWebhooks.common.disabledReasonLabel": [
+    {
+      "type": 0,
+      "value": "停用原因"
+    }
+  ],
+  "externalWebhooks.common.durationMs": [
+    {
+      "type": 2,
+      "value": "ms",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "externalWebhooks.common.eventsLabel": [
+    {
+      "type": 0,
+      "value": "发送事件"
+    }
+  ],
+  "externalWebhooks.common.failureStreak": [
+    {
+      "type": 0,
+      "value": "连续发送失败 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "externalWebhooks.common.formatLabel": [
+    {
+      "type": 0,
+      "value": "发送格式"
+    }
+  ],
+  "externalWebhooks.common.historyLimitHeading": [
+    {
+      "type": 0,
+      "value": "最近记录（最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "externalWebhooks.common.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 2,
+      "value": "status",
+      "style": null
+    }
+  ],
+  "externalWebhooks.common.modeLabel": [
+    {
+      "type": 0,
+      "value": "接收格式"
+    }
+  ],
+  "externalWebhooks.common.offline": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态。显示上次获取的记录。"
+    }
+  ],
+  "externalWebhooks.common.payloadBytes": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " B"
+    }
+  ],
+  "externalWebhooks.common.permissionDetail": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者和管理员可查看外部连接地址和通知状态。"
+    }
+  ],
+  "externalWebhooks.common.permissionHeadline": [
+    {
+      "type": 0,
+      "value": "仅所有者和管理员可查看"
+    }
+  ],
+  "externalWebhooks.common.readonlyNote": [
+    {
+      "type": 0,
+      "value": "在手机上仅可查看状态和最近记录。请在网页端或桌面端进行创建、修改、测试、复制和重新发送。"
+    }
+  ],
+  "externalWebhooks.common.redactedCount": [
+    {
+      "type": 0,
+      "value": "已脱敏 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "externalWebhooks.common.redeliveryBadge": [
+    {
+      "type": 0,
+      "value": "重新发送"
+    }
+  ],
+  "externalWebhooks.common.scopeChannel": [
+    {
+      "type": 0,
+      "value": "选定频道"
+    }
+  ],
+  "externalWebhooks.common.scopeLabel": [
+    {
+      "type": 0,
+      "value": "适用范围"
+    }
+  ],
+  "externalWebhooks.common.scopePrivateChannel": [
+    {
+      "type": 0,
+      "value": "私密频道"
+    }
+  ],
+  "externalWebhooks.common.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "整个工作区（公开频道）"
+    }
+  ],
+  "externalWebhooks.common.signalLinked": [
+    {
+      "type": 0,
+      "value": "已关联信号"
+    }
+  ],
+  "externalWebhooks.common.staleAt": [
+    {
+      "type": 0,
+      "value": "上次检查："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "externalWebhooks.common.statusLabel": [
+    {
+      "type": 0,
+      "value": "状态"
+    }
+  ],
+  "externalWebhooks.common.summaryHeading": [
+    {
+      "type": 0,
+      "value": "状态摘要"
+    }
+  ],
+  "externalWebhooks.common.testBadge": [
+    {
+      "type": 0,
+      "value": "测试"
+    }
+  ],
+  "externalWebhooks.common.unknownChannel": [
+    {
+      "type": 0,
+      "value": "无频道信息"
+    }
+  ],
+  "externalWebhooks.delivery.delivered": [
+    {
+      "type": 0,
+      "value": "已发送"
+    }
+  ],
+  "externalWebhooks.delivery.failed": [
+    {
+      "type": 0,
+      "value": "发送失败"
+    }
+  ],
+  "externalWebhooks.delivery.failureClientError": [
+    {
+      "type": 0,
+      "value": "目标拒绝请求(4xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureConnect": [
+    {
+      "type": 0,
+      "value": "连接失败"
+    }
+  ],
+  "externalWebhooks.delivery.failureGone": [
+    {
+      "type": 0,
+      "value": "目标地址不存在(410)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "超出频率限制(429)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRefused": [
+    {
+      "type": 0,
+      "value": "被地址策略拦截"
+    }
+  ],
+  "externalWebhooks.delivery.failureServerError": [
+    {
+      "type": 0,
+      "value": "目标服务器错误(5xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureTimeout": [
+    {
+      "type": 0,
+      "value": "响应超时"
+    }
+  ],
+  "externalWebhooks.delivery.pending": [
+    {
+      "type": 0,
+      "value": "等待中"
+    }
+  ],
+  "externalWebhooks.delivery.retrying": [
+    {
+      "type": 0,
+      "value": "重试中"
+    }
+  ],
+  "externalWebhooks.delivery.skipped": [
+    {
+      "type": 0,
+      "value": "已跳过"
+    }
+  ],
+  "externalWebhooks.error.forbidden": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者和管理员可查看。"
+    }
+  ],
+  "externalWebhooks.error.network": [
+    {
+      "type": 0,
+      "value": "请检查网络连接后重试。"
+    }
+  ],
+  "externalWebhooks.error.notFound": [
+    {
+      "type": 0,
+      "value": "未找到该项目，请刷新列表。"
+    }
+  ],
+  "externalWebhooks.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "请求过于频繁，请稍后重试。"
+    }
+  ],
+  "externalWebhooks.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "登录已过期，请重新登录后重试。"
+    }
+  ],
+  "externalWebhooks.error.unknown": [
+    {
+      "type": 0,
+      "value": "请稍后重试。"
+    }
+  ],
+  "externalWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "无法解析服务器响应，请重试。"
+    }
+  ],
+  "externalWebhooks.event.approvalRequest": [
+    {
+      "type": 0,
+      "value": "审批请求"
+    }
+  ],
+  "externalWebhooks.event.approvalResolved": [
+    {
+      "type": 0,
+      "value": "审批结果"
+    }
+  ],
+  "externalWebhooks.event.mention": [
+    {
+      "type": 0,
+      "value": "提及"
+    }
+  ],
+  "externalWebhooks.event.messageCreated": [
+    {
+      "type": 0,
+      "value": "新消息"
+    }
+  ],
+  "externalWebhooks.event.ping": [
+    {
+      "type": 0,
+      "value": "测试发送"
+    }
+  ],
+  "externalWebhooks.event.signalClaimed": [
+    {
+      "type": 0,
+      "value": "信号已认领"
+    }
+  ],
+  "externalWebhooks.event.signalPaused": [
+    {
+      "type": 0,
+      "value": "信号自动执行已暂停"
+    }
+  ],
+  "externalWebhooks.event.signalReceived": [
+    {
+      "type": 0,
+      "value": "收到信号"
+    }
+  ],
+  "externalWebhooks.event.signalResolved": [
+    {
+      "type": 0,
+      "value": "信号已完成"
+    }
+  ],
+  "externalWebhooks.event.subscriptionDisabled": [
+    {
+      "type": 0,
+      "value": "通知自动暂停"
+    }
+  ],
+  "externalWebhooks.event.workItemAssigned": [
+    {
+      "type": 0,
+      "value": "分配任务"
+    }
+  ],
+  "externalWebhooks.event.workItemClosed": [
+    {
+      "type": 0,
+      "value": "关闭任务"
+    }
+  ],
+  "externalWebhooks.event.workItemCreated": [
+    {
+      "type": 0,
+      "value": "创建任务"
+    }
+  ],
+  "externalWebhooks.event.workStatusChanged": [
+    {
+      "type": 0,
+      "value": "工作状态变更"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedBadge": [
+    {
+      "type": 0,
+      "value": "自动执行已暂停"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedNote": [
+    {
+      "type": 0,
+      "value": "接收和频道消息继续进行，但自动执行已暂停。"
+    }
+  ],
+  "externalWebhooks.incoming.backToAi": [
+    {
+      "type": 0,
+      "value": "关闭接收地址"
+    }
+  ],
+  "externalWebhooks.incoming.backToList": [
+    {
+      "type": 0,
+      "value": "返回接收地址列表"
+    }
+  ],
+  "externalWebhooks.incoming.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在网页端或桌面端创建接收地址后，可在此查看状态和最近接收记录。"
+    }
+  ],
+  "externalWebhooks.incoming.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无接收地址"
+    }
+  ],
+  "externalWebhooks.incoming.errorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载接收地址列表"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "收到发往此地址的请求后，最多显示最近 50 条接收记录。"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无最近接收记录"
+    }
+  ],
+  "externalWebhooks.incoming.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载最近接收记录"
+    }
+  ],
+  "externalWebhooks.incoming.historyHeading": [
+    {
+      "type": 0,
+      "value": "最近接收记录（最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "externalWebhooks.incoming.historyLoading": [
+    {
+      "type": 0,
+      "value": "正在加载最近接收记录。"
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "仍可查看地址的当前状态。"
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持查看接收记录"
+    }
+  ],
+  "externalWebhooks.incoming.loading": [
+    {
+      "type": 0,
+      "value": "正在加载接收地址列表。"
+    }
+  ],
+  "externalWebhooks.incoming.modeNative": [
+    {
+      "type": 0,
+      "value": "oort 签名"
+    }
+  ],
+  "externalWebhooks.incoming.modeRawJson": [
+    {
+      "type": 0,
+      "value": "原始 JSON"
+    }
+  ],
+  "externalWebhooks.incoming.modeSlack": [
+    {
+      "type": 0,
+      "value": "Slack 兼容"
+    }
+  ],
+  "externalWebhooks.incoming.statusActive": [
+    {
+      "type": 0,
+      "value": "接收中"
+    }
+  ],
+  "externalWebhooks.incoming.statusPaused": [
+    {
+      "type": 0,
+      "value": "接收已暂停"
+    }
+  ],
+  "externalWebhooks.incoming.statusRevoked": [
+    {
+      "type": 0,
+      "value": "已吊销"
+    }
+  ],
+  "externalWebhooks.incoming.subtitle": [
+    {
+      "type": 0,
+      "value": "只读"
+    }
+  ],
+  "externalWebhooks.incoming.title": [
+    {
+      "type": 0,
+      "value": "接收地址"
+    }
+  ],
+  "externalWebhooks.outgoing.backToAi": [
+    {
+      "type": 0,
+      "value": "关闭发送通知"
+    }
+  ],
+  "externalWebhooks.outgoing.backToList": [
+    {
+      "type": 0,
+      "value": "返回发送通知列表"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在网页端或桌面端创建发送通知后，可在此查看状态和最近发送记录。"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无发送通知"
+    }
+  ],
+  "externalWebhooks.outgoing.errorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载发送通知列表"
+    }
+  ],
+  "externalWebhooks.outgoing.formatDiscord": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "externalWebhooks.outgoing.formatOort": [
+    {
+      "type": 0,
+      "value": "oort 签名"
+    }
+  ],
+  "externalWebhooks.outgoing.formatSlack": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "发送通知后，最多显示最近 50 条发送记录。"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无最近发送记录"
+    }
+  ],
+  "externalWebhooks.outgoing.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载最近发送记录"
+    }
+  ],
+  "externalWebhooks.outgoing.historyHeading": [
+    {
+      "type": 0,
+      "value": "最近发送记录（最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "externalWebhooks.outgoing.historyLoading": [
+    {
+      "type": 0,
+      "value": "正在加载最近发送记录。"
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "仍可查看通知的当前状态。"
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持查看发送记录"
+    }
+  ],
+  "externalWebhooks.outgoing.loading": [
+    {
+      "type": 0,
+      "value": "正在加载发送通知列表。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonAdmin": [
+    {
+      "type": 0,
+      "value": "管理员已暂停发送此通知。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonConsecutive": [
+    {
+      "type": 0,
+      "value": "连续发送失败，已自动暂停。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonDestinationGone": [
+    {
+      "type": 0,
+      "value": "目标地址不存在，已自动暂停。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonServer5xx": [
+    {
+      "type": 0,
+      "value": "目标服务器反复出错，已自动暂停。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "未记录暂停原因。"
+    }
+  ],
+  "externalWebhooks.outgoing.statusAutoDisabled": [
+    {
+      "type": 0,
+      "value": "已自动暂停"
+    }
+  ],
+  "externalWebhooks.outgoing.statusDisabledByAdmin": [
+    {
+      "type": 0,
+      "value": "管理员已暂停"
+    }
+  ],
+  "externalWebhooks.outgoing.statusEnabled": [
+    {
+      "type": 0,
+      "value": "启用中"
+    }
+  ],
+  "externalWebhooks.outgoing.statusNeedsReview": [
+    {
+      "type": 0,
+      "value": "需要检查状态"
+    }
+  ],
+  "externalWebhooks.outgoing.subtitle": [
+    {
+      "type": 0,
+      "value": "只读"
+    }
+  ],
+  "externalWebhooks.outgoing.title": [
+    {
+      "type": 0,
+      "value": "发送通知"
+    }
+  ],
+  "externalWebhooks.receipt.accepted": [
+    {
+      "type": 0,
+      "value": "已接收"
+    }
+  ],
+  "externalWebhooks.receipt.reasonArrayExceeded": [
+    {
+      "type": 0,
+      "value": "数组长度超限而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonChannelArchived": [
+    {
+      "type": 0,
+      "value": "频道已归档而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonDepthExceeded": [
+    {
+      "type": 0,
+      "value": "嵌套层级超限而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON 格式错误而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidPayload": [
+    {
+      "type": 0,
+      "value": "不支持的正文格式而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonKeysExceeded": [
+    {
+      "type": 0,
+      "value": "键数量超限而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPaused": [
+    {
+      "type": 0,
+      "value": "接收已暂停而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPayloadTooLarge": [
+    {
+      "type": 0,
+      "value": "正文过大而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "超出频率限制而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRevoked": [
+    {
+      "type": 0,
+      "value": "地址已吊销而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "请求被拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": [
+    {
+      "type": 0,
+      "value": "不支持的 blocks 格式而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.rejected": [
+    {
+      "type": 0,
+      "value": "接收被拒"
+    }
+  ],
+  "externalWebhooks.sheet.incomingDetail": [
+    {
+      "type": 0,
+      "value": "仅可查看状态和最近接收记录。"
+    }
+  ],
+  "externalWebhooks.sheet.incomingHint": [
+    {
+      "type": 0,
+      "value": "打开接收地址列表。"
+    }
+  ],
+  "externalWebhooks.sheet.outgoingDetail": [
+    {
+      "type": 0,
+      "value": "仅可查看状态和最近发送记录。"
+    }
+  ],
+  "externalWebhooks.sheet.outgoingHint": [
+    {
+      "type": 0,
+      "value": "打开发送通知列表。"
     }
   ],
   "hostedAgents.entry.absent": [
@@ -9683,6 +10808,12 @@ export const catalog: MessageCatalog = {
       "value": "重新检查"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "继续设置"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -9863,6 +10994,29 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未找到"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "已创建别名(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · 剩余 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
     }
   ],
   "onboarding.localAgent.title": [
@@ -10208,6 +11362,345 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "在 Mac 应用中连接后会显示在这里。"
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 未安装 ACP 适配器。请复制下方命令在终端中安装后再重新检查。"
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "执行主机允许列表中不包含此工具。请在设置 › 设备中更新执行主机。"
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "复制命令"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "现在可以在频道中调用 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 并获取第一条回复。"
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "已准备好调用"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "已完成步骤"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "尚未收到提问文件夹信号，请重新检查。"
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "正在准备执行主机，等待提问文件夹信号。"
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "已存在同名执行主机，请输入其他名称。"
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "执行主机名称"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "任务完成后会向您的所有设备发送通知。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "您指派的任务将在此 Mac 上运行。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "仅在指定的工作文件夹内运行。"
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为执行主机"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "注册中…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "启动执行主机"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "稍后"
+    }
+  ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "此 Mac 上该工具需要登录或登录已过期。请登录后重新检查。"
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "登录"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 已被其他账号用作执行主机。"
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认此 Mac 的工作主机归属状态。请重新检查。"
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 0,
+      "value": "剩余 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "此服务器尚未接收发送到您电脑的签名调用。"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "此服务器尚未接收发送到您电脑的签名调用，请联系管理员。"
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "由于账号或工作区已切换，注册已停止。请重试。"
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "注册签名设备"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "确认中…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "重新输入密码，并通过系统确认与 Touch ID 将此 Mac 注册为签名设备。不会保存密码。"
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "账号密码"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "重新连接签名设备"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "检查 ACP 适配器"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "检查执行主机允许列表"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "检查执行主机连接"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用中打开"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "已被其他账号使用的 Mac"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "等待提问文件夹信号"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "检查服务器签名调用"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "注册签名设备"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "执行主机工具登录"
+    }
+  ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "确认管理员工具许可"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认此步骤的状态。请重新检查。"
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为执行主机"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "需要在执行主机专用环境中登录此工具。"
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "尚未从执行主机确认此工具的登录状态。"
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+    }
+  ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "普通成员权限无法在此页面查看工作区工具允许状态。请向工作区管理员确认此工具已启用。"
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认管理员是否允许使用此工具。请重新检查。"
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "后续步骤"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "当前服务器与会话不匹配，未发送注册请求。"
     }
   ],
   "onboarding.startCards.agentAction": [
@@ -13176,6 +14669,548 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "连接凭据"
+    }
+  ],
+  "settings.doorbell.busyNote": [
+    {
+      "type": 0,
+      "value": "上一项操作尚未完成，请等待完成后继续。"
+    }
+  ],
+  "settings.doorbell.closeBanner": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。"
+    }
+  ],
+  "settings.doorbell.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在外部代理中创建 webhook 例程后，输入获取的 https 地址和 sender key。"
+    }
+  ],
+  "settings.doorbell.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "尚未配置门铃。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "仅可在活跃连接上操作门铃，请先激活连接。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "服务器上找不到此连接，请重新加载。"
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "输入内容不符合服务器要求，请检查地址和 sender key 后重试。"
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者或管理员可管理托管代理连接。"
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "此连接尚未注册门铃，请刷新页面。"
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "请求过于频繁，请稍后重试。"
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "请稍后重试。"
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "sender key 不能为空，请输入后重试。"
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "sender key 过长，请确认粘贴的是完整的原始密钥。"
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "登录会话已过期，请重新登录后重试。"
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "无法解析 webhook 地址的主机名，请检查拼写。"
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "webhook 地址必须使用 https，请改为 https:// 地址。"
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "webhook 地址不完整，请输入以 https:// 开头的完整地址。"
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "webhook 地址解析为私有或保留地址而被拒绝，请输入公网 https 地址。"
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "无法解析服务器响应，请重试。"
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "settings.doorbell.firedLabel": [
+    {
+      "type": 0,
+      "value": "上次响铃"
+    }
+  ],
+  "settings.doorbell.headline": [
+    {
+      "type": 0,
+      "value": "门铃设置"
+    }
+  ],
+  "settings.doorbell.lead": [
+    {
+      "type": 0,
+      "value": "有委派任务到达时唤醒外部代理。即使门铃失败，任务仍会保留在收件箱中。"
+    }
+  ],
+  "settings.doorbell.limitNotice": [
+    {
+      "type": 0,
+      "value": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃的策略基准为每个连接每小时 150 次（实际生效上限可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。"
+    }
+  ],
+  "settings.doorbell.loading": [
+    {
+      "type": 0,
+      "value": "正在加载门铃设置。"
+    }
+  ],
+  "settings.doorbell.neverFired": [
+    {
+      "type": 0,
+      "value": "尚未响铃"
+    }
+  ],
+  "settings.doorbell.notActiveNote": [
+    {
+      "type": 0,
+      "value": "仅可在活跃连接上注册或测试门铃。"
+    }
+  ],
+  "settings.doorbell.precheckHeadline": [
+    {
+      "type": 0,
+      "value": "开始前请准备三项内容"
+    }
+  ],
+  "settings.doorbell.precheckItem1": [
+    {
+      "type": 0,
+      "value": "服务器管理员已将 MOMO_DOORBELL_ENABLED 设为 true。"
+    }
+  ],
+  "settings.doorbell.precheckItem2": [
+    {
+      "type": 0,
+      "value": "已在外部代理中创建 webhook 例程。"
+    }
+  ],
+  "settings.doorbell.precheckItem3": [
+    {
+      "type": 0,
+      "value": "准备好例程提供的 https 地址和 sender key。"
+    }
+  ],
+  "settings.doorbell.register": [
+    {
+      "type": 0,
+      "value": "注册门铃"
+    }
+  ],
+  "settings.doorbell.registeredLive": [
+    {
+      "type": 0,
+      "value": "已注册门铃。"
+    }
+  ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "未能注册门铃。"
+    }
+  ],
+  "settings.doorbell.registering": [
+    {
+      "type": 0,
+      "value": "注册中"
+    }
+  ],
+  "settings.doorbell.replace": [
+    {
+      "type": 0,
+      "value": "更换门铃"
+    }
+  ],
+  "settings.doorbell.replacing": [
+    {
+      "type": 0,
+      "value": "更换中"
+    }
+  ],
+  "settings.doorbell.retryGate": [
+    {
+      "type": 0,
+      "value": "重新输入"
+    }
+  ],
+  "settings.doorbell.secretHint": [
+    {
+      "type": 0,
+      "value": "保存后仅显示末尾字符。重新输入将替换原密钥并重置上次响铃时间。"
+    }
+  ],
+  "settings.doorbell.secretLabel": [
+    {
+      "type": 0,
+      "value": "sender key"
+    }
+  ],
+  "settings.doorbell.secretReplaceLabel": [
+    {
+      "type": 0,
+      "value": "新 sender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "请输入 sender key。"
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "sender key 过长。"
+    }
+  ],
+  "settings.doorbell.serverCannotConfirm": [
+    {
+      "type": 0,
+      "value": "无法提前确认此服务器是否已启用门铃。保存或测试门铃时即可得知。"
+    }
+  ],
+  "settings.doorbell.serverOffDetail": [
+    {
+      "type": 0,
+      "value": "在管理员启用 MOMO_DOORBELL_ENABLED 之前，无法注册或测试门铃。关闭并非故障。"
+    }
+  ],
+  "settings.doorbell.serverOffHeadline": [
+    {
+      "type": 0,
+      "value": "此服务器已关闭门铃功能。"
+    }
+  ],
+  "settings.doorbell.statusFail": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "settings.doorbell.statusLabel": [
+    {
+      "type": 0,
+      "value": "上次状态"
+    }
+  ],
+  "settings.doorbell.statusNone": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "settings.doorbell.statusOk": [
+    {
+      "type": 0,
+      "value": "成功"
+    }
+  ],
+  "settings.doorbell.testButton": [
+    {
+      "type": 0,
+      "value": "测试门铃"
+    }
+  ],
+  "settings.doorbell.testCooldown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " 秒后可再次尝试。"
+    }
+  ],
+  "settings.doorbell.testHelp": [
+    {
+      "type": 0,
+      "value": "响铃一次，并分别确认敲门到达与代理前来读取收件箱的记录。"
+    }
+  ],
+  "settings.doorbell.testingButton": [
+    {
+      "type": 0,
+      "value": "测试中"
+    }
+  ],
+  "settings.doorbell.testKnockDelivered": [
+    {
+      "type": 0,
+      "value": "敲门信号已到达。"
+    }
+  ],
+  "settings.doorbell.testKnockFailed": [
+    {
+      "type": 0,
+      "value": "敲门信号未送达。"
+    }
+  ],
+  "settings.doorbell.testKnockLabel": [
+    {
+      "type": 0,
+      "value": "敲门到达"
+    }
+  ],
+  "settings.doorbell.testKnockTimedOut": [
+    {
+      "type": 0,
+      "value": "超时前未能确认敲门结果。"
+    }
+  ],
+  "settings.doorbell.testKnockWaiting": [
+    {
+      "type": 0,
+      "value": "正在发送敲门信号。"
+    }
+  ],
+  "settings.doorbell.testReadConfirmed": [
+    {
+      "type": 0,
+      "value": "代理已前来读取收件箱。"
+    }
+  ],
+  "settings.doorbell.testReadLabel": [
+    {
+      "type": 0,
+      "value": "代理读取"
+    }
+  ],
+  "settings.doorbell.testReadNoEvidence": [
+    {
+      "type": 0,
+      "value": "即使敲门已到达，若无代理实际读取记录，也不会显示读取成功。"
+    }
+  ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未确认"
+    }
+  ],
+  "settings.doorbell.testReadTimedOut": [
+    {
+      "type": 0,
+      "value": "超时前未记录到代理前来读取。"
+    }
+  ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认收件箱已被读取。"
+    }
+  ],
+  "settings.doorbell.testReadWaiting": [
+    {
+      "type": 0,
+      "value": "正在等待代理前来读取收件箱。"
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "收到了工作信号，但尚未确认收件箱已被读取。"
+    }
+  ],
+  "settings.doorbell.testRecheck": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "settings.doorbell.testRechecking": [
+    {
+      "type": 0,
+      "value": "检查中"
+    }
+  ],
+  "settings.doorbell.testRequestedLive": [
+    {
+      "type": 0,
+      "value": "已发送门铃测试请求，正在确认敲门到达与代理读取。"
+    }
+  ],
+  "settings.doorbell.unregister": [
+    {
+      "type": 0,
+      "value": "移除门铃"
+    }
+  ],
+  "settings.doorbell.unregisterConfirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "settings.doorbell.unregisteredLive": [
+    {
+      "type": 0,
+      "value": "已移除门铃。"
+    }
+  ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "未能移除门铃。"
+    }
+  ],
+  "settings.doorbell.unregistering": [
+    {
+      "type": 0,
+      "value": "移除中"
+    }
+  ],
+  "settings.doorbell.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "移除后会立即停止此连接的门铃唤醒。收件箱投递保持不变。"
+    }
+  ],
+  "settings.doorbell.urlHint": [
+    {
+      "type": 0,
+      "value": "仅支持 https 地址。私有网络和本地地址会被拒绝。"
+    }
+  ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "仅支持 https 地址。"
+    }
+  ],
+  "settings.doorbell.urlLabel": [
+    {
+      "type": 0,
+      "value": "webhook 地址"
+    }
+  ],
+  "settings.doorbell.urlReplaceLabel": [
+    {
+      "type": 0,
+      "value": "新 webhook 地址"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "请输入 https 地址。"
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "地址过长。"
+    }
+  ],
+  "settings.doorbell.wizardDoneButton": [
+    {
+      "type": 0,
+      "value": "完成"
+    }
+  ],
+  "settings.doorbell.wizardOpenButton": [
+    {
+      "type": 0,
+      "value": "设置门铃（可选）"
+    }
+  ],
+  "settings.doorbell.wizardSkipButton": [
+    {
+      "type": 0,
+      "value": "跳过"
+    }
+  ],
+  "settings.doorbell.wizardStepCompactTitle": [
+    {
+      "type": 0,
+      "value": "门铃（可选）"
+    }
+  ],
+  "settings.doorbell.wizardStepPurpose": [
+    {
+      "type": 0,
+      "value": "配置门铃可在有委派任务时立即唤醒外部代理。跳过后连接仍保持活跃。"
+    }
+  ],
+  "settings.doorbell.wizardStepTitle": [
+    {
+      "type": 0,
+      "value": "连接门铃（可选）"
     }
   ],
   "settings.eventSub.busyRowReason": [
@@ -16166,6 +18201,72 @@ export const catalog: MessageCatalog = {
       "value": "无法加载主题列表。刷新应用即可重新加载。"
     }
   ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "此 Mac 已注册为主机。请刷新列表。"
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "未能更新工作主机。请稍后重试。"
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "请输入 1 到 80 个字符的主机名称。"
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "未能清除此 Mac 的注册信息。请重新打开应用后再试。"
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "未找到 ACP 适配器。请安装 claude-agent-acp 或 codex-acp 后重新检查。"
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "登录已过期。请重新登录后再注册。"
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "服务器未接受此次注册。请检查网络和登录状态后重试。"
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "无法使用此服务器地址注册主机。请确认其为 https 地址。"
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "此版本不包含工作主机程序。"
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "注册未在 90 秒内完成。请检查网络后重试。"
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "仅可在 macOS 应用中开启工作主机。"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
@@ -17555,6 +19656,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "查看消息"
+    }
+  ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "来自命令行"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "通过命令行或 AI 工具连接发送的消息"
     }
   ],
   "timeline.triggerChip.labelDeclined": [

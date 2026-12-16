@@ -126,6 +126,7 @@ import type { BubbleView } from "./bubbleRows";
 import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
+import { SentViaMark } from "./SentViaMark";
 import { EditRequestContext } from "./editRequest";
 import { onNextPointerMove } from "@/features/sidebar/pointerTrail";
 import { ReactionChips } from "./ReactionChips";
@@ -616,6 +617,7 @@ export function MessageRow({
   const previewText =
     message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
   const rollup = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  const showsDevMark = !deleted && message.sentVia === "dev";
   const showsEditedMark = message.state === "edited" && !editing;
   // 이슈 #1146 M3 — 이 행이 고정돼 있다는 흔적. 왜 그리는지·왜 이 줄인지·왜
   // accent가 아닌지는 코어의 `PIN_ROW_MARK` 독스트링에 있다.
@@ -1486,7 +1488,7 @@ export function MessageRow({
             `chat-light.png`: 본문 → 👍 2 → 수정됨). 「수정됨」은 **본문에 대한 서술**
             이므로 본문 바로 밑에 있어야 어느 메시지 것인지 되짚지 않는다. 칩은
             그 메시지에 대한 **남들의 반응**이라 한 겹 바깥이 맞다. */}
-        {(stopMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
+        {(stopMark || showsDevMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
           <div
             className={cn("mt-1 flex flex-wrap items-center gap-2 text-meta text-ink-muted", bubble && "bubble-tail")}
             data-testid="message-meta"
@@ -1495,6 +1497,7 @@ export function MessageRow({
                 안쪽인 서술은 없다 — 이 낱말은 본문이 여기서 끝났다고 말한다.
                 꼬리의 다른 조각들은 그 본문에 **대해** 말한다. */}
             {stopMark && <span data-testid="stream-stop-mark">{stopMark}</span>}
+            {showsDevMark && <SentViaMark message={message} />}
             {showsEditedMark && <EditedMark message={message} />}
             {/* 「수정됨」 다음, 「답글 N개」 앞 — 본문에 대한 서술 다음이고 바깥
                 스레드로 나가는 문 앞이다. 안쪽에서 바깥쪽으로. */}

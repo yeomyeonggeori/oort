@@ -15,7 +15,7 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 // #5913 (M1) — 채널 멤버 패널의 「채널에서 내보내기」 확인 단계 빈 자리 회귀 시험.
 //
 // 확인 단계가 서도 패널 높이는 뛰지 않으면서(0px), 단계 자체는 내용 높이(`self-start`)로 서서
-// 단추 아래 빈 자리가 20px(p-4 패딩) 이하이고, 뒤 목록은 흐리게 남되 `inert` 다.
+// 단추 아래 빈 자리가 28px(p-6 24px 패딩 + 1px 테두리, #7487) 이하이고, 뒤 목록은 흐리게 남되 `inert` 다.
 // =============================================================================
 
 const api = vi.hoisted(() => ({
@@ -189,7 +189,7 @@ describe("채널 멤버 내보내기 확인 단계의 빈 자리 (#5913 M1)", ()
   });
 
   it.skipIf(ENGINES.length === 0)(
-    "두 엔진(Chromium · WebKit) × 1280 · 390: 패널 높이는 0px 변화이고, 확인 단계 단추 아래 빈 자리가 20px 이하이다",
+    "두 엔진(Chromium · WebKit) × 1280 · 390: 패널 높이는 0px 변화이고, 확인 단계 단추 아래 빈 자리가 28px(p-6) 이하이다",
     async () => {
       const { listHtml, stageHtml } = await capturePanelPair();
       const css = await compileTokensCss([listHtml, stageHtml].flatMap(classesOf));
@@ -232,8 +232,8 @@ describe("채널 멤버 내보내기 확인 단계의 빈 자리 (#5913 M1)", ()
               if (!measured.stageOnTop) {
                 problems.push(`${engine} ${width}: 확인 단계가 흐려진 목록 아래에 그려짐`);
               }
-              if (measured.belowButton > 20) {
-                problems.push(`${engine} ${width}: 단추 아래 빈 자리 ${measured.belowButton}px (> 20px)`);
+              if (measured.belowButton > 28) {
+                problems.push(`${engine} ${width}: 단추 아래 빈 자리 ${measured.belowButton}px (> 28px)`);
               }
             } finally {
               await ctx.close();

@@ -28,8 +28,10 @@
 //! build runs on a Mac with Touch ID (M7).
 
 use std::ffi::c_void;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use block2::RcBlock;
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::data::CFData;
@@ -42,7 +44,7 @@ use core_foundation_sys::dictionary::CFDictionaryRef;
 use core_foundation_sys::string::CFStringRef;
 use objc2::msg_send;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject};
+use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2_foundation::NSString;
 use security_framework::access_control::{ProtectionMode, SecAccessControl};
 use security_framework::key::{Algorithm, SecKey};
@@ -99,8 +101,15 @@ const ERR_SEC_USER_CANCELED: i64 = -128;
 const ERR_SEC_AUTH_FAILED: i64 = -25293;
 const ERR_SEC_UNIMPLEMENTED: i64 = -4;
 const ERR_SEC_NOT_AVAILABLE: i64 = -25291;
+/// `LAErrorAuthenticationFailed`.
+const ERR_LA_AUTH_FAILED: i64 = -1;
 /// `LAErrorUserCancel`, `LAErrorSystemCancel`, `LAErrorAppCancel`, `LAErrorUserFallback`.
 const LA_CANCELS: [i64; 4] = [-2, -4, -9, -3];
+/// `LAPolicyDeviceOwnerAuthentication`: Touch ID, Apple Watch, or Mac login password
+/// (matches the presence requirement `kSecAccessControlUserPresence` enforces on signatures).
+const LA_POLICY_DEVICE_OWNER_AUTHENTICATION: isize = 2;
+/// Bounded wait for a LocalAuthentication prompt so a stalled dialog never blocks the worker.
+const AUTH_WAIT: Duration = Duration::from_secs(120);
 
 #[link(name = "Security", kind = "framework")]
 extern "C" {
@@ -166,8 +175,11 @@ pub fn classify(code: i64, during: &'static str) -> EnclaveError {
         ERR_SEC_MISSING_ENTITLEMENT => EnclaveError::EntitlementMissing,
         c if c == i64::from(ERR_SEC_ITEM_NOT_FOUND) => EnclaveError::Absent,
         ERR_SEC_USER_CANCELED => EnclaveError::Cancelled,
-        c if LA_CANCELS.contains(&c) && during == "sign" => EnclaveError::Cancelled,
+        c if LA_CANCELS.contains(&c) && (during == "sign" || during == "auth") => {
+            EnclaveError::Cancelled
+        }
         ERR_SEC_AUTH_FAILED => EnclaveError::AuthFailed,
+        ERR_LA_AUTH_FAILED if during == "auth" => EnclaveError::AuthFailed,
         ERR_SEC_UNIMPLEMENTED | ERR_SEC_NOT_AVAILABLE if during == "create" => {
             EnclaveError::Unsupported("no_secure_enclave")
         }
@@ -500,6 +512,45 @@ fn invalidate(context: &AnyObject) {
     }
 }
 
+/// Ask macOS LocalAuthentication for fresh user presence (Touch ID / Mac login
+/// password) without signing any payload or widening the enclave signing scope
+/// (#7463 MA2). Uses a fresh `LAContext` with `allowableReuseDuration = 0` and
+/// invalidates it immediately after the prompt finishes.
+pub fn verify_user_presence(reason: &str) -> Result<(), EnclaveError> {
+    let context = new_context(reason)?;
+    let (tx, rx) = mpsc::sync_channel::<Result<(), i64>>(1);
+    let reply = RcBlock::new(move |success: Bool, error: *mut AnyObject| {
+        let outcome = if success.as_bool() {
+            Ok(())
+        } else if !error.is_null() {
+            // SAFETY: `-[NSError code]` returns NSInteger (isize) for a non-null NSError*.
+            let code: isize = unsafe { msg_send![error, code] };
+            Err(code as i64)
+        } else {
+            Err(ERR_LA_AUTH_FAILED)
+        };
+        let _ = tx.try_send(outcome);
+    });
+    let ns_reason = NSString::from_str(reason);
+    // SAFETY: `-[LAContext evaluatePolicy:localizedReason:reply:]` takes
+    // LAPolicy (NSInteger), NSString*, and void (^)(BOOL, NSError*).
+    unsafe {
+        let _: () = msg_send![
+            &*context,
+            evaluatePolicy: LA_POLICY_DEVICE_OWNER_AUTHENTICATION,
+            localizedReason: &*ns_reason,
+            reply: &*reply
+        ];
+    }
+    let received = rx.recv_timeout(AUTH_WAIT);
+    invalidate(&context);
+    match received {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(code)) => Err(classify(code, "auth")),
+        Err(_) => Err(EnclaveError::Cancelled),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,6 +567,9 @@ mod tests {
         assert_eq!(classify(-25300, "find"), EnclaveError::Absent);
         assert_eq!(classify(-128, "sign"), EnclaveError::Cancelled);
         assert_eq!(classify(-2, "sign"), EnclaveError::Cancelled);
+        assert_eq!(classify(-2, "auth"), EnclaveError::Cancelled);
+        assert_eq!(classify(-4, "auth"), EnclaveError::Cancelled);
+        assert_eq!(classify(-1, "auth"), EnclaveError::AuthFailed);
         assert_eq!(classify(-25293, "sign"), EnclaveError::AuthFailed);
         assert_eq!(
             classify(-4, "create"),
