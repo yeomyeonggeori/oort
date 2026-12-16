@@ -7196,6 +7196,1555 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inboundWebhooks.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "inboundWebhooks.confirm.externalAuditNote": [
+    {
+      "type": 0,
+      "value": "Confirmar registra 1 evento de auditoria. Cancelar no aplica cambios."
+    }
+  ],
+  "inboundWebhooks.confirm.externalCommit": [
+    {
+      "type": 0,
+      "value": "Confirmar ejecucion externa"
+    }
+  ],
+  "inboundWebhooks.confirm.externalLead": [
+    {
+      "type": 0,
+      "value": "El contenido de la senal sale de oort. El agente ("
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ") corre en un host externo donde oort no restringe sus herramientas."
+    }
+  ],
+  "inboundWebhooks.confirm.externalSecretAdvice": [
+    {
+      "type": 0,
+      "value": "No guardes secretos no relacionados en el entorno que procesa senales."
+    }
+  ],
+  "inboundWebhooks.confirm.externalTitle": [
+    {
+      "type": 0,
+      "value": "Confirmar sitio de ejecucion externo"
+    }
+  ],
+  "inboundWebhooks.confirm.prAuditNote": [
+    {
+      "type": 0,
+      "value": "Confirmar registra 1 evento de auditoria de etapa PR. Cancelar no aplica cambios."
+    }
+  ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "Todos los repositorios seleccionados deben tener permiso de escritura aceptado y protección de rama verificada antes de confirmar la etapa de PR."
+    }
+  ],
+  "inboundWebhooks.confirm.prCommit": [
+    {
+      "type": 0,
+      "value": "Confirmar etapa PR"
+    }
+  ],
+  "inboundWebhooks.confirm.prGuardSummary": [
+    {
+      "type": 0,
+      "value": "Ruta .github/** bloqueada · Escritura: "
+    },
+    {
+      "type": 1,
+      "value": "writeStatus"
+    },
+    {
+      "type": 0,
+      "value": " · Proteccion de rama: "
+    },
+    {
+      "type": 1,
+      "value": "branchStatus"
+    }
+  ],
+  "inboundWebhooks.confirm.prLead": [
+    {
+      "type": 0,
+      "value": "Las senales externas generaran ramas y PR en repositorios permitidos. Sin fusion automatica."
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsCheckLabel": [
+    {
+      "type": 0,
+      "value": "Los flujos de PR no usan secretos del repositorio, o los trabajos con secretos requieren aprobadores de entorno."
+    }
+  ],
+  "inboundWebhooks.confirm.prSecretsRequired": [
+    {
+      "type": 0,
+      "value": "Marca primero la verificacion de secretos del flujo PR."
+    }
+  ],
+  "inboundWebhooks.confirm.prTitle": [
+    {
+      "type": 0,
+      "value": "Confirmar automatizacion hasta PR"
+    }
+  ],
+  "inboundWebhooks.error.assignee": [
+    {
+      "type": 0,
+      "value": "No se pudo actualizar la aceptacion."
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "Se creó la dirección, pero el servidor no guardó la configuración automática ni la auditoría de confirmación. No crees un duplicado; guarda esta dirección única abajo o revócala desde la lista."
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "No se pudo verificar la configuración automática actualizada ni la auditoría en la respuesta del servidor. Recarga la lista para comprobar el estado actual."
+    }
+  ],
+  "inboundWebhooks.error.create": [
+    {
+      "type": 0,
+      "value": "No se pudo crear la direccion."
+    }
+  ],
+  "inboundWebhooks.error.deliveries": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar el historial de recepcion."
+    }
+  ],
+  "inboundWebhooks.error.list": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de direcciones entrantes."
+    }
+  ],
+  "inboundWebhooks.error.revoke": [
+    {
+      "type": 0,
+      "value": "No se pudo revocar la direccion."
+    }
+  ],
+  "inboundWebhooks.error.rotate": [
+    {
+      "type": 0,
+      "value": "No se pudo recrear la direccion."
+    }
+  ],
+  "inboundWebhooks.error.status400": [
+    {
+      "type": 0,
+      "value": "El servidor rechazo uno de los campos. Revisa los datos e intenta de nuevo."
+    }
+  ],
+  "inboundWebhooks.error.status400Rotate": [
+    {
+      "type": 0,
+      "value": "El tiempo de superposicion esta fuera de rango."
+    }
+  ],
+  "inboundWebhooks.error.status401": [
+    {
+      "type": 0,
+      "value": "Tu sesion vencio. Inicia sesion nuevamente."
+    }
+  ],
+  "inboundWebhooks.error.status403": [
+    {
+      "type": 0,
+      "value": "Solo propietarios y administradores pueden administrar direcciones entrantes."
+    }
+  ],
+  "inboundWebhooks.error.status404Create": [
+    {
+      "type": 0,
+      "value": "No se encontro el canal elegido."
+    }
+  ],
+  "inboundWebhooks.error.status404Row": [
+    {
+      "type": 0,
+      "value": "Esta direccion ya no existe en el servidor. Recarga la lista."
+    }
+  ],
+  "inboundWebhooks.error.status409": [
+    {
+      "type": 0,
+      "value": "Esta direccion ya esta revocada. Recarga la lista."
+    }
+  ],
+  "inboundWebhooks.error.status429": [
+    {
+      "type": 0,
+      "value": "Demasiadas solicitudes. Intenta mas tarde."
+    }
+  ],
+  "inboundWebhooks.error.statusGeneric": [
+    {
+      "type": 0,
+      "value": "Intenta mas tarde."
+    }
+  ],
+  "inboundWebhooks.error.test": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar la senal de prueba."
+    }
+  ],
+  "inboundWebhooks.error.update": [
+    {
+      "type": 0,
+      "value": "No se pudo actualizar la configuracion."
+    }
+  ],
+  "inboundWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "No se pudo verificar la respuesta del servidor. Recarga la lista."
+    }
+  ],
+  "inboundWebhooks.form.agentHint": [
+    {
+      "type": 0,
+      "value": "Asigna como maximo 1 agente activo por direccion. Dejalo vacio para recepcion manual."
+    }
+  ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "El agente seleccionado ya no cumple los requisitos de este canal. Elige otro agente o selecciona sin agente antes de guardar."
+    }
+  ],
+  "inboundWebhooks.form.agentLabel": [
+    {
+      "type": 0,
+      "value": "Agente asignado"
+    }
+  ],
+  "inboundWebhooks.form.agentNone": [
+    {
+      "type": 0,
+      "value": "Sin agente (recepcion manual)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeAutoOption": [
+    {
+      "type": 0,
+      "value": "Asignacion automatica (dueno del agente o administrador)"
+    }
+  ],
+  "inboundWebhooks.form.assigneeHint": [
+    {
+      "type": 0,
+      "value": "Solo miembros activos no invitados del canal. Nominar a otra persona requiere su propia aceptacion."
+    }
+  ],
+  "inboundWebhooks.form.assigneeLabel": [
+    {
+      "type": 0,
+      "value": "Persona responsable"
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewAdminFallback": [
+    {
+      "type": 0,
+      "value": "Sin dueno elegible en el canal, pasa al administrador ("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOther": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " debe aceptar la asignacion. Hasta entonces, el administrador creador actua como responsable temporal."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwner": [
+    {
+      "type": 0,
+      "value": "Al quedar vacio pasa al dueno del agente ("
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "). Hasta que acepte, el administrador creador actua como temporal."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewOwnerSelf": [
+    {
+      "type": 0,
+      "value": "Al quedar vacio pasa directamente a ti como dueno del agente."
+    }
+  ],
+  "inboundWebhooks.form.assigneePreviewSelf": [
+    {
+      "type": 0,
+      "value": "Quedas como persona responsable de inmediato."
+    }
+  ],
+  "inboundWebhooks.form.automationCollapsedNote": [
+    {
+      "type": 0,
+      "value": "La automatizacion esta contraida porque no hay agente asignado. Solo se publica en el canal con 0 trabajos."
+    }
+  ],
+  "inboundWebhooks.form.automationLegend": [
+    {
+      "type": 0,
+      "value": "Configuracion de automatizacion"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "Este servidor solo admite direcciones de recepción manual. La asignación de agentes y la ejecución automática aún no están disponibles aquí."
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionOk": [
+    {
+      "type": 0,
+      "value": "Proteccion de rama verificada"
+    }
+  ],
+  "inboundWebhooks.form.branchProtectionUnknown": [
+    {
+      "type": 0,
+      "value": "Proteccion de rama sin verificar"
+    }
+  ],
+  "inboundWebhooks.form.cancelEdit": [
+    {
+      "type": 0,
+      "value": "Cancelar edicion"
+    }
+  ],
+  "inboundWebhooks.form.channelHint": [
+    {
+      "type": 0,
+      "value": "Solo se permiten canales publicos o privados activos. Los MD y canales confidenciales nunca se muestran."
+    }
+  ],
+  "inboundWebhooks.form.channelLabel": [
+    {
+      "type": 0,
+      "value": "Canal de destino"
+    }
+  ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "El canal seleccionado ya no está disponible. Elige de nuevo un canal de destino."
+    }
+  ],
+  "inboundWebhooks.form.channelNotFound": [
+    {
+      "type": 0,
+      "value": "Canal no encontrado"
+    }
+  ],
+  "inboundWebhooks.form.channelRequired": [
+    {
+      "type": 0,
+      "value": "Elige primero un canal de destino."
+    }
+  ],
+  "inboundWebhooks.form.createLead": [
+    {
+      "type": 0,
+      "value": "Las direcciones y secretos de un solo uso no pueden verse de nuevo al cerrar la tarjeta."
+    }
+  ],
+  "inboundWebhooks.form.createTitle": [
+    {
+      "type": 0,
+      "value": "Crear direccion"
+    }
+  ],
+  "inboundWebhooks.form.editTitle": [
+    {
+      "type": 0,
+      "value": "Editar configuracion de direccion"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsFixed": [
+    {
+      "type": 0,
+      "value": ".github/** (fijo del servidor)"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsHint": [
+    {
+      "type": 0,
+      "value": "Rutas que un PR no puede tocar. .github/** esta siempre bloqueada por el servidor."
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsLabel": [
+    {
+      "type": 0,
+      "value": "Rutas excluidas"
+    }
+  ],
+  "inboundWebhooks.form.excludedPathsPlaceholder": [
+    {
+      "type": 0,
+      "value": "infra/prod/**, secrets/**"
+    }
+  ],
+  "inboundWebhooks.form.externalHostNotice": [
+    {
+      "type": 0,
+      "value": "Este agente corre fuera de oort. Se requiere confirmacion de ejecucion externa antes de guardar."
+    }
+  ],
+  "inboundWebhooks.form.groupKeyHint": [
+    {
+      "type": 0,
+      "value": "Ruta JSON para agrupar eventos iguales (por ejemplo, ticket.id). Si se omite, se agrupan cuerpos iguales en 10 minutos."
+    }
+  ],
+  "inboundWebhooks.form.groupKeyLabel": [
+    {
+      "type": 0,
+      "value": "Clave de agrupacion"
+    }
+  ],
+  "inboundWebhooks.form.groupKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "ticket.id"
+    }
+  ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "La persona seleccionada ya no es un miembro activo de este canal. Elige otra persona responsable."
+    }
+  ],
+  "inboundWebhooks.form.labelControlChar": [
+    {
+      "type": 0,
+      "value": "El nombre no puede incluir caracteres de control."
+    }
+  ],
+  "inboundWebhooks.form.labelEmpty": [
+    {
+      "type": 0,
+      "value": "Escribe un nombre para identificar esta direccion."
+    }
+  ],
+  "inboundWebhooks.form.labelTooLong": [
+    {
+      "type": 0,
+      "value": "El nombre puede tener hasta "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " caracteres."
+    }
+  ],
+  "inboundWebhooks.form.limitsSummary": [
+    {
+      "type": 2,
+      "value": "hourly",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/hora, "
+    },
+    {
+      "type": 2,
+      "value": "daily",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/dia, "
+    },
+    {
+      "type": 2,
+      "value": "dailyPr",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " PR/dia"
+    }
+  ],
+  "inboundWebhooks.form.limitsTitle": [
+    {
+      "type": 0,
+      "value": "Limites predeterminados"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "Uno o más repositorios de la lista permitida ya no aparecen en la lista conectada. Revisa tu selección antes de guardar."
+    }
+  ],
+  "inboundWebhooks.form.modeLegend": [
+    {
+      "type": 0,
+      "value": "Formato de recepcion"
+    }
+  ],
+  "inboundWebhooks.form.modeNativeDetail": [
+    {
+      "type": 0,
+      "value": "Muestra el secreto HMAC-SHA256 una sola vez. La direccion puede copiarse de nuevo en la lista."
+    }
+  ],
+  "inboundWebhooks.form.modeNativeLabel": [
+    {
+      "type": 0,
+      "value": "Firma oort"
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonDetail": [
+    {
+      "type": 0,
+      "value": "Acepta objetos JSON arbitrarios (256KiB, profundidad 12, 2,000 claves, 500 elementos). La direccion es el secreto y se muestra una vez."
+    }
+  ],
+  "inboundWebhooks.form.modeRawJsonLabel": [
+    {
+      "type": 0,
+      "value": "JSON tal cual"
+    }
+  ],
+  "inboundWebhooks.form.modeSlackDetail": [
+    {
+      "type": 0,
+      "value": "La direccion es el secreto. Se muestra una sola vez y no vuelve a aparecer."
+    }
+  ],
+  "inboundWebhooks.form.modeSlackLabel": [
+    {
+      "type": 0,
+      "value": "Compatible con Slack"
+    }
+  ],
+  "inboundWebhooks.form.nameHint": [
+    {
+      "type": 0,
+      "value": "Identifica esta direccion en la lista. Hasta "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " caracteres."
+    }
+  ],
+  "inboundWebhooks.form.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nombre"
+    }
+  ],
+  "inboundWebhooks.form.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "Alertas de QA"
+    }
+  ],
+  "inboundWebhooks.form.noAutoMergeNotice": [
+    {
+      "type": 0,
+      "value": "La fusion automatica nunca se habilita. Una persona siempre revisa y fusiona en GitHub."
+    }
+  ],
+  "inboundWebhooks.form.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "No hay canales disponibles"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "Para guardar la etapa de PR, selecciona al menos un repositorio conectado con permiso de escritura aceptado y protección de rama verificada."
+    }
+  ],
+  "inboundWebhooks.form.reposEmpty": [
+    {
+      "type": 0,
+      "value": "No hay repositorios de GitHub conectados. Conecta uno y verifica escritura y proteccion de rama para usar PR."
+    }
+  ],
+  "inboundWebhooks.form.reposLegend": [
+    {
+      "type": 0,
+      "value": "Repositorios permitidos"
+    }
+  ],
+  "inboundWebhooks.form.reposNeedForPr": [
+    {
+      "type": 0,
+      "value": "Selecciona al menos 1 repositorio y verifica permiso de escritura y proteccion de rama."
+    }
+  ],
+  "inboundWebhooks.form.sameServerToolCaution": [
+    {
+      "type": 0,
+      "value": "Aviso de herramientas: este agente corre en el mismo servidor pero oort no puede restringir sus herramientas por solicitud. El contenido no sale de oort."
+    }
+  ],
+  "inboundWebhooks.form.saveAction": [
+    {
+      "type": 0,
+      "value": "Guardar cambios"
+    }
+  ],
+  "inboundWebhooks.form.saving": [
+    {
+      "type": 0,
+      "value": "Guardando"
+    }
+  ],
+  "inboundWebhooks.form.severityInfo": [
+    {
+      "type": 0,
+      "value": "Aviso"
+    }
+  ],
+  "inboundWebhooks.form.severityLabel": [
+    {
+      "type": 0,
+      "value": "Severidad"
+    }
+  ],
+  "inboundWebhooks.form.severityNormal": [
+    {
+      "type": 0,
+      "value": "Normal"
+    }
+  ],
+  "inboundWebhooks.form.severityUrgent": [
+    {
+      "type": 0,
+      "value": "Urgente"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeAlert": [
+    {
+      "type": 0,
+      "value": "Alerta"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeFeedback": [
+    {
+      "type": 0,
+      "value": "Comentarios"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeLabel": [
+    {
+      "type": 0,
+      "value": "Tipo"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeOther": [
+    {
+      "type": 0,
+      "value": "Otro"
+    }
+  ],
+  "inboundWebhooks.form.signalTypeSupport": [
+    {
+      "type": 0,
+      "value": "Soporte"
+    }
+  ],
+  "inboundWebhooks.form.stageLegend": [
+    {
+      "type": 0,
+      "value": "Etapa automatica"
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyDetail": [
+    {
+      "type": 0,
+      "value": "Publica la senal en el canal sin iniciar trabajos del agente."
+    }
+  ],
+  "inboundWebhooks.form.stageNotifyLabel": [
+    {
+      "type": 0,
+      "value": "Solo notificar"
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkDetail": [
+    {
+      "type": 0,
+      "value": "El agente clasifica la senal y abre una tarea. Los repositorios son solo lectura."
+    }
+  ],
+  "inboundWebhooks.form.stageOpenWorkLabel": [
+    {
+      "type": 0,
+      "value": "Clasificar y abrir tarea"
+    }
+  ],
+  "inboundWebhooks.form.stagePrDetail": [
+    {
+      "type": 0,
+      "value": "Crea una rama nueva y un PR en repositorios permitidos. Sin fusion automatica; una persona fusiona en GitHub."
+    }
+  ],
+  "inboundWebhooks.form.stagePrLabel": [
+    {
+      "type": 0,
+      "value": "Hasta PR"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "No se puede verificar dónde se ejecuta este agente, por lo que no se puede guardar como responsable."
+    }
+  ],
+  "inboundWebhooks.form.writePermMissing": [
+    {
+      "type": 0,
+      "value": "Escritura pendiente"
+    }
+  ],
+  "inboundWebhooks.form.writePermOk": [
+    {
+      "type": 0,
+      "value": "Escritura aprobada"
+    }
+  ],
+  "inboundWebhooks.notes.native1": [
+    {
+      "type": 0,
+      "value": "Firma, marca de tiempo o ID de clave incorrectos devuelven 401."
+    }
+  ],
+  "inboundWebhooks.notes.native2": [
+    {
+      "type": 0,
+      "value": "Cuerpo no compatible devuelve 400; mas de 256KiB devuelve 413."
+    }
+  ],
+  "inboundWebhooks.notes.native3": [
+    {
+      "type": 0,
+      "value": "Los ID de entrega repetidos devuelven 200 sin duplicar mensajes."
+    }
+  ],
+  "inboundWebhooks.notes.native4": [
+    {
+      "type": 0,
+      "value": "Recepcion pausada o exceso de trafico devuelven rechazo (como 429)."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson1": [
+    {
+      "type": 0,
+      "value": "JSON no objeto o que supere profundidad 12, 2,000 claves o 500 elementos devuelve 400 sin truncar."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson2": [
+    {
+      "type": 0,
+      "value": "Mas de 256KiB devuelve 413; cadenas de mas de 16KiB se truncan y marcan."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson3": [
+    {
+      "type": 0,
+      "value": "Los patrones secretos se ocultan antes de guardar y el original expira en 30 dias."
+    }
+  ],
+  "inboundWebhooks.notes.rawJson4": [
+    {
+      "type": 0,
+      "value": "Direcciones invalidas, cortadas o revocadas devuelven 401; pausadas devuelven rechazo."
+    }
+  ],
+  "inboundWebhooks.notes.slack1": [
+    {
+      "type": 0,
+      "value": "Direcciones invalidas, cortadas o revocadas devuelven 401."
+    }
+  ],
+  "inboundWebhooks.notes.slack2": [
+    {
+      "type": 0,
+      "value": "Cuerpos con blocks devuelven 400; solo se leen text y attachments."
+    }
+  ],
+  "inboundWebhooks.notes.slack3": [
+    {
+      "type": 0,
+      "value": "Cuerpos iguales en poco tiempo devuelven 200 sin duplicar."
+    }
+  ],
+  "inboundWebhooks.notes.slack4": [
+    {
+      "type": 0,
+      "value": "Mas de 256KiB devuelve 413; exceso de trafico devuelve 429."
+    }
+  ],
+  "inboundWebhooks.notes.summaryLabel": [
+    {
+      "type": 0,
+      "value": "Si no llegan senales: codigos de rechazo devueltos al emisor"
+    }
+  ],
+  "inboundWebhooks.reveal.addressLabel": [
+    {
+      "type": 0,
+      "value": "Direccion"
+    }
+  ],
+  "inboundWebhooks.reveal.algorithmLabel": [
+    {
+      "type": 0,
+      "value": "Algoritmo"
+    }
+  ],
+  "inboundWebhooks.reveal.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "Copiar direccion"
+    }
+  ],
+  "inboundWebhooks.reveal.copySecretAction": [
+    {
+      "type": 0,
+      "value": "Copiar secreto"
+    }
+  ],
+  "inboundWebhooks.reveal.doneAction": [
+    {
+      "type": 0,
+      "value": "Lo guarde"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryHours": [
+    {
+      "type": 0,
+      "value": "Vence en "
+    },
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "h"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryImmediate": [
+    {
+      "type": 0,
+      "value": "Corte inmediato"
+    }
+  ],
+  "inboundWebhooks.reveal.expiryMinutes": [
+    {
+      "type": 0,
+      "value": "Vence en "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "m"
+    }
+  ],
+  "inboundWebhooks.reveal.headlineNative": [
+    {
+      "type": 0,
+      "value": "Guarda tu secreto de firma ahora."
+    }
+  ],
+  "inboundWebhooks.reveal.headlineUrlSecret": [
+    {
+      "type": 0,
+      "value": "Guarda tu direccion ahora."
+    }
+  ],
+  "inboundWebhooks.reveal.keyIdLabel": [
+    {
+      "type": 0,
+      "value": "ID de clave"
+    }
+  ],
+  "inboundWebhooks.reveal.overlap24hNote": [
+    {
+      "type": 0,
+      "value": "El valor anterior vence en 24 horas. Actualiza el emisor antes de ese momento."
+    }
+  ],
+  "inboundWebhooks.reveal.overlapImmediateNote": [
+    {
+      "type": 0,
+      "value": "El valor anterior se corto de inmediato. Solo se acepta el valor nuevo."
+    }
+  ],
+  "inboundWebhooks.reveal.previousCredentialLabel": [
+    {
+      "type": 0,
+      "value": "Valor anterior"
+    }
+  ],
+  "inboundWebhooks.reveal.secretLabel": [
+    {
+      "type": 0,
+      "value": "Secreto de firma"
+    }
+  ],
+  "inboundWebhooks.reveal.signatureVersionLabel": [
+    {
+      "type": 0,
+      "value": "Version de firma"
+    }
+  ],
+  "inboundWebhooks.reveal.unresolvableUrlNotice": [
+    {
+      "type": 0,
+      "value": "El servidor no devolvio una direccion valida para este origen. Revocala y crea otra."
+    }
+  ],
+  "inboundWebhooks.reveal.warningNative": [
+    {
+      "type": 0,
+      "value": "Al cerrar esta tarjeta no podras ver el secreto de nuevo. El servidor no guarda texto plano."
+    }
+  ],
+  "inboundWebhooks.reveal.warningUrlSecret": [
+    {
+      "type": 0,
+      "value": "Al cerrar esta tarjeta no podras ver esta direccion de nuevo. La direccion es el secreto."
+    }
+  ],
+  "inboundWebhooks.row.assignedAgentMeta": [
+    {
+      "type": 0,
+      "value": "Agente asignado: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assignedHumanMeta": [
+    {
+      "type": 0,
+      "value": "Responsable: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptAction": [
+    {
+      "type": 0,
+      "value": "Aceptar asignacion"
+    }
+  ],
+  "inboundWebhooks.row.assigneeAcceptedBadge": [
+    {
+      "type": 0,
+      "value": "Aceptado"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclineAction": [
+    {
+      "type": 0,
+      "value": "Rechazar asignacion"
+    }
+  ],
+  "inboundWebhooks.row.assigneeDeclinedBadge": [
+    {
+      "type": 0,
+      "value": "Rechazado"
+    }
+  ],
+  "inboundWebhooks.row.assigneePendingBadge": [
+    {
+      "type": 0,
+      "value": "Esperando aceptacion"
+    }
+  ],
+  "inboundWebhooks.row.assigneeTempNote": [
+    {
+      "type": 0,
+      "value": "Esperando aceptacion de "
+    },
+    {
+      "type": 1,
+      "value": "nominee"
+    },
+    {
+      "type": 0,
+      "value": " (temporal: "
+    },
+    {
+      "type": 1,
+      "value": "admin"
+    },
+    {
+      "type": 0,
+      "value": "). Solo la persona nominada puede aceptar."
+    }
+  ],
+  "inboundWebhooks.row.automationPausedBanner": [
+    {
+      "type": 0,
+      "value": "La automatizacion esta pausada. Las senales siguen llegando al canal con 0 trabajos."
+    }
+  ],
+  "inboundWebhooks.row.automationPausedChip": [
+    {
+      "type": 0,
+      "value": "Automatizacion pausada"
+    }
+  ],
+  "inboundWebhooks.row.copyAddressAction": [
+    {
+      "type": 0,
+      "value": "Copiar direccion"
+    }
+  ],
+  "inboundWebhooks.row.createdDate": [
+    {
+      "type": 0,
+      "value": "Creada "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesEmpty": [
+    {
+      "type": 0,
+      "value": "Aun no hay registros de recepcion."
+    }
+  ],
+  "inboundWebhooks.row.deliveriesLoading": [
+    {
+      "type": 0,
+      "value": "Cargando registros de recepcion."
+    }
+  ],
+  "inboundWebhooks.row.deliveriesMeta": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "B · "
+    },
+    {
+      "type": 2,
+      "value": "redacted",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " ocultos"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesNoBodyNote": [
+    {
+      "type": 0,
+      "value": "No se guardan cuerpos de solicitud ni secretos de firma."
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeAccepted": [
+    {
+      "type": 0,
+      "value": "Recibido"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesOutcomeRejected": [
+    {
+      "type": 0,
+      "value": "Rechazado"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesSignalId": [
+    {
+      "type": 0,
+      "value": "Senal "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTestBadge": [
+    {
+      "type": 0,
+      "value": "Prueba"
+    }
+  ],
+  "inboundWebhooks.row.deliveriesTitle": [
+    {
+      "type": 0,
+      "value": "Historial reciente (hasta "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ", con rechazos, sin cuerpo)"
+    }
+  ],
+  "inboundWebhooks.row.detailsToggle": [
+    {
+      "type": 0,
+      "value": "Detalles, historial y senal de prueba"
+    }
+  ],
+  "inboundWebhooks.row.editSettingsAction": [
+    {
+      "type": 0,
+      "value": "Editar configuracion"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedLabel": [
+    {
+      "type": 0,
+      "value": "Ultimo recibido: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "inboundWebhooks.row.lastReceivedNever": [
+    {
+      "type": 0,
+      "value": "Nunca"
+    }
+  ],
+  "inboundWebhooks.row.manualChip": [
+    {
+      "type": 0,
+      "value": "Recepcion manual"
+    }
+  ],
+  "inboundWebhooks.row.pauseAutomationAction": [
+    {
+      "type": 0,
+      "value": "Pausar solo automatizacion"
+    }
+  ],
+  "inboundWebhooks.row.pauseIngressAction": [
+    {
+      "type": 0,
+      "value": "Pausar recepcion"
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonDeclined": [
+    {
+      "type": 0,
+      "value": "Pausada porque la persona responsable rechazo o retiro su aceptacion."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonFailures": [
+    {
+      "type": 0,
+      "value": "Pausada automaticamente tras fallos consecutivos."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonIneligible": [
+    {
+      "type": 0,
+      "value": "Pausada porque la persona responsable perdio elegibilidad."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonManual": [
+    {
+      "type": 0,
+      "value": "Un administrador pauso solo la automatizacion."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonPrReject": [
+    {
+      "type": 0,
+      "value": "Pausada tras rechazos consecutivos en la puerta de PR."
+    }
+  ],
+  "inboundWebhooks.row.pauseReasonSwitch": [
+    {
+      "type": 0,
+      "value": "El interruptor global de automatizacion esta apagado."
+    }
+  ],
+  "inboundWebhooks.row.recreateAction": [
+    {
+      "type": 0,
+      "value": "Recrear direccion"
+    }
+  ],
+  "inboundWebhooks.row.recreateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "Recrear"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24h": [
+    {
+      "type": 0,
+      "value": "Superposicion de 24 horas"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlap24hDetail": [
+    {
+      "type": 0,
+      "value": "La direccion y secreto anteriores siguen activos durante 24 horas."
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediate": [
+    {
+      "type": 0,
+      "value": "Corte inmediato"
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapImmediateDetail": [
+    {
+      "type": 0,
+      "value": "Detiene la direccion y secreto anteriores al instante."
+    }
+  ],
+  "inboundWebhooks.row.recreateOverlapLegend": [
+    {
+      "type": 0,
+      "value": "Manejo de direccion anterior"
+    }
+  ],
+  "inboundWebhooks.row.recreateQuestion": [
+    {
+      "type": 0,
+      "value": "Recrear "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " muestra el nuevo valor una sola vez. Elige como tratar la direccion anterior."
+    }
+  ],
+  "inboundWebhooks.row.recreating": [
+    {
+      "type": 0,
+      "value": "Recreando"
+    }
+  ],
+  "inboundWebhooks.row.rejectDuplicate": [
+    {
+      "type": 0,
+      "value": "Entrega duplicada"
+    }
+  ],
+  "inboundWebhooks.row.rejectInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON invalido (400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectModeDisabled": [
+    {
+      "type": 0,
+      "value": "Formato desactivado"
+    }
+  ],
+  "inboundWebhooks.row.rejectPaused": [
+    {
+      "type": 0,
+      "value": "Recepcion pausada"
+    }
+  ],
+  "inboundWebhooks.row.rejectRateLimited": [
+    {
+      "type": 0,
+      "value": "Limite de tasa (429)"
+    }
+  ],
+  "inboundWebhooks.row.rejectShapeExceeded": [
+    {
+      "type": 0,
+      "value": "Limite de estructura (400)"
+    }
+  ],
+  "inboundWebhooks.row.rejectTooLarge": [
+    {
+      "type": 0,
+      "value": "Muy grande (413)"
+    }
+  ],
+  "inboundWebhooks.row.rejectUnknown": [
+    {
+      "type": 0,
+      "value": "Rechazado ("
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "inboundWebhooks.row.resumeAutomationAction": [
+    {
+      "type": 0,
+      "value": "Reanudar automatizacion"
+    }
+  ],
+  "inboundWebhooks.row.resumeIngressAction": [
+    {
+      "type": 0,
+      "value": "Reanudar recepcion"
+    }
+  ],
+  "inboundWebhooks.row.revokeAction": [
+    {
+      "type": 0,
+      "value": "Revocar"
+    }
+  ],
+  "inboundWebhooks.row.revokedDate": [
+    {
+      "type": 0,
+      "value": "Revocada "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "inboundWebhooks.row.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "Todas las direcciones y secretos de "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " dejan de funcionar al instante y no se puede deshacer. La fila revocada permanece en la lista. Revocar?"
+    }
+  ],
+  "inboundWebhooks.row.revoking": [
+    {
+      "type": 0,
+      "value": "Revocando"
+    }
+  ],
+  "inboundWebhooks.row.snippetCopyAction": [
+    {
+      "type": 0,
+      "value": "Copiar ejemplo"
+    }
+  ],
+  "inboundWebhooks.row.snippetTitle": [
+    {
+      "type": 0,
+      "value": "Ejemplo de solicitud"
+    }
+  ],
+  "inboundWebhooks.row.stageMeta": [
+    {
+      "type": 0,
+      "value": "Etapa: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "inboundWebhooks.row.statusActive": [
+    {
+      "type": 0,
+      "value": "Activa"
+    }
+  ],
+  "inboundWebhooks.row.statusPaused": [
+    {
+      "type": 0,
+      "value": "Recepcion pausada"
+    }
+  ],
+  "inboundWebhooks.row.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revocada"
+    }
+  ],
+  "inboundWebhooks.row.testingSignal": [
+    {
+      "type": 0,
+      "value": "Enviando prueba"
+    }
+  ],
+  "inboundWebhooks.row.testSignalAction": [
+    {
+      "type": 0,
+      "value": "Enviar senal de prueba"
+    }
+  ],
+  "inboundWebhooks.row.testSignalDone": [
+    {
+      "type": 0,
+      "value": "Se envio 1 senal de prueba al canal. Trabajos: "
+    },
+    {
+      "type": 2,
+      "value": "jobs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ", PR: "
+    },
+    {
+      "type": 2,
+      "value": "prs",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "inboundWebhooks.row.todayCountLabel": [
+    {
+      "type": 0,
+      "value": "Hoy "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "inboundWebhooks.row.urlSecretRecoveryHint": [
+    {
+      "type": 0,
+      "value": "Este formato guarda el secreto en la direccion y no puede verse de nuevo. Usa Recrear direccion si necesitas una nueva."
+    }
+  ],
+  "inboundWebhooks.section.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "La accion anterior aun esta terminando. Espera un momento para crear otra."
+    }
+  ],
+  "inboundWebhooks.section.busyRowReason": [
+    {
+      "type": 0,
+      "value": "La accion anterior aun esta terminando. Espera un momento para continuar."
+    }
+  ],
+  "inboundWebhooks.section.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Elige un canal y un formato abajo para crear una direccion entrante."
+    }
+  ],
+  "inboundWebhooks.section.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aun no hay direcciones entrantes."
+    }
+  ],
+  "inboundWebhooks.section.introLine1": [
+    {
+      "type": 0,
+      "value": "Crea y administra direcciones entrantes de canal para que servicios externos envien senales a este espacio."
+    }
+  ],
+  "inboundWebhooks.section.introLine2": [
+    {
+      "type": 0,
+      "value": "Las direcciones y secretos de firma de un solo uso no pueden verse de nuevo al cerrar la tarjeta. El servidor no guarda texto plano."
+    }
+  ],
+  "inboundWebhooks.section.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "No hay canales elegibles disponibles. Crea primero un canal publico o privado."
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "Pide una direccion entrante a un propietario o administrador del espacio."
+    }
+  ],
+  "inboundWebhooks.section.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "Solo propietarios y administradores pueden crear o administrar direcciones entrantes."
+    }
+  ],
+  "inboundWebhooks.section.title": [
+    {
+      "type": 0,
+      "value": "Direcciones entrantes"
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,
