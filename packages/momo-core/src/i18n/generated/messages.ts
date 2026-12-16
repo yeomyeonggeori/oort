@@ -677,7 +677,34 @@ export const messageKeys = [
   "auth.devAccessOneTime.caution",
   "auth.devAccessOneTime.confirm",
   "auth.devAccessOneTime.warning",
+  "auth.devAccessPhone.adminNote",
+  "auth.devAccessPhone.confirmHeadline",
+  "auth.devAccessPhone.count",
+  "auth.devAccessPhone.createOnComputer",
+  "auth.devAccessPhone.deviceLabel",
+  "auth.devAccessPhone.empty",
+  "auth.devAccessPhone.emptyOff",
+  "auth.devAccessPhone.emptyReadOnly",
+  "auth.devAccessPhone.entryOff",
+  "auth.devAccessPhone.expiryLabel",
+  "auth.devAccessPhone.lastUsedLabel",
+  "auth.devAccessPhone.loadFailed",
+  "auth.devAccessPhone.loading",
+  "auth.devAccessPhone.offline",
   "auth.devAccessPhone.passwordAndToolNote",
+  "auth.devAccessPhone.retry",
+  "auth.devAccessPhone.revokeA11yLabel",
+  "auth.devAccessPhone.revokedReceipt",
+  "auth.devAccessPhone.revokeHint",
+  "auth.devAccessPhone.revokeLabel",
+  "auth.devAccessPhone.revokePending",
+  "auth.devAccessPhone.rowHint",
+  "auth.devAccessPhone.stateGuestPaused",
+  "auth.devAccessPhone.stateOff",
+  "auth.devAccessPhone.stateReadOnly",
+  "auth.devAccessPhone.stateReadOnlyGuest",
+  "auth.devAccessPhone.title",
+  "auth.devAccessPhone.unavailableNow",
   "auth.devAccessPreset.readDescription",
   "auth.devAccessPreset.readLabel",
   "auth.devAccessPreset.readWriteDescription",
@@ -686,22 +713,33 @@ export const messageKeys = [
   "auth.devAccessRestriction.label",
   "auth.devAccessReveal.expiryWithDate",
   "auth.devAccessReveal.scopeWithDetail",
+  "auth.devAccessRow.cappedScopes",
   "auth.devAccessRow.neverUsed",
   "auth.devAccessScope.channelsRead",
+  "auth.devAccessScope.dmsOpen",
   "auth.devAccessScope.identity",
   "auth.devAccessScope.inboxRead",
+  "auth.devAccessScope.membersRead",
   "auth.devAccessScope.messagesRead",
   "auth.devAccessScope.messagesWrite",
+  "auth.devAccessScope.reactionsWrite",
+  "auth.devAccessScope.readGroup",
+  "auth.devAccessScope.readStateWrite",
+  "auth.devAccessScope.search",
   "auth.devAccessScope.unknown",
+  "auth.devAccessScope.workRead",
+  "auth.devAccessScope.workWrite",
   "auth.devAccessScopeLabel.custom",
   "auth.devAccessScopeLabel.customChannelOnly",
   "auth.devAccessScopeLabel.read",
   "auth.devAccessScopeLabel.readChannelOnly",
   "auth.devAccessScopeLabel.readWrite",
   "auth.devAccessScopeLabel.readWriteChannelOnly",
+  "auth.devAccessTool.antigravity",
   "auth.devAccessTool.claudeCode",
   "auth.devAccessTool.cli",
   "auth.devAccessTool.codex",
+  "auth.devAccessTool.grokBuild",
   "auth.devAccessTool.other",
   "auth.devAccessValidation.channelsRequired",
   "auth.devAccessValidation.channelsTooMany",
@@ -8901,7 +8939,46 @@ export const argumentSpecs = {
   "auth.devAccessOneTime.caution": {},
   "auth.devAccessOneTime.confirm": {},
   "auth.devAccessOneTime.warning": {},
+  "auth.devAccessPhone.adminNote": {},
+  "auth.devAccessPhone.confirmHeadline": {
+    "name": "string"
+  },
+  "auth.devAccessPhone.count": {
+    "count": "string"
+  },
+  "auth.devAccessPhone.createOnComputer": {},
+  "auth.devAccessPhone.deviceLabel": {
+    "device": "string"
+  },
+  "auth.devAccessPhone.empty": {},
+  "auth.devAccessPhone.emptyOff": {},
+  "auth.devAccessPhone.emptyReadOnly": {},
+  "auth.devAccessPhone.entryOff": {},
+  "auth.devAccessPhone.expiryLabel": {
+    "expiry": "string"
+  },
+  "auth.devAccessPhone.lastUsedLabel": {
+    "time": "string"
+  },
+  "auth.devAccessPhone.loadFailed": {},
+  "auth.devAccessPhone.loading": {},
+  "auth.devAccessPhone.offline": {},
   "auth.devAccessPhone.passwordAndToolNote": {},
+  "auth.devAccessPhone.retry": {},
+  "auth.devAccessPhone.revokeA11yLabel": {
+    "name": "string"
+  },
+  "auth.devAccessPhone.revokedReceipt": {},
+  "auth.devAccessPhone.revokeHint": {},
+  "auth.devAccessPhone.revokeLabel": {},
+  "auth.devAccessPhone.revokePending": {},
+  "auth.devAccessPhone.rowHint": {},
+  "auth.devAccessPhone.stateGuestPaused": {},
+  "auth.devAccessPhone.stateOff": {},
+  "auth.devAccessPhone.stateReadOnly": {},
+  "auth.devAccessPhone.stateReadOnlyGuest": {},
+  "auth.devAccessPhone.title": {},
+  "auth.devAccessPhone.unavailableNow": {},
   "auth.devAccessPreset.readDescription": {},
   "auth.devAccessPreset.readLabel": {},
   "auth.devAccessPreset.readWriteDescription": {},
@@ -8916,22 +8993,35 @@ export const argumentSpecs = {
     "detail": "string",
     "label": "string"
   },
+  "auth.devAccessRow.cappedScopes": {
+    "scopes": "string"
+  },
   "auth.devAccessRow.neverUsed": {},
   "auth.devAccessScope.channelsRead": {},
+  "auth.devAccessScope.dmsOpen": {},
   "auth.devAccessScope.identity": {},
   "auth.devAccessScope.inboxRead": {},
+  "auth.devAccessScope.membersRead": {},
   "auth.devAccessScope.messagesRead": {},
   "auth.devAccessScope.messagesWrite": {},
+  "auth.devAccessScope.reactionsWrite": {},
+  "auth.devAccessScope.readGroup": {},
+  "auth.devAccessScope.readStateWrite": {},
+  "auth.devAccessScope.search": {},
   "auth.devAccessScope.unknown": {},
+  "auth.devAccessScope.workRead": {},
+  "auth.devAccessScope.workWrite": {},
   "auth.devAccessScopeLabel.custom": {},
   "auth.devAccessScopeLabel.customChannelOnly": {},
   "auth.devAccessScopeLabel.read": {},
   "auth.devAccessScopeLabel.readChannelOnly": {},
   "auth.devAccessScopeLabel.readWrite": {},
   "auth.devAccessScopeLabel.readWriteChannelOnly": {},
+  "auth.devAccessTool.antigravity": {},
   "auth.devAccessTool.claudeCode": {},
   "auth.devAccessTool.cli": {},
   "auth.devAccessTool.codex": {},
+  "auth.devAccessTool.grokBuild": {},
   "auth.devAccessTool.other": {},
   "auth.devAccessValidation.channelsRequired": {},
   "auth.devAccessValidation.channelsTooMany": {
@@ -19459,7 +19549,34 @@ export interface MessageArgs {
   "auth.devAccessOneTime.caution": Record<string, never>;
   "auth.devAccessOneTime.confirm": Record<string, never>;
   "auth.devAccessOneTime.warning": Record<string, never>;
+  "auth.devAccessPhone.adminNote": Record<string, never>;
+  "auth.devAccessPhone.confirmHeadline": { name: string };
+  "auth.devAccessPhone.count": { count: string };
+  "auth.devAccessPhone.createOnComputer": Record<string, never>;
+  "auth.devAccessPhone.deviceLabel": { device: string };
+  "auth.devAccessPhone.empty": Record<string, never>;
+  "auth.devAccessPhone.emptyOff": Record<string, never>;
+  "auth.devAccessPhone.emptyReadOnly": Record<string, never>;
+  "auth.devAccessPhone.entryOff": Record<string, never>;
+  "auth.devAccessPhone.expiryLabel": { expiry: string };
+  "auth.devAccessPhone.lastUsedLabel": { time: string };
+  "auth.devAccessPhone.loadFailed": Record<string, never>;
+  "auth.devAccessPhone.loading": Record<string, never>;
+  "auth.devAccessPhone.offline": Record<string, never>;
   "auth.devAccessPhone.passwordAndToolNote": Record<string, never>;
+  "auth.devAccessPhone.retry": Record<string, never>;
+  "auth.devAccessPhone.revokeA11yLabel": { name: string };
+  "auth.devAccessPhone.revokedReceipt": Record<string, never>;
+  "auth.devAccessPhone.revokeHint": Record<string, never>;
+  "auth.devAccessPhone.revokeLabel": Record<string, never>;
+  "auth.devAccessPhone.revokePending": Record<string, never>;
+  "auth.devAccessPhone.rowHint": Record<string, never>;
+  "auth.devAccessPhone.stateGuestPaused": Record<string, never>;
+  "auth.devAccessPhone.stateOff": Record<string, never>;
+  "auth.devAccessPhone.stateReadOnly": Record<string, never>;
+  "auth.devAccessPhone.stateReadOnlyGuest": Record<string, never>;
+  "auth.devAccessPhone.title": Record<string, never>;
+  "auth.devAccessPhone.unavailableNow": Record<string, never>;
   "auth.devAccessPreset.readDescription": Record<string, never>;
   "auth.devAccessPreset.readLabel": Record<string, never>;
   "auth.devAccessPreset.readWriteDescription": Record<string, never>;
@@ -19468,22 +19585,33 @@ export interface MessageArgs {
   "auth.devAccessRestriction.label": Record<string, never>;
   "auth.devAccessReveal.expiryWithDate": { date: string; expiry: string };
   "auth.devAccessReveal.scopeWithDetail": { detail: string; label: string };
+  "auth.devAccessRow.cappedScopes": { scopes: string };
   "auth.devAccessRow.neverUsed": Record<string, never>;
   "auth.devAccessScope.channelsRead": Record<string, never>;
+  "auth.devAccessScope.dmsOpen": Record<string, never>;
   "auth.devAccessScope.identity": Record<string, never>;
   "auth.devAccessScope.inboxRead": Record<string, never>;
+  "auth.devAccessScope.membersRead": Record<string, never>;
   "auth.devAccessScope.messagesRead": Record<string, never>;
   "auth.devAccessScope.messagesWrite": Record<string, never>;
+  "auth.devAccessScope.reactionsWrite": Record<string, never>;
+  "auth.devAccessScope.readGroup": Record<string, never>;
+  "auth.devAccessScope.readStateWrite": Record<string, never>;
+  "auth.devAccessScope.search": Record<string, never>;
   "auth.devAccessScope.unknown": Record<string, never>;
+  "auth.devAccessScope.workRead": Record<string, never>;
+  "auth.devAccessScope.workWrite": Record<string, never>;
   "auth.devAccessScopeLabel.custom": Record<string, never>;
   "auth.devAccessScopeLabel.customChannelOnly": Record<string, never>;
   "auth.devAccessScopeLabel.read": Record<string, never>;
   "auth.devAccessScopeLabel.readChannelOnly": Record<string, never>;
   "auth.devAccessScopeLabel.readWrite": Record<string, never>;
   "auth.devAccessScopeLabel.readWriteChannelOnly": Record<string, never>;
+  "auth.devAccessTool.antigravity": Record<string, never>;
   "auth.devAccessTool.claudeCode": Record<string, never>;
   "auth.devAccessTool.cli": Record<string, never>;
   "auth.devAccessTool.codex": Record<string, never>;
+  "auth.devAccessTool.grokBuild": Record<string, never>;
   "auth.devAccessTool.other": Record<string, never>;
   "auth.devAccessValidation.channelsRequired": Record<string, never>;
   "auth.devAccessValidation.channelsTooMany": { count: number; excess: number; max: number };
