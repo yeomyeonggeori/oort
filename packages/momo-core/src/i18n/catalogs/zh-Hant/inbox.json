@@ -7,5 +7,10 @@
   "inbox.row.sourceApproval": "核准請求 · {channel}",
   "inbox.row.sourceExpressionSet": "貼圖組 · {channel}",
   "inbox.row.sourceAgent": "代理 · {channel}",
-  "inbox.row.sourceWorkAssigned": "工作 · 指派給我"
+  "inbox.row.sourceWorkAssigned": "工作 · 指派給我",
+  "inbox.renotify.sectionTitle": "再次提醒",
+  "inbox.renotify.sourceMention": "提及 · {channel}",
+  "inbox.renotify.metaLine": "{name} 再次提醒了你 · {time}",
+  "inbox.renotify.previewFallback": "開啟提及我的訊息",
+  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}"
 }

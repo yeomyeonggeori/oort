@@ -184,5 +184,10 @@
   "inbox.row.sourceApproval": "Approval request · {channel}",
   "inbox.row.sourceExpressionSet": "Emoticon set · {channel}",
   "inbox.row.sourceAgent": "Agent · {channel}",
-  "inbox.row.sourceWorkAssigned": "Work · Assigned to me"
+  "inbox.row.sourceWorkAssigned": "Work · Assigned to me",
+  "inbox.renotify.sectionTitle": "Notified again",
+  "inbox.renotify.sourceMention": "Mention · {channel}",
+  "inbox.renotify.metaLine": "{name} notified you once more · {time}",
+  "inbox.renotify.previewFallback": "Open the message where you were mentioned",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }

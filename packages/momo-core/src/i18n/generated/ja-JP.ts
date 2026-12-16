@@ -5454,6 +5454,88 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんがもう一度通知しました · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "メンションされたメッセージを開きます"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "再通知"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "メンション · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -15058,6 +15140,170 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中"
+    }
+  ],
+  "timeline.renotify.accepted": [
+    {
+      "type": 0,
+      "value": "リクエストを受け付けました。既読や配信状況はお知らせしません"
+    }
+  ],
+  "timeline.renotify.action": [
+    {
+      "type": 0,
+      "value": "もう一度通知"
+    }
+  ],
+  "timeline.renotify.alreadyRequestedTitle": [
+    {
+      "type": 0,
+      "value": "もう一度通知しました"
+    }
+  ],
+  "timeline.renotify.dateTime": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.ineligible": [
+    {
+      "type": 0,
+      "value": "このメッセージは再通知できません"
+    }
+  ],
+  "timeline.renotify.missingMessage": [
+    {
+      "type": 0,
+      "value": "このメッセージはこのチャンネルにもうありません。最近の会話を開きました。"
+    }
+  ],
+  "timeline.renotify.networkError": [
+    {
+      "type": 0,
+      "value": "リクエストを送信できませんでした"
+    }
+  ],
+  "timeline.renotify.onceHint": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": " さんに再通知をリクエストします · 1通につき1回まで"
+    }
+  ],
+  "timeline.renotify.pending": [
+    {
+      "type": 0,
+      "value": "リクエストしています…"
+    }
+  ],
+  "timeline.renotify.rateLimited": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました。しばらくしてからもう一度お試しください"
+    }
+  ],
+  "timeline.renotify.rateLimitedAt": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました。"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "からまた使えます"
+    }
+  ],
+  "timeline.renotify.reasonAlreadyRequested": [
+    {
+      "type": 0,
+      "value": "このメッセージはすでに再通知をリクエスト済みです"
+    }
+  ],
+  "timeline.renotify.reasonEdited": [
+    {
+      "type": 0,
+      "value": "編集したメッセージは再通知できません"
+    }
+  ],
+  "timeline.renotify.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました"
+    }
+  ],
+  "timeline.renotify.reasonRateLimitedAt": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から"
+    }
+  ],
+  "timeline.renotify.reasonTooEarly": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から使えます · 送信から24時間後"
+    }
+  ],
+  "timeline.renotify.reasonTooOld": [
+    {
+      "type": 0,
+      "value": "送信から7日を過ぎたため再通知できません"
+    }
+  ],
+  "timeline.renotify.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "timeline.renotify.unsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ再通知に対応していません"
     }
   ],
   "timeline.requestWord.cancelled": [

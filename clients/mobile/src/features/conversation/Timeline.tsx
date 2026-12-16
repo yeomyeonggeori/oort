@@ -961,6 +961,7 @@ function TimelineInner({
   status,
   channelId,
   channelKind,
+  channelArchived,
   viewingThreadId,
   peer,
   dmGroup,
@@ -1048,6 +1049,7 @@ function TimelineInner({
    */
   channelId?: string;
   channelKind?: Channel['kind'];
+  channelArchived?: boolean;
   /**
    * 지금 이 화면이 **보고 있는** 스레드의 루트 id — 스레드 화면이 열려 있고 앱이 앞일 때만 준다(둘 중 하나라도 아니면
    * `null`/생략). 그 루트의 요약 줄은 남의 새 답글에도 안 읽은 수를 0으로 읽는다: 사람이 그 답글들을 지금 읽고 있고, 읽음
@@ -3481,6 +3483,8 @@ function TimelineInner({
           nowMs={nowMs}
           onResend={onResend}
           actions={actions}
+          channelKind={channelKind}
+          channelArchived={channelArchived}
           // `null` 은 "이 표면에는 롤업이 없다"이고 `undefined` 였다면 행이 서버의
           // 롤업으로 되돌아간다 — 끄려는 자리에서 정확히 반대가 된다.
           rollup={
@@ -3581,6 +3585,7 @@ function TimelineInner({
       requestThoughts,
       requestRootId,
       channelKind,
+      channelArchived,
       viewingThreadId,
       // 둘 다 마운트 동안 바뀌지 않는다(`jumpPills` 는 규약, 등록 함수는 빈 의존성).
       jumpPills,

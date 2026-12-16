@@ -24,7 +24,14 @@ import { apiBase } from "@momo/core/runtime/host";
 import type {
   InboxServerFilter,
   ServerInboxPage,
+  ServerMentionRenotify,
 } from "@momo/core/features/inbox/serverInbox";
+import {
+  excludeRenotifiedEntry,
+  resolveVisibleMentionRenotify,
+} from "@momo/core/features/timeline/mentionRenotify";
+import { mailboxSource } from "@momo/core/features/inbox/source";
+import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
 import { idKey } from "@momo/core/features/workspace/directory";
 import {
   composeMailbox,
@@ -107,9 +114,17 @@ const THREAD_READ_ALL_MAX_CALLS = 10;
 /** `probing`: 아직 어느 서버인지 모른다. `server`: 투영 API. `composed`: 구 서버 후퇴. */
 export type MailboxSource = "probing" | "server" | "composed";
 
+/** 받은편지함 맨 위 「다시 알림」 한 건 (A2 #7509 · 시안 R3). */
+export interface MentionRenotifyMailboxView {
+  renotify: ServerMentionRenotify;
+  entry: MailboxEntry;
+}
+
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 투영 첫 페이지의 최신 유효 재알림 1건(필터·만료·읽음·접근 상실 반영). 수에는 더하지 않는다. */
+  mentionRenotify?: MentionRenotifyMailboxView | null;
   /** 서버 경로: 보이는 안 읽음 전체 수(필터 무관, 서버 상한 1000). */
   serverUnreadCount: number | null;
   /** 서버 경로: 다음 쪽이 있는가. */
@@ -242,9 +257,21 @@ function useStaleListReread(args: {
 }
 
 export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox {
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
+  const selfId = session.member.id;
+  const queryClient = useQueryClient();
+  const lastAccountScope = useRef<string>(`${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`);
+  const currentAccountScope = `${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`;
+  const accountSwitched = lastAccountScope.current !== currentAccountScope;
+  useEffect(() => {
+    if (lastAccountScope.current !== currentAccountScope) {
+      lastAccountScope.current = currentAccountScope;
+      queryClient.removeQueries({ queryKey: ["inbox"] });
+    }
+  }, [currentAccountScope, queryClient]);
   const context = useFeedContext();
   const formatMessage = useFormatMessage();
+  const channelsQuery = useChannels(workspaceId);
   const tasksProvided = isSurfaceProvided("approvals");
   const needsAction = useNeedsAction(tasksProvided);
   const surface = useInboxSurface();
@@ -283,31 +310,114 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     staleTime: STALE_MS,
   });
 
-  const serverEntries = useMemo(() => {
+  const activeChannelIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const ch of channelsQuery.groups.channels) ids.add(idKey(ch.id));
+    for (const ch of channelsQuery.groups.dms) ids.add(idKey(ch.id));
+    return ids;
+  }, [channelsQuery.groups]);
+  const channelsLoaded = !channelsQuery.isPending && channelsQuery.data !== undefined;
+
+  const { serverEntries, mentionRenotify } = useMemo(() => {
     const nowMs = Date.now();
+    const pages = query.data?.pages ?? [];
+    const allItems = pages.flatMap((page) => page.items);
+    const visible = accountSwitched
+      ? null
+      : resolveVisibleMentionRenotify({
+          source: serverOn ? "server" : "probing",
+          renotify: pages[0]?.mentionRenotify,
+          filter,
+          nowMs,
+          items: allItems,
+          readStatesByChannel: readStates.byChannel,
+          activeChannelIds,
+          channelsLoaded,
+        });
+
     const out: MailboxEntry[] = [];
-    for (const page of query.data?.pages ?? []) {
-      for (const item of page.items) {
-        const resolved = context.labelFor(item.channel.id);
-        const unresolved = resolved === item.channel.id.slice(0, 8);
-        out.push(
-          serverEntry(item, {
-            formatMessage,
-            channelLabel:
-              unresolved && item.channel.name !== null
-                ? `#${item.channel.name}`
-                : resolved,
-            place: context.placeFor(item.channel.id, item.channel),
-            actor: context.actorFor(item.actorMemberId),
-            nowMs,
-            lastReadSeq: readStates.byChannel.get(idKey(item.channel.id))?.lastReadSeq,
-          })
-        );
+    for (const item of allItems) {
+      const resolved = context.labelFor(item.channel.id);
+      const unresolved = resolved === item.channel.id.slice(0, 8);
+      out.push(
+        serverEntry(item, {
+          formatMessage,
+          channelLabel:
+            unresolved && item.channel.name !== null
+              ? `#${item.channel.name}`
+              : resolved,
+          place: context.placeFor(item.channel.id, item.channel),
+          actor: context.actorFor(item.actorMemberId),
+          nowMs,
+          lastReadSeq: readStates.byChannel.get(idKey(item.channel.id))?.lastReadSeq,
+        })
+      );
+    }
+
+    let renotifyView: MentionRenotifyMailboxView | null = null;
+    if (visible !== null) {
+      const { renotify, matchedItem } = visible;
+      if (matchedItem !== null) {
+        const resolved = context.labelFor(matchedItem.channel.id);
+        const unresolved = resolved === matchedItem.channel.id.slice(0, 8);
+        const entry = serverEntry(matchedItem, {
+          formatMessage,
+          channelLabel:
+            unresolved && matchedItem.channel.name !== null
+              ? `#${matchedItem.channel.name}`
+              : resolved,
+          place: context.placeFor(matchedItem.channel.id, matchedItem.channel),
+          actor: context.actorFor(matchedItem.actorMemberId),
+          nowMs,
+          lastReadSeq: readStates.byChannel.get(idKey(matchedItem.channel.id))?.lastReadSeq,
+        });
+        renotifyView = { renotify, entry };
+      } else {
+        const channelLabel = context.labelFor(renotify.channelId);
+        const place = context.placeFor(renotify.channelId);
+        const actor = context.actorFor(renotify.requesterMemberId);
+        renotifyView = {
+          renotify,
+          entry: {
+            key: `inbox:${renotify.inboxItemId.toLowerCase()}`,
+            itemId: renotify.inboxItemId,
+            kind: "mention",
+            reasons: ["mention"],
+            channelId: renotify.channelId,
+            channelLabel,
+            typeLabel: formatMessage("inbox.mailboxType.mention", { channel: channelLabel }),
+            source: mailboxSource("mention", place, false),
+            actor: actorToken(actor),
+            actorMemberId: renotify.requesterMemberId,
+            actorIsAgent: actor.isAgent,
+            preview: formatMessage("inbox.renotify.previewFallback"),
+            atMs: renotify.requestedAtMs,
+            timeLabel: relativeLabel(formatMessage, renotify.requestedAtMs, nowMs),
+            unread: true,
+            unreadCount: 0,
+            messageId: renotify.messageId,
+            reason: formatMessage("inbox.reason.mentionServer"),
+          },
+        };
       }
     }
-    return out;
+
+    return {
+      serverEntries: excludeRenotifiedEntry(out, visible),
+      mentionRenotify: renotifyView,
+    };
     // 시각 라벨은 데이터가 바뀔 때 다시 그려진다(now는 의존에 넣지 않는다).
-  }, [query.data, context, readStates.byChannel, formatMessage]);
+  }, [
+    query.data,
+    serverOn,
+    accountSwitched,
+    filter,
+    context,
+    readStates.byChannel,
+    activeChannelIds,
+    channelsLoaded,
+    formatMessage,
+  ]);
 
   // 목록은 안 읽음이라는데 읽음 위치는 이미 지난 항목: 목록이 위치 전진 전의 스냅샷이다. 점은 위 규칙이 이미 껐고, 서버가 센
   // 안 읽음 수에서는 이 항목들을 뺀다(같은 사실을 수에도 쓴다). 다시 읽으면 서버가 둘 다 맞게 돌려준다.
@@ -356,6 +466,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   return {
     source: serverOn ? "server" : "probing",
     entries: listed ? entries : [],
+    mentionRenotify: listed ? mentionRenotify : null,
     serverUnreadCount: serverUnreadOf(query.data?.pages[0]?.unreadCount, staleItems.length),
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
@@ -604,6 +715,7 @@ function useComposedMailbox(
 
   return {
     source: "composed",
+    mentionRenotify: null,
     serverUnreadCount: null,
     hasMore: false,
     isFetchingMore: false,
@@ -647,13 +759,19 @@ function patchItemRead(
   unreadCount: number
 ): InboxCache | undefined {
   if (data === undefined) return data;
+  const target = itemId.toLowerCase();
   return {
     ...data,
     pages: data.pages.map((page, index) => ({
       ...page,
       unreadCount: index === 0 ? unreadCount : page.unreadCount,
+      mentionRenotify:
+        page.mentionRenotify !== undefined &&
+        page.mentionRenotify.inboxItemId.toLowerCase() === target
+          ? undefined
+          : page.mentionRenotify,
       items: page.items.map((item) =>
-        item.id.toLowerCase() === itemId.toLowerCase() && item.readAtMs === null
+        item.id.toLowerCase() === target && item.readAtMs === null
           ? { ...item, readAtMs }
           : item
       ),

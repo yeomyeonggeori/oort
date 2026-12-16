@@ -184,5 +184,10 @@
   "inbox.row.sourceApproval": "승인 요청 · {channel}",
   "inbox.row.sourceExpressionSet": "이모티콘 세트 · {channel}",
   "inbox.row.sourceAgent": "에이전트 · {channel}",
-  "inbox.row.sourceWorkAssigned": "업무 · 나에게 맡겨짐"
+  "inbox.row.sourceWorkAssigned": "업무 · 나에게 맡겨짐",
+  "inbox.renotify.sectionTitle": "다시 알림",
+  "inbox.renotify.sourceMention": "멘션 · {channel}",
+  "inbox.renotify.metaLine": "{name} 님이 한 번 더 알렸어요 · {time}",
+  "inbox.renotify.previewFallback": "나를 멘션한 글로 이동해요",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }

@@ -395,14 +395,18 @@ export function FeedLead({
         <View
           style={[
             styles.badge,
-            badge === 'mention' ? styles.badgeMention : styles.badgeNeutral,
+            badge === 'mention' || badge === 'renotify'
+              ? styles.badgeMention
+              : styles.badgeNeutral,
           ]}
           testID={`feed-badge-${badge}`}>
           <Image
             source={FEED_BADGE_ICONS[badge]}
             style={[
               styles.badgeIcon,
-              badge === 'mention' ? styles.badgeIconMention : styles.badgeIconNeutral,
+              badge === 'mention' || badge === 'renotify'
+                ? styles.badgeIconMention
+                : styles.badgeIconNeutral,
             ]}
             accessibilityElementsHidden
           />

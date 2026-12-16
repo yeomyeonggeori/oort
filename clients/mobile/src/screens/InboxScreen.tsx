@@ -31,6 +31,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -44,7 +45,11 @@ import {
   Screen,
   ScreenHeader,
 } from '../design/atoms';
-import {FeedChip, FeedChipRow, FeedListRow} from '../design/feedRowParts';
+import {FeedChip, FeedChipRow, FeedListRow, FeedWell} from '../design/feedRowParts';
+import {GroupLabel} from '../design/sheetParts';
+import {CONV_ICONS} from '../design/icons';
+import {formatRenotifyClockLabel} from '@momo/core/features/timeline/mentionRenotify';
+import {useLocaleService} from '../i18n/useLocaleService';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {font, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
@@ -67,6 +72,7 @@ import {
   useMailbox,
   useMarkInboxItemRead,
   useMarkTeamMemoryNoticeRead,
+  type MentionRenotifyMailboxView,
 } from '../features/inbox/useMailbox';
 import {
   canShowTeamMemoryNoticeEntry,
@@ -264,7 +270,7 @@ export default function InboxScreen({
   onOpenConversation: (
     channelId: string,
     title: string,
-    anchor?: {messageId: string; seq: number},
+    anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'},
   ) => void;
   /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
   onOpenTeamMemoryGrants?: () => void;
@@ -303,6 +309,7 @@ export default function InboxScreen({
   // 배선은 `useOnline` 이 든다 — 승인 컨트롤이 서는 화면이 둘이 됐고, 같은
   // 컨트롤이 화면마다 다른 오프라인 결을 가지면 그것은 어휘 분열이다.
   const online = useOnline();
+  const locale = useLocaleService();
   const formatMessage = useFormatMessage();
 
   // 필터 칩의 수는 탭 알약과 **같은 합**의 두 몫이다(#3342): 결정 대기 + 멘션 = 알약.
@@ -328,7 +335,11 @@ export default function InboxScreen({
   const needsAction = useNeedsAction(approvalsProvided);
   const mentions = useMentions(!mailboxActive && filter === 'mentions');
   const agentFeed = useAgentFeed(!mailboxActive && filter === 'agents', member.id);
-  const mailbox = useMailbox(mailboxActive, isMailboxView(tab) ? tab : 'all');
+  const mailbox = useMailbox(
+    mailboxActive || filter === 'mentions',
+    isMailboxView(tab) ? tab : 'mention',
+    tab,
+  );
   const tabs = useMemo<Tab[]>(
     () => [...mailboxViewsFor(mailbox.source), ...availableFilters],
     [mailbox.source, availableFilters],
@@ -342,6 +353,18 @@ export default function InboxScreen({
   const mailboxShown = useMemo(
     () => (mailboxActive ? filterMailbox(mailbox.entries, tab) : []),
     [mailbox.entries, mailboxActive, tab],
+  );
+  const visibleMentionRenotify = mailbox.mentionRenotify ?? null;
+  const openMentionRenotify = useCallback(
+    (view: MentionRenotifyMailboxView) => {
+      markItemRead(view.entry);
+      onOpenConversation(view.renotify.channelId, view.entry.channelLabel, {
+        messageId: view.renotify.messageId,
+        seq: view.entry.seq ?? null,
+        origin: 'renotify',
+      });
+    },
+    [markItemRead, onOpenConversation],
   );
   const canShowTeamMemoryEntry = canShowTeamMemoryNoticeEntry({
     teamMemoryProvided: isSurfaceProvided('teamMemory'),
@@ -363,6 +386,14 @@ export default function InboxScreen({
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
+  const filteredMentionItems = useMemo(() => {
+    if (filter !== 'mentions' || visibleMentionRenotify === null) return feed.items;
+    return feed.items.filter(
+      item =>
+        item.messageId === undefined ||
+        !uuidEq(item.messageId, visibleMentionRenotify.renotify.messageId),
+    );
+  }, [filter, feed.items, visibleMentionRenotify]);
   const panelSurface = PANEL_SURFACE[filter];
 
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을
@@ -651,15 +682,15 @@ export default function InboxScreen({
       {mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
-        mailbox.isLoading && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
+        mailbox.isLoading && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 && visibleMentionRenotify === null ? (
           <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : mailbox.error && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
+        ) : mailbox.error && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 && visibleMentionRenotify === null ? (
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={mailbox.refetch}
             testID="inbox-error"
           />
-        ) : mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
+        ) : mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 && visibleMentionRenotify === null ? (
           <EmptyState
             headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
             detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
@@ -672,8 +703,17 @@ export default function InboxScreen({
             data={mailboxShown}
             keyExtractor={entry => entry.key}
             ListHeaderComponent={
-              visibleTeamMemoryNotices.length > 0 ? (
+              visibleMentionRenotify !== null || visibleTeamMemoryNotices.length > 0 ? (
                 <>
+                  {visibleMentionRenotify !== null ? (
+                    <MentionRenotifySection
+                      view={visibleMentionRenotify}
+                      directory={directoryQuery.directory}
+                      nowMs={nowMs}
+                      locale={locale}
+                      onPress={() => openMentionRenotify(visibleMentionRenotify)}
+                    />
+                  ) : null}
                   {visibleTeamMemoryNotices.map(item => (
                     <TeamMemoryNoticeRow
                       key={item.id}
@@ -734,7 +774,7 @@ export default function InboxScreen({
             testID="inbox-list"
           />
         )
-      ) : feed.isLoading && feed.items.length === 0 ? (
+      ) : feed.isLoading && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
         <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
       ) : panelSurface !== null && feed.absent && feed.items.length === 0 ? (
         // 서버가 "그런 경로 없다"고 **직접 답한** 경우다 (3R N-A). 오류가 아니므로
@@ -745,13 +785,13 @@ export default function InboxScreen({
           detail={serverSurface(panelSurface).fallback}
           testID="inbox-unavailable"
         />
-      ) : feed.error && feed.items.length === 0 ? (
+      ) : feed.error && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
         <ErrorState
           headline={formatMessage('inbox.route.phoneLoadFailed')}
           onRetry={feed.refetch}
           testID="inbox-error"
         />
-      ) : feed.items.length === 0 ? (
+      ) : filteredMentionItems.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
         <EmptyState
           headline={formatMessage(EMPTY_KEYS[filter].headlineKey)}
           detail={formatMessage(EMPTY_KEYS[filter].detailKey)}
@@ -761,8 +801,19 @@ export default function InboxScreen({
         />
       ) : (
         <FlatList
-          data={feed.items}
+          data={filteredMentionItems}
           keyExtractor={item => item.key}
+          ListHeaderComponent={
+            filter === 'mentions' && visibleMentionRenotify !== null ? (
+              <MentionRenotifySection
+                view={visibleMentionRenotify}
+                directory={directoryQuery.directory}
+                nowMs={nowMs}
+                locale={locale}
+                onPress={() => openMentionRenotify(visibleMentionRenotify)}
+              />
+            ) : null
+          }
           renderItem={({item}) => (
             <FeedRow
               item={item}
@@ -836,6 +887,87 @@ function MailboxRow({
         previewTestID={`mailbox-preview-${entry.key}`}
         unreadTestID={`mailbox-unread-${entry.key}`}
       />
+    </View>
+  );
+}
+
+/**
+ * 받은편지함 맨 위 「다시 알림」 묶음 한 줄 (A2 #7509 · 시안 R3-a/b).
+ * 개수 숫자 없음, 칩·탭·앱 배지 수 변화 0, 줄 안 단추 없이 줄 전체를 누르면 원문으로 이동한다.
+ */
+const RENOTIFY_ROW_BADGE = 'renotify' as const;
+
+function MentionRenotifySection({
+  view,
+  directory,
+  nowMs,
+  locale,
+  onPress,
+}: {
+  view: MentionRenotifyMailboxView;
+  directory: Directory;
+  nowMs: number;
+  locale: ReturnType<typeof useLocaleService>;
+  onPress: () => void;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const {renotify, entry} = view;
+  const sectionTitle = locale.formatMessage('inbox.renotify.sectionTitle');
+  const sourceText = locale.formatMessage('inbox.renotify.sourceMention', {
+    channel: entry.channelLabel,
+  });
+  const metaText = locale.formatMessage('inbox.renotify.metaLine', {
+    name: entry.actor,
+    time: formatRenotifyClockLabel(locale, renotify.requestedAtMs, nowMs),
+  });
+  const lead =
+    entry.actorMemberId !== undefined
+      ? ({kind: 'member', directory, memberId: entry.actorMemberId} as const)
+      : ({
+          kind: 'fallback',
+          isAgent: entry.actorIsAgent,
+          initial: Array.from(entry.actor.trim())[0] ?? '',
+        } as const);
+  return (
+    <View style={styles.renotifySection} testID="inbox-renotify-section">
+      <View style={styles.renotifyHeader}>
+        <GroupLabel>{sectionTitle}</GroupLabel>
+      </View>
+      <FeedWell>
+        <FeedListRow
+          lead={lead}
+          badge={RENOTIFY_ROW_BADGE}
+          title={entry.actor}
+          source={sourceText}
+          time={entry.timeLabel}
+          preview={entry.preview}
+          previewLines={2}
+          unread
+          onPress={onPress}
+          footnote={
+            <View style={styles.renotifyMeta}>
+              <Image
+                source={CONV_ICONS.bell}
+                style={styles.renotifyMetaIcon}
+                accessibilityElementsHidden
+              />
+              <Text style={styles.renotifyMetaText} numberOfLines={2}>
+                {metaText}
+              </Text>
+            </View>
+          }
+          accessibilityLabel={locale.formatMessage('inbox.renotify.rowAriaLabel', {
+            section: sectionTitle,
+            actor: entry.actor,
+            source: sourceText,
+            time: entry.timeLabel,
+            preview: entry.preview,
+            meta: metaText,
+          })}
+          testID="inbox-renotify-row"
+          unreadTestID="inbox-renotify-unread"
+        />
+      </FeedWell>
     </View>
   );
 }
@@ -996,4 +1128,21 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   markReadLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
   pressed: {backgroundColor: color.surfacePressed},
+  renotifySection: {paddingBottom: space.md},
+  renotifyHeader: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.xs, paddingBottom: space.xs},
+  renotifyMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  renotifyMetaIcon: {
+    width: 12,
+    height: 12,
+    tintColor: color.textMuted,
+  },
+  renotifyMetaText: {
+    flex: 1,
+    fontSize: font.meta,
+    color: color.textMuted,
+  },
 });

@@ -12,8 +12,17 @@ import {apiBase} from '@momo/core/runtime/host';
 import type {
   InboxServerFilter,
   ServerInboxPage,
+  ServerMentionRenotify,
   TeamMemoryAdminNotice,
 } from '@momo/core/features/inbox/serverInbox';
+import {
+  excludeRenotifiedEntry,
+  resolveVisibleMentionRenotify,
+} from '@momo/core/features/timeline/mentionRenotify';
+import {mailboxSource} from '@momo/core/features/inbox/source';
+import {actorToken, relativeLabel} from '@momo/core/features/inbox/model';
+import {idKey} from '@momo/core/features/workspace/directory';
+import type {InfiniteData} from '@tanstack/react-query';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
   composeMailbox,
@@ -34,7 +43,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import {useCallback, useMemo} from 'react';
+import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {useNow} from '../../lib/useNow';
 import {invalidateAndReport} from '../../query/invalidateReport';
 import {useSession} from '../../session/useSession';
@@ -83,9 +92,17 @@ const STALE_MS = 15_000;
 
 export type MailboxSource = 'probing' | 'server' | 'composed';
 
+/** 폰 인박스 맨 위 「다시 알림」 한 건 (A2 #7509 · 시안 R3). */
+export interface MentionRenotifyMailboxView {
+  renotify: ServerMentionRenotify;
+  entry: MailboxEntry;
+}
+
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 투영 첫 페이지의 최신 유효 재알림 1건(필터·만료·읽음·접근 상실 반영). 배지·칩 수에는 더하지 않는다. */
+  mentionRenotify?: MentionRenotifyMailboxView | null;
   /** 서버 투영 첫 페이지의 팀 기억 관리자 알림(#7381 · #7411). 구 서버·비어 있으면 `[]`. */
   teamMemoryNotices: TeamMemoryAdminNotice[];
   hasMore: boolean;
@@ -130,10 +147,22 @@ function useInboxSurface(enabled: boolean) {
 export function useMailbox(
   enabled: boolean,
   filter: MailboxFilter = 'all',
+  displayFilter?: string,
 ): Mailbox {
   const formatMessage = useFormatMessage();
-  const {workspaceId} = useSession();
+  const {member, workspaceId} = useSession();
+  const queryClient = useQueryClient();
+  const lastAccountScope = useRef<string>(`${workspaceId.toLowerCase()}|${member.id.toLowerCase()}`);
+  const currentAccountScope = `${workspaceId.toLowerCase()}|${member.id.toLowerCase()}`;
+  const accountSwitched = lastAccountScope.current !== currentAccountScope;
+  useEffect(() => {
+    if (lastAccountScope.current !== currentAccountScope) {
+      lastAccountScope.current = currentAccountScope;
+      queryClient.removeQueries({queryKey: ['inbox']});
+    }
+  }, [currentAccountScope, queryClient]);
   const context = useFeedContext();
+  const channelsQuery = useChannels(workspaceId);
   const tasksProvided = isSurfaceProvided('approvals');
   const needsAction = useNeedsAction(enabled && tasksProvided);
   const surface = useInboxSurface(enabled);
@@ -171,34 +200,121 @@ export function useMailbox(
     staleTime: STALE_MS,
   });
 
-  const entries = useMemo(() => {
+  const activeChannelIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const ch of channelsQuery.groups.channels) ids.add(idKey(ch.id));
+    for (const ch of channelsQuery.groups.dms) ids.add(idKey(ch.id));
+    return ids;
+  }, [channelsQuery.groups]);
+  const channelsLoaded = !channelsQuery.isPending && channelsQuery.data !== undefined;
+  const effectiveFilter = displayFilter ?? filter;
+
+  const {entries, mentionRenotify} = useMemo(() => {
     const tasks = needsAction.items
       .map(item => taskEntry(formatMessage, item, nowMs))
       .filter((entry): entry is MailboxEntry => entry !== null);
+    const pages = query.data?.pages ?? [];
+    const allItems = pages.flatMap(page => page.items);
+    const visible = accountSwitched
+      ? null
+      : resolveVisibleMentionRenotify({
+          source: serverOn ? 'server' : 'probing',
+          renotify: pages[0]?.mentionRenotify,
+          filter: effectiveFilter,
+          nowMs,
+          items: allItems,
+          readStatesByChannel: readStates.byChannel,
+          activeChannelIds,
+          channelsLoaded,
+        });
+
     const server: MailboxEntry[] = [];
-    for (const page of query.data?.pages ?? []) {
-      for (const item of page.items) {
-        const resolved = context.labelFor(item.channel.id);
-        const unresolved = resolved === item.channel.id.slice(0, 8);
-        server.push(
-          serverEntry(item, {
-            formatMessage,
-            channelLabel:
-              unresolved && item.channel.name !== null
-                ? `#${item.channel.name}`
-                : resolved,
-            place: context.placeFor(item.channel.id, item.channel),
-            actor: context.actorFor(item.actorMemberId),
-            nowMs,
-            lastReadSeq: readStates.byChannel.get(item.channel.id.toLowerCase())
-              ?.lastReadSeq,
-          }),
-        );
+    for (const item of allItems) {
+      const resolved = context.labelFor(item.channel.id);
+      const unresolved = resolved === item.channel.id.slice(0, 8);
+      server.push(
+        serverEntry(item, {
+          formatMessage,
+          channelLabel:
+            unresolved && item.channel.name !== null
+              ? `#${item.channel.name}`
+              : resolved,
+          place: context.placeFor(item.channel.id, item.channel),
+          actor: context.actorFor(item.actorMemberId),
+          nowMs,
+          lastReadSeq: readStates.byChannel.get(item.channel.id.toLowerCase())
+            ?.lastReadSeq,
+        }),
+      );
+    }
+
+    let renotifyView: MentionRenotifyMailboxView | null = null;
+    if (visible !== null) {
+      const {renotify, matchedItem} = visible;
+      if (matchedItem !== null) {
+        const resolved = context.labelFor(matchedItem.channel.id);
+        const unresolved = resolved === matchedItem.channel.id.slice(0, 8);
+        const entry = serverEntry(matchedItem, {
+          formatMessage,
+          channelLabel:
+            unresolved && matchedItem.channel.name !== null
+              ? `#${matchedItem.channel.name}`
+              : resolved,
+          place: context.placeFor(matchedItem.channel.id, matchedItem.channel),
+          actor: context.actorFor(matchedItem.actorMemberId),
+          nowMs,
+          lastReadSeq: readStates.byChannel.get(matchedItem.channel.id.toLowerCase())
+            ?.lastReadSeq,
+        });
+        renotifyView = {renotify, entry};
+      } else {
+        const channelLabel = context.labelFor(renotify.channelId);
+        const place = context.placeFor(renotify.channelId);
+        const actor = context.actorFor(renotify.requesterMemberId);
+        renotifyView = {
+          renotify,
+          entry: {
+            key: `inbox:${renotify.inboxItemId.toLowerCase()}`,
+            itemId: renotify.inboxItemId,
+            kind: 'mention',
+            reasons: ['mention'],
+            channelId: renotify.channelId,
+            channelLabel,
+            typeLabel: formatMessage('inbox.mailboxType.mention', {channel: channelLabel}),
+            source: mailboxSource('mention', place, false),
+            actor: actorToken(actor),
+            actorMemberId: renotify.requesterMemberId,
+            actorIsAgent: actor.isAgent,
+            preview: formatMessage('inbox.renotify.previewFallback'),
+            atMs: renotify.requestedAtMs,
+            timeLabel: relativeLabel(formatMessage, renotify.requestedAtMs, nowMs),
+            unread: true,
+            unreadCount: 0,
+            messageId: renotify.messageId,
+            reason: formatMessage('inbox.reason.mentionServer'),
+          },
+        };
       }
     }
+
     // 서버가 준 순서가 정본이다. 처리할 일만 맨 위에 둔다.
-    return [...orderMailbox(tasks), ...server];
-  }, [needsAction.items, query.data, context, nowMs, readStates.byChannel, formatMessage]);
+    return {
+      entries: [...orderMailbox(tasks), ...excludeRenotifiedEntry(server, visible)],
+      mentionRenotify: renotifyView,
+    };
+  }, [
+    needsAction.items,
+    query.data,
+    serverOn,
+    accountSwitched,
+    effectiveFilter,
+    context,
+    nowMs,
+    readStates.byChannel,
+    activeChannelIds,
+    channelsLoaded,
+    formatMessage,
+  ]);
 
   const teamMemoryNotices = useMemo<TeamMemoryAdminNotice[]>(
     () => query.data?.pages?.[0]?.teamMemoryNotices ?? [],
@@ -218,6 +334,8 @@ export function useMailbox(
     source: serverOn ? 'server' : 'probing',
     // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
     entries: serverOn && !(query.isError && !query.data) ? entries : [],
+    mentionRenotify:
+      serverOn && !(query.isError && !query.data) ? mentionRenotify : null,
     teamMemoryNotices: serverOn && !(query.isError && !query.data) ? teamMemoryNotices : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
@@ -252,15 +370,42 @@ export function useInvalidateMailbox() {
  */
 export function useMarkInboxItemRead() {
   const {workspaceId} = useSession();
+  const client = useQueryClient();
   const invalidateMailbox = useInvalidateMailbox();
   return useCallback(
     (entry: MailboxEntry) => {
       if (entry.itemId === undefined || !entry.unread) return;
+      const targetId = entry.itemId.toLowerCase();
       void markInboxItemRead(workspaceId, entry.itemId)
-        .then(() => invalidateMailbox())
+        .then(done => {
+          client.setQueriesData<InfiniteData<ServerInboxPage, string | undefined>>(
+            {queryKey: ['inbox', workspaceId]},
+            data => {
+              if (!data) return data;
+              return {
+                ...data,
+                pages: data.pages.map((page, index) => ({
+                  ...page,
+                  unreadCount: index === 0 ? done.unreadCount : page.unreadCount,
+                  mentionRenotify:
+                    page.mentionRenotify !== undefined &&
+                    page.mentionRenotify.inboxItemId.toLowerCase() === targetId
+                      ? undefined
+                      : page.mentionRenotify,
+                  items: page.items.map(item =>
+                    item.id.toLowerCase() === targetId && item.readAtMs === null
+                      ? {...item, readAtMs: done.readAtMs}
+                      : item,
+                  ),
+                })),
+              };
+            },
+          );
+          return invalidateMailbox();
+        })
         .catch(() => undefined);
     },
-    [workspaceId, invalidateMailbox],
+    [workspaceId, client, invalidateMailbox],
   );
 }
 
@@ -513,6 +658,7 @@ function useComposedMailbox(
     isFetchingMore: false,
     fetchMore: () => undefined,
     entries,
+    mentionRenotify: null,
     teamMemoryNotices: [],
     isLoading:
       enabled &&

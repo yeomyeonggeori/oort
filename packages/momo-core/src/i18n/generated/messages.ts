@@ -2939,6 +2939,11 @@ export const messageKeys = [
   "inbox.reason.run",
   "inbox.reason.threadNewReply",
   "inbox.reason.threadParticipant",
+  "inbox.renotify.metaLine",
+  "inbox.renotify.previewFallback",
+  "inbox.renotify.rowAriaLabel",
+  "inbox.renotify.sectionTitle",
+  "inbox.renotify.sourceMention",
   "inbox.reply.channelPlaceholder",
   "inbox.reply.inputLabel",
   "inbox.reply.quoteLabel",
@@ -7160,6 +7165,26 @@ export const messageKeys = [
   "timeline.reaction.namesExtra2",
   "timeline.reaction.namesExtra3",
   "timeline.reaction.selfToken",
+  "timeline.renotify.accepted",
+  "timeline.renotify.action",
+  "timeline.renotify.alreadyRequestedTitle",
+  "timeline.renotify.dateTime",
+  "timeline.renotify.dayTime",
+  "timeline.renotify.ineligible",
+  "timeline.renotify.missingMessage",
+  "timeline.renotify.networkError",
+  "timeline.renotify.onceHint",
+  "timeline.renotify.pending",
+  "timeline.renotify.rateLimited",
+  "timeline.renotify.rateLimitedAt",
+  "timeline.renotify.reasonAlreadyRequested",
+  "timeline.renotify.reasonEdited",
+  "timeline.renotify.reasonRateLimited",
+  "timeline.renotify.reasonRateLimitedAt",
+  "timeline.renotify.reasonTooEarly",
+  "timeline.renotify.reasonTooOld",
+  "timeline.renotify.retry",
+  "timeline.renotify.unsupported",
   "timeline.requestBundle.approvalRequest",
   "timeline.requestBundle.cancelled",
   "timeline.requestBundle.chipAfterOnly",
@@ -11760,6 +11785,23 @@ export const argumentSpecs = {
   "inbox.reason.run": {},
   "inbox.reason.threadNewReply": {},
   "inbox.reason.threadParticipant": {},
+  "inbox.renotify.metaLine": {
+    "name": "string",
+    "time": "string"
+  },
+  "inbox.renotify.previewFallback": {},
+  "inbox.renotify.rowAriaLabel": {
+    "actor": "string",
+    "meta": "string",
+    "preview": "string",
+    "section": "string",
+    "source": "string",
+    "time": "string"
+  },
+  "inbox.renotify.sectionTitle": {},
+  "inbox.renotify.sourceMention": {
+    "channel": "string"
+  },
   "inbox.reply.channelPlaceholder": {
     "channel": "string"
   },
@@ -17411,6 +17453,40 @@ export const argumentSpecs = {
     "extra": "number"
   },
   "timeline.reaction.selfToken": {},
+  "timeline.renotify.accepted": {},
+  "timeline.renotify.action": {},
+  "timeline.renotify.alreadyRequestedTitle": {},
+  "timeline.renotify.dateTime": {
+    "date": "string",
+    "time": "string"
+  },
+  "timeline.renotify.dayTime": {
+    "day": "string",
+    "time": "string"
+  },
+  "timeline.renotify.ineligible": {},
+  "timeline.renotify.missingMessage": {},
+  "timeline.renotify.networkError": {},
+  "timeline.renotify.onceHint": {
+    "target": "string"
+  },
+  "timeline.renotify.pending": {},
+  "timeline.renotify.rateLimited": {},
+  "timeline.renotify.rateLimitedAt": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonAlreadyRequested": {},
+  "timeline.renotify.reasonEdited": {},
+  "timeline.renotify.reasonRateLimited": {},
+  "timeline.renotify.reasonRateLimitedAt": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonTooEarly": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonTooOld": {},
+  "timeline.renotify.retry": {},
+  "timeline.renotify.unsupported": {},
   "timeline.requestBundle.approvalRequest": {},
   "timeline.requestBundle.cancelled": {},
   "timeline.requestBundle.chipAfterOnly": {
@@ -21289,6 +21365,11 @@ export interface MessageArgs {
   "inbox.reason.run": Record<string, never>;
   "inbox.reason.threadNewReply": Record<string, never>;
   "inbox.reason.threadParticipant": Record<string, never>;
+  "inbox.renotify.metaLine": { name: string; time: string };
+  "inbox.renotify.previewFallback": Record<string, never>;
+  "inbox.renotify.rowAriaLabel": { actor: string; meta: string; preview: string; section: string; source: string; time: string };
+  "inbox.renotify.sectionTitle": Record<string, never>;
+  "inbox.renotify.sourceMention": { channel: string };
   "inbox.reply.channelPlaceholder": { channel: string };
   "inbox.reply.inputLabel": Record<string, never>;
   "inbox.reply.quoteLabel": Record<string, never>;
@@ -25510,6 +25591,26 @@ export interface MessageArgs {
   "timeline.reaction.namesExtra2": { a: string; b: string; extra: number };
   "timeline.reaction.namesExtra3": { a: string; b: string; c: string; extra: number };
   "timeline.reaction.selfToken": Record<string, never>;
+  "timeline.renotify.accepted": Record<string, never>;
+  "timeline.renotify.action": Record<string, never>;
+  "timeline.renotify.alreadyRequestedTitle": Record<string, never>;
+  "timeline.renotify.dateTime": { date: string; time: string };
+  "timeline.renotify.dayTime": { day: string; time: string };
+  "timeline.renotify.ineligible": Record<string, never>;
+  "timeline.renotify.missingMessage": Record<string, never>;
+  "timeline.renotify.networkError": Record<string, never>;
+  "timeline.renotify.onceHint": { target: string };
+  "timeline.renotify.pending": Record<string, never>;
+  "timeline.renotify.rateLimited": Record<string, never>;
+  "timeline.renotify.rateLimitedAt": { time: string };
+  "timeline.renotify.reasonAlreadyRequested": Record<string, never>;
+  "timeline.renotify.reasonEdited": Record<string, never>;
+  "timeline.renotify.reasonRateLimited": Record<string, never>;
+  "timeline.renotify.reasonRateLimitedAt": { time: string };
+  "timeline.renotify.reasonTooEarly": { time: string };
+  "timeline.renotify.reasonTooOld": Record<string, never>;
+  "timeline.renotify.retry": Record<string, never>;
+  "timeline.renotify.unsupported": Record<string, never>;
   "timeline.requestBundle.approvalRequest": Record<string, never>;
   "timeline.requestBundle.cancelled": Record<string, never>;
   "timeline.requestBundle.chipAfterOnly": { after: string; label: string };

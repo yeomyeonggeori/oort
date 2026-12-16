@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { BellRing, ChevronRight } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
@@ -13,6 +13,11 @@ import { useOffline } from "@/features/common/useOffline";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf, loadFailureSentence } from "@/features/common/loadFailure";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { formatRenotifyClockLabel } from "@momo/core/features/timeline/mentionRenotify";
+import { Avatar } from "@/features/timeline/MessageRow";
+import { memberFor } from "@/features/workspace/useWorkspace";
+import { renotifyAnchorPath, watchForMessageId } from "./anchor";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { Button } from "@/design/ui/button";
 import { FilterTabs } from "@/features/common/FilterTabs";
@@ -174,6 +179,8 @@ function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
 
 export function InboxRoute() {
   const { session } = useSession();
+  const navigate = useNavigate();
+  const locale = useLocaleService();
   const needs = useNeedsMe();
   const localWaiting = needs.panes;
   const [params, setParams] = useSearchParams();
@@ -420,12 +427,13 @@ export function InboxRoute() {
   // 로딩과 오류는 **이 탭에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 투영에 줄이
   // 있는 순간 「처리할 일」 탭이 원장의 실패·로딩을 가리고 「지금 처리할 일이 없어요」라고 말한다 —
   // 그 탭의 내용은 승인 원장 하나다(#5092).
+  const hasVisibleRows = shown.length > 0 || mailbox.mentionRenotify != null;
   const state =
-    mailbox.isLoading && shown.length === 0
+    mailbox.isLoading && !hasVisibleRows
       ? "loading"
-      : mailbox.error && shown.length === 0
+      : mailbox.error && !hasVisibleRows
         ? "error"
-        : shown.length === 0
+        : !hasVisibleRows
           ? "empty"
           : "list";
 
@@ -433,7 +441,7 @@ export function InboxRoute() {
   // 위에서는 그때의 상태가 아래에 없으므로 「아직 이 목록을 한 번도 받지 못했어요」로 말한다. 시각은 값이 없으면(0) 같은 갈래다.
   // 「나중에」 탭은 자기 목록(`RemindersPanel`)이 자기 로딩을 말하므로 그 목록의 시각을 그대로 쓴다.
   const bandSyncedAtMs = filter === "reminders" ? reminders.dataUpdatedAt : mailbox.updatedAtMs;
-  const bandListBelow = filter === "reminders" || shown.length > 0 || !(mailbox.isLoading || mailbox.error);
+  const bandListBelow = filter === "reminders" || hasVisibleRows || !(mailbox.isLoading || mailbox.error);
   const bandRelativeTime = bandListBelow && bandSyncedAtMs > 0 ? relativeLabel(formatMessage, bandSyncedAtMs, Date.now()) : null;
 
   const emptyCopy =
@@ -564,6 +572,101 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
+                      {mailbox.mentionRenotify && (() => {
+                        const { renotify, entry } = mailbox.mentionRenotify;
+                        const member =
+                          entry.actorMemberId === undefined
+                            ? null
+                            : (memberFor(context.directory, entry.actorMemberId) ?? null);
+                        const sourceText = formatMessage("inbox.renotify.sourceMention", {
+                          channel: entry.channelLabel,
+                        });
+                        const metaText = formatMessage("inbox.renotify.metaLine", {
+                          name: entry.actor,
+                          time: formatRenotifyClockLabel(locale, renotify.requestedAtMs, Date.now()),
+                        });
+                        return (
+                          <section
+                            aria-label={formatMessage("inbox.renotify.sectionTitle")}
+                            data-testid="inbox-renotify-section"
+                            className="border-b border-line pb-2 pt-2.5"
+                          >
+                            <div className="px-4 pb-1.5 text-meta font-semibold text-ink-muted">
+                              {formatMessage("inbox.renotify.sectionTitle")}
+                            </div>
+                            <div className="mx-3 overflow-hidden rounded-xl border border-line bg-surface-raised">
+                              <button
+                                type="button"
+                                data-mailbox-row=""
+                                data-testid="inbox-renotify-row"
+                                data-message-id={renotify.messageId.toLowerCase()}
+                                aria-label={formatMessage("inbox.renotify.rowAriaLabel", {
+                                  section: formatMessage("inbox.renotify.sectionTitle"),
+                                  actor: entry.actor,
+                                  source: sourceText,
+                                  time: entry.timeLabel,
+                                  preview: entry.preview,
+                                  meta: metaText,
+                                })}
+                                onClick={() => {
+                                  if (!offline) {
+                                    void markRead(entry).catch(() => undefined);
+                                  }
+                                  watchForMessageId(renotify.messageId);
+                                  navigate(
+                                    renotifyAnchorPath(
+                                      renotify.channelId,
+                                      renotify.messageId,
+                                      entry.seq
+                                    )
+                                  );
+                                }}
+                                className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+                              >
+                                <span className="relative shrink-0 pt-0.5">
+                                  <Avatar member={member} />
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-signal text-on-signal ring-2 ring-surface-raised"
+                                  >
+                                    <BellRing className="size-2.5" />
+                                  </span>
+                                </span>
+                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                  <span className="flex items-baseline gap-1.5">
+                                    <span className="shrink-0 text-body font-semibold text-ink">
+                                      {entry.actor}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate text-meta text-ink-muted">
+                                      {sourceText}
+                                    </span>
+                                    <span
+                                      className="shrink-0 text-timestamp text-ink-muted"
+                                      data-numeric
+                                    >
+                                      {entry.timeLabel}
+                                    </span>
+                                  </span>
+                                  <span className="flex items-center gap-2">
+                                    <span className="min-w-0 flex-1 line-clamp-2 text-body text-ink">
+                                      {entry.preview}
+                                    </span>
+                                    <span
+                                      data-testid="inbox-renotify-unread"
+                                      aria-hidden="true"
+                                      className="size-2 shrink-0 rounded-full bg-signal"
+                                    />
+                                  </span>
+                                  <span className="flex items-center gap-1 pt-0.5 text-meta text-ink-muted">
+                                    <BellRing className="size-3 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{metaText}</span>
+                                  </span>
+                                </span>
+                              </button>
+                            </div>
+                          </section>
+                        );
+                      })()}
                       <MailboxList
                         entries={shown}
                         selectedKey={active?.key ?? null}

@@ -19,6 +19,7 @@ export const FEED_BADGE_ICONS = {
   reply: require('./reply12.png') as ImageSourcePropType,
   thread: require('./messages-square12.png') as ImageSourcePropType,
   done: require('./circle-check12.png') as ImageSourcePropType,
+  renotify: require('./bell.png') as ImageSourcePropType,
 } as const;
 
 export type FeedBadgeKind = keyof typeof FEED_BADGE_ICONS;

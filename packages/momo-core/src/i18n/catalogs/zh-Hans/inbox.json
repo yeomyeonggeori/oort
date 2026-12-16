@@ -7,5 +7,10 @@
   "inbox.row.sourceApproval": "审批请求 · {channel}",
   "inbox.row.sourceExpressionSet": "表情包 · {channel}",
   "inbox.row.sourceAgent": "智能体 · {channel}",
-  "inbox.row.sourceWorkAssigned": "任务 · 指派给我"
+  "inbox.row.sourceWorkAssigned": "任务 · 指派给我",
+  "inbox.renotify.sectionTitle": "再次提醒",
+  "inbox.renotify.sourceMention": "提及 · {channel}",
+  "inbox.renotify.metaLine": "{name} 再次提醒了你 · {time}",
+  "inbox.renotify.previewFallback": "打开提及我的消息",
+  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}"
 }
