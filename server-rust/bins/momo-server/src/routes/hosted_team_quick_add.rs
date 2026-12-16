@@ -291,7 +291,7 @@ pub(crate) fn parse_approve_body(bytes: &[u8]) -> Result<String, ApiError> {
 /// `false`를 반환하며, 기밀 열이 생기면 `hosted_team_quick_add_pg`의
 /// `information_schema` 가드 시험과 `unit_suite` 정적 가드가 실패해 이 함수를
 /// 실제 열 읽기로 잇도록 강제한다.
-async fn channel_is_confidential(
+pub(crate) async fn channel_is_confidential(
     _conn: &mut PgConnection,
     _workspace_id: Uuid,
     _channel_id: Uuid,
@@ -347,7 +347,7 @@ pub fn evaluate_target_classification_for_quick_add(
     TargetClassificationVerdict::ConfirmedTeam
 }
 
-fn map_raw_read_grant(state: RawChannelReadGrantState) -> QuickAddRawReadGrantState {
+pub(crate) fn map_raw_read_grant(state: RawChannelReadGrantState) -> QuickAddRawReadGrantState {
     match state {
         RawChannelReadGrantState::NeverTiered => QuickAddRawReadGrantState::NeverTiered,
         RawChannelReadGrantState::RevokedOnly => QuickAddRawReadGrantState::RevokedOnly,

@@ -481,10 +481,12 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                     .map(str::to_string),
                 limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
                 muted: None,
+                seat_requests_cursor: None,
             };
             let Json(page) = crate::routes::inbox::list(
                 State(state.clone()),
                 Extension(principal.clone()),
+                None,
                 Path(workspace),
                 Query(query),
                 marker(),
