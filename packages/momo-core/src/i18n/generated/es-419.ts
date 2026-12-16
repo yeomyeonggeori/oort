@@ -1786,6 +1786,262 @@ export const catalog: MessageCatalog = {
       "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
     }
   ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "Las personas administradoras pueden ver todas las conexiones del equipo en la computadora."
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 0,
+      "value": "¿Eliminar la conexión "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "Crea nuevas conexiones en la computadora en Configuración › CLI y herramientas de IA."
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "Dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "Aún no creaste conexiones"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "Las conexiones están desactivadas. No se pueden crear nuevas hasta volver a activarlas."
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "Aún no creaste conexiones. Las nuevas solo permiten lectura."
+    }
+  ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "Desactivado"
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 0,
+      "value": "Vence "
+    },
+    {
+      "type": 1,
+      "value": "expiry"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "Último uso "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de conexiones"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "Cargando"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "Sin conexión a internet. Vuelve a conectarte para eliminar."
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "Volver a cargar"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "Conexión eliminada."
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "Pide confirmación antes de eliminar."
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "Eliminando…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "Consulta y elimina las conexiones que creaste."
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "La administración pausó las conexiones de invitados. No están disponibles ahora y puedes eliminarlas si no las necesitas."
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "Las conexiones de CLI y herramientas de IA están desactivadas en este espacio."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "En este espacio ahora solo se permite lectura."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "Las conexiones de invitados solo permiten lectura."
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "CLI y herramientas de IA"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "No disponible en este momento"
+    }
+  ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 0,
+      "value": "Bloqueado ahora: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Abrir nuevos mensajes directos"
+    }
+  ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "Ver miembros"
+    }
+  ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Reacciones"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "Lectura"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Marcar como leído"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "Búsqueda"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "Ver tareas"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "Crear y cerrar tareas"
+    }
+  ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,

@@ -558,3 +558,73 @@ describe("developer access failures", () => {
     expect(devAccessError(await caught(listDevCredentials(WS, { all: true }))).kind).toBe("forbidden");
   });
 });
+
+describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
+  it("preserves allowedScopes and guestsAllowed when present, and omits them on legacy answers", () => {
+    const modern = parseDevAccessPolicy({
+      policy: "members",
+      allowedScopes: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:inbox:read"],
+      guestsAllowed: false,
+      canCreate: false,
+      canManageAll: false,
+    });
+    expect(modern.allowedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+    ]);
+    expect(modern.guestsAllowed).toBe(false);
+
+    const emptyCap = parseDevAccessPolicy({
+      policy: "members",
+      allowedScopes: [],
+      guestsAllowed: true,
+      canCreate: true,
+      canManageAll: false,
+    });
+    expect(emptyCap.allowedScopes).toEqual([]);
+    expect(emptyCap.guestsAllowed).toBe(true);
+
+    const legacy = parseDevAccessPolicy(POLICY);
+    expect("allowedScopes" in legacy).toBe(false);
+    expect("guestsAllowed" in legacy).toBe(false);
+  });
+
+  it.each([
+    ["allowedScopes not an array", { ...POLICY, allowedScopes: "dev:identity" }],
+    ["allowedScopes with a number", { ...POLICY, allowedScopes: ["dev:identity", 1] }],
+    ["guestsAllowed not a boolean", { ...POLICY, guestsAllowed: "false" }],
+  ])("refuses a policy answer with %s", (_name, body) => {
+    expect(() => parseDevAccessPolicy(body)).toThrow(WireShapeError);
+  });
+
+  it("reads cappedScopes on credential rows and preserves grok_build and antigravity tools", () => {
+    const row = parseDevCredential({
+      ...CARD,
+      tool: "grok_build",
+      cappedScopes: ["dev:messages:write", "dev:search"],
+    });
+    expect(row.tool).toBe("grok_build");
+    expect(row.cappedScopes).toEqual(["dev:messages:write", "dev:search"]);
+
+    const antigravity = parseDevCredential({
+      ...CARD,
+      tool: "antigravity",
+      cappedScopes: [],
+    });
+    expect(antigravity.tool).toBe("antigravity");
+    expect(antigravity.cappedScopes).toEqual([]);
+
+    const legacy = parseDevCredential(CARD);
+    expect("cappedScopes" in legacy).toBe(false);
+    expect("cappedScopes" in parseDevCredential({ ...CARD, cappedScopes: null })).toBe(false);
+  });
+
+  it.each([
+    ["cappedScopes not an array", { cappedScopes: "dev:search" }],
+    ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
+  ])("refuses a credential row with %s", (_name, patch) => {
+    expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
