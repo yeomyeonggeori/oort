@@ -965,5 +965,16 @@
   "settings.doorbell.wizardOpenButton": "设置门铃（可选）",
   "settings.doorbell.wizardSkipButton": "跳过",
   "settings.doorbell.wizardDoneButton": "完成",
-  "settings.doorbell.connectPromptHint": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。"
+  "settings.doorbell.connectPromptHint": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。",
+  "settings.thisMac.errorNoAcpAdapter": "未找到 ACP 适配器。请安装 claude-agent-acp 或 codex-acp 后重新检查。",
+  "settings.thisMac.errorAlreadyRegistered": "此 Mac 已注册为主机。请刷新列表。",
+  "settings.thisMac.errorNotSignedIn": "登录已过期。请重新登录后再注册。",
+  "settings.thisMac.errorServerUrlInvalid": "无法使用此服务器地址注册主机。请确认其为 https 地址。",
+  "settings.thisMac.errorDisplayNameInvalid": "请输入 1 到 80 个字符的主机名称。",
+  "settings.thisMac.errorSidecarMissing": "此版本不包含工作主机程序。",
+  "settings.thisMac.errorTimeout": "注册未在 90 秒内完成。请检查网络后重试。",
+  "settings.thisMac.errorRegisterFailed": "服务器未接受此次注册。请检查网络和登录状态后重试。",
+  "settings.thisMac.errorForgetFailed": "未能清除此 Mac 的注册信息。请重新打开应用后再试。",
+  "settings.thisMac.errorUnsupportedPlatform": "仅可在 macOS 应用中开启工作主机。",
+  "settings.thisMac.errorDefault": "未能更新工作主机。请稍后重试。"
 }

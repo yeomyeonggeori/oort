@@ -1557,5 +1557,16 @@
   "settings.doorbell.wizardOpenButton": "Set up doorbell (optional)",
   "settings.doorbell.wizardSkipButton": "Skip",
   "settings.doorbell.wizardDoneButton": "Done",
-  "settings.doorbell.connectPromptHint": "When a doorbell (webhook) signal arrives, check your oort inbox right away even if there is no message content or pending count."
+  "settings.doorbell.connectPromptHint": "When a doorbell (webhook) signal arrives, check your oort inbox right away even if there is no message content or pending count.",
+  "settings.thisMac.errorNoAcpAdapter": "No ACP adapter was found. Install claude-agent-acp or codex-acp and check again.",
+  "settings.thisMac.errorAlreadyRegistered": "This Mac is already registered as a host. Refresh the list.",
+  "settings.thisMac.errorNotSignedIn": "Your sign-in expired. Sign in again before registering.",
+  "settings.thisMac.errorServerUrlInvalid": "Cannot register a host with this server address. Check that it uses https.",
+  "settings.thisMac.errorDisplayNameInvalid": "Enter a host name between 1 and 80 characters.",
+  "settings.thisMac.errorSidecarMissing": "This build does not include the work host helper.",
+  "settings.thisMac.errorTimeout": "Registration did not finish within 90 seconds. Check your network and try again.",
+  "settings.thisMac.errorRegisterFailed": "The server did not accept the registration. Check your network and sign-in status, then try again.",
+  "settings.thisMac.errorForgetFailed": "Could not clear this Mac's registration. Reopen the app and try again.",
+  "settings.thisMac.errorUnsupportedPlatform": "The work host can only be turned on in the macOS app.",
+  "settings.thisMac.errorDefault": "Could not update the work host. Please try again shortly."
 }

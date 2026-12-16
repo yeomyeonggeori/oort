@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import enSettings from "../../i18n/catalogs/en-US/settings.json";
 import type { WorkHost } from "./api";
 import {
   asWorkHostNotice,
+  thisMacErrorKey,
   thisMacErrorMessage,
   thisMacState,
   workHostNoticeChannelName,
@@ -168,5 +170,13 @@ describe("owner notices (ADR-0188 D2)", () => {
     expect(sentences.size).toBe(codes.length);
     for (const code of codes) expect(thisMacErrorMessage(code)).not.toBe(fallback);
     for (const s of sentences) expect(s).not.toMatch(/[—–]/);
+
+    // Medium 3: 영문 사전 formatter를 넘기면 모든 오류 코드에서 한국어 0글자.
+    const enFormat = (key: ReturnType<typeof thisMacErrorKey>) => enSettings[key];
+    for (const code of [...codes, "something_else"]) {
+      const enText = thisMacErrorMessage(code, enFormat);
+      expect(enText.trim().length, code).toBeGreaterThan(0);
+      expect(enText, code).not.toMatch(/[가-힣]/);
+    }
   });
 });

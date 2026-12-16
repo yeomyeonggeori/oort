@@ -1715,6 +1715,12 @@ export const catalog: MessageCatalog = {
       "value": "你的 Mac 的工作主机不允许此工具。请重新注册工作主机。"
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,
@@ -9253,6 +9259,12 @@ export const catalog: MessageCatalog = {
       "value": "重新检查"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "继续设置"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -9433,6 +9445,29 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未找到"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "已创建别名(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · 剩余 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
     }
   ],
   "onboarding.localAgent.title": [
@@ -9778,6 +9813,345 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "在 Mac 应用中连接后会显示在这里。"
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 未安装 ACP 适配器。请复制下方命令在终端中安装后再重新检查。"
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "执行主机允许列表中不包含此工具。请在设置 › 设备中更新执行主机。"
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "复制命令"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "现在可以在频道中调用 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 并获取第一条回复。"
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "已准备好调用"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "已完成步骤"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "尚未收到提问文件夹信号，请重新检查。"
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "正在准备执行主机，等待提问文件夹信号。"
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "已存在同名执行主机，请输入其他名称。"
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "执行主机名称"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "任务完成后会向您的所有设备发送通知。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "您指派的任务将在此 Mac 上运行。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "仅在指定的工作文件夹内运行。"
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为执行主机"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "注册中…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "启动执行主机"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "稍后"
+    }
+  ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "此 Mac 上该工具需要登录或登录已过期。请登录后重新检查。"
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "登录"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 已被其他账号用作执行主机。"
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认此 Mac 的工作主机归属状态。请重新检查。"
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 0,
+      "value": "剩余 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "此服务器尚未接收发送到您电脑的签名调用。"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "此服务器尚未接收发送到您电脑的签名调用，请联系管理员。"
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "由于账号或工作区已切换，注册已停止。请重试。"
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "注册签名设备"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "确认中…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "重新输入密码，并通过系统确认与 Touch ID 将此 Mac 注册为签名设备。不会保存密码。"
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "账号密码"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "重新连接签名设备"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "检查 ACP 适配器"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "检查执行主机允许列表"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "检查执行主机连接"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用中打开"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "已被其他账号使用的 Mac"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "等待提问文件夹信号"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "检查服务器签名调用"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "注册签名设备"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "执行主机工具登录"
+    }
+  ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "确认管理员工具许可"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认此步骤的状态。请重新检查。"
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "将此 Mac 注册为执行主机"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "需要在执行主机专用环境中登录此工具。"
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "尚未从执行主机确认此工具的登录状态。"
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "管理员已关闭此工具配置。请联系工作区管理员。"
+    }
+  ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "普通成员权限无法在此页面查看工作区工具允许状态。请向工作区管理员确认此工具已启用。"
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能确认管理员是否允许使用此工具。请重新检查。"
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "后续步骤"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "当前服务器与会话不匹配，未发送注册请求。"
     }
   ],
   "onboarding.startCards.agentAction": [
@@ -16276,6 +16650,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无法加载主题列表。刷新应用即可重新加载。"
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "此 Mac 已注册为主机。请刷新列表。"
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "未能更新工作主机。请稍后重试。"
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "请输入 1 到 80 个字符的主机名称。"
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "未能清除此 Mac 的注册信息。请重新打开应用后再试。"
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "未找到 ACP 适配器。请安装 claude-agent-acp 或 codex-acp 后重新检查。"
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "登录已过期。请重新登录后再注册。"
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "服务器未接受此次注册。请检查网络和登录状态后重试。"
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "无法使用此服务器地址注册主机。请确认其为 https 地址。"
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "此版本不包含工作主机程序。"
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "注册未在 90 秒内完成。请检查网络后重试。"
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "仅可在 macOS 应用中开启工作主机。"
     }
   ],
   "settings.thisSetting.keptPhoto": [

@@ -764,3 +764,34 @@ export function fetchUsageSummary(
 export function fetchProviderQuotaSnapshots(): Promise<unknown> {
   return settingsRequest<unknown>("/v1/provider/quota-snapshots");
 }
+
+// --- 워크스페이스 도구 프로필: GET /v1/workspaces/{ws}/work-tool-profiles ----
+
+export interface WorkToolProfileSummary {
+  readonly toolKey: string;
+  readonly enabled: boolean;
+}
+
+/**
+ * Read the workspace's tool profiles (ADR-0130 D3 · ADR-0193 D24 step 7).
+ * On the current server (`routes/work_tool_profiles.rs`), human admins/owners
+ * receive every row (`enabled: true|false`) and non-admin members receive 403.
+ */
+export async function fetchWorkToolProfiles(
+  workspaceId: string
+): Promise<WorkToolProfileSummary[]> {
+  const res = await settingsRequest<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-tool-profiles`,
+    { cache: "no-store" }
+  );
+  const rows = arrayField(res, "workToolProfiles");
+  if (rows === null) return [];
+  const profiles: WorkToolProfileSummary[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    if (typeof record.toolKey !== "string" || typeof record.enabled !== "boolean") continue;
+    profiles.push({ toolKey: record.toolKey, enabled: record.enabled });
+  }
+  return profiles;
+}

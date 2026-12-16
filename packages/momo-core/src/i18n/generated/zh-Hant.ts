@@ -1715,6 +1715,12 @@ export const catalog: MessageCatalog = {
       "value": "你的 Mac 的工作主機不允許此工具。請重新註冊工作主機。"
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "管理員已關閉此工具設定。請聯絡工作區管理員。"
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,
@@ -9253,6 +9259,12 @@ export const catalog: MessageCatalog = {
       "value": "重新檢查"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "繼續設定"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -9433,6 +9445,29 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "找不到"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "已建立別名(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · 剩餘 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
     }
   ],
   "onboarding.localAgent.title": [
@@ -9778,6 +9813,345 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "在 Mac 應用程式中連接後會顯示在這裡。"
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 未安裝 ACP 轉接器。請複製下方指令在終端機中安裝後再重新檢查。"
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "執行主機允許清單中不包含此工具。請在設定 › 裝置中更新執行主機。"
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "已複製"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "複製指令"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "現在可以在頻道中呼叫 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 並取得第一則回覆。"
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "已準備好呼叫"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "已完成步驟"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "尚未收到提問資料夾訊號，請重新檢查。"
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "正在準備執行主機，等待提問資料夾訊號。"
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "已存在同名執行主機，請輸入其他名稱。"
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "執行主機名稱"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "工作完成後會向您的所有裝置發送通知。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "您指派的工作將在此 Mac 上執行。"
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "僅在指定的工作資料夾內執行。"
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "將此 Mac 註冊為執行主機"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "註冊中…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "啟動執行主機"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "稍後"
+    }
+  ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "此 Mac 上該工具需要登入或登入已過期。請登入後重新檢查。"
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "登入"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "此 Mac 已被其他帳號用作執行主機。"
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能確認此 Mac 的工作主機歸屬狀態。請重新檢查。"
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "重新檢查"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 0,
+      "value": "剩餘 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未接收傳送到您電腦的簽章呼叫。"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未接收傳送到您電腦的簽章呼叫，請聯絡管理員。"
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "由於帳號或工作區已切換，註冊已停止。請重試。"
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "註冊簽章裝置"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "確認中…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "重新輸入密碼，並透過系統確認與 Touch ID 將此 Mac 註冊為簽章裝置。不會儲存密碼。"
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "帳號密碼"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "重新連線簽章裝置"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "檢查 ACP 轉接器"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "檢查執行主機允許清單"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "檢查執行主機連線"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式中開啟"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "已被其他帳號使用的 Mac"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "等待提問資料夾訊號"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "檢查伺服器簽章呼叫"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "註冊簽章裝置"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "執行主機工具登入"
+    }
+  ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "確認管理員工具許可"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能確認此步驟的狀態。請重新檢查。"
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "將此 Mac 註冊為執行主機"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "需要在執行主機專用環境中登入此工具。"
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "尚未從執行主機確認此工具的登入狀態。"
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "管理員已關閉此工具設定。請聯絡工作區管理員。"
+    }
+  ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "一般成員權限無法在此畫面查看工作區工具允許狀態。請向工作區管理員確認此工具已啟用。"
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "尚未能確認管理員是否允許使用此工具。請重新檢查。"
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "後續步驟"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "目前伺服器與工作階段不符，未傳送註冊請求。"
     }
   ],
   "onboarding.startCards.agentAction": [
@@ -16276,6 +16650,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法載入主題清單。重新整理應用程式即可再次載入。"
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "此 Mac 已註冊為主機。請重新整理清單。"
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "未能更新工作主機。請稍後重試。"
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "請輸入 1 到 80 個字元的主機名稱。"
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "未能清除此 Mac 的註冊資訊。請重新開啟應用程式後再試。"
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "找不到 ACP 介面卡。請安裝 claude-agent-acp 或 codex-acp 後重新檢查。"
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "登入已過期。請重新登入後再註冊。"
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "伺服器未接受此次註冊。請檢查網路和登入狀態後重試。"
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "無法使用此伺服器位址註冊主機。請確認其為 https 位址。"
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "此版本不包含工作主機程式。"
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "註冊未在 90 秒內完成。請檢查網路後重試。"
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "僅可在 macOS 應用程式中開啟工作主機。"
     }
   ],
   "settings.thisSetting.keptPhoto": [

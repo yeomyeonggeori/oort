@@ -593,6 +593,7 @@ export const messageKeys = [
   "auth.callReady.registeredElsewhere",
   "auth.callReady.toolLogin",
   "auth.callReady.toolNotAllowed",
+  "auth.callReady.toolProfileDisabled",
   "auth.claim.expired",
   "auth.claim.invalidLink",
   "auth.claim.passwordRecheck",
@@ -4137,6 +4138,7 @@ export const messageKeys = [
   "onboarding.localAgent.actionConnect",
   "onboarding.localAgent.actionInstallGuide",
   "onboarding.localAgent.actionRecheck",
+  "onboarding.localAgent.actionResume",
   "onboarding.localAgent.aliasConfirm",
   "onboarding.localAgent.aliasConnecting",
   "onboarding.localAgent.aliasDialogDetail",
@@ -4164,6 +4166,7 @@ export const messageKeys = [
   "onboarding.localAgent.statusLoggedIn",
   "onboarding.localAgent.statusNeedsLogin",
   "onboarding.localAgent.statusNotFound",
+  "onboarding.localAgent.statusStepsRemaining",
   "onboarding.localAgent.title",
   "onboarding.localAgent.toolsHeading",
   "onboarding.look.detail",
@@ -4231,6 +4234,58 @@ export const messageKeys = [
   "onboarding.phoneNotificationSample.now",
   "onboarding.phoneNotificationSample.workBody",
   "onboarding.phoneNotificationSample.workTitle",
+  "onboarding.readiness.adapterDetail",
+  "onboarding.readiness.allowlistDetail",
+  "onboarding.readiness.copiedCommand",
+  "onboarding.readiness.copyCommand",
+  "onboarding.readiness.doneDetail",
+  "onboarding.readiness.doneHeading",
+  "onboarding.readiness.doneListLabel",
+  "onboarding.readiness.folderTimedOut",
+  "onboarding.readiness.folderWaiting",
+  "onboarding.readiness.hostNameConflictHint",
+  "onboarding.readiness.hostNameLabel",
+  "onboarding.readiness.hostNoticeAllDevices",
+  "onboarding.readiness.hostNoticeRunHere",
+  "onboarding.readiness.hostNoticeWorkFolder",
+  "onboarding.readiness.hostRegisterAction",
+  "onboarding.readiness.hostRegistering",
+  "onboarding.readiness.hostStartAction",
+  "onboarding.readiness.later",
+  "onboarding.readiness.localToolLoginRequired",
+  "onboarding.readiness.openLoginAction",
+  "onboarding.readiness.otherAccountDetail",
+  "onboarding.readiness.ownershipUnknownDetail",
+  "onboarding.readiness.progressCount",
+  "onboarding.readiness.recheckAction",
+  "onboarding.readiness.remainingSummary",
+  "onboarding.readiness.serverNotAcceptingBanner",
+  "onboarding.readiness.serverNotAcceptingDetail",
+  "onboarding.readiness.sessionChanged",
+  "onboarding.readiness.signingAction",
+  "onboarding.readiness.signingBusy",
+  "onboarding.readiness.signingDetail",
+  "onboarding.readiness.signingPasswordLabel",
+  "onboarding.readiness.signingRelinkAction",
+  "onboarding.readiness.stepAdapter",
+  "onboarding.readiness.stepAllowlist",
+  "onboarding.readiness.stepHostOnline",
+  "onboarding.readiness.stepNotDesktopApp",
+  "onboarding.readiness.stepOtherAccount",
+  "onboarding.readiness.stepQuestionFolder",
+  "onboarding.readiness.stepServerNotAccepting",
+  "onboarding.readiness.stepSigningDevice",
+  "onboarding.readiness.stepToolLogin",
+  "onboarding.readiness.stepToolProfileDisabled",
+  "onboarding.readiness.stepUnknownDetail",
+  "onboarding.readiness.stepWorkHost",
+  "onboarding.readiness.toolLoginRequired",
+  "onboarding.readiness.toolLoginUnknown",
+  "onboarding.readiness.toolProfileDisabledDetail",
+  "onboarding.readiness.toolProfileMemberLimitDetail",
+  "onboarding.readiness.toolProfileUnknownDetail",
+  "onboarding.readiness.upcomingListLabel",
+  "onboarding.readiness.wrongServerToken",
   "onboarding.startCards.agentAction",
   "onboarding.startCards.agentDetail",
   "onboarding.startCards.agentReentry",
@@ -6366,6 +6421,17 @@ export const messageKeys = [
   "settings.themeCard.styleLabel",
   "settings.themeCard.styleUnavailable",
   "settings.thisMac.changed",
+  "settings.thisMac.errorAlreadyRegistered",
+  "settings.thisMac.errorDefault",
+  "settings.thisMac.errorDisplayNameInvalid",
+  "settings.thisMac.errorForgetFailed",
+  "settings.thisMac.errorNoAcpAdapter",
+  "settings.thisMac.errorNotSignedIn",
+  "settings.thisMac.errorRegisterFailed",
+  "settings.thisMac.errorServerUrlInvalid",
+  "settings.thisMac.errorSidecarMissing",
+  "settings.thisMac.errorTimeout",
+  "settings.thisMac.errorUnsupportedPlatform",
   "settings.thisMac.orphanDetail",
   "settings.thisMac.otherAccountChip",
   "settings.thisMac.otherAccountDetail",
@@ -8913,6 +8979,7 @@ export const argumentSpecs = {
   "auth.callReady.registeredElsewhere": {},
   "auth.callReady.toolLogin": {},
   "auth.callReady.toolNotAllowed": {},
+  "auth.callReady.toolProfileDisabled": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
   "auth.claim.passwordRecheck": {},
@@ -13632,6 +13699,7 @@ export const argumentSpecs = {
   "onboarding.localAgent.actionConnect": {},
   "onboarding.localAgent.actionInstallGuide": {},
   "onboarding.localAgent.actionRecheck": {},
+  "onboarding.localAgent.actionResume": {},
   "onboarding.localAgent.aliasConfirm": {},
   "onboarding.localAgent.aliasConnecting": {},
   "onboarding.localAgent.aliasDialogDetail": {},
@@ -13666,6 +13734,10 @@ export const argumentSpecs = {
   "onboarding.localAgent.statusLoggedIn": {},
   "onboarding.localAgent.statusNeedsLogin": {},
   "onboarding.localAgent.statusNotFound": {},
+  "onboarding.localAgent.statusStepsRemaining": {
+    "count": "number",
+    "handle": "string"
+  },
   "onboarding.localAgent.title": {},
   "onboarding.localAgent.toolsHeading": {},
   "onboarding.look.detail": {},
@@ -13760,6 +13832,65 @@ export const argumentSpecs = {
   "onboarding.phoneNotificationSample.now": {},
   "onboarding.phoneNotificationSample.workBody": {},
   "onboarding.phoneNotificationSample.workTitle": {},
+  "onboarding.readiness.adapterDetail": {},
+  "onboarding.readiness.allowlistDetail": {},
+  "onboarding.readiness.copiedCommand": {},
+  "onboarding.readiness.copyCommand": {},
+  "onboarding.readiness.doneDetail": {
+    "handle": "string"
+  },
+  "onboarding.readiness.doneHeading": {},
+  "onboarding.readiness.doneListLabel": {},
+  "onboarding.readiness.folderTimedOut": {},
+  "onboarding.readiness.folderWaiting": {},
+  "onboarding.readiness.hostNameConflictHint": {},
+  "onboarding.readiness.hostNameLabel": {},
+  "onboarding.readiness.hostNoticeAllDevices": {},
+  "onboarding.readiness.hostNoticeRunHere": {},
+  "onboarding.readiness.hostNoticeWorkFolder": {},
+  "onboarding.readiness.hostRegisterAction": {},
+  "onboarding.readiness.hostRegistering": {},
+  "onboarding.readiness.hostStartAction": {},
+  "onboarding.readiness.later": {},
+  "onboarding.readiness.localToolLoginRequired": {},
+  "onboarding.readiness.openLoginAction": {},
+  "onboarding.readiness.otherAccountDetail": {},
+  "onboarding.readiness.ownershipUnknownDetail": {},
+  "onboarding.readiness.progressCount": {
+    "current": "number",
+    "total": "number"
+  },
+  "onboarding.readiness.recheckAction": {},
+  "onboarding.readiness.remainingSummary": {
+    "count": "number"
+  },
+  "onboarding.readiness.serverNotAcceptingBanner": {},
+  "onboarding.readiness.serverNotAcceptingDetail": {},
+  "onboarding.readiness.sessionChanged": {},
+  "onboarding.readiness.signingAction": {},
+  "onboarding.readiness.signingBusy": {},
+  "onboarding.readiness.signingDetail": {},
+  "onboarding.readiness.signingPasswordLabel": {},
+  "onboarding.readiness.signingRelinkAction": {},
+  "onboarding.readiness.stepAdapter": {},
+  "onboarding.readiness.stepAllowlist": {},
+  "onboarding.readiness.stepHostOnline": {},
+  "onboarding.readiness.stepNotDesktopApp": {},
+  "onboarding.readiness.stepOtherAccount": {},
+  "onboarding.readiness.stepQuestionFolder": {},
+  "onboarding.readiness.stepServerNotAccepting": {},
+  "onboarding.readiness.stepSigningDevice": {},
+  "onboarding.readiness.stepToolLogin": {},
+  "onboarding.readiness.stepToolProfileDisabled": {},
+  "onboarding.readiness.stepUnknownDetail": {},
+  "onboarding.readiness.stepWorkHost": {},
+  "onboarding.readiness.toolLoginRequired": {},
+  "onboarding.readiness.toolLoginUnknown": {},
+  "onboarding.readiness.toolProfileDisabledDetail": {},
+  "onboarding.readiness.toolProfileMemberLimitDetail": {},
+  "onboarding.readiness.toolProfileUnknownDetail": {},
+  "onboarding.readiness.upcomingListLabel": {},
+  "onboarding.readiness.wrongServerToken": {},
   "onboarding.startCards.agentAction": {},
   "onboarding.startCards.agentDetail": {},
   "onboarding.startCards.agentReentry": {},
@@ -16524,6 +16655,17 @@ export const argumentSpecs = {
   "settings.themeCard.styleLabel": {},
   "settings.themeCard.styleUnavailable": {},
   "settings.thisMac.changed": {},
+  "settings.thisMac.errorAlreadyRegistered": {},
+  "settings.thisMac.errorDefault": {},
+  "settings.thisMac.errorDisplayNameInvalid": {},
+  "settings.thisMac.errorForgetFailed": {},
+  "settings.thisMac.errorNoAcpAdapter": {},
+  "settings.thisMac.errorNotSignedIn": {},
+  "settings.thisMac.errorRegisterFailed": {},
+  "settings.thisMac.errorServerUrlInvalid": {},
+  "settings.thisMac.errorSidecarMissing": {},
+  "settings.thisMac.errorTimeout": {},
+  "settings.thisMac.errorUnsupportedPlatform": {},
   "settings.thisMac.orphanDetail": {},
   "settings.thisMac.otherAccountChip": {
     "account": "string"
@@ -19656,6 +19798,7 @@ export interface MessageArgs {
   "auth.callReady.registeredElsewhere": Record<string, never>;
   "auth.callReady.toolLogin": Record<string, never>;
   "auth.callReady.toolNotAllowed": Record<string, never>;
+  "auth.callReady.toolProfileDisabled": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
   "auth.claim.passwordRecheck": Record<string, never>;
@@ -23200,6 +23343,7 @@ export interface MessageArgs {
   "onboarding.localAgent.actionConnect": Record<string, never>;
   "onboarding.localAgent.actionInstallGuide": Record<string, never>;
   "onboarding.localAgent.actionRecheck": Record<string, never>;
+  "onboarding.localAgent.actionResume": Record<string, never>;
   "onboarding.localAgent.aliasConfirm": Record<string, never>;
   "onboarding.localAgent.aliasConnecting": Record<string, never>;
   "onboarding.localAgent.aliasDialogDetail": Record<string, never>;
@@ -23227,6 +23371,7 @@ export interface MessageArgs {
   "onboarding.localAgent.statusLoggedIn": Record<string, never>;
   "onboarding.localAgent.statusNeedsLogin": Record<string, never>;
   "onboarding.localAgent.statusNotFound": Record<string, never>;
+  "onboarding.localAgent.statusStepsRemaining": { count: number; handle: string };
   "onboarding.localAgent.title": Record<string, never>;
   "onboarding.localAgent.toolsHeading": Record<string, never>;
   "onboarding.look.detail": Record<string, never>;
@@ -23294,6 +23439,58 @@ export interface MessageArgs {
   "onboarding.phoneNotificationSample.now": Record<string, never>;
   "onboarding.phoneNotificationSample.workBody": Record<string, never>;
   "onboarding.phoneNotificationSample.workTitle": Record<string, never>;
+  "onboarding.readiness.adapterDetail": Record<string, never>;
+  "onboarding.readiness.allowlistDetail": Record<string, never>;
+  "onboarding.readiness.copiedCommand": Record<string, never>;
+  "onboarding.readiness.copyCommand": Record<string, never>;
+  "onboarding.readiness.doneDetail": { handle: string };
+  "onboarding.readiness.doneHeading": Record<string, never>;
+  "onboarding.readiness.doneListLabel": Record<string, never>;
+  "onboarding.readiness.folderTimedOut": Record<string, never>;
+  "onboarding.readiness.folderWaiting": Record<string, never>;
+  "onboarding.readiness.hostNameConflictHint": Record<string, never>;
+  "onboarding.readiness.hostNameLabel": Record<string, never>;
+  "onboarding.readiness.hostNoticeAllDevices": Record<string, never>;
+  "onboarding.readiness.hostNoticeRunHere": Record<string, never>;
+  "onboarding.readiness.hostNoticeWorkFolder": Record<string, never>;
+  "onboarding.readiness.hostRegisterAction": Record<string, never>;
+  "onboarding.readiness.hostRegistering": Record<string, never>;
+  "onboarding.readiness.hostStartAction": Record<string, never>;
+  "onboarding.readiness.later": Record<string, never>;
+  "onboarding.readiness.localToolLoginRequired": Record<string, never>;
+  "onboarding.readiness.openLoginAction": Record<string, never>;
+  "onboarding.readiness.otherAccountDetail": Record<string, never>;
+  "onboarding.readiness.ownershipUnknownDetail": Record<string, never>;
+  "onboarding.readiness.progressCount": { current: number; total: number };
+  "onboarding.readiness.recheckAction": Record<string, never>;
+  "onboarding.readiness.remainingSummary": { count: number };
+  "onboarding.readiness.serverNotAcceptingBanner": Record<string, never>;
+  "onboarding.readiness.serverNotAcceptingDetail": Record<string, never>;
+  "onboarding.readiness.sessionChanged": Record<string, never>;
+  "onboarding.readiness.signingAction": Record<string, never>;
+  "onboarding.readiness.signingBusy": Record<string, never>;
+  "onboarding.readiness.signingDetail": Record<string, never>;
+  "onboarding.readiness.signingPasswordLabel": Record<string, never>;
+  "onboarding.readiness.signingRelinkAction": Record<string, never>;
+  "onboarding.readiness.stepAdapter": Record<string, never>;
+  "onboarding.readiness.stepAllowlist": Record<string, never>;
+  "onboarding.readiness.stepHostOnline": Record<string, never>;
+  "onboarding.readiness.stepNotDesktopApp": Record<string, never>;
+  "onboarding.readiness.stepOtherAccount": Record<string, never>;
+  "onboarding.readiness.stepQuestionFolder": Record<string, never>;
+  "onboarding.readiness.stepServerNotAccepting": Record<string, never>;
+  "onboarding.readiness.stepSigningDevice": Record<string, never>;
+  "onboarding.readiness.stepToolLogin": Record<string, never>;
+  "onboarding.readiness.stepToolProfileDisabled": Record<string, never>;
+  "onboarding.readiness.stepUnknownDetail": Record<string, never>;
+  "onboarding.readiness.stepWorkHost": Record<string, never>;
+  "onboarding.readiness.toolLoginRequired": Record<string, never>;
+  "onboarding.readiness.toolLoginUnknown": Record<string, never>;
+  "onboarding.readiness.toolProfileDisabledDetail": Record<string, never>;
+  "onboarding.readiness.toolProfileMemberLimitDetail": Record<string, never>;
+  "onboarding.readiness.toolProfileUnknownDetail": Record<string, never>;
+  "onboarding.readiness.upcomingListLabel": Record<string, never>;
+  "onboarding.readiness.wrongServerToken": Record<string, never>;
   "onboarding.startCards.agentAction": Record<string, never>;
   "onboarding.startCards.agentDetail": Record<string, never>;
   "onboarding.startCards.agentReentry": Record<string, never>;
@@ -25429,6 +25626,17 @@ export interface MessageArgs {
   "settings.themeCard.styleLabel": Record<string, never>;
   "settings.themeCard.styleUnavailable": Record<string, never>;
   "settings.thisMac.changed": Record<string, never>;
+  "settings.thisMac.errorAlreadyRegistered": Record<string, never>;
+  "settings.thisMac.errorDefault": Record<string, never>;
+  "settings.thisMac.errorDisplayNameInvalid": Record<string, never>;
+  "settings.thisMac.errorForgetFailed": Record<string, never>;
+  "settings.thisMac.errorNoAcpAdapter": Record<string, never>;
+  "settings.thisMac.errorNotSignedIn": Record<string, never>;
+  "settings.thisMac.errorRegisterFailed": Record<string, never>;
+  "settings.thisMac.errorServerUrlInvalid": Record<string, never>;
+  "settings.thisMac.errorSidecarMissing": Record<string, never>;
+  "settings.thisMac.errorTimeout": Record<string, never>;
+  "settings.thisMac.errorUnsupportedPlatform": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;
   "settings.thisMac.otherAccountChip": { account: string };
   "settings.thisMac.otherAccountDetail": Record<string, never>;

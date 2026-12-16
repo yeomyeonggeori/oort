@@ -965,5 +965,16 @@
   "settings.doorbell.wizardOpenButton": "設定門鈴（選用）",
   "settings.doorbell.wizardSkipButton": "略過",
   "settings.doorbell.wizardDoneButton": "完成",
-  "settings.doorbell.connectPromptHint": "收到門鈴（webhook）訊號時，即使沒有訊息內容或待辦數量，也請立即檢查 oort inbox。"
+  "settings.doorbell.connectPromptHint": "收到門鈴（webhook）訊號時，即使沒有訊息內容或待辦數量，也請立即檢查 oort inbox。",
+  "settings.thisMac.errorNoAcpAdapter": "找不到 ACP 介面卡。請安裝 claude-agent-acp 或 codex-acp 後重新檢查。",
+  "settings.thisMac.errorAlreadyRegistered": "此 Mac 已註冊為主機。請重新整理清單。",
+  "settings.thisMac.errorNotSignedIn": "登入已過期。請重新登入後再註冊。",
+  "settings.thisMac.errorServerUrlInvalid": "無法使用此伺服器位址註冊主機。請確認其為 https 位址。",
+  "settings.thisMac.errorDisplayNameInvalid": "請輸入 1 到 80 個字元的主機名稱。",
+  "settings.thisMac.errorSidecarMissing": "此版本不包含工作主機程式。",
+  "settings.thisMac.errorTimeout": "註冊未在 90 秒內完成。請檢查網路後重試。",
+  "settings.thisMac.errorRegisterFailed": "伺服器未接受此次註冊。請檢查網路和登入狀態後重試。",
+  "settings.thisMac.errorForgetFailed": "未能清除此 Mac 的註冊資訊。請重新開啟應用程式後再試。",
+  "settings.thisMac.errorUnsupportedPlatform": "僅可在 macOS 應用程式中開啟工作主機。",
+  "settings.thisMac.errorDefault": "未能更新工作主機。請稍後重試。"
 }

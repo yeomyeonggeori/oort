@@ -1786,6 +1786,12 @@ export const catalog: MessageCatalog = {
       "value": "El host de trabajo de tu Mac no permite esta herramienta. Vuelve a registrar el host de trabajo."
     }
   ],
+  "auth.callReady.toolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,
@@ -9716,6 +9722,12 @@ export const catalog: MessageCatalog = {
       "value": "Volver a comprobar"
     }
   ],
+  "onboarding.localAgent.actionResume": [
+    {
+      "type": 0,
+      "value": "Continuar configuración"
+    }
+  ],
   "onboarding.localAgent.aliasConfirm": [
     {
       "type": 0,
@@ -9892,6 +9904,53 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No encontrada"
+    }
+  ],
+  "onboarding.localAgent.statusStepsRemaining": [
+    {
+      "type": 0,
+      "value": "Alias creado (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") · faltan "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "paso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pasos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "onboarding.localAgent.title": [
@@ -10258,6 +10317,369 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los agentes que conectes en la app de Mac aparecen aquí."
+    }
+  ],
+  "onboarding.readiness.adapterDetail": [
+    {
+      "type": 0,
+      "value": "No se encontró un adaptador ACP en esta Mac. Copia el comando, instálalo en la terminal y vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.allowlistDetail": [
+    {
+      "type": 0,
+      "value": "Esta herramienta no está en la lista permitida del host. Actualiza el host en Configuración › Dispositivos."
+    }
+  ],
+  "onboarding.readiness.copiedCommand": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "onboarding.readiness.copyCommand": [
+    {
+      "type": 0,
+      "value": "Copiar comando"
+    }
+  ],
+  "onboarding.readiness.doneDetail": [
+    {
+      "type": 0,
+      "value": "Ya puedes llamar a @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " en un canal para recibir tu primera respuesta."
+    }
+  ],
+  "onboarding.readiness.doneHeading": [
+    {
+      "type": 0,
+      "value": "Listo para llamar"
+    }
+  ],
+  "onboarding.readiness.doneListLabel": [
+    {
+      "type": 0,
+      "value": "Pasos completados"
+    }
+  ],
+  "onboarding.readiness.folderTimedOut": [
+    {
+      "type": 0,
+      "value": "La señal de la carpeta de consultas aún no llega. Vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.folderWaiting": [
+    {
+      "type": 0,
+      "value": "Preparando el host de trabajo. Esperando la señal de la carpeta de consultas."
+    }
+  ],
+  "onboarding.readiness.hostNameConflictHint": [
+    {
+      "type": 0,
+      "value": "Ya existe un host con ese nombre. Escribe otro nombre."
+    }
+  ],
+  "onboarding.readiness.hostNameLabel": [
+    {
+      "type": 0,
+      "value": "Nombre del host de trabajo"
+    }
+  ],
+  "onboarding.readiness.hostNoticeAllDevices": [
+    {
+      "type": 0,
+      "value": "Las notificaciones llegan a todos tus dispositivos."
+    }
+  ],
+  "onboarding.readiness.hostNoticeRunHere": [
+    {
+      "type": 0,
+      "value": "Las tareas que asignes se ejecutan en esta Mac."
+    }
+  ],
+  "onboarding.readiness.hostNoticeWorkFolder": [
+    {
+      "type": 0,
+      "value": "Solo trabaja dentro de la carpeta de trabajo definida."
+    }
+  ],
+  "onboarding.readiness.hostRegisterAction": [
+    {
+      "type": 0,
+      "value": "Registrar esta Mac como host de trabajo"
+    }
+  ],
+  "onboarding.readiness.hostRegistering": [
+    {
+      "type": 0,
+      "value": "Registrando…"
+    }
+  ],
+  "onboarding.readiness.hostStartAction": [
+    {
+      "type": 0,
+      "value": "Iniciar host de trabajo"
+    }
+  ],
+  "onboarding.readiness.later": [
+    {
+      "type": 0,
+      "value": "Más tarde"
+    }
+  ],
+  "onboarding.readiness.localToolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Se requiere iniciar sesión o la sesión de esta herramienta expiró en esta Mac. Inicia sesión y vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.openLoginAction": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión"
+    }
+  ],
+  "onboarding.readiness.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "Esta Mac ya está registrada como host de trabajo por otra cuenta."
+    }
+  ],
+  "onboarding.readiness.ownershipUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar la propiedad del host de trabajo en esta Mac. Vuelve a comprobarlo."
+    }
+  ],
+  "onboarding.readiness.progressCount": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "onboarding.readiness.recheckAction": [
+    {
+      "type": 0,
+      "value": "Comprobar de nuevo"
+    }
+  ],
+  "onboarding.readiness.remainingSummary": [
+    {
+      "type": 0,
+      "value": "Faltan "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "paso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pasos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingBanner": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no acepta llamadas firmadas a tu computadora."
+    }
+  ],
+  "onboarding.readiness.serverNotAcceptingDetail": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no acepta llamadas firmadas a tu computadora. Contacta al administrador."
+    }
+  ],
+  "onboarding.readiness.sessionChanged": [
+    {
+      "type": 0,
+      "value": "El registro se detuvo porque cambió la cuenta o el espacio de trabajo. Inténtalo de nuevo."
+    }
+  ],
+  "onboarding.readiness.signingAction": [
+    {
+      "type": 0,
+      "value": "Registrar dispositivo de firma"
+    }
+  ],
+  "onboarding.readiness.signingBusy": [
+    {
+      "type": 0,
+      "value": "Comprobando…"
+    }
+  ],
+  "onboarding.readiness.signingDetail": [
+    {
+      "type": 0,
+      "value": "Vuelve a escribir tu contraseña y confirma en el sistema y con Touch ID para registrar esta Mac. No guardamos tu contraseña."
+    }
+  ],
+  "onboarding.readiness.signingPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Contraseña de la cuenta"
+    }
+  ],
+  "onboarding.readiness.signingRelinkAction": [
+    {
+      "type": 0,
+      "value": "Reconectar dispositivo de firma"
+    }
+  ],
+  "onboarding.readiness.stepAdapter": [
+    {
+      "type": 0,
+      "value": "Comprobar adaptador ACP"
+    }
+  ],
+  "onboarding.readiness.stepAllowlist": [
+    {
+      "type": 0,
+      "value": "Comprobar lista permitida del host"
+    }
+  ],
+  "onboarding.readiness.stepHostOnline": [
+    {
+      "type": 0,
+      "value": "Comprobar conexión del host"
+    }
+  ],
+  "onboarding.readiness.stepNotDesktopApp": [
+    {
+      "type": 0,
+      "value": "Abrir en la app de Mac"
+    }
+  ],
+  "onboarding.readiness.stepOtherAccount": [
+    {
+      "type": 0,
+      "value": "Mac usada por otra cuenta"
+    }
+  ],
+  "onboarding.readiness.stepQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Esperar señal de carpeta de consultas"
+    }
+  ],
+  "onboarding.readiness.stepServerNotAccepting": [
+    {
+      "type": 0,
+      "value": "Comprobar llamadas firmadas del servidor"
+    }
+  ],
+  "onboarding.readiness.stepSigningDevice": [
+    {
+      "type": 0,
+      "value": "Registrar dispositivo de firma"
+    }
+  ],
+  "onboarding.readiness.stepToolLogin": [
+    {
+      "type": 0,
+      "value": "Inicio de sesión de herramienta del host"
+    }
+  ],
+  "onboarding.readiness.stepToolProfileDisabled": [
+    {
+      "type": 0,
+      "value": "Verificar permiso del administrador"
+    }
+  ],
+  "onboarding.readiness.stepUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar el estado de este paso. Vuelve a comprobarlo."
+    }
+  ],
+  "onboarding.readiness.stepWorkHost": [
+    {
+      "type": 0,
+      "value": "Registrar esta Mac como host de trabajo"
+    }
+  ],
+  "onboarding.readiness.toolLoginRequired": [
+    {
+      "type": 0,
+      "value": "Esta herramienta requiere iniciar sesión en el entorno propio del host de trabajo."
+    }
+  ],
+  "onboarding.readiness.toolLoginUnknown": [
+    {
+      "type": 0,
+      "value": "Aún no se pudo verificar el inicio de sesión de esta herramienta desde el host."
+    }
+  ],
+  "onboarding.readiness.toolProfileDisabledDetail": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+    }
+  ],
+  "onboarding.readiness.toolProfileMemberLimitDetail": [
+    {
+      "type": 0,
+      "value": "Los miembros estándar no pueden verificar las políticas de herramientas del espacio de trabajo en esta pantalla. Pide al administrador que confirme si esta herramienta está habilitada."
+    }
+  ],
+  "onboarding.readiness.toolProfileUnknownDetail": [
+    {
+      "type": 0,
+      "value": "Todavía no se pudo verificar si el administrador permite esta herramienta. Vuelve a comprobarlo."
+    }
+  ],
+  "onboarding.readiness.upcomingListLabel": [
+    {
+      "type": 0,
+      "value": "Siguientes pasos"
+    }
+  ],
+  "onboarding.readiness.wrongServerToken": [
+    {
+      "type": 0,
+      "value": "No se envió el registro porque la sesión pertenece a otro servidor."
     }
   ],
   "onboarding.startCards.agentAction": [
@@ -16812,6 +17234,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se pudo cargar la lista de temas. Recarga la app para volver a intentarlo."
+    }
+  ],
+  "settings.thisMac.errorAlreadyRegistered": [
+    {
+      "type": 0,
+      "value": "Esta Mac ya está registrada como host. Vuelve a cargar la lista."
+    }
+  ],
+  "settings.thisMac.errorDefault": [
+    {
+      "type": 0,
+      "value": "No se pudo actualizar el host de trabajo. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "settings.thisMac.errorDisplayNameInvalid": [
+    {
+      "type": 0,
+      "value": "Escribe un nombre de host de entre 1 y 80 caracteres."
+    }
+  ],
+  "settings.thisMac.errorForgetFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo borrar el registro de esta Mac. Vuelve a abrir la aplicación e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorNoAcpAdapter": [
+    {
+      "type": 0,
+      "value": "No se encontró ningún adaptador ACP. Instala claude-agent-acp o codex-acp y vuelve a comprobar."
+    }
+  ],
+  "settings.thisMac.errorNotSignedIn": [
+    {
+      "type": 0,
+      "value": "Tu sesión expiró. Vuelve a iniciar sesión antes de registrar."
+    }
+  ],
+  "settings.thisMac.errorRegisterFailed": [
+    {
+      "type": 0,
+      "value": "El servidor no aceptó el registro. Revisa tu red y tu sesión e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorServerUrlInvalid": [
+    {
+      "type": 0,
+      "value": "No se puede registrar un host con esta dirección de servidor. Comprueba que use https."
+    }
+  ],
+  "settings.thisMac.errorSidecarMissing": [
+    {
+      "type": 0,
+      "value": "Esta compilación no incluye el programa de host de trabajo."
+    }
+  ],
+  "settings.thisMac.errorTimeout": [
+    {
+      "type": 0,
+      "value": "El registro no terminó en 90 segundos. Revisa tu red e inténtalo de nuevo."
+    }
+  ],
+  "settings.thisMac.errorUnsupportedPlatform": [
+    {
+      "type": 0,
+      "value": "El host de trabajo solo se puede activar en la aplicación de macOS."
     }
   ],
   "settings.thisSetting.keptPhoto": [

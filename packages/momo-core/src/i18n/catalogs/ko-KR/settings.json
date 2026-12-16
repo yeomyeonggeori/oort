@@ -1557,5 +1557,16 @@
   "settings.doorbell.wizardOpenButton": "초인종 설정 (선택)",
   "settings.doorbell.wizardSkipButton": "건너뛰기",
   "settings.doorbell.wizardDoneButton": "완료",
-  "settings.doorbell.connectPromptHint": "초인종(webhook) 신호가 오면 글 내용이나 대기 건수가 없더라도 바로 oort inbox를 확인해 줘."
+  "settings.doorbell.connectPromptHint": "초인종(webhook) 신호가 오면 글 내용이나 대기 건수가 없더라도 바로 oort inbox를 확인해 줘.",
+  "settings.thisMac.errorNoAcpAdapter": "ACP 어댑터를 찾지 못했어요. claude-agent-acp나 codex-acp를 설치한 뒤 다시 확인하세요.",
+  "settings.thisMac.errorAlreadyRegistered": "이 맥은 이미 호스트로 등록돼 있어요. 목록을 다시 불러오세요.",
+  "settings.thisMac.errorNotSignedIn": "로그인이 만료됐어요. 다시 로그인한 뒤 등록하세요.",
+  "settings.thisMac.errorServerUrlInvalid": "이 서버 주소로는 호스트를 등록할 수 없어요. https 주소인지 확인하세요.",
+  "settings.thisMac.errorDisplayNameInvalid": "호스트 이름은 1자 이상 80자 이하로 적어 주세요.",
+  "settings.thisMac.errorSidecarMissing": "이 빌드에는 작업 호스트 프로그램이 없어요.",
+  "settings.thisMac.errorTimeout": "등록이 90초 안에 끝나지 않았어요. 네트워크를 확인하고 다시 시도하세요.",
+  "settings.thisMac.errorRegisterFailed": "서버가 등록을 받지 않았어요. 네트워크와 로그인 상태를 확인하고 다시 시도하세요.",
+  "settings.thisMac.errorForgetFailed": "이 맥의 등록 정보를 지우지 못했어요. 앱을 다시 연 뒤 시도하세요.",
+  "settings.thisMac.errorUnsupportedPlatform": "작업 호스트는 macOS 앱에서만 켤 수 있어요.",
+  "settings.thisMac.errorDefault": "작업 호스트를 바꾸지 못했어요. 잠시 뒤 다시 시도하세요."
 }
