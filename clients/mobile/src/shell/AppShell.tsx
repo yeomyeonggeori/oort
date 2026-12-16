@@ -382,8 +382,8 @@ export function Shell({
     [],
   );
   const onOpenIncomingAddress = useCallback(
-    (installationId: string, label: string) =>
-      dispatch({type: 'openIncomingAddress', installationId, label}),
+    (installationId: string) =>
+      dispatch({type: 'openIncomingAddress', installationId}),
     [],
   );
   const onOpenOutgoingNotifications = useCallback(
@@ -391,19 +391,23 @@ export function Shell({
     [],
   );
   const onOpenOutgoingNotification = useCallback(
-    (subscriptionId: string, title: string) =>
-      dispatch({type: 'openOutgoingNotification', subscriptionId, title}),
+    (subscriptionId: string) =>
+      dispatch({type: 'openOutgoingNotification', subscriptionId}),
     [],
   );
-  // 공간이나 계정이 바뀌면 열려 있던 외부 연결 주소·알림 층을 즉시 닫아 앞 기록 노출을 막는다(#7473).
+  // 공간이나 계정이 바뀌면 렌더 시점부터 외부 연결 주소·알림 층을 즉시 가리고
+  // 뒤이어 nav 상태도 비워 전환 프레임의 앞 기록 노출을 막는다(#7473).
   const sessionScopeKey = `${workspaceId}|${member.id}`;
-  const prevSessionScopeRef = useRef(sessionScopeKey);
+  const [activeExternalWebhooksScope, setActiveExternalWebhooksScope] =
+    useState(sessionScopeKey);
+  const externalWebhooksScopeMatches =
+    activeExternalWebhooksScope === sessionScopeKey;
   useEffect(() => {
-    if (prevSessionScopeRef.current !== sessionScopeKey) {
-      prevSessionScopeRef.current = sessionScopeKey;
+    if (activeExternalWebhooksScope !== sessionScopeKey) {
+      setActiveExternalWebhooksScope(sessionScopeKey);
       dispatch({type: 'closeExternalWebhooks'});
     }
-  }, [sessionScopeKey]);
+  }, [activeExternalWebhooksScope, sessionScopeKey]);
   const onOpenHostedConnection = useCallback(
     (connection: OpenHostedConnection) =>
       dispatch({type: 'openHostedConnection', connection}),
@@ -885,7 +889,7 @@ export function Shell({
       ) : null}
 
       {/* 「받는 주소」 읽기 전용 층(wh-U6 #7473). 소유자·관리자 전용, 쓰기·복사 0개. */}
-      {nav.incomingAddresses ? (
+      {externalWebhooksScopeMatches && nav.incomingAddresses ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={nav.incomingAddresses.kind === 'list'}
           style={styles.overlay}
@@ -901,7 +905,7 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {nav.incomingAddresses?.kind === 'detail' ? (
+      {externalWebhooksScopeMatches && nav.incomingAddresses?.kind === 'detail' ? (
         <EdgeSwipeBack
           accessibilityViewIsModal
           style={styles.overlay}
@@ -910,7 +914,6 @@ export function Shell({
           <TopBandSurfaceScope surfaceId="layer:incomingAddressDetail">
             <IncomingAddressDetailScreen
               installationId={nav.incomingAddresses.installationId}
-              label={nav.incomingAddresses.label}
               onBack={onBack}
             />
           </TopBandSurfaceScope>
@@ -918,7 +921,7 @@ export function Shell({
       ) : null}
 
       {/* 「보내는 알림」 읽기 전용 층(wh-U6 #7473). 소유자·관리자 전용, 쓰기·복사 0개. */}
-      {nav.outgoingNotifications ? (
+      {externalWebhooksScopeMatches && nav.outgoingNotifications ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={nav.outgoingNotifications.kind === 'list'}
           style={styles.overlay}
@@ -934,7 +937,7 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {nav.outgoingNotifications?.kind === 'detail' ? (
+      {externalWebhooksScopeMatches && nav.outgoingNotifications?.kind === 'detail' ? (
         <EdgeSwipeBack
           accessibilityViewIsModal
           style={styles.overlay}
@@ -943,7 +946,6 @@ export function Shell({
           <TopBandSurfaceScope surfaceId="layer:outgoingNotificationDetail">
             <OutgoingNotificationDetailScreen
               subscriptionId={nav.outgoingNotifications.subscriptionId}
-              title={nav.outgoingNotifications.title}
               onBack={onBack}
             />
           </TopBandSurfaceScope>

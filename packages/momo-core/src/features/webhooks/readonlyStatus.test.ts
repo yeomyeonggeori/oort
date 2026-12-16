@@ -61,13 +61,16 @@ const CH_PUBLIC = "019f9b10-0000-7000-8000-000000000201";
 const CH_PRIVATE_IN = "019f9b10-0000-7000-8000-000000000202";
 const CH_PRIVATE_OUT = "019f9b10-0000-7000-8000-000000000203";
 const CH_DM = "019f9b10-0000-7000-8000-000000000204";
+const CH_PUBLIC_UNJOINED = "019f9b10-0000-7000-8000-000000000205";
+const CH_ARCHIVED = "019f9b10-0000-7000-8000-000000000206";
 const INST_1 = "019f9b10-0000-7000-8000-0000000009a1";
 const SUB_1 = "019f9b10-0000-7000-8000-0000000008b1";
 
-const SECRET_MARKER = "whsec_9f2c4a71b0e84d6fa3c1d5e7b28f0a46";
-const SLACK_SECRET_URL = "https://hooks.slack.com/services/T01SECRET/B02SECRET/X99SUPERSECRETTOKEN";
-const DISCORD_SECRET_URL = "https://discord.com/api/webhooks/1234567890/SUPER_SECRET_DISCORD_TOKEN";
-const INCOMING_SECRET_URL = "/hooks/T0AB1CD2EF3GH4IJ5KL6MN7OP";
+const SECRET_MARKER = "whsec_00000000000000000000000000000000";
+const SLACK_SECRET_URL = "https://hooks.slack.com/services/00000000/00000000/0000000000000000";
+const DISCORD_SECRET_URL = "https://discord.com/api/webhooks/0000000000/000000000000000000000000";
+const INCOMING_SECRET_URL = "/hooks/000000000000000000000000";
+const GENERIC_PATH_SECRET = "000000000000000000000000";
 const BODY_MARKER = "CONFIDENTIAL_MESSAGE_BODY_SHOULD_NEVER_LEAK";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -297,21 +300,38 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     expect(JSON.stringify(incoming)).not.toContain(INCOMING_SECRET_URL);
     expect(JSON.stringify(incoming)).not.toContain(BODY_MARKER);
 
-    // Slack/Discord secret URLs are never returned raw even if urlMasked is missing or poisoned
+    // Slack/Discord and generic-format URLs only ever return a verified masked label or host only
     expect(sanitizeOutgoingDestination("slack", SLACK_SECRET_URL)).toBe("hooks.slack.com");
-    expect(sanitizeOutgoingDestination("slack", SLACK_SECRET_URL, "hooks.slack.com/••••9f2a")).toBe(
-      "hooks.slack.com/••••9f2a"
+    expect(sanitizeOutgoingDestination("slack", SLACK_SECRET_URL, "hooks.slack.com/••••0000")).toBe(
+      "hooks.slack.com/••••0000"
     );
     expect(sanitizeOutgoingDestination("discord", DISCORD_SECRET_URL)).toBe("discord.com");
     expect(
       sanitizeOutgoingDestination(
         "oort",
-        "https://admin:SUPER_PASS@hooks.example.com/oort/events?token=QUERY_SECRET#frag"
+        `https://admin:00000000000000000000@hooks.example.com/oort/events?token=0000000000000000000000#frag`
       )
-    ).toBe("https://hooks.example.com/oort/events");
-    expect(
-      sanitizeOutgoingDestination("oort", "https://hooks.example.com/hooks/RAW_SECRET_TOKEN")
     ).toBe("hooks.example.com");
+    expect(
+      sanitizeOutgoingDestination("oort", `https://hooks.example.com/hooks/${GENERIC_PATH_SECRET}`)
+    ).toBe("hooks.example.com");
+    // High 2 regression: generic non-/hooks/ path carrying a secret token strips path & token, leaving only host
+    const genericSanitized = sanitizeOutgoingDestination(
+      "oort",
+      `https://notify.example.com/v1/ingest/${GENERIC_PATH_SECRET}/callback`,
+      `https://notify.example.com/v1/ingest/${GENERIC_PATH_SECRET}`
+    );
+    expect(genericSanitized).toBe("notify.example.com");
+    expect(genericSanitized).not.toContain(GENERIC_PATH_SECRET);
+    expect(genericSanitized).not.toContain("/v1/ingest");
+    // Verified masked label is accepted on generic format too
+    expect(
+      sanitizeOutgoingDestination(
+        "oort",
+        `https://notify.example.com/v1/ingest/${GENERIC_PATH_SECRET}`,
+        "notify.example.com/••••0000"
+      )
+    ).toBe("notify.example.com/••••0000");
 
     // Cross-workspace outgoing notification throws WireShapeError
     expect(() =>
@@ -402,7 +422,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             workspaceId: WS_A,
             format: "slack",
             url: SLACK_SECRET_URL,
-            urlMasked: "hooks.slack.com/••••9f2a",
+            urlMasked: "hooks.slack.com/••••0000",
             eventKinds: ["mention"],
             scope: "channel",
             channelIds: [CH_PRIVATE_IN],
@@ -417,7 +437,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             workspaceId: WS_A,
             format: "discord",
             url: DISCORD_SECRET_URL,
-            urlMasked: "discord.com/••••1a2b",
+            urlMasked: "discord.com/••••0000",
             eventKinds: ["mention"],
             scope: "channel",
             channelIds: [CH_PRIVATE_OUT],
@@ -435,6 +455,140 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     expect(visibleOutgoing.map((r) => r.id)).toEqual([
       "019f9b10-0000-7000-8000-000000000101",
       "019f9b10-0000-7000-8000-000000000102",
+    ]);
+  });
+
+  it("hides left or unjoined channels immediately when real server responses omit channelKind, while keeping explicitly public unjoined channels", () => {
+    const joinedBeforeLeave = [
+      { id: CH_PUBLIC, kind: "public", name: "general" },
+      { id: CH_PRIVATE_IN, kind: "private", name: "secret-in" },
+      { id: CH_ARCHIVED, kind: "public", name: "old-public", archivedAtMs: 1_700_000_000_000 },
+    ];
+    const joinedAfterLeave = [
+      { id: CH_PUBLIC, kind: "public", name: "general" },
+      { id: CH_ARCHIVED, kind: "public", name: "old-public", archivedAtMs: 1_700_000_000_000 },
+    ];
+
+    // Real engine WebhookInstallationDto omits channelKind and workspaceId
+    const incomingRealShape = parseIncomingAddresses(
+      {
+        installations: [
+          {
+            id: "019f9b10-0000-7000-8000-000000000201",
+            channelId: CH_PUBLIC,
+            authorMemberId: "019f9b10-0000-7000-8000-000000000101",
+            mode: "native",
+            label: "공개 주소",
+            status: "active",
+            createdAtMs: 5000,
+            updatedAtMs: 5000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000202",
+            channelId: CH_PRIVATE_IN,
+            authorMemberId: "019f9b10-0000-7000-8000-000000000101",
+            mode: "native",
+            label: "비공개 채널 주소(종류 미기재)",
+            status: "active",
+            createdAtMs: 4000,
+            updatedAtMs: 4000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000203",
+            channelId: CH_PUBLIC_UNJOINED,
+            channelKind: "public",
+            mode: "native",
+            label: "미가입 공개 주소(명시적 공개)",
+            status: "active",
+            createdAtMs: 3000,
+            updatedAtMs: 3000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000204",
+            channelId: CH_ARCHIVED,
+            channelKind: "public",
+            mode: "native",
+            label: "보관된 공개 주소",
+            status: "active",
+            createdAtMs: 2000,
+            updatedAtMs: 2000,
+          },
+        ],
+      },
+      WS_A
+    );
+
+    expect(
+      filterVisibleIncomingAddresses(incomingRealShape, joinedBeforeLeave).map((r) => r.label)
+    ).toEqual(["공개 주소", "비공개 채널 주소(종류 미기재)", "미가입 공개 주소(명시적 공개)"]);
+
+    // Channel leave reflected before installations list refetches -> immediately hidden
+    expect(
+      filterVisibleIncomingAddresses(incomingRealShape, joinedAfterLeave).map((r) => r.label)
+    ).toEqual(["공개 주소", "미가입 공개 주소(명시적 공개)"]);
+
+    // Channel-scoped outgoing notifications without channelKind/privateChannel
+    const outgoingRealShape = parseOutgoingNotifications(
+      {
+        eventSubscriptions: [
+          {
+            id: "019f9b10-0000-7000-8000-000000000301",
+            workspaceId: WS_A,
+            format: "oort",
+            url: "https://ws.example.com/events",
+            eventKinds: ["mention"],
+            scope: "workspace",
+            enabled: true,
+            deliveryFailureCount: 0,
+            createdAtMs: 4000,
+            updatedAtMs: 4000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000302",
+            workspaceId: WS_A,
+            format: "slack",
+            url: SLACK_SECRET_URL,
+            urlMasked: "hooks.slack.com/••••0000",
+            eventKinds: ["mention"],
+            scope: "channel",
+            channelIds: [CH_PRIVATE_IN],
+            enabled: true,
+            deliveryFailureCount: 0,
+            createdAtMs: 3000,
+            updatedAtMs: 3000,
+          },
+          {
+            id: "019f9b10-0000-7000-8000-000000000303",
+            workspaceId: WS_A,
+            format: "oort",
+            url: "https://public.example.com/events",
+            eventKinds: ["mention"],
+            scope: "channel",
+            channelIds: [CH_PUBLIC_UNJOINED],
+            channelKind: "public",
+            enabled: true,
+            deliveryFailureCount: 0,
+            createdAtMs: 2000,
+            updatedAtMs: 2000,
+          },
+        ],
+      },
+      WS_A
+    );
+
+    expect(
+      filterVisibleOutgoingNotifications(outgoingRealShape, joinedBeforeLeave).map((r) => r.id)
+    ).toEqual([
+      "019f9b10-0000-7000-8000-000000000301",
+      "019f9b10-0000-7000-8000-000000000302",
+      "019f9b10-0000-7000-8000-000000000303",
+    ]);
+
+    expect(
+      filterVisibleOutgoingNotifications(outgoingRealShape, joinedAfterLeave).map((r) => r.id)
+    ).toEqual([
+      "019f9b10-0000-7000-8000-000000000301",
+      "019f9b10-0000-7000-8000-000000000303",
     ]);
   });
 

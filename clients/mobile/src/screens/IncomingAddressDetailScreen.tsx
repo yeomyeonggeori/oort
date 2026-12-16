@@ -7,13 +7,14 @@ import {
   incomingReceiptOutcomeKey,
   incomingRejectionReasonKey,
   incomingWebhookModeKey,
+  isExternalWebhookNotFound,
   isExternalWebhookOperatorDenied,
   WEBHOOK_RECENT_HISTORY_LIMIT,
   type IncomingAddressSummary,
   type IncomingReceiptRecord,
 } from '@momo/core/features/webhooks/readonlyStatus';
 import {memberFor} from '@momo/core/features/workspace/directory';
-import React, {useMemo} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import {ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 
 import {
@@ -51,11 +52,9 @@ export type HistoryViewState = 'loading' | 'unavailable' | 'error' | 'ready';
 
 export default function IncomingAddressDetailScreen({
   installationId,
-  label,
   onBack,
 }: {
   installationId: string;
-  label: string;
   onBack: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -72,21 +71,65 @@ export default function IncomingAddressDetailScreen({
   });
 
   const listQuery = useIncomingAddresses(workspaceId, member.id, allowed);
+  const refetchList = listQuery.refetch;
+
+  // 채널 가입 상태가 바뀌면 서버 권한 목록을 다시 확인한다(실제 응답에 channelKind가 없어도 탈퇴를 즉시 반영).
+  const sessionScopeKey = `${workspaceId}|${member.id}`;
+  const channelSetKey = useMemo(
+    () =>
+      (channelsQuery.data ?? [])
+        .filter(channel => channel.archivedAtMs === undefined)
+        .map(channel => `${channel.id.toLowerCase()}:${channel.kind}`)
+        .sort()
+        .join(','),
+    [channelsQuery.data],
+  );
+  const prevChannelSnapshotRef = useRef<{scope: string; channels: string} | null>(null);
+  useEffect(() => {
+    if (channelsQuery.isPending) return;
+    const prev = prevChannelSnapshotRef.current;
+    if (!prev || prev.scope !== sessionScopeKey) {
+      prevChannelSnapshotRef.current = {scope: sessionScopeKey, channels: channelSetKey};
+      return;
+    }
+    if (prev.channels !== channelSetKey) {
+      prevChannelSnapshotRef.current = {scope: sessionScopeKey, channels: channelSetKey};
+      if (allowed) {
+        void refetchList();
+      }
+    }
+  }, [allowed, channelSetKey, channelsQuery.isPending, refetchList, sessionScopeKey]);
 
   const visibleAddress = useMemo<IncomingAddressSummary | undefined>(() => {
+    if (
+      !allowed ||
+      directoryQuery.isPending ||
+      channelsQuery.isPending ||
+      listQuery.isPending ||
+      channelsQuery.isError ||
+      listQuery.isError
+    ) {
+      return undefined;
+    }
     const channels = channelsQuery.data ?? [];
     const visible = filterVisibleIncomingAddresses(listQuery.data ?? [], channels);
     return visible.find(
       row => row.id.toLowerCase() === installationId.toLowerCase(),
     );
-  }, [listQuery.data, channelsQuery.data, installationId]);
+  }, [
+    allowed,
+    directoryQuery.isPending,
+    channelsQuery.isPending,
+    channelsQuery.isError,
+    channelsQuery.data,
+    listQuery.isPending,
+    listQuery.isError,
+    listQuery.data,
+    installationId,
+  ]);
 
   // Only fetch receipts AFTER confirming allowed AND address is visible (never fetch for hidden private channels).
-  const canFetchReceipts =
-    allowed &&
-    !channelsQuery.isPending &&
-    !listQuery.isPending &&
-    visibleAddress !== undefined;
+  const canFetchReceipts = allowed && visibleAddress !== undefined;
 
   const receiptsQuery = useIncomingAddressReceipts(
     workspaceId,
@@ -95,52 +138,93 @@ export default function IncomingAddressDetailScreen({
     canFetchReceipts,
   );
 
-  const channelDisplay = useMemo(() => {
-    if (!visibleAddress) return undefined;
-    const channels = channelsQuery.data ?? [];
-    const matched = channels.find(
-      channel => channel.id.toLowerCase() === visibleAddress.channelId.toLowerCase(),
-    );
-    const name = matched?.name ?? visibleAddress.channelName;
-    return name
-      ? `#${name}`
-      : formatMessage('externalWebhooks.common.unknownChannel');
-  }, [visibleAddress, channelsQuery.data, formatMessage]);
-
   const denied =
     (!directoryQuery.isPending && !allowed) ||
     isExternalWebhookOperatorDenied(listQuery.error) ||
     isExternalWebhookOperatorDenied(receiptsQuery.error);
 
+  const listNotFound = isExternalWebhookNotFound(listQuery.error);
+  const receiptsNotFound = isExternalWebhookNotFound(receiptsQuery.error);
+
+  const loadError =
+    !denied &&
+    !listNotFound &&
+    !receiptsNotFound &&
+    (listQuery.isError || channelsQuery.isError);
+
+  const itemUnavailable =
+    !denied &&
+    !loadError &&
+    (listNotFound ||
+      receiptsNotFound ||
+      (!directoryQuery.isPending &&
+        !channelsQuery.isPending &&
+        !listQuery.isPending &&
+        visibleAddress === undefined));
+
+  const confirmedAddress =
+    !denied && !itemUnavailable && !loadError ? visibleAddress : undefined;
+
+  const confirmedReceipts =
+    confirmedAddress !== undefined && !receiptsQuery.isError
+      ? (receiptsQuery.data ?? [])
+      : [];
+
+  const channelDisplay = useMemo(() => {
+    if (!confirmedAddress) return undefined;
+    const channels = channelsQuery.data ?? [];
+    const matched = channels.find(
+      channel => channel.id.toLowerCase() === confirmedAddress.channelId.toLowerCase(),
+    );
+    const name = matched?.name ?? confirmedAddress.channelName;
+    return name
+      ? `#${name}`
+      : formatMessage('externalWebhooks.common.unknownChannel');
+  }, [confirmedAddress, channelsQuery.data, formatMessage]);
+
+  const receiptsEndpointAbsent =
+    serverSaysAbsent(receiptsQuery.error) && !receiptsNotFound;
+
   const historyState: HistoryViewState =
     directoryQuery.isPending || listQuery.isPending || channelsQuery.isPending
       ? 'loading'
-      : visibleAddress === undefined
+      : confirmedAddress === undefined
         ? 'unavailable'
         : receiptsQuery.isPending
           ? 'loading'
-          : serverSaysAbsent(receiptsQuery.error)
+          : receiptsEndpointAbsent
             ? 'unavailable'
             : receiptsQuery.isError
               ? 'error'
               : 'ready';
 
+  const listLoadError = listQuery.isError ? listQuery.error : channelsQuery.error;
+
   return (
     <IncomingAddressDetailView
-      title={visibleAddress?.label || label}
-      address={visibleAddress}
+      title={confirmedAddress?.label}
+      address={confirmedAddress}
       channelDisplay={channelDisplay}
       denied={denied}
+      unavailable={itemUnavailable}
+      loadError={loadError}
+      loadErrorDetail={
+        loadError ? formatMessage(externalWebhookErrorKey(listLoadError)) : undefined
+      }
       historyState={historyState}
-      receipts={receiptsQuery.data ?? []}
+      receipts={confirmedReceipts}
       historyErrorDetail={
         receiptsQuery.isError
           ? formatMessage(externalWebhookErrorKey(receiptsQuery.error))
           : undefined
       }
       offline={!online}
-      staleAtMs={receiptsQuery.dataUpdatedAt}
+      staleAtMs={confirmedAddress ? receiptsQuery.dataUpdatedAt : undefined}
       onBack={onBack}
+      onRetryList={() => {
+        if (channelsQuery.isError) void channelsQuery.refetch();
+        if (listQuery.isError) void listQuery.refetch();
+      }}
       onRetryHistory={() => {
         void receiptsQuery.refetch();
       }}
@@ -153,24 +237,32 @@ export function IncomingAddressDetailView({
   address,
   channelDisplay,
   denied = false,
+  unavailable = false,
+  loadError = false,
+  loadErrorDetail,
   historyState,
   receipts,
   historyErrorDetail,
   offline,
   staleAtMs,
   onBack,
+  onRetryList,
   onRetryHistory,
 }: {
-  title: string;
+  title?: string;
   address?: IncomingAddressSummary;
   channelDisplay?: string;
   denied?: boolean;
+  unavailable?: boolean;
+  loadError?: boolean;
+  loadErrorDetail?: string;
   historyState: HistoryViewState;
   receipts: readonly IncomingReceiptRecord[];
   historyErrorDetail?: string;
   offline: boolean;
   staleAtMs?: number;
   onBack: () => void;
+  onRetryList?: () => void;
   onRetryHistory: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -179,17 +271,23 @@ export function IncomingAddressDetailView({
   const {fontScale} = useWindowDimensions();
   const stackChips = fontScale >= STACK_PILL_SCALE;
 
+  const showContent = !denied && !unavailable && !loadError && address !== undefined;
+  const headerTitle =
+    showContent && title
+      ? title
+      : formatMessage('externalWebhooks.incoming.title');
+
   return (
     <Screen>
       <ScreenHeader
-        title={title}
+        title={headerTitle}
         subtitle={formatMessage('externalWebhooks.incoming.subtitle')}
         onBack={onBack}
         backLabel={formatMessage('externalWebhooks.incoming.backToList')}
         titleTestID="incoming-detail-title"
       />
       <ScrollView contentContainerStyle={styles.body} testID="incoming-detail-scroll">
-        {offline ? (
+        {offline && showContent ? (
           <NoticeBlock
             headline={formatMessage('externalWebhooks.common.offline')}
             detail={
@@ -209,6 +307,24 @@ export function IncomingAddressDetailView({
             detail={formatMessage('externalWebhooks.common.permissionDetail')}
             testID="incoming-detail-denied"
           />
+        ) : unavailable ? (
+          <NoticeBlock
+            headline={formatMessage('externalWebhooks.error.notFound')}
+            testID="incoming-detail-unavailable"
+          />
+        ) : loadError ? (
+          <ErrorState
+            headline={formatMessage('externalWebhooks.incoming.errorHeadline')}
+            detail={loadErrorDetail}
+            onRetry={onRetryList ?? onRetryHistory}
+            retryLabel={formatMessage('common.action.retry')}
+            testID="incoming-detail-error"
+          />
+        ) : !address ? (
+          <LoadingState
+            label={formatMessage('externalWebhooks.incoming.loading')}
+            testID="incoming-detail-loading"
+          />
         ) : (
           <>
             <View style={styles.lead}>
@@ -217,21 +333,17 @@ export function IncomingAddressDetailView({
               </Sentence>
             </View>
 
-            {address ? (
-              <>
-                <SectionLabel
-                  label={formatMessage('externalWebhooks.common.summaryHeading')}
-                />
-                <IncomingSummaryCard
-                  address={address}
-                  channelDisplay={
-                    channelDisplay ??
-                    formatMessage('externalWebhooks.common.unknownChannel')
-                  }
-                  stackChips={stackChips}
-                />
-              </>
-            ) : null}
+            <SectionLabel
+              label={formatMessage('externalWebhooks.common.summaryHeading')}
+            />
+            <IncomingSummaryCard
+              address={address}
+              channelDisplay={
+                channelDisplay ??
+                formatMessage('externalWebhooks.common.unknownChannel')
+              }
+              stackChips={stackChips}
+            />
 
             <SectionLabel
               label={formatMessage('externalWebhooks.incoming.historyHeading', {

@@ -78,7 +78,6 @@ function visibleChannelMap(
 ): Map<string, VisibleChannelFact> {
   const map = new Map<string, VisibleChannelFact>();
   for (const channel of channels) {
-    if (channel.archivedAtMs !== undefined) continue;
     map.set(channelIdKey(channel.id), channel);
   }
   return map;
@@ -256,9 +255,13 @@ export function parseIncomingAddresses(
 }
 
 /**
- * Defense-in-depth private channel filter (ADR-0115 증보 1 · ADR-0229 R19).
- * Private channel addresses are shown only if the channel is in the viewer's
- * live joined channels.
+ * Defense-in-depth channel visibility filter (ADR-0115 증보 1 · ADR-0229 R19).
+ *
+ * Real engine `GET /webhooks` rows omit `channelKind`, so when a channel is not
+ * in the viewer's live unarchived joined channels we fail closed unless the
+ * server explicitly tagged the row as `channelKind: "public"`. That ensures
+ * leaving a private channel immediately hides its addresses even while a prior
+ * list is still in memory.
  */
 export function filterVisibleIncomingAddresses(
   rows: readonly IncomingAddressSummary[],
@@ -267,11 +270,15 @@ export function filterVisibleIncomingAddresses(
   const byId = visibleChannelMap(visibleChannels);
   return rows.filter((row) => {
     const channel = byId.get(channelIdKey(row.channelId));
-    if (channel && isForbiddenChannelKind(channel.kind)) return false;
-    if (row.channelKind === "private") {
-      return channel !== undefined && channel.kind === "private";
+    if (channel) {
+      if (channel.archivedAtMs !== undefined) return false;
+      if (isForbiddenChannelKind(channel.kind)) return false;
+      if (row.channelKind === "private") {
+        return channel.kind === "private";
+      }
+      return channel.kind === "public" || channel.kind === "private";
     }
-    return true;
+    return row.channelKind === "public";
   });
 }
 
@@ -403,12 +410,13 @@ export interface OutgoingNotificationSummary {
   id: string;
   workspaceId: string;
   format: OutgoingNotificationFormat;
-  /** Masked host/suffix for secret-URL formats, credential/query-free URL for oort. */
+  /** Verified masked host/suffix (`host/••••XXXX`) or host-only label; never includes raw paths, credentials, queries, or fragments. */
   destinationLabel: string;
   eventKinds: string[];
   scope: OutgoingNotificationScope;
   channelIds: string[];
   channelName?: string;
+  channelKind?: "public" | "private";
   isPrivateChannel: boolean;
   enabled: boolean;
   state: OutgoingNotificationState;
@@ -452,7 +460,8 @@ export interface OutgoingDeliveryRecord {
   finishedAtMs?: number;
 }
 
-const SAFE_MASKED_URL_RE = /^[a-zA-Z0-9.-]+\/••••[^/\s?#@]{1,4}$/;
+const SAFE_MASKED_URL_RE =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\/••••[^/\s?#@]{1,4}$/;
 
 function toOutgoingFormat(value: string | undefined): OutgoingNotificationFormat {
   switch (value) {
@@ -463,17 +472,6 @@ function toOutgoingFormat(value: string | undefined): OutgoingNotificationFormat
     default:
       return "oort";
   }
-}
-
-function looksLikeSecretWebhookUrl(raw: string): boolean {
-  const lower = raw.toLowerCase();
-  return (
-    lower.includes("hooks.slack.com") ||
-    lower.includes("discord.com/api/webhooks") ||
-    lower.includes("discordapp.com/api/webhooks") ||
-    lower.includes("/hooks/") ||
-    lower.includes("/services/")
-  );
 }
 
 function hostOnlyFromRaw(raw: string): string {
@@ -495,39 +493,25 @@ function hostOnlyFromRaw(raw: string): string {
 }
 
 /**
- * Guarantees that no secret-bearing URL (Slack/Discord webhook tokens, `/hooks/`
- * tokens, URL userinfo credentials, query tokens, or fragments) can ever reach
- * the screen or VoiceOver.
+ * Guarantees that no secret-bearing URL (Slack/Discord webhook tokens, generic
+ * path tokens, URL userinfo credentials, query tokens, or fragments) can ever
+ * reach the phone screen or VoiceOver. Returns ONLY a verified `host/••••XXXX`
+ * masked label or the host name alone for every format.
  */
 export function sanitizeOutgoingDestination(
-  format: OutgoingNotificationFormat,
+  _format: OutgoingNotificationFormat,
   rawUrl: string,
   rawUrlMasked?: string
 ): string {
   const maskedCandidate = rawUrlMasked?.trim() ?? "";
   const urlCandidate = rawUrl.trim();
-  const isSecretUrl =
-    format === "slack" ||
-    format === "discord" ||
-    looksLikeSecretWebhookUrl(urlCandidate);
-
-  if (isSecretUrl) {
-    if (maskedCandidate && SAFE_MASKED_URL_RE.test(maskedCandidate)) {
-      return maskedCandidate;
-    }
-    if (SAFE_MASKED_URL_RE.test(urlCandidate)) {
-      return urlCandidate;
-    }
-    return hostOnlyFromRaw(urlCandidate || maskedCandidate);
+  if (maskedCandidate && SAFE_MASKED_URL_RE.test(maskedCandidate)) {
+    return maskedCandidate;
   }
-
-  try {
-    const parsed = new URL(urlCandidate);
-    const path = parsed.pathname === "/" ? "" : parsed.pathname;
-    return `${parsed.protocol}//${parsed.host}${path}`;
-  } catch {
-    return hostOnlyFromRaw(urlCandidate);
+  if (SAFE_MASKED_URL_RE.test(urlCandidate)) {
+    return urlCandidate;
   }
+  return hostOnlyFromRaw(urlCandidate || maskedCandidate);
 }
 
 /**
@@ -603,6 +587,11 @@ function toOutgoingNotification(
     rawChannelKind === "private" ||
     bool(row, "privateChannel") === true ||
     rawScope === "private_channel";
+  const channelKind: "public" | "private" | undefined = isPrivateChannel
+    ? "private"
+    : rawChannelKind === "public"
+      ? "public"
+      : undefined;
   const scope: OutgoingNotificationScope =
     rawScope === "channel" || isPrivateChannel || channelIds.length > 0
       ? "channel"
@@ -620,6 +609,7 @@ function toOutgoingNotification(
     scope,
     channelIds,
     ...(channelName ? { channelName } : {}),
+    ...(channelKind ? { channelKind } : {}),
     isPrivateChannel,
     enabled,
     state: outgoingNotificationState({ enabled, disabledReason }),
@@ -650,8 +640,14 @@ export function parseOutgoingNotifications(
 }
 
 /**
- * Defense-in-depth private channel filter (ADR-0233 D4 · ADR-0229 R19).
- * Out-of-channel admins never see private channel outgoing notifications.
+ * Defense-in-depth channel visibility filter (ADR-0233 D4 · ADR-0229 R19).
+ *
+ * Workspace-scoped notifications stay visible; channel-scoped notifications
+ * whose channel is missing from the viewer's live unarchived joined channels
+ * fail closed unless the server explicitly tagged `channelKind: "public"`
+ * (and not private). That hides private-channel notifications immediately when
+ * channel leave updates before the subscription list refetches, even if the
+ * server omitted `channelKind`/`privateChannel`.
  */
 export function filterVisibleOutgoingNotifications(
   rows: readonly OutgoingNotificationSummary[],
@@ -659,20 +655,24 @@ export function filterVisibleOutgoingNotifications(
 ): OutgoingNotificationSummary[] {
   const byId = visibleChannelMap(visibleChannels);
   return rows.filter((row) => {
-    if (row.scope === "channel") {
-      for (const id of row.channelIds) {
-        const channel = byId.get(channelIdKey(id));
-        if (channel && isForbiddenChannelKind(channel.kind)) return false;
+    if (
+      row.scope === "workspace" &&
+      !row.isPrivateChannel &&
+      row.channelIds.length === 0
+    ) {
+      return true;
+    }
+    if (row.channelIds.length === 0) return false;
+    return row.channelIds.every((id) => {
+      const channel = byId.get(channelIdKey(id));
+      if (channel) {
+        if (channel.archivedAtMs !== undefined) return false;
+        if (isForbiddenChannelKind(channel.kind)) return false;
+        if (row.isPrivateChannel) return channel.kind === "private";
+        return channel.kind === "public" || channel.kind === "private";
       }
-    }
-    if (row.isPrivateChannel) {
-      if (row.channelIds.length === 0) return false;
-      return row.channelIds.every((id) => {
-        const channel = byId.get(channelIdKey(id));
-        return channel !== undefined && channel.kind === "private";
-      });
-    }
-    return true;
+      return !row.isPrivateChannel && row.channelKind === "public";
+    });
   });
 }
 
@@ -977,6 +977,10 @@ export function outgoingFailureClassKey(
 
 export function isExternalWebhookOperatorDenied(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
+}
+
+export function isExternalWebhookNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   canViewExternalWebhooks,
   externalWebhookErrorKey,
   filterVisibleOutgoingNotifications,
+  isExternalWebhookNotFound,
   isExternalWebhookOperatorDenied,
   outgoingDeliveryOutcomeKey,
   outgoingDisabledReasonKey,
@@ -15,7 +16,7 @@ import {
   type OutgoingNotificationSummary,
 } from '@momo/core/features/webhooks/readonlyStatus';
 import {memberFor} from '@momo/core/features/workspace/directory';
-import React, {useMemo} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import {ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 
 import {
@@ -52,11 +53,9 @@ import type {HistoryViewState} from './IncomingAddressDetailScreen';
 
 export default function OutgoingNotificationDetailScreen({
   subscriptionId,
-  title,
   onBack,
 }: {
   subscriptionId: string;
-  title: string;
   onBack: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -73,8 +72,46 @@ export default function OutgoingNotificationDetailScreen({
   });
 
   const listQuery = useOutgoingNotifications(workspaceId, member.id, allowed);
+  const refetchList = listQuery.refetch;
+
+  // 채널 가입 상태가 바뀌면 서버 권한 목록을 다시 확인한다(실제 응답에 channelKind가 없어도 탈퇴를 즉시 반영).
+  const sessionScopeKey = `${workspaceId}|${member.id}`;
+  const channelSetKey = useMemo(
+    () =>
+      (channelsQuery.data ?? [])
+        .filter(channel => channel.archivedAtMs === undefined)
+        .map(channel => `${channel.id.toLowerCase()}:${channel.kind}`)
+        .sort()
+        .join(','),
+    [channelsQuery.data],
+  );
+  const prevChannelSnapshotRef = useRef<{scope: string; channels: string} | null>(null);
+  useEffect(() => {
+    if (channelsQuery.isPending) return;
+    const prev = prevChannelSnapshotRef.current;
+    if (!prev || prev.scope !== sessionScopeKey) {
+      prevChannelSnapshotRef.current = {scope: sessionScopeKey, channels: channelSetKey};
+      return;
+    }
+    if (prev.channels !== channelSetKey) {
+      prevChannelSnapshotRef.current = {scope: sessionScopeKey, channels: channelSetKey};
+      if (allowed) {
+        void refetchList();
+      }
+    }
+  }, [allowed, channelSetKey, channelsQuery.isPending, refetchList, sessionScopeKey]);
 
   const visibleNotification = useMemo<OutgoingNotificationSummary | undefined>(() => {
+    if (
+      !allowed ||
+      directoryQuery.isPending ||
+      channelsQuery.isPending ||
+      listQuery.isPending ||
+      channelsQuery.isError ||
+      listQuery.isError
+    ) {
+      return undefined;
+    }
     const channels = channelsQuery.data ?? [];
     const visible = filterVisibleOutgoingNotifications(
       listQuery.data ?? [],
@@ -83,14 +120,20 @@ export default function OutgoingNotificationDetailScreen({
     return visible.find(
       row => row.id.toLowerCase() === subscriptionId.toLowerCase(),
     );
-  }, [listQuery.data, channelsQuery.data, subscriptionId]);
+  }, [
+    allowed,
+    directoryQuery.isPending,
+    channelsQuery.isPending,
+    channelsQuery.isError,
+    channelsQuery.data,
+    listQuery.isPending,
+    listQuery.isError,
+    listQuery.data,
+    subscriptionId,
+  ]);
 
   // Never fetch deliveries until allowed AND notification is confirmed visible (never for hidden private channels).
-  const canFetchDeliveries =
-    allowed &&
-    !channelsQuery.isPending &&
-    !listQuery.isPending &&
-    visibleNotification !== undefined;
+  const canFetchDeliveries = allowed && visibleNotification !== undefined;
 
   const deliveriesQuery = useOutgoingNotificationDeliveries(
     workspaceId,
@@ -99,60 +142,101 @@ export default function OutgoingNotificationDetailScreen({
     canFetchDeliveries,
   );
 
+  const denied =
+    (!directoryQuery.isPending && !allowed) ||
+    isExternalWebhookOperatorDenied(listQuery.error) ||
+    isExternalWebhookOperatorDenied(deliveriesQuery.error);
+
+  const listNotFound = isExternalWebhookNotFound(listQuery.error);
+  const deliveriesNotFound = isExternalWebhookNotFound(deliveriesQuery.error);
+
+  const loadError =
+    !denied &&
+    !listNotFound &&
+    !deliveriesNotFound &&
+    (listQuery.isError || channelsQuery.isError);
+
+  const itemUnavailable =
+    !denied &&
+    !loadError &&
+    (listNotFound ||
+      deliveriesNotFound ||
+      (!directoryQuery.isPending &&
+        !channelsQuery.isPending &&
+        !listQuery.isPending &&
+        visibleNotification === undefined));
+
+  const confirmedNotification =
+    !denied && !itemUnavailable && !loadError ? visibleNotification : undefined;
+
+  const confirmedDeliveries =
+    confirmedNotification !== undefined && !deliveriesQuery.isError
+      ? (deliveriesQuery.data ?? [])
+      : [];
+
   const scopeDisplay = useMemo(() => {
-    if (!visibleNotification) return undefined;
-    if (visibleNotification.scope === 'workspace') {
+    if (!confirmedNotification) return undefined;
+    if (confirmedNotification.scope === 'workspace') {
       return formatMessage('externalWebhooks.common.scopeWorkspace');
     }
     const channels = channelsQuery.data ?? [];
     const nameById = new Map(
       channels.map(channel => [channel.id.toLowerCase(), channel.name]),
     );
-    const names = visibleNotification.channelIds
+    const names = confirmedNotification.channelIds
       .map(id => nameById.get(id.toLowerCase()))
       .filter((name): name is string => Boolean(name))
       .map(name => `#${name}`);
     if (names.length > 0) return names.join(', ');
-    if (visibleNotification.channelName) return `#${visibleNotification.channelName}`;
-    return visibleNotification.isPrivateChannel
+    if (confirmedNotification.channelName) return `#${confirmedNotification.channelName}`;
+    return confirmedNotification.isPrivateChannel
       ? formatMessage('externalWebhooks.common.scopePrivateChannel')
       : formatMessage('externalWebhooks.common.scopeChannel');
-  }, [visibleNotification, channelsQuery.data, formatMessage]);
+  }, [confirmedNotification, channelsQuery.data, formatMessage]);
 
-  const denied =
-    (!directoryQuery.isPending && !allowed) ||
-    isExternalWebhookOperatorDenied(listQuery.error) ||
-    isExternalWebhookOperatorDenied(deliveriesQuery.error);
+  const deliveriesEndpointAbsent =
+    serverSaysAbsent(deliveriesQuery.error) && !deliveriesNotFound;
 
   const historyState: HistoryViewState =
     directoryQuery.isPending || listQuery.isPending || channelsQuery.isPending
       ? 'loading'
-      : visibleNotification === undefined
+      : confirmedNotification === undefined
         ? 'unavailable'
         : deliveriesQuery.isPending
           ? 'loading'
-          : serverSaysAbsent(deliveriesQuery.error)
+          : deliveriesEndpointAbsent
             ? 'unavailable'
             : deliveriesQuery.isError
               ? 'error'
               : 'ready';
 
+  const listLoadError = listQuery.isError ? listQuery.error : channelsQuery.error;
+
   return (
     <OutgoingNotificationDetailView
-      title={visibleNotification?.destinationLabel || title}
-      notification={visibleNotification}
+      title={confirmedNotification?.destinationLabel}
+      notification={confirmedNotification}
       scopeDisplay={scopeDisplay}
       denied={denied}
+      unavailable={itemUnavailable}
+      loadError={loadError}
+      loadErrorDetail={
+        loadError ? formatMessage(externalWebhookErrorKey(listLoadError)) : undefined
+      }
       historyState={historyState}
-      deliveries={deliveriesQuery.data ?? []}
+      deliveries={confirmedDeliveries}
       historyErrorDetail={
         deliveriesQuery.isError
           ? formatMessage(externalWebhookErrorKey(deliveriesQuery.error))
           : undefined
       }
       offline={!online}
-      staleAtMs={deliveriesQuery.dataUpdatedAt}
+      staleAtMs={confirmedNotification ? deliveriesQuery.dataUpdatedAt : undefined}
       onBack={onBack}
+      onRetryList={() => {
+        if (channelsQuery.isError) void channelsQuery.refetch();
+        if (listQuery.isError) void listQuery.refetch();
+      }}
       onRetryHistory={() => {
         void deliveriesQuery.refetch();
       }}
@@ -165,24 +249,32 @@ export function OutgoingNotificationDetailView({
   notification,
   scopeDisplay,
   denied = false,
+  unavailable = false,
+  loadError = false,
+  loadErrorDetail,
   historyState,
   deliveries,
   historyErrorDetail,
   offline,
   staleAtMs,
   onBack,
+  onRetryList,
   onRetryHistory,
 }: {
-  title: string;
+  title?: string;
   notification?: OutgoingNotificationSummary;
   scopeDisplay?: string;
   denied?: boolean;
+  unavailable?: boolean;
+  loadError?: boolean;
+  loadErrorDetail?: string;
   historyState: HistoryViewState;
   deliveries: readonly OutgoingDeliveryRecord[];
   historyErrorDetail?: string;
   offline: boolean;
   staleAtMs?: number;
   onBack: () => void;
+  onRetryList?: () => void;
   onRetryHistory: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -191,17 +283,24 @@ export function OutgoingNotificationDetailView({
   const {fontScale} = useWindowDimensions();
   const stackChips = fontScale >= STACK_PILL_SCALE;
 
+  const showContent =
+    !denied && !unavailable && !loadError && notification !== undefined;
+  const headerTitle =
+    showContent && title
+      ? title
+      : formatMessage('externalWebhooks.outgoing.title');
+
   return (
     <Screen>
       <ScreenHeader
-        title={title}
+        title={headerTitle}
         subtitle={formatMessage('externalWebhooks.outgoing.subtitle')}
         onBack={onBack}
         backLabel={formatMessage('externalWebhooks.outgoing.backToList')}
         titleTestID="outgoing-detail-title"
       />
       <ScrollView contentContainerStyle={styles.body} testID="outgoing-detail-scroll">
-        {offline ? (
+        {offline && showContent ? (
           <NoticeBlock
             headline={formatMessage('externalWebhooks.common.offline')}
             detail={
@@ -221,6 +320,24 @@ export function OutgoingNotificationDetailView({
             detail={formatMessage('externalWebhooks.common.permissionDetail')}
             testID="outgoing-detail-denied"
           />
+        ) : unavailable ? (
+          <NoticeBlock
+            headline={formatMessage('externalWebhooks.error.notFound')}
+            testID="outgoing-detail-unavailable"
+          />
+        ) : loadError ? (
+          <ErrorState
+            headline={formatMessage('externalWebhooks.outgoing.errorHeadline')}
+            detail={loadErrorDetail}
+            onRetry={onRetryList ?? onRetryHistory}
+            retryLabel={formatMessage('common.action.retry')}
+            testID="outgoing-detail-error"
+          />
+        ) : !notification ? (
+          <LoadingState
+            label={formatMessage('externalWebhooks.outgoing.loading')}
+            testID="outgoing-detail-loading"
+          />
         ) : (
           <>
             <View style={styles.lead}>
@@ -229,21 +346,17 @@ export function OutgoingNotificationDetailView({
               </Sentence>
             </View>
 
-            {notification ? (
-              <>
-                <SectionLabel
-                  label={formatMessage('externalWebhooks.common.summaryHeading')}
-                />
-                <OutgoingSummaryCard
-                  notification={notification}
-                  scopeDisplay={
-                    scopeDisplay ??
-                    formatMessage('externalWebhooks.common.scopeWorkspace')
-                  }
-                  stackChips={stackChips}
-                />
-              </>
-            ) : null}
+            <SectionLabel
+              label={formatMessage('externalWebhooks.common.summaryHeading')}
+            />
+            <OutgoingSummaryCard
+              notification={notification}
+              scopeDisplay={
+                scopeDisplay ??
+                formatMessage('externalWebhooks.common.scopeWorkspace')
+              }
+              stackChips={stackChips}
+            />
 
             <SectionLabel
               label={formatMessage('externalWebhooks.outgoing.historyHeading', {

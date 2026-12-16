@@ -220,21 +220,23 @@ export type AppsNav =
 
 /**
  * 「받는 주소」 읽기 층 — AI 시트의 외부 연결 묶음이 여는 목록과 상세(#7473, wh-U6).
- * 소유자·관리자 전용 읽기 화면이다. 뒤로가기는 상세→목록→닫힘으로 한 겹씩 벗겨진다.
+ * 소유자·관리자 전용 읽기 화면이다. 이동 상태에는 식별자만 두고, 권한·항목 확인 전에는
+ * 이름·요약·기록을 노출하지 않는다. 뒤로가기는 상세→목록→닫힘으로 한 겹씩 벗겨진다.
  */
 export type IncomingAddressesNav =
   | null
   | {kind: 'list'}
-  | {kind: 'detail'; installationId: string; label: string};
+  | {kind: 'detail'; installationId: string};
 
 /**
  * 「보내는 알림」 읽기 층 — AI 시트의 외부 연결 묶음이 여는 목록과 상세(#7473, wh-U6).
- * 소유자·관리자 전용 읽기 화면이다. 뒤로가기는 상세→목록→닫힘으로 한 겹씩 벗겨진다.
+ * 소유자·관리자 전용 읽기 화면이다. 이동 상태에는 식별자만 두고, 권한·항목 확인 전에는
+ * 목적지·요약·기록을 노출하지 않는다. 뒤로가기는 상세→목록→닫힘으로 한 겹씩 벗겨진다.
  */
 export type OutgoingNotificationsNav =
   | null
   | {kind: 'list'}
-  | {kind: 'detail'; subscriptionId: string; title: string};
+  | {kind: 'detail'; subscriptionId: string};
 
 export interface NavState {
   tab: Tab;
@@ -368,9 +370,9 @@ export type NavAction =
   | {type: 'openAppsList'}
   | {type: 'openApp'; pluginId: string; name: string}
   | {type: 'openIncomingAddressesList'}
-  | {type: 'openIncomingAddress'; installationId: string; label: string}
+  | {type: 'openIncomingAddress'; installationId: string}
   | {type: 'openOutgoingNotificationsList'}
-  | {type: 'openOutgoingNotification'; subscriptionId: string; title: string}
+  | {type: 'openOutgoingNotification'; subscriptionId: string}
   | {type: 'closeExternalWebhooks'}
   | {type: 'openSettings'}
   | {type: 'openSettingsFromConversation'}
@@ -557,7 +559,6 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         incomingAddresses: {
           kind: 'detail',
           installationId: action.installationId,
-          label: action.label,
         },
       };
     case 'openOutgoingNotificationsList':
@@ -568,7 +569,6 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         outgoingNotifications: {
           kind: 'detail',
           subscriptionId: action.subscriptionId,
-          title: action.title,
         },
       };
     case 'closeExternalWebhooks':

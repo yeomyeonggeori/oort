@@ -9,7 +9,7 @@ import {
   type OutgoingNotificationSummary,
 } from '@momo/core/features/webhooks/readonlyStatus';
 import {memberFor} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 
 import {
@@ -58,7 +58,7 @@ export default function OutgoingNotificationsScreen({
   active = true,
 }: {
   onBack: () => void;
-  onOpenNotification: (subscriptionId: string, title: string) => void;
+  onOpenNotification: (subscriptionId: string) => void;
   active?: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -75,8 +75,46 @@ export default function OutgoingNotificationsScreen({
   });
 
   const listQuery = useOutgoingNotifications(workspaceId, member.id, allowed);
+  const refetch = listQuery.refetch;
+
+  // 채널 가입 상태가 바뀌면 서버 권한 목록을 다시 확인한다(실제 응답에 channelKind가 없어도 탈퇴를 즉시 반영).
+  const sessionScopeKey = `${workspaceId}|${member.id}`;
+  const channelSetKey = useMemo(
+    () =>
+      (channelsQuery.data ?? [])
+        .filter(channel => channel.archivedAtMs === undefined)
+        .map(channel => `${channel.id.toLowerCase()}:${channel.kind}`)
+        .sort()
+        .join(','),
+    [channelsQuery.data],
+  );
+  const prevChannelSnapshotRef = useRef<{scope: string; channels: string} | null>(null);
+  useEffect(() => {
+    if (channelsQuery.isPending) return;
+    const prev = prevChannelSnapshotRef.current;
+    if (!prev || prev.scope !== sessionScopeKey) {
+      prevChannelSnapshotRef.current = {scope: sessionScopeKey, channels: channelSetKey};
+      return;
+    }
+    if (prev.channels !== channelSetKey) {
+      prevChannelSnapshotRef.current = {scope: sessionScopeKey, channels: channelSetKey};
+      if (allowed) {
+        void refetch();
+      }
+    }
+  }, [allowed, channelSetKey, channelsQuery.isPending, refetch, sessionScopeKey]);
 
   const visibleRows = useMemo<OutgoingNotificationRowDisplay[]>(() => {
+    if (
+      !allowed ||
+      directoryQuery.isPending ||
+      channelsQuery.isPending ||
+      listQuery.isPending ||
+      channelsQuery.isError ||
+      listQuery.isError
+    ) {
+      return [];
+    }
     const raw = listQuery.data ?? [];
     const channels = channelsQuery.data ?? [];
     const filtered = filterVisibleOutgoingNotifications(raw, channels);
@@ -104,9 +142,18 @@ export default function OutgoingNotificationsScreen({
       }
       return {item, scopeDisplay};
     });
-  }, [listQuery.data, channelsQuery.data, formatMessage]);
+  }, [
+    allowed,
+    directoryQuery.isPending,
+    channelsQuery.isPending,
+    channelsQuery.isError,
+    channelsQuery.data,
+    listQuery.isPending,
+    listQuery.isError,
+    listQuery.data,
+    formatMessage,
+  ]);
 
-  const refetch = listQuery.refetch;
   const {refreshControl, scrollProps, notice} = usePullRefresh(
     useCallback(() => refetch(), [refetch]),
     'outgoing-notifications-refresh',
@@ -119,24 +166,27 @@ export default function OutgoingNotificationsScreen({
       ? 'denied'
       : listQuery.isPending || channelsQuery.isPending
         ? 'loading'
-        : listQuery.isError
+        : listQuery.isError || channelsQuery.isError
           ? 'error'
           : 'ready';
+
+  const loadError = listQuery.isError ? listQuery.error : channelsQuery.error;
 
   return (
     <OutgoingNotificationsView
       state={state}
       rows={visibleRows}
       errorDetail={
-        listQuery.isError
-          ? formatMessage(externalWebhookErrorKey(listQuery.error))
+        listQuery.isError || channelsQuery.isError
+          ? formatMessage(externalWebhookErrorKey(loadError))
           : undefined
       }
       offline={!online}
       staleAtMs={listQuery.dataUpdatedAt}
       onBack={onBack}
       onRetry={() => {
-        void listQuery.refetch();
+        if (channelsQuery.isError) void channelsQuery.refetch();
+        if (listQuery.isError) void listQuery.refetch();
       }}
       onOpenNotification={onOpenNotification}
       refreshControl={refreshControl}
@@ -166,7 +216,7 @@ export function OutgoingNotificationsView({
   staleAtMs?: number;
   onBack: () => void;
   onRetry: () => void;
-  onOpenNotification: (subscriptionId: string, title: string) => void;
+  onOpenNotification: (subscriptionId: string) => void;
   refreshControl?: React.ComponentProps<typeof EmptyState>['refreshControl'];
   scrollProps?: PullScrollProps;
   notice?: React.ReactNode;
@@ -246,9 +296,7 @@ export function OutgoingNotificationsView({
             <OutgoingRow
               entry={entry}
               stackChips={stackChips}
-              onPress={() =>
-                onOpenNotification(entry.item.id, entry.item.destinationLabel)
-              }
+              onPress={() => onOpenNotification(entry.item.id)}
             />
           )}
           contentContainerStyle={styles.listContent}
