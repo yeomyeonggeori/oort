@@ -23,6 +23,7 @@ import {
 } from "./useMentionRenotify";
 import { renotifyAnchorPath, takeUrlAnchor } from "@/features/inbox/anchor";
 import { InboxRoute } from "@/features/inbox/InboxRoute";
+import type { RenotifyListExclusion } from "@momo/core/features/timeline/mentionRenotify";
 import type { MentionRenotifyMailboxView } from "@/features/inbox/useMailbox";
 import { useTimeline, type UseTimelineResult } from "./useTimeline";
 
@@ -78,6 +79,8 @@ const NOW = Date.UTC(2026, 11, 16, 10, 0, 0);
 const mailboxMock = {
   entries: [] as MailboxEntry[],
   mentionRenotify: null as MentionRenotifyMailboxView | null,
+  mentionRenotifyExclusion: null as RenotifyListExclusion | null,
+  suppressedChannelIds: new Set<string>() as ReadonlySet<string>,
   serverUnreadCount: 2 as number | null,
 };
 const markReadMock = vi.fn((_entry: MailboxEntry) => Promise.resolve());
@@ -95,6 +98,8 @@ vi.mock("@/features/inbox/useMailbox", () => ({
     fetchMore: () => undefined,
     entries: mailboxMock.entries,
     mentionRenotify: mailboxMock.mentionRenotify,
+    mentionRenotifyExclusion: mailboxMock.mentionRenotifyExclusion,
+    suppressedChannelIds: mailboxMock.suppressedChannelIds,
     isLoading: false,
     error: false,
     tasksAbsent: false,
@@ -136,7 +141,8 @@ vi.mock("@/features/timeline/MessageRow", () => ({
 }));
 
 vi.mock("@/features/inbox/InboxDetail", () => ({
-  InboxDetail: () => null,
+  InboxDetail: ({ entry }: { entry: MailboxEntry }) =>
+    createElement("div", { "data-testid": "inbox-detail-stub" }, entry.preview),
 }));
 
 const reactActEnvironment = globalThis as typeof globalThis & {
@@ -501,6 +507,85 @@ describe("web mentionRenotify R3 InboxRoute section & jump", () => {
     expect(el.textContent).not.toContain("비공개 채널 재알림 본문");
     expect(el.textContent).toContain("일반 채널 멘션 본문");
   });
+
+  it("drops a previously selected private-channel row from both list and detail pane when channel access is lost (High 2)", async () => {
+    const privateOtherEntry = makeEntry({
+      key: `srv:${ITEM2}`,
+      itemId: ITEM2,
+      messageId: MSG2,
+      channelId: CH2,
+      channelLabel: "#비공개",
+      preview: "비공개 채널 선택된 다른 미리보기",
+      seq: 12,
+    });
+    const publicEntry = makeEntry({
+      key: "srv:00000000-0000-7000-8000-000000002009",
+      itemId: "00000000-0000-7000-8000-000000002009",
+      messageId: "00000000-0000-7000-8000-000000001009",
+      channelId: CH,
+      channelLabel: "#일반",
+      preview: "공개 채널 유지 미리보기",
+      seq: 20,
+    });
+    mailboxMock.entries = [privateOtherEntry, publicEntry];
+    mailboxMock.mentionRenotify = null;
+    mailboxMock.mentionRenotifyExclusion = null;
+    mailboxMock.suppressedChannelIds = new Set();
+
+    const { host: el } = await mountInbox("/inbox");
+    const privateRow = el.querySelector(
+      `[data-entry-key="${privateOtherEntry.key}"]`
+    ) as HTMLElement | null;
+    expect(privateRow).not.toBeNull();
+    await act(async () => {
+      privateRow?.click();
+      await Promise.resolve();
+    });
+    expect(el.querySelector('[data-testid="inbox-detail-stub"]')?.textContent).toContain(
+      "비공개 채널 선택된 다른 미리보기"
+    );
+
+    // 접근 상실: 일반 목록에서 비공개 채널이 제외되고 suppressedChannelIds/exclusion이 설정됨.
+    mailboxMock.entries = [publicEntry];
+    mailboxMock.mentionRenotify = null;
+    mailboxMock.mentionRenotifyExclusion = {
+      renotify: {
+        inboxItemId: ITEM1,
+        messageId: MSG1,
+        channelId: CH2,
+        requesterMemberId: SELF,
+        requestedAtMs: NOW - 60_000,
+        expiresAtMs: NOW + 86_400_000,
+      },
+      suppressChannel: true,
+    };
+    mailboxMock.suppressedChannelIds = new Set([CH2.toLowerCase()]);
+
+    await act(async () => {
+      root?.render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(
+            SessionProvider,
+            { value: sessionFor(OTHER) },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/inbox"] },
+              createElement(InboxRoute)
+            )
+          ),
+        })
+      );
+      await Promise.resolve();
+    });
+
+    expect(el.querySelector('[data-testid="inbox-detail-stub"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 선택된 다른 미리보기");
+    expect(el.textContent).toContain("공개 채널 유지 미리보기");
+
+    mailboxMock.mentionRenotifyExclusion = null;
+    mailboxMock.suppressedChannelIds = new Set();
+  });
 });
 
 describe("web mentionRenotify R4 older original message lookup (useTimeline.loadUntilMessage)", () => {
@@ -602,5 +687,130 @@ describe("web mentionRenotify R4 older original message lookup (useTimeline.load
       missingOutcome = (await timeline.loadUntilMessage?.(MSG_GONE, 5)) ?? "found";
     });
     expect(missingOutcome).toBe("missing");
+  });
+
+  it("distinguishes page-limit hit ('older') from end-of-history ('missing') and deleted when targetSeq is absent (Medium)", async () => {
+    const MSG_DEEP = "00000000-0000-7000-8000-000000009101";
+    const MSG_DEL_NO_SEQ = "00000000-0000-7000-8000-000000009102";
+    const MSG_NEVER = "00000000-0000-7000-8000-000000009103";
+
+    // 1. 순번 없이 20쪽 한도에 닿았고 다음 쪽(nextBefore)이 여전히 남아 있으면 유실("missing")이 아니라 "older"다.
+    fetchMessagesMock.mockImplementation(
+      async (_ws: string, _ch: string, q?: { before?: number; limit?: number }) => {
+        const cursor = q?.before ?? 5000;
+        const seq = cursor - 1;
+        return {
+          messages: [
+            {
+              id: `00000000-0000-7000-8000-${String(seq).padStart(12, "0")}`,
+              channelId: CH,
+              seq,
+              hlcTs: seq,
+              hlcCount: 0,
+              authorMemberId: SELF,
+              type: "text",
+              body: `msg-${seq}`,
+              state: "sent",
+              createdAtMs: NOW - seq * 1000,
+            },
+          ],
+          nextBefore: seq,
+        };
+      }
+    );
+
+    let timeline!: UseTimelineResult;
+    function TimelineProbe() {
+      timeline = useTimeline(null, WS, CH, OTHER);
+      return null;
+    }
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(createElement(TimelineProbe));
+      await Promise.resolve();
+    });
+    for (let i = 0; i < 4; i += 1) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    }
+    expect(timeline.status).toBe("ready");
+
+    let limitOutcome!: string;
+    await act(async () => {
+      limitOutcome = (await timeline.loadUntilMessage?.(MSG_DEEP, null)) ?? "missing";
+    });
+    expect(limitOutcome).toBe("older");
+
+    // 2. 순번 없이 실제 삭제된 원문을 찾으면 "deleted", 끝까지(nextBefore 없음) 못 찾으면 "missing"이다.
+    fetchMessagesMock.mockImplementation(
+      async (_ws: string, _ch: string, q?: { before?: number; limit?: number }) => {
+        if (q?.before === undefined) {
+          return {
+            messages: [
+              {
+                id: "00000000-0000-7000-8000-000000009200",
+                channelId: CH2,
+                seq: 30,
+                hlcTs: 30,
+                hlcCount: 0,
+                authorMemberId: SELF,
+                type: "text",
+                body: "최신",
+                state: "sent",
+                createdAtMs: NOW,
+              },
+            ],
+            nextBefore: 30,
+          };
+        }
+        return {
+          messages: [
+            {
+              id: MSG_DEL_NO_SEQ,
+              channelId: CH2,
+              seq: 10,
+              hlcTs: 10,
+              hlcCount: 0,
+              authorMemberId: SELF,
+              type: "text",
+              body: "",
+              state: "deleted",
+              createdAtMs: NOW - 86_400_000,
+            },
+          ],
+          nextBefore: undefined,
+        };
+      }
+    );
+
+    function TimelineProbe2() {
+      timeline = useTimeline(null, WS, CH2, OTHER);
+      return null;
+    }
+    await act(async () => {
+      root?.render(createElement(TimelineProbe2));
+      await Promise.resolve();
+    });
+    for (let i = 0; i < 4; i += 1) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    }
+
+    let delOutcome!: string;
+    await act(async () => {
+      delOutcome = (await timeline.loadUntilMessage?.(MSG_DEL_NO_SEQ, null)) ?? "missing";
+    });
+    expect(delOutcome).toBe("deleted");
+
+    let endMissingOutcome!: string;
+    await act(async () => {
+      endMissingOutcome = (await timeline.loadUntilMessage?.(MSG_NEVER, null)) ?? "older";
+    });
+    expect(endMissingOutcome).toBe("missing");
   });
 });

@@ -565,12 +565,35 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
     expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
 
+    // 5b. High 2: 접근 상실 뒤 오프라인·403 권한 거절이 이어져도 비공개 채널 두 줄 모두 계속 숨고 공개 줄은 유지.
+    act(() => {
+      netInfo.__emit({isConnected: false, isInternetReachable: false});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    });
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+    expect(screen.queryByText('@recipient 비공개 채널 추가 테스트 문구')).toBeNull();
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+    world.inboxStatus = 403;
+    act(() => {
+      netInfo.__emit({isConnected: true, isInternetReachable: true});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    });
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+    expect(screen.queryByText('@recipient 비공개 채널 추가 테스트 문구')).toBeNull();
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
     // Wait for pull-to-refresh minimum visible window (450ms) to finish before the next pull.
     await waitFor(() => {
       expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
     });
 
     // 6. 정상 복귀: 채널 접근 복원 + 200 새 응답 후 당겨서 새로고침 → 재알림 복원.
+    world.inboxStatus = 200;
     world.includePrivateChannel = true;
     await act(async () => {
       await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
@@ -579,6 +602,28 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
       expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
     });
     expect(screen.getAllByText('@recipient 테스트 멘션 본문 확인 요청')).toHaveLength(1);
+    expect(screen.getByText('@recipient 비공개 채널 추가 테스트 문구')).toBeTruthy();
+
+    // 7. High 1: 탭을 떠났다가 오프라인→온라인 전환 후 다시 들어와도 새 응답 도착·허용 전엔 재알림이 바로 보이지 않음.
+    fireEvent.press(await screen.findByTestId('tab-home'));
+    act(() => {
+      netInfo.__emit({isConnected: false, isInternetReachable: false});
+    });
+    holdActive = true;
+    act(() => {
+      netInfo.__emit({isConnected: true, isInternetReachable: true});
+    });
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+
+    holdActive = false;
+    act(() => {
+      releaseReconnect();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
   });
 
   it('refreshes server /inbox on pull-to-refresh in the phone mentions tab (Medium 1)', async () => {

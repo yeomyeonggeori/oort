@@ -1,6 +1,6 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
-import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {idKey, memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
 import {
   isSurfaceProvided,
@@ -342,6 +342,7 @@ export default function InboxScreen({
     mailboxActive || filter === 'mentions',
     isMailboxView(tab) ? tab : 'mention',
     tab,
+    active,
   );
   const tabs = useMemo<Tab[]>(
     () => [...mailboxViewsFor(mailbox.source), ...availableFilters],
@@ -392,20 +393,42 @@ export default function InboxScreen({
   const filteredMentionItems = useMemo(() => {
     if (filter !== 'mentions') return feed.items;
     const exclusion = visibleMentionRenotify ?? mailbox.mentionRenotifyExclusion ?? null;
-    if (exclusion === null) return feed.items;
-    const target = exclusion.renotify;
+    const suppressedChannels = mailbox.suppressedChannelIds;
+    if (
+      exclusion === null &&
+      (suppressedChannels === undefined || suppressedChannels.size === 0)
+    ) {
+      return feed.items;
+    }
+    const target = exclusion?.renotify ?? null;
     const suppressChannel =
-      'suppressChannel' in exclusion && exclusion.suppressChannel === true;
+      exclusion !== null &&
+      'suppressChannel' in exclusion &&
+      exclusion.suppressChannel === true;
     return feed.items.filter(item => {
-      if (item.messageId !== undefined && uuidEq(item.messageId, target.messageId)) {
+      if (
+        suppressedChannels !== undefined &&
+        suppressedChannels.has(idKey(item.channelId))
+      ) {
         return false;
       }
-      if (suppressChannel && uuidEq(item.channelId, target.channelId)) {
-        return false;
+      if (target !== null) {
+        if (item.messageId !== undefined && uuidEq(item.messageId, target.messageId)) {
+          return false;
+        }
+        if (suppressChannel && uuidEq(item.channelId, target.channelId)) {
+          return false;
+        }
       }
       return true;
     });
-  }, [filter, feed.items, visibleMentionRenotify, mailbox.mentionRenotifyExclusion]);
+  }, [
+    filter,
+    feed.items,
+    visibleMentionRenotify,
+    mailbox.mentionRenotifyExclusion,
+    mailbox.suppressedChannelIds,
+  ]);
   const panelSurface = PANEL_SURFACE[filter];
 
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을

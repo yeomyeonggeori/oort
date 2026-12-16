@@ -892,6 +892,11 @@ export interface MentionRenotifyVisibilityInput {
    * 오프라인·재연결 미갱신·권한 오류·조회 실패 시 `false`로 넘겨 fail-closed 비노출한다.
    */
   accessVerified?: boolean;
+  /**
+   * 이미 채널 목록에서 빠진 것으로 확인되어 재허용 전까지 유지해야 하는 접근 상실 채널 ID 집합(소문자 `idKey`).
+   * 접근 상실 뒤 오프라인·조회 오류·채널 재조회 실패가 겹쳐도 해당 채널의 다른 미리보기가 일반 목록으로 돌아오지 않게 한다.
+   */
+  confirmedAccessLostChannelIds?: ReadonlySet<string>;
   locallyReadItemIds?: ReadonlySet<string>;
 }
 
@@ -953,12 +958,25 @@ export function evaluateMentionRenotifyVisibility(
     };
   }
 
+  const channelKey = idKey(renotify.channelId);
+  const accessConfirmedAllowed =
+    input.online !== false &&
+    input.accessVerified !== false &&
+    input.channelsLoaded &&
+    input.activeChannelIds.has(channelKey);
+  const channelMissingInLoadedList =
+    input.channelsLoaded && !input.activeChannelIds.has(channelKey);
+  const channelAccessLost =
+    channelMissingInLoadedList ||
+    (!accessConfirmedAllowed &&
+      input.confirmedAccessLostChannelIds?.has(channelKey) === true);
+
   if (input.online === false) {
     return {
       status: "hidden",
       reason: "offline",
       visible: null,
-      excludeFromList: { renotify, suppressChannel: false },
+      excludeFromList: { renotify, suppressChannel: channelAccessLost },
     };
   }
 
@@ -967,12 +985,11 @@ export function evaluateMentionRenotifyVisibility(
       status: "hidden",
       reason: "access_unverified",
       visible: null,
-      excludeFromList: { renotify, suppressChannel: false },
+      excludeFromList: { renotify, suppressChannel: channelAccessLost },
     };
   }
 
-  const channelKey = idKey(renotify.channelId);
-  if (!input.activeChannelIds.has(channelKey)) {
+  if (channelAccessLost) {
     return {
       status: "hidden",
       reason: "access_lost",
@@ -1053,37 +1070,61 @@ export function resolveVisibleMentionRenotify(
 }
 
 /**
+ * 목록 한 줄(또는 선택 스냅샷)이 현재 재알림 제외 대상·확인된 접근 상실 채널에 속하는지 판정한다.
+ */
+export function isEntryExcludedByRenotify(
+  entry: Pick<MailboxEntry, "itemId" | "messageId"> & { channelId?: string },
+  exclusion: VisibleMentionRenotify | RenotifyListExclusion | null | undefined,
+  suppressedChannelIds?: ReadonlySet<string>
+): boolean {
+  if (
+    suppressedChannelIds !== undefined &&
+    entry.channelId !== undefined &&
+    suppressedChannelIds.has(idKey(entry.channelId))
+  ) {
+    return true;
+  }
+  if (exclusion == null) return false;
+  const { renotify } = exclusion;
+  const suppressChannel =
+    "suppressChannel" in exclusion && exclusion.suppressChannel === true;
+  if (entry.itemId !== undefined && uuidEq(entry.itemId, renotify.inboxItemId)) {
+    return true;
+  }
+  if (entry.messageId !== undefined && uuidEq(entry.messageId, renotify.messageId)) {
+    return true;
+  }
+  if (
+    suppressChannel &&
+    entry.channelId !== undefined &&
+    uuidEq(entry.channelId, renotify.channelId)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * 「다시 알림」 묶음이 위에 서 있는 동안(중복 제거) 또는 연결 끊김·권한 확인 실패·채널 접근 상실로
- * 재알림을 숨긴 동안(미리보기 비노출), 아래 일반 목록에서 해당 멘션 줄을 제외한다.
+ * 재알림을 숨긴 동안(미리보기 비노출), 아래 일반 목록에서 해당 멘션 줄(및 접근 상실 채널 줄)을 제외한다.
  * 페이지를 더 불러(`fetchMore`) 나중에 내려온 줄에도 그대로 적용된다.
  */
 export function excludeRenotifiedEntry<
   T extends Pick<MailboxEntry, "itemId" | "messageId"> & { channelId?: string },
 >(
   entries: readonly T[],
-  exclusion: VisibleMentionRenotify | RenotifyListExclusion | null
+  exclusion: VisibleMentionRenotify | RenotifyListExclusion | null,
+  suppressedChannelIds?: ReadonlySet<string>
 ): T[] {
-  if (exclusion === null) return [...entries];
-  const { renotify } = exclusion;
-  const suppressChannel =
-    "suppressChannel" in exclusion && exclusion.suppressChannel === true;
-  const { inboxItemId, messageId, channelId } = renotify;
-  return entries.filter((entry) => {
-    if (entry.itemId !== undefined && uuidEq(entry.itemId, inboxItemId)) {
-      return false;
-    }
-    if (entry.messageId !== undefined && uuidEq(entry.messageId, messageId)) {
-      return false;
-    }
-    if (
-      suppressChannel &&
-      entry.channelId !== undefined &&
-      uuidEq(entry.channelId, channelId)
-    ) {
-      return false;
-    }
-    return true;
-  });
+  if (
+    exclusion === null &&
+    (suppressedChannelIds === undefined || suppressedChannelIds.size === 0)
+  ) {
+    return [...entries];
+  }
+  return entries.filter(
+    (entry) => !isEntryExcludedByRenotify(entry, exclusion, suppressedChannelIds)
+  );
 }
 
 export const RENOTIFY_MISSING_NOTICE_KEY =

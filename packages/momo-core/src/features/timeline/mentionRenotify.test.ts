@@ -21,6 +21,7 @@ import {
   evaluateMentionRenotify,
   evaluateMentionRenotifyVisibility,
   excludeRenotifiedEntry,
+  isEntryExcludedByRenotify,
   isMentionRenotifyUnsupportedError,
   isRenotifyAgeEligible,
   mentionRenotifyScopeKey,
@@ -713,6 +714,94 @@ describe("mentionRenotify R3 inbox projection & deduplication", () => {
     expect(lost.status).toBe("hidden");
     expect(lost.status === "hidden" && lost.reason).toBe("access_lost");
     expect(excludeRenotifiedEntry(rows, lost.excludeFromList).map((r) => r.itemId)).toEqual([
+      "other-channel-item",
+    ]);
+
+    // High 2: Lost channel access overlapping with offline or access_unverified MUST still suppress the entire channel.
+    const lostAndOffline = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: new Set([CH_OTHER.toLowerCase()]),
+      channelsLoaded: true,
+      online: false,
+      accessVerified: true,
+    });
+    expect(lostAndOffline.status).toBe("hidden");
+    expect(lostAndOffline.excludeFromList?.suppressChannel).toBe(true);
+    expect(
+      excludeRenotifiedEntry(rows, lostAndOffline.excludeFromList).map((r) => r.itemId)
+    ).toEqual(["other-channel-item"]);
+
+    const lostAndUnverified = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: new Set([CH_OTHER.toLowerCase()]),
+      channelsLoaded: true,
+      online: true,
+      accessVerified: false,
+    });
+    expect(lostAndUnverified.status).toBe("hidden");
+    expect(lostAndUnverified.excludeFromList?.suppressChannel).toBe(true);
+    expect(
+      excludeRenotifiedEntry(rows, lostAndUnverified.excludeFromList).map((r) => r.itemId)
+    ).toEqual(["other-channel-item"]);
+
+    // High 2: Confirmed access loss stays suppressed across channels-unloaded/offline/error until re-allowed.
+    const confirmedLostSet = new Set([CH.toLowerCase()]);
+    const confirmedLostWhileUnloaded = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: new Set(),
+      channelsLoaded: false,
+      online: false,
+      accessVerified: false,
+      confirmedAccessLostChannelIds: confirmedLostSet,
+    });
+    expect(confirmedLostWhileUnloaded.status).toBe("hidden");
+    expect(confirmedLostWhileUnloaded.excludeFromList?.suppressChannel).toBe(true);
+    expect(
+      excludeRenotifiedEntry(rows, confirmedLostWhileUnloaded.excludeFromList, confirmedLostSet).map(
+        (r) => r.itemId
+      )
+    ).toEqual(["other-channel-item"]);
+    expect(
+      isEntryExcludedByRenotify(rows[1], confirmedLostWhileUnloaded.excludeFromList, confirmedLostSet)
+    ).toBe(true);
+    expect(
+      isEntryExcludedByRenotify(rows[2], confirmedLostWhileUnloaded.excludeFromList, confirmedLostSet)
+    ).toBe(false);
+
+    // Re-allowed (online + accessVerified + channelsLoaded + channel back in activeChannelIds) clears suppression.
+    const restored = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: activeChannels,
+      channelsLoaded: true,
+      online: true,
+      accessVerified: true,
+      confirmedAccessLostChannelIds: confirmedLostSet,
+    });
+    expect(restored.status).toBe("visible");
+    expect(restored.excludeFromList).not.toBeNull();
+    expect(restored.excludeFromList?.suppressChannel).toBe(false);
+    expect(excludeRenotifiedEntry(rows, restored.excludeFromList).map((r) => r.itemId)).toEqual([
+      "same-channel-item",
       "other-channel-item",
     ]);
   });

@@ -14,7 +14,10 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf, loadFailureSentence } from "@/features/common/loadFailure";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
-import { formatRenotifyClockLabel } from "@momo/core/features/timeline/mentionRenotify";
+import {
+  formatRenotifyClockLabel,
+  isEntryExcludedByRenotify,
+} from "@momo/core/features/timeline/mentionRenotify";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { renotifyAnchorPath, watchForMessageId } from "./anchor";
@@ -243,7 +246,16 @@ export function InboxRoute() {
     selected.task !== undefined &&
     live === null &&
     mailbox.ledgerAnswered;
-  const active: MailboxEntry | null = approvalGone ? null : (live ?? selected);
+  // 접근 상실·재알림 비노출 대상이 된 줄은 선택 스냅샷이 목록·상세에 되살리지 않는다(High 2).
+  const selectedSuppressed =
+    selected !== null &&
+    isEntryExcludedByRenotify(
+      selected,
+      mailbox.mentionRenotifyExclusion,
+      mailbox.suppressedChannelIds
+    );
+  const selectedGone = approvalGone || selectedSuppressed;
+  const active: MailboxEntry | null = selectedGone ? null : (live ?? selected);
 
   // 결정 영수증이 눈에 보이는 자리는 하나다(#5174 L5). 상세 패널이 같은 승인의 같은 문장을 컨트롤 자리에서 이미 말하는
   // 동안 배너 노드는 눈에서만 물러나고(낭독은 이 노드가 한 번 맡는다), 패널이 닫히면 같은 노드가 눈에 보이게 올라온다.
@@ -261,7 +273,7 @@ export function InboxRoute() {
     const filtered = filterMailbox(mailbox.entries, filter);
     if (
       selected === null ||
-      approvalGone ||
+      selectedGone ||
       filtered.some((e) => e.key === selected.key)
     ) {
       return filtered;
@@ -275,7 +287,7 @@ export function InboxRoute() {
           ? 1
           : b.atMs - a.atMs
     );
-  }, [mailbox.entries, filter, selected, active, approvalGone]);
+  }, [mailbox.entries, filter, selected, active, selectedGone]);
 
   useEffect(() => {
     setNote(null);
@@ -290,10 +302,10 @@ export function InboxRoute() {
   // 마지막으로 그린 목록의 줄 순서: 사라진 줄이 어디에 있었는지는 사라진 뒤에는 알 수 없다.
   const shownKeys = useRef<string[]>([]);
   useEffect(() => {
-    if (!approvalGone) shownKeys.current = shown.map((entry) => entry.key);
+    if (!selectedGone) shownKeys.current = shown.map((entry) => entry.key);
   });
   useEffect(() => {
-    if (!approvalGone || selected === null) return;
+    if (!selectedGone || selected === null) return;
     const before = shownKeys.current;
     const at = before.indexOf(selected.key);
     const remaining = new Set(shown.map((entry) => entry.key));
@@ -312,7 +324,7 @@ export function InboxRoute() {
       pane?.querySelectorAll<HTMLElement>("[data-mailbox-row]") ?? []
     ).find((element) => element.getAttribute("data-entry-key") === neighbor);
     (row ?? pane)?.focus();
-  }, [approvalGone, selected, shown]);
+  }, [selectedGone, selected, shown]);
 
   // 한 칸에서 열었다 돌아오면 열었던 줄에 초점을 주고 목록 스크롤을 되돌린다(목록 칸이 떼였다 다시 붙어 맨 위로 갔다).
   const openedRef = useRef<{ key: string; scrollTop: number } | null>(null);

@@ -1300,12 +1300,11 @@ export function useTimeline(
         if (before === null || cursor.before < before) before = cursor.before;
       }
       if (before === null || reachedStartRef.current) return "missing";
-      if (
+      const hasTargetSeq =
         targetSeq !== null &&
         targetSeq !== undefined &&
-        Number.isFinite(targetSeq) &&
-        targetSeq >= before
-      ) {
+        Number.isFinite(targetSeq);
+      if (hasTargetSeq && targetSeq >= before) {
         return "missing";
       }
 
@@ -1329,17 +1328,12 @@ export function useTimeline(
           }
           if (
             page.nextBefore === undefined ||
-            page.nextBefore === before ||
+            page.nextBefore >= before ||
             page.messages.length === 0
           ) {
             return "missing";
           }
-          if (
-            targetSeq !== null &&
-            targetSeq !== undefined &&
-            Number.isFinite(targetSeq) &&
-            page.nextBefore < targetSeq
-          ) {
+          if (hasTargetSeq && page.nextBefore <= targetSeq) {
             return "missing";
           }
           before = page.nextBefore;
@@ -1347,12 +1341,9 @@ export function useTimeline(
           return "failed";
         }
       }
-      if (
-        targetSeq !== null &&
-        targetSeq !== undefined &&
-        Number.isFinite(targetSeq) &&
-        before > targetSeq
-      ) {
+      // 조회 한도(JUMP_OLDER_PAGE_LIMIT)에 닿았는데 다음 옛 쪽이 남아 있다:
+      // 순번이 없거나 아직 목표 순번에 닿지 않았으면 실제 삭제·유실이 아니라 조회 한도 초과("older")다.
+      if (!hasTargetSeq || before > targetSeq) {
         return "older";
       }
       return "missing";
