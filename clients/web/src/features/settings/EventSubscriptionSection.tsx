@@ -7,7 +7,9 @@ import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { channelLabel, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import {
+  EVENT_SUBSCRIPTION_KINDS,
   EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS,
+  OUTBOUND_EVENT_SCOPE_SUPPORTED,
   OUTBOUND_STAGE1_EVENT_KINDS,
   SUBSCRIPTION_FORMATS,
   canRedeliverDelivery,
@@ -31,6 +33,7 @@ import {
   hasBodyEgress,
   isBodyIncludedForKind,
   isBodyOptionalKind,
+  isChannelScopedSubscription,
   isSelectableSubscriptionChannel,
   listEventSubscriptionDeliveries,
   listEventSubscriptions,
@@ -48,10 +51,10 @@ import {
   type EventSubscriptionScope,
   type EventSubscriptionTestResult,
   type OutboundStage1EventKind,
-  type RotatedEventSubscription,
   type SelectableChannel,
 } from "@momo/core/features/settings/eventSubscriptions";
 import { formatDay, isOperatorDenied } from "@momo/core/features/settings/model";
+import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { WireShapeError } from "@momo/core/lib/wire";
 import {
   ChoiceRadios,
@@ -86,6 +89,8 @@ interface IssuedSecret {
   signatureVersion: string;
   algorithm: string;
   from: "create" | "rotate";
+  isChannelScoped: boolean;
+  listRefAtIssue: readonly EventSubscription[] | undefined;
   previousSecretExpiresAtMs?: number;
 }
 
@@ -93,15 +98,21 @@ export function EventSubscriptionSection({
   workspaceId,
   memberId,
   offline,
+  extendedScopeSupported = OUTBOUND_EVENT_SCOPE_SUPPORTED,
 }: {
   workspaceId: string;
   memberId?: string;
   offline: boolean;
+  extendedScopeSupported?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const lines = [
     formatMessage("settings.eventSub.introLine1"),
-    formatMessage("outboundNotifications.intro.scope"),
+    formatMessage(
+      extendedScopeSupported
+        ? "outboundNotifications.intro.scope"
+        : "outboundNotifications.scope.workspaceOnlyServerNote"
+    ),
   ];
   const client = useQueryClient();
   const queryKey = ["settings", "event-subscriptions", workspaceId];
@@ -113,9 +124,12 @@ export function EventSubscriptionSection({
   const channelsQuery = useChannels(workspaceId);
   const { directory } = useDirectory(workspaceId);
 
+  const channelsConfirmed =
+    channelsQuery.isSuccess && !channelsQuery.isError && Array.isArray(channelsQuery.data);
+
   const allChannels = useMemo<SelectableChannel[]>(
-    () => (channelsQuery.data ?? []) as SelectableChannel[],
-    [channelsQuery.data]
+    () => (channelsConfirmed ? (channelsQuery.data as SelectableChannel[]) : []),
+    [channelsConfirmed, channelsQuery.data]
   );
 
   const selectableChannels = useMemo(
@@ -142,6 +156,26 @@ export function EventSubscriptionSection({
   const offlineReasonId = useId();
   const busyReasonId = useId();
 
+  const mountedRef = useRef(true);
+  const accessEpochRef = useRef(0);
+  const createResetRef = useRef<(() => void) | null>(null);
+  const listDataRef = useRef<readonly EventSubscription[] | undefined>(subscriptions.data);
+  listDataRef.current = subscriptions.data;
+
+  const accessLost =
+    subscriptions.isError &&
+    (isOperatorDenied(subscriptions.error) ||
+      (subscriptions.error instanceof ApiError && subscriptions.error.status === 401));
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      accessEpochRef.current += 1;
+      setIssued(null);
+    };
+  }, []);
+
   const issuedRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!issued || !issuedRef.current) return;
@@ -149,7 +183,6 @@ export function EventSubscriptionSection({
     issuedRef.current.scrollIntoView?.({ block: "nearest" });
   }, [issued]);
 
-  useEffect(() => () => setIssued(null), []);
   useEscapeGuard(issued !== null);
 
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -163,9 +196,13 @@ export function EventSubscriptionSection({
       createUrlRef.current?.focus({ preventScroll: true });
       return;
     }
+    const escapedTarget =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(target)
+        : target.replace(/["\\]/g, "\\$&");
     listRef.current
       ?.querySelector<HTMLElement>(
-        `[data-row-id="${CSS.escape(target)}"] [data-testid="event-subscription-toggle"]`
+        `[data-row-id="${escapedTarget}"] [data-testid="event-subscription-toggle"]`
       )
       ?.focus({ preventScroll: true });
   }, [subscriptions.data]);
@@ -214,7 +251,7 @@ export function EventSubscriptionSection({
       const visible = filterVisibleSubscriptions(
         subscriptions.data ?? [],
         allChannels,
-        channelsQuery.isSuccess,
+        channelsConfirmed,
         memberId
       );
       const gone = visible.findIndex((row) => row.id === subscription.id);
@@ -249,32 +286,38 @@ export function EventSubscriptionSection({
   });
 
   const rotate = useMutation({
-    mutationFn: (subscription: EventSubscription) =>
-      rotateEventSubscriptionSecret(
+    mutationFn: async (subscription: EventSubscription): Promise<{ subscriptionId: string }> => {
+      const epoch = accessEpochRef.current;
+      const rotated = await rotateEventSubscriptionSecret(
         workspaceId,
         subscription.id,
         EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS
-      ),
+      );
+      if (mountedRef.current && accessEpochRef.current === epoch) {
+        setIssued({
+          subscriptionId: subscription.id,
+          url: maskSubscriptionDestination(
+            subscription.url,
+            effectiveSubscriptionFormat(subscription),
+            subscription.urlMasked
+          ),
+          eventKinds: subscription.eventKinds,
+          secret: rotated.secret,
+          signatureVersion: rotated.signatureVersion,
+          algorithm: rotated.algorithm,
+          from: "rotate",
+          isChannelScoped: isChannelScopedSubscription(subscription),
+          listRefAtIssue: listDataRef.current,
+          previousSecretExpiresAtMs: rotated.previousSecretExpiresAtMs,
+        });
+        setCreatedNotice(null);
+      }
+      // Never store signing material in TanStack Query's MutationCache.
+      return { subscriptionId: subscription.id };
+    },
     onMutate: () => {
       setRowIssue(null);
       setIssued(null);
-    },
-    onSuccess: (rotated: RotatedEventSubscription, subscription) => {
-      setIssued({
-        subscriptionId: subscription.id,
-        url: maskSubscriptionDestination(
-          subscription.url,
-          effectiveSubscriptionFormat(subscription),
-          subscription.urlMasked
-        ),
-        eventKinds: subscription.eventKinds,
-        secret: rotated.secret,
-        signatureVersion: rotated.signatureVersion,
-        algorithm: rotated.algorithm,
-        from: "rotate",
-        previousSecretExpiresAtMs: rotated.previousSecretExpiresAtMs,
-      });
-      setCreatedNotice(null);
     },
     onError: (error, subscription) =>
       setRowIssue({
@@ -283,16 +326,69 @@ export function EventSubscriptionSection({
       }),
   });
 
+  const rotateResetRef = useRef(rotate.reset);
+  rotateResetRef.current = rotate.reset;
+
+  useEffect(() => {
+    accessEpochRef.current += 1;
+    setIssued(null);
+    setCreatedNotice(null);
+    rotateResetRef.current();
+    createResetRef.current?.();
+  }, [workspaceId, memberId, accessLost]);
+
+  const hasChannelScopedRows = useMemo(
+    () => (subscriptions.data ?? []).some(isChannelScopedSubscription),
+    [subscriptions.data]
+  );
+
   const rows = useMemo(
     () =>
       filterVisibleSubscriptions(
         subscriptions.data ?? [],
         allChannels,
-        channelsQuery.isSuccess,
+        channelsConfirmed,
         memberId
       ),
-    [subscriptions.data, allChannels, channelsQuery.isSuccess, memberId]
+    [subscriptions.data, allChannels, channelsConfirmed, memberId]
   );
+
+  useEffect(() => {
+    if (!issued) return;
+    if (accessLost) {
+      setIssued(null);
+      return;
+    }
+    if (issued.isChannelScoped && !channelsConfirmed) {
+      setIssued(null);
+      return;
+    }
+    if (issued.from === "rotate") {
+      if (
+        subscriptions.isSuccess &&
+        !rows.some((row) => uuidEq(row.id, issued.subscriptionId))
+      ) {
+        setIssued(null);
+      }
+      return;
+    }
+    if (
+      subscriptions.isSuccess &&
+      !subscriptions.isFetching &&
+      subscriptions.data !== issued.listRefAtIssue &&
+      !rows.some((row) => uuidEq(row.id, issued.subscriptionId))
+    ) {
+      setIssued(null);
+    }
+  }, [
+    issued,
+    rows,
+    subscriptions.data,
+    subscriptions.isSuccess,
+    subscriptions.isFetching,
+    accessLost,
+    channelsConfirmed,
+  ]);
 
   if (subscriptions.isError && isOperatorDenied(subscriptions.error)) {
     return (
@@ -317,9 +413,14 @@ export function EventSubscriptionSection({
   const testingId = testSend.isPending ? (testSend.variables?.id ?? null) : null;
   const rotatingId = rotate.isPending ? (rotate.variables?.id ?? null) : null;
 
+  const waitingForChannelVerification =
+    subscriptions.isSuccess && hasChannelScopedRows && channelsQuery.isPending;
+  const channelVerificationFailed =
+    subscriptions.isSuccess && hasChannelScopedRows && channelsQuery.isError;
+
   return (
     <SectionShell title={formatMessage("settings.eventSub.title")} lines={lines}>
-      {subscriptions.isPending ? (
+      {subscriptions.isPending || (waitingForChannelVerification && rows.length === 0) ? (
         <Skeleton ready={false} rows={3} />
       ) : subscriptions.isError ? (
         <InlineBanner
@@ -328,14 +429,14 @@ export function EventSubscriptionSection({
           onAction={() => void subscriptions.refetch()}
           testId="event-subscription-error"
         />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !channelVerificationFailed ? (
         <EmptyInvite
           headline={formatMessage("settings.eventSub.emptyHeadline")}
           detail={formatMessage("settings.eventSub.emptyDetail")}
           className="px-0"
           testId="event-subscription-empty"
         />
-      ) : (
+      ) : rows.length > 0 ? (
         <ul
           ref={listRef}
           className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line"
@@ -347,6 +448,7 @@ export function EventSubscriptionSection({
               workspaceId={workspaceId}
               subscription={subscription}
               channelNameById={channelNameById}
+              canFetchDeliveries={!isChannelScopedSubscription(subscription) || channelsConfirmed}
               offline={offline}
               busy={busy}
               removing={removingId === subscription.id}
@@ -365,6 +467,15 @@ export function EventSubscriptionSection({
             />
           ))}
         </ul>
+      ) : null}
+
+      {channelVerificationFailed && (
+        <InlineBanner
+          message={formatMessage("outboundNotifications.scope.channelsLoadError")}
+          actionLabel={formatMessage("common.action.reload")}
+          onAction={() => void channelsQuery.refetch()}
+          testId="event-subscription-channels-error"
+        />
       )}
 
       <p
@@ -389,9 +500,18 @@ export function EventSubscriptionSection({
         <CreateForm
           workspaceId={workspaceId}
           offline={offline}
+          extendedScopeSupported={extendedScopeSupported}
+          channelsConfirmed={channelsConfirmed}
           selectableChannels={selectableChannels}
           channelNameById={channelNameById}
           urlRef={createUrlRef}
+          currentSessionEpoch={() => accessEpochRef.current}
+          isCurrentSession={(epoch) =>
+            mountedRef.current && accessEpochRef.current === epoch
+          }
+          registerReset={(resetFn) => {
+            createResetRef.current = resetFn;
+          }}
           onReloadList={() => void subscriptions.refetch()}
           onCreated={(created) => {
             setRowIssue(null);
@@ -400,12 +520,18 @@ export function EventSubscriptionSection({
               setCreatedNotice(null);
               setIssued({
                 subscriptionId: created.eventSubscription.id,
-                url: created.eventSubscription.url,
+                url: maskSubscriptionDestination(
+                  created.eventSubscription.url,
+                  fmt,
+                  created.eventSubscription.urlMasked
+                ),
                 eventKinds: created.eventSubscription.eventKinds,
                 secret: created.secret,
                 signatureVersion: created.signatureVersion,
                 algorithm: created.algorithm,
                 from: "create",
+                isChannelScoped: isChannelScopedSubscription(created.eventSubscription),
+                listRefAtIssue: listDataRef.current,
               });
             } else {
               setIssued(null);
@@ -424,7 +550,11 @@ export function EventSubscriptionSection({
         <OneTimeSecret
           focusRef={issuedRef}
           issued={issued}
-          onDismiss={() => setIssued(null)}
+          onDismiss={() => {
+            setIssued(null);
+            rotate.reset();
+            createResetRef.current?.();
+          }}
         />
       )}
     </SectionShell>
@@ -452,6 +582,7 @@ function SubscriptionRow({
   workspaceId,
   subscription,
   channelNameById,
+  canFetchDeliveries,
   offline,
   busy,
   removing,
@@ -471,6 +602,7 @@ function SubscriptionRow({
   workspaceId: string;
   subscription: EventSubscription;
   channelNameById: Map<string, { label: string; kind: "public" | "private" }>;
+  canFetchDeliveries: boolean;
   offline: boolean;
   busy: boolean;
   removing: boolean;
@@ -525,9 +657,9 @@ function SubscriptionRow({
     if (subscription.scope !== "channels" || !subscription.channelIds?.length) {
       return formatMessage("outboundNotifications.scope.workspaceBadge");
     }
-    const labels = subscription.channelIds.map(
-      (id) => channelNameById.get(id.toLowerCase())?.label ?? id
-    );
+    const labels = subscription.channelIds
+      .map((id) => channelNameById.get(id.toLowerCase())?.label)
+      .filter((label): label is string => Boolean(label));
     const isPrivate =
       subscription.channelKind === "private" ||
       subscription.channelIds.some(
@@ -764,10 +896,12 @@ function SubscriptionRow({
         )}
       </div>
 
-      {showDeliveries && (
+      {showDeliveries && canFetchDeliveries && (
         <DeliveryLogPanel
           workspaceId={workspaceId}
           subscriptionId={subscription.id}
+          subscriptionEnabled={subscription.enabled}
+          canFetchDeliveries={canFetchDeliveries}
           offline={offline}
         />
       )}
@@ -780,10 +914,14 @@ function SubscriptionRow({
 function DeliveryLogPanel({
   workspaceId,
   subscriptionId,
+  subscriptionEnabled,
+  canFetchDeliveries,
   offline,
 }: {
   workspaceId: string;
   subscriptionId: string;
+  subscriptionEnabled: boolean;
+  canFetchDeliveries: boolean;
   offline: boolean;
 }) {
   const formatMessage = useFormatMessage();
@@ -797,6 +935,7 @@ function DeliveryLogPanel({
   const deliveries = useQuery({
     queryKey,
     queryFn: () => listEventSubscriptionDeliveries(workspaceId, subscriptionId),
+    enabled: canFetchDeliveries,
     retry: false,
   });
   const [redeliverNotice, setRedeliverNotice] = useState<string | null>(null);
@@ -836,6 +975,14 @@ function DeliveryLogPanel({
       <p className="break-keep text-meta text-ink-muted">
         {formatMessage("outboundNotifications.deliveries.noBodyNote")}
       </p>
+      {!subscriptionEnabled && (
+        <p
+          className="break-keep text-meta text-ink-muted"
+          data-testid="event-subscription-redeliver-disabled-note"
+        >
+          {formatMessage("outboundNotifications.deliveries.disabledRedeliverNote")}
+        </p>
+      )}
 
       {redeliverNotice && (
         <p
@@ -878,7 +1025,7 @@ function DeliveryLogPanel({
           data-testid="event-subscription-deliveries-list"
         >
           {rows.map((item) => {
-            const eligible = canRedeliverDelivery(item);
+            const eligible = canRedeliverDelivery(item, { subscriptionEnabled });
             const isRedelivering = redeliveringId === item.id;
             const redeliverLocked = offline || (redeliver.isPending && !isRedelivering);
             const outcomeTone =
@@ -975,17 +1122,27 @@ function DeliveryLogPanel({
 function CreateForm({
   workspaceId,
   offline,
+  extendedScopeSupported,
+  channelsConfirmed,
   selectableChannels,
   channelNameById,
   urlRef,
+  currentSessionEpoch,
+  isCurrentSession,
+  registerReset,
   onReloadList,
   onCreated,
 }: {
   workspaceId: string;
   offline: boolean;
+  extendedScopeSupported: boolean;
+  channelsConfirmed: boolean;
   selectableChannels: readonly SelectableChannel[];
   channelNameById: Map<string, { label: string; kind: "public" | "private" }>;
   urlRef: React.Ref<HTMLInputElement>;
+  currentSessionEpoch: () => number;
+  isCurrentSession: (epoch: number) => boolean;
+  registerReset: (resetFn: () => void) => void;
   onReloadList: () => void;
   onCreated: (created: CreatedEventSubscription) => void;
 }) {
@@ -1005,46 +1162,98 @@ function CreateForm({
   const [bodyNoticeShown, setBodyNoticeShown] = useState(false);
   const [attempted, setAttempted] = useState(false);
 
+  const offeredKinds: readonly OutboundStage1EventKind[] = extendedScopeSupported
+    ? OUTBOUND_STAGE1_EVENT_KINDS
+    : EVENT_SUBSCRIPTION_KINDS;
+
+  const effectiveScope: EventSubscriptionScope = extendedScopeSupported
+    ? scope
+    : "workspace";
+
+  const selectableChannelIdSet = useMemo(
+    () => new Set(selectableChannels.map((c) => c.id.toLowerCase())),
+    [selectableChannels]
+  );
+
+  const missingSelectedChannel = useMemo(
+    () =>
+      effectiveScope === "channels" &&
+      selectedChannelIds.some(
+        (id) => !channelsConfirmed || !selectableChannelIdSet.has(id.toLowerCase())
+      ),
+    [effectiveScope, selectedChannelIds, channelsConfirmed, selectableChannelIdSet]
+  );
+
   const selectedPrivateChannel = useMemo(() => {
-    if (scope !== "channels") return null;
+    if (effectiveScope !== "channels" || !channelsConfirmed) return null;
     for (const id of selectedChannelIds) {
-      const ch = selectableChannels.find((c) => c.id === id);
+      const ch = selectableChannels.find((c) => uuidEq(c.id, id));
       if (ch && ch.kind === "private") return ch;
     }
     return null;
-  }, [scope, selectedChannelIds, selectableChannels]);
+  }, [effectiveScope, channelsConfirmed, selectedChannelIds, selectableChannels]);
 
   const hasOptionalBodyKindSelected = useMemo(
-    () => kinds.some((kind) => isBodyOptionalKind(kind)),
-    [kinds]
+    () =>
+      extendedScopeSupported &&
+      format === "oort" &&
+      kinds.some((kind) => isBodyOptionalKind(kind)),
+    [extendedScopeSupported, format, kinds]
   );
 
   const create = useMutation({
-    mutationFn: () =>
-      createEventSubscription(workspaceId, {
+    mutationFn: async (): Promise<{
+      subscriptionId: string;
+      format: EventSubscriptionFormat;
+    }> => {
+      if (
+        effectiveScope === "channels" &&
+        (!channelsConfirmed ||
+          selectedChannelIds.length === 0 ||
+          selectedChannelIds.some(
+            (id) => !selectableChannelIdSet.has(id.toLowerCase())
+          ))
+      ) {
+        throw new WireShapeError();
+      }
+      const epoch = currentSessionEpoch();
+      const created = await createEventSubscription(workspaceId, {
         url,
         eventKinds: kinds,
         format,
-        scope,
-        channelIds: scope === "channels" ? selectedChannelIds : undefined,
-        includeBody: hasOptionalBodyKindSelected ? includeBody : false,
-      }),
-    onSuccess: (created) => {
-      setUrl("");
-      setKinds([]);
-      setSelectedChannelIds([]);
-      setScope("workspace");
-      setFormat("oort");
-      setIncludeBody(false);
-      setBodyNoticeShown(false);
-      setAttempted(false);
-      onCreated(created);
+        scope: effectiveScope === "channels" ? "channels" : undefined,
+        channelIds: effectiveScope === "channels" ? selectedChannelIds : undefined,
+        includeBody: hasOptionalBodyKindSelected && includeBody ? true : undefined,
+      });
+      if (isCurrentSession(epoch)) {
+        setUrl("");
+        setKinds([]);
+        setSelectedChannelIds([]);
+        setScope("workspace");
+        setFormat("oort");
+        setIncludeBody(false);
+        setBodyNoticeShown(false);
+        setAttempted(false);
+        onCreated(created);
+      }
+      // Never store signing material or plaintext bearer URLs in MutationCache.
+      return {
+        subscriptionId: created.eventSubscription.id,
+        format: effectiveSubscriptionFormat(created.eventSubscription),
+      };
     },
   });
 
+  useEffect(() => {
+    registerReset(create.reset);
+  }, [registerReset, create.reset]);
+
   const urlProblem = formatDestinationError(formatMessage, url, format);
   const noKinds = kinds.length === 0;
-  const noChannelsSelected = scope === "channels" && selectedChannelIds.length === 0;
+  const noChannelsSelected =
+    effectiveScope === "channels" && selectedChannelIds.length === 0;
+  const channelsUnavailable =
+    effectiveScope === "channels" && (!channelsConfirmed || missingSelectedChannel);
   const createFailure = create.isError
     ? formatSubscriptionError(formatMessage, "create", create.error)
     : null;
@@ -1055,7 +1264,14 @@ function CreateForm({
     event.preventDefault();
     if (offline || create.isPending) return;
     setAttempted(true);
-    if (!normalizeDestination(url, format) || noKinds || noChannelsSelected) return;
+    if (
+      !normalizeDestination(url, format) ||
+      noKinds ||
+      noChannelsSelected ||
+      channelsUnavailable
+    ) {
+      return;
+    }
     create.mutate();
   }
 
@@ -1087,34 +1303,43 @@ function CreateForm({
       onSubmit={submit}
       data-testid="event-subscription-create-form"
     >
-      <ChoiceRadios
-        legend={formatMessage("outboundNotifications.scope.label")}
-        name="scope"
-        value={scope}
-        onChange={(next) => {
-          const parsed: EventSubscriptionScope = next === "channels" ? "channels" : "workspace";
-          setScope(parsed);
-          if (parsed === "workspace") {
-            setSelectedChannelIds([]);
-          }
-        }}
-        choices={[
-          {
-            id: "workspace",
-            label: formatMessage("outboundNotifications.scope.workspace"),
-            detail: formatMessage("outboundNotifications.scope.workspaceDetail"),
-          },
-          {
-            id: "channels",
-            label: formatMessage("outboundNotifications.scope.channels"),
-            detail: formatMessage("outboundNotifications.scope.channelsDetail"),
-          },
-        ]}
-        busy={create.isPending}
-        testId="event-subscription-scope"
-      />
+      {extendedScopeSupported ? (
+        <ChoiceRadios
+          legend={formatMessage("outboundNotifications.scope.label")}
+          name="scope"
+          value={scope}
+          onChange={(next) => {
+            const parsed: EventSubscriptionScope = next === "channels" ? "channels" : "workspace";
+            setScope(parsed);
+            if (parsed === "workspace") {
+              setSelectedChannelIds([]);
+            }
+          }}
+          choices={[
+            {
+              id: "workspace",
+              label: formatMessage("outboundNotifications.scope.workspace"),
+              detail: formatMessage("outboundNotifications.scope.workspaceDetail"),
+            },
+            {
+              id: "channels",
+              label: formatMessage("outboundNotifications.scope.channels"),
+              detail: formatMessage("outboundNotifications.scope.channelsDetail"),
+            },
+          ]}
+          busy={create.isPending}
+          testId="event-subscription-scope"
+        />
+      ) : (
+        <p
+          className="break-keep rounded-md border border-line bg-surface-raised p-2 text-meta text-ink-muted"
+          data-testid="event-subscription-workspace-only-note"
+        >
+          {formatMessage("outboundNotifications.scope.workspaceOnlyServerNote")}
+        </p>
+      )}
 
-      {scope === "channels" && (
+      {effectiveScope === "channels" && (
         <fieldset
           className="flex min-w-0 flex-col gap-2"
           disabled={create.isPending}
@@ -1156,7 +1381,13 @@ function CreateForm({
                         checked={checked}
                         onChange={() =>
                           setSelectedChannelIds((current) =>
-                            nextSelectedChannelIds(current, ch, selectableChannels)
+                            nextSelectedChannelIds(
+                              current.filter((cid) =>
+                                selectableChannelIdSet.has(cid.toLowerCase())
+                              ),
+                              ch,
+                              selectableChannels
+                            )
                           )
                         }
                         className="accent-accent focus-visible:focus-ring"
@@ -1188,6 +1419,15 @@ function CreateForm({
               {formatMessage("outboundNotifications.scope.privatePreviewNotice")}
             </p>
           )}
+          {missingSelectedChannel && (
+            <p
+              className="text-meta text-danger"
+              role="alert"
+              data-testid="event-subscription-channel-unavailable-error"
+            >
+              {formatMessage("outboundNotifications.scope.channelUnavailableError")}
+            </p>
+          )}
           {attempted && noChannelsSelected && (
             <p className="text-meta text-danger" role="alert">
               {formatMessage("outboundNotifications.scope.channelRequiredError")}
@@ -1201,8 +1441,18 @@ function CreateForm({
         name="format"
         value={format}
         onChange={(next) => {
-          if (next === "oort" || next === "slack" || next === "discord") {
+          if (
+            (next === "oort" || next === "slack" || next === "discord") &&
+            next !== format
+          ) {
             setFormat(next);
+            setUrl("");
+            setAttempted(false);
+            if (next !== "oort") {
+              setIncludeBody(false);
+              setBodyNoticeShown(false);
+            }
+            create.reset();
           }
         }}
         choices={SUBSCRIPTION_FORMATS.map((fmt) => ({
@@ -1224,9 +1474,9 @@ function CreateForm({
           ref={urlRef}
           id={urlFieldId}
           name="url"
-          type="url"
+          type={format === "oort" ? "url" : "password"}
           inputMode="url"
-          autoComplete="off"
+          autoComplete={format === "oort" ? "off" : "new-password"}
           spellCheck={false}
           placeholder={destinationPlaceholder}
           value={url}
@@ -1246,11 +1496,11 @@ function CreateForm({
           {formatMessage("settings.eventSub.eventsLabel")}
         </legend>
         <div className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line">
-          {OUTBOUND_STAGE1_EVENT_KINDS.map((kind) => {
+          {offeredKinds.map((kind) => {
             const id = `${kindsId}-${kind}`;
             const checked = kinds.includes(kind);
-            const payload = formatEventKindPayload(formatMessage, kind, includeBody);
-            const sendsBody = isBodyIncludedForKind(kind, includeBody);
+            const payload = formatEventKindPayload(formatMessage, kind, includeBody, format);
+            const sendsBody = isBodyIncludedForKind(kind, includeBody, format);
             return (
               <label
                 key={kind}

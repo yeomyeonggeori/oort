@@ -8852,7 +8852,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.rotateQuestion": [
     {
       "type": 0,
-      "value": "要生成新的签名密钥吗？旧密钥将在24小时内继续同时签名。"
+      "value": "要生成新的签名密钥吗？24小时内将同时发送新旧两个签名（密钥本身不会被发送）。"
     }
   ],
   "outboundNotifications.action.rotating": [
@@ -8909,6 +8909,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 次"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "订阅处于暂停状态时无法重发，请先重新开启订阅。"
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -9059,6 +9065,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未找到该订阅或记录，请刷新列表。"
+    }
+  ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "订阅已暂停，无法重发，请先重新开启订阅。"
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -9215,6 +9227,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "仅按固定模板发送消息正文，不发送消息的全部属性。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带事件类型、频道、消息、运行ID和序号。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "按固定模板发送消息正文，不包含被提及成员ID列表。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带事件类型、频道、消息、作者ID和序号。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "仅按固定模板发送事件类型，不发送消息正文和原始内容。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "仅附带事件类型、频道ID和消息ID。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "按固定模板发送前后状态、工具名、退出码和结束原因，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带事件类型、工作会话和频道ID。"
     }
   ],
   "outboundNotifications.kind.approvalRequestContent": [
@@ -9533,6 +9593,18 @@ export const catalog: MessageCatalog = {
       "value": "可多选公开频道，或单选1个您已加入的私密频道。"
     }
   ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "无法确认可访问的频道，已隐藏按频道范围设置的订阅。"
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "已选频道中存在不再可用的频道，请重新检查列表后再选择。"
+    }
+  ],
   "outboundNotifications.scope.dmExcludedNote": [
     {
       "type": 0,
@@ -9603,10 +9675,16 @@ export const catalog: MessageCatalog = {
       "value": "仅发送公开频道与工作区级事件，不含私密频道、私信和机密频道。"
     }
   ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "当前服务器仅支持整个工作区（公开频道）范围和3种核心事件类型。"
+    }
+  ],
   "outboundNotifications.secret.overlapNote": [
     {
       "type": 0,
-      "value": "旧密钥将在24小时内继续并行签名，更新接收端后再关闭此卡片。"
+      "value": "24小时内将同时发送新旧两个签名（密钥本身不会被发送），更新接收端后再关闭此卡片。"
     }
   ],
   "outboundNotifications.secret.overlapUntil": [
@@ -9783,6 +9861,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无法解析地址，请按 https://hooks.example.com/oort 格式输入。"
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "填写 Discord Webhook 地址前，请先将发送格式切换为 Discord。"
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "填写 Slack Webhook 地址前，请先将发送格式切换为 Slack。"
     }
   ],
   "presence.pauseUntil.durationLabel": [

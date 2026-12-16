@@ -8740,7 +8740,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.rotateQuestion": [
     {
       "type": 0,
-      "value": "新しい署名シークレットを発行しますか？旧シークレットも24時間併用されます。"
+      "value": "新しい署名シークレットを発行しますか？24時間は新旧2つの署名が同時に送信されます（シークレット自体は送信されません）。"
     }
   ],
   "outboundNotifications.action.rotating": [
@@ -8797,6 +8797,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "回"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "一時停止中は再送できません。先に購読を再度オンにしてください。"
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -8949,6 +8955,12 @@ export const catalog: MessageCatalog = {
       "value": "対象の通知または履歴が見つかりません。一覧を再読み込みしてください。"
     }
   ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "購読が一時停止中のため再送できません。先に購読を再度オンにしてください。"
+    }
+  ],
   "outboundNotifications.error.detailTooMany": [
     {
       "type": 0,
@@ -9099,6 +9111,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "メッセージ本文のみが固定テンプレートで送信されます。メッセージのプロパティ全体は送信されません。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "イベント種別・チャンネル・メッセージ・実行IDと連番が含まれます。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "メッセージ本文が固定テンプレートで送信されます。メンション先メンバーID一覧は含まれません。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "イベント種別・チャンネル・メッセージ・作成者IDと連番が含まれます。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "固定テンプレート通知としてイベント種別のみが送信されます。本文や原文は送信されません。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "イベント種別・チャンネルID・メッセージIDのみが含まれます。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "変更前後の状態、ツール名、終了コード、終了理由が固定テンプレートで送信されます。メッセージ本文は含まれません。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "イベント種別・作業セッション・チャンネルIDが含まれます。"
     }
   ],
   "outboundNotifications.kind.approvalRequestContent": [
@@ -9417,6 +9477,18 @@ export const catalog: MessageCatalog = {
       "value": "公開チャンネルは複数、非公開チャンネルは参加中の1件のみ選択できます。"
     }
   ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "アクセス可能なチャンネルを確認できなかったため、チャンネル指定の購読を非表示にしています。"
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "選択したチャンネルの一部が利用できなくなりました。一覧を確認して選び直してください。"
+    }
+  ],
   "outboundNotifications.scope.dmExcludedNote": [
     {
       "type": 0,
@@ -9487,10 +9559,16 @@ export const catalog: MessageCatalog = {
       "value": "公開チャンネルとワークスペース単位のイベントのみ送信されます。非公開・DM・機密チャンネルは含まれません。"
     }
   ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "このサーバーは現在、ワークスペース全体（公開チャンネル）と基本イベント3種のみを受け付けます。"
+    }
+  ],
   "outboundNotifications.secret.overlapNote": [
     {
       "type": 0,
-      "value": "旧シークレットは24時間併用されます。受信側を更新してから閉じてください。"
+      "value": "24時間は新旧2つの署名が同時に送信されます（シークレット自体は送信されません）。受信側を更新してから閉じてください。"
     }
   ],
   "outboundNotifications.secret.overlapUntil": [
@@ -9667,6 +9745,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "URLを解釈できません。https://hooks.example.com/oort の形式で入力してください。"
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "Discord Webhook URLを使うには、送信形式でDiscordを選んでから入力してください。"
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "Slack Webhook URLを使うには、送信形式でSlackを選んでから入力してください。"
     }
   ],
   "presence.pauseUntil.durationLabel": [

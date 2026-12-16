@@ -59,6 +59,16 @@ export const DELIVERY_LOG_LIMIT = 50;
 export const DELIVERY_REDELIVER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS = 86_400;
 
+/**
+ * Whether the live server accepts wh-W3/W4 extended outbound fields (`scope`,
+ * `channelIds`, `includeBody`) and stage-1 event kinds beyond
+ * `EVENT_SUBSCRIPTION_KINDS`. Current `origin/track/engine` (`dto.rs:7547-7556`,
+ * `routes/event_subscriptions.rs:247-254`) enforces `deny_unknown_fields` and
+ * only accepts the 3 core kinds, so extended create choices stay closed until
+ * wh-W3/W4 land and wire field names are confirmed.
+ */
+export const OUTBOUND_EVENT_SCOPE_SUPPORTED = false;
+
 /** Stage-1 outbound event kinds offered on the create form (ADR-0233 D2). */
 export const OUTBOUND_STAGE1_EVENT_KINDS = [
   "mention",
@@ -91,9 +101,14 @@ export function isBodyOptionalKind(kind: string): boolean {
   return kind === "message.created";
 }
 
-/** Whether a given kind carries message body text under the given includeBody setting. */
-export function isBodyIncludedForKind(kind: string, includeBody: boolean): boolean {
+/** Whether a given kind carries message body text under the given includeBody and format settings. */
+export function isBodyIncludedForKind(
+  kind: string,
+  includeBody: boolean,
+  format: EventSubscriptionFormat = "oort"
+): boolean {
   if (isBodyAlwaysIncludedKind(kind)) return true;
+  if (format === "slack" || format === "discord") return false;
   if (isBodyOptionalKind(kind)) return includeBody;
   return false;
 }
@@ -102,10 +117,12 @@ export function isBodyIncludedForKind(kind: string, includeBody: boolean): boole
 export function hasBodyEgress(subscription: {
   eventKinds: readonly string[];
   includeBody?: boolean;
+  format?: EventSubscriptionFormat;
 }): boolean {
   const includeBody = subscription.includeBody === true;
+  const format = effectiveSubscriptionFormat(subscription);
   return subscription.eventKinds.some((kind) =>
-    isBodyIncludedForKind(kind, includeBody)
+    isBodyIncludedForKind(kind, includeBody, format)
   );
 }
 
@@ -322,30 +339,108 @@ export function effectiveSubscriptionFormat(subscription: {
   return subscription.format ?? "oort";
 }
 
+const DISCORD_WEBHOOK_HOSTS = new Set([
+  "discord.com",
+  "discordapp.com",
+  "canary.discord.com",
+  "ptb.discord.com",
+  "canary.discordapp.com",
+  "ptb.discordapp.com",
+]);
+
+function sealedProviderOfParsedUrl(parsed: URL): "slack" | "discord" | null {
+  const host = parsed.hostname.toLowerCase();
+  if (host === "hooks.slack.com" || host === "hooks.slack-gov.com") {
+    return "slack";
+  }
+  if (
+    DISCORD_WEBHOOK_HOSTS.has(host) &&
+    /^\/api\/(?:v\d+\/)?webhooks(?:\/|$)/i.test(parsed.pathname)
+  ) {
+    return "discord";
+  }
+  return null;
+}
+
+/** Detects Slack/Discord bearer-secret webhook URLs regardless of declared format. */
+export function sealedProviderOfUrl(raw: string): "slack" | "discord" | null {
+  try {
+    return sealedProviderOfParsedUrl(new URL(raw.trim()));
+  } catch {
+    return null;
+  }
+}
+
+function isAlreadyMaskedSealedUrl(value: string): boolean {
+  return (
+    value.length > 0 &&
+    !value.includes("://") &&
+    !value.includes("/services/") &&
+    !value.includes("/webhooks/") &&
+    value.includes("/")
+  );
+}
+
 function maskSealedUrl(raw: string): string {
   try {
     const parsed = new URL(raw);
-    const tailSource = `${parsed.pathname}${parsed.search}`.replace(/\/+$/, "");
-    const tail = tailSource.length >= 4 ? tailSource.slice(-4) : tailSource;
-    return tail ? `${parsed.host}/…${tail}` : parsed.host;
+    const segments = parsed.pathname.split("/").filter((seg) => seg.length > 0);
+    const token = segments.length > 0 ? segments[segments.length - 1] : "";
+    if (token.length < 8) {
+      return `${parsed.host}/…`;
+    }
+    return `${parsed.host}/…${token.slice(-4)}`;
   } catch {
     const clean = raw.trim();
-    return clean.length > 4 ? `…${clean.slice(-4)}` : "…";
+    return clean.length >= 8 ? `…${clean.slice(-4)}` : "…";
   }
+}
+
+function matchesSealedDestination(
+  returnedMasked: string,
+  requestedRawUrl: string
+): boolean {
+  if (!isAlreadyMaskedSealedUrl(returnedMasked)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(requestedRawUrl);
+  } catch {
+    return false;
+  }
+  const hostPrefix = `${parsed.host.toLowerCase()}/`;
+  if (!returnedMasked.toLowerCase().startsWith(hostPrefix)) return false;
+  const segments = parsed.pathname.split("/").filter((seg) => seg.length > 0);
+  const token = segments.length > 0 ? segments[segments.length - 1] : "";
+  if (token.length >= 8) {
+    if (returnedMasked.toLowerCase() === `${hostPrefix}${token.toLowerCase()}`) {
+      return false;
+    }
+    return returnedMasked.endsWith(token.slice(-4));
+  }
+  return true;
 }
 
 /**
  * Masks Slack/Discord bearer URLs down to host + last 4 characters even if a
- * raw URL slips into `url`. Strips embedded userinfo on `oort` URLs.
+ * raw URL slips into `url` or an existing `oort` row stores a Slack/Discord
+ * webhook URL. Strips embedded userinfo on `oort` URLs.
  */
 export function maskSubscriptionDestination(
   url: string,
   format: EventSubscriptionFormat = "oort",
   urlMasked?: string
 ): string {
-  if (format === "slack" || format === "discord") {
-    if (urlMasked && !urlMasked.includes("://")) {
+  const sealed =
+    format === "slack" ||
+    format === "discord" ||
+    sealedProviderOfUrl(url) !== null ||
+    (urlMasked !== undefined && sealedProviderOfUrl(urlMasked) !== null);
+  if (sealed) {
+    if (urlMasked && isAlreadyMaskedSealedUrl(urlMasked)) {
       return urlMasked;
+    }
+    if (isAlreadyMaskedSealedUrl(url)) {
+      return url;
     }
     return maskSealedUrl(urlMasked ?? url);
   }
@@ -401,13 +496,17 @@ function subscriptionFromWire(value: unknown): EventSubscription {
       : undefined;
   const includeBody = bool(row, "includeBody");
   const ownerOrphaned = bool(row, "ownerOrphaned");
+  const isSealed =
+    format === "slack" ||
+    format === "discord" ||
+    sealedProviderOfUrl(rawUrl) !== null;
   const displayUrl = maskSubscriptionDestination(rawUrl, format, urlMasked);
   return {
     id,
     workspaceId,
     format,
     url: displayUrl,
-    urlMasked: format === "slack" || format === "discord" ? displayUrl : urlMasked,
+    urlMasked: isSealed ? displayUrl : urlMasked,
     eventKinds,
     scope: scope ?? (channelIds && channelIds.length > 0 ? "channels" : "workspace"),
     channelIds: channelIds && channelIds.length > 0 ? channelIds : undefined,
@@ -533,9 +632,73 @@ export type DestinationProblem =
   | "fragment"
   | "too_long"
   | "slack_host"
-  | "discord_host";
+  | "discord_host"
+  | "use_slack_format"
+  | "use_discord_format";
 
-const DISCORD_WEBHOOK_PATH = /^\/api\/(?:v\d+\/)?webhooks\/[^/]+\/[^/]+/;
+function hasForbiddenAdapterUrlChars(raw: string, parsed: URL): boolean {
+  if (parsed.port !== "" || parsed.search !== "") return true;
+  if (raw.includes("?") || raw.includes("%") || raw.includes("\\")) return true;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isValidSlackWebhookUrl(raw: string, parsed: URL): boolean {
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname.toLowerCase() !== "hooks.slack.com" ||
+    hasForbiddenAdapterUrlChars(raw, parsed)
+  ) {
+    return false;
+  }
+  if (!parsed.pathname.startsWith("/services/")) return false;
+  const rest = parsed.pathname.slice("/services/".length);
+  const segments = rest.split("/");
+  if (segments.length !== 3) return false;
+  const [workspaceSeg, botSeg, token] = segments;
+  const validId = (seg: string) => /^[A-Za-z0-9]{2,}$/.test(seg);
+  const validToken = /^[A-Za-z0-9_-]{8,}$/.test(token);
+  return validId(workspaceSeg) && validId(botSeg) && validToken;
+}
+
+function isValidDiscordWebhookUrl(raw: string, parsed: URL): boolean {
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname.toLowerCase() !== "discord.com" ||
+    hasForbiddenAdapterUrlChars(raw, parsed)
+  ) {
+    return false;
+  }
+  const rest = parsed.pathname.startsWith("/") ? parsed.pathname.slice(1) : parsed.pathname;
+  const segments = rest.split("/");
+  let webhookId: string;
+  let webhookToken: string;
+  if (segments.length === 4 && segments[0] === "api" && segments[1] === "webhooks") {
+    webhookId = segments[2];
+    webhookToken = segments[3];
+  } else if (
+    segments.length === 5 &&
+    segments[0] === "api" &&
+    /^v[1-9]\d?$/.test(segments[1]) &&
+    segments[2] === "webhooks"
+  ) {
+    webhookId = segments[3];
+    webhookToken = segments[4];
+  } else {
+    return false;
+  }
+  const validSnowflake = /^\d{10,22}$/.test(webhookId);
+  const validToken =
+    webhookToken.length >= 8 &&
+    !webhookToken.startsWith(".") &&
+    !webhookToken.endsWith(".") &&
+    !webhookToken.includes("..") &&
+    /^[A-Za-z0-9._-]+$/.test(webhookToken);
+  return validSnowflake && validToken;
+}
 
 /**
  * Format check only. Whether a destination is REACHABLE and SAFE is the
@@ -545,7 +708,8 @@ const DISCORD_WEBHOOK_PATH = /^\/api\/(?:v\d+\/)?webhooks\/[^/]+\/[^/]+/;
  *
  * For `slack` and `discord` formats (ADR-0233 D9), only the provider's official
  * HTTPS webhook host/path is accepted (`hooks.slack.com/services/...` and
- * `discord.com/api/webhooks/...`).
+ * `discord.com/api/webhooks/...`). Conversely, Slack/Discord bearer URLs are
+ * refused under `oort` format so they can never be stored or echoed in plaintext.
  */
 export function destinationProblem(
   raw: string,
@@ -568,21 +732,18 @@ export function destinationProblem(
   if (!parsed.hostname) return "unparsable";
   if (parsed.username || parsed.password) return "credentials";
   if (parsed.hash) return "fragment";
-  if (format === "slack") {
-    if (
-      parsed.protocol !== "https:" ||
-      parsed.hostname.toLowerCase() !== "hooks.slack.com" ||
-      !parsed.pathname.startsWith("/services/") ||
-      parsed.pathname.length <= "/services/".length
-    ) {
+  const detectedProvider = sealedProviderOfParsedUrl(parsed);
+  if (format === "oort") {
+    if (detectedProvider === "slack") return "use_slack_format";
+    if (detectedProvider === "discord") return "use_discord_format";
+  } else if (format === "slack") {
+    if (detectedProvider === "discord") return "use_discord_format";
+    if (!isValidSlackWebhookUrl(value, parsed)) {
       return "slack_host";
     }
   } else if (format === "discord") {
-    if (
-      parsed.protocol !== "https:" ||
-      parsed.hostname.toLowerCase() !== "discord.com" ||
-      !DISCORD_WEBHOOK_PATH.test(parsed.pathname)
-    ) {
+    if (detectedProvider === "slack") return "use_slack_format";
+    if (!isValidDiscordWebhookUrl(value, parsed)) {
       return "discord_host";
     }
   }
@@ -616,6 +777,8 @@ export function destinationError(
     case "unparsable":
     case "slack_host":
     case "discord_host":
+    case "use_slack_format":
+    case "use_discord_format":
       return "주소를 읽지 못했어요. https://hooks.example.com/oort 형태로 입력하세요.";
     case "scheme":
       return "https:// 또는 http:// 로 시작하는 주소만 등록돼요. 운영 서버는 공개 https 주소만 받아요.";
@@ -743,13 +906,24 @@ export async function listEventSubscriptions(
   );
 }
 
+function sameNormalizedIdSet(
+  actual: readonly string[] | undefined,
+  expected: readonly string[]
+): boolean {
+  if (!actual) return expected.length === 0;
+  const a = [...new Set(actual.map((id) => id.trim().toLowerCase()))].sort();
+  const b = [...new Set(expected.map((id) => id.trim().toLowerCase()))].sort();
+  return a.length === b.length && a.every((id, idx) => id === b[idx]);
+}
+
 /**
  * The created row is checked against what was ASKED for, not merely parsed.
  *
- * A one-time secret is only worth saving if it belongs to the destination and
- * the events the operator chose. If the server answered something else, the
- * honest outcome is the unverified-create sentence above, not a copyable secret
- * beside a subscription nobody asked for.
+ * A one-time secret is only worth saving if it belongs to the destination,
+ * format, scope, channel set, body policy, and events the operator chose. If
+ * the server answered something else, the honest outcome is the
+ * unverified-create sentence above, not a copyable secret beside a
+ * subscription nobody asked for.
  */
 export async function createEventSubscription(
   workspaceId: string,
@@ -757,8 +931,26 @@ export async function createEventSubscription(
 ): Promise<CreatedEventSubscription> {
   const format: EventSubscriptionFormat = input.format ?? "oort";
   const url = normalizeDestination(input.url, format);
-  if (!url || input.eventKinds.length === 0) throw new WireShapeError();
-  const kinds = [...new Set(input.eventKinds)].sort();
+  const kinds = [...new Set(input.eventKinds.map((k) => k.trim()).filter(Boolean))].sort();
+  if (!url || kinds.length === 0) throw new WireShapeError();
+
+  const requestedScope: EventSubscriptionScope = input.scope ?? "workspace";
+  const rawChannelIds = input.channelIds ?? [];
+  const requestedChannelIds = [
+    ...new Set(rawChannelIds.map((id) => id.trim()).filter(Boolean)),
+  ];
+  // Never silently widen an incomplete channel-scoped request to workspace scope.
+  if (requestedScope === "channels") {
+    if (
+      requestedChannelIds.length === 0 ||
+      rawChannelIds.some((id) => id.trim().length === 0)
+    ) {
+      throw new WireShapeError();
+    }
+  } else if (requestedChannelIds.length > 0) {
+    throw new WireShapeError();
+  }
+
   const payload: Record<string, unknown> = {
     url,
     eventKinds: kinds,
@@ -767,9 +959,9 @@ export async function createEventSubscription(
   if (format !== "oort") {
     payload.format = format;
   }
-  if (input.scope === "channels" && input.channelIds && input.channelIds.length > 0) {
+  if (requestedScope === "channels") {
     payload.scope = "channels";
-    payload.channelIds = [...new Set(input.channelIds)];
+    payload.channelIds = requestedChannelIds;
   }
   if (input.includeBody === true) {
     payload.includeBody = true;
@@ -780,19 +972,55 @@ export async function createEventSubscription(
     body: JSON.stringify(payload),
   });
   const created = record(res);
+  const rawSub = record(created?.eventSubscription);
   const eventSubscription = requireWorkspace(
-    subscriptionFromWire(created?.eventSubscription),
+    subscriptionFromWire(rawSub),
     workspaceId
   );
   const secret = str(created, "secret");
   const signatureVersion = str(created, "signatureVersion");
   const algorithm = str(created, "algorithm");
+
   const sameKinds =
     eventSubscription.eventKinds.length === kinds.length &&
     [...eventSubscription.eventKinds].sort().every((k, i) => k === kinds[i]);
+
+  const rawReturnedFormat = str(rawSub, "format");
+  const formatMatches =
+    format === "oort"
+      ? effectiveSubscriptionFormat(eventSubscription) === "oort"
+      : rawReturnedFormat === format;
+
+  const rawReturnedUrl = str(rawSub, "url");
+  const rawReturnedMasked = str(rawSub, "urlMasked");
   const expectedUrlMatches =
-    format === "oort" ? eventSubscription.url === url : eventSubscription.url.length > 0;
-  if (!eventSubscription.enabled || !expectedUrlMatches || !sameKinds) {
+    format === "oort"
+      ? rawReturnedUrl === url && eventSubscription.url === url
+      : !rawReturnedUrl?.includes("://") &&
+        !rawReturnedMasked?.includes("://") &&
+        matchesSealedDestination(rawReturnedMasked ?? rawReturnedUrl ?? "", url);
+
+  const scopeMatches =
+    requestedScope === "channels"
+      ? eventSubscription.scope === "channels" &&
+        sameNormalizedIdSet(eventSubscription.channelIds, requestedChannelIds)
+      : eventSubscription.scope === "workspace" &&
+        (!eventSubscription.channelIds || eventSubscription.channelIds.length === 0) &&
+        eventSubscription.channelKind !== "private";
+
+  const includeBodyMatches =
+    input.includeBody === true
+      ? eventSubscription.includeBody === true
+      : eventSubscription.includeBody !== true;
+
+  if (
+    !eventSubscription.enabled ||
+    !formatMatches ||
+    !expectedUrlMatches ||
+    !sameKinds ||
+    !scopeMatches ||
+    !includeBodyMatches
+  ) {
     throw new WireShapeError();
   }
   if (format === "oort" && (!secret || !signatureVersion || !algorithm)) {
@@ -914,14 +1142,26 @@ export function deliveryFromWire(value: unknown): EventSubscriptionDelivery {
   };
 }
 
-/** True only for non-test failed deliveries within the 7-day retention window. */
+/**
+ * True only for non-test failed deliveries on an enabled subscription whose
+ * terminal failure timestamp (`finishedAtMs`, matching server `processed_at`)
+ * is within the 7-day retention window.
+ */
 export function canRedeliverDelivery(
-  delivery: Pick<EventSubscriptionDelivery, "outcome" | "test" | "createdAtMs">,
-  nowMs: number = Date.now()
+  delivery: Pick<
+    EventSubscriptionDelivery,
+    "outcome" | "test" | "createdAtMs" | "finishedAtMs"
+  >,
+  options: number | { nowMs?: number; subscriptionEnabled?: boolean } = Date.now()
 ): boolean {
+  const nowMs = typeof options === "number" ? options : (options.nowMs ?? Date.now());
+  const subscriptionEnabled =
+    typeof options === "number" ? true : (options.subscriptionEnabled ?? true);
+  if (!subscriptionEnabled) return false;
   if (delivery.outcome !== "failed") return false;
   if (delivery.test) return false;
-  const ageMs = nowMs - delivery.createdAtMs;
+  if (delivery.finishedAtMs === undefined) return false;
+  const ageMs = nowMs - delivery.finishedAtMs;
   return ageMs >= 0 && ageMs <= DELIVERY_REDELIVER_WINDOW_MS;
 }
 
@@ -1006,9 +1246,24 @@ export async function rotateEventSubscriptionSecret(
 
 // --- 채널 범위 · 비공개 채널 보호 (ADR-0233 D4) ------------------------------
 
-export type SelectableChannel = Pick<Channel, "id" | "kind" | "name" | "archivedAtMs" | "memberIds"> & {
+export type SelectableChannel = Pick<
+  Channel,
+  "id" | "kind" | "name" | "archivedAtMs" | "memberIds"
+> & {
+  workspaceId?: string;
   confidential?: boolean;
 };
+
+/** True when a subscription targets specific channels (or a private channel) rather than workspace-wide. */
+export function isChannelScopedSubscription(
+  subscription: Pick<EventSubscription, "scope" | "channelIds" | "channelKind">
+): boolean {
+  return (
+    subscription.scope === "channels" ||
+    subscription.channelKind === "private" ||
+    (subscription.channelIds !== undefined && subscription.channelIds.length > 0)
+  );
+}
 
 /**
  * Only non-archived public and private channels are eligible.
@@ -1057,8 +1312,12 @@ export function nextSelectedChannelIds(
 
 /**
  * Defensive visibility filter (ADR-0233 D4 / ADR-0229 R19):
- * Hides any private-channel subscription whose channel the caller is not a
- * member of. Fail-closed while the channel list is still loading.
+ * Shows channel-scoped subscriptions ONLY after the current workspace's
+ * accessible channel list is confirmed (`channelsLoaded === true`), and hides
+ * any subscription targeting an inaccessible, left, archived, confidential, or
+ * missing channel. Empty `memberIds` on non-DM channels is valid because
+ * `GET /v1/workspaces/{ws}/channels` already filters private channels by
+ * membership (`channels.rs:149-158`).
  */
 export function filterVisibleSubscriptions(
   subscriptions: readonly EventSubscription[],
@@ -1066,42 +1325,57 @@ export function filterVisibleSubscriptions(
   channelsLoaded: boolean,
   memberId?: string
 ): EventSubscription[] {
-  const accessiblePrivateIds = new Set(
-    channels
-      .filter(
-        (c) =>
-          c.kind === "private" &&
-          c.archivedAtMs === undefined &&
-          c.confidential !== true &&
-          (!memberId ||
-            !c.memberIds ||
-            c.memberIds.length === 0 ||
-            c.memberIds.some((id) => uuidEq(id, memberId)))
-      )
-      .map((c) => c.id.toLowerCase())
-  );
-  const publicIds = new Set(
-    channels
-      .filter((c) => c.kind === "public" && c.archivedAtMs === undefined && c.confidential !== true)
-      .map((c) => c.id.toLowerCase())
-  );
   return subscriptions.filter((sub) => {
-    if (sub.scope !== "channels" || !sub.channelIds || sub.channelIds.length === 0) {
-      return sub.channelKind !== "private";
+    if (!isChannelScopedSubscription(sub)) {
+      return true;
     }
     if (!channelsLoaded) {
-      return sub.channelKind !== "private";
+      return false;
     }
+    if (!sub.channelIds || sub.channelIds.length === 0) {
+      return false;
+    }
+    const wsChannels = channels.filter(
+      (c) => !c.workspaceId || uuidEq(c.workspaceId, sub.workspaceId)
+    );
+    const accessiblePrivateIds = new Set(
+      wsChannels
+        .filter(
+          (c) =>
+            c.kind === "private" &&
+            c.archivedAtMs === undefined &&
+            c.confidential !== true &&
+            (!memberId ||
+              !c.memberIds ||
+              c.memberIds.length === 0 ||
+              c.memberIds.some((id) => uuidEq(id, memberId)))
+        )
+        .map((c) => c.id.toLowerCase())
+    );
+    const publicIds = new Set(
+      wsChannels
+        .filter(
+          (c) =>
+            c.kind === "public" &&
+            c.archivedAtMs === undefined &&
+            c.confidential !== true
+        )
+        .map((c) => c.id.toLowerCase())
+    );
     if (sub.channelKind === "private") {
       return (
         sub.channelIds.length === 1 &&
         accessiblePrivateIds.has(sub.channelIds[0].toLowerCase())
       );
     }
-    return sub.channelIds.every((id) => {
-      const key = id.toLowerCase();
-      return publicIds.has(key) || accessiblePrivateIds.has(key);
-    });
+    if (sub.channelKind === "public") {
+      return sub.channelIds.every((id) => publicIds.has(id.toLowerCase()));
+    }
+    const keys = sub.channelIds.map((id) => id.toLowerCase());
+    if (keys.some((key) => accessiblePrivateIds.has(key))) {
+      return keys.length === 1 && accessiblePrivateIds.has(keys[0]);
+    }
+    return keys.every((key) => publicIds.has(key));
   });
 }
 
@@ -1168,6 +1442,10 @@ export function formatDestinationError(
       return formatMessage("outboundNotifications.url.slackHost");
     case "discord_host":
       return formatMessage("outboundNotifications.url.discordHost");
+    case "use_slack_format":
+      return formatMessage("outboundNotifications.url.useSlackFormat");
+    case "use_discord_format":
+      return formatMessage("outboundNotifications.url.useDiscordFormat");
   }
 }
 
@@ -1220,8 +1498,33 @@ export function formatEventKindsLabel(
 export function formatEventKindPayload(
   formatMessage: MessageService["formatMessage"],
   kind: OutboundStage1EventKind,
-  includeBody: boolean
+  includeBody: boolean,
+  format: EventSubscriptionFormat = "oort"
 ): EventKindPayload {
+  if (format === "slack" || format === "discord") {
+    switch (kind) {
+      case "mention":
+        return {
+          content: formatMessage("outboundNotifications.kind.adapterMentionContent"),
+          identifiers: formatMessage("outboundNotifications.kind.adapterMentionIdentifiers"),
+        };
+      case "approval_request":
+        return {
+          content: formatMessage("outboundNotifications.kind.adapterApprovalRequestContent"),
+          identifiers: formatMessage("outboundNotifications.kind.adapterApprovalRequestIdentifiers"),
+        };
+      case "work.status_changed":
+        return {
+          content: formatMessage("outboundNotifications.kind.adapterWorkStatusChangedContent"),
+          identifiers: formatMessage("outboundNotifications.kind.adapterWorkStatusChangedIdentifiers"),
+        };
+      default:
+        return {
+          content: formatMessage("outboundNotifications.kind.adapterOtherContent"),
+          identifiers: formatMessage("outboundNotifications.kind.adapterOtherIdentifiers"),
+        };
+    }
+  }
   switch (kind) {
     case "mention":
       return {
@@ -1472,6 +1775,13 @@ export function formatSubscriptionError(
       return joinParts(head, formatMessage("outboundNotifications.error.detailForbidden"));
     case 404:
       return joinParts(head, formatMessage("outboundNotifications.error.detailNotFound"));
+    case 409:
+      return joinParts(
+        head,
+        action === "redeliver"
+          ? formatMessage("outboundNotifications.error.detailRedeliverDisabled")
+          : formatMessage("outboundNotifications.error.detailGeneric")
+      );
     case 429:
       return joinParts(head, formatMessage("outboundNotifications.error.detailTooMany"));
     default:

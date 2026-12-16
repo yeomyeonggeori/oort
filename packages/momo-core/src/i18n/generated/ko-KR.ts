@@ -31390,7 +31390,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.rotateQuestion": [
     {
       "type": 0,
-      "value": "새 서명 비밀을 발급할까요? 이전 비밀도 24시간 동안 함께 실려요."
+      "value": "새 서명 비밀을 발급할까요? 24시간 동안 새 서명과 이전 서명이 함께 실려요(비밀 자체는 보내지 않아요)."
     }
   ],
   "outboundNotifications.action.rotating": [
@@ -31447,6 +31447,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "회"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "알림이 멈춘 동안에는 다시 보낼 수 없어요. 먼저 알림을 다시 켜세요."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -31599,6 +31605,12 @@ export const catalog: MessageCatalog = {
       "value": "이 구독이나 기록을 찾을 수 없어요. 목록을 다시 불러오세요."
     }
   ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "구독이 멈춰 있어 다시 보낼 수 없어요. 먼저 알림을 다시 켜세요."
+    }
+  ],
   "outboundNotifications.error.detailTooMany": [
     {
       "type": 0,
@@ -31749,6 +31761,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "메시지 본문만 고정 틀로 나가요. 메시지에 붙은 속성 전체는 보내지 않아요."
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "이벤트 종류·채널·글·실행 ID와 순번이 함께 붙어요."
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "메시지 본문이 고정 틀로 나가요. 멘션된 멤버 ID 목록은 싣지 않아요."
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "이벤트 종류·채널·글·작성자 ID와 순번이 함께 붙어요."
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "고정 틀 알림으로 이벤트 종류만 나가요. 메시지 본문과 원문은 나가지 않아요."
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "이벤트 종류와 채널·글 ID만 함께 붙어요."
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "이전 상태와 새 상태, 도구 이름, 종료 코드, 종료 사유가 고정 틀로 나가요. 메시지 본문은 들어 있지 않아요."
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "이벤트 종류·작업 세션·채널 ID가 함께 붙어요."
     }
   ],
   "outboundNotifications.kind.approvalRequestContent": [
@@ -32067,6 +32127,18 @@ export const catalog: MessageCatalog = {
       "value": "공개 채널은 여럿, 비공개 채널은 내가 속한 채널 1개만 고를 수 있어요."
     }
   ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "접근할 수 있는 채널을 확인하지 못해 채널별 구독을 표시하지 않았어요."
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "고른 채널 중 더 이상 선택할 수 없는 채널이 있어요. 채널 목록을 다시 확인한 뒤 고르세요."
+    }
+  ],
   "outboundNotifications.scope.dmExcludedNote": [
     {
       "type": 0,
@@ -32137,10 +32209,16 @@ export const catalog: MessageCatalog = {
       "value": "공개 채널의 이벤트와 공간 단위 이벤트만 나가요. 비공개 · DM · 기밀 채널은 나가지 않아요."
     }
   ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "이 서버는 워크스페이스 전체(공개 채널) 범위와 기본 이벤트 3종만 받을 수 있어요."
+    }
+  ],
   "outboundNotifications.secret.overlapNote": [
     {
       "type": 0,
-      "value": "이전 서명 비밀은 24시간 동안 함께 실려요. 받는 쪽을 바꾼 뒤 이 카드를 닫으세요."
+      "value": "24시간 동안 새 서명과 이전 서명이 함께 실려요(비밀 자체는 보내지 않아요). 받는 쪽을 바꾼 뒤 이 카드를 닫으세요."
     }
   ],
   "outboundNotifications.secret.overlapUntil": [
@@ -32317,6 +32395,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "주소를 읽지 못했어요. https://hooks.example.com/oort 형태로 입력하세요."
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "Discord 웹훅 주소는 보내는 꼴에서 Discord를 고른 뒤 입력하세요."
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "Slack 웹훅 주소는 보내는 꼴에서 Slack을 고른 뒤 입력하세요."
     }
   ],
   "presence.dnd.hint": [

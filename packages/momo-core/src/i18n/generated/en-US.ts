@@ -33958,7 +33958,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.rotateQuestion": [
     {
       "type": 0,
-      "value": "Generate a new signing secret? The previous secret stays valid alongside it for 24 hours."
+      "value": "Generate a new signing secret? Both the new and previous signatures will be sent for 24 hours (secrets themselves are never sent)."
     }
   ],
   "outboundNotifications.action.rotating": [
@@ -34011,6 +34011,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " attempts"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "Redelivery is unavailable while this subscription is paused. Turn it back on first."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -34161,6 +34167,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This subscription or delivery could not be found. Reload the list."
+    }
+  ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "This subscription is paused and cannot redeliver. Turn it back on first."
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -34317,6 +34329,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "Sends the message body only in a fixed template. Full message properties are not sent."
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "Includes event kind, channel, message, and run IDs, and sequence."
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "Sends the message body in a fixed template. Mentioned member IDs are not included."
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "Includes event kind, channel, message, and author IDs, and sequence."
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "Sends a fixed-template notification with the event kind only. Message bodies and raw payloads are never sent."
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "Includes event kind, channel ID, and message ID only."
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "Sends previous and new status, tool name, exit code, and end reason in a fixed template. Message body is not included."
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Includes event kind, work session, and channel IDs."
     }
   ],
   "outboundNotifications.kind.approvalRequestContent": [
@@ -34635,6 +34695,18 @@ export const catalog: MessageCatalog = {
       "value": "Pick multiple public channels, or a single private channel where you are a member."
     }
   ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "Could not verify accessible channels, so channel-scoped subscriptions are hidden."
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "One or more selected channels are no longer available. Review the channel list and select again."
+    }
+  ],
   "outboundNotifications.scope.dmExcludedNote": [
     {
       "type": 0,
@@ -34705,10 +34777,16 @@ export const catalog: MessageCatalog = {
       "value": "Sends events from public channels and workspace-level events only. Private, DM, and confidential channels are excluded."
     }
   ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "This server currently accepts workspace-wide (public channels) scope and the 3 core event kinds only."
+    }
+  ],
   "outboundNotifications.secret.overlapNote": [
     {
       "type": 0,
-      "value": "The previous secret continues signing alongside the new one for 24 hours. Close this card after updating your receiver."
+      "value": "Both the new and previous signatures are sent together for 24 hours (secrets themselves are never sent). Close this card after updating your receiver."
     }
   ],
   "outboundNotifications.secret.overlapUntil": [
@@ -34881,6 +34959,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Could not parse URL. Use a format like https://hooks.example.com/oort."
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "Select the Discord delivery format before entering a Discord webhook URL."
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "Select the Slack delivery format before entering a Slack webhook URL."
     }
   ],
   "presence.dnd.hint": [

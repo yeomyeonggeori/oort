@@ -9257,7 +9257,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.rotateQuestion": [
     {
       "type": 0,
-      "value": "Générer un nouveau secret de signature ? L'ancien reste valide en parallèle pendant 24 heures."
+      "value": "Générer un nouveau secret de signature ? Pendant 24 heures, la nouvelle et l'ancienne signatures sont envoyées ensemble (les secrets ne sont jamais envoyés)."
     }
   ],
   "outboundNotifications.action.rotating": [
@@ -9310,6 +9310,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " tentatives"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "Le renvoi est indisponible tant que l'abonnement est en pause. Réactivez-le d'abord."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -9460,6 +9466,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Abonnement ou envoi introuvable. Rechargez la liste."
+    }
+  ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "L'abonnement est en pause et ne peut pas renvoyer. Réactivez-le d'abord."
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -9620,6 +9632,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "Envoie uniquement le texte du message dans un modèle fixe. Les propriétés complètes du message ne sont pas envoyées."
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut le type d'événement, les ID de canal, message et exécution, et la séquence."
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "Envoie le texte du message dans un modèle fixe. Les ID des membres mentionnés ne sont pas inclus."
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut le type d'événement, les ID de canal, message et auteur, et la séquence."
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "Envoie une notification fixe contenant uniquement le type d'événement. Aucun texte ni contenu brut n'est envoyé."
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut uniquement le type d'événement, l'ID de canal et l'ID de message."
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "Envoie l'ancien et le nouvel état, l'outil, le code et la raison dans un modèle fixe. Sans texte du message."
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut le type d'événement et les ID de session et de canal."
     }
   ],
   "outboundNotifications.kind.approvalRequestContent": [
@@ -9938,6 +9998,18 @@ export const catalog: MessageCatalog = {
       "value": "Sélectionnez plusieurs canaux publics ou un seul canal privé dont vous êtes membre."
     }
   ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les canaux accessibles ; les abonnements par canal sont masqués."
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "Un ou plusieurs canaux sélectionnés ne sont plus disponibles. Vérifiez la liste et sélectionnez à nouveau."
+    }
+  ],
   "outboundNotifications.scope.dmExcludedNote": [
     {
       "type": 0,
@@ -10008,10 +10080,16 @@ export const catalog: MessageCatalog = {
       "value": "Envoie uniquement les événements des canaux publics et de l'espace. Canaux privés, MP et confidentiels exclus."
     }
   ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "Ce serveur prend actuellement en charge uniquement la portée espace entier (canaux publics) et les 3 événements de base."
+    }
+  ],
   "outboundNotifications.secret.overlapNote": [
     {
       "type": 0,
-      "value": "L'ancien secret continue de signer en parallèle pendant 24 heures. Fermez cette carte après mise à jour."
+      "value": "Pendant 24 heures, la nouvelle et l'ancienne signatures sont envoyées ensemble (les secrets ne sont jamais envoyés). Fermez cette carte après mise à jour."
     }
   ],
   "outboundNotifications.secret.overlapUntil": [
@@ -10184,6 +10262,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "URL invalide. Utilisez un format tel que https://hooks.example.com/oort."
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "Choisissez le format Discord avant de saisir une URL de webhook Discord."
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "Choisissez le format Slack avant de saisir une URL de webhook Slack."
     }
   ],
   "presence.pauseUntil.durationLabel": [

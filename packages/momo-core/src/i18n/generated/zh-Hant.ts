@@ -8852,7 +8852,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.action.rotateQuestion": [
     {
       "type": 0,
-      "value": "要產生新的簽章密鑰嗎？舊密鑰將在24小時內繼續同時簽章。"
+      "value": "要產生新的簽章密鑰嗎？24小時內將同時傳送新舊兩個簽章（密鑰本身不會被傳送）。"
     }
   ],
   "outboundNotifications.action.rotating": [
@@ -8909,6 +8909,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 次"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "訂閱暫停時無法重送，請先重新開啟訂閱。"
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -9059,6 +9065,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "找不到該訂閱或紀錄，請重新載入清單。"
+    }
+  ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "訂閱已暫停，無法重送，請先重新開啟訂閱。"
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -9215,6 +9227,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "僅以固定範本傳送訊息本文，不傳送訊息的全部屬性。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "附帶事件類型、頻道、訊息、執行ID與序號。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "以固定範本傳送訊息本文，不包含被提及成員ID清單。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "附帶事件類型、頻道、訊息、作者ID與序號。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "僅以固定範本傳送事件類型，不傳送訊息本文與原始內容。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "僅附帶事件類型、頻道ID與訊息ID。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "以固定範本傳送前後狀態、工具名稱、結束碼與結束原因，不含訊息本文。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附帶事件類型、工作工作階段與頻道ID。"
     }
   ],
   "outboundNotifications.kind.approvalRequestContent": [
@@ -9533,6 +9593,18 @@ export const catalog: MessageCatalog = {
       "value": "可多選公開頻道，或單選1個您已加入的私密頻道。"
     }
   ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "無法確認可存取的頻道，已隱藏依頻道範圍設定的訂閱。"
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "已選頻道中有不再可用的頻道，請重新確認清單後再選擇。"
+    }
+  ],
   "outboundNotifications.scope.dmExcludedNote": [
     {
       "type": 0,
@@ -9603,10 +9675,16 @@ export const catalog: MessageCatalog = {
       "value": "僅傳送公開頻道與工作區層級事件，不含私密頻道、私訊與機密頻道。"
     }
   ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "目前伺服器僅支援整個工作區（公開頻道）範圍與3種核心事件類型。"
+    }
+  ],
   "outboundNotifications.secret.overlapNote": [
     {
       "type": 0,
-      "value": "舊密鑰將在24小時內繼續並行簽章，更新接收端後再關閉此卡片。"
+      "value": "24小時內將同時傳送新舊兩個簽章（密鑰本身不會被傳送），更新接收端後再關閉此卡片。"
     }
   ],
   "outboundNotifications.secret.overlapUntil": [
@@ -9783,6 +9861,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法解析網址，請以 https://hooks.example.com/oort 格式輸入。"
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "輸入 Discord Webhook 網址前，請先將傳送格式切換為 Discord。"
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "輸入 Slack Webhook 網址前，請先將傳送格式切換為 Slack。"
     }
   ],
   "presence.pauseUntil.durationLabel": [

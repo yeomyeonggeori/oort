@@ -4179,6 +4179,7 @@ export const messageKeys = [
   "outboundNotifications.body.toggleHint",
   "outboundNotifications.body.toggleLabel",
   "outboundNotifications.deliveries.attempts",
+  "outboundNotifications.deliveries.disabledRedeliverNote",
   "outboundNotifications.deliveries.empty",
   "outboundNotifications.deliveries.failureClientError",
   "outboundNotifications.deliveries.failureConnect",
@@ -4204,6 +4205,7 @@ export const messageKeys = [
   "outboundNotifications.error.detailForbidden",
   "outboundNotifications.error.detailGeneric",
   "outboundNotifications.error.detailNotFound",
+  "outboundNotifications.error.detailRedeliverDisabled",
   "outboundNotifications.error.detailTooMany",
   "outboundNotifications.error.detailUnauthorized",
   "outboundNotifications.error.detailUnverifiedCreate",
@@ -4228,6 +4230,14 @@ export const messageKeys = [
   "outboundNotifications.format.slackPlaceholder",
   "outboundNotifications.format.unsignedCreatedAnnouncement",
   "outboundNotifications.intro.scope",
+  "outboundNotifications.kind.adapterApprovalRequestContent",
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers",
+  "outboundNotifications.kind.adapterMentionContent",
+  "outboundNotifications.kind.adapterMentionIdentifiers",
+  "outboundNotifications.kind.adapterOtherContent",
+  "outboundNotifications.kind.adapterOtherIdentifiers",
+  "outboundNotifications.kind.adapterWorkStatusChangedContent",
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers",
   "outboundNotifications.kind.approvalRequestContent",
   "outboundNotifications.kind.approvalRequestIdentifiers",
   "outboundNotifications.kind.approvalRequestLabel",
@@ -4280,6 +4290,8 @@ export const messageKeys = [
   "outboundNotifications.scope.channels",
   "outboundNotifications.scope.channelsBadge",
   "outboundNotifications.scope.channelsDetail",
+  "outboundNotifications.scope.channelsLoadError",
+  "outboundNotifications.scope.channelUnavailableError",
   "outboundNotifications.scope.dmExcludedNote",
   "outboundNotifications.scope.label",
   "outboundNotifications.scope.noEligibleChannels",
@@ -4291,6 +4303,7 @@ export const messageKeys = [
   "outboundNotifications.scope.workspace",
   "outboundNotifications.scope.workspaceBadge",
   "outboundNotifications.scope.workspaceDetail",
+  "outboundNotifications.scope.workspaceOnlyServerNote",
   "outboundNotifications.secret.overlapNote",
   "outboundNotifications.secret.overlapUntil",
   "outboundNotifications.secret.rotatedLead",
@@ -4314,6 +4327,8 @@ export const messageKeys = [
   "outboundNotifications.url.slackHost",
   "outboundNotifications.url.tooLong",
   "outboundNotifications.url.unparsable",
+  "outboundNotifications.url.useDiscordFormat",
+  "outboundNotifications.url.useSlackFormat",
   "presence.dnd.hint",
   "presence.dnd.hintPick",
   "presence.menu.cardLabel",
@@ -13634,6 +13649,7 @@ export const argumentSpecs = {
   "outboundNotifications.deliveries.attempts": {
     "count": "string"
   },
+  "outboundNotifications.deliveries.disabledRedeliverNote": {},
   "outboundNotifications.deliveries.empty": {},
   "outboundNotifications.deliveries.failureClientError": {},
   "outboundNotifications.deliveries.failureConnect": {},
@@ -13659,6 +13675,7 @@ export const argumentSpecs = {
   "outboundNotifications.error.detailForbidden": {},
   "outboundNotifications.error.detailGeneric": {},
   "outboundNotifications.error.detailNotFound": {},
+  "outboundNotifications.error.detailRedeliverDisabled": {},
   "outboundNotifications.error.detailTooMany": {},
   "outboundNotifications.error.detailUnauthorized": {},
   "outboundNotifications.error.detailUnverifiedCreate": {},
@@ -13687,6 +13704,14 @@ export const argumentSpecs = {
     "format": "string"
   },
   "outboundNotifications.intro.scope": {},
+  "outboundNotifications.kind.adapterApprovalRequestContent": {},
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": {},
+  "outboundNotifications.kind.adapterMentionContent": {},
+  "outboundNotifications.kind.adapterMentionIdentifiers": {},
+  "outboundNotifications.kind.adapterOtherContent": {},
+  "outboundNotifications.kind.adapterOtherIdentifiers": {},
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": {},
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": {},
   "outboundNotifications.kind.approvalRequestContent": {},
   "outboundNotifications.kind.approvalRequestIdentifiers": {},
   "outboundNotifications.kind.approvalRequestLabel": {},
@@ -13741,6 +13766,8 @@ export const argumentSpecs = {
     "channels": "string"
   },
   "outboundNotifications.scope.channelsDetail": {},
+  "outboundNotifications.scope.channelsLoadError": {},
+  "outboundNotifications.scope.channelUnavailableError": {},
   "outboundNotifications.scope.dmExcludedNote": {},
   "outboundNotifications.scope.label": {},
   "outboundNotifications.scope.noEligibleChannels": {},
@@ -13754,6 +13781,7 @@ export const argumentSpecs = {
   "outboundNotifications.scope.workspace": {},
   "outboundNotifications.scope.workspaceBadge": {},
   "outboundNotifications.scope.workspaceDetail": {},
+  "outboundNotifications.scope.workspaceOnlyServerNote": {},
   "outboundNotifications.secret.overlapNote": {},
   "outboundNotifications.secret.overlapUntil": {},
   "outboundNotifications.secret.rotatedLead": {},
@@ -13789,6 +13817,8 @@ export const argumentSpecs = {
     "max": "string"
   },
   "outboundNotifications.url.unparsable": {},
+  "outboundNotifications.url.useDiscordFormat": {},
+  "outboundNotifications.url.useSlackFormat": {},
   "presence.dnd.hint": {},
   "presence.dnd.hintPick": {},
   "presence.menu.cardLabel": {
@@ -23013,6 +23043,7 @@ export interface MessageArgs {
   "outboundNotifications.body.toggleHint": Record<string, never>;
   "outboundNotifications.body.toggleLabel": Record<string, never>;
   "outboundNotifications.deliveries.attempts": { count: string };
+  "outboundNotifications.deliveries.disabledRedeliverNote": Record<string, never>;
   "outboundNotifications.deliveries.empty": Record<string, never>;
   "outboundNotifications.deliveries.failureClientError": Record<string, never>;
   "outboundNotifications.deliveries.failureConnect": Record<string, never>;
@@ -23038,6 +23069,7 @@ export interface MessageArgs {
   "outboundNotifications.error.detailForbidden": Record<string, never>;
   "outboundNotifications.error.detailGeneric": Record<string, never>;
   "outboundNotifications.error.detailNotFound": Record<string, never>;
+  "outboundNotifications.error.detailRedeliverDisabled": Record<string, never>;
   "outboundNotifications.error.detailTooMany": Record<string, never>;
   "outboundNotifications.error.detailUnauthorized": Record<string, never>;
   "outboundNotifications.error.detailUnverifiedCreate": Record<string, never>;
@@ -23062,6 +23094,14 @@ export interface MessageArgs {
   "outboundNotifications.format.slackPlaceholder": Record<string, never>;
   "outboundNotifications.format.unsignedCreatedAnnouncement": { format: string };
   "outboundNotifications.intro.scope": Record<string, never>;
+  "outboundNotifications.kind.adapterApprovalRequestContent": Record<string, never>;
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.adapterMentionContent": Record<string, never>;
+  "outboundNotifications.kind.adapterMentionIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.adapterOtherContent": Record<string, never>;
+  "outboundNotifications.kind.adapterOtherIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": Record<string, never>;
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": Record<string, never>;
   "outboundNotifications.kind.approvalRequestContent": Record<string, never>;
   "outboundNotifications.kind.approvalRequestIdentifiers": Record<string, never>;
   "outboundNotifications.kind.approvalRequestLabel": Record<string, never>;
@@ -23114,6 +23154,8 @@ export interface MessageArgs {
   "outboundNotifications.scope.channels": Record<string, never>;
   "outboundNotifications.scope.channelsBadge": { channels: string };
   "outboundNotifications.scope.channelsDetail": Record<string, never>;
+  "outboundNotifications.scope.channelsLoadError": Record<string, never>;
+  "outboundNotifications.scope.channelUnavailableError": Record<string, never>;
   "outboundNotifications.scope.dmExcludedNote": Record<string, never>;
   "outboundNotifications.scope.label": Record<string, never>;
   "outboundNotifications.scope.noEligibleChannels": Record<string, never>;
@@ -23125,6 +23167,7 @@ export interface MessageArgs {
   "outboundNotifications.scope.workspace": Record<string, never>;
   "outboundNotifications.scope.workspaceBadge": Record<string, never>;
   "outboundNotifications.scope.workspaceDetail": Record<string, never>;
+  "outboundNotifications.scope.workspaceOnlyServerNote": Record<string, never>;
   "outboundNotifications.secret.overlapNote": Record<string, never>;
   "outboundNotifications.secret.overlapUntil": Record<string, never>;
   "outboundNotifications.secret.rotatedLead": Record<string, never>;
@@ -23148,6 +23191,8 @@ export interface MessageArgs {
   "outboundNotifications.url.slackHost": Record<string, never>;
   "outboundNotifications.url.tooLong": { max: string };
   "outboundNotifications.url.unparsable": Record<string, never>;
+  "outboundNotifications.url.useDiscordFormat": Record<string, never>;
+  "outboundNotifications.url.useSlackFormat": Record<string, never>;
   "presence.dnd.hint": Record<string, never>;
   "presence.dnd.hintPick": Record<string, never>;
   "presence.menu.cardLabel": { name: string; trigger: string };

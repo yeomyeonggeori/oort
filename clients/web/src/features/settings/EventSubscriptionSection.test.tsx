@@ -1,38 +1,22 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  createEventSubscription,
-  listEventSubscriptionDeliveries,
-  listEventSubscriptions,
-  redeliverEventSubscriptionDelivery,
-  rotateEventSubscriptionSecret,
-  testEventSubscription,
-  type EventSubscription,
-  type EventSubscriptionDelivery,
-} from "@momo/core/features/settings/eventSubscriptions";
-import { fetchRoster, listChannels, type Channel } from "@momo/core/lib/api";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { settingsRequest } from "@momo/core/features/settings/api";
+import { ApiError, fetchRoster, listChannels, type Channel } from "@momo/core/lib/api";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { koreanLocale } from "@/testing/koLocale";
 import { EventSubscriptionSection } from "./EventSubscriptionSection";
 
-vi.mock("@momo/core/features/settings/eventSubscriptions", async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import("@momo/core/features/settings/eventSubscriptions")
-  >();
+vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/settings/api")>();
   return {
     ...actual,
-    listEventSubscriptions: vi.fn(),
-    createEventSubscription: vi.fn(),
-    listEventSubscriptionDeliveries: vi.fn(),
-    testEventSubscription: vi.fn(),
-    redeliverEventSubscriptionDelivery: vi.fn(),
-    rotateEventSubscriptionSecret: vi.fn(),
+    settingsRequest: vi.fn(),
   };
 });
 
@@ -64,6 +48,10 @@ beforeAll(async () => {
   );
 });
 
+beforeEach(() => {
+  vi.mocked(fetchRoster).mockResolvedValue([]);
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -76,6 +64,7 @@ function sampleChannels(): (Channel & { confidential?: boolean })[] {
       workspaceId: WS,
       kind: "public",
       name: "general",
+      memberIds: [],
       muted: false,
     },
     {
@@ -83,6 +72,7 @@ function sampleChannels(): (Channel & { confidential?: boolean })[] {
       workspaceId: WS,
       kind: "public",
       name: "alerts",
+      memberIds: [],
       muted: false,
     },
     {
@@ -91,6 +81,14 @@ function sampleChannels(): (Channel & { confidential?: boolean })[] {
       kind: "private",
       name: "ops-private",
       memberIds: [ME],
+      muted: false,
+    },
+    {
+      id: "ch-priv-empty-roster",
+      workspaceId: WS,
+      kind: "private",
+      name: "sec-private",
+      memberIds: [],
       muted: false,
     },
     {
@@ -126,9 +124,9 @@ function sampleChannels(): (Channel & { confidential?: boolean })[] {
   ];
 }
 
-function sampleSub(overrides: Partial<EventSubscription> = {}): EventSubscription {
+function wireSub(overrides: Record<string, unknown> = {}) {
   return {
-    id: "sub-1",
+    id: "019f94e3-1111-7000-8000-000000000001",
     workspaceId: WS,
     format: "oort",
     url: "https://hooks.example.com/oort",
@@ -142,11 +140,16 @@ function sampleSub(overrides: Partial<EventSubscription> = {}): EventSubscriptio
   };
 }
 
-function mount(locale: AppLocale = ko) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
+function mount(
+  locale: AppLocale = ko,
+  options?: { client?: QueryClient; extendedScopeSupported?: boolean }
+) {
+  const client =
+    options?.client ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+  const rendered = render(
     createElement(LocaleProvider, {
       locale,
       children: createElement(
@@ -159,23 +162,23 @@ function mount(locale: AppLocale = ko) {
             workspaceId: WS,
             memberId: ME,
             offline: false,
+            extendedScopeSupported: options?.extendedScopeSupported,
           })
         )
       ),
     })
   );
+  return { ...rendered, client };
 }
 
 describe("EventSubscriptionSection (#7470)", () => {
   it("scopes channels to public multi-select or private single-select with preview, and exposes 0 DM/group-DM/confidential channels", async () => {
-    vi.mocked(listEventSubscriptions).mockResolvedValue([]);
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
     vi.mocked(listChannels).mockResolvedValue(sampleChannels());
-    vi.mocked(fetchRoster).mockResolvedValue([]);
 
-    mount(ko);
+    mount(ko, { extendedScopeSupported: true });
     await screen.findByTestId("event-subscription-empty");
 
-    // Switch scope to channels
     const channelsRadio = screen.getByLabelText(/채널 선택/);
     fireEvent.click(channelsRadio);
 
@@ -183,23 +186,20 @@ describe("EventSubscriptionSection (#7470)", () => {
     const options = within(picker).getAllByTestId("event-subscription-channel-option");
     const texts = options.map((o) => o.textContent ?? "");
 
-    // Positive: public + member private
     expect(texts.some((t) => t.includes("#general"))).toBe(true);
     expect(texts.some((t) => t.includes("#alerts"))).toBe(true);
     expect(texts.some((t) => t.includes("#ops-private"))).toBe(true);
-    // Negative: non-member private, DM, group DM, confidential are 0
+    expect(texts.some((t) => t.includes("#sec-private"))).toBe(true);
     expect(texts.some((t) => t.includes("hidden-private"))).toBe(false);
     expect(texts.some((t) => t.includes("dm-channel"))).toBe(false);
     expect(texts.some((t) => t.includes("group-dm"))).toBe(false);
     expect(texts.some((t) => t.includes("confidential-board"))).toBe(false);
 
-    // Select private channel -> single selection + preview notice shown
     const privCheckbox = within(picker).getByLabelText(/ops-private/) as HTMLInputElement;
     fireEvent.click(privCheckbox);
     expect(privCheckbox.checked).toBe(true);
     expect(screen.getByTestId("event-subscription-private-preview")).toBeTruthy();
 
-    // Selecting a public channel replaces the private selection and hides preview
     const pubCheckbox = within(picker).getByLabelText(/general/) as HTMLInputElement;
     fireEvent.click(pubCheckbox);
     expect(pubCheckbox.checked).toBe(true);
@@ -208,14 +208,12 @@ describe("EventSubscriptionSection (#7470)", () => {
   });
 
   it("highlights only body-egress event rows and shows one-time notice when enabling body on message.created", async () => {
-    vi.mocked(listEventSubscriptions).mockResolvedValue([]);
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
     vi.mocked(listChannels).mockResolvedValue(sampleChannels());
-    vi.mocked(fetchRoster).mockResolvedValue([]);
 
-    mount(ko);
+    mount(ko, { extendedScopeSupported: true });
     await screen.findByTestId("event-subscription-empty");
 
-    // Mention & approval always highlight body; message.created & signal.received do not by default.
     expect(
       screen.getByTestId("event-subscription-kind-mention").getAttribute("data-sends-body")
     ).toBe("true");
@@ -235,7 +233,6 @@ describe("EventSubscriptionSection (#7470)", () => {
         .getAttribute("data-sends-body")
     ).toBe("false");
 
-    // Select message.created -> body toggle appears, default off
     const msgCheckbox = within(
       screen.getByTestId("event-subscription-kind-message.created")
     ).getByRole("checkbox");
@@ -245,7 +242,6 @@ describe("EventSubscriptionSection (#7470)", () => {
     expect(bodyToggle.checked).toBe(false);
     expect(screen.queryByTestId("event-subscription-body-notice")).toBeNull();
 
-    // Turning it on shows the notice and highlights message.created (still never signal.received)
     fireEvent.click(bodyToggle);
     expect(bodyToggle.checked).toBe(true);
     expect(screen.getByTestId("event-subscription-body-notice")).toBeTruthy();
@@ -261,44 +257,311 @@ describe("EventSubscriptionSection (#7470)", () => {
     ).toBe("false");
   });
 
-  it("masks Slack/Discord URLs, hides non-member private subscriptions, and separates pause/resume vs redeliver", async () => {
-    const now = Date.now();
-    const oortSub = sampleSub({
-      id: "sub-oort",
-      format: "oort",
-      url: "https://hooks.example.com/oort",
-      enabled: false,
-      disabledReason: "consecutive_failures",
+  it("High 1 + Medium 1: clears URL on format switch, masks Slack/Discord input, refuses Slack URL under oort, and varies payload copy by format", async () => {
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+
+    mount(ko);
+    await screen.findByTestId("event-subscription-empty");
+
+    const urlInput = screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
+    expect(urlInput.type).toBe("url");
+
+    // oort shows full properties for approval_request
+    expect(
+      screen.getByTestId("event-subscription-kind-approval_request").textContent
+    ).toContain("속성 전체가 나가요");
+
+    // Pasting a Slack bearer URL under oort format must block submission with 0 POST calls and never echo the URL
+    const slackSecretUrl = "https://hooks.slack.com/services/T111/B222/SECRETTOKEN9999";
+    fireEvent.change(urlInput, { target: { value: slackSecretUrl } });
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox")
+    );
+    fireEvent.click(screen.getByTestId("event-subscription-create"));
+
+    const form = screen.getByTestId("event-subscription-create-form");
+    expect(form.textContent).toContain("Slack을 고른 뒤");
+    expect(form.textContent).not.toContain("SECRETTOKEN9999");
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => c[1]?.method === "POST")
+    ).toHaveLength(0);
+
+    // Switching format to Slack clears the URL input, masks it with type="password", and updates approval_request payload copy
+    const slackRadio = within(screen.getByTestId("event-subscription-format")).getByLabelText(
+      /Slack/
+    );
+    fireEvent.click(slackRadio);
+    expect(urlInput.value).toBe("");
+    expect(urlInput.type).toBe("password");
+    expect(
+      screen.getByTestId("event-subscription-kind-approval_request").textContent
+    ).toContain("속성 전체는 보내지 않아요");
+    expect(
+      screen.getByTestId("event-subscription-kind-approval_request").textContent
+    ).not.toContain("속성 전체가 나가요");
+
+    // Switching to Discord also clears URL and keeps password masking
+    fireEvent.change(urlInput, { target: { value: slackSecretUrl } });
+    const discordRadio = within(screen.getByTestId("event-subscription-format")).getByLabelText(
+      /Discord/
+    );
+    fireEvent.click(discordRadio);
+    expect(urlInput.value).toBe("");
+    expect(urlInput.type).toBe("password");
+  });
+
+  it("High 3: default build only offers engine-supported workspace scope + 3 kinds, sends clean payload, and refuses mismatched create response", async () => {
+    const slackUrl = "https://hooks.slack.com/services/T111/B222/SECRETTOKEN9999";
+    let storedSubs: Record<string, unknown>[] = [];
+    vi.mocked(settingsRequest).mockImplementation(async (path, init) => {
+      if (init?.method === "POST" && path.endsWith("/event-subscriptions")) {
+        const body = JSON.parse(String(init.body));
+        // Return a matching sealed Slack row on first POST, and a mismatched format on second POST
+        if (storedSubs.length === 0) {
+          const row = wireSub({
+            id: "019f94e3-3333-7000-8000-000000000001",
+            format: body.format ?? "oort",
+            url: "hooks.slack.com/••••9999",
+            urlMasked: "hooks.slack.com/••••9999",
+            eventKinds: body.eventKinds,
+          });
+          storedSubs = [row];
+          return { eventSubscription: row };
+        }
+        return {
+          eventSubscription: wireSub({
+            id: "019f94e3-3333-7000-8000-000000000002",
+            format: "oort",
+            url: "https://hooks.example.com/wrong",
+            eventKinds: body.eventKinds,
+          }),
+          secret: "whsec_must_never_render",
+          signatureVersion: "v1",
+          algorithm: "HMAC-SHA256",
+        };
+      }
+      return { eventSubscriptions: storedSubs };
     });
-    const slackSub = sampleSub({
-      id: "sub-slack",
-      format: "slack",
-      url: "https://hooks.slack.com/services/T111/B222/SECRETTOKEN9999",
-      eventKinds: ["work.status_changed"],
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+
+    mount(ko);
+    await screen.findByTestId("event-subscription-empty");
+
+    // Default surface hides channel picker and offers only the 3 engine-supported kinds
+    expect(screen.queryByTestId("event-subscription-scope")).toBeNull();
+    expect(screen.getByTestId("event-subscription-workspace-only-note")).toBeTruthy();
+    expect(screen.queryByTestId("event-subscription-kind-message.created")).toBeNull();
+    expect(screen.getByTestId("event-subscription-kind-mention")).toBeTruthy();
+    expect(screen.getByTestId("event-subscription-kind-approval_request")).toBeTruthy();
+    expect(screen.getByTestId("event-subscription-kind-work.status_changed")).toBeTruthy();
+
+    // Create valid Slack subscription -> verify exact wire body has NO scope/channelIds/includeBody
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-format")).getByLabelText(/Slack/)
+    );
+    fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
+      target: { value: slackUrl },
+    });
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox")
+    );
+    fireEvent.click(screen.getByTestId("event-subscription-create"));
+
+    await screen.findByTestId("event-subscription-created-notice");
+    const postCalls = vi
+      .mocked(settingsRequest)
+      .mock.calls.filter((c) => c[1]?.method === "POST");
+    expect(postCalls).toHaveLength(1);
+    expect(JSON.parse(String(postCalls[0]?.[1]?.body))).toEqual({
+      url: slackUrl,
+      eventKinds: ["mention"],
       enabled: true,
-      ownerOrphaned: true,
+      format: "slack",
     });
-    const hiddenPrivateSub = sampleSub({
-      id: "sub-priv-out",
-      format: "oort",
-      url: "https://hooks.example.com/secret-private",
+
+    // Second POST gets mismatched server response -> NO secret card, shows unverified error + reload button
+    fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
+      target: { value: "https://hooks.example.com/expected" },
+    });
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox")
+    );
+    fireEvent.click(screen.getByTestId("event-subscription-create"));
+
+    await screen.findByTestId("event-subscription-create-error");
+    expect(screen.getByTestId("event-subscription-create-reload")).toBeTruthy();
+    expect(screen.queryByTestId("event-subscription-secret")).toBeNull();
+    expect(document.body.textContent).not.toContain("whsec_must_never_render");
+  });
+
+  it("High 2: hides channel subscriptions (even with omitted channelKind) while channels load or fail, fires 0 delivery requests, and blocks create if selected channel disappears", async () => {
+    const omittedKindChannelSub = wireSub({
+      id: "019f94e3-4444-7000-8000-000000000001",
+      url: "https://hooks.example.com/omitted-kind-private",
+      scope: "channels",
+      channelIds: ["ch-priv-empty-roster"],
+    });
+    const nonMemberPrivateSub = wireSub({
+      id: "019f94e3-4444-7000-8000-000000000002",
+      url: "https://hooks.example.com/non-member-private",
       scope: "channels",
       channelIds: ["ch-priv-out"],
       channelKind: "private",
     });
+    vi.mocked(settingsRequest).mockImplementation(async (path) => {
+      if (path.endsWith("/event-subscriptions")) {
+        return { eventSubscriptions: [omittedKindChannelSub, nonMemberPrivateSub] };
+      }
+      return { deliveries: [] };
+    });
 
-    vi.mocked(listEventSubscriptions).mockResolvedValue([
-      oortSub,
-      slackSub,
-      hiddenPrivateSub,
-    ]);
-    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
-    vi.mocked(fetchRoster).mockResolvedValue([]);
+    // 1. Channels fail to load -> 0 channel rows shown, error banner shown, 0 delivery requests
+    vi.mocked(listChannels).mockRejectedValueOnce(new Error("channels unavailable"));
+    const { client } = mount(ko, { extendedScopeSupported: true });
+    await screen.findByTestId("event-subscription-channels-error");
+    expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("omitted-kind-private");
+    expect(document.body.textContent).not.toContain("non-member-private");
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => String(c[0]).includes("/deliveries"))
+    ).toHaveLength(0);
 
-    const deliveries: EventSubscriptionDelivery[] = [
+    // 2. Channels succeed -> member private channel (with memberIds: []) appears, non-member stays hidden
+    vi.mocked(listChannels).mockResolvedValueOnce(sampleChannels());
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-channels-error")).getByRole("button")
+    );
+    const rows = await screen.findAllByTestId("event-subscription-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].getAttribute("data-row-id")).toBe("019f94e3-4444-7000-8000-000000000001");
+    expect(document.body.textContent).not.toContain("non-member-private");
+
+    // 3. Select a private channel in CreateForm, then remove it from accessible channels -> submit is blocked (0 POST)
+    fireEvent.click(screen.getByLabelText(/채널 선택/));
+    const picker = await screen.findByTestId("event-subscription-channel-picker");
+    fireEvent.click(within(picker).getByLabelText(/ops-private/));
+    fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
+      target: { value: "https://hooks.example.com/private-hook" },
+    });
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox")
+    );
+
+    // Simulate user leaving ops-private channel
+    vi.mocked(listChannels).mockResolvedValueOnce(
+      sampleChannels().filter((c) => c.id !== "ch-priv-in")
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["channels", WS] });
+    });
+
+    await screen.findByTestId("event-subscription-channel-unavailable-error");
+    fireEvent.click(screen.getByTestId("event-subscription-create"));
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => c[1]?.method === "POST")
+    ).toHaveLength(0);
+  });
+
+  it("masks Slack/Discord and legacy oort Slack URLs, gates redeliver on enabled state & finishedAtMs, caps 51 deliveries at 50, deletes & refetches, and scrubs secrets on dismiss/access loss", async () => {
+    const now = Date.now();
+    const pausedOortId = "019f94e3-1111-7000-8000-000000000010";
+    const activeOortId = "019f94e3-1111-7000-8000-000000000011";
+    const slackId = "019f94e3-1111-7000-8000-000000000012";
+    const legacySlackAsOortId = "019f94e3-1111-7000-8000-000000000013";
+    const hiddenPrivateId = "019f94e3-1111-7000-8000-000000000014";
+
+    let currentSubs = [
+      wireSub({
+        id: pausedOortId,
+        format: "oort",
+        url: "https://hooks.example.com/paused",
+        enabled: false,
+        disabledReason: "consecutive_failures",
+        createdAtMs: now - 4000,
+      }),
+      wireSub({
+        id: activeOortId,
+        format: "oort",
+        url: "https://hooks.example.com/active",
+        enabled: true,
+        createdAtMs: now - 3000,
+      }),
+      wireSub({
+        id: slackId,
+        format: "slack",
+        url: "https://hooks.slack.com/services/T111/B222/SECRETTOKEN9999",
+        eventKinds: ["work.status_changed"],
+        enabled: true,
+        ownerOrphaned: true,
+        createdAtMs: now - 2000,
+      }),
+      wireSub({
+        id: legacySlackAsOortId,
+        format: "oort",
+        url: "https://hooks.slack.com/services/T111/B222/LEGACYTOKEN7777",
+        eventKinds: ["mention"],
+        enabled: true,
+        createdAtMs: now - 1000,
+      }),
+      wireSub({
+        id: hiddenPrivateId,
+        format: "oort",
+        url: "https://hooks.example.com/secret-private",
+        scope: "channels",
+        channelIds: ["ch-priv-out"],
+        channelKind: "private",
+        createdAtMs: now - 500,
+      }),
+    ];
+
+    // 51 deliveries for activeOortId: 1 recent-finished fail (created 8d ago, finished 1m ago),
+    // 1 expired fail (finished 8d ago), plus 49 delivered rows -> UI must show exactly 50 rows.
+    const fiftyOneDeliveries = [
       {
         id: "del-recent-fail",
-        subscriptionId: "sub-oort",
+        subscriptionId: activeOortId,
+        eventKind: "mention",
+        test: false,
+        outcome: "failed",
+        attempts: 8,
+        httpStatus: 502,
+        durationMs: 120,
+        failureClass: "server_error",
+        createdAtMs: now - 8 * 24 * 60 * 60 * 1000,
+        finishedAtMs: now - 60_000,
+      },
+      {
+        id: "del-old-fail",
+        subscriptionId: activeOortId,
+        eventKind: "mention",
+        test: false,
+        outcome: "failed",
+        attempts: 8,
+        httpStatus: 500,
+        durationMs: 90,
+        failureClass: "server_error",
+        createdAtMs: now - 9 * 24 * 60 * 60 * 1000,
+        finishedAtMs: now - 8 * 24 * 60 * 60 * 1000,
+      },
+      ...Array.from({ length: 49 }, (_, i) => ({
+        id: `del-ok-${i}`,
+        subscriptionId: activeOortId,
+        eventKind: "mention",
+        test: false,
+        outcome: "delivered",
+        attempts: 1,
+        httpStatus: 200,
+        durationMs: 42,
+        createdAtMs: now - (i + 1) * 1000,
+        finishedAtMs: now - (i + 1) * 1000,
+      })),
+    ];
+
+    const pausedDeliveries = [
+      {
+        id: "del-paused-fail",
+        subscriptionId: pausedOortId,
         eventKind: "mention",
         test: false,
         outcome: "failed",
@@ -307,141 +570,270 @@ describe("EventSubscriptionSection (#7470)", () => {
         durationMs: 120,
         failureClass: "server_error",
         createdAtMs: now - 60_000,
-      },
-      {
-        id: "del-old-fail",
-        subscriptionId: "sub-oort",
-        eventKind: "mention",
-        test: false,
-        outcome: "failed",
-        attempts: 8,
-        httpStatus: 500,
-        durationMs: 90,
-        failureClass: "server_error",
-        createdAtMs: now - 8 * 24 * 60 * 60 * 1000,
-      },
-      {
-        id: "del-ok",
-        subscriptionId: "sub-oort",
-        eventKind: "mention",
-        test: false,
-        outcome: "delivered",
-        attempts: 1,
-        httpStatus: 200,
-        durationMs: 42,
-        createdAtMs: now - 10_000,
+        finishedAtMs: now - 60_000,
       },
     ];
-    vi.mocked(listEventSubscriptionDeliveries).mockResolvedValue(deliveries);
-    vi.mocked(testEventSubscription).mockResolvedValue({
-      completed: true,
-      delivery: {
-        id: "del-ping",
-        subscriptionId: "sub-oort",
-        eventKind: "ping",
-        test: true,
-        outcome: "delivered",
-        attempts: 1,
-        httpStatus: 200,
-        durationMs: 88,
-        createdAtMs: now,
-      },
-    });
-    vi.mocked(rotateEventSubscriptionSecret).mockResolvedValue({
-      id: "sub-oort",
-      secret: "whsec_rotated_once_only",
-      signatureVersion: "v1",
-      algorithm: "HMAC-SHA256",
-      previousSecretExpiresAtMs: now + 86_400_000,
-    });
-    vi.mocked(redeliverEventSubscriptionDelivery).mockResolvedValue({
-      id: "del-new",
-      subscriptionId: "sub-oort",
-      eventKind: "mention",
-      redeliveryOf: "del-recent-fail",
-      test: false,
-      outcome: "pending",
-      attempts: 0,
-      createdAtMs: now,
-    });
 
-    mount(ko);
+    vi.mocked(settingsRequest).mockImplementation(async (path, init) => {
+      const p = String(path);
+      const method = init?.method ?? "GET";
+      if (method === "GET" && p.endsWith("/event-subscriptions")) {
+        return { eventSubscriptions: currentSubs };
+      }
+      if (method === "GET" && p.endsWith(`/${activeOortId}/deliveries`)) {
+        return { deliveries: fiftyOneDeliveries };
+      }
+      if (method === "GET" && p.endsWith(`/${pausedOortId}/deliveries`)) {
+        return { deliveries: pausedDeliveries };
+      }
+      if (method === "POST" && p.endsWith(`/${activeOortId}/test`)) {
+        return {
+          completed: true,
+          delivery: {
+            id: "del-ping",
+            subscriptionId: activeOortId,
+            eventKind: "ping",
+            test: true,
+            outcome: "delivered",
+            attempts: 1,
+            httpStatus: 200,
+            durationMs: 88,
+            createdAtMs: now,
+            finishedAtMs: now,
+          },
+        };
+      }
+      if (method === "POST" && p.endsWith(`/${activeOortId}/rotate`)) {
+        return {
+          id: activeOortId,
+          secret: "whsec_rotated_once_only",
+          signatureVersion: "v1",
+          algorithm: "HMAC-SHA256",
+          previousSecretExpiresAtMs: now + 86_400_000,
+        };
+      }
+      if (
+        method === "POST" &&
+        p.endsWith(`/${activeOortId}/deliveries/del-recent-fail/redeliver`)
+      ) {
+        return {
+          delivery: {
+            id: "del-new",
+            subscriptionId: activeOortId,
+            eventKind: "mention",
+            redeliveryOf: "del-recent-fail",
+            test: false,
+            outcome: "pending",
+            attempts: 0,
+            createdAtMs: now,
+          },
+        };
+      }
+      if (method === "DELETE" && p.endsWith(`/${slackId}`)) {
+        const deleted = currentSubs.find((s) => s.id === slackId)!;
+        currentSubs = currentSubs.filter((s) => s.id !== slackId);
+        return { eventSubscription: deleted };
+      }
+      throw new Error(`Unexpected settingsRequest: ${method} ${p}`);
+    });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+
+    const { client } = mount(ko);
     const rows = await screen.findAllByTestId("event-subscription-row");
 
-    // Non-member private channel subscription is hidden (0 exposure)
-    expect(rows).toHaveLength(2);
+    // Non-member private channel subscription is hidden (0 exposure, 0 delivery requests)
+    expect(rows).toHaveLength(4);
     expect(document.body.textContent).not.toContain("secret-private");
 
-    // Slack row masks URL to host + last 4 chars, shows owner-orphaned status, and has no test/rotate buttons
-    const slackRow = rows.find((r) => r.getAttribute("data-row-id") === "sub-slack")!;
+    // Slack row masks URL to host + last 4 chars, shows owner-orphaned, and has no test/rotate buttons
+    const slackRow = rows.find((r) => r.getAttribute("data-row-id") === slackId)!;
     expect(within(slackRow).getByTestId("event-subscription-url").textContent).toBe(
       "hooks.slack.com/…9999"
     );
     expect(slackRow.textContent).not.toContain("SECRETTOKEN");
+    expect(
+      within(slackRow).getByTestId("event-subscription-toggle").getAttribute("aria-label")
+    ).not.toContain("SECRETTOKEN");
     expect(slackRow.getAttribute("data-state")).toBe("owner_orphaned");
     expect(within(slackRow).queryByTestId("event-subscription-test")).toBeNull();
     expect(within(slackRow).queryByTestId("event-subscription-rotate")).toBeNull();
 
-    // Oort row shows auto_disabled and "다시 켜기" (distinct from "다시 보내기")
-    const oortRow = rows.find((r) => r.getAttribute("data-row-id") === "sub-oort")!;
-    expect(oortRow.getAttribute("data-state")).toBe("auto_disabled");
-    expect(within(oortRow).getByTestId("event-subscription-toggle").textContent).toBe(
+    // High 1: legacy oort row with Slack URL is ALSO masked in both text and aria-label
+    const legacyRow = rows.find((r) => r.getAttribute("data-row-id") === legacySlackAsOortId)!;
+    expect(within(legacyRow).getByTestId("event-subscription-url").textContent).toBe(
+      "hooks.slack.com/…7777"
+    );
+    expect(legacyRow.textContent).not.toContain("LEGACYTOKEN");
+    expect(
+      within(legacyRow).getByTestId("event-subscription-toggle").getAttribute("aria-label")
+    ).not.toContain("LEGACYTOKEN");
+
+    // Medium 2: Paused row shows "다시 켜기" and blocks redelivery (0 "다시 보내기" buttons + note)
+    const pausedRow = rows.find((r) => r.getAttribute("data-row-id") === pausedOortId)!;
+    expect(pausedRow.getAttribute("data-state")).toBe("auto_disabled");
+    expect(within(pausedRow).getByTestId("event-subscription-toggle").textContent).toBe(
       "다시 켜기"
     );
+    fireEvent.click(within(pausedRow).getByTestId("event-subscription-deliveries-toggle"));
+    await within(pausedRow).findByTestId("event-subscription-redeliver-disabled-note");
+    expect(within(pausedRow).queryAllByTestId("event-subscription-redeliver")).toHaveLength(0);
 
-    // Test send shows status and duration
-    fireEvent.click(within(oortRow).getByTestId("event-subscription-test"));
-    const testResult = await within(oortRow).findByTestId("event-subscription-test-result");
+    // Active oort row: test send, rotate (with 24h signature copy & 0 secret in MutationCache), dismiss, redeliver, 50 cap
+    const activeRow = rows.find((r) => r.getAttribute("data-row-id") === activeOortId)!;
+    fireEvent.click(within(activeRow).getByTestId("event-subscription-test"));
+    const testResult = await within(activeRow).findByTestId("event-subscription-test-result");
     expect(testResult.textContent).toContain("HTTP 200");
     expect(testResult.textContent).toContain(`${88}${"ms"}`);
 
-    // Rotate secret shows one-time secret card with 24h overlap notice
-    fireEvent.click(within(oortRow).getByTestId("event-subscription-rotate"));
-    const confirmRotate = await within(oortRow).findByTestId(
+    // Rotate secret -> verify 24h overlap mentions two signatures (not secrets) & MutationCache holds 0 secret
+    fireEvent.click(within(activeRow).getByTestId("event-subscription-rotate"));
+    const confirmRotate = await within(activeRow).findByTestId(
       "event-subscription-rotate-confirm"
     );
     fireEvent.click(confirmRotate);
     const secretCard = await screen.findByTestId("event-subscription-secret");
     expect(secretCard.textContent).toContain("whsec_rotated_once_only");
     expect(secretCard.textContent).toContain("24시간");
+    expect(secretCard.textContent).toContain("서명");
+    expect(JSON.stringify(client.getMutationCache().getAll())).not.toContain(
+      "whsec_rotated_once_only"
+    );
 
-    // Delivery log shows metadata only, and only the failed delivery within 7 days has "다시 보내기"
-    fireEvent.click(within(oortRow).getByTestId("event-subscription-deliveries-toggle"));
-    const deliveryRows = await within(oortRow).findAllByTestId(
+    // Dismiss secret card -> removed from DOM and still 0 in MutationCache
+    fireEvent.click(screen.getByTestId("event-subscription-secret-dismiss"));
+    expect(screen.queryByTestId("event-subscription-secret")).toBeNull();
+    expect(JSON.stringify(client.getMutationCache().getAll())).not.toContain(
+      "whsec_rotated_once_only"
+    );
+
+    // Delivery log on active row: 51 server rows -> renders 50 rows; only recent-finished fail has "다시 보내기"
+    fireEvent.click(within(activeRow).getByTestId("event-subscription-deliveries-toggle"));
+    const deliveryRows = await within(activeRow).findAllByTestId(
       "event-subscription-delivery-row"
     );
-    expect(deliveryRows).toHaveLength(3);
-    const redeliverButtons = within(oortRow).getAllByTestId("event-subscription-redeliver");
+    expect(deliveryRows).toHaveLength(50);
+    const redeliverButtons = within(activeRow).getAllByTestId("event-subscription-redeliver");
     expect(redeliverButtons).toHaveLength(1);
     expect(redeliverButtons[0].textContent).toBe("다시 보내기");
 
     fireEvent.click(redeliverButtons[0]);
     await waitFor(() => {
-      expect(redeliverEventSubscriptionDelivery).toHaveBeenCalledWith(
-        WS,
-        "sub-oort",
-        "del-recent-fail"
+      expect(settingsRequest).toHaveBeenCalledWith(
+        expect.stringContaining(`/${activeOortId}/deliveries/del-recent-fail/redeliver`),
+        expect.objectContaining({ method: "POST" })
       );
     });
+
+    // Delete Slack row -> confirm -> refetches list -> row disappears
+    fireEvent.click(within(slackRow).getByTestId("event-subscription-delete"));
+    const confirmDelete = await within(slackRow).findByTestId(
+      "event-subscription-delete-confirm"
+    );
+    fireEvent.click(confirmDelete);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("event-subscription-row")).toHaveLength(3);
+    });
+    expect(screen.getByTestId("event-subscription-removed").textContent).toBeTruthy();
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => String(c[0]).includes(hiddenPrivateId))
+    ).toHaveLength(0);
+  });
+
+  it("Medium 3: closes open secret card when subscription disappears or access is lost, and discards late rotate responses", async () => {
+    const subId = "019f94e3-5555-7000-8000-000000000001";
+    let listResponse: () => Promise<unknown> = async () => ({
+      eventSubscriptions: [wireSub({ id: subId })],
+    });
+    let resolveLateRotate: ((value: unknown) => void) | null = null;
+    let rotateCall = 0;
+
+    vi.mocked(settingsRequest).mockImplementation(async (path, init) => {
+      const p = String(path);
+      if ((init?.method ?? "GET") === "GET" && p.endsWith("/event-subscriptions")) {
+        return listResponse();
+      }
+      if (init?.method === "POST" && p.endsWith(`/${subId}/rotate`)) {
+        rotateCall += 1;
+        if (rotateCall === 1) {
+          return {
+            id: subId,
+            secret: "whsec_first_secret",
+            signatureVersion: "v1",
+            algorithm: "HMAC-SHA256",
+          };
+        }
+        return new Promise((resolve) => {
+          resolveLateRotate = resolve;
+        });
+      }
+      throw new Error(`Unexpected: ${p}`);
+    });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+
+    const { client } = mount(ko);
+    const row = await screen.findByTestId("event-subscription-row");
+
+    // 1. Rotate opens secret card; when row disappears from list on refetch, secret card closes immediately
+    fireEvent.click(within(row).getByTestId("event-subscription-rotate"));
+    fireEvent.click(await within(row).findByTestId("event-subscription-rotate-confirm"));
+    expect((await screen.findByTestId("event-subscription-secret")).textContent).toContain(
+      "whsec_first_secret"
+    );
+
+    listResponse = async () => ({ eventSubscriptions: [] });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["settings", "event-subscriptions", WS] });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId("event-subscription-secret")).toBeNull();
+    });
+
+    // 2. Restore row, start a second rotate, lose admin access (403) before rotate resolves -> late secret is discarded
+    listResponse = async () => ({ eventSubscriptions: [wireSub({ id: subId })] });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["settings", "event-subscriptions", WS] });
+    });
+    const rowAgain = await screen.findByTestId("event-subscription-row");
+    fireEvent.click(within(rowAgain).getByTestId("event-subscription-rotate"));
+    fireEvent.click(await within(rowAgain).findByTestId("event-subscription-rotate-confirm"));
+
+    await waitFor(() => expect(resolveLateRotate).not.toBeNull());
+
+    listResponse = async () => {
+      throw new ApiError(403, "forbidden");
+    };
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["settings", "event-subscriptions", WS] });
+    });
+    await screen.findByTestId("operator-notice");
+
+    await act(async () => {
+      resolveLateRotate?.({
+        id: subId,
+        secret: "whsec_late_secret_must_be_discarded",
+        signatureVersion: "v1",
+        algorithm: "HMAC-SHA256",
+      });
+    });
+    expect(screen.queryByTestId("event-subscription-secret")).toBeNull();
+    expect(document.body.textContent).not.toContain("whsec_late_secret_must_be_discarded");
+    expect(JSON.stringify(client.getMutationCache().getAll())).not.toContain(
+      "whsec_late_secret_must_be_discarded"
+    );
   });
 
   it("renders zero Hangul characters on the English screen", async () => {
-    vi.mocked(listEventSubscriptions).mockResolvedValue([
-      sampleSub({
-        id: "sub-en",
-        format: "oort",
-        enabled: true,
-        ownerOrphaned: true,
-      }),
-    ]);
-    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
-    vi.mocked(fetchRoster).mockResolvedValue([]);
-    vi.mocked(createEventSubscription).mockResolvedValue({
-      eventSubscription: sampleSub({ id: "sub-created" }),
-      secret: "whsec_en_test",
-      signatureVersion: "v1",
-      algorithm: "HMAC-SHA256",
+    vi.mocked(settingsRequest).mockResolvedValue({
+      eventSubscriptions: [
+        wireSub({
+          id: "019f94e3-6666-7000-8000-000000000001",
+          format: "oort",
+          enabled: true,
+          ownerOrphaned: true,
+        }),
+      ],
     });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
 
     const { container } = mount(en);
     await screen.findByTestId("event-subscription-list");
