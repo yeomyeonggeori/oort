@@ -3,6 +3,7 @@ import {
   glossaryEntry,
 } from '@momo/core/features/ai/aiHubModel';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
+import {memberFor} from '@momo/core/features/workspace/directory';
 import React, {useMemo} from 'react';
 import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 
@@ -18,6 +19,7 @@ import {useStyles} from '../design/theme';
 import {font, space, type Palette} from '../design/tokens';
 import {
   aiSheetSections,
+  canShowExternalWebhookEntries,
   macChip,
   myToolsGateOpen,
   PERSONAL_BADGE,
@@ -83,6 +85,8 @@ export function AiSheet({
   onOpenAgentList,
   onAskMac,
   onOpenApps,
+  onOpenIncomingAddresses,
+  onOpenOutgoingNotifications,
   gateOpen,
 }: {
   onClose: () => void;
@@ -92,6 +96,10 @@ export function AiSheet({
   onOpenAgentList: () => void;
   /** 「앱」 — 앱 읽기 화면으로. */
   onOpenApps: () => void;
+  /** 「받는 주소」 — 들어오는 주소 읽기 화면으로(#7473). */
+  onOpenIncomingAddresses?: () => void;
+  /** 「보내는 알림」 — 나가는 알림 읽기 화면으로(#7473). */
+  onOpenOutgoingNotifications?: () => void;
   /** 「내 맥에 물어보기」 — T6b 시트로. */
   onAskMac: (harness?: HarnessKey) => void;
   /** 시험·캡처가 게이트를 강제한다. 앱은 넘기지 않는다. */
@@ -111,6 +119,8 @@ export function AiSheet({
         onOpenAgentList={onOpenAgentList}
         onAskMac={onAskMac}
         onOpenApps={onOpenApps}
+        onOpenIncomingAddresses={onOpenIncomingAddresses}
+        onOpenOutgoingNotifications={onOpenOutgoingNotifications}
         gateOpen={gateOpen}
       />
     </PageSheet>
@@ -123,6 +133,8 @@ function SheetBody({
   onOpenAgentList,
   onAskMac,
   onOpenApps,
+  onOpenIncomingAddresses,
+  onOpenOutgoingNotifications,
   gateOpen,
 }: {
   onClose: () => void;
@@ -130,6 +142,8 @@ function SheetBody({
   onOpenAgentList: () => void;
   onAskMac: (harness?: HarnessKey) => void;
   onOpenApps: () => void;
+  onOpenIncomingAddresses?: () => void;
+  onOpenOutgoingNotifications?: () => void;
   gateOpen?: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -146,10 +160,17 @@ function SheetBody({
     () => personalAgentRows(directory.directory.members, member.id),
     [directory.directory.members, member.id],
   );
+  const viewerRole = memberFor(directory.directory, member.id)?.role;
+  const canManageExternalWebhooks = canShowExternalWebhookEntries({
+    rosterReady: !directory.isPending,
+    memberKind: member.kind,
+    role: viewerRole,
+  });
   const sections = aiSheetSections({
     gateOpen: open,
     personal,
     appsProvided: isSurfaceProvided('plugins'),
+    canManageExternalWebhooks,
   });
 
   // 호스트 목록은 맥 칩이 설 구획이 있을 때만 읽는다.
@@ -267,18 +288,40 @@ function SheetBody({
           </GroupCard>
         ) : null}
 
-        {sections.apps ? (
+        {sections.apps || sections.externalWebhooks ? (
           <GroupCard
             label={formatMessage(glossaryEntry('externalConnection').termKey)}
             testID="ai-section-external">
-            <ListRow
-              title={formatMessage(aiExternalRow('apps').titleKey)}
-              detail={formatMessage(aiExternalRow('apps').summaryKey)}
-              accessory="chevron"
-              onPress={choose(onOpenApps)}
-              accessibilityHint={formatMessage('sidebar.ai.appsHint')}
-              testID="ai-row-apps"
-            />
+            {sections.apps ? (
+              <ListRow
+                title={formatMessage(aiExternalRow('apps').titleKey)}
+                detail={formatMessage(aiExternalRow('apps').summaryKey)}
+                accessory="chevron"
+                onPress={choose(onOpenApps)}
+                accessibilityHint={formatMessage('sidebar.ai.appsHint')}
+                testID="ai-row-apps"
+              />
+            ) : null}
+            {sections.externalWebhooks && onOpenIncomingAddresses ? (
+              <ListRow
+                title={formatMessage('externalWebhooks.incoming.title')}
+                detail={formatMessage('externalWebhooks.sheet.incomingDetail')}
+                accessory="chevron"
+                onPress={choose(onOpenIncomingAddresses)}
+                accessibilityHint={formatMessage('externalWebhooks.sheet.incomingHint')}
+                testID="ai-row-incoming"
+              />
+            ) : null}
+            {sections.externalWebhooks && onOpenOutgoingNotifications ? (
+              <ListRow
+                title={formatMessage('externalWebhooks.outgoing.title')}
+                detail={formatMessage('externalWebhooks.sheet.outgoingDetail')}
+                accessory="chevron"
+                onPress={choose(onOpenOutgoingNotifications)}
+                accessibilityHint={formatMessage('externalWebhooks.sheet.outgoingHint')}
+                testID="ai-row-outgoing"
+              />
+            ) : null}
           </GroupCard>
         ) : null}
       </SheetScroll>

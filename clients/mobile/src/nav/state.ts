@@ -218,6 +218,24 @@ export type AppsNav =
   | {kind: 'list'}
   | {kind: 'detail'; pluginId: string; name: string};
 
+/**
+ * 「받는 주소」 읽기 층 — AI 시트의 외부 연결 묶음이 여는 목록과 상세(#7473, wh-U6).
+ * 소유자·관리자 전용 읽기 화면이다. 뒤로가기는 상세→목록→닫힘으로 한 겹씩 벗겨진다.
+ */
+export type IncomingAddressesNav =
+  | null
+  | {kind: 'list'}
+  | {kind: 'detail'; installationId: string; label: string};
+
+/**
+ * 「보내는 알림」 읽기 층 — AI 시트의 외부 연결 묶음이 여는 목록과 상세(#7473, wh-U6).
+ * 소유자·관리자 전용 읽기 화면이다. 뒤로가기는 상세→목록→닫힘으로 한 겹씩 벗겨진다.
+ */
+export type OutgoingNotificationsNav =
+  | null
+  | {kind: 'list'}
+  | {kind: 'detail'; subscriptionId: string; title: string};
+
 export interface NavState {
   tab: Tab;
   /** Pushed over the whole shell, or null when the tabs are visible. */
@@ -266,6 +284,10 @@ export interface NavState {
    * 에이전트 쪽 층이 열리면 이 층은 닫히고, 이 층이 열리면 그쪽이 닫힌다.
    */
   apps: AppsNav;
+  /** 「받는 주소」 읽기 — AI 시트가 여는 목록/상세(#7473). 다른 외부 연결·에이전트 층과 배타적이다. */
+  incomingAddresses: IncomingAddressesNav;
+  /** 「보내는 알림」 읽기 — AI 시트가 여는 목록/상세(#7473). 다른 외부 연결·에이전트 층과 배타적이다. */
+  outgoingNotifications: OutgoingNotificationsNav;
   /**
    * 「설정」 페이지 — 홈 머리의 내 얼굴이 여는 전체 화면 (#4457, owner 10-25).
    *
@@ -314,6 +336,8 @@ const NO_LAYERS = {
   workItem: null,
   hosted: null,
   apps: null,
+  incomingAddresses: null,
+  outgoingNotifications: null,
   settings: false,
   channelBrowse: null,
   channelPreview: null,
@@ -343,6 +367,11 @@ export type NavAction =
   | {type: 'openHostedConnection'; connection: OpenHostedConnection}
   | {type: 'openAppsList'}
   | {type: 'openApp'; pluginId: string; name: string}
+  | {type: 'openIncomingAddressesList'}
+  | {type: 'openIncomingAddress'; installationId: string; label: string}
+  | {type: 'openOutgoingNotificationsList'}
+  | {type: 'openOutgoingNotification'; subscriptionId: string; title: string}
+  | {type: 'closeExternalWebhooks'}
   | {type: 'openSettings'}
   | {type: 'openSettingsFromConversation'}
   | {type: 'openTeamMemoryGrants'}
@@ -363,6 +392,8 @@ function hasLayers(state: NavState): boolean {
     state.workItem !== null ||
     state.hosted !== null ||
     state.apps !== null ||
+    state.incomingAddresses !== null ||
+    state.outgoingNotifications !== null ||
     state.settings ||
     state.channelBrowse !== null ||
     state.channelPreview !== null ||
@@ -445,6 +476,8 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         workSession: null,
         hosted: null,
         apps: null,
+        incomingAddresses: null,
+        outgoingNotifications: null,
       };
     case 'openAgent':
       return {
@@ -457,6 +490,8 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         workSession: null,
         hosted: null,
         apps: null,
+        incomingAddresses: null,
+        outgoingNotifications: null,
       };
     case 'openWorkList':
       // 열려 있던 대화도 걷는다: 「작업 맡기기」가 DM 머리에서 접수되면(#3588) 보드가 그 대화
@@ -470,6 +505,8 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         workSession: null,
         hosted: null,
         apps: null,
+        incomingAddresses: null,
+        outgoingNotifications: null,
       };
     case 'openWorkItem':
       // 업무 목록(또는 그 위의 층)에서 연다. 열린 대화는 걷는다 — 상세가 대화 밑에 깔려 안 보이지 않게(`openWorkList` 와 같은 이유).
@@ -484,6 +521,8 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         workSession: action.workSession,
         hosted: null,
         apps: null,
+        incomingAddresses: null,
+        outgoingNotifications: null,
       };
     case 'openHostedList':
       // The list is a sibling of 「one agent」 reached from the same list, so it
@@ -494,6 +533,8 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         workSession: null,
         hosted: {kind: 'list'},
         apps: null,
+        incomingAddresses: null,
+        outgoingNotifications: null,
       };
     case 'openHostedConnection':
       // Opened FROM the list: the list stays the layer beneath, so 뒤로 from the
@@ -507,6 +548,37 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       return {
         ...state,
         apps: {kind: 'detail', pluginId: action.pluginId, name: action.name},
+      };
+    case 'openIncomingAddressesList':
+      return {...state, ...NO_LAYERS, incomingAddresses: {kind: 'list'}};
+    case 'openIncomingAddress':
+      return {
+        ...state,
+        incomingAddresses: {
+          kind: 'detail',
+          installationId: action.installationId,
+          label: action.label,
+        },
+      };
+    case 'openOutgoingNotificationsList':
+      return {...state, ...NO_LAYERS, outgoingNotifications: {kind: 'list'}};
+    case 'openOutgoingNotification':
+      return {
+        ...state,
+        outgoingNotifications: {
+          kind: 'detail',
+          subscriptionId: action.subscriptionId,
+          title: action.title,
+        },
+      };
+    case 'closeExternalWebhooks':
+      if (state.incomingAddresses === null && state.outgoingNotifications === null) {
+        return state;
+      }
+      return {
+        ...state,
+        incomingAddresses: null,
+        outgoingNotifications: null,
       };
     case 'openSettings':
       // 홈 머리의 얼굴이 연다. 다른 층을 걷지 않는다 — 문이 서 있는 곳은 층이 없는 홈 탭뿐이고,
@@ -566,6 +638,19 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       // 앱 상세도 같다: 목록으로 한 걸음, 그다음에 목록이 닫힌다.
       if (state.apps?.kind === 'detail') return {...state, apps: {kind: 'list'}};
       if (state.apps?.kind === 'list') return {...state, apps: null};
+      // 받는 주소 · 보내는 알림도 같다: 상세→목록→닫힘 한 겹씩(#7473).
+      if (state.incomingAddresses?.kind === 'detail') {
+        return {...state, incomingAddresses: {kind: 'list'}};
+      }
+      if (state.incomingAddresses?.kind === 'list') {
+        return {...state, incomingAddresses: null};
+      }
+      if (state.outgoingNotifications?.kind === 'detail') {
+        return {...state, outgoingNotifications: {kind: 'list'}};
+      }
+      if (state.outgoingNotifications?.kind === 'list') {
+        return {...state, outgoingNotifications: null};
+      }
       if (state.agent !== null) return {...state, agent: null};
       if (state.workSession !== null) return {...state, workSession: null};
       if (state.workItem !== null) return {...state, workItem: null};

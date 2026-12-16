@@ -61,6 +61,10 @@ import HostedConnectionDetailScreen from '../screens/HostedConnectionDetailScree
 import HostedConnectionsScreen from '../screens/HostedConnectionsScreen';
 import AppDetailScreen from '../screens/AppDetailScreen';
 import AppsScreen from '../screens/AppsScreen';
+import IncomingAddressDetailScreen from '../screens/IncomingAddressDetailScreen';
+import IncomingAddressesScreen from '../screens/IncomingAddressesScreen';
+import OutgoingNotificationDetailScreen from '../screens/OutgoingNotificationDetailScreen';
+import OutgoingNotificationsScreen from '../screens/OutgoingNotificationsScreen';
 import InboxScreen from '../screens/InboxScreen';
 import SearchScreen from '../screens/SearchScreen';
 import {recentsScope, rememberConversation} from '../features/search/searchRecents';
@@ -373,6 +377,33 @@ export function Shell({
       dispatch({type: 'openApp', pluginId, name}),
     [],
   );
+  const onOpenIncomingAddresses = useCallback(
+    () => dispatch({type: 'openIncomingAddressesList'}),
+    [],
+  );
+  const onOpenIncomingAddress = useCallback(
+    (installationId: string, label: string) =>
+      dispatch({type: 'openIncomingAddress', installationId, label}),
+    [],
+  );
+  const onOpenOutgoingNotifications = useCallback(
+    () => dispatch({type: 'openOutgoingNotificationsList'}),
+    [],
+  );
+  const onOpenOutgoingNotification = useCallback(
+    (subscriptionId: string, title: string) =>
+      dispatch({type: 'openOutgoingNotification', subscriptionId, title}),
+    [],
+  );
+  // 공간이나 계정이 바뀌면 열려 있던 외부 연결 주소·알림 층을 즉시 닫아 앞 기록 노출을 막는다(#7473).
+  const sessionScopeKey = `${workspaceId}|${member.id}`;
+  const prevSessionScopeRef = useRef(sessionScopeKey);
+  useEffect(() => {
+    if (prevSessionScopeRef.current !== sessionScopeKey) {
+      prevSessionScopeRef.current = sessionScopeKey;
+      dispatch({type: 'closeExternalWebhooks'});
+    }
+  }, [sessionScopeKey]);
   const onOpenHostedConnection = useCallback(
     (connection: OpenHostedConnection) =>
       dispatch({type: 'openHostedConnection', connection}),
@@ -466,6 +497,8 @@ export function Shell({
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
+    nav.incomingAddresses !== null ||
+    nav.outgoingNotifications !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
@@ -481,6 +514,8 @@ export function Shell({
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
+    nav.incomingAddresses === null &&
+    nav.outgoingNotifications === null &&
     nav.channelBrowse === null &&
     nav.channelPreview === null &&
     !nav.teamMemoryGrants;
@@ -494,6 +529,8 @@ export function Shell({
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
+    nav.incomingAddresses === null &&
+    nav.outgoingNotifications === null &&
     nav.channelBrowse === null &&
     nav.channelPreview === null;
   // 대화 밑에 탭 판 말고 다른 층(작업 목록·작업 상세·에이전트 목록·에이전트 상세 등)이 깔려 있는가 (#5546). 그 층들은 탭 판처럼 따로
@@ -507,6 +544,8 @@ export function Shell({
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
+    nav.incomingAddresses !== null ||
+    nav.outgoingNotifications !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
@@ -845,6 +884,72 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
+      {/* 「받는 주소」 읽기 전용 층(wh-U6 #7473). 소유자·관리자 전용, 쓰기·복사 0개. */}
+      {nav.incomingAddresses ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.incomingAddresses.kind === 'list'}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="incoming-addresses-pane">
+          <TopBandSurfaceScope surfaceId="layer:incomingAddressesList">
+            <IncomingAddressesScreen
+              active={nav.incomingAddresses.kind === 'list'}
+              onBack={onBack}
+              onOpenAddress={onOpenIncomingAddress}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {nav.incomingAddresses?.kind === 'detail' ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal
+          style={styles.overlay}
+          onBack={onBack}
+          testID="incoming-address-detail-pane">
+          <TopBandSurfaceScope surfaceId="layer:incomingAddressDetail">
+            <IncomingAddressDetailScreen
+              installationId={nav.incomingAddresses.installationId}
+              label={nav.incomingAddresses.label}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 「보내는 알림」 읽기 전용 층(wh-U6 #7473). 소유자·관리자 전용, 쓰기·복사 0개. */}
+      {nav.outgoingNotifications ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.outgoingNotifications.kind === 'list'}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="outgoing-notifications-pane">
+          <TopBandSurfaceScope surfaceId="layer:outgoingNotificationsList">
+            <OutgoingNotificationsScreen
+              active={nav.outgoingNotifications.kind === 'list'}
+              onBack={onBack}
+              onOpenNotification={onOpenOutgoingNotification}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {nav.outgoingNotifications?.kind === 'detail' ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal
+          style={styles.overlay}
+          onBack={onBack}
+          testID="outgoing-notification-detail-pane">
+          <TopBandSurfaceScope surfaceId="layer:outgoingNotificationDetail">
+            <OutgoingNotificationDetailScreen
+              subscriptionId={nav.outgoingNotifications.subscriptionId}
+              title={nav.outgoingNotifications.title}
+              onBack={onBack}
+            />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
       {/* 「채널 둘러보기」(#5846). 닫히면 언마운트한다 — 열 때마다 다시 읽는다. 대화는 이 층을 걷고 열린다(`openChannelFromBrowse`). */}
       {nav.channelBrowse ? (
         <EdgeSwipeBack
@@ -959,6 +1064,14 @@ export function Shell({
             setAi(false);
             onOpenApps();
           }}
+          onOpenIncomingAddresses={() => {
+            setAi(false);
+            onOpenIncomingAddresses();
+          }}
+          onOpenOutgoingNotifications={() => {
+            setAi(false);
+            onOpenOutgoingNotifications();
+          }}
           onAskMac={harness => {
             setAi(false);
             setAskHarness(harness);
@@ -1015,6 +1128,16 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.channelPreview !== null) return 'layer:channelPreview';
   if (nav.channelBrowse !== null) return 'layer:channelBrowse';
   if (nav.apps !== null) return nav.apps.kind === 'detail' ? 'layer:appsDetail' : 'layer:appsList';
+  if (nav.incomingAddresses !== null) {
+    return nav.incomingAddresses.kind === 'detail'
+      ? 'layer:incomingAddressDetail'
+      : 'layer:incomingAddressesList';
+  }
+  if (nav.outgoingNotifications !== null) {
+    return nav.outgoingNotifications.kind === 'detail'
+      ? 'layer:outgoingNotificationDetail'
+      : 'layer:outgoingNotificationsList';
+  }
   if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
   if (nav.workSession !== null) return 'layer:workSession';
   if (nav.workItem !== null) return 'layer:workItem';
