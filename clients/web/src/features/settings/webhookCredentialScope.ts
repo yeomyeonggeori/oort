@@ -8,11 +8,11 @@ import {
   parseInstallations,
   WEBHOOK_DELIVERY_LOG_LIMIT,
   type PrRepoCandidate,
+  type WebhookHostedConnectionApproval,
 } from "@momo/core/features/webhooks/model";
-import {
-  fetchGithubAppStatus,
-  fetchGithubOverview,
-} from "@momo/core/features/github/api";
+import { fetchGithubOverview } from "@momo/core/features/github/api";
+import { listHostedConnections } from "@momo/core/features/hostedAgents/api";
+import { parseHostedConnections } from "@momo/core/features/hostedAgents/model";
 
 // =============================================================================
 // 일회성 웹훅 비밀값을 붙잡을 수 있는 것들을, 그 값을 보여준 화면의 수명에 묶는다.
@@ -79,59 +79,81 @@ export function webhookDeliveriesQuery(
 
 export interface WebhookGithubPrContext {
   repos: PrRepoCandidate[];
-  writePermissionApproved: boolean;
 }
 
-/** 연결된 GitHub 저장소 · 쓰기 승인 상태 쿼리 키. */
+/** 연결된 GitHub 저장소 · 설치별 쓰기 승인 · 가지 보호 상태 쿼리 키. */
 export function webhookGithubReposQueryKey(workspaceId: string) {
   return ["settings", "inbound-address-github-repos", workspaceId] as const;
 }
 
 /**
- * PR까지 단계에서 쓰는 연결 저장소 + GitHub 앱 쓰기 승인 상태.
- * GitHub 앱이 아직 연결되지 않았거나 엔드포인트가 404/503이면 빈 목록으로 안전하게 내려간다.
+ * PR까지 단계에서 쓰는 연결 저장소 + 설치별 쓰기 승인(`writePermissionsAccepted`) +
+ * 저장소별 가지 보호(`branchProtectionVerified`).
+ * 운영자 전용 `/v1/integrations/github/app` 기본 권한을 읽지 않고 워크스페이스 개요에서
+ * 설치별 실제 승인 상태만 읽는다.
  */
 export function webhookGithubReposQuery(workspaceId: string, enabled: boolean) {
   return {
     queryKey: webhookGithubReposQueryKey(workspaceId),
     queryFn: async (): Promise<WebhookGithubPrContext> => {
-      const [overviewResult, statusResult] = await Promise.allSettled([
-        fetchGithubOverview(workspaceId),
-        fetchGithubAppStatus(),
-      ]);
       const repos: PrRepoCandidate[] = [];
       const seen = new Set<number>();
-      if (overviewResult.status === "fulfilled") {
-        for (const inst of overviewResult.value.installations) {
+      try {
+        const overview = await fetchGithubOverview(workspaceId);
+        for (const inst of overview.installations) {
           if (inst.suspended) continue;
+          const writePermissionsAccepted = inst.writePermissionsAccepted === true;
           for (const repo of inst.repositories) {
             if (seen.has(repo.repoId)) continue;
             seen.add(repo.repoId);
-            const raw = repo as unknown as Record<string, unknown>;
             repos.push({
               repoId: repo.repoId,
               fullName: repo.fullName,
               private: repo.private,
-              branchProtectionVerified:
-                typeof raw["branchProtectionVerified"] === "boolean"
-                  ? raw["branchProtectionVerified"]
-                  : undefined,
+              installationId: inst.installationId,
+              writePermissionsAccepted,
+              branchProtectionVerified: repo.branchProtectionVerified,
             });
           }
         }
+      } catch {
+        // GitHub 앱이 아직 연결되지 않았거나 404/503이면 빈 목록으로 보수적으로 내려간다.
       }
-      let writePermissionApproved = false;
-      if (statusResult.status === "fulfilled") {
-        const perms = statusResult.value.permissions;
-        const contentsWrite = perms.some(
-          (p) => p.name === "contents" && p.access === "write"
+      return { repos };
+    },
+    enabled,
+    retry: false,
+  };
+}
+
+/** 외부 에이전트 연결의 승인 채널 목록 쿼리 키. */
+export function webhookHostedConnectionsQueryKey(workspaceId: string) {
+  return ["settings", "inbound-address-hosted-connections", workspaceId] as const;
+}
+
+/**
+ * 외부 연결 에이전트의 `approvedChannelIds` 확인용 쿼리(모듈 스코프).
+ * 실패 시 빈 배열을 돌려줘 외부 연결 에이전트를 보수적으로 제외한다(fail-closed).
+ */
+export function webhookHostedConnectionsQuery(
+  workspaceId: string,
+  enabled: boolean
+) {
+  return {
+    queryKey: webhookHostedConnectionsQueryKey(workspaceId),
+    queryFn: async (): Promise<WebhookHostedConnectionApproval[]> => {
+      try {
+        const connections = parseHostedConnections(
+          await listHostedConnections(workspaceId)
         );
-        const prsWrite = perms.some(
-          (p) => p.name === "pull_requests" && p.access === "write"
-        );
-        writePermissionApproved = contentsWrite && prsWrite;
+        return connections.map((conn) => ({
+          agentMemberId: conn.agentMemberId,
+          status: conn.status,
+          approvedChannelIds: conn.approvedChannelIds,
+        }));
+      } catch {
+        return [];
       }
-      return { repos, writePermissionApproved };
     },
     enabled,
     retry: false,

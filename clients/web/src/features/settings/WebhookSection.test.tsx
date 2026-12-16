@@ -15,16 +15,26 @@ import {
   sendTestWebhookSignal,
   updateWebhookInstallation,
 } from "@momo/core/features/webhooks/api";
-import {
-  fetchGithubAppStatus,
-  fetchGithubOverview,
-} from "@momo/core/features/github/api";
+import { fetchGithubOverview } from "@momo/core/features/github/api";
+import { parseWorkspaceOverview } from "@momo/core/features/github/model";
+import { listHostedConnections } from "@momo/core/features/hostedAgents/api";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { WebhookSection } from "./WebhookSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let mockAutomationProvided = true;
+
+vi.mock("@momo/core/features/webhooks/model", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@momo/core/features/webhooks/model")>();
+  return {
+    ...actual,
+    isInboundWebhookAutomationProvided: () => mockAutomationProvided,
+  };
+});
 
 vi.mock("@momo/core/features/webhooks/api", async (importOriginal) => {
   const actual =
@@ -44,8 +54,16 @@ vi.mock("@momo/core/features/webhooks/api", async (importOriginal) => {
 
 vi.mock("@momo/core/features/github/api", () => ({
   fetchGithubOverview: vi.fn(),
-  fetchGithubAppStatus: vi.fn(),
 }));
+
+vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@momo/core/features/hostedAgents/api")>();
+  return {
+    ...actual,
+    listHostedConnections: vi.fn(),
+  };
+});
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
   const actual =
@@ -65,6 +83,9 @@ const AGENT_CONTROLLED_ID = "00000000-0000-7000-8000-000000000201";
 const AGENT_EXTERNAL_ID = "00000000-0000-7000-8000-000000000202";
 const AGENT_HERMES_ID = "00000000-0000-7000-8000-000000000203";
 const AGENT_NO_OWNER_ID = "00000000-0000-7000-8000-000000000204";
+const AGENT_LOCAL_SUB_ID = "00000000-0000-7000-8000-000000000205";
+const AGENT_UNKNOWN_PLACE_ID = "00000000-0000-7000-8000-000000000206";
+const AGENT_EXT_UNAPPROVED_ID = "00000000-0000-7000-8000-000000000207";
 
 const CH_QA = "00000000-0000-7000-8000-000000000301";
 const CH_PRIVATE_JOINED = "00000000-0000-7000-8000-000000000302";
@@ -181,6 +202,7 @@ function defaultRoster(): RosterMember[] {
       channelIds: [CH_QA],
       capabilities: [],
       brain: "team_key",
+      executionPlace: "shared_runner",
       ownerHumanId: OWNER_HUMAN_ID,
     },
     {
@@ -195,7 +217,7 @@ function defaultRoster(): RosterMember[] {
       channelIds: [CH_QA],
       capabilities: [],
       brain: "external",
-      executionPlace: "external",
+      executionPlace: "external_connection",
       ownerHumanId: OWNER_HUMAN_ID,
     },
     {
@@ -210,7 +232,7 @@ function defaultRoster(): RosterMember[] {
       channelIds: [CH_QA],
       capabilities: [],
       brain: "team_key",
-      executionPlace: "cohosted_hermes",
+      executionPlace: "same_server",
       ownerHumanId: OWNER_HUMAN_ID,
     },
     {
@@ -225,6 +247,50 @@ function defaultRoster(): RosterMember[] {
       channelIds: [CH_QA],
       capabilities: [],
       brain: "team_key",
+      executionPlace: "dedicated_runner",
+    },
+    {
+      ...TS,
+      id: AGENT_LOCAL_SUB_ID,
+      workspaceId: WS,
+      kind: "agent",
+      status: "active",
+      displayName: "Local Sub Bot",
+      handle: "localsub",
+      channelCount: 1,
+      channelIds: [CH_QA],
+      capabilities: [],
+      brain: "subscription",
+      executionPlace: "local_machine",
+      ownerHumanId: OWNER_HUMAN_ID,
+    },
+    {
+      ...TS,
+      id: AGENT_UNKNOWN_PLACE_ID,
+      workspaceId: WS,
+      kind: "agent",
+      status: "active",
+      displayName: "Mystery Bot",
+      handle: "mystery",
+      channelCount: 1,
+      channelIds: [CH_QA],
+      capabilities: [],
+      brain: "team_key",
+    },
+    {
+      ...TS,
+      id: AGENT_EXT_UNAPPROVED_ID,
+      workspaceId: WS,
+      kind: "agent",
+      status: "active",
+      displayName: "Unapproved External",
+      handle: "unapprovedext",
+      channelCount: 1,
+      channelIds: [CH_QA],
+      capabilities: [],
+      brain: "external",
+      executionPlace: "external_connection",
+      ownerHumanId: OWNER_HUMAN_ID,
     },
   ];
 }
@@ -232,13 +298,14 @@ function defaultRoster(): RosterMember[] {
 function defaultChannels(): { channels: TestChannel[]; dms: TestChannel[] } {
   return {
     channels: [
-      { id: CH_QA, workspaceId: WS, kind: "public", name: "qa-signals", muted: false },
+      // Real server response shape (routes/channels.rs:140-158): non-DM channels always carry memberIds: []
+      { id: CH_QA, workspaceId: WS, kind: "public", name: "qa-signals", memberIds: [], muted: false },
       {
         id: CH_PRIVATE_JOINED,
         workspaceId: WS,
         kind: "private",
         name: "ops-private",
-        memberIds: [ADMIN_ID],
+        memberIds: [],
         muted: false,
       },
       {
@@ -246,7 +313,7 @@ function defaultChannels(): { channels: TestChannel[]; dms: TestChannel[] } {
         workspaceId: WS,
         kind: "private",
         name: "hidden-private",
-        memberIds: [OWNER_HUMAN_ID],
+        memberIds: [],
         muted: false,
       },
       {
@@ -254,7 +321,7 @@ function defaultChannels(): { channels: TestChannel[]; dms: TestChannel[] } {
         workspaceId: WS,
         kind: "private",
         name: "confidential-sec",
-        memberIds: [ADMIN_ID],
+        memberIds: [],
         confidential: true,
         muted: false,
       },
@@ -299,6 +366,8 @@ function defaultInstallations() {
       assignedHumanId: ADMIN_ID,
       assignedHumanStatus: "accepted",
       automationStage: "pull_request",
+      allowedRepoIds: [501],
+      prStageConfirmedAtMs: 1_754_600_000_000,
       todayCount: 3,
     },
     {
@@ -393,10 +462,38 @@ async function selectListboxOption(testId: string, optionText: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockAutomationProvided = true;
   const ch = defaultChannels();
   mockChannels = ch.channels;
   mockDms = ch.dms;
   mockRoster = defaultRoster();
+
+  vi.mocked(listHostedConnections).mockResolvedValue({
+    connections: [
+      {
+        id: "conn-ext-1",
+        agentMemberId: AGENT_EXTERNAL_ID,
+        status: "active",
+        authMode: "oauth",
+        audience: "/v1/mcp/agent-port",
+        approvedChannelIds: [CH_QA],
+        approvedScopes: ["agent:port:connect"],
+        createdAtMs: 1_754_000_000_000,
+        updatedAtMs: 1_754_000_000_000,
+      },
+      {
+        id: "conn-ext-2",
+        agentMemberId: AGENT_EXT_UNAPPROVED_ID,
+        status: "active",
+        authMode: "oauth",
+        audience: "/v1/mcp/agent-port",
+        approvedChannelIds: [],
+        approvedScopes: ["agent:port:connect"],
+        createdAtMs: 1_754_000_000_000,
+        updatedAtMs: 1_754_000_000_000,
+      },
+    ],
+  });
 
   vi.mocked(listWebhookInstallations).mockResolvedValue({
     installations: defaultInstallations(),
@@ -425,46 +522,61 @@ beforeEach(() => {
       },
     ],
   });
-  vi.mocked(fetchGithubOverview).mockResolvedValue({
-    appRegistered: true,
-    installations: [
-      {
-        installationId: 77,
-        accountLogin: "acme-org",
-        accountType: "Organization",
-        repositorySelection: "selected",
-        suspended: false,
-        repositories: [
-          {
-            repoId: 501,
-            fullName: "acme-org/sandbox-repo",
-            private: true,
-            branchProtectionVerified: true,
-          } as never,
-          {
-            repoId: 502,
-            fullName: "acme-org/unprotected-repo",
-            private: false,
-            branchProtectionVerified: false,
-          } as never,
-        ],
-      },
-    ],
-    subscriptions: [],
-    features: [],
-    defaultFeatures: [],
-  });
-  vi.mocked(fetchGithubAppStatus).mockResolvedValue({
-    masterKeyConfigured: true,
-    publicAddressConfigured: true,
-    configured: true,
-    app: null,
-    permissions: [
-      { name: "contents", access: "write" },
-      { name: "pull_requests", access: "write" },
-    ],
-    events: [],
-  });
+  // Exercise the real parseWorkspaceOverview wire parser (never bypass parser)
+  vi.mocked(fetchGithubOverview).mockResolvedValue(
+    parseWorkspaceOverview({
+      appRegistered: true,
+      installations: [
+        {
+          installationId: 77,
+          accountLogin: "acme-org",
+          accountType: "Organization",
+          repositorySelection: "selected",
+          suspended: false,
+          writePermissionsAccepted: true,
+          repositories: [
+            {
+              repoId: 501,
+              fullName: "acme-org/sandbox-repo",
+              private: true,
+              branchProtectionVerified: true,
+            },
+            {
+              repoId: 502,
+              fullName: "acme-org/unprotected-repo",
+              private: false,
+              branchProtectionVerified: false,
+            },
+            {
+              repoId: 504,
+              fullName: "acme-org/second-protected",
+              private: true,
+              branchProtectionVerified: true,
+            },
+          ],
+        },
+        {
+          installationId: 78,
+          accountLogin: "acme-readonly-org",
+          accountType: "Organization",
+          repositorySelection: "selected",
+          suspended: false,
+          writePermissionsAccepted: false,
+          repositories: [
+            {
+              repoId: 503,
+              fullName: "acme-readonly-org/protected-no-write",
+              private: true,
+              branchProtectionVerified: true,
+            },
+          ],
+        },
+      ],
+      subscriptions: [],
+      features: ["pulls", "issues"],
+      defaultFeatures: ["pulls", "issues"],
+    })
+  );
 
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -658,10 +770,22 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
         status: "active",
         createdAtMs: 1_754_720_000_000,
         updatedAtMs: 1_754_720_000_000,
+        assignedAgentId: AGENT_EXTERNAL_ID,
+        assignedHumanId: OWNER_HUMAN_ID,
+        automationStage: "pull_request",
+        allowedRepoIds: [501],
+        executionSiteConfirmedAtMs: 1_754_720_000_000,
+        prStageConfirmedAtMs: 1_754_720_000_000,
       },
       keyId: "key-ext-1",
       secret: "whsec_ext_only_once",
       url: `/v1/webhooks/${WS}/new-ext-pr`,
+      confirmations: {
+        auditEvents: [
+          "webhook.execution_site.confirmed",
+          "webhook.pr_stage.confirmed",
+        ],
+      },
     });
 
     await renderSection();
@@ -935,6 +1059,11 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
   });
 
   it("renders zero Korean characters across the English (en-US) screen", async () => {
+    mockAutomationProvided = false;
+    await renderSection({ memberId: ADMIN_ID }, englishLocale());
+    expect(container.textContent ?? "").not.toMatch(/[가-힣]/);
+
+    mockAutomationProvided = true;
     await renderSection({ memberId: ADMIN_ID }, englishLocale());
 
     await selectListboxOption("webhook-agent", "Triage Bot");
@@ -948,5 +1077,583 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     await flush();
 
     expect(container.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
+
+  it("High #1 regression: real memberIds:[] uses roster channelIds + external approvedChannelIds, resets on channel switch, and blocks ineligible edit save with 0 calls", async () => {
+    vi.mocked(createWebhookInstallation).mockResolvedValue({
+      installation: {
+        id: "new-priv-manual",
+        channelId: CH_PRIVATE_JOINED,
+        authorMemberId: ADMIN_ID,
+        mode: "native",
+        label: "Switched Channel Hook",
+        status: "active",
+        createdAtMs: 1_754_720_000_000,
+        updatedAtMs: 1_754_720_000_000,
+      },
+      keyId: "key-priv-1",
+      secret: "whsec_priv_once",
+      url: `/v1/webhooks/${WS}/new-priv-manual`,
+    });
+
+    await renderSection();
+
+    // Unapproved external connection must NOT appear in agent picker even though it is in CH_QA roster
+    const agentTrigger = container.querySelector<HTMLButtonElement>(
+      '[data-testid="webhook-agent"]'
+    )!;
+    await act(async () => {
+      agentTrigger.click();
+    });
+    await flush();
+    const agentOptions = Array.from(
+      document.querySelectorAll('[role="option"]')
+    ).map((el) => el.textContent ?? "");
+    expect(agentOptions.join(" ")).toContain("Triage Bot");
+    expect(agentOptions.join(" ")).toContain("External Bot");
+    expect(agentOptions.join(" ")).not.toContain("Unapproved External");
+    // Pick Triage Bot (only member of CH_QA, NOT CH_PRIVATE_JOINED)
+    await act(async () => {
+      Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+        .find((el) => (el.textContent ?? "").includes("Triage Bot"))!
+        .click();
+    });
+    await flush();
+    expect(
+      container.querySelector('[data-testid="webhook-automation-panel"]')
+    ).not.toBeNull();
+
+    // Switch channel to ops-private -> previous agent selection MUST be cleared
+    await selectListboxOption("webhook-channel", "ops-private");
+    expect(
+      container.querySelector('[data-testid="webhook-automation-collapsed"]')
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="webhook-automation-panel"]')
+    ).toBeNull();
+
+    const labelInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-label"]'
+    )!;
+    await act(async () => {
+      setInputValue(labelInput, "Switched Channel Hook");
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+
+    // Must send minimal manual payload (no stale assignedAgentId or automationStage!)
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(1);
+    expect(createWebhookInstallation).toHaveBeenCalledWith(WS, {
+      channelId: CH_PRIVATE_JOINED,
+      mode: "native",
+      label: "Switched Channel Hook",
+    });
+
+    // If an installation's assigned agent loses channel eligibility, edit save MUST send 0 requests
+    mockRoster = defaultRoster().map((m) =>
+      m.id === AGENT_CONTROLLED_ID ? { ...m, channelIds: [] } : m
+    );
+    await renderSection();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-${INST_ACTIVE}"]`)!
+        .click();
+    });
+    await flush();
+    expect(
+      container.querySelector(
+        `[data-testid="webhook-edit-${INST_ACTIVE}-agent-ineligible-notice"]`
+      )
+    ).not.toBeNull();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-save-${INST_ACTIVE}"]`)!
+        .click();
+    });
+    await flush();
+    expect(updateWebhookInstallation).toHaveBeenCalledTimes(0);
+  });
+
+  it("High #2 regression: handles local_machine external confirm, same_server tool caution only, and blocks unknown executionPlace with 0 calls", async () => {
+    await renderSection();
+
+    // 1) subscription + local_machine -> external host notice + external confirm (0 calls on cancel)
+    await selectListboxOption("webhook-agent", "Local Sub Bot");
+    expect(
+      container.querySelector('[data-testid="webhook-external-host-notice"]')
+    ).not.toBeNull();
+    const labelInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-label"]'
+    )!;
+    await act(async () => {
+      setInputValue(labelInput, "Local Machine Hook");
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-external"]')).not.toBeNull();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-external-cancel"]')!
+        .click();
+    });
+    await flush();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+    // 2) missing executionPlace -> unknown notice + blocked save (0 calls)
+    await selectListboxOption("webhook-agent", "Mystery Bot");
+    expect(
+      container.querySelector('[data-testid="webhook-unknown-execution-place-notice"]')
+    ).not.toBeNull();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-external"]')).toBeNull();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+  });
+
+  it("High #3 regression: blocks unapproved/unprotected/missing repos (0 calls) and re-confirms on allowlist expansion", async () => {
+    vi.mocked(updateWebhookInstallation).mockResolvedValue({
+      installation: {
+        ...defaultInstallations()[1],
+        allowedRepoIds: [501, 504],
+        prStageConfirmedAtMs: 1_754_730_000_000,
+      },
+      confirmations: {
+        auditEvents: ["webhook.pr_stage.confirmed"],
+      },
+    });
+
+    await renderSection();
+    await selectListboxOption("webhook-agent", "Triage Bot");
+    const labelInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-label"]'
+    )!;
+    await act(async () => {
+      setInputValue(labelInput, "PR Guard Check");
+    });
+    const prRadio = container.querySelector<HTMLInputElement>(
+      'input[name="webhook-stage"][value="pull_request"]'
+    )!;
+    await act(async () => {
+      prRadio.click();
+    });
+    await flush();
+
+    // 1) Empty repo list -> blocked (0 calls)
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).toBeNull();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+    // 2) Protected repo from installation with writePermissionsAccepted: false (repo 503) -> blocked (0 calls)
+    expect(
+      container.querySelector('[data-testid="webhook-write-perm-503"]')?.textContent
+    ).toContain("쓰기 미승인");
+    expect(
+      container.querySelector('[data-testid="webhook-branch-protection-503"]')?.textContent
+    ).toContain("가지 보호 확인됨");
+    await act(async () => {
+      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-503"]')!.click();
+    });
+    await flush();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).toBeNull();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+    // Uncheck 503, check unprotected repo 502 (write approved, branch protection false) -> blocked (0 calls)
+    await act(async () => {
+      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-503"]')!.click();
+      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-502"]')!.click();
+    });
+    await flush();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).toBeNull();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+    // 3) Edit existing confirmed PR installation (INST_PAUSED_AUTO, allowedRepoIds: [501]) to expand to [501, 504]
+    // Must require fresh PR + secrets confirmation (0 calls before confirm, 1 call after confirm)
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-${INST_PAUSED_AUTO}"]`)!
+        .click();
+    });
+    await flush();
+    await act(async () => {
+      container
+        .querySelector<HTMLInputElement>(
+          `[data-testid="webhook-edit-${INST_PAUSED_AUTO}-repo-504"]`
+        )!
+        .click();
+    });
+    await flush();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-save-${INST_PAUSED_AUTO}"]`)!
+        .click();
+    });
+    await flush();
+    expect(updateWebhookInstallation).toHaveBeenCalledTimes(0);
+    expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).not.toBeNull();
+
+    // Confirm secrets checkbox -> 1 call with confirmedRepoIds & audit event
+    await act(async () => {
+      container
+        .querySelector<HTMLInputElement>('[data-testid="webhook-confirm-pr-secrets-checkbox"]')!
+        .click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-pr-commit"]')!
+        .click();
+    });
+    await flush();
+    expect(updateWebhookInstallation).toHaveBeenCalledTimes(1);
+    const updateArg = vi.mocked(updateWebhookInstallation).mock.calls[0][2];
+    expect(updateArg.allowedRepoIds).toEqual([501, 504]);
+    expect(updateArg.confirmations?.confirmedRepoIds).toEqual([501, 504]);
+    expect(updateArg.confirmations?.auditEvents).toEqual([
+      "webhook.pr_stage.confirmed",
+    ]);
+
+    // 4) Missing repo ID in existing allowlist -> blocked with 0 calls
+    vi.mocked(updateWebhookInstallation).mockClear();
+    vi.mocked(listWebhookInstallations).mockResolvedValue({
+      installations: [
+        {
+          ...defaultInstallations()[1],
+          allowedRepoIds: [501, 999],
+        },
+      ],
+    });
+    await renderSection();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-${INST_PAUSED_AUTO}"]`)!
+        .click();
+    });
+    await flush();
+    expect(
+      container.querySelector(
+        `[data-testid="webhook-edit-${INST_PAUSED_AUTO}-missing-repos-notice"]`
+      )
+    ).not.toBeNull();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-save-${INST_PAUSED_AUTO}"]`)!
+        .click();
+    });
+    await flush();
+    expect(updateWebhookInstallation).toHaveBeenCalledTimes(0);
+  });
+
+  it("High #4 regression: delayed confirmation commit fires once, blocks cancel while in-flight, edit cancel clears card, and target switch resets secrets checkbox", async () => {
+    let resolveCreate!: (value: unknown) => void;
+    vi.mocked(createWebhookInstallation).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        })
+    );
+    await renderSection();
+
+    // 1) Open PR confirm card in edit mode, check secrets checkbox, then click edit cancel -> card closes (0 calls)
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-${INST_PAUSED_AUTO}"]`)!
+        .click();
+    });
+    await flush();
+    await act(async () => {
+      container
+        .querySelector<HTMLInputElement>(
+          `[data-testid="webhook-edit-${INST_PAUSED_AUTO}-repo-504"]`
+        )!
+        .click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-save-${INST_PAUSED_AUTO}"]`)!
+        .click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).not.toBeNull();
+    const firstCheckbox = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-confirm-pr-secrets-checkbox"]'
+    )!;
+    await act(async () => {
+      firstCheckbox.click();
+    });
+    expect(firstCheckbox.checked).toBe(true);
+
+    // Cancel edit -> confirm card MUST disappear immediately
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          `[data-testid="webhook-edit-cancel-${INST_PAUSED_AUTO}"]`
+        )!
+        .click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-pr"]')).toBeNull();
+    expect(updateWebhookInstallation).toHaveBeenCalledTimes(0);
+
+    // Open a different PR confirm target (create form) -> secrets checkbox MUST be reset to unchecked
+    await selectListboxOption("webhook-agent", "Triage Bot");
+    const labelInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-label"]'
+    )!;
+    await act(async () => {
+      setInputValue(labelInput, "Fresh PR Target");
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLInputElement>('input[name="webhook-stage"][value="pull_request"]')!
+        .click();
+      container.querySelector<HTMLInputElement>('[data-testid="webhook-repo-501"]')!.click();
+    });
+    await flush();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    const secondCheckbox = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-confirm-pr-secrets-checkbox"]'
+    )!;
+    expect(secondCheckbox.checked).toBe(false);
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-pr-cancel"]')!
+        .click();
+    });
+    await flush();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+    // 2) Delayed create response: double-click commit sends 1 request only, cancel while in-flight is ignored
+    await selectListboxOption("webhook-agent", "External Bot");
+    await act(async () => {
+      container
+        .querySelector<HTMLInputElement>('input[name="webhook-stage"][value="open_work"]')!
+        .click();
+      setInputValue(labelInput, "Delayed Hook");
+    });
+    await flush();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-external"]')).not.toBeNull();
+
+    const commitBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="webhook-confirm-external-commit"]'
+    )!;
+    await act(async () => {
+      commitBtn.click();
+      commitBtn.click();
+    });
+    await flush();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(1);
+
+    // Cancel while in-flight must be ignored (confirm card remains locked)
+    const cancelBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="webhook-confirm-external-cancel"]'
+    )!;
+    await act(async () => {
+      cancelBtn.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-external"]')).not.toBeNull();
+
+    await act(async () => {
+      resolveCreate({
+        installation: {
+          id: "new-delayed-1",
+          channelId: CH_QA,
+          authorMemberId: ADMIN_ID,
+          mode: "native",
+          label: "Delayed Hook",
+          status: "active",
+          createdAtMs: 1_754_720_000_000,
+          updatedAtMs: 1_754_720_000_000,
+          assignedAgentId: AGENT_EXTERNAL_ID,
+          assignedHumanId: OWNER_HUMAN_ID,
+          automationStage: "open_work",
+          executionSiteConfirmedAtMs: 1_754_720_000_000,
+        },
+        keyId: "key-delayed-1",
+        secret: "whsec_delayed_once",
+        url: `/v1/webhooks/${WS}/new-delayed-1`,
+        confirmations: {
+          auditEvents: ["webhook.execution_site.confirmed"],
+        },
+      });
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-external"]')).toBeNull();
+    expect(container.querySelector('[data-testid="webhook-revealed"]')).not.toBeNull();
+
+    // 3) Offline while confirm card is open blocks commit (0 additional calls)
+    const locale = await koreanLocale();
+    const offlineClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const renderWithOffline = async (offline: boolean) => {
+      await act(async () => {
+        root.render(
+          <LocaleProvider locale={locale}>
+            <QueryClientProvider client={offlineClient}>
+              <WebhookSection workspaceId={WS} memberId={ADMIN_ID} offline={offline} />
+            </QueryClientProvider>
+          </LocaleProvider>
+        );
+      });
+      await flush();
+    };
+    await act(async () => {
+      root.unmount();
+      root = createRoot(container);
+    });
+    await renderWithOffline(false);
+    await selectListboxOption("webhook-agent", "External Bot");
+    const offlineLabel = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-label"]'
+    )!;
+    await act(async () => {
+      setInputValue(offlineLabel, "Offline Confirm Guard");
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="webhook-confirm-external"]')).not.toBeNull();
+
+    // Go offline while confirm card is open -> commit MUST send 0 calls
+    await renderWithOffline(true);
+    vi.mocked(createWebhookInstallation).mockClear();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="webhook-confirm-external-commit"]')!
+        .click();
+    });
+    await flush();
+    expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+  });
+
+  it("High #5 regression: defaults to manual-only when server automation surface is absent, and warns without losing credential on echo mismatch", async () => {
+    // 1) When automation surface is not provided by the server (current engine default)
+    mockAutomationProvided = false;
+    await renderSection();
+
+    expect(
+      container.querySelector('[data-testid="webhook-automation-unavailable"]')
+    ).not.toBeNull();
+    expect(container.querySelector('[data-testid="webhook-agent"]')).toBeNull();
+    expect(
+      container.querySelector(`[data-testid="webhook-edit-${INST_ACTIVE}"]`)
+    ).toBeNull();
+    expect(
+      container.querySelector(`[data-testid="webhook-ingress-pause-${INST_ACTIVE}"]`)
+    ).toBeNull();
+    expect(
+      container.querySelector(`[data-testid="webhook-automation-pause-${INST_ACTIVE}"]`)
+    ).toBeNull();
+    expect(
+      container.querySelector(`[data-testid="webhook-details-toggle-${INST_ACTIVE}"]`)
+    ).toBeNull();
+    // Supported manual controls remain open (copy, rotate, revoke)
+    expect(
+      container.querySelector(`[data-testid="webhook-rotate-${INST_ACTIVE}"]`)
+    ).not.toBeNull();
+    expect(
+      container.querySelector(`[data-testid="webhook-revoke-${INST_ACTIVE}"]`)
+    ).not.toBeNull();
+    // Zero calls to unmounted routes or auxiliary automation queries
+    expect(listHostedConnections).toHaveBeenCalledTimes(0);
+    expect(fetchGithubOverview).toHaveBeenCalledTimes(0);
+    expect(listWebhookDeliveries).toHaveBeenCalledTimes(0);
+
+    // 2) When automation surface is enabled, server dropping automation fields on create
+    // MUST preserve the minted one-time credential AND show explicit mismatch alert
+    mockAutomationProvided = true;
+    vi.mocked(createWebhookInstallation).mockResolvedValue({
+      installation: {
+        id: "new-manual-only-echo",
+        channelId: CH_QA,
+        authorMemberId: ADMIN_ID,
+        mode: "native",
+        label: "Server Dropped Auto",
+        status: "active",
+        createdAtMs: 1_754_720_000_000,
+        updatedAtMs: 1_754_720_000_000,
+      },
+      keyId: "key-drop-1",
+      secret: "whsec_dropped_auto_once",
+      url: `/v1/webhooks/${WS}/new-manual-only-echo`,
+    });
+
+    await renderSection();
+    await selectListboxOption("webhook-agent", "Triage Bot");
+    const labelInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="webhook-label"]'
+    )!;
+    await act(async () => {
+      setInputValue(labelInput, "Server Dropped Auto");
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+    });
+    await flush();
+
+    // One-time credential preserved (not lost) + explicit mismatch alert shown + label not silently cleared
+    expect(container.querySelector('[data-testid="webhook-revealed"]')).not.toBeNull();
+    expect(container.textContent).toContain("whsec_dropped_auto_once");
+    expect(
+      container.querySelector('[data-testid="webhook-create-automation-mismatch"]')
+    ).not.toBeNull();
+    expect(
+      container.querySelector<HTMLInputElement>('[data-testid="webhook-label"]')?.value
+    ).toBe("Server Dropped Auto");
+
+    // 3) PATCH response omitting requested automation fields keeps edit panel open and shows alert
+    vi.mocked(updateWebhookInstallation).mockResolvedValue({
+      installation: {
+        id: INST_ACTIVE,
+        channelId: CH_QA,
+        authorMemberId: ADMIN_ID,
+        mode: "native",
+        label: "QA Feedback",
+        status: "active",
+        createdAtMs: 1_754_700_000_000,
+        updatedAtMs: 1_754_700_000_000,
+      },
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-${INST_ACTIVE}"]`)!
+        .click();
+    });
+    await flush();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(`[data-testid="webhook-edit-save-${INST_ACTIVE}"]`)!
+        .click();
+    });
+    await flush();
+    expect(
+      container.querySelector(`[data-testid="webhook-edit-panel-${INST_ACTIVE}"]`)
+    ).not.toBeNull();
+    expect(container.textContent).toContain("확인 감사를 확인하지 못했어요");
   });
 });

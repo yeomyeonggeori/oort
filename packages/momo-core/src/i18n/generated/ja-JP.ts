@@ -5678,6 +5678,12 @@ export const catalog: MessageCatalog = {
       "value": "確認するとPR段階の監査記録が1件残ります。キャンセルすると変更は0件です。"
     }
   ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "PR段階を確定するには、選択したすべてのリポジトリで書き込み承認とブランチ保護が確認されている必要があります。"
+    }
+  ],
   "inboundWebhooks.confirm.prCommit": [
     {
       "type": 0,
@@ -5730,6 +5736,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "担当者の承諾状態を更新できませんでした。"
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "アドレスは作成されましたが、サーバーが自動実行設定または確認監査を保存しませんでした。重複作成せず、下のワンタイムアドレスを保存するか一覧から失効させてください。"
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "サーバー応答から更新された自動実行設定または確認監査を確認できませんでした。一覧を再読み込みして状態を確認してください。"
     }
   ],
   "inboundWebhooks.error.create": [
@@ -5840,6 +5858,12 @@ export const catalog: MessageCatalog = {
       "value": "アドレスごとにアクティブなエージェントを最大1名指定できます。空欄なら手動受信のみです。"
     }
   ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "選択した担当エージェントはこのチャンネルの資格を満たしていません。別のエージェントを選ぶか担当なしに変更して保存してください。"
+    }
+  ],
   "inboundWebhooks.form.agentLabel": [
     {
       "type": 0,
@@ -5930,6 +5954,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自動実行設定"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "このサーバーでは手動受信アドレスの作成と管理のみ利用できます。担当エージェント指定と自動実行設定ここではまだ開けません。"
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -6040,6 +6070,12 @@ export const catalog: MessageCatalog = {
       "value": "ticket.id"
     }
   ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "選択した担当者はこのチャンネルの有効なメンバーではありません。別の担当者を選んでください。"
+    }
+  ],
   "inboundWebhooks.form.labelControlChar": [
     {
       "type": 0,
@@ -6103,6 +6139,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "既定の上限"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "許可リスト内のリポジトリの一部が接続済み一覧で確認できません。リポジトリ選択を見直してから保存してください。"
     }
   ],
   "inboundWebhooks.form.modeLegend": [
@@ -6183,6 +6225,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "選択できるチャンネルがありません"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "PR段階を保存するには、接続済みリポジトリを1件以上選び、選択したすべてで書き込み承認とブランチ保護が確認されている必要があります。"
     }
   ],
   "inboundWebhooks.form.reposEmpty": [
@@ -6315,6 +6363,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "PRまで"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "このエージェントの実行場所を確認できないため、担当として保存できません。"
     }
   ],
   "inboundWebhooks.form.writePermMissing": [

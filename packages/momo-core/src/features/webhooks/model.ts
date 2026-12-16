@@ -41,7 +41,8 @@ export type AutomationPausedReason =
 export type AgentExecutionRisk =
   | "server_controlled"
   | "same_server_tool_unrestricted"
-  | "external_host";
+  | "external_host"
+  | "unknown";
 export type WebhookConfirmationAuditEvent =
   | "webhook.execution_site.confirmed"
   | "webhook.pr_stage.confirmed";
@@ -100,6 +101,8 @@ export interface RevealedWebhookCredential {
   signatureVersion?: string;
   algorithm?: string;
   overlapSeconds?: number;
+  /** Server-reported audit events recorded during this save, if present on the wire. */
+  recordedAuditEvents?: WebhookConfirmationAuditEvent[];
 }
 
 /** Metadata-only receive record (ADR-0115 amendment 1). Never holds request body or secrets. */
@@ -127,6 +130,19 @@ export const WEBHOOK_LABEL_MAX = 80;
 export const WEBHOOK_ROTATE_OVERLAP_SECONDS = 86_400;
 export const WEBHOOK_ROTATE_IMMEDIATE_SECONDS = 0;
 export const WEBHOOK_DELIVERY_LOG_LIMIT = 50;
+
+/**
+ * Current engine (`origin/track/engine@02062327f`, `lib.rs:2887-2898`, `dto.rs:7421-7428`)
+ * only mounts manual incoming webhook routes (`GET/POST /webhooks`, `POST /rotate`, `DELETE`)
+ * and `POST /webhooks` only reads `{ channelId, mode, label }`.
+ * Flip to `true` only after `wh-IN2`/`wh-IN3` land automation persistence, confirmation audits,
+ * and `PATCH`/`assignee`/`test`/`deliveries` routes on the server.
+ */
+export const INBOUND_WEBHOOK_AUTOMATION_PROVIDED = false;
+
+export function isInboundWebhookAutomationProvided(): boolean {
+  return INBOUND_WEBHOOK_AUTOMATION_PROVIDED;
+}
 
 export const SIGNAL_DEFAULT_LIMITS: Readonly<SignalCeilings> = {
   hourlyRuns: 6,
@@ -356,18 +372,51 @@ export function parseInstallations(wire: unknown): WebhookInstallation[] {
     );
 }
 
-/** Parse PATCH / assignee-response payloads safely. */
-export function parseUpdatedInstallation(
+function parseRecordedAuditEvents(
+  wire: unknown
+): WebhookConfirmationAuditEvent[] | undefined {
+  const row = record(wire);
+  if (!row) return undefined;
+  const conf = record(row["confirmations"]);
+  const raw = conf?.["auditEvents"] ?? row["auditEvents"];
+  if (!Array.isArray(raw)) return undefined;
+  return raw.filter(
+    (item): item is WebhookConfirmationAuditEvent =>
+      item === "webhook.execution_site.confirmed" ||
+      item === "webhook.pr_stage.confirmed"
+  );
+}
+
+export interface ParsedUpdatedInstallation {
+  installation: WebhookInstallation;
+  recordedAuditEvents?: WebhookConfirmationAuditEvent[];
+}
+
+/** Parse PATCH / assignee-response payloads safely, keeping any server-reported audit events. */
+export function parseUpdatedInstallationWithAudit(
   wire: unknown,
   expectedId: string
-): WebhookInstallation {
+): ParsedUpdatedInstallation {
   const row = record(wire);
   const candidate = row && row["installation"] !== undefined ? row["installation"] : wire;
   const installation = toInstallation(candidate);
   if (!installation || installation.id !== expectedId) {
     throw new WireShapeError();
   }
-  return installation;
+  const recordedAuditEvents =
+    parseRecordedAuditEvents(wire) ?? parseRecordedAuditEvents(candidate);
+  return {
+    installation,
+    ...(recordedAuditEvents !== undefined ? { recordedAuditEvents } : {}),
+  };
+}
+
+/** Parse PATCH / assignee-response payloads safely. */
+export function parseUpdatedInstallation(
+  wire: unknown,
+  expectedId: string
+): WebhookInstallation {
+  return parseUpdatedInstallationWithAudit(wire, expectedId).installation;
 }
 
 /**
@@ -397,6 +446,9 @@ export function parseRevealedCredential(
   ) {
     throw new WireShapeError();
   }
+  const recordedAuditEvents =
+    parseRecordedAuditEvents(row) ??
+    parseRecordedAuditEvents(row?.["installation"]);
   return {
     installation,
     keyId,
@@ -405,7 +457,123 @@ export function parseRevealedCredential(
     signatureVersion: str(row, "signatureVersion"),
     algorithm: str(row, "algorithm"),
     overlapSeconds: num(row, "overlapSeconds"),
+    ...(recordedAuditEvents !== undefined ? { recordedAuditEvents } : {}),
   };
+}
+
+export type AutomationEchoMismatchReason =
+  | "assigned_agent_mismatch"
+  | "assigned_human_mismatch"
+  | "automation_stage_mismatch"
+  | "allowed_repos_mismatch"
+  | "external_confirm_unrecorded"
+  | "pr_confirm_unrecorded";
+
+export interface AutomationEchoRequestExpectation {
+  assignedAgentId?: string | null;
+  assignedHumanId?: string | null;
+  automationStage?: AutomationStage;
+  allowedRepoIds?: readonly number[];
+  confirmations?: {
+    externalExecutionConfirmed?: boolean;
+    prStageConfirmed?: boolean;
+  };
+}
+
+function sameNumberSet(
+  left: readonly number[] | undefined,
+  right: readonly number[] | undefined
+): boolean {
+  const a = Array.from(new Set(left ?? [])).sort((x, y) => x - y);
+  const b = Array.from(new Set(right ?? [])).sort((x, y) => x - y);
+  if (a.length !== b.length) return false;
+  return a.every((value, idx) => value === b[idx]);
+}
+
+function auditEventCount(
+  events: readonly WebhookConfirmationAuditEvent[] | undefined,
+  event: WebhookConfirmationAuditEvent
+): number {
+  if (!events) return 0;
+  let count = 0;
+  for (const item of events) {
+    if (item === event) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Verify that the server actually persisted requested automation settings and
+ * recorded 1 audit event for each required confirmation (security review High #5).
+ */
+export function verifySavedWebhookAutomation(params: {
+  requested: AutomationEchoRequestExpectation;
+  saved: WebhookInstallation;
+  recordedAuditEvents?: readonly WebhookConfirmationAuditEvent[];
+}): AutomationEchoMismatchReason[] {
+  const { requested, saved, recordedAuditEvents } = params;
+  const mismatches: AutomationEchoMismatchReason[] = [];
+
+  if (requested.assignedAgentId === null) {
+    if (saved.assignedAgentId !== undefined) {
+      mismatches.push("assigned_agent_mismatch");
+    }
+    return mismatches;
+  }
+
+  if (!requested.assignedAgentId) {
+    return mismatches;
+  }
+
+  if (
+    !saved.assignedAgentId ||
+    saved.assignedAgentId.toLowerCase() !== requested.assignedAgentId.toLowerCase()
+  ) {
+    mismatches.push("assigned_agent_mismatch");
+  }
+
+  if (
+    requested.assignedHumanId &&
+    (!saved.assignedHumanId ||
+      saved.assignedHumanId.toLowerCase() !== requested.assignedHumanId.toLowerCase())
+  ) {
+    mismatches.push("assigned_human_mismatch");
+  }
+
+  if (
+    requested.automationStage &&
+    saved.automationStage !== requested.automationStage
+  ) {
+    mismatches.push("automation_stage_mismatch");
+  }
+
+  if (requested.automationStage === "pull_request") {
+    const requestedRepos = requested.allowedRepoIds ?? [];
+    if (
+      requestedRepos.length > 0 &&
+      !sameNumberSet(requestedRepos, saved.allowedRepoIds)
+    ) {
+      mismatches.push("allowed_repos_mismatch");
+    }
+  }
+
+  if (requested.confirmations?.externalExecutionConfirmed) {
+    const recordedOnce =
+      auditEventCount(recordedAuditEvents, "webhook.execution_site.confirmed") === 1;
+    if (saved.executionSiteConfirmedAtMs === undefined || !recordedOnce) {
+      mismatches.push("external_confirm_unrecorded");
+    }
+  }
+
+  if (requested.confirmations?.prStageConfirmed) {
+    const recordedOnce =
+      auditEventCount(recordedAuditEvents, "webhook.pr_stage.confirmed") === 1;
+    if (saved.prStageConfirmedAtMs === undefined || !recordedOnce) {
+      mismatches.push("pr_confirm_unrecorded");
+    }
+  }
+
+  return mismatches;
 }
 
 /**
@@ -513,25 +681,47 @@ export function canManageInboundWebhooks(
   return member.role === "owner" || member.role === "admin";
 }
 
+export interface SelectableWebhookChannelOptions {
+  workspaceId?: string;
+  /** Active workspace roster `channelIds` for the current viewer (`routes/roster.rs`). */
+  viewerChannelIds?: readonly string[];
+}
+
 /**
  * Eligible destination channel for an incoming address (ADR-0115 amendment 1,
  * ADR-0235 D2 & invariant 11):
- * - Non-archived public or private channel only (accepts legacy `"channel"` alias)
+ * - Non-archived public or private channel in the same workspace only (accepts legacy `"channel"` alias)
  * - Strictly 0 DMs, 0 group DMs, 0 confidential channels (with or without agent)
- * - Private channels require current member membership when `memberIds` is known
+ * - Private channels require verified membership from `viewerChannelIds` (real server `channels`
+ *   sends `memberIds: []` for non-DM channels, so an empty `memberIds` array never grants membership
+ *   and never overrides roster `viewerChannelIds`).
  */
 export function isSelectableWebhookChannel(
   channel: SelectableWebhookChannel,
-  memberId?: string
+  memberId?: string,
+  options?: SelectableWebhookChannelOptions
 ): boolean {
   if (channel.archivedAtMs !== undefined) return false;
   if (channel.confidential === true) return false;
+  if (
+    options?.workspaceId &&
+    channel.workspaceId &&
+    channel.workspaceId.toLowerCase() !== options.workspaceId.toLowerCase()
+  ) {
+    return false;
+  }
   const rawKind = channel.kind as string;
   if (rawKind === "public" || rawKind === "channel") return true;
   if (rawKind === "private") {
-    if (!memberId || !Array.isArray(channel.memberIds)) return true;
-    const me = memberId.toLowerCase();
-    return channel.memberIds.some((id) => id.toLowerCase() === me);
+    if (Array.isArray(options?.viewerChannelIds)) {
+      const target = channel.id.toLowerCase();
+      return options.viewerChannelIds.some((id) => id.toLowerCase() === target);
+    }
+    if (memberId && Array.isArray(channel.memberIds) && channel.memberIds.length > 0) {
+      const me = memberId.toLowerCase();
+      return channel.memberIds.some((id) => id.toLowerCase() === me);
+    }
+    return false;
   }
   return false;
 }
@@ -540,49 +730,109 @@ export type WebhookRosterCandidate = Pick<
   RosterMember,
   "id" | "kind" | "status" | "displayName" | "handle" | "role" | "channelIds" | "capabilities"
 > & {
+  workspaceId?: string;
   executionPlace?: string;
+  authLocation?: string;
   brain?: string;
   ownerHumanId?: string;
   owner?: { id: string; displayName: string };
   paused?: boolean;
   toolRestricted?: boolean;
+  approvedChannelIds?: readonly string[];
 };
 
+export interface WebhookHostedConnectionApproval {
+  agentMemberId: string;
+  status: string;
+  approvedChannelIds: readonly string[];
+}
+
+export interface ChannelEligibilityOptions {
+  workspaceId?: string;
+  hostedConnections?: readonly WebhookHostedConnectionApproval[];
+}
+
 function isMemberOfChannel(
-  member: Pick<WebhookRosterCandidate, "id" | "channelIds">,
+  member: Pick<WebhookRosterCandidate, "id" | "workspaceId" | "channelIds">,
   channelId: string,
-  channelMemberIds?: readonly string[]
+  workspaceId?: string
 ): boolean {
   if (!channelId) return false;
-  const target = channelId.toLowerCase();
-  if (Array.isArray(channelMemberIds)) {
-    const mid = member.id.toLowerCase();
-    return channelMemberIds.some((id) => id.toLowerCase() === mid);
+  if (
+    workspaceId &&
+    member.workspaceId &&
+    member.workspaceId.toLowerCase() !== workspaceId.toLowerCase()
+  ) {
+    return false;
   }
-  if (member.channelIds.length === 0) return true;
+  if (!Array.isArray(member.channelIds) || member.channelIds.length === 0) {
+    return false;
+  }
+  const target = channelId.toLowerCase();
   return member.channelIds.some((id) => id.toLowerCase() === target);
 }
 
-/** Active workspace agents in the chosen signal channel (max 1 selected per address). */
+function isExternalConnectionCandidate(
+  member: Pick<WebhookRosterCandidate, "executionPlace" | "brain">
+): boolean {
+  const place = (member.executionPlace ?? "").trim().toLowerCase();
+  const brain = (member.brain ?? "").trim().toLowerCase();
+  return place === "external_connection" || brain === "external";
+}
+
+function hasApprovedExternalChannel(
+  member: Pick<WebhookRosterCandidate, "id" | "executionPlace" | "brain" | "approvedChannelIds">,
+  channelId: string,
+  hostedConnections?: readonly WebhookHostedConnectionApproval[]
+): boolean {
+  const target = channelId.toLowerCase();
+  const mid = member.id.toLowerCase();
+  if (hostedConnections !== undefined) {
+    const matching = hostedConnections.filter(
+      (conn) => conn.agentMemberId.toLowerCase() === mid
+    );
+    if (matching.length > 0) {
+      return matching.some(
+        (conn) =>
+          conn.status === "active" &&
+          conn.approvedChannelIds.some((id) => id.toLowerCase() === target)
+      );
+    }
+  }
+  if (member.approvedChannelIds !== undefined) {
+    return member.approvedChannelIds.some((id) => id.toLowerCase() === target);
+  }
+  return !isExternalConnectionCandidate(member);
+}
+
+/**
+ * Active same-workspace agents who are members of the chosen signal channel
+ * (and, for external connections, have that channel in `approvedChannelIds`).
+ * Never uses `channel.memberIds` because non-DM channels always return `[]`.
+ */
 export function eligibleAgentsForChannel(
   members: readonly WebhookRosterCandidate[],
   channelId: string,
-  channelMemberIds?: readonly string[]
+  options?: ChannelEligibilityOptions
 ): WebhookRosterCandidate[] {
   if (!channelId) return [];
   return members.filter(
     (m) =>
       m.kind === "agent" &&
       m.status === "active" &&
-      isMemberOfChannel(m, channelId, channelMemberIds)
+      isMemberOfChannel(m, channelId, options?.workspaceId) &&
+      hasApprovedExternalChannel(m, channelId, options?.hostedConnections)
   );
 }
 
-/** Active non-guest humans in the chosen signal channel (ADR-0235 D2). */
+/**
+ * Active same-workspace non-guest humans in the chosen signal channel (ADR-0235 D2).
+ * Never uses `channel.memberIds` because non-DM channels always return `[]`.
+ */
 export function eligibleHumansForChannel(
   members: readonly WebhookRosterCandidate[],
   channelId: string,
-  channelMemberIds?: readonly string[]
+  options?: Pick<ChannelEligibilityOptions, "workspaceId">
 ): WebhookRosterCandidate[] {
   if (!channelId) return [];
   return members.filter(
@@ -590,7 +840,7 @@ export function eligibleHumansForChannel(
       m.kind === "human" &&
       m.status === "active" &&
       m.role !== "guest" &&
-      isMemberOfChannel(m, channelId, channelMemberIds)
+      isMemberOfChannel(m, channelId, options?.workspaceId)
   );
 }
 
@@ -674,35 +924,71 @@ export function canAcceptWebhookAssignment(
 // --- execution risk, confirmations & PR guards ------------------------------
 
 /**
- * Classify an assigned agent's execution boundary (ADR-0235 D2 · D7 · Risk 6):
- * - `external_host`: payload leaves oort + oort cannot restrict tools -> requires external execution confirmation.
- * - `same_server_tool_unrestricted`: stays on same server (e.g. default Hermes) but oort cannot narrow tools per request -> shows tool caution ONLY (no external-egress warning).
- * - `server_controlled`: server narrows tools per request (team_key / helper) -> neither warning.
+ * Classify an assigned agent's execution boundary using the real server
+ * `AgentExecutionPlace` values (`server-rust/crates/momo-agent/src/classification.rs`,
+ * ADR-0235 D2 · D7 · Risk 6):
+ * - `external_host`: `local_machine` or `external_connection` (payload leaves oort) -> requires external execution confirmation.
+ * - `same_server_tool_unrestricted`: `same_server` (co-hosted Hermes unless `toolRestricted === true`), or `shared_runner`/`dedicated_runner` with `toolRestricted === false` / `authLocation === "hermes"` -> shows tool caution ONLY (no external-egress warning or external confirm).
+ * - `server_controlled`: `shared_runner` or `dedicated_runner` where oort narrows tools per request -> neither warning.
+ * - `unknown`: missing or unrecognized `executionPlace` -> fail-closed; saving MUST be blocked.
  */
 export function classifyAgentExecutionRisk(
-  agent?: Pick<WebhookRosterCandidate, "brain" | "executionPlace" | "toolRestricted" | "capabilities"> | null
+  agent?: Partial<
+    Pick<
+      WebhookRosterCandidate,
+      "brain" | "executionPlace" | "authLocation" | "toolRestricted" | "capabilities"
+    >
+  > | null
 ): AgentExecutionRisk {
-  if (!agent) return "server_controlled";
-  const place = (agent.executionPlace ?? "").toLowerCase();
-  const brain = (agent.brain ?? "").toLowerCase();
-  if (
-    brain === "external" ||
-    place === "external" ||
-    place === "hosted_external" ||
-    place === "user_machine"
-  ) {
+  if (!agent) return "unknown";
+  const place = (agent.executionPlace ?? "").trim().toLowerCase();
+  const brain = (agent.brain ?? "").trim().toLowerCase();
+  const authLocation = (agent.authLocation ?? "").trim().toLowerCase();
+
+  if (place === "local_machine" || place === "external_connection") {
     return "external_host";
   }
-  if (
-    agent.toolRestricted === false ||
-    place === "same_server_unrestricted" ||
-    place === "cohosted_hermes" ||
-    place === "hermes" ||
-    agent.capabilities?.includes("unrestricted_tools")
-  ) {
+
+  if (place === "same_server") {
+    if (brain === "external") return "external_host";
+    if (agent.toolRestricted === true) return "server_controlled";
     return "same_server_tool_unrestricted";
   }
-  return "server_controlled";
+
+  if (place === "shared_runner" || place === "dedicated_runner") {
+    if (brain === "external") return "external_host";
+    if (
+      agent.toolRestricted === false ||
+      authLocation === "hermes" ||
+      agent.capabilities?.includes("unrestricted_tools")
+    ) {
+      return "same_server_tool_unrestricted";
+    }
+    return "server_controlled";
+  }
+
+  return "unknown";
+}
+
+/** Fail-closed check: only agents with a verified server execution place may be saved. */
+export function isExecutionRiskVerifiable(
+  agent?: Partial<
+    Pick<
+      WebhookRosterCandidate,
+      "brain" | "executionPlace" | "authLocation" | "toolRestricted" | "capabilities"
+    >
+  > | null
+): boolean {
+  return classifyAgentExecutionRisk(agent) !== "unknown";
+}
+
+/** True when `nextRepoIds` introduces any repository not previously in the allowlist. */
+export function hasExpandedAllowedRepos(
+  previousRepoIds: readonly number[] | undefined,
+  nextRepoIds: readonly number[]
+): boolean {
+  const prev = new Set(previousRepoIds ?? []);
+  return nextRepoIds.some((id) => !prev.has(id));
 }
 
 export interface RequiredConfirmations {
@@ -713,22 +999,36 @@ export interface RequiredConfirmations {
 /**
  * Separate S7 confirmation checks:
  * 1. External execution site confirmation (only for `external_host`, NOT `same_server_tool_unrestricted`).
- * 2. Up-to-PR confirmation (only when `automationStage === "pull_request"`).
+ * 2. Up-to-PR confirmation when `automationStage === "pull_request"` and either not yet confirmed
+ *    OR the allowed repository list is newly registered / expanded (ADR-0235 D2 · S1).
  */
 export function requiredConfirmationsForSave(params: {
   assignedAgent?: WebhookRosterCandidate | null;
   automationStage: AutomationStage;
   alreadyConfirmedExternal?: boolean;
   alreadyConfirmedPr?: boolean;
+  previousAllowedRepoIds?: readonly number[];
+  allowedRepoIds?: readonly number[];
 }): RequiredConfirmations {
-  const { assignedAgent, automationStage, alreadyConfirmedExternal, alreadyConfirmedPr } = params;
+  const {
+    assignedAgent,
+    automationStage,
+    alreadyConfirmedExternal,
+    alreadyConfirmedPr,
+    previousAllowedRepoIds,
+    allowedRepoIds,
+  } = params;
   if (!assignedAgent) {
     return { needsExternalConfirm: false, needsPrConfirm: false };
   }
   const risk = classifyAgentExecutionRisk(assignedAgent);
+  const expanded =
+    allowedRepoIds !== undefined &&
+    hasExpandedAllowedRepos(previousAllowedRepoIds, allowedRepoIds);
   return {
     needsExternalConfirm: risk === "external_host" && !alreadyConfirmedExternal,
-    needsPrConfirm: automationStage === "pull_request" && !alreadyConfirmedPr,
+    needsPrConfirm:
+      automationStage === "pull_request" && (!alreadyConfirmedPr || expanded),
   };
 }
 
@@ -751,6 +1051,9 @@ export interface PrRepoCandidate {
   repoId: number;
   fullName: string;
   private: boolean;
+  installationId?: number;
+  /** Per-installation GitHub write grant (`InstallationDto.writePermissionsAccepted`). */
+  writePermissionsAccepted?: boolean;
   branchProtectionVerified?: boolean;
 }
 
@@ -758,22 +1061,47 @@ export interface PrStageReadiness {
   writePermissionApproved: boolean;
   allSelectedReposProtected: boolean;
   hasSelectedRepos: boolean;
+  missingRepoIds: number[];
+  canEnablePrStage: boolean;
 }
 
 export function evaluatePrStageReadiness(params: {
   selectedRepoIds: readonly number[];
   repos: readonly PrRepoCandidate[];
-  writePermissionApproved: boolean;
+  /** Legacy fallback only when `repo.writePermissionsAccepted` is omitted; never overrides `false`. */
+  writePermissionApproved?: boolean;
 }): PrStageReadiness {
   const { selectedRepoIds, repos, writePermissionApproved } = params;
-  const selected = repos.filter((r) => selectedRepoIds.includes(r.repoId));
-  const hasSelectedRepos = selected.length > 0;
+  const uniqueIds = Array.from(new Set(selectedRepoIds));
+  const byId = new Map(repos.map((r) => [r.repoId, r]));
+  const missingRepoIds = uniqueIds.filter((id) => !byId.has(id));
+  const selected = uniqueIds
+    .map((id) => byId.get(id))
+    .filter((r): r is PrRepoCandidate => r !== undefined);
+  const hasSelectedRepos = uniqueIds.length > 0;
+  const noMissing = missingRepoIds.length === 0;
+  const allWriteApproved =
+    hasSelectedRepos &&
+    noMissing &&
+    selected.every((r) =>
+      r.writePermissionsAccepted !== undefined
+        ? r.writePermissionsAccepted === true
+        : writePermissionApproved === true
+    );
   const allSelectedReposProtected =
-    hasSelectedRepos && selected.every((r) => r.branchProtectionVerified === true);
+    hasSelectedRepos &&
+    noMissing &&
+    selected.every((r) => r.branchProtectionVerified === true);
   return {
-    writePermissionApproved,
+    writePermissionApproved: allWriteApproved,
     allSelectedReposProtected,
     hasSelectedRepos,
+    missingRepoIds,
+    canEnablePrStage:
+      hasSelectedRepos &&
+      noMissing &&
+      allWriteApproved &&
+      allSelectedReposProtected,
   };
 }
 

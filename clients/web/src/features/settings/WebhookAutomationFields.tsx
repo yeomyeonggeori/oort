@@ -39,7 +39,6 @@ export function WebhookAutomationFields({
   actorMemberId,
   actorDisplayName,
   repos,
-  writePermissionApproved,
   busy,
 }: {
   idPrefix: string;
@@ -50,7 +49,6 @@ export function WebhookAutomationFields({
   actorMemberId: string;
   actorDisplayName?: string;
   repos: readonly PrRepoCandidate[];
-  writePermissionApproved: boolean;
   busy: boolean;
 }) {
   const formatMessage = useFormatMessage();
@@ -59,8 +57,14 @@ export function WebhookAutomationFields({
     draft.assignedAgentId !== ""
       ? agents.find((a) => a.id === draft.assignedAgentId) ?? null
       : null;
+  const agentIneligible = draft.assignedAgentId !== "" && selectedAgent === null;
+  const humanIneligible =
+    draft.assignedHumanId !== "" &&
+    !humans.some((h) => h.id === draft.assignedHumanId);
 
-  const executionRisk = classifyAgentExecutionRisk(selectedAgent);
+  const executionRisk = selectedAgent
+    ? classifyAgentExecutionRisk(selectedAgent)
+    : null;
   const resolvedAssignee = selectedAgent
     ? resolveAssigneeHuman({
         selectedHumanId: draft.assignedHumanId || undefined,
@@ -74,8 +78,10 @@ export function WebhookAutomationFields({
   const prReadiness = evaluatePrStageReadiness({
     selectedRepoIds: draft.allowedRepoIds,
     repos,
-    writePermissionApproved,
   });
+  const summaryWriteApproved = prReadiness.hasSelectedRepos
+    ? prReadiness.writePermissionApproved
+    : repos.some((r) => r.writePermissionsAccepted === true);
 
   const agentChoices = [
     { id: "", label: formatMessage("inboundWebhooks.form.agentNone") },
@@ -156,7 +162,15 @@ export function WebhookAutomationFields({
         testId={`${idPrefix}-agent`}
       />
 
-      {!selectedAgent ? (
+      {agentIneligible ? (
+        <p
+          className="break-keep rounded-md border border-danger bg-surface-hover px-3 py-2 text-meta text-danger"
+          role="alert"
+          data-testid={`${idPrefix}-agent-ineligible-notice`}
+        >
+          {formatMessage("inboundWebhooks.form.agentIneligibleNotice")}
+        </p>
+      ) : !selectedAgent ? (
         <p
           className="break-keep rounded-md border border-line bg-surface-muted px-3 py-2 text-meta text-ink-muted"
           data-testid={`${idPrefix}-automation-collapsed`}
@@ -171,6 +185,16 @@ export function WebhookAutomationFields({
           <p className="text-body font-medium text-ink">
             {formatMessage("inboundWebhooks.form.automationLegend")}
           </p>
+
+          {executionRisk === "unknown" && (
+            <p
+              className="break-keep rounded-sm border border-danger bg-surface-hover px-3 py-2 text-meta text-danger"
+              role="alert"
+              data-testid={`${idPrefix}-unknown-execution-place-notice`}
+            >
+              {formatMessage("inboundWebhooks.form.unknownExecutionPlaceNotice")}
+            </p>
+          )}
 
           {executionRisk === "same_server_tool_unrestricted" && (
             <p
@@ -203,13 +227,23 @@ export function WebhookAutomationFields({
               busy={busy}
               testId={`${idPrefix}-assignee`}
             />
-            {assigneePreviewText() && (
+            {humanIneligible ? (
               <p
-                className="break-keep text-meta text-ink-muted"
-                data-testid={`${idPrefix}-assignee-preview`}
+                className="break-keep text-meta text-danger"
+                role="alert"
+                data-testid={`${idPrefix}-human-ineligible-notice`}
               >
-                {assigneePreviewText()}
+                {formatMessage("inboundWebhooks.form.humanIneligibleNotice")}
               </p>
+            ) : (
+              assigneePreviewText() && (
+                <p
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid={`${idPrefix}-assignee-preview`}
+                >
+                  {assigneePreviewText()}
+                </p>
+              )
             )}
           </div>
 
@@ -282,8 +316,8 @@ export function WebhookAutomationFields({
                 {formatMessage("inboundWebhooks.form.reposLegend")}
               </span>
               <span data-testid={`${idPrefix}-write-perm-status`}>
-                <StatusChip tone={writePermissionApproved ? "ok" : "warn"}>
-                  {writePermissionApproved
+                <StatusChip tone={summaryWriteApproved ? "ok" : "warn"}>
+                  {summaryWriteApproved
                     ? formatMessage("inboundWebhooks.form.writePermOk")
                     : formatMessage("inboundWebhooks.form.writePermMissing")}
                 </StatusChip>
@@ -301,6 +335,7 @@ export function WebhookAutomationFields({
               >
                 {repos.map((repo) => {
                   const checked = draft.allowedRepoIds.includes(repo.repoId);
+                  const repoWriteOk = repo.writePermissionsAccepted === true;
                   return (
                     <li
                       key={repo.repoId}
@@ -318,24 +353,47 @@ export function WebhookAutomationFields({
                           {repo.fullName}
                         </span>
                       </label>
-                      <span data-testid={`${idPrefix}-branch-protection-${repo.repoId}`}>
-                        <StatusChip
-                          tone={repo.branchProtectionVerified ? "ok" : "warn"}
-                        >
-                          {repo.branchProtectionVerified
-                            ? formatMessage("inboundWebhooks.form.branchProtectionOk")
-                            : formatMessage("inboundWebhooks.form.branchProtectionUnknown")}
-                        </StatusChip>
-                      </span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-1">
+                        <span data-testid={`${idPrefix}-write-perm-${repo.repoId}`}>
+                          <StatusChip tone={repoWriteOk ? "ok" : "warn"}>
+                            {repoWriteOk
+                              ? formatMessage("inboundWebhooks.form.writePermOk")
+                              : formatMessage("inboundWebhooks.form.writePermMissing")}
+                          </StatusChip>
+                        </span>
+                        <span data-testid={`${idPrefix}-branch-protection-${repo.repoId}`}>
+                          <StatusChip
+                            tone={repo.branchProtectionVerified ? "ok" : "warn"}
+                          >
+                            {repo.branchProtectionVerified
+                              ? formatMessage("inboundWebhooks.form.branchProtectionOk")
+                              : formatMessage("inboundWebhooks.form.branchProtectionUnknown")}
+                          </StatusChip>
+                        </span>
+                      </div>
                     </li>
                   );
                 })}
               </ul>
             )}
 
-            {draft.automationStage === "pull_request" && !prReadiness.hasSelectedRepos && (
-              <p className="break-keep text-meta text-warn">
-                {formatMessage("inboundWebhooks.form.reposNeedForPr")}
+            {draft.automationStage === "pull_request" &&
+              prReadiness.missingRepoIds.length > 0 && (
+                <p
+                  className="break-keep text-meta text-danger"
+                  role="alert"
+                  data-testid={`${idPrefix}-missing-repos-notice`}
+                >
+                  {formatMessage("inboundWebhooks.form.missingSelectedRepos")}
+                </p>
+              )}
+
+            {draft.automationStage === "pull_request" && !prReadiness.canEnablePrStage && (
+              <p
+                className="break-keep text-meta text-warn"
+                data-testid={`${idPrefix}-pr-readiness-blocked`}
+              >
+                {formatMessage("inboundWebhooks.form.prReadinessBlocked")}
               </p>
             )}
           </div>

@@ -2836,6 +2836,7 @@ export const messageKeys = [
   "inboundWebhooks.confirm.externalSecretAdvice",
   "inboundWebhooks.confirm.externalTitle",
   "inboundWebhooks.confirm.prAuditNote",
+  "inboundWebhooks.confirm.prBlockedReason",
   "inboundWebhooks.confirm.prCommit",
   "inboundWebhooks.confirm.prGuardSummary",
   "inboundWebhooks.confirm.prLead",
@@ -2843,6 +2844,8 @@ export const messageKeys = [
   "inboundWebhooks.confirm.prSecretsRequired",
   "inboundWebhooks.confirm.prTitle",
   "inboundWebhooks.error.assignee",
+  "inboundWebhooks.error.automationNotSaved",
+  "inboundWebhooks.error.automationUpdateNotVerified",
   "inboundWebhooks.error.create",
   "inboundWebhooks.error.deliveries",
   "inboundWebhooks.error.list",
@@ -2861,6 +2864,7 @@ export const messageKeys = [
   "inboundWebhooks.error.update",
   "inboundWebhooks.error.wireShape",
   "inboundWebhooks.form.agentHint",
+  "inboundWebhooks.form.agentIneligibleNotice",
   "inboundWebhooks.form.agentLabel",
   "inboundWebhooks.form.agentNone",
   "inboundWebhooks.form.assigneeAutoOption",
@@ -2873,6 +2877,7 @@ export const messageKeys = [
   "inboundWebhooks.form.assigneePreviewSelf",
   "inboundWebhooks.form.automationCollapsedNote",
   "inboundWebhooks.form.automationLegend",
+  "inboundWebhooks.form.automationUnavailableNote",
   "inboundWebhooks.form.branchProtectionOk",
   "inboundWebhooks.form.branchProtectionUnknown",
   "inboundWebhooks.form.cancelEdit",
@@ -2891,11 +2896,13 @@ export const messageKeys = [
   "inboundWebhooks.form.groupKeyHint",
   "inboundWebhooks.form.groupKeyLabel",
   "inboundWebhooks.form.groupKeyPlaceholder",
+  "inboundWebhooks.form.humanIneligibleNotice",
   "inboundWebhooks.form.labelControlChar",
   "inboundWebhooks.form.labelEmpty",
   "inboundWebhooks.form.labelTooLong",
   "inboundWebhooks.form.limitsSummary",
   "inboundWebhooks.form.limitsTitle",
+  "inboundWebhooks.form.missingSelectedRepos",
   "inboundWebhooks.form.modeLegend",
   "inboundWebhooks.form.modeNativeDetail",
   "inboundWebhooks.form.modeNativeLabel",
@@ -2908,6 +2915,7 @@ export const messageKeys = [
   "inboundWebhooks.form.namePlaceholder",
   "inboundWebhooks.form.noAutoMergeNotice",
   "inboundWebhooks.form.noAvailableChannels",
+  "inboundWebhooks.form.prReadinessBlocked",
   "inboundWebhooks.form.reposEmpty",
   "inboundWebhooks.form.reposLegend",
   "inboundWebhooks.form.reposNeedForPr",
@@ -2930,6 +2938,7 @@ export const messageKeys = [
   "inboundWebhooks.form.stageOpenWorkLabel",
   "inboundWebhooks.form.stagePrDetail",
   "inboundWebhooks.form.stagePrLabel",
+  "inboundWebhooks.form.unknownExecutionPlaceNotice",
   "inboundWebhooks.form.writePermMissing",
   "inboundWebhooks.form.writePermOk",
   "inboundWebhooks.notes.native1",
@@ -11887,6 +11896,7 @@ export const argumentSpecs = {
   "inboundWebhooks.confirm.externalSecretAdvice": {},
   "inboundWebhooks.confirm.externalTitle": {},
   "inboundWebhooks.confirm.prAuditNote": {},
+  "inboundWebhooks.confirm.prBlockedReason": {},
   "inboundWebhooks.confirm.prCommit": {},
   "inboundWebhooks.confirm.prGuardSummary": {
     "branchStatus": "string",
@@ -11897,6 +11907,8 @@ export const argumentSpecs = {
   "inboundWebhooks.confirm.prSecretsRequired": {},
   "inboundWebhooks.confirm.prTitle": {},
   "inboundWebhooks.error.assignee": {},
+  "inboundWebhooks.error.automationNotSaved": {},
+  "inboundWebhooks.error.automationUpdateNotVerified": {},
   "inboundWebhooks.error.create": {},
   "inboundWebhooks.error.deliveries": {},
   "inboundWebhooks.error.list": {},
@@ -11915,6 +11927,7 @@ export const argumentSpecs = {
   "inboundWebhooks.error.update": {},
   "inboundWebhooks.error.wireShape": {},
   "inboundWebhooks.form.agentHint": {},
+  "inboundWebhooks.form.agentIneligibleNotice": {},
   "inboundWebhooks.form.agentLabel": {},
   "inboundWebhooks.form.agentNone": {},
   "inboundWebhooks.form.assigneeAutoOption": {},
@@ -11933,6 +11946,7 @@ export const argumentSpecs = {
   "inboundWebhooks.form.assigneePreviewSelf": {},
   "inboundWebhooks.form.automationCollapsedNote": {},
   "inboundWebhooks.form.automationLegend": {},
+  "inboundWebhooks.form.automationUnavailableNote": {},
   "inboundWebhooks.form.branchProtectionOk": {},
   "inboundWebhooks.form.branchProtectionUnknown": {},
   "inboundWebhooks.form.cancelEdit": {},
@@ -11951,6 +11965,7 @@ export const argumentSpecs = {
   "inboundWebhooks.form.groupKeyHint": {},
   "inboundWebhooks.form.groupKeyLabel": {},
   "inboundWebhooks.form.groupKeyPlaceholder": {},
+  "inboundWebhooks.form.humanIneligibleNotice": {},
   "inboundWebhooks.form.labelControlChar": {},
   "inboundWebhooks.form.labelEmpty": {},
   "inboundWebhooks.form.labelTooLong": {
@@ -11962,6 +11977,7 @@ export const argumentSpecs = {
     "hourly": "number"
   },
   "inboundWebhooks.form.limitsTitle": {},
+  "inboundWebhooks.form.missingSelectedRepos": {},
   "inboundWebhooks.form.modeLegend": {},
   "inboundWebhooks.form.modeNativeDetail": {},
   "inboundWebhooks.form.modeNativeLabel": {},
@@ -11976,6 +11992,7 @@ export const argumentSpecs = {
   "inboundWebhooks.form.namePlaceholder": {},
   "inboundWebhooks.form.noAutoMergeNotice": {},
   "inboundWebhooks.form.noAvailableChannels": {},
+  "inboundWebhooks.form.prReadinessBlocked": {},
   "inboundWebhooks.form.reposEmpty": {},
   "inboundWebhooks.form.reposLegend": {},
   "inboundWebhooks.form.reposNeedForPr": {},
@@ -11998,6 +12015,7 @@ export const argumentSpecs = {
   "inboundWebhooks.form.stageOpenWorkLabel": {},
   "inboundWebhooks.form.stagePrDetail": {},
   "inboundWebhooks.form.stagePrLabel": {},
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": {},
   "inboundWebhooks.form.writePermMissing": {},
   "inboundWebhooks.form.writePermOk": {},
   "inboundWebhooks.notes.native1": {},
@@ -21822,6 +21840,7 @@ export interface MessageArgs {
   "inboundWebhooks.confirm.externalSecretAdvice": Record<string, never>;
   "inboundWebhooks.confirm.externalTitle": Record<string, never>;
   "inboundWebhooks.confirm.prAuditNote": Record<string, never>;
+  "inboundWebhooks.confirm.prBlockedReason": Record<string, never>;
   "inboundWebhooks.confirm.prCommit": Record<string, never>;
   "inboundWebhooks.confirm.prGuardSummary": { branchStatus: string; writeStatus: string };
   "inboundWebhooks.confirm.prLead": Record<string, never>;
@@ -21829,6 +21848,8 @@ export interface MessageArgs {
   "inboundWebhooks.confirm.prSecretsRequired": Record<string, never>;
   "inboundWebhooks.confirm.prTitle": Record<string, never>;
   "inboundWebhooks.error.assignee": Record<string, never>;
+  "inboundWebhooks.error.automationNotSaved": Record<string, never>;
+  "inboundWebhooks.error.automationUpdateNotVerified": Record<string, never>;
   "inboundWebhooks.error.create": Record<string, never>;
   "inboundWebhooks.error.deliveries": Record<string, never>;
   "inboundWebhooks.error.list": Record<string, never>;
@@ -21847,6 +21868,7 @@ export interface MessageArgs {
   "inboundWebhooks.error.update": Record<string, never>;
   "inboundWebhooks.error.wireShape": Record<string, never>;
   "inboundWebhooks.form.agentHint": Record<string, never>;
+  "inboundWebhooks.form.agentIneligibleNotice": Record<string, never>;
   "inboundWebhooks.form.agentLabel": Record<string, never>;
   "inboundWebhooks.form.agentNone": Record<string, never>;
   "inboundWebhooks.form.assigneeAutoOption": Record<string, never>;
@@ -21859,6 +21881,7 @@ export interface MessageArgs {
   "inboundWebhooks.form.assigneePreviewSelf": Record<string, never>;
   "inboundWebhooks.form.automationCollapsedNote": Record<string, never>;
   "inboundWebhooks.form.automationLegend": Record<string, never>;
+  "inboundWebhooks.form.automationUnavailableNote": Record<string, never>;
   "inboundWebhooks.form.branchProtectionOk": Record<string, never>;
   "inboundWebhooks.form.branchProtectionUnknown": Record<string, never>;
   "inboundWebhooks.form.cancelEdit": Record<string, never>;
@@ -21877,11 +21900,13 @@ export interface MessageArgs {
   "inboundWebhooks.form.groupKeyHint": Record<string, never>;
   "inboundWebhooks.form.groupKeyLabel": Record<string, never>;
   "inboundWebhooks.form.groupKeyPlaceholder": Record<string, never>;
+  "inboundWebhooks.form.humanIneligibleNotice": Record<string, never>;
   "inboundWebhooks.form.labelControlChar": Record<string, never>;
   "inboundWebhooks.form.labelEmpty": Record<string, never>;
   "inboundWebhooks.form.labelTooLong": { max: string };
   "inboundWebhooks.form.limitsSummary": { daily: number; dailyPr: number; hourly: number };
   "inboundWebhooks.form.limitsTitle": Record<string, never>;
+  "inboundWebhooks.form.missingSelectedRepos": Record<string, never>;
   "inboundWebhooks.form.modeLegend": Record<string, never>;
   "inboundWebhooks.form.modeNativeDetail": Record<string, never>;
   "inboundWebhooks.form.modeNativeLabel": Record<string, never>;
@@ -21894,6 +21919,7 @@ export interface MessageArgs {
   "inboundWebhooks.form.namePlaceholder": Record<string, never>;
   "inboundWebhooks.form.noAutoMergeNotice": Record<string, never>;
   "inboundWebhooks.form.noAvailableChannels": Record<string, never>;
+  "inboundWebhooks.form.prReadinessBlocked": Record<string, never>;
   "inboundWebhooks.form.reposEmpty": Record<string, never>;
   "inboundWebhooks.form.reposLegend": Record<string, never>;
   "inboundWebhooks.form.reposNeedForPr": Record<string, never>;
@@ -21916,6 +21942,7 @@ export interface MessageArgs {
   "inboundWebhooks.form.stageOpenWorkLabel": Record<string, never>;
   "inboundWebhooks.form.stagePrDetail": Record<string, never>;
   "inboundWebhooks.form.stagePrLabel": Record<string, never>;
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": Record<string, never>;
   "inboundWebhooks.form.writePermMissing": Record<string, never>;
   "inboundWebhooks.form.writePermOk": Record<string, never>;
   "inboundWebhooks.notes.native1": Record<string, never>;

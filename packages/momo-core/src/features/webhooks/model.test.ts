@@ -25,7 +25,11 @@ import {
   formatWebhookFailureMessage,
   formatWebhookModeName,
   formatWebhookStatusChip,
+  hasExpandedAllowedRepos,
+  INBOUND_WEBHOOK_AUTOMATION_PROVIDED,
   installationReceiveUrl,
+  isExecutionRiskVerifiable,
+  isInboundWebhookAutomationProvided,
   isSelectableWebhookChannel,
   overlapSecondsForChoice,
   parseInboundDeliveries,
@@ -33,6 +37,7 @@ import {
   parseRevealedCredential,
   parseRevokedInstallation,
   parseTestWebhookSignal,
+  parseUpdatedInstallationWithAudit,
   requiredConfirmationsForSave,
   resolveAssigneeHuman,
   resolveReceiveUrl,
@@ -42,6 +47,7 @@ import {
   SERVER_LOCKED_EXCLUDED_PATHS,
   SIGNAL_DEFAULT_LIMITS,
   UNRESOLVABLE_RECEIVE_URL_NOTICE,
+  verifySavedWebhookAutomation,
   webhookCreatedLabel,
   WEBHOOK_DELIVERY_LOG_LIMIT,
   WEBHOOK_DELIVERY_RECORD_NOTE,
@@ -665,6 +671,7 @@ describe("execution risk classification, S7 confirmations & audit events", () =>
       channelIds: ["ch-1"],
       capabilities: [],
       brain: "external",
+      executionPlace: "external_connection",
     };
     const sameServerHermes: WebhookRosterCandidate = {
       id: "a-hermes",
@@ -675,7 +682,7 @@ describe("execution risk classification, S7 confirmations & audit events", () =>
       channelIds: ["ch-1"],
       capabilities: [],
       brain: "team_key",
-      executionPlace: "cohosted_hermes",
+      executionPlace: "same_server",
     };
     const controlledAgent: WebhookRosterCandidate = {
       id: "a-team",
@@ -686,6 +693,7 @@ describe("execution risk classification, S7 confirmations & audit events", () =>
       channelIds: ["ch-1"],
       capabilities: [],
       brain: "team_key",
+      executionPlace: "shared_runner",
     };
 
     expect(classifyAgentExecutionRisk(externalAgent)).toBe("external_host");
@@ -735,22 +743,39 @@ describe("defaults, PR guards, payloads (no auto-merge) & overlap", () => {
 
     const ready = evaluatePrStageReadiness({
       selectedRepoIds: [1],
-      repos: [{ repoId: 1, fullName: "org/app", private: true, branchProtectionVerified: true }],
-      writePermissionApproved: true,
+      repos: [
+        {
+          repoId: 1,
+          fullName: "org/app",
+          private: true,
+          writePermissionsAccepted: true,
+          branchProtectionVerified: true,
+        },
+      ],
     });
     expect(ready).toEqual({
       writePermissionApproved: true,
       allSelectedReposProtected: true,
       hasSelectedRepos: true,
+      missingRepoIds: [],
+      canEnablePrStage: true,
     });
 
     const missingWrite = evaluatePrStageReadiness({
       selectedRepoIds: [1],
-      repos: [{ repoId: 1, fullName: "org/app", private: true, branchProtectionVerified: false }],
-      writePermissionApproved: false,
+      repos: [
+        {
+          repoId: 1,
+          fullName: "org/app",
+          private: true,
+          writePermissionsAccepted: false,
+          branchProtectionVerified: false,
+        },
+      ],
     });
     expect(missingWrite.writePermissionApproved).toBe(false);
     expect(missingWrite.allSelectedReposProtected).toBe(false);
+    expect(missingWrite.canEnablePrStage).toBe(false);
   });
 
   it("keeps manual create minimal and never emits autoMerge in PR payloads", () => {
@@ -874,5 +899,319 @@ describe("English locale copy contains 0 Hangul characters", () => {
       overlapSeconds: 0,
     });
     expect(JSON.stringify(rows)).not.toMatch(HANGUL_RE);
+  });
+});
+
+describe("security review High #1~#5 core regressions", () => {
+  it("High #1: real server channel memberIds: [] uses roster viewerChannelIds/channelIds, workspace match, and external approvedChannelIds", () => {
+    const ME = "mem-admin-1";
+    // Real server sends memberIds: [] for all non-DM channels
+    expect(
+      isSelectableWebhookChannel(
+        { id: "ch-priv-joined", workspaceId: WORKSPACE, kind: "private", name: "ops", memberIds: [] },
+        ME,
+        { workspaceId: WORKSPACE, viewerChannelIds: ["ch-priv-joined"] }
+      )
+    ).toBe(true);
+    expect(
+      isSelectableWebhookChannel(
+        { id: "ch-priv-outside", workspaceId: WORKSPACE, kind: "private", name: "secret", memberIds: [] },
+        ME,
+        { workspaceId: WORKSPACE, viewerChannelIds: ["ch-priv-joined"] }
+      )
+    ).toBe(false);
+    // Missing/empty membership fails closed (never assumes joined)
+    expect(
+      isSelectableWebhookChannel(
+        { id: "ch-priv-empty", workspaceId: WORKSPACE, kind: "private", name: "secret", memberIds: [] },
+        ME
+      )
+    ).toBe(false);
+    // Cross-workspace channel rejected
+    expect(
+      isSelectableWebhookChannel(
+        { id: "ch-other-ws", workspaceId: "other-ws", kind: "public", name: "other", memberIds: [] },
+        ME,
+        { workspaceId: WORKSPACE, viewerChannelIds: ["ch-other-ws"] }
+      )
+    ).toBe(false);
+
+    const unjoinedAgent: WebhookRosterCandidate = {
+      id: "agent-unjoined",
+      workspaceId: WORKSPACE,
+      kind: "agent",
+      status: "active",
+      displayName: "Unjoined Bot",
+      handle: "unjoined",
+      channelIds: [],
+      capabilities: [],
+      brain: "team_key",
+      executionPlace: "shared_runner",
+    };
+    const unjoinedHuman: WebhookRosterCandidate = {
+      id: "human-unjoined",
+      workspaceId: WORKSPACE,
+      kind: "human",
+      status: "active",
+      displayName: "Unjoined Human",
+      handle: "unjoinedh",
+      role: "member",
+      channelIds: [],
+      capabilities: [],
+    };
+    const foreignAgent: WebhookRosterCandidate = {
+      ...unjoinedAgent,
+      id: "agent-foreign",
+      workspaceId: "other-ws",
+      channelIds: ["ch-qa"],
+    };
+    const externalAgent: WebhookRosterCandidate = {
+      ...unjoinedAgent,
+      id: "agent-ext",
+      channelIds: ["ch-qa"],
+      brain: "external",
+      executionPlace: "external_connection",
+    };
+
+    expect(eligibleAgentsForChannel([unjoinedAgent, foreignAgent], "ch-qa", { workspaceId: WORKSPACE })).toEqual([]);
+    expect(eligibleHumansForChannel([unjoinedHuman], "ch-qa", { workspaceId: WORKSPACE })).toEqual([]);
+
+    // External connection without approvedChannelIds or non-active connection -> excluded
+    expect(
+      eligibleAgentsForChannel([externalAgent], "ch-qa", {
+        workspaceId: WORKSPACE,
+        hostedConnections: [],
+      })
+    ).toEqual([]);
+    expect(
+      eligibleAgentsForChannel([externalAgent], "ch-qa", {
+        workspaceId: WORKSPACE,
+        hostedConnections: [
+          { agentMemberId: "agent-ext", status: "detected", approvedChannelIds: ["ch-qa"] },
+        ],
+      })
+    ).toEqual([]);
+    // External connection with active approvedChannelIds containing channel -> included
+    expect(
+      eligibleAgentsForChannel([externalAgent], "ch-qa", {
+        workspaceId: WORKSPACE,
+        hostedConnections: [
+          { agentMemberId: "agent-ext", status: "active", approvedChannelIds: ["ch-qa"] },
+        ],
+      }).map((a) => a.id)
+    ).toEqual(["agent-ext"]);
+  });
+
+  it("High #2: classifies real server executionPlace values and blocks unknown/missing/legacy names", () => {
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key", executionPlace: "same_server" })
+    ).toBe("same_server_tool_unrestricted");
+    expect(
+      classifyAgentExecutionRisk({ brain: "subscription", executionPlace: "local_machine" })
+    ).toBe("external_host");
+    expect(
+      classifyAgentExecutionRisk({ brain: "external", executionPlace: "external_connection" })
+    ).toBe("external_host");
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key", executionPlace: "shared_runner" })
+    ).toBe("server_controlled");
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key", executionPlace: "dedicated_runner" })
+    ).toBe("server_controlled");
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key", executionPlace: "shared_runner", toolRestricted: false })
+    ).toBe("same_server_tool_unrestricted");
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key", executionPlace: "shared_runner", authLocation: "hermes" })
+    ).toBe("same_server_tool_unrestricted");
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key", executionPlace: "cohosted_hermes" })
+    ).toBe("unknown");
+    expect(
+      classifyAgentExecutionRisk({ brain: "team_key" })
+    ).toBe("unknown");
+    expect(isExecutionRiskVerifiable({ brain: "team_key", executionPlace: "cohosted_hermes" })).toBe(false);
+    expect(isExecutionRiskVerifiable({ brain: "team_key" })).toBe(false);
+    expect(isExecutionRiskVerifiable({ brain: "team_key", executionPlace: "same_server" })).toBe(true);
+  });
+
+  it("High #3: enforces per-installation writePermissionsAccepted, missing repos, allowlist expansion re-confirm, and non-PR allowlist stripping", () => {
+    // Missing repo in allowlist fails readiness
+    const missingReadiness = evaluatePrStageReadiness({
+      selectedRepoIds: [1, 999],
+      repos: [
+        {
+          repoId: 1,
+          fullName: "org/app",
+          private: true,
+          writePermissionsAccepted: true,
+          branchProtectionVerified: true,
+        },
+      ],
+    });
+    expect(missingReadiness.missingRepoIds).toEqual([999]);
+    expect(missingReadiness.allSelectedReposProtected).toBe(false);
+    expect(missingReadiness.canEnablePrStage).toBe(false);
+
+    // Per-installation writePermissionsAccepted: one false blocks readiness even if another is true
+    const mixedInstallations = evaluatePrStageReadiness({
+      selectedRepoIds: [1, 2],
+      repos: [
+        {
+          repoId: 1,
+          fullName: "org-a/app",
+          private: true,
+          installationId: 10,
+          writePermissionsAccepted: true,
+          branchProtectionVerified: true,
+        },
+        {
+          repoId: 2,
+          fullName: "org-b/app",
+          private: true,
+          installationId: 11,
+          writePermissionsAccepted: false,
+          branchProtectionVerified: true,
+        },
+      ],
+    });
+    expect(mixedInstallations.writePermissionApproved).toBe(false);
+    expect(mixedInstallations.canEnablePrStage).toBe(false);
+
+    // Expanding allowlist requires fresh PR confirmation even when alreadyConfirmedPr is true
+    expect(hasExpandedAllowedRepos([1], [1])).toBe(false);
+    expect(hasExpandedAllowedRepos([1], [1, 2])).toBe(true);
+    const expandedConfirm = requiredConfirmationsForSave({
+      assignedAgent: {
+        id: "a1",
+        kind: "agent",
+        status: "active",
+        displayName: "Bot",
+        handle: "bot",
+        channelIds: ["ch-1"],
+        capabilities: [],
+        brain: "team_key",
+        executionPlace: "shared_runner",
+      },
+      automationStage: "pull_request",
+      alreadyConfirmedPr: true,
+      previousAllowedRepoIds: [1],
+      allowedRepoIds: [1, 2],
+    });
+    expect(expandedConfirm.needsPrConfirm).toBe(true);
+
+    // Non-PR stages never emit allowedRepoIds
+    const openWorkPayload = buildCreateWebhookPayload({
+      channelId: "ch-1",
+      mode: "raw_json",
+      label: "Open Work",
+      assignedAgentId: "agent-1",
+      automationStage: "open_work",
+      allowedRepoIds: [101],
+    });
+    expect(openWorkPayload.allowedRepoIds).toBeUndefined();
+
+    const notifyPayload = buildUpdateWebhookPayload({
+      automationStage: "notify_only",
+      allowedRepoIds: [101],
+    });
+    expect(notifyPayload.allowedRepoIds).toEqual([]);
+  });
+
+  it("High #5: defaults automation surface to disabled and verifies server-persisted automation + 1 audit per confirmation", () => {
+    expect(INBOUND_WEBHOOK_AUTOMATION_PROVIDED).toBe(false);
+    expect(isInboundWebhookAutomationProvided()).toBe(false);
+
+    // Server dropped automation fields on POST -> mismatch detected
+    const dropped = parseRevealedCredential({
+      installation: installationWire(),
+      keyId: "key-1",
+      secret: SECRET,
+      url: `/v1/webhooks/${WORKSPACE}/019f9b10-0000-7000-8000-0000000009a1`,
+    });
+    const mismatches = verifySavedWebhookAutomation({
+      requested: {
+        assignedAgentId: "agent-1",
+        assignedHumanId: "human-1",
+        automationStage: "pull_request",
+        allowedRepoIds: [501],
+        confirmations: {
+          externalExecutionConfirmed: true,
+          prStageConfirmed: true,
+        },
+      },
+      saved: dropped.installation,
+      recordedAuditEvents: dropped.recordedAuditEvents,
+    });
+    expect(mismatches).toContain("assigned_agent_mismatch");
+    expect(mismatches).toContain("automation_stage_mismatch");
+    expect(mismatches).toContain("allowed_repos_mismatch");
+    expect(mismatches).toContain("external_confirm_unrecorded");
+    expect(mismatches).toContain("pr_confirm_unrecorded");
+
+    // Server echoed all fields and 1 audit event each -> 0 mismatches
+    const verified = parseRevealedCredential({
+      installation: installationWire({
+        assignedAgentId: "agent-1",
+        assignedHumanId: "human-1",
+        automationStage: "pull_request",
+        allowedRepoIds: [501],
+        executionSiteConfirmedAtMs: 1_754_700_000_000,
+        prStageConfirmedAtMs: 1_754_700_000_000,
+      }),
+      keyId: "key-2",
+      secret: SECRET,
+      url: `/v1/webhooks/${WORKSPACE}/019f9b10-0000-7000-8000-0000000009a1`,
+      confirmations: {
+        auditEvents: [
+          "webhook.execution_site.confirmed",
+          "webhook.pr_stage.confirmed",
+        ],
+      },
+    });
+    expect(
+      verifySavedWebhookAutomation({
+        requested: {
+          assignedAgentId: "agent-1",
+          assignedHumanId: "human-1",
+          automationStage: "pull_request",
+          allowedRepoIds: [501],
+          confirmations: {
+            externalExecutionConfirmed: true,
+            prStageConfirmed: true,
+          },
+        },
+        saved: verified.installation,
+        recordedAuditEvents: verified.recordedAuditEvents,
+      })
+    ).toEqual([]);
+
+    // PATCH parser preserves audit events and catches duplicate/missing audit
+    const updated = parseUpdatedInstallationWithAudit(
+      {
+        installation: installationWire({
+          assignedAgentId: "agent-1",
+          automationStage: "pull_request",
+          allowedRepoIds: [501],
+          prStageConfirmedAtMs: 1_754_700_000_000,
+        }),
+        confirmations: {
+          auditEvents: ["webhook.pr_stage.confirmed", "webhook.pr_stage.confirmed"],
+        },
+      },
+      "019f9b10-0000-7000-8000-0000000009a1"
+    );
+    expect(
+      verifySavedWebhookAutomation({
+        requested: {
+          assignedAgentId: "agent-1",
+          automationStage: "pull_request",
+          allowedRepoIds: [501],
+          confirmations: { prStageConfirmed: true },
+        },
+        saved: updated.installation,
+        recordedAuditEvents: updated.recordedAuditEvents,
+      })
+    ).toEqual(["pr_confirm_unrecorded"]);
   });
 });

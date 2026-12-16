@@ -6070,6 +6070,12 @@ export const catalog: MessageCatalog = {
       "value": "Confirmer cree 1 ligne d'audit PR. Annuler n'applique aucun changement."
     }
   ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "Tous les dépôts sélectionnés doivent disposer de l'autorisation d'écriture acceptée et d'une protection de branche vérifiée avant de confirmer l'étape PR."
+    }
+  ],
   "inboundWebhooks.confirm.prCommit": [
     {
       "type": 0,
@@ -6122,6 +6128,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible de mettre a jour l'acceptation."
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "L'adresse a été créée, mais le serveur n'a pas enregistré les réglages automatiques ni l'audit de confirmation. Ne créez pas de doublon ; enregistrez cette adresse unique ci-dessous ou révoquez-la dans la liste."
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les réglages automatiques mis à jour ou l'audit de confirmation dans la réponse du serveur. Rechargez la liste pour vérifier l'état actuel."
     }
   ],
   "inboundWebhooks.error.create": [
@@ -6232,6 +6250,12 @@ export const catalog: MessageCatalog = {
       "value": "Assignez au plus 1 agent actif par adresse. Laissez vide pour une reception manuelle."
     }
   ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "L'agent sélectionné n'est plus éligible pour ce canal. Choisissez un autre agent ou aucun agent avant d'enregistrer."
+    }
+  ],
   "inboundWebhooks.form.agentLabel": [
     {
       "type": 0,
@@ -6322,6 +6346,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reglages d'automatisation"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "Ce serveur prend uniquement en charge les adresses de réception manuelle. L'attribution d'un agent et l'exécution automatique ne sont pas encore disponibles ici."
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -6432,6 +6462,12 @@ export const catalog: MessageCatalog = {
       "value": "ticket.id"
     }
   ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "La personne sélectionnée n'est plus membre actif de ce canal. Choisissez un autre responsable."
+    }
+  ],
   "inboundWebhooks.form.labelControlChar": [
     {
       "type": 0,
@@ -6491,6 +6527,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Plafonds par defaut"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "Un ou plusieurs dépôts de la liste autorisée ne figurent plus dans la liste connectée. Vérifiez votre sélection avant d'enregistrer."
     }
   ],
   "inboundWebhooks.form.modeLegend": [
@@ -6571,6 +6613,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucun canal disponible"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "Pour enregistrer l'étape PR, sélectionnez au moins un dépôt connecté avec l'autorisation d'écriture acceptée et la protection de branche vérifiée."
     }
   ],
   "inboundWebhooks.form.reposEmpty": [
@@ -6703,6 +6751,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Jusqu'a la PR"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier le lieu d'exécution de cet agent ; il ne peut donc pas être enregistré comme responsable."
     }
   ],
   "inboundWebhooks.form.writePermMissing": [

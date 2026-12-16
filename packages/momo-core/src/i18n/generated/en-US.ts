@@ -23538,6 +23538,12 @@ export const catalog: MessageCatalog = {
       "value": "Confirming records 1 PR-stage audit entry. Canceling makes 0 changes."
     }
   ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "All selected repositories must have write permission accepted and branch protection verified before confirming the Pull Request stage."
+    }
+  ],
   "inboundWebhooks.confirm.prCommit": [
     {
       "type": 0,
@@ -23590,6 +23596,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Could not update assignee acceptance."
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "The address was created, but the server did not save the automation settings or confirmation audit. Do not create a duplicate; save this one-time address below or revoke it from the list."
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "Could not verify the updated automation settings or confirmation audit in the server response. Reload the list to check the current state."
     }
   ],
   "inboundWebhooks.error.create": [
@@ -23700,6 +23718,12 @@ export const catalog: MessageCatalog = {
       "value": "Assign at most 1 active agent per address. Leave empty for manual receive only."
     }
   ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "The selected agent is no longer eligible for this channel. Choose another agent or select no agent before saving."
+    }
+  ],
   "inboundWebhooks.form.agentLabel": [
     {
       "type": 0,
@@ -23790,6 +23814,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Automation settings"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "This server supports manual incoming addresses only. Assigning an agent and automatic execution cannot be opened here yet."
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -23900,6 +23930,12 @@ export const catalog: MessageCatalog = {
       "value": "ticket.id"
     }
   ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "The selected person is no longer an active member of this channel. Choose another assignee."
+    }
+  ],
   "inboundWebhooks.form.labelControlChar": [
     {
       "type": 0,
@@ -23959,6 +23995,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Default ceilings"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "One or more repositories in the allowlist are no longer found in the connected list. Review your repository selection before saving."
     }
   ],
   "inboundWebhooks.form.modeLegend": [
@@ -24039,6 +24081,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No eligible channels available"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "To save the Pull Request stage, select at least one connected repository with both write permission accepted and branch protection verified."
     }
   ],
   "inboundWebhooks.form.reposEmpty": [
@@ -24171,6 +24219,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Up to PR"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "Cannot verify this agent's execution site, so it cannot be saved as the assigned agent."
     }
   ],
   "inboundWebhooks.form.writePermMissing": [

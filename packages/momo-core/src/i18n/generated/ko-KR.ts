@@ -21339,6 +21339,12 @@ export const catalog: MessageCatalog = {
       "value": "확인하면 PR까지 단계 확인 감사 기록 1건이 남아요. 취소하면 아무것도 바뀌지 않아요."
     }
   ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "선택한 모든 저장소의 쓰기 승인과 가지 보호가 확인되어야 PR까지 단계를 확정할 수 있어요."
+    }
+  ],
   "inboundWebhooks.confirm.prCommit": [
     {
       "type": 0,
@@ -21391,6 +21397,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "담당 사람 수락 상태를 바꾸지 못했어요."
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "주소는 만들어졌지만 서버가 자동 실행 설정이나 확인 감사를 저장하지 않았어요. 중복으로 다시 만들지 말고 아래 일회용 주소를 저장하거나 목록에서 폐기하세요."
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "서버 응답에서 바꾼 자동 실행 설정이나 확인 감사를 확인하지 못했어요. 목록을 새로 불러 상태를 확인하세요."
     }
   ],
   "inboundWebhooks.error.create": [
@@ -21501,6 +21519,12 @@ export const catalog: MessageCatalog = {
       "value": "주소 하나에 활성 에이전트를 최대 1명까지 지정할 수 있어요. 비워 두면 수동 수신으로 동작해요."
     }
   ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "고른 담당 에이전트가 이 채널의 자격을 잃었어요. 다른 담당을 고르거나 담당 없음으로 바꾼 뒤 저장하세요."
+    }
+  ],
   "inboundWebhooks.form.agentLabel": [
     {
       "type": 0,
@@ -21591,6 +21615,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "자동 실행 설정"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 수동 수신 주소만 만들고 관리할 수 있어요. 담당 에이전트 지정과 자동 실행 설정은 여기서 아직 열 수 없어요."
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -21701,6 +21731,12 @@ export const catalog: MessageCatalog = {
       "value": "ticket.id"
     }
   ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "고른 담당 사람이 이 채널의 활성 멤버가 아니에요. 담당 사람을 다시 고르세요."
+    }
+  ],
   "inboundWebhooks.form.labelControlChar": [
     {
       "type": 0,
@@ -21764,6 +21800,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기본 상한"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "허용 목록에 있던 저장소 중 연결 목록에서 확인되지 않는 항목이 있어요. 저장소 선택을 다시 확인한 뒤 저장하세요."
     }
   ],
   "inboundWebhooks.form.modeLegend": [
@@ -21844,6 +21886,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "받을 수 있는 채널이 없어요"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "PR까지 단계를 저장하려면 연결된 저장소를 1개 이상 고르고, 선택한 모든 저장소의 쓰기 승인과 가지 보호가 확인되어야 해요."
     }
   ],
   "inboundWebhooks.form.reposEmpty": [
@@ -21976,6 +22024,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "PR까지"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "이 에이전트의 실행 자리를 확인하지 못해 담당으로 저장할 수 없어요."
     }
   ],
   "inboundWebhooks.form.writePermMissing": [

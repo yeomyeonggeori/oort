@@ -72,6 +72,7 @@ export interface WebhookConfirmationsInput {
   externalExecutionConfirmed?: boolean;
   prStageConfirmed?: boolean;
   prWorkflowSecretsConfirmed?: boolean;
+  confirmedRepoIds?: readonly number[];
   auditEvents?: readonly WebhookConfirmationAuditEvent[];
 }
 
@@ -110,10 +111,18 @@ export function buildCreateWebhookPayload(input: CreateWebhookInput): Record<str
       payload.groupKeyPath = input.groupKeyPath.trim();
     }
     if (input.automationStage) payload.automationStage = input.automationStage;
-    if (input.allowedRepoIds && input.allowedRepoIds.length > 0) {
+    if (
+      input.automationStage === "pull_request" &&
+      input.allowedRepoIds &&
+      input.allowedRepoIds.length > 0
+    ) {
       payload.allowedRepoIds = [...input.allowedRepoIds];
     }
-    if (input.excludedPaths && input.excludedPaths.length > 0) {
+    if (
+      input.automationStage === "pull_request" &&
+      input.excludedPaths &&
+      input.excludedPaths.length > 0
+    ) {
       payload.excludedPaths = [...input.excludedPaths];
     }
     if (input.confirmations) {
@@ -126,6 +135,12 @@ export function buildCreateWebhookPayload(input: CreateWebhookInput): Record<str
       }
       if (input.confirmations.prWorkflowSecretsConfirmed) {
         conf.prWorkflowSecretsConfirmed = true;
+      }
+      if (
+        input.confirmations.confirmedRepoIds &&
+        input.confirmations.confirmedRepoIds.length > 0
+      ) {
+        conf.confirmedRepoIds = [...input.confirmations.confirmedRepoIds];
       }
       if (input.confirmations.auditEvents && input.confirmations.auditEvents.length > 0) {
         conf.auditEvents = [...input.confirmations.auditEvents];
@@ -180,8 +195,18 @@ export function buildUpdateWebhookPayload(input: UpdateWebhookInput): Record<str
         : input.groupKeyPath.trim();
   }
   if (input.automationStage !== undefined) payload.automationStage = input.automationStage;
-  if (input.allowedRepoIds !== undefined) payload.allowedRepoIds = [...input.allowedRepoIds];
-  if (input.excludedPaths !== undefined) payload.excludedPaths = [...input.excludedPaths];
+  if (input.allowedRepoIds !== undefined) {
+    payload.allowedRepoIds =
+      input.automationStage !== undefined && input.automationStage !== "pull_request"
+        ? []
+        : [...input.allowedRepoIds];
+  }
+  if (input.excludedPaths !== undefined) {
+    payload.excludedPaths =
+      input.automationStage !== undefined && input.automationStage !== "pull_request"
+        ? []
+        : [...input.excludedPaths];
+  }
   if (input.confirmations) {
     const conf: Record<string, unknown> = {};
     if (input.confirmations.externalExecutionConfirmed) {
@@ -192,6 +217,12 @@ export function buildUpdateWebhookPayload(input: UpdateWebhookInput): Record<str
     }
     if (input.confirmations.prWorkflowSecretsConfirmed) {
       conf.prWorkflowSecretsConfirmed = true;
+    }
+    if (
+      input.confirmations.confirmedRepoIds &&
+      input.confirmations.confirmedRepoIds.length > 0
+    ) {
+      conf.confirmedRepoIds = [...input.confirmations.confirmedRepoIds];
     }
     if (input.confirmations.auditEvents && input.confirmations.auditEvents.length > 0) {
       conf.auditEvents = [...input.confirmations.auditEvents];

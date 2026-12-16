@@ -5750,6 +5750,12 @@ export const catalog: MessageCatalog = {
       "value": "確認後記錄 1 筆 PR 階段稽核紀錄；取消則不做任何變更。"
     }
   ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "確認 PR 階段前，所選全部儲存庫都必須已通過寫入權限核准並驗證分支保護。"
+    }
+  ],
   "inboundWebhooks.confirm.prCommit": [
     {
       "type": 0,
@@ -5802,6 +5808,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法更新負責人接受狀態。"
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "位址已建立，但伺服器未儲存自動執行設定或確認稽核。請勿重複建立，先儲存下方一次性位址或在清單中撤銷。"
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "無法從伺服器回應中確認已更新的自動執行設定或確認稽核。請重新載入清單檢查目前狀態。"
     }
   ],
   "inboundWebhooks.error.create": [
@@ -5912,6 +5930,12 @@ export const catalog: MessageCatalog = {
       "value": "每個位址最多指定 1 名啟用代理，留空則為手動接收。"
     }
   ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "所選負責智能體已不符合該頻道資格。請改選其他智能體或設為無負責人後再儲存。"
+    }
+  ],
   "inboundWebhooks.form.agentLabel": [
     {
       "type": 0,
@@ -6006,6 +6030,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自動執行設定"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "目前伺服器僅支援建立與管理手動接收位址，暫不支援在此開啟負責智能體與自動執行設定。"
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -6116,6 +6146,12 @@ export const catalog: MessageCatalog = {
       "value": "ticket.id"
     }
   ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "所選負責人已不是該頻道的活躍成員，請重新選擇負責人。"
+    }
+  ],
   "inboundWebhooks.form.labelControlChar": [
     {
       "type": 0,
@@ -6179,6 +6215,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "預設上限"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "允許清單中有儲存庫未在已連線清單中找到，請重新核對儲存庫選擇後再儲存。"
     }
   ],
   "inboundWebhooks.form.modeLegend": [
@@ -6259,6 +6301,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "沒有可用頻道"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "儲存 PR 階段前，請至少選擇一個已連線儲存庫，並確保所選全部儲存庫皆已核准寫入權限且通過分支保護驗證。"
     }
   ],
   "inboundWebhooks.form.reposEmpty": [
@@ -6391,6 +6439,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "直到 PR"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "無法確認此智能體的執行位置，不能儲存為負責智能體。"
     }
   ],
   "inboundWebhooks.form.writePermMissing": [

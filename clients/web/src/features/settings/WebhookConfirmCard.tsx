@@ -1,27 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
+import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 export type WebhookConfirmStep = "external" | "pull_request";
 
 /**
  * S7 확인 카드: 바깥 실행 자리 확인과 PR까지 확인을 명확히 구분한다.
- * 취소(또는 Esc) 시 변경 0건, 확인 시 각 확인 유형별로 감사 1건을 기록하도록 호출부에 전달한다.
+ * - `confirmationKey`가 바뀌면 비밀 확인란을 반드시 초기화한다.
+ * - 전송 중(`submitting`)에는 다시 확인하거나 취소(Esc 포함)할 수 없다.
+ * - 쓰기 승인 또는 가지 보호가 미확인 상태면 PR까지 확인을 확정할 수 없다.
  */
 export function WebhookConfirmCard({
+  confirmationKey,
   step,
   agentName,
   writePermissionApproved,
   branchProtectionVerified,
+  busy = false,
+  submitting = false,
   onConfirmExternal,
   onConfirmPr,
   onCancel,
 }: {
+  confirmationKey: string;
   step: WebhookConfirmStep;
   agentName: string;
   writePermissionApproved: boolean;
   branchProtectionVerified: boolean;
+  busy?: boolean;
+  submitting?: boolean;
   onConfirmExternal: () => void;
   onConfirmPr: () => void;
   onCancel: () => void;
@@ -31,13 +40,17 @@ export function WebhookConfirmCard({
   const [secretsError, setSecretsError] = useState(false);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
 
-  useEscapeLayer(true, onCancel);
+  useEscapeLayer(!submitting, onCancel);
 
   useEffect(() => {
     setSecretsChecked(false);
     setSecretsError(false);
     cancelRef.current?.focus();
-  }, [step]);
+  }, [step, confirmationKey]);
+
+  const commitLocked = busy || submitting;
+  const cancelLocked = submitting;
+  const prGuardsMet = writePermissionApproved && branchProtectionVerified;
 
   if (step === "external") {
     return (
@@ -65,17 +78,30 @@ export function WebhookConfirmCard({
           <Button
             type="button"
             size="sm"
-            onClick={onConfirmExternal}
+            aria-disabled={commitLocked || undefined}
+            aria-busy={submitting || undefined}
+            className={cn(commitLocked && "opacity-50")}
+            onClick={() => {
+              if (commitLocked) return;
+              onConfirmExternal();
+            }}
             data-testid="webhook-confirm-external-commit"
           >
-            {formatMessage("inboundWebhooks.confirm.externalCommit")}
+            {submitting
+              ? formatMessage("inboundWebhooks.form.saving")
+              : formatMessage("inboundWebhooks.confirm.externalCommit")}
           </Button>
           <Button
             type="button"
             size="sm"
             variant="ghost"
             ref={cancelRef}
-            onClick={onCancel}
+            aria-disabled={cancelLocked || undefined}
+            className={cn(cancelLocked && "opacity-50")}
+            onClick={() => {
+              if (cancelLocked) return;
+              onCancel();
+            }}
             data-testid="webhook-confirm-external-cancel"
           >
             {formatMessage("inboundWebhooks.confirm.cancel")}
@@ -91,6 +117,7 @@ export function WebhookConfirmCard({
   const branchStatus = branchProtectionVerified
     ? formatMessage("inboundWebhooks.form.branchProtectionOk")
     : formatMessage("inboundWebhooks.form.branchProtectionUnknown");
+  const prCommitLocked = commitLocked || !prGuardsMet;
 
   return (
     <div
@@ -111,11 +138,18 @@ export function WebhookConfirmCard({
           branchStatus,
         })}
       </p>
+      {!prGuardsMet && (
+        <p className="break-keep text-meta text-danger" role="alert">
+          {formatMessage("inboundWebhooks.confirm.prBlockedReason")}
+        </p>
+      )}
       <label className="flex min-w-0 cursor-pointer items-start gap-2 rounded-sm border border-line p-3 hover:bg-surface-hover active:bg-surface-pressed">
         <input
           type="checkbox"
           checked={secretsChecked}
+          disabled={submitting}
           onChange={(event) => {
+            if (submitting) return;
             setSecretsChecked(event.target.checked);
             if (event.target.checked) setSecretsError(false);
           }}
@@ -138,7 +172,11 @@ export function WebhookConfirmCard({
         <Button
           type="button"
           size="sm"
+          aria-disabled={prCommitLocked || undefined}
+          aria-busy={submitting || undefined}
+          className={cn(prCommitLocked && "opacity-50")}
           onClick={() => {
+            if (prCommitLocked) return;
             if (!secretsChecked) {
               setSecretsError(true);
               return;
@@ -147,14 +185,21 @@ export function WebhookConfirmCard({
           }}
           data-testid="webhook-confirm-pr-commit"
         >
-          {formatMessage("inboundWebhooks.confirm.prCommit")}
+          {submitting
+            ? formatMessage("inboundWebhooks.form.saving")
+            : formatMessage("inboundWebhooks.confirm.prCommit")}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="ghost"
           ref={cancelRef}
-          onClick={onCancel}
+          aria-disabled={cancelLocked || undefined}
+          className={cn(cancelLocked && "opacity-50")}
+          onClick={() => {
+            if (cancelLocked) return;
+            onCancel();
+          }}
           data-testid="webhook-confirm-pr-cancel"
         >
           {formatMessage("inboundWebhooks.confirm.cancel")}

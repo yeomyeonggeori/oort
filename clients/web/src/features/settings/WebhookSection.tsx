@@ -40,6 +40,8 @@ import {
   formatWebhookModeName,
   formatWebhookStatusChip,
   installationReceiveUrl,
+  isExecutionRiskVerifiable,
+  isInboundWebhookAutomationProvided,
   isSelectableWebhookChannel,
   isUrlSecretMode,
   isWebhookOperatorDenied,
@@ -50,12 +52,15 @@ import {
   parseRevokedInstallation,
   parseTestWebhookSignal,
   parseUpdatedInstallation,
+  parseUpdatedInstallationWithAudit,
   requiredConfirmationsForSave,
   resolveAssigneeHuman,
   resolveReceiveUrl,
+  verifySavedWebhookAutomation,
   webhookLabelIssue,
   webhookModeChoices,
   WEBHOOK_LABEL_MAX,
+  type PrRepoCandidate,
   type RevealedWebhookCredential,
   type TestWebhookSignalResult,
   type WebhookInstallation,
@@ -81,6 +86,7 @@ import {
   purgeWebhookCredentials,
   webhookDeliveriesQueryKey,
   webhookGithubReposQuery,
+  webhookHostedConnectionsQuery,
   webhookListQuery,
   webhookListQueryKey,
 } from "./webhookCredentialScope";
@@ -107,6 +113,14 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 interface Revealed {
   credential: RevealedWebhookCredential;
   from: "create" | "rotate";
+  automationMismatch?: boolean;
+}
+
+class AutomationUpdateMismatchError extends Error {
+  constructor() {
+    super("automation_update_mismatch");
+    this.name = "AutomationUpdateMismatchError";
+  }
 }
 
 interface RotateVariables {
@@ -116,8 +130,14 @@ interface RotateVariables {
 }
 
 interface PendingSaveConfirmation {
+  confirmationKey: string;
   mode: "create" | "edit";
+  channelId: string;
   installationId?: string;
+  assignedAgentId: string;
+  assignedHumanId: string;
+  automationStage: WebhookAutomationDraft["automationStage"];
+  allowedRepoIds: number[];
   createInput?: CreateWebhookInput;
   updateInput?: UpdateWebhookInput;
   agentName: string;
@@ -128,6 +148,65 @@ interface PendingSaveConfirmation {
   confirmedExternal: boolean;
   confirmedPr: boolean;
   step: WebhookConfirmStep;
+  submitting: boolean;
+}
+
+function buildConfirmationKey(params: {
+  mode: "create" | "edit";
+  channelId: string;
+  installationId?: string;
+  webhookMode?: WebhookMode;
+  label?: string;
+  draft: WebhookAutomationDraft;
+}): string {
+  const sortedRepos = [...params.draft.allowedRepoIds].sort((a, b) => a - b);
+  return JSON.stringify({
+    mode: params.mode,
+    channelId: params.channelId,
+    installationId: params.installationId ?? "",
+    webhookMode: params.webhookMode ?? "",
+    label: params.label ?? "",
+    assignedAgentId: params.draft.assignedAgentId,
+    assignedHumanId: params.draft.assignedHumanId,
+    signalType: params.draft.signalType,
+    signalSeverity: params.draft.signalSeverity,
+    groupKeyPath: params.draft.groupKeyPath.trim(),
+    automationStage: params.draft.automationStage,
+    allowedRepoIds: sortedRepos,
+    excludedPaths: normalizeExcludedPaths(params.draft.excludedPathsText),
+  });
+}
+
+function isDraftValidForChannel(params: {
+  channelId: string;
+  draft: WebhookAutomationDraft;
+  agents: readonly WebhookRosterCandidate[];
+  humans: readonly WebhookRosterCandidate[];
+  eligibleChannels: readonly { id: string }[];
+  githubRepos: readonly PrRepoCandidate[];
+}): boolean {
+  if (!params.eligibleChannels.some((c) => c.id === params.channelId)) {
+    return false;
+  }
+  if (!params.draft.assignedAgentId) return true;
+  const assignedAgent =
+    params.agents.find((a) => a.id === params.draft.assignedAgentId) ?? null;
+  if (!assignedAgent) return false;
+  if (!isExecutionRiskVerifiable(assignedAgent)) return false;
+  if (
+    params.draft.assignedHumanId !== "" &&
+    !params.humans.some((h) => h.id === params.draft.assignedHumanId)
+  ) {
+    return false;
+  }
+  if (params.draft.automationStage === "pull_request") {
+    const readiness = evaluatePrStageReadiness({
+      selectedRepoIds: params.draft.allowedRepoIds,
+      repos: params.githubRepos,
+    });
+    return readiness.canEnablePrStage;
+  }
+  return true;
 }
 
 function emptyAutomationDraft(): WebhookAutomationDraft {
@@ -195,6 +274,8 @@ export function WebhookSection({
 
   const revealRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLInputElement | null>(null);
+  const confirmSubmittingRef = useRef(false);
+  const automationSupported = isInboundWebhookAutomationProvided();
 
   useEffect(() => {
     if (revealed && revealRef.current) {
@@ -221,14 +302,30 @@ export function WebhookSection({
   );
 
   const operatorAllowed = canManageInboundWebhooks(callerMember);
+  const viewerChannelIds = callerMember?.channelIds;
+
+  const hostedConnectionsQuery = useQuery(
+    webhookHostedConnectionsQuery(
+      workspaceId,
+      automationSupported && operatorAllowed && !webhooks.isPending && !webhooks.isError
+    )
+  );
+  const hostedConnections = useMemo(
+    () => hostedConnectionsQuery.data ?? [],
+    [hostedConnectionsQuery.data]
+  );
 
   // DM · 그룹 DM · 기밀 채널 · 보관 채널 · 미가입 비공개 채널은 0건으로 걸러낸다.
+  // 비공개 채널 가입 여부는 channels.memberIds([]) 대신 활성 명부의 viewerChannelIds를 쓴다.
   const eligibleChannels = useMemo(
     () =>
       groups.channels.filter((channel) =>
-        isSelectableWebhookChannel(channel, memberId)
+        isSelectableWebhookChannel(channel, memberId, {
+          workspaceId,
+          viewerChannelIds,
+        })
       ),
-    [groups.channels, memberId]
+    [groups.channels, memberId, workspaceId, viewerChannelIds]
   );
 
   const channelChoices = useMemo(
@@ -240,37 +337,38 @@ export function WebhookSection({
     [eligibleChannels, formatMessage, directory, memberId]
   );
 
-  const targetChannelId = channelId || channelChoices[0]?.id || "";
-  const targetChannel = eligibleChannels.find((c) => c.id === targetChannelId);
+  const targetChannelId =
+    eligibleChannels.some((c) => c.id === channelId)
+      ? channelId
+      : channelChoices[0]?.id || "";
 
   const channelAgents = useMemo(
     () =>
-      eligibleAgentsForChannel(
-        rosterMembers,
-        targetChannelId,
-        targetChannel?.memberIds
-      ),
-    [rosterMembers, targetChannelId, targetChannel?.memberIds]
+      eligibleAgentsForChannel(rosterMembers, targetChannelId, {
+        workspaceId,
+        hostedConnections,
+      }),
+    [rosterMembers, targetChannelId, workspaceId, hostedConnections]
   );
 
   const channelHumans = useMemo(
     () =>
-      eligibleHumansForChannel(
-        rosterMembers,
-        targetChannelId,
-        targetChannel?.memberIds
-      ),
-    [rosterMembers, targetChannelId, targetChannel?.memberIds]
+      eligibleHumansForChannel(rosterMembers, targetChannelId, {
+        workspaceId,
+      }),
+    [rosterMembers, targetChannelId, workspaceId]
   );
 
   const needsGithubQuery =
-    automation.assignedAgentId !== "" || editingRowId !== null;
+    automationSupported &&
+    (automation.assignedAgentId !== "" || editingRowId !== null);
   const githubReposQuery = useQuery(
     webhookGithubReposQuery(workspaceId, needsGithubQuery)
   );
-  const githubRepos = githubReposQuery.data?.repos ?? [];
-  const writePermissionApproved =
-    githubReposQuery.data?.writePermissionApproved ?? false;
+  const githubRepos = useMemo(
+    () => githubReposQuery.data?.repos ?? [],
+    [githubReposQuery.data?.repos]
+  );
 
   const serverBaseUrl = resolveServerBaseUrl();
 
@@ -278,17 +376,34 @@ export function WebhookSection({
     ...CREDENTIAL_MUTATION_SCOPE,
     mutationFn: async (input: CreateWebhookInput) => {
       const wire = await createWebhookInstallation(workspaceId, input);
-      return parseRevealedCredential(wire, {
+      const credential = parseRevealedCredential(wire, {
         channelId: input.channelId,
         mode: input.mode as WebhookMode,
       });
+      const mismatches = verifySavedWebhookAutomation({
+        requested: input,
+        saved: credential.installation,
+        recordedAuditEvents: credential.recordedAuditEvents,
+      });
+      return { credential, mismatches };
     },
-    onSuccess: (credential) => {
-      setRevealed({ credential, from: "create" });
-      setCreateError(null);
-      setLabel("");
-      setAutomation(emptyAutomationDraft());
+    onSuccess: ({ credential, mismatches }) => {
+      const hasMismatch = mismatches.length > 0;
+      setRevealed({
+        credential,
+        from: "create",
+        automationMismatch: hasMismatch,
+      });
       setPendingConfirm(null);
+      if (hasMismatch) {
+        setCreateError(
+          formatMessage("inboundWebhooks.error.automationNotSaved")
+        );
+      } else {
+        setCreateError(null);
+        setLabel("");
+        setAutomation(emptyAutomationDraft());
+      }
       void client.invalidateQueries({
         queryKey: webhookListQueryKey(workspaceId),
       });
@@ -296,6 +411,9 @@ export function WebhookSection({
     onError: (error) => {
       setPendingConfirm(null);
       setCreateError(formatWebhookFailureMessage(formatMessage, "create", error));
+    },
+    onSettled: () => {
+      confirmSubmittingRef.current = false;
     },
   });
 
@@ -350,11 +468,22 @@ export function WebhookSection({
 
   const update = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
-    mutationFn: async (vars: { id: string; input: UpdateWebhookInput }) =>
-      parseUpdatedInstallation(
-        await updateWebhookInstallation(workspaceId, vars.id, vars.input),
-        vars.id
-      ),
+    mutationFn: async (vars: { id: string; input: UpdateWebhookInput }) => {
+      const { installation, recordedAuditEvents } =
+        parseUpdatedInstallationWithAudit(
+          await updateWebhookInstallation(workspaceId, vars.id, vars.input),
+          vars.id
+        );
+      const mismatches = verifySavedWebhookAutomation({
+        requested: vars.input,
+        saved: installation,
+        recordedAuditEvents,
+      });
+      if (mismatches.length > 0) {
+        throw new AutomationUpdateMismatchError();
+      }
+      return installation;
+    },
     onSuccess: () => {
       setRowError(null);
       setEditingRowId(null);
@@ -365,7 +494,19 @@ export function WebhookSection({
     },
     onError: (error) => {
       setPendingConfirm(null);
+      if (error instanceof AutomationUpdateMismatchError) {
+        setRowError(
+          formatMessage("inboundWebhooks.error.automationUpdateNotVerified")
+        );
+        void client.invalidateQueries({
+          queryKey: webhookListQueryKey(workspaceId),
+        });
+        return;
+      }
       setRowError(formatWebhookFailureMessage(formatMessage, "update", error));
+    },
+    onSettled: () => {
+      confirmSubmittingRef.current = false;
     },
   });
 
@@ -453,8 +594,170 @@ export function WebhookSection({
     return busy && !creating ? createBusyReasonId : undefined;
   }
 
+  function invalidatePendingConfirmIfIdle() {
+    if (confirmSubmittingRef.current) return;
+    setPendingConfirm((cur) => (cur && !cur.submitting ? null : cur));
+  }
+
+  function handleChannelChange(nextChannelId: string) {
+    setChannelId(nextChannelId);
+    setAutomation(emptyAutomationDraft());
+    setCreateError(null);
+    invalidatePendingConfirmIfIdle();
+  }
+
+  function handleAutomationChange(next: WebhookAutomationDraft) {
+    setAutomation(next);
+    setCreateError(null);
+    invalidatePendingConfirmIfIdle();
+  }
+
+  function handleEditDraftChange(next: WebhookAutomationDraft) {
+    setEditDraft(next);
+    setRowError(null);
+    invalidatePendingConfirmIfIdle();
+  }
+
+  function validateAutomationDraft(params: {
+    channelId: string;
+    draft: WebhookAutomationDraft;
+    agents: readonly WebhookRosterCandidate[];
+    humans: readonly WebhookRosterCandidate[];
+  }):
+    | {
+        ok: true;
+        assignedAgent: WebhookRosterCandidate | null;
+        readiness: ReturnType<typeof evaluatePrStageReadiness> | null;
+      }
+    | { ok: false; error: string } {
+    if (!eligibleChannels.some((c) => c.id === params.channelId)) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.channelRequired"),
+      };
+    }
+    if (!params.draft.assignedAgentId) {
+      return { ok: true, assignedAgent: null, readiness: null };
+    }
+    const assignedAgent =
+      params.agents.find((a) => a.id === params.draft.assignedAgentId) ?? null;
+    if (!assignedAgent) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.agentIneligibleNotice"),
+      };
+    }
+    if (!isExecutionRiskVerifiable(assignedAgent)) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.unknownExecutionPlaceNotice"),
+      };
+    }
+    if (
+      params.draft.assignedHumanId !== "" &&
+      !params.humans.some((h) => h.id === params.draft.assignedHumanId)
+    ) {
+      return {
+        ok: false,
+        error: formatMessage("inboundWebhooks.form.humanIneligibleNotice"),
+      };
+    }
+    if (params.draft.automationStage === "pull_request") {
+      const readiness = evaluatePrStageReadiness({
+        selectedRepoIds: params.draft.allowedRepoIds,
+        repos: githubRepos,
+      });
+      if (readiness.missingRepoIds.length > 0) {
+        return {
+          ok: false,
+          error: formatMessage("inboundWebhooks.form.missingSelectedRepos"),
+        };
+      }
+      if (!readiness.canEnablePrStage) {
+        return {
+          ok: false,
+          error: formatMessage("inboundWebhooks.form.prReadinessBlocked"),
+        };
+      }
+      return { ok: true, assignedAgent, readiness };
+    }
+    return { ok: true, assignedAgent, readiness: null };
+  }
+
+  const pendingConfirmValid = useMemo(() => {
+    if (!pendingConfirm || pendingConfirm.submitting) return true;
+    if (!automationSupported) return false;
+    if (pendingConfirm.mode === "create") {
+      const expectedKey = buildConfirmationKey({
+        mode: "create",
+        channelId: targetChannelId,
+        webhookMode: mode,
+        label: normalizeWebhookLabel(label),
+        draft: automation,
+      });
+      if (expectedKey !== pendingConfirm.confirmationKey) return false;
+      return isDraftValidForChannel({
+        channelId: targetChannelId,
+        draft: automation,
+        agents: channelAgents,
+        humans: channelHumans,
+        eligibleChannels,
+        githubRepos,
+      });
+    }
+    if (editingRowId !== pendingConfirm.installationId) return false;
+    const expectedKey = buildConfirmationKey({
+      mode: "edit",
+      channelId: pendingConfirm.channelId,
+      installationId: pendingConfirm.installationId,
+      draft: editDraft,
+    });
+    if (expectedKey !== pendingConfirm.confirmationKey) return false;
+    const editAgents = eligibleAgentsForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId, hostedConnections }
+    );
+    const editHumans = eligibleHumansForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId }
+    );
+    return isDraftValidForChannel({
+      channelId: pendingConfirm.channelId,
+      draft: editDraft,
+      agents: editAgents,
+      humans: editHumans,
+      eligibleChannels,
+      githubRepos,
+    });
+  }, [
+    pendingConfirm,
+    automationSupported,
+    targetChannelId,
+    mode,
+    label,
+    automation,
+    channelAgents,
+    channelHumans,
+    eligibleChannels,
+    githubRepos,
+    editingRowId,
+    editDraft,
+    rosterMembers,
+    workspaceId,
+    hostedConnections,
+  ]);
+
+  useEffect(() => {
+    if (!pendingConfirmValid) {
+      setPendingConfirm(null);
+    }
+  }, [pendingConfirmValid]);
+
   function buildCreateInputFromDraft(
     draft: WebhookAutomationDraft,
+    assignedAgent: WebhookRosterCandidate | null,
     confirmations?: CreateWebhookInput["confirmations"]
   ): CreateWebhookInput {
     const base: CreateWebhookInput = {
@@ -462,9 +765,7 @@ export function WebhookSection({
       mode,
       label: normalizeWebhookLabel(label),
     };
-    if (!draft.assignedAgentId) return base;
-    const assignedAgent =
-      channelAgents.find((a) => a.id === draft.assignedAgentId) ?? null;
+    if (!automationSupported || !assignedAgent) return base;
     const resolved = resolveAssigneeHuman({
       selectedHumanId: draft.assignedHumanId || undefined,
       assignedAgent,
@@ -472,16 +773,19 @@ export function WebhookSection({
       actorMemberId: memberId,
       actorDisplayName: callerMember?.displayName,
     });
+    const isPrStage = draft.automationStage === "pull_request";
     return {
       ...base,
-      assignedAgentId: draft.assignedAgentId,
+      assignedAgentId: assignedAgent.id,
       assignedHumanId: resolved.humanId,
       signalType: draft.signalType,
       signalSeverity: draft.signalSeverity,
       groupKeyPath: draft.groupKeyPath.trim() || undefined,
       automationStage: draft.automationStage,
-      allowedRepoIds: draft.allowedRepoIds,
-      excludedPaths: normalizeExcludedPaths(draft.excludedPathsText),
+      ...(isPrStage ? { allowedRepoIds: [...draft.allowedRepoIds] } : {}),
+      ...(isPrStage
+        ? { excludedPaths: normalizeExcludedPaths(draft.excludedPathsText) }
+        : {}),
       ...(confirmations ? { confirmations } : {}),
     };
   }
@@ -495,31 +799,69 @@ export function WebhookSection({
       labelRef.current?.focus();
       return;
     }
-    if (!targetChannelId) {
+    if (!targetChannelId || !eligibleChannels.some((c) => c.id === targetChannelId)) {
       setCreateError(formatMessage("inboundWebhooks.form.channelRequired"));
       return;
     }
     setLabelError(null);
     setCreateError(null);
 
-    const assignedAgent =
-      automation.assignedAgentId !== ""
-        ? channelAgents.find((a) => a.id === automation.assignedAgentId) ?? null
-        : null;
+    if (!automationSupported) {
+      setRevealed(null);
+      purgeWebhookCredentials(client);
+      create.mutate({
+        channelId: targetChannelId,
+        mode,
+        label: normalizeWebhookLabel(label),
+      });
+      return;
+    }
+
+    const validation = validateAutomationDraft({
+      channelId: targetChannelId,
+      draft: automation,
+      agents: channelAgents,
+      humans: channelHumans,
+    });
+    if (!validation.ok) {
+      setCreateError(validation.error);
+      return;
+    }
+
+    const assignedAgent = validation.assignedAgent;
+    const effectiveAllowedRepos =
+      automation.automationStage === "pull_request"
+        ? [...automation.allowedRepoIds]
+        : [];
     const required = requiredConfirmationsForSave({
       assignedAgent,
       automationStage: automation.automationStage,
+      allowedRepoIds: effectiveAllowedRepos,
     });
-    const input = buildCreateInputFromDraft(automation);
+    const input = buildCreateInputFromDraft(automation, assignedAgent);
 
     if (required.needsExternalConfirm || required.needsPrConfirm) {
-      const readiness = evaluatePrStageReadiness({
-        selectedRepoIds: automation.allowedRepoIds,
-        repos: githubRepos,
-        writePermissionApproved,
+      const readiness =
+        validation.readiness ??
+        evaluatePrStageReadiness({
+          selectedRepoIds: effectiveAllowedRepos,
+          repos: githubRepos,
+        });
+      const confirmationKey = buildConfirmationKey({
+        mode: "create",
+        channelId: targetChannelId,
+        webhookMode: mode,
+        label: normalizeWebhookLabel(label),
+        draft: automation,
       });
       setPendingConfirm({
+        confirmationKey,
         mode: "create",
+        channelId: targetChannelId,
+        assignedAgentId: assignedAgent?.id ?? "",
+        assignedHumanId: automation.assignedHumanId,
+        automationStage: automation.automationStage,
+        allowedRepoIds: effectiveAllowedRepos,
         createInput: input,
         agentName: assignedAgent?.displayName ?? "",
         writePermissionApproved: readiness.writePermissionApproved,
@@ -529,6 +871,7 @@ export function WebhookSection({
         confirmedExternal: false,
         confirmedPr: false,
         step: required.needsExternalConfirm ? "external" : "pull_request",
+        submitting: false,
       });
       return;
     }
@@ -539,24 +882,29 @@ export function WebhookSection({
   }
 
   function startEditSave(installation: WebhookInstallation) {
-    if (offline || busy) return;
-    const editChannel = eligibleChannels.find(
-      (c) => c.id === installation.channelId
-    );
+    if (!automationSupported || offline || busy) return;
+    setRowError(null);
     const editAgents = eligibleAgentsForChannel(
       rosterMembers,
       installation.channelId,
-      editChannel?.memberIds
+      { workspaceId, hostedConnections }
     );
     const editHumans = eligibleHumansForChannel(
       rosterMembers,
       installation.channelId,
-      editChannel?.memberIds
+      { workspaceId }
     );
-    const assignedAgent =
-      editDraft.assignedAgentId !== ""
-        ? editAgents.find((a) => a.id === editDraft.assignedAgentId) ?? null
-        : null;
+    const validation = validateAutomationDraft({
+      channelId: installation.channelId,
+      draft: editDraft,
+      agents: editAgents,
+      humans: editHumans,
+    });
+    if (!validation.ok) {
+      setRowError(validation.error);
+      return;
+    }
+    const assignedAgent = validation.assignedAgent;
     const resolved = assignedAgent
       ? resolveAssigneeHuman({
           selectedHumanId: editDraft.assignedHumanId || undefined,
@@ -567,21 +915,24 @@ export function WebhookSection({
         })
       : null;
 
+    const isPrStage =
+      assignedAgent !== null && editDraft.automationStage === "pull_request";
+    const effectiveAllowedRepos = isPrStage ? [...editDraft.allowedRepoIds] : [];
     const updateInput: UpdateWebhookInput = {
-      assignedAgentId: editDraft.assignedAgentId || null,
+      assignedAgentId: assignedAgent ? assignedAgent.id : null,
       assignedHumanId: resolved ? resolved.humanId : null,
       signalType: editDraft.signalType,
       signalSeverity: editDraft.signalSeverity,
       groupKeyPath: editDraft.groupKeyPath.trim() || null,
       automationStage: assignedAgent ? editDraft.automationStage : "notify_only",
-      allowedRepoIds: assignedAgent ? editDraft.allowedRepoIds : [],
-      excludedPaths: assignedAgent
+      allowedRepoIds: effectiveAllowedRepos,
+      excludedPaths: isPrStage
         ? normalizeExcludedPaths(editDraft.excludedPathsText)
         : [],
     };
 
     const alreadyConfirmedExternal =
-      installation.assignedAgentId === editDraft.assignedAgentId &&
+      installation.assignedAgentId === assignedAgent?.id &&
       installation.executionSiteConfirmedAtMs !== undefined;
     const alreadyConfirmedPr =
       installation.automationStage === "pull_request" &&
@@ -589,20 +940,35 @@ export function WebhookSection({
 
     const required = requiredConfirmationsForSave({
       assignedAgent,
-      automationStage: editDraft.automationStage,
+      automationStage: assignedAgent ? editDraft.automationStage : "notify_only",
       alreadyConfirmedExternal,
       alreadyConfirmedPr,
+      previousAllowedRepoIds: installation.allowedRepoIds ?? [],
+      allowedRepoIds: effectiveAllowedRepos,
     });
 
     if (required.needsExternalConfirm || required.needsPrConfirm) {
-      const readiness = evaluatePrStageReadiness({
-        selectedRepoIds: editDraft.allowedRepoIds,
-        repos: githubRepos,
-        writePermissionApproved,
+      const readiness =
+        validation.readiness ??
+        evaluatePrStageReadiness({
+          selectedRepoIds: effectiveAllowedRepos,
+          repos: githubRepos,
+        });
+      const confirmationKey = buildConfirmationKey({
+        mode: "edit",
+        channelId: installation.channelId,
+        installationId: installation.id,
+        draft: editDraft,
       });
       setPendingConfirm({
+        confirmationKey,
         mode: "edit",
+        channelId: installation.channelId,
         installationId: installation.id,
+        assignedAgentId: assignedAgent?.id ?? "",
+        assignedHumanId: editDraft.assignedHumanId,
+        automationStage: assignedAgent ? editDraft.automationStage : "notify_only",
+        allowedRepoIds: effectiveAllowedRepos,
         updateInput,
         agentName: assignedAgent?.displayName ?? "",
         writePermissionApproved: readiness.writePermissionApproved,
@@ -612,6 +978,7 @@ export function WebhookSection({
         confirmedExternal: false,
         confirmedPr: false,
         step: required.needsExternalConfirm ? "external" : "pull_request",
+        submitting: false,
       });
       return;
     }
@@ -620,18 +987,63 @@ export function WebhookSection({
   }
 
   function finishPendingConfirm(confirmedExternal: boolean, confirmedPr: boolean) {
-    if (!pendingConfirm) return;
+    if (
+      !pendingConfirm ||
+      pendingConfirm.submitting ||
+      confirmSubmittingRef.current ||
+      offline ||
+      busy
+    ) {
+      return;
+    }
+
+    // Re-validate channel, agent, human, execution risk, and PR readiness right before sending.
+    const liveAgents = eligibleAgentsForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId, hostedConnections }
+    );
+    const liveHumans = eligibleHumansForChannel(
+      rosterMembers,
+      pendingConfirm.channelId,
+      { workspaceId }
+    );
+    const liveDraft =
+      pendingConfirm.mode === "create" ? automation : editDraft;
+    const liveCheck = validateAutomationDraft({
+      channelId: pendingConfirm.channelId,
+      draft: liveDraft,
+      agents: liveAgents,
+      humans: liveHumans,
+    });
+    if (!liveCheck.ok) {
+      setPendingConfirm(null);
+      if (pendingConfirm.mode === "create") setCreateError(liveCheck.error);
+      else setRowError(liveCheck.error);
+      return;
+    }
+
     const auditEvents = buildConfirmationAuditEvents({
       confirmedExternal,
       confirmedPr,
     });
+    const sortedConfirmedRepos = [...pendingConfirm.allowedRepoIds].sort(
+      (a, b) => a - b
+    );
     const confirmations: CreateWebhookInput["confirmations"] = {
       ...(confirmedExternal ? { externalExecutionConfirmed: true } : {}),
       ...(confirmedPr
-        ? { prStageConfirmed: true, prWorkflowSecretsConfirmed: true }
+        ? {
+            prStageConfirmed: true,
+            prWorkflowSecretsConfirmed: true,
+            confirmedRepoIds: sortedConfirmedRepos,
+          }
         : {}),
       auditEvents,
     };
+
+    confirmSubmittingRef.current = true;
+    setPendingConfirm((cur) => (cur ? { ...cur, submitting: true } : null));
 
     if (pendingConfirm.mode === "create" && pendingConfirm.createInput) {
       setRevealed(null);
@@ -654,11 +1066,21 @@ export function WebhookSection({
           confirmations,
         },
       });
+      return;
     }
+    confirmSubmittingRef.current = false;
   }
 
   function handleConfirmExternal() {
-    if (!pendingConfirm) return;
+    if (
+      !pendingConfirm ||
+      pendingConfirm.submitting ||
+      confirmSubmittingRef.current ||
+      offline ||
+      busy
+    ) {
+      return;
+    }
     if (pendingConfirm.needsPr && !pendingConfirm.confirmedPr) {
       setPendingConfirm({
         ...pendingConfirm,
@@ -671,11 +1093,22 @@ export function WebhookSection({
   }
 
   function handleConfirmPr() {
-    if (!pendingConfirm) return;
+    if (
+      !pendingConfirm ||
+      pendingConfirm.submitting ||
+      confirmSubmittingRef.current ||
+      offline ||
+      busy
+    ) {
+      return;
+    }
     finishPendingConfirm(pendingConfirm.confirmedExternal, true);
   }
 
   function handleCancelConfirm() {
+    if (pendingConfirm?.submitting || confirmSubmittingRef.current || busy) {
+      return;
+    }
     setPendingConfirm(null);
   }
 
@@ -763,10 +1196,14 @@ export function WebhookSection({
 
         {pendingConfirm && (
           <WebhookConfirmCard
+            key={pendingConfirm.confirmationKey}
+            confirmationKey={pendingConfirm.confirmationKey}
             step={pendingConfirm.step}
             agentName={pendingConfirm.agentName}
             writePermissionApproved={pendingConfirm.writePermissionApproved}
             branchProtectionVerified={pendingConfirm.branchProtectionVerified}
+            busy={offline || busy || pendingConfirm.submitting}
+            submitting={pendingConfirm.submitting || create.isPending || update.isPending}
             onConfirmExternal={handleConfirmExternal}
             onConfirmPr={handleConfirmPr}
             onCancel={handleCancelConfirm}
@@ -792,23 +1229,21 @@ export function WebhookSection({
             data-testid="webhook-list"
           >
             {rows.map((installation) => {
-              const rowChannel = eligibleChannels.find(
-                (c) => c.id === installation.channelId
-              );
               const rowAgents = eligibleAgentsForChannel(
                 rosterMembers,
                 installation.channelId,
-                rowChannel?.memberIds
+                { workspaceId, hostedConnections }
               );
               const rowHumans = eligibleHumansForChannel(
                 rosterMembers,
                 installation.channelId,
-                rowChannel?.memberIds
+                { workspaceId }
               );
               return (
                 <WebhookRow
                   key={installation.id}
                   installation={installation}
+                  automationSupported={automationSupported}
                   workspaceId={workspaceId}
                   memberId={memberId}
                   serverBaseUrl={serverBaseUrl}
@@ -829,14 +1264,13 @@ export function WebhookSection({
                   revoking={revokingId === installation.id}
                   testing={testingId === installation.id}
                   testResult={testResults[installation.id] ?? null}
-                  expanded={expandedRowId === installation.id}
-                  editing={editingRowId === installation.id}
+                  expanded={automationSupported && expandedRowId === installation.id}
+                  editing={automationSupported && editingRowId === installation.id}
                   editDraft={editDraft}
                   editAgents={rowAgents}
                   editHumans={rowHumans}
                   actorDisplayName={callerMember?.displayName}
                   githubRepos={githubRepos}
-                  writePermissionApproved={writePermissionApproved}
                   offline={offline}
                   offlineReasonId={offlineReasonId}
                   busyReasonId={busyReasonId}
@@ -848,11 +1282,19 @@ export function WebhookSection({
                     )
                   }
                   onStartEdit={() => {
+                    invalidatePendingConfirmIfIdle();
+                    setRowError(null);
                     setEditingRowId(installation.id);
                     setEditDraft(draftFromInstallation(installation));
                   }}
-                  onCancelEdit={() => setEditingRowId(null)}
-                  onEditDraftChange={setEditDraft}
+                  onCancelEdit={() => {
+                    if (confirmSubmittingRef.current || pendingConfirm?.submitting) {
+                      return;
+                    }
+                    setEditingRowId(null);
+                    setPendingConfirm(null);
+                  }}
+                  onEditDraftChange={handleEditDraftChange}
                   onSaveEdit={() => startEditSave(installation)}
                   onToggleIngressPause={() =>
                     update.mutate({
@@ -945,7 +1387,7 @@ export function WebhookSection({
                         },
                       ]
                 }
-                onChange={setChannelId}
+                onChange={handleChannelChange}
                 busy={create.isPending}
                 testId="webhook-channel"
               />
@@ -966,6 +1408,7 @@ export function WebhookSection({
                   onChange={(event) => {
                     setLabel(event.target.value);
                     if (labelError) setLabelError(null);
+                    invalidatePendingConfirmIfIdle();
                   }}
                   placeholder={formatMessage(
                     "inboundWebhooks.form.namePlaceholder"
@@ -980,23 +1423,34 @@ export function WebhookSection({
                 legend={formatMessage("inboundWebhooks.form.modeLegend")}
                 choices={webhookModeChoices(formatMessage)}
                 value={mode}
-                onChange={(next) => setMode(next as WebhookMode)}
+                onChange={(next) => {
+                  setMode(next as WebhookMode);
+                  invalidatePendingConfirmIfIdle();
+                }}
                 busy={create.isPending}
                 testId="webhook-mode"
               />
 
-              <WebhookAutomationFields
-                idPrefix="webhook"
-                draft={automation}
-                onChange={setAutomation}
-                agents={channelAgents}
-                humans={channelHumans}
-                actorMemberId={memberId}
-                actorDisplayName={callerMember?.displayName}
-                repos={githubRepos}
-                writePermissionApproved={writePermissionApproved}
-                busy={create.isPending}
-              />
+              {automationSupported ? (
+                <WebhookAutomationFields
+                  idPrefix="webhook"
+                  draft={automation}
+                  onChange={handleAutomationChange}
+                  agents={channelAgents}
+                  humans={channelHumans}
+                  actorMemberId={memberId}
+                  actorDisplayName={callerMember?.displayName}
+                  repos={githubRepos}
+                  busy={create.isPending}
+                />
+              ) : (
+                <p
+                  className="break-keep rounded-md border border-line bg-surface-muted px-3 py-2 text-meta text-ink-muted"
+                  data-testid="webhook-automation-unavailable"
+                >
+                  {formatMessage("inboundWebhooks.form.automationUnavailableNote")}
+                </p>
+              )}
 
               {createError && (
                 <p className="break-keep text-meta text-danger" role="alert">
@@ -1061,6 +1515,7 @@ const OFFLINE_CREATE_REASON: BlockedFrame = "createWebhookUrl";
 
 function WebhookRow({
   installation,
+  automationSupported,
   workspaceId,
   memberId,
   serverBaseUrl,
@@ -1080,7 +1535,6 @@ function WebhookRow({
   editHumans,
   actorDisplayName,
   githubRepos,
-  writePermissionApproved,
   offline,
   offlineReasonId,
   busyReasonId,
@@ -1100,6 +1554,7 @@ function WebhookRow({
   onRevoke,
 }: {
   installation: WebhookInstallation;
+  automationSupported: boolean;
   workspaceId: string;
   memberId: string;
   serverBaseUrl: string;
@@ -1118,13 +1573,7 @@ function WebhookRow({
   editAgents: readonly WebhookRosterCandidate[];
   editHumans: readonly WebhookRosterCandidate[];
   actorDisplayName?: string;
-  githubRepos: readonly {
-    repoId: number;
-    fullName: string;
-    private: boolean;
-    branchProtectionVerified?: boolean;
-  }[];
-  writePermissionApproved: boolean;
+  githubRepos: readonly PrRepoCandidate[];
   offline: boolean;
   offlineReasonId: string;
   busyReasonId: string;
@@ -1377,34 +1826,38 @@ function WebhookRow({
                 testId={`webhook-copy-${installation.id}`}
               />
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              aria-expanded={expanded}
-              onClick={onToggleExpanded}
-              data-testid={`webhook-details-toggle-${installation.id}`}
-            >
-              {formatMessage("inboundWebhooks.row.detailsToggle")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              aria-disabled={secondaryActionLocked || undefined}
-              aria-describedby={lockReason(false)}
-              className={cn(secondaryActionLocked && "opacity-50")}
-              onClick={() => {
-                if (secondaryActionLocked) return;
-                onToggleIngressPause();
-              }}
-              data-testid={`webhook-ingress-pause-${installation.id}`}
-            >
-              {installation.status === "paused"
-                ? formatMessage("inboundWebhooks.row.resumeIngressAction")
-                : formatMessage("inboundWebhooks.row.pauseIngressAction")}
-            </Button>
-            {installation.assignedAgentId && (
+            {automationSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-expanded={expanded}
+                onClick={onToggleExpanded}
+                data-testid={`webhook-details-toggle-${installation.id}`}
+              >
+                {formatMessage("inboundWebhooks.row.detailsToggle")}
+              </Button>
+            )}
+            {automationSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={secondaryActionLocked || undefined}
+                aria-describedby={lockReason(false)}
+                className={cn(secondaryActionLocked && "opacity-50")}
+                onClick={() => {
+                  if (secondaryActionLocked) return;
+                  onToggleIngressPause();
+                }}
+                data-testid={`webhook-ingress-pause-${installation.id}`}
+              >
+                {installation.status === "paused"
+                  ? formatMessage("inboundWebhooks.row.resumeIngressAction")
+                  : formatMessage("inboundWebhooks.row.pauseIngressAction")}
+              </Button>
+            )}
+            {automationSupported && installation.assignedAgentId && (
               <Button
                 type="button"
                 size="sm"
@@ -1423,21 +1876,23 @@ function WebhookRow({
                   : formatMessage("inboundWebhooks.row.pauseAutomationAction")}
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              aria-disabled={secondaryActionLocked || undefined}
-              aria-describedby={lockReason(false)}
-              className={cn(secondaryActionLocked && "opacity-50")}
-              onClick={() => {
-                if (secondaryActionLocked) return;
-                onStartEdit();
-              }}
-              data-testid={`webhook-edit-${installation.id}`}
-            >
-              {formatMessage("inboundWebhooks.row.editSettingsAction")}
-            </Button>
+            {automationSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={secondaryActionLocked || undefined}
+                aria-describedby={lockReason(false)}
+                className={cn(secondaryActionLocked && "opacity-50")}
+                onClick={() => {
+                  if (secondaryActionLocked) return;
+                  onStartEdit();
+                }}
+                data-testid={`webhook-edit-${installation.id}`}
+              >
+                {formatMessage("inboundWebhooks.row.editSettingsAction")}
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
@@ -1482,7 +1937,7 @@ function WebhookRow({
           </div>
         ))}
 
-      {editing && installation.status !== "revoked" && (
+      {automationSupported && editing && installation.status !== "revoked" && (
         <div
           className="flex min-w-0 flex-col gap-3 rounded-sm border border-line bg-surface-raised p-3"
           data-testid={`webhook-edit-panel-${installation.id}`}
@@ -1499,7 +1954,6 @@ function WebhookRow({
             actorMemberId={memberId}
             actorDisplayName={actorDisplayName}
             repos={githubRepos}
-            writePermissionApproved={writePermissionApproved}
             busy={busy}
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -1507,6 +1961,7 @@ function WebhookRow({
               type="button"
               size="sm"
               aria-disabled={secondaryActionLocked || undefined}
+              aria-describedby={lockReason(false)}
               className={cn(secondaryActionLocked && "opacity-50")}
               onClick={() => {
                 if (secondaryActionLocked) return;
@@ -1520,7 +1975,13 @@ function WebhookRow({
               type="button"
               size="sm"
               variant="ghost"
-              onClick={onCancelEdit}
+              aria-disabled={busy || undefined}
+              aria-describedby={lockReason(false)}
+              className={cn(busy && "opacity-50")}
+              onClick={() => {
+                if (busy) return;
+                onCancelEdit();
+              }}
               data-testid={`webhook-edit-cancel-${installation.id}`}
             >
               {formatMessage("inboundWebhooks.form.cancelEdit")}
@@ -1529,7 +1990,7 @@ function WebhookRow({
         </div>
       )}
 
-      {expanded && (
+      {automationSupported && expanded && (
         <WebhookDetailPanel
           workspaceId={workspaceId}
           memberId={memberId}
@@ -1586,6 +2047,15 @@ function RevealCard({
       <p className="break-keep text-body text-ink-muted">
         {formatRevealWarning(formatMessage, mode)}
       </p>
+      {revealed.automationMismatch && (
+        <p
+          className="break-keep rounded-sm border border-danger bg-surface-hover px-3 py-2 text-meta text-danger"
+          role="alert"
+          data-testid="webhook-create-automation-mismatch"
+        >
+          {formatMessage("inboundWebhooks.error.automationNotSaved")}
+        </p>
+      )}
       {from === "rotate" && (
         <p
           className="break-keep text-meta text-ink-muted"

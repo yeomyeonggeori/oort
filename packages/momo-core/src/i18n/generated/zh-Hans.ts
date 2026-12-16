@@ -5750,6 +5750,12 @@ export const catalog: MessageCatalog = {
       "value": "确认后记录 1 条 PR 阶段审计日志；取消则不做任何更改。"
     }
   ],
+  "inboundWebhooks.confirm.prBlockedReason": [
+    {
+      "type": 0,
+      "value": "确认 PR 阶段前，所选全部仓库都必须已通过写入权限批准并验证分支保护。"
+    }
+  ],
   "inboundWebhooks.confirm.prCommit": [
     {
       "type": 0,
@@ -5802,6 +5808,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无法更新负责人接受状态。"
+    }
+  ],
+  "inboundWebhooks.error.automationNotSaved": [
+    {
+      "type": 0,
+      "value": "地址已创建，但服务器未保存自动执行设置或确认审计。请勿重复创建，先保存下方一次性地址或在列表中吊销。"
+    }
+  ],
+  "inboundWebhooks.error.automationUpdateNotVerified": [
+    {
+      "type": 0,
+      "value": "无法从服务器响应中确认已更新的自动执行设置或确认审计。请刷新列表检查当前状态。"
     }
   ],
   "inboundWebhooks.error.create": [
@@ -5912,6 +5930,12 @@ export const catalog: MessageCatalog = {
       "value": "每个地址最多指定 1 名活跃代理，留空则为手动接收。"
     }
   ],
+  "inboundWebhooks.form.agentIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "所选负责智能体已不符合该频道资格。请改选其他智能体或设为无负责人后再保存。"
+    }
+  ],
   "inboundWebhooks.form.agentLabel": [
     {
       "type": 0,
@@ -6006,6 +6030,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自动执行设置"
+    }
+  ],
+  "inboundWebhooks.form.automationUnavailableNote": [
+    {
+      "type": 0,
+      "value": "当前服务器仅支持创建和管理手动接收地址，暂不支持在此开启负责智能体与自动执行设置。"
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -6116,6 +6146,12 @@ export const catalog: MessageCatalog = {
       "value": "ticket.id"
     }
   ],
+  "inboundWebhooks.form.humanIneligibleNotice": [
+    {
+      "type": 0,
+      "value": "所选负责人已不是该频道的活跃成员，请重新选择负责人。"
+    }
+  ],
   "inboundWebhooks.form.labelControlChar": [
     {
       "type": 0,
@@ -6179,6 +6215,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "默认上限"
+    }
+  ],
+  "inboundWebhooks.form.missingSelectedRepos": [
+    {
+      "type": 0,
+      "value": "允许列表中有仓库未在已连接列表中找到，请重新核对仓库选择后再保存。"
     }
   ],
   "inboundWebhooks.form.modeLegend": [
@@ -6259,6 +6301,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "没有可用频道"
+    }
+  ],
+  "inboundWebhooks.form.prReadinessBlocked": [
+    {
+      "type": 0,
+      "value": "保存 PR 阶段前，请至少选择一个已连接仓库，并确保所选全部仓库均已批准写入权限且通过分支保护验证。"
     }
   ],
   "inboundWebhooks.form.reposEmpty": [
@@ -6391,6 +6439,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "直至 PR"
+    }
+  ],
+  "inboundWebhooks.form.unknownExecutionPlaceNotice": [
+    {
+      "type": 0,
+      "value": "无法确认此智能体的运行位置，不能保存为负责智能体。"
     }
   ],
   "inboundWebhooks.form.writePermMissing": [
