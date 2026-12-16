@@ -16225,6 +16225,12 @@ export const catalog: MessageCatalog = {
       "value": "返信を作成中"
     }
   ],
+  "timeline.workRecord.kindRead": [
+    {
+      "type": 0,
+      "value": "読み取り"
+    }
+  ],
   "workItems.activity.doing": [
     {
       "type": 0,
