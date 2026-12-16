@@ -246,16 +246,23 @@ export function InboxRoute() {
     selected.task !== undefined &&
     live === null &&
     mailbox.ledgerAnswered;
-  // 접근 상실·재알림 비노출 대상이 된 줄은 선택 스냅샷이 목록·상세에 되살리지 않는다(High 2).
+  // 접근 상실·재알림 비노출 대상이 된 줄은 응답 순서와 무관하게 선택 스냅샷이 목록·상세에 되살리지 않는다(High 2).
   const selectedSuppressed =
     selected !== null &&
     isEntryExcludedByRenotify(
       selected,
       mailbox.mentionRenotifyExclusion,
-      mailbox.suppressedChannelIds
+      mailbox.suppressedChannelIds,
+      mailbox.accessibleChannelIds
     );
+  // 목록에서 이미 빠진 선택 줄은 최신 채널 접근 확인이 끝나기 전(오프라인·재조회 대기·실패)에는 미리보기를 숨긴다.
+  const selectedUnverified =
+    selected !== null &&
+    live === null &&
+    (offline || mailbox.channelsAccessVerified === false);
   const selectedGone = approvalGone || selectedSuppressed;
-  const active: MailboxEntry | null = selectedGone ? null : (live ?? selected);
+  const active: MailboxEntry | null =
+    selectedGone || selectedUnverified ? null : (live ?? selected);
 
   // 결정 영수증이 눈에 보이는 자리는 하나다(#5174 L5). 상세 패널이 같은 승인의 같은 문장을 컨트롤 자리에서 이미 말하는
   // 동안 배너 노드는 눈에서만 물러나고(낭독은 이 노드가 한 번 맡는다), 패널이 닫히면 같은 노드가 눈에 보이게 올라온다.
@@ -274,6 +281,7 @@ export function InboxRoute() {
     if (
       selected === null ||
       selectedGone ||
+      selectedUnverified ||
       filtered.some((e) => e.key === selected.key)
     ) {
       return filtered;
@@ -287,7 +295,7 @@ export function InboxRoute() {
           ? 1
           : b.atMs - a.atMs
     );
-  }, [mailbox.entries, filter, selected, active, selectedGone]);
+  }, [mailbox.entries, filter, selected, active, selectedGone, selectedUnverified]);
 
   useEffect(() => {
     setNote(null);
@@ -302,7 +310,9 @@ export function InboxRoute() {
   // 마지막으로 그린 목록의 줄 순서: 사라진 줄이 어디에 있었는지는 사라진 뒤에는 알 수 없다.
   const shownKeys = useRef<string[]>([]);
   useEffect(() => {
-    if (!selectedGone) shownKeys.current = shown.map((entry) => entry.key);
+    if (!selectedGone && !selectedUnverified) {
+      shownKeys.current = shown.map((entry) => entry.key);
+    }
   });
   useEffect(() => {
     if (!selectedGone || selected === null) return;
@@ -340,8 +350,8 @@ export function InboxRoute() {
       if (entry.unread && entry.kind !== "task" && !offline) {
         setSelected({ ...entry, unread: false, unreadCount: 0 });
         void markRead(entry).catch(() => {
-          // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다.
-          setSelected(entry);
+          // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다(이미 선택이 비었거나 바뀐 경우 되살리지 않는다).
+          setSelected((current) => (current?.key === entry.key ? entry : current));
           setReadError(formatMessage("inbox.error.markRead"));
         });
       }
@@ -356,10 +366,14 @@ export function InboxRoute() {
       try {
         if (entry.unread) {
           await markRead(entry);
-          setSelected({ ...entry, unread: false, unreadCount: 0 });
+          setSelected((current) =>
+            current?.key === entry.key ? { ...entry, unread: false, unreadCount: 0 } : current
+          );
         } else {
           await markUnread(entry);
-          setSelected({ ...entry, unread: true });
+          setSelected((current) =>
+            current?.key === entry.key ? { ...entry, unread: true } : current
+          );
         }
       } catch {
         setReadError(formatMessage("inbox.error.toggleRead"));

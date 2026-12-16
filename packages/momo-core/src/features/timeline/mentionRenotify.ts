@@ -1070,17 +1070,30 @@ export function resolveVisibleMentionRenotify(
 }
 
 /**
- * 목록 한 줄(또는 선택 스냅샷)이 현재 재알림 제외 대상·확인된 접근 상실 채널에 속하는지 판정한다.
+ * 목록 한 줄(또는 선택 스냅샷)이 현재 재알림 제외 대상·확인된 접근 상실 채널·최신 접근 가능 채널 외 대상에 속하는지 판정한다.
  */
 export function isEntryExcludedByRenotify(
   entry: Pick<MailboxEntry, "itemId" | "messageId"> & { channelId?: string },
   exclusion: VisibleMentionRenotify | RenotifyListExclusion | null | undefined,
-  suppressedChannelIds?: ReadonlySet<string>
+  suppressedChannelIds?: ReadonlySet<string>,
+  accessibleChannelIds?: ReadonlySet<string> | null
 ): boolean {
+  const entryChannelKey =
+    entry.channelId !== undefined && entry.channelId !== ""
+      ? idKey(entry.channelId)
+      : null;
   if (
+    entryChannelKey !== null &&
     suppressedChannelIds !== undefined &&
-    entry.channelId !== undefined &&
-    suppressedChannelIds.has(idKey(entry.channelId))
+    suppressedChannelIds.has(entryChannelKey)
+  ) {
+    return true;
+  }
+  if (
+    entryChannelKey !== null &&
+    accessibleChannelIds !== undefined &&
+    accessibleChannelIds !== null &&
+    !accessibleChannelIds.has(entryChannelKey)
   ) {
     return true;
   }

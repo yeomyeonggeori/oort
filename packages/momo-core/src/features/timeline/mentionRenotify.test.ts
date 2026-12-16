@@ -783,6 +783,14 @@ describe("mentionRenotify R3 inbox projection & deduplication", () => {
       isEntryExcludedByRenotify(rows[2], confirmedLostWhileUnloaded.excludeFromList, confirmedLostSet)
     ).toBe(false);
 
+    // High 2 (r3): Even when /inbox updated first (exclusion=null, suppressedChannelIds empty),
+    // checking the selected row's channel against accessibleChannelIds still excludes lost channels
+    // while keeping rows whose channel remains accessible.
+    const latestAccessible = new Set([CH_OTHER.toLowerCase()]);
+    expect(isEntryExcludedByRenotify(rows[1], null, new Set(), latestAccessible)).toBe(true);
+    expect(isEntryExcludedByRenotify(rows[2], null, new Set(), latestAccessible)).toBe(false);
+    expect(isEntryExcludedByRenotify(rows[1], null, new Set(), null)).toBe(false);
+
     // Re-allowed (online + accessVerified + channelsLoaded + channel back in activeChannelIds) clears suppression.
     const restored = evaluateMentionRenotifyVisibility({
       source: "server",

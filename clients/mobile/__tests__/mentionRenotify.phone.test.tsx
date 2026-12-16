@@ -249,7 +249,11 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     includePrivateExtraItem?: boolean;
     inboxStatus?: number;
     omitRenotify?: boolean;
+    omitPrivateItems?: boolean;
+    multiPage?: boolean;
+    page2Status?: number;
     holdInbox?: () => Promise<void> | null;
+    holdPage2?: () => Promise<void> | null;
   }
 
   async function mountInboxApp(world: InboxWorld = {}) {
@@ -301,7 +305,37 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
           return json(200, {items: [], nextCursor: null, unreadCount: 2});
         }
         const filterParam = parsed.searchParams.get('filter') ?? 'all';
+        const cursorParam = parsed.searchParams.get('cursor');
         inboxListQueries.push(filterParam);
+        if (cursorParam) {
+          const hold2 = world.holdPage2?.();
+          if (hold2) await hold2;
+          if (world.page2Status && world.page2Status >= 400) {
+            return json(world.page2Status, {error: {code: 'server_error', message: 'page2 failed'}});
+          }
+          return json(200, {
+            items: [
+              {
+                id: '00000000-0000-7000-8000-000000004099',
+                kind: 'mention',
+                reasons: ['mention'],
+                channel: {id: PUBLIC_CH, name: '일반', kind: 'public'},
+                message: {
+                  id: '00000000-0000-7000-8000-000000003099',
+                  seq: 39,
+                  authorMemberId: SENDER,
+                  preview: '@recipient 둘째 쪽 공개 테스트 문구',
+                  deleted: false,
+                },
+                actorMemberId: SENDER,
+                createdAt: requestedAt,
+                readAt: null,
+              },
+            ],
+            nextCursor: null,
+            unreadCount: 1,
+          });
+        }
         const hold = world.holdInbox?.();
         if (hold) await hold;
         if (world.inboxStatus && world.inboxStatus >= 400) {
@@ -314,8 +348,9 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
           targetChannel === PRIVATE_CH
             ? {id: PRIVATE_CH, name: '비공개', kind: 'private'}
             : {id: PUBLIC_CH, name: '일반', kind: 'public'};
-        const items: unknown[] = [
-          {
+        const items: unknown[] = [];
+        if (!world.omitPrivateItems) {
+          items.push({
             id: ITEM_RENOTIFY,
             kind: 'mention',
             reasons: ['mention'],
@@ -330,26 +365,10 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
             actorMemberId: SENDER,
             createdAt,
             readAt: null,
-          },
-          {
-            id: ITEM_OTHER,
-            kind: 'mention',
-            reasons: ['mention'],
-            channel: {id: PUBLIC_CH, name: '일반', kind: 'public'},
-            message: {
-              id: MSG_OTHER,
-              seq: 43,
-              authorMemberId: SENDER,
-              preview: '@recipient 일반 멘션 테스트 문구',
-              deleted: false,
-            },
-            actorMemberId: SENDER,
-            createdAt: requestedAt,
-            readAt: null,
-          },
-        ];
-        if (world.includePrivateExtraItem) {
-          items.splice(1, 0, {
+          });
+        }
+        if (world.includePrivateExtraItem && !world.omitPrivateItems) {
+          items.push({
             id: ITEM_PRIV_EXTRA,
             kind: 'mention',
             reasons: ['mention'],
@@ -366,9 +385,25 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
             readAt: null,
           });
         }
+        items.push({
+          id: ITEM_OTHER,
+          kind: 'mention',
+          reasons: ['mention'],
+          channel: {id: PUBLIC_CH, name: '일반', kind: 'public'},
+          message: {
+            id: MSG_OTHER,
+            seq: 43,
+            authorMemberId: SENDER,
+            preview: '@recipient 일반 멘션 테스트 문구',
+            deleted: false,
+          },
+          actorMemberId: SENDER,
+          createdAt: requestedAt,
+          readAt: null,
+        });
         return json(200, {
           items,
-          nextCursor: null,
+          nextCursor: world.multiPage ? 'p2-cursor' : null,
           unreadCount: items.length,
           ...(world.omitRenotify
             ? {}
@@ -652,6 +687,106 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     await waitFor(() => {
       expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThan(beforeCount);
       expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    });
+  });
+
+  it('keeps stale renotify hidden while page 2 is pending or fails on multi-page re-entry, and restores only after full commit (High 1 r3)', async () => {
+    let holdPage2 = false;
+    let releasePage2: (() => void) | null = null;
+    const world: InboxWorld = {
+      renotifyChannelId: PRIVATE_CH,
+      includePrivateChannel: true,
+      includePrivateExtraItem: true,
+      multiPage: true,
+      omitRenotify: false,
+      omitPrivateItems: false,
+      holdPage2: () =>
+        holdPage2
+          ? new Promise<void>(resolve => {
+              releasePage2 = resolve;
+            })
+          : null,
+    };
+
+    await mountInboxApp(world);
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+
+    // 1. 첫 쪽 + 둘째 쪽을 모두 읽어 두 쪽 캐시를 만든다.
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
+    await act(async () => {
+      screen.getByTestId('inbox-list').props.onEndReached?.();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('@recipient 둘째 쪽 공개 테스트 문구')).toBeTruthy();
+    });
+
+    // 2. 탭을 나갔다 다시 들어올 때: 새 첫 쪽에는 재알림이 없고 채널 확인도 성공했지만 둘째 쪽이 대기 중.
+    fireEvent.press(await screen.findByTestId('tab-home'));
+    world.omitRenotify = true;
+    world.omitPrivateItems = true;
+    holdPage2 = true;
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+
+    await waitFor(() => {
+      expect(releasePage2).not.toBeNull();
+    });
+    // 옛 코드는 첫 쪽 queryFn 완료 시점에 verified를 올려 둘째 쪽 대기 중 이전 재알림을 다시 보였다.
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+
+    // 둘째 쪽 완료 → 재알림 없이 공개 줄만 남는다.
+    holdPage2 = false;
+    act(() => {
+      releasePage2?.();
+      releasePage2 = null;
+    });
+    await waitFor(() => {
+      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+      expect(screen.getByText('@recipient 둘째 쪽 공개 테스트 문구')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+
+    // 3. 대조(새로 허용된 재알림): 다시 두 쪽에 재알림을 채운 뒤 재진입.
+    fireEvent.press(await screen.findByTestId('tab-home'));
+    world.omitRenotify = false;
+    world.omitPrivateItems = false;
+    world.page2Status = undefined;
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
+
+    // 재진입에서 둘째 쪽이 대기 중 → 실패하면 이전 재알림이 보이지 않는다.
+    fireEvent.press(await screen.findByTestId('tab-home'));
+    holdPage2 = true;
+    world.page2Status = 500;
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+    await waitFor(() => {
+      expect(releasePage2).not.toBeNull();
+    });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+
+    holdPage2 = false;
+    act(() => {
+      releasePage2?.();
+      releasePage2 = null;
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+
+    // 당겨서 새로고침으로 첫 쪽·둘째 쪽이 모두 성공해 새 첫 쪽이 반영되면 그때 비로소 재알림이 열린다.
+    world.page2Status = undefined;
+    await act(async () => {
+      await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
     });
   });
 });

@@ -394,9 +394,11 @@ export default function InboxScreen({
     if (filter !== 'mentions') return feed.items;
     const exclusion = visibleMentionRenotify ?? mailbox.mentionRenotifyExclusion ?? null;
     const suppressedChannels = mailbox.suppressedChannelIds;
+    const accessibleChannels = mailbox.accessibleChannelIds;
     if (
       exclusion === null &&
-      (suppressedChannels === undefined || suppressedChannels.size === 0)
+      (suppressedChannels === undefined || suppressedChannels.size === 0) &&
+      accessibleChannels == null
     ) {
       return feed.items;
     }
@@ -406,10 +408,11 @@ export default function InboxScreen({
       'suppressChannel' in exclusion &&
       exclusion.suppressChannel === true;
     return feed.items.filter(item => {
-      if (
-        suppressedChannels !== undefined &&
-        suppressedChannels.has(idKey(item.channelId))
-      ) {
+      const chKey = idKey(item.channelId);
+      if (suppressedChannels !== undefined && suppressedChannels.has(chKey)) {
+        return false;
+      }
+      if (accessibleChannels != null && !accessibleChannels.has(chKey)) {
         return false;
       }
       if (target !== null) {
@@ -428,6 +431,7 @@ export default function InboxScreen({
     visibleMentionRenotify,
     mailbox.mentionRenotifyExclusion,
     mailbox.suppressedChannelIds,
+    mailbox.accessibleChannelIds,
   ]);
   const panelSurface = PANEL_SURFACE[filter];
 
