@@ -998,6 +998,8 @@ export const messageKeys = [
   "blocked.approveOrDisconnect.serverUnreachable",
   "blocked.changeAiLink.offline",
   "blocked.changeAiLink.serverUnreachable",
+  "blocked.changeDoorbell.offline",
+  "blocked.changeDoorbell.serverUnreachable",
   "blocked.changeHere.offline",
   "blocked.changeHere.serverUnreachable",
   "blocked.changeIt.offline",
@@ -5745,6 +5747,95 @@ export const messageKeys = [
   "settings.devices.phoneRevokedOtherHost",
   "settings.devices.phoneRevokedRefused",
   "settings.devices.revokeSignFailed",
+  "settings.doorbell.busyNote",
+  "settings.doorbell.closeBanner",
+  "settings.doorbell.connectPromptHint",
+  "settings.doorbell.emptyDetail",
+  "settings.doorbell.emptyHeadline",
+  "settings.doorbell.errorConnectionNotActive",
+  "settings.doorbell.errorConnectionNotFound",
+  "settings.doorbell.errorContractMismatch",
+  "settings.doorbell.errorForbidden",
+  "settings.doorbell.errorNotRegistered",
+  "settings.doorbell.errorRateLimited",
+  "settings.doorbell.errorRetryLater",
+  "settings.doorbell.errorSecretEmpty",
+  "settings.doorbell.errorSecretExceeds",
+  "settings.doorbell.errorUnauthorized",
+  "settings.doorbell.errorUrlHostUnresolved",
+  "settings.doorbell.errorUrlMustUseHttps",
+  "settings.doorbell.errorUrlNotAbsolute",
+  "settings.doorbell.errorUrlPrivateAddress",
+  "settings.doorbell.errorWireShape",
+  "settings.doorbell.failureWithDetail",
+  "settings.doorbell.firedLabel",
+  "settings.doorbell.headline",
+  "settings.doorbell.lead",
+  "settings.doorbell.limitNotice",
+  "settings.doorbell.loading",
+  "settings.doorbell.neverFired",
+  "settings.doorbell.notActiveNote",
+  "settings.doorbell.precheckHeadline",
+  "settings.doorbell.precheckItem1",
+  "settings.doorbell.precheckItem2",
+  "settings.doorbell.precheckItem3",
+  "settings.doorbell.register",
+  "settings.doorbell.registeredLive",
+  "settings.doorbell.registerFailedPrefix",
+  "settings.doorbell.registering",
+  "settings.doorbell.replace",
+  "settings.doorbell.replacing",
+  "settings.doorbell.retryGate",
+  "settings.doorbell.secretHint",
+  "settings.doorbell.secretLabel",
+  "settings.doorbell.secretReplaceLabel",
+  "settings.doorbell.secretRequired",
+  "settings.doorbell.secretTooLong",
+  "settings.doorbell.serverCannotConfirm",
+  "settings.doorbell.serverOffDetail",
+  "settings.doorbell.serverOffHeadline",
+  "settings.doorbell.statusFail",
+  "settings.doorbell.statusLabel",
+  "settings.doorbell.statusNone",
+  "settings.doorbell.statusOk",
+  "settings.doorbell.testButton",
+  "settings.doorbell.testCooldown",
+  "settings.doorbell.testHelp",
+  "settings.doorbell.testingButton",
+  "settings.doorbell.testKnockDelivered",
+  "settings.doorbell.testKnockFailed",
+  "settings.doorbell.testKnockLabel",
+  "settings.doorbell.testKnockTimedOut",
+  "settings.doorbell.testKnockWaiting",
+  "settings.doorbell.testReadConfirmed",
+  "settings.doorbell.testReadLabel",
+  "settings.doorbell.testReadNoEvidence",
+  "settings.doorbell.testReadStatusUnconfirmed",
+  "settings.doorbell.testReadTimedOut",
+  "settings.doorbell.testReadUnconfirmed",
+  "settings.doorbell.testReadWaiting",
+  "settings.doorbell.testReadWorkSignalOnly",
+  "settings.doorbell.testRecheck",
+  "settings.doorbell.testRechecking",
+  "settings.doorbell.testRequestedLive",
+  "settings.doorbell.unregister",
+  "settings.doorbell.unregisterConfirm",
+  "settings.doorbell.unregisteredLive",
+  "settings.doorbell.unregisterFailedPrefix",
+  "settings.doorbell.unregistering",
+  "settings.doorbell.unregisterQuestion",
+  "settings.doorbell.urlHint",
+  "settings.doorbell.urlHttpsOnly",
+  "settings.doorbell.urlLabel",
+  "settings.doorbell.urlReplaceLabel",
+  "settings.doorbell.urlRequired",
+  "settings.doorbell.urlTooLong",
+  "settings.doorbell.wizardDoneButton",
+  "settings.doorbell.wizardOpenButton",
+  "settings.doorbell.wizardSkipButton",
+  "settings.doorbell.wizardStepCompactTitle",
+  "settings.doorbell.wizardStepPurpose",
+  "settings.doorbell.wizardStepTitle",
   "settings.eventSub.busyRowReason",
   "settings.eventSub.copySecretAction",
   "settings.eventSub.createAction",
@@ -9330,6 +9421,8 @@ export const argumentSpecs = {
   "blocked.approveOrDisconnect.serverUnreachable": {},
   "blocked.changeAiLink.offline": {},
   "blocked.changeAiLink.serverUnreachable": {},
+  "blocked.changeDoorbell.offline": {},
+  "blocked.changeDoorbell.serverUnreachable": {},
   "blocked.changeHere.offline": {},
   "blocked.changeHere.serverUnreachable": {},
   "blocked.changeIt.offline": {},
@@ -15672,6 +15765,100 @@ export const argumentSpecs = {
   "settings.devices.phoneRevokedOtherHost": {},
   "settings.devices.phoneRevokedRefused": {},
   "settings.devices.revokeSignFailed": {},
+  "settings.doorbell.busyNote": {},
+  "settings.doorbell.closeBanner": {},
+  "settings.doorbell.connectPromptHint": {},
+  "settings.doorbell.emptyDetail": {},
+  "settings.doorbell.emptyHeadline": {},
+  "settings.doorbell.errorConnectionNotActive": {},
+  "settings.doorbell.errorConnectionNotFound": {},
+  "settings.doorbell.errorContractMismatch": {},
+  "settings.doorbell.errorForbidden": {},
+  "settings.doorbell.errorNotRegistered": {},
+  "settings.doorbell.errorRateLimited": {},
+  "settings.doorbell.errorRetryLater": {},
+  "settings.doorbell.errorSecretEmpty": {},
+  "settings.doorbell.errorSecretExceeds": {},
+  "settings.doorbell.errorUnauthorized": {},
+  "settings.doorbell.errorUrlHostUnresolved": {},
+  "settings.doorbell.errorUrlMustUseHttps": {},
+  "settings.doorbell.errorUrlNotAbsolute": {},
+  "settings.doorbell.errorUrlPrivateAddress": {},
+  "settings.doorbell.errorWireShape": {},
+  "settings.doorbell.failureWithDetail": {
+    "detail": "string",
+    "prefix": "string"
+  },
+  "settings.doorbell.firedLabel": {},
+  "settings.doorbell.headline": {},
+  "settings.doorbell.lead": {},
+  "settings.doorbell.limitNotice": {},
+  "settings.doorbell.loading": {},
+  "settings.doorbell.neverFired": {},
+  "settings.doorbell.notActiveNote": {},
+  "settings.doorbell.precheckHeadline": {},
+  "settings.doorbell.precheckItem1": {},
+  "settings.doorbell.precheckItem2": {},
+  "settings.doorbell.precheckItem3": {},
+  "settings.doorbell.register": {},
+  "settings.doorbell.registeredLive": {},
+  "settings.doorbell.registerFailedPrefix": {},
+  "settings.doorbell.registering": {},
+  "settings.doorbell.replace": {},
+  "settings.doorbell.replacing": {},
+  "settings.doorbell.retryGate": {},
+  "settings.doorbell.secretHint": {},
+  "settings.doorbell.secretLabel": {},
+  "settings.doorbell.secretReplaceLabel": {},
+  "settings.doorbell.secretRequired": {},
+  "settings.doorbell.secretTooLong": {},
+  "settings.doorbell.serverCannotConfirm": {},
+  "settings.doorbell.serverOffDetail": {},
+  "settings.doorbell.serverOffHeadline": {},
+  "settings.doorbell.statusFail": {},
+  "settings.doorbell.statusLabel": {},
+  "settings.doorbell.statusNone": {},
+  "settings.doorbell.statusOk": {},
+  "settings.doorbell.testButton": {},
+  "settings.doorbell.testCooldown": {
+    "seconds": "string"
+  },
+  "settings.doorbell.testHelp": {},
+  "settings.doorbell.testingButton": {},
+  "settings.doorbell.testKnockDelivered": {},
+  "settings.doorbell.testKnockFailed": {},
+  "settings.doorbell.testKnockLabel": {},
+  "settings.doorbell.testKnockTimedOut": {},
+  "settings.doorbell.testKnockWaiting": {},
+  "settings.doorbell.testReadConfirmed": {},
+  "settings.doorbell.testReadLabel": {},
+  "settings.doorbell.testReadNoEvidence": {},
+  "settings.doorbell.testReadStatusUnconfirmed": {},
+  "settings.doorbell.testReadTimedOut": {},
+  "settings.doorbell.testReadUnconfirmed": {},
+  "settings.doorbell.testReadWaiting": {},
+  "settings.doorbell.testReadWorkSignalOnly": {},
+  "settings.doorbell.testRecheck": {},
+  "settings.doorbell.testRechecking": {},
+  "settings.doorbell.testRequestedLive": {},
+  "settings.doorbell.unregister": {},
+  "settings.doorbell.unregisterConfirm": {},
+  "settings.doorbell.unregisteredLive": {},
+  "settings.doorbell.unregisterFailedPrefix": {},
+  "settings.doorbell.unregistering": {},
+  "settings.doorbell.unregisterQuestion": {},
+  "settings.doorbell.urlHint": {},
+  "settings.doorbell.urlHttpsOnly": {},
+  "settings.doorbell.urlLabel": {},
+  "settings.doorbell.urlReplaceLabel": {},
+  "settings.doorbell.urlRequired": {},
+  "settings.doorbell.urlTooLong": {},
+  "settings.doorbell.wizardDoneButton": {},
+  "settings.doorbell.wizardOpenButton": {},
+  "settings.doorbell.wizardSkipButton": {},
+  "settings.doorbell.wizardStepCompactTitle": {},
+  "settings.doorbell.wizardStepPurpose": {},
+  "settings.doorbell.wizardStepTitle": {},
   "settings.eventSub.busyRowReason": {},
   "settings.eventSub.copySecretAction": {},
   "settings.eventSub.createAction": {},
@@ -19874,6 +20061,8 @@ export interface MessageArgs {
   "blocked.approveOrDisconnect.serverUnreachable": Record<string, never>;
   "blocked.changeAiLink.offline": Record<string, never>;
   "blocked.changeAiLink.serverUnreachable": Record<string, never>;
+  "blocked.changeDoorbell.offline": Record<string, never>;
+  "blocked.changeDoorbell.serverUnreachable": Record<string, never>;
   "blocked.changeHere.offline": Record<string, never>;
   "blocked.changeHere.serverUnreachable": Record<string, never>;
   "blocked.changeIt.offline": Record<string, never>;
@@ -24621,6 +24810,95 @@ export interface MessageArgs {
   "settings.devices.phoneRevokedOtherHost": Record<string, never>;
   "settings.devices.phoneRevokedRefused": Record<string, never>;
   "settings.devices.revokeSignFailed": Record<string, never>;
+  "settings.doorbell.busyNote": Record<string, never>;
+  "settings.doorbell.closeBanner": Record<string, never>;
+  "settings.doorbell.connectPromptHint": Record<string, never>;
+  "settings.doorbell.emptyDetail": Record<string, never>;
+  "settings.doorbell.emptyHeadline": Record<string, never>;
+  "settings.doorbell.errorConnectionNotActive": Record<string, never>;
+  "settings.doorbell.errorConnectionNotFound": Record<string, never>;
+  "settings.doorbell.errorContractMismatch": Record<string, never>;
+  "settings.doorbell.errorForbidden": Record<string, never>;
+  "settings.doorbell.errorNotRegistered": Record<string, never>;
+  "settings.doorbell.errorRateLimited": Record<string, never>;
+  "settings.doorbell.errorRetryLater": Record<string, never>;
+  "settings.doorbell.errorSecretEmpty": Record<string, never>;
+  "settings.doorbell.errorSecretExceeds": Record<string, never>;
+  "settings.doorbell.errorUnauthorized": Record<string, never>;
+  "settings.doorbell.errorUrlHostUnresolved": Record<string, never>;
+  "settings.doorbell.errorUrlMustUseHttps": Record<string, never>;
+  "settings.doorbell.errorUrlNotAbsolute": Record<string, never>;
+  "settings.doorbell.errorUrlPrivateAddress": Record<string, never>;
+  "settings.doorbell.errorWireShape": Record<string, never>;
+  "settings.doorbell.failureWithDetail": { detail: string; prefix: string };
+  "settings.doorbell.firedLabel": Record<string, never>;
+  "settings.doorbell.headline": Record<string, never>;
+  "settings.doorbell.lead": Record<string, never>;
+  "settings.doorbell.limitNotice": Record<string, never>;
+  "settings.doorbell.loading": Record<string, never>;
+  "settings.doorbell.neverFired": Record<string, never>;
+  "settings.doorbell.notActiveNote": Record<string, never>;
+  "settings.doorbell.precheckHeadline": Record<string, never>;
+  "settings.doorbell.precheckItem1": Record<string, never>;
+  "settings.doorbell.precheckItem2": Record<string, never>;
+  "settings.doorbell.precheckItem3": Record<string, never>;
+  "settings.doorbell.register": Record<string, never>;
+  "settings.doorbell.registeredLive": Record<string, never>;
+  "settings.doorbell.registerFailedPrefix": Record<string, never>;
+  "settings.doorbell.registering": Record<string, never>;
+  "settings.doorbell.replace": Record<string, never>;
+  "settings.doorbell.replacing": Record<string, never>;
+  "settings.doorbell.retryGate": Record<string, never>;
+  "settings.doorbell.secretHint": Record<string, never>;
+  "settings.doorbell.secretLabel": Record<string, never>;
+  "settings.doorbell.secretReplaceLabel": Record<string, never>;
+  "settings.doorbell.secretRequired": Record<string, never>;
+  "settings.doorbell.secretTooLong": Record<string, never>;
+  "settings.doorbell.serverCannotConfirm": Record<string, never>;
+  "settings.doorbell.serverOffDetail": Record<string, never>;
+  "settings.doorbell.serverOffHeadline": Record<string, never>;
+  "settings.doorbell.statusFail": Record<string, never>;
+  "settings.doorbell.statusLabel": Record<string, never>;
+  "settings.doorbell.statusNone": Record<string, never>;
+  "settings.doorbell.statusOk": Record<string, never>;
+  "settings.doorbell.testButton": Record<string, never>;
+  "settings.doorbell.testCooldown": { seconds: string };
+  "settings.doorbell.testHelp": Record<string, never>;
+  "settings.doorbell.testingButton": Record<string, never>;
+  "settings.doorbell.testKnockDelivered": Record<string, never>;
+  "settings.doorbell.testKnockFailed": Record<string, never>;
+  "settings.doorbell.testKnockLabel": Record<string, never>;
+  "settings.doorbell.testKnockTimedOut": Record<string, never>;
+  "settings.doorbell.testKnockWaiting": Record<string, never>;
+  "settings.doorbell.testReadConfirmed": Record<string, never>;
+  "settings.doorbell.testReadLabel": Record<string, never>;
+  "settings.doorbell.testReadNoEvidence": Record<string, never>;
+  "settings.doorbell.testReadStatusUnconfirmed": Record<string, never>;
+  "settings.doorbell.testReadTimedOut": Record<string, never>;
+  "settings.doorbell.testReadUnconfirmed": Record<string, never>;
+  "settings.doorbell.testReadWaiting": Record<string, never>;
+  "settings.doorbell.testReadWorkSignalOnly": Record<string, never>;
+  "settings.doorbell.testRecheck": Record<string, never>;
+  "settings.doorbell.testRechecking": Record<string, never>;
+  "settings.doorbell.testRequestedLive": Record<string, never>;
+  "settings.doorbell.unregister": Record<string, never>;
+  "settings.doorbell.unregisterConfirm": Record<string, never>;
+  "settings.doorbell.unregisteredLive": Record<string, never>;
+  "settings.doorbell.unregisterFailedPrefix": Record<string, never>;
+  "settings.doorbell.unregistering": Record<string, never>;
+  "settings.doorbell.unregisterQuestion": Record<string, never>;
+  "settings.doorbell.urlHint": Record<string, never>;
+  "settings.doorbell.urlHttpsOnly": Record<string, never>;
+  "settings.doorbell.urlLabel": Record<string, never>;
+  "settings.doorbell.urlReplaceLabel": Record<string, never>;
+  "settings.doorbell.urlRequired": Record<string, never>;
+  "settings.doorbell.urlTooLong": Record<string, never>;
+  "settings.doorbell.wizardDoneButton": Record<string, never>;
+  "settings.doorbell.wizardOpenButton": Record<string, never>;
+  "settings.doorbell.wizardSkipButton": Record<string, never>;
+  "settings.doorbell.wizardStepCompactTitle": Record<string, never>;
+  "settings.doorbell.wizardStepPurpose": Record<string, never>;
+  "settings.doorbell.wizardStepTitle": Record<string, never>;
   "settings.eventSub.busyRowReason": Record<string, never>;
   "settings.eventSub.copySecretAction": Record<string, never>;
   "settings.eventSub.createAction": Record<string, never>;

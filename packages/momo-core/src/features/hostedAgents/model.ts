@@ -121,6 +121,22 @@ export function isHostedScope(value: string): value is HostedAgentScope {
  * `doorbellSecret` 을 실어도 파서가 읽지 않는다. 미등록이거나 게이트가 닫히면
  * 네 칸 자체가 생략된다.
  */
+export interface HostedConnectionLiveness {
+  state?: string;
+  lastSignalAtMs?: number;
+  /**
+   * 받은함 읽기(`last_inbox_read_at`) · 일 가져가기(`last_claim_at`) · 기존 작업의
+   * 진행·완료 보고(`last_run_event_at`) 중 가장 최근 시각이다. 이 값만으로는
+   * 받은함 읽기를 구별할 수 없다.
+   */
+  lastWorkSignalAtMs?: number;
+  /** 서버가 별도 필드로 내려줄 때의 받은함 읽기(`oort_inbox_read`) 시각. */
+  lastInboxReadAtMs?: number;
+  /** 서버가 별도 필드로 내려줄 때의 일 가져가기(`oort_jobs_claim`) 시각. */
+  lastClaimAtMs?: number;
+  lastPingAtMs?: number;
+}
+
 export interface HostedAgentConnection {
   id: string;
   agentMemberId: string;
@@ -137,6 +153,14 @@ export interface HostedAgentConnection {
   doorbellSecretMasked?: string;
   doorbellLastFiredAtMs?: number;
   doorbellLastStatus?: string;
+  /**
+   * 서버가 커넥션 투영에 실어 주는 생존 사실(ADR-0200 D4).
+   * `lastWorkSignalAtMs` 는 받은함 읽기 · 일 가져가기 · 기존 작업의 진행·완료 보고 중
+   * 가장 최근 시각이라 이 값만으로는 받은함 읽기를 확정할 수 없다.
+   * 실제 읽음·수거 근거는 분리된 `lastInboxReadAtMs` · `lastClaimAtMs` 가 있을 때만 성립한다.
+   * `lastPingAtMs` 는 핑일 뿐 읽음 근거가 아니다.
+   */
+  liveness?: HostedConnectionLiveness;
   /**
    * ADR-0193 D4 (#2815, openapi `HostedAgentConnection.invocationScope`).
    * `owner_only` = 구독 경로로 합류해 소유자만 부를 수 있는 에이전트. create·list·get
@@ -209,6 +233,37 @@ function toScopes(value: unknown): HostedAgentScope[] | null {
   return kept;
 }
 
+function toConnectionLiveness(
+  value: unknown
+): HostedConnectionLiveness | undefined {
+  const row = record(value);
+  if (!row) return undefined;
+  const state = str(row, "state");
+  const lastSignalAtMs = num(row, "lastSignalAtMs");
+  const lastWorkSignalAtMs = num(row, "lastWorkSignalAtMs");
+  const lastInboxReadAtMs = num(row, "lastInboxReadAtMs");
+  const lastClaimAtMs = num(row, "lastClaimAtMs");
+  const lastPingAtMs = num(row, "lastPingAtMs");
+  if (
+    state === undefined &&
+    lastSignalAtMs === undefined &&
+    lastWorkSignalAtMs === undefined &&
+    lastInboxReadAtMs === undefined &&
+    lastClaimAtMs === undefined &&
+    lastPingAtMs === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...(state !== undefined ? { state } : {}),
+    ...(lastSignalAtMs !== undefined ? { lastSignalAtMs } : {}),
+    ...(lastWorkSignalAtMs !== undefined ? { lastWorkSignalAtMs } : {}),
+    ...(lastInboxReadAtMs !== undefined ? { lastInboxReadAtMs } : {}),
+    ...(lastClaimAtMs !== undefined ? { lastClaimAtMs } : {}),
+    ...(lastPingAtMs !== undefined ? { lastPingAtMs } : {}),
+  };
+}
+
 /**
  * 한 줄을 필드 이름으로 다시 짓는다. 스프레드도 캐스트도 아니다 (규율 1).
  * 필수 칸이 하나라도 빠지면 반쯤 그린 줄 대신 `null` 을 돌려준다.
@@ -247,6 +302,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
   const doorbellSecretMasked = str(row, "doorbellSecretMasked");
   const doorbellLastFiredAtMs = num(row, "doorbellLastFiredAtMs");
   const doorbellLastStatus = str(row, "doorbellLastStatus");
+  const liveness = toConnectionLiveness(row["liveness"]);
   const invocationScope = toInvocationScope(str(row, "invocationScope"));
   const subscriptionHarness = toSubscriptionHarness(str(row, "subscriptionHarness"));
   return {
@@ -269,6 +325,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
       ? { doorbellLastFiredAtMs }
       : {}),
     ...(doorbellLastStatus ? { doorbellLastStatus } : {}),
+    ...(liveness ? { liveness } : {}),
     ...(invocationScope ? { invocationScope } : {}),
     ...(subscriptionHarness ? { subscriptionHarness } : {}),
   };
