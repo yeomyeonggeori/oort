@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "取消编辑",
   "inboundWebhooks.form.channelHint": "只能选择未归档的公开或私密频道，不可选择私信或机密频道。",
   "inboundWebhooks.form.channelLabel": "接收频道",
+  "inboundWebhooks.form.channelLostNotice": "所选频道已不可用。请重新选择接收频道。",
   "inboundWebhooks.form.channelNotFound": "未找到频道",
   "inboundWebhooks.form.channelRequired": "请先选择接收频道。",
   "inboundWebhooks.form.createLead": "仅显示一次的地址或签名密钥关闭后无法再次查看。",

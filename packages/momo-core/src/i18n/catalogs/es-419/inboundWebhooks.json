@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "Cancelar edicion",
   "inboundWebhooks.form.channelHint": "Solo se permiten canales publicos o privados activos. Los MD y canales confidenciales nunca se muestran.",
   "inboundWebhooks.form.channelLabel": "Canal de destino",
+  "inboundWebhooks.form.channelLostNotice": "El canal seleccionado ya no está disponible. Elige de nuevo un canal de destino.",
   "inboundWebhooks.form.channelNotFound": "Canal no encontrado",
   "inboundWebhooks.form.channelRequired": "Elige primero un canal de destino.",
   "inboundWebhooks.form.createLead": "Las direcciones y secretos de un solo uso no pueden verse de nuevo al cerrar la tarjeta.",

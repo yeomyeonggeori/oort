@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "Annuler",
   "inboundWebhooks.form.channelHint": "Seuls les canaux publics ou prives actifs sont eligibles. Les messages directs et canaux confidentiels sont exclus.",
   "inboundWebhooks.form.channelLabel": "Canal de destination",
+  "inboundWebhooks.form.channelLostNotice": "Le canal sélectionné n'est plus disponible. Choisissez à nouveau un canal de destination.",
   "inboundWebhooks.form.channelNotFound": "Canal introuvable",
   "inboundWebhooks.form.channelRequired": "Choisissez d'abord un canal de destination.",
   "inboundWebhooks.form.createLead": "Les adresses et secrets a usage unique ne peuvent plus etre consultes apres fermeture.",

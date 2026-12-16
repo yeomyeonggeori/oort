@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "編集をキャンセル",
   "inboundWebhooks.form.channelHint": "アーカイブされていない公開・非公開チャンネルのみ選択できます。DMと機密チャンネルは選択できません。",
   "inboundWebhooks.form.channelLabel": "受信チャンネル",
+  "inboundWebhooks.form.channelLostNotice": "選択したチャンネルは利用できなくなりました。受信チャンネルをもう一度選んでください。",
   "inboundWebhooks.form.channelNotFound": "チャンネルが見つかりません",
   "inboundWebhooks.form.channelRequired": "先に受信チャンネルを選んでください。",
   "inboundWebhooks.form.createLead": "一度だけ表示されるアドレスや署名シークレットは閉じると再表示できません。",

@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "Cancel editing",
   "inboundWebhooks.form.channelHint": "Only active public and private channels can be chosen. DMs and confidential channels are never selectable.",
   "inboundWebhooks.form.channelLabel": "Destination channel",
+  "inboundWebhooks.form.channelLostNotice": "The selected channel is no longer available. Choose a destination channel again.",
   "inboundWebhooks.form.channelNotFound": "Channel not found",
   "inboundWebhooks.form.channelRequired": "Choose a destination channel first.",
   "inboundWebhooks.form.createLead": "One-time addresses and signing secrets cannot be viewed again once you close the card.",

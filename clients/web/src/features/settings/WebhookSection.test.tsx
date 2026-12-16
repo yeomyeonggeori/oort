@@ -1656,4 +1656,327 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     ).not.toBeNull();
     expect(container.textContent).toContain("확인 감사를 확인하지 못했어요");
   });
+
+  describe("r2 High regression — create channel target binding", () => {
+    async function mountLive() {
+      const locale = await koreanLocale();
+      const liveClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      await act(async () => {
+        root.unmount();
+        root = createRoot(container);
+      });
+      const renderNow = async () => {
+        await act(async () => {
+          root.render(
+            <LocaleProvider locale={locale}>
+              <QueryClientProvider client={liveClient}>
+                <WebhookSection
+                  workspaceId={WS}
+                  memberId={ADMIN_ID}
+                  offline={false}
+                />
+              </QueryClientProvider>
+            </LocaleProvider>
+          );
+        });
+        await flush();
+      };
+      await renderNow();
+      return { renderNow };
+    }
+
+    function stubCreateSuccess() {
+      vi.mocked(createWebhookInstallation).mockImplementation(async (_ws, input) => ({
+        installation: {
+          id: `new-${input.channelId}`,
+          channelId: input.channelId,
+          authorMemberId: ADMIN_ID,
+          mode: input.mode,
+          label: input.label,
+          status: "active",
+          createdAtMs: 1_754_720_000_000,
+          updatedAtMs: 1_754_720_000_000,
+        },
+        keyId: "key-live-1",
+        secret: "whsec_live_once",
+        url: `/v1/webhooks/${WS}/new-${input.channelId}`,
+      }));
+    }
+
+    it("manual mode: membership loss clears selection and blocks create with 0 calls (never falls back to public channel) until re-selected", async () => {
+      mockAutomationProvided = false;
+      stubCreateSuccess();
+
+      const live = await mountLive();
+      // Switch between channels, ending on private channel ops-private
+      await selectListboxOption("webhook-channel", "ops-private");
+      await selectListboxOption("webhook-channel", "qa-signals");
+      await selectListboxOption("webhook-channel", "ops-private");
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe(CH_PRIVATE_JOINED);
+
+      await act(async () => {
+        setInputValue(
+          container.querySelector<HTMLInputElement>('[data-testid="webhook-label"]')!,
+          "Private Ops Hook"
+        );
+      });
+
+      // Lose membership in ops-private while viewing the screen
+      mockRoster = defaultRoster().map((m) =>
+        m.id === ADMIN_ID ? { ...m, channelIds: [CH_QA] } : m
+      );
+      await live.renderNow();
+
+      const triggerAfterLoss = container.querySelector<HTMLButtonElement>(
+        '[data-testid="webhook-channel"]'
+      )!;
+      expect(triggerAfterLoss.getAttribute("data-value")).toBe("");
+      expect(triggerAfterLoss.textContent ?? "").not.toContain("qa-signals");
+      const channelHintAfterLoss = container.querySelector('#webhook-channel-hint');
+      expect(channelHintAfterLoss?.getAttribute("data-hint-tone")).toBe("danger");
+      expect(channelHintAfterLoss?.getAttribute("role")).toBe("alert");
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+      // Even if membership returns later while cleared, must stay cleared until explicitly re-selected
+      mockRoster = defaultRoster();
+      await live.renderNow();
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe("");
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+      // Explicitly pick qa-signals -> 1 request to CH_QA
+      await selectListboxOption("webhook-channel", "qa-signals");
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe(CH_QA);
+      expect(
+        container.querySelector('#webhook-channel-hint')?.getAttribute("data-hint-tone")
+      ).toBe("muted");
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(1);
+      expect(createWebhookInstallation).toHaveBeenCalledWith(WS, {
+        channelId: CH_QA,
+        mode: "native",
+        label: "Private Ops Hook",
+      });
+    });
+
+    it("manual mode: archiving the initial default channel clears selection and blocks create with 0 calls until re-selected", async () => {
+      mockAutomationProvided = false;
+      stubCreateSuccess();
+      const baseChannels = defaultChannels().channels;
+      mockChannels = [baseChannels[1], baseChannels[0]]; // ops-private first, qa-signals second
+      mockRoster = defaultRoster();
+
+      const live = await mountLive();
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe(CH_PRIVATE_JOINED);
+
+      await act(async () => {
+        setInputValue(
+          container.querySelector<HTMLInputElement>('[data-testid="webhook-label"]')!,
+          "Archived Target Hook"
+        );
+      });
+
+      // Archive ops-private (user never clicked the channel dropdown because it was the initial default)
+      mockChannels = [
+        { ...baseChannels[1], archivedAtMs: 1_754_730_000_000 },
+        baseChannels[0],
+      ];
+      await live.renderNow();
+
+      const trigger = container.querySelector<HTMLButtonElement>(
+        '[data-testid="webhook-channel"]'
+      )!;
+      expect(trigger.getAttribute("data-value")).toBe("");
+      expect(trigger.textContent ?? "").not.toContain("qa-signals");
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+      await selectListboxOption("webhook-channel", "qa-signals");
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(1);
+      expect(createWebhookInstallation).toHaveBeenCalledWith(WS, {
+        channelId: CH_QA,
+        mode: "native",
+        label: "Archived Target Hook",
+      });
+    });
+
+    it("manual mode: late-arriving channel list pins initial target and keeps it across channel list reorder (0 calls to other channel)", async () => {
+      mockAutomationProvided = false;
+      stubCreateSuccess();
+      const baseChannels = defaultChannels().channels;
+      mockChannels = [];
+      mockRoster = defaultRoster();
+
+      const live = await mountLive();
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe("");
+
+      // Channels arrive late with ops-private first
+      mockChannels = [baseChannels[1], baseChannels[0]];
+      await live.renderNow();
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe(CH_PRIVATE_JOINED);
+      expect(
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.textContent ?? ""
+      ).toContain("ops-private");
+
+      await act(async () => {
+        setInputValue(
+          container.querySelector<HTMLInputElement>('[data-testid="webhook-label"]')!,
+          "Late Reorder Hook"
+        );
+      });
+
+      // Channel list reorders so qa-signals becomes index 0: pinned ops-private must NOT drift
+      mockChannels = [baseChannels[0], baseChannels[1]];
+      await live.renderNow();
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe(CH_PRIVATE_JOINED);
+      expect(
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.textContent ?? ""
+      ).toContain("ops-private");
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(1);
+      expect(createWebhookInstallation).toHaveBeenCalledWith(WS, {
+        channelId: CH_PRIVATE_JOINED,
+        mode: "native",
+        label: "Late Reorder Hook",
+      });
+    });
+
+    it("automation mode: membership loss while confirm card is open closes confirm, clears channel and automation draft (0 calls), and requires re-selection", async () => {
+      mockAutomationProvided = true;
+      stubCreateSuccess();
+      mockChannels = defaultChannels().channels;
+      mockRoster = defaultRoster().map((m) =>
+        m.id === AGENT_EXTERNAL_ID || m.id === OWNER_HUMAN_ID
+          ? { ...m, channelIds: [CH_QA, CH_PRIVATE_JOINED] }
+          : m
+      );
+      vi.mocked(listHostedConnections).mockResolvedValue({
+        connections: [
+          {
+            id: "conn-ext-1",
+            agentMemberId: AGENT_EXTERNAL_ID,
+            status: "active",
+            authMode: "oauth",
+            audience: "/v1/mcp/agent-port",
+            approvedChannelIds: [CH_QA, CH_PRIVATE_JOINED],
+            approvedScopes: ["agent:port:connect"],
+            createdAtMs: 1_754_000_000_000,
+            updatedAtMs: 1_754_000_000_000,
+          },
+        ],
+      });
+
+      const live = await mountLive();
+      await selectListboxOption("webhook-channel", "ops-private");
+      await selectListboxOption("webhook-agent", "External Bot");
+      await act(async () => {
+        setInputValue(
+          container.querySelector<HTMLInputElement>('[data-testid="webhook-label"]')!,
+          "Auto Confirm Lost"
+        );
+      });
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(
+        container.querySelector('[data-testid="webhook-confirm-external"]')
+      ).not.toBeNull();
+
+      // Lose membership in ops-private while confirm card is open
+      mockRoster = mockRoster.map((m) =>
+        m.id === ADMIN_ID ? { ...m, channelIds: [CH_QA] } : m
+      );
+      await live.renderNow();
+
+      expect(
+        container.querySelector('[data-testid="webhook-confirm-external"]')
+      ).toBeNull();
+      expect(
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="webhook-channel"]')
+          ?.getAttribute("data-value")
+      ).toBe("");
+      expect(
+        container.querySelector('[data-testid="webhook-automation-collapsed"]')
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-testid="webhook-automation-panel"]')
+      ).toBeNull();
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(0);
+
+      // Re-pick qa-signals -> clean manual create call (stale agent cleared)
+      await selectListboxOption("webhook-channel", "qa-signals");
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="webhook-create"]')!.click();
+      });
+      await flush();
+      expect(createWebhookInstallation).toHaveBeenCalledTimes(1);
+      expect(createWebhookInstallation).toHaveBeenCalledWith(WS, {
+        channelId: CH_QA,
+        mode: "native",
+        label: "Auto Confirm Lost",
+      });
+    });
+  });
 });

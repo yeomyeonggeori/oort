@@ -2883,6 +2883,7 @@ export const messageKeys = [
   "inboundWebhooks.form.cancelEdit",
   "inboundWebhooks.form.channelHint",
   "inboundWebhooks.form.channelLabel",
+  "inboundWebhooks.form.channelLostNotice",
   "inboundWebhooks.form.channelNotFound",
   "inboundWebhooks.form.channelRequired",
   "inboundWebhooks.form.createLead",
@@ -11952,6 +11953,7 @@ export const argumentSpecs = {
   "inboundWebhooks.form.cancelEdit": {},
   "inboundWebhooks.form.channelHint": {},
   "inboundWebhooks.form.channelLabel": {},
+  "inboundWebhooks.form.channelLostNotice": {},
   "inboundWebhooks.form.channelNotFound": {},
   "inboundWebhooks.form.channelRequired": {},
   "inboundWebhooks.form.createLead": {},
@@ -21887,6 +21889,7 @@ export interface MessageArgs {
   "inboundWebhooks.form.cancelEdit": Record<string, never>;
   "inboundWebhooks.form.channelHint": Record<string, never>;
   "inboundWebhooks.form.channelLabel": Record<string, never>;
+  "inboundWebhooks.form.channelLostNotice": Record<string, never>;
   "inboundWebhooks.form.channelNotFound": Record<string, never>;
   "inboundWebhooks.form.channelRequired": Record<string, never>;
   "inboundWebhooks.form.createLead": Record<string, never>;

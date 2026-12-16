@@ -129,6 +129,11 @@ interface RotateVariables {
   overlapSeconds: number;
 }
 
+type CreateChannelSelection =
+  | { workspaceId: string; kind: "uninitialized" }
+  | { workspaceId: string; kind: "selected"; channelId: string }
+  | { workspaceId: string; kind: "lost" };
+
 interface PendingSaveConfirmation {
   confirmationKey: string;
   mode: "create" | "edit";
@@ -250,7 +255,11 @@ export function WebhookSection({
   const { directory, data: rosterData } = useDirectory(workspaceId);
   const formatMessage = useFormatMessage();
 
-  const [channelId, setChannelId] = useState("");
+  const [channelSelection, setChannelSelection] =
+    useState<CreateChannelSelection>(() => ({
+      workspaceId,
+      kind: "uninitialized",
+    }));
   const [label, setLabel] = useState("");
   const [mode, setMode] = useState<WebhookMode>("native");
   const [automation, setAutomation] = useState<WebhookAutomationDraft>(
@@ -337,10 +346,74 @@ export function WebhookSection({
     [eligibleChannels, formatMessage, directory, memberId]
   );
 
-  const targetChannelId =
-    eligibleChannels.some((c) => c.id === channelId)
-      ? channelId
-      : channelChoices[0]?.id || "";
+  const formVisible =
+    !webhooks.isPending && !webhooks.isError && operatorAllowed;
+
+  const activeChannelSelection: CreateChannelSelection =
+    channelSelection.workspaceId === workspaceId
+      ? channelSelection
+      : { workspaceId, kind: "uninitialized" };
+
+  const firstEligibleChannelId = channelChoices[0]?.id ?? "";
+
+  const selectedChannelStillEligible =
+    activeChannelSelection.kind === "selected" &&
+    eligibleChannels.some((c) => c.id === activeChannelSelection.channelId);
+
+  const channelSelectionLost =
+    activeChannelSelection.kind === "lost" ||
+    (activeChannelSelection.kind === "selected" &&
+      !selectedChannelStillEligible);
+
+  const targetChannelId = selectedChannelStillEligible
+    ? activeChannelSelection.channelId
+    : activeChannelSelection.kind === "uninitialized"
+      ? firstEligibleChannelId
+      : "";
+
+  useEffect(() => {
+    if (channelSelection.workspaceId !== workspaceId) {
+      setChannelSelection(
+        formVisible && firstEligibleChannelId
+          ? {
+              workspaceId,
+              kind: "selected",
+              channelId: firstEligibleChannelId,
+            }
+          : { workspaceId, kind: "uninitialized" }
+      );
+      setAutomation(emptyAutomationDraft());
+      setCreateError(null);
+      setPendingConfirm((cur) =>
+        cur && cur.mode === "create" && !cur.submitting ? null : cur
+      );
+      return;
+    }
+    if (!formVisible) return;
+    if (channelSelection.kind === "uninitialized") {
+      if (firstEligibleChannelId) {
+        setChannelSelection({
+          workspaceId,
+          kind: "selected",
+          channelId: firstEligibleChannelId,
+        });
+      }
+      return;
+    }
+    if (channelSelection.kind === "selected" && !selectedChannelStillEligible) {
+      setChannelSelection({ workspaceId, kind: "lost" });
+      setAutomation(emptyAutomationDraft());
+      setPendingConfirm((cur) =>
+        cur && cur.mode === "create" && !cur.submitting ? null : cur
+      );
+    }
+  }, [
+    workspaceId,
+    formVisible,
+    channelSelection,
+    firstEligibleChannelId,
+    selectedChannelStillEligible,
+  ]);
 
   const channelAgents = useMemo(
     () =>
@@ -600,7 +673,18 @@ export function WebhookSection({
   }
 
   function handleChannelChange(nextChannelId: string) {
-    setChannelId(nextChannelId);
+    if (!eligibleChannels.some((c) => c.id === nextChannelId)) {
+      setChannelSelection({ workspaceId, kind: "lost" });
+      setAutomation(emptyAutomationDraft());
+      setCreateError(formatMessage("inboundWebhooks.form.channelLostNotice"));
+      invalidatePendingConfirmIfIdle();
+      return;
+    }
+    setChannelSelection({
+      workspaceId,
+      kind: "selected",
+      channelId: nextChannelId,
+    });
     setAutomation(emptyAutomationDraft());
     setCreateError(null);
     invalidatePendingConfirmIfIdle();
@@ -793,14 +877,20 @@ export function WebhookSection({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (createLocked || creating) return;
+    if (!targetChannelId || !eligibleChannels.some((c) => c.id === targetChannelId)) {
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
     const issue = webhookLabelIssue(label);
     if (issue) {
       setLabelError(formatWebhookLabelIssue(formatMessage, issue));
       labelRef.current?.focus();
-      return;
-    }
-    if (!targetChannelId || !eligibleChannels.some((c) => c.id === targetChannelId)) {
-      setCreateError(formatMessage("inboundWebhooks.form.channelRequired"));
       return;
     }
     setLabelError(null);
@@ -997,6 +1087,21 @@ export function WebhookSection({
       return;
     }
 
+    if (
+      pendingConfirm.mode === "create" &&
+      (!targetChannelId || pendingConfirm.channelId !== targetChannelId)
+    ) {
+      setPendingConfirm(null);
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
+
     // Re-validate channel, agent, human, execution risk, and PR readiness right before sending.
     const liveAgents = eligibleAgentsForChannel(
       rosterMembers,
@@ -1081,6 +1186,20 @@ export function WebhookSection({
     ) {
       return;
     }
+    if (
+      pendingConfirm.mode === "create" &&
+      (!targetChannelId || pendingConfirm.channelId !== targetChannelId)
+    ) {
+      setPendingConfirm(null);
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
+      return;
+    }
     if (pendingConfirm.needsPr && !pendingConfirm.confirmedPr) {
       setPendingConfirm({
         ...pendingConfirm,
@@ -1100,6 +1219,20 @@ export function WebhookSection({
       offline ||
       busy
     ) {
+      return;
+    }
+    if (
+      pendingConfirm.mode === "create" &&
+      (!targetChannelId || pendingConfirm.channelId !== targetChannelId)
+    ) {
+      setPendingConfirm(null);
+      setCreateError(
+        formatMessage(
+          channelSelectionLost
+            ? "inboundWebhooks.form.channelLostNotice"
+            : "inboundWebhooks.form.channelRequired"
+        )
+      );
       return;
     }
     finishPendingConfirm(pendingConfirm.confirmedExternal, true);
@@ -1372,7 +1505,12 @@ export function WebhookSection({
               <SelectField
                 id="webhook-channel"
                 label={formatMessage("inboundWebhooks.form.channelLabel")}
-                hint={formatMessage("inboundWebhooks.form.channelHint")}
+                hint={
+                  channelSelectionLost
+                    ? formatMessage("inboundWebhooks.form.channelLostNotice")
+                    : formatMessage("inboundWebhooks.form.channelHint")
+                }
+                hintTone={channelSelectionLost ? "danger" : "muted"}
                 value={targetChannelId}
                 choices={
                   channelChoices.length > 0

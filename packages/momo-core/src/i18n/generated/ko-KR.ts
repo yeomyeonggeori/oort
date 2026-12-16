@@ -21653,6 +21653,12 @@ export const catalog: MessageCatalog = {
       "value": "받을 채널"
     }
   ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "고른 채널을 더 이상 쓸 수 없어요. 받을 채널을 다시 고르세요."
+    }
+  ],
   "inboundWebhooks.form.channelNotFound": [
     {
       "type": 0,

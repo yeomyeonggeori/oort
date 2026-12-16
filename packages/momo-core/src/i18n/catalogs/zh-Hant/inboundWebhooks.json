@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "取消編輯",
   "inboundWebhooks.form.channelHint": "只能選擇未封存的公開或私人頻道，不可選擇私訊或機密頻道。",
   "inboundWebhooks.form.channelLabel": "接收頻道",
+  "inboundWebhooks.form.channelLostNotice": "所選頻道已無法使用。請重新選擇接收頻道。",
   "inboundWebhooks.form.channelNotFound": "找不到頻道",
   "inboundWebhooks.form.channelRequired": "請先選擇接收頻道。",
   "inboundWebhooks.form.createLead": "僅顯示一次的位址或簽章密鑰關閉後無法再次查看。",

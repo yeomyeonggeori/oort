@@ -6384,6 +6384,12 @@ export const catalog: MessageCatalog = {
       "value": "Canal de destination"
     }
   ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "Le canal sélectionné n'est plus disponible. Choisissez à nouveau un canal de destination."
+    }
+  ],
   "inboundWebhooks.form.channelNotFound": [
     {
       "type": 0,

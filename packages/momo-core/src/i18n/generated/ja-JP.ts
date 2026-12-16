@@ -5992,6 +5992,12 @@ export const catalog: MessageCatalog = {
       "value": "受信チャンネル"
     }
   ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "選択したチャンネルは利用できなくなりました。受信チャンネルをもう一度選んでください。"
+    }
+  ],
   "inboundWebhooks.form.channelNotFound": [
     {
       "type": 0,

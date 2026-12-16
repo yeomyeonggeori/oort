@@ -6068,6 +6068,12 @@ export const catalog: MessageCatalog = {
       "value": "接收頻道"
     }
   ],
+  "inboundWebhooks.form.channelLostNotice": [
+    {
+      "type": 0,
+      "value": "所選頻道已無法使用。請重新選擇接收頻道。"
+    }
+  ],
   "inboundWebhooks.form.channelNotFound": [
     {
       "type": 0,

@@ -53,6 +53,7 @@
   "inboundWebhooks.form.cancelEdit": "편집 취소",
   "inboundWebhooks.form.channelHint": "보관되지 않은 공개 · 비공개 채널만 고를 수 있어요. DM과 기밀 채널은 선택할 수 없어요.",
   "inboundWebhooks.form.channelLabel": "받을 채널",
+  "inboundWebhooks.form.channelLostNotice": "고른 채널을 더 이상 쓸 수 없어요. 받을 채널을 다시 고르세요.",
   "inboundWebhooks.form.channelNotFound": "채널을 찾을 수 없음",
   "inboundWebhooks.form.channelRequired": "받을 채널을 먼저 고르세요.",
   "inboundWebhooks.form.createLead": "한 번만 보이는 주소나 서명 비밀은 화면을 닫으면 다시 볼 수 없어요.",
