@@ -41,6 +41,7 @@ pub mod dispatch;
 pub mod dispatch_log;
 pub mod error;
 pub mod judgment;
+pub mod live_activity;
 pub mod refine;
 pub mod system;
 
@@ -75,6 +76,27 @@ pub use judgment::{
     judge_candidate_targets, judge_targets, unread_badge, JudgedTarget,
     WORK_COMPLETE_FOREGROUND_WINDOW_SECS, WORK_COMPLETE_MIN_RAN_MS,
     WORK_PERMISSION_PUSH_WINDOW_SECS,
+};
+pub use live_activity::{
+    check_active_device_env, delete_live_activity_in_tx, derive_run_phase,
+    end_channel_live_activities_in_tx, end_channel_member_live_activities_in_tx,
+    end_device_live_activities_in_tx, end_member_live_activities_in_tx,
+    end_session_live_activities_in_tx, ended_live_activity_content_state,
+    evaluate_existing_activity, evaluate_token_purpose_claim, expected_live_activity_topic,
+    get_active_live_activity_in_tx, is_token_conflict_constraint, live_activity_member_lock_key,
+    reduce_live_activity_content_state, reduce_live_activity_status,
+    resolve_live_activity_status_in_tx, upsert_live_activity_in_tx, validate_activity_id,
+    ExistingActivityDecision, ExistingActivitySnapshot, LiveActivityContentState,
+    LiveActivityDeleteOutcome, LiveActivityError, LiveActivityInput, LiveActivityInputError,
+    LiveActivityLookup, LiveActivityRecord, LiveActivityRejection, LiveActivityStatus,
+    LiveActivityUpsertOutcome, ResolvedLiveActivityRunStatus, APNS_TOKEN_PURPOSE_ALERT,
+    APNS_TOKEN_PURPOSE_LIVE_ACTIVITY, AUDIT_LIVE_ACTIVITY_REGISTERED,
+    AUDIT_LIVE_ACTIVITY_REGISTERED_SCHEMA, AUDIT_LIVE_ACTIVITY_UNREGISTERED,
+    AUDIT_LIVE_ACTIVITY_UNREGISTERED_SCHEMA, CLAIM_APNS_TOKEN_PURPOSE_SQL, DEFAULT_IOS_BUNDLE_ID,
+    LIVE_ACTIVITY_LOCK_WAIT_SECS, LIVE_ACTIVITY_MAX_TTL_SECS, LIVE_ACTIVITY_MEMBER_LOCK_SQL,
+    LIVE_ACTIVITY_MEMBER_MAX_ACTIVE, LIVE_ACTIVITY_PUT_RATE_LIMIT,
+    LIVE_ACTIVITY_PUT_RATE_WINDOW_SECS, LIVE_ACTIVITY_TOPIC_SUFFIX, LOOKUP_APNS_TOKEN_PURPOSE_SQL,
+    ROTATE_LIVE_ACTIVITY_TOKEN_SQL_PREFIX, UPSERT_RUN_VISIBILITY_SQL,
 };
 pub use refine::{
     decide, delay_applies, has_delayable_targets, is_delayable_reason, refine_targets,

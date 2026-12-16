@@ -827,6 +827,13 @@ pub async fn archive(
                         return Ok(Err(default_channel_not_archivable()));
                     }
                     ChannelArchiveOutcome::Archived { name } => {
+                        // ADR-0204 증보 8 R3 (#7520): close active Live Activities in this archived channel.
+                        momo_push::end_channel_live_activities_in_tx(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                        )
+                        .await?;
                         momo_db::audit::write_audit(
                             conn,
                             &momo_db::audit::AuditEntry::new(workspace_id, "channel.archived")
@@ -2169,6 +2176,14 @@ pub async fn remove_member(
                             channel_id,
                             member_id,
                             Some(principal.member_id),
+                        )
+                        .await?;
+                        // ADR-0204 증보 8 R3 (#7520): close removed member's active Live Activities in this channel.
+                        momo_push::end_channel_member_live_activities_in_tx(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                            member_id,
                         )
                         .await?;
                         super::work_item_handoffs::ensure_no_admin_notices_after_manager_loss_in_tx(

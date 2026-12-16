@@ -313,6 +313,16 @@ pub struct AppState {
     /// quick-add `previewToken` (`HKDF-SHA256` from `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` or
     /// `JWT_HMAC`). Never logged or echoed.
     pub hosted_quick_add_preview_key: Arc<[u8; 32]>,
+    /// ADR-0204 증보 8 LA-P1 (#7520) — operator switch for Live Activity token registration
+    /// (`MOMO_LIVE_ACTIVITY_ENABLED`, default **off**).
+    pub live_activity_enabled: bool,
+    /// ADR-0204 증보 8 LA1-2 (#7520) — fixed iOS bundle ID for Live Activity APNs topic matching
+    /// (`<bundle_id>.push-type.liveactivity`).
+    pub apns_ios_bundle_id: String,
+    /// ADR-0204 증보 8 LA1-3 (#7520) — optional fixed APNs environment (`sandbox` | `production`).
+    pub apns_env: Option<String>,
+    /// ADR-0204 증보 8 LA1-3 (#7520) — per-device rate limiter for `PUT .../live-activity`.
+    pub live_activity_rate_limiter: Arc<rate_limit::SlidingWindowRateLimiter>,
     /// ADR-0162 증보 10 D4 (#6856) — the room a waiting `oort_inbox_read` parks in. On by default
     /// with the default bounds, but nobody parks until [`inbox_wait::listen`] has registered — so a
     /// state nobody started a listener for answers every read at once, exactly as before #6856.
@@ -549,6 +559,10 @@ impl AppState {
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
+            live_activity_enabled: false,
+            apns_ios_bundle_id: momo_push::DEFAULT_IOS_BUNDLE_ID.to_string(),
+            apns_env: None,
+            live_activity_rate_limiter: Arc::new(rate_limit::SlidingWindowRateLimiter::new()),
             inbox_wait: Arc::new(inbox_wait::InboxWaitHub::new(
                 inbox_wait::InboxWaitConfig::default(),
             )),
@@ -1038,6 +1052,24 @@ impl AppState {
     /// Override the 32-byte HMAC-SHA256 signing key for quick-add `previewToken` (QA2 §4, #7505).
     pub fn with_hosted_quick_add_preview_key(mut self, key: [u8; 32]) -> Self {
         self.hosted_quick_add_preview_key = Arc::new(key);
+        self
+    }
+
+    /// Set the Live Activity registration switch (ADR-0204 증보 8, #7520). Default: off.
+    pub fn with_live_activity_enabled(mut self, enabled: bool) -> Self {
+        self.live_activity_enabled = enabled;
+        self
+    }
+
+    /// Set the allowed iOS bundle ID for Live Activity APNs topic matching (#7520).
+    pub fn with_apns_ios_bundle_id(mut self, bundle_id: impl Into<String>) -> Self {
+        self.apns_ios_bundle_id = bundle_id.into();
+        self
+    }
+
+    /// Optionally pin the server's expected APNs environment (`sandbox` | `production`, #7520).
+    pub fn with_apns_env(mut self, env: Option<String>) -> Self {
+        self.apns_env = env;
         self
     }
 
@@ -3038,6 +3070,25 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
+    // ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status
+    // reduction. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
+    // `require_principal` (401/403) and the handlers (200/201/4xx/5xx), guaranteeing
+    // `Cache-Control: no-store` on every outcome.
+    let live_activity = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/devices/{device}/live-activity",
+            put(routes::live_activity::put)
+                .get(routes::live_activity::get)
+                .delete(routes::live_activity::delete),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::live_activity::no_store_middleware,
+        ));
+
     // ADR-0216 D5 / #4661 — the human MCP: a developer token's MCP door.
     //
     // **Not in `protected`**, on purpose, for the reason `/v1/mcp/agent-port` is not: a generic
@@ -3331,6 +3382,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .merge(protected)
         .merge(hosted_team_quick_add)
+        .merge(live_activity)
         .merge(human_mcp);
 
     // The stand-in for Google's resumable session URL. Public for the same
