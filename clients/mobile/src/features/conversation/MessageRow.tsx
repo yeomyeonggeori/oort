@@ -3566,6 +3566,10 @@ function MessageRowInner({
   const stopMarkKey = deleted ? null : streamStopMarkKey(message, runEnded === true);
   const stopMark = stopMarkKey === null ? null : formatMessage(stopMarkKey);
 
+  // 「명령줄에서」 표식 (ADR-0216 D8 · S7, #7454). 개발자 토큰(`sentVia === 'dev'`)으로 보낸 글의 본문 아래, 「수정됨」 앞에
+  // 터미널 아이콘(12)과 함께 선다. 앱 글·누락·모르는 값·지워진 글에는 없으며, 폰에서는 누르는 동작이 0개다.
+  const devMarkLabel = !deleted && message.sentVia === 'dev' ? formatMessage('timeline.sentVia.dev') : null;
+
   // 「수정됨」과 고친 시각 (#5326). 낱말은 사전, 시각 문장은 웹과 같은 코어 함수다. 지워진 행에는 없다.
   const editedTail = deleted ? null : editedMark(locale, message, nowMs);
 
@@ -3574,6 +3578,7 @@ function MessageRowInner({
     // 없다 — 이 낱말은 본문이 여기서 끝났다고 말하고, 나머지는 그 본문에
     // **대해** 말한다. 이 배열이 낭독 라벨의 재료이므로 순서는 귀에도 그대로 간다.
     stopMark,
+    devMarkLabel,
     // 낭독은 낱말이 아니라 시각 문장이다: 행이 접근성 원소 하나라 안쪽 `Pressable` 의 누르기는 VoiceOver 에 닿지 않으므로,
     // 시각은 행의 문장에 실려야 귀에 닿는다(시각을 모르는 줄은 낱말만).
     editedTail === null ? null : editedTail.full,
@@ -4141,6 +4146,18 @@ function MessageRowInner({
               <Text style={styles.tailMark} testID="stream-stop-mark">
                 {stopMark}
               </Text>
+            ) : null}
+            {devMarkLabel ? (
+              <View style={styles.sentViaMark} testID="sent-via-mark">
+                <Image
+                  source={CONV_ICONS.terminal}
+                  style={styles.sentViaIcon}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  testID="sent-via-icon"
+                />
+                <Text style={[styles.tailMark, styles.sentViaLabel]}>{devMarkLabel}</Text>
+              </View>
             ) : null}
             {editedTail === null ? null : editedTail.hasTime ? (
               // 누르면 고친 시각 문장으로 펼쳐지고 다시 누르면 낱말로 접힌다(#5326). 길게 누르기 시트 머리도 같은 문장을 말한다.
@@ -5577,6 +5594,22 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 같은 격이므로 같은 상자를 쓴다: meta 글자, 강조 없음. 잉크는 `textMuted`(AA 4.5:1)다 - 「수정됨」은 눌러서 고친 시각 문장으로 펼치는 단추의 이름이자
   // 시각 정보라 `textFaint`(3:1, 읽기만 하는 힌트의 잉크)로는 모자랐다(6a 디자인 검수 H1: 밝음 3.24·어두움 3.89:1). 웹 꼬리는 `text-meta text-ink-muted`.
   tailMark: {fontSize: font.meta, color: color.textMuted},
+  sentViaMark: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  sentViaLabel: {
+    flexShrink: 1,
+  },
+  sentViaIcon: {
+    width: CONV_ICON_SIZE.terminal,
+    height: CONV_ICON_SIZE.terminal,
+    tintColor: color.textMuted,
+    flexShrink: 0,
+  },
   tailRow: {
     flexDirection: 'row',
     alignItems: 'center',

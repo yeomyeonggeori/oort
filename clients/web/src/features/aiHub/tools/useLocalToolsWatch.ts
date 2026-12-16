@@ -50,6 +50,8 @@ export function useLocalToolsWatch({
   pill: (id: LocalHarnessId) => HarnessPill;
   probeOf: (id: InstallOnlyToolId) => LocalToolProbe | null;
   rescanAll: () => void;
+  /** 진행 중인 스캔이 있어도 새 회차 스캔을 강제로 시작한다(MA9 복귀·재확인 겹침 방어). */
+  forceRescanAll: () => Promise<void>;
   recheck: (id: LocalHarnessId) => void;
   startLoginWatch: (id: LocalHarnessId) => void;
 } {
@@ -59,6 +61,7 @@ export function useLocalToolsWatch({
   const [scanning, setScanning] = useState<boolean>(
     fixture ? fixture.probes === null : enabled
   );
+  const [scanFailed, setScanFailed] = useState<boolean>(false);
   const [rescanned, setRescanned] = useState<boolean>(false);
   const [rechecking, setRechecking] = useState<Partial<Record<LocalHarnessId, boolean>>>({});
   const [loginWatch, setLoginWatch] = useState<Partial<Record<LocalHarnessId, LoginWatch>>>(
@@ -68,7 +71,8 @@ export function useLocalToolsWatch({
   const epochRef = useRef(0);
   const startedSeq = useRef(0);
   const appliedSeq = useRef(0);
-  const scanInFlight = useRef(0);
+  const latestFullScanSeq = useRef(0);
+  const settledFullScanSeq = useRef(0);
   const recheckInFlight = useRef<Partial<Record<LocalHarnessId, number>>>({});
   const pollTimers = useRef<Partial<Record<LocalHarnessId, number>>>({});
   const pollGen = useRef<Partial<Record<LocalHarnessId, number>>>({});
@@ -89,29 +93,35 @@ export function useLocalToolsWatch({
   }, []);
 
   const applyProbes = useCallback((seq: number, next: LocalToolProbe[]) => {
-    if (seq < appliedSeq.current) return;
+    if (seq < appliedSeq.current || seq < latestFullScanSeq.current) return;
     appliedSeq.current = seq;
+    setScanFailed(false);
     setProbes(next);
   }, []);
 
   const runFullScan = useCallback(
-    (markRescanned: boolean) => {
+    (markRescanned: boolean): Promise<void> => {
       const epoch = epochRef.current;
       const mine = ++startedSeq.current;
-      scanInFlight.current += 1;
+      latestFullScanSeq.current = mine;
       setScanning(true);
-      void (async () => {
+      return (async () => {
         try {
           const next = await detectLocalTools();
           if (!alive.current || epochRef.current !== epoch) return;
           applyProbes(mine, next);
-          if (markRescanned) setRescanned(true);
+          if (mine === latestFullScanSeq.current && markRescanned) setRescanned(true);
         } catch {
-          // detectLocalTools는 내부에서 실패를 잡지만, 거절돼도 바쁨을 반드시 푼다.
+          // detectLocalTools는 내부에서 실패를 잡지만, 거절돼도 낡은 정상 결과를 유지하지 않고 바쁨을 푼다.
+          if (alive.current && epochRef.current === epoch && mine === latestFullScanSeq.current) {
+            appliedSeq.current = Math.max(appliedSeq.current, mine);
+            setProbes(null);
+            setScanFailed(true);
+          }
         } finally {
           if (alive.current && epochRef.current === epoch) {
-            scanInFlight.current = Math.max(0, scanInFlight.current - 1);
-            if (scanInFlight.current === 0) {
+            settledFullScanSeq.current = Math.max(settledFullScanSeq.current, mine);
+            if (settledFullScanSeq.current >= latestFullScanSeq.current) {
               setScanning(false);
             }
           }
@@ -125,29 +135,37 @@ export function useLocalToolsWatch({
     if (fixture !== null) {
       setProbes(fixture.probes);
       setScanning(fixture.probes === null);
+      setScanFailed(false);
       setLoginWatch(fixture.watch ?? {});
       return;
     }
     if (!enabled) {
       epochRef.current += 1;
       appliedSeq.current = 0;
-      scanInFlight.current = 0;
+      latestFullScanSeq.current = 0;
+      settledFullScanSeq.current = 0;
       recheckInFlight.current = {};
       for (const timer of Object.values(pollTimers.current)) window.clearTimeout(timer);
       pollTimers.current = {};
       setScanning(false);
+      setScanFailed(false);
       setRechecking({});
       setLoginWatch({});
       setProbes(null);
       setRescanned(false);
       return;
     }
-    runFullScan(false);
+    void runFullScan(false);
   }, [enabled, fixture, runFullScan]);
 
   const rescanAll = useCallback(() => {
-    if (fixture !== null || !enabled || scanInFlight.current > 0) return;
-    runFullScan(true);
+    if (fixture !== null || !enabled || settledFullScanSeq.current < latestFullScanSeq.current) return;
+    void runFullScan(true);
+  }, [enabled, fixture, runFullScan]);
+
+  const forceRescanAll = useCallback((): Promise<void> => {
+    if (fixture !== null || !enabled) return Promise.resolve();
+    return runFullScan(true);
   }, [enabled, fixture, runFullScan]);
 
   const recheck = useCallback(
@@ -165,7 +183,17 @@ export function useLocalToolsWatch({
           if (!alive.current || epochRef.current !== epoch) return;
           applyProbes(mine, next);
         } catch {
-          // detectLocalTools는 내부에서 실패를 잡지만, 거절돼도 바쁨을 반드시 푼다.
+          // detectLocalTools는 내부에서 실패를 잡지만, 거절돼도 낡은 정상 결과를 유지하지 않고 바쁨을 푼다.
+          if (
+            alive.current &&
+            epochRef.current === epoch &&
+            mine >= appliedSeq.current &&
+            mine >= latestFullScanSeq.current
+          ) {
+            appliedSeq.current = mine;
+            setProbes(null);
+            setScanFailed(true);
+          }
         } finally {
           if (alive.current && epochRef.current === epoch) {
             const left = Math.max(0, (recheckInFlight.current[id] ?? 1) - 1);
@@ -219,13 +247,14 @@ export function useLocalToolsWatch({
   const pill = useCallback(
     (id: LocalHarnessId): HarnessPill => {
       if (scanning || rechecking[id]) return "checking";
+      if (scanFailed && probes === null) return "recheck";
       const found = probes?.find((row) => row.id === id) ?? null;
       return harnessPill(
         found ? { id, installed: found.installed, auth: found.auth } : null,
         loginWatch[id] ?? IDLE_WATCH
       );
     },
-    [probes, scanning, rechecking, loginWatch]
+    [probes, scanning, scanFailed, rechecking, loginWatch]
   );
 
   const probeOf = useCallback(
@@ -235,7 +264,7 @@ export function useLocalToolsWatch({
   );
 
   const scanState: ToolsScanState =
-    scanning || probes === null ? "scanning" : rescanned ? "rescanned" : "ready";
+    scanning || (probes === null && !scanFailed) ? "scanning" : rescanned ? "rescanned" : "ready";
 
   return {
     probes,
@@ -245,6 +274,7 @@ export function useLocalToolsWatch({
     pill,
     probeOf,
     rescanAll,
+    forceRescanAll,
     recheck,
     startLoginWatch,
   };

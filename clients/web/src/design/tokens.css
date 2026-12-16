@@ -8521,6 +8521,157 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   word-break: keep-all;
 }
 
+/* 온보딩 O4 「마」 걸음 카드 (MA1~MA7 · MA9, #7463) */
+.onboarding-readiness-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-done {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-check-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 9999px;
+  background-color: var(--ok-soft);
+  color: var(--ok);
+}
+
+.onboarding-readiness-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.onboarding-readiness-detail {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-readiness-counter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.onboarding-readiness-current {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background-color: var(--pane);
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-current-title {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.onboarding-readiness-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-inline-start: 18px;
+  list-style: disc;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.onboarding-readiness-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.onboarding-readiness-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.onboarding-readiness-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  min-inline-size: 0;
+  word-break: keep-all;
+}
+
+.onboarding-readiness-item-done {
+  color: var(--ink-muted);
+}
+
+.onboarding-readiness-item-upcoming {
+  color: var(--ink-muted);
+}
+
+.onboarding-readiness-bullet {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 9999px;
+  background-color: var(--line);
+}
+
 .local-agent-empty-detail {
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);

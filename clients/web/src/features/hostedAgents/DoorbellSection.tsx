@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { BlockedReason } from "@/features/common/BlockedReason";
 import { useTickingNow } from "@/features/agents/agentWorkingSignal";
 import {
   ConfirmButton,
@@ -20,44 +21,13 @@ import {
 import {
   applyDoorbellRegistration,
   doorbellFailureMessage,
-  doorbellLastStatusLabel,
   doorbellLastStatusTone,
   doorbellProjection,
   doorbellSecretIssue,
+  doorbellServerState,
   doorbellUrlIssue,
   isDoorbellGateClosed,
   parseHostedDoorbellResponse,
-  DOORBELL_BUSY_NOTE,
-  DOORBELL_EMPTY_DETAIL,
-  DOORBELL_EMPTY_HEADLINE,
-  DOORBELL_FIRED_LABEL,
-  DOORBELL_GATE_OFF_DETAIL,
-  DOORBELL_GATE_OFF_HEADLINE,
-  DOORBELL_HEADLINE,
-  DOORBELL_LEAD,
-  DOORBELL_LOADING_LABEL,
-  DOORBELL_MASK_LABEL,
-  DOORBELL_NEVER_FIRED,
-  DOORBELL_NOT_ACTIVE,
-  DOORBELL_PRECHECK_HEADLINE,
-  DOORBELL_PRECHECK_ITEMS,
-  DOORBELL_PRECHECK_NOTE,
-  DOORBELL_OFFLINE_NOTE,
-  DOORBELL_REGISTER_LABEL,
-  DOORBELL_REGISTERED_LIVE,
-  DOORBELL_REPLACE_LABEL,
-  DOORBELL_RETRY_GATE,
-  DOORBELL_SECRET_HINT,
-  DOORBELL_SECRET_LABEL,
-  DOORBELL_SECRET_REPLACE_LABEL,
-  DOORBELL_STATUS_LABEL,
-  DOORBELL_UNREGISTER_CONFIRM,
-  DOORBELL_UNREGISTER_LABEL,
-  DOORBELL_UNREGISTER_QUESTION,
-  DOORBELL_UNREGISTERED_LIVE,
-  DOORBELL_URL_HINT,
-  DOORBELL_URL_LABEL,
-  DOORBELL_URL_REPLACE_LABEL,
 } from "@momo/core/features/hostedAgents/doorbell";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { normalizedId } from "@momo/core/features/agents/hubModel";
@@ -65,6 +35,8 @@ import {
   HOSTED_DOORBELL_MUTATION_SCOPE,
   purgeHostedDoorbellMutations,
 } from "./doorbellScope";
+import { DoorbellTestPanel } from "./DoorbellTestPanel";
+import { hostedConnectionQueryKey } from "./hostedCredentialScope";
 import {
   hostedConnectionDetailQueryKey,
   invalidateHostedConnection,
@@ -72,7 +44,7 @@ import {
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
-// 호스티드 연결의 도어벨 등록 (ADR-0171 / WD-2 / #1735).
+// 호스티드 연결의 초인종 등록 및 벨 시험 (ADR-0171 증보 · #1735 · #7467).
 //
 // Reading this as: connection panel doorbell section for internal team users
 // on web+Tauri, density 7/10, motion 2/10.
@@ -81,7 +53,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // sender key 는 입력 칸에만 살고, 저장이 끝나면 칸을 비운다. mutation 변수에도
 // 넣지 않는다.
 //
-// 시험 발화 버튼은 없다. WD-1 에 그 엔드포인트가 없다.
+// 벨 시험은 기존 「다시 깨우기」(`POST .../doorbell/ring`)와 같은 길 · 같은 60초
+// 쿨다운 저장소를 쓴다. 두드림 도착과 에이전트 읽기를 따로 표시한다.
 // =============================================================================
 
 const OFFLINE_NOTE_ID = "hosted-doorbell-offline-note";
@@ -95,14 +68,25 @@ export function DoorbellSection({
   loading,
   offline,
   writesLocked,
+  onRecheck,
+  onBusyChange,
+  rechecking = false,
+  pollIntervalMs,
+  timeoutMs,
 }: {
   workspaceId: string;
   connectionId: string;
   connection: HostedAgentConnection | null;
   loading: boolean;
   offline: boolean;
-  /** 이 화면 밖의 쓰기(해제 시작 등). 도어벨 자신의 진행은 여기 들지 않는다. */
+  /** 이 화면 밖의 쓰기(해제 시작 등). 초인종 자신의 진행은 여기 들지 않는다. */
   writesLocked: boolean;
+  onRecheck?: () => void;
+  /** 초인종 등록·해제 진행 여부를 부모(마법사 등)에 알려 닫기/건너뛰기를 잠근다. */
+  onBusyChange?: (busy: boolean) => void;
+  rechecking?: boolean;
+  pollIntervalMs?: number;
+  timeoutMs?: number;
 }) {
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
@@ -123,14 +107,24 @@ export function DoorbellSection({
   }, [client]);
 
   const projection = connection === null ? null : doorbellProjection(connection);
+  const serverState = doorbellServerState(projection, gateClosed);
   const nowMs = useTickingNow(projection?.lastFiredAtMs !== undefined);
   const active = connection?.status === "active";
+  const handleRecheck = useCallback(() => {
+    if (onRecheck) {
+      onRecheck();
+      return;
+    }
+    invalidateHostedConnection(client, workspaceId, connectionId);
+  }, [onRecheck, client, workspaceId, connectionId]);
+  const handleGateClosed = useCallback(() => {
+    setGateClosed(true);
+    setFailure(null);
+  }, []);
 
   function writeConnection(next: HostedAgentConnection) {
-    const key = hostedConnectionDetailQueryKey(
-      workspaceId,
-      normalizedId(next.id)
-    );
+    const normId = normalizedId(next.id);
+    const key = hostedConnectionDetailQueryKey(workspaceId, normId);
     const current = client.getQueryData<{
       connection: HostedAgentConnection;
       artifacts: unknown;
@@ -138,11 +132,18 @@ export function DoorbellSection({
     if (current !== undefined) {
       client.setQueryData(key, { ...current, connection: next });
     }
-    invalidateHostedConnection(client, workspaceId, normalizedId(next.id));
+    const connKey = hostedConnectionQueryKey(workspaceId, normId);
+    if (client.getQueryData<HostedAgentConnection>(connKey) !== undefined) {
+      client.setQueryData(connKey, next);
+    }
+    invalidateHostedConnection(client, workspaceId, normId);
   }
 
   const register = useMutation({
     ...HOSTED_DOORBELL_MUTATION_SCOPE,
+    onMutate: () => {
+      onBusyChange?.(true);
+    },
     mutationFn: async () => {
       const secretValue = secretRef.current;
       return parseHostedDoorbellResponse(
@@ -159,7 +160,7 @@ export function DoorbellSection({
       setAttempted(false);
       setGateClosed(false);
       setFailure(null);
-      setLive(DOORBELL_REGISTERED_LIVE);
+      setLive(formatMessage("settings.doorbell.registeredLive"));
       if (connection !== null) {
         writeConnection(applyDoorbellRegistration(connection, registered));
       } else {
@@ -181,6 +182,9 @@ export function DoorbellSection({
 
   const unregister = useMutation({
     ...HOSTED_DOORBELL_MUTATION_SCOPE,
+    onMutate: () => {
+      onBusyChange?.(true);
+    },
     mutationFn: async () =>
       parseHostedDoorbellResponse(
         await unregisterHostedDoorbell(workspaceId, connectionId)
@@ -192,7 +196,7 @@ export function DoorbellSection({
       setAttempted(false);
       setGateClosed(false);
       setFailure(null);
-      setLive(DOORBELL_UNREGISTERED_LIVE);
+      setLive(formatMessage("settings.doorbell.unregisteredLive"));
       if (connection !== null) {
         writeConnection(applyDoorbellRegistration(connection, null));
       } else {
@@ -221,6 +225,15 @@ export function DoorbellSection({
   const registering = register.isPending;
   const unregistering = unregister.isPending;
   const ownBusy = registering || unregistering;
+
+  useEffect(() => {
+    onBusyChange?.(ownBusy);
+  }, [onBusyChange, ownBusy]);
+
+  useEffect(() => () => {
+    onBusyChange?.(false);
+  }, [onBusyChange]);
+
   const blocked = offline || writesLocked;
   const registerLocked =
     blocked || !active || (ownBusy && !registering);
@@ -238,22 +251,37 @@ export function DoorbellSection({
     if (registerLocked || registering) return;
     setAttempted(true);
     setLive("");
-    if (doorbellUrlIssue(url) !== null || doorbellSecretIssue(secret) !== null) {
+    if (doorbellUrlIssue(url) !== null || doorbellSecretIssue(secretRef.current) !== null) {
       return;
     }
     setFailure(null);
     register.mutate();
   }
 
-  const urlError = attempted ? doorbellUrlIssue(url) : null;
-  const secretError = attempted ? doorbellSecretIssue(secret) : null;
-  const registerLabel = projection === null ? DOORBELL_REGISTER_LABEL : DOORBELL_REPLACE_LABEL;
+  const urlError = attempted ? doorbellUrlIssue(url, formatMessage) : null;
+  const secretError = attempted ? doorbellSecretIssue(secret, formatMessage) : null;
+  const registerLabel =
+    projection === null
+      ? formatMessage("settings.doorbell.register")
+      : formatMessage("settings.doorbell.replace");
+  const precheckItems = [
+    formatMessage("settings.doorbell.precheckItem1"),
+    formatMessage("settings.doorbell.precheckItem2"),
+    formatMessage("settings.doorbell.precheckItem3"),
+  ];
+  const lastStatusText =
+    projection?.lastStatus === undefined
+      ? formatMessage("settings.doorbell.statusNone")
+      : projection.lastStatus.startsWith("ok_")
+        ? formatMessage("settings.doorbell.statusOk")
+        : formatMessage("settings.doorbell.statusFail");
 
   return (
     <section
       className="flex min-w-0 flex-col gap-3 rounded-md border border-line p-3"
-      aria-label={DOORBELL_HEADLINE}
+      aria-label={formatMessage("settings.doorbell.headline")}
       data-testid="hosted-doorbell-section"
+      data-server-state={serverState}
     >
       <div className="flex min-w-0 flex-col gap-1">
         <h4
@@ -261,9 +289,17 @@ export function DoorbellSection({
           data-landing="doorbell"
           className="text-body font-semibold text-ink outline-none focus-visible:focus-ring"
         >
-          {DOORBELL_HEADLINE}
+          {formatMessage("settings.doorbell.headline")}
         </h4>
-        <p className="break-keep text-meta text-ink-muted">{DOORBELL_LEAD}</p>
+        <p className="break-keep text-meta text-ink-muted">
+          {formatMessage("settings.doorbell.lead")}
+        </p>
+        <p
+          className="break-keep text-meta text-ink-muted"
+          data-testid="hosted-doorbell-limit-notice"
+        >
+          {formatMessage("settings.doorbell.limitNotice")}
+        </p>
         <p role="status" aria-live="polite" className="sr-only">
           {live}
         </p>
@@ -271,7 +307,7 @@ export function DoorbellSection({
 
       {loading && (
         <div role="status" data-testid="hosted-doorbell-loading">
-          <span className="sr-only">{DOORBELL_LOADING_LABEL}</span>
+          <span className="sr-only">{formatMessage("settings.doorbell.loading")}</span>
           <Skeleton ready={false} rows={2} className="p-0" />
         </div>
       )}
@@ -279,8 +315,8 @@ export function DoorbellSection({
       {!loading && gateClosed && (
         <EmptyInvite
           className="px-0 py-2"
-          headline={DOORBELL_GATE_OFF_HEADLINE}
-          detail={DOORBELL_GATE_OFF_DETAIL}
+          headline={formatMessage("settings.doorbell.serverOffHeadline")}
+          detail={formatMessage("settings.doorbell.serverOffDetail")}
           actions={
             <Button
               type="button"
@@ -289,7 +325,7 @@ export function DoorbellSection({
               onClick={() => setGateClosed(false)}
               data-testid="hosted-doorbell-gate-retry"
             >
-              {DOORBELL_RETRY_GATE}
+              {formatMessage("settings.doorbell.retryGate")}
             </Button>
           }
           testId="hosted-doorbell-gate-off"
@@ -303,22 +339,29 @@ export function DoorbellSection({
               className="flex min-w-0 flex-col gap-1"
               data-testid="hosted-doorbell-precheck"
             >
-              <p className="text-meta font-medium text-ink">{DOORBELL_PRECHECK_HEADLINE}</p>
+              <p className="text-meta font-medium text-ink">
+                {formatMessage("settings.doorbell.precheckHeadline")}
+              </p>
               <ol className="flex list-inside list-decimal flex-col gap-0.5 text-meta text-ink-muted">
-                {DOORBELL_PRECHECK_ITEMS.map((item) => (
+                {precheckItems.map((item) => (
                   <li key={item} className="break-keep">
                     {item}
                   </li>
                 ))}
               </ol>
-              <p className="break-keep text-meta text-ink-muted">{DOORBELL_PRECHECK_NOTE}</p>
+              <p
+                className="break-keep text-meta text-ink-muted"
+                data-testid="hosted-doorbell-cannot-confirm"
+              >
+                {formatMessage("settings.doorbell.serverCannotConfirm")}
+              </p>
             </div>
           )}
           {projection === null ? (
             <EmptyInvite
               className="px-0 py-2"
-              headline={DOORBELL_EMPTY_HEADLINE}
-              detail={DOORBELL_EMPTY_DETAIL}
+              headline={formatMessage("settings.doorbell.emptyHeadline")}
+              detail={formatMessage("settings.doorbell.emptyDetail")}
               testId="hosted-doorbell-empty"
             />
           ) : (
@@ -328,13 +371,19 @@ export function DoorbellSection({
             >
               <KeyValueRows
                 rows={[
-                  { key: DOORBELL_URL_LABEL, value: projection.url },
-                  { key: DOORBELL_MASK_LABEL, value: projection.secretMasked },
                   {
-                    key: DOORBELL_FIRED_LABEL,
+                    key: formatMessage("settings.doorbell.urlLabel"),
+                    value: projection.url,
+                  },
+                  {
+                    key: formatMessage("settings.doorbell.secretLabel"),
+                    value: projection.secretMasked,
+                  },
+                  {
+                    key: formatMessage("settings.doorbell.firedLabel"),
                     value:
                       projection.lastFiredAtMs === undefined
-                        ? DOORBELL_NEVER_FIRED
+                        ? formatMessage("settings.doorbell.neverFired")
                         : relativeLabel(formatMessage, projection.lastFiredAtMs, nowMs),
                     prose: projection.lastFiredAtMs === undefined,
                   },
@@ -342,10 +391,10 @@ export function DoorbellSection({
               />
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="text-meta text-ink-muted">
-                  {DOORBELL_STATUS_LABEL}
+                  {formatMessage("settings.doorbell.statusLabel")}
                 </span>
                 <StatusChip tone={doorbellLastStatusTone(projection.lastStatus)}>
-                  {doorbellLastStatusLabel(projection.lastStatus)}
+                  {lastStatusText}
                 </StatusChip>
                 {projection.lastStatus !== undefined && (
                   <span className="font-mono text-meta text-ink-muted">
@@ -353,6 +402,20 @@ export function DoorbellSection({
                   </span>
                 )}
               </div>
+              <DoorbellTestPanel
+                workspaceId={workspaceId}
+                connectionId={connectionId}
+                connection={connection}
+                active={active}
+                offline={offline}
+                locked={writesLocked || ownBusy}
+                lockReasonId={lockReasonId}
+                onGateClosed={handleGateClosed}
+                onRecheck={handleRecheck}
+                rechecking={rechecking}
+                pollIntervalMs={pollIntervalMs}
+                timeoutMs={timeoutMs}
+              />
             </div>
           )}
 
@@ -360,7 +423,7 @@ export function DoorbellSection({
             <InlineBanner
               separator={false}
               message={failure}
-              actionLabel="닫기"
+              actionLabel={formatMessage("settings.doorbell.closeBanner")}
               onAction={() => setFailure(null)}
               testId="hosted-doorbell-failure"
             />
@@ -373,10 +436,12 @@ export function DoorbellSection({
           >
             <Field
               label={
-                projection === null ? DOORBELL_URL_LABEL : DOORBELL_URL_REPLACE_LABEL
+                projection === null
+                  ? formatMessage("settings.doorbell.urlLabel")
+                  : formatMessage("settings.doorbell.urlReplaceLabel")
               }
               htmlFor={urlFieldId}
-              hint={DOORBELL_URL_HINT}
+              hint={formatMessage("settings.doorbell.urlHint")}
               error={urlError}
             >
               <Input
@@ -396,11 +461,11 @@ export function DoorbellSection({
             <Field
               label={
                 projection === null
-                  ? DOORBELL_SECRET_LABEL
-                  : DOORBELL_SECRET_REPLACE_LABEL
+                  ? formatMessage("settings.doorbell.secretLabel")
+                  : formatMessage("settings.doorbell.secretReplaceLabel")
               }
               htmlFor={secretFieldId}
-              hint={DOORBELL_SECRET_HINT}
+              hint={formatMessage("settings.doorbell.secretHint")}
               error={secretError}
             >
               <Input
@@ -421,7 +486,7 @@ export function DoorbellSection({
                 className="break-keep text-meta text-ink-muted"
                 data-testid="hosted-doorbell-offline"
               >
-                {DOORBELL_OFFLINE_NOTE}
+                <BlockedReason frame="changeDoorbell" />
               </p>
             )}
             {!offline && (writesLocked || ownBusy) && (
@@ -430,7 +495,7 @@ export function DoorbellSection({
                 className="break-keep text-meta text-ink-muted"
                 data-testid="hosted-doorbell-busy"
               >
-                {DOORBELL_BUSY_NOTE}
+                {formatMessage("settings.doorbell.busyNote")}
               </p>
             )}
             {!offline && !writesLocked && !active && (
@@ -439,20 +504,20 @@ export function DoorbellSection({
                 className="break-keep text-meta text-ink-muted"
                 data-testid="hosted-doorbell-not-active"
               >
-                {DOORBELL_NOT_ACTIVE}
+                {formatMessage("settings.doorbell.notActiveNote")}
               </p>
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               {projection !== null && (
                 <ConfirmButton
-                  label={DOORBELL_UNREGISTER_LABEL}
-                  question={DOORBELL_UNREGISTER_QUESTION}
-                  confirmLabel={DOORBELL_UNREGISTER_CONFIRM}
+                  label={formatMessage("settings.doorbell.unregister")}
+                  question={formatMessage("settings.doorbell.unregisterQuestion")}
+                  confirmLabel={formatMessage("settings.doorbell.unregisterConfirm")}
                   describedBy={unregisterLocked ? lockReasonId : undefined}
                   disabled={unregisterLocked}
                   busy={unregistering}
-                  busyLabel="해제 중"
+                  busyLabel={formatMessage("settings.doorbell.unregistering")}
                   onConfirm={() => {
                     if (unregisterLocked || unregistering) return;
                     setFailure(null);
@@ -473,8 +538,8 @@ export function DoorbellSection({
               >
                 {registering
                   ? projection === null
-                    ? "등록 중"
-                    : "교체 중"
+                    ? formatMessage("settings.doorbell.registering")
+                    : formatMessage("settings.doorbell.replacing")
                   : registerLabel}
               </Button>
             </div>
