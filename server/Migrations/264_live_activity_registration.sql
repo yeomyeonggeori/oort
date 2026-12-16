@@ -41,14 +41,28 @@
 --     재사용을 막는 AFTER INSERT 동기화 트리거와 식별 열(workspace_id, apns_token, env)
 --     불변 BEFORE UPDATE 트리거를 백필 직전에 부착한다(같은 lock_timeout 5s 상한,
 --     재적용 시 pg_trigger 검사로 이미 있으면 건너뛰어 부모 표 잠금 0).
+--   * push_token과 apns_token_purpose는 모두 FORCE RLS 표이고 이관에는 app.workspace_id가
+--     없으므로, 파일 첫머리 사전 점검과 트리거 부착 직후 백필·대조 DO 블록 안에서만
+--     set_config('row_security', 'off', true)를 켜고 블록 끝에서 복원한다(088·186 표준).
+--     우회 권한(슈퍼유저·BYPASSRLS)이 없는 역할은 첫 조회에서 SQLSTATE 42501로 즉시
+--     중단되어 조용한 0행 이관을 막고, 옮겨야 할 행 수와 실제 옮긴 행 수 또는 전체 대조가
+--     하나라도 다르면 RAISE EXCEPTION으로 이관 전체를 되돌린다.
 --   * 되돌릴 때는 서버 바이너리를 먼저 이전 판으로 내리고 두 표와 트리거는 보존한다:
 --     MOMO_LIVE_ACTIVITY_ENABLED=false 상태에서도 session_end.rs·device.rs와 구 서버
 --     push_token INSERT가 용도 분리 정합성을 유지해야 하므로 표·트리거를 DROP하면 안 된다.
 -- =============================================================================
 
 DO $$
+DECLARE
+  v_prior_rls text := pg_catalog.current_setting('row_security', true);
 BEGIN
   PERFORM pg_catalog.set_config('lock_timeout', '5s', true);
+  -- 사전 권한 확인(088·186 표준): push_token은 FORCE RLS 표이므로 행 보안 우회 권한
+  -- (슈퍼유저·BYPASSRLS)이 없는 역할은 표·트리거 생성 전 첫 조회에서 SQLSTATE 42501로
+  -- 즉시 중단해 부분 적용이나 조용한 0행 이관을 막는다.
+  PERFORM pg_catalog.set_config('row_security', 'off', true);
+  PERFORM 1 FROM public.push_token LIMIT 1;
+  PERFORM pg_catalog.set_config('row_security', COALESCE(v_prior_rls, 'on'), true);
 END $$;
 
 CREATE TABLE IF NOT EXISTS live_activity_registration (
@@ -353,42 +367,91 @@ BEGIN
   END IF;
 END $$;
 
--- 기존 push_token 행을 일반 알림(alert) 용도로 멱등 적재(트리거 부착 직후 수행해 누락 구간 0).
-INSERT INTO apns_token_purpose (workspace_id, token_hash, apns_env, purpose)
-SELECT workspace_id, sha256(convert_to(lower(apns_token), 'UTF8')), env, 'alert'
-  FROM push_token
-ON CONFLICT (token_hash, apns_env) DO NOTHING;
-
--- 정합성 확인: 이관/재적용 완료 시점에 누락된 push_token 또는 용도·공간 충돌이 있으면 fail-closed.
+-- 기존 push_token 행을 전 테넌트 범위에서 일반 알림(alert) 용도로 멱등 적재하고
+-- 옮겨야 할 행 수와 실제 옮긴 행 수, 전체 push_token 대조를 RLS 밖에서 검증한다.
+-- push_token과 apns_token_purpose는 모두 FORCE RLS 표이고 이관에는 app.workspace_id가
+-- 없다. 이 블록(= 단일 트랜잭션) 안에서만 row_security = off를 켜(088·186 표준)
+-- 우회 권한 없는 역할은 SQLSTATE 42501로 중단하고, 행 수가 하나라도 다르면
+-- RAISE EXCEPTION으로 이관 전체를 되돌린다.
 DO $$
 DECLARE
-  missing_count bigint;
-  conflict_count bigint;
+  v_prior_rls           text := pg_catalog.current_setting('row_security', true);
+  expected_insert_count bigint;
+  inserted_count        bigint;
+  total_push_tokens     bigint;
+  matched_alert_count   bigint;
+  missing_count         bigint;
+  conflict_count        bigint;
 BEGIN
-  SELECT count(*)
-    INTO missing_count
-    FROM public.push_token pt
-   WHERE NOT EXISTS (
-     SELECT 1
-       FROM public.apns_token_purpose p
-      WHERE p.token_hash = sha256(convert_to(lower(pt.apns_token), 'UTF8'))
-        AND p.apns_env = pt.env
-   );
-  IF missing_count > 0 THEN
-    RAISE EXCEPTION 'apns_token_purpose backfill incomplete: % push_token rows missing', missing_count;
+  PERFORM pg_catalog.set_config('row_security', 'off', true);
+
+  WITH to_backfill AS (
+    SELECT DISTINCT ON (sha256(convert_to(lower(pt.apns_token), 'UTF8')), pt.env)
+           pt.workspace_id,
+           sha256(convert_to(lower(pt.apns_token), 'UTF8')) AS token_hash,
+           pt.env AS apns_env
+      FROM public.push_token pt
+     WHERE NOT EXISTS (
+       SELECT 1
+         FROM public.apns_token_purpose p
+        WHERE p.token_hash = sha256(convert_to(lower(pt.apns_token), 'UTF8'))
+          AND p.apns_env = pt.env
+     )
+     ORDER BY sha256(convert_to(lower(pt.apns_token), 'UTF8')), pt.env, pt.created_at ASC, pt.id ASC
+  ),
+  inserted AS (
+    INSERT INTO public.apns_token_purpose (workspace_id, token_hash, apns_env, purpose)
+    SELECT workspace_id, token_hash, apns_env, 'alert'
+      FROM to_backfill
+    ON CONFLICT (token_hash, apns_env) DO NOTHING
+    RETURNING token_hash, apns_env
+  )
+  SELECT (SELECT count(*) FROM to_backfill),
+         (SELECT count(*) FROM inserted)
+    INTO expected_insert_count,
+         inserted_count;
+
+  IF inserted_count <> expected_insert_count THEN
+    RAISE EXCEPTION 'apns_token_purpose backfill row count mismatch: inserted % rows, expected %',
+      inserted_count, expected_insert_count;
   END IF;
 
-  SELECT count(*)
-    INTO conflict_count
+  SELECT count(*),
+         count(*) FILTER (
+           WHERE p.token_hash IS NOT NULL
+             AND p.purpose = 'alert'
+             AND p.workspace_id = pt.workspace_id
+         ),
+         count(*) FILTER (WHERE p.token_hash IS NULL),
+         count(*) FILTER (
+           WHERE p.token_hash IS NOT NULL
+             AND (p.purpose <> 'alert' OR p.workspace_id <> pt.workspace_id)
+         )
+    INTO total_push_tokens,
+         matched_alert_count,
+         missing_count,
+         conflict_count
     FROM public.push_token pt
-    JOIN public.apns_token_purpose p
+    LEFT JOIN public.apns_token_purpose p
       ON p.token_hash = sha256(convert_to(lower(pt.apns_token), 'UTF8'))
-     AND p.apns_env = pt.env
-   WHERE p.purpose <> 'alert'
-      OR p.workspace_id <> pt.workspace_id;
-  IF conflict_count > 0 THEN
-    RAISE EXCEPTION 'apns_token_purpose integrity violation: % push_token rows conflict', conflict_count;
+     AND p.apns_env = pt.env;
+
+  IF missing_count > 0 THEN
+    RAISE EXCEPTION 'apns_token_purpose backfill incomplete: % push_token rows missing (total %, matched %)',
+      missing_count, total_push_tokens, matched_alert_count;
   END IF;
+
+  IF conflict_count > 0 THEN
+    RAISE EXCEPTION 'apns_token_purpose integrity violation: % push_token rows conflict (total %, matched %)',
+      conflict_count, total_push_tokens, matched_alert_count;
+  END IF;
+
+  IF matched_alert_count <> total_push_tokens THEN
+    RAISE EXCEPTION 'apns_token_purpose backfill count mismatch: matched % of % push_token rows',
+      matched_alert_count, total_push_tokens;
+  END IF;
+
+  PERFORM pg_catalog.set_config('row_security', COALESCE(v_prior_rls, 'on'), true);
 END $$;
 
 -- BEGIN live-activity-registration-lockdown (#7520; ADR-0204 증보 8 LA2-1 · LA2-2).

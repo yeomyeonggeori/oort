@@ -123,7 +123,7 @@ fn live_activity_lockdown_block_is_identical_across_bootstrap_and_migration() {
             assert!(mig_text.contains("live_activity_token_active_uniq"));
             assert!(mig_text.contains("CREATE TABLE IF NOT EXISTS apns_token_purpose"));
             assert!(mig_text.contains("PRIMARY KEY (token_hash, apns_env)"));
-            assert!(mig_text.contains("FROM push_token"));
+            assert!(mig_text.contains("FROM public.push_token"));
             // Unique index must key on SHA-256 `token_hash`, never raw `activity_push_token`,
             // so PG unique-violation DETAIL logs cannot expose raw tokens.
             let uniq_idx = extract_marked_block(
@@ -426,7 +426,7 @@ fn live_activity_r2_cross_workspace_legacy_push_token_and_expiry_guards_hold() {
                 .find("CREATE TRIGGER push_token_sync_apns_purpose_trg")
                 .expect("push_token trigger present");
             let backfill_pos = mig
-                .find("INSERT INTO apns_token_purpose (workspace_id, token_hash, apns_env, purpose)\nSELECT workspace_id, sha256(convert_to(lower(apns_token), 'UTF8')), env, 'alert'\n  FROM push_token")
+                .find("INSERT INTO public.apns_token_purpose (workspace_id, token_hash, apns_env, purpose)\n    SELECT workspace_id, token_hash, apns_env, 'alert'\n      FROM to_backfill")
                 .expect("push_token backfill present");
             let verify_pos = mig
                 .find("apns_token_purpose backfill incomplete")
@@ -479,4 +479,139 @@ fn live_activity_r2_cross_workspace_legacy_push_token_and_expiry_guards_hold() {
         !pg_tests.contains("SET expires_at = now() - interval '1 second'"),
         "live_activity_pg.rs must not move expires_at before selected_at without shifting selected_at"
     );
+}
+
+#[test]
+fn live_activity_r3_pre_migration_backfill_rls_off_and_row_count_guards_hold() {
+    let root = repo_root();
+    let migrations_dir = root.join("server/Migrations");
+    let mut matched = 0;
+
+    for entry in fs::read_dir(&migrations_dir).expect("read server/Migrations") {
+        let path = entry.expect("entry").path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.contains("live_activity_registration") && name.ends_with(".sql") {
+            matched += 1;
+            let mig = fs::read_to_string(&path).unwrap();
+
+            // Executable SQL lines (excluding `--` comments) must stay SECURITY INVOKER with zero BYPASSRLS grants.
+            let sql_only: String = mig
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("--"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                !sql_only.contains("SECURITY DEFINER"),
+                "{name}: must not introduce SECURITY DEFINER"
+            );
+            assert!(
+                !sql_only.contains("BYPASSRLS"),
+                "{name}: must not introduce BYPASSRLS"
+            );
+
+            // Both preflight (before DDL) and backfill/verification (after trigger install)
+            // must switch `row_security = off` locally inside DO blocks and restore it before exiting.
+            let rls_off_needle = "PERFORM pg_catalog.set_config('row_security', 'off', true);";
+            let rls_restore_needle =
+                "PERFORM pg_catalog.set_config('row_security', COALESCE(v_prior_rls, 'on'), true);";
+            let rls_off_positions: Vec<usize> =
+                mig.match_indices(rls_off_needle).map(|(i, _)| i).collect();
+            let rls_restore_positions: Vec<usize> = mig
+                .match_indices(rls_restore_needle)
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(
+                rls_off_positions.len(),
+                2,
+                "{name}: expected row_security=off in both preflight DO block and backfill DO block"
+            );
+            assert_eq!(
+                rls_restore_positions.len(),
+                2,
+                "{name}: expected row_security restore in both preflight DO block and backfill DO block"
+            );
+
+            let preflight_probe_pos = mig
+                .find("PERFORM 1 FROM public.push_token LIMIT 1;")
+                .expect("preflight push_token RLS probe present");
+            let create_la_pos = mig
+                .find("CREATE TABLE IF NOT EXISTS live_activity_registration")
+                .expect("live_activity_registration DDL present");
+            let trig_pos = mig
+                .find("CREATE TRIGGER push_token_sync_apns_purpose_trg")
+                .expect("push_token trigger present");
+            let backfill_insert_pos = mig
+                .find("INSERT INTO public.apns_token_purpose (workspace_id, token_hash, apns_env, purpose)\n    SELECT workspace_id, token_hash, apns_env, 'alert'\n      FROM to_backfill")
+                .expect("schema-qualified backfill INSERT present");
+            let row_count_raise_pos = mig
+                .find("IF inserted_count <> expected_insert_count THEN")
+                .expect("expected vs inserted row count comparison present");
+            let row_count_msg_pos = mig
+                .find("apns_token_purpose backfill row count mismatch")
+                .expect("row count mismatch RAISE EXCEPTION present");
+            let missing_raise_pos = mig
+                .find("apns_token_purpose backfill incomplete")
+                .expect("missing count RAISE EXCEPTION present");
+            let conflict_raise_pos = mig
+                .find("apns_token_purpose integrity violation")
+                .expect("conflict count RAISE EXCEPTION present");
+            let matched_raise_pos = mig
+                .find("IF matched_alert_count <> total_push_tokens THEN")
+                .expect("total vs matched push_token count check present");
+            let lockdown_pos = mig
+                .find("-- BEGIN live-activity-registration-lockdown")
+                .expect("lockdown block present");
+
+            // Exact ordering:
+            // preflight (row_security=off -> probe -> restore) < CREATE TABLE < trigger <
+            // backfill (row_security=off -> INSERT -> row-count check -> missing/conflict/matched checks -> restore) < lockdown.
+            assert!(
+                rls_off_positions[0] < preflight_probe_pos
+                    && preflight_probe_pos < rls_restore_positions[0]
+                    && rls_restore_positions[0] < create_la_pos,
+                "{name}: preflight row_security=off probe must run and restore before any DDL"
+            );
+            assert!(
+                create_la_pos < trig_pos
+                    && trig_pos < rls_off_positions[1]
+                    && rls_off_positions[1] < backfill_insert_pos,
+                "{name}: backfill row_security=off must run after trigger install and before backfill INSERT"
+            );
+            assert!(
+                backfill_insert_pos < row_count_raise_pos
+                    && row_count_raise_pos < row_count_msg_pos
+                    && row_count_msg_pos < missing_raise_pos
+                    && missing_raise_pos < conflict_raise_pos
+                    && conflict_raise_pos < matched_raise_pos
+                    && matched_raise_pos < rls_restore_positions[1]
+                    && rls_restore_positions[1] < lockdown_pos,
+                "{name}: row-count & integrity checks must run inside the row_security=off backfill block and restore before lockdown"
+            );
+        }
+    }
+    assert_eq!(matched, 1, "expected one live activity migration");
+
+    // Isolated PG suite must test pre-migration two-workspace push_tokens before applying the
+    // migration: NOBYPASSRLS failure + full rollback, sabotaged row-count abort, superuser
+    // migration + row_security restore + idempotent re-apply, and post-migration cross-workspace
+    // registration/rotation rejection + separate valid token success.
+    let pg_tests =
+        fs::read_to_string(root.join("server-rust/bins/momo-server/tests/live_activity_pg.rs"))
+            .unwrap();
+    for needle in [
+        "async fn la_t6_pre_migration_push_tokens_rls_backfill_fail_closed_and_cross_workspace_rejection",
+        "pre_alert_token_a",
+        "pre_alert_token_b",
+        "NOSUPERUSER NOBYPASSRLS",
+        "row-level security",
+        "apns_token_purpose backfill row count mismatch",
+        "SHOW row_security;",
+        "act-pre-mig-b-cross-new",
+        "act-pre-mig-b-live",
+    ] {
+        assert!(
+            pg_tests.contains(needle),
+            "live_activity_pg.rs missing r3 pre-migration backfill conformance coverage `{needle}`"
+        );
+    }
 }

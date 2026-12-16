@@ -8,8 +8,13 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
 use common::{serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
+use momo_db::migrate::{default_migrations_dir, discover_migrations, run_migrations, SeedMode};
 use momo_db::sqlx;
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::PgPool;
 use momo_push::{
     expected_live_activity_topic, AUDIT_LIVE_ACTIVITY_REGISTERED, AUDIT_LIVE_ACTIVITY_UNREGISTERED,
@@ -23,7 +28,10 @@ use momo_server::routes::live_activity::{
     CODE_RUN_ALREADY_FINISHED, CODE_TOKEN_REVOKED,
 };
 use momo_server::AppState;
-use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
+use momo_test_support::{
+    apply_bootstrap_roles_at, database_url, ensure_schema_and_roles, momo_app_pool,
+    momo_app_pool_at, resolve_psql, superuser_pool, test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -63,6 +71,54 @@ impl World {
             app_pool,
             http: reqwest::Client::new(),
             base,
+        }
+    }
+
+    async fn boot_at(db_url: &str, live_activity_enabled: bool, apns_env: Option<String>) -> Self {
+        let su = PgPoolOptions::new()
+            .max_connections(4)
+            .connect(db_url)
+            .await
+            .expect("connect superuser pool on scratch DB");
+        let app_pool = momo_app_pool_at(db_url, 8).await;
+        let state = AppState::new(
+            app_pool.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_live_activity_enabled(live_activity_enabled)
+        .with_apns_ios_bundle_id(DEFAULT_IOS_BUNDLE_ID)
+        .with_apns_env(apns_env)
+        .with_channel_archive_enabled(true);
+        let base = serve_state_with_connect_info(state).await;
+        World {
+            su,
+            app_pool,
+            http: reqwest::Client::new(),
+            base,
+        }
+    }
+
+    async fn login_seeded_human(&self, ws: Uuid, id: Uuid, email: String) -> Person {
+        let resp = self
+            .http
+            .post(format!("{}/v1/auth/login", self.base))
+            .json(&json!({
+                "workspace": ws.to_string(),
+                "email": email,
+                "password": TEST_PASSWORD,
+            }))
+            .send()
+            .await
+            .expect("login seeded human");
+        assert_eq!(resp.status().as_u16(), 200, "login must succeed");
+        let body: Value = resp.json().await.expect("login json");
+        Person {
+            ws,
+            id,
+            email,
+            token: body["accessToken"].as_str().unwrap().to_string(),
+            refresh_token: body["refreshToken"].as_str().unwrap().to_string(),
         }
     }
 
@@ -2088,4 +2144,565 @@ async fn la_t5_session_device_and_channel_revocation_hooks() {
         404,
         "pre-leave DM run hidden by history_from_seq must be rejected on PUT"
     );
+}
+
+fn run_psql_script(
+    db_url: &str,
+    sql_file: &Path,
+    single_transaction: bool,
+) -> (bool, String, String) {
+    let mut cmd = Command::new(resolve_psql());
+    cmd.arg(db_url)
+        .args(["-v", "ON_ERROR_STOP=1", "-v", "MOMO_AGENT_SEED_ENABLED=0"])
+        .args(["--no-psqlrc", "--quiet", "--tuples-only", "--no-align"]);
+    if single_transaction {
+        cmd.arg("--single-transaction");
+    }
+    let output = cmd.arg("-f").arg(sql_file).output().expect("spawn psql");
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).to_string(),
+        String::from_utf8_lossy(&output.stderr).to_string(),
+    )
+}
+
+/// Security review r3 High 1 regression:
+/// Seed regular `push_token` rows in TWO workspaces BEFORE applying the
+/// `live_activity_registration` migration. Verify:
+/// 1. A `NOSUPERUSER NOBYPASSRLS` table owner (who holds all DDL privileges but cannot bypass
+///    `FORCE ROW LEVEL SECURITY` on `push_token`) FAILS with SQLSTATE 42501 (`row-level security`)
+///    and leaves zero partial objects (in both autocommit and `--single-transaction` modes, AND
+///    even if the opening preflight is stripped so execution reaches the backfill DO block).
+/// 2. A sabotaged backfill that drops a row fails the `inserted_count <> expected_insert_count`
+///    assertion (`RAISE EXCEPTION`) and rolls back the entire migration.
+/// 3. Normal superuser migration restores `row_security = on` before commit, backfills BOTH
+///    workspaces' pre-existing regular tokens into `apns_token_purpose`, and is idempotent on
+///    re-application.
+/// 4. Post-migration API calls reject cross-workspace new Live Activity registration AND
+///    cross-workspace rotation onto pre-migration regular tokens with opaque 409 while separate
+///    valid activity tokens succeed.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB that may CREATE DATABASE"]
+async fn la_t6_pre_migration_push_tokens_rls_backfill_fail_closed_and_cross_workspace_rejection() {
+    let _guard = test_lock().await;
+
+    let all_migrations =
+        discover_migrations(&default_migrations_dir()).expect("discover migrations");
+    let la_matches: Vec<_> = all_migrations
+        .iter()
+        .filter(|m| m.name.contains("live_activity_registration") && m.name.ends_with(".sql"))
+        .collect();
+    assert_eq!(
+        la_matches.len(),
+        1,
+        "expected exactly one live_activity_registration migration"
+    );
+    let la_migration = la_matches[0].clone();
+
+    let run_tag = Uuid::new_v4().simple().to_string();
+    let short_tag = &run_tag[..8];
+    let work_dir =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("la7520-r3-{short_tag}"));
+    let pre_mig_dir = work_dir.join("pre-migrations");
+    std::fs::create_dir_all(&pre_mig_dir).expect("create pre-migrations dir");
+    let mut copied = 0usize;
+    for m in &all_migrations {
+        if m.version < la_migration.version {
+            std::fs::copy(&m.path, pre_mig_dir.join(&m.name)).expect("copy pre-migration");
+            copied += 1;
+        }
+    }
+    assert!(copied > 0, "must copy pre-live-activity migrations");
+
+    let admin_url = database_url();
+    let admin = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&admin_url)
+        .await
+        .expect("connect admin DB");
+    let scratch_db = format!("la7520_r3_{short_tag}");
+    sqlx::query(&format!("CREATE DATABASE {scratch_db}"))
+        .execute(&admin)
+        .await
+        .expect("CREATE DATABASE for pre-migration backfill test");
+
+    let (url_head, _) = admin_url
+        .rsplit_once('/')
+        .expect("DATABASE_URL ends with /<database>");
+    let scratch_url = format!("{url_head}/{scratch_db}");
+
+    // 1. Apply all migrations strictly BEFORE `live_activity_registration` + bootstrap roles.
+    run_migrations(&scratch_url, &pre_mig_dir, SeedMode::None)
+        .expect("apply pre-live-activity migrations");
+    apply_bootstrap_roles_at(&scratch_url);
+
+    let su = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&scratch_url)
+        .await
+        .expect("connect superuser pool on scratch DB");
+
+    let pre_la_tbl: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('public.live_activity_registration')::text")
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let pre_purpose_tbl: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('public.apns_token_purpose')::text")
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(
+        pre_la_tbl.is_none() && pre_purpose_tbl.is_none(),
+        "tables must not exist before live_activity_registration migration"
+    );
+
+    // 2. Seed TWO workspaces with existing regular alert `push_token`s BEFORE the migration runs.
+    let ws_a = Uuid::new_v4();
+    let ws_b = Uuid::new_v4();
+    let alice_id = Uuid::new_v4();
+    let bob_id = Uuid::new_v4();
+    let alice_email = format!("{alice_id}@live-activity.test");
+    let bob_email = format!("{bob_id}@live-activity.test");
+    let dev_a = Uuid::new_v4();
+    let dev_b = Uuid::new_v4();
+    let pre_alert_token_a = hex_token(0x81);
+    let pre_alert_token_b = hex_token(0x82);
+
+    sqlx::raw_sql(&format!(
+        "INSERT INTO workspace (id, slug, name) VALUES \
+           ('{ws_a}', 'pre-a-{ws_a}', 'pre-a'), \
+           ('{ws_b}', 'pre-b-{ws_b}', 'pre-b'); \
+         INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES \
+           ('{alice_id}', '{ws_a}', 'human', 'AlicePre', 'u{ha}'), \
+           ('{bob_id}',   '{ws_b}', 'human', 'BobPre',   'u{hb}'); \
+         INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) VALUES \
+           ('{alice_id}', '{ws_a}', '{alice_email}', true, momo_password_hash('{TEST_PASSWORD}')), \
+           ('{bob_id}',   '{ws_b}', '{bob_email}',   true, momo_password_hash('{TEST_PASSWORD}')); \
+         INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES \
+           ('{ws_a}', '{alice_id}', 'owner'), \
+           ('{ws_b}', '{bob_id}',   'owner'); \
+         INSERT INTO device (id, workspace_id, member_id, platform) VALUES \
+           ('{dev_a}', '{ws_a}', '{alice_id}', 'ios'::device_platform), \
+           ('{dev_b}', '{ws_b}', '{bob_id}',   'ios'::device_platform); \
+         INSERT INTO push_token (workspace_id, device_id, member_id, apns_token, env, topic) VALUES \
+           ('{ws_a}', '{dev_a}', '{alice_id}', '{pre_alert_token_a}', 'production'::push_env, '{DEFAULT_IOS_BUNDLE_ID}'), \
+           ('{ws_b}', '{dev_b}', '{bob_id}',   '{pre_alert_token_b}', 'production'::push_env, '{DEFAULT_IOS_BUNDLE_ID}');",
+        ha = &alice_id.simple().to_string()[..10],
+        hb = &bob_id.simple().to_string()[..10],
+    ))
+    .execute(&su)
+    .await
+    .expect("seed pre-migration workspaces and push_tokens");
+
+    let pre_token_count: i64 = sqlx::query_scalar("SELECT count(*) FROM public.push_token")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(pre_token_count, 2, "two pre-migration push_tokens seeded");
+
+    // 3. Create a NOSUPERUSER NOBYPASSRLS role that owns `push_token` and holds every DDL
+    //    privilege needed by the migration. On the old migration (without `row_security = off`),
+    //    this role silently read 0 rows from `push_token` and exited 0 with an empty
+    //    `apns_token_purpose`. Now it MUST fail loudly and roll back completely.
+    let rls_role = format!("la7520_nobypass_{short_tag}");
+    sqlx::query(&format!(
+        "CREATE ROLE {rls_role} LOGIN PASSWORD 'la7520-rls-pw' NOSUPERUSER NOBYPASSRLS"
+    ))
+    .execute(&admin)
+    .await
+    .expect("create NOBYPASSRLS role");
+    sqlx::raw_sql(&format!(
+        "GRANT CREATE, USAGE ON SCHEMA public TO {rls_role}; \
+         GRANT REFERENCES, SELECT ON public.workspace, public.device, public.member, \
+               public.agent_run, public.channel TO {rls_role}; \
+         ALTER TABLE public.push_token OWNER TO {rls_role};"
+    ))
+    .execute(&su)
+    .await
+    .expect("grant DDL privileges and push_token ownership to NOBYPASSRLS role");
+
+    let (scheme, after_scheme) = scratch_url
+        .split_once("://")
+        .expect("scratch_url contains ://");
+    let (_, host_and_db) = after_scheme
+        .rsplit_once('@')
+        .expect("scratch_url carries credentials");
+    let rls_role_url = format!("{scheme}://{rls_role}:la7520-rls-pw@{host_and_db}");
+
+    for single_transaction in [false, true] {
+        let (ok, _, stderr) =
+            run_psql_script(&rls_role_url, &la_migration.path, single_transaction);
+        assert!(
+            !ok,
+            "NOBYPASSRLS role must fail migration, not silently migrate 0 rows (single_tx={single_transaction})"
+        );
+        assert!(
+            stderr.contains("row-level security"),
+            "expected row-level security failure for NOBYPASSRLS role (single_tx={single_transaction}): {stderr}"
+        );
+
+        let la_after_fail: Option<String> =
+            sqlx::query_scalar("SELECT to_regclass('public.live_activity_registration')::text")
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        let purpose_after_fail: Option<String> =
+            sqlx::query_scalar("SELECT to_regclass('public.apns_token_purpose')::text")
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        let trig_after_fail: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_trigger \
+              WHERE tgrelid = 'public.push_token'::regclass \
+                AND tgname = 'push_token_sync_apns_purpose_trg' \
+                AND NOT tgisinternal",
+        )
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert!(
+            la_after_fail.is_none() && purpose_after_fail.is_none() && trig_after_fail == 0,
+            "failed NOBYPASSRLS run must leave zero partial objects (single_tx={single_transaction})"
+        );
+    }
+
+    // Also verify the backfill DO block's OWN `row_security = off` catches the NOBYPASSRLS role
+    // even after all DDL/triggers succeed (proving the role really had all DDL permissions and
+    // would have silently succeeded with 0 rows on the pre-r3 migration).
+    let mig_src = std::fs::read_to_string(&la_migration.path).expect("read migration SQL");
+    let preflight_probe = "PERFORM 1 FROM public.push_token LIMIT 1;";
+    assert_eq!(
+        mig_src.matches(preflight_probe).count(),
+        1,
+        "preflight probe appears once"
+    );
+    let no_preflight_path = work_dir.join("la_no_preflight.sql");
+    std::fs::write(&no_preflight_path, mig_src.replacen(preflight_probe, "", 1))
+        .expect("write preflight-stripped migration copy");
+    let (ok_no_pre, _, stderr_no_pre) = run_psql_script(&rls_role_url, &no_preflight_path, true);
+    assert!(
+        !ok_no_pre,
+        "backfill DO block must independently reject NOBYPASSRLS role"
+    );
+    assert!(
+        stderr_no_pre.contains("row-level security"),
+        "backfill DO block failure must be row-level security error: {stderr_no_pre}"
+    );
+    let purpose_after_no_pre: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('public.apns_token_purpose')::text")
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(
+        purpose_after_no_pre.is_none(),
+        "aborted backfill DO block must roll back the entire single-transaction migration"
+    );
+
+    // Restore `push_token` ownership back to the superuser before running valid/sabotage tests.
+    sqlx::query("ALTER TABLE public.push_token OWNER TO CURRENT_USER")
+        .execute(&su)
+        .await
+        .expect("restore push_token owner");
+
+    // 4. Prove the row-count mismatch assertion (`inserted_count <> expected_insert_count`) is
+    //    live: sabotaging the backfill INSERT to copy only 1 of the 2 rows must abort and roll
+    //    back the entire migration.
+    let insert_select_needle =
+        "SELECT workspace_id, token_hash, apns_env, 'alert'\n      FROM to_backfill";
+    assert_eq!(
+        mig_src.matches(insert_select_needle).count(),
+        1,
+        "backfill INSERT SELECT appears once"
+    );
+    let sabotaged_path = work_dir.join("la_sabotaged_limit1.sql");
+    std::fs::write(
+        &sabotaged_path,
+        mig_src.replacen(
+            insert_select_needle,
+            "SELECT workspace_id, token_hash, apns_env, 'alert'\n      FROM to_backfill\n     LIMIT 1",
+            1,
+        ),
+    )
+    .expect("write sabotaged migration copy");
+    let (ok_sab, _, stderr_sab) = run_psql_script(&scratch_url, &sabotaged_path, true);
+    assert!(
+        !ok_sab,
+        "backfill inserting fewer rows than expected must abort"
+    );
+    assert!(
+        stderr_sab.contains("apns_token_purpose backfill row count mismatch"),
+        "failure must be the row-count mismatch RAISE EXCEPTION: {stderr_sab}"
+    );
+    let purpose_after_sab: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('public.apns_token_purpose')::text")
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(
+        purpose_after_sab.is_none(),
+        "row-count mismatch abort must roll back the entire migration"
+    );
+
+    // 5. Probe that `row_security` is restored to `on` before commit in the same transaction.
+    let probe_path = work_dir.join("la_row_security_probe.sql");
+    std::fs::write(
+        &probe_path,
+        format!(
+            "BEGIN;\n\\i {}\nSHOW row_security;\nROLLBACK;\n",
+            la_migration.path.display()
+        ),
+    )
+    .expect("write row_security probe");
+    let (ok_probe, stdout_probe, stderr_probe) = run_psql_script(&scratch_url, &probe_path, false);
+    assert!(ok_probe, "row_security probe must succeed: {stderr_probe}");
+    assert_eq!(
+        stdout_probe.lines().last().map(str::trim),
+        Some("on"),
+        "row_security must be restored to on before transaction end: {stdout_probe}"
+    );
+
+    // 6. Apply the real migration as superuser and verify BOTH workspaces' pre-migration regular
+    //    tokens are backfilled into `apns_token_purpose`, and re-applying is idempotent.
+    let (ok_apply, _, stderr_apply) = run_psql_script(&scratch_url, &la_migration.path, true);
+    assert!(
+        ok_apply,
+        "normal superuser migration must succeed: {stderr_apply}"
+    );
+
+    let verify_backfilled = || async {
+        let total_purpose: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM public.apns_token_purpose")
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        assert_eq!(
+            total_purpose, 2,
+            "both pre-migration workspaces' push_tokens must be in apns_token_purpose"
+        );
+        for (ws, tok, label) in [
+            (ws_a, &pre_alert_token_a, "ws_a"),
+            (ws_b, &pre_alert_token_b, "ws_b"),
+        ] {
+            let row: Option<(Uuid, String, String)> = sqlx::query_as(
+                "SELECT workspace_id, purpose, apns_env::text \
+                   FROM public.apns_token_purpose \
+                  WHERE token_hash = sha256(convert_to(lower($1), 'UTF8')) \
+                    AND apns_env = 'production'::push_env",
+            )
+            .bind(tok)
+            .fetch_optional(&su)
+            .await
+            .unwrap();
+            assert_eq!(
+                row,
+                Some((ws, "alert".to_string(), "production".to_string())),
+                "pre-migration token for {label} must be backfilled with matching workspace & alert purpose"
+            );
+        }
+    };
+    verify_backfilled().await;
+
+    // Idempotent re-application must keep both workspaces intact.
+    let (ok_reapply, _, stderr_reapply) = run_psql_script(&scratch_url, &la_migration.path, true);
+    assert!(
+        ok_reapply,
+        "idempotent re-application of migration must succeed: {stderr_reapply}"
+    );
+    verify_backfilled().await;
+    apply_bootstrap_roles_at(&scratch_url);
+
+    // 7. Boot the HTTP server (`momo_app`) on the migrated scratch DB and verify:
+    //    - cross-workspace NEW registration with `ws_a`'s pre-migration regular token -> 409
+    //    - cross-workspace ROTATION onto `ws_a`'s pre-migration regular token -> 409
+    //    - symmetric cross-workspace NEW registration in `ws_a` with `ws_b`'s pre-migration token -> 409
+    //    - Bob's existing active Live Activity stays untouched
+    //    - Separate valid activity tokens succeed for both workspaces.
+    let w = World::boot_at(&scratch_url, true, Some("production".to_string())).await;
+    let alice = w.login_seeded_human(ws_a, alice_id, alice_email).await;
+    let bob = w.login_seeded_human(ws_b, bob_id, bob_email).await;
+
+    let agent_a = w.agent(ws_a, "AgentPreA").await;
+    let ch_a = w.channel(ws_a, "pre-a", "public", false).await;
+    w.seat(ws_a, ch_a, alice.id, "owner").await;
+    let run_a = w
+        .seed_mention_run(ws_a, ch_a, agent_a, alice.id, "running")
+        .await;
+
+    let agent_b = w.agent(ws_b, "AgentPreB").await;
+    let ch_b = w.channel(ws_b, "pre-b", "public", false).await;
+    w.seat(ws_b, ch_b, bob.id, "owner").await;
+    let run_b = w
+        .seed_mention_run(ws_b, ch_b, agent_b, bob.id, "running")
+        .await;
+
+    let topic = expected_live_activity_topic(DEFAULT_IOS_BUNDLE_ID);
+    let bob_initial_la_token = hex_token(0x83);
+    let bob_rotated_la_token = hex_token(0x84);
+    let alice_valid_la_token = hex_token(0x85);
+
+    let bob_init_resp = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-pre-mig-b-live",
+                "activityPushToken": bob_initial_la_token,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(bob_init_resp.status().as_u16(), 201);
+
+    // Cross-workspace NEW Live Activity registration in ws_b with ws_a's pre-migration alert token -> 409.
+    let cross_new_resp = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-pre-mig-b-cross-new",
+                "activityPushToken": pre_alert_token_a,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(cross_new_resp.status().as_u16(), 409);
+    let cross_new_text = cross_new_resp.text().await.unwrap();
+    assert!(!cross_new_text.contains(&pre_alert_token_a));
+    let cross_new_body: Value = serde_json::from_str(&cross_new_text).unwrap();
+    assert_eq!(
+        cross_new_body["error"]["code"],
+        CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+
+    // Cross-workspace ROTATION in ws_b onto ws_a's pre-migration alert token -> 409.
+    let cross_rot_resp = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-pre-mig-b-live",
+                "activityPushToken": pre_alert_token_a,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(cross_rot_resp.status().as_u16(), 409);
+    let cross_rot_text = cross_rot_resp.text().await.unwrap();
+    assert!(!cross_rot_text.contains(&pre_alert_token_a));
+    let cross_rot_body: Value = serde_json::from_str(&cross_rot_text).unwrap();
+    assert_eq!(
+        cross_rot_body["error"]["code"],
+        CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+    assert_eq!(
+        cross_rot_body["error"]["message"],
+        cross_new_body["error"]["message"]
+    );
+
+    // Symmetric check: ws_a attempting to register ws_b's pre-migration alert token -> 409.
+    let sym_cross_resp = w
+        .put_la(
+            &alice.token,
+            ws_a,
+            dev_a,
+            &json!({
+                "runId": run_a,
+                "activityId": "act-pre-mig-a-cross-new",
+                "activityPushToken": pre_alert_token_b,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(sym_cross_resp.status().as_u16(), 409);
+    let sym_cross_text = sym_cross_resp.text().await.unwrap();
+    assert!(!sym_cross_text.contains(&pre_alert_token_b));
+    let sym_cross_body: Value = serde_json::from_str(&sym_cross_text).unwrap();
+    assert_eq!(
+        sym_cross_body["error"]["code"],
+        CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+
+    // Bob's existing active Live Activity must remain untouched after rejected cross-workspace attempts.
+    let bob_still_live: Value = w
+        .get_la(&bob.token, ws_b, dev_b)
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        bob_still_live["liveActivity"]["activityId"],
+        "act-pre-mig-b-live"
+    );
+    assert_eq!(bob_still_live["liveActivity"]["tokenSuffix"], "00000083");
+
+    // Separate valid activity tokens succeed for both rotation (ws_b) and new registration (ws_a).
+    let bob_valid_rot = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-pre-mig-b-live",
+                "activityPushToken": bob_rotated_la_token,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(bob_valid_rot.status().as_u16(), 200);
+    let bob_valid_rot_body: Value = bob_valid_rot.json().await.unwrap();
+    assert_eq!(
+        bob_valid_rot_body["liveActivity"]["tokenSuffix"],
+        "00000084"
+    );
+
+    let alice_valid_reg = w
+        .put_la(
+            &alice.token,
+            ws_a,
+            dev_a,
+            &json!({
+                "runId": run_a,
+                "activityId": "act-pre-mig-a-valid",
+                "activityPushToken": alice_valid_la_token,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(alice_valid_reg.status().as_u16(), 201);
+    let alice_valid_reg_body: Value = alice_valid_reg.json().await.unwrap();
+    assert_eq!(
+        alice_valid_reg_body["liveActivity"]["tokenSuffix"],
+        "00000085"
+    );
+
+    // Cleanup scratch database, temporary role, and temp directory.
+    w.app_pool.close().await;
+    w.su.close().await;
+    su.close().await;
+    sqlx::query(&format!(
+        "DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE)"
+    ))
+    .execute(&admin)
+    .await
+    .expect("drop scratch DB");
+    sqlx::query(&format!("DROP ROLE IF EXISTS {rls_role}"))
+        .execute(&admin)
+        .await
+        .expect("drop temporary NOBYPASSRLS role");
+    admin.close().await;
+    let _ = std::fs::remove_dir_all(&work_dir);
 }
