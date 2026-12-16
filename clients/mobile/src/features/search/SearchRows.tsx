@@ -1,10 +1,10 @@
-import type {MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import {
   leadsWithEllipsis,
   snippetSegments,
   trailsWithEllipsis,
 } from '@momo/core/features/search/searchModel';
-import type {Directory} from '@momo/core/features/workspace/directory';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import type {Channel, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import React from 'react';
 import {
   Image,
@@ -16,37 +16,39 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import {HOME_ICON_SIZE, HOME_ICONS, CONV_ICONS, SHEET_ICONS, SHEET_ICON_SIZE} from '../../design/icons';
-import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../../design/atoms';
-import {FeedChip, FeedChipRow, FeedListRow, type FeedLeadSpec} from '../../design/feedRowParts';
+import {CONV_ICON_SIZE, CONV_ICONS, HOME_ICON_SIZE, HOME_ICONS, SHELL_ICONS, SHEET_ICONS, SHEET_ICON_SIZE} from '../../design/icons';
+import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence, STACK_PILL_SCALE} from '../../design/atoms';
+import {
+  FeedChip,
+  FeedChipRow,
+  FeedFaceTile,
+  FeedIconAction,
+  FeedListRow,
+  FeedWell,
+  type FeedLeadSpec,
+} from '../../design/feedRowParts';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
-  ds2Radius,
+  FEED_ROW,
   font,
   line,
   radius,
   SAFE_GUTTER,
-  SHEET,
+  SEARCH_CHROME,
   slopTo,
   space,
-  TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {Avatar} from '../conversation/Avatar';
 import {highlightParts, SEARCH_KINDS, type MatchRanges, type SearchKind} from './localSearch';
-import {SEARCH_CLOCK_SIZE, SEARCH_ICONS} from './searchIcons';
 
 // =============================================================================
-// 검색 탭의 부품 — 칩·묶음 머리·채널/사람/메시지 줄·최근 목록 (#5365 · #7511 IFS-1).
+// 검색 탭의 부품 — 칩·묶음 머리·채널/사람/메시지 줄·최근/제안·빈 결과 (#5365 · #7511 · #7513).
 //
 // 칩(`FeedChip`)과 결과 줄(`FeedListRow`)은 인박스와 같은 공용 부품이다. 데이터(찾은 것·
-// 최근 목록)는 모두 props 로 받는다. 색은 팔레트 역할만 쓴다.
+// 최근 목록·제안)는 모두 props 로 받는다. 색은 팔레트 역할만 쓴다.
 // =============================================================================
-
-/** 최근 연 대화 얼굴의 크기. */
-const RECENT_FACE = TOUCH_TARGET + space.sm;
-const RECENT_ITEM_WIDTH = RECENT_FACE + space.lg;
 
 function firstChar(text: string): string {
   const trimmed = text.trim();
@@ -65,7 +67,7 @@ export function KindChips({
   groupLabel: string;
 }): React.JSX.Element {
   return (
-    <FeedChipRow accessibilityLabel={groupLabel} testID="search-kinds">
+    <FeedChipRow scrollable accessibilityLabel={groupLabel} testID="search-kinds">
       {SEARCH_KINDS.map(candidate => (
         <FeedChip
           key={candidate}
@@ -101,48 +103,62 @@ export function ScopeChips({
   onPick: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   return (
     <FeedChipRow
       accessibilityRole="none"
       accessibilityLabel={groupLabel}
-      style={styles.scopeRow}
+      style={[styles.scopeRow, largeType && scope === null && styles.scopeRowWrap]}
       testID="search-scope">
-      <FeedChip
-        label={allLabel}
-        selected={scope === null}
-        tone={scope === null ? 'signal' : 'default'}
-        accessibilityRole="button"
-        onPress={onClear}
-        testID="search-scope-all"
-      />
       {scope === null ? (
-        <FeedChip
-          label={pickLabel}
-          trailingIcon={HOME_ICONS.down}
-          accessibilityRole="button"
-          accessibilityLabel={pickAccessibilityLabel}
-          onPress={onPick}
-          testID="search-scope-pick"
-        />
+        <>
+          <FeedChip
+            label={allLabel}
+            selected
+            tone="signal"
+            accessibilityRole="button"
+            onPress={onClear}
+            testID="search-scope-all"
+          />
+          <FeedChip
+            label={pickLabel}
+            trailingIcon={HOME_ICONS.down}
+            accessibilityRole="button"
+            accessibilityLabel={pickAccessibilityLabel}
+            onPress={onPick}
+            testID="search-scope-pick"
+          />
+        </>
       ) : (
-        <FeedChip
-          label={scope.title}
-          selected
-          tone="signal"
-          shrink
-          leadingIcon={
-            scope.isPrivate === null
-              ? undefined
-              : scope.isPrivate
-                ? HOME_ICONS.lock
-                : HOME_ICONS.hash
-          }
-          trailingIcon={CONV_ICONS.cross}
-          accessibilityRole="button"
-          accessibilityLabel={chosenAccessibilityLabel}
-          onPress={onClear}
-          testID="search-scope-chosen"
-        />
+        <>
+          <FeedChip
+            label={scope.title}
+            selected
+            tone="signal"
+            shrink
+            leadingIcon={
+              scope.isPrivate === null
+                ? undefined
+                : scope.isPrivate
+                  ? HOME_ICONS.lock
+                  : HOME_ICONS.hash
+            }
+            trailingIcon={CONV_ICONS.cross}
+            accessibilityRole="button"
+            accessibilityLabel={chosenAccessibilityLabel}
+            onPress={onClear}
+            testID="search-scope-chosen"
+          />
+          <FeedChip
+            label={allLabel}
+            selected={false}
+            tone="default"
+            accessibilityRole="button"
+            onPress={onClear}
+            testID="search-scope-all"
+          />
+        </>
       )}
     </FeedChipRow>
   );
@@ -163,8 +179,10 @@ export function GroupHeader({
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   return (
-    <View style={styles.groupHead} testID={testID}>
+    <View style={[styles.groupHead, largeType && styles.groupHeadWrap]} testID={testID}>
       <Text accessibilityRole="header" style={styles.groupTitle}>
         {title}
       </Text>
@@ -172,7 +190,7 @@ export function GroupHeader({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={moreAccessibilityLabel}
-          hitSlop={slopTo(TOUCH_TARGET - space.md)}
+          hitSlop={slopTo(line.label)}
           onPress={onMore}
           style={({pressed}) => [styles.more, pressed && styles.pressed]}
           testID={testID ? `${testID}-more` : undefined}>
@@ -225,12 +243,14 @@ export function ChannelRow({
   isPrivate,
   ranges,
   onPress,
+  testID,
 }: {
   id: string;
   name: string;
   isPrivate: boolean;
   ranges: MatchRanges;
   onPress: () => void;
+  testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -256,7 +276,7 @@ export function ChannelRow({
       )}
       accessibilityHint={formatMessage('search.row.openChannelHint')}
       onPress={onPress}
-      testID={`search-channel-${id}`}
+      testID={testID ?? `search-channel-${id}`}
     />
   );
 }
@@ -410,7 +430,7 @@ export interface RecentTile {
   peerId: string | null;
 }
 
-/** 최근 연 대화: 얼굴과 이름 한 줄이 가로로 줄 선다. */
+/** 최근 연 대화: 기본 글자는 가로 얼굴 줄(시안 P2-1), 큰 글자는 바탕 카드 세로 목록으로 이름 전체가 읽히게 세운다. */
 export function RecentConversations({
   title,
   tiles,
@@ -425,37 +445,161 @@ export function RecentConversations({
   onOpen: (tile: RecentTile) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  const faceSize = largeType ? FEED_ROW.face : SEARCH_CHROME.recentFace;
+  const faceRadius = largeType ? FEED_ROW.tileRadius : SEARCH_CHROME.recentTileRadius;
+
+  const items = tiles.map(tile => {
+    const peer =
+      tile.kind === 'dm' && tile.peerId !== null ? memberFor(directory, tile.peerId) : null;
+    const label =
+      peer !== null
+        ? formatMessage(
+            peer.kind === 'agent' ? 'search.row.agentLabel' : 'search.row.personLabel',
+            {name: peer.displayName, handle: peer.handle},
+          )
+        : openLabel(tile.title);
+    const hint = peer !== null ? formatMessage('search.row.openDmHint') : undefined;
+    return (
+      <FeedFaceTile
+        key={tile.channelId}
+        face={
+          tile.kind === 'dm' && tile.peerId !== null ? (
+            <Avatar
+              directory={directory}
+              memberId={tile.peerId}
+              size={faceSize}
+              squareRadius={faceRadius}
+              ground="muted"
+            />
+          ) : (
+            <View style={largeType ? styles.tileFaceRow : styles.tileFace}>
+              <Image source={glyphFor(tile.kind)} style={styles.rowGlyph} accessibilityElementsHidden />
+            </View>
+          )
+        }
+        label={tile.title}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        onPress={() => onOpen(tile)}
+        testID={`search-recent-conversation-${tile.channelId}`}
+      />
+    );
+  });
+
   return (
     <View testID="search-recent-conversations">
       <Text accessibilityRole="header" style={styles.sectionTitle}>
         {title}
       </Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.tiles}>
-        {tiles.map(tile => (
-          <Pressable
-            key={tile.channelId}
-            accessibilityRole="button"
-            accessibilityLabel={openLabel(tile.title)}
-            onPress={() => onOpen(tile)}
-            style={({pressed}) => [styles.tile, pressed && styles.pressed]}
-            testID={`search-recent-conversation-${tile.channelId}`}>
-            {tile.kind === 'dm' && tile.peerId !== null ? (
-              <Avatar directory={directory} memberId={tile.peerId} size={RECENT_FACE} ground="muted" />
-            ) : (
-              <View style={styles.tileFace}>
-                <Image source={glyphFor(tile.kind)} style={styles.rowGlyph} accessibilityElementsHidden />
-              </View>
-            )}
-            <Text style={styles.tileLabel} numberOfLines={1}>
-              {tile.title}
-            </Text>
-          </Pressable>
+      {largeType ? (
+        <FeedWell testID="search-recent-conversations-card">{items}</FeedWell>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.tiles}>
+          {items}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+/** 기록이 없을 때 제안하는 내 채널 묶음(최대 4개 · 바탕 카드, 시안 P2-2). */
+export function SuggestedChannels({
+  title,
+  channels,
+  onOpen,
+}: {
+  title: string;
+  channels: readonly Channel[];
+  onOpen: (channel: Channel) => void;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <View testID="search-suggest-channels">
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      <FeedWell testID="search-suggest-channels-card">
+        {channels.map(channel => (
+          <ChannelRow
+            key={channel.id}
+            id={channel.id}
+            name={channel.name ?? ''}
+            isPrivate={channel.kind === 'private'}
+            ranges={[]}
+            onPress={() => onOpen(channel)}
+            testID={`search-suggest-channel-${channel.id}`}
+          />
         ))}
-      </ScrollView>
+      </FeedWell>
+    </View>
+  );
+}
+
+/** 기록이 없을 때 제안하는 사람 묶음(최대 6명 · 기본 글자는 가로 얼굴 줄, 큰 글자는 세로 카드 목록, 시안 P2-2). */
+export function SuggestedPeople({
+  title,
+  people,
+  directory,
+  onOpen,
+}: {
+  title: string;
+  people: readonly RosterMember[];
+  directory: Directory;
+  onOpen: (member: RosterMember) => void;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  const faceSize = largeType ? FEED_ROW.face : SEARCH_CHROME.recentFace;
+  const faceRadius = largeType ? FEED_ROW.tileRadius : SEARCH_CHROME.recentTileRadius;
+
+  const items = people.map(person => (
+    <FeedFaceTile
+      key={person.id}
+      face={
+        <Avatar
+          directory={directory}
+          memberId={person.id}
+          size={faceSize}
+          squareRadius={faceRadius}
+          ground="muted"
+        />
+      }
+      label={person.displayName}
+      accessibilityLabel={formatMessage(
+        person.kind === 'agent' ? 'search.row.agentLabel' : 'search.row.personLabel',
+        {name: person.displayName, handle: person.handle},
+      )}
+      accessibilityHint={formatMessage('search.row.openDmHint')}
+      onPress={() => onOpen(person)}
+      testID={`search-suggest-person-${person.handle}`}
+    />
+  ));
+
+  return (
+    <View testID="search-suggest-people">
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      {largeType ? (
+        <FeedWell testID="search-suggest-people-card">{items}</FeedWell>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.tiles}>
+          {items}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -469,8 +613,10 @@ export function ScopeTag({
   isPrivate: boolean | null;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   return (
-    <View style={styles.scopeTag} testID="search-recent-scope">
+    <View style={[styles.scopeTag, largeType && styles.scopeTagLarge]} testID="search-recent-scope">
       {isPrivate === null ? null : (
         <Image
           source={isPrivate ? HOME_ICONS.lock : HOME_ICONS.hash}
@@ -492,14 +638,16 @@ export interface RecentSearchRow {
   scope: {title: string; isPrivate: boolean | null} | null;
 }
 
-/** 최근 검색: 눌러서 다시 찾고(범위가 있는 줄은 그 범위로), 「모두 지우기」로 비운다. */
+/** 최근 검색: 바탕 카드 안에서 눌러 다시 찾고(범위가 있는 줄은 그 범위로), 줄 끝 X나 「모두 지우기」로 비운다(시안 P2-1). */
 export function RecentSearches({
   title,
   clearLabel,
   clearAccessibilityLabel,
   items,
   rowLabel,
+  removeLabel,
   onPick,
+  onRemove,
   onClear,
 }: {
   title: string;
@@ -507,47 +655,115 @@ export function RecentSearches({
   clearAccessibilityLabel: string;
   items: readonly RecentSearchRow[];
   rowLabel: (row: RecentSearchRow) => string;
+  removeLabel?: (row: RecentSearchRow) => string;
   onPick: (row: RecentSearchRow) => void;
+  onRemove?: (row: RecentSearchRow) => void;
   onClear: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
   return (
     <View testID="search-recent-searches">
-      <View style={styles.sectionHead}>
+      <View style={[styles.sectionHead, largeType && styles.groupHeadWrap]}>
         <Text accessibilityRole="header" style={styles.sectionTitleInline}>
           {title}
         </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={clearAccessibilityLabel}
-          hitSlop={slopTo(TOUCH_TARGET - space.md)}
+          hitSlop={slopTo(line.label)}
           onPress={onClear}
           style={({pressed}) => [styles.more, pressed && styles.pressed]}
           testID="search-recent-clear">
           <Text style={styles.moreLabel}>{clearLabel}</Text>
         </Pressable>
       </View>
-      {items.map(item => (
-        <Pressable
-          key={`${item.query}\u0000${item.channelId ?? ''}`}
-          accessibilityRole="button"
-          accessibilityLabel={rowLabel(item)}
-          onPress={() => onPick(item)}
-          style={({pressed}) => [styles.row, pressed && styles.pressed]}
-          testID="search-recent-search">
-          <View style={styles.rowLead}>
-            <Image source={SEARCH_ICONS.clock} style={styles.clock} accessibilityElementsHidden />
+      <FeedWell testID="search-recent-searches-card">
+        {items.map(item => (
+          <View key={`${item.query}\u0000${item.channelId ?? ''}`} style={styles.recentRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={rowLabel(item)}
+              onPress={() => onPick(item)}
+              style={({pressed}) => [styles.recentMain, pressed && styles.pressed]}
+              testID="search-recent-search">
+              <Image source={CONV_ICONS.recent} style={styles.clock} accessibilityElementsHidden />
+              <View style={[styles.recentBody, largeType && styles.recentBodyStacked]}>
+                <Text
+                  lineBreakStrategyIOS="hangul-word"
+                  style={styles.recentTerm}
+                  numberOfLines={largeType ? 2 : 1}>
+                  {item.query}
+                </Text>
+                {item.scope === null ? null : (
+                  <ScopeTag title={item.scope.title} isPrivate={item.scope.isPrivate} />
+                )}
+              </View>
+            </Pressable>
+            {onRemove && removeLabel ? (
+              <FeedIconAction
+                icon={CONV_ICONS.cross}
+                iconSize={CONV_ICON_SIZE.cross}
+                accessibilityLabel={removeLabel(item)}
+                onPress={() => onRemove(item)}
+                testID="search-recent-remove"
+              />
+            ) : null}
           </View>
-          <View style={styles.recentBody}>
-            <Text style={styles.recentTerm} numberOfLines={1}>
-              {item.query}
-            </Text>
-            {item.scope === null ? null : <ScopeTag title={item.scope.title} isPrivate={item.scope.isPrivate} />}
-          </View>
-          <Image source={SHEET_ICONS.chevron} style={styles.recentChevron} accessibilityElementsHidden />
-        </Pressable>
-      ))}
+        ))}
+      </FeedWell>
     </View>
+  );
+}
+
+/** 검색 빈 결과 상태(시안 P2-5 `.empty`): 타일 · 안내 문장 · (범위 있을 때) 「모든 대화에서 찾기」 단추. */
+export function SearchEmptyState({
+  headline,
+  detail,
+  actionLabel,
+  onAction,
+  actionTestID,
+  clearance = 0,
+  testID = 'search-empty',
+}: {
+  headline: string;
+  detail?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  actionTestID?: string;
+  clearance?: number;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      contentContainerStyle={[styles.emptyScroll, {paddingBottom: clearance + space.xl}]}
+      testID={testID}>
+      <View style={styles.emptyTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Image source={SHELL_ICONS.search} style={styles.emptyIcon} accessibilityElementsHidden />
+      </View>
+      <Sentence style={styles.emptyHeadline}>{headline}</Sentence>
+      {detail ? (
+        <Sentence style={[styles.emptyDetail, largeType && styles.emptyDetailLarge]}>
+          {detail}
+        </Sentence>
+      ) : null}
+      {actionLabel && onAction ? (
+        <View style={styles.emptyAction}>
+          <OutlineButton
+            label={actionLabel}
+            size="small"
+            onPress={onAction}
+            testID={actionTestID}
+          />
+        </View>
+      ) : null}
+    </ScrollView>
   );
 }
 
@@ -556,34 +772,50 @@ const buildStyles = (color: Palette) =>
     scopeRow: {
       paddingTop: space.xs,
     },
+    scopeRowWrap: {
+      flexWrap: 'wrap',
+    },
     groupHead: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'baseline',
       justifyContent: 'space-between',
-      paddingHorizontal: SAFE_GUTTER,
-      paddingTop: space.md,
-      paddingBottom: space.xs,
+      gap: space.sm,
+      paddingHorizontal: FEED_ROW.padX,
+      paddingTop: SEARCH_CHROME.sectionPadTop,
+      paddingBottom: SEARCH_CHROME.sectionPadBottom,
     },
-    groupTitle: {fontSize: font.label, fontWeight: '600', color: color.textMuted},
-    more: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
-    moreLabel: {fontSize: font.label, fontWeight: '600', color: color.accentText},
+    groupHeadWrap: {
+      flexWrap: 'wrap',
+    },
+    groupTitle: {
+      flexShrink: 1,
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
+    more: {flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 0},
+    moreLabel: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.accentText},
     moreGlyph: {
       width: SHEET_ICON_SIZE.chevron - space.xs,
       height: SHEET_ICON_SIZE.chevron - space.xs,
       tintColor: color.accentText,
     },
-    row: {
+    recentRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: space.md,
-      minHeight: SHEET.rowMinHeight,
-      paddingHorizontal: SAFE_GUTTER,
-      paddingVertical: space.sm,
+      minHeight: SEARCH_CHROME.recentRowMinHeight,
     },
-    rowLead: {
-      width: SHEET.iconSlot + space.sm,
+    recentMain: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
+      gap: FEED_ROW.leadGap,
+      minHeight: SEARCH_CHROME.recentRowMinHeight,
+      paddingLeft: FEED_ROW.cardPad,
+      paddingRight: space.xs,
+      paddingVertical: space.sm,
     },
     rowGlyph: {
       width: HOME_ICON_SIZE.hash,
@@ -591,19 +823,16 @@ const buildStyles = (color: Palette) =>
       tintColor: color.icon,
     },
     clock: {
-      width: SEARCH_CLOCK_SIZE,
-      height: SEARCH_CLOCK_SIZE,
+      width: CONV_ICON_SIZE.recent,
+      height: CONV_ICON_SIZE.recent,
       tintColor: color.icon,
-    },
-    recentChevron: {
-      width: SHEET_ICON_SIZE.chevron,
-      height: SHEET_ICON_SIZE.chevron,
-      tintColor: color.textFaint,
+      flexShrink: 0,
     },
     rowTitle: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, fontWeight: '600', color: color.text},
     // 최근 검색 줄: 말은 줄어들 수 있고(말줄임), 범위 칩은 이름이 길면 칩 안에서 줄어든다.
-    recentBody: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm},
-    recentTerm: {flexShrink: 1, fontSize: font.body, color: color.text},
+    recentBody: {flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm},
+    recentBodyStacked: {flexDirection: 'column', alignItems: 'flex-start', gap: space.xs},
+    recentTerm: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, color: color.text},
     scopeTag: {
       flexShrink: 1,
       flexDirection: 'row',
@@ -615,50 +844,108 @@ const buildStyles = (color: Palette) =>
       borderRadius: radius.pill,
       backgroundColor: color.accentSurface,
     },
+    scopeTagLarge: {
+      maxWidth: '100%',
+    },
     scopeTagGlyph: {
       width: HOME_ICON_SIZE.hash - space.sm,
       height: HOME_ICON_SIZE.hash - space.sm,
       tintColor: color.accentText,
     },
-    scopeTagLabel: {flexShrink: 1, fontSize: font.meta, fontWeight: '600', color: color.accentText},
+    scopeTagLabel: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, fontWeight: '600', color: color.accentText},
     rowDetail: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     match: {color: color.text, fontWeight: '700', backgroundColor: color.accentSurfaceStrong},
     snippet: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
     sectionTitle: {
-      paddingHorizontal: SAFE_GUTTER,
-      paddingTop: space.md,
-      paddingBottom: space.sm,
+      paddingHorizontal: FEED_ROW.padX,
+      paddingTop: SEARCH_CHROME.sectionPadTop,
+      paddingBottom: SEARCH_CHROME.sectionPadBottom,
       fontSize: font.label,
+      lineHeight: line.label,
       fontWeight: '600',
       color: color.textMuted,
     },
     sectionHead: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'baseline',
       justifyContent: 'space-between',
-      paddingHorizontal: SAFE_GUTTER,
-      paddingTop: space.lg,
-      paddingBottom: space.xs,
+      gap: space.sm,
+      paddingHorizontal: FEED_ROW.padX,
+      paddingTop: SEARCH_CHROME.sectionPadTop,
+      paddingBottom: SEARCH_CHROME.sectionPadBottom,
     },
-    sectionTitleInline: {fontSize: font.label, fontWeight: '600', color: color.textMuted},
+    sectionTitleInline: {
+      flexShrink: 1,
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
     // 첫 얼굴이 섹션 제목의 왼쪽 끝에 서도록 칸의 좌우 여유(칸 68 − 얼굴 52)의 절반만큼 여백을 덜어 낸다.
-    tiles: {paddingHorizontal: SAFE_GUTTER - (RECENT_ITEM_WIDTH - RECENT_FACE) / 2, gap: space.xs},
-    tile: {width: RECENT_ITEM_WIDTH, alignItems: 'center', gap: space.xs},
+    tiles: {
+      paddingHorizontal: FEED_ROW.padX - (SEARCH_CHROME.recentItemWidth - SEARCH_CHROME.recentFace) / 2,
+      gap: space.xs,
+    },
     tileFace: {
-      width: RECENT_FACE,
-      height: RECENT_FACE,
+      width: SEARCH_CHROME.recentFace,
+      height: SEARCH_CHROME.recentFace,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: ds2Radius.row,
+      borderRadius: SEARCH_CHROME.recentTileRadius,
       backgroundColor: color.surface,
+      borderWidth: 1,
+      borderColor: color.border,
     },
-    // 줄 상자를 선언한다: 하이픈(라틴 글자)이 든 이름만 줄이 더 높아져 같은 줄의 라벨이 아래로 밀리는 것을 막는다.
-    tileLabel: {
-      width: RECENT_ITEM_WIDTH,
+    tileFaceRow: {
+      width: FEED_ROW.face,
+      height: FEED_ROW.face,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: FEED_ROW.tileRadius,
+      backgroundColor: color.surface,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    emptyScroll: {
+      alignItems: 'center',
+      paddingTop: SEARCH_CHROME.emptyTop,
+      paddingHorizontal: space.xl,
+      gap: space.sm,
+    },
+    emptyTile: {
+      width: SEARCH_CHROME.emptyTileSize,
+      height: SEARCH_CHROME.emptyTileSize,
+      borderRadius: SEARCH_CHROME.emptyTileRadius,
+      backgroundColor: color.surface,
+      boxShadow: color.elevationRest,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyIcon: {
+      width: SEARCH_CHROME.emptyTileIcon,
+      height: SEARCH_CHROME.emptyTileIcon,
+      tintColor: color.icon,
+    },
+    emptyHeadline: {
+      marginTop: space.sm,
+      fontSize: font.heading,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
       textAlign: 'center',
+    },
+    emptyDetail: {
       fontSize: font.label,
       lineHeight: line.label,
       color: color.textMuted,
+      textAlign: 'center',
+      maxWidth: SEARCH_CHROME.emptyDetailMaxWidth,
+    },
+    emptyDetailLarge: {
+      maxWidth: undefined,
+    },
+    emptyAction: {
+      marginTop: space.sm,
     },
     skeleton: {paddingTop: space.sm},
     skeletonRow: {

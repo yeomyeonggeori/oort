@@ -36531,6 +36531,12 @@ export const catalog: MessageCatalog = {
       "value": "사람"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "검색"
+    }
+  ],
   "search.hint.shortQuery": [
     {
       "type": 2,
@@ -36916,6 +36922,42 @@ export const catalog: MessageCatalog = {
       "value": " 열기"
     }
   ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "최근 검색 "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": ", 지우기"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "최근 검색 "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " 지우기"
+    }
+  ],
   "search.recent.searches": [
     {
       "type": 0,
@@ -37024,6 +37066,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "대화"
+    }
+  ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
     }
   ],
   "search.row.messageLabel": [
@@ -37250,6 +37322,12 @@ export const catalog: MessageCatalog = {
       "value": "내가 속한 채널의 메시지만 찾아요. 다른 채널에 있었다면 그 채널에 들어간 뒤 다시 찾아보세요."
     }
   ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "모든 대화에서 찾기"
+    }
+  ],
   "search.state.shortHint": [
     {
       "type": 0,
@@ -37260,6 +37338,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "메시지는 2자 이상 입력하면 찾아요."
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "내 채널"
     }
   ],
   "settings.agentCreds.disconnect": [

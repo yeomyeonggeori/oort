@@ -39324,6 +39324,12 @@ export const catalog: MessageCatalog = {
       "value": "People"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
   "search.hint.shortQuery": [
     {
       "type": 0,
@@ -39683,6 +39689,34 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "Remove recent search "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " in "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "Remove recent search "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
   "search.recent.searches": [
     {
       "type": 0,
@@ -39783,6 +39817,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Conversation"
+    }
+  ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
     }
   ],
   "search.row.messageLabel": [
@@ -40017,6 +40081,12 @@ export const catalog: MessageCatalog = {
       "value": "Only messages from channels you belong to are searched. If it was in another channel, join it and search again."
     }
   ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "Search all conversations"
+    }
+  ],
   "search.state.shortHint": [
     {
       "type": 0,
@@ -40027,6 +40097,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Messages are searched from 2 characters."
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "My channels"
     }
   ],
   "settings.agentCreds.disconnect": [

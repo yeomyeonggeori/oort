@@ -49,7 +49,7 @@ import {
 } from '../src/design/tokens';
 import {TABS, tabLabel} from '../src/nav/state';
 import AppShell from '../src/shell/AppShell';
-import {PLUS_MENU} from '../src/shell/PlusMenu';
+import {PLUS_MENU, plusMenuGeometry} from '../src/shell/PlusMenu';
 import {
   barWidthFor,
   CAPSULE_SPRING,
@@ -381,17 +381,18 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     });
   });
 
-  it('검색 탭의 X 는 입력이 있으면 입력을 지우고, 비어 있으면 홈 탭으로 돌려보낸다 — 탭바는 그대로다 (#5365)', async () => {
+  it('검색 탭에는 왼쪽 위 X 가 없고, 칸 안 지우기로 검색어만 지우며 홈으로는 하단 탭으로 돌아간다 (#7513 Q10)', async () => {
     installFetch();
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-search'));
+    expect(screen.queryByTestId('search-exit')).toBeNull();
     fireEvent.changeText(screen.getByTestId('search-input'), '배포');
 
-    fireEvent.press(screen.getByTestId('search-exit'));
+    fireEvent.press(screen.getByTestId('search-clear'));
     expect(screen.getByTestId('search-input').props.value).toBe('');
     expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: true});
 
-    fireEvent.press(screen.getByTestId('search-exit'));
+    fireEvent.press(screen.getByTestId('tab-home'));
     expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
     expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: false});
   });
@@ -856,8 +857,8 @@ describe('+ 메뉴는 가벼운 팝오버다 (#2750)', () => {
 
 // ---- 기하 — 시안 A 의 숫자 그대로 --------------------------------------------
 
-describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750)', () => {
-  it('띠는 창 전폭이고 알약만 흐름 안에서 가운데에 선다: 하 30 · 띠는 누름을 받지 않는다 (#3580)', async () => {
+describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (#7514 IFS-4)', () => {
+  it('띠는 창 전폭이고 알약과 + 원이 틈 8 한 묶음으로 가운데에 선다: 하 30 · 띠는 누름을 받지 않는다 (#7514)', async () => {
     installFetch();
     await renderReady();
     const band = screen.getByTestId('shell-bottom');
@@ -870,12 +871,11 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
+      gap: SHELL.plusGap,
     });
-    // 틈(`gap`)이 있으면 + 가 흐름 안에 있다는 뜻이고, 그러면 알약이 31pt 왼쪽으로 간다.
-    expect(StyleSheet.flatten(band.props.style).gap).toBeUndefined();
   });
 
-  it('탭바: 높이 54 · 반경 27 · 1px 유리 선 · 폭 212 (Buzz ≈211×53)', async () => {
+  it('탭바: 높이 54 · 반경 27 · 1px 유리 선 · 폭 212', async () => {
     installFetch();
     await renderReady();
     const bar = flat('shell-tabbar');
@@ -887,7 +887,7 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
     expect(Math.abs(barWidthFor(SHELL.tabWidth) - 211)).toBeLessThanOrEqual(2);
   });
 
-  it('탭 단추 66×46 · 반경 23 — Buzz ≈67×46, 터치 44 를 두 변 모두 넘는다', async () => {
+  it('탭 단추 66×46 · 반경 23 — 터치 44 를 두 변 모두 넘는다', async () => {
     installFetch();
     await renderReady();
     for (const tab of TABS) {
@@ -903,21 +903,21 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
     }
   });
 
-  it('+: 54 원(탭바 높이와 같다) · 잉크 채움 · 24pt 더하기 · 별도 FAB 자리가 없다', async () => {
+  it('+: 54 원(탭바 높이와 같다) · 잉크 채움 · 24pt 더하기 · 알약과 한 묶음으로 나란히 선다', async () => {
     installFetch();
     await renderReady();
     const plus = flat('shell-plus');
     expect(plus).toMatchObject({width: 54, height: 54, borderRadius: 27});
     expect(plus.width).toBe(SHELL.barHeight);
     expect(plus.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
-    // 알약의 흐름 밖, 창 오른쪽 가장자리 20 에 앵커한다(Buzz `rightInset`). 아래 구석에
-    // 떠 있던 옛 FAB(`bottom` 이 있다)이 아니라 알약과 같은 선에 선다.
+    // 오른쪽 20pt 고정을 없애고 알약과 같은 flex 행 한 묶음으로 선다(#7514).
     expect([plus.position, plus.right, plus.top, plus.bottom]).toEqual([
-      'absolute',
-      SHELL.plusInset,
-      0,
+      undefined,
+      undefined,
+      undefined,
       undefined,
     ]);
+    expect('plusInset' in SHELL).toBe(false);
     expect([lightPalette.primary, darkPalette.primary]).toContain(plus.backgroundColor);
     const icon = flat('shell-plus-icon');
     expect([icon.width, icon.height]).toEqual([PLUS_ICON, PLUS_ICON]);
@@ -928,77 +928,91 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
     expect(SHELL.barHeight).toBeLessThan(64);
   });
 
-  // ---- 가운데·오른쪽 산수 (#3580) — 렌더 트리가 쓰는 식과 같은 식을 잰다 --------
+  // ---- 한 묶음 가운데 산수 (#7514) — 렌더 트리가 쓰는 식과 같은 식을 잰다 --------
 
-  it.each([320, 360, 375, 390, 393, 402, 430])(
-    '%ipt 창: 알약 중심 = 창 중심, + 오른쪽 여백 = 20, 둘은 8 이상 떨어진다',
+  it.each([240, 280, 320, 360, 375, 390, 393, 402, 430])(
+    '%ipt 창: 알약+원 묶음 중심 = 창 중심(좌우 차이 ≤ 1pt), 틈 8 · 겹침 0',
     width => {
       const g = shellGeometry(width);
-      // 알약이 정중앙 — 왼쪽 여백과 오른쪽 여백이 같다(반올림 오차 없이 정확히).
-      expect(g.barLeft).toBe(width - g.barRight);
-      expect((g.barLeft + g.barRight) / 2).toBe(width / 2);
-      // + 는 오른쪽 가장자리에서 plusInset.
-      expect(width - g.plusRight).toBe(SHELL.plusInset);
+      const leftMargin = g.barLeft;
+      const rightMargin = width - g.plusRight;
+      expect(Math.abs(leftMargin - rightMargin)).toBeLessThanOrEqual(1);
+      expect((g.barLeft + g.plusRight) / 2).toBe(width / 2);
       expect(g.plusRight - g.plusLeft).toBe(SHELL.plus);
-      // 겹치지 않고 틈이 최소를 지킨다.
-      expect(g.gap).toBeGreaterThanOrEqual(SHELL.plusGap);
-      // 알약 왼쪽 여백이 오른쪽 + 의 자리만큼은 있다(대칭 비움).
-      expect(g.barLeft).toBeGreaterThanOrEqual(SHELL.plusInset + SHELL.plus + SHELL.plusGap);
+      // 겹침 0건, 틈 8pt 유지.
+      expect(g.gap).toBe(SHELL.plusGap);
+      expect(g.plusLeft).toBeGreaterThan(g.barRight);
       expect(g.tabWidth).toBeGreaterThanOrEqual(TOUCH_TARGET);
     },
   );
 
-  it('이전 판의 결함을 재현하면 이 시험이 잡는다: 알약+ 묶음을 가운데에 두면 알약이 31pt 왼쪽이다', () => {
-    const width = 393;
-    const oldBarLeft = (width - (barWidthFor(66) + 8 + 54)) / 2;
-    expect(shellGeometry(width).barLeft - oldBarLeft).toBe(31);
-  });
-
-  it('393 은 사양 66·알약 212, 375 는 65 로 1pt 준다, 그 아래는 44 까지', () => {
-    expect(shellGeometry(393)).toMatchObject({tabWidth: 66, barWidth: 212, barLeft: 90.5});
-    expect(shellGeometry(402).tabWidth).toBe(66);
-    expect(tabWidthFor(376)).toBe(66);
-    expect(tabWidthFor(375)).toBe(65);
-    expect(tabWidthFor(320)).toBeLessThan(65);
+  it('390pt 에서 양옆은 각각 58pt, 320pt 도 탭 66 그대로이고 더 좁은 폭은 44 까지 준다', () => {
+    const g390 = shellGeometry(390);
+    expect(g390).toMatchObject({
+      tabWidth: 66,
+      barWidth: 212,
+      barLeft: 58,
+      barRight: 270,
+      plusLeft: 278,
+      plusRight: 332,
+      gap: 8,
+    });
+    expect(390 - g390.plusRight).toBe(58);
+    expect(shellGeometry(375).tabWidth).toBe(66);
+    expect(shellGeometry(320).tabWidth).toBe(66);
+    expect(tabWidthFor(280)).toBeLessThan(66);
+    expect(tabWidthFor(280)).toBeGreaterThanOrEqual(TOUCH_TARGET);
     expect(tabWidthFor(200)).toBe(TOUCH_TARGET);
   });
 
-  it('320pt 창에서 렌더된 탭이 식과 같은 폭을 든다', async () => {
+  it('280pt 좁은 창에서 렌더된 탭이 식과 같은 폭을 든다', async () => {
     const rn = jest.requireActual('react-native') as typeof import('react-native');
     const spy = jest
       .spyOn(rn, 'useWindowDimensions')
-      .mockReturnValue({width: 320, height: 568, scale: 2, fontScale: 1});
+      .mockReturnValue({width: 280, height: 568, scale: 2, fontScale: 1});
     installFetch();
     await renderReady();
-    expect(flat('tab-home').width).toBe(tabWidthFor(320));
+    expect(flat('tab-home').width).toBe(tabWidthFor(280));
     spy.mockRestore();
   });
 
-  it('+ 메뉴: 좌우 20 · 탭바 위 8 · 표면(surface) 그릇 반경 20 · 안 여백 8 · 행 최소 54 (≥44)', async () => {
+  it('+ 메뉴: 기본 폭 236 · + 위 8 · 오른쪽 끝 맞춤 · surface + 1px 선 · 패딩 6 · 줄 48 · 회색 타일 0 (#7514)', async () => {
+    const rn = jest.requireActual('react-native') as typeof import('react-native');
+    const spy = jest
+      .spyOn(rn, 'useWindowDimensions')
+      .mockReturnValue({width: 390, height: 844, scale: 3, fontScale: 1});
     installFetch();
     await renderReady();
     openMenu();
+    const frame = plusMenuGeometry(390);
+    expect(frame).toEqual({width: 236, left: 96, right: 58, bottom: 92});
     const menu = flat('plus-menu');
     expect(menu).toMatchObject({
       position: 'absolute',
-      left: 20,
-      right: 20,
+      width: 236,
+      left: 96,
       bottom: SHELL.bottom + SHELL.barHeight + 8,
-      padding: 8,
-      gap: 8,
+      padding: 6,
       borderRadius: 20,
+      borderWidth: 1,
     });
-    // 떠 있는 판은 surface 다 — 주 행동 색(primary, 다크에서 밝은 잉크)이 아니다(#5329, `menuTheme5329.test.tsx` 가 전 테마·모드를 잰다).
+    expect(menu.right).toBeUndefined();
+    expect(menu.gap).toBeUndefined();
+    // 떠 있는 판은 surface 다 — 주 행동 색(primary, 다크에서 밝은 잉크)이 아니다(#5329).
     expect([lightPalette.surface, darkPalette.surface]).toContain(menu.backgroundColor);
     expect([lightPalette.primary, darkPalette.primary]).not.toContain(menu.backgroundColor);
     for (const key of ['dm', 'ai']) {
       const row = flat(`plus-menu-${key}`);
       expect([key, row.minHeight]).toEqual([key, PLUS_MENU.rowHeight]);
+      expect(row.minHeight).toBe(48);
       expect(row.minHeight).toBeGreaterThanOrEqual(TOUCH_TARGET);
       expect(row.borderRadius).toBe(14);
+      // 회색 타일 0개: 평소 줄에는 바탕 채움이 없다.
+      expect(row.backgroundColor).toBeUndefined();
       const icon = flat(`plus-menu-${key}-icon`);
-      expect([icon.width, icon.height]).toEqual([22, 22]);
+      expect([icon.width, icon.height]).toEqual([20, 20]);
     }
+    spy.mockRestore();
   });
 
   it('층이 열리면 탭바와 + 가 층 **밑**에 있다 (review B1)', async () => {
@@ -1201,13 +1215,11 @@ describe.each(DS2_COMBOS)('%s %s — 탭바·+·메뉴 대비', (theme, mode) =>
     expect(contrast(p.onPrimary, p.primary)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('메뉴 글자·아이콘(text)이 **렌더된** 행 채움과 눌림 위에서 4.5:1', async () => {
+  it('메뉴 글자·아이콘(text)이 **렌더된** 평소(surface)와 눌림(surfacePressed) 위에서 4.5:1', async () => {
     installFetch();
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
     fireEvent.press(screen.getByTestId('shell-plus'));
-    // 렌더된 행의 채움을 읽는다(팔레트는 시험이 고른 모드와 다를 수 있어, 채움의
-    // 알파만 가져와 이 조합의 text·surface 로 다시 합성한다).
     // 합성 `Pressable` 의 style 함수를 두 상태로 불러 읽는다.
     const pressable = screen
       .UNSAFE_getAllByProps({testID: 'plus-menu-dm'})
@@ -1216,16 +1228,11 @@ describe.each(DS2_COMBOS)('%s %s — 탭바·+·메뉴 대비', (theme, mode) =>
       StyleSheet.flatten(pressable!.props.style({pressed})).backgroundColor;
     const rest = styleFor(false);
     const down = styleFor(true);
-    expect(down).not.toBe(rest);
-    for (const [state, fill] of [
-      ['rest', rest],
-      ['pressed', down],
-    ] as const) {
-      const alpha = String(fill).slice(7, 9);
-      expect(alpha).toMatch(/^[0-9a-f]{2}$/i);
-      const bg = over(`${p.text}${alpha}`, p.surface);
-      expect([state, contrast(p.text, bg) >= 4.5]).toEqual([state, true]);
-    }
+    // 평소에는 회색 타일 없이 그릇(surface) 위, 눌릴 때만 surfacePressed 채움이 선다(#7514).
+    expect(rest).toBeUndefined();
+    expect([lightPalette.surfacePressed, darkPalette.surfacePressed]).toContain(down);
+    expect(contrast(p.text, p.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.text, p.surfacePressed)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

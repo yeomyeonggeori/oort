@@ -8841,16 +8841,100 @@ export const catalog: MessageCatalog = {
       "value": "送信予約"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "最近の検索「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」（"
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": "）を削除"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "最近の検索「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」を削除"
+    }
+  ],
   "search.row.channelSubtitle": [
     {
       "type": 0,
       "value": "チャンネル"
     }
   ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
   "search.row.privateChannelSubtitle": [
     {
       "type": 0,
       "value": "非公開チャンネル"
+    }
+  ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "すべての会話で検索"
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "参加中のチャンネル"
     }
   ],
   "settings.agentCreds.disconnect": [
