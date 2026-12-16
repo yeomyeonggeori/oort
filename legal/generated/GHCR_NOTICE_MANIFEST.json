@@ -1,20 +1,20 @@
 {
   "counts": {
     "cargo": 431,
-    "npm": 476,
-    "unique_blobs": 464
+    "npm": 477,
+    "unique_blobs": 465
   },
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "63a150b7566152e750cf7d529a569d01b005e9f7b6eadfb5504996a14111da27",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "730eecf385e9d2cd5df1b18d5230c1f1b91fa7aec16cc24f6ec0bd09ee275afa",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "8e4a63949329ee9628cf4ef659c4f80eb62506d7cd15fac97a8c76f120be38be",
     "THIRD_PARTY_NOTICES.md": "b721a1ba82a0a0ef0882d5106f385515d8c867e7cfae0a9ad5a02d712299e791"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "c0c365f8e766f0ad4b0d11c179e6ab1d82f361d5bcdd3dc562eb765dfcd00200",
+    "clients_web_package_lock_sha256": "5591bd8790b6c143ebdd3e524ec9d81552b09d306570494d8baa4332ed603351",
     "server_rust_cargo_lock_sha256": "6efb9c53a9c5eb7fc29311c400df08c716bfd89b9ecddfbc1775c111110e6f72",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "63a150b7566152e750cf7d529a569d01b005e9f7b6eadfb5504996a14111da27",
-    "sha256_manifest_sha256": "4fc3b74d46f13ba4221df3d39e3ba4944ccaf81ec064aa37a06ee44103bab99a"
+    "bundle_sha256": "730eecf385e9d2cd5df1b18d5230c1f1b91fa7aec16cc24f6ec0bd09ee275afa",
+    "sha256_manifest_sha256": "1952e97a76b7cf4a4864ff5b26ba063c92d301a5714e0081b9ccb88da5b81aad"
   },
   "packages": [
     {
@@ -12147,6 +12147,22 @@
       "source": "package-tree",
       "spdx": "MIT",
       "version": "16.3.3"
+    },
+    {
+      "copyright": "Copyright (c) 2020 Giorgio Polvara",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "b5a4028c49c48f820831421de69c8ea83d621a062914bf16739fd0703c7c9fba",
+          "source": "package-tree"
+        }
+      ],
+      "name": "@testing-library/user-event",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "14.6.1"
     },
     {
       "copyright": "copyright not stated in license file",
