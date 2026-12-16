@@ -685,6 +685,7 @@ export const messageKeys = [
   "auth.devAccessPhone.empty",
   "auth.devAccessPhone.emptyOff",
   "auth.devAccessPhone.emptyReadOnly",
+  "auth.devAccessPhone.entryOff",
   "auth.devAccessPhone.expiryLabel",
   "auth.devAccessPhone.lastUsedLabel",
   "auth.devAccessPhone.loadFailed",
@@ -8823,6 +8824,7 @@ export const argumentSpecs = {
   "auth.devAccessPhone.empty": {},
   "auth.devAccessPhone.emptyOff": {},
   "auth.devAccessPhone.emptyReadOnly": {},
+  "auth.devAccessPhone.entryOff": {},
   "auth.devAccessPhone.expiryLabel": {
     "expiry": "string"
   },
@@ -19277,6 +19279,7 @@ export interface MessageArgs {
   "auth.devAccessPhone.empty": Record<string, never>;
   "auth.devAccessPhone.emptyOff": Record<string, never>;
   "auth.devAccessPhone.emptyReadOnly": Record<string, never>;
+  "auth.devAccessPhone.entryOff": Record<string, never>;
   "auth.devAccessPhone.expiryLabel": { expiry: string };
   "auth.devAccessPhone.lastUsedLabel": { time: string };
   "auth.devAccessPhone.loadFailed": Record<string, never>;

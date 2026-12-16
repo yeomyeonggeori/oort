@@ -1759,6 +1759,12 @@ export const catalog: MessageCatalog = {
       "value": "作成した接続はありません。新しい接続は読み取りのみ作成できます。"
     }
   ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
   "auth.devAccessPhone.expiryLabel": [
     {
       "type": 1,

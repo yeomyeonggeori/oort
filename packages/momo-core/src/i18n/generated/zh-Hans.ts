@@ -1779,6 +1779,12 @@ export const catalog: MessageCatalog = {
       "value": "还没有创建连接。新连接仅限只读范围。"
     }
   ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
   "auth.devAccessPhone.expiryLabel": [
     {
       "type": 1,

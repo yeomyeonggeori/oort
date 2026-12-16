@@ -5558,6 +5558,12 @@ export const catalog: MessageCatalog = {
       "value": "만든 연결이 없어요. 새 연결은 읽기까지만 만들 수 있어요."
     }
   ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
   "auth.devAccessPhone.expiryLabel": [
     {
       "type": 1,

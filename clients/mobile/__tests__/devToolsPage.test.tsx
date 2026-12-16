@@ -933,6 +933,94 @@ describe('연결 범위와 잠긴 이유 읽기 (#7456 · mcp-U5)', () => {
     expect(screen.queryByTestId(`${baseOf(CLAUDE)}-unavailable`)).toBeNull();
   });
 
+  it('게스트는 본인 확인만 허용·옛 응답에서는 읽기나 생성을 약속하지 않고, 읽기 허용·게스트 정지를 구분한다', async () => {
+    // 1. 본인 확인만 허용 (#7450 noChoices): 게스트 허용 범위와 상한이 겹치지 않아 읽기/생성 안내 모두 없음
+    server.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: ['dev:identity'],
+        guestsAllowed: true,
+        canCreate: true,
+        canManageAll: false,
+      },
+    };
+    server.list = {status: 200, body: {credentials: []}};
+    const identityOnlyView = mount({memberRole: 'guest'});
+    await screen.findByTestId('dev-tools-empty');
+    await waitFor(() => expect(queryClient?.isFetching()).toBe(0));
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-state-guest-paused')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-intro')).toBeNull();
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('만든 연결이 없어요');
+    expect(screen.getByTestId('dev-tools-empty')).not.toHaveTextContent('읽기까지만', {exact: false});
+    identityOnlyView.unmount();
+
+    // 2. 옛 응답(guestsAllowed·allowedScopes 누락 + 생성 거절): 읽기 약속 없이 거절 사유만 표시
+    const legacyRefused = {policy: 'members', canCreate: false, canManageAll: false} as const;
+    server.policy = {status: 200, body: legacyRefused};
+    server.list = {status: 200, body: {credentials: []}};
+    const legacyRefusedView = mount({memberRole: 'guest'});
+    await screen.findByTestId('dev-tools-empty');
+    await waitFor(() => expect(screen.getByTestId('dev-tools-intro')).toBeTruthy());
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-state-guest-paused')).toBeNull();
+    expect(screen.getByTestId('dev-tools-intro')).toHaveTextContent(devAccessGate(legacyRefused).text);
+    expect(screen.getByTestId('dev-tools-intro')).not.toHaveTextContent(DEV_TOOLS_CREATE_ON_COMPUTER);
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('만든 연결이 없어요');
+    expect(screen.getByTestId('dev-tools-empty')).not.toHaveTextContent('읽기까지만', {exact: false});
+    legacyRefusedView.unmount();
+
+    // 3. 옛 응답(guestsAllowed·allowedScopes 누락 + canCreate: true): 허용 불명확 -> 읽기/생성 약속 없음
+    server.policy = {status: 200, body: {policy: 'members', canCreate: true, canManageAll: false}};
+    server.list = {status: 200, body: {credentials: []}};
+    const legacyUncertainView = mount({memberRole: 'guest'});
+    await screen.findByTestId('dev-tools-empty');
+    await waitFor(() => expect(queryClient?.isFetching()).toBe(0));
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-intro')).toBeNull();
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('만든 연결이 없어요');
+    expect(screen.getByTestId('dev-tools-empty')).not.toHaveTextContent('읽기까지만', {exact: false});
+    legacyUncertainView.unmount();
+
+    // 4. 읽기 허용(양성 대조): 게스트 읽기 전용 배너 + 읽기까지만 빈 상태 안내
+    server.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: [...READ, 'dev:messages:write'],
+        guestsAllowed: true,
+        canCreate: true,
+        canManageAll: false,
+      },
+    };
+    server.list = {status: 200, body: {credentials: []}};
+    const guestReadView = mount({memberRole: 'guest'});
+    expect(await screen.findByTestId('dev-tools-state-read-only')).toHaveTextContent(
+      '게스트 연결은 읽기까지만 쓸 수 있어요.',
+    );
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('읽기까지만', {exact: false});
+    expect(screen.getByTestId('dev-tools-intro')).toHaveTextContent(DEV_TOOLS_CREATE_ON_COMPUTER);
+    guestReadView.unmount();
+
+    // 5. 게스트 정지: 정지 안내 + 읽기 전용 배너 없음
+    server.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: READ,
+        guestsAllowed: false,
+        canCreate: false,
+        canManageAll: false,
+      },
+    };
+    server.list = {status: 200, body: {credentials: [GUEST_CARD]}};
+    mount({memberRole: 'guest'});
+    await screen.findByTestId('dev-tools-state-guest-paused');
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+    expect(screen.getByTestId(`${baseOf(GUEST_CARD)}-unavailable-text`)).toHaveTextContent('지금은 쓸 수 없어요');
+  });
+
   it('상세 · 만들기 · 관리자 편집 입구는 0개고 버튼은 각 줄의 지우기뿐이다', async () => {
     server.policy = {status: 200, body: {policy: 'members', guestsAllowed: true, canCreate: true, canManageAll: true}};
     server.list = {status: 200, body: {credentials: [BASE_CUSTOM_WITH_CAPS, CLAUDE]}};

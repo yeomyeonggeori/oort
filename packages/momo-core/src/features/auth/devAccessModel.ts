@@ -558,10 +558,11 @@ export function devAccessGate(policy: DevAccessPolicy): DevAccessGate {
  * Distinct phone policy states (ADR-0216 D16 · D26 · D29, S10 · S13):
  * - `off`: workspace switch is off
  * - `guest_paused`: workspace switch is `members` and only guest access is paused (`guestsAllowed === false`)
- * - `read_only`: guest role under `members` (with guest access on) or workspace ceiling allows read scopes only
- * - `needs_admin`: caller cannot create (e.g. `admins` policy for a non-admin)
+ * - `read_only`: caller can create and either guest access is confirmed on with at least one read scope
+ *   in the workspace ceiling, or the workspace ceiling allows read scopes only
+ * - `needs_admin`: caller cannot create (e.g. `admins` policy for a non-admin, or legacy refusal)
  * - `open`: caller can create on desktop
- * - `unknown`: policy has not loaded or failed to load
+ * - `unknown`: policy has not loaded, failed to load, or guest allowance / ceiling is uncertain or has no read overlap
  */
 export type DevPhonePolicyState =
   | "off"
@@ -578,6 +579,12 @@ function isReadOnlyCeiling(allowedScopes: readonly string[] | undefined): boolea
   return selectable.every((scope) => (READ_DATA_SCOPES as readonly string[]).includes(scope));
 }
 
+function hasReadScopeInCeiling(allowedScopes: readonly string[] | undefined): boolean {
+  if (allowedScopes === undefined) return false;
+  const set = new Set(allowedScopes);
+  return READ_DATA_SCOPES.some((scope) => set.has(scope));
+}
+
 export function devPhonePolicyState(
   policy: DevAccessPolicy | undefined,
   memberRole?: string
@@ -591,10 +598,17 @@ export function devPhonePolicyState(
   ) {
     return "guest_paused";
   }
-  const guestReadOnly =
-    memberRole === "guest" && policy.policy === "members" && policy.guestsAllowed !== false;
-  if (guestReadOnly) return "read_only";
   if (!policy.canCreate) return "needs_admin";
+  if (memberRole === "guest") {
+    if (
+      policy.policy !== "members" ||
+      policy.guestsAllowed !== true ||
+      policy.allowedScopes === undefined
+    ) {
+      return "unknown";
+    }
+    return hasReadScopeInCeiling(policy.allowedScopes) ? "read_only" : "unknown";
+  }
   if (isReadOnlyCeiling(policy.allowedScopes)) return "read_only";
   return "open";
 }

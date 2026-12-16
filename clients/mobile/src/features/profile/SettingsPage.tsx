@@ -1034,7 +1034,13 @@ export function SettingsContent({
         {devTools.visible && onOpenDevTools ? (
           <ListRow
             title={DEV_TOOLS_TITLE}
-            value={devTools.count ? devToolsCountLabel(devTools.count) : undefined}
+            value={
+              devTools.count
+                ? devToolsCountLabel(devTools.count)
+                : devTools.off
+                  ? formatMessage('auth.devAccessPhone.entryOff')
+                  : undefined
+            }
             accessory="chevron"
             onPress={onOpenDevTools}
             accessibilityHint={DEV_TOOLS_ROW_HINT}

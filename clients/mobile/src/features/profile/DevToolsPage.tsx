@@ -195,9 +195,9 @@ export function DevToolsPage({
   const policyState = devPhonePolicyState(policy.data, memberRole);
   const guestPaused = policyState === 'guest_paused';
   const listError = devAccessErrorMessage(devAccessError(list.error), 'list');
-  // 정책을 못 읽었으면 만들 수 있는지 모르는 것이다. 모르는 것을 약속하지 않고 이 줄만 뺀다(지우는 길은 그대로다).
+  // 정책을 못 읽었거나 게스트 허용·상한이 불명확하면 만들 수 있다는 약속을 빼고, 지우는 길은 그대로 둔다.
   const intro =
-    gate === null
+    gate === null || policyState === 'unknown'
       ? null
       : gate.state === 'open'
         ? formatMessage('auth.devAccessPhone.createOnComputer')

@@ -6123,6 +6123,12 @@ export const catalog: MessageCatalog = {
       "value": "No connections yet. New connections are limited to read-only."
     }
   ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
   "auth.devAccessPhone.expiryLabel": [
     {
       "type": 0,

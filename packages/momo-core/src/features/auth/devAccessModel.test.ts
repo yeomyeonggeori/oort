@@ -959,6 +959,72 @@ describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
     expect(devPhonePolicyState(undefined, "member")).toBe("unknown");
   });
 
+  it("never promises guest read access when ceiling lacks read overlap or legacy/refusal leaves allowance unclear", () => {
+    // Identity-only ceiling (#7450 noChoices): guest read scopes do not overlap.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+    // Ceiling with only non-read scopes or empty array: still no overlap with guest read scopes.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity", "dev:search"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+
+    // Legacy responses (missing guestsAllowed / allowedScopes): never assume guest read access.
+    expect(
+      devPhonePolicyState({ policy: "admins", canCreate: false, canManageAll: false }, "guest")
+    ).toBe("needs_admin");
+    expect(
+      devPhonePolicyState({ policy: "members", canCreate: false, canManageAll: false }, "guest")
+    ).toBe("needs_admin");
+    expect(
+      devPhonePolicyState({ policy: "members", canCreate: true, canManageAll: false }, "guest")
+    ).toBe("unknown");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("unknown");
+
+    // Positive controls: confirmed guest read allowance (full, read-only, partial read) and guest pause.
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_BASE_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: ["dev:identity", "dev:channels:read"], guestsAllowed: true, canCreate: true, canManageAll: false },
+        "guest"
+      )
+    ).toBe("read_only");
+    expect(
+      devPhonePolicyState(
+        { policy: "members", allowedScopes: [...DEV_READ_SCOPES], guestsAllowed: false, canCreate: false, canManageAll: false },
+        "guest"
+      )
+    ).toBe("guest_paused");
+  });
+
   it("carries every new phone and scope key across all seven locales with zero Hangul outside ko-KR", () => {
     const keys = [
       "auth.devAccessScope.readGroup",
@@ -998,6 +1064,7 @@ describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
       "auth.devAccessPhone.stateReadOnly",
       "auth.devAccessPhone.stateReadOnlyGuest",
       "auth.devAccessPhone.stateGuestPaused",
+      "auth.devAccessPhone.entryOff",
     ] as const;
 
     const catalogs = [

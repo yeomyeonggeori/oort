@@ -1846,6 +1846,12 @@ export const catalog: MessageCatalog = {
       "value": "Aún no creaste conexiones. Las nuevas solo permiten lectura."
     }
   ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "Desactivado"
+    }
+  ],
   "auth.devAccessPhone.expiryLabel": [
     {
       "type": 0,
