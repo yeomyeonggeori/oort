@@ -2,9 +2,10 @@
 
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { ApiError } from "@momo/core/lib/api";
 import type { GithubWorkspaceOverview } from "@momo/core/features/github/model";
-import { click, flush, mount, type as typeInto, unmount } from "../memory/memoryTestKit";
+import { click, flush, mount, type as typeInto, unmount, waitUntil } from "../memory/memoryTestKit";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import { GithubSubscribeForm } from "./GithubSubscribeForm";
 import { GH_PRIVATE_CH, GH_PUBLIC_CH, GH_WS, allReposOverview, choose, overview, q } from "./githubTestKit";
@@ -54,7 +55,7 @@ const submit = () => click(q("github-subscribe-submit"));
 const pickRepo = (name: string) => choose(q<HTMLElement>("github-subscribe-repo"), name);
 // SelectField 의 testId 는 combobox 단추 자신에게 달린다(#4126).
 async function waitUntilArmed(testId: string) {
-  await vi.waitFor(() => expect(q(testId)?.dataset.armed).toBe("true"), { timeout: CONFIRM_ARM_MS * 3 });
+  await waitUntil(() => q(testId)?.dataset.armed === "true", "확정 보호 해제", CONFIRM_ARM_MS * 3);
 }
 
 describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
@@ -162,7 +163,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     expect(q("github-private-accept")?.className).not.toContain("bg-danger-fill");
 
     // Esc로 확인 단계에서 폼으로 돌아오며 제출 단추에 초점이 간다(요청 0회).
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await act(async () => { await userEvent.keyboard("{Escape}"); });
     await flush();
     expect(q("github-private-confirm")).toBeNull();
     expect(q("github-subscribe-submit")).not.toBeNull();
@@ -179,7 +180,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     expect(q("github-private-cancel")?.getAttribute("aria-disabled")).toBe("true");
     click(q("github-private-cancel"));
     click(q("github-private-accept"));
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await act(async () => { await userEvent.keyboard("{Escape}"); });
     await flush();
     expect(q("github-private-confirm")).not.toBeNull();
     expect(subscribeGithub).toHaveBeenCalledTimes(1);
@@ -256,6 +257,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     await Promise.resolve();
     expect(subscribeGithub).toHaveBeenCalledTimes(2);
     expect(q("github-private-confirm")).not.toBeNull();
+    expect(q("github-subscribe-error")).toBeNull();
 
     act(() => {
       resolveSecond(SAVED);
@@ -275,6 +277,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     submit();
     await flush();
     expect(q("github-private-confirm")).not.toBeNull();
+    expect(document.activeElement).toBe(q("github-private-cancel"));
     expect(q("github-subscribe-error")).toBeNull();
     await waitUntilArmed("github-private-accept");
     click(q("github-private-accept"));

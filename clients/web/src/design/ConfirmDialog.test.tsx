@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { KeyRound } from "lucide-react";
 import { CONFIRM_ARM_MS, ConfirmDialog, ConfirmStage } from "@/design/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/design/ui/dialog";
@@ -181,7 +182,7 @@ describe("ConfirmDialog", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("500ms 보호가 지난 뒤에도 진행 중에는 확정이 진행 낱말이고 다시 눌러도 부르지 않으며 Esc·바깥 누름이 닫지 않지만, 평상시에는 확정과 바깥 누름·Esc 닫기가 모두 동작한다", () => {
+  it("500밀리초 보호가 지난 뒤에도 진행 중에는 확정이 진행 낱말이고 다시 눌러도 부르지 않으며 Esc·바깥 누름이 닫지 않지만, 평상시에는 확정과 바깥 누름·Esc 닫기가 모두 동작한다", () => {
     vi.useFakeTimers();
     try {
       const onConfirm = vi.fn();
@@ -357,7 +358,7 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     vi.useRealTimers();
   });
 
-  it.each(["stage", "dialog"] as const)("%s: 0·250·400·499 밀리초의 누름·Enter·Space 는 확정을 부르지 않고, 모양은 그대로이며, 500밀리초 뒤 Enter·Space·클릭으로 활성화된다", (host) => {
+  it.each(["stage", "dialog"] as const)("%s: 0·250·400·499 밀리초의 누름·Enter·Space 는 확정을 부르지 않고, 모양은 그대로이며, 500밀리초 뒤 Enter·Space·클릭으로 활성화된다", async (host) => {
     vi.useFakeTimers();
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
@@ -373,15 +374,30 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     expect((confirm as HTMLButtonElement).disabled).toBe(false);
     expect(confirm.tabIndex).toBe(0);
     const look = { className: confirm.className, disabled: confirm.getAttribute("aria-disabled") };
-    // 브라우저 기본 <button> 키보드 활성화 계약: Enter는 keydown이 막히지 않으면, Space는 keydown·keyup이 막히지 않으면 클릭을 일으킨다.
-    const activateByKey = (key: "Enter" | " ") => {
+    const user = userEvent.setup({ delay: null });
+    const activateByKey = async (key: "Enter" | " ") => {
       confirm.focus();
       expect(document.activeElement).toBe(confirm);
-      const downAllowed = fireEvent.keyDown(confirm, { key });
-      const upAllowed = fireEvent.keyUp(confirm, { key });
-      const triggersClick = key === "Enter" ? downAllowed : downAllowed && upAllowed;
-      if (triggersClick) fireEvent.click(confirm);
-      return { downAllowed, upAllowed, triggersClick };
+      const events: KeyboardEvent[] = [];
+      const record = (event: KeyboardEvent) => events.push(event);
+      const activated = vi.fn();
+      confirm.addEventListener("keydown", record);
+      confirm.addEventListener("keyup", record);
+      confirm.addEventListener("click", activated);
+      const input = user.keyboard(key === "Enter" ? "{Enter}" : "[Space]");
+      // testing-library/react가 키 입력 뒤 예약한 0ms 작업만 끝낸다.
+      await vi.advanceTimersByTimeAsync(0);
+      await input;
+      confirm.removeEventListener("keydown", record);
+      confirm.removeEventListener("keyup", record);
+      confirm.removeEventListener("click", activated);
+      expect(events.map((event) => [event.type, event.key])).toEqual([["keydown", key], ["keyup", key]]);
+      expect(activated.mock.calls.length).toBeLessThanOrEqual(1);
+      return {
+        downAllowed: !events[0].defaultPrevented,
+        upAllowed: !events[1].defaultPrevented,
+        triggersClick: activated.mock.calls.length === 1,
+      };
     };
     let elapsed = 0;
     for (const at of [0, 250, 400, 499]) {
@@ -391,8 +407,8 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
       elapsed = at;
       fireEvent.pointerDown(confirm);
       fireEvent.click(confirm);
-      const enter = activateByKey("Enter");
-      const space = activateByKey(" ");
+      const enter = await activateByKey("Enter");
+      const space = await activateByKey(" ");
       expect(onConfirm).not.toHaveBeenCalled();
       // Enter·Space 의 기본 동작(단추 누름)도 막는다.
       expect(enter.downAllowed).toBe(false);
@@ -407,11 +423,11 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
       vi.advanceTimersByTime(CONFIRM_ARM_MS - elapsed);
     });
     expect(confirm.dataset.armed).toBe("true");
-    const enterAfter = activateByKey("Enter");
+    const enterAfter = await activateByKey("Enter");
     expect(enterAfter.downAllowed).toBe(true);
     expect(enterAfter.triggersClick).toBe(true);
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    const spaceAfter = activateByKey(" ");
+    const spaceAfter = await activateByKey(" ");
     expect(spaceAfter.downAllowed).toBe(true);
     expect(spaceAfter.upAllowed).toBe(true);
     expect(spaceAfter.triggersClick).toBe(true);
@@ -457,6 +473,8 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
         .replace(/^[ \t]*\/\/.*$/gm, "");
       expect(code, `${rel}: 직접 조립한 role="alertdialog"`).not.toContain('role="alertdialog"');
       expect(code, `${rel}: 회색 안내 상자(bg-surface-muted)`).not.toContain("bg-surface-muted");
+      const chrome = code.replace(/<li\b[^>]*>/g, "");
+      expect(chrome, `${rel}: 머리·발 고정 선`).not.toMatch(/\bborder-[bt]\b/);
       expect(code, `${rel}: ghost 취소 단추`).not.toContain('variant="ghost"');
     }
     const confirmCode = readFileSync(resolve(process.cwd(), "src/design/ui/confirm-dialog.tsx"), "utf8")

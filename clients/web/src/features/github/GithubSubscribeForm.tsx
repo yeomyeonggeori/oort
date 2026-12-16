@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
@@ -6,6 +6,7 @@ import { Button } from "@/design/ui/button";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { Input } from "@/design/ui/input";
 import { cn } from "@/design/lib/cn";
+import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { subscribeGithub } from "@momo/core/features/github/api";
 import {
   GITHUB_FEATURES,
@@ -40,44 +41,158 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   3. 받을 알림을 하나도 안 고른 채 보내지 않는다.
 // =============================================================================
 
-type Step = "form" | "confirm";
-
-export interface GithubSubscribeStageControl {
-  confirming: boolean;
-  busy: boolean;
-  cancelConfirm: () => void;
+interface Draft {
+  installationId: number;
+  account: string;
+  repository: string;
+  features: GithubFeatureId[];
+  knownPrivate: boolean;
 }
 
-export type GithubSubscribeOutcome =
-  | { kind: "done"; message: string }
-  | { kind: "error"; message: string }
-  | null;
+type SubscribeState =
+  | { kind: "idle" }
+  | { kind: "confirm"; frozen: Draft }
+  | { kind: "pending"; frozen: Draft | null; detached: boolean }
+  | { kind: "error"; frozen: Draft | null; message: string }
+  | { kind: "done"; repository: string };
 
-export function GithubSubscribeForm({
+const idle = { kind: "idle" } as const;
+
+// 창이 소유한다. 권한을 잃어 입력 폼이 교체돼도 미결 요청은 하나이고 결과도 한 곳에서만 읽는다.
+function useGithubSubscribe(
+  workspaceId: string,
+  channelId: string,
+  onSubscribed?: (subscription: GithubSubscription) => void,
+  onDenied?: (error: unknown) => void
+) {
+  const client = useQueryClient();
+  const formatMessage = useFormatMessage();
+  const [state, setState] = useState<SubscribeState>(idle);
+  // 같은 이벤트 안에서 들어오는 두 번째 확정과 닫기도 렌더를 기다리지 않고 차단한다.
+  const inFlight = useRef(false);
+  const mutation = useMutation({
+    mutationFn: ({ draft, confirmed }: { draft: Draft; confirmed: boolean }) =>
+      subscribeGithub(workspaceId, {
+        channelId,
+        installationId: draft.installationId,
+        repository: draft.repository,
+        features: draft.features,
+        ...(confirmed ? { confirmPrivate: true } : {}),
+      }),
+    onSuccess: (subscription) => {
+      inFlight.current = false;
+      setState({ kind: "done", repository: subscription.repository });
+      void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
+      onSubscribed?.(subscription);
+    },
+    onError: (error, { draft, confirmed }) => {
+      inFlight.current = false;
+      if (isOperatorDenied(error)) onDenied?.(error);
+      const message = githubFailureMessage(formatMessage, "subscribe", error);
+      setState((current) => {
+        if (current.kind !== "pending") return current;
+        // 서버가 공개로 보인 저장소의 확인을 요구할 때만 최초 요청 대상을 그대로 보여 준다.
+        if (!current.detached && !confirmed && isPrivateConfirmationRequired(error)) {
+          return { kind: "confirm", frozen: draft };
+        }
+        return { kind: "error", frozen: isOperatorDenied(error) ? null : current.frozen, message };
+      });
+    },
+  });
+
+  const send = (draft: Draft, confirmed: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setState({ kind: "pending", frozen: confirmed ? draft : null, detached: false });
+    try {
+      mutation.mutate({ draft, confirmed });
+    } catch (error) {
+      inFlight.current = false;
+      setState({
+        kind: "error",
+        frozen: confirmed ? draft : null,
+        message: githubFailureMessage(formatMessage, "subscribe", error),
+      });
+    }
+  };
+  const reset = useCallback(() => {
+    if (!inFlight.current) setState(idle);
+  }, []);
+  const detach = useCallback(() => {
+    // 잃은 권한으로 읽었던 동의 내용은 새 폼에 넘기지 않는다. 이미 보낸 요청의 결과만 남긴다.
+    setState((current) => {
+      if (current.kind === "pending") return { kind: "pending", frozen: null, detached: true };
+      if (current.kind === "error") return { ...current, frozen: null };
+      return current.kind === "confirm" ? idle : current;
+    });
+  }, []);
+  return {
+    state,
+    frozen: "frozen" in state ? state.frozen : null,
+    busy: state.kind === "pending",
+    isBusy: () => inFlight.current,
+    confirm: (draft: Draft) => {
+      if (!inFlight.current) setState({ kind: "confirm", frozen: draft });
+    },
+    reset,
+    detach,
+    send,
+  };
+}
+
+export type GithubSubscribeFlow = ReturnType<typeof useGithubSubscribe>;
+
+// 채널 창 전체를 감싼다. 폼이 사라져도 이 경계는 창을 닫을 때까지 남는다.
+export function GithubSubscribeSession({
   workspaceId,
-  channel,
-  channelTitle,
-  overview,
-  offline,
-  onSubscribed,
-  stageControlRef,
-  onBusyChange,
-  onOutcomeChange,
-  canRetainConfirm = true,
+  channelId,
+  onDenied,
+  children,
 }: {
+  workspaceId: string;
+  channelId: string;
+  onDenied: (error: unknown) => void;
+  children: (flow: GithubSubscribeFlow) => ReactNode;
+}) {
+  const flow = useGithubSubscribe(workspaceId, channelId, undefined, onDenied);
+  return children(flow);
+}
+
+export function GithubSubscribeDone({ repository }: { repository?: string }) {
+  return (
+    <p className="break-keep text-meta text-ink" role="status" data-testid="github-subscribe-done">
+      {repository ? `${repository} ` : null}구독을 추가했어요.
+    </p>
+  );
+}
+
+interface FormProps {
   workspaceId: string;
   channel: { id: string; kind: string };
   channelTitle: string;
   overview: GithubWorkspaceOverview;
   offline: boolean;
   onSubscribed?: (subscription: GithubSubscription) => void;
-  stageControlRef?: MutableRefObject<GithubSubscribeStageControl>;
-  onBusyChange?: (busy: boolean) => void;
-  onOutcomeChange?: (outcome: GithubSubscribeOutcome) => void;
-  canRetainConfirm?: boolean;
+}
+
+export function GithubSubscribeForm(props: FormProps) {
+  const flow = useGithubSubscribe(props.workspaceId, props.channel.id, props.onSubscribed);
+  return <GithubSubscribeFields {...props} flow={flow} standalone />;
+}
+
+export function GithubSubscribeFields({
+  channel,
+  channelTitle,
+  overview,
+  offline,
+  flow,
+  standalone = false,
+}: Pick<FormProps, "channel" | "channelTitle" | "overview" | "offline"> & {
+  flow: GithubSubscribeFlow;
+  standalone?: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const client = useQueryClient();
+  const { state, frozen, busy, reset } = flow;
   const formId = useId();
   const usable = overview.installations.filter((installation) => !installation.suspended);
   const [installationId, setInstallationId] = useState<number | null>(usable[0]?.installationId ?? null);
@@ -89,45 +204,32 @@ export function GithubSubscribeForm({
   const [features, setFeatures] = useState<ReadonlySet<GithubFeatureId>>(
     () => new Set(overview.defaultFeatures)
   );
-  const [step, setStep] = useState<Step>("form");
-  // 확인 장면에 들어가는 순간의 요청을 고정한다: 그 뒤 재조회로 설치가 바뀌어도, 사람이 읽고 확인한
-  // 것과 다른 계정·저장소로 confirmPrivate 가 나가지 않는다.
-  const [frozen, setFrozen] = useState<{
-    installationId: number;
-    account: string;
-    repository: string;
-    features: GithubFeatureId[];
-    knownPrivate: boolean;
-  } | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [validation, setValidation] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const message = state.kind === "error" ? state.message : validation;
   const submitRef = useRef<HTMLButtonElement | null>(null);
-  // React Query의 isPending 알림은 타이머로 미뤄지므로 요청 시작 직전 동기 잠금을 먼저 세운다(#7487).
-  const inFlightRef = useRef(false);
-  const [inFlight, setInFlight] = useState(false);
-  const confirmingRef = useRef(false);
-  const mountedRef = useRef(true);
-  const onBusyChangeRef = useRef(onBusyChange);
-  onBusyChangeRef.current = onBusyChange;
-  const onOutcomeChangeRef = useRef(onOutcomeChange);
-  onOutcomeChangeRef.current = onOutcomeChange;
-  const canRetainConfirmRef = useRef(canRetainConfirm);
-  canRetainConfirmRef.current = canRetainConfirm;
+  const wasConfirming = useRef(false);
+
+  useLayoutEffect(() => {
+    if (state.kind === "done") {
+      setPicked("");
+      setTyped("");
+    }
+    if (wasConfirming.current && frozen === null) submitRef.current?.focus();
+    wasConfirming.current = frozen !== null;
+  }, [frozen, state.kind]);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
+    if (!standalone || frozen === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isComposingEvent(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      reset();
     };
-  }, []);
-
-  const releaseInFlight = useCallback(() => {
-    if (!inFlightRef.current) return;
-    inFlightRef.current = false;
-    setInFlight(false);
-    onBusyChangeRef.current?.(false);
-  }, []);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [standalone, frozen, reset]);
 
   const repositories = installation?.repositories ?? [];
   const repositoryName =
@@ -138,153 +240,9 @@ export function GithubSubscribeForm({
       ? null
       : (repositories.find((repo) => repo.fullName.toLowerCase() === repositoryName.toLowerCase()) ?? null);
 
-  const subscribe = useMutation({
-    mutationFn: (confirmPrivate: boolean) =>
-      subscribeGithub(
-        workspaceId,
-        confirmPrivate && frozen !== null
-          ? {
-              channelId: channel.id,
-              installationId: frozen.installationId,
-              repository: frozen.repository,
-              features: frozen.features,
-              confirmPrivate: true,
-            }
-          : {
-              channelId: channel.id,
-              installationId: installation?.installationId ?? 0,
-              repository: repositoryName ?? "",
-              features: [...features],
-            }
-      ),
-    onSuccess: (subscription) => {
-      const doneMessage = `${subscription.repository} 구독을 추가했어요.`;
-      releaseInFlight();
-      void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
-      setStep("form");
-      setFrozen(null);
-      setMessage(null);
-      setPicked("");
-      setTyped("");
-      setDone(doneMessage);
-      onOutcomeChangeRef.current?.({ kind: "done", message: doneMessage });
-      onSubscribed?.(subscription);
-    },
-    onError: (error) => {
-      releaseInFlight();
-      if (isPrivateConfirmationRequired(error) && mountedRef.current && canRetainConfirmRef.current) {
-        // 서버가 먼저 막았다: 같은 확인 장면으로 간다. 오류 문장을 따로 세우지 않는다.
-        freeze();
-        setStep("confirm");
-        setMessage(null);
-        onOutcomeChangeRef.current?.(null);
-        return;
-      }
-      const failureMessage = githubFailureMessage(formatMessage, "subscribe", error);
-      setMessage(failureMessage);
-      onOutcomeChangeRef.current?.({ kind: "error", message: failureMessage });
-    },
-    onSettled: () => {
-      releaseInFlight();
-    },
-  });
-
-  const busy = inFlight;
-  const confirming = step === "confirm" && frozen !== null;
-  confirmingRef.current = confirming;
-  const restoreSubmitFocusRef = useRef(false);
-
-  const startSubscribe = useCallback(
-    (confirmPrivate: boolean) => {
-      if (inFlightRef.current || offline) return;
-      inFlightRef.current = true;
-      setInFlight(true);
-      onOutcomeChangeRef.current?.(null);
-      onBusyChangeRef.current?.(true);
-      try {
-        subscribe.mutate(confirmPrivate);
-      } catch (error) {
-        releaseInFlight();
-        throw error;
-      }
-    },
-    [offline, releaseInFlight, subscribe]
-  );
-
-  const cancelConfirm = useCallback(() => {
-    if (!confirmingRef.current || inFlightRef.current) return;
-    restoreSubmitFocusRef.current = true;
-    setStep("form");
-    setFrozen(null);
-    setMessage(null);
-    onOutcomeChangeRef.current?.(null);
-  }, []);
-
-  useEffect(() => {
-    if (step !== "form" || !restoreSubmitFocusRef.current) return;
-    restoreSubmitFocusRef.current = false;
-    // 확인 단계가 폼보다 짧아 스크롤이 위로 접힌 좁은 창에서도 제출 단추가 보이도록 스크롤을 막지 않는다.
-    submitRef.current?.focus();
-  }, [step]);
-
-  if (stageControlRef) {
-    stageControlRef.current = {
-      confirming,
-      get busy() {
-        return inFlightRef.current;
-      },
-      cancelConfirm,
-    };
-  }
-
-  useEffect(() => {
-    return () => {
-      if (inFlightRef.current) {
-        if (stageControlRef) {
-          stageControlRef.current = {
-            confirming: false,
-            get busy() {
-              return inFlightRef.current;
-            },
-            cancelConfirm: () => undefined,
-          };
-        }
-        return;
-      }
-      if (stageControlRef) {
-        stageControlRef.current = { confirming: false, busy: false, cancelConfirm: () => undefined };
-      }
-      onBusyChangeRef.current?.(false);
-    };
-  }, [stageControlRef]);
-
-  // 상위 창(ChannelGithubDialog)이 닫기 경로를 한곳에서 맡지 않는 단독 렌더에서만 Esc 폴백을 건다.
-  useEffect(() => {
-    if (stageControlRef !== undefined || !confirming) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isComposingEvent(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      cancelConfirm();
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [stageControlRef, confirming, cancelConfirm]);
-
-  function freeze() {
-    if (installation === undefined || repositoryName === null) return;
-    setFrozen({
-      installationId: installation.installationId,
-      account: installation.accountLogin,
-      repository: repositoryName,
-      features: [...features],
-      knownPrivate: known?.private === true,
-    });
-  }
-
   function toggle(id: GithubFeatureId, on: boolean) {
-    setDone(null);
-    onOutcomeChangeRef.current?.(null);
+    reset();
+    setValidation(null);
     setFeatures((current) => {
       const next = new Set(current);
       if (on) next.add(id);
@@ -294,26 +252,27 @@ export function GithubSubscribeForm({
   }
 
   function submit() {
-    if (inFlightRef.current || offline || installation === undefined) return;
-    setDone(null);
-    setMessage(null);
-    onOutcomeChangeRef.current?.(null);
+    if (flow.isBusy() || offline || installation === undefined) return;
+    reset();
+    setValidation(null);
     if (repositoryName === null) {
       setFieldError(mode === "pick" ? "구독할 저장소를 골라 주세요." : REPOSITORY_NAME_HINT);
       return;
     }
     setFieldError(null);
     if (features.size === 0) {
-      setMessage("받을 알림을 하나 이상 골라 주세요.");
+      setValidation("받을 알림을 하나 이상 골라 주세요.");
       return;
     }
-    if (needsPrivateConfirmation(channel.kind, known)) {
-      // 요청을 보내지 않는다. 열린 창 안의 확인 단계로만 간다 (수용 11 · #7487).
-      freeze();
-      setStep("confirm");
-      return;
-    }
-    startSubscribe(false);
+    const draft = {
+      installationId: installation.installationId,
+      account: installation.accountLogin,
+      repository: repositoryName,
+      features: [...features],
+      knownPrivate: known?.private === true,
+    };
+    if (needsPrivateConfirmation(channel.kind, known)) flow.confirm(draft);
+    else flow.send(draft, false);
   }
 
   if (installation === undefined) return null;
@@ -321,7 +280,7 @@ export function GithubSubscribeForm({
   const optional = overview.features.filter((id) => GITHUB_FEATURES[id].optional);
   const regular = overview.features.filter((id) => !GITHUB_FEATURES[id].optional);
 
-  if (step === "confirm" && frozen !== null) {
+  if (frozen !== null) {
     return (
       <div className="flex min-w-0 flex-col" data-testid="github-subscribe-form">
         <ConfirmStage
@@ -340,9 +299,9 @@ export function GithubSubscribeForm({
           busy={busy}
           error={message}
           lockedReason={offline ? <BlockedReason frame="subscribe" /> : undefined}
-          onCancel={cancelConfirm}
+          onCancel={reset}
           onConfirm={() => {
-            startSubscribe(true);
+            if (!offline) flow.send(frozen, true);
           }}
           testId="github-private-confirm"
           cancelTestId="github-private-cancel"
@@ -375,8 +334,9 @@ export function GithubSubscribeForm({
             setInstallationId(Number(id));
             setPicked("");
             setTyped("");
-            setStep("form");
-            onOutcomeChangeRef.current?.(null);
+            setFieldError(null);
+            setValidation(null);
+            reset();
           }}
           disabled={busy}
           testId="github-subscribe-installation"
@@ -397,10 +357,9 @@ export function GithubSubscribeForm({
           ]}
           onChange={(id) => {
             setPicked(id);
-            setStep("form");
             setFieldError(null);
-            setDone(null);
-            onOutcomeChangeRef.current?.(null);
+            setValidation(null);
+            reset();
           }}
           disabled={busy}
           hint={fieldError ?? undefined}
@@ -423,10 +382,9 @@ export function GithubSubscribeForm({
             value={typed}
             onChange={(event) => {
               setTyped(event.target.value);
-              setStep("form");
               setFieldError(null);
-              setDone(null);
-              onOutcomeChangeRef.current?.(null);
+              setValidation(null);
+              reset();
             }}
             placeholder="yeomyeonggeori/oort"
             autoComplete="off"
@@ -478,11 +436,7 @@ export function GithubSubscribeForm({
           {message}
         </p>
       )}
-      {done !== null && (
-        <p className="break-keep text-meta text-ink" role="status" data-testid="github-subscribe-done">
-          {done}
-        </p>
-      )}
+      {state.kind === "done" && <GithubSubscribeDone repository={state.repository} />}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         {offline && <p className="text-meta text-ink-muted"><BlockedReason frame="subscribe" /></p>}
@@ -490,7 +444,7 @@ export function GithubSubscribeForm({
           ref={submitRef}
           type="submit"
           size="sm"
-          aria-disabled={offline || undefined}
+          aria-disabled={offline || busy || undefined}
           aria-busy={busy || undefined}
           className={cn(offline && "opacity-50")}
           data-testid="github-subscribe-submit"

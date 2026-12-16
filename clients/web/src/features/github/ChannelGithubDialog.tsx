@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
@@ -30,12 +30,13 @@ import {
 import type { Channel } from "@momo/core/lib/api";
 import { GithubLoadFailure } from "./GithubStates";
 import {
-  GithubSubscribeForm,
-  type GithubSubscribeOutcome,
-  type GithubSubscribeStageControl,
+  GithubSubscribeDone,
+  GithubSubscribeFields,
+  GithubSubscribeSession,
+  type GithubSubscribeFlow,
 } from "./GithubSubscribeForm";
 import { GithubSubscriptionList } from "./GithubSubscriptionList";
-import { githubOverviewPrefix, useGithubOverview } from "./githubQueries";
+import { githubOverviewKey, githubOverviewPrefix, useGithubOverview } from "./githubQueries";
 
 // =============================================================================
 // 채널 ⋮ › GitHub 알림 (ADR-0205 D10, #3955). 이 채널의 구독을 보고, 저장소를 더하고, 해제한다.
@@ -45,40 +46,117 @@ import { githubOverviewPrefix, useGithubOverview } from "./githubQueries";
 // 가는 길 하나만 둔다(연결은 워크스페이스 단위의 일이다).
 // =============================================================================
 
-export function ChannelGithubDialog({
-  workspaceId,
-  channel,
-  channelTitle,
-  open,
-  onOpenChange,
-  opener,
-}: {
+interface DialogProps {
   workspaceId: string;
   channel: Channel;
   channelTitle: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   opener: RefObject<HTMLElement | null>;
+}
+
+export function ChannelGithubDialog(props: DialogProps) {
+  useRestoreFocusOnClose(props.open, props.opener);
+  if (!props.open) return null;
+  const scope = githubOverviewKey(props.workspaceId, props.channel.id);
+  return <ChannelGithubSession key={JSON.stringify(scope)} {...props} />;
+}
+
+type Access =
+  | { kind: "checking"; revision: number }
+  | { kind: "granted"; revision: number }
+  | { kind: "denied"; revision: number; error: unknown };
+
+function ChannelGithubSession(props: DialogProps) {
+  const { workspaceId, channel } = props;
+  const [access, setAccess] = useState<Access>({ kind: "checking", revision: 0 });
+  const deny = useCallback((error: unknown) => {
+    // 거부 직후 성공까지 한 렌더로 합쳐져도 이전 입력·동의는 폐기한다.
+    setAccess(({ revision }) => ({ kind: "denied", error, revision: revision + 1 }));
+  }, []);
+
+  const grant = useCallback(() => {
+    setAccess(({ revision }) => ({ kind: "granted", revision }));
+  }, []);
+
+  return (
+    <GithubSubscribeSession workspaceId={workspaceId} channelId={channel.id} onDenied={deny}>
+      {(subscribe) => (
+        <ChannelGithubContent
+          {...props}
+          access={access}
+          onGranted={grant}
+          onDenied={deny}
+          subscribe={subscribe}
+        />
+      )}
+    </GithubSubscribeSession>
+  );
+}
+
+function ChannelGithubContent({
+  workspaceId,
+  channel,
+  channelTitle,
+  open,
+  onOpenChange,
+  opener,
+  access,
+  onGranted,
+  onDenied,
+  subscribe,
+}: DialogProps & {
+  access: Access;
+  onGranted: () => void;
+  onDenied: (error: unknown) => void;
+  subscribe: GithubSubscribeFlow;
 }) {
-  useRestoreFocusOnClose(open, opener);
   const formatMessage = useFormatMessage();
   const offline = useOffline();
   const client = useQueryClient();
-  const overview = useGithubOverview(workspaceId, open, channel.id);
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const [subscribeOutcome, setSubscribeOutcome] = useState<GithubSubscribeOutcome>(null);
-  const [subscribeBusy, setSubscribeBusy] = useState(false);
+  const { state: subscription, detach } = subscribe;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const overview = useGithubOverview(workspaceId, open, channel.id);
+  const { revision } = access;
+  const data = access.kind === "granted" ? overview.data : undefined;
+  const loadError = overview.error ?? (access.kind === "denied" ? access.error : null);
+
+  // React Query의 렌더 알림은 합쳐질 수 있다. 403과 500이 한 틱에 와도 거부를 놓치지 않게
+  // 이 채널의 각 응답을 순서대로 읽는다. 캐시 쓰기나 다른 채널의 성공은 권한 확인이 아니다.
+  useLayoutEffect(() => {
+    const cache = client.getQueryCache();
+    const query = cache.find({ queryKey: githubOverviewKey(workspaceId, channel.id) });
+    return cache.subscribe((event) => {
+      if (event.query !== query || event.type !== "updated") return;
+      const { action } = event;
+      if (action.type === "success" && !action.manual) {
+        onGranted();
+      } else if (action.type === "error") {
+        const error = action.error;
+        if (isOperatorDenied(error) || serverSaysAbsent(error) || isGithubUnavailable(error)) {
+          detach();
+          onDenied(error);
+        }
+      }
+    });
+  }, [client, workspaceId, channel.id, detach, onGranted, onDenied]);
+
+  // 재열기 직전 조회가 아직 유효한 캐시로 남아 있어도 다시 확인한다.
+  const { isFetchedAfterMount, fetchStatus, refetch } = overview;
+  useEffect(() => {
+    if (!isFetchedAfterMount && fetchStatus === "idle") void refetch();
+  }, [isFetchedAfterMount, fetchStatus, refetch]);
+
+  const onRetry = () => {
+    closeRef.current?.focus();
+    void refetch();
+  };
+
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [reconfirmingId, setReconfirmingId] = useState<string | null>(null);
   const removeInFlightRef = useRef(false);
   const reconfirmInFlightRef = useRef(false);
-  const lastUsableOverviewRef = useRef<GithubWorkspaceOverview | undefined>(undefined);
-  const subscribeStageRef = useRef<GithubSubscribeStageControl>({
-    confirming: false,
-    busy: false,
-    cancelConfirm: () => undefined,
-  });
-
   const releaseRemove = () => {
     if (!removeInFlightRef.current) return;
     removeInFlightRef.current = false;
@@ -98,6 +176,10 @@ export function ChannelGithubDialog({
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
     onError: (error) => {
+      if (isOperatorDenied(error)) {
+        detach();
+        onDenied(error);
+      }
       releaseRemove();
       setRemoveError(githubFailureMessage(formatMessage, "unsubscribe", error));
     },
@@ -115,6 +197,10 @@ export function ChannelGithubDialog({
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
     onError: (error) => {
+      if (isOperatorDenied(error)) {
+        detach();
+        onDenied(error);
+      }
       releaseReconfirm();
       setRemoveError(githubFailureMessage(formatMessage, "subscribe", error));
     },
@@ -147,60 +233,26 @@ export function ChannelGithubDialog({
     }
   };
 
-  const data = overview.data;
-  const hideManagementView =
-    overview.isError &&
-    (isOperatorDenied(overview.error) ||
-      serverSaysAbsent(overview.error) ||
-      isGithubUnavailable(overview.error));
+  // 연결 소실은 이미 보낸 요청의 확인까지만 유지한다. 권한 거부에는 이 예외가 없다.
+  const connected = data?.appRegistered && data.installations.some((item) => !item.suspended);
+  const previous = useRef<{ data?: GithubWorkspaceOverview; revision: number }>({ revision });
+  const keepConfirmation = subscribe.busy && subscribe.frozen !== null && previous.current.revision === revision;
+  const usableOverview = connected ? data : data && keepConfirmation ? previous.current.data : undefined;
+  const showingManagementView = usableOverview !== undefined;
+  useLayoutEffect(() => {
+    if (previous.current.data && (!usableOverview || previous.current.revision !== revision)) {
+      if (access.kind === "granted" && !usableOverview) detach();
+      closeRef.current?.focus();
+    }
+    previous.current = { data: usableOverview, revision };
+  }, [usableOverview, revision, access.kind, detach]);
+
   // 서버가 `?channelId=` 로 거르지 못하는 옛 응답에도 이 채널 것만 보인다.
   const mine = (data?.subscriptions ?? []).filter(
-    (subscription) => subscription.channelId.toLowerCase() === channel.id.toLowerCase()
+    (item) => item.channelId.toLowerCase() === channel.id.toLowerCase()
   );
-  const hasUsableInstallation = (data?.installations ?? []).some((installation) => !installation.suspended);
-  const hasLiveUsableOverview =
-    !hideManagementView && data !== undefined && data.appRegistered && hasUsableInstallation;
-  if (hideManagementView) {
-    lastUsableOverviewRef.current = undefined;
-  } else if (hasLiveUsableOverview) {
-    lastUsableOverviewRef.current = data;
-  }
-  const usableOverview = hideManagementView
-    ? undefined
-    : hasLiveUsableOverview
-      ? data
-      : subscribeBusy || subscribeStageRef.current.busy
-        ? lastUsableOverviewRef.current
-        : undefined;
-  const showingManagementView = !hideManagementView && data !== undefined && usableOverview !== undefined;
-
-  useEffect(() => {
-    if (!hideManagementView) return;
-    // 권한 거부 등 비일시적 오류로 관리 화면을 숨길 때, 이미 끝난 옛 결과 문구가 남지 않게 비운다.
-    // 진행 중인 요청이 끝나며 들어오는 결과는 이후 콜백에서 새 상태로 설정된다.
-    if (!subscribeStageRef.current.busy) {
-      setSubscribeOutcome(null);
-    }
-    if (!removeInFlightRef.current && !reconfirmInFlightRef.current) {
-      setRemoveError(null);
-    }
-  }, [hideManagementView]);
-
-  useEffect(() => {
-    if (
-      !open &&
-      !subscribeStageRef.current.busy &&
-      !removeInFlightRef.current &&
-      !reconfirmInFlightRef.current
-    ) {
-      setSubscribeOutcome(null);
-      setRemoveError(null);
-      lastUsableOverviewRef.current = undefined;
-    }
-  }, [open]);
-  const dialogBusy = subscribeBusy || removingId !== null || reconfirmingId !== null;
-  const isBusy = () =>
-    subscribeStageRef.current.busy || removeInFlightRef.current || reconfirmInFlightRef.current;
+  const dialogBusy = subscribe.busy || removingId !== null || reconfirmingId !== null;
+  const isBusy = () => subscribe.isBusy() || removeInFlightRef.current || reconfirmInFlightRef.current;
 
   // 닫는 길(Esc · 바깥 누름 · 닫기 단추 · 외부 진입 해제)을 한곳에서 관리한다:
   // 요청 중에는 창을 유지해 결과를 놓치거나 중복 요청하지 않게 한다(#7487).
@@ -215,18 +267,16 @@ export function ChannelGithubDialog({
         opener={opener.current}
         className="max-h-pane-lg gap-4 overflow-y-auto p-4"
         data-testid="channel-github-dialog"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          closeRef.current?.focus();
+        }}
         onEscapeKeyDown={(event) => {
-          if (isComposingEvent(event)) {
-            if (subscribeStageRef.current.confirming || isBusy()) event.preventDefault();
-            return;
-          }
-          if (subscribeStageRef.current.confirming) {
+          if (isBusy() || isComposingEvent(event)) {
             event.preventDefault();
-            subscribeStageRef.current.cancelConfirm();
-            return;
-          }
-          if (isBusy()) {
+          } else if (subscribe.frozen !== null) {
             event.preventDefault();
+            subscribe.reset();
           }
         }}
         onInteractOutside={(event) => {
@@ -244,25 +294,25 @@ export function ChannelGithubDialog({
           </DialogDescription>
         </div>
 
-        {overview.isPending && data === undefined ? (
+        {loadError === null && data === undefined ? (
           <Skeleton ready={false} rows={3} />
-        ) : hideManagementView || data === undefined ? (
+        ) : data === undefined ? (
           <GithubLoadFailure
-            error={overview.error}
-            onRetry={() => void overview.refetch()}
+            error={loadError}
+            onRetry={onRetry}
             testId="channel-github-load"
           />
         ) : (
           <>
-            {overview.isError && (
+            {loadError !== null && (
               <GithubLoadFailure
-                error={overview.error}
-                onRetry={() => void overview.refetch()}
+                error={loadError}
+                onRetry={onRetry}
                 testId="channel-github-load"
               />
             )}
             {usableOverview !== undefined ? (
-              <div className="flex min-w-0 flex-col gap-4">
+              <div key={revision} className="flex min-w-0 flex-col gap-4">
                 <section className="flex min-w-0 flex-col gap-1" aria-label="이 채널의 구독">
                   <h3 className="text-body font-semibold text-ink">이 채널의 구독</h3>
                   {mine.length === 0 ? (
@@ -285,16 +335,12 @@ export function ChannelGithubDialog({
                 </section>
                 <section className="flex min-w-0 flex-col gap-2" aria-label="저장소 더하기">
                   <h3 className="text-body font-semibold text-ink">저장소 더하기</h3>
-                  <GithubSubscribeForm
-                    workspaceId={workspaceId}
+                  <GithubSubscribeFields
+                    flow={subscribe}
                     channel={channel}
                     channelTitle={channelTitle}
                     overview={usableOverview}
                     offline={offline}
-                    stageControlRef={subscribeStageRef}
-                    onBusyChange={setSubscribeBusy}
-                    onOutcomeChange={setSubscribeOutcome}
-                    canRetainConfirm={hasLiveUsableOverview}
                   />
                 </section>
               </div>
@@ -352,7 +398,7 @@ export function ChannelGithubDialog({
           </>
         )}
 
-        {!showingManagementView && subscribeBusy && (
+        {!showingManagementView && subscribe.busy && (
           <p
             className="break-keep text-meta text-ink-muted"
             role="status"
@@ -361,25 +407,17 @@ export function ChannelGithubDialog({
             {formatMessage("common.state.saving")}
           </p>
         )}
-        {!showingManagementView && subscribeOutcome !== null && (
-          subscribeOutcome.kind === "error" ? (
-            <InlineBanner message={subscribeOutcome.message} testId="github-subscribe-error" />
-          ) : (
-            <p
-              className="break-keep text-meta text-ink"
-              role="status"
-              data-testid="github-subscribe-done"
-            >
-              {subscribeOutcome.message}
-            </p>
-          )
+        {!showingManagementView && subscription.kind === "error" && (
+          <InlineBanner message={subscription.message} testId="github-subscribe-error" />
         )}
+        {!showingManagementView && subscription.kind === "done" && <GithubSubscribeDone />}
         {!showingManagementView && removeError !== null && (
           <InlineBanner message={removeError} testId="channel-github-remove-error" />
         )}
 
         <div className="flex justify-end">
           <Button
+            ref={closeRef}
             type="button"
             variant="secondary"
             size="sm"

@@ -2,9 +2,12 @@
 
 import { act, createElement, createRef, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { ChannelHeaderMenu } from "../chat/ChannelHeaderMenu";
+import { githubOverviewKey } from "./githubQueries";
 import { ApiError, type Channel } from "@momo/core/lib/api";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
-import { click, flush, mount, unmount, waitUntil } from "../memory/memoryTestKit";
+import { ME, click, flush, mount, unmount, waitUntil } from "../memory/memoryTestKit";
 import { ChannelGithubDialog } from "./ChannelGithubDialog";
 import { GH_PUBLIC_CH, GH_WS, choose, overview, q } from "./githubTestKit";
 
@@ -18,6 +21,15 @@ vi.mock("@momo/core/features/github/api", async (importOriginal) => {
     fetchGithubOverview: (...a: unknown[]) => fetchGithubOverview(...a) as unknown,
     unsubscribeGithub: (...a: unknown[]) => unsubscribeGithub(...a) as unknown,
     subscribeGithub: (...a: unknown[]) => subscribeGithub(...a) as unknown,
+  };
+});
+
+vi.mock("@momo/core/features/capabilities/serverSurfaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/capabilities/serverSurfaces")>();
+  return {
+    ...actual,
+    isSurfaceProvided: (id: Parameters<typeof actual.isSurfaceProvided>[0]) =>
+      id === "githubNotifications" || actual.isSurfaceProvided(id),
   };
 });
 
@@ -58,6 +70,66 @@ async function render() {
     { role: "owner" }
   );
   await flush();
+}
+
+async function keyboard(keys: string) {
+  await act(async () => { await userEvent.keyboard(keys); });
+}
+
+async function waitForConfirmation() {
+  await waitUntil(() => q("github-private-accept")?.dataset.armed === "true", "확정 보호 해제", CONFIRM_ARM_MS * 3);
+}
+
+function mountDialog() {
+  const onClose = vi.fn();
+  function Host() {
+    const [open, setOpen] = useState(true);
+    const opener = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={opener} data-testid="opener" onClick={() => setOpen(true)}>열기</button>
+        {open && (
+          <ChannelGithubDialog
+            workspaceId={GH_WS}
+            channel={CHANNEL}
+            channelTitle="마케팅"
+            open={open}
+            onOpenChange={(next) => {
+              setOpen(next);
+              if (!next) onClose();
+            }}
+            opener={opener}
+          />
+        )}
+      </>
+    );
+  }
+  const { client } = mount(<Host />, { role: "owner" });
+  const refetch = async () => {
+    await act(async () => {
+      await client.refetchQueries({ queryKey: githubOverviewKey(GH_WS, GH_PUBLIC_CH) });
+    });
+    await flush();
+  };
+  return { client, refetch, onClose };
+}
+
+function expectHidden() {
+  for (const id of ["github-subscriptions", "channel-github-empty", "github-subscribe-form",
+    "github-private-confirm", "github-subscribe-submit"]) {
+    expect(q(id), id).toBeNull();
+  }
+  expect(document.body.textContent).not.toContain(mine.repository);
+  expect(document.body.textContent).not.toContain("yeomyeonggeori/billing-internal");
+}
+
+async function enterPrivateStage() {
+  await waitUntil(() => q("github-subscribe-form") !== null, "목록과 폼");
+  choose(q("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
+  click(q("github-subscribe-submit"));
+  await flush();
+  expect(document.activeElement).toBe(q("github-private-cancel"));
+  expect(subscribeGithub).not.toHaveBeenCalled();
 }
 
 describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
@@ -197,35 +269,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
       })
     );
 
-    const onClose = vi.fn();
-    function ManagedDialogHost() {
-      const [open, setOpen] = useState(true);
-      const openerRef = useRef<HTMLButtonElement | null>(null);
-      return createElement(
-        "div",
-        null,
-        createElement(
-          "button",
-          { ref: openerRef, type: "button", "data-testid": "opener", onClick: () => setOpen(true) },
-          "열기"
-        ),
-        open
-          ? createElement(ChannelGithubDialog, {
-              workspaceId: GH_WS,
-              channel: CHANNEL,
-              channelTitle: "마케팅",
-              open,
-              onOpenChange: (next) => {
-                setOpen(next);
-                if (!next) onClose();
-              },
-              opener: openerRef,
-            })
-          : null
-      );
-    }
-
-    mount(createElement(ManagedDialogHost), { role: "owner" });
+    const { onClose } = mountDialog();
     await waitUntil(() => q("github-subscribe-form") !== null, "구독 폼");
 
     choose(q<HTMLElement>("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
@@ -251,9 +295,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     click(q("github-subscribe-submit"));
     await flush();
     expect(q("github-private-confirm")).not.toBeNull();
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
+    await keyboard("{Escape}");
     await flush();
     expect(q("channel-github-dialog")).not.toBeNull();
     expect(q("github-private-confirm")).toBeNull();
@@ -264,9 +306,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     // 다시 확인 단계에서 500ms 보호가 끝난 뒤 확정해 응답을 보류한다.
     click(q("github-subscribe-submit"));
     await flush();
-    await vi.waitFor(() => expect(q("github-private-accept")?.dataset.armed).toBe("true"), {
-      timeout: CONFIRM_ARM_MS * 3,
-    });
+    await waitForConfirmation();
     click(q("github-private-accept"));
     await flush();
     expect(subscribeGithub).toHaveBeenCalledTimes(1);
@@ -274,8 +314,8 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     expect(q("github-private-cancel")?.getAttribute("aria-disabled")).toBe("true");
 
     // 요청 중에는 Esc · 바깥 누름 · 닫기 · 취소 · 중복 확정이 모두 창을 유지하고 요청은 1회뿐이다.
+    await keyboard("{Escape}");
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
     });
     click(q("channel-github-close"));
@@ -300,9 +340,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBeNull();
 
     // 요청이 끝난 뒤에는 Esc로 폼에 돌아와 제출 단추에 초점을 받고, 평상시 바깥 누름·닫기·Esc로 창이 닫힌다.
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
+    await keyboard("{Escape}");
     await flush();
     expect(q("channel-github-dialog")).not.toBeNull();
     expect(q("github-private-confirm")).toBeNull();
@@ -324,9 +362,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
 
     click(q("opener"));
     await waitUntil(() => q("github-subscribe-form") !== null, "재열림 폼");
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
+    await keyboard("{Escape}");
     await flush();
     expect(onClose).toHaveBeenCalledTimes(3);
     expect(q("channel-github-dialog")).toBeNull();
@@ -350,39 +386,13 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
           })
       );
 
-      const onClose = vi.fn();
-      function ManagedDialogHost() {
-        const [open, setOpen] = useState(true);
-        const openerRef = useRef<HTMLButtonElement | null>(null);
-        return createElement(
-          "div",
-          null,
-          createElement("button", { ref: openerRef, type: "button", "data-testid": "opener" }, "열기"),
-          open
-            ? createElement(ChannelGithubDialog, {
-                workspaceId: GH_WS,
-                channel: CHANNEL,
-                channelTitle: "마케팅",
-                open,
-                onOpenChange: (next) => {
-                  setOpen(next);
-                  if (!next) onClose();
-                },
-                opener: openerRef,
-              })
-            : null
-        );
-      }
-
-      mount(createElement(ManagedDialogHost), { role: "owner" });
+      const { onClose } = mountDialog();
       await waitUntil(() => q("github-subscribe-form") !== null, "구독 폼");
 
       choose(q<HTMLElement>("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
       click(q("github-subscribe-submit"));
       await flush();
-      await vi.waitFor(() => expect(q("github-private-accept")?.dataset.armed).toBe("true"), {
-        timeout: CONFIRM_ARM_MS * 3,
-      });
+      await waitForConfirmation();
 
       const accept = q<HTMLButtonElement>("github-private-accept")!;
       const cancel = q<HTMLButtonElement>("github-private-cancel")!;
@@ -456,39 +466,13 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
         })
     );
 
-    const onClose = vi.fn();
-    function ManagedDialogHost() {
-      const [open, setOpen] = useState(true);
-      const openerRef = useRef<HTMLButtonElement | null>(null);
-      return createElement(
-        "div",
-        null,
-        createElement("button", { ref: openerRef, type: "button", "data-testid": "opener" }, "열기"),
-        open
-          ? createElement(ChannelGithubDialog, {
-              workspaceId: GH_WS,
-              channel: CHANNEL,
-              channelTitle: "마케팅",
-              open,
-              onOpenChange: (next) => {
-                setOpen(next);
-                if (!next) onClose();
-              },
-              opener: openerRef,
-            })
-          : null
-      );
-    }
-
-    mount(createElement(ManagedDialogHost), { role: "owner" });
+    const { onClose } = mountDialog();
     await waitUntil(() => q("github-subscribe-form") !== null, "구독 폼");
 
     choose(q<HTMLElement>("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
     click(q("github-subscribe-submit"));
     await flush();
-    await vi.waitFor(() => expect(q("github-private-accept")?.dataset.armed).toBe("true"), {
-      timeout: CONFIRM_ARM_MS * 3,
-    });
+    await waitForConfirmation();
 
     const accept = q<HTMLButtonElement>("github-private-accept")!;
     const closeBtn = q<HTMLButtonElement>("channel-github-close")!;
@@ -508,6 +492,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     });
     await waitUntil(() => q("github-subscribe-done") !== null, "구독 완료 표시");
     expect(q("github-private-confirm")).toBeNull();
+    expect(document.activeElement).toBe(q("github-subscribe-submit"));
     expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBeNull();
 
     click(q("channel-github-close"));
@@ -528,39 +513,13 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
         })
     );
 
-    const onClose = vi.fn();
-    function ManagedDialogHost() {
-      const [open, setOpen] = useState(true);
-      const openerRef = useRef<HTMLButtonElement | null>(null);
-      return createElement(
-        "div",
-        null,
-        createElement("button", { ref: openerRef, type: "button", "data-testid": "opener" }, "열기"),
-        open
-          ? createElement(ChannelGithubDialog, {
-              workspaceId: GH_WS,
-              channel: CHANNEL,
-              channelTitle: "마케팅",
-              open,
-              onOpenChange: (next) => {
-                setOpen(next);
-                if (!next) onClose();
-              },
-              opener: openerRef,
-            })
-          : null
-      );
-    }
-
-    mount(createElement(ManagedDialogHost), { role: "owner" });
+    const { onClose } = mountDialog();
     await waitUntil(() => q("github-subscriptions") !== null && q("github-subscribe-form") !== null, "목록과 폼");
 
     choose(q<HTMLElement>("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
     click(q("github-subscribe-submit"));
     await flush();
-    await vi.waitFor(() => expect(q("github-private-accept")?.dataset.armed).toBe("true"), {
-      timeout: CONFIRM_ARM_MS * 3,
-    });
+    await waitForConfirmation();
 
     // 구독 요청을 보류 상태로 둔 채, 위 목록에서 해제를 실행해 재조회 실패(500)를 일으킨다.
     click(q("github-private-accept"));
@@ -577,8 +536,8 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     expect(q("github-subscribe-form")).not.toBeNull();
     expect(q("github-private-confirm")).not.toBeNull();
     expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBe("true");
+    await keyboard("{Escape}");
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
     });
     click(q("channel-github-close"));
@@ -590,6 +549,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     expect(q("github-private-confirm")).not.toBeNull();
     expect(subscribeGithub).toHaveBeenCalledTimes(1);
 
+    expect(q("channel-github-dialog")?.contains(document.activeElement)).toBe(true);
     // 보류된 구독이 실패로 끝나면 보존된 확인 단계에 오류 문장이 보이고 잠금이 풀린다.
     act(() => {
       rejectSub(new ApiError(404, "server wording leaks", "repository_not_in_installation"));
@@ -604,7 +564,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     fetchGithubOverview
       .mockResolvedValueOnce(overview({ subscriptions: [mine] }))
       .mockRejectedValueOnce(new ApiError(403, "forbidden"));
-    await render();
+    const { refetch } = mountDialog();
     await waitUntil(() => q("github-subscriptions") !== null && q("github-subscribe-form") !== null, "목록과 폼");
 
     click(q("github-subscription-remove"));
@@ -619,6 +579,19 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     expect(q("github-subscribe-submit")).toBeNull();
     expect(document.body.textContent).not.toContain("yeomyeonggeori/oort");
     expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBeNull();
+
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    fetchGithubOverview.mockRejectedValueOnce(new ApiError(500, "retry"));
+    await refetch();
+    expect(q("channel-github-load")).not.toBeNull();
+    expectHidden();
+    fetchGithubOverview.mockResolvedValueOnce(overview());
+    act(() => q("channel-github-load")!.querySelector("button")!.focus());
+    await keyboard("{Enter}");
+    await waitUntil(() => q("github-subscribe-form") !== null, "권한 확인 성공");
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    expect(q("channel-github-empty")).not.toBeNull();
+    expect(q("github-subscriptions")).toBeNull();
   });
 
   it("구독 요청이 진행 중일 때 재조회가 403으로 거부되면 목록과 폼은 숨기되 상위 창 잠금과 최종 결과 안내를 유지한다 (#7487)", async () => {
@@ -633,39 +606,13 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
         })
     );
 
-    const onClose = vi.fn();
-    function ManagedDialogHost() {
-      const [open, setOpen] = useState(true);
-      const openerRef = useRef<HTMLButtonElement | null>(null);
-      return createElement(
-        "div",
-        null,
-        createElement("button", { ref: openerRef, type: "button", "data-testid": "opener" }, "열기"),
-        open
-          ? createElement(ChannelGithubDialog, {
-              workspaceId: GH_WS,
-              channel: CHANNEL,
-              channelTitle: "마케팅",
-              open,
-              onOpenChange: (next) => {
-                setOpen(next);
-                if (!next) onClose();
-              },
-              opener: openerRef,
-            })
-          : null
-      );
-    }
-
-    mount(createElement(ManagedDialogHost), { role: "owner" });
+    const { onClose } = mountDialog();
     await waitUntil(() => q("github-subscriptions") !== null && q("github-subscribe-form") !== null, "목록과 폼");
 
     choose(q<HTMLElement>("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
     click(q("github-subscribe-submit"));
     await flush();
-    await vi.waitFor(() => expect(q("github-private-accept")?.dataset.armed).toBe("true"), {
-      timeout: CONFIRM_ARM_MS * 3,
-    });
+    await waitForConfirmation();
 
     click(q("github-private-accept"));
     await Promise.resolve();
@@ -686,8 +633,8 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     expect(q("channel-github-subscribe-pending")?.getAttribute("role")).toBe("status");
     expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBe("true");
 
+    await keyboard("{Escape}");
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
     });
     click(q("channel-github-close"));
@@ -727,39 +674,13 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
         })
     );
 
-    const onClose = vi.fn();
-    function ManagedDialogHost() {
-      const [open, setOpen] = useState(true);
-      const openerRef = useRef<HTMLButtonElement | null>(null);
-      return createElement(
-        "div",
-        null,
-        createElement("button", { ref: openerRef, type: "button", "data-testid": "opener" }, "열기"),
-        open
-          ? createElement(ChannelGithubDialog, {
-              workspaceId: GH_WS,
-              channel: CHANNEL,
-              channelTitle: "마케팅",
-              open,
-              onOpenChange: (next) => {
-                setOpen(next);
-                if (!next) onClose();
-              },
-              opener: openerRef,
-            })
-          : null
-      );
-    }
-
-    mount(createElement(ManagedDialogHost), { role: "owner" });
+    const { onClose } = mountDialog();
     await waitUntil(() => q("github-subscriptions") !== null && q("github-subscribe-form") !== null, "목록과 폼");
 
     choose(q<HTMLElement>("github-subscribe-repo"), "yeomyeonggeori/billing-internal");
     click(q("github-subscribe-submit"));
     await flush();
-    await vi.waitFor(() => expect(q("github-private-accept")?.dataset.armed).toBe("true"), {
-      timeout: CONFIRM_ARM_MS * 3,
-    });
+    await waitForConfirmation();
 
     click(q("github-private-accept"));
     await Promise.resolve();
@@ -775,8 +696,8 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     // 요청 중에는 확인 단계와 잠금이 유지된다.
     expect(q("github-private-confirm")).not.toBeNull();
     expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBe("true");
+    await keyboard("{Escape}");
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
     });
     click(q("channel-github-close"));
@@ -796,6 +717,7 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     );
     expect(q("github-subscribe-form")).toBeNull();
     expect(q("github-private-confirm")).toBeNull();
+    expect(document.activeElement).toBe(q("channel-github-close"));
     expect(q("github-subscribe-error")?.getAttribute("role")).toBe("alert");
     expect(q("github-subscribe-error")?.textContent).toContain("이 설치에서 볼 수 있는 저장소가 아니에요");
     expect(document.body.textContent).not.toContain("server wording leaks");
@@ -805,5 +727,255 @@ describe("채널 ⋮ › GitHub 알림 (네 상태와 막힘)", () => {
     await flush();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(q("channel-github-dialog")).toBeNull();
+  });
+});
+
+describe("권한과 구독 요청의 독립적인 전이 (#7487)", () => {
+  it("헤더 ⋮에서 열고 닫으면 ⋮로 돌아오고 재열기 중에는 캐시를 보여 주지 않는다", async () => {
+    fetchGithubOverview.mockResolvedValueOnce(overview({ subscriptions: [mine] }))
+      .mockReturnValueOnce(new Promise(() => undefined));
+    mount(<ChannelHeaderMenu workspaceId={GH_WS} channel={CHANNEL} title="마케팅" selfMemberId={ME} selfRole="owner" />,
+      { role: "owner" });
+    const trigger = q("channel-title-menu")!;
+    const openMenu = async () => {
+      await keyboard("{Enter}");
+      await waitUntil(() => q("channel-github-notifications") !== null, "GitHub 메뉴");
+      act(() => q("channel-github-notifications")!.focus());
+      await keyboard("{Enter}");
+      await waitUntil(() => q("channel-github-dialog") !== null, "상위 창");
+    };
+    act(() => trigger.focus());
+    await openMenu();
+    await enterPrivateStage();
+    await keyboard("{Escape}");
+    expect(document.activeElement).toBe(q("github-subscribe-submit"));
+    await keyboard("{Escape}");
+    await waitUntil(() => document.activeElement === trigger, "헤더 초점 복귀");
+    expect(q("channel-github-dialog")).toBeNull();
+    await openMenu();
+    expect(fetchGithubOverview).toHaveBeenCalledTimes(2);
+    expectHidden();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+  });
+
+  it("확인 중 거부되면 동의를 폐기하고 500 뒤 창을 다시 열어도 성공 전에는 복원하지 않는다", async () => {
+    fetchGithubOverview.mockResolvedValueOnce(overview({ subscriptions: [mine] }))
+      .mockRejectedValueOnce(new ApiError(403, "denied"))
+      .mockRejectedValue(new ApiError(500, "retry"));
+    const { refetch, onClose } = mountDialog();
+    await enterPrivateStage();
+    await refetch();
+    expect(q("operator-notice")).not.toBeNull();
+    expectHidden();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    await refetch();
+    expectHidden();
+    await keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    click(q("opener"));
+    await waitUntil(() => fetchGithubOverview.mock.calls.length === 4, "다시 열어 재조회");
+    await flush();
+    expectHidden();
+    expect(subscribeGithub).not.toHaveBeenCalled();
+    fetchGithubOverview.mockResolvedValueOnce(overview());
+    await refetch();
+    expect(q("github-subscribe-form")).not.toBeNull();
+    expect(q("github-private-confirm")).toBeNull();
+  });
+
+  it.each([
+    ["복구 후 실패", "{Enter}", true, false],
+    ["복구 후 성공", "[Space]", true, true],
+    ["거부 중 성공과 자동 재조회 실패", "{Enter}", false, true],
+    ["거부 중 실패", "[Space]", false, false],
+  ] as const)("%s 시 최초 요청의 잠금과 결과를 한 번만 전달한다", async (_, key, restore, succeed) => {
+    fetchGithubOverview.mockResolvedValueOnce(overview({ subscriptions: [mine] }))
+      .mockRejectedValueOnce(new ApiError(403, "denied"))
+      .mockRejectedValue(new ApiError(500, "retry"));
+    let finish!: () => void;
+    subscribeGithub.mockImplementation(() => new Promise((resolve, reject) => {
+      finish = () => succeed
+        ? resolve({ ...mine, repository: "yeomyeonggeori/billing-internal" })
+        : reject(new ApiError(404, "server wording leaks", "repository_not_in_installation"));
+    }));
+    const { refetch, onClose } = mountDialog();
+    await enterPrivateStage();
+    await waitForConfirmation();
+    await keyboard("{Tab}");
+    expect(document.activeElement).toBe(q("github-private-accept"));
+    await keyboard(key);
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(q("github-private-accept"));
+    await refetch();
+    expect(q("operator-notice")).not.toBeNull();
+    expectHidden();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    if (restore) {
+      fetchGithubOverview.mockResolvedValue(overview({ subscriptions: [mine] }));
+      await refetch();
+      expect(q("github-subscriptions")).not.toBeNull();
+      expect(q("github-subscribe-form")).not.toBeNull();
+      expect(q("github-subscribe-submit")?.getAttribute("aria-busy")).toBe("true");
+      expect(q("github-subscribe-submit")?.getAttribute("aria-disabled")).toBe("true");
+      expect(q("github-subscribe-repo")?.matches(":disabled, [aria-disabled=true]")).toBe(true);
+      click(q("github-subscribe-submit"));
+      expect(q("github-private-confirm")).toBeNull();
+    }
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBe("true");
+    await keyboard("{Escape}");
+    act(() => { document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true })); });
+    click(q("channel-github-close"));
+    await flush();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    expect(q("channel-github-dialog")).not.toBeNull();
+    act(finish);
+    const result = succeed ? "github-subscribe-done" : "github-subscribe-error";
+    await waitUntil(() => q(result) !== null, "구독 결과");
+    await flush();
+    if (succeed) expect(fetchGithubOverview).toHaveBeenCalledTimes(restore ? 4 : 3);
+    if (!restore) expectHidden();
+    expect(document.querySelectorAll('[data-testid="github-subscribe-done"], [data-testid="github-subscribe-error"]')).toHaveLength(1);
+    expect(q(result)?.getAttribute("role")).toBe(succeed ? "status" : "alert");
+    if (!succeed) expect(q(result)?.textContent).toContain("이 설치에서 볼 수 있는 저장소가 아니에요");
+    expect(document.body.textContent).not.toContain("server wording leaks");
+    expect(q("channel-github-subscribe-pending")).toBeNull();
+    expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    await keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(q("channel-github-dialog")).toBeNull();
+  });
+
+  it("403과 500이 한 렌더 사이에 도착해도 이전 권한을 다시 쓰지 않는다", async () => {
+    fetchGithubOverview.mockResolvedValueOnce(overview({ subscriptions: [mine] }))
+      .mockRejectedValueOnce(new ApiError(403, "denied"))
+      .mockRejectedValueOnce(new ApiError(500, "retry"));
+    const { client } = mountDialog();
+    await enterPrivateStage();
+    await act(async () => {
+      const queryKey = githubOverviewKey(GH_WS, GH_PUBLIC_CH);
+      await client.refetchQueries({ queryKey });
+      await client.refetchQueries({ queryKey });
+    });
+    await waitUntil(() => q("channel-github-load") !== null, "재조회 오류");
+    expectHidden();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+  });
+
+  it("403 직후 같은 렌더에서 성공해도 이전 입력과 확인은 이어지지 않는다", async () => {
+    fetchGithubOverview.mockResolvedValueOnce(overview({ subscriptions: [mine] }))
+      .mockRejectedValueOnce(new ApiError(403, "denied"))
+      .mockResolvedValueOnce(overview());
+    const { client } = mountDialog();
+    await enterPrivateStage();
+    await act(async () => {
+      const queryKey = githubOverviewKey(GH_WS, GH_PUBLIC_CH);
+      await client.refetchQueries({ queryKey });
+      await client.refetchQueries({ queryKey });
+    });
+    await waitUntil(() => q("channel-github-empty") !== null, "새 조회");
+    expect(q("github-private-confirm")).toBeNull();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    click(q("github-subscribe-submit"));
+    expect(q("github-subscribe-repo")?.getAttribute("aria-describedby")).toBeTruthy();
+    expect(subscribeGithub).not.toHaveBeenCalled();
+  });
+
+  it("공개 구독 중 연결이 사라지면 뒤늦은 409는 동의로 넘기지 않고 오류 한 개를 남긴다", async () => {
+    fetchGithubOverview.mockResolvedValueOnce(overview()).mockResolvedValueOnce(overview({ installations: [] }));
+    let reject!: (error: unknown) => void;
+    subscribeGithub.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    const { refetch, onClose } = mountDialog();
+    await waitUntil(() => q("github-subscribe-form") !== null, "폼");
+    choose(q("github-subscribe-repo"), mine.repository);
+    click(q("github-subscribe-submit"));
+    await flush();
+    expect(subscribeGithub).toHaveBeenCalledTimes(1);
+    await refetch();
+    await keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => reject(new ApiError(409, "server wording leaks", "private_repository_requires_confirmation")));
+    await waitUntil(() => q("channel-github-no-installation") !== null, "연결 없음");
+    await flush();
+    expect(q("github-private-confirm")).toBeNull();
+    expect(q("github-subscribe-error")?.getAttribute("role")).toBe("alert");
+    expect(document.querySelectorAll('[data-testid="github-subscribe-error"]')).toHaveLength(1);
+    expect(document.body.textContent).not.toContain("server wording leaks");
+    expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    await keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("쓰기에서 받은 403도 같은 채널의 새 조회 성공으로만 해제한다", async () => {
+    fetchGithubOverview.mockResolvedValue(overview({ subscriptions: [mine] }));
+    subscribeGithub.mockRejectedValueOnce(new ApiError(403, "denied"));
+    const { client, refetch } = mountDialog();
+    await waitUntil(() => q("github-subscribe-form") !== null, "폼");
+    choose(q("github-subscribe-repo"), mine.repository);
+    click(q("github-subscribe-submit"));
+    await waitUntil(() => q("operator-notice") !== null, "권한 거부");
+    expectHidden();
+    expect(q("github-subscribe-error")?.getAttribute("role")).toBe("alert");
+    act(() => {
+      client.setQueryData(githubOverviewKey(GH_WS, GH_PUBLIC_CH), overview());
+      client.setQueryData(githubOverviewKey(GH_WS), overview());
+    });
+    await flush();
+    expectHidden();
+    await refetch();
+    expect(q("github-subscriptions")).not.toBeNull();
+    expect(q("github-subscribe-form")).not.toBeNull();
+  });
+
+  it.each([true, false])("확인 중 연결이 사라지면 동의와 입력을 버린다 (앱 등록 %s)", async (appRegistered) => {
+    fetchGithubOverview.mockResolvedValueOnce(overview({ subscriptions: [mine] }))
+      .mockResolvedValueOnce(overview({ appRegistered, installations: [] }))
+      .mockResolvedValueOnce(overview());
+    const { refetch } = mountDialog();
+    await enterPrivateStage();
+    await refetch();
+    expectHidden();
+    expect(q(appRegistered ? "channel-github-no-installation" : "channel-github-no-app")).not.toBeNull();
+    expect(document.activeElement).toBe(q("channel-github-close"));
+    await refetch();
+    expect(q("github-subscribe-submit")).not.toBeNull();
+    expect(q("github-private-confirm")).toBeNull();
+    expect(subscribeGithub).not.toHaveBeenCalled();
+  });
+
+  it.each(["remove", "reconfirm"] as const)("%s 중에는 중복 실행·닫기를 막고 실패 뒤 다시 닫을 수 있다", async (action) => {
+    fetchGithubOverview.mockResolvedValue(overview({ subscriptions: [{ ...mine, needsReconfirm: true }] }));
+    const request = action === "remove" ? unsubscribeGithub : subscribeGithub;
+    let reject!: (error: unknown) => void;
+    request.mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+    const { onClose } = mountDialog();
+    const target = `github-subscription-${action}`;
+    await waitUntil(() => q(target) !== null, "관리 단추");
+    click(q(target));
+    const confirm = q(`${target}-confirm`)!;
+    act(() => {
+      confirm.click();
+      confirm.click();
+      q("channel-github-close")!.click();
+    });
+    await flush();
+    expect(q(target)?.getAttribute("aria-busy")).toBe("true");
+    expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(q(target));
+    await keyboard("{Enter}{Escape}");
+    act(() => { document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true })); });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(q(`${target}-question`)).toBeNull();
+    act(() => reject(new ApiError(500, "server wording leaks")));
+    await waitUntil(() => q("channel-github-remove-error") !== null, "목록 작업 오류");
+    expect(document.body.textContent).not.toContain("server wording leaks");
+    expect(q("channel-github-close")?.getAttribute("aria-disabled")).toBeNull();
+    await keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
