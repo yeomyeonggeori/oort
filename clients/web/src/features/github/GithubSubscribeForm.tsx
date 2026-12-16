@@ -48,6 +48,11 @@ export interface GithubSubscribeStageControl {
   cancelConfirm: () => void;
 }
 
+export type GithubSubscribeOutcome =
+  | { kind: "done"; message: string }
+  | { kind: "error"; message: string }
+  | null;
+
 export function GithubSubscribeForm({
   workspaceId,
   channel,
@@ -57,6 +62,8 @@ export function GithubSubscribeForm({
   onSubscribed,
   stageControlRef,
   onBusyChange,
+  onOutcomeChange,
+  canRetainConfirm = true,
 }: {
   workspaceId: string;
   channel: { id: string; kind: string };
@@ -66,6 +73,8 @@ export function GithubSubscribeForm({
   onSubscribed?: (subscription: GithubSubscription) => void;
   stageControlRef?: MutableRefObject<GithubSubscribeStageControl>;
   onBusyChange?: (busy: boolean) => void;
+  onOutcomeChange?: (outcome: GithubSubscribeOutcome) => void;
+  canRetainConfirm?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
@@ -98,8 +107,20 @@ export function GithubSubscribeForm({
   const inFlightRef = useRef(false);
   const [inFlight, setInFlight] = useState(false);
   const confirmingRef = useRef(false);
+  const mountedRef = useRef(true);
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;
+  const onOutcomeChangeRef = useRef(onOutcomeChange);
+  onOutcomeChangeRef.current = onOutcomeChange;
+  const canRetainConfirmRef = useRef(canRetainConfirm);
+  canRetainConfirmRef.current = canRetainConfirm;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const releaseInFlight = useCallback(() => {
     if (!inFlightRef.current) return;
@@ -137,6 +158,7 @@ export function GithubSubscribeForm({
             }
       ),
     onSuccess: (subscription) => {
+      const doneMessage = `${subscription.repository} 구독을 추가했어요.`;
       releaseInFlight();
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
       setStep("form");
@@ -144,19 +166,23 @@ export function GithubSubscribeForm({
       setMessage(null);
       setPicked("");
       setTyped("");
-      setDone(`${subscription.repository} 구독을 추가했어요.`);
+      setDone(doneMessage);
+      onOutcomeChangeRef.current?.({ kind: "done", message: doneMessage });
       onSubscribed?.(subscription);
     },
     onError: (error) => {
       releaseInFlight();
-      if (isPrivateConfirmationRequired(error)) {
+      if (isPrivateConfirmationRequired(error) && mountedRef.current && canRetainConfirmRef.current) {
         // 서버가 먼저 막았다: 같은 확인 장면으로 간다. 오류 문장을 따로 세우지 않는다.
         freeze();
         setStep("confirm");
         setMessage(null);
+        onOutcomeChangeRef.current?.(null);
         return;
       }
-      setMessage(githubFailureMessage(formatMessage, "subscribe", error));
+      const failureMessage = githubFailureMessage(formatMessage, "subscribe", error);
+      setMessage(failureMessage);
+      onOutcomeChangeRef.current?.({ kind: "error", message: failureMessage });
     },
     onSettled: () => {
       releaseInFlight();
@@ -173,6 +199,7 @@ export function GithubSubscribeForm({
       if (inFlightRef.current || offline) return;
       inFlightRef.current = true;
       setInFlight(true);
+      onOutcomeChangeRef.current?.(null);
       onBusyChangeRef.current?.(true);
       try {
         subscribe.mutate(confirmPrivate);
@@ -190,6 +217,7 @@ export function GithubSubscribeForm({
     setStep("form");
     setFrozen(null);
     setMessage(null);
+    onOutcomeChangeRef.current?.(null);
   }, []);
 
   useEffect(() => {
@@ -256,6 +284,7 @@ export function GithubSubscribeForm({
 
   function toggle(id: GithubFeatureId, on: boolean) {
     setDone(null);
+    onOutcomeChangeRef.current?.(null);
     setFeatures((current) => {
       const next = new Set(current);
       if (on) next.add(id);
@@ -268,6 +297,7 @@ export function GithubSubscribeForm({
     if (inFlightRef.current || offline || installation === undefined) return;
     setDone(null);
     setMessage(null);
+    onOutcomeChangeRef.current?.(null);
     if (repositoryName === null) {
       setFieldError(mode === "pick" ? "구독할 저장소를 골라 주세요." : REPOSITORY_NAME_HINT);
       return;
@@ -346,6 +376,7 @@ export function GithubSubscribeForm({
             setPicked("");
             setTyped("");
             setStep("form");
+            onOutcomeChangeRef.current?.(null);
           }}
           disabled={busy}
           testId="github-subscribe-installation"
@@ -369,6 +400,7 @@ export function GithubSubscribeForm({
             setStep("form");
             setFieldError(null);
             setDone(null);
+            onOutcomeChangeRef.current?.(null);
           }}
           disabled={busy}
           hint={fieldError ?? undefined}
@@ -394,6 +426,7 @@ export function GithubSubscribeForm({
               setStep("form");
               setFieldError(null);
               setDone(null);
+              onOutcomeChangeRef.current?.(null);
             }}
             placeholder="yeomyeonggeori/oort"
             autoComplete="off"

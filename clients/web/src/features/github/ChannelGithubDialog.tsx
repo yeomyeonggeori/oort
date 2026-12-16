@@ -1,7 +1,9 @@
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
@@ -20,13 +22,18 @@ import {
   CHANNEL_GITHUB_LABEL,
   GITHUB_PANE_PATH,
   githubFailureMessage,
+  isGithubUnavailable,
   reconfirmInput,
   type GithubSubscription,
   type GithubWorkspaceOverview,
 } from "@momo/core/features/github/model";
 import type { Channel } from "@momo/core/lib/api";
 import { GithubLoadFailure } from "./GithubStates";
-import { GithubSubscribeForm, type GithubSubscribeStageControl } from "./GithubSubscribeForm";
+import {
+  GithubSubscribeForm,
+  type GithubSubscribeOutcome,
+  type GithubSubscribeStageControl,
+} from "./GithubSubscribeForm";
 import { GithubSubscriptionList } from "./GithubSubscriptionList";
 import { githubOverviewPrefix, useGithubOverview } from "./githubQueries";
 
@@ -59,6 +66,7 @@ export function ChannelGithubDialog({
   const client = useQueryClient();
   const overview = useGithubOverview(workspaceId, open, channel.id);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [subscribeOutcome, setSubscribeOutcome] = useState<GithubSubscribeOutcome>(null);
   const [subscribeBusy, setSubscribeBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [reconfirmingId, setReconfirmingId] = useState<string | null>(null);
@@ -140,20 +148,56 @@ export function ChannelGithubDialog({
   };
 
   const data = overview.data;
+  const hideManagementView =
+    overview.isError &&
+    (isOperatorDenied(overview.error) ||
+      serverSaysAbsent(overview.error) ||
+      isGithubUnavailable(overview.error));
   // 서버가 `?channelId=` 로 거르지 못하는 옛 응답에도 이 채널 것만 보인다.
   const mine = (data?.subscriptions ?? []).filter(
     (subscription) => subscription.channelId.toLowerCase() === channel.id.toLowerCase()
   );
   const hasUsableInstallation = (data?.installations ?? []).some((installation) => !installation.suspended);
-  if (data !== undefined && data.appRegistered && hasUsableInstallation) {
+  const hasLiveUsableOverview =
+    !hideManagementView && data !== undefined && data.appRegistered && hasUsableInstallation;
+  if (hideManagementView) {
+    lastUsableOverviewRef.current = undefined;
+  } else if (hasLiveUsableOverview) {
     lastUsableOverviewRef.current = data;
   }
-  const usableOverview =
-    data !== undefined && data.appRegistered && hasUsableInstallation
+  const usableOverview = hideManagementView
+    ? undefined
+    : hasLiveUsableOverview
       ? data
       : subscribeBusy || subscribeStageRef.current.busy
         ? lastUsableOverviewRef.current
         : undefined;
+  const showingManagementView = !hideManagementView && data !== undefined && usableOverview !== undefined;
+
+  useEffect(() => {
+    if (!hideManagementView) return;
+    // 권한 거부 등 비일시적 오류로 관리 화면을 숨길 때, 이미 끝난 옛 결과 문구가 남지 않게 비운다.
+    // 진행 중인 요청이 끝나며 들어오는 결과는 이후 콜백에서 새 상태로 설정된다.
+    if (!subscribeStageRef.current.busy) {
+      setSubscribeOutcome(null);
+    }
+    if (!removeInFlightRef.current && !reconfirmInFlightRef.current) {
+      setRemoveError(null);
+    }
+  }, [hideManagementView]);
+
+  useEffect(() => {
+    if (
+      !open &&
+      !subscribeStageRef.current.busy &&
+      !removeInFlightRef.current &&
+      !reconfirmInFlightRef.current
+    ) {
+      setSubscribeOutcome(null);
+      setRemoveError(null);
+      lastUsableOverviewRef.current = undefined;
+    }
+  }, [open]);
   const dialogBusy = subscribeBusy || removingId !== null || reconfirmingId !== null;
   const isBusy = () =>
     subscribeStageRef.current.busy || removeInFlightRef.current || reconfirmInFlightRef.current;
@@ -202,7 +246,7 @@ export function ChannelGithubDialog({
 
         {overview.isPending && data === undefined ? (
           <Skeleton ready={false} rows={3} />
-        ) : data === undefined ? (
+        ) : hideManagementView || data === undefined ? (
           <GithubLoadFailure
             error={overview.error}
             onRetry={() => void overview.refetch()}
@@ -249,6 +293,8 @@ export function ChannelGithubDialog({
                     offline={offline}
                     stageControlRef={subscribeStageRef}
                     onBusyChange={setSubscribeBusy}
+                    onOutcomeChange={setSubscribeOutcome}
+                    canRetainConfirm={hasLiveUsableOverview}
                   />
                 </section>
               </div>
@@ -259,7 +305,18 @@ export function ChannelGithubDialog({
                 detail="서버를 관리하는 분이 먼저 앱을 만들어야 해요."
                 actions={
                   <Button asChild variant="secondary" size="sm">
-                    <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
+                    <Link
+                      to={GITHUB_PANE_PATH}
+                      aria-disabled={dialogBusy || undefined}
+                      className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
+                      onClick={(event) => {
+                        if (isBusy()) {
+                          event.preventDefault();
+                          return;
+                        }
+                        requestClose(false);
+                      }}
+                    >
                       GitHub 설정 열기
                     </Link>
                   </Button>
@@ -273,7 +330,18 @@ export function ChannelGithubDialog({
                 detail="먼저 이 워크스페이스에 GitHub 계정을 연결해야 저장소를 고를 수 있어요."
                 actions={
                   <Button asChild variant="secondary" size="sm">
-                    <Link to={GITHUB_PANE_PATH} onClick={() => requestClose(false)}>
+                    <Link
+                      to={GITHUB_PANE_PATH}
+                      aria-disabled={dialogBusy || undefined}
+                      className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
+                      onClick={(event) => {
+                        if (isBusy()) {
+                          event.preventDefault();
+                          return;
+                        }
+                        requestClose(false);
+                      }}
+                    >
                       GitHub 연결하러 가기
                     </Link>
                   </Button>
@@ -282,6 +350,32 @@ export function ChannelGithubDialog({
               />
             )}
           </>
+        )}
+
+        {!showingManagementView && subscribeBusy && (
+          <p
+            className="break-keep text-meta text-ink-muted"
+            role="status"
+            data-testid="channel-github-subscribe-pending"
+          >
+            {formatMessage("common.state.saving")}
+          </p>
+        )}
+        {!showingManagementView && subscribeOutcome !== null && (
+          subscribeOutcome.kind === "error" ? (
+            <InlineBanner message={subscribeOutcome.message} testId="github-subscribe-error" />
+          ) : (
+            <p
+              className="break-keep text-meta text-ink"
+              role="status"
+              data-testid="github-subscribe-done"
+            >
+              {subscribeOutcome.message}
+            </p>
+          )
+        )}
+        {!showingManagementView && removeError !== null && (
+          <InlineBanner message={removeError} testId="channel-github-remove-error" />
         )}
 
         <div className="flex justify-end">
