@@ -39,7 +39,22 @@ vi.mock("@/features/chat/advertiseReadState", () => ({
   advertiseReadState: api.advertiseReadState,
 }));
 
-const channelsValue = {
+const offlineState = vi.hoisted(() => ({ value: false }));
+vi.mock("@/features/common/useOffline", () => ({
+  useOffline: () => offlineState.value,
+}));
+
+const channelsValue: {
+  groups: {
+    channels: Array<{ id: string; name: string }>;
+    dms: Array<{ id: string; name: string | null }>;
+  };
+  data?: Array<{ id: string; name: string | null }>;
+  isPending?: boolean;
+  isLoading: boolean;
+  isError: boolean;
+  refetch?: () => Promise<{ isError: boolean }>;
+} = {
   groups: {
     channels: [{ id: CH, name: "agent-lab" }],
     dms: [{ id: DM, name: null }],
@@ -187,6 +202,15 @@ afterEach(() => {
   host = null;
   readStatesValue.byChannel = new Map();
   realtimeHandle = null;
+  offlineState.value = false;
+  channelsValue.groups = {
+    channels: [{ id: CH, name: "agent-lab" }],
+    dms: [{ id: DM, name: null }],
+  };
+  delete channelsValue.data;
+  delete channelsValue.isPending;
+  channelsValue.isError = false;
+  delete channelsValue.refetch;
   vi.clearAllMocks();
 });
 
@@ -718,5 +742,404 @@ describe("useMailbox: 점은 항목 읽음과 채널 읽음 위치를 합쳐 정
     expect(listCalls()).toHaveLength(2);
     expect(unreadOf()).toEqual({ only: false });
     expect(latest?.serverUnreadCount).toBe(0);
+  });
+});
+
+describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/접근 상실/복구 · 만료 · 읽음 재확인 (#7509)", () => {
+  const CH_PRIV = "00000000-0000-7000-8000-000000000299";
+  const MSG_PRIV = "00000000-0000-7000-8000-000000005001";
+  const MSG_PRIV_OTHER = "00000000-0000-7000-8000-000000005002";
+  const MSG_PUB = "00000000-0000-7000-8000-000000005003";
+  const ITEM_PRIV = "00000000-0000-7000-8000-000000006001";
+  const ITEM_PRIV_OTHER = "00000000-0000-7000-8000-000000006002";
+  const ITEM_PUB = "00000000-0000-7000-8000-000000006003";
+
+  function makeRenotifyPage(nowMs: number, options: { expiresInMs?: number; includeItems?: boolean } = {}) {
+    const expiresAt = new Date(nowMs + (options.expiresInMs ?? 3_600_000)).toISOString();
+    const requestedAt = new Date(nowMs - 60_000).toISOString();
+    return parseInboxPage({
+      items:
+        options.includeItems === false
+          ? []
+          : [
+              {
+                id: ITEM_PRIV,
+                kind: "mention",
+                reasons: ["mention"],
+                channel: { id: CH_PRIV, name: "private-room", kind: "private" },
+                message: {
+                  id: MSG_PRIV,
+                  seq: 11,
+                  authorMemberId: BOT,
+                  preview: "비공개 채널 재알림 미리보기",
+                  deleted: false,
+                },
+                actorMemberId: BOT,
+                createdAt: requestedAt,
+                readAt: null,
+              },
+              {
+                id: ITEM_PRIV_OTHER,
+                kind: "mention",
+                reasons: ["mention"],
+                channel: { id: CH_PRIV, name: "private-room", kind: "private" },
+                message: {
+                  id: MSG_PRIV_OTHER,
+                  seq: 12,
+                  authorMemberId: BOT,
+                  preview: "비공개 채널 다른 미리보기",
+                  deleted: false,
+                },
+                actorMemberId: BOT,
+                createdAt: requestedAt,
+                readAt: null,
+              },
+              {
+                id: ITEM_PUB,
+                kind: "mention",
+                reasons: ["mention"],
+                channel: { id: CH, name: "agent-lab", kind: "public" },
+                message: {
+                  id: MSG_PUB,
+                  seq: 20,
+                  authorMemberId: BOT,
+                  preview: "공개 채널 일반 미리보기",
+                  deleted: false,
+                },
+                actorMemberId: BOT,
+                createdAt: requestedAt,
+                readAt: null,
+              },
+            ],
+      nextCursor: null,
+      unreadCount: 3,
+      mentionRenotify: {
+        inboxItemId: ITEM_PRIV,
+        messageId: MSG_PRIV,
+        channelId: CH_PRIV,
+        requesterMemberId: BOT,
+        requestedAt,
+        expiresAt,
+      },
+    });
+  }
+
+  it("같은 캐시에서 정상 표시 → 오프라인 → 재연결 미응답 → 403 권한 거절 → 채널 접근 상실 → 정상 복귀를 지킨다", async () => {
+    const now = Date.now();
+    let inboxMode: "ok" | "hold" | "forbid" = "ok";
+    let releaseHeld!: () => void;
+    let channelsHasPrivate = true;
+    const syncChannels = () => {
+      const list = channelsHasPrivate
+        ? [{ id: CH, name: "agent-lab" }, { id: CH_PRIV, name: "private-room" }]
+        : [{ id: CH, name: "agent-lab" }];
+      channelsValue.groups = { channels: list, dms: [{ id: DM, name: null }] };
+      channelsValue.data = [...list, { id: DM, name: null }];
+      channelsValue.isPending = false;
+      channelsValue.isError = false;
+    };
+    syncChannels();
+    channelsValue.refetch = vi.fn(async () => {
+      syncChannels();
+      return { isError: false };
+    });
+
+    api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number }) => {
+      if (q.limit === 1) {
+        return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 3 }));
+      }
+      if (inboxMode === "forbid") {
+        return Promise.reject(new ApiError(403, "forbidden"));
+      }
+      if (inboxMode === "hold") {
+        return new Promise((resolve) => {
+          releaseHeld = () => resolve(makeRenotifyPage(now));
+        });
+      }
+      return Promise.resolve(makeRenotifyPage(now));
+    });
+
+    // 1. 정상 표시: 상단 재알림 보이고, 일반 목록에서 중복 제거되며, 공개 줄·읽음 수 유지.
+    await render("all");
+    expect(latest?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    expect(latest?.mentionRenotify?.entry.preview).toBe("비공개 채널 재알림 미리보기");
+    expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PRIV_OTHER, ITEM_PUB]);
+    expect(latest?.serverUnreadCount).toBe(3);
+
+    // 2. 오프라인: 상단 재알림 제거, 재알림 미리보기는 일반 줄로 돌아오지 않음, 일반 목록·읽음 수 보존.
+    offlineState.value = true;
+    await render("all");
+    expect(latest?.mentionRenotify).toBeNull();
+    expect(latest?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(latest?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(latest?.serverUnreadCount).toBe(3);
+
+    // 3. 재연결 직후 새 응답 도착 전: 이전 캐시만으로 복원되지 않음.
+    inboxMode = "hold";
+    offlineState.value = false;
+    await render("all");
+    expect(latest?.mentionRenotify).toBeNull();
+    expect(latest?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+
+    // 새 응답이 허용하면 복원.
+    await act(async () => {
+      releaseHeld();
+    });
+    await render("all");
+    expect(latest?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 4. 권한 거절(403)로 재조회 실패: 캐시가 남아도 재알림 비노출 + 일반 줄로 돌아오지 않음 + 일반 목록·읽음 수 보존.
+    inboxMode = "forbid";
+    await act(async () => {
+      latest?.refetch();
+    });
+    await render("all");
+    expect(latest?.mentionRenotify).toBeNull();
+    expect(latest?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(latest?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(latest?.serverUnreadCount).toBe(3);
+
+    // 5. 채널 접근 상실(channels 목록에서 비공개 채널 제거): 비공개 채널의 모든 캐시 미리보기가 일반 줄로 돌아오지 않음.
+    inboxMode = "ok";
+    channelsHasPrivate = false;
+    syncChannels();
+    await act(async () => {
+      latest?.refetch();
+    });
+    await render("all");
+    expect(latest?.mentionRenotify).toBeNull();
+    expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PUB]);
+    expect(latest?.serverUnreadCount).toBe(3);
+
+    // 5b. High 2: 접근 상실 상태에서 연결 끊김이 겹쳐도 비공개 채널의 두 줄은 계속 숨고 공개 줄·읽음 수는 유지.
+    offlineState.value = true;
+    await render("all");
+    expect(latest?.mentionRenotify).toBeNull();
+    expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PUB]);
+    expect(latest?.serverUnreadCount).toBe(3);
+
+    // 5c. High 2: 이어서 재연결 403 권한 거절·채널 조회 오류가 겹쳐도 재허용 전까지 비공개 채널 두 줄은 계속 숨음.
+    inboxMode = "forbid";
+    channelsValue.isError = true;
+    channelsValue.refetch = vi.fn(async () => ({ isError: true }));
+    offlineState.value = false;
+    await render("all");
+    expect(latest?.mentionRenotify).toBeNull();
+    expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PUB]);
+    expect(latest?.serverUnreadCount).toBe(3);
+
+    // 6. 정상 복귀: 채널 접근 복원 + 새 200 응답 → 재알림 복원.
+    inboxMode = "ok";
+    channelsHasPrivate = true;
+    channelsValue.refetch = vi.fn(async () => {
+      syncChannels();
+      return { isError: false };
+    });
+    syncChannels();
+    await act(async () => {
+      latest?.refetch();
+    });
+    await render("all");
+    expect(latest?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PRIV_OTHER, ITEM_PUB]);
+  });
+
+  it("High 1: 같은 캐시로 받은편지함을 닫았다 15초 안에 다시 열거나 필터를 바꿔도 새 첫 쪽·채널 확인 전엔 재알림을 보이지 않는다", async () => {
+    const now = Date.now();
+    let inboxMode: "ok" | "hold" | "forbid" = "ok";
+    let releaseHeld: (() => void) | null = null;
+    let channelsMode: "ok" | "hold" | "error" = "ok";
+    let releaseChannels: (() => void) | null = null;
+    let firstPageCalls = 0;
+
+    const syncChannels = () => {
+      const list = [
+        { id: CH, name: "agent-lab" },
+        { id: CH_PRIV, name: "private-room" },
+      ];
+      channelsValue.groups = { channels: list, dms: [{ id: DM, name: null }] };
+      channelsValue.data = [...list, { id: DM, name: null }];
+      channelsValue.isPending = false;
+      channelsValue.isError = channelsMode === "error";
+    };
+    syncChannels();
+    channelsValue.refetch = vi.fn(async () => {
+      if (channelsMode === "hold") {
+        await new Promise<void>((resolve) => {
+          releaseChannels = resolve;
+        });
+      }
+      syncChannels();
+      return { isError: channelsMode === "error" };
+    });
+
+    api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number; cursor?: string }) => {
+      if (q.limit === 1) {
+        return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 3 }));
+      }
+      if (q.cursor === undefined) firstPageCalls += 1;
+      if (inboxMode === "forbid") {
+        return Promise.reject(new ApiError(403, "forbidden"));
+      }
+      if (inboxMode === "hold") {
+        return new Promise((resolve) => {
+          releaseHeld = () => resolve(makeRenotifyPage(now));
+        });
+      }
+      return Promise.resolve(makeRenotifyPage(now));
+    });
+
+    const remount = async (filter: MailboxFilter) => {
+      await act(async () => {
+        root?.unmount();
+      });
+      root = createRoot(host!);
+      latest = null;
+      await render(filter);
+    };
+    const current = (): Mailbox | null => latest;
+
+    // 1. 첫 진입: all · mention 두 필터 캐시를 15초 안에 채워 둔다.
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    await render("mention");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    const callsBeforeClose = firstPageCalls;
+
+    // 2. 오프라인 상태에서 받은편지함을 닫고(unmount), 온라인으로 돌아온 뒤 같은 QueryClient 캐시로 다시 연다.
+    offlineState.value = true;
+    await render("all");
+    expect(current()?.mentionRenotify).toBeNull();
+    await act(async () => {
+      root?.unmount();
+    });
+
+    // 온라인 복귀 후 새 첫 쪽 응답이 도착하기 전(hold): 15초 캐시가 남아 있어도 첫 쪽 재조회가 시작되고 재알림·미리보기는 숨는다.
+    inboxMode = "hold";
+    offlineState.value = false;
+    await remount("all");
+    expect(firstPageCalls).toBeGreaterThan(callsBeforeClose);
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.serverUnreadCount).toBe(3);
+
+    // 새 첫 쪽 응답이 허용하면 all 필터만 복원된다.
+    await act(async () => {
+      releaseHeld?.();
+      releaseHeld = null;
+    });
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 3. 다른 필터(mention)에는 이전 마운트의 15초 캐시가 남아 있지만, all 성공으로 풀리지 않고 새 확인 응답 대기·거절 동안 숨는다.
+    inboxMode = "hold";
+    const callsBeforeMention = firstPageCalls;
+    await render("mention");
+    expect(firstPageCalls).toBeGreaterThan(callsBeforeMention);
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+
+    // mention 새 응답 허용 뒤 복원.
+    await act(async () => {
+      releaseHeld?.();
+      releaseHeld = null;
+    });
+    await render("mention");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 4. 다시 열었을 때 첫 쪽이 403 거절되면 캐시가 남아도 비노출을 유지한다.
+    inboxMode = "forbid";
+    await remount("all");
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+
+    // 5. 다시 열었을 때 첫 쪽은 200이지만 채널 확인이 아직 대기 중이면 채널 확인 완료 전엔 재알림을 열지 않는다.
+    inboxMode = "ok";
+    channelsMode = "hold";
+    await remount("all");
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+
+    channelsMode = "ok";
+    await act(async () => {
+      releaseChannels?.();
+      releaseChannels = null;
+    });
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+  });
+
+  it("만료 시각이 지나면 추가 조회 없이도 예약 타이머로 재알림을 숨긴다", async () => {
+    const now = Date.now();
+    channelsValue.groups = {
+      channels: [{ id: CH, name: "agent-lab" }, { id: CH_PRIV, name: "private-room" }],
+      dms: [{ id: DM, name: null }],
+    };
+    channelsValue.data = [
+      { id: CH, name: "agent-lab" },
+      { id: CH_PRIV, name: "private-room" },
+      { id: DM, name: null },
+    ];
+    channelsValue.isPending = false;
+    channelsValue.isError = false;
+
+    api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number }) =>
+      Promise.resolve(
+        q.limit === 1
+          ? parseInboxPage({ items: [], nextCursor: null, unreadCount: 1 })
+          : makeRenotifyPage(now, { expiresInMs: 80 })
+      )
+    );
+
+    await render("all");
+    expect(latest?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    expect(latest?.mentionRenotify).toBeNull();
+  });
+
+  it("첫 쪽에 원문이 없어 순번을 모를 때 해당 채널 읽음 위치가 전진하면 서버에 다시 확인한다", async () => {
+    const now = Date.now();
+    channelsValue.groups = {
+      channels: [{ id: CH, name: "agent-lab" }, { id: CH_PRIV, name: "private-room" }],
+      dms: [{ id: DM, name: null }],
+    };
+    channelsValue.data = [
+      { id: CH, name: "agent-lab" },
+      { id: CH_PRIV, name: "private-room" },
+      { id: DM, name: null },
+    ];
+    channelsValue.isPending = false;
+    channelsValue.isError = false;
+    readStatesValue.byChannel = new Map([[CH_PRIV.toLowerCase(), { lastReadSeq: 5 }]]);
+
+    let listFetchCount = 0;
+    api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number }) => {
+      if (q.limit === 1) {
+        return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 1 }));
+      }
+      listFetchCount += 1;
+      if (listFetchCount === 1) {
+        return Promise.resolve(makeRenotifyPage(now, { includeItems: false }));
+      }
+      // 두 번째 조회에서는 서버가 읽음을 반영해 mentionRenotify를 비워 돌려준다.
+      return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 }));
+    });
+
+    await render("all");
+    expect(listFetchCount).toBe(1);
+    expect(latest?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 같은 채널 읽음 위치가 5 → 15로 전진하면 서버에 다시 확인하고 재알림을 숨긴다.
+    readStatesValue.byChannel = new Map([[CH_PRIV.toLowerCase(), { lastReadSeq: 15 }]]);
+    await render("all");
+    expect(listFetchCount).toBe(2);
+    expect(latest?.mentionRenotify).toBeNull();
   });
 });

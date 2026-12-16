@@ -34,7 +34,9 @@ interface JumpNotice {
  * 둘은 갈라질 수 없다.
  */
 export function jumpNoticeSpeech(notice: JumpNotice): string {
-  return `${notice.headline}. ${notice.detail}`;
+  return notice.detail.trim() === ''
+    ? notice.headline
+    : `${notice.headline}. ${notice.detail}`;
 }
 
 /**
@@ -65,7 +67,8 @@ export type JumpSubject =
   | 'session'
   | 'notification'
   | 'memory'
-  | 'approval';
+  | 'approval'
+  | 'renotify';
 
 /**
  * 「위쪽에 있다」고 **단정할 수 있는** 주어의 문장.
@@ -155,6 +158,13 @@ export function jumpMissedNotice(
     return {
       headline: formatMessage('chat.jump.approvalMissing'),
       detail,
+    };
+  }
+  if (subject === 'renotify') {
+    // A2 #7509 (시안 R4-d): 받은편지함 「다시 알림」에서 원문으로 갔는데 원문이 지워졌거나 채널에 없을 때.
+    return {
+      headline: formatMessage('timeline.renotify.missingMessage'),
+      detail: '',
     };
   }
   const keys = {

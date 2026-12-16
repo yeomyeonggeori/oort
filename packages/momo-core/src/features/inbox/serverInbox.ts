@@ -86,6 +86,20 @@ export interface TeamMemoryAdminNotice {
   readAtMs: number | null;
 }
 
+/**
+ * Latest valid mention re-notification surfaced on the first page of
+ * `GET /v1/workspaces/{ws}/inbox` (`mentionRenotify`, ADR-0199 증보 3, #7508).
+ * Omitted when none is active, on follow-up pages, or on older servers.
+ */
+export interface ServerMentionRenotify {
+  inboxItemId: string;
+  messageId: string;
+  channelId: string;
+  requesterMemberId: string;
+  requestedAtMs: number;
+  expiresAtMs: number;
+}
+
 export interface ServerInboxPage {
   items: ServerInboxItem[];
   nextCursor: string | null;
@@ -96,6 +110,11 @@ export interface ServerInboxPage {
    * servers predating team-memory admin notices.
    */
   teamMemoryNotices?: TeamMemoryAdminNotice[];
+  /**
+   * First page of a full person session only (ADR-0199 증보 3, #7508/#7509).
+   * At most one active mention re-notification, never counted in `unreadCount`.
+   */
+  mentionRenotify?: ServerMentionRenotify;
 }
 
 export interface InboxItemReadResult {
@@ -224,6 +243,70 @@ export function parseTeamMemoryAdminNotice(raw: unknown): TeamMemoryAdminNotice 
   };
 }
 
+export interface MentionRenotifyReceipt {
+  status: "accepted";
+  messageId: string;
+  requestedAtMs: number;
+  expiresAtMs: number;
+}
+
+export function parseMentionRenotifyResponse(raw: unknown): MentionRenotifyReceipt | null {
+  const obj = record(raw);
+  if (obj === null) return null;
+  if (str(obj, "status") !== "accepted") return null;
+  const messageId = str(obj, "messageId");
+  const requestedAtMs = parseInboxTimeMs(str(obj, "requestedAt"));
+  const expiresAtMs = parseInboxTimeMs(str(obj, "expiresAt"));
+  if (
+    messageId === undefined ||
+    messageId.length === 0 ||
+    requestedAtMs === null ||
+    expiresAtMs === null
+  ) {
+    return null;
+  }
+  return {
+    status: "accepted",
+    messageId,
+    requestedAtMs,
+    expiresAtMs,
+  };
+}
+
+/** Malformed `mentionRenotify` is ignored without discarding the inbox page. */
+export function parseMentionRenotify(raw: unknown): ServerMentionRenotify | null {
+  const obj = record(raw);
+  if (obj === null) return null;
+  const inboxItemId = str(obj, "inboxItemId");
+  const messageId = str(obj, "messageId");
+  const channelId = str(obj, "channelId");
+  const requesterMemberId = str(obj, "requesterMemberId");
+  const requestedAtMs = parseInboxTimeMs(str(obj, "requestedAt"));
+  const expiresAtMs = parseInboxTimeMs(str(obj, "expiresAt"));
+  if (
+    inboxItemId === undefined ||
+    inboxItemId.length === 0 ||
+    messageId === undefined ||
+    messageId.length === 0 ||
+    channelId === undefined ||
+    channelId.length === 0 ||
+    requesterMemberId === undefined ||
+    requesterMemberId.length === 0 ||
+    requestedAtMs === null ||
+    expiresAtMs === null
+  ) {
+    return null;
+  }
+  return {
+    inboxItemId,
+    messageId,
+    channelId,
+    requesterMemberId,
+    requestedAtMs,
+    expiresAtMs,
+  };
+}
+
 export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const items = arrayField(raw, "items");
   if (items === null) return null;
@@ -235,6 +318,7 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
       : rawNotices
           .map(parseTeamMemoryAdminNotice)
           .filter((notice): notice is TeamMemoryAdminNotice => notice !== null);
+  const mentionRenotify = parseMentionRenotify(record(raw)?.mentionRenotify);
   return {
     items: items
       .map(parseInboxItem)
@@ -242,6 +326,7 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
     nextCursor: nextCursor === undefined || nextCursor === "" ? null : nextCursor,
     unreadCount: Math.max(0, num(raw, "unreadCount") ?? 0),
     ...(teamMemoryNotices.length > 0 ? { teamMemoryNotices } : {}),
+    ...(mentionRenotify !== null ? { mentionRenotify } : {}),
   };
 }
 

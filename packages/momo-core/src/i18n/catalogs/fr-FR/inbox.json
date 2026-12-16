@@ -7,5 +7,10 @@
   "inbox.row.sourceApproval": "Demande d'approbation · {channel}",
   "inbox.row.sourceExpressionSet": "Pack d'émoticônes · {channel}",
   "inbox.row.sourceAgent": "Agent · {channel}",
-  "inbox.row.sourceWorkAssigned": "Tâche · Assignée à moi"
+  "inbox.row.sourceWorkAssigned": "Tâche · Assignée à moi",
+  "inbox.renotify.sectionTitle": "Relancé",
+  "inbox.renotify.sourceMention": "Mention · {channel}",
+  "inbox.renotify.metaLine": "{name} vous a relancé · {time}",
+  "inbox.renotify.previewFallback": "Ouvrir le message où vous êtes mentionné",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQueries,
@@ -24,7 +24,15 @@ import { apiBase } from "@momo/core/runtime/host";
 import type {
   InboxServerFilter,
   ServerInboxPage,
+  ServerMentionRenotify,
 } from "@momo/core/features/inbox/serverInbox";
+import {
+  evaluateMentionRenotifyVisibility,
+  excludeRenotifiedEntry,
+  type RenotifyListExclusion,
+} from "@momo/core/features/timeline/mentionRenotify";
+import { mailboxSource } from "@momo/core/features/inbox/source";
+import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
 import { idKey } from "@momo/core/features/workspace/directory";
 import {
   composeMailbox,
@@ -42,6 +50,7 @@ import {
 } from "@momo/core/features/inbox/mailbox";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { useSession } from "@/app/session";
+import { useOffline } from "@/features/common/useOffline";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
 import {
@@ -107,9 +116,24 @@ const THREAD_READ_ALL_MAX_CALLS = 10;
 /** `probing`: 아직 어느 서버인지 모른다. `server`: 투영 API. `composed`: 구 서버 후퇴. */
 export type MailboxSource = "probing" | "server" | "composed";
 
+/** 받은편지함 맨 위 「다시 알림」 한 건 (A2 #7509 · 시안 R3). */
+export interface MentionRenotifyMailboxView {
+  renotify: ServerMentionRenotify;
+  entry: MailboxEntry;
+}
+
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 투영 첫 페이지의 최신 유효 재알림 1건(필터·만료·읽음·접근 상실 반영). 수에는 더하지 않는다. */
+  mentionRenotify?: MentionRenotifyMailboxView | null;
+  /**
+   * 상단 묶음 중복 제거 또는 연결 끊김·권한 확인 실패·채널 접근 상실로 비노출된 재알림 제외 대상.
+   * 선택 스냅샷이 접근 상실·비노출 항목을 목록·상세에 되살리지 않도록 함께 쓴다(High 2).
+   */
+  mentionRenotifyExclusion?: RenotifyListExclusion | null;
+  /** 재허용 전까지 유지해야 하는 확인된 접근 상실 채널 ID 집합(소문자 `idKey`). */
+  suppressedChannelIds?: ReadonlySet<string>;
   /** 서버 경로: 보이는 안 읽음 전체 수(필터 무관, 서버 상한 1000). */
   serverUnreadCount: number | null;
   /** 서버 경로: 다음 쪽이 있는가. */
@@ -151,6 +175,33 @@ export interface Mailbox {
 }
 
 const PAGE_SIZE = 30;
+
+/**
+ * 계정·공간별 확인된 접근 상실 채널 집합(소문자 `idKey`).
+ * 화면을 닫았다 다시 열거나 오프라인·권한 오류가 겹쳐도 재허용이 확인될 때까지 유지한다(High 2).
+ * `QueryClient`에 약참조로 묶어 계정 전환·테스트 격리 시 누수나 오염이 없다.
+ */
+const confirmedLostChannelsByClient = new WeakMap<
+  ReturnType<typeof useQueryClient>,
+  Map<string, Set<string>>
+>();
+
+function lostChannelSetFor(
+  client: ReturnType<typeof useQueryClient>,
+  accountScope: string
+): Set<string> {
+  let byScope = confirmedLostChannelsByClient.get(client);
+  if (!byScope) {
+    byScope = new Map();
+    confirmedLostChannelsByClient.set(client, byScope);
+  }
+  let set = byScope.get(accountScope);
+  if (!set) {
+    set = new Set();
+    byScope.set(accountScope, set);
+  }
+  return set;
+}
 
 /** 서버가 센 안 읽음 수에서, 읽음 위치가 이미 지나서 점이 꺼진 낡은 항목 수를 뺀다. 수가 점보다 많이 남지 않게 한다. */
 function serverUnreadOf(counted: number | undefined, staleItems: number): number | null {
@@ -242,9 +293,61 @@ function useStaleListReread(args: {
 }
 
 export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox {
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
+  const selfId = session.member.id;
+  const queryClient = useQueryClient();
+  const lastAccountScope = useRef<string>(`${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`);
+  const currentAccountScope = `${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`;
+  const accountSwitched = lastAccountScope.current !== currentAccountScope;
+  const offline = useOffline();
+  const online = !offline;
+  // 현재 마운트·연결 세대. 마운트마다 1에서 시작하고 연결 상태나 계정·공간이 바뀌면 증가한다.
+  // 각 (계정·공간·필터)의 첫 쪽과 채널 목록 확인이 현재 세대에서 성공해야만 재알림을 허용한다(High 1).
+  const [connectionEpoch, setConnectionEpoch] = useState(1);
+  const connectionEpochRef = useRef(1);
+  const onlineRef = useRef(online);
+  onlineRef.current = online;
+  const prevOnlineRef = useRef(online);
+  const onlineChanged = prevOnlineRef.current !== online;
+  const accountScopeRef = useRef(currentAccountScope);
+  accountScopeRef.current = currentAccountScope;
+  const [verifiedFilterEpochs, setVerifiedFilterEpochs] = useState<ReadonlyMap<string, number>>(
+    () => new Map()
+  );
+  const verifiedFilterEpochsRef = useRef<Map<string, number>>(new Map());
+  const [channelsVerifiedEpoch, setChannelsVerifiedEpoch] = useState(0);
+  const channelsVerifiedEpochRef = useRef(0);
+  const reverifyInboxRequestedRef = useRef<Map<string, number>>(new Map());
+  const channelsReverifyRequestedEpochRef = useRef(0);
+  const channelsReverifyFlightRef = useRef(false);
+  const [lostChannelsVersion, setLostChannelsVersion] = useState(0);
+  useEffect(() => {
+    if (lastAccountScope.current !== currentAccountScope) {
+      lastAccountScope.current = currentAccountScope;
+      connectionEpochRef.current += 1;
+      const nextEpoch = connectionEpochRef.current;
+      verifiedFilterEpochsRef.current = new Map();
+      channelsVerifiedEpochRef.current = 0;
+      reverifyInboxRequestedRef.current = new Map();
+      channelsReverifyRequestedEpochRef.current = 0;
+      channelsReverifyFlightRef.current = false;
+      setConnectionEpoch(nextEpoch);
+      setVerifiedFilterEpochs(new Map());
+      setChannelsVerifiedEpoch(0);
+      queryClient.removeQueries({ queryKey: ["inbox"] });
+    }
+  }, [currentAccountScope, queryClient]);
+  useEffect(() => {
+    if (prevOnlineRef.current === online) return;
+    prevOnlineRef.current = online;
+    connectionEpochRef.current += 1;
+    const nextEpoch = connectionEpochRef.current;
+    channelsReverifyFlightRef.current = false;
+    setConnectionEpoch(nextEpoch);
+  }, [online]);
   const context = useFeedContext();
   const formatMessage = useFormatMessage();
+  const channelsQuery = useChannels(workspaceId);
   const tasksProvided = isSurfaceProvided("approvals");
   const needsAction = useNeedsAction(tasksProvided);
   const surface = useInboxSurface();
@@ -269,45 +372,355 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   // 읽음 위치(read-state 투영): 사이드바가 이미 든 같은 쿼리라 요청이 늘지 않는다. 항목의 점은 이 위치와 합쳐 정한다.
   const readStates = useReadStates(workspaceId);
   const serverFilter = toServerFilter(filter);
+  const currentFilterKey = `${currentAccountScope}|${serverFilter}`;
   const query = useInfiniteQuery({
     queryKey: ["inbox", workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      fetchInbox(workspaceId, {
-        filter: serverFilter,
-        limit: PAGE_SIZE,
-        ...(pageParam === undefined ? {} : { cursor: pageParam }),
-      }),
+    queryFn: async ({ pageParam }) => {
+      const startedEpoch = connectionEpochRef.current;
+      const startedScope = `${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`;
+      const startedFilterKey = `${startedScope}|${serverFilter}`;
+      if (pageParam === undefined) {
+        reverifyInboxRequestedRef.current.set(startedFilterKey, startedEpoch);
+      }
+      try {
+        const page = await fetchInbox(workspaceId, {
+          filter: serverFilter,
+          limit: PAGE_SIZE,
+          ...(pageParam === undefined ? {} : { cursor: pageParam }),
+        });
+        if (
+          pageParam === undefined &&
+          onlineRef.current &&
+          startedEpoch === connectionEpochRef.current &&
+          startedScope === accountScopeRef.current
+        ) {
+          const next = new Map(verifiedFilterEpochsRef.current);
+          next.set(startedFilterKey, startedEpoch);
+          verifiedFilterEpochsRef.current = next;
+          setVerifiedFilterEpochs(next);
+        }
+        return page;
+      } catch (error) {
+        if (pageParam === undefined && verifiedFilterEpochsRef.current.has(startedFilterKey)) {
+          const next = new Map(verifiedFilterEpochsRef.current);
+          next.delete(startedFilterKey);
+          verifiedFilterEpochsRef.current = next;
+          setVerifiedFilterEpochs(next);
+        }
+        throw error;
+      }
+    },
     getNextPageParam: (last: ServerInboxPage) => last.nextCursor ?? undefined,
     enabled: serverOn,
     staleTime: STALE_MS,
   });
 
-  const serverEntries = useMemo(() => {
-    const nowMs = Date.now();
-    const out: MailboxEntry[] = [];
-    for (const page of query.data?.pages ?? []) {
-      for (const item of page.items) {
-        const resolved = context.labelFor(item.channel.id);
-        const unresolved = resolved === item.channel.id.slice(0, 8);
-        out.push(
-          serverEntry(item, {
-            formatMessage,
-            channelLabel:
-              unresolved && item.channel.name !== null
-                ? `#${item.channel.name}`
-                : resolved,
-            place: context.placeFor(item.channel.id, item.channel),
-            actor: context.actorFor(item.actorMemberId),
-            nowMs,
-            lastReadSeq: readStates.byChannel.get(idKey(item.channel.id))?.lastReadSeq,
-          })
-        );
+  // 채널 조회가 실패하면 현재 세대의 채널 확인을 즉시 무효화한다(High 1).
+  useEffect(() => {
+    if (channelsQuery.isError && channelsVerifiedEpochRef.current !== 0) {
+      channelsVerifiedEpochRef.current = 0;
+      setChannelsVerifiedEpoch(0);
+    }
+  }, [channelsQuery.isError]);
+
+  // 마운트(재진입)·필터 전환·재연결 시 현재 세대의 첫 쪽과 채널 확인이 아직 없으면
+  // 캐시가 15초 안이어도 새 확인 요청을 보낸다(High 1).
+  useEffect(() => {
+    if (!online || accountSwitched) return;
+    if (verifiedFilterEpochs.get(currentFilterKey) !== connectionEpoch) {
+      if (surface.isError) {
+        const surfaceKey = `${currentAccountScope}|__surface__`;
+        if (reverifyInboxRequestedRef.current.get(surfaceKey) !== connectionEpoch) {
+          reverifyInboxRequestedRef.current.set(surfaceKey, connectionEpoch);
+          void surface.refetch();
+        }
+      } else if (
+        serverOn &&
+        surface.data === "present" &&
+        query.status !== "pending" &&
+        !query.isFetching &&
+        queryClient.isFetching({
+          queryKey: ["inbox", workspaceId, serverFilter],
+          exact: true,
+        }) === 0 &&
+        reverifyInboxRequestedRef.current.get(currentFilterKey) !== connectionEpoch
+      ) {
+        reverifyInboxRequestedRef.current.set(currentFilterKey, connectionEpoch);
+        void query.refetch();
       }
     }
-    return out;
-    // 시각 라벨은 데이터가 바뀔 때 다시 그려진다(now는 의존에 넣지 않는다).
-  }, [query.data, context, readStates.byChannel, formatMessage]);
+    if (
+      typeof channelsQuery.refetch === "function" &&
+      channelsVerifiedEpoch !== connectionEpoch &&
+      channelsReverifyRequestedEpochRef.current !== connectionEpoch &&
+      !channelsReverifyFlightRef.current
+    ) {
+      channelsReverifyRequestedEpochRef.current = connectionEpoch;
+      channelsReverifyFlightRef.current = true;
+      const reqEpoch = connectionEpochRef.current;
+      const reqScope = accountScopeRef.current;
+      void channelsQuery.refetch().then(
+        (res) => {
+          channelsReverifyFlightRef.current = false;
+          if (
+            !res.isError &&
+            onlineRef.current &&
+            reqEpoch === connectionEpochRef.current &&
+            reqScope === accountScopeRef.current
+          ) {
+            channelsVerifiedEpochRef.current = reqEpoch;
+            setChannelsVerifiedEpoch(reqEpoch);
+          } else if (res.isError) {
+            channelsVerifiedEpochRef.current = 0;
+            setChannelsVerifiedEpoch(0);
+          }
+        },
+        () => {
+          channelsReverifyFlightRef.current = false;
+          channelsVerifiedEpochRef.current = 0;
+          setChannelsVerifiedEpoch(0);
+        }
+      );
+    }
+  }, [
+    online,
+    accountSwitched,
+    serverOn,
+    surface,
+    query,
+    queryClient,
+    workspaceId,
+    serverFilter,
+    currentAccountScope,
+    currentFilterKey,
+    connectionEpoch,
+    verifiedFilterEpochs,
+    channelsQuery,
+    channelsVerifiedEpoch,
+  ]);
+
+  const activeChannelIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const ch of channelsQuery.groups.channels) ids.add(idKey(ch.id));
+    for (const ch of channelsQuery.groups.dms) ids.add(idKey(ch.id));
+    return ids;
+  }, [channelsQuery.groups]);
+  const channelsLoaded =
+    !channelsQuery.isPending &&
+    !channelsQuery.isError &&
+    channelsQuery.data !== undefined;
+  const channelsNeedsRefetchVerification = typeof channelsQuery.refetch === "function";
+  const channelsVerified =
+    channelsLoaded &&
+    (!channelsNeedsRefetchVerification || channelsVerifiedEpoch === connectionEpoch);
+  const inboxVerified = verifiedFilterEpochs.get(currentFilterKey) === connectionEpoch;
+  const readStatesFailed = readStates.isError === true;
+  const accessVerified =
+    online &&
+    !onlineChanged &&
+    !accountSwitched &&
+    surface.data === "present" &&
+    !surface.isError &&
+    !query.isError &&
+    !channelsQuery.isError &&
+    !readStatesFailed &&
+    inboxVerified &&
+    channelsVerified;
+
+  // 확인된 접근 상실 채널은 재허용이 확인될 때까지(오프라인·조회 거절·재진입 포함) 유지한다(High 2).
+  const storedLostChannelIds = lostChannelSetFor(queryClient, currentAccountScope);
+  const rawRenotifyChannelKey =
+    query.data?.pages[0]?.mentionRenotify !== undefined &&
+    query.data?.pages[0]?.mentionRenotify !== null
+      ? idKey(query.data.pages[0].mentionRenotify.channelId)
+      : null;
+  const canClearLostChannels =
+    online && !onlineChanged && !accountSwitched && channelsVerified && !channelsQuery.isError;
+  const effectiveLostChannelIds = useMemo(() => {
+    const next = new Set<string>();
+    for (const chId of storedLostChannelIds) {
+      if (canClearLostChannels && activeChannelIds.has(chId)) {
+        continue;
+      }
+      next.add(chId);
+    }
+    if (
+      !accountSwitched &&
+      channelsLoaded &&
+      rawRenotifyChannelKey !== null &&
+      !activeChannelIds.has(rawRenotifyChannelKey)
+    ) {
+      next.add(rawRenotifyChannelKey);
+    }
+    return next;
+  }, [
+    storedLostChannelIds,
+    canClearLostChannels,
+    activeChannelIds,
+    accountSwitched,
+    channelsLoaded,
+    rawRenotifyChannelKey,
+    lostChannelsVersion,
+  ]);
+  useEffect(() => {
+    if (accountSwitched) return;
+    let changed = false;
+    if (
+      channelsLoaded &&
+      rawRenotifyChannelKey !== null &&
+      !activeChannelIds.has(rawRenotifyChannelKey) &&
+      !storedLostChannelIds.has(rawRenotifyChannelKey)
+    ) {
+      storedLostChannelIds.add(rawRenotifyChannelKey);
+      changed = true;
+    }
+    if (canClearLostChannels) {
+      for (const chId of Array.from(storedLostChannelIds)) {
+        if (activeChannelIds.has(chId)) {
+          storedLostChannelIds.delete(chId);
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      setLostChannelsVersion((v) => v + 1);
+    }
+  }, [
+    accountSwitched,
+    channelsLoaded,
+    rawRenotifyChannelKey,
+    activeChannelIds,
+    canClearLostChannels,
+    storedLostChannelIds,
+  ]);
+
+  // 만료 시각이 되면 화면이 열려 있는 동안에도 재알림을 즉시 숨기도록 한 번만 예약한다.
+  const rawRenotifyExpiresAtMs = query.data?.pages[0]?.mentionRenotify?.expiresAtMs ?? null;
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (rawRenotifyExpiresAtMs === null) return;
+    const delayMs = rawRenotifyExpiresAtMs - Date.now();
+    if (delayMs <= 0) return;
+    const waitMs = Math.min(delayMs, 2_147_483_000);
+    const timer = setTimeout(() => {
+      setExpiryTick((tick) => tick + 1);
+    }, waitMs);
+    return () => clearTimeout(timer);
+  }, [rawRenotifyExpiresAtMs, expiryTick]);
+
+  const { serverEntries, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched } = useMemo(() => {
+    const nowMs = Date.now();
+    const pages = query.data?.pages ?? [];
+    const allItems = pages.flatMap((page) => page.items);
+    const rawRenotify = pages[0]?.mentionRenotify;
+    const visibility = accountSwitched
+      ? null
+      : evaluateMentionRenotifyVisibility({
+          source: serverOn ? "server" : "probing",
+          renotify: rawRenotify,
+          filter,
+          nowMs,
+          items: allItems,
+          readStatesByChannel: readStates.byChannel,
+          activeChannelIds,
+          channelsLoaded,
+          online,
+          accessVerified,
+          confirmedAccessLostChannelIds: effectiveLostChannelIds,
+        });
+    const visible = visibility?.visible ?? null;
+    const listExclusion = visibility?.excludeFromList ?? null;
+
+    const out: MailboxEntry[] = [];
+    for (const item of allItems) {
+      const resolved = context.labelFor(item.channel.id);
+      const unresolved = resolved === item.channel.id.slice(0, 8);
+      out.push(
+        serverEntry(item, {
+          formatMessage,
+          channelLabel:
+            unresolved && item.channel.name !== null
+              ? `#${item.channel.name}`
+              : resolved,
+          place: context.placeFor(item.channel.id, item.channel),
+          actor: context.actorFor(item.actorMemberId),
+          nowMs,
+          lastReadSeq: readStates.byChannel.get(idKey(item.channel.id))?.lastReadSeq,
+        })
+      );
+    }
+
+    let renotifyView: MentionRenotifyMailboxView | null = null;
+    if (visible !== null) {
+      const { renotify, matchedItem } = visible;
+      if (matchedItem !== null) {
+        const resolved = context.labelFor(matchedItem.channel.id);
+        const unresolved = resolved === matchedItem.channel.id.slice(0, 8);
+        const entry = serverEntry(matchedItem, {
+          formatMessage,
+          channelLabel:
+            unresolved && matchedItem.channel.name !== null
+              ? `#${matchedItem.channel.name}`
+              : resolved,
+          place: context.placeFor(matchedItem.channel.id, matchedItem.channel),
+          actor: context.actorFor(matchedItem.actorMemberId),
+          nowMs,
+          lastReadSeq: readStates.byChannel.get(idKey(matchedItem.channel.id))?.lastReadSeq,
+        });
+        renotifyView = { renotify, entry };
+      } else {
+        const channelLabel = context.labelFor(renotify.channelId);
+        const place = context.placeFor(renotify.channelId);
+        const actor = context.actorFor(renotify.requesterMemberId);
+        renotifyView = {
+          renotify,
+          entry: {
+            key: `inbox:${renotify.inboxItemId.toLowerCase()}`,
+            itemId: renotify.inboxItemId,
+            kind: "mention",
+            reasons: ["mention"],
+            channelId: renotify.channelId,
+            channelLabel,
+            typeLabel: formatMessage("inbox.mailboxType.mention", { channel: channelLabel }),
+            source: mailboxSource("mention", place, false),
+            actor: actorToken(actor),
+            actorMemberId: renotify.requesterMemberId,
+            actorIsAgent: actor.isAgent,
+            preview: formatMessage("inbox.renotify.previewFallback"),
+            atMs: renotify.requestedAtMs,
+            timeLabel: relativeLabel(formatMessage, renotify.requestedAtMs, nowMs),
+            unread: true,
+            unreadCount: 0,
+            messageId: renotify.messageId,
+            reason: formatMessage("inbox.reason.mentionServer"),
+          },
+        };
+      }
+    }
+
+    return {
+      serverEntries: excludeRenotifiedEntry(out, listExclusion, effectiveLostChannelIds),
+      mentionRenotify: renotifyView,
+      mentionRenotifyExclusion: listExclusion,
+      mentionRenotifyMatched: visible?.matchedItem !== null && visible !== null,
+    };
+    // 시각 라벨은 데이터가 바뀔 때 다시 그려지며, 만료 시각에는 `expiryTick`이 한 번 깨운다.
+  }, [
+    query.data,
+    serverOn,
+    accountSwitched,
+    filter,
+    context,
+    readStates.byChannel,
+    activeChannelIds,
+    channelsLoaded,
+    online,
+    accessVerified,
+    effectiveLostChannelIds,
+    expiryTick,
+    formatMessage,
+  ]);
 
   // 목록은 안 읽음이라는데 읽음 위치는 이미 지난 항목: 목록이 위치 전진 전의 스냅샷이다. 점은 위 규칙이 이미 껐고, 서버가 센
   // 안 읽음 수에서는 이 항목들을 뺀다(같은 사실을 수에도 쓴다). 다시 읽으면 서버가 둘 다 맞게 돌려준다.
@@ -334,6 +747,36 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     reread: rereadStale,
   });
 
+  // 첫 쪽에 원문 멘션 줄이 없어 순번을 모를 때, 해당 채널 읽음 위치가 전진하면 서버에 다시 확인한다.
+  const unmatchedRenotifyRead = useMemo(() => {
+    if (mentionRenotify === null || mentionRenotifyMatched) return null;
+    const seq =
+      readStates.byChannel.get(idKey(mentionRenotify.renotify.channelId))
+        ?.lastReadSeq ?? null;
+    return {
+      itemId: idKey(mentionRenotify.renotify.inboxItemId),
+      seq,
+    };
+  }, [mentionRenotify, mentionRenotifyMatched, readStates.byChannel]);
+  const seenUnmatchedReadRef = useRef<{ itemId: string; seq: number | null } | null>(null);
+  useEffect(() => {
+    if (!serverOn || !online || unmatchedRenotifyRead === null) {
+      seenUnmatchedReadRef.current = null;
+      return;
+    }
+    const prev = seenUnmatchedReadRef.current;
+    if (prev === null || prev.itemId !== unmatchedRenotifyRead.itemId) {
+      seenUnmatchedReadRef.current = unmatchedRenotifyRead;
+      return;
+    }
+    const nextSeq = unmatchedRenotifyRead.seq;
+    if (nextSeq !== null && (prev.seq === null || nextSeq > prev.seq)) {
+      if (query.isFetching) return;
+      seenUnmatchedReadRef.current = unmatchedRenotifyRead;
+      rereadStale();
+    }
+  }, [serverOn, online, unmatchedRenotifyRead, query.isFetching, rereadStale]);
+
   const entries = useMemo(() => {
     const tasks = needsAction.items
       .map((item) => taskEntry(formatMessage, item, Date.now()))
@@ -345,8 +788,33 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const refetchServer = useCallback(() => {
     if (surface.isError) void surface.refetch();
     else void query.refetch();
+    if (typeof channelsQuery.refetch === "function") {
+      const reqEpoch = connectionEpochRef.current;
+      const reqScope = accountScopeRef.current;
+      channelsReverifyRequestedEpochRef.current = reqEpoch;
+      void channelsQuery.refetch().then(
+        (res) => {
+          if (
+            !res.isError &&
+            onlineRef.current &&
+            reqEpoch === connectionEpochRef.current &&
+            reqScope === accountScopeRef.current
+          ) {
+            channelsVerifiedEpochRef.current = reqEpoch;
+            setChannelsVerifiedEpoch(reqEpoch);
+          } else if (res.isError) {
+            channelsVerifiedEpochRef.current = 0;
+            setChannelsVerifiedEpoch(0);
+          }
+        },
+        () => {
+          channelsVerifiedEpochRef.current = 0;
+          setChannelsVerifiedEpoch(0);
+        }
+      );
+    }
     needsAction.refetch();
-  }, [surface, query, needsAction]);
+  }, [surface, query, channelsQuery, needsAction]);
 
   if (absent) return { ...composed, source: "composed" };
 
@@ -356,6 +824,9 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   return {
     source: serverOn ? "server" : "probing",
     entries: listed ? entries : [],
+    mentionRenotify: listed && online && accessVerified ? mentionRenotify : null,
+    mentionRenotifyExclusion: listed ? mentionRenotifyExclusion : null,
+    suppressedChannelIds: effectiveLostChannelIds,
     serverUnreadCount: serverUnreadOf(query.data?.pages[0]?.unreadCount, staleItems.length),
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
@@ -604,6 +1075,7 @@ function useComposedMailbox(
 
   return {
     source: "composed",
+    mentionRenotify: null,
     serverUnreadCount: null,
     hasMore: false,
     isFetchingMore: false,
@@ -647,13 +1119,19 @@ function patchItemRead(
   unreadCount: number
 ): InboxCache | undefined {
   if (data === undefined) return data;
+  const target = itemId.toLowerCase();
   return {
     ...data,
     pages: data.pages.map((page, index) => ({
       ...page,
       unreadCount: index === 0 ? unreadCount : page.unreadCount,
+      mentionRenotify:
+        page.mentionRenotify !== undefined &&
+        page.mentionRenotify.inboxItemId.toLowerCase() === target
+          ? undefined
+          : page.mentionRenotify,
       items: page.items.map((item) =>
-        item.id.toLowerCase() === itemId.toLowerCase() && item.readAtMs === null
+        item.id.toLowerCase() === target && item.readAtMs === null
           ? { ...item, readAtMs }
           : item
       ),

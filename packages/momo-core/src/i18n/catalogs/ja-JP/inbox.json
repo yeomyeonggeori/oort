@@ -7,5 +7,10 @@
   "inbox.row.sourceApproval": "承認リクエスト · {channel}",
   "inbox.row.sourceExpressionSet": "スタンプセット · {channel}",
   "inbox.row.sourceAgent": "エージェント · {channel}",
-  "inbox.row.sourceWorkAssigned": "タスク · 自分宛て"
+  "inbox.row.sourceWorkAssigned": "タスク · 自分宛て",
+  "inbox.renotify.sectionTitle": "再通知",
+  "inbox.renotify.sourceMention": "メンション · {channel}",
+  "inbox.renotify.metaLine": "{name} さんがもう一度通知しました · {time}",
+  "inbox.renotify.previewFallback": "メンションされたメッセージを開きます",
+  "inbox.renotify.rowAriaLabel": "{section}、{actor}、{source}、{time}、{preview}、{meta}"
 }

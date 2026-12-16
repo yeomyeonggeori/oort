@@ -7,5 +7,10 @@
   "inbox.row.sourceApproval": "Solicitud de aprobación · {channel}",
   "inbox.row.sourceExpressionSet": "Paquete de emoticonos · {channel}",
   "inbox.row.sourceAgent": "Agente · {channel}",
-  "inbox.row.sourceWorkAssigned": "Trabajo · Asignado a mí"
+  "inbox.row.sourceWorkAssigned": "Trabajo · Asignado a mí",
+  "inbox.renotify.sectionTitle": "Avisado de nuevo",
+  "inbox.renotify.sourceMention": "Mención · {channel}",
+  "inbox.renotify.metaLine": "{name} te avisó una vez más · {time}",
+  "inbox.renotify.previewFallback": "Ir al mensaje donde te mencionaron",
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
 }
