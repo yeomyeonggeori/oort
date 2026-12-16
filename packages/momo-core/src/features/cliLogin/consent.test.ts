@@ -91,6 +91,9 @@ function wirePreview(overrides: Record<string, unknown> = {}): Record<string, un
     role: "owner",
     deviceName: "oort CLI · macOS",
     requestedScopes: [...CLI_SCOPES],
+    approvableScopes: [...CLI_SCOPES],
+    cappedScopes: [],
+    roleDeniedScopes: [],
     canSend: true,
     expiresAtMs: 1_000_000,
     accessMinutes: 15,
@@ -154,9 +157,21 @@ describe("parseCliConsentPreview", () => {
           "dev:inbox:read",
           "dev:channels:read",
         ],
+        approvableScopes: [
+          "dev:inbox:read",
+          "dev:admin",
+          "dev:identity",
+          "dev:channels:read",
+        ],
+        canSend: false,
       })
     );
     expect(parsed.requestedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:inbox:read",
+    ]);
+    expect(parsed.approvableScopes).toEqual([
       "dev:identity",
       "dev:channels:read",
       "dev:inbox:read",
@@ -165,11 +180,17 @@ describe("parseCliConsentPreview", () => {
 
   it("아는 범위가 하나도 없으면 읽지 못한 응답이다", () => {
     expect(() =>
-      parseCliConsentPreview(wirePreview({ requestedScopes: ["dev:admin"] }))
+      parseCliConsentPreview(
+        wirePreview({
+          requestedScopes: ["dev:admin"],
+          approvableScopes: [],
+          canSend: false,
+        })
+      )
     ).toThrow(WireShapeError);
   });
 
-  it("보내기는 서버가 허락했고 요청에 쓰기가 있을 때만 고를 수 있다", () => {
+  it("보내기는 서버가 허락했고 승인 가능 범위에 쓰기가 있을 때만 true이고 서로 다르면 던진다", () => {
     const readOnly = [
       "dev:identity",
       "dev:channels:read",
@@ -177,13 +198,19 @@ describe("parseCliConsentPreview", () => {
       "dev:inbox:read",
     ];
     expect(
-      parseCliConsentPreview(wirePreview({ requestedScopes: readOnly, canSend: true }))
-        .canSend
-    ).toBe(false);
-    expect(
-      parseCliConsentPreview(wirePreview({ canSend: false })).canSend
+      parseCliConsentPreview(
+        wirePreview({ requestedScopes: readOnly, approvableScopes: readOnly, canSend: false })
+      ).canSend
     ).toBe(false);
     expect(parseCliConsentPreview(wirePreview({ canSend: true })).canSend).toBe(true);
+    expect(() =>
+      parseCliConsentPreview(
+        wirePreview({ requestedScopes: readOnly, approvableScopes: readOnly, canSend: true })
+      )
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseCliConsentPreview(wirePreview({ canSend: false }))
+    ).toThrow(WireShapeError);
   });
 
   it.each([
@@ -191,7 +218,11 @@ describe("parseCliConsentPreview", () => {
     "serverHost",
     "workspaceName",
     "memberDisplayName",
+    "role",
     "requestedScopes",
+    "approvableScopes",
+    "cappedScopes",
+    "roleDeniedScopes",
     "canSend",
     "expiresAtMs",
     "accessMinutes",
@@ -221,17 +252,23 @@ describe("parseCliConsentPreview", () => {
     expect(parseCliConsentPreview(wire).deviceName).toBeNull();
   });
 
-  it("모르는 역할은 role이 null이고 역할 말도 비운다", () => {
+  it("알려진 역할만 받고 모르거나 빠진 역할은 WireShapeError 로 거절한다", () => {
     expect(parseCliConsentPreview(wirePreview({ role: "admin" })).role).toBe("admin");
     expect(cliConsentRoleLabel(parseCliConsentPreview(wirePreview({ role: "admin" })))).toBe("관리자");
-    expect(parseCliConsentPreview(wirePreview({ role: "guest" })).role).toBe("guest");
-    expect(cliConsentRoleLabel(parseCliConsentPreview(wirePreview({ role: "guest" })))).toBe("게스트");
-    expect(parseCliConsentPreview(wirePreview({ role: "root" })).role).toBeNull();
-    expect(cliConsentRoleLabel(parseCliConsentPreview(wirePreview({ role: "root" })))).toBeNull();
-    expect(parseCliConsentPreview(wirePreview({ role: "__proto__" })).role).toBeNull();
+    const guestWire = wirePreview({
+      role: "guest",
+      approvableScopes: [...CLI_READ_ONLY_SCOPES],
+      roleDeniedScopes: CLI_SCOPES.filter((s) => !CLI_READ_ONLY_SCOPES.includes(s)),
+      canSend: false,
+    });
+    expect(parseCliConsentPreview(guestWire).role).toBe("guest");
+    expect(cliConsentRoleLabel(parseCliConsentPreview(guestWire))).toBe("게스트");
+    expect(() => parseCliConsentPreview(wirePreview({ role: "root" }))).toThrow(WireShapeError);
+    expect(() => parseCliConsentPreview(wirePreview({ role: "__proto__" }))).toThrow(WireShapeError);
     const wire = wirePreview();
     delete wire.role;
-    expect(parseCliConsentPreview(wire).role).toBeNull();
+    expect(() => parseCliConsentPreview(wire)).toThrow(WireShapeError);
+    expect(cliConsentRoleLabel({ role: null })).toBeNull();
     expect("roleLabel" in parseCliConsentPreview(wirePreview())).toBe(false);
   });
 });
@@ -293,9 +330,14 @@ describe("허용 범위 프리셋", () => {
   });
 
   it("보낼 수 없는 요청에서는 읽기와 보내기가 이유와 함께 막힌다", () => {
+    const withoutWrite = CLI_SCOPES.filter((scope) => scope !== WRITE);
     const blocked = cliScopePresetChoices(formatMessage, {
+      role: "owner",
       canSend: false,
-      requestedScopes: [...CLI_SCOPES],
+      requestedScopes: withoutWrite,
+      approvableScopes: withoutWrite,
+      cappedScopes: [],
+      roleDeniedScopes: [],
     });
     expect(blocked.map((choice) => choice.id)).toEqual(["read", "read-send", "custom"]);
     expect(blocked[0]?.disabled).toBeUndefined();
@@ -304,8 +346,12 @@ describe("허용 범위 프리셋", () => {
     expect(blocked[1]?.detail).toBe("이 로그인 요청에는 메시지 보내기가 들어 있지 않아서 고를 수 없어요.");
     expect(blocked[2]?.disabled).toBeUndefined();
     const open = cliScopePresetChoices(formatMessage, {
+      role: "owner",
       canSend: true,
       requestedScopes: [...CLI_SCOPES],
+      approvableScopes: [...CLI_SCOPES],
+      cappedScopes: [],
+      roleDeniedScopes: [],
     });
     expect(open[1]?.disabled).toBeUndefined();
     expect(open[1]?.detail).not.toBe(ko(CLI_PRESET_SEND_UNAVAILABLE_KEY));
@@ -319,8 +365,12 @@ describe("허용 범위 프리셋", () => {
       "dev:messages:write",
     ];
     const [read, readSend] = cliScopePresetChoices(formatMessage, {
+      role: "owner",
       canSend: true,
       requestedScopes: requested,
+      approvableScopes: requested,
+      cappedScopes: [],
+      roleDeniedScopes: [],
     });
     const all = koScopes([...CLI_SCOPES]);
     const [identity, channels, messages, write, inbox] = [
@@ -672,15 +722,25 @@ describe("cliConsentRoleLabel (#6473)", () => {
       ["member", "Member"],
       ["guest", "Guest"],
     ] as const) {
-      const parsed = parseCliConsentPreview(wirePreview({ role }));
+      const overrides =
+        role === "guest"
+          ? {
+              role,
+              approvableScopes: [...CLI_READ_ONLY_SCOPES],
+              roleDeniedScopes: CLI_SCOPES.filter((s) => !CLI_READ_ONLY_SCOPES.includes(s)),
+              canSend: false,
+            }
+          : { role };
+      const parsed = parseCliConsentPreview(wirePreview(overrides));
       expect(parsed.role).toBe(role);
       const label = cliConsentRoleLabel(parsed, en);
       expect(label).toBe(expected);
       expect(label).not.toMatch(/[가-힣]/);
     }
-    const unknown = parseCliConsentPreview(wirePreview({ role: "custom_role" }));
-    expect(unknown.role).toBeNull();
-    expect(cliConsentRoleLabel(unknown, en)).toBeNull();
+    expect(() => parseCliConsentPreview(wirePreview({ role: "custom_role" }))).toThrow(
+      WireShapeError
+    );
+    expect(cliConsentRoleLabel({ role: null }, en)).toBeNull();
   });
 });
 
@@ -709,7 +769,7 @@ describe("허용할 범위 고르기 · 상한 대조 · 게스트 · 계약 전
         ],
         cappedScopes: ["dev:messages:write", "dev:dms:open"],
         roleDeniedScopes: [],
-        canSend: true,
+        canSend: false,
       })
     );
     expect(parsed.requestedScopes).toEqual([
@@ -866,8 +926,10 @@ describe("허용할 범위 고르기 · 상한 대조 · 게스트 · 계약 전
       wirePreview({
         role: "guest",
         requestedScopes: [...CLI_SCOPES],
-        approvableScopes: [...CLI_SCOPES],
-        canSend: true,
+        approvableScopes: [...CLI_READ_ONLY_SCOPES],
+        cappedScopes: [],
+        roleDeniedScopes: CLI_SCOPES.filter((s) => !CLI_READ_ONLY_SCOPES.includes(s)),
+        canSend: false,
       })
     );
     expect(guest.canSend).toBe(false);
@@ -970,6 +1032,120 @@ describe("허용할 범위 고르기 · 상한 대조 · 게스트 · 계약 전
       expect(text).toBe(ko(CLI_CONSENT_SCOPE_CHANGED_KEY));
       expect(text).not.toContain("server sentence");
     }
+  });
+
+  it("정책 배열이나 유효한 역할이 빠지거나 보내기 판정이 충돌하면 파서와 코어 판정이 모두 fail-closed 로 막는다", () => {
+    // (1) 세 정책 배열이 전부 빠진 옛 응답은 canSend: false 여도 요청 목록을 허용으로 간주하지 않고 던진다.
+    const legacyNoPolicy = wirePreview({ canSend: false });
+    delete legacyNoPolicy.approvableScopes;
+    delete legacyNoPolicy.cappedScopes;
+    delete legacyNoPolicy.roleDeniedScopes;
+    expect(() => parseCliConsentPreview(legacyNoPolicy)).toThrow(WireShapeError);
+
+    // (2) 보내기 판정 충돌: approvableScopes 에 쓰기가 있는데 canSend: false.
+    expect(() =>
+      parseCliConsentPreview(
+        wirePreview({
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_SCOPES],
+          cappedScopes: [],
+          roleDeniedScopes: [],
+          canSend: false,
+        })
+      )
+    ).toThrow(WireShapeError);
+
+    // (3) 보내기 판정 충돌: 쓰기가 상한/역할에 막혀 approvableScopes 에 없는데 canSend: true.
+    expect(() =>
+      parseCliConsentPreview(
+        wirePreview({
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_READ_ONLY_SCOPES],
+          cappedScopes: ["dev:messages:write"],
+          roleDeniedScopes: [],
+          canSend: true,
+        })
+      )
+    ).toThrow(WireShapeError);
+
+    // (4) 게스트인데 쓰기 허용/canSend: true 를 싣는 모순 응답도 거절한다.
+    expect(() =>
+      parseCliConsentPreview(
+        wirePreview({
+          role: "guest",
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_SCOPES],
+          cappedScopes: [],
+          roleDeniedScopes: [],
+          canSend: true,
+        })
+      )
+    ).toThrow(WireShapeError);
+    expect(() =>
+      parseCliConsentPreview(
+        wirePreview({
+          role: "guest",
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_SCOPES],
+          cappedScopes: [],
+          roleDeniedScopes: [],
+          canSend: false,
+        })
+      )
+    ).toThrow(WireShapeError);
+
+    // (5) 메모리에서 코어 판정 함수를 직접 불러도 정책 배열 누락 · 역할 무효 · 보내기 충돌은 승인 0건이다.
+    const missingPolicy = {
+      role: "owner" as const,
+      requestedScopes: [...CLI_SCOPES],
+      canSend: false,
+    };
+    expect(cliHasApprovableScope(missingPolicy)).toBe(false);
+    expect(cliScopeGroupState(missingPolicy, "read")).not.toBe("allowed");
+    expect(cliScopeGroupState(missingPolicy, "search")).not.toBe("allowed");
+    expect(cliScopeGroupState(missingPolicy, "members")).not.toBe("allowed");
+    expect(
+      cliGrantedScopesForPreview(missingPolicy, "custom", ["read", "search", "reactions", "dms", "members"])
+    ).toEqual([]);
+    expect(cliGrantedScopesForPreview(missingPolicy, "read")).toEqual([]);
+
+    const sendConflict = {
+      role: "owner" as const,
+      requestedScopes: [...CLI_SCOPES],
+      approvableScopes: [...CLI_SCOPES],
+      cappedScopes: [] as CliScope[],
+      roleDeniedScopes: [] as CliScope[],
+      canSend: false,
+    };
+    expect(cliHasApprovableScope(sendConflict)).toBe(false);
+    expect(cliScopeGroupState(sendConflict, "send")).not.toBe("allowed");
+    expect(cliGrantedScopesForPreview(sendConflict, "custom", ["read", "send"])).toEqual([]);
+    expect(cliGrantedScopesForPreview(sendConflict, "read")).toEqual([]);
+    const conflictPresets = cliScopePresetChoices(formatMessage, sendConflict);
+    expect(conflictPresets.every((choice) => choice.disabled === true)).toBe(true);
+
+    const invalidRole = {
+      ...preview(),
+      role: null,
+    };
+    expect(cliHasApprovableScope(invalidRole)).toBe(false);
+    expect(cliGrantedScopesForPreview(invalidRole, "read")).toEqual([]);
+
+    // (6) 화면 selector 도 불완전/충돌 데이터로는 폼을 열지 않고 다시 조회로 보낸다.
+    const conflictedData: CliConsentPreview = {
+      ...preview(),
+      canSend: false,
+    };
+    expect(
+      cliConsentScreen({
+        decisionTerminal: null,
+        returning: false,
+        previewPending: false,
+        previewError: null,
+        data: conflictedData,
+        nowMs: 500_000,
+      }).kind
+    ).toBe("retry");
   });
 
   it("새 문구 키 39개가 일곱 언어 사전에 모두 있고 비한국어 사전에 한글이 0자다", () => {

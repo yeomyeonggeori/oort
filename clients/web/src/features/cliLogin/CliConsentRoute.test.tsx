@@ -88,6 +88,9 @@ function wirePreview(overrides: Record<string, unknown> = {}): Record<string, un
     role: "owner",
     deviceName: "oort CLI · macOS",
     requestedScopes: [...CLI_SCOPES],
+    approvableScopes: [...CLI_SCOPES],
+    cappedScopes: [],
+    roleDeniedScopes: [],
     canSend: true,
     expiresAtMs: Date.now() + 9 * 60_000,
     accessMinutes: 15,
@@ -336,6 +339,7 @@ describe("동의 화면: 보여 주는 것", () => {
     handlers.preview = () => ({
       body: wirePreview({
         requestedScopes: ["dev:identity", "dev:channels:read", "dev:messages:read"],
+        approvableScopes: ["dev:identity", "dev:channels:read", "dev:messages:read"],
         canSend: false,
       }),
     });
@@ -353,6 +357,7 @@ describe("동의 화면: 보여 주는 것", () => {
     handlers.preview = () => ({
       body: wirePreview({
         requestedScopes: ["dev:identity", "dev:channels:read", "dev:messages:write"],
+        approvableScopes: ["dev:identity", "dev:channels:read", "dev:messages:write"],
       }),
     });
     mountRoute();
@@ -739,6 +744,13 @@ describe("동의 화면: 영어 화면 역할 이름 (#6473)", () => {
           workspaceName: "Dawn Studio",
           memberDisplayName: "Alex Park",
           role,
+          ...(role === "guest"
+            ? {
+                approvableScopes: [...CLI_READ_ONLY_SCOPES],
+                roleDeniedScopes: CLI_SCOPES.filter((s) => !CLI_READ_ONLY_SCOPES.includes(s)),
+                canSend: false,
+              }
+            : {}),
         }),
       });
       mountRoute({ locale: enLocale });
@@ -862,6 +874,7 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
     typePassword("pw");
     expect(approveButton().getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(approveButton());
+    fireEvent.submit(screen.getByTestId("cli-consent-form"));
     expect(posts(APPROVE_PATH)).toHaveLength(0);
 
     // 멤버 보기만 켜면 읽기는 켜지지 않는다.
@@ -1009,6 +1022,7 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
     typePassword("pw");
     expect(approveButton().getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(approveButton());
+    fireEvent.submit(screen.getByTestId("cli-consent-form"));
     expect(posts(APPROVE_PATH)).toHaveLength(0);
 
     // (4) 취소(거절)
@@ -1126,6 +1140,109 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
     await screen.findByTestId("cli-consent-returning");
     expect(posts(APPROVE_PATH)).toHaveLength(2);
     expect(posts(APPROVE_PATH)[1]?.body?.approvedScopes).toEqual([...CLI_READ_ONLY_SCOPES]);
+  });
+
+  it("필수 정책 배열 · 유효한 역할 누락이나 보내기 판정 충돌 때는 다시 조회로 막고 클릭과 Enter 모두 승인 요청 0회, 정상 응답에서만 선택한 교집합 1회다", async () => {
+    const omit = (keys: readonly string[], overrides: Record<string, unknown> = {}) => {
+      const payload = wirePreview(overrides);
+      for (const key of keys) delete payload[key];
+      return payload;
+    };
+
+    const invalidCases: Array<[string, Record<string, unknown>]> = [
+      ["정책 배열 셋 전부 누락", omit(["approvableScopes", "cappedScopes", "roleDeniedScopes"], { canSend: false })],
+      ["approvableScopes 누락", omit(["approvableScopes"])],
+      ["cappedScopes 누락", omit(["cappedScopes"])],
+      ["roleDeniedScopes 누락", omit(["roleDeniedScopes"])],
+      ["role 누락", omit(["role"])],
+      ["유효하지 않은 role", wirePreview({ role: "root" })],
+      [
+        "approvableScopes 에 보내기 포함 + canSend: false 충돌",
+        wirePreview({
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_SCOPES],
+          cappedScopes: [],
+          roleDeniedScopes: [],
+          canSend: false,
+        }),
+      ],
+      [
+        "approvableScopes 에 보내기 없음 + canSend: true 충돌",
+        wirePreview({
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_READ_ONLY_SCOPES],
+          cappedScopes: ["dev:messages:write"],
+          roleDeniedScopes: [],
+          canSend: true,
+        }),
+      ],
+    ];
+
+    for (const [label, badBody] of invalidCases) {
+      cleanup();
+      requests.length = 0;
+      handlers.preview = () => ({ body: badBody });
+      mountRoute();
+      const banner = await screen.findByTestId("cli-consent-preview-error");
+      expect(banner, label).toBeTruthy();
+      expect(screen.queryByTestId("cli-consent-form"), label).toBeNull();
+      expect(screen.queryByTestId("cli-consent-approve"), label).toBeNull();
+      const retryBtn = screen.getByRole("button", { name: CLI_CONSENT_RETRY_ACTION });
+      fireEvent.keyDown(retryBtn, { key: "Enter", code: "Enter" });
+      fireEvent.click(retryBtn);
+      await waitFor(() =>
+        expect(requests.filter((r) => r.path === PREVIEW_PATH).length, label).toBeGreaterThanOrEqual(2)
+      );
+      expect(posts(APPROVE_PATH), label).toHaveLength(0);
+    }
+
+    // 다시 조회로 정상 응답을 받으면 선택한 교집합으로 Enter/클릭 1회 승인된다.
+    cleanup();
+    requests.length = 0;
+    let calls = 0;
+    handlers.preview = () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          body: omit(["approvableScopes", "cappedScopes", "roleDeniedScopes"], { canSend: false }),
+        };
+      }
+      return {
+        body: wirePreview({
+          role: "member",
+          requestedScopes: [...CLI_SCOPES],
+          approvableScopes: [...CLI_READ_ONLY_SCOPES, "dev:search"],
+          cappedScopes: [
+            "dev:messages:write",
+            "dev:reactions:write",
+            "dev:dms:open",
+            "dev:read-state:write",
+            "dev:members:read",
+          ],
+          roleDeniedScopes: [],
+          canSend: false,
+        }),
+      };
+    };
+    mountRoute();
+    await screen.findByTestId("cli-consent-preview-error");
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: CLI_CONSENT_RETRY_ACTION }));
+    const root = await form();
+    fireEvent.click(radio("custom"));
+    fireEvent.click(checkbox("search"));
+    typePassword("pw");
+    fireEvent.submit(root);
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)).toHaveLength(1);
+    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual([
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:inbox:read",
+      "dev:search",
+    ]);
   });
 
   it("영어 화면(en-US)의 직접 고르기 · 게스트 · 상한 변경 안내에 한글이 0자다", async () => {

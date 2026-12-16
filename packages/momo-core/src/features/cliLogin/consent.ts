@@ -143,8 +143,8 @@ export interface CliConsentPreview {
   serverHost: string;
   workspaceName: string;
   memberDisplayName: string;
-  /** 서버가 보낸 알려진 역할 키. 모르는 역할이면 null. 화면이 현재 언어로 푼다(`cliConsentRoleLabel`). */
-  role: RoleKey | null;
+  /** 서버가 보낸 알려진 역할 키. 유효한 역할이 아니면 파서가 거절한다. 화면이 현재 언어로 푼다(`cliConsentRoleLabel`). */
+  role: RoleKey;
   deviceName: string | null;
   /** 요청이 담은 범위(이 빌드가 아는 것만). 허용할 수 있는 범위의 상한이다. */
   requestedScopes: CliScope[];
@@ -199,16 +199,16 @@ function roleKeyOf(role: string | undefined): RoleKey | null {
 
 /** 동의 화면의 역할 이름. 알려진 역할 키가 있으면 현재 언어 사전에서 푼다. */
 export function cliConsentRoleLabel(
-  preview: Pick<CliConsentPreview, "role">,
+  preview: { role: RoleKey | null },
   formatMessage?: FormatMessage
 ): string | null {
   return preview.role !== null ? roleKeyLabel(preview.role, undefined, formatMessage) : null;
 }
 
 /**
- * preview 한 줄을 이름 붙은 필드로 다시 짓는다 (규율 1). 필수 칸이 하나라도 빠지면
- * 반쯤 그린 화면 대신 `WireShapeError`를 던진다: 신뢰를 내주는 자리라 읽지 못한
- * 필드가 있으면 아무것도 그리지 않는 것이 맞다.
+ * preview 한 줄을 이름 붙은 필드로 다시 짓는다 (규율 1). 필수 칸(정책 배열 셋과 유효한 역할 포함)이
+ * 하나라도 빠지거나 보내기 판정(`canSend`)이 승인 가능 범위와 어긋나면 반쯤 그린 화면 대신
+ * `WireShapeError`를 던진다: 신뢰를 내주는 자리라 정책을 확인하지 못하면 승인 화면을 열지 않는다.
  */
 export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   const row = record(wire);
@@ -216,26 +216,28 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   const serverHost = str(row, "serverHost");
   const workspaceName = str(row, "workspaceName");
   const memberDisplayName = str(row, "memberDisplayName");
+  const role = roleKeyOf(str(row, "role"));
   const requestedRaw = stringArrayField(row, "requestedScopes");
+  const approvableRaw = stringArrayField(row, "approvableScopes");
+  const cappedRaw = stringArrayField(row, "cappedScopes");
+  const roleDeniedRaw = stringArrayField(row, "roleDeniedScopes");
   const canSendWire = bool(row, "canSend");
   const expiresAtMs = num(row, "expiresAtMs");
   const accessMinutes = num(row, "accessMinutes");
   const idleDays = num(row, "idleDays");
   const maxDays = num(row, "maxDays");
   const rawDeviceName = row?.deviceName;
-  const hasApprovable = row !== null && row.approvableScopes !== undefined;
-  const hasCapped = row !== null && row.cappedScopes !== undefined;
-  const hasRoleDenied = row !== null && row.roleDeniedScopes !== undefined;
-  const approvableRaw = hasApprovable ? stringArrayField(row, "approvableScopes") : null;
-  const cappedRaw = hasCapped ? stringArrayField(row, "cappedScopes") : null;
-  const roleDeniedRaw = hasRoleDenied ? stringArrayField(row, "roleDeniedScopes") : null;
   const rawChannelRestricted = row?.channelRestricted;
   if (
     !clientName ||
     !serverHost ||
     !workspaceName ||
     !memberDisplayName ||
+    role === null ||
     requestedRaw === null ||
+    approvableRaw === null ||
+    cappedRaw === null ||
+    roleDeniedRaw === null ||
     canSendWire === undefined ||
     expiresAtMs === undefined ||
     accessMinutes === undefined ||
@@ -244,9 +246,6 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
     (rawDeviceName !== undefined &&
       rawDeviceName !== null &&
       typeof rawDeviceName !== "string") ||
-    (hasApprovable && approvableRaw === null) ||
-    (hasCapped && cappedRaw === null) ||
-    (hasRoleDenied && roleDeniedRaw === null) ||
     (rawChannelRestricted !== undefined && typeof rawChannelRestricted !== "boolean")
   ) {
     throw new WireShapeError();
@@ -254,18 +253,13 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   const requestedScopes = keepKnownScopes(requestedRaw);
   // 아는 범위가 하나도 없는 요청은 허용해도 열리는 것이 없다. 그 버튼을 그리지 않는다.
   if (requestedScopes.length === 0) throw new WireShapeError();
-  const role = roleKeyOf(str(row, "role"));
   const isGuest = role === "guest";
   const channelRestricted = rawChannelRestricted === true;
   const requestedSet = new Set<CliScope>(requestedScopes);
-  const cappedScopes =
-    cappedRaw === null
-      ? []
-      : keepKnownScopes(cappedRaw).filter((scope) => requestedSet.has(scope));
-  const roleDeniedFromWire =
-    roleDeniedRaw === null
-      ? []
-      : keepKnownScopes(roleDeniedRaw).filter((scope) => requestedSet.has(scope));
+  const cappedScopes = keepKnownScopes(cappedRaw).filter((scope) => requestedSet.has(scope));
+  const roleDeniedFromWire = keepKnownScopes(roleDeniedRaw).filter((scope) =>
+    requestedSet.has(scope)
+  );
   const roleDeniedScopes = isGuest
     ? keepKnownScopes([
         ...roleDeniedFromWire,
@@ -273,18 +267,18 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
       ])
     : roleDeniedFromWire;
   const blockedSet = new Set<CliScope>([...cappedScopes, ...roleDeniedScopes]);
-  const approvableBase =
-    approvableRaw !== null
-      ? keepKnownScopes(approvableRaw)
-      : requestedScopes.filter(
-          (scope) => canSendWire || scope !== CLI_SCOPE_MESSAGES_WRITE
-        );
-  const approvableScopes = approvableBase.filter((scope) => {
+  const approvableFromWire = keepKnownScopes(approvableRaw);
+  const approvableScopes = approvableFromWire.filter((scope) => {
     if (!requestedSet.has(scope) || blockedSet.has(scope)) return false;
     if (isGuest && !CLI_READ_ONLY_SCOPES.includes(scope)) return false;
     if (channelRestricted && CLI_UNRESTRICTED_ONLY_SCOPES.includes(scope)) return false;
     return true;
   });
+  const wireHasSend = approvableFromWire.includes(CLI_SCOPE_MESSAGES_WRITE);
+  const effectiveCanSend = !isGuest && approvableScopes.includes(CLI_SCOPE_MESSAGES_WRITE);
+  if (canSendWire !== wireHasSend || canSendWire !== effectiveCanSend) {
+    throw new WireShapeError();
+  }
   return {
     clientName,
     serverHost,
@@ -298,10 +292,7 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
     cappedScopes,
     roleDeniedScopes,
     channelRestricted,
-    canSend:
-      canSendWire &&
-      !isGuest &&
-      approvableScopes.includes(CLI_SCOPE_MESSAGES_WRITE),
+    canSend: effectiveCanSend,
     expiresAtMs,
     accessMinutes,
     idleDays,
@@ -413,16 +404,19 @@ const GROUP_LOCK_REASON_KEYS = {
   "pre-contract": "cliLogin.custom.workUnavailable",
 } as const satisfies Record<CliScopeGroupLockReason, PlainMessageKey>;
 
-/** 프리셋·직접 고르기 판정이 읽는 미리 보기 범위 요약. 구 테스트 입력(`canSend` + `requestedScopes`)도 받는다. */
+/** 프리셋·직접 고르기 판정이 읽는 미리 보기 범위 요약. 정책 배열 셋과 유효한 역할이 모두 있어야 승인 가능하다. */
 export type CliScopePreviewLike = Pick<CliConsentPreview, "canSend" | "requestedScopes"> &
   Partial<
     Pick<
       CliConsentPreview,
-      "role" | "approvableScopes" | "cappedScopes" | "roleDeniedScopes" | "channelRestricted"
+      "approvableScopes" | "cappedScopes" | "roleDeniedScopes" | "channelRestricted"
     >
-  >;
+  > & {
+    role?: RoleKey | null;
+  };
 
 interface NormalizedPreviewScopes {
+  policyValid: boolean;
   role: RoleKey | null;
   requested: CliScope[];
   approvable: CliScope[];
@@ -433,19 +427,31 @@ interface NormalizedPreviewScopes {
 }
 
 function normalizePreviewScopes(preview: CliScopePreviewLike): NormalizedPreviewScopes {
-  const role = preview.role ?? null;
+  const role = roleKeyOf(preview.role ?? undefined);
   const isGuest = role === "guest";
   const channelRestricted = preview.channelRestricted === true;
   const requested = keepKnownScopes(preview.requestedScopes);
+  const hasPolicyArrays =
+    Array.isArray(preview.approvableScopes) &&
+    Array.isArray(preview.cappedScopes) &&
+    Array.isArray(preview.roleDeniedScopes);
+  if (role === null || !hasPolicyArrays) {
+    return {
+      policyValid: false,
+      role,
+      requested,
+      approvable: [],
+      capped: [],
+      roleDenied: [],
+      channelRestricted,
+      canSend: false,
+    };
+  }
   const requestedSet = new Set<CliScope>(requested);
-  const capped =
-    preview.cappedScopes === undefined
-      ? []
-      : keepKnownScopes(preview.cappedScopes).filter((s) => requestedSet.has(s));
-  const wireRoleDenied =
-    preview.roleDeniedScopes === undefined
-      ? []
-      : keepKnownScopes(preview.roleDeniedScopes).filter((s) => requestedSet.has(s));
+  const capped = keepKnownScopes(preview.cappedScopes ?? []).filter((s) => requestedSet.has(s));
+  const wireRoleDenied = keepKnownScopes(preview.roleDeniedScopes ?? []).filter((s) =>
+    requestedSet.has(s)
+  );
   const roleDenied = isGuest
     ? keepKnownScopes([
         ...wireRoleDenied,
@@ -453,25 +459,42 @@ function normalizePreviewScopes(preview: CliScopePreviewLike): NormalizedPreview
       ])
     : wireRoleDenied;
   const blocked = new Set<CliScope>([...capped, ...roleDenied]);
-  const approvableSource =
-    preview.approvableScopes !== undefined
-      ? keepKnownScopes(preview.approvableScopes)
-      : requested.filter((s) => preview.canSend || s !== CLI_SCOPE_MESSAGES_WRITE);
-  const approvable = approvableSource.filter((s) => {
+  const approvableFromInput = keepKnownScopes(preview.approvableScopes ?? []);
+  const approvable = approvableFromInput.filter((s) => {
     if (!requestedSet.has(s) || blocked.has(s)) return false;
     if (isGuest && !CLI_READ_ONLY_SCOPES.includes(s)) return false;
     if (channelRestricted && CLI_UNRESTRICTED_ONLY_SCOPES.includes(s)) return false;
     return true;
   });
+  const wireHasSend = approvableFromInput.includes(CLI_SCOPE_MESSAGES_WRITE);
+  const effectiveCanSend = !isGuest && approvable.includes(CLI_SCOPE_MESSAGES_WRITE);
+  if (preview.canSend !== wireHasSend || preview.canSend !== effectiveCanSend) {
+    return {
+      policyValid: false,
+      role,
+      requested,
+      approvable: [],
+      capped,
+      roleDenied,
+      channelRestricted,
+      canSend: false,
+    };
+  }
   return {
+    policyValid: true,
     role,
     requested,
     approvable,
     capped,
     roleDenied,
     channelRestricted,
-    canSend: preview.canSend && !isGuest && approvable.includes(CLI_SCOPE_MESSAGES_WRITE),
+    canSend: effectiveCanSend,
   };
+}
+
+/** 미리 보기 응답에 세 정책 배열 · 유효한 역할 · 일관된 보내기 판정이 모두 갖춰졌는가. */
+export function isCliPreviewPolicyValid(preview: CliScopePreviewLike): boolean {
+  return normalizePreviewScopes(preview).policyValid;
 }
 
 /** 직접 고르기의 한 항목 상태: 선택 가능하거나 잠긴 이유(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무 계약 전). */
@@ -481,6 +504,7 @@ export function cliScopeGroupState(
 ): CliScopeGroupState {
   if (group === "work_read" || group === "work_write") return "pre-contract";
   const sets = normalizePreviewScopes(preview);
+  if (!sets.policyValid) return "capped";
   if (sets.channelRestricted && CLI_UNRESTRICTED_ONLY_GROUPS.includes(group)) {
     return "channel-restricted";
   }
@@ -583,10 +607,10 @@ export function cliCustomScopeChoices(
   });
 }
 
-/** 이 요청에서 승인할 수 있는 범위가 하나 이상 남아 있는가(전부 상한 차단이면 false). */
+/** 이 요청에서 승인할 수 있는 범위가 하나 이상 남아 있는가(정책 불완전 또는 전부 상한 차단이면 false). */
 export function cliHasApprovableScope(preview: CliScopePreviewLike): boolean {
   const sets = normalizePreviewScopes(preview);
-  if (sets.approvable.length === 0) return false;
+  if (!sets.policyValid || sets.approvable.length === 0) return false;
   if (sets.role === "guest") {
     const readState = cliScopeGroupState(preview, "read");
     if (readState === "allowed") return true;
@@ -760,9 +784,11 @@ export function effectiveCliPreset(
     Partial<
       Pick<
         CliConsentPreview,
-        "role" | "requestedScopes" | "approvableScopes" | "cappedScopes" | "roleDeniedScopes" | "channelRestricted"
+        "requestedScopes" | "approvableScopes" | "cappedScopes" | "roleDeniedScopes" | "channelRestricted"
       >
-    >
+    > & {
+      role?: RoleKey | null;
+    }
 ): CliScopePreset {
   if (preview.role === "guest") return "read";
   const hasRichScopes = preview.requestedScopes !== undefined;
@@ -1167,6 +1193,9 @@ export function cliConsentScreen(input: CliConsentScreenInput): CliConsentScreen
     return { kind: "retry", error: input.previewError };
   }
   if (input.data === null) return { kind: "loading" };
+  if (!isCliPreviewPolicyValid(input.data)) {
+    return { kind: "retry", error: new WireShapeError() };
+  }
   if (isOauthRequestExpired(input.data.expiresAtMs, input.nowMs)) {
     return { kind: "terminal", terminal: "expired" };
   }

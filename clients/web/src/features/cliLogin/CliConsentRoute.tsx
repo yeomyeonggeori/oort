@@ -42,6 +42,7 @@ import {
   cliScopePresetChoices,
   effectiveCliPreset,
   initialCliCustomGroups,
+  isCliPreviewPolicyValid,
   isCliSessionExpired,
   nextCliCustomGroups,
   normalizeCliCustomGroups,
@@ -360,14 +361,20 @@ function ConsentBody({
   const approve = useMutation({
     mutationFn: async () => {
       if (data === null) throw new Error("no preview");
+      if (!isCliPreviewPolicyValid(data) || !cliHasApprovableScope(data)) {
+        throw new Error("no approvable scopes");
+      }
+      const effectivePreset = effectiveCliPreset(preset, data);
       const currentCustomGroups = normalizeCliCustomGroups(
         data,
         customGroupsDraft ?? initialCliCustomGroups(data)
       );
+      const granted = cliGrantedScopesForPreview(data, effectivePreset, currentCustomGroups);
+      if (granted.length === 0) throw new Error("no approvable scopes");
       const body = buildCliApprove({
         request: requestId,
         currentPassword: password,
-        preset: effectiveCliPreset(preset, data),
+        preset: effectivePreset,
         preview: data,
         customGroups: currentCustomGroups,
       });
@@ -448,7 +455,7 @@ function ConsentBody({
     data,
     customGroupsDraft ?? initialCliCustomGroups(data)
   );
-  const hasApprovableScope = cliHasApprovableScope(data);
+  const hasApprovableScope = isCliPreviewPolicyValid(data) && cliHasApprovableScope(data);
   const grantedScopes = cliGrantedScopesForPreview(data, effective, selectedCustomGroups);
 
   const decided = phase.current === "done";
