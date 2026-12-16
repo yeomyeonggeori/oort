@@ -38,6 +38,8 @@ import { openWorkPanelByAddress } from "./work-openers.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import {
   buildExactSourceBeforePreview,
+  evaluateGithubScopeConsentLayout,
+  evaluatePluginScopeConsentLayout,
   matchesInsetFocusRing,
   parseInsetFocusRingContract,
 } from "./gate-shell-layout-contract.mjs";
@@ -997,7 +999,7 @@ async function assertPluginScopeConsent(page, size) {
     page,
     'document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')?.getAttribute("tabindex") === "0"'
   );
-  const layout = await page.evaluate(`(() => {
+  const rawLayout = await page.evaluate(`(() => {
     const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
     const header = panel?.querySelector('[data-dialog-header]');
     const body = panel?.querySelector('[data-testid="plugin-scope-consent-body"]');
@@ -1030,72 +1032,56 @@ async function assertPluginScopeConsent(page, size) {
     ) {
       return { missing: true };
     }
-    const panelRect = panel.getBoundingClientRect();
-    const scrollportRect = scrollport.getBoundingClientRect();
-    const titleRect = title.getBoundingClientRect();
-    const installationSignalRect = installationSignal.getBoundingClientRect();
-    const headerIconRect = headerIcon.getBoundingClientRect();
+    const pickRect = (rect) => ({
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+    });
     const headerIconChild = headerIcon.firstElementChild;
-    const headerIconChildRect = headerIconChild ? headerIconChild.getBoundingClientRect() : null;
-    const descriptionRect = description.getBoundingClientRect();
     const descriptionStyle = getComputedStyle(description);
-    const badgeRect = firstBadges.getBoundingClientRect();
-    const buttonRects = buttons.map((button) => button.getBoundingClientRect());
-    const inViewport = (rect) => rect.top >= 0 && rect.bottom <= window.innerHeight + 1;
-    const inPanel = (rect) => rect.top >= panelRect.top && rect.bottom <= panelRect.bottom;
     return {
-      panel: { top: Math.round(panelRect.top), bottom: Math.round(panelRect.bottom) },
-      titleRect: { top: Math.round(titleRect.top), bottom: Math.round(titleRect.bottom) },
-      buttonRects: buttonRects.map((rect) => ({ top: Math.round(rect.top), bottom: Math.round(rect.bottom) })),
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      panelRect: pickRect(panel.getBoundingClientRect()),
+      scrollportRect: pickRect(scrollport.getBoundingClientRect()),
+      titleRect: pickRect(title.getBoundingClientRect()),
+      installationSignalRect: pickRect(installationSignal.getBoundingClientRect()),
+      headerIconRect: pickRect(headerIcon.getBoundingClientRect()),
+      headerIconChildRect: headerIconChild ? pickRect(headerIconChild.getBoundingClientRect()) : null,
+      descriptionRect: pickRect(description.getBoundingClientRect()),
+      badgeRect: pickRect(firstBadges.getBoundingClientRect()),
+      buttonRects: buttons.map((button) => pickRect(button.getBoundingClientRect())),
       scrollportOverflowY: getComputedStyle(scrollport).overflowY,
       scrollportScrolls: scrollport.scrollHeight > scrollport.clientHeight,
       scrollTop: scrollport.scrollTop,
       scrollportTabIndex: scrollport.getAttribute("tabindex"),
       scrollportRole: scrollport.getAttribute("role"),
-      titleInViewport: inViewport(titleRect),
-      titleInPanel: inPanel(titleRect),
       installationSignalText: installationSignal.textContent,
-      installationSignalInViewport: inViewport(installationSignalRect),
-      installationSignalInPanel: inPanel(installationSignalRect),
       headerIconText: headerIcon.textContent?.trim() ?? "",
-      headerIconFits:
-        headerIconRect.width > 0 &&
-        headerIconRect.height > 0 &&
-        headerIcon.scrollWidth <= headerIcon.clientWidth &&
-        headerIcon.scrollHeight <= headerIcon.clientHeight &&
-        (!headerIconChildRect ||
-          (headerIconChildRect.left >= headerIconRect.left - 1 &&
-            headerIconChildRect.right <= headerIconRect.right + 1 &&
-            headerIconChildRect.top >= headerIconRect.top - 1 &&
-            headerIconChildRect.bottom <= headerIconRect.bottom + 1)) &&
-        inViewport(headerIconRect) &&
-        inPanel(headerIconRect),
+      headerIconScrollWidth: headerIcon.scrollWidth,
+      headerIconClientWidth: headerIcon.clientWidth,
+      headerIconScrollHeight: headerIcon.scrollHeight,
+      headerIconClientHeight: headerIcon.clientHeight,
       descriptionInHeader: header.contains(description),
       descriptionText: description.textContent?.trim() ?? "",
-      descriptionFits:
-        descriptionRect.width > 0 &&
-        descriptionRect.height > 0 &&
-        description.scrollWidth <= description.clientWidth + 1 &&
-        description.scrollHeight <= description.clientHeight + 1 &&
-        descriptionStyle.textOverflow !== "ellipsis" &&
-        inViewport(descriptionRect) &&
-        inPanel(descriptionRect),
+      descriptionScrollWidth: description.scrollWidth,
+      descriptionClientWidth: description.clientWidth,
+      descriptionScrollHeight: description.scrollHeight,
+      descriptionClientHeight: description.clientHeight,
+      descriptionTextOverflow: descriptionStyle.textOverflow,
       firstBadgeText: firstBadges.textContent,
-      firstBadgesVisible:
-        badgeRect.top >= scrollportRect.top &&
-        badgeRect.bottom <= scrollportRect.bottom &&
-        inViewport(badgeRect) &&
-        inPanel(badgeRect),
       contactCopyHonest:
         panel.textContent?.includes("문의할 수 있는 관리자:") === true &&
         panel.textContent?.includes("설치 관리자:") === false,
-      buttonsInViewport: buttonRects.every(inViewport),
-      buttonsInPanel: buttonRects.every(inPanel),
     };
   })()`);
+  const layout = evaluatePluginScopeConsentLayout(rawLayout);
   check(
     `${size.name} 다중-scope 동의 제목과 확인·취소 버튼이 열자마자 함께 보인다`,
     layout.missing !== true &&
+      layout.panelInViewport === true &&
       layout.scrollportOverflowY === "auto" &&
       layout.scrollportScrolls === true &&
       layout.scrollTop === 0 &&
@@ -1331,7 +1317,7 @@ async function assertPluginScopeConsent(page, size) {
     await githubGrant.waitFor({ state: "visible" });
     await githubGrant.click();
     await dialog.waitFor({ state: "visible" });
-    const githubLayout = await page.evaluate(`(() => {
+    const rawGithubLayout = await page.evaluate(`(() => {
       const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
       const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
       const confirm = document.querySelector('[data-testid="plugin-scope-confirm"]');
@@ -1339,27 +1325,29 @@ async function assertPluginScopeConsent(page, size) {
       const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
       const firstTools = document.querySelector('[data-testid="plugin-scope-tools"]');
       if (!panel || !title || !confirm || !scrollport || !firstBadges || !firstTools) return { missing: true };
-      const p = panel.getBoundingClientRect();
-      const t = title.getBoundingClientRect();
-      const c = confirm.getBoundingClientRect();
-      const s = scrollport.getBoundingClientRect();
-      const b = firstBadges.getBoundingClientRect();
-      const tools = firstTools.getBoundingClientRect();
+      const pickRect = (rect) => ({
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      });
       return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        panelRect: pickRect(panel.getBoundingClientRect()),
+        titleRect: pickRect(title.getBoundingClientRect()),
+        confirmRect: pickRect(confirm.getBoundingClientRect()),
+        scrollportRect: pickRect(scrollport.getBoundingClientRect()),
+        badgeRect: pickRect(firstBadges.getBoundingClientRect()),
+        toolsRect: pickRect(firstTools.getBoundingClientRect()),
         title: title.textContent,
-        titleVisible: t.top >= p.top && t.bottom <= p.bottom && t.top >= 0,
-        confirmVisible: c.top >= p.top && c.bottom <= p.bottom && c.bottom <= window.innerHeight + 1,
         firstBadgeText: firstBadges.textContent,
-        firstBadgesVisible:
-          b.top >= s.top && b.bottom <= s.bottom &&
-          b.top >= p.top && b.bottom <= p.bottom &&
-          b.top >= 0 && b.bottom <= window.innerHeight + 1,
-        badgesBeforeTools: b.bottom <= tools.top + 0.5,
         // 이름은 쉼표로 이어 붙어 있다(「연결된 도구:」 낱말에는 쉼표가 없다).
         toolNameCount: firstTools.textContent.split(",").length,
-        toolsLineHeight: Math.round(tools.height),
       };
     })()`);
+    const githubLayout = evaluateGithubScopeConsentLayout(rawGithubLayout);
     // #5094(#5048 D5): 출하 시드 GitHub의 `github:read`는 연결된 도구가 26개라 「연결된 도구」 줄이 열 몇 줄로 접힌다. 위험도·승인 칩
     // (`plugin-scope-badges-*`)이 그 **뒤**에 서 있을 때는 760x480 창에서 스크롤 상자 아래(폴드 밖)로 밀렸고, 이 게이트는 그 사실을
     // 경고(`KNOWN DEFECT`)로만 남겼다. 이제 칩은 도구 줄보다 **먼저** 선다 — 첫 권한의 칩이 스크롤 없이 보이고(`firstBadgesVisible`)
@@ -1368,6 +1356,7 @@ async function assertPluginScopeConsent(page, size) {
     check(
       `${size.name} 출하 시드 GitHub도 제목과 확인 버튼이 열자마자 함께 보이고, 위험도·승인 칩이 연결된 도구 목록보다 먼저 보인다`,
       githubLayout.missing !== true &&
+        githubLayout.panelInViewport === true &&
         githubLayout.title?.includes("GitHub") &&
         githubLayout.titleVisible === true &&
         githubLayout.confirmVisible === true &&

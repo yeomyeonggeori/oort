@@ -1273,9 +1273,13 @@ describe("#6874 창 안에서 더한 계정의 첫 실행 표지", () => {
 });
 
 describe("#7492 워크스페이스 추가 창 공용 부품과 D7 정적 가드", () => {
-  function assertDialogChrome(expectedFooterTestId: string) {
+  function assertDialogChrome(
+    expectedStep: string,
+    expectedFooterTestIds: readonly string[]
+  ) {
     const dialog = q("add-workspace-dialog");
     expect(dialog).not.toBeNull();
+    expect(dialog?.getAttribute("data-step")).toBe(expectedStep);
     const header = dialog?.querySelector("[data-dialog-header]") ?? null;
     const body = dialog?.querySelector("[data-dialog-body]") ?? null;
     const footer = dialog?.querySelector("[data-dialog-footer]") ?? null;
@@ -1288,37 +1292,72 @@ describe("#7492 워크스페이스 추가 창 공용 부품과 D7 정적 가드"
     expect(header?.className).not.toContain("border-b");
     expect(footer?.className).not.toContain("border-t");
     expect(body?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
-    const button = q(expectedFooterTestId);
-    expect(button).not.toBeNull();
-    expect(footer?.contains(button)).toBe(true);
-    expect(body?.contains(button)).toBe(false);
+
+    const footerControls = Array.from(
+      footer?.querySelectorAll<HTMLElement>("button, a[href]") ?? []
+    );
+    expect(footerControls.map((control) => control.getAttribute("data-testid"))).toEqual(
+      expectedFooterTestIds
+    );
+    for (const testId of expectedFooterTestIds) {
+      const control = q(testId);
+      expect(control, `${expectedStep}: ${testId} missing`).not.toBeNull();
+      expect(footer?.contains(control), `${expectedStep}: ${testId} in footer`).toBe(true);
+      expect(body?.contains(control), `${expectedStep}: ${testId} outside body`).toBe(false);
+      expect((control as HTMLElement).hidden, `${expectedStep}: ${testId} not hidden`).toBe(false);
+      expect(control?.getAttribute("aria-hidden"), `${expectedStep}: ${testId} aria-hidden`).not.toBe("true");
+      expect(control?.textContent?.trim().length ?? 0, `${expectedStep}: ${testId} label`).toBeGreaterThan(0);
+    }
   }
 
-  it("단계 7곳 모두 공용 머리·몸·발을 쓰고 고정 선 0곳 · 중복 정체 타일 0곳이며 단추가 가려지지 않는다", async () => {
-    // 1) choose
+  it("단계 7곳 모두 공용 머리·몸·발을 쓰고 고정 선 0곳 · 중복 정체 타일 0곳이며 모든 발 단추가 발 안에 선다", async () => {
+    // 1) choose — 발에는 취소 1개, 선택 카드 3개는 몸 안에 선다.
     mount();
-    assertDialogChrome("add-workspace-cancel");
+    assertDialogChrome("choose", ["add-workspace-cancel"]);
+    const body = q("add-workspace-dialog")?.querySelector("[data-dialog-body]") ?? null;
+    for (const choiceId of [
+      "add-workspace-choose-join",
+      "add-workspace-choose-sign-in",
+      "add-workspace-choose-create",
+    ]) {
+      expect(body?.contains(q(choiceId)), choiceId).toBe(true);
+    }
 
-    // 2) join
+    // 2) join — 이전 + 계속 두 단추 모두 발 안에 선다.
     await act(async () => q("add-workspace-choose-join")?.click());
-    assertDialogChrome("add-workspace-join-next");
+    assertDialogChrome("join", ["add-workspace-back", "add-workspace-join-next"]);
 
-    // 3) confirm (다른 서버 초대 링크)
+    // 3) confirm (웹, 다른 서버 초대 링크) — 뒤로 + 새 탭에서 열기 링크 단추 모두 발 안에 선다.
     type("add-workspace-join-link", "https://other.example.test/join/ABCDEFGHIJKLMNOPQRSTUVWX");
     await act(async () => q("add-workspace-join-next")?.click());
     await vi.waitFor(() => expect(q("add-workspace-join-confirm")).not.toBeNull());
-    assertDialogChrome("add-workspace-confirm-back");
+    assertDialogChrome("confirm", ["add-workspace-confirm-back", "add-workspace-join-open"]);
 
-    // 4) sign-in (account step)
+    // 4) join-account (같은 서버 초대 코드) — 뒤로 + 참여하기 두 단추 모두 발 안에 선다.
     await act(async () => q("add-workspace-confirm-back")?.click());
+    type("add-workspace-join-link", "ABCDEFGHIJKLMNOPQRSTUVWX");
+    await act(async () => q("add-workspace-join-next")?.click());
+    await vi.waitFor(() =>
+      expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join-account")
+    );
+    assertDialogChrome("join-account", [
+      "add-workspace-account-back",
+      "add-workspace-account-submit",
+    ]);
+
+    // 5) sign-in (account step) — 뒤로 + 로그인 두 단추 모두 발 안에 선다.
+    await act(async () => q("add-workspace-account-back")?.click());
     await act(async () => q("add-workspace-back")?.click());
     await act(async () => q("add-workspace-choose-sign-in")?.click());
-    assertDialogChrome("add-workspace-account-submit");
+    assertDialogChrome("sign-in", [
+      "add-workspace-account-back",
+      "add-workspace-account-submit",
+    ]);
 
-    // 5) create -> 6) created
+    // 6) create -> created -> enter — 각 단계의 모든 발 단추가 발 안에 선다.
     await act(async () => q("add-workspace-account-back")?.click());
     await act(async () => q("add-workspace-choose-create")?.click());
-    assertDialogChrome("add-workspace-submit");
+    assertDialogChrome("create", ["add-workspace-back", "add-workspace-submit"]);
 
     createWorkspaceMock.mockResolvedValueOnce({
       schema: "momo.workspace.created.v1",
@@ -1334,12 +1373,51 @@ describe("#7492 워크스페이스 추가 창 공용 부품과 D7 정적 가드"
         ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     await vi.waitFor(() => expect(q("add-workspace-created")).not.toBeNull());
-    assertDialogChrome("add-workspace-enter");
+    assertDialogChrome("create", ["add-workspace-done", "add-workspace-enter"]);
+
+    await act(async () => q("add-workspace-enter")?.click());
+    await vi.waitFor(() =>
+      expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("enter")
+    );
+    assertDialogChrome("enter", [
+      "add-workspace-account-back",
+      "add-workspace-account-submit",
+    ]);
   });
 
-  it("link 단계(7번째 단계)도 공용 머리·몸·발을 쓰고 고정 선 0곳 · 중복 정체 타일 0곳이다", () => {
+  it("link 단계(7번째 단계)도 모든 발 단추가 발 안에 선다", () => {
     mount(korean, { kind: "invite", serverUrl: "", inviteCode: "Q".repeat(24) });
-    assertDialogChrome("add-workspace-link-continue");
+    assertDialogChrome("link", ["add-workspace-link-cancel", "add-workspace-link-continue"]);
+  });
+
+  it("Tauri confirm 분기도 뒤로·로그아웃 두 단추가 모두 발 안에 서고 복사 단추는 몸 안에 선다", async () => {
+    shell.tauri = true;
+    mount();
+    await act(async () => q("add-workspace-choose-join")?.click());
+    type("add-workspace-join-link", "https://other.example.test/join/ABCDEFGHIJKLMNOPQRSTUVWX");
+    await act(async () => q("add-workspace-join-next")?.click());
+    await vi.waitFor(() => expect(q("add-workspace-join-signout")).not.toBeNull());
+    assertDialogChrome("confirm", ["add-workspace-confirm-back", "add-workspace-join-signout"]);
+    expect(
+      q("add-workspace-dialog")
+        ?.querySelector("[data-dialog-body]")
+        ?.contains(q("add-workspace-join-paste-copy"))
+    ).toBe(true);
+  });
+
+  it("create 운영자 거절(403) 분기도 뒤로·닫기 두 단추가 모두 발 안에 선다", async () => {
+    mount();
+    await act(async () => q("add-workspace-choose-create")?.click());
+    createWorkspaceMock.mockRejectedValueOnce(new ApiError(403, "operator only"));
+    type("add-workspace-name", "디자인팀");
+    type("add-workspace-slug", "design-team");
+    await act(async () => {
+      q("add-workspace-submit")?.closest("dialog, [role=dialog]")
+        ?.querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => expect(q("add-workspace-close")).not.toBeNull());
+    assertDialogChrome("create", ["add-workspace-back", "add-workspace-close"]);
   });
 
   it("D7 대상 세 파일에 모달 고정 머리/발 선 · 회색 안내 상자 · 직접 alertdialog가 0곳이다", () => {
