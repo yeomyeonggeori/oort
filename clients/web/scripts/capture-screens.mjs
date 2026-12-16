@@ -12464,6 +12464,68 @@ async function captureHostedDoorbellScenes(browser, scheme) {
     }
   );
 
+  // #7467: 벨 시험 — 두드림 도착만 있고 에이전트 읽기 근거 없음(읽음 성공 0건) + 좁은 폭(400px).
+  const registeredRow = {
+    ...connection,
+    doorbellUrl: "https://hooks.example.com/doorbell",
+    doorbellSecretMasked: "••••wxyz",
+    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
+    doorbellLastStatus: "ok_200",
+  };
+  await shoot(
+    "test-knock-only",
+    async (context) => {
+      let rung = false;
+      await context.route("**/v1/workspaces/*/hosted-agent-connections", (route) =>
+        json(route, { connections: [registeredRow] })
+      );
+      await context.route("**/v1/workspaces/*/hosted-agent-connections/*", (route) =>
+        json(route, {
+          connection: rung
+            ? {
+                ...registeredRow,
+                doorbellLastFiredAtMs: FIXTURE_NOW + 1_000,
+                doorbellLastStatus: "ok_200",
+                liveness: { state: "alive_idle", lastPingAtMs: FIXTURE_NOW + 1_200 },
+              }
+            : registeredRow,
+          cleanupArtifacts: [],
+        })
+      );
+      await context.route(
+        "**/v1/workspaces/*/hosted-agent-connections/*/doorbell/ring",
+        (route) => {
+          rung = true;
+          return route.fulfill({
+            status: 202,
+            contentType: "application/json",
+            body: JSON.stringify({
+              requestedAtMs: FIXTURE_NOW,
+              nextAllowedAtMs: FIXTURE_NOW + 60_000,
+            }),
+          });
+        }
+      );
+    },
+    async (page) => {
+      await sceneClick(page, page.getByTestId("hosted-doorbell-test"));
+      await page.getByTestId("hosted-doorbell-test-result").waitFor({ state: "visible" });
+      await page
+        .getByTestId("hosted-doorbell-test-no-read-evidence")
+        .waitFor({ state: "visible" });
+    }
+  );
+
+  await shoot(
+    "narrow-400",
+    surface(registeredRow),
+    async (page) => {
+      await page.setViewportSize({ width: 400, height: 844 });
+      await page.getByTestId("hosted-doorbell-registered").waitFor({ state: "visible" });
+      await page.getByTestId("hosted-doorbell-test").waitFor({ state: "visible" });
+    }
+  );
+
   return shots;
 }
 

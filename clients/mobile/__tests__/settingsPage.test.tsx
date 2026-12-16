@@ -1376,6 +1376,96 @@ describe('「연결」 카드의 「명령줄·AI 도구」 행 (#4663)', () => 
     fireEvent.press(screen.getByTestId('settings-back'));
     await waitFor(() => expect(within(page).queryByTestId(ROW)).toBeNull());
   });
+
+  it('전체 꺼짐(policy: off)이면 연결이 0개여도 설정에 행과 꺼짐 표시가 서고, 눌러서 꺼짐 사유를 본다 (#7456)', async () => {
+    devAccess.policy = {
+      status: 200,
+      body: {policy: 'off', guestsAllowed: false, canCreate: false, canManageAll: false},
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const page = await openPage();
+    const row = await within(page).findByTestId(ROW);
+    expect(within(page).getByTestId(`${ROW}-value`)).toHaveTextContent('꺼짐');
+
+    fireEvent.press(row);
+    expect(await screen.findByTestId('dev-tools-page')).toBeTruthy();
+    expect(await screen.findByTestId('dev-tools-state-off')).toHaveTextContent('꺼져 있어요', {
+      exact: false,
+    });
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('연결이 꺼져 있어요', {
+      exact: false,
+    });
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+  });
+
+  it('설정부터 시작해 읽기까지만과 일반 빈 목록을 전체 꺼짐과 대조하고, 게스트 정지 빈 목록은 숨김을 유지한다 (#7456)', async () => {
+    // 1. 읽기까지만(상한) + 빈 목록: 설정에 행은 서되 꺼짐 표시는 없고, 안쪽 장에서 읽기 전용 안내를 본다.
+    devAccess.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: ['dev:identity', 'dev:channels:read', 'dev:messages:read', 'dev:inbox:read'],
+        guestsAllowed: true,
+        canCreate: true,
+        canManageAll: false,
+      },
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const readOnlyPage = await openPage();
+    fireEvent.press(await within(readOnlyPage).findByTestId(ROW));
+    expect(within(readOnlyPage).queryByTestId(`${ROW}-value`)).toBeNull();
+    expect(await screen.findByTestId('dev-tools-state-read-only')).toHaveTextContent('읽기까지만', {
+      exact: false,
+    });
+    expect(screen.getByTestId('dev-tools-empty')).toHaveTextContent('읽기까지만', {exact: false});
+    expect(screen.queryByTestId('dev-tools-state-off')).toBeNull();
+    screen.unmount();
+    queryClient?.clear();
+
+    // 2. 일반 빈 목록: 설정에 행은 서되 값 없이 열리고, 안쪽 장은 일반 빈 목록만 보인다.
+    devAccess.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: [
+          'dev:identity',
+          'dev:channels:read',
+          'dev:messages:read',
+          'dev:inbox:read',
+          'dev:messages:write',
+        ],
+        guestsAllowed: true,
+        canCreate: true,
+        canManageAll: false,
+      },
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const openEmptyPage = await openPage();
+    fireEvent.press(await within(openEmptyPage).findByTestId(ROW));
+    expect(within(openEmptyPage).queryByTestId(`${ROW}-value`)).toBeNull();
+    expect(await screen.findByTestId('dev-tools-empty')).toHaveTextContent('만든 연결이 없어요');
+    expect(screen.queryByTestId('dev-tools-state-off')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-state-read-only')).toBeNull();
+    expect(screen.queryByTestId('dev-tools-state-guest-paused')).toBeNull();
+    screen.unmount();
+    queryClient?.clear();
+
+    // 3. 음성 대조: 일반 권한 거절(members에서 canCreate: false, 연결 0개)은 기존 숨김 조건을 유지한다.
+    devAccess.policy = {
+      status: 200,
+      body: {
+        policy: 'members',
+        allowedScopes: ['dev:identity', 'dev:channels:read', 'dev:messages:read', 'dev:inbox:read'],
+        guestsAllowed: false,
+        canCreate: false,
+        canManageAll: false,
+      },
+    };
+    devAccess.list = {status: 200, body: {credentials: []}};
+    const deniedPage = await openPage();
+    await devAccessSettled();
+    expect(within(deniedPage).queryByTestId(ROW)).toBeNull();
+  });
 });
 
 

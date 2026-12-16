@@ -46,6 +46,7 @@ import {clearQueuedReplies} from '../push/queuedReplies';
 import {clearPresentationState} from '../push/presentation';
 import {clearPushOptOut} from '../push/pushOptOut';
 import {registeredPushDeviceId} from '../push/registration';
+import {purgeExternalWebhooksQueries} from '../features/webhooks/queries';
 
 // =============================================================================
 // The session, as React sees it.
@@ -274,8 +275,10 @@ export function SessionProvider({
       forgetAttachmentContent();
       // 알림 확장에게 건넨 얼굴·채널 이름과, 시스템에 기부한 커뮤니케이션 기록도 같은 경계에서 지운다(#4316).
       void clearPresentationState();
+      // 공간·계정이 바뀌면 이전 외부 연결 주소·알림 기록을 캐시에서 즉시 비운다(#7473).
+      purgeExternalWebhooksQueries(queryClient);
     };
-  }, [attachmentSessionKey]);
+  }, [attachmentSessionKey, queryClient]);
 
   // 세션이 섰다: 로그아웃이 닫은 「보내지 못한 글」 저장을 이 사람에게 다시 열고, 다른 사람이 남긴 초안·보내지 못한 글은 지운다(#5799).
   // provider 는 로그인마다 새로 선다(`App.tsx` Gate).
@@ -324,6 +327,7 @@ export function SessionProvider({
     // Every cached answer in here was fetched with the credential that was just
     // destroyed, and some of it (channel names, member names) is the previous
     // person's. Clearing is not an optimisation.
+    purgeExternalWebhooksQueries(queryClient);
     queryClient.clear();
     // 초안도 함께 지운다 (U4-6 리뷰 H-2). 위 한 줄과 같은 이유인데 초안 쪽이 더
     // 무겁다: react-query 의 캐시는 메모리라 프로세스와 함께 사라지지만, 초안은

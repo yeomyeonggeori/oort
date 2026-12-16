@@ -533,7 +533,7 @@ describe("목록 네 상태", () => {
     expect(
       host.querySelector('[data-testid="agent-credentials-doorbell"]')
         ?.textContent
-    ).toBe("도어벨 설정");
+    ).toBe("초인종 설정");
     const time = host.querySelector(
       '[data-testid="agent-credentials-row-time"]'
     ) as HTMLTimeElement;

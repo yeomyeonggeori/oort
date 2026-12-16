@@ -1,9 +1,11 @@
 import {
+  ApiError,
   fetchReadStates,
   fetchRoster,
   listChannels,
   type Channel,
   type ReadState,
+  type RosterMember,
 } from '@momo/core/lib/api';
 import {fetchWorkspace} from '@momo/core/features/settings/api';
 import {AVAILABILITY_REFRESH_MS} from '@momo/core/features/presence/model';
@@ -14,7 +16,7 @@ import {
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
-import {useCallback, useMemo} from 'react';
+import {useCallback, useMemo, useSyncExternalStore} from 'react';
 
 // =============================================================================
 // The three reads every signed-in surface in this batch shares.
@@ -76,10 +78,144 @@ export function useWorkspaceIdentity(workspaceId: string) {
   };
 }
 
+export interface RosterServerSnapshot {
+  /** Monotonic seq when the latest server 200 roster fetch started (0 if none). */
+  readonly confirmedStartedAtSeq: number;
+  /** Monotonic seq when the latest server 200 roster fetch completed (0 if none). */
+  readonly confirmedAtSeq: number;
+  /** Members returned by the latest server 200 roster fetch (excludes local optimistic setQueryData edits). */
+  readonly confirmedMembers: readonly RosterMember[] | null;
+  /** Monotonic seq of the latest server 401/403 roster denial, cleared ONLY by a newer server 200 roster fetch. */
+  readonly authDeniedAtSeq: number | null;
+}
+
+const EMPTY_ROSTER_SERVER_SNAPSHOT: RosterServerSnapshot = {
+  confirmedStartedAtSeq: 0,
+  confirmedAtSeq: 0,
+  confirmedMembers: null,
+  authDeniedAtSeq: null,
+};
+
+let workspaceAuthSeq = 0;
+let lastRosterResetSeq = 0;
+const rosterServerByWorkspace = new Map<string, RosterServerSnapshot>();
+const rosterServerListeners = new Set<() => void>();
+
+/** Shared monotonic sequence counter for ordering workspace auth/denial/list events. */
+export function nextWorkspaceAuthSeq(): number {
+  workspaceAuthSeq += 1;
+  return workspaceAuthSeq;
+}
+
+function workspaceAuthKey(workspaceId: string): string {
+  return workspaceId.trim().toLowerCase();
+}
+
+function emitRosterServerChange(): void {
+  for (const listener of rosterServerListeners) {
+    listener();
+  }
+}
+
+function subscribeRosterServer(listener: () => void): () => void {
+  rosterServerListeners.add(listener);
+  return () => {
+    rosterServerListeners.delete(listener);
+  };
+}
+
+export function getRosterServerSnapshot(workspaceId: string): RosterServerSnapshot {
+  return (
+    rosterServerByWorkspace.get(workspaceAuthKey(workspaceId)) ??
+    EMPTY_ROSTER_SERVER_SNAPSHOT
+  );
+}
+
+export function useRosterServerSnapshot(workspaceId: string): RosterServerSnapshot {
+  const wsKey = workspaceAuthKey(workspaceId);
+  return useSyncExternalStore(
+    subscribeRosterServer,
+    () => rosterServerByWorkspace.get(wsKey) ?? EMPTY_ROSTER_SERVER_SNAPSHOT,
+    () => rosterServerByWorkspace.get(wsKey) ?? EMPTY_ROSTER_SERVER_SNAPSHOT,
+  );
+}
+
+function recordRosterServerSuccess(
+  workspaceId: string,
+  startedAtSeq: number,
+  rows: readonly RosterMember[],
+): void {
+  if (startedAtSeq <= lastRosterResetSeq) return;
+  const wsKey = workspaceAuthKey(workspaceId);
+  const prev = rosterServerByWorkspace.get(wsKey) ?? EMPTY_ROSTER_SERVER_SNAPSHOT;
+  // A roster fetch started before a 401/403 denial cannot clear that denial.
+  if (prev.authDeniedAtSeq !== null && startedAtSeq <= prev.authDeniedAtSeq) {
+    return;
+  }
+  if (startedAtSeq < prev.confirmedStartedAtSeq) {
+    return;
+  }
+  const confirmedAtSeq = nextWorkspaceAuthSeq();
+  rosterServerByWorkspace.set(wsKey, {
+    confirmedStartedAtSeq: startedAtSeq,
+    confirmedAtSeq,
+    confirmedMembers: rows,
+    authDeniedAtSeq: null,
+  });
+  emitRosterServerChange();
+}
+
+function recordRosterServerError(
+  workspaceId: string,
+  startedAtSeq: number,
+  error: unknown,
+): void {
+  if (startedAtSeq <= lastRosterResetSeq) return;
+  if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) {
+    // Non-auth failures (e.g. 500 on auto-retry or subsequent poll) never clear a prior 401/403 denial.
+    return;
+  }
+  const wsKey = workspaceAuthKey(workspaceId);
+  const prev = rosterServerByWorkspace.get(wsKey) ?? EMPTY_ROSTER_SERVER_SNAPSHOT;
+  // A stale/cancelled older roster attempt cannot overwrite a newer server 200 confirmation.
+  if (startedAtSeq < prev.confirmedStartedAtSeq) {
+    return;
+  }
+  const nextDeniedSeq =
+    prev.authDeniedAtSeq === null
+      ? startedAtSeq
+      : Math.max(prev.authDeniedAtSeq, startedAtSeq);
+  rosterServerByWorkspace.set(wsKey, {
+    ...prev,
+    confirmedMembers: null,
+    authDeniedAtSeq: nextDeniedSeq,
+  });
+  emitRosterServerChange();
+}
+
+/** Resets server-confirmed roster state on session switch or sign-out. */
+export function resetRosterServerState(): void {
+  lastRosterResetSeq = nextWorkspaceAuthSeq();
+  if (rosterServerByWorkspace.size > 0) {
+    rosterServerByWorkspace.clear();
+    emitRosterServerChange();
+  }
+}
+
 export function useDirectory(workspaceId: string) {
   const query = useQuery({
     queryKey: workspaceKeys.roster(workspaceId),
-    queryFn: () => fetchRoster(workspaceId),
+    queryFn: async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      try {
+        const rows = await fetchRoster(workspaceId);
+        recordRosterServerSuccess(workspaceId, startedAtSeq, rows);
+        return rows;
+      } catch (error) {
+        recordRosterServerError(workspaceId, startedAtSeq, error);
+        throw error;
+      }
+    },
     // 접속 여부(`online`)는 서버가 명부를 읽을 때 전송에서 읽어 싣는 값이라 점은 마지막 명부 읽기만큼만
     // 신선하다(#4692, ADR-0160 ②). 보이는 동안만 이 주기로 다시 읽는다: `focusManager` 가 `AppState` 에
     // 이어져 있어(`query/queryClient.ts`) 앱이 active 가 아니면 멈춘다.
