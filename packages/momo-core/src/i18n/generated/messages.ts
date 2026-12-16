@@ -2752,6 +2752,114 @@ export const messageKeys = [
   "hostedAgents.oauthWait.timeLeftLabel",
   "hostedAgents.oauthWait.title",
   "hostedAgents.oauthWait.until",
+  "hostedAgents.quickAdd.accountPersonal",
+  "hostedAgents.quickAdd.accountTeam",
+  "hostedAgents.quickAdd.accountTeamBrand",
+  "hostedAgents.quickAdd.accountTeamNamed",
+  "hostedAgents.quickAdd.addAction",
+  "hostedAgents.quickAdd.addActionAria",
+  "hostedAgents.quickAdd.addedToChannel",
+  "hostedAgents.quickAdd.adding",
+  "hostedAgents.quickAdd.alreadyInChannel",
+  "hostedAgents.quickAdd.approvedChannelCount",
+  "hostedAgents.quickAdd.authModeOauth",
+  "hostedAgents.quickAdd.authModeStaticBearer",
+  "hostedAgents.quickAdd.brandGeneric",
+  "hostedAgents.quickAdd.channelAddDescription",
+  "hostedAgents.quickAdd.channelIdLabel",
+  "hostedAgents.quickAdd.channelInfoAddMember",
+  "hostedAgents.quickAdd.channelLimitReached",
+  "hostedAgents.quickAdd.channelPrivate",
+  "hostedAgents.quickAdd.channelPublicListed",
+  "hostedAgents.quickAdd.channelPublicUnlisted",
+  "hostedAgents.quickAdd.chipPersonal",
+  "hostedAgents.quickAdd.chipTeam",
+  "hostedAgents.quickAdd.confidentialPersonalNotice",
+  "hostedAgents.quickAdd.connectOther",
+  "hostedAgents.quickAdd.detailsHide",
+  "hostedAgents.quickAdd.detailsShow",
+  "hostedAgents.quickAdd.disconnected",
+  "hostedAgents.quickAdd.emptyDetailDesktop",
+  "hostedAgents.quickAdd.emptyDetailPhone",
+  "hostedAgents.quickAdd.emptyHeadline",
+  "hostedAgents.quickAdd.goToChannel",
+  "hostedAgents.quickAdd.goToChannelAria",
+  "hostedAgents.quickAdd.guideAvailableGroup",
+  "hostedAgents.quickAdd.guideConnectAction",
+  "hostedAgents.quickAdd.guideDialogDescription",
+  "hostedAgents.quickAdd.guideDialogTitle",
+  "hostedAgents.quickAdd.guideDotsDetail",
+  "hostedAgents.quickAdd.guideDotsName",
+  "hostedAgents.quickAdd.guideGenericDetail",
+  "hostedAgents.quickAdd.guideGenericName",
+  "hostedAgents.quickAdd.guideGrokDetail",
+  "hostedAgents.quickAdd.guideGrokName",
+  "hostedAgents.quickAdd.guideLogoNotice",
+  "hostedAgents.quickAdd.guideMuseDetail",
+  "hostedAgents.quickAdd.guideMuseName",
+  "hostedAgents.quickAdd.guidePickleDetail",
+  "hostedAgents.quickAdd.guidePickleName",
+  "hostedAgents.quickAdd.guideTestingGroup",
+  "hostedAgents.quickAdd.memberNeedsApproval",
+  "hostedAgents.quickAdd.mentionAddCount",
+  "hostedAgents.quickAdd.mentionAddHint",
+  "hostedAgents.quickAdd.mentionAddRow",
+  "hostedAgents.quickAdd.myGroup",
+  "hostedAgents.quickAdd.myGroupNote",
+  "hostedAgents.quickAdd.noApproverInChannel",
+  "hostedAgents.quickAdd.offline",
+  "hostedAgents.quickAdd.pendingApprovalExists",
+  "hostedAgents.quickAdd.permissionChanged",
+  "hostedAgents.quickAdd.permPersonal",
+  "hostedAgents.quickAdd.permProposeAllowed",
+  "hostedAgents.quickAdd.permProposeNone",
+  "hostedAgents.quickAdd.permReadHistory",
+  "hostedAgents.quickAdd.permReadMentionThread",
+  "hostedAgents.quickAdd.permReadNone",
+  "hostedAgents.quickAdd.permReadSinceApproved",
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs",
+  "hostedAgents.quickAdd.permReceiveInboxOnly",
+  "hostedAgents.quickAdd.permReceiveJobsOnly",
+  "hostedAgents.quickAdd.permReportRunsOnly",
+  "hostedAgents.quickAdd.permTeamMemory",
+  "hostedAgents.quickAdd.permTeamMemoryNone",
+  "hostedAgents.quickAdd.permWriteAndReportRuns",
+  "hostedAgents.quickAdd.permWriteMessagesOnly",
+  "hostedAgents.quickAdd.permZeroExtraGrants",
+  "hostedAgents.quickAdd.personalRequiresRequest",
+  "hostedAgents.quickAdd.recheck",
+  "hostedAgents.quickAdd.recheckAria",
+  "hostedAgents.quickAdd.rechecking",
+  "hostedAgents.quickAdd.requestAction",
+  "hostedAgents.quickAdd.requestActionAria",
+  "hostedAgents.quickAdd.requestAgain",
+  "hostedAgents.quickAdd.requestAgainAria",
+  "hostedAgents.quickAdd.requesting",
+  "hostedAgents.quickAdd.requestNote",
+  "hostedAgents.quickAdd.requestUnconfirmed",
+  "hostedAgents.quickAdd.restrictedArchived",
+  "hostedAgents.quickAdd.restrictedChannel",
+  "hostedAgents.quickAdd.restrictedConfidential",
+  "hostedAgents.quickAdd.restrictedDm",
+  "hostedAgents.quickAdd.restrictedGuests",
+  "hostedAgents.quickAdd.serverUnsupportedDesktop",
+  "hostedAgents.quickAdd.serverUnsupportedPhone",
+  "hostedAgents.quickAdd.tabAgents",
+  "hostedAgents.quickAdd.tabPeople",
+  "hostedAgents.quickAdd.tabsLabel",
+  "hostedAgents.quickAdd.teamAdminOnly",
+  "hostedAgents.quickAdd.teamGroup",
+  "hostedAgents.quickAdd.teamGroupNote",
+  "hostedAgents.quickAdd.unconfirmed",
+  "hostedAgents.quickAdd.unknownScopeReason",
+  "hostedAgents.quickAdd.unknownScopeTitle",
+  "hostedAgents.quickAdd.visibleIds",
+  "hostedAgents.quickAdd.waitingForOtherAdmin",
+  "hostedAgents.quickAdd.withdrawAction",
+  "hostedAgents.quickAdd.withdrawAria",
+  "hostedAgents.quickAdd.withdrawFailed",
+  "hostedAgents.quickAdd.withdrawing",
+  "hostedAgents.quickAdd.withdrawUnsupported",
   "huddles.bar.allowMicrophone",
   "huddles.bar.connecting",
   "huddles.bar.joined",
@@ -11540,6 +11648,186 @@ export const argumentSpecs = {
   "hostedAgents.oauthWait.until": {
     "endsAt": "string"
   },
+  "hostedAgents.quickAdd.accountPersonal": {
+    "handle": "string"
+  },
+  "hostedAgents.quickAdd.accountTeam": {
+    "handle": "string"
+  },
+  "hostedAgents.quickAdd.accountTeamBrand": {
+    "brand": "string",
+    "handle": "string"
+  },
+  "hostedAgents.quickAdd.accountTeamNamed": {
+    "account": "string",
+    "brand": "string",
+    "handle": "string"
+  },
+  "hostedAgents.quickAdd.addAction": {},
+  "hostedAgents.quickAdd.addActionAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.addedToChannel": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.adding": {},
+  "hostedAgents.quickAdd.alreadyInChannel": {},
+  "hostedAgents.quickAdd.approvedChannelCount": {
+    "after": "number",
+    "before": "number",
+    "max": "number"
+  },
+  "hostedAgents.quickAdd.authModeOauth": {},
+  "hostedAgents.quickAdd.authModeStaticBearer": {},
+  "hostedAgents.quickAdd.brandGeneric": {},
+  "hostedAgents.quickAdd.channelAddDescription": {
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.channelIdLabel": {
+    "channelId": "string"
+  },
+  "hostedAgents.quickAdd.channelInfoAddMember": {},
+  "hostedAgents.quickAdd.channelLimitReached": {},
+  "hostedAgents.quickAdd.channelPrivate": {
+    "memberCount": "number"
+  },
+  "hostedAgents.quickAdd.channelPublicListed": {
+    "memberCount": "number"
+  },
+  "hostedAgents.quickAdd.channelPublicUnlisted": {
+    "memberCount": "number"
+  },
+  "hostedAgents.quickAdd.chipPersonal": {},
+  "hostedAgents.quickAdd.chipTeam": {},
+  "hostedAgents.quickAdd.confidentialPersonalNotice": {},
+  "hostedAgents.quickAdd.connectOther": {},
+  "hostedAgents.quickAdd.detailsHide": {},
+  "hostedAgents.quickAdd.detailsShow": {},
+  "hostedAgents.quickAdd.disconnected": {},
+  "hostedAgents.quickAdd.emptyDetailDesktop": {},
+  "hostedAgents.quickAdd.emptyDetailPhone": {},
+  "hostedAgents.quickAdd.emptyHeadline": {},
+  "hostedAgents.quickAdd.goToChannel": {},
+  "hostedAgents.quickAdd.goToChannelAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.guideAvailableGroup": {},
+  "hostedAgents.quickAdd.guideConnectAction": {},
+  "hostedAgents.quickAdd.guideDialogDescription": {},
+  "hostedAgents.quickAdd.guideDialogTitle": {},
+  "hostedAgents.quickAdd.guideDotsDetail": {},
+  "hostedAgents.quickAdd.guideDotsName": {},
+  "hostedAgents.quickAdd.guideGenericDetail": {},
+  "hostedAgents.quickAdd.guideGenericName": {},
+  "hostedAgents.quickAdd.guideGrokDetail": {},
+  "hostedAgents.quickAdd.guideGrokName": {},
+  "hostedAgents.quickAdd.guideLogoNotice": {},
+  "hostedAgents.quickAdd.guideMuseDetail": {},
+  "hostedAgents.quickAdd.guideMuseName": {},
+  "hostedAgents.quickAdd.guidePickleDetail": {},
+  "hostedAgents.quickAdd.guidePickleName": {},
+  "hostedAgents.quickAdd.guideTestingGroup": {},
+  "hostedAgents.quickAdd.memberNeedsApproval": {},
+  "hostedAgents.quickAdd.mentionAddCount": {
+    "count": "number"
+  },
+  "hostedAgents.quickAdd.mentionAddHint": {},
+  "hostedAgents.quickAdd.mentionAddRow": {},
+  "hostedAgents.quickAdd.myGroup": {},
+  "hostedAgents.quickAdd.myGroupNote": {},
+  "hostedAgents.quickAdd.noApproverInChannel": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.offline": {},
+  "hostedAgents.quickAdd.pendingApprovalExists": {},
+  "hostedAgents.quickAdd.permissionChanged": {},
+  "hostedAgents.quickAdd.permPersonal": {},
+  "hostedAgents.quickAdd.permProposeAllowed": {},
+  "hostedAgents.quickAdd.permProposeNone": {},
+  "hostedAgents.quickAdd.permReadHistory": {
+    "approvedAt": "date",
+    "channel": "string",
+    "grantId": "string"
+  },
+  "hostedAgents.quickAdd.permReadMentionThread": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.permReadNone": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.permReadSinceApproved": {
+    "approvedAt": "date",
+    "channel": "string",
+    "grantId": "string"
+  },
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": {},
+  "hostedAgents.quickAdd.permReceiveInboxOnly": {},
+  "hostedAgents.quickAdd.permReceiveJobsOnly": {},
+  "hostedAgents.quickAdd.permReportRunsOnly": {},
+  "hostedAgents.quickAdd.permTeamMemory": {},
+  "hostedAgents.quickAdd.permTeamMemoryNone": {},
+  "hostedAgents.quickAdd.permWriteAndReportRuns": {},
+  "hostedAgents.quickAdd.permWriteMessagesOnly": {},
+  "hostedAgents.quickAdd.permZeroExtraGrants": {},
+  "hostedAgents.quickAdd.personalRequiresRequest": {},
+  "hostedAgents.quickAdd.recheck": {},
+  "hostedAgents.quickAdd.recheckAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.rechecking": {},
+  "hostedAgents.quickAdd.requestAction": {},
+  "hostedAgents.quickAdd.requestActionAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.requestAgain": {},
+  "hostedAgents.quickAdd.requestAgainAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.requesting": {},
+  "hostedAgents.quickAdd.requestNote": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.requestUnconfirmed": {},
+  "hostedAgents.quickAdd.restrictedArchived": {},
+  "hostedAgents.quickAdd.restrictedChannel": {},
+  "hostedAgents.quickAdd.restrictedConfidential": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.restrictedDm": {},
+  "hostedAgents.quickAdd.restrictedGuests": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": {},
+  "hostedAgents.quickAdd.serverUnsupportedPhone": {},
+  "hostedAgents.quickAdd.tabAgents": {},
+  "hostedAgents.quickAdd.tabPeople": {},
+  "hostedAgents.quickAdd.tabsLabel": {},
+  "hostedAgents.quickAdd.teamAdminOnly": {},
+  "hostedAgents.quickAdd.teamGroup": {},
+  "hostedAgents.quickAdd.teamGroupNote": {},
+  "hostedAgents.quickAdd.unconfirmed": {},
+  "hostedAgents.quickAdd.unknownScopeReason": {},
+  "hostedAgents.quickAdd.unknownScopeTitle": {},
+  "hostedAgents.quickAdd.visibleIds": {
+    "agentId": "string",
+    "connectionId": "string"
+  },
+  "hostedAgents.quickAdd.waitingForOtherAdmin": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.withdrawAction": {},
+  "hostedAgents.quickAdd.withdrawAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.withdrawFailed": {},
+  "hostedAgents.quickAdd.withdrawing": {},
+  "hostedAgents.quickAdd.withdrawUnsupported": {},
   "huddles.bar.allowMicrophone": {},
   "huddles.bar.connecting": {},
   "huddles.bar.joined": {},
@@ -21256,6 +21544,114 @@ export interface MessageArgs {
   "hostedAgents.oauthWait.timeLeftLabel": Record<string, never>;
   "hostedAgents.oauthWait.title": Record<string, never>;
   "hostedAgents.oauthWait.until": { endsAt: string };
+  "hostedAgents.quickAdd.accountPersonal": { handle: string };
+  "hostedAgents.quickAdd.accountTeam": { handle: string };
+  "hostedAgents.quickAdd.accountTeamBrand": { brand: string; handle: string };
+  "hostedAgents.quickAdd.accountTeamNamed": { account: string; brand: string; handle: string };
+  "hostedAgents.quickAdd.addAction": Record<string, never>;
+  "hostedAgents.quickAdd.addActionAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.addedToChannel": { channel: string };
+  "hostedAgents.quickAdd.adding": Record<string, never>;
+  "hostedAgents.quickAdd.alreadyInChannel": Record<string, never>;
+  "hostedAgents.quickAdd.approvedChannelCount": { after: number; before: number; max: number };
+  "hostedAgents.quickAdd.authModeOauth": Record<string, never>;
+  "hostedAgents.quickAdd.authModeStaticBearer": Record<string, never>;
+  "hostedAgents.quickAdd.brandGeneric": Record<string, never>;
+  "hostedAgents.quickAdd.channelAddDescription": { name: string };
+  "hostedAgents.quickAdd.channelIdLabel": { channelId: string };
+  "hostedAgents.quickAdd.channelInfoAddMember": Record<string, never>;
+  "hostedAgents.quickAdd.channelLimitReached": Record<string, never>;
+  "hostedAgents.quickAdd.channelPrivate": { memberCount: number };
+  "hostedAgents.quickAdd.channelPublicListed": { memberCount: number };
+  "hostedAgents.quickAdd.channelPublicUnlisted": { memberCount: number };
+  "hostedAgents.quickAdd.chipPersonal": Record<string, never>;
+  "hostedAgents.quickAdd.chipTeam": Record<string, never>;
+  "hostedAgents.quickAdd.confidentialPersonalNotice": Record<string, never>;
+  "hostedAgents.quickAdd.connectOther": Record<string, never>;
+  "hostedAgents.quickAdd.detailsHide": Record<string, never>;
+  "hostedAgents.quickAdd.detailsShow": Record<string, never>;
+  "hostedAgents.quickAdd.disconnected": Record<string, never>;
+  "hostedAgents.quickAdd.emptyDetailDesktop": Record<string, never>;
+  "hostedAgents.quickAdd.emptyDetailPhone": Record<string, never>;
+  "hostedAgents.quickAdd.emptyHeadline": Record<string, never>;
+  "hostedAgents.quickAdd.goToChannel": Record<string, never>;
+  "hostedAgents.quickAdd.goToChannelAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.guideAvailableGroup": Record<string, never>;
+  "hostedAgents.quickAdd.guideConnectAction": Record<string, never>;
+  "hostedAgents.quickAdd.guideDialogDescription": Record<string, never>;
+  "hostedAgents.quickAdd.guideDialogTitle": Record<string, never>;
+  "hostedAgents.quickAdd.guideDotsDetail": Record<string, never>;
+  "hostedAgents.quickAdd.guideDotsName": Record<string, never>;
+  "hostedAgents.quickAdd.guideGenericDetail": Record<string, never>;
+  "hostedAgents.quickAdd.guideGenericName": Record<string, never>;
+  "hostedAgents.quickAdd.guideGrokDetail": Record<string, never>;
+  "hostedAgents.quickAdd.guideGrokName": Record<string, never>;
+  "hostedAgents.quickAdd.guideLogoNotice": Record<string, never>;
+  "hostedAgents.quickAdd.guideMuseDetail": Record<string, never>;
+  "hostedAgents.quickAdd.guideMuseName": Record<string, never>;
+  "hostedAgents.quickAdd.guidePickleDetail": Record<string, never>;
+  "hostedAgents.quickAdd.guidePickleName": Record<string, never>;
+  "hostedAgents.quickAdd.guideTestingGroup": Record<string, never>;
+  "hostedAgents.quickAdd.memberNeedsApproval": Record<string, never>;
+  "hostedAgents.quickAdd.mentionAddCount": { count: number };
+  "hostedAgents.quickAdd.mentionAddHint": Record<string, never>;
+  "hostedAgents.quickAdd.mentionAddRow": Record<string, never>;
+  "hostedAgents.quickAdd.myGroup": Record<string, never>;
+  "hostedAgents.quickAdd.myGroupNote": Record<string, never>;
+  "hostedAgents.quickAdd.noApproverInChannel": { channel: string };
+  "hostedAgents.quickAdd.offline": Record<string, never>;
+  "hostedAgents.quickAdd.pendingApprovalExists": Record<string, never>;
+  "hostedAgents.quickAdd.permissionChanged": Record<string, never>;
+  "hostedAgents.quickAdd.permPersonal": Record<string, never>;
+  "hostedAgents.quickAdd.permProposeAllowed": Record<string, never>;
+  "hostedAgents.quickAdd.permProposeNone": Record<string, never>;
+  "hostedAgents.quickAdd.permReadHistory": { approvedAt: number | Date; channel: string; grantId: string };
+  "hostedAgents.quickAdd.permReadMentionThread": { channel: string };
+  "hostedAgents.quickAdd.permReadNone": { channel: string };
+  "hostedAgents.quickAdd.permReadSinceApproved": { approvedAt: number | Date; channel: string; grantId: string };
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": Record<string, never>;
+  "hostedAgents.quickAdd.permReceiveInboxOnly": Record<string, never>;
+  "hostedAgents.quickAdd.permReceiveJobsOnly": Record<string, never>;
+  "hostedAgents.quickAdd.permReportRunsOnly": Record<string, never>;
+  "hostedAgents.quickAdd.permTeamMemory": Record<string, never>;
+  "hostedAgents.quickAdd.permTeamMemoryNone": Record<string, never>;
+  "hostedAgents.quickAdd.permWriteAndReportRuns": Record<string, never>;
+  "hostedAgents.quickAdd.permWriteMessagesOnly": Record<string, never>;
+  "hostedAgents.quickAdd.permZeroExtraGrants": Record<string, never>;
+  "hostedAgents.quickAdd.personalRequiresRequest": Record<string, never>;
+  "hostedAgents.quickAdd.recheck": Record<string, never>;
+  "hostedAgents.quickAdd.recheckAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.rechecking": Record<string, never>;
+  "hostedAgents.quickAdd.requestAction": Record<string, never>;
+  "hostedAgents.quickAdd.requestActionAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.requestAgain": Record<string, never>;
+  "hostedAgents.quickAdd.requestAgainAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.requesting": Record<string, never>;
+  "hostedAgents.quickAdd.requestNote": { channel: string };
+  "hostedAgents.quickAdd.requestUnconfirmed": Record<string, never>;
+  "hostedAgents.quickAdd.restrictedArchived": Record<string, never>;
+  "hostedAgents.quickAdd.restrictedChannel": Record<string, never>;
+  "hostedAgents.quickAdd.restrictedConfidential": { channel: string };
+  "hostedAgents.quickAdd.restrictedDm": Record<string, never>;
+  "hostedAgents.quickAdd.restrictedGuests": { channel: string };
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": Record<string, never>;
+  "hostedAgents.quickAdd.serverUnsupportedPhone": Record<string, never>;
+  "hostedAgents.quickAdd.tabAgents": Record<string, never>;
+  "hostedAgents.quickAdd.tabPeople": Record<string, never>;
+  "hostedAgents.quickAdd.tabsLabel": Record<string, never>;
+  "hostedAgents.quickAdd.teamAdminOnly": Record<string, never>;
+  "hostedAgents.quickAdd.teamGroup": Record<string, never>;
+  "hostedAgents.quickAdd.teamGroupNote": Record<string, never>;
+  "hostedAgents.quickAdd.unconfirmed": Record<string, never>;
+  "hostedAgents.quickAdd.unknownScopeReason": Record<string, never>;
+  "hostedAgents.quickAdd.unknownScopeTitle": Record<string, never>;
+  "hostedAgents.quickAdd.visibleIds": { agentId: string; connectionId: string };
+  "hostedAgents.quickAdd.waitingForOtherAdmin": { channel: string };
+  "hostedAgents.quickAdd.withdrawAction": Record<string, never>;
+  "hostedAgents.quickAdd.withdrawAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.withdrawFailed": Record<string, never>;
+  "hostedAgents.quickAdd.withdrawing": Record<string, never>;
+  "hostedAgents.quickAdd.withdrawUnsupported": Record<string, never>;
   "huddles.bar.allowMicrophone": Record<string, never>;
   "huddles.bar.connecting": Record<string, never>;
   "huddles.bar.joined": Record<string, never>;

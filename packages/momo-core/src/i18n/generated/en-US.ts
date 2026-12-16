@@ -22652,6 +22652,989 @@ export const catalog: MessageCatalog = {
       "value": "endsAt"
     }
   ],
+  "hostedAgents.quickAdd.accountPersonal": [
+    {
+      "type": 0,
+      "value": "My personal account · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeam": [
+    {
+      "type": 0,
+      "value": "External team connection · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · Team account · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.addAction": [
+    {
+      "type": 0,
+      "value": "Add to this channel"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 0,
+      "value": "Add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") to this channel"
+    }
+  ],
+  "hostedAgents.quickAdd.addedToChannel": [
+    {
+      "type": 0,
+      "value": "Added to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.quickAdd.adding": [
+    {
+      "type": 0,
+      "value": "Adding"
+    }
+  ],
+  "hostedAgents.quickAdd.alreadyInChannel": [
+    {
+      "type": 0,
+      "value": "In this channel"
+    }
+  ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "Approved channels "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "Auth: OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "Auth: Static bearer token"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "External connection"
+    }
+  ],
+  "hostedAgents.quickAdd.channelAddDescription": [
+    {
+      "type": 0,
+      "value": "Add workspace members or agents to #"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "Channel ID "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
+  "hostedAgents.quickAdd.channelInfoAddMember": [
+    {
+      "type": 0,
+      "value": "Add members"
+    }
+  ],
+  "hostedAgents.quickAdd.channelLimitReached": [
+    {
+      "type": 0,
+      "value": "This connection reached the 50 approved channels limit."
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Private channel · Unlisted · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " members · No guests · Not confidential"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "Public channel · Listed · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " members · No guests · Not confidential"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "Public channel · Unlisted · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " members · No guests · Not confidential"
+    }
+  ],
+  "hostedAgents.quickAdd.chipPersonal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "hostedAgents.quickAdd.chipTeam": [
+    {
+      "type": 0,
+      "value": "Team"
+    }
+  ],
+  "hostedAgents.quickAdd.confidentialPersonalNotice": [
+    {
+      "type": 0,
+      "value": "This is a confidential channel. That fact appears on the request card, and files stay inaccessible."
+    }
+  ],
+  "hostedAgents.quickAdd.connectOther": [
+    {
+      "type": 0,
+      "value": "Connect another agent"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "Hide approval details"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "Show approval details"
+    }
+  ],
+  "hostedAgents.quickAdd.disconnected": [
+    {
+      "type": 0,
+      "value": "Disconnected · Reconnect in connection settings before adding"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailDesktop": [
+    {
+      "type": 0,
+      "value": "Connected agents will appear here."
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailPhone": [
+    {
+      "type": 0,
+      "value": "Connected agents will appear here. Connecting requires pasting an address in the external service on desktop."
+    }
+  ],
+  "hostedAgents.quickAdd.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No agents ready to add"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannel": [
+    {
+      "type": 0,
+      "value": "Go to channel"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 0,
+      "value": "Go to channel with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAvailableGroup": [
+    {
+      "type": 0,
+      "value": "Available now"
+    }
+  ],
+  "hostedAgents.quickAdd.guideConnectAction": [
+    {
+      "type": 0,
+      "value": "How to connect"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogDescription": [
+    {
+      "type": 0,
+      "value": "Bring an agent from another service. Once connected, it appears in the add-member list."
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogTitle": [
+    {
+      "type": 0,
+      "value": "Connect an agent"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsDetail": [
+    {
+      "type": 0,
+      "value": "Verifying copy-free OAuth connection"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsName": [
+    {
+      "type": 0,
+      "value": "Dots"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericDetail": [
+    {
+      "type": 0,
+      "value": "Team or personal · Paste the MCP address and credential in the external service"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericName": [
+    {
+      "type": 0,
+      "value": "Generic connection (Agent Port)"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokDetail": [
+    {
+      "type": 0,
+      "value": "Team · Configure the connector, then swap to the active credential"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokName": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "hostedAgents.quickAdd.guideLogoNotice": [
+    {
+      "type": 0,
+      "value": "Official logos appear only after source and usage terms are verified. Until then, the default icon is shown."
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseDetail": [
+    {
+      "type": 0,
+      "value": "Testing compatibility first. Direct connection will open here once verified"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseName": [
+    {
+      "type": 0,
+      "value": "Muse"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleDetail": [
+    {
+      "type": 0,
+      "value": "Checking installation flow"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleName": [
+    {
+      "type": 0,
+      "value": "Pickle"
+    }
+  ],
+  "hostedAgents.quickAdd.guideTestingGroup": [
+    {
+      "type": 0,
+      "value": "In testing"
+    }
+  ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "Already a channel member, but connection approval is still required"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " not in channel"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddHint": [
+    {
+      "type": 0,
+      "value": "Not sent as a message"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddRow": [
+    {
+      "type": 0,
+      "value": "Add agent"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroup": [
+    {
+      "type": 0,
+      "value": "My agents"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroupNote": [
+    {
+      "type": 0,
+      "value": "After admin approval"
+    }
+  ],
+  "hostedAgents.quickAdd.noApproverInChannel": [
+    {
+      "type": 0,
+      "value": "No approver here · There is no other workspace admin in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ". Once an admin joins, they can decide."
+    }
+  ],
+  "hostedAgents.quickAdd.offline": [
+    {
+      "type": 0,
+      "value": "You are offline. You can add agents once reconnected."
+    }
+  ],
+  "hostedAgents.quickAdd.pendingApprovalExists": [
+    {
+      "type": 0,
+      "value": "An approval card is already open. Decide the existing card in the channel first."
+    }
+  ],
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "Permissions changed · List refreshed"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "Only me at first · Runs only when mentioned and does not read past messages"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeAllowed": [
+    {
+      "type": 0,
+      "value": "Can propose workspace actions (human approval required)"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "Cannot propose workspace actions"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
+    {
+      "type": 0,
+      "value": "Read scope: Reads past messages in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ", including before this connection approval (prior read approval "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · Grant ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "Read scope: Reads only mentions and their threads in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · No past messages"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "Read scope: Sees only messages that mention it in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · No past messages"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "Read scope: Reads #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " messages since prior read approval ("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · Grant ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ") · Includes messages from before this connection approval"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "Receives mentions · Receives jobs"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "Receives mentions · Does not receive jobs"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "Does not receive mentions · Receives jobs"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "Cannot post regular messages · Can publish job result posts"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemory": [
+    {
+      "type": 0,
+      "value": "Team memory read access is already enabled"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "No existing team memory access"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "Can post regular messages · Can publish job result posts"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "Can post regular messages · Cannot publish result posts"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "0 new grants (scopes, team memory, read-tier upgrades, teammate call) · 0 auto-run jobs"
+    }
+  ],
+  "hostedAgents.quickAdd.personalRequiresRequest": [
+    {
+      "type": 0,
+      "value": "Personal agents can only be added through a seat request."
+    }
+  ],
+  "hostedAgents.quickAdd.recheck": [
+    {
+      "type": 0,
+      "value": "Check again"
+    }
+  ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 0,
+      "value": "Check "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") again"
+    }
+  ],
+  "hostedAgents.quickAdd.rechecking": [
+    {
+      "type": 0,
+      "value": "Checking"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAction": [
+    {
+      "type": 0,
+      "value": "Request to add"
+    }
+  ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgain": [
+    {
+      "type": 0,
+      "value": "Request again"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 0,
+      "value": "Request "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") again"
+    }
+  ],
+  "hostedAgents.quickAdd.requesting": [
+    {
+      "type": 0,
+      "value": "Requesting"
+    }
+  ],
+  "hostedAgents.quickAdd.requestNote": [
+    {
+      "type": 0,
+      "value": "A request card will be posted in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ". Another workspace admin in this channel approves it."
+    }
+  ],
+  "hostedAgents.quickAdd.requestUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Could not confirm whether the request was sent"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedArchived": [
+    {
+      "type": 0,
+      "value": "Quick-add for team agents is unavailable in archived channels."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedChannel": [
+    {
+      "type": 0,
+      "value": "Quick-add for team agents is unavailable in this channel."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedConfidential": [
+    {
+      "type": 0,
+      "value": "Quick-add for team agents is unavailable in confidential channel #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedDm": [
+    {
+      "type": 0,
+      "value": "Quick-add for team agents is unavailable in this conversation."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedGuests": [
+    {
+      "type": 0,
+      "value": "Quick-add for team agents is unavailable in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " because guests are present."
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": [
+    {
+      "type": 0,
+      "value": "This server does not support quick-add yet. Request from the card in My Tools."
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedPhone": [
+    {
+      "type": 0,
+      "value": "This server does not support quick-add yet. Use the request dialog on desktop."
+    }
+  ],
+  "hostedAgents.quickAdd.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "hostedAgents.quickAdd.tabPeople": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "hostedAgents.quickAdd.tabsLabel": [
+    {
+      "type": 0,
+      "value": "What to add"
+    }
+  ],
+  "hostedAgents.quickAdd.teamAdminOnly": [
+    {
+      "type": 0,
+      "value": "Workspace admins add team agents to this channel. Ask an admin if needed."
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroup": [
+    {
+      "type": 0,
+      "value": "Team agents"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroupNote": [
+    {
+      "type": 0,
+      "value": "Admins add directly"
+    }
+  ],
+  "hostedAgents.quickAdd.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Could not confirm whether it was added"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeReason": [
+    {
+      "type": 0,
+      "value": "Quick-add is disabled · Verify the read scope through the existing approval flow or connection settings."
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeTitle": [
+    {
+      "type": 0,
+      "value": "Could not verify read scope"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "Agent ID "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · Connection ID "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
+    }
+  ],
+  "hostedAgents.quickAdd.waitingForOtherAdmin": [
+    {
+      "type": 0,
+      "value": "Waiting for approval · Another workspace admin in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " decides"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "Withdraw request"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 0,
+      "value": "Withdraw request for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "Could not withdraw the request. Please try again."
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "Withdrawing"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "This server does not support withdrawing requests yet."
+    }
+  ],
   "huddles.bar.allowMicrophone": [
     {
       "type": 0,

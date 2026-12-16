@@ -5561,6 +5561,969 @@ export const catalog: MessageCatalog = {
       "value": "まで"
     }
   ],
+  "hostedAgents.quickAdd.accountPersonal": [
+    {
+      "type": 0,
+      "value": "個人アカウント · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeam": [
+    {
+      "type": 0,
+      "value": "外部チーム接続 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · チームアカウント · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.addAction": [
+    {
+      "type": 0,
+      "value": "このチャンネルに追加"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")をこのチャンネルに追加"
+    }
+  ],
+  "hostedAgents.quickAdd.addedToChannel": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "に追加しました"
+    }
+  ],
+  "hostedAgents.quickAdd.adding": [
+    {
+      "type": 0,
+      "value": "追加中"
+    }
+  ],
+  "hostedAgents.quickAdd.alreadyInChannel": [
+    {
+      "type": 0,
+      "value": "このチャンネルに参加中"
+    }
+  ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "承認チャンネル "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "認証: OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "認証: 接続値(固定トークン)"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "一般接続"
+    }
+  ],
+  "hostedAgents.quickAdd.channelAddDescription": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にワークスペースメンバーやエージェントを追加します。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "チャンネル ID "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
+  "hostedAgents.quickAdd.channelInfoAddMember": [
+    {
+      "type": 0,
+      "value": "メンバーを追加"
+    }
+  ],
+  "hostedAgents.quickAdd.channelLimitReached": [
+    {
+      "type": 0,
+      "value": "この接続で承認できるチャンネル数の上限(50件)に達しました。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "非公開チャンネル · 一覧非表示 · メンバー "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · ゲストなし · 非機密"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "公開チャンネル · 一覧表示 · メンバー "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · ゲストなし · 非機密"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "公開チャンネル · 一覧非表示 · メンバー "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · ゲストなし · 非機密"
+    }
+  ],
+  "hostedAgents.quickAdd.chipPersonal": [
+    {
+      "type": 0,
+      "value": "個人用"
+    }
+  ],
+  "hostedAgents.quickAdd.chipTeam": [
+    {
+      "type": 0,
+      "value": "チーム用"
+    }
+  ],
+  "hostedAgents.quickAdd.confidentialPersonalNotice": [
+    {
+      "type": 0,
+      "value": "機密チャンネルです。リクエストカードに表示され、参加後もファイルは開けません。"
+    }
+  ],
+  "hostedAgents.quickAdd.connectOther": [
+    {
+      "type": 0,
+      "value": "別のエージェントを接続"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "承認の詳細を閉じる"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "承認の詳細を見る"
+    }
+  ],
+  "hostedAgents.quickAdd.disconnected": [
+    {
+      "type": 0,
+      "value": "接続が切れています · 接続設定で再接続すると追加できます"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailDesktop": [
+    {
+      "type": 0,
+      "value": "接続済みのエージェントがここに表示されます。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailPhone": [
+    {
+      "type": 0,
+      "value": "接続済みのエージェントがここに表示されます。新規接続はデスクトップで行います。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "追加できるエージェントがありません"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannel": [
+    {
+      "type": 0,
+      "value": "チャンネルへ"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")のチャンネルへ"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAvailableGroup": [
+    {
+      "type": 0,
+      "value": "今すぐ接続できます"
+    }
+  ],
+  "hostedAgents.quickAdd.guideConnectAction": [
+    {
+      "type": 0,
+      "value": "接続方法"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogDescription": [
+    {
+      "type": 0,
+      "value": "外部サービスのエージェントを接続します。完了するとメンバー追加一覧に表示されます。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogTitle": [
+    {
+      "type": 0,
+      "value": "エージェントを接続"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsDetail": [
+    {
+      "type": 0,
+      "value": "コピー不要のOAuth接続を確認しています"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsName": [
+    {
+      "type": 0,
+      "value": "Dots"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericDetail": [
+    {
+      "type": 0,
+      "value": "チーム用 · 個人用 · MCPアドレスと接続値を相手側に設定します"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericName": [
+    {
+      "type": 0,
+      "value": "一般接続 (Agent Port)"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokDetail": [
+    {
+      "type": 0,
+      "value": "チーム用 · コネクタ設定後に正式な認証情報へ切り替えます"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokName": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "hostedAgents.quickAdd.guideLogoNotice": [
+    {
+      "type": 0,
+      "value": "公式ロゴは出典と利用条件を確認した製品のみ表示します。確認前は基本アイコンです。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseDetail": [
+    {
+      "type": 0,
+      "value": "互換性をテスト中です。完了後にここから接続できます"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseName": [
+    {
+      "type": 0,
+      "value": "Muse"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleDetail": [
+    {
+      "type": 0,
+      "value": "インストール方法を確認しています"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleName": [
+    {
+      "type": 0,
+      "value": "Pickle"
+    }
+  ],
+  "hostedAgents.quickAdd.guideTestingGroup": [
+    {
+      "type": 0,
+      "value": "テスト中"
+    }
+  ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "すでにチャンネルメンバーですが、接続の承認が必要です"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddCount": [
+    {
+      "type": 0,
+      "value": "未参加 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddHint": [
+    {
+      "type": 0,
+      "value": "メッセージとして送信されません"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddRow": [
+    {
+      "type": 0,
+      "value": "エージェントを追加"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroup": [
+    {
+      "type": 0,
+      "value": "自分のエージェント"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroupNote": [
+    {
+      "type": 0,
+      "value": "管理者の承認後"
+    }
+  ],
+  "hostedAgents.quickAdd.noApproverInChannel": [
+    {
+      "type": 0,
+      "value": "承認できる管理者がいません · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "に別の管理者が参加すると決定できます。"
+    }
+  ],
+  "hostedAgents.quickAdd.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです。再接続すると追加できます。"
+    }
+  ],
+  "hostedAgents.quickAdd.pendingApprovalExists": [
+    {
+      "type": 0,
+      "value": "承認待ちのカードがあります。先にチャンネル内のカードを処理してください。"
+    }
+  ],
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "権限が変更されました · 一覧を更新しました"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "最初は自分だけが呼べます · 呼ばれた時だけ動き、過去の投稿は読みません"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeAllowed": [
+    {
+      "type": 0,
+      "value": "作業提案が可能（人の承認が必要）"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "作業提案は不可"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
+    {
+      "type": 0,
+      "value": "読み取り範囲: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "の過去の会話を読みます · 今回の接続承認前の投稿も含まれます (既存の読み取り承認 "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "読み取り範囲: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "でメンションされた投稿とスレッドだけを読みます · 過去の会話は読みません"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "読み取り範囲: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "でメンションされた投稿だけを見ます · 過去の会話は読みません"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "読み取り範囲: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "の既存の読み取り承認("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")以降の会話を読みます · 今回の接続承認前の投稿も読みます"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "呼び出し受信可 · ジョブ受信可"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "呼び出し受信可 · ジョブ受信不可"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "呼び出し受信不可 · ジョブ受信可"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "通常の投稿は不可 · ジョブ結果の投稿が可能"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemory": [
+    {
+      "type": 0,
+      "value": "チームメモリの読み取り権限が有効です"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "既存のチームメモリ権限なし"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "通常の投稿が可能 · ジョブ結果の投稿が可能"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "通常の投稿が可能 · 結果の投稿は不可"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "新規権限・チームメモリ・読み取り拡大・同僚呼び出しの付与 0件 · 自動実行ジョブ 0件"
+    }
+  ],
+  "hostedAgents.quickAdd.personalRequiresRequest": [
+    {
+      "type": 0,
+      "value": "個人エージェントは追加リクエストでのみ追加できます。"
+    }
+  ],
+  "hostedAgents.quickAdd.recheck": [
+    {
+      "type": 0,
+      "value": "再確認"
+    }
+  ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")を再確認"
+    }
+  ],
+  "hostedAgents.quickAdd.rechecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAction": [
+    {
+      "type": 0,
+      "value": "追加をリクエスト"
+    }
+  ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")の追加をリクエスト"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgain": [
+    {
+      "type": 0,
+      "value": "もう一度リクエスト"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")をもう一度リクエスト"
+    }
+  ],
+  "hostedAgents.quickAdd.requesting": [
+    {
+      "type": 0,
+      "value": "リクエスト中"
+    }
+  ],
+  "hostedAgents.quickAdd.requestNote": [
+    {
+      "type": 0,
+      "value": "リクエストすると#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "にカードが投稿されます。別のワークスペース管理者が承認すると参加します。"
+    }
+  ],
+  "hostedAgents.quickAdd.requestUnconfirmed": [
+    {
+      "type": 0,
+      "value": "リクエストが送信されたか確認できませんでした"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedArchived": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みチャンネルにはチームエージェントを直接追加できません。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedChannel": [
+    {
+      "type": 0,
+      "value": "このチャンネルにはチームエージェントを直接追加できません。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedConfidential": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "は機密チャンネルのため、チームエージェントを直接追加できません。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedDm": [
+    {
+      "type": 0,
+      "value": "この会話にはチームエージェントを直接追加できません。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedGuests": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "にはゲストがいるため、チームエージェントを直接追加できません。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": [
+    {
+      "type": 0,
+      "value": "このサーバーは直接追加に対応していません。「マイツール」のカードからリクエストしてください。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedPhone": [
+    {
+      "type": 0,
+      "value": "このサーバーは直接追加に対応していません。デスクトップのリクエスト画面を使ってください。"
+    }
+  ],
+  "hostedAgents.quickAdd.tabAgents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "hostedAgents.quickAdd.tabPeople": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "hostedAgents.quickAdd.tabsLabel": [
+    {
+      "type": 0,
+      "value": "追加する種類"
+    }
+  ],
+  "hostedAgents.quickAdd.teamAdminOnly": [
+    {
+      "type": 0,
+      "value": "チームエージェントはワークスペース管理者が追加します。必要なら管理者にお願いしてください。"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroup": [
+    {
+      "type": 0,
+      "value": "チームエージェント"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroupNote": [
+    {
+      "type": 0,
+      "value": "管理者がすぐ追加"
+    }
+  ],
+  "hostedAgents.quickAdd.unconfirmed": [
+    {
+      "type": 0,
+      "value": "追加されたか確認できませんでした"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeReason": [
+    {
+      "type": 0,
+      "value": "既存の承認経路または接続設定で読み取り範囲を確認するまで直接追加できません。"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeTitle": [
+    {
+      "type": 0,
+      "value": "読み取り範囲を確認できませんでした"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "エージェント ID "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · 接続 ID "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
+    }
+  ],
+  "hostedAgents.quickAdd.waitingForOtherAdmin": [
+    {
+      "type": 0,
+      "value": "承認待ち · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "の別のワークスペース管理者が決定します"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "リクエストを取り下げる"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")のリクエストを取り下げる"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "リクエストを取り下げられませんでした。しばらくして再試行してください。"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "取り下げ中"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはリクエストの取り下げにまだ対応していません。"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,
