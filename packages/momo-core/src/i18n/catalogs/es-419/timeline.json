@@ -79,6 +79,7 @@
   "timeline.workLog.paused": "En pausa",
   "timeline.workLog.streaming": "Escribiendo respuesta",
   "timeline.workLog.inProgress": "En curso",
+  "timeline.workRecord.kindRead": "Lectura",
   "timeline.triggerChip.whoOthers": "{name} y {count, plural, one {# más} other {# más}}",
   "timeline.triggerChip.labelDeclined": "Se rechazó la solicitud del agente {who}.",
   "timeline.triggerChip.labelExpired": "La solicitud del agente {who} venció.",

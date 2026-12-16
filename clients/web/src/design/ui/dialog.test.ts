@@ -1265,6 +1265,13 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       for (const key of requiredKeys) {
         expect(catalog[key], `${locale}:${key}`).toBeTruthy();
       }
+      const timelineCatalog = JSON.parse(
+        readFileSync(
+          resolve(REPO_ROOT, `packages/momo-core/src/i18n/catalogs/${locale}/timeline.json`),
+          "utf8"
+        )
+      ) as Record<string, string>;
+      expect(timelineCatalog["timeline.workRecord.kindRead"], `${locale}:timeline.workRecord.kindRead`).toBeTruthy();
     }
 
     const readme = readFileSync(resolve(REPO_ROOT, "docs/design-system/README.md"), "utf8");
