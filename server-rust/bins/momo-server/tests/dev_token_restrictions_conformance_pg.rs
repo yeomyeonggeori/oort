@@ -51,7 +51,7 @@ use momo_auth::{
 
 /// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
 /// restriction cannot narrow (「새 DM 열기」 · 「멤버 보기」, ADR-0216 증보 D22 · D28).
-const RESTRICTABLE_SCOPES: [&str; 8] = [
+const RESTRICTABLE_SCOPES: [&str; 10] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -60,6 +60,8 @@ const RESTRICTABLE_SCOPES: [&str; 8] = [
     "dev:search",
     "dev:reactions:write",
     "dev:read-state:write",
+    "dev:work:read",
+    "dev:work:write",
 ];
 
 use momo_db::sqlx;

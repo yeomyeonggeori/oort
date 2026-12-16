@@ -85,13 +85,14 @@ pub const SCOPE_DEV_DMS_OPEN: &str = "dev:dms:open";
 pub const SCOPE_DEV_READ_STATE_WRITE: &str = "dev:read-state:write";
 /// The narrowed member roster (증보 D15 「멤버 보기」).
 pub const SCOPE_DEV_MEMBERS_READ: &str = "dev:members:read";
+pub const SCOPE_DEV_WORK_READ: &str = "dev:work:read";
+pub const SCOPE_DEV_WORK_WRITE: &str = "dev:work:write";
 
 /// Every scope a developer token can carry — exactly the set the `token_dev_scopes_ck`
 /// CHECK admits (migration 152, widened by the 증보 D15 migration). The `dev:` namespace
 /// keeps every existing scope check (`messages:*`, `realtime:*`, …) from waving a
-/// developer token through by accident (D4). The work scopes (`dev:work:*`) are not
-/// here: they arrive with the work screen (증보 D19 · R35).
-pub const DEV_SCOPES: [&str; 10] = [
+/// developer token through by accident (D4).
+pub const DEV_SCOPES: [&str; 12] = [
     SCOPE_DEV_IDENTITY,
     SCOPE_DEV_CHANNELS_READ,
     SCOPE_DEV_MESSAGES_READ,
@@ -102,6 +103,8 @@ pub const DEV_SCOPES: [&str; 10] = [
     SCOPE_DEV_DMS_OPEN,
     SCOPE_DEV_READ_STATE_WRITE,
     SCOPE_DEV_MEMBERS_READ,
+    SCOPE_DEV_WORK_READ,
+    SCOPE_DEV_WORK_WRITE,
 ];
 
 /// 「읽기」 — the three read scopes every read-dependent scope needs, all three
@@ -762,6 +765,8 @@ pub enum DevScopeCombinationError {
     /// A [`DEV_READ_DEPENDENT_SCOPES`] entry without every [`DEV_READ_SCOPES`] entry.
     #[error("this scope needs every read scope")]
     ReadRequired,
+    #[error("writing work items requires reading work items")]
+    WorkReadRequired,
     /// A [`DEV_UNRESTRICTED_ONLY_SCOPES`] entry on a channel-restricted connection.
     #[error("this scope cannot be given to a connection limited to chosen channels")]
     ChannelRestricted,
@@ -791,6 +796,9 @@ pub fn dev_scope_combination_error(
         && !holds_every_scope(scopes, &DEV_READ_SCOPES)
     {
         return Some(DevScopeCombinationError::ReadRequired);
+    }
+    if holds_scope(scopes, SCOPE_DEV_WORK_WRITE) && !holds_scope(scopes, SCOPE_DEV_WORK_READ) {
+        return Some(DevScopeCombinationError::WorkReadRequired);
     }
     if channel_restricted && holds_any_scope(scopes, &DEV_UNRESTRICTED_ONLY_SCOPES) {
         return Some(DevScopeCombinationError::ChannelRestricted);
@@ -859,10 +867,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4) and L9–L14 · L19 (증보 D17). The ONLY REST a developer token
+/// L1–L8 (ADR-0216 D4) and L9–L19 (증보 D17). The ONLY REST a developer token
 /// reaches; a pair not in this table is refused before any DB work. Keys are the route
 /// template the router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 15] = [
+pub const DEV_ROUTE_TABLE: [DevRoute; 19] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -944,6 +952,27 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 15] = [
         method: "PUT",
         template: "/v1/workspaces/{ws}/inbox/{item}/read",
         scope: SCOPE_DEV_READ_STATE_WRITE,
+    },
+    // L15–L18 (ADR-0216 D19). Editing, assignment and progress stay closed.
+    DevRoute {
+        method: "GET",
+        template: "/v1/workspaces/{ws}/work-items",
+        scope: SCOPE_DEV_WORK_READ,
+    },
+    DevRoute {
+        method: "GET",
+        template: "/v1/workspaces/{ws}/work-items/{number}",
+        scope: SCOPE_DEV_WORK_READ,
+    },
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items",
+        scope: SCOPE_DEV_WORK_WRITE,
+    },
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/{number}/close",
+        scope: SCOPE_DEV_WORK_WRITE,
     },
     // L19 the narrowed roster (증보 D28). The `…/members` alias stays off the table.
     DevRoute {
@@ -3035,6 +3064,18 @@ mod tests {
                 "dev:read-state:write",
             ),
             ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
+            ("GET", "/v1/workspaces/{ws}/work-items", "dev:work:read"),
+            (
+                "GET",
+                "/v1/workspaces/{ws}/work-items/{number}",
+                "dev:work:read",
+            ),
+            ("POST", "/v1/workspaces/{ws}/work-items", "dev:work:write"),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/close",
+                "dev:work:write",
+            ),
             ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
         ];
         for (method, template, scope) in rows {
@@ -3047,7 +3088,7 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L14 and L19, no more"
+            "the table is L1-L19, no more"
         );
         // The roster's alias, the DM list and the group DM rows stay closed (증보 D17).
         for (method, template) in [
@@ -3206,13 +3247,12 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), DEV_SCOPES.len(), "no duplicate dev scope");
-        // 증보 R35: the work scopes arrive with the work screen, in their own migration.
         assert!(!DEV_SCOPES.contains(&FUTURE_SCOPE));
-        assert!(!DEV_SCOPES.contains(&"dev:work:write"));
+        assert!(!DEV_SCOPES.contains(&"dev:work:reopen"));
     }
 
-    /// A scope the vocabulary does not have yet (증보 D19: the work scopes come later).
-    const FUTURE_SCOPE: &str = "dev:work:read";
+    /// A scope the vocabulary does not have yet.
+    const FUTURE_SCOPE: &str = "dev:work:assign";
 
     fn owned(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
@@ -3233,6 +3273,14 @@ mod tests {
         );
         assert_eq!(
             dev_scope_combination_error(&owned(&DEV_SCOPES), false),
+            None
+        );
+        assert_eq!(
+            dev_scope_combination_error(&owned(&[SCOPE_DEV_WORK_WRITE]), false),
+            Some(DevScopeCombinationError::WorkReadRequired)
+        );
+        assert_eq!(
+            dev_scope_combination_error(&owned(&[SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE]), true),
             None
         );
         for dependent in DEV_READ_DEPENDENT_SCOPES {
@@ -3503,7 +3551,7 @@ mod tests {
         );
         for refused in [
             FUTURE_SCOPE,
-            "dev:work:write",
+            "dev:work:reopen",
             "messages:read",
             "dev:admin",
             "",
@@ -3769,7 +3817,9 @@ mod tests {
                 "dev:reactions:write",
                 "dev:dms:open",
                 "dev:read-state:write",
-                "dev:members:read"
+                "dev:members:read",
+                "dev:work:read",
+                "dev:work:write"
             ]
         );
         assert!(capped_policy.allows_scope(SCOPE_DEV_IDENTITY));
@@ -3993,10 +4043,9 @@ mod tests {
         }
     }
 
-    /// ADR-0222 원장-1 (#6066): work items are a signed-in person's (app session) — the closed
-    /// developer-token table has no work-item row, with any verb.
+    /// ADR-0222 G1–G3: exactly four work routes, checked verb by verb.
     #[test]
-    fn a_developer_token_cannot_reach_work_items() {
+    fn a_developer_token_reaches_only_four_work_routes() {
         for path in [
             "/v1/workspaces/{ws}/work-items",
             "/v1/workspaces/{ws}/work-items/{number}",
@@ -4006,12 +4055,27 @@ mod tests {
             "/v1/workspaces/{ws}/work-items/{number}/links",
             "/v1/workspaces/{ws}/work-items/{number}/links/{link}",
             "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
+            "/v1/workspaces/{ws}/work-item-handoffs",
+            "/v1/workspaces/{ws}/work-item-handoffs/notifications",
             // #7263 (ADR-0222 증보 H2): adding and removing participants is a person's app session.
             "/v1/workspaces/{ws}/work-items/{number}/participants",
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
-                assert_eq!(required_dev_scope(method, path), None, "{method} {path}");
+                let expected = match (method, path) {
+                    ("GET", "/v1/workspaces/{ws}/work-items") => Some("dev:work:read"),
+                    ("GET", "/v1/workspaces/{ws}/work-items/{number}") => Some("dev:work:read"),
+                    ("POST", "/v1/workspaces/{ws}/work-items") => Some("dev:work:write"),
+                    ("POST", "/v1/workspaces/{ws}/work-items/{number}/close") => {
+                        Some("dev:work:write")
+                    }
+                    _ => None,
+                };
+                assert_eq!(
+                    required_dev_scope(method, path),
+                    expected,
+                    "{method} {path}"
+                );
             }
         }
     }

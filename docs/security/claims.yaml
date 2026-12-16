@@ -509,8 +509,8 @@ claims:
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_database_keeps_assignee_and_on_behalf_of_human"
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#a_child_run_carries_its_parents_work_item"
   - id: AGT-8
-    claim: "Only a signed-in person reaches the five work item routes: an agent bearer is refused by the agent route table (403) and nothing is written, the handlers refuse an agent or a signed work host principal before reading the body, developer tokens and signed work hosts have no row for any of them, and a create body that names a requester, an on-behalf-of, an assignee or an actor is a 400 — the stored requester, on-behalf-of, assignee and creator are the caller."
-    scope: "ADR-0222 원장-1 (#6066): agents creating work items is a later piece (ADR-0222 증보 E4). Real PostgreSQL for the HTTP proofs; the handler layer and the closed body are also proved with no database and no middleware, with a control that a valid request reaches the pool."
+    claim: "Only a signed-in person reaches the five work item routes: an agent bearer is refused by the agent route table (403) and nothing is written, the handlers refuse an agent or a signed work host principal before reading the body, signed work hosts have no row and a developer connection with the required scopes can list and read visible items, create items assigned to the caller, and close only items currently assigned to the caller, and a create body that names a requester, an on-behalf-of, an assignee or an actor is a 400 — the stored requester, on-behalf-of, assignee and creator are the caller."
+    scope: "ADR-0222 원장-1 (#6066) and G1–G3 (#7452): agents creating work items is a later piece (ADR-0222 증보 E4). Real PostgreSQL for the HTTP proofs; the handler layer and the closed body are also proved with no database and no middleware, with a control that a valid request reaches the pool."
     priority: P1
     runs: pr-ci
     proofs:
@@ -518,7 +518,8 @@ claims:
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_server_names_the_requester_and_a_body_cannot"
       - "server-rust/bins/momo-server/tests/work_item_gates.rs#layer_two_every_handler_refuses_a_non_human_principal_first"
       - "server-rust/bins/momo-server/tests/work_item_gates.rs#a_create_body_that_names_a_person_is_a_400_before_any_connection"
-      - "server-rust/crates/momo-auth/src/dev_token.rs#a_developer_token_cannot_reach_work_items"
+      - "server-rust/crates/momo-auth/src/dev_token.rs#a_developer_token_reaches_only_four_work_routes"
+      - "server-rust/bins/momo-server/tests/work_item_gates.rs#only_the_owners_effective_work_scopes_or_an_app_session_pass_the_four_handlers"
       - "server-rust/bins/momo-server/src/work_host_auth.rs#a_signed_host_cannot_reach_work_items"
   - id: AGT-9
     claim: "An external agent can put a reaction it chose itself only while the narrower of its workspace's and its own agent reaction setting is free (otherwise both tools are absent from its tool list and a call is the unknown-tool answer), only through the handle of a run a person's message started that it still holds, only on a person's message of that run's conversation that it can read (its own or another agent's message, a deleted one, another channel's, one below its read floor or an unknown id are one answer and no row), never the eye, the check or another emoji that reads as a work state in any spelling, at most one of its own per message and three adds per run (a removal gives none back), with no seq, inbox row, push candidate or run, one audit line per add or removal and none for a refusal; the expression name list carries names of active expressions only."

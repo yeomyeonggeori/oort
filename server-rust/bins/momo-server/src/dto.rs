@@ -9679,8 +9679,17 @@ impl std::fmt::Debug for DevLoginDecisionResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateWorkItemRequest {
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
     pub title: String,
     pub home_channel_id: String,
+}
+
+// Only omission preserves legacy creation. An explicit null cannot silently disable replay.
+fn work_request_key<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
 }
 
 /// `POST …/work-items/{number}/close` — `done` (완료) or `cancelled` (취소).
@@ -9759,6 +9768,8 @@ pub struct WorkItemPendingHandoffDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemDto {
+    pub created_via: Option<String>,
+    pub closed_via: Option<String>,
     pub id: String,
     pub number: i64,
     pub title: String,

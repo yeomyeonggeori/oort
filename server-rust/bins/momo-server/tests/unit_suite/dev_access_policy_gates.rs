@@ -255,7 +255,7 @@ async fn update_policy_handler_refuses_non_full_human_credentials_and_bad_bodies
         json!({"allowedScopes": null}),
         json!({"allowedScopes": []}),
         json!({"allowedScopes": ["dev:channels:read"]}),
-        json!({"allowedScopes": ["dev:identity", "dev:work:read"]}),
+        json!({"allowedScopes": ["dev:identity", "dev:work:reopen"]}),
         json!({"allowedScopes": ["dev:identity", "messages:read"]}),
     ] {
         let err = routes::dev_access::update_policy(
@@ -365,7 +365,7 @@ async fn preview_policy_handler_refuses_non_full_human_credentials_and_bad_bodie
         json!({"allowedScopes": null}),
         json!({"allowedScopes": []}),
         json!({"allowedScopes": ["dev:channels:read"]}),
-        json!({"allowedScopes": ["dev:identity", "dev:work:read"]}),
+        json!({"allowedScopes": ["dev:identity", "dev:work:reopen"]}),
         json!({"guestsAllowed": null}),
     ] {
         let err = routes::dev_access::preview_policy(
@@ -491,7 +491,10 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
         Err(DevScopeCapError::IdentityRequired)
     );
     assert_eq!(
-        normalized_dev_scope_cap(&[SCOPE_DEV_IDENTITY.to_string(), "dev:work:read".to_string()]),
+        normalized_dev_scope_cap(&[
+            SCOPE_DEV_IDENTITY.to_string(),
+            "dev:work:reopen".to_string()
+        ]),
         Err(DevScopeCapError::InvalidScope)
     );
 
@@ -523,6 +526,8 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
             "dev:dms:open".to_string(),
             "dev:read-state:write".to_string(),
             "dev:members:read".to_string(),
+            "dev:work:read".to_string(),
+            "dev:work:write".to_string(),
         ]
     );
     let effective_capped: Vec<String> = granted
@@ -557,7 +562,7 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
     let widened_effective = widened_policy.effective_scopes_for(&granted);
     let widened_view = human_view(&widened_effective);
     assert!(widened_view.callable(TOOL_POST).is_some());
-    assert!(!widened_policy.allows_scope("dev:work:read"));
+    assert!(!widened_policy.allows_scope("dev:work:reopen"));
 }
 
 #[test]

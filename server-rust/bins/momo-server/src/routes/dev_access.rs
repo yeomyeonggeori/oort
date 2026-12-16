@@ -407,6 +407,15 @@ fn validated_policy_update(
                 }
                 DevScopeCapError::InvalidScope => invalid_field("allowedScopes"),
             })?;
+            if normalized
+                .iter()
+                .any(|s| s == momo_auth::SCOPE_DEV_WORK_WRITE)
+                && !normalized
+                    .iter()
+                    .any(|s| s == momo_auth::SCOPE_DEV_WORK_READ)
+            {
+                return Err(scope_combination_bad_request());
+            }
             Some(normalized)
         }
         OptionalPatch::Set(None) => return Err(invalid_field("allowedScopes")),
@@ -1698,8 +1707,8 @@ mod tests {
         assert_400(validated(body_with(json!({ "scopes": [] }))), "[]");
         assert_400(validated(body_with(json!({ "scopes": null }))), "null");
         assert_400(
-            validated(body_with(json!({ "scopes": ["dev:work:read"] }))),
-            "a work scope (it arrives with the work screen, ADR-0216 증보 R35)",
+            validated(body_with(json!({ "scopes": ["dev:work:reopen"] }))),
+            "reopening work stays closed",
         );
         assert_400(
             validated(body_with(json!({ "scopes": ["messages:read"] }))),
@@ -2133,7 +2142,8 @@ mod tests {
             json!({ "allowedScopes": null }),
             json!({ "allowedScopes": [] }),
             json!({ "allowedScopes": ["dev:channels:read", "dev:messages:read"] }),
-            json!({ "allowedScopes": ["dev:identity", "dev:work:read"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:reopen"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:write"] }),
             json!({ "allowedScopes": ["dev:identity", "messages:read"] }),
             json!({ "guestsAllowed": null }),
         ] {

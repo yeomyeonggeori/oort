@@ -11,14 +11,9 @@
 //!
 //! Decisions a reader will look for:
 //!
-//! * **A person's app session only, twice over.** No path here is on the agent table
-//!   (`momo_auth::required_agent_scope`), the developer-token table or the signed work-host list,
-//!   so the middleware refuses those credentials before routing. Every handler's first check is the
-//!   second layer ([`person_session`]): a human principal **and** the full app session marker
-//!   ([`FullPersonSession`]) — a developer token and the two push tokens are human principals too,
-//!   so the kind alone would let them through if a table were widened later
-//!   (`tests/work_item_gates.rs` drives the handlers with no middleware in front). Agents creating
-//!   work is a later piece (ADR-0222 증보 E4, 결정-1).
+//! * **Two layers** (ADR-0216 D19). Only list, get, create and close admit a verified
+//!   developer connection for this person with the effective work scopes. Every other
+//!   operation still requires the full app session. See `tests/work_item_gates.rs`.
 //! * **The server names the requester.** The create body is closed (`deny_unknown_fields`):
 //!   `requestedBy`, `onBehalfOf`, `assignee` or an actor field is a 400 before any
 //!   connection. Requester, on-behalf-of, creator and assignee are all the authenticated caller
@@ -57,6 +52,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use momo_auth::dev_token::{DevForm, DevIdentity, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
@@ -128,8 +124,9 @@ pub(crate) const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_i
     w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
     w.closed_by_member_id, \
     CASE WHEN w.state = 'open' THEN COALESCE(w.open_status, 'planned') END, w.due_on, \
-    w.description";
+    ROW(w.description, w.created_via, w.closed_via)";
 
+// SQLx maps tuples up to 16 columns. The last column groups three nullable texts.
 pub(crate) type ItemRow = (
     Uuid,
     i64,
@@ -146,7 +143,7 @@ pub(crate) type ItemRow = (
     Option<Uuid>,
     Option<String>,
     Option<chrono::NaiveDate>,
-    Option<String>,
+    (Option<String>, Option<String>, Option<String>),
 );
 
 pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
@@ -166,7 +163,7 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         closed_by,
         open_status,
         due_on,
-        description,
+        (description, created_via, closed_via),
     ) = row;
     WorkItemDto {
         id: id.to_string(),
@@ -185,6 +182,8 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         open_status,
         due_date: due_on.map(|d| d.to_string()),
         description,
+        created_via,
+        closed_via,
         pending_handoff,
     }
 }
@@ -202,7 +201,7 @@ pub(crate) fn parse_number(raw: &str) -> Result<i64, ApiError> {
         .ok_or_else(|| ApiError::bad_request("invalid work item number"))
 }
 
-/// The second layer every handler starts with: a human principal on a person's **full** app session.
+/// The app-only second layer: a human principal on a person's **full** app session.
 /// The marker is the allow list ([`FullPersonSession`], inserted only by the plain access-token arm of
 /// `require_principal`), so a developer token, a push token and any door added later fail closed here
 /// even if a route table is widened. Same judgement as the expression grants and the media list.
@@ -215,6 +214,35 @@ pub(crate) fn person_session(
         return Err(ApiError::forbidden(HUMAN_ONLY));
     }
     Ok(())
+}
+
+/// Only L15–L18. The verified identity binds the owner and the original grant.
+/// The principal carries the effective scopes after the live workspace and role caps.
+pub(crate) fn work_session(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
+    write: bool,
+) -> Result<Option<DevIdentity>, ApiError> {
+    let Some(Extension(identity)) = dev else {
+        person_session(principal, full)?;
+        return Ok(None);
+    };
+    require_human(principal, HUMAN_ONLY)?;
+    let has =
+        |scope: &str| identity.has_scope(scope) && principal.scopes.iter().any(|s| s == scope);
+    if full.is_some()
+        || identity.member_id != principal.member_id
+        || identity.workspace_id != principal.workspace_id
+        || Some(identity.token_id) != principal.token_id
+        || !matches!(identity.form, DevForm::Card | DevForm::Access)
+        || !matches!(identity.role.as_str(), "owner" | "admin" | "member")
+        || !has(SCOPE_DEV_WORK_READ)
+        || (write && !has(SCOPE_DEV_WORK_WRITE))
+    {
+        return Err(ApiError::forbidden(HUMAN_ONLY));
+    }
+    Ok(Some(identity))
 }
 
 /// Shared short-text validation for work-item fields (ADR-0222 데이터 계약): `momo_wire::report_text::checked_text`
@@ -325,12 +353,27 @@ pub(crate) async fn visible_item_in_tx(
     number: i64,
     for_update: bool,
 ) -> Result<Option<ItemRow>, sqlx::Error> {
+    scoped_item_in_tx(conn, workspace_id, viewer, number, for_update, None).await
+}
+
+async fn scoped_item_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    number: i64,
+    for_update: bool,
+    channels: Option<&[Uuid]>,
+) -> Result<Option<ItemRow>, sqlx::Error> {
     let lock = if for_update { " FOR UPDATE OF w" } else { "" };
-    let sql = format!("SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} AND w.number = $3{lock}");
+    let sql = format!(
+        "SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} AND w.number = $3 \
+         AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}"
+    );
     sqlx::query_as::<_, ItemRow>(&sql)
         .bind(workspace_id)
         .bind(viewer)
         .bind(number)
+        .bind(channels)
         .fetch_optional(&mut *conn)
         .await
 }
@@ -355,17 +398,29 @@ pub async fn create(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
     Path(workspace): Path<String>,
     body: Result<Json<CreateWorkItemRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<WorkItemResponse>), ApiError> {
-    person_session(&principal, full)?;
+    let dev = work_session(&principal, full, dev, true)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let Json(request) = body.map_err(body_error(
-        "body must be {title, homeChannelId} and nothing else",
+        "body must be {title, homeChannelId, clientRequestId?} and nothing else",
     ))?;
     let title = checked_title(&request.title)?;
     let home_channel_id = Uuid::parse_str(&request.home_channel_id)
         .map_err(|_| ApiError::bad_request("invalid homeChannelId"))?;
+    if let Some(key) = &request.client_request_id {
+        momo_messaging::validate_client_request_id(key)
+            .map_err(|_| ApiError::bad_request("invalid clientRequestId"))?;
+    }
+    if dev
+        .as_ref()
+        .and_then(|id| id.channel_ids.as_ref())
+        .is_some_and(|ids| !ids.contains(&home_channel_id))
+    {
+        return Err(ApiError::not_found(CHANNEL_NOT_FOUND));
+    }
     let caller = principal.member_id;
     let via_token = principal.token_id;
 
@@ -380,6 +435,10 @@ pub async fn create(
                     via_token,
                     home_channel_id,
                     title,
+                    CreateOrigin {
+                        dev,
+                        key: request.client_request_id,
+                    },
                 )
                 .await
             })
@@ -394,6 +453,11 @@ pub async fn create(
     ))
 }
 
+struct CreateOrigin {
+    dev: Option<DevIdentity>,
+    key: Option<String>,
+}
+
 async fn create_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -401,6 +465,7 @@ async fn create_in_tx(
     via_token: Option<Uuid>,
     home_channel_id: Uuid,
     title: String,
+    origin: CreateOrigin,
 ) -> DbRejectable<ItemRow> {
     // ---- serialize with concurrent workspace departure of `caller` (#6534 Acceptance #1) ----
     // Take `FOR SHARE` on the caller's `member` row before reading standing or inserting the new
@@ -442,13 +507,52 @@ async fn create_in_tx(
         return Ok(Err(ApiError::not_found(CHANNEL_NOT_FOUND)));
     }
 
+    // The title can be edited later. Match the original normalized title digest and the
+    // immutable home, after checking visibility of both the request and any earlier item.
+    // Serialize before INSERT: even an ON CONFLICT attempt would run the numbering trigger.
+    let digest = origin
+        .key
+        .as_ref()
+        .map(|_| momo_wire::signing::sha256_hex(title.as_bytes()));
+    if let Some(key) = &origin.key {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+            .bind(format!("work-create:{workspace_id}:{caller}:{key}"))
+            .execute(&mut *conn)
+            .await?;
+        let previous: Option<(i64, String)> = sqlx::query_as(
+            "SELECT number, client_request_title_hash FROM work_item \
+             WHERE workspace_id = $1 AND created_by_member_id = $2 AND client_request_id = $3",
+        )
+        .bind(workspace_id)
+        .bind(caller)
+        .bind(key)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some((number, hash)) = previous {
+            let channels = origin.dev.as_ref().and_then(|id| id.channel_ids.as_deref());
+            let Some(row) =
+                scoped_item_in_tx(conn, workspace_id, caller, number, false, channels).await?
+            else {
+                return Ok(Err(ApiError::not_found(NOT_FOUND)));
+            };
+            if row.3 != home_channel_id || digest.as_ref() != Some(&hash) {
+                return Ok(Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "clientRequestId already used",
+                )));
+            }
+            return Ok(Ok(row));
+        }
+    }
+
     // ---- write: the number is the trigger's, every person column is the caller ----
     let sql = format!(
         "WITH w AS ( \
            INSERT INTO work_item (workspace_id, number, home_channel_id, title, \
                                   assignee_member_id, requested_by_member_id, \
-                                  on_behalf_of_member_id, created_by_member_id) \
-           VALUES ($1, 0, $2, $3, $4, $4, $4, $4) \
+                                  on_behalf_of_member_id, created_by_member_id, \
+                                  created_via, client_request_id, client_request_title_hash) \
+           VALUES ($1, 0, $2, $3, $4, $4, $4, $4, $5, $6, $7) \
            RETURNING * ) \
          SELECT {ITEM_COLUMNS} FROM w"
     );
@@ -457,6 +561,9 @@ async fn create_in_tx(
         .bind(home_channel_id)
         .bind(&title)
         .bind(caller)
+        .bind(origin.dev.as_ref().map(|_| "dev"))
+        .bind(origin.key)
+        .bind(digest)
         .fetch_one(&mut *conn)
         .await?;
     write_audit(
@@ -467,7 +574,12 @@ async fn create_in_tx(
             .target("work_item", row.0)
             .with_schema(
                 "momo.work_item.created.v1",
-                json!({ "number": row.1, "home_channel_id": home_channel_id.to_string() }),
+                match &origin.dev {
+                    Some(id) => json!({"connection_id": crate::dev_access::connection_id(id)}),
+                    None => {
+                        json!({ "number": row.1, "home_channel_id": home_channel_id.to_string() })
+                    }
+                },
             ),
     )
     .await?;
@@ -480,9 +592,10 @@ pub async fn get_one(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
     Path((workspace, number)): Path<(String, String)>,
 ) -> Result<Json<WorkItemResponse>, ApiError> {
-    person_session(&principal, full)?;
+    let dev = work_session(&principal, full, dev, false)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
@@ -490,11 +603,21 @@ pub async fn get_one(
         "work_items.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, viewer, number, false).await?
+                let Some(item) = scoped_item_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer,
+                    number,
+                    false,
+                    dev.as_ref().and_then(|id| id.channel_ids.as_deref()),
+                )
+                .await?
                 else {
                     return Ok(Ok(None));
                 };
+                if dev.is_some() {
+                    return Ok(Ok(Some((item, None))));
+                }
                 let mut handoffs =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[item.0]).await?;
                 let pending = handoffs.remove(&item.0);
@@ -516,10 +639,11 @@ pub async fn close(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
     Path((workspace, number)): Path<(String, String)>,
     body: Result<Json<CloseWorkItemRequest>, JsonRejection>,
 ) -> Result<Json<WorkItemResponse>, ApiError> {
-    person_session(&principal, full)?;
+    let dev = work_session(&principal, full, dev, true)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let Json(request) = body.map_err(body_error("body must be {state: done|cancelled}"))?;
@@ -538,11 +662,16 @@ pub async fn close(
         "work_items.close",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, caller, number, true).await?
+                let channels = dev.as_ref().and_then(|id| id.channel_ids.as_deref());
+                let Some(item) = scoped_item_in_tx(conn, workspace_id, caller, number, true, channels).await?
                 else {
                     return Ok(Err(ApiError::not_found(NOT_FOUND)));
                 };
+                if dev.is_some() && caller != item.5 {
+                    return Ok(Err(ApiError::forbidden(
+                        "only the assignee can close via a developer connection",
+                    )));
+                }
                 if !may_steer_in_tx(conn, workspace_id, caller, item.5).await? {
                     return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
                 }
@@ -555,7 +684,7 @@ pub async fn close(
                 let sql = format!(
                     "WITH w AS ( \
                        UPDATE work_item SET state = $3, closed_at = now(), \
-                              closed_by_member_id = $4, open_status = NULL, updated_at = now() \
+                              closed_by_member_id = $4, closed_via = $5, open_status = NULL, updated_at = now() \
                         WHERE workspace_id = $1 AND id = $2 \
                        RETURNING * ) \
                      SELECT {ITEM_COLUMNS} FROM w"
@@ -565,6 +694,7 @@ pub async fn close(
                     .bind(item.0)
                     .bind(target_state)
                     .bind(caller)
+                    .bind(dev.as_ref().map(|_| "dev"))
                     .fetch_one(&mut *conn)
                     .await?;
                 // ADR-0222 F1.4: close authority stays unchanged (workspace admin or current
@@ -580,7 +710,10 @@ pub async fn close(
                         .target("work_item", item.0)
                         .with_schema(
                             "momo.work_item.closed.v1",
-                            json!({ "number": item.1, "state": target_state }),
+                            match &dev {
+                                Some(id) => json!({"connection_id": crate::dev_access::connection_id(id)}),
+                                None => json!({ "number": item.1, "state": target_state }),
+                            },
                         ),
                 )
                 .await?;
@@ -822,7 +955,8 @@ async fn update_in_tx(
     if edit.title.as_ref().is_some_and(|t| *t != item.2) {
         changed.push("work_item_title_changed");
     }
-    if edit.description.as_ref().is_some_and(|d| *d != item.15) {
+    let (description, _, _) = &item.15;
+    if edit.description.as_ref().is_some_and(|d| d != description) {
         changed.push("work_item_description_changed");
     }
     match edit.open_status {

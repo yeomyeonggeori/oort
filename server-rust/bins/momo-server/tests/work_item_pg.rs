@@ -1913,7 +1913,7 @@ async fn a_demoted_assignee_and_a_caller_without_a_role_are_refused() {
     assert_eq!(counter(&s.su, s.a.id).await, numbers_before);
 }
 
-/// A real developer token held by an owner (a card with every developer scope).
+/// An owner's card with every developer scope except the two work scopes.
 async fn developer_token(s: &Stage, owner: Uuid) -> String {
     use momo_auth::dev_token::{
         issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
@@ -1922,7 +1922,11 @@ async fn developer_token(s: &Stage, owner: Uuid) -> String {
     let card = NewDevCard {
         label: "work-item-doors".to_string(),
         tool: DevTool::Cli,
-        scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        scopes: DEV_SCOPES
+            .iter()
+            .filter(|scope| !scope.starts_with("dev:work:"))
+            .map(|scope| scope.to_string())
+            .collect(),
         channel_ids: None,
         expires_in_days: 30,
     };
@@ -2009,8 +2013,8 @@ async fn signed(
     (status, response.text().await.unwrap_or_default())
 }
 
-/// #6066 security review L12 — the first layer with real credentials on the real router. A developer
-/// token and a signed work host, each shown valid on a route its own door opens, are refused creating
+/// #6066 security review L12 — the first layer with real credentials on the real router. A token
+/// without work scopes and a signed work host, each shown valid on a route its own door opens, are refused creating
 /// and listing work items by **their own door's** message (never the handler's), and nothing is
 /// written.
 #[tokio::test]
@@ -2062,7 +2066,7 @@ async fn a_developer_token_and_a_signed_host_are_refused_at_their_doors() {
             )
             .await,
             403,
-            "developer token is not allowed for this route",
+            "developer token does not carry the scope this route requires",
         ),
         (
             "developer token, list",
@@ -2075,7 +2079,7 @@ async fn a_developer_token_and_a_signed_host_are_refused_at_their_doors() {
             )
             .await,
             403,
-            "developer token is not allowed for this route",
+            "developer token does not carry the scope this route requires",
         ),
         (
             "developer token, edit",
