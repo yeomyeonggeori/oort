@@ -307,6 +307,120 @@ pub fn evaluate_quick_add_scopes_and_read_tier(
     })
 }
 
+/// Evaluate effective scopes and actual conversation read tier for a pending
+/// **personal** external connection seat request (#7526 AI-E2, ADR-0162 증보 13
+/// PX2, aligned with #7505 product/permission representation and
+/// `momo_agent::agent_port_read_floor`).
+///
+/// Enforces fail-closed permission verification (AC 2: "실제 권한을 확인할 수
+/// 없으면 승인을 열지 않아요"):
+/// * `approved_scopes` and `token_scopes` must both be non-empty, contain only
+///   closed `HOSTED_AGENT_SCOPES`, satisfy `token_scopes ⊆ approved_scopes`
+///   (D3 invariant), and include `agent:port:connect`.
+/// * If `messages:read` is held and the channel's stored read-grant state is
+///   `Unresolvable` (unknown tier, duplicate live rows, or missing
+///   `approved_at`), fails closed with `ReadTierUnresolvable`.
+/// * Unlike team quick-add (`OD-Q2`), a personal seat request when
+///   `channel_access_layer_enabled == false` and `NeverTiered` truthfully
+///   reports `QuickAddEffectiveReadTier::History` (matching
+///   `agent_port_read_floor` returning `None` = unrestricted channel history
+///   and `teammate_call::reported_read_tier(None)`).
+pub fn evaluate_personal_seat_scopes_and_read_tier(
+    approved_scopes: &[String],
+    token_scopes: &[String],
+    read_grant_state: QuickAddRawReadGrantState,
+    channel_access_layer_enabled: bool,
+) -> Result<QuickAddScopeVerdict, QuickAddScopeError> {
+    if approved_scopes.is_empty() || token_scopes.is_empty() {
+        return Err(QuickAddScopeError::ScopeCombinationNotEligible);
+    }
+
+    let mut approved_set: Vec<&str> = Vec::with_capacity(approved_scopes.len());
+    for raw in approved_scopes {
+        let s = raw.trim();
+        if !HOSTED_AGENT_SCOPES.contains(&s) {
+            return Err(QuickAddScopeError::ScopeCombinationNotEligible);
+        }
+        if !approved_set.contains(&s) {
+            approved_set.push(s);
+        }
+    }
+
+    let mut effective: Vec<String> = Vec::with_capacity(token_scopes.len());
+    for raw in token_scopes {
+        let s = raw.trim();
+        if !HOSTED_AGENT_SCOPES.contains(&s) || !approved_set.contains(&s) {
+            return Err(QuickAddScopeError::ScopeCombinationNotEligible);
+        }
+        if !effective.iter().any(|existing| existing == s) {
+            effective.push(s.to_string());
+        }
+    }
+    effective.sort();
+
+    let has = |scope: &str| effective.iter().any(|s| s == scope);
+    if !has("agent:port:connect") {
+        return Err(QuickAddScopeError::ScopeCombinationNotEligible);
+    }
+
+    let can_receive_inbox = has("agent:inbox:read");
+    let can_claim_jobs = has("agent:jobs:read");
+    let can_write_messages = has("messages:write");
+    let can_report_runs = has("agent:runs:callback");
+    let can_propose_workspace_actions = has("workspace:propose");
+    let has_messages_read = has("messages:read");
+
+    let (effective_read_tier, effective_read_grant_id, effective_read_approved_at_ms) =
+        if !has_messages_read {
+            (QuickAddEffectiveReadTier::None, None, None)
+        } else {
+            match read_grant_state {
+                QuickAddRawReadGrantState::Unresolvable => {
+                    return Err(QuickAddScopeError::ReadTierUnresolvable);
+                }
+                QuickAddRawReadGrantState::Live {
+                    id,
+                    tier,
+                    approved_at_ms,
+                } => {
+                    let mapped = match tier {
+                        QuickAddStoredReadTier::MentionThread => {
+                            QuickAddEffectiveReadTier::MentionThread
+                        }
+                        QuickAddStoredReadTier::SinceApproved => {
+                            QuickAddEffectiveReadTier::SinceApproved
+                        }
+                        QuickAddStoredReadTier::History => QuickAddEffectiveReadTier::History,
+                    };
+                    (mapped, Some(id), Some(approved_at_ms))
+                }
+                QuickAddRawReadGrantState::RevokedOnly => {
+                    (QuickAddEffectiveReadTier::MentionThread, None, None)
+                }
+                QuickAddRawReadGrantState::NeverTiered => {
+                    let tier = if channel_access_layer_enabled {
+                        QuickAddEffectiveReadTier::MentionThread
+                    } else {
+                        QuickAddEffectiveReadTier::History
+                    };
+                    (tier, None, None)
+                }
+            }
+        };
+
+    Ok(QuickAddScopeVerdict {
+        effective_scopes: effective,
+        effective_read_tier,
+        effective_read_grant_id,
+        effective_read_approved_at_ms,
+        can_write_messages,
+        can_report_runs,
+        can_receive_inbox,
+        can_claim_jobs,
+        can_propose_workspace_actions,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Single channel eligibility predicate (QA1 exclusions #1-#4 + ADR-0231 + D13)
 // ---------------------------------------------------------------------------
@@ -1318,6 +1432,133 @@ mod tests {
                 ..base.clone()
             }),
             base_hash
+        );
+    }
+
+    #[test]
+    fn personal_seat_scope_and_read_tier_evaluation_fails_closed_when_unconfirmable() {
+        let s = |list: &[&str]| list.iter().map(|v| (*v).to_string()).collect::<Vec<_>>();
+        let basic = s(&["agent:port:connect", "agent:inbox:read", "messages:write"]);
+        let with_read = s(&[
+            "agent:port:connect",
+            "agent:inbox:read",
+            "messages:read",
+            "messages:write",
+        ]);
+
+        // No messages:read -> None regardless of access layer switch.
+        let v = evaluate_personal_seat_scopes_and_read_tier(
+            &basic,
+            &basic,
+            QuickAddRawReadGrantState::NeverTiered,
+            false,
+        )
+        .unwrap();
+        assert_eq!(v.effective_read_tier, QuickAddEffectiveReadTier::None);
+        assert!(v.can_write_messages && v.can_receive_inbox);
+
+        // messages:read + NeverTiered: truthful floor (access layer on -> MentionThread, off -> History).
+        let on = evaluate_personal_seat_scopes_and_read_tier(
+            &with_read,
+            &with_read,
+            QuickAddRawReadGrantState::NeverTiered,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            on.effective_read_tier,
+            QuickAddEffectiveReadTier::MentionThread
+        );
+        let off = evaluate_personal_seat_scopes_and_read_tier(
+            &with_read,
+            &with_read,
+            QuickAddRawReadGrantState::NeverTiered,
+            false,
+        )
+        .unwrap();
+        assert_eq!(off.effective_read_tier, QuickAddEffectiveReadTier::History);
+
+        // RevokedOnly falls back to MentionThread even when access layer is off.
+        let revoked = evaluate_personal_seat_scopes_and_read_tier(
+            &with_read,
+            &with_read,
+            QuickAddRawReadGrantState::RevokedOnly,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            revoked.effective_read_tier,
+            QuickAddEffectiveReadTier::MentionThread
+        );
+
+        // Live grant reports exact tier, id, and approved_at_ms.
+        let grant_id = Uuid::from_u128(55);
+        let live = evaluate_personal_seat_scopes_and_read_tier(
+            &with_read,
+            &with_read,
+            QuickAddRawReadGrantState::Live {
+                id: grant_id,
+                tier: QuickAddStoredReadTier::SinceApproved,
+                approved_at_ms: 1_760_000_000_000,
+            },
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            live.effective_read_tier,
+            QuickAddEffectiveReadTier::SinceApproved
+        );
+        assert_eq!(live.effective_read_grant_id, Some(grant_id));
+        assert_eq!(live.effective_read_approved_at_ms, Some(1_760_000_000_000));
+
+        // Fail-closed: unresolvable read tier -> ReadTierUnresolvable.
+        assert_eq!(
+            evaluate_personal_seat_scopes_and_read_tier(
+                &with_read,
+                &with_read,
+                QuickAddRawReadGrantState::Unresolvable,
+                true,
+            ),
+            Err(QuickAddScopeError::ReadTierUnresolvable)
+        );
+
+        // Fail-closed: empty scopes, unknown scope, token_scopes not subset of approved_scopes,
+        // or missing agent:port:connect -> ScopeCombinationNotEligible.
+        assert_eq!(
+            evaluate_personal_seat_scopes_and_read_tier(
+                &[],
+                &basic,
+                QuickAddRawReadGrantState::NeverTiered,
+                true,
+            ),
+            Err(QuickAddScopeError::ScopeCombinationNotEligible)
+        );
+        assert_eq!(
+            evaluate_personal_seat_scopes_and_read_tier(
+                &basic,
+                &s(&["agent:port:connect", "messages:read"]),
+                QuickAddRawReadGrantState::NeverTiered,
+                true,
+            ),
+            Err(QuickAddScopeError::ScopeCombinationNotEligible)
+        );
+        assert_eq!(
+            evaluate_personal_seat_scopes_and_read_tier(
+                &s(&["agent:port:connect", "unknown:scope"]),
+                &s(&["agent:port:connect"]),
+                QuickAddRawReadGrantState::NeverTiered,
+                true,
+            ),
+            Err(QuickAddScopeError::ScopeCombinationNotEligible)
+        );
+        assert_eq!(
+            evaluate_personal_seat_scopes_and_read_tier(
+                &s(&["messages:write"]),
+                &s(&["messages:write"]),
+                QuickAddRawReadGrantState::NeverTiered,
+                true,
+            ),
+            Err(QuickAddScopeError::ScopeCombinationNotEligible)
         );
     }
 }
