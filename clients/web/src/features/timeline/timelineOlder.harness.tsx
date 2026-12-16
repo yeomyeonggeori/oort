@@ -84,13 +84,13 @@ function message(name: ChannelName, seq: number): Message {
   };
 }
 
-/** `before` 아래(없으면 맨 끝부터) `limit` 줄. 내림차순, 더 옛 줄이 있으면 `nextBefore`. */
+/** `before` 아래(없으면 맨 끝부터) `limit` 줄. 내림차순, 글이 있으면 가장 작은 seq, 비면 `nextBefore: null`(실제 서버 모양). */
 function page(name: ChannelName, before: number | null, limit: number) {
   const top = before === null ? TOTAL[name] : before - 1;
   const low = Math.max(1, top - limit + 1);
   const messages: Message[] = [];
   for (let seq = top; seq >= low; seq -= 1) messages.push(message(name, seq));
-  return { messages, ...(low > 1 && messages.length > 0 ? { nextBefore: low } : {}) };
+  return { messages, nextBefore: messages.length > 0 ? low : null };
 }
 
 type OlderRequest = { at: number; channel: ChannelName; before: number; outcome: "ok" | "failed" | "pending" };
@@ -111,8 +111,8 @@ window.fetch = async (input: RequestInfo | URL) => {
   const match = /\/channels\/([0-9a-f-]+)\/messages$/.exec(url.pathname);
   if (match) {
     const name = (Object.keys(CHANNELS) as ChannelName[]).find((key) => CHANNELS[key] === match[1]);
-    if (!name) return json({ messages: [] });
-    if (url.searchParams.has("after")) return json({ messages: [] });
+    if (!name) return json({ messages: [], nextBefore: null });
+    if (url.searchParams.has("after")) return json({ messages: [], nextBefore: null });
     const beforeParam = url.searchParams.get("before");
     if (beforeParam === null) {
       if (control.headDelayMs > 0) await sleep(control.headDelayMs);

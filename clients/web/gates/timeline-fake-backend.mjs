@@ -329,6 +329,8 @@ export async function installBackend(context, { port, rows = history(), paged = 
     offset: 0,
     failedTargets: [],
     olderReads: 0,
+    /** 옛 쪽 요청이 실은 `before` 커서 기록(실제 서버 모양 검증용). */
+    olderBefores: [],
     /** 아직 답하지 않은 옛 쪽 읽기 수, 그리고 그 응답의 지연(장면마다 바꿀 수 있다). */
     olderInFlight: 0,
     olderDelayMs,
@@ -439,7 +441,7 @@ export async function installBackend(context, { port, rows = history(), paged = 
       return json(route, { unfurls: entry?.cards ?? [] });
     }
     if (path.includes("/messages")) {
-      if (!path.includes(dmChannelId) || url.searchParams.has("after")) return json(route, { messages: [] });
+      if (!path.includes(dmChannelId) || url.searchParams.has("after")) return json(route, { messages: [], nextBefore: null });
       if (!paged) return json(route, { messages: rows });
       const limit = Number(url.searchParams.get("limit") || 50);
       const before = url.searchParams.get("before");
@@ -447,11 +449,13 @@ export async function installBackend(context, { port, rows = history(), paged = 
       const page = pool.slice(-limit);
       if (before !== null) {
         state.olderReads += 1;
+        state.olderBefores.push(Number(before));
         state.olderInFlight += 1;
         await wait(state.olderDelayMs);
         state.olderInFlight -= 1;
       }
-      return json(route, { messages: page, ...(pool.length > page.length ? { nextBefore: page[0].seq } : {}) });
+      // 실제 서버 모양(#5763): 글이 든 쪽에는 언제나 그 쪽의 가장 작은 seq 를 `nextBefore` 숫자로, 빈 쪽에만 `nextBefore: null` 을 준다.
+      return json(route, { messages: page, nextBefore: page.length > 0 ? page[0].seq : null });
     }
     return json(route, {});
   });
