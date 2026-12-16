@@ -555,3 +555,70 @@ describe("멤버: 받은 개인 키", () => {
     assertNoHangul();
   });
 });
+
+describe("D6 공용 창 부품 · 대상·상태·안내 구분 · 위험 입구 빨강 채움 0 (#7491)", () => {
+  it("내 키 에이전트 만들기 창: agent 타일 · 대상/상태 사실 타일 · 고정 선 0 · 위험 입구 빨강 채움 0", async () => {
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([key({ label: "아주긴메모값겹침방지확인용라벨문자열" })]);
+    mount("mine", SEOYEON, { memberName: "아주긴사용자이름겹침방지확인용문자열", memberHandle: "seoyeon" });
+    await until("ai-my-personal-keys-list");
+
+    const revokeEntry = byId("ai-my-personal-key-revoke")!;
+    expect(revokeEntry.className).not.toContain("bg-danger-fill");
+
+    click("ai-my-personal-key-create-agent");
+    const dialog = await until("ai-my-personal-agent-dialog");
+    const header = dialog.querySelector("[data-dialog-header]")!;
+    const body = dialog.querySelector("[data-dialog-body]")!;
+    const footer = dialog.querySelector("[data-dialog-footer]")!;
+    const tile = dialog.querySelector('[data-dialog-header-tile="agent"]');
+    const facts = byId("ai-my-personal-agent-facts")!;
+
+    expect(tile).not.toBeNull();
+    expect(tile?.className).toContain("bg-agent-soft");
+    expect(tile?.className).toContain("text-agent");
+    expect(dialog.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header.className).not.toMatch(/\bborder-b\b/);
+    expect(footer.className).not.toMatch(/\bborder-t\b/);
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(facts.tagName).toBe("DL");
+    expect(facts.hasAttribute("data-dialog-facts")).toBe(true);
+    expect(facts.textContent).toContain("아주긴사용자이름겹침방지확인용문자열");
+    expect(facts.textContent).toContain("Anthropic");
+    expect(facts.textContent).toContain("사용 중");
+    expect(facts.textContent).toContain("아주긴메모값겹침방지확인용라벨문자열");
+    expect(facts.textContent).not.toMatch(/sk-|apiKey|bearer/i);
+    expect(byId("ai-my-personal-agent-cancel")!.className).toContain("bg-surface-muted");
+    expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
+  });
+
+  it("운영자 발급 창: 대상·상태·안내 구분, 고정 선 0, 회색 안내 상자 0, 위험 입구 빨강 채움 0, 키 원문 미노출", async () => {
+    vi.mocked(listPersonalKeys).mockResolvedValue([key()]);
+    mount("operator");
+    await until("ai-personal-keys-list");
+
+    const revokeEntry = byId("ai-personal-key-revoke")!;
+    expect(revokeEntry.className).not.toContain("bg-danger-fill");
+
+    click("ai-personal-issue");
+    const dialog = await until("ai-personal-issue-dialog");
+    const header = dialog.querySelector("[data-dialog-header]")!;
+    const body = dialog.querySelector("[data-dialog-body]")!;
+    const footer = dialog.querySelector("[data-dialog-footer]")!;
+    const guidance = byId("ai-personal-issue-guidance")!;
+
+    expect(dialog.querySelector('[data-dialog-header-tile="muted"]')).not.toBeNull();
+    expect(dialog.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header.className).not.toMatch(/\bborder-b\b/);
+    expect(footer.className).not.toMatch(/\bborder-t\b/);
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(guidance.querySelector("[data-dialog-note]")).not.toBeNull();
+    expect(guidance.className).not.toContain("bg-surface-muted");
+    expect(byId("ai-personal-issue-cancel")!.className).toContain("bg-surface-muted");
+    expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
+
+    // 키 입력 뒤에도 원문은 guidance/facts/제목 어디에도 노출되지 않는다.
+    (byId("ai-personal-issue-key") as HTMLInputElement).value = SECRET;
+    expect(header.textContent).not.toContain(SECRET);
+    expect(guidance.textContent).not.toContain(SECRET);
+  });
+});

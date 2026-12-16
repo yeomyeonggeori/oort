@@ -1,13 +1,23 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@momo/core/lib/api";
-import { KeyRound } from "lucide-react";
+import { Bot, KeyRound, Tag, User } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
 import { StatusChip } from "@/design/ui/status-chip";
 import { Input } from "@/design/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFacts,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
+  type DialogFactItem,
+} from "@/design/ui/dialog";
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -21,6 +31,7 @@ import {
   PERSONAL_KEY_MINE_KEYS as KEYS,
   PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS,
   PERSONAL_KEY_STATUS_KEYS,
+  PERSONAL_KEYS_OPERATOR_KEYS,
   personalAgentDefaults,
   personalAgentHandleValid,
   personalKeyAgentCreated,
@@ -43,6 +54,8 @@ import { PersonalKeyRevokeDialog } from "./PersonalKeyRevokeDialog";
 // 만들기」(내 전용 에이전트, 한 사람에 하나)와 「회수」(내 키는 내가 회수할 수 있다).
 // 키 값은 어디에도 없다: 이 화면은 값을 받지도 보여 주지도 않는다.
 // =============================================================================
+
+const PERSONAL_AGENT_FORM_ID = "ai-my-personal-agent-form";
 
 export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
   const { workspaceId, session } = useSession();
@@ -210,7 +223,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
 
       <Dialog open={creating !== null} onOpenChange={(open) => !open && setCreating(null)}>
         {creating && (
-          <DialogContent opener={opener.current} className="gap-0" data-testid="ai-my-personal-agent-dialog">
+          <DialogContent opener={opener.current} data-testid="ai-my-personal-agent-dialog">
             <AgentForm
               key={creating.id}
               keyRow={creating}
@@ -293,102 +306,151 @@ function AgentForm({
     create.mutate({ displayName: displayName.trim(), handle: handle.trim().toLowerCase(), model: model.trim() });
   }
 
+  const keyFacts: DialogFactItem[] = [
+    {
+      key: "holder",
+      icon: <User aria-hidden="true" />,
+      label: formatMessage(PERSONAL_KEYS_OPERATOR_KEYS.columns.holder),
+      value: memberName,
+    },
+    {
+      key: "company",
+      icon: <KeyRound aria-hidden="true" />,
+      label: formatMessage(PERSONAL_KEYS_OPERATOR_KEYS.columns.company),
+      value: company,
+      chip: (
+        <StatusChip
+          tone={AI_PILL_CHIP_TONE[keyRow.status === "active" ? "ok" : "mute"]}
+          data-tone={keyRow.status === "active" ? "ok" : "mute"}
+        >
+          {formatMessage(PERSONAL_KEY_STATUS_KEYS[keyRow.status])}
+        </StatusChip>
+      ),
+    },
+    ...(keyRow.label
+      ? [
+          {
+            key: "label",
+            icon: <Tag aria-hidden="true" />,
+            label: formatMessage(PERSONAL_KEYS_OPERATOR_KEYS.form.label),
+            value: keyRow.label,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <>
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{formatMessage(AGENT_KEYS.title)}</DialogTitle>
-        <DialogDescription className="break-keep">{formatMessage(AGENT_KEYS.body)}</DialogDescription>
-      </div>
-      <form
-        onSubmit={submit}
-        noValidate
-        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
-        data-testid="ai-my-personal-agent-form"
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="ai-my-personal-agent-name" className="text-meta font-semibold text-ink">
-            {formatMessage(AGENT_KEYS.displayName)}
-          </label>
-          <Input
-            id="ai-my-personal-agent-name"
-            value={displayName}
-            maxLength={100}
-            autoComplete="off"
-            onChange={(event) => setDisplayName(event.target.value)}
-            aria-invalid={attempted && nameBad ? true : undefined}
-            data-testid="ai-my-personal-agent-name"
-          />
-          {attempted && nameBad && (
-            <p className="break-keep text-meta text-danger" role="alert">
-              {formatMessage(AGENT_KEYS.nameRequired)}
+      <DialogHeader
+        icon={<Bot aria-hidden="true" />}
+        iconTone="agent"
+        title={formatMessage(AGENT_KEYS.title)}
+        chip={
+          <StatusChip tone="agent">
+            {formatMessage(KEYS.scope)}
+          </StatusChip>
+        }
+        description={formatMessage(AGENT_KEYS.body)}
+      />
+      <DialogBody>
+        <DialogFacts data-testid="ai-my-personal-agent-facts" items={keyFacts} />
+        <form
+          id={PERSONAL_AGENT_FORM_ID}
+          onSubmit={submit}
+          noValidate
+          className="flex min-w-0 flex-col gap-4"
+          data-testid="ai-my-personal-agent-form"
+        >
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="ai-my-personal-agent-name" className="text-meta font-semibold text-ink">
+              {formatMessage(AGENT_KEYS.displayName)}
+            </label>
+            <Input
+              id="ai-my-personal-agent-name"
+              value={displayName}
+              maxLength={100}
+              autoComplete="off"
+              onChange={(event) => setDisplayName(event.target.value)}
+              aria-invalid={attempted && nameBad ? true : undefined}
+              data-testid="ai-my-personal-agent-name"
+            />
+            {attempted && nameBad && (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {formatMessage(AGENT_KEYS.nameRequired)}
+              </p>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="ai-my-personal-agent-handle" className="text-meta font-semibold text-ink">
+              {formatMessage(AGENT_KEYS.handle)}
+            </label>
+            <Input
+              id="ai-my-personal-agent-handle"
+              value={handle}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setHandle(event.target.value)}
+              aria-invalid={attempted && handleBad ? true : undefined}
+              data-testid="ai-my-personal-agent-handle"
+            />
+            {attempted && handleBad ? (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {formatMessage(AGENT_KEYS.handleInvalid)}
+              </p>
+            ) : (
+              <p className="break-keep text-meta text-ink-muted">{formatMessage(AGENT_KEYS.handleHint)}</p>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="ai-my-personal-agent-model" className="text-meta font-semibold text-ink">
+              {formatMessage(AGENT_KEYS.model)}
+            </label>
+            <Input
+              id="ai-my-personal-agent-model"
+              value={model}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={formatMessage(PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS[keyRow.format])}
+              onChange={(event) => setModel(event.target.value)}
+              aria-invalid={attempted && modelBad ? true : undefined}
+              data-testid="ai-my-personal-agent-model"
+            />
+            {attempted && modelBad ? (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {formatMessage(AGENT_KEYS.modelRequired)}
+              </p>
+            ) : (
+              <p className="break-keep text-meta text-ink-muted">{formatMessage(AGENT_KEYS.modelHint)}</p>
+            )}
+          </div>
+          {create.isError && (
+            <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-my-personal-agent-error">
+              {formatMessage(personalKeyErrorKey(create.error, "agent"))}
             </p>
           )}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="ai-my-personal-agent-handle" className="text-meta font-semibold text-ink">
-            {formatMessage(AGENT_KEYS.handle)}
-          </label>
-          <Input
-            id="ai-my-personal-agent-handle"
-            value={handle}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setHandle(event.target.value)}
-            aria-invalid={attempted && handleBad ? true : undefined}
-            data-testid="ai-my-personal-agent-handle"
-          />
-          {attempted && handleBad ? (
-            <p className="break-keep text-meta text-danger" role="alert">
-              {formatMessage(AGENT_KEYS.handleInvalid)}
-            </p>
-          ) : (
-            <p className="break-keep text-meta text-ink-muted">{formatMessage(AGENT_KEYS.handleHint)}</p>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="ai-my-personal-agent-model" className="text-meta font-semibold text-ink">
-            {formatMessage(AGENT_KEYS.model)}
-          </label>
-          <Input
-            id="ai-my-personal-agent-model"
-            value={model}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={formatMessage(PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS[keyRow.format])}
-            onChange={(event) => setModel(event.target.value)}
-            aria-invalid={attempted && modelBad ? true : undefined}
-            data-testid="ai-my-personal-agent-model"
-          />
-          {attempted && modelBad ? (
-            <p className="break-keep text-meta text-danger" role="alert">
-              {formatMessage(AGENT_KEYS.modelRequired)}
-            </p>
-          ) : (
-            <p className="break-keep text-meta text-ink-muted">{formatMessage(AGENT_KEYS.modelHint)}</p>
-          )}
-        </div>
-        {create.isError && (
-          <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-my-personal-agent-error">
-            {formatMessage(personalKeyErrorKey(create.error, "agent"))}
-          </p>
+        </form>
+        {offline && (
+          <DialogGroup divided={false}>
+            <DialogNote kind="wait">{formatMessage(KEYS.offlineForm)}</DialogNote>
+          </DialogGroup>
         )}
-        {offline && <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.offlineForm)}</p>}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" className="tap-target" onClick={onClose} data-testid="ai-my-personal-agent-cancel">
-            {formatMessage(AGENT_KEYS.cancel)}
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            className={cn("tap-target", offline && !create.isPending && "opacity-50 hover:opacity-50")}
-            aria-disabled={locked || undefined}
-            aria-busy={create.isPending || undefined}
-            data-testid="ai-my-personal-agent-submit"
-          >
-            {formatMessage(create.isPending ? AGENT_KEYS.submitting : AGENT_KEYS.submit)}
-          </Button>
-        </div>
-      </form>
+      </DialogBody>
+      <DialogFooter
+        cancelLabel={formatMessage(AGENT_KEYS.cancel)}
+        onCancel={onClose}
+        cancelTestId="ai-my-personal-agent-cancel"
+      >
+        <Button
+          type="submit"
+          form={PERSONAL_AGENT_FORM_ID}
+          className={cn(offline && !create.isPending && "opacity-50 hover:opacity-50")}
+          aria-disabled={locked || undefined}
+          aria-busy={create.isPending || undefined}
+          data-testid="ai-my-personal-agent-submit"
+        >
+          {formatMessage(create.isPending ? AGENT_KEYS.submitting : AGENT_KEYS.submit)}
+        </Button>
+      </DialogFooter>
     </>
   );
 }

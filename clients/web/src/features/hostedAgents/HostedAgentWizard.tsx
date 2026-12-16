@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Bot, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
+import { StatusChip as UiStatusChip } from "@/design/ui/status-chip";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -588,11 +592,23 @@ function HostedWizardBody({
       }}
       data-testid="hosted-agent-wizard"
     >
-      <div className="flex min-w-0 flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{HOSTED_WIZARD_TITLE}</DialogTitle>
-        <DialogDescription className="break-keep">
-          {HOSTED_WIZARD_LEAD}
-        </DialogDescription>
+      <DialogHeader
+        icon={<Bot aria-hidden="true" />}
+        iconTone="agent"
+        title={HOSTED_WIZARD_TITLE}
+        chip={
+          agentLabel && screen !== "picker" && screen !== "identity" ? (
+            <UiStatusChip
+              tone="agent"
+              className="max-w-full whitespace-normal break-keep [overflow-wrap:anywhere]"
+              testId="hosted-wizard-agent-chip"
+            >
+              {boundedLabel(agentLabel)}
+            </UiStatusChip>
+          ) : undefined
+        }
+        description={HOSTED_WIZARD_LEAD}
+      >
         {screen !== "picker" && screen !== "closed" && (
           <StepRail
             current={preset.id === "grok" ? compactStepNumber(step) : spec.number}
@@ -603,25 +619,30 @@ function HostedWizardBody({
         <p role="status" aria-live="polite" className="sr-only">
           {live}
         </p>
-      </div>
+      </DialogHeader>
 
-      {offline && (
-        <InlineBanner
-          tone="neutral"
-          message={<BlockedReason frame="keepViewIssueLater" />}
-          testId="hosted-wizard-offline"
-        />
-      )}
-      {failure && (
-        <InlineBanner
-          message={failure}
-          actionLabel="닫기"
-          onAction={() => setFailure(null)}
-          testId="hosted-wizard-failure"
-        />
-      )}
+      <DialogBody>
+        {offline && (
+          <InlineBanner
+            tone="neutral"
+            separator={false}
+            className="rounded-lg"
+            message={<BlockedReason frame="keepViewIssueLater" />}
+            testId="hosted-wizard-offline"
+          />
+        )}
+        {failure && (
+          <InlineBanner
+            separator={false}
+            className="rounded-lg"
+            message={failure}
+            actionLabel="닫기"
+            onAction={() => setFailure(null)}
+            testId="hosted-wizard-failure"
+          />
+        )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+        <div className="flex min-w-0 flex-col gap-6">
         {(advancingToPairing || detailLoading) && (
           <div
             data-testid={advancingToPairing ? "hosted-wizard-auto-advance" : undefined}
@@ -767,9 +788,10 @@ function HostedWizardBody({
             testId="hosted-wizard-closed"
           />
         )}
-      </div>
+        </div>
+      </DialogBody>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-4">
+      <DialogFooter>
         <WizardActions
           screen={screen}
           connection={connection}
@@ -805,7 +827,7 @@ function HostedWizardBody({
           }}
           onClose={onClose}
         />
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }
@@ -1077,14 +1099,12 @@ function chipTone(connection: HostedAgentConnection) {
 /** 시작 전 미리 안내(#3521): 값을 두 번 옮긴다는 사실을 1단계에서 먼저 말한다. */
 function TwoValuesPreview() {
   return (
-    <section
-      aria-labelledby="hosted-preview-headline"
-      className="flex min-w-0 flex-col gap-2 rounded-md border border-line p-3"
+    <DialogGroup
+      title={HOSTED_PREVIEW_HEADLINE}
+      divided={false}
+      wellClassName="flex flex-col gap-2 p-3"
       data-testid="hosted-preview"
     >
-      <h4 id="hosted-preview-headline" className="break-keep text-body font-medium text-ink">
-        {HOSTED_PREVIEW_HEADLINE}
-      </h4>
       <ol className="flex min-w-0 flex-col gap-2">
         {HOSTED_PREVIEW_STEPS.map((item) => (
           <li key={item.id} className="flex min-w-0 flex-col gap-px">
@@ -1096,7 +1116,7 @@ function TwoValuesPreview() {
         ))}
       </ol>
       <p className="break-keep text-meta text-ink-muted">{HOSTED_PREVIEW_NOTE}</p>
-    </section>
+    </DialogGroup>
   );
 }
 
@@ -1594,12 +1614,14 @@ function ApprovalStep({
         disabled={disabled}
         testId="hosted-scopes"
       />
-      <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3">
-        <p className="break-keep text-body text-ink" data-testid="hosted-consequence">
-          {approvalConsequence(agentLabel, approvedCount, scopes)}
-        </p>
-        <p className="break-keep text-meta text-ink-muted">{APPROVAL_CHANGE_NOTE}</p>
-      </div>
+      <DialogGroup divided={false}>
+        <DialogNote kind="scope">
+          <p className="break-keep text-body text-ink" data-testid="hosted-consequence">
+            {approvalConsequence(agentLabel, approvedCount, scopes)}
+          </p>
+          <p className="break-keep text-meta text-ink-muted">{APPROVAL_CHANGE_NOTE}</p>
+        </DialogNote>
+      </DialogGroup>
     </div>
   );
 }
