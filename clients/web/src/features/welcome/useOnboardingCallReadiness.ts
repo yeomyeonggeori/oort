@@ -203,19 +203,31 @@ export function useOnboardingCallReadiness(input: {
     };
   }, [active, recheckAll]);
 
-  // 재조회 중(`isFetching`)이거나 오류가 나면 직전 캐시 데이터를 재사용하지 않고
-  // 미확인(null / undefined)으로 닫아 새 소유·서명 판정이 끝나기 전에 등록을 열지 않는다.
+  // 재조회 중(`isFetching`)·오프라인 보류(`isPaused`)이거나 오류가 나면 직전 캐시 데이터를
+  // 재사용하지 않고 미확인(null / undefined)으로 닫아 새 소유·서명·연결 판정이 끝나기 전에
+  // 등록이나 완료 표시를 남기지 않는다.
   const signatureRequired =
-    signing.isError || signing.isFetching ? null : (signing.data ?? null);
+    signing.isError || signing.isFetching || signing.isPaused ? null : (signing.data ?? null);
   const hostsValue =
-    hosts.isError || (hosts.isFetching && !pollingHosts) ? undefined : hosts.data;
+    hosts.isError || hosts.isPaused || (hosts.isFetching && !pollingHosts)
+      ? undefined
+      : hosts.data;
   const deviceLocalValue =
-    deviceLocal.isError || deviceLocal.isFetching ? null : (deviceLocal.data ?? null);
-  const deviceKeysUnready = deviceKeys.isError || deviceKeys.isFetching;
+    deviceLocal.isError || deviceLocal.isFetching || deviceLocal.isPaused
+      ? null
+      : (deviceLocal.data ?? null);
+  const deviceKeysUnready =
+    deviceKeys.isError || deviceKeys.isFetching || deviceKeys.isPaused;
   const deviceKeysValue = deviceKeysUnready ? undefined : deviceKeys.data;
-  const thisMacValue = thisMac.isError || thisMac.isFetching ? null : (thisMac.data ?? null);
+  const thisMacValue =
+    thisMac.isError || thisMac.isFetching || thisMac.isPaused ? null : (thisMac.data ?? null);
   const toolProfilesValue =
-    isAdmin && !toolProfiles.isError && !toolProfiles.isFetching ? toolProfiles.data : undefined;
+    isAdmin &&
+    !toolProfiles.isError &&
+    !toolProfiles.isFetching &&
+    !toolProfiles.isPaused
+      ? toolProfiles.data
+      : undefined;
 
   const signingState: SigningDeviceState =
     deviceLocalValue && !deviceKeysUnready

@@ -29,6 +29,8 @@ import {
 import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
 import {
   thisMacErrorMessage,
+  thisMacState,
+  workHostOwnership,
   type LocalWorkHostStatus,
   type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
@@ -42,9 +44,10 @@ import { Input } from "@/design/ui/input";
 import {
   DEVICE_KEY_LOCAL_QUERY_KEY,
   DEVICE_KEYS_QUERY_KEY,
+  THIS_MAC_QUERY_KEY,
 } from "@/features/settings/deviceKeysShared";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { currentAccountClaim } from "@/lib/session";
+import { accountClaimOf, currentAccountClaim, getAccountLedger } from "@/lib/session";
 import {
   desktopDeviceKey,
   desktopWorkHost,
@@ -98,6 +101,35 @@ function claimFor(hostId: string | undefined): WorkHostAccount | null {
   const claim = currentAccountClaim();
   if (!claim) return null;
   return hostId ? { ...claim, hostId } : claim;
+}
+
+type SigningGuardResult = "ok" | "session_changed" | "other_account" | "ownership_unknown";
+
+function classifyMacOwnership(
+  status: LocalWorkHostStatus | null,
+  workspaceId: string,
+  serverOrigin: string
+): Exclude<SigningGuardResult, "session_changed"> {
+  if (
+    status === null ||
+    status.registrationUnreadable === true ||
+    status.registered?.ownerRecordUnreadable === true
+  ) {
+    return "ownership_unknown";
+  }
+  const accounts = (getAccountLedger()?.rows ?? [])
+    .map((line) => accountClaimOf(line.slot))
+    .filter((account): account is WorkHostAccount => account !== null);
+  const ownership = workHostOwnership(status, currentAccountClaim(), accounts);
+  if (ownership.kind === "unreadable") return "ownership_unknown";
+  if (ownership.kind === "other" || ownership.kind === "orphan") return "other_account";
+  if (
+    status.registered !== null &&
+    thisMacState(status, undefined, workspaceId, serverOrigin).kind === "elsewhere"
+  ) {
+    return "other_account";
+  }
+  return "ok";
 }
 
 export interface OnboardingReadinessCardProps {
@@ -157,7 +189,12 @@ export function OnboardingReadinessCard({
   const [signingBusy, setSigningBusy] = useState(false);
   const [signingError, setSigningError] = useState<string | null>(null);
   const signingInFlightRef = useRef(false);
+  const otherAccountSeenRef = useRef(false);
   const mountedRef = useRef(true);
+  const latestReadinessRef = useRef(readiness);
+  latestReadinessRef.current = readiness;
+  const latestLocalHostRef = useRef(localHost);
+  latestLocalHostRef.current = localHost;
 
   // MA3: 기본 이름 규칙으로 보내고, 이름 겹침 거절 시에만 입력 칸을 연다.
   const [hostBusy, setHostBusy] = useState(false);
@@ -197,6 +234,14 @@ export function OnboardingReadinessCard({
   const stepStatus = (step: CallReadinessStep) =>
     readiness.checks.find((check) => check.step === step)?.status ?? "unknown";
 
+  if (
+    signingInFlightRef.current &&
+    (stepStatus("registered_elsewhere") === "missing" ||
+      classifyMacOwnership(localHost, workspaceId, resolveServerBaseUrl()) === "other_account")
+  ) {
+    otherAccountSeenRef.current = true;
+  }
+
   const currentStatus = currentStep === null ? "done" : stepStatus(currentStep);
 
   const isWaitingFolder =
@@ -226,7 +271,8 @@ export function OnboardingReadinessCard({
 
   // 카드가 실제로 주 행동 단추(`variant="default"`)를 렌더링하는지 정확히 계산해 틀에 알린다(Medium 2).
   const cardHasPrimaryAction = (() => {
-    if (progress.ready || currentStep === null) return false;
+    if (progress.ready) return false;
+    if (currentStep === null) return true; // 서버 별칭 재확인 중/보류: 「다시 확인」 주 단추를 둔다.
     if (currentStep === "not_desktop_app") return false;
     if (currentStep === "tool_profile_disabled" && currentStatus === "unknown" && !canCheckToolProfile) {
       return false;
@@ -266,15 +312,13 @@ export function OnboardingReadinessCard({
     onLater();
   };
 
-  // MA2: 서명 기기 등록/다시 연결 (자동 실행 0회, 두 번 눌러도 요청 1회, 세션 전환 시 즉시 중단).
+  // MA2: 서명 기기 등록/다시 연결 (자동 실행 0회, 두 번 눌러도 요청 1회, 세션·소유 전환 시 즉시 중단).
   const handleRegisterSigning = async () => {
     if (signingInFlightRef.current || signingBusy || offline) return;
     if (
       stepStatus("registered_elsewhere") !== "done" ||
       stepStatus("server_not_accepting") !== "done" ||
-      localHost === null ||
-      localHost.registrationUnreadable === true ||
-      localHost.registered?.ownerRecordUnreadable === true
+      classifyMacOwnership(localHost, workspaceId, resolveServerBaseUrl()) !== "ok"
     ) {
       return;
     }
@@ -317,40 +361,97 @@ export function OnboardingReadinessCard({
       return true;
     };
 
+    const checkGuardFromProps = (): SigningGuardResult => {
+      if (!isSameSession()) return "session_changed";
+      if (otherAccountSeenRef.current) return "other_account";
+      const latestChecks = latestReadinessRef.current.checks;
+      const elsewhere =
+        latestChecks.find((check) => check.step === "registered_elsewhere")?.status ?? "unknown";
+      const serverAccepting =
+        latestChecks.find((check) => check.step === "server_not_accepting")?.status ?? "unknown";
+      if (elsewhere === "missing") return "other_account";
+      if (elsewhere !== "done" || serverAccepting !== "done") return "ownership_unknown";
+      return classifyMacOwnership(latestLocalHostRef.current, startWorkspaceId, startServer);
+    };
+
+    const verifyLatestOwnership = async (): Promise<SigningGuardResult> => {
+      const fromProps = checkGuardFromProps();
+      if (fromProps !== "ok") return fromProps;
+      let fresh: LocalWorkHostStatus | null;
+      try {
+        fresh = await desktopWorkHost.status();
+      } catch {
+        void queryClient.invalidateQueries({ queryKey: THIS_MAC_QUERY_KEY });
+        return "ownership_unknown";
+      }
+      const afterProps = checkGuardFromProps();
+      if (afterProps !== "ok") return afterProps;
+      const live = classifyMacOwnership(fresh, startWorkspaceId, startServer);
+      if (live !== "ok") {
+        void queryClient.invalidateQueries({ queryKey: THIS_MAC_QUERY_KEY });
+      }
+      return live;
+    };
+
     const currentPassword = password;
-    if (!isSameSession()) {
+    otherAccountSeenRef.current = false;
+    const initialGuard = checkGuardFromProps();
+    if (initialGuard !== "ok") {
       setPassword("");
-      setSigningError(formatMessage(ONBOARDING_READINESS_KEYS.sessionChanged));
+      const key =
+        initialGuard === "session_changed"
+          ? ONBOARDING_READINESS_KEYS.sessionChanged
+          : initialGuard === "other_account"
+            ? ONBOARDING_READINESS_KEYS.otherAccountDetail
+            : ONBOARDING_READINESS_KEYS.ownershipUnknownDetail;
+      setSigningError(formatMessage(key));
       return;
     }
 
     signingInFlightRef.current = true;
     setSigningBusy(true);
     setSigningError(null);
-    const abortSessionChanged = () => {
-      if (mountedRef.current) {
-        setSigningError(formatMessage(ONBOARDING_READINESS_KEYS.sessionChanged));
-      }
+    const abortGuard = (reason: Exclude<SigningGuardResult, "ok">) => {
+      if (!mountedRef.current) return;
+      const key =
+        reason === "session_changed"
+          ? ONBOARDING_READINESS_KEYS.sessionChanged
+          : reason === "other_account"
+            ? ONBOARDING_READINESS_KEYS.otherAccountDetail
+            : ONBOARDING_READINESS_KEYS.ownershipUnknownDetail;
+      setSigningError(formatMessage(key));
     };
 
     try {
-      const created =
-        deviceLocal?.publicKey ? deviceLocal : await desktopDeviceKey.create();
-      if (!isSameSession()) {
-        abortSessionChanged();
+      let created: DesktopDeviceKeyStatus;
+      if (deviceLocal?.publicKey) {
+        created = deviceLocal;
+      } else {
+        const beforeCreate = await verifyLatestOwnership();
+        if (beforeCreate !== "ok") {
+          abortGuard(beforeCreate);
+          return;
+        }
+        created = await desktopDeviceKey.create();
+      }
+      const afterCreate = checkGuardFromProps();
+      if (afterCreate !== "ok") {
+        abortGuard(afterCreate);
         return;
       }
       const publicKey = created.publicKey;
       if (!publicKey) throw created.detail ?? "device_key_absent";
 
       const rebindWithShell = async (row: DeviceKey): Promise<boolean> => {
-        if (!isSameSession()) {
-          abortSessionChanged();
+        const beforeContext = checkGuardFromProps();
+        if (beforeContext !== "ok") {
+          abortGuard(beforeContext);
           return false;
         }
         const context = await fetchSigningContext(startWorkspaceId);
-        if (!isSameSession()) {
-          abortSessionChanged();
+        const beforeSign = await verifyLatestOwnership();
+        if (beforeSign !== "ok") {
+          abortGuard(beforeSign);
           return false;
         }
         if (!context.sessionId) throw "device_key_no_session";
@@ -360,8 +461,9 @@ export function OnboardingReadinessCard({
           keyId: row.id,
           sessionId: context.sessionId,
         });
-        if (!isSameSession()) {
-          abortSessionChanged();
+        const beforeRebind = await verifyLatestOwnership();
+        if (beforeRebind !== "ok") {
+          abortGuard(beforeRebind);
           return false;
         }
         const moved = await rebindDeviceKey(startWorkspaceId, {
@@ -370,8 +472,9 @@ export function OnboardingReadinessCard({
           label: row.label.trim() || MAC_DEVICE_NAME,
           rebind: { signedAtMs: letter.signedAtMs, signature: letter.signature },
         });
-        if (!isSameSession()) {
-          abortSessionChanged();
+        const beforeBind = await verifyLatestOwnership();
+        if (beforeBind !== "ok") {
+          abortGuard(beforeBind);
           return false;
         }
         if (created.root?.keyId !== moved.id) {
@@ -386,8 +489,9 @@ export function OnboardingReadinessCard({
       };
 
       const keys = await listDeviceKeys(startWorkspaceId);
-      if (!isSameSession()) {
-        abortSessionChanged();
+      const afterKeys = await verifyLatestOwnership();
+      if (afterKeys !== "ok") {
+        abortGuard(afterKeys);
         return;
       }
       const existing = rootRowFor(keys, publicKey);
@@ -396,31 +500,32 @@ export function OnboardingReadinessCard({
         if (!completed) return;
       } else {
         let row = existing?.row;
+        let registeredNow = false;
         if (!row) {
           try {
-            if (!isSameSession()) {
-              abortSessionChanged();
-              return;
-            }
             row = await registerRootDeviceKey(startWorkspaceId, {
               publicKey,
               label: MAC_DEVICE_NAME,
               currentPassword,
             });
+            registeredNow = true;
           } catch (error) {
             if (error instanceof ApiError && error.code === DEVICE_KEY_REFUSAL.rebindRequired) {
-              if (!isSameSession()) {
-                abortSessionChanged();
+              const beforeRefresh = checkGuardFromProps();
+              if (beforeRefresh !== "ok") {
+                abortGuard(beforeRefresh);
                 return;
               }
               const refreshed = rootRowFor(await listDeviceKeys(startWorkspaceId), publicKey);
-              if (!isSameSession()) {
-                abortSessionChanged();
+              const afterRefresh = await verifyLatestOwnership();
+              if (afterRefresh !== "ok") {
+                abortGuard(afterRefresh);
                 return;
               }
               if (refreshed && !refreshed.lineageLive) {
                 const completed = await rebindWithShell(refreshed.row);
                 if (!completed) return;
+                if (checkGuardFromProps() !== "ok") return;
                 await Promise.all([
                   queryClient.invalidateQueries({
                     queryKey: DEVICE_KEY_LOCAL_QUERY_KEY(startWorkspaceId),
@@ -435,9 +540,18 @@ export function OnboardingReadinessCard({
             throw error;
           }
         }
-        if (!isSameSession()) {
-          abortSessionChanged();
-          return;
+        if (registeredNow) {
+          const beforeBind = await verifyLatestOwnership();
+          if (beforeBind !== "ok") {
+            abortGuard(beforeBind);
+            return;
+          }
+        } else {
+          const beforeBind = checkGuardFromProps();
+          if (beforeBind !== "ok") {
+            abortGuard(beforeBind);
+            return;
+          }
         }
         await desktopDeviceKey.bindRoot({
           workspaceId: startWorkspaceId,
@@ -446,7 +560,7 @@ export function OnboardingReadinessCard({
           publicKey,
         });
       }
-      if (!isSameSession()) return;
+      if (checkGuardFromProps() !== "ok") return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: DEVICE_KEY_LOCAL_QUERY_KEY(startWorkspaceId) }),
         queryClient.invalidateQueries({ queryKey: DEVICE_KEYS_QUERY_KEY(startWorkspaceId) }),
@@ -465,6 +579,7 @@ export function OnboardingReadinessCard({
       // 성공·실패·취소·전환 어느 경로에서도 비밀번호를 state/DOM에 남기지 않는다.
       setPassword("");
       signingInFlightRef.current = false;
+      otherAccountSeenRef.current = false;
       if (mountedRef.current) {
         setSigningBusy(false);
       }
@@ -478,9 +593,7 @@ export function OnboardingReadinessCard({
       stepStatus("registered_elsewhere") !== "done" ||
       stepStatus("server_not_accepting") !== "done" ||
       stepStatus("not_signing_device") !== "done" ||
-      localHost === null ||
-      localHost.registrationUnreadable === true ||
-      localHost.registered?.ownerRecordUnreadable === true
+      classifyMacOwnership(localHost, workspaceId, resolveServerBaseUrl()) !== "ok"
     ) {
       return;
     }
@@ -682,15 +795,17 @@ export function OnboardingReadinessCard({
             })}
           </p>
         </div>
-        <span
-          className="onboarding-readiness-counter"
-          data-testid="readiness-step-counter"
-        >
-          {formatMessage("onboarding.readiness.progressCount", {
-            current: progress.currentIndex,
-            total: progress.totalSteps,
-          })}
-        </span>
+        {currentStep !== null && (
+          <span
+            className="onboarding-readiness-counter"
+            data-testid="readiness-step-counter"
+          >
+            {formatMessage("onboarding.readiness.progressCount", {
+              current: progress.currentIndex,
+              total: progress.totalSteps,
+            })}
+          </span>
+        )}
       </div>
 
       {/* 마친 걸음(체크) */}
@@ -714,6 +829,19 @@ export function OnboardingReadinessCard({
       )}
 
       {/* 지금 걸음(크게) */}
+      {currentStep === null && (
+        <div
+          className="onboarding-readiness-current"
+          data-testid="readiness-current-step"
+          data-step=""
+          data-step-status="unknown"
+        >
+          {renderRecheckOnly(
+            "readiness-step-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )}
+        </div>
+      )}
       {currentStep !== null && (
         <div
           className="onboarding-readiness-current"

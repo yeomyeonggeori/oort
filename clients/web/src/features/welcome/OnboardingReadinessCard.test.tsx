@@ -3,13 +3,14 @@
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor as rtlWaitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
-import type { DeviceKey } from "@momo/core/features/auth/deviceKeys";
+import type { DeviceKey, SigningContext } from "@momo/core/features/auth/deviceKeys";
 import {
   fetchHumanControlSignatureRequired,
+  fetchSigningContext,
   listDeviceKeys,
   rebindDeviceKey,
   registerRootDeviceKey,
@@ -2159,6 +2160,797 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
         koLocale.service.formatMessage(ONBOARDING_READINESS_KEYS.toolLoginUnknown)
       );
       rendered.unmount();
+    }
+  });
+});
+
+describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중 등록 중단) · High 4(MA9 재확인 중 완료 내림 · 오프라인 보류)", () => {
+  it("High 3 (r3) · 같은 세션이라도 MA2 대기 중 맥 소유가 타 계정·미확인으로 바뀌면 등록·재연결·로컬 연결 호출 0회", async () => {
+    const input = makeReadinessInput({
+      signingDevice: { kind: "value", value: { local: makeDeviceLocal({ root: null }), keys: [] } },
+      hosts: [],
+      localHost: {
+        kind: "value",
+        value: {
+          status: makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null }),
+          ownership: { kind: "none" },
+        },
+      },
+    });
+    const readiness = callReadiness(input);
+    const progress = callReadinessStepProgress(readiness);
+
+    const otherMacStatus = makeLocalHost({
+      registered: {
+        hostId: HOST,
+        workspaceId: "00000000-0000-7000-8000-000000000999",
+        ownerMemberId: OTHER,
+        serverUrl: "https://secret-other.example.test",
+        accountSlot: 2,
+        accountGeneration: "gen-other",
+      },
+      allowedTools: null,
+    });
+
+    // 1) 같은 세션에서 listDeviceKeys 대기 중 맥 소유가 타 계정으로 변경 → register/rebind/bindRoot 모두 0회.
+    let resolveKeysOther!: (rows: DeviceKey[]) => void;
+    vi.mocked(listDeviceKeys).mockImplementationOnce(
+      () =>
+        new Promise<DeviceKey[]>((resolve) => {
+          resolveKeysOther = resolve;
+        })
+    );
+    const cardOther = renderNode(
+      <OnboardingReadinessCard
+        harness="claude"
+        handle="owner1-claude"
+        workspaceId={WS}
+        memberId={ME}
+        offline={false}
+        readiness={readiness}
+        progress={progress}
+        signingState="unregistered"
+        deviceLocal={makeDeviceLocal({ root: null })}
+        deviceKeys={[]}
+        localHost={makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })}
+        folderWaitStartedAt={null}
+        onHostRegistered={vi.fn()}
+        onSettleHost={vi.fn(async () => undefined)}
+        onRecheck={vi.fn(async () => undefined)}
+        onLater={vi.fn()}
+      />
+    );
+    const pw1 = document.querySelector<HTMLInputElement>('[data-testid="readiness-signing-password"]')!;
+    const submit1 = document.querySelector<HTMLButtonElement>('[data-testid="readiness-signing-submit"]')!;
+    act(() => {
+      setInputValue(pw1, "OwnCheckSecret-1111");
+    });
+    act(() => {
+      submit1.click();
+    });
+    await waitFor(() => vi.mocked(listDeviceKeys).mock.calls.length === 1, "listDeviceKeys started (other)");
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(otherMacStatus);
+    act(() => {
+      resolveKeysOther([]);
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="readiness-signing-error"]') !== null,
+      "ownership changed error shown on same session"
+    );
+    expect(registerRootDeviceKey).toHaveBeenCalledTimes(0);
+    expect(rebindDeviceKey).toHaveBeenCalledTimes(0);
+    expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(0);
+    expect(pw1.value).toBe("");
+    cardOther.unmount();
+
+    // 2) 같은 세션에서 listDeviceKeys 대기 중 맥 소유 조회 실패(미확인) → register/rebind/bindRoot 모두 0회.
+    vi.mocked(listDeviceKeys).mockClear();
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(
+      makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })
+    );
+    let resolveKeysUnknown!: (rows: DeviceKey[]) => void;
+    vi.mocked(listDeviceKeys).mockImplementationOnce(
+      () =>
+        new Promise<DeviceKey[]>((resolve) => {
+          resolveKeysUnknown = resolve;
+        })
+    );
+    const cardUnknown = renderNode(
+      <OnboardingReadinessCard
+        harness="claude"
+        handle="owner1-claude"
+        workspaceId={WS}
+        memberId={ME}
+        offline={false}
+        readiness={readiness}
+        progress={progress}
+        signingState="unregistered"
+        deviceLocal={makeDeviceLocal({ root: null })}
+        deviceKeys={[]}
+        localHost={makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })}
+        folderWaitStartedAt={null}
+        onHostRegistered={vi.fn()}
+        onSettleHost={vi.fn(async () => undefined)}
+        onRecheck={vi.fn(async () => undefined)}
+        onLater={vi.fn()}
+      />
+    );
+    const pw2 = document.querySelector<HTMLInputElement>('[data-testid="readiness-signing-password"]')!;
+    const submit2 = document.querySelector<HTMLButtonElement>('[data-testid="readiness-signing-submit"]')!;
+    act(() => {
+      setInputValue(pw2, "OwnCheckSecret-2222");
+    });
+    act(() => {
+      submit2.click();
+    });
+    await waitFor(() => vi.mocked(listDeviceKeys).mock.calls.length === 1, "listDeviceKeys started (unknown)");
+    vi.mocked(desktopWorkHost.status).mockRejectedValue(new Error("shell_unavailable"));
+    act(() => {
+      resolveKeysUnknown([]);
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="readiness-signing-error"]') !== null,
+      "ownership unknown error shown on same session"
+    );
+    expect(registerRootDeviceKey).toHaveBeenCalledTimes(0);
+    expect(rebindDeviceKey).toHaveBeenCalledTimes(0);
+    expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(0);
+    expect(pw2.value).toBe("");
+    cardUnknown.unmount();
+
+    // 3) 서버 등록 응답 대기 중 소유가 타 계정으로 바뀌면 로컬 연결(bindRoot) 직전에 중단(0회).
+    vi.mocked(listDeviceKeys).mockClear();
+    vi.mocked(registerRootDeviceKey).mockClear();
+    vi.mocked(desktopDeviceKey.bindRoot).mockClear();
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(
+      makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })
+    );
+    vi.mocked(listDeviceKeys).mockResolvedValueOnce([]);
+    let resolveRegister!: (row: DeviceKey) => void;
+    vi.mocked(registerRootDeviceKey).mockImplementationOnce(
+      () =>
+        new Promise<DeviceKey>((resolve) => {
+          resolveRegister = resolve;
+        })
+    );
+    const cardBeforeBind = renderNode(
+      <OnboardingReadinessCard
+        harness="claude"
+        handle="owner1-claude"
+        workspaceId={WS}
+        memberId={ME}
+        offline={false}
+        readiness={readiness}
+        progress={progress}
+        signingState="unregistered"
+        deviceLocal={makeDeviceLocal({ root: null })}
+        deviceKeys={[]}
+        localHost={makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })}
+        folderWaitStartedAt={null}
+        onHostRegistered={vi.fn()}
+        onSettleHost={vi.fn(async () => undefined)}
+        onRecheck={vi.fn(async () => undefined)}
+        onLater={vi.fn()}
+      />
+    );
+    const pw3 = document.querySelector<HTMLInputElement>('[data-testid="readiness-signing-password"]')!;
+    const submit3 = document.querySelector<HTMLButtonElement>('[data-testid="readiness-signing-submit"]')!;
+    act(() => {
+      setInputValue(pw3, "OwnCheckSecret-3333");
+    });
+    act(() => {
+      submit3.click();
+    });
+    await waitFor(
+      () => vi.mocked(registerRootDeviceKey).mock.calls.length === 1,
+      "registerRootDeviceKey started"
+    );
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(otherMacStatus);
+    act(() => {
+      resolveRegister(makeRootKey());
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="readiness-signing-error"]') !== null,
+      "aborted before bindRoot when ownership changed"
+    );
+    expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(0);
+    expect(pw3.value).toBe("");
+    cardBeforeBind.unmount();
+
+    // 4) 재연결(rebind) 경로에서도 signingContext 대기 중 소유가 바뀌면 signRebind/rebind/bindRoot 모두 0회.
+    vi.mocked(listDeviceKeys).mockClear();
+    vi.mocked(rebindDeviceKey).mockClear();
+    vi.mocked(desktopDeviceKey.signRebind).mockClear();
+    vi.mocked(desktopDeviceKey.bindRoot).mockClear();
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(
+      makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })
+    );
+    vi.mocked(listDeviceKeys).mockResolvedValueOnce([makeRootKey({ lineageLive: false })]);
+    let resolveContext!: (ctx: SigningContext) => void;
+    vi.mocked(fetchSigningContext).mockImplementationOnce(
+      () =>
+        new Promise<SigningContext>((resolve) => {
+          resolveContext = resolve;
+        })
+    );
+    const rebindReadiness = callReadiness(
+      makeReadinessInput({
+        signingDevice: {
+          kind: "value",
+          value: { local: makeDeviceLocal({ root: null }), keys: [makeRootKey({ lineageLive: false })] },
+        },
+        hosts: [],
+        localHost: {
+          kind: "value",
+          value: {
+            status: makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null }),
+            ownership: { kind: "none" },
+          },
+        },
+      })
+    );
+    const cardRebind = renderNode(
+      <OnboardingReadinessCard
+        harness="claude"
+        handle="owner1-claude"
+        workspaceId={WS}
+        memberId={ME}
+        offline={false}
+        readiness={rebindReadiness}
+        progress={callReadinessStepProgress(rebindReadiness)}
+        signingState="rebind"
+        deviceLocal={makeDeviceLocal({ root: null })}
+        deviceKeys={[makeRootKey({ lineageLive: false })]}
+        localHost={makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null })}
+        folderWaitStartedAt={null}
+        onHostRegistered={vi.fn()}
+        onSettleHost={vi.fn(async () => undefined)}
+        onRecheck={vi.fn(async () => undefined)}
+        onLater={vi.fn()}
+      />
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="readiness-signing-submit"]')?.click();
+    });
+    await waitFor(
+      () => vi.mocked(fetchSigningContext).mock.calls.length === 1,
+      "fetchSigningContext started"
+    );
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(otherMacStatus);
+    act(() => {
+      resolveContext({
+        instanceId: "inst-1",
+        serverTimeMs: 1_700_000_000_000,
+        maxLifetimeMs: 60_000,
+        maxClockSkewMs: 300_000,
+        humanControlSignatureRequired: true,
+        hostRegisterSignatureRequired: true,
+        sessionId: "sess-rebind",
+      });
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="readiness-signing-error"]') !== null,
+      "rebind aborted when ownership changed"
+    );
+    expect(desktopDeviceKey.signRebind).toHaveBeenCalledTimes(0);
+    expect(rebindDeviceKey).toHaveBeenCalledTimes(0);
+    expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(0);
+    cardRebind.unmount();
+  });
+
+  it("High 3 (r3) · FirstAgentStage에서 기기 키 목록 대기 중 복귀해 타 계정 안내·조회 실패가 뜨면 후속 등록·키 연결 0회, 내 맥 유지 시 1회", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r3",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    const port = {
+      list: vi.fn(async () => ({ state: "ok" as const, agents: saved })),
+      enable: vi.fn(),
+      disable: vi.fn(),
+    };
+    const freeMac = makeLocalHost({ registered: null, running: false, heartbeat: null, allowedTools: null });
+    const otherMac = makeLocalHost({
+      registered: {
+        hostId: HOST,
+        workspaceId: "00000000-0000-7000-8000-000000000999",
+        ownerMemberId: OTHER,
+        serverUrl: "https://secret-other.example.test",
+        accountSlot: 2,
+        accountGeneration: "gen-other",
+      },
+      allowedTools: null,
+    });
+
+    const runScenario = async (mode: "other" | "error" | "mine") => {
+      vi.mocked(registerRootDeviceKey).mockClear();
+      vi.mocked(rebindDeviceKey).mockClear();
+      vi.mocked(desktopDeviceKey.bindRoot).mockClear();
+      vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal({ root: null }));
+      vi.mocked(fetchWorkHosts).mockResolvedValue([]);
+      vi.mocked(desktopWorkHost.status).mockResolvedValue(freeMac);
+      vi.mocked(listDeviceKeys).mockResolvedValue([]);
+      vi.mocked(registerRootDeviceKey).mockResolvedValue(makeRootKey());
+      vi.mocked(desktopDeviceKey.bindRoot).mockResolvedValue({
+        status: makeDeviceLocal(),
+        host: { state: "notRunning" },
+      } as never);
+
+      const view = renderNode(<FirstAgentStage onContinue={vi.fn()} port={port} />);
+      await waitFor(
+        () => document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") === "resume",
+        `resume ready (${mode})`
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="readiness-signing-password"]') !== null,
+        `MA2 form visible (${mode})`
+      );
+
+      // 등록 제출 시 listDeviceKeys 응답을 보류한다.
+      let resolveSubmitKeys!: (rows: DeviceKey[]) => void;
+      vi.mocked(listDeviceKeys).mockImplementationOnce(
+        () =>
+          new Promise<DeviceKey[]>((resolve) => {
+            resolveSubmitKeys = resolve;
+          })
+      );
+      const listCallsBeforeSubmit = vi.mocked(listDeviceKeys).mock.calls.length;
+      const pw = document.querySelector<HTMLInputElement>('[data-testid="readiness-signing-password"]')!;
+      act(() => {
+        setInputValue(pw, "InFlightSecret-9999");
+      });
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="readiness-signing-submit"]')?.click();
+      });
+      await waitFor(
+        () => vi.mocked(listDeviceKeys).mock.calls.length > listCallsBeforeSubmit,
+        `submit listDeviceKeys in flight (${mode})`
+      );
+
+      // 대기 중 앱 복귀(focus) → 맥 소유 재판정.
+      const macCallsBeforeFocus = vi.mocked(desktopWorkHost.status).mock.calls.length;
+      if (mode === "other") {
+        vi.mocked(desktopWorkHost.status).mockResolvedValue(otherMac);
+      } else if (mode === "error") {
+        vi.mocked(desktopWorkHost.status).mockRejectedValue(new Error("shell_unavailable"));
+      } else {
+        vi.mocked(desktopWorkHost.status).mockResolvedValue(freeMac);
+      }
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      if (mode === "other") {
+        await waitFor(
+          () => document.querySelector('[data-testid="readiness-step-ma6-other"]') !== null,
+          "other-account notice shown while listDeviceKeys pending"
+        );
+      } else if (mode === "error") {
+        await waitFor(
+          () => document.querySelector('[data-testid="readiness-step-ma6-unknown"]') !== null,
+          "unknown notice shown while listDeviceKeys pending"
+        );
+      } else {
+        await waitFor(
+          () =>
+            vi.mocked(desktopWorkHost.status).mock.calls.length > macCallsBeforeFocus &&
+            document.querySelector('[data-testid="readiness-signing-submit"]') !== null,
+          "own Mac maintained after focus"
+        );
+      }
+      expect(registerRootDeviceKey).toHaveBeenCalledTimes(0);
+      expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(0);
+
+      // 이제 보류했던 listDeviceKeys 응답을 돌려준다.
+      act(() => {
+        resolveSubmitKeys([]);
+      });
+      if (mode === "mine") {
+        await waitFor(
+          () => vi.mocked(desktopDeviceKey.bindRoot).mock.calls.length === 1,
+          "own Mac completes register and bindRoot"
+        );
+        expect(registerRootDeviceKey).toHaveBeenCalledTimes(1);
+        expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(1);
+      } else {
+        await act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(registerRootDeviceKey).toHaveBeenCalledTimes(0);
+        expect(rebindDeviceKey).toHaveBeenCalledTimes(0);
+        expect(desktopDeviceKey.bindRoot).toHaveBeenCalledTimes(0);
+      }
+      view.unmount();
+    };
+
+    await runScenario("other");
+    await runScenario("error");
+    await runScenario("mine");
+  });
+
+  it("High 4 (r3) · 마지막 화면 복귀 재확인 중 한 응답을 보류하면 완료 칩부터 즉시 내리고, 같은 회차 전체 정상일 때만 복원한다", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r3-done",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    mockState.flowPort.list.mockImplementation(async () => ({ state: "ok" as const, agents: [...saved] }));
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+    vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+    writeOnboardingFlowStep("local-agent");
+
+    const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+        "connected",
+      "connected on local-agent"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="onboarding-done-connected"]') !== null,
+      "done step shows connected chip initially"
+    );
+
+    // 1) 정상 회차에서 fetchWorkHosts만 보류: 응답 대기 중에는 칩이 즉시 내려가고, 응답 완료 후 복원.
+    let resolveHostsOk!: (hosts: WorkHost[]) => void;
+    vi.mocked(fetchWorkHosts).mockImplementationOnce(
+      () =>
+        new Promise<WorkHost[]>((resolve) => {
+          resolveHostsOk = resolve;
+        })
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="onboarding-done-connected"]') === null,
+      "chip cleared immediately while fetchWorkHosts is pending (healthy)"
+    );
+    act(() => {
+      resolveHostsOk([makeWorkHost()]);
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="onboarding-done-connected"]')?.textContent?.includes("@owner1-claude") ??
+        false,
+      "chip restored once all required responses of the round succeed"
+    );
+
+    // 2) 만료 회차에서 Claude 로그인 만료가 이미 왔고 fetchWorkHosts만 보류: 대기 중에도 칩은 내려가 있고, 응답 뒤에도 복원 안 됨.
+    vi.mocked(detectLocalTools).mockResolvedValue([
+      { id: "claude", installed: true, auth: "needs_login" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ]);
+    let resolveHostsExpired!: (hosts: WorkHost[]) => void;
+    vi.mocked(fetchWorkHosts).mockImplementationOnce(
+      () =>
+        new Promise<WorkHost[]>((resolve) => {
+          resolveHostsExpired = resolve;
+        })
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="onboarding-done-connected"]') === null,
+      "chip cleared immediately while fetchWorkHosts is pending (expired)"
+    );
+    act(() => {
+      resolveHostsExpired([makeWorkHost()]);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+
+    // 3) 이전 정상 회차 응답이 새 만료 회차 시작 뒤에 늦게 도착해도 칩을 복원하지 않는다.
+    vi.mocked(detectLocalTools).mockResolvedValue([
+      { id: "claude", installed: true, auth: "logged_in" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ]);
+    let resolveRound1!: (hosts: WorkHost[]) => void;
+    let resolveRound2!: (hosts: WorkHost[]) => void;
+    vi.mocked(fetchWorkHosts)
+      .mockImplementationOnce(
+        () =>
+          new Promise<WorkHost[]>((resolve) => {
+            resolveRound1 = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<WorkHost[]>((resolve) => {
+            resolveRound2 = resolve;
+          })
+      );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    vi.mocked(detectLocalTools).mockResolvedValue([
+      { id: "claude", installed: true, auth: "needs_login" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
+    ]);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    act(() => {
+      resolveRound1([makeWorkHost()]);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+    act(() => {
+      resolveRound2([makeWorkHost()]);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+    flow.unmount();
+  });
+
+  it("High 4 (r3) · 연결 화면에서 서버 별칭 조회만 보류해도 행과 카드 완료 표시가 함께 내려가고 정상·빈 목록에 따라 일관되게 갈린다", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r3-card",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    const port = {
+      list: vi.fn(async () => ({ state: "ok" as const, agents: [...saved] })),
+      enable: vi.fn(),
+      disable: vi.fn(),
+    };
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    // 처음에는 질문용 폴더가 없어 카드를 열어 둔 뒤, 곧 준비 완료(5/5) 상태로 올린다.
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+    vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
+
+    const view = renderNode(<FirstAgentStage onContinue={vi.fn()} port={port} />);
+    await waitFor(
+      () => document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") === "resume",
+      "resume action available to open readiness card"
+    );
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
+      "readiness card open"
+    );
+
+    // 이제 모든 재료가 정상 → 행은 connected, 카드는 readiness-done-card (5 / 5).
+    vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "connected" &&
+        document.querySelector('[data-testid="readiness-done-card"]') !== null,
+      "row and card both ready before delayed alias recheck"
+    );
+
+    // 1) 서버 별칭 조회(port.list)만 보류하고 focus → 나머지 응답이 모두 끝나도 행과 카드 모두 완료 표시를 내린다(5/5 없음).
+    const hostsBeforeAliasOk = vi.mocked(fetchWorkHosts).mock.calls.length;
+    const detectBeforeAliasOk = vi.mocked(detectLocalTools).mock.calls.length;
+    let resolveAliasOk!: (res: { state: "ok"; agents: PersonalAgentSummary[] }) => void;
+    port.list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAliasOk = resolve;
+        })
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () =>
+        vi.mocked(fetchWorkHosts).mock.calls.length > hostsBeforeAliasOk &&
+        vi.mocked(detectLocalTools).mock.calls.length > detectBeforeAliasOk,
+      "other readiness checks started while alias query is held"
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(
+      document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
+    ).toBe("steps_remaining");
+    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+    expect(document.querySelector('[data-testid="onboarding-readiness-card"]')?.textContent ?? "").not.toContain(
+      "5 / 5"
+    );
+    expect(document.querySelector('[data-testid="onboarding-readiness-card"]')?.textContent ?? "").not.toContain(
+      koLocale.service.formatMessage(ONBOARDING_READINESS_KEYS.doneHeading)
+    );
+
+    // 보류된 별칭 조회가 정상으로 돌아오면 행과 카드가 함께 완료로 복원된다.
+    act(() => {
+      resolveAliasOk({ state: "ok", agents: [...saved] });
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "connected" &&
+        document.querySelector('[data-testid="readiness-done-card"]') !== null,
+      "both row and card restore ready once server alias resolves healthy"
+    );
+
+    // 2) 다시 서버 별칭 조회만 보류 후 빈 목록([])으로 응답 → 대기 중·응답 후 모두 완료 표시 없음.
+    let resolveAliasEmpty!: (res: { state: "ok"; agents: PersonalAgentSummary[] }) => void;
+    port.list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAliasEmpty = resolve;
+        })
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
+          "connected" &&
+        document.querySelector('[data-testid="readiness-done-card"]') === null,
+      "both row and card drop ready while pending before empty alias response"
+    );
+    act(() => {
+      resolveAliasEmpty({ state: "ok", agents: [] });
+    });
+    await waitFor(
+      () =>
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+        "logged_in",
+      "empty alias list leaves row logged_in and card closed"
+    );
+    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+    view.unmount();
+  });
+
+  it("High 4 (r3) · 오프라인으로 재조회가 보류되면 연결 화면 행·카드와 마지막 화면 칩 모두 이전 연결됨을 내린다", async () => {
+    const saved: PersonalAgentSummary[] = [
+      {
+        id: "agent-claude-r3-offline",
+        handle: "owner1-claude",
+        displayName: "owner1-claude",
+        harness: "claude_code",
+        enabled: true,
+        label: "개인",
+      },
+    ];
+    mockState.flowPort.list.mockImplementation(async () => ({ state: "ok" as const, agents: [...saved] }));
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+    vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+
+    try {
+      // 1) 연결 화면에서 카드까지 열린 상태로 오프라인 보류(paused) → 행·카드·마지막 화면 보고 모두 연결됨 해제.
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
+      writeOnboardingFlowStep("local-agent");
+      const stageFlow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
+          "resume",
+        "resume available to open card before going offline"
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
+        "card opened before offline check"
+      );
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+        "row and card both connected before going offline"
+      );
+      act(() => {
+        onlineManager.setOnline(false);
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
+            "connected" &&
+          document.querySelector('[data-testid="readiness-done-card"]') === null,
+        "row and card both drop connected when offline pauses queries"
+      );
+      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done"]') !== null,
+        "done step reached while offline"
+      );
+      expect(document.querySelector('[data-testid="onboarding-done-connected"]')).toBeNull();
+      stageFlow.unmount();
+
+      // 2) 온라인으로 마지막 화면에 들어간 뒤 오프라인 보류 → 칩 즉시 내리고, 온라인 복귀 뒤 정상일 때만 복원.
+      act(() => {
+        onlineManager.setOnline(true);
+      });
+      writeOnboardingFlowStep("local-agent");
+      const doneFlow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "connected",
+        "connected online before done step"
+      );
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done-connected"]') !== null,
+        "done chip shown online"
+      );
+      act(() => {
+        onlineManager.setOnline(false);
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(
+        () => document.querySelector('[data-testid="onboarding-done-connected"]') === null,
+        "done chip removed when offline blocks recheck"
+      );
+      act(() => {
+        onlineManager.setOnline(true);
+      });
+      await waitFor(
+        () =>
+          document.querySelector('[data-testid="onboarding-done-connected"]')?.textContent?.includes("@owner1-claude") ??
+          false,
+        "done chip restored once online recheck passes"
+      );
+      doneFlow.unmount();
+    } finally {
+      onlineManager.setOnline(true);
     }
   });
 });

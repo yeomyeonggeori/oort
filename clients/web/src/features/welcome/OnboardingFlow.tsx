@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   callReadiness,
@@ -33,6 +34,7 @@ import {
   type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
 import { fetchWorkHosts } from "@momo/core/lib/api";
+import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import { useSession } from "@/app/session";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { Button } from "@/design/ui/button";
@@ -119,6 +121,8 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
 
   const stepActionsRef = useRef<OnboardingStepActions | null>(null);
   const connectedContextRef = useRef<OnboardingConnectedContext | null>(null);
+  const doneCandidateHandleRef = useRef<string | null>(null);
+  const doneOfflinePendingRef = useRef(false);
   const doneVerifySeqRef = useRef(0);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -198,6 +202,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       },
       focusPrimary: () => primaryRef.current?.focus(),
       reportConnected: (handle, context) => {
+        doneCandidateHandleRef.current = handle;
         connectedContextRef.current = handle === null ? null : (context ?? connectedContextRef.current);
         setConnectedHandle((prev) => (prev === handle ? prev : handle));
       },
@@ -209,15 +214,29 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
   );
 
   // MA9 High 4: 끝 장에 머무는 동안에도 앱이 다시 앞에 오면(focus / visibilitychange)
-  // 도구 로그인 · 어댑터 · 실행 자리 · 서명 · 서버 별칭을 처음부터 다시 확인해 만료·미확인은 내리고 정상은 유지한다.
+  // 먼저 완료 표시를 내리고, 같은 회차의 필수 응답이 모두 정상일 때만 복원한다.
   useEffect(() => {
-    if (step !== "done" || !desktop || connectedHandle === null) return;
+    if (step !== "done" || !desktop) return;
     let cancelled = false;
-    const expectedHandle = connectedHandle;
     const selfId = session.member.id;
 
+    const isOfflineNow = (): boolean =>
+      !onlineManager.isOnline() ||
+      (typeof navigator !== "undefined" && navigator.onLine === false);
+
     const reverifyOnDone = async () => {
+      const expectedHandle = doneCandidateHandleRef.current;
+      if (expectedHandle === null) return;
       const seq = ++doneVerifySeqRef.current;
+      setConnectedHandle(null);
+      if (isOfflineNow()) {
+        doneOfflinePendingRef.current = true;
+        return;
+      }
+      doneOfflinePendingRef.current = false;
+
+      const startStamp = sessionStamp();
+      const startServer = resolveServerBaseUrl();
       const ctx = connectedContextRef.current;
       const port = ctx?.port ?? createPersonalAgentPort(workspaceId);
       const isAdmin = ctx?.isAdmin ?? false;
@@ -244,10 +263,14 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       ]);
 
       if (cancelled || doneVerifySeqRef.current !== seq) return;
-      if (personalList === null || personalList.state !== "ok") {
-        setConnectedHandle(null);
+      if (
+        !isCurrentSession(startStamp) ||
+        resolveServerBaseUrl() !== startServer ||
+        isOfflineNow()
+      ) {
         return;
       }
+      if (personalList === null || personalList.state !== "ok") return;
 
       const expectedWire = ctx ? PERSONAL_HARNESS_WIRE[ctx.harness] : null;
       const matchedAgent = personalList.agents.find(
@@ -256,10 +279,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
           agent.handle === expectedHandle &&
           (expectedWire === null || agent.harness === expectedWire)
       );
-      if (!matchedAgent) {
-        setConnectedHandle(null);
-        return;
-      }
+      if (!matchedAgent) return;
 
       const harness: LocalHarnessId =
         ctx?.harness ?? (matchedAgent.harness === "codex" ? "codex" : "claude");
@@ -268,12 +288,8 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
         rawProbe ? { id: harness, installed: rawProbe.installed, auth: rawProbe.auth } : null
       );
       if (harness === "codex") {
-        if (pill === "checking" || pill === "install") {
-          setConnectedHandle(null);
-          return;
-        }
+        if (pill === "checking" || pill === "install") return;
       } else if (pill !== "ready") {
-        setConnectedHandle(null);
         return;
       }
 
@@ -317,7 +333,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
         hosts: hosts ?? undefined,
         selfId,
         workspaceId,
-        serverOrigin: resolveServerBaseUrl(),
+        serverOrigin: startServer,
         harness: wireHarness,
         hostToolLogin: null,
         localToolLogin,
@@ -325,8 +341,8 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
         verifyThisMacOwnership: true,
       });
 
-      if (!readiness.ready) {
-        setConnectedHandle(null);
+      if (readiness.ready) {
+        setConnectedHandle(expectedHandle);
       }
     };
 
@@ -335,14 +351,32 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       void reverifyOnDone();
     };
 
+    const unsubscribeOnline = onlineManager.subscribe((online) => {
+      if (!online) {
+        if (doneCandidateHandleRef.current !== null) {
+          doneVerifySeqRef.current += 1;
+          doneOfflinePendingRef.current = true;
+          setConnectedHandle(null);
+        }
+        return;
+      }
+      if (doneOfflinePendingRef.current) {
+        doneOfflinePendingRef.current = false;
+        void reverifyOnDone();
+      }
+    });
+
     window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onResume);
     return () => {
       cancelled = true;
+      doneVerifySeqRef.current += 1;
+      doneOfflinePendingRef.current = false;
+      unsubscribeOnline();
       window.removeEventListener("focus", onResume);
       document.removeEventListener("visibilitychange", onResume);
     };
-  }, [step, desktop, connectedHandle, session.member.id, workspaceId]);
+  }, [step, desktop, session.member.id, workspaceId]);
 
   // 장이 바뀌면(처음 설 때도) 초점은 새 장의 제목으로 가고, 틀 주 단추 낮춤 상태는 초기화한다.
   useEffect(() => {

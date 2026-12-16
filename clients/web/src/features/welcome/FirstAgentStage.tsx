@@ -352,10 +352,22 @@ export function FirstAgentStage({
     return "unknown";
   };
 
-  const readinessForHarness = (harness: LocalHarnessId) =>
-    readinessState.readinessFor(harness, {
+  const personalPending = personal.isFetching || personal.isPaused;
+
+  const readinessForHarness = (harness: LocalHarnessId) => {
+    const base = readinessState.readinessFor(harness, {
       localToolLogin: localToolLoginFor(harness),
     });
+    if (!personalPending || !base.progress.ready) return base;
+    return {
+      readiness: { ...base.readiness, ready: false },
+      progress: {
+        ...base.progress,
+        ready: false,
+        remainingCount: Math.max(1, base.progress.remainingCount),
+      },
+    };
+  };
 
   const handleAliasConnected = useCallback(
     (harness: LocalHarnessId) => {
@@ -448,7 +460,7 @@ export function FirstAgentStage({
   }, [effectiveCardHasPrimary, flowSlot, framed]);
 
   const readyConnectedForFlow: { handle: string; harness: LocalHarnessId } | null = (() => {
-    if (personal.isFetching || personal.isError || personal.data?.state !== "ok") return null;
+    if (personalPending || personal.isError || personal.data?.state !== "ok") return null;
     for (const id of LOCAL_HARNESS_IDS) {
       const pill = watch.pill(id);
       if (id === "codex") {
@@ -673,12 +685,8 @@ export function FirstAgentStage({
                   >
                     {LOCAL_HARNESS_IDS.map((id) => {
                       const handle = connectedHandleFor(id);
-                      const rowProgress =
-                        handle !== null ? readinessForHarness(id).progress : null;
                       const rowReadiness =
-                        rowProgress !== null && personal.isFetching
-                          ? { ...rowProgress, ready: false, remainingCount: Math.max(1, rowProgress.remainingCount) }
-                          : rowProgress;
+                        handle !== null ? readinessForHarness(id).progress : null;
                       const row = localAgentHarnessRow({
                         pill: watch.pill(id),
                         connectedHandle: handle,
