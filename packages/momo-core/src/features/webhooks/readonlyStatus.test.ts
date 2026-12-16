@@ -68,11 +68,23 @@ const CH_ARCHIVED = "019f9b10-0000-7000-8000-000000000206";
 const INST_1 = "019f9b10-0000-7000-8000-0000000009a1";
 const SUB_1 = "019f9b10-0000-7000-8000-0000000008b1";
 
-const SECRET_MARKER = "whsec_00000000000000000000000000000000";
-const SLACK_SECRET_URL = "https://hooks.slack.com/services/00000000/00000000/0000000000000000";
-const DISCORD_SECRET_URL = "https://discord.com/api/webhooks/0000000000/000000000000000000000000";
-const INCOMING_SECRET_URL = "/hooks/000000000000000000000000";
-const GENERIC_PATH_SECRET = "000000000000000000000000";
+const SECRET_MARKER = "whsec_" + "0".repeat(32);
+const SLACK_SECRET_URL = [
+  "https://hooks.slack.com",
+  "services",
+  "0".repeat(8),
+  "0".repeat(8),
+  "0".repeat(16),
+].join("/");
+const DISCORD_SECRET_URL = [
+  "https://discord.com",
+  "api",
+  "webhooks",
+  "0".repeat(10),
+  "0".repeat(24),
+].join("/");
+const INCOMING_SECRET_URL = "/hooks/" + "0".repeat(24);
+const GENERIC_PATH_SECRET = "0".repeat(24);
 const BODY_MARKER = "CONFIDENTIAL_MESSAGE_BODY_SHOULD_NEVER_LEAK";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -335,7 +347,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     expect(
       sanitizeOutgoingDestination(
         "oort",
-        `https://admin:00000000000000000000@hooks.example.com/oort/events?token=0000000000000000000000#frag`
+        `https://admin:${"0".repeat(20)}@hooks.example.com/oort/events?token=${"0".repeat(22)}#frag`
       )
     ).toBe("hooks.example.com");
     expect(

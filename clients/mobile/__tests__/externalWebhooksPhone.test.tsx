@@ -16,9 +16,15 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {ThemeProvider} from '../src/design/theme';
+import {
+  EXTERNAL_WEBHOOKS_QUERY_ROOT,
+  externalWebhooksKeys,
+} from '../src/features/webhooks/queries';
+import {workspaceKeys} from '../src/features/workspace/queries';
 import {createMobileLocaleController} from '../src/i18n/controller';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {INITIAL_NAV, navReducer, type NavState} from '../src/nav/state';
+import {createQueryClient} from '../src/query/queryClient';
 import IncomingAddressDetailScreen from '../src/screens/IncomingAddressDetailScreen';
 import IncomingAddressesScreen from '../src/screens/IncomingAddressesScreen';
 import OutgoingNotificationDetailScreen from '../src/screens/OutgoingNotificationDetailScreen';
@@ -66,13 +72,25 @@ const SUB_PRIVATE_OUT = '55555555-5555-4555-8555-555555555503';
 const SUB_PUBLIC_UNJOINED = '55555555-5555-4555-8555-555555555504';
 const SUB_WS_B = '55555555-5555-4555-8555-555555555599';
 
-const SECRET_MARKER = 'whsec_00000000000000000000000000000000';
-const INCOMING_SECRET_URL = '/hooks/000000000000000000000000';
-const SLACK_SECRET_URL = 'https://hooks.slack.com/services/00000000/00000000/0000000000000000';
-const DISCORD_SECRET_URL = 'https://discord.com/api/webhooks/0000000000/000000000000000000000000';
-const GENERIC_PATH_SECRET = '000000000000000000000000';
-const CREDENTIAL_PASS_MARKER = '00000000000000000000';
-const CREDENTIAL_QUERY_MARKER = '0000000000000000000000';
+const SECRET_MARKER = 'whsec_' + '0'.repeat(32);
+const INCOMING_SECRET_URL = '/hooks/' + '0'.repeat(24);
+const SLACK_SECRET_URL = [
+  'https://hooks.slack.com',
+  'services',
+  '0'.repeat(8),
+  '0'.repeat(8),
+  '0'.repeat(16),
+].join('/');
+const DISCORD_SECRET_URL = [
+  'https://discord.com',
+  'api',
+  'webhooks',
+  '0'.repeat(10),
+  '0'.repeat(24),
+].join('/');
+const GENERIC_PATH_SECRET = '0'.repeat(24);
+const CREDENTIAL_PASS_MARKER = '0'.repeat(20);
+const CREDENTIAL_QUERY_MARKER = '0'.repeat(22);
 const CREDENTIAL_URL = `https://svc:${CREDENTIAL_PASS_MARKER}@hooks.example.com/v1/ingest/${GENERIC_PATH_SECRET}?token=${CREDENTIAL_QUERY_MARKER}#frag`;
 const BODY_MARKER = 'PRIVATE_BODY_MARKER_NEVER_SPEAK_7473';
 
@@ -1799,6 +1817,848 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     } finally {
       view.unmount();
       for (const release of releaseHeldRefetches) release();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('High 1 회귀(r3, 양방향 AppShell) — 404 전에 시작한 늦은 목록 응답은 비공개 항목을 되살리지 못하고, 404 뒤 새로 시작한 목록에서만 복원된다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let receiptsStatus = 200;
+    let deliveriesStatus = 200;
+    let receiptsCalls = 0;
+    let deliveriesCalls = 0;
+    let holdNextIncomingList = false;
+    let holdNextOutgoingList = false;
+    let incomingRowsOverride: unknown[] = DEFAULT_INCOMING;
+    let outgoingRowsOverride: unknown[] = DEFAULT_OUTGOING;
+    const heldIncomingResolvers: Array<(rows: unknown[]) => void> = [];
+    const heldOutgoingResolvers: Array<(rows: unknown[]) => void> = [];
+
+    const sharedClient = createQueryClient();
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        receiptsCalls += 1;
+        if (receiptsStatus !== 200) {
+          return reply(receiptsStatus, {error: {message: 'not found'}});
+        }
+        return reply(200, {receipts: makeReceipts(INST_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/webhooks')) {
+        if (holdNextIncomingList) {
+          holdNextIncomingList = false;
+          return new Promise<Response>(resolve => {
+            heldIncomingResolvers.push(rows => resolve(reply(200, {installations: rows})));
+          });
+        }
+        return reply(200, {installations: incomingRowsOverride});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        deliveriesCalls += 1;
+        if (deliveriesStatus !== 200) {
+          return reply(deliveriesStatus, {error: {message: 'not found'}});
+        }
+        return reply(200, {deliveries: makeDeliveries(SUB_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        if (holdNextOutgoingList) {
+          holdNextOutgoingList = false;
+          return new Promise<Response>(resolve => {
+            heldOutgoingResolvers.push(rows => resolve(reply(200, {eventSubscriptions: rows})));
+          });
+        }
+        return reply(200, {eventSubscriptions: outgoingRowsOverride});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // --- 1) Incoming direction ---
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      fireEvent.press(
+        await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)),
+      );
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+
+      // Start list refresh BEFORE receipts 404 and hold it in flight
+      holdNextIncomingList = true;
+      let pre404IncomingRefresh: Promise<void> = Promise.resolve();
+      act(() => {
+        pre404IncomingRefresh = sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.incomingList(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() => expect(heldIncomingResolvers).toHaveLength(1));
+
+      // Receipts return 404 while pre-404 list refresh is still in flight
+      receiptsStatus = 404;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.incomingReceiptsPrefix(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-unavailable')).toBeTruthy());
+
+      // Go back to list -> 404 item is already absent
+      fireEvent.press(
+        within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      expect(screen.queryByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeNull();
+
+      // Release stale pre-404 list response that STILL contains INST_PRIVATE_IN
+      const receiptsCallsBeforeStale = receiptsCalls;
+      await act(async () => {
+        heldIncomingResolvers.shift()?.(DEFAULT_INCOMING);
+        await pre404IncomingRefresh;
+      });
+      expect(screen.queryByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeNull();
+      expect(screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`)).toBeTruthy();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-addresses-pane',
+        ['내가 든 비공개 주소'],
+        ['ops-private'],
+      );
+      const cachedIncomingAfterStale = sharedClient.getQueryData<Array<{id: string}>>(
+        externalWebhooksKeys.incomingList(WS_A, ADMIN_A_ID),
+      );
+      expect(cachedIncomingAfterStale?.some(r => r.id === INST_PRIVATE_IN)).toBe(false);
+      expect(receiptsCalls).toBe(receiptsCallsBeforeStale);
+
+      // Post-404 fresh list response omitting item (control) keeps it hidden
+      incomingRowsOverride = [DEFAULT_INCOMING[0]];
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.incomingList(WS_A, ADMIN_A_ID),
+        });
+      });
+      expect(screen.queryByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeNull();
+
+      // Post-404 fresh list response re-allowing item restores it cleanly
+      incomingRowsOverride = DEFAULT_INCOMING;
+      receiptsStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.incomingList(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)).toBeTruthy(),
+      );
+      fireEvent.press(screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+
+      // Return to home before testing Outgoing direction
+      fireEvent.press(
+        within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      fireEvent.press(
+        within(screen.getByTestId('incoming-addresses-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull());
+
+      // --- 2) Outgoing direction ---
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-outgoing')));
+      fireEvent.press(
+        await waitFor(() => screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)),
+      );
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+
+      // Start list refresh BEFORE deliveries 404 and hold it in flight
+      holdNextOutgoingList = true;
+      let pre404OutgoingRefresh: Promise<void> = Promise.resolve();
+      act(() => {
+        pre404OutgoingRefresh = sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.outgoingList(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() => expect(heldOutgoingResolvers).toHaveLength(1));
+
+      // Deliveries return 404 while pre-404 list refresh is still in flight
+      deliveriesStatus = 404;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.outgoingDeliveriesPrefix(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy());
+
+      // Go back to list -> 404 item is already absent
+      fireEvent.press(
+        within(screen.getByTestId('outgoing-notification-detail-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId('outgoing-notification-detail-pane')).toBeNull(),
+      );
+      expect(screen.queryByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeNull();
+
+      // Release stale pre-404 list response that STILL contains SUB_PRIVATE_IN
+      const deliveriesCallsBeforeStale = deliveriesCalls;
+      await act(async () => {
+        heldOutgoingResolvers.shift()?.(DEFAULT_OUTGOING);
+        await pre404OutgoingRefresh;
+      });
+      expect(screen.queryByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeNull();
+      expect(screen.getByTestId(`outgoing-notification-row-${SUB_WS}`)).toBeTruthy();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notifications-pane',
+        ['hooks.slack.com/••••0000'],
+        ['ops-private'],
+      );
+      const cachedOutgoingAfterStale = sharedClient.getQueryData<Array<{id: string}>>(
+        externalWebhooksKeys.outgoingList(WS_A, ADMIN_A_ID),
+      );
+      expect(cachedOutgoingAfterStale?.some(r => r.id === SUB_PRIVATE_IN)).toBe(false);
+      expect(deliveriesCalls).toBe(deliveriesCallsBeforeStale);
+
+      // Post-404 fresh list response omitting item (control) keeps it hidden
+      outgoingRowsOverride = [DEFAULT_OUTGOING[0]];
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.outgoingList(WS_A, ADMIN_A_ID),
+        });
+      });
+      expect(screen.queryByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeNull();
+
+      // Post-404 fresh list response re-allowing item restores it cleanly
+      outgoingRowsOverride = DEFAULT_OUTGOING;
+      deliveriesStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.outgoingList(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)).toBeTruthy(),
+      );
+      fireEvent.press(screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+    } finally {
+      view.unmount();
+      while (heldIncomingResolvers.length > 0) heldIncomingResolvers.shift()?.([]);
+      while (heldOutgoingResolvers.length > 0) heldOutgoingResolvers.shift()?.([]);
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('High 2 회귀(r3, 실제 createQueryClient 양방향) — 명부 자동 재시도 403→500 및 403 뒤 500에도 잠금이 풀리지 않고 추가 목록 요청은 0건이며 서버 200 관리자 명부에서만 열린다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    const rosterQueue: Array<{status: number; role?: MembershipRole}> = [];
+    let rosterCalls = 0;
+    let webhookListCalls = 0;
+    let holdWebhookLists = false;
+    const heldWebhookListResolvers: Array<() => void> = [];
+
+    // Use the real app QueryClient (`retry: 1`, `staleTime: 30_000`)
+    const sharedClient = createQueryClient();
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        rosterCalls += 1;
+        const next = rosterQueue.shift() ?? {status: 200, role: 'owner'};
+        if (next.status !== 200) {
+          return reply(next.status, {error: {message: `roster ${next.status}`}});
+        }
+        return reply(200, {
+          members: makeRoster(ADMIN_A_ID, WS_A, next.role ?? 'owner'),
+        });
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        return reply(200, {receipts: makeReceipts(INST_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/webhooks')) {
+        webhookListCalls += 1;
+        if (holdWebhookLists) {
+          return new Promise<Response>(resolve => {
+            heldWebhookListResolvers.push(() =>
+              resolve(reply(200, {installations: DEFAULT_INCOMING})),
+            );
+          });
+        }
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        return reply(200, {deliveries: makeDeliveries(SUB_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        webhookListCalls += 1;
+        if (holdWebhookLists) {
+          return new Promise<Response>(resolve => {
+            heldWebhookListResolvers.push(() =>
+              resolve(reply(200, {eventSubscriptions: DEFAULT_OUTGOING})),
+            );
+          });
+        }
+        return reply(200, {eventSubscriptions: DEFAULT_OUTGOING});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // --- 1) Incoming detail open -> roster retry 403 -> 500 ---
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      fireEvent.press(
+        await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)),
+      );
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+
+      const rosterCallsBefore = rosterCalls;
+      rosterQueue.push({status: 403}, {status: 500});
+      holdWebhookLists = true;
+      const listCallsBefore403 = webhookListCalls;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      expect(rosterCalls).toBe(rosterCallsBefore + 2);
+      // Last query error is 500 (from auto-retry), yet first 403 MUST remain latched
+      expect(sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.status).toBe('error');
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+      expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
+      expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'incoming-address-detail-pane',
+        ['내가 든 비공개 주소', 'rcpt-002'],
+        ['ops-private'],
+      );
+      expect(webhookListCalls).toBe(listCallsBefore403);
+
+      // Next refresh returns 500 -> still locked, 0 webhook list requests issued
+      rosterQueue.push({status: 500}, {status: 500});
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy();
+      expect(webhookListCalls).toBe(listCallsBefore403);
+
+      // Server 200 with non-admin member -> still denied, 0 webhook list requests
+      rosterQueue.push({status: 200, role: 'member'});
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy();
+      expect(webhookListCalls).toBe(listCallsBefore403);
+
+      // Server 200 confirming owner -> unlocks and reloads
+      holdWebhookLists = false;
+      rosterQueue.push({status: 200, role: 'owner'});
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+
+      // Navigate back to home -> open Outgoing detail
+      fireEvent.press(
+        within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      fireEvent.press(
+        within(screen.getByTestId('incoming-addresses-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull());
+
+      // --- 2) Outgoing detail open -> roster retry 403 -> 500, then subsequent 500 ---
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-outgoing')));
+      fireEvent.press(
+        await waitFor(() => screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)),
+      );
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+
+      const outRosterCallsBefore = rosterCalls;
+      rosterQueue.push({status: 403}, {status: 500});
+      holdWebhookLists = true;
+      const outListCallsBefore403 = webhookListCalls;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      expect(rosterCalls).toBe(outRosterCallsBefore + 2);
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
+      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+      expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
+      expect(screen.queryByTestId('outgoing-deliveries-list')).toBeNull();
+      assertPaneAndAppClean(
+        view.toJSON(),
+        'outgoing-notification-detail-pane',
+        ['hooks.slack.com/••••0000', 'dlv-002'],
+        ['ops-private'],
+      );
+      expect(webhookListCalls).toBe(outListCallsBefore403);
+
+      // Next refresh returns 500 -> still locked, 0 webhook list requests issued
+      rosterQueue.push({status: 500}, {status: 500});
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy();
+      expect(webhookListCalls).toBe(outListCallsBefore403);
+
+      // Server 200 confirming owner -> unlocks and reloads
+      holdWebhookLists = false;
+      rosterQueue.push({status: 200, role: 'owner'});
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+    } finally {
+      view.unmount();
+      while (heldWebhookListResolvers.length > 0) heldWebhookListResolvers.shift()?.();
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('High 2 회귀(r3, 폰 안의 명부 로컬 변경 대조) — 양쪽 기록 403 뒤 명부 서버 응답이 보류된 채 내 상태를 바꿔 dataUpdateCount가 늘어도 AI 시트 두 줄이 열리지 않고, 서버 200 관리자 명부에서만 열린다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let receiptsStatus = 200;
+    let deliveriesStatus = 200;
+    let holdNextRoster = false;
+    const heldRosterResolvers: Array<(role: MembershipRole) => void> = [];
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        if (holdNextRoster) {
+          holdNextRoster = false;
+          return new Promise<Response>(resolve => {
+            heldRosterResolvers.push(role =>
+              resolve(reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, role)})),
+            );
+          });
+        }
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        if (receiptsStatus !== 200) {
+          return reply(receiptsStatus, {error: {message: 'forbidden'}});
+        }
+        return reply(200, {receipts: makeReceipts(INST_PUBLIC, 3)});
+      }
+      if (url.endsWith('/webhooks')) {
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        if (deliveriesStatus !== 200) {
+          return reply(deliveriesStatus, {error: {message: 'forbidden'}});
+        }
+        return reply(200, {deliveries: makeDeliveries(SUB_WS, 3)});
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        return reply(200, {eventSubscriptions: DEFAULT_OUTGOING});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+
+      // --- 1) Incoming receipts 403 -> local presence setQueryData while roster refetch is pending ---
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+      fireEvent.press(await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`)));
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+
+      receiptsStatus = 403;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.incomingReceiptsPrefix(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
+
+      // Return to home and open AI sheet -> both external webhook rows hidden
+      fireEvent.press(
+        within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull());
+      fireEvent.press(
+        within(screen.getByTestId('incoming-addresses-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull());
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // Local self-status update (`useSetPresence` optimistic setQueryData) increments roster dataUpdateCount
+      // while the server roster refetch is still held pending
+      const countBeforeLocalEdit =
+        sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount ?? 0;
+      holdNextRoster = true;
+      let heldRosterPromise1: Promise<void> = Promise.resolve();
+      act(() => {
+        sharedClient.setQueryData<RosterMember[]>(workspaceKeys.roster(WS_A), rows =>
+          rows?.map(row =>
+            row.id === ADMIN_A_ID ? {...row, presenceStatus: 'away'} : row,
+          ),
+        );
+        heldRosterPromise1 = sharedClient.invalidateQueries({
+          queryKey: workspaceKeys.roster(WS_A),
+        });
+      });
+      expect(
+        sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount,
+      ).toBeGreaterThan(countBeforeLocalEdit);
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // Even if server roster resolves as non-admin member, rows stay hidden
+      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
+      await act(async () => {
+        heldRosterResolvers.shift()?.('member');
+        await heldRosterPromise1;
+      });
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // Fresh server roster confirming owner restores both rows
+      receiptsStatus = 200;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+      await waitFor(() => expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy());
+      expect(screen.getByTestId('ai-row-incoming')).toBeTruthy();
+
+      // --- 2) Outgoing deliveries 403 -> local presence setQueryData while roster refetch is pending ---
+      fireEvent.press(screen.getByTestId('ai-row-outgoing'));
+      fireEvent.press(await waitFor(() => screen.getByTestId(`outgoing-notification-row-${SUB_WS}`)));
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+
+      deliveriesStatus = 403;
+      await act(async () => {
+        await sharedClient.invalidateQueries({
+          queryKey: externalWebhooksKeys.outgoingDeliveriesPrefix(WS_A, ADMIN_A_ID),
+        });
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
+
+      fireEvent.press(
+        within(screen.getByTestId('outgoing-notification-detail-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId('outgoing-notification-detail-pane')).toBeNull(),
+      );
+      fireEvent.press(
+        within(screen.getByTestId('outgoing-notifications-pane')).getByTestId('header-back'),
+      );
+      await waitFor(() => expect(screen.queryByTestId('outgoing-notifications-pane')).toBeNull());
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      const countBeforeLocalEdit2 =
+        sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount ?? 0;
+      holdNextRoster = true;
+      let heldRosterPromise2: Promise<void> = Promise.resolve();
+      act(() => {
+        sharedClient.setQueryData<RosterMember[]>(workspaceKeys.roster(WS_A), rows =>
+          rows?.map(row =>
+            row.id === ADMIN_A_ID ? {...row, presenceStatus: 'dnd'} : row,
+          ),
+        );
+        heldRosterPromise2 = sharedClient.invalidateQueries({
+          queryKey: workspaceKeys.roster(WS_A),
+        });
+      });
+      expect(
+        sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount,
+      ).toBeGreaterThan(countBeforeLocalEdit2);
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // Release server 200 owner roster -> both rows reappear
+      deliveriesStatus = 200;
+      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
+      await act(async () => {
+        heldRosterResolvers.shift()?.('owner');
+        await heldRosterPromise2;
+      });
+      await waitFor(() => expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy());
+      expect(screen.getByTestId('ai-row-incoming')).toBeTruthy();
+    } finally {
+      view.unmount();
+      while (heldRosterResolvers.length > 0) heldRosterResolvers.shift()?.('owner');
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
+  it('Medium 회귀(양방향 4건) — 정상 기록 3건을 연 뒤 404·403 각각에서 거절 안내를 유지하면서 조회 저장소(QueryClient)의 이전 기록은 0건이다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+    let receiptsStatus = 200;
+    let deliveriesStatus = 200;
+
+    const countCachedRows = (client: QueryClient, prefix: readonly unknown[]): number =>
+      client
+        .getQueryCache()
+        .findAll({queryKey: prefix})
+        .reduce((sum, query) => {
+          const data = query.state.data;
+          return sum + (Array.isArray(data) ? data.length : data !== undefined ? 1 : 0);
+        }, 0);
+
+    const sharedClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
+    });
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/roster')) {
+        return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.endsWith('/webhooks')) {
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        if (receiptsStatus !== 200) {
+          return reply(receiptsStatus, {error: {message: 'denied or missing'}});
+        }
+        const id = url.includes(INST_PRIVATE_IN) ? INST_PRIVATE_IN : INST_PUBLIC;
+        return reply(200, {receipts: makeReceipts(id, 3)});
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        return reply(200, {eventSubscriptions: DEFAULT_OUTGOING});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        if (deliveriesStatus !== 200) {
+          return reply(deliveriesStatus, {error: {message: 'denied or missing'}});
+        }
+        const id = url.includes(SUB_PRIVATE_IN) ? SUB_PRIVATE_IN : SUB_WS;
+        return reply(200, {deliveries: makeDeliveries(id, 3)});
+      }
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    // 1) Incoming 404 wipes all 3 cached receipts & removes item from list while keeping unavailable notice
+    const in404View = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <SessionProvider member={member}>
+            <IncomingAddressDetailScreen installationId={INST_PRIVATE_IN} onBack={jest.fn()} />
+          </SessionProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      const in404Key = externalWebhooksKeys.incomingReceipts(WS_A, ADMIN_A_ID, INST_PRIVATE_IN);
+      expect(sharedClient.getQueryData<unknown[]>(in404Key)).toHaveLength(3);
+
+      receiptsStatus = 404;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: in404Key});
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-unavailable')).toBeTruthy());
+      expect(sharedClient.getQueryData(in404Key)).toBeUndefined();
+      expect(sharedClient.getQueryState(in404Key)?.data).toBeUndefined();
+      expect(
+        countCachedRows(sharedClient, externalWebhooksKeys.incomingReceiptsPrefix(WS_A, ADMIN_A_ID)),
+      ).toBe(0);
+      expect(
+        sharedClient
+          .getQueryData<Array<{id: string}>>(externalWebhooksKeys.incomingList(WS_A, ADMIN_A_ID))
+          ?.some(r => r.id === INST_PRIVATE_IN),
+      ).toBe(false);
+    } finally {
+      in404View.unmount();
+    }
+
+    // 2) Incoming 403 wipes all 3 cached receipts + list while keeping denied notice
+    receiptsStatus = 200;
+    const in403View = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <SessionProvider member={member}>
+            <IncomingAddressDetailScreen installationId={INST_PUBLIC} onBack={jest.fn()} />
+          </SessionProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+      const in403Key = externalWebhooksKeys.incomingReceipts(WS_A, ADMIN_A_ID, INST_PUBLIC);
+      expect(sharedClient.getQueryData<unknown[]>(in403Key)).toHaveLength(3);
+
+      receiptsStatus = 403;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: in403Key});
+      });
+      await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
+      expect(sharedClient.getQueryData(in403Key)).toBeUndefined();
+      expect(sharedClient.getQueryState(in403Key)?.data).toBeUndefined();
+      expect(
+        sharedClient.getQueryData(externalWebhooksKeys.incomingList(WS_A, ADMIN_A_ID)),
+      ).toBeUndefined();
+      expect(countCachedRows(sharedClient, EXTERNAL_WEBHOOKS_QUERY_ROOT)).toBe(0);
+    } finally {
+      in403View.unmount();
+    }
+
+    // 3) Outgoing 404 wipes all 3 cached deliveries & removes item from list while keeping unavailable notice
+    receiptsStatus = 200;
+    deliveriesStatus = 200;
+    const out404View = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <SessionProvider member={member}>
+            <OutgoingNotificationDetailScreen subscriptionId={SUB_PRIVATE_IN} onBack={jest.fn()} />
+          </SessionProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      const out404Key = externalWebhooksKeys.outgoingDeliveries(WS_A, ADMIN_A_ID, SUB_PRIVATE_IN);
+      expect(sharedClient.getQueryData<unknown[]>(out404Key)).toHaveLength(3);
+
+      deliveriesStatus = 404;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: out404Key});
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy());
+      expect(sharedClient.getQueryData(out404Key)).toBeUndefined();
+      expect(sharedClient.getQueryState(out404Key)?.data).toBeUndefined();
+      expect(
+        countCachedRows(
+          sharedClient,
+          externalWebhooksKeys.outgoingDeliveriesPrefix(WS_A, ADMIN_A_ID),
+        ),
+      ).toBe(0);
+      expect(
+        sharedClient
+          .getQueryData<Array<{id: string}>>(externalWebhooksKeys.outgoingList(WS_A, ADMIN_A_ID))
+          ?.some(r => r.id === SUB_PRIVATE_IN),
+      ).toBe(false);
+    } finally {
+      out404View.unmount();
+    }
+
+    // 4) Outgoing 403 wipes all 3 cached deliveries + list while keeping denied notice
+    deliveriesStatus = 200;
+    const out403View = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <SessionProvider member={member}>
+            <OutgoingNotificationDetailScreen subscriptionId={SUB_WS} onBack={jest.fn()} />
+          </SessionProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    try {
+      await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+      const out403Key = externalWebhooksKeys.outgoingDeliveries(WS_A, ADMIN_A_ID, SUB_WS);
+      expect(sharedClient.getQueryData<unknown[]>(out403Key)).toHaveLength(3);
+
+      deliveriesStatus = 403;
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: out403Key});
+      });
+      await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
+      expect(sharedClient.getQueryData(out403Key)).toBeUndefined();
+      expect(sharedClient.getQueryState(out403Key)?.data).toBeUndefined();
+      expect(
+        sharedClient.getQueryData(externalWebhooksKeys.outgoingList(WS_A, ADMIN_A_ID)),
+      ).toBeUndefined();
+      expect(countCachedRows(sharedClient, EXTERNAL_WEBHOOKS_QUERY_ROOT)).toBe(0);
+    } finally {
+      out403View.unmount();
       await sharedClient.cancelQueries();
       sharedClient.clear();
     }

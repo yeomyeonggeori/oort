@@ -9,18 +9,25 @@ import {
   collectRestrictedChannelIds,
   isExternalWebhookAuthDenied,
   isExternalWebhookNotFound,
-  isExternalWebhookOperatorDenied,
   type IncomingAddressSummary,
   type IncomingReceiptRecord,
   type OutgoingDeliveryRecord,
   type OutgoingNotificationSummary,
   type VisibleChannelFact,
 } from '@momo/core/features/webhooks/readonlyStatus';
-import {memberFor} from '@momo/core/features/workspace/directory';
+import {makeDirectory, memberFor} from '@momo/core/features/workspace/directory';
+import {ApiError} from '@momo/core/lib/api';
 import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
 import {useEffect, useMemo, useSyncExternalStore} from 'react';
 
-import {useDirectory, workspaceKeys} from '../workspace/queries';
+import {
+  getRosterServerSnapshot,
+  nextWorkspaceAuthSeq,
+  resetRosterServerState,
+  useDirectory,
+  useRosterServerSnapshot,
+  type RosterServerSnapshot,
+} from '../workspace/queries';
 
 // =============================================================================
 // Read-only React Query hooks & shared revocation guard for incoming addresses
@@ -32,16 +39,19 @@ import {useDirectory, workspaceKeys} from '../workspace/queries';
 //     `placeholderData` ensures switching workspace or account leaves 0 prior
 //     records on screen or in cache.
 //   - `retry: false`: 403/404 are authoritative answers, not transient failures.
-//   - 404 on detail history immediately hides that item in BOTH detail and list
-//     (and blocks further history fetches) until a fresh server list response
-//     returns it again.
-//   - 403 on ANY external webhook request locks out ALL external webhook views
-//     (AiSheet entries, both lists, both details) for that `(workspaceId, memberId)`
-//     and wipes cached webhook queries until a newer successful roster confirms
-//     owner/admin permission again.
-//   - 403/401 on the workspace roster invalidates any stale admin role across
-//     AiSheet and all four screens and wipes cached webhook queries until roster
-//     access recovers.
+//   - 404 on detail history immediately hides that item in BOTH detail and list,
+//     wipes its cached history records, and blocks further history fetches until
+//     a NEW server list request started strictly AFTER the 404 returns it again.
+//     A stale list request started before the 404 can never unhide or re-cache
+//     the hidden item.
+//   - 403 on ANY external webhook request or 401/403 on ANY roster fetch attempt
+//     (including an initial attempt followed by a 500 retry or subsequent 500)
+//     immediately locks out ALL external webhook views (AiSheet entries, both
+//     lists, both details) for that `(workspaceId, memberId)` and wipes/removes
+//     cached webhook queries until a NEW server-confirmed 200 roster fetch
+//     started AFTER the denial confirms owner/admin permission again. Local
+//     optimistic roster edits (`setQueryData` in e.g. `useSetPresence`) never
+//     clear this lock.
 // =============================================================================
 
 export const EXTERNAL_WEBHOOKS_QUERY_ROOT = ['external-webhooks-readonly'] as const;
@@ -102,20 +112,26 @@ export const externalWebhooksKeys = {
 };
 
 export interface ExternalWebhooksGuardSnapshot {
-  readonly operatorDeniedAtRosterCount: number | null;
+  readonly accessDeniedAtSeq: number | null;
   readonly hiddenIncomingIds: ReadonlySet<string>;
   readonly hiddenOutgoingIds: ReadonlySet<string>;
+  readonly hiddenIncomingSince: ReadonlyMap<string, number>;
+  readonly hiddenOutgoingSince: ReadonlyMap<string, number>;
   readonly knownPrivateChannelIds: ReadonlySet<string>;
 }
 
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
+const EMPTY_MAP: ReadonlyMap<string, number> = new Map<string, number>();
 const EMPTY_GUARD: ExternalWebhooksGuardSnapshot = {
-  operatorDeniedAtRosterCount: null,
+  accessDeniedAtSeq: null,
   hiddenIncomingIds: EMPTY_SET,
   hiddenOutgoingIds: EMPTY_SET,
+  hiddenIncomingSince: EMPTY_MAP,
+  hiddenOutgoingSince: EMPTY_MAP,
   knownPrivateChannelIds: EMPTY_SET,
 };
 
+let lastPurgeSeq = 0;
 const guardByScope = new Map<string, ExternalWebhooksGuardSnapshot>();
 const guardListeners = new Set<() => void>();
 
@@ -153,15 +169,77 @@ function updateGuard(
   emitGuardChange();
 }
 
-function keysEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
-  return a.length === b.length && a.every((item, idx) => item === b[idx]);
+function maxNullableSeq(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.max(a, b);
+}
+
+function isServerRosterConfirmedAdmin(
+  rosterServer: RosterServerSnapshot,
+  memberId: string,
+  lockedAtSeq: number,
+  expectedMemberKind?: string,
+): boolean {
+  if (rosterServer.authDeniedAtSeq !== null) return false;
+  if (rosterServer.confirmedStartedAtSeq <= lockedAtSeq) return false;
+  if (!rosterServer.confirmedMembers) return false;
+  const confirmedMember = memberFor(
+    makeDirectory([...rosterServer.confirmedMembers]),
+    memberId,
+  );
+  return canViewExternalWebhooks({
+    rosterReady: true,
+    rosterError: null,
+    memberKind: expectedMemberKind ?? confirmedMember?.kind,
+    role: confirmedMember?.role,
+  });
+}
+
+function isScopeLockedForFetch(
+  workspaceId: string,
+  memberId: string,
+  startedAtSeq: number,
+): boolean {
+  if (startedAtSeq <= lastPurgeSeq) return true;
+  const guard = readGuard(scopeKeyFor(workspaceId, memberId));
+  const rosterServer = getRosterServerSnapshot(workspaceId);
+  if (rosterServer.authDeniedAtSeq !== null) return true;
+  if (guard.accessDeniedAtSeq !== null) {
+    return !isServerRosterConfirmedAdmin(
+      rosterServer,
+      memberId,
+      guard.accessDeniedAtSeq,
+    );
+  }
+  return false;
+}
+
+function wipeQueryData(
+  client: QueryClient,
+  queryKey: readonly unknown[],
+): void {
+  const queries = client.getQueryCache().findAll({queryKey});
+  for (const query of queries) {
+    query.setState({
+      data: undefined,
+      dataUpdatedAt: 0,
+    });
+  }
+}
+
+function purgeQueryAndWipeData(
+  client: QueryClient,
+  queryKey: readonly unknown[],
+): void {
+  wipeQueryData(client, queryKey);
+  client.removeQueries({queryKey});
 }
 
 function purgeExternalWebhooksScopeQueries(
   client: QueryClient,
   workspaceId: string,
   memberId: string,
-  preserveErrorKey?: readonly unknown[],
 ): void {
   const prefixes: ReadonlyArray<readonly unknown[]> = [
     externalWebhooksKeys.incomingList(workspaceId, memberId),
@@ -170,51 +248,52 @@ function purgeExternalWebhooksScopeQueries(
     externalWebhooksKeys.outgoingDeliveriesPrefix(workspaceId, memberId),
   ];
   for (const prefix of prefixes) {
-    client.removeQueries({
-      queryKey: prefix,
-      predicate: query =>
-        !preserveErrorKey || !keysEqual(query.queryKey, preserveErrorKey),
-    });
+    purgeQueryAndWipeData(client, prefix);
   }
-  if (preserveErrorKey) {
-    client.setQueryData(preserveErrorKey, undefined);
-  }
+}
+
+function latchExternalWebhooksAccessDenied(
+  workspaceId: string,
+  memberId: string,
+  deniedSeq: number,
+): void {
+  const scopeKey = scopeKeyFor(workspaceId, memberId);
+  updateGuard(scopeKey, prev => {
+    const nextSeq =
+      prev.accessDeniedAtSeq === null
+        ? deniedSeq
+        : Math.max(prev.accessDeniedAtSeq, deniedSeq);
+    if (prev.accessDeniedAtSeq === nextSeq) return null;
+    return {...prev, accessDeniedAtSeq: nextSeq};
+  });
 }
 
 function markExternalWebhooksOperatorDenied(
   client: QueryClient,
   workspaceId: string,
   memberId: string,
-  preserveErrorKey?: readonly unknown[],
+  startedAtSeq: number,
 ): void {
-  const scopeKey = scopeKeyFor(workspaceId, memberId);
-  const rosterCount =
-    client.getQueryState(workspaceKeys.roster(workspaceId))?.dataUpdateCount ?? 0;
-  updateGuard(scopeKey, prev => {
-    const nextCount =
-      prev.operatorDeniedAtRosterCount === null
-        ? rosterCount
-        : Math.max(prev.operatorDeniedAtRosterCount, rosterCount);
-    if (prev.operatorDeniedAtRosterCount === nextCount) return null;
-    return {...prev, operatorDeniedAtRosterCount: nextCount};
-  });
-  purgeExternalWebhooksScopeQueries(client, workspaceId, memberId, preserveErrorKey);
+  if (startedAtSeq <= lastPurgeSeq) return;
+  const deniedSeq = nextWorkspaceAuthSeq();
+  latchExternalWebhooksAccessDenied(workspaceId, memberId, deniedSeq);
+  purgeExternalWebhooksScopeQueries(client, workspaceId, memberId);
 }
 
-function clearExternalWebhooksOperatorDenied(
+function clearExternalWebhooksAccessDenied(
   workspaceId: string,
   memberId: string,
-  rosterUpdateCount: number,
+  confirmedStartedAtSeq: number,
 ): void {
   const scopeKey = scopeKeyFor(workspaceId, memberId);
   updateGuard(scopeKey, prev => {
     if (
-      prev.operatorDeniedAtRosterCount === null ||
-      rosterUpdateCount <= prev.operatorDeniedAtRosterCount
+      prev.accessDeniedAtSeq === null ||
+      confirmedStartedAtSeq <= prev.accessDeniedAtSeq
     ) {
       return null;
     }
-    return {...prev, operatorDeniedAtRosterCount: null};
+    return {...prev, accessDeniedAtSeq: null};
   });
 }
 
@@ -224,20 +303,33 @@ function markExternalWebhookItemHidden(
   memberId: string,
   direction: 'incoming' | 'outgoing',
   itemId: string,
+  startedAtSeq: number,
 ): void {
+  if (startedAtSeq <= lastPurgeSeq) return;
   const scopeKey = scopeKeyFor(workspaceId, memberId);
   const idKey = itemId.toLowerCase();
+  const hiddenAtSeq = nextWorkspaceAuthSeq();
   updateGuard(scopeKey, prev => {
     if (direction === 'incoming') {
-      if (prev.hiddenIncomingIds.has(idKey)) return null;
       const nextSet = new Set(prev.hiddenIncomingIds);
       nextSet.add(idKey);
-      return {...prev, hiddenIncomingIds: nextSet};
+      const nextSince = new Map(prev.hiddenIncomingSince);
+      nextSince.set(idKey, hiddenAtSeq);
+      return {
+        ...prev,
+        hiddenIncomingIds: nextSet,
+        hiddenIncomingSince: nextSince,
+      };
     }
-    if (prev.hiddenOutgoingIds.has(idKey)) return null;
     const nextSet = new Set(prev.hiddenOutgoingIds);
     nextSet.add(idKey);
-    return {...prev, hiddenOutgoingIds: nextSet};
+    const nextSince = new Map(prev.hiddenOutgoingSince);
+    nextSince.set(idKey, hiddenAtSeq);
+    return {
+      ...prev,
+      hiddenOutgoingIds: nextSet,
+      hiddenOutgoingSince: nextSince,
+    };
   });
 
   if (direction === 'incoming') {
@@ -245,18 +337,18 @@ function markExternalWebhookItemHidden(
       externalWebhooksKeys.incomingList(workspaceId, memberId),
       prev => prev?.filter(row => row.id.toLowerCase() !== idKey),
     );
-    client.setQueryData(
+    purgeQueryAndWipeData(
+      client,
       externalWebhooksKeys.incomingReceipts(workspaceId, memberId, itemId),
-      undefined,
     );
   } else {
     client.setQueryData<OutgoingNotificationSummary[]>(
       externalWebhooksKeys.outgoingList(workspaceId, memberId),
       prev => prev?.filter(row => row.id.toLowerCase() !== idKey),
     );
-    client.setQueryData(
+    purgeQueryAndWipeData(
+      client,
       externalWebhooksKeys.outgoingDeliveries(workspaceId, memberId, itemId),
-      undefined,
     );
   }
 }
@@ -267,47 +359,60 @@ function reconcileVisibleExternalWebhookItems(
   memberId: string,
   direction: 'incoming' | 'outgoing',
   returnedIds: readonly string[],
+  startedAtSeq: number,
 ): void {
   const scopeKey = scopeKeyFor(workspaceId, memberId);
   const current = readGuard(scopeKey);
-  const hiddenSet =
+  const hiddenSince =
     direction === 'incoming'
-      ? current.hiddenIncomingIds
-      : current.hiddenOutgoingIds;
-  if (hiddenSet.size === 0) return;
+      ? current.hiddenIncomingSince
+      : current.hiddenOutgoingSince;
+  if (hiddenSince.size === 0) return;
 
   const restoredIds: string[] = [];
   for (const rawId of returnedIds) {
     const idKey = rawId.toLowerCase();
-    if (hiddenSet.has(idKey)) {
+    const hiddenAt = hiddenSince.get(idKey);
+    // Only a list request STARTED strictly AFTER the 404 can restore a hidden item.
+    if (hiddenAt !== undefined && startedAtSeq > hiddenAt) {
       restoredIds.push(idKey);
     }
   }
   if (restoredIds.length === 0) return;
 
   updateGuard(scopeKey, prev => {
-    const source =
+    const sourceIds =
       direction === 'incoming'
         ? prev.hiddenIncomingIds
         : prev.hiddenOutgoingIds;
-    const nextSet = new Set(source);
+    const sourceSince =
+      direction === 'incoming'
+        ? prev.hiddenIncomingSince
+        : prev.hiddenOutgoingSince;
+    const nextIds = new Set(sourceIds);
+    const nextSince = new Map(sourceSince);
     let changed = false;
     for (const idKey of restoredIds) {
-      if (nextSet.delete(idKey)) changed = true;
+      const latestHiddenAt = nextSince.get(idKey);
+      if (latestHiddenAt !== undefined && startedAtSeq > latestHiddenAt) {
+        nextIds.delete(idKey);
+        nextSince.delete(idKey);
+        changed = true;
+      }
     }
     if (!changed) return null;
     return direction === 'incoming'
-      ? {...prev, hiddenIncomingIds: nextSet}
-      : {...prev, hiddenOutgoingIds: nextSet};
+      ? {...prev, hiddenIncomingIds: nextIds, hiddenIncomingSince: nextSince}
+      : {...prev, hiddenOutgoingIds: nextIds, hiddenOutgoingSince: nextSince};
   });
 
   for (const idKey of restoredIds) {
-    client.removeQueries({
-      queryKey:
-        direction === 'incoming'
-          ? externalWebhooksKeys.incomingReceipts(workspaceId, memberId, idKey)
-          : externalWebhooksKeys.outgoingDeliveries(workspaceId, memberId, idKey),
-    });
+    purgeQueryAndWipeData(
+      client,
+      direction === 'incoming'
+        ? externalWebhooksKeys.incomingReceipts(workspaceId, memberId, idKey)
+        : externalWebhooksKeys.outgoingDeliveries(workspaceId, memberId, idKey),
+    );
   }
 }
 
@@ -329,11 +434,13 @@ function recordKnownPrivateChannels(
 
 /** Synchronously wipes all external webhook status/history queries and guard state on session switch or sign-out. */
 export function purgeExternalWebhooksQueries(client: QueryClient): void {
+  lastPurgeSeq = nextWorkspaceAuthSeq();
+  resetRosterServerState();
   if (guardByScope.size > 0) {
     guardByScope.clear();
     emitGuardChange();
   }
-  client.removeQueries({queryKey: EXTERNAL_WEBHOOKS_QUERY_ROOT});
+  purgeQueryAndWipeData(client, EXTERNAL_WEBHOOKS_QUERY_ROOT);
 }
 
 export function useExternalWebhooksGuard(
@@ -351,9 +458,11 @@ export function useExternalWebhooksGuard(
 /**
  * Shared authorization gate for AiSheet and all four external-webhook screens.
  *
- * Invalidates prior owner/admin roles whenever the latest roster refresh fails
- * with 403/401 OR any external webhook read returned 403, and re-enables once a
- * subsequent roster fetch succeeds with an owner/admin role.
+ * Latches lockout on the FIRST 401/403 from roster (surviving auto-retry 500
+ * or subsequent 500 failures) OR 403 from any external webhook request, and
+ * lifts lockout ONLY when a subsequent server-confirmed 200 roster fetch
+ * confirms owner/admin permission again. Local optimistic roster edits never
+ * lift the lock.
  */
 export function useExternalWebhooksAccess(
   workspaceId: string,
@@ -361,49 +470,98 @@ export function useExternalWebhooksAccess(
 ) {
   const queryClient = useQueryClient();
   const directoryQuery = useDirectory(workspaceId);
+  const rosterServer = useRosterServerSnapshot(workspaceId);
   const guard = useExternalWebhooksGuard(workspaceId, member.id);
-  const rosterUpdateCount =
-    queryClient.getQueryState(workspaceKeys.roster(workspaceId))
-      ?.dataUpdateCount ?? 0;
 
   const rosterError = directoryQuery.isError ? directoryQuery.error : null;
-  const rosterAuthDenied = isExternalWebhookAuthDenied(rosterError);
+  const directRosterAuthDenied =
+    rosterServer.confirmedAtSeq === 0 &&
+    isExternalWebhookAuthDenied(rosterError);
+  const serverRosterAuthDenied = rosterServer.authDeniedAtSeq !== null;
+
+  const lockedAtSeq = maxNullableSeq(
+    guard.accessDeniedAtSeq,
+    rosterServer.authDeniedAtSeq,
+  );
+
+  const serverReconfirmedAdmin = useMemo(() => {
+    if (lockedAtSeq === null || directRosterAuthDenied || serverRosterAuthDenied) {
+      return false;
+    }
+    return isServerRosterConfirmedAdmin(
+      rosterServer,
+      member.id,
+      lockedAtSeq,
+      member.kind,
+    );
+  }, [
+    directRosterAuthDenied,
+    lockedAtSeq,
+    member.id,
+    member.kind,
+    rosterServer,
+    serverRosterAuthDenied,
+  ]);
+
+  const rosterAuthDenied = directRosterAuthDenied || serverRosterAuthDenied;
   const operatorDenied =
-    guard.operatorDeniedAtRosterCount !== null &&
-    rosterUpdateCount <= guard.operatorDeniedAtRosterCount;
+    guard.accessDeniedAtSeq !== null && !serverReconfirmedAdmin;
+  const accessLocked = rosterAuthDenied || operatorDenied;
 
   useEffect(() => {
-    if (
-      !directoryQuery.isError &&
-      guard.operatorDeniedAtRosterCount !== null &&
-      rosterUpdateCount > guard.operatorDeniedAtRosterCount
-    ) {
-      clearExternalWebhooksOperatorDenied(
+    if (rosterServer.authDeniedAtSeq !== null) {
+      latchExternalWebhooksAccessDenied(
         workspaceId,
         member.id,
-        rosterUpdateCount,
+        rosterServer.authDeniedAtSeq,
+      );
+    } else if (directRosterAuthDenied && guard.accessDeniedAtSeq === null) {
+      latchExternalWebhooksAccessDenied(
+        workspaceId,
+        member.id,
+        nextWorkspaceAuthSeq(),
       );
     }
   }, [
-    directoryQuery.isError,
-    guard.operatorDeniedAtRosterCount,
+    directRosterAuthDenied,
+    guard.accessDeniedAtSeq,
     member.id,
-    rosterUpdateCount,
+    rosterServer.authDeniedAtSeq,
     workspaceId,
   ]);
 
   useEffect(() => {
-    if (rosterAuthDenied) {
+    if (
+      guard.accessDeniedAtSeq !== null &&
+      serverReconfirmedAdmin &&
+      rosterServer.confirmedStartedAtSeq > guard.accessDeniedAtSeq
+    ) {
+      clearExternalWebhooksAccessDenied(
+        workspaceId,
+        member.id,
+        rosterServer.confirmedStartedAtSeq,
+      );
+    }
+  }, [
+    guard.accessDeniedAtSeq,
+    member.id,
+    rosterServer.confirmedStartedAtSeq,
+    serverReconfirmedAdmin,
+    workspaceId,
+  ]);
+
+  useEffect(() => {
+    if (accessLocked) {
       purgeExternalWebhooksScopeQueries(queryClient, workspaceId, member.id);
     }
-  }, [member.id, queryClient, rosterAuthDenied, workspaceId]);
+  }, [accessLocked, member.id, queryClient, workspaceId]);
 
-  const viewerRole = rosterAuthDenied
+  const viewerRole = accessLocked
     ? undefined
     : memberFor(directoryQuery.directory, member.id)?.role;
 
   const allowed =
-    !operatorDenied &&
+    !accessLocked &&
     canViewExternalWebhooks({
       rosterReady: !directoryQuery.isPending,
       rosterError,
@@ -455,27 +613,42 @@ export function useIncomingAddresses(
   return useQuery<IncomingAddressSummary[]>({
     queryKey,
     queryFn: async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      let rows: IncomingAddressSummary[];
       try {
-        const rows = await fetchIncomingAddresses(workspaceId);
-        reconcileVisibleExternalWebhookItems(
-          queryClient,
-          workspaceId,
-          memberId,
-          'incoming',
-          rows.map(row => row.id),
-        );
-        return rows;
+        rows = await fetchIncomingAddresses(workspaceId);
       } catch (error) {
-        if (isExternalWebhookOperatorDenied(error)) {
+        if (isExternalWebhookAuthDenied(error)) {
           markExternalWebhooksOperatorDenied(
             queryClient,
             workspaceId,
             memberId,
-            queryKey,
+            startedAtSeq,
           );
+        } else if (isExternalWebhookNotFound(error)) {
+          wipeQueryData(queryClient, queryKey);
         }
         throw error;
       }
+      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
+        purgeQueryAndWipeData(queryClient, queryKey);
+        throw new ApiError(403, 'forbidden');
+      }
+      reconcileVisibleExternalWebhookItems(
+        queryClient,
+        workspaceId,
+        memberId,
+        'incoming',
+        rows.map(row => row.id),
+        startedAtSeq,
+      );
+      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
+      if (afterGuard.hiddenIncomingIds.size === 0) {
+        return rows;
+      }
+      return rows.filter(
+        row => !afterGuard.hiddenIncomingIds.has(row.id.toLowerCase()),
+      );
     },
     retry: false,
     gcTime: 0,
@@ -498,15 +671,17 @@ export function useIncomingAddressReceipts(
   return useQuery<IncomingReceiptRecord[]>({
     queryKey,
     queryFn: async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      let rows: IncomingReceiptRecord[];
       try {
-        return await fetchIncomingAddressReceipts(workspaceId, installationId);
+        rows = await fetchIncomingAddressReceipts(workspaceId, installationId);
       } catch (error) {
-        if (isExternalWebhookOperatorDenied(error)) {
+        if (isExternalWebhookAuthDenied(error)) {
           markExternalWebhooksOperatorDenied(
             queryClient,
             workspaceId,
             memberId,
-            queryKey,
+            startedAtSeq,
           );
         } else if (isExternalWebhookNotFound(error)) {
           markExternalWebhookItemHidden(
@@ -515,10 +690,21 @@ export function useIncomingAddressReceipts(
             memberId,
             'incoming',
             installationId,
+            startedAtSeq,
           );
         }
         throw error;
       }
+      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
+        purgeQueryAndWipeData(queryClient, queryKey);
+        throw new ApiError(403, 'forbidden');
+      }
+      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
+      if (afterGuard.hiddenIncomingIds.has(installationId.toLowerCase())) {
+        purgeQueryAndWipeData(queryClient, queryKey);
+        throw new ApiError(404, 'not found');
+      }
+      return rows;
     },
     retry: false,
     gcTime: 0,
@@ -536,27 +722,42 @@ export function useOutgoingNotifications(
   return useQuery<OutgoingNotificationSummary[]>({
     queryKey,
     queryFn: async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      let rows: OutgoingNotificationSummary[];
       try {
-        const rows = await fetchOutgoingNotifications(workspaceId);
-        reconcileVisibleExternalWebhookItems(
-          queryClient,
-          workspaceId,
-          memberId,
-          'outgoing',
-          rows.map(row => row.id),
-        );
-        return rows;
+        rows = await fetchOutgoingNotifications(workspaceId);
       } catch (error) {
-        if (isExternalWebhookOperatorDenied(error)) {
+        if (isExternalWebhookAuthDenied(error)) {
           markExternalWebhooksOperatorDenied(
             queryClient,
             workspaceId,
             memberId,
-            queryKey,
+            startedAtSeq,
           );
+        } else if (isExternalWebhookNotFound(error)) {
+          wipeQueryData(queryClient, queryKey);
         }
         throw error;
       }
+      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
+        purgeQueryAndWipeData(queryClient, queryKey);
+        throw new ApiError(403, 'forbidden');
+      }
+      reconcileVisibleExternalWebhookItems(
+        queryClient,
+        workspaceId,
+        memberId,
+        'outgoing',
+        rows.map(row => row.id),
+        startedAtSeq,
+      );
+      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
+      if (afterGuard.hiddenOutgoingIds.size === 0) {
+        return rows;
+      }
+      return rows.filter(
+        row => !afterGuard.hiddenOutgoingIds.has(row.id.toLowerCase()),
+      );
     },
     retry: false,
     gcTime: 0,
@@ -579,18 +780,20 @@ export function useOutgoingNotificationDeliveries(
   return useQuery<OutgoingDeliveryRecord[]>({
     queryKey,
     queryFn: async () => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      let rows: OutgoingDeliveryRecord[];
       try {
-        return await fetchOutgoingNotificationDeliveries(
+        rows = await fetchOutgoingNotificationDeliveries(
           workspaceId,
           subscriptionId,
         );
       } catch (error) {
-        if (isExternalWebhookOperatorDenied(error)) {
+        if (isExternalWebhookAuthDenied(error)) {
           markExternalWebhooksOperatorDenied(
             queryClient,
             workspaceId,
             memberId,
-            queryKey,
+            startedAtSeq,
           );
         } else if (isExternalWebhookNotFound(error)) {
           markExternalWebhookItemHidden(
@@ -599,10 +802,21 @@ export function useOutgoingNotificationDeliveries(
             memberId,
             'outgoing',
             subscriptionId,
+            startedAtSeq,
           );
         }
         throw error;
       }
+      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
+        purgeQueryAndWipeData(queryClient, queryKey);
+        throw new ApiError(403, 'forbidden');
+      }
+      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
+      if (afterGuard.hiddenOutgoingIds.has(subscriptionId.toLowerCase())) {
+        purgeQueryAndWipeData(queryClient, queryKey);
+        throw new ApiError(404, 'not found');
+      }
+      return rows;
     },
     retry: false,
     gcTime: 0,
