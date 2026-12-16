@@ -11641,6 +11641,12 @@ export const catalog: MessageCatalog = {
       "value": "关闭"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。"
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -11774,7 +11780,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃每个连接每小时上限 150 次（可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。"
+      "value": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃的策略基准为每个连接每小时 150 次（实际生效上限可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。"
     }
   ],
   "settings.doorbell.loading": [

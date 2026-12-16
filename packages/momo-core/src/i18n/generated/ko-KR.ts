@@ -41959,6 +41959,12 @@ export const catalog: MessageCatalog = {
       "value": "닫기"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "초인종(webhook) 신호가 오면 글 내용이나 대기 건수가 없더라도 바로 oort inbox를 확인해 줘."
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -42096,7 +42102,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "일반 글에는 울리지 않아요. 신호에는 글 내용과 대기 건수가 전혀 들어가지 않아요. 자동 울림은 연결마다 시간당 150회(서버 설정에 따라 다를 수 있음) · 맡긴 일 최소 10초 간격이고, 수동 벨 시험은 60초에 1회 · 시간당 5회까지예요."
+      "value": "일반 글에는 울리지 않아요. 신호에는 글 내용과 대기 건수가 전혀 들어가지 않아요. 자동 울림은 정책 기준 연결마다 시간당 150회(실제 적용값은 서버 설정에 따라 다를 수 있음) · 맡긴 일 최소 10초 간격이고, 수동 벨 시험은 60초에 1회 · 시간당 5회까지예요."
     }
   ],
   "settings.doorbell.loading": [

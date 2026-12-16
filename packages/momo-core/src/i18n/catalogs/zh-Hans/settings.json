@@ -879,7 +879,7 @@
   "settings.quota.emptyDetail": "当 AI 服务上报用量时，这里会显示各服务的短期限额和每周限额剩余百分比。",
   "settings.doorbell.headline": "门铃设置",
   "settings.doorbell.lead": "有委派任务到达时唤醒外部代理。即使门铃失败，任务仍会保留在收件箱中。",
-  "settings.doorbell.limitNotice": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃每个连接每小时上限 150 次（可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。",
+  "settings.doorbell.limitNotice": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃的策略基准为每个连接每小时 150 次（实际生效上限可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。",
   "settings.doorbell.emptyHeadline": "尚未配置门铃。",
   "settings.doorbell.emptyDetail": "在外部代理中创建 webhook 例程后，输入获取的 https 地址和 sender key。",
   "settings.doorbell.precheckHeadline": "开始前请准备三项内容",
@@ -965,5 +965,6 @@
   "settings.doorbell.wizardStepPurpose": "配置门铃可在有委派任务时立即唤醒外部代理。跳过后连接仍保持活跃。",
   "settings.doorbell.wizardOpenButton": "设置门铃（可选）",
   "settings.doorbell.wizardSkipButton": "跳过",
-  "settings.doorbell.wizardDoneButton": "完成"
+  "settings.doorbell.wizardDoneButton": "完成",
+  "settings.doorbell.connectPromptHint": "收到门铃（webhook）信号时，即使没有消息内容或待办数量，也请立即检查 oort inbox。"
 }

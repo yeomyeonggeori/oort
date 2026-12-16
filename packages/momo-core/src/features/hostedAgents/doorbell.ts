@@ -20,7 +20,7 @@ import type {
 
 export const DOORBELL_URL_MAX = 2048;
 export const DOORBELL_SECRET_MAX = 4096;
-/** 안내하는 자동 울림 기준 한도(#7467, ADR-0171 증보). 서버 설정에 따라 달라질 수 있다. */
+/** 안내하는 자동 울림 정책 기준 한도(#7467, ADR-0171 증보). 실제 적용값은 서버 설정에 따라 달라질 수 있다. */
 export const DOORBELL_HOURLY_CAP = 150;
 export const DOORBELL_MIN_GAP_SECONDS = 10;
 /** 수동 벨 시험(다시 깨우기) 한도(ADR-0200 D4, `RING_COOLDOWN_SECONDS` / `RING_HOURLY_LIMIT`). */

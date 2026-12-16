@@ -11501,6 +11501,12 @@ export const catalog: MessageCatalog = {
       "value": "閉じる"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "ドアベル（webhook）信号が届いたら、本文や待機件数がなくてもすぐに oort inbox を確認してください。"
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -11634,7 +11640,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "通常の投稿では鳴りません。信号に本文や待機件数は含まれません。自動鳴動は接続ごとに1時間あたり150回（サーバー設定により異なる場合があります）・依頼の最小10秒間隔、手動ベル試験は60秒に1回・1時間あたり5回までです。"
+      "value": "通常の投稿では鳴りません。信号に本文や待機件数は含まれません。自動鳴動はポリシー基準で接続ごとに1時間あたり150回（実際の適用値はサーバー設定により異なる場合があります）・依頼の最小10秒間隔、手動ベル試験は60秒に1回・1時間あたり5回までです。"
     }
   ],
   "settings.doorbell.loading": [

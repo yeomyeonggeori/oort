@@ -12134,6 +12134,12 @@ export const catalog: MessageCatalog = {
       "value": "Cerrar"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "Cuando llegue una señal del timbre (webhook), revisa tu oort inbox de inmediato aunque no incluya contenido ni cantidad pendiente."
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -12271,7 +12277,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "Los mensajes normales nunca hacen sonar el timbre. La señal no incluye contenido ni cantidad pendiente. Los toques automáticos tienen un límite de 150 por hora por conexión (puede variar según la configuración del servidor) y un intervalo mínimo de 10 segundos para trabajo delegado; las pruebas manuales se limitan a una cada 60 segundos y 5 por hora."
+      "value": "Los mensajes normales nunca hacen sonar el timbre. La señal no incluye contenido ni cantidad pendiente. Los toques automáticos toman como referencia de política 150 por hora por conexión (el límite aplicado puede variar según la configuración del servidor) y un intervalo mínimo de 10 segundos para trabajo delegado; las pruebas manuales se limitan a una cada 60 segundos y 5 por hora."
     }
   ],
   "settings.doorbell.loading": [

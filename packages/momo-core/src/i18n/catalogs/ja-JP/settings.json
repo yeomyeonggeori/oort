@@ -879,7 +879,7 @@
   "settings.quota.emptyDetail": "AIサービスから残り利用量が報告されると、サービス別の短期上限と週間上限の残り割合が表示されます。",
   "settings.doorbell.headline": "ドアベル設定",
   "settings.doorbell.lead": "依頼が届いたときに外部エージェントを起こします。ドアベルが失敗しても仕事は受信箱に残ります。",
-  "settings.doorbell.limitNotice": "通常の投稿では鳴りません。信号に本文や待機件数は含まれません。自動鳴動は接続ごとに1時間あたり150回（サーバー設定により異なる場合があります）・依頼の最小10秒間隔、手動ベル試験は60秒に1回・1時間あたり5回までです。",
+  "settings.doorbell.limitNotice": "通常の投稿では鳴りません。信号に本文や待機件数は含まれません。自動鳴動はポリシー基準で接続ごとに1時間あたり150回（実際の適用値はサーバー設定により異なる場合があります）・依頼の最小10秒間隔、手動ベル試験は60秒に1回・1時間あたり5回までです。",
   "settings.doorbell.emptyHeadline": "ドアベルはまだ設定されていません。",
   "settings.doorbell.emptyDetail": "外部エージェントでwebhookルーチンを作成し、取得したhttps URLとsender keyを入力してください。",
   "settings.doorbell.precheckHeadline": "始める前に3つ準備してください",
@@ -965,5 +965,6 @@
   "settings.doorbell.wizardStepPurpose": "ドアベルを設定すると依頼が届いた際に外部エージェントをすぐ起こせます。スキップしても接続は維持されます。",
   "settings.doorbell.wizardOpenButton": "ドアベルを設定（任意）",
   "settings.doorbell.wizardSkipButton": "スキップ",
-  "settings.doorbell.wizardDoneButton": "完了"
+  "settings.doorbell.wizardDoneButton": "完了",
+  "settings.doorbell.connectPromptHint": "ドアベル（webhook）信号が届いたら、本文や待機件数がなくてもすぐに oort inbox を確認してください。"
 }

@@ -9,6 +9,7 @@ import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { ApiError } from "@momo/core/lib/api";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import {
+  DoorbellRingLimitedError,
   registerHostedDoorbell,
   ringHostedDoorbell,
   unregisterHostedDoorbell,
@@ -180,6 +181,8 @@ describe("DoorbellSection (#7467)", () => {
 
     const limitNotice = host!.querySelector('[data-testid="hosted-doorbell-limit-notice"]')?.textContent ?? "";
     expect(limitNotice).toContain("150회");
+    expect(limitNotice).toContain("정책 기준");
+    expect(limitNotice).toContain("서버 설정");
     expect(limitNotice).toContain("10초");
     expect(limitNotice).toContain("일반 글");
     expect(limitNotice).toContain("내용");
@@ -248,7 +251,9 @@ describe("DoorbellSection (#7467)", () => {
 
     expect(sectionText()).toContain("Doorbell settings");
     expect(sectionText()).toContain("Test bell");
+    expect(sectionText()).toContain("policy baseline");
     expect(sectionText()).toContain("150");
+    expect(sectionText()).toContain("server configuration");
     expect(sectionText()).toContain("10-second");
     expect(sectionText()).toContain("60 seconds");
     expect(sectionText()).toContain("5 per hour");
@@ -636,5 +641,128 @@ describe("DoorbellSection (#7467)", () => {
     const readRow = host!.querySelector('[data-testid="hosted-doorbell-test-read"]');
     expect(readRow?.getAttribute("data-state")).toBe("unconfirmed");
     expect(readRow?.textContent).not.toContain("읽으러 왔어요");
+  });
+
+  it("이전 벨 시험 성공 뒤 다음 시험 요청이 거절(403·429·500)되면 지난 도착·읽음 성공 결과를 지운다", async () => {
+    vi.useFakeTimers();
+    let now = 1_700_000_000_000;
+    vi.setSystemTime(now);
+
+    const locale = await makeLocale("ko-KR");
+    const mountWith = (conn: HostedAgentConnection) =>
+      renderTree(
+        createElement(
+          LocaleProvider,
+          { locale },
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(DoorbellSection, {
+              workspaceId: WS,
+              connectionId: CONN,
+              connection: conn,
+              loading: false,
+              offline: false,
+              writesLocked: false,
+            })
+          )
+        )
+      );
+
+    const base = makeConnection({
+      doorbellUrl: "https://hooks.example.com/doorbell",
+      doorbellSecretMasked: "••••abcd",
+    });
+
+    const succeedOnce = async () => {
+      vi.mocked(ringHostedDoorbell).mockResolvedValueOnce({
+        requestedAtMs: now,
+        nextAllowedAtMs: now + 60_000,
+      });
+      click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+      await flushMicrotasks();
+      mountWith(
+        makeConnection({
+          ...base,
+          doorbellLastFiredAtMs: now + 1_000,
+          doorbellLastStatus: "ok_200",
+          liveness: {
+            state: "responsive",
+            lastSignalAtMs: now + 2_000,
+            lastWorkSignalAtMs: now + 2_000,
+            lastInboxReadAtMs: now + 2_000,
+          },
+        })
+      );
+      expect(host!.querySelector('[data-testid="hosted-doorbell-test-knock"]')?.getAttribute("data-state")).toBe(
+        "delivered"
+      );
+      expect(host!.querySelector('[data-testid="hosted-doorbell-test-read"]')?.getAttribute("data-state")).toBe(
+        "confirmed"
+      );
+    };
+
+    const advance = (ms: number) => {
+      now += ms;
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    };
+
+    mountWith(base);
+
+    // 1) 성공 후 403 거절 — 요청 시작 시점부터 지난 결과가 지워지고 실패 배너와 함께 남지 않는다
+    await succeedOnce();
+    advance(61_000);
+    let reject403: ((err: unknown) => void) | null = null;
+    vi.mocked(ringHostedDoorbell).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          reject403 = reject;
+        })
+    );
+    click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+    await flushMicrotasks();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-result"]')).toBeNull();
+
+    await act(async () => {
+      reject403?.(new ApiError(403, "forbidden"));
+    });
+    await flushMicrotasks();
+    const panelText403 =
+      host!.querySelector('[data-testid="hosted-doorbell-test-panel"]')?.textContent ?? "";
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-failure"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-result"]')).toBeNull();
+    expect(panelText403).not.toContain("두드림이 도착했어요");
+    expect(panelText403).not.toContain("읽으러 왔어요");
+
+    // 2) 성공 후 429 한도 거절 — 남은 시간 안내만 보이고 지난 도착 성공은 남지 않는다
+    await succeedOnce();
+    advance(61_000);
+    vi.mocked(ringHostedDoorbell).mockRejectedValueOnce(new DoorbellRingLimitedError(45));
+    click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+    await flushMicrotasks();
+    const panelText429 =
+      host!.querySelector('[data-testid="hosted-doorbell-test-panel"]')?.textContent ?? "";
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-cooldown"]')?.textContent).toContain(
+      "45초"
+    );
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-result"]')).toBeNull();
+    expect(panelText429).not.toContain("두드림이 도착했어요");
+    expect(panelText429).not.toContain("읽으러 왔어요");
+
+    // 3) 성공 후 500 거절 — 실패 배너만 보이고 지난 도착 성공은 남지 않는다
+    advance(46_000);
+    await succeedOnce();
+    advance(61_000);
+    vi.mocked(ringHostedDoorbell).mockRejectedValueOnce(new ApiError(500, "internal error"));
+    click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+    await flushMicrotasks();
+    const panelText500 =
+      host!.querySelector('[data-testid="hosted-doorbell-test-panel"]')?.textContent ?? "";
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-failure"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-result"]')).toBeNull();
+    expect(panelText500).not.toContain("두드림이 도착했어요");
+    expect(panelText500).not.toContain("읽으러 왔어요");
   });
 });

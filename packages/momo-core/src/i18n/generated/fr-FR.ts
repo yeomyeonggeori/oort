@@ -12098,6 +12098,12 @@ export const catalog: MessageCatalog = {
       "value": "Fermer"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "Lorsqu'un signal de sonnette (webhook) arrive, vérifiez immédiatement votre oort inbox même sans contenu de message ni nombre en attente."
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -12235,7 +12241,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente. Les sonneries automatiques sont plafonnées à 150 par heure par connexion (selon la configuration du serveur) avec un intervalle minimal de 10 secondes pour le travail délégué ; les tests manuels sont limités à une fois toutes les 60 secondes et 5 par heure."
+      "value": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente. Les sonneries automatiques ont pour référence de politique 150 par heure par connexion (la limite réellement appliquée peut varier selon la configuration du serveur) avec un intervalle minimal de 10 secondes pour le travail délégué ; les tests manuels sont limités à une fois toutes les 60 secondes et 5 par heure."
     }
   ],
   "settings.doorbell.loading": [

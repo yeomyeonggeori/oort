@@ -516,6 +516,8 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
       "settings.doorbell.limitNotice"
     );
     expect(koNotice).toContain("150회");
+    expect(koNotice).toContain("정책 기준");
+    expect(koNotice).toContain("서버 설정");
     expect(koNotice).toContain("10초");
     expect(koNotice).toContain("일반 글");
     expect(koNotice).toContain("내용");
@@ -529,7 +531,9 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
       "settings.doorbell.limitNotice"
     );
     expect(enNotice).toContain("Automatic");
+    expect(enNotice).toContain("policy baseline");
     expect(enNotice).toContain("150");
+    expect(enNotice).toContain("server configuration");
     expect(enNotice).toContain("10-second");
     expect(enNotice).toContain("manual");
     expect(enNotice).toContain("60 seconds");

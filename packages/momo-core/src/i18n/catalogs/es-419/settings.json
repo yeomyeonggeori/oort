@@ -879,7 +879,7 @@
   "settings.quota.emptyDetail": "Cuando los servicios de IA informen el uso, verás el porcentaje restante para cada límite a corto plazo y semanal.",
   "settings.doorbell.headline": "Configuración del timbre",
   "settings.doorbell.lead": "Despierta a tu agente externo cuando llega trabajo delegado. Aunque el timbre falle, el trabajo permanece en la bandeja.",
-  "settings.doorbell.limitNotice": "Los mensajes normales nunca hacen sonar el timbre. La señal no incluye contenido ni cantidad pendiente. Los toques automáticos tienen un límite de 150 por hora por conexión (puede variar según la configuración del servidor) y un intervalo mínimo de 10 segundos para trabajo delegado; las pruebas manuales se limitan a una cada 60 segundos y 5 por hora.",
+  "settings.doorbell.limitNotice": "Los mensajes normales nunca hacen sonar el timbre. La señal no incluye contenido ni cantidad pendiente. Los toques automáticos toman como referencia de política 150 por hora por conexión (el límite aplicado puede variar según la configuración del servidor) y un intervalo mínimo de 10 segundos para trabajo delegado; las pruebas manuales se limitan a una cada 60 segundos y 5 por hora.",
   "settings.doorbell.emptyHeadline": "Aún no hay timbre.",
   "settings.doorbell.emptyDetail": "Crea una rutina webhook en tu agente externo e ingresa la URL https y la sender key.",
   "settings.doorbell.precheckHeadline": "Prepara tres cosas antes de empezar",
@@ -965,5 +965,6 @@
   "settings.doorbell.wizardStepPurpose": "Agrega un timbre para despertar a tu agente externo al recibir trabajo delegado. Omitirlo mantiene la conexión activa.",
   "settings.doorbell.wizardOpenButton": "Configurar timbre (opcional)",
   "settings.doorbell.wizardSkipButton": "Omitir",
-  "settings.doorbell.wizardDoneButton": "Listo"
+  "settings.doorbell.wizardDoneButton": "Listo",
+  "settings.doorbell.connectPromptHint": "Cuando llegue una señal del timbre (webhook), revisa tu oort inbox de inmediato aunque no incluya contenido ni cantidad pendiente."
 }

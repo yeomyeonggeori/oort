@@ -133,8 +133,9 @@ export function DoorbellTestPanel({
       onRecheck();
     },
     onError: (error) => {
+      // 새 요청이 거절되면 지난 시험의 도착·읽음 성공 기록을 함께 남기지 않는다.
+      setSession(null);
       if (isDoorbellGateClosed(error)) {
-        setSession(null);
         setFailure(null);
         onGateClosed();
         return;
@@ -157,6 +158,7 @@ export function DoorbellTestPanel({
 
   function handleTestClick() {
     if (testLocked || ring.isPending) return;
+    setSession(null);
     setFailure(null);
     setLive("");
     ring.mutate();

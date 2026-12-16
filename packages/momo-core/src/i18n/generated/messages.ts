@@ -5580,6 +5580,7 @@ export const messageKeys = [
   "settings.devices.revokeSignFailed",
   "settings.doorbell.busyNote",
   "settings.doorbell.closeBanner",
+  "settings.doorbell.connectPromptHint",
   "settings.doorbell.emptyDetail",
   "settings.doorbell.emptyHeadline",
   "settings.doorbell.errorConnectionNotActive",
@@ -15393,6 +15394,7 @@ export const argumentSpecs = {
   "settings.devices.revokeSignFailed": {},
   "settings.doorbell.busyNote": {},
   "settings.doorbell.closeBanner": {},
+  "settings.doorbell.connectPromptHint": {},
   "settings.doorbell.emptyDetail": {},
   "settings.doorbell.emptyHeadline": {},
   "settings.doorbell.errorConnectionNotActive": {},
@@ -24267,6 +24269,7 @@ export interface MessageArgs {
   "settings.devices.revokeSignFailed": Record<string, never>;
   "settings.doorbell.busyNote": Record<string, never>;
   "settings.doorbell.closeBanner": Record<string, never>;
+  "settings.doorbell.connectPromptHint": Record<string, never>;
   "settings.doorbell.emptyDetail": Record<string, never>;
   "settings.doorbell.emptyHeadline": Record<string, never>;
   "settings.doorbell.errorConnectionNotActive": Record<string, never>;

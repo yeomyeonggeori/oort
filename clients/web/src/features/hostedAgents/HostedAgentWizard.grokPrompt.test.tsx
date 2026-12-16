@@ -9,11 +9,16 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { fetchRoster, listChannels } from "@momo/core/lib/api";
 import {
   confirmHostedConnection,
+  createHostedConnection,
   getHostedConnection,
   listHostedConnections,
 } from "@momo/core/features/hostedAgents/api";
+import { CONNECT_PROMPT_SECRET_MASK } from "@momo/core/features/hostedAgents/connectPrompt";
 import { HOSTED_AGENT_PORT_AUDIENCE } from "@momo/core/features/hostedAgents/model";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale } from "@/i18n/localeStore";
 import { HostedAgentWizard } from "./HostedAgentWizard";
 
 // =============================================================================
@@ -212,5 +217,91 @@ describe("그록봇 승인과 교체 프롬프트 (#3773)", () => {
     await waitFor(() => q('[data-testid="hosted-swap-list"]') !== null, "swap list");
     const replace = q('[data-testid="hosted-swap-row"] input[type="checkbox"]') as HTMLInputElement;
     expect(replace.checked).toBe(true);
+  });
+
+  it("영어 화면(en-US) 연결 프롬프트 미리보기와 복사본에 같은 영어 초인종 안내가 들어가고 새 초인종 한글이 없다 (#7467)", async () => {
+    const PAIRING_SECRET = "momo_pair_v1.en-doorbell-secret";
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    vi.mocked(listHostedConnections).mockResolvedValue({ connections: [] });
+    vi.mocked(getHostedConnection).mockResolvedValue({
+      connection: wire({ status: "pairing_pending" }),
+      cleanupArtifacts: [],
+    });
+    vi.mocked(fetchRoster).mockResolvedValue([
+      member({ id: MEMBER_ID, kind: "human", displayName: "Jihu" }),
+      member({ id: AGENT_ID, kind: "agent", displayName: "Grokbot" }),
+    ]);
+    vi.mocked(listChannels).mockResolvedValue([
+      { id: CHANNEL_A, workspaceId: WS, kind: "public", name: "general", muted: false },
+    ]);
+    vi.mocked(createHostedConnection).mockResolvedValue({
+      connection: wire({ status: "pairing_pending" }),
+      pairingCredential: PAIRING_SECRET,
+      pairingExpiresAtMs: Date.now() + 300_000,
+    });
+
+    const locale = await createAppLocale(
+      {
+        readPreference: () => "en-US",
+        writePreference: () => undefined,
+        readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+      },
+      {
+        loadCatalog: async () => enCatalog,
+        applyLang: () => undefined,
+      }
+    );
+    const expectedHint = locale.service.formatMessage("settings.doorbell.connectPromptHint");
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const tree: ReactElement = createElement(LocaleProvider, {
+      locale,
+      children: createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          SessionProvider,
+          { value: session() },
+          createElement(HostedAgentWizard, {
+            open: true,
+            onOpenChange: () => undefined,
+            opener: null,
+            entry: "settings",
+            launch: {
+              presetId: "grok",
+              displayName: "Grokbot",
+              handle: "grokbot",
+              autoAdvance: "create",
+            },
+          })
+        )
+      ),
+    });
+    act(() => root?.render(tree));
+
+    await waitFor(() => q('[data-testid="hosted-prompt-preview"]') !== null, "pairing prompt preview");
+    const preview = q('[data-testid="hosted-prompt-preview"]')?.textContent ?? "";
+    expect(preview).toContain(expectedHint);
+    expect(preview).not.toContain("초인종");
+    expect(preview).not.toContain(PAIRING_SECRET);
+    expect(preview).toContain(CONNECT_PROMPT_SECRET_MASK);
+
+    await act(async () => {
+      (q('[data-testid="hosted-prompt-copy"]') as HTMLButtonElement).click();
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = writeText.mock.calls[0]?.[0] ?? "";
+    expect(copied).toContain(expectedHint);
+    expect(copied).not.toContain("초인종");
+    expect(copied).toContain(PAIRING_SECRET);
+    expect(preview.replace(CONNECT_PROMPT_SECRET_MASK, PAIRING_SECRET)).toBe(copied);
   });
 });

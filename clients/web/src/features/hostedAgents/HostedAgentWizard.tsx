@@ -1258,6 +1258,7 @@ function PairingStep({
   nowMs: number;
   onDone: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const grok = preset.id === "grok";
   const expiry = pairingExpiry(pairing.pairingExpiresAtMs, nowMs);
   const rows = [
@@ -1283,8 +1284,8 @@ function PairingStep({
       : null;
   const prompt = promptInput
     ? {
-        value: buildConnectPrompt(promptInput),
-        preview: buildConnectPrompt(promptInput, { reveal: false }),
+        value: buildConnectPrompt(promptInput, { reveal: true, formatMessage }),
+        preview: buildConnectPrompt(promptInput, { reveal: false, formatMessage }),
         label: "연결 프롬프트 복사",
         subject: "그록봇에게 전할 연결 프롬프트",
         hint: GROK_PROMPT_HINT,

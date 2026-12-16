@@ -879,7 +879,7 @@
   "settings.quota.emptyDetail": "當 AI 服務回報用量時，這裡會顯示各服務的短期上限與每週上限剩餘百分比。",
   "settings.doorbell.headline": "門鈴設定",
   "settings.doorbell.lead": "有委派任務到達時喚醒外部代理。即使門鈴失敗，任務仍會保留在收件匣中。",
-  "settings.doorbell.limitNotice": "一般訊息不會觸發門鈴。訊號不含任何訊息內容或待辦數量。自動響鈴每個連線每小時上限 150 次（可能依伺服器設定而異）、委派任務最小間隔 10 秒；手動門鈴測試每 60 秒限 1 次、每小時限 5 次。",
+  "settings.doorbell.limitNotice": "一般訊息不會觸發門鈴。訊號不含任何訊息內容或待辦數量。自動響鈴的政策基準為每個連線每小時 150 次（實際套用上限可能依伺服器設定而異）、委派任務最小間隔 10 秒；手動門鈴測試每 60 秒限 1 次、每小時限 5 次。",
   "settings.doorbell.emptyHeadline": "尚未設定門鈴。",
   "settings.doorbell.emptyDetail": "在外部代理中建立 webhook 例程後，輸入取得的 https 網址與 sender key。",
   "settings.doorbell.precheckHeadline": "開始前請準備三項內容",
@@ -965,5 +965,6 @@
   "settings.doorbell.wizardStepPurpose": "設定門鈴可在有委派任務時立即喚醒外部代理。略過後連線仍保持啟用。",
   "settings.doorbell.wizardOpenButton": "設定門鈴（選用）",
   "settings.doorbell.wizardSkipButton": "略過",
-  "settings.doorbell.wizardDoneButton": "完成"
+  "settings.doorbell.wizardDoneButton": "完成",
+  "settings.doorbell.connectPromptHint": "收到門鈴（webhook）訊號時，即使沒有訊息內容或待辦數量，也請立即檢查 oort inbox。"
 }

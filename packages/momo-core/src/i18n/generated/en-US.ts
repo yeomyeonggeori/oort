@@ -44946,6 +44946,12 @@ export const catalog: MessageCatalog = {
       "value": "Dismiss"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "When a doorbell (webhook) signal arrives, check your oort inbox right away even if there is no message content or pending count."
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -45083,7 +45089,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "Plain messages never ring the doorbell. The signal carries zero message content and zero pending count. Automatic rings are capped at 150 per hour per connection (may vary by server configuration) with a 10-second minimum gap for delegated work; manual bell tests are limited to once per 60 seconds and 5 per hour."
+      "value": "Plain messages never ring the doorbell. The signal carries zero message content and zero pending count. Automatic rings follow a policy baseline of 150 per hour per connection (actual applied limit may vary by server configuration) with a 10-second minimum gap for delegated work; manual bell tests are limited to once per 60 seconds and 5 per hour."
     }
   ],
   "settings.doorbell.loading": [

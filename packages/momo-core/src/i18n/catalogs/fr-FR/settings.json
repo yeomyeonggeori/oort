@@ -879,7 +879,7 @@
   "settings.quota.emptyDetail": "Lorsque les services d’IA signalent l’utilisation, vous voyez le pourcentage restant pour chaque limite à court terme et hebdomadaire.",
   "settings.doorbell.headline": "Paramètres de la sonnette",
   "settings.doorbell.lead": "Réveille votre agent externe lorsqu'une tâche déléguée arrive. Même si la sonnette échoue, la tâche reste dans la boîte de réception.",
-  "settings.doorbell.limitNotice": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente. Les sonneries automatiques sont plafonnées à 150 par heure par connexion (selon la configuration du serveur) avec un intervalle minimal de 10 secondes pour le travail délégué ; les tests manuels sont limités à une fois toutes les 60 secondes et 5 par heure.",
+  "settings.doorbell.limitNotice": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente. Les sonneries automatiques ont pour référence de politique 150 par heure par connexion (la limite réellement appliquée peut varier selon la configuration du serveur) avec un intervalle minimal de 10 secondes pour le travail délégué ; les tests manuels sont limités à une fois toutes les 60 secondes et 5 par heure.",
   "settings.doorbell.emptyHeadline": "Aucune sonnette configurée.",
   "settings.doorbell.emptyDetail": "Créez une routine webhook dans votre agent externe, puis saisissez l'URL https et la sender key.",
   "settings.doorbell.precheckHeadline": "Préparez trois éléments avant de commencer",
@@ -965,5 +965,6 @@
   "settings.doorbell.wizardStepPurpose": "Ajoutez une sonnette pour réveiller votre agent externe dès qu'une tâche arrive. Ignorer cette étape garde la connexion active.",
   "settings.doorbell.wizardOpenButton": "Configurer la sonnette (facultatif)",
   "settings.doorbell.wizardSkipButton": "Ignorer",
-  "settings.doorbell.wizardDoneButton": "Terminer"
+  "settings.doorbell.wizardDoneButton": "Terminer",
+  "settings.doorbell.connectPromptHint": "Lorsqu'un signal de sonnette (webhook) arrive, vérifiez immédiatement votre oort inbox même sans contenu de message ni nombre en attente."
 }

@@ -11641,6 +11641,12 @@ export const catalog: MessageCatalog = {
       "value": "關閉"
     }
   ],
+  "settings.doorbell.connectPromptHint": [
+    {
+      "type": 0,
+      "value": "收到門鈴（webhook）訊號時，即使沒有訊息內容或待辦數量，也請立即檢查 oort inbox。"
+    }
+  ],
   "settings.doorbell.emptyDetail": [
     {
       "type": 0,
@@ -11774,7 +11780,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "一般訊息不會觸發門鈴。訊號不含任何訊息內容或待辦數量。自動響鈴每個連線每小時上限 150 次（可能依伺服器設定而異）、委派任務最小間隔 10 秒；手動門鈴測試每 60 秒限 1 次、每小時限 5 次。"
+      "value": "一般訊息不會觸發門鈴。訊號不含任何訊息內容或待辦數量。自動響鈴的政策基準為每個連線每小時 150 次（實際套用上限可能依伺服器設定而異）、委派任務最小間隔 10 秒；手動門鈴測試每 60 秒限 1 次、每小時限 5 次。"
     }
   ],
   "settings.doorbell.loading": [
