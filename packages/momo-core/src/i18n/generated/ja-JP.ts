@@ -17493,6 +17493,18 @@ export const catalog: MessageCatalog = {
       "value": "メッセージを見る"
     }
   ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "コマンドラインから"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "コマンドライン・AIツール接続から送信されたメッセージです"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

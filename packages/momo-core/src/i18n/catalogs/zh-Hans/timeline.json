@@ -85,5 +85,7 @@
   "timeline.triggerChip.labelExpired": "智能体 {who} 的请求已过期。",
   "timeline.triggerChip.labelUncollected": "智能体 {who} 未领取请求。",
   "timeline.triggerChip.labelTimedOut": "智能体 {who} 的运行以“{status}”结束。",
-  "timeline.triggerChip.labelFailed": "智能体 {who} 的运行失败。"
+  "timeline.triggerChip.labelFailed": "智能体 {who} 的运行失败。",
+  "timeline.sentVia.dev": "来自命令行",
+  "timeline.sentVia.devTooltip": "通过命令行或 AI 工具连接发送的消息"
 }

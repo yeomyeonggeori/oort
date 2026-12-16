@@ -815,5 +815,7 @@
   "timeline.triggerChip.labelExpired": "Request for agent {who} expired.",
   "timeline.triggerChip.labelUncollected": "Agent {who} didn't pick up the request.",
   "timeline.triggerChip.labelTimedOut": "Agent {who}'s run ended with {status}.",
-  "timeline.triggerChip.labelFailed": "Agent {who}'s run failed."
+  "timeline.triggerChip.labelFailed": "Agent {who}'s run failed.",
+  "timeline.sentVia.dev": "From command line",
+  "timeline.sentVia.devTooltip": "Sent via command line or AI tool connection"
 }
