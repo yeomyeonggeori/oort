@@ -71,6 +71,7 @@ pub mod backoff;
 pub mod bulk;
 pub mod config;
 pub mod control_window_sweep;
+pub mod dev_call_retention_sweep;
 pub mod huddle_sweep;
 pub mod inbox_retention_sweep;
 pub mod mention_renotify_retention_sweep;
@@ -879,6 +880,15 @@ impl Notifier {
                                             "mention renotify retention sweep failed"
                                         );
                                     }
+                                    let dev_calls = dev_call_retention_sweep::sweep_expired_calls(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &dev_calls {
+                                        tracing::error!(%error, "developer call retention sweep failed");
+                                    }
                                     // ADR-0218 D2: restart-safe draft byte TTL sweep,
                                     // using this tick's existing NOBYPASSRLS pool.
                                     if let Err(error) = momo_expressions::sweep_expired(&shares.pool, &write_pool).await {
@@ -955,6 +965,7 @@ impl Notifier {
                                             .and(raw_payloads)
                                             .and(tool_messages)
                                             .and(mention_renotify)
+                                            .and(dev_calls)
                                             .map(|_| ()),
                                     }
                                 },

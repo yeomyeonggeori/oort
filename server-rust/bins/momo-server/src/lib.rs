@@ -35,6 +35,7 @@ pub mod config;
 pub mod cors;
 /// ADR-0216 (#4660): the developer-token door — limits, audit and the refresh wrapper.
 pub mod dev_access;
+mod dev_calls;
 /// ADR-0216 (#4660): the request-extension marker a developer token travels with.
 pub mod dev_credential;
 pub mod dto;
@@ -253,6 +254,8 @@ pub struct AppState {
     /// `agent_port.limiter` under `dev:` keys, one more set of axes on that one map.
     /// **On by default and never off** (0 and garbage keep the default).
     pub dev_access: Arc<config::DevAccessConfig>,
+    /// D25 diagnostic writes have their own hourly window, independent of admission.
+    pub dev_call_budget: Arc<rate_limit::CallTraceBudget>,
     /// Mention→run routing knobs (B5.2). The default is the shipped one, not a
     /// disabled state: routing an `@mention` to its agent is the product, so an
     /// instance that configured nothing still does it.
@@ -546,6 +549,7 @@ impl AppState {
             rate_limit: Arc::new(RateLimitState::default()),
             agent_port: Arc::new(AgentPortState::default()),
             dev_access: Arc::new(config::DevAccessConfig::default()),
+            dev_call_budget: Arc::default(),
             mentions: Arc::new(MentionSettings::default()),
             scheduler: Arc::new(SchedulerSettings::default()),
             push_reply_enabled: true,
@@ -1736,6 +1740,10 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials/{id}",
             delete(routes::dev_access::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/dev-access/credentials/{id}/calls",
+            get(routes::dev_access::calls),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",

@@ -1,0 +1,39 @@
+{
+  "unconfigured": {
+    "policy": "members",
+    "allowedScopes": [
+      "dev:identity",
+      "dev:channels:read",
+      "dev:messages:read",
+      "dev:messages:write",
+      "dev:inbox:read",
+      "dev:search",
+      "dev:reactions:write",
+      "dev:dms:open",
+      "dev:read-state:write",
+      "dev:members:read"
+    ],
+    "guestsAllowed": true,
+    "canCreate": true,
+    "canManageAll": false
+  },
+  "noChoices": {
+    "policy": "members",
+    "allowedScopes": ["dev:identity"],
+    "guestsAllowed": true,
+    "canCreate": true,
+    "canManageAll": false
+  },
+  "legacy": {
+    "policy": "admins",
+    "canCreate": false,
+    "canManageAll": false
+  },
+  "guestPaused": {
+    "policy": "members",
+    "allowedScopes": ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:inbox:read"],
+    "guestsAllowed": false,
+    "canCreate": false,
+    "canManageAll": false
+  }
+}

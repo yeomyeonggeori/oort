@@ -4,7 +4,8 @@
 // a 401 rotates once, and only a 401 that survives rotation may mean expiry.
 //
 // GET    /v1/workspaces/{ws}/dev-access
-//          { policy: "admins" | "members" | "off", canCreate, canManageAll }
+//          { policy: "admins" | "members" | "off", allowedScopes?, guestsAllowed?,
+//            canCreate, canManageAll }
 // POST   /v1/workspaces/{ws}/dev-access/credentials
 //          201 { id, kind: "card", name, tool, scopes, channelIds?, createdAtMs,
 //                expiresAtMs, token }
@@ -106,6 +107,10 @@ export type DevAccessPolicyValue = "admins" | "members" | "off";
 export interface DevAccessPolicy {
   /** The workspace switch. */
   policy: DevAccessPolicyValue;
+  /** Effective ceiling, including identity. Missing on older servers means unknown. */
+  allowedScopes?: string[];
+  /** Independent of the switch. An older server may omit this flag. */
+  guestsAllowed?: boolean;
   /** The switch admits the caller's role today, so making a token is open to them. */
   canCreate: boolean;
   /** The caller is an owner or admin: may list everyone's tokens (`?scope=all`). */
@@ -241,11 +246,18 @@ export function parseDevAccessPolicy(value: unknown): DevAccessPolicy {
   if (policy !== "admins" && policy !== "members" && policy !== "off") {
     throw new WireShapeError();
   }
-  return {
+  const result: DevAccessPolicy = {
     policy,
     canCreate: requiredBool(source, "canCreate"),
     canManageAll: requiredBool(source, "canManageAll"),
   };
+  if ("allowedScopes" in source) {
+    const scopes = stringArrayField(source, "allowedScopes");
+    if (scopes === null) throw new WireShapeError();
+    result.allowedScopes = scopes;
+  }
+  if ("guestsAllowed" in source) result.guestsAllowed = requiredBool(source, "guestsAllowed");
+  return result;
 }
 
 export function parseDevCredential(value: unknown): DevCredential {

@@ -265,6 +265,15 @@ fn parse_muted(raw: Option<&str>) -> Result<bool, ApiError> {
     }
 }
 
+/// Combine unread inbox items and unread team-memory admin notices for the inbox wire count.
+/// Developer tokens (`is_person_session = false`) never see admin notices in their count.
+fn inbox_unread_total(unread_items: i64, unread_notices: i64, is_person_session: bool) -> i64 {
+    let notices = if is_person_session { unread_notices } else { 0 };
+    unread_items
+        .saturating_add(notices)
+        .min(momo_messaging::INBOX_UNREAD_COUNT_CAP)
+}
+
 /// `GET /v1/workspaces/{ws}/inbox`
 ///
 /// **A developer token (ADR-0216 D4 · F17 · R11, #4660)** reads this page as its person,
@@ -399,10 +408,7 @@ pub async fn list(
         mention_renotify,
         unread_notices,
     } = settle_db("inbox.list", outcome)?;
-    let unread_count = page
-        .unread_count
-        .saturating_add(unread_notices)
-        .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
+    let unread_count = inbox_unread_total(page.unread_count, unread_notices, is_person_session);
     Ok(Json(InboxPageDto {
         items: page.items.iter().map(item_dto).collect(),
         next_cursor: page.next_cursor.map(|cursor| cursor.encode()),
@@ -417,7 +423,7 @@ pub async fn list(
 ///
 /// **A developer token (ADR-0216 증보 L14 · D18 3 · D23)**: the item's channel must be one the
 /// person is in today and inside the token's restriction, or it is the missing item's 404; the
-/// `unreadCount` it returns counts inside the restriction.
+/// `unreadCount` it returns counts inside the restriction and excludes admin notices.
 pub async fn read_item(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -430,6 +436,7 @@ pub async fn read_item(
     let member_id = principal.member_id;
     let dev_credential = dev_credential.map(|Extension(credential)| credential);
     let from_dev = dev_credential.is_some();
+    let is_person_session = !from_dev;
     let restricted_to: Option<Vec<Uuid>> =
         dev_credential.and_then(|credential| credential.channel_ids);
 
@@ -458,11 +465,19 @@ pub async fn read_item(
                     mark_inbox_item_read_in_tx(conn, workspace_id, member_id, item_id).await?
                 {
                     read.read_at
-                } else if let Some(notice_read_at) =
-                    mark_team_memory_admin_notice_read_in_tx(conn, workspace_id, member_id, item_id)
-                        .await?
-                {
-                    notice_read_at
+                } else if is_person_session {
+                    if let Some(notice_read_at) = mark_team_memory_admin_notice_read_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        item_id,
+                    )
+                    .await?
+                    {
+                        notice_read_at
+                    } else {
+                        return Ok(Err(ApiError::not_found("inbox item not found")));
+                    }
                 } else {
                     return Ok(Err(ApiError::not_found("inbox item not found")));
                 };
@@ -474,12 +489,14 @@ pub async fn read_item(
                     restriction,
                 )
                 .await?;
-                let unread_notices =
+                let unread_notices = if is_person_session {
                     unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
-                        .await?;
-                let unread_count = unread_items
-                    .saturating_add(unread_notices)
-                    .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
+                        .await?
+                } else {
+                    0
+                };
+                let unread_count =
+                    inbox_unread_total(unread_items, unread_notices, is_person_session);
                 Ok(Ok(InboxItemReadDto {
                     id: item_id.to_string(),
                     read_at: iso(read_at),
@@ -657,5 +674,16 @@ mod tests {
                 "team memory notice DTO must not carry `{forbidden}`"
             );
         }
+    }
+
+    #[test]
+    fn inbox_unread_total_excludes_admin_notices_for_dev_tokens_and_caps_sessions() {
+        assert_eq!(inbox_unread_total(1, 3, false), 1);
+        assert_eq!(inbox_unread_total(0, 5, false), 0);
+        assert_eq!(inbox_unread_total(1, 3, true), 4);
+        assert_eq!(
+            inbox_unread_total(momo_messaging::INBOX_UNREAD_COUNT_CAP, 5, true),
+            momo_messaging::INBOX_UNREAD_COUNT_CAP
+        );
     }
 }

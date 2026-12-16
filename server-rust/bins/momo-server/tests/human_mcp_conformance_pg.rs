@@ -32,7 +32,7 @@
 //! | `the_search_budget_is_one_counter_for_both_doors_and_a_guest_connection_cannot_search` | 증보 D25 · R27 · D29: 20 searches over REST and MCP together, the 21st is 429 + `Retry-After` on both; a guest cannot be issued search, does not list it, and REST answers 403 `dev_scope_denied` | either door stops spending the shared counter, or a guest connection reaches search |
 //! | `a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_missing_message` | 증보 L10 · L11 · D21 · R24 (b) · R30: tool = REST body; one row for a repeated reaction; a deleted message is 400; for a restricted token B, C, a message below the read floor and a missing one are one 404 on both doors and both verbs; the unrestricted token keeps the app's 403 | the restriction check moves behind the membership check or is dropped |
 //! | `a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restriction_is_a_non_member` | 증보 L13 · D23: tool = REST body; never backwards; a mark-unread survives the token's read; `read_intent` · `mark_unread_before_seq` are 400 for a token; outside the restriction = the non-member 403 | the body gate or the restriction check is dropped |
-//! | `an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed` | 증보 L14 · D18 3 · D23: B, someone else's item and a missing id are one 404; the count is the restriction's; a left channel's item is 404 for a token only; the read-alls stay off the table | the reach check or the narrowed count is dropped |
+//! | `an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed` | 증보 L14 · D18 3 · D23: B, someone else's item, an admin notice and a missing id are one 404; the count is the restriction's and excludes admin notices; a left channel's item is 404 for a token only; the read-alls stay off the table | the reach check, admin-notice exclusion, or the narrowed count is dropped |
 //! | `the_write_budget_is_one_counter_for_send_reaction_and_marks_and_a_guest_cannot_write` | 증보 D25 · R27 · D29: send, reaction and marks share the token's write budget on both doors; a guest is never issued the scopes and a member turned guest loses them | a write row stops spending the shared counter, a guest reaches a write |
 //! | `a_connections_read_is_pinned_to_background_by_the_handler_itself` | 증보 D23 · review r1 H1: past the body gate, the handler still pins a connection's read to background and leaves the mark; the session's same bodies set and clear it | the handler stops pinning the intent or the mark for a connection |
 //! | `a_login_connection_keeps_its_write_budget_across_a_refresh` | 증보 D25 · review r1: a login lineage that spent its write budget is still 429 after a refresh (new access row, same connection) on REST and the tool; another lineage writes | the write key goes back to the access row |
@@ -3180,10 +3180,12 @@ async fn unread_items(w: &World, member: Uuid) -> i64 {
     .expect("count unread items")
 }
 
-/// L14 · 증보 D18 3 · D23: for a restricted {A} token an item in B, another person's item and a
-/// missing id are one 404 and nothing is read; an item in A is read and `unreadCount` counts A
-/// only; the tool equals REST. An item in a channel the person left is that 404 for any token
-/// while the session still reads it (the app is unchanged). The read-alls are the door's refusal
+/// L14 · 증보 D18 3 · D23: for a restricted {A} token an item in B, another person's item, a team
+/// memory admin notice and a missing id are one 404 and nothing is read; an item in A is read and
+/// `unreadCount` counts A only without admin notices (and matches `GET /inbox` for both restricted
+/// and unrestricted tokens); the tool equals REST. An item in a channel the person left is that 404
+/// for any token while the session still reads it and keeps counting admin notices (the app is
+/// unchanged). The read-alls are the door's refusal
 /// for a token and change nothing, while the session's read-all works.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
@@ -3218,6 +3220,17 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     let in_a = item_in(s.a, s.holder.id).await;
     let in_b = item_in(s.b, s.holder.id).await;
     let foreign = item_in(s.a, s.colleague.id).await;
+    let admin_notice: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_team_memory_notification \
+           (workspace_id, recipient_member_id, kind, dedup_key, summary_line) \
+         VALUES ($1, $2, 'rollout_required', 'rollout_required', '팀 기억 허용 설정이 필요합니다') \
+         RETURNING id",
+    )
+    .bind(s.w.ws)
+    .bind(s.holder.id)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("seed unread team memory admin notice");
     let full = s.full_card().await;
     let token =
         s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
@@ -3233,12 +3246,17 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
 
     let missing = mark(&token, Uuid::new_v4()).await;
     assert_eq!(missing.status, 404, "{missing:?}");
-    for outside in [in_b, foreign] {
+    for outside in [in_b, foreign, admin_notice] {
         assert_eq!(mark(&token, outside).await, missing, "{outside}");
         let args = json!({"itemId": outside});
         let tool = s.w.tool(&token, "oort_me_inbox_mark_read", args).await;
         assert_eq!(tool.structured, refusal_of(&missing), "{outside}");
     }
+    assert_eq!(
+        status_and_body(&mark(&full, admin_notice).await),
+        status_and_body(&missing),
+        "unrestricted dev token cannot mark a team memory admin notice read"
+    );
     assert_eq!(unread_items(&s.w, s.holder.id).await, 4, "nothing was read");
     // review r1 (Acceptance 4): a query or a body is 400 for a token and reads nothing
     let body = json!({"read": true});
@@ -3260,7 +3278,22 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     assert_eq!(tool.structured, rest);
     assert_eq!(
         rest["unreadCount"], 1,
-        "A's one item left, B's two not counted: {rest}"
+        "A's one item left, B's two and the admin notice not counted: {rest}"
+    );
+    let full_rest = mark(&full, in_a).await.expect(200).json();
+    assert_eq!(
+        full_rest["unreadCount"], 3,
+        "unrestricted dev token counts A+B items only, never the admin notice: {full_rest}"
+    );
+    let full_list = s.w.get(&full, "inbox").await.expect(200).json();
+    assert_eq!(
+        full_rest["unreadCount"], full_list["unreadCount"],
+        "L14 unreadCount must match GET inbox for the same developer token"
+    );
+    let session_list = s.w.get(&s.holder.jwt, "inbox").await.expect(200).json();
+    assert_eq!(
+        session_list["unreadCount"], 4,
+        "control: full app session still counts the 3 unread items plus the 1 admin notice: {session_list}"
     );
     assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
 
@@ -3274,11 +3307,28 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     let left = mark(&full, in_b).await;
     assert_eq!(status_and_body(&left), status_and_body(&missing));
     assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
-    // the control: the session's request, query and all, is served as before
+    // the control: the session's request, query and all, is served as before and keeps counting admin notices
     let session_tail = format!("inbox/{in_b}/read?muted=show");
-    s.w.rest(Method::PUT, &session_tail, &s.holder.jwt, None)
-        .await
-        .expect(200);
+    let session_read =
+        s.w.rest(Method::PUT, &session_tail, &s.holder.jwt, None)
+            .await
+            .expect(200)
+            .json();
+    assert_eq!(
+        session_read["unreadCount"], 2,
+        "control: full app session counts A's 1 remaining item plus the 1 unread admin notice: {session_read}"
+    );
+    let notice_unread: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_team_memory_notification WHERE id = $1 AND read_at IS NULL",
+    )
+    .bind(admin_notice)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("check admin notice still unread");
+    assert_eq!(
+        notice_unread, 1,
+        "dev token calls never marked admin notice read"
+    );
     assert_eq!(unread_items(&s.w, s.holder.id).await, 2);
 
     // the read-alls: the door's refusal for a token, nothing changes; the session's works
@@ -4084,4 +4134,280 @@ async fn work_writes_spend_the_same_member_and_connection_budgets_on_both_doors(
         .await
         .expect(429);
     assert_eq!(audit_rows_of(&s.w, "work_item.created").await, 2);
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn call_history_is_one_closed_verdict_per_rest_or_mcp_call() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state.with_dev_access(budgets(100, 200, 1))).await;
+    let w = &s.w;
+    let (id, token) = w.card_row(s.holder.id, &DEV_SCOPES, None).await;
+    let (limited_id, limited) = w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    let args = json!({"channelId": s.a, "clientMsgId": Uuid::new_v4(), "body": "body7453"});
+    let query = json!({"query": "query7453"});
+    let search = search_tail("q=query7453");
+    let dm = json!({"memberId": s.third.id});
+    w.call(&limited, "oort_me_dm_open", dm.clone())
+        .await
+        .expect(400);
+    w.call(&limited, "unknown7453", dm.clone())
+        .await
+        .expect(400);
+    w.get(&limited, &search).await.expect(403);
+    w.get(&token, &search).await.expect(200);
+    w.list(&token, Era::Legacy).await.expect(200);
+    assert!(!w.tool(&token, "oort_me_post", args.clone()).await.is_error);
+    w.call(&token, "oort_me_post", args.clone())
+        .await
+        .expect(429);
+    w.rest_send(&token, s.a, &args).await.expect(429);
+    // An HTTP 200 tool error is not a successful read.
+    assert!(
+        w.tool(&token, "oort_me_read", json!({"channelId": s.c}))
+            .await
+            .is_error
+    );
+
+    sqlx::query(
+        "INSERT INTO workspace_dev_access_policy (workspace_id, policy, allowed_scopes)
+                 VALUES ($1, 'members', ARRAY['dev:identity']::text[])",
+    )
+    .bind(w.ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    w.call_in(&token, Era::Modern, "oort_me_search", query.clone())
+        .await
+        .expect(400);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(s.holder.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    w.call(&token, "oort_me_search", query).await.expect(400);
+
+    // DevResolution::PolicyDenied branches: guest toggle off, admins-only switch, workspace off.
+    sqlx::query(
+        "UPDATE workspace_dev_access_policy SET guests_allowed = false WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    w.call(&token, "oort_me_whoami", json!({}))
+        .await
+        .expect(403);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(s.holder.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE workspace_dev_access_policy
+            SET policy = 'admins', allowed_scopes = NULL, guests_allowed = true
+          WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'owner' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(s.holder.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE workspace_dev_access_policy SET policy = 'off' WHERE workspace_id = $1")
+        .bind(w.ws)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    w.get(&token, &search).await.expect(403);
+
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(c) FROM dev_credential_call c WHERE workspace_id = $1 ORDER BY called_at",
+    )
+    .bind(w.ws)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    let all = json!(rows).to_string();
+    for marker in [
+        "body7453",
+        "query7453",
+        "unknown7453",
+        &s.a.to_string(),
+        &s.third.id.to_string(),
+        &token[token.len() - 12..],
+        &limited[limited.len() - 12..],
+    ] {
+        assert!(!all.contains(marker), "private data entered the call table");
+    }
+    let expected = [
+        (limited_id, "oort_me_dm_open", "scope_denied"),
+        (
+            limited_id,
+            "GET /v1/workspaces/{ws}/search/messages",
+            "scope_denied",
+        ),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "success"),
+        (id, "POST /v1/mcp/me", "success"),
+        (id, "oort_me_post", "success"),
+        (id, "oort_me_post", "rate_limited"),
+        (
+            id,
+            "POST /v1/workspaces/{ws}/channels/{ch}/messages",
+            "rate_limited",
+        ),
+        (
+            id,
+            "GET /v1/workspaces/{ws}/search/messages",
+            "scope_capped",
+        ),
+        (id, "oort_me_search", "scope_capped"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+        (id, "oort_me_search", "role_denied"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+        (id, "POST /v1/mcp/me", "role_denied"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+    ];
+    assert_eq!(rows.len(), expected.len());
+    for (row, (credential, name, result)) in rows.iter().zip(expected) {
+        assert_eq!(
+            *row,
+            json!({"workspace_id": w.ws, "credential_id": credential,
+            "name": name, "result": result, "called_at": row["called_at"].as_str().unwrap()})
+        );
+    }
+    for (name, result) in [("unknown7453", "success"), ("oort_me_post", "unknown7453")] {
+        let err = sqlx::query(
+            "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at)
+                               VALUES ($1, $2, $3, $4, now())",
+        )
+        .bind(w.ws)
+        .bind(id)
+        .bind(name)
+        .bind(result)
+        .execute(&w.su)
+        .await
+        .unwrap_err();
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("23514")
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn the_hourly_call_budget_stops_only_diagnostics() {
+    let _guard = test_lock().await;
+    let budget = std::sync::Arc::new(momo_server::rate_limit::CallTraceBudget::default());
+    let s = studio_with(|mut state| {
+        state.dev_call_budget = budget.clone();
+        state
+    })
+    .await;
+    let (id, card) = s.w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    for _ in 0..239 {
+        assert!(budget.admit(id).allowed);
+    }
+    s.w.get(&card, "channels").await.expect(200);
+    assert!(!s.w.tool(&card, "oort_me_whoami", json!({})).await.is_error);
+    let other = s.full_card().await;
+    assert!(!s.w.tool(&other, "oort_me_whoami", json!({})).await.is_error);
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM dev_credential_call WHERE workspace_id = $1 ORDER BY called_at",
+    )
+    .bind(s.w.ws)
+    .fetch_all(&s.w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        names,
+        ["GET /v1/workspaces/{ws}/channels", "oort_me_whoami"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn diagnostic_timeout_or_db_failure_never_changes_call_response() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state).await;
+    let w = &s.w;
+
+    // 1. Immediate DB failure inside append_in_tx: 'infinity' + 1us stays 'infinity' and hits
+    //    PRIMARY KEY (23505). Both REST and MCP calls must still return their exact 200 answers.
+    let (err_id, err_card) = w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    sqlx::query(
+        "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at)
+         VALUES ($1, $2, 'oort_me_whoami', 'success', 'infinity'::timestamptz)",
+    )
+    .bind(w.ws)
+    .bind(err_id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let rest_reply = w.get(&err_card, "channels").await;
+    rest_reply.expect(200);
+    assert!(rest_reply.json()["channels"].is_array());
+    let whoami = w.tool(&err_card, "oort_me_whoami", json!({})).await;
+    assert!(!whoami.is_error);
+    assert_eq!(whoami.structured["memberId"], s.holder.id.to_string());
+    let err_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM dev_credential_call WHERE workspace_id = $1 AND credential_id = $2",
+    )
+    .bind(w.ws)
+    .bind(err_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(err_rows, 1);
+
+    // 2. Diagnostic write blocked past 2s: hold the per-connection advisory lock on a separate
+    //    connection so append_in_tx stalls and hits the 2s timeout while the call stays 200.
+    let (slow_id, slow_card) = w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    let lock_key = format!("dev-call:{}:{slow_id}", w.ws);
+    let mut locker = w.su.acquire().await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .execute(&mut *locker)
+        .await
+        .unwrap();
+    let started = std::time::Instant::now();
+    let slow_reply = w.get(&slow_card, "channels").await;
+    let elapsed = started.elapsed();
+    let _ = sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .execute(&mut *locker)
+        .await;
+    slow_reply.expect(200);
+    assert!(slow_reply.json()["channels"].is_array());
+    assert!(
+        elapsed >= std::time::Duration::from_secs(2) && elapsed < std::time::Duration::from_secs(5),
+        "expected 2s diagnostic timeout, took {elapsed:?}"
+    );
+    let slow_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM dev_credential_call WHERE workspace_id = $1 AND credential_id = $2",
+    )
+    .bind(w.ws)
+    .bind(slow_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(slow_rows, 0);
 }

@@ -81,6 +81,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::dev_access;
+use crate::dev_calls::{self, CallResult};
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, HistoryQuery, OpenDirectMessageRequest,
@@ -238,7 +239,27 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         body: &bytes,
     };
     match momo_mcp::dispatch_with_tools(wire, &view) {
-        Outcome::Response(response) => dispatched_response(response),
+        Outcome::Response(response) => {
+            match classify_response_diagnostic(&bytes, &response, &view) {
+                Some(ResponseDiagnostic::HiddenTool(tool)) => {
+                    let result = CallResult::denied(&caller.identity, tool.required_scope);
+                    dev_calls::tool(&state, &caller.identity, tool, result).await;
+                }
+                Some(ResponseDiagnostic::TransportSuccess) => {
+                    dev_calls::route(
+                        &state,
+                        caller.identity.workspace_id,
+                        caller.credential.connection_id,
+                        "POST",
+                        ROUTE,
+                        CallResult::Success,
+                    )
+                    .await;
+                }
+                None => {}
+            }
+            dispatched_response(response)
+        }
         Outcome::Tool(call) => execute(&state, &caller, call).await,
     }
 }
@@ -246,6 +267,45 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
 // ---------------------------------------------------------------------------
 // the tools
 // ---------------------------------------------------------------------------
+
+#[derive(Debug, PartialEq, Eq)]
+enum ResponseDiagnostic {
+    HiddenTool(&'static momo_mcp::ToolDescriptor),
+    TransportSuccess,
+}
+
+fn classify_response_diagnostic(
+    bytes: &[u8],
+    response: &momo_mcp::HttpResponse,
+    view: &momo_mcp::ToolView,
+) -> Option<ResponseDiagnostic> {
+    if let Some(tool) = hidden_tool(bytes, response, view) {
+        Some(ResponseDiagnostic::HiddenTool(tool))
+    } else if (200..300).contains(&response.status) {
+        Some(ResponseDiagnostic::TransportSuccess)
+    } else {
+        None
+    }
+}
+
+/// A hidden tool and an invented name have the same wire error. Only the
+/// former has a catalog descriptor to record. Never echo a caller's name.
+fn hidden_tool(
+    bytes: &[u8],
+    response: &momo_mcp::HttpResponse,
+    view: &momo_mcp::ToolView,
+) -> Option<&'static momo_mcp::ToolDescriptor> {
+    if response.status != 400
+        || momo_mcp::refusal_reason(response.body.as_deref()) != Some("unknown_tool")
+    {
+        return None;
+    }
+    let request: Value = serde_json::from_slice(bytes).ok()?;
+    let name = request["params"]["name"].as_str()?;
+    momo_mcp::human::HUMAN_TOOL_CATALOG
+        .iter()
+        .find(|tool| tool.name == name && view.callable(name).is_none())
+}
 
 /// Why a tool did not produce a result.
 #[derive(Debug)]
@@ -269,7 +329,19 @@ impl From<ApiError> for ToolError {
 
 /// Run one validated tool call and shape its answer (module docs, "Refusals").
 async fn execute(state: &AppState, caller: &Caller, call: ToolCall) -> Response {
-    match run_tool(state, caller, &call).await {
+    let outcome = run_tool(state, caller, &call).await;
+    let result = match &outcome {
+        Ok(_) => Some(CallResult::Success),
+        Err(ToolError::OverBudget { .. }) => Some(CallResult::RateLimited),
+        Err(ToolError::Rest(error)) if error.status == StatusCode::TOO_MANY_REQUESTS => {
+            Some(CallResult::RateLimited)
+        }
+        _ => None,
+    };
+    if let Some(result) = result {
+        dev_calls::tool(state, &caller.identity, call.tool, result).await;
+    }
+    match outcome {
         Ok(structured) => dispatched_response(momo_mcp::tool_success(&call, structured)),
         Err(ToolError::Rest(error)) if error.status.is_client_error() => {
             dispatched_response(momo_mcp::tool_error_result(&call, refusal_body(&error)))
@@ -779,6 +851,89 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_registered_hidden_tool_has_a_diagnostic_name() {
+        let view = human_view(&["dev:identity".into()]);
+        for (name, expected) in [(TOOL_POST, Some(TOOL_POST)), ("private_marker", None)] {
+            let body = serde_json::to_vec(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": {}}
+            }))
+            .unwrap();
+            let request = HttpRequest {
+                content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                accept: Some("application/json, text/event-stream"),
+                protocol_version: Some(momo_mcp::LEGACY_PROTOCOL_VERSION),
+                mcp_method: Some("tools/call"),
+                mcp_name: Some(name),
+                body: &body,
+            };
+            let Outcome::Response(answer) = momo_mcp::dispatch_with_tools(request, &view) else {
+                panic!("a refused tool ran");
+            };
+            assert_eq!(hidden_tool(&body, &answer, &view).map(|t| t.name), expected);
+        }
+    }
+
+    #[test]
+    fn mcp_transport_success_records_route_while_hidden_and_unknown_stay_distinct() {
+        let view = human_view(&["dev:identity".into()]);
+        let dispatch = |body: &[u8], method: &'static str, name: Option<&'static str>| {
+            let request = HttpRequest {
+                content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                accept: Some("application/json, text/event-stream"),
+                protocol_version: Some(momo_mcp::LEGACY_PROTOCOL_VERSION),
+                mcp_method: Some(method),
+                mcp_name: name,
+                body,
+            };
+            let Outcome::Response(answer) = momo_mcp::dispatch_with_tools(request, &view) else {
+                panic!("expected immediate response");
+            };
+            answer
+        };
+
+        let list_body = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}
+        }))
+        .unwrap();
+        let list_answer = dispatch(&list_body, "tools/list", None);
+        assert_eq!(list_answer.status, 200);
+        assert_eq!(
+            classify_response_diagnostic(&list_body, &list_answer, &view),
+            Some(ResponseDiagnostic::TransportSuccess)
+        );
+
+        let hidden_body = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": TOOL_POST, "arguments": {}}
+        }))
+        .unwrap();
+        let hidden_answer = dispatch(&hidden_body, "tools/call", Some(TOOL_POST));
+        assert!(matches!(
+            classify_response_diagnostic(&hidden_body, &hidden_answer, &view),
+            Some(ResponseDiagnostic::HiddenTool(tool)) if tool.name == TOOL_POST
+        ));
+
+        let unknown_body = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "private_marker", "arguments": {}}
+        }))
+        .unwrap();
+        let unknown_answer = dispatch(&unknown_body, "tools/call", Some("private_marker"));
+        assert_eq!(
+            classify_response_diagnostic(&unknown_body, &unknown_answer, &view),
+            None
+        );
+
+        let bad_body = b"{not-json";
+        let bad_answer = dispatch(bad_body, "tools/list", None);
+        assert_eq!(
+            classify_response_diagnostic(bad_body, &bad_answer, &view),
+            None
+        );
+    }
 
     #[test]
     fn a_refusal_is_the_rest_rows_status_and_error_body() {
