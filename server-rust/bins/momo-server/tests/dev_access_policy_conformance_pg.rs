@@ -2519,6 +2519,7 @@ async fn the_guest_toggle_refuses_guest_connections_from_the_next_request() {
     );
     let mcp = w.mcp_rpc(&guest_card.secret, "tools/list", json!({})).await;
     assert_eq!(mcp.status, 403, "{}", mcp.text());
+    assert_eq!(mcp.json()["error"]["code"], "dev_access_denied");
     expect_code(
         &w.issue_card(&guest, "유진-새로", &read_only_scopes()).await,
         403,
@@ -2546,6 +2547,8 @@ async fn the_guest_toggle_refuses_guest_connections_from_the_next_request() {
         200,
         "the same guest card works again",
     );
+    let tools = mcp_tool_names(&w.mcp_rpc(&guest_card.secret, "tools/list", json!({})).await);
+    assert!(tools.contains("oort_me_read"));
 
     // A removed guest reads nothing (the door's own predicate).
     sqlx::query("UPDATE member SET deleted_at = now() WHERE workspace_id = $1 AND id = $2")
@@ -2568,6 +2571,120 @@ async fn the_guest_toggle_refuses_guest_connections_from_the_next_request() {
         401,
         "a removed guest's channel list",
     );
+}
+
+/// D16 · D29 (#7447): the caller's policy and own list distinguish a pause from revocation.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7447)"]
+async fn guest_pause_keeps_own_ids_until_deleted_or_the_workspace_switch_is_off() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "owner").await;
+    let guest = w.person("guest", "guest").await;
+    let member = w.person("member", "member").await;
+    let scopes = read_only_scopes();
+    let kept = w.must_issue_card(&guest, "keep", &scopes).await;
+    let removed = w.must_issue_card(&guest, "remove", &scopes).await;
+    let regular = w.must_issue_card(&member, "regular", &scopes).await;
+
+    async fn check_mine(
+        w: &World,
+        who: &Person,
+        policy: &str,
+        guests_allowed: bool,
+        can_create: bool,
+        ids: &[Uuid],
+    ) {
+        let view = w.get_policy(who).await;
+        expect_status(&view, 200, "read caller policy");
+        let view = view.json();
+        assert_eq!(view["policy"], policy);
+        assert_eq!(view["guestsAllowed"], guests_allowed);
+        assert_eq!(view["canCreate"], can_create);
+
+        let list = w.get_as(&who.jwt, &dev_path(w.ws, "/credentials")).await;
+        expect_status(&list, 200, "list my connections");
+        let body = list.json();
+        let rows = body["credentials"].as_array().expect("credentials");
+        assert_eq!(rows.len(), ids.len());
+        for id in ids {
+            assert!(rows
+                .iter()
+                .any(|row| row["id"] == json!(id) && row["memberId"] == json!(who.id)));
+        }
+    }
+
+    let both = [kept.id, removed.id];
+    check_mine(&w, &guest, "members", true, true, &both).await;
+    expect_status(&w.whoami(&kept.secret).await, 200, "before pause");
+    let pause = w
+        .patch_policy(&owner.jwt, json!({"guestsAllowed": false}))
+        .await;
+    expect_status(&pause, 200, "pause guests");
+    assert_eq!(pause.json()["revokedTokens"], 0);
+    check_mine(&w, &guest, "members", false, false, &both).await;
+    check_mine(&w, &member, "members", false, true, &[regular.id]).await;
+    expect_code(
+        &w.whoami(&kept.secret).await,
+        403,
+        "dev_access_denied",
+        "paused",
+    );
+
+    for (id, status) in [(regular.id, 404), (removed.id, 200)] {
+        let reply = w
+            .send(
+                Method::DELETE,
+                &dev_path(w.ws, &format!("/credentials/{id}")),
+                Some(&guest.jwt),
+                None,
+            )
+            .await;
+        expect_status(&reply, status, "guest deleting during pause");
+        if id == removed.id {
+            assert_eq!(reply.json()["revokedNow"], true);
+        }
+    }
+    check_mine(&w, &guest, "members", false, false, &[kept.id]).await;
+    expect_status(
+        &w.whoami(&regular.secret).await,
+        200,
+        "member still admitted",
+    );
+
+    let resume = w
+        .patch_policy(&owner.jwt, json!({"guestsAllowed": true}))
+        .await;
+    expect_status(&resume, 200, "resume guests");
+    check_mine(&w, &guest, "members", true, true, &[kept.id]).await;
+    let restored = w.whoami(&kept.secret).await;
+    expect_status(&restored, 200, "guest admitted again");
+    assert_eq!(restored.json()["id"], json!(kept.id));
+    expect_status(
+        &w.whoami(&removed.secret).await,
+        401,
+        "deleted stays revoked",
+    );
+
+    // Narrow the switch while the guest is already paused. Both remaining cards must end.
+    let pause = w
+        .patch_policy(&owner.jwt, json!({"guestsAllowed": false}))
+        .await;
+    expect_status(&pause, 200, "pause guests again");
+    assert_eq!(pause.json()["revokedTokens"], 0);
+    let off = w.patch_policy(&owner.jwt, json!({"policy": "off"})).await;
+    expect_status(&off, 200, "turn off all connections");
+    assert_eq!(off.json()["revokedTokens"], 2);
+    check_mine(&w, &guest, "off", false, false, &[]).await;
+    let reopen = w
+        .patch_policy(
+            &owner.jwt,
+            json!({"policy": "members", "guestsAllowed": true}),
+        )
+        .await;
+    expect_status(&reopen, 200, "reopen");
+    check_mine(&w, &guest, "members", true, true, &[]).await;
+    expect_status(&w.whoami(&kept.secret).await, 401, "revoked by off");
 }
 
 /// 증보 D13: narrowing `members -> admins` sweeps a guest's connections too, in the same
