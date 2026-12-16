@@ -2,7 +2,7 @@
 
 - **작성일**: 2026-12-16 (`track/engine`, 기준 `adbc536dc`; UXUI 트랙 `#7187` 대조 기준 `origin/track/uxui@465a4ad69`)
 - **계획 칸**: `mcp-E9` (묶음 `v0.1.48`, `docs/planning/ENGINE_HANDOFF.md` **A-53**)
-- **근거 결정**: [ADR-0190](../adr/0190-local-terminal-lane.md) 증보 2026-12-11 **D3-j · D3-k 1~6 · 허락 화면 1~2** (Accepted 2026-12-15, 채택 `#7444`), [ADR-0216](../adr/0216-oort-cli-terminal-access.md) 증보 D30 · I-15 · T30, [ADR-0228](../adr/0228-agent-execution-model-access-and-vault.md) 증보 2026-12-10 A2 · A6
+- **근거 결정**: [ADR-0190](../../adr/0190-local-terminal-lane.md) 증보 2026-12-11 **D3-j · D3-k 1~6 · 허락 화면 1~2** (Accepted 2026-12-15, 채택 `#7444`), [ADR-0216](../../adr/0216-oort-cli-terminal-access.md) 증보 D30 · I-15 · T30, [ADR-0228](../../adr/0228-agent-execution-model-access-and-vault.md) 증보 2026-12-10 A2 · A6
 - **화면 장면**: Claude Code S12 (12-15 확정 · 이 칸의 화면 변경은 없음)
 - **범위 밖 (Out of scope)**: 경로를 서버에 보내기 · 앱 셸 프로덕션 구현 · 자동 실행
 
@@ -33,7 +33,7 @@
 - `detect_hosted_agents`: `{ id, bundlePresent, processRunning }` — 경로 미제공.
 - `agent_port_device`: `{ deviceId, deviceLabel }` — 경로 미제공.
 - `agent_port_connect`: `{ outcome: "connected" } | { outcome: "manual", reason }` — 내부에서 `find_on_path("claude", ...)`와 `current_exe()` → `canonicalize` → `helper_location_ok`를 쓰나 웹뷰에 경로를 돌려주지 않음.
-- `work_host_status`: `adapters: [{ key, executable, found }]` — `executable`은 `"claude-agent-acp"` 같은 고정 이름 리터럴일 뿐 실제 절대 경로가 아니며 D3-j와 무관.
+- `work_host_status`: `adapters: [{ key, executable, found }]` — `ADAPTERS`(`claude-agent-acp`, `codex-acp`)를 `harness_path::find_on_path`로 조회해 **어댑터를 찾았을 때(`found: true`)는 ACP 어댑터의 절대 경로**를, **못 찾았을 때(`found: false`)만 고정 이름(`"claude-agent-acp"`, `"codex-acp"`)**을 반환한다(`work_host.rs:63-67,135-141,310-324,729-735,1315-1316`). 이 값은 원격 작업용 ACP 어댑터 경로이며 S12의 `claude` 도구 실행 파일 경로나 서명된 앱 안의 `oort` 헬퍼 경로로 쓸 수 없으므로, 두 경로를 제공할 맥 셸 보완이 필요하다는 결론은 그대로다.
 
 ---
 
@@ -56,6 +56,8 @@
 | 실제 실행된 바이너리 (`agent_port::connect` 실행 시 가짜 `claude`가 기록한 `$0`) | `<sandbox>/bin-first/claude` | **표시 경로와 바이트 단위 일치** · `bin-second/claude` 실행 0건 |
 | 헬퍼 경로 (`add-json`의 `headersHelper` 앞머리) | `<sandbox>/TestOort.app/Contents/MacOS/oort` (또는 `0700` 폴더의 `oort`) | **도구 실행 파일 경로와 서로 다른 별개 경로** (`headersHelper`에 `claude` 경로 혼입 0건) |
 | 기존 탐색 응답 (`harness_status::probe_one` JSON) | `{"id":"claude","installed":true,"auth":"logged_in"}` | 키 정확히 3개 — **경로 키 0개** (선행 셸 보완 필요 근거) |
+
+> 대조 범위: 위 시험은 미리보기와 실행 사이 두 파일이 그대로인 정적 1건 대조다(`agent_port.rs:1474-1560`). 검색 경로 순서가 바뀌어 같은 함수를 다시 불렀을 때 첫 파일이 달라지는 경우(`harness_path.rs:107-129,158-177`)는 §6의 셸 보관 · 재대조 기준으로 차단하며, 그 드리프트 양상은 `re_resolving_claude_on_changed_search_dirs_shifts_target_unless_compared_to_stored_preview` 시험으로 고정하고 셸 구현 이슈에서 「미리보기-확인 경로 동일(양성) vs 경로 변경 · 기록 없음(음성)」 짝 시험으로 마감한다.
 
 ---
 
@@ -90,6 +92,7 @@
 | **유효하지 않은 헬퍼 경로 — 금지 문자** (공백·`'`·`"`·`$`·`` ` ``·`;`·`/../`) | `helper_path_chars_ok` (`[A-Za-z0-9/._-]` 닫힌 문자집합) | `false` → `manual` (`helper_path_not_allowed`) | Claude Code가 셸 명령처럼 해석할 위험 차단 |
 | **유효하지 않은 헬퍼 경로 — 심볼릭 링크 · 쓰기 가능 권한 · 비허용 위치** | `helper_location_ok` (`symlink_metadata`, `mode & 0o022 == 0`, `.app/Contents/MacOS/` 조상 폴더 검사 또는 본인 `0700` 폴더) | `false` → `manual` (`helper_path_not_allowed`) | 타 계정·느슨한 폴더의 바이너리 바꿔치기 차단 |
 | **D3-j 추가 사전 차단** (옛 정리 표식 `legacy-retired-v1` 없음 · 비루프백 평문 `http` 오리진) | D3-j 실행 전 판정(ADR-0190 656·671행) | `manual` | 연결 생성 전 차단 |
+| **D3-j 미리보기 기록 없음 · 경로 변경** (미리보기와 확인 사이 `executablePath` 또는 `helperPath` 불일치) | D3-j 확인 시 셸 보관 미리보기 대조(§6.3, ADR-0190 643·671·689~690행) | `manual` (`preview_missing` / `preview_path_changed`) | 연결 생성 0 · CLI 실행 0 · 화면에서 경로를 돌려받지 않음 |
 
 ### 5.2 서버 수집 0건 · 화면 입력 필드 0개
 - **서버 수집 0건**: `server-rust/`와 `docs/api/openapi.yaml` 전수 확인 결과, 로컬 도구 실행 파일 경로 · 헬퍼 경로 · `headersHelper` 문자열을 받거나 저장하는 라우트 · DTO 필드 · DB 열은 **0개**다. 향후 D3-j 연결 생성(`POST /v1/workspaces/{ws}/dev-access/credentials` 등 기존 연결 만들기 길)에도 로컬 경로를 싣지 않는다.
@@ -109,10 +112,15 @@
      1. `claude` 경로 = `harness_path::find_on_path("claude", &harness_path::current_search_path())`
      2. 헬퍼 경로 = `std::env::current_exe()` → `std::fs::canonicalize()` → `helper_location_ok(&exe, current_uid())`
      3. 앱이 연 서버 오리진 검증(`https` 또는 루프백 `http` → `<origin>/v1/mcp/me`) 및 옛 정리 표식(`legacy-retired-v1`) 확인
+   - 셸 보관(미리보기 핀): 모두 통과하면 **셸 내부 상태에 해당 미리보기의 두 검증 경로 `(executablePath, helperPath)`를 보관**한다. 실패한 미리보기는 기존 보관 기록을 비워 오래된 경로가 남지 않게 한다.
    - 출력:
      - 모두 통과: `{ outcome: "ready", tool: "claude_code", executablePath, helperPath, commandPreview }` — `commandPreview`는 D3-j 1번 줄(`"<executablePath>" mcp add-json --scope user oort '{"type":"http","url":"<origin>/v1/mcp/me","headersHelper":"<helperPath> me <connection-id>"}'`)의 표시용 구조(비밀 0글자, 연결 id는 고정 자리표시).
      - 하나라도 실패: `{ outcome: "manual", reason }` (`cli_missing` | `helper_path_not_allowed` | `endpoint_not_allowed` | `legacy_not_retired` | `unsupported_platform` | `unsupported_tool`). 경로 필드 없음, 예시 경로 대체 금지.
-3. **실행 시 재해석 · 일치 검증**: 사람이 허락 화면의 「연결」을 누른 뒤 실제 D3-j 1번 줄을 실행할 때도 **같은 단일 해석기**로 `executablePath`와 `helperPath`를 다시 검증한다. 그 사이 파일이 사라졌거나 헬퍼 경로 규칙이 깨졌으면 연결을 만들기 전에 `manual`로 닫는다(표시 경로와 다른 임의 바이너리로 떨어지거나 예시 경로로 대체하지 않는다).
+3. **확인 시 보관 경로 재대조 · 일치 검증**: `harness_path::find_on_path`를 같은 인자로 다시 불러도 그사이 검색 순서상 앞 폴더에 새 파일이 생기거나 첫 파일이 사라져 뒤 폴더로 밀리면 반환 경로가 바뀔 수 있다(`harness_path.rs:107-129,158-177`). 따라서 사람이 허락 화면의 「연결」을 눌러 확인 명령을 부를 때, **연결을 만들기 전과 CLI 1번 줄을 실행하기 전**에(ADR-0190 671·689~690행) 아래 대조를 반드시 거친다:
+   - **화면에서 경로를 돌려받지 않는다.** 확인 명령의 웹뷰 입력은 `{ tool: "claude_code" }` 하나(`#[serde(deny_unknown_fields)]`)를 유지한다(ADR-0190 643행).
+   - 셸은 **보관해 둔 해당 미리보기의 `(executablePath, helperPath)` 기록을 꺼내**(1회 소비) 같은 단일 해석기로 다시 구한 `(executablePath, helperPath)`와 각각 정확히 대조한다.
+   - **보관 기록이 없거나**, 다시 구한 검증이 실패했거나, **두 경로 중 하나라도 보관 값과 달라졌으면** 서버 연결 생성(서버 호출 0건)과 CLI 실행(실행 0건)을 모두 즉시 멈추고 `manual`(`preview_missing` | `preview_path_changed` | 해당 실패 사유)로 닫는다. 다른 검색 순서의 바이너리로 넘어가거나 예시 경로로 대체하지 않는다.
+   - 셸 구현 이슈에서는 미리보기-확인 사이 ① 두 경로 동일(양성), ② 미리보기 기록 없음(음성), ③ `executablePath` 변경(앞 폴더 새 파일 가로채기 · 첫 파일 삭제 후 뒤 폴더 낙하)(음성), ④ `helperPath` 변경(음성)을 짝으로 시험한다.
 4. **D3-k 1~10 및 실기기 조건 보존**: 허용 목록 정확히 2줄(D3-h와 별도 카운트), `Stdio::null()` + 종료 코드만, 연결 값의 argv/env/로그/설정 파일 0, 도구 호출(`tools/call`) 401 실기기 확인 전 D3-j 미개방(ADR-0190 626행)을 모두 유지한다.
 
 ---
@@ -123,4 +131,4 @@
   - 실제 서명된 macOS `.app` 번들(`/Applications/oort.app/Contents/MacOS/oort`)에서의 `std::env::current_exe()` + `canonicalize` + `helper_location_ok` 실기기 실행(단위 시험은 임시 샌드박스 `.app/Contents/MacOS/oort`로 검증).
   - 실제 `claude` 바이너리(2.1.327 이후 최신 판)와 팀 서버 `/v1/mcp/me` 간 도구 호출 401 왕복(ADR-0190 724행 그대로 구현 칸 완료 조건으로 유지).
   - `#7187` 4도구 탐색 코드(`origin/track/uxui@465a4ad69`)가 `track/engine`과 병합된 트리에서의 동시 실행(`track/engine`에는 아직 승격·동기화 전).
-- **되돌리기**: 이 계약 문서, `docs/planning/ENGINE_HANDOFF.md`의 `A-53` 행, 그리고 `clients/desktop/src-tauri/src/agent_port.rs`의 단위 시험 3건을 제거하면 이전 상태로 복귀한다. 프로덕션 코드 · DB 스키마 · OpenAPI 변경은 0건이다.
+- **되돌리기**: 이 계약 문서, `docs/planning/ENGINE_HANDOFF.md`의 `A-53` 행, 그리고 `clients/desktop/src-tauri/src/agent_port.rs`의 단위 시험 6건을 제거하면 이전 상태로 복귀한다. 프로덕션 코드 · DB 스키마 · OpenAPI 변경은 0건이다.

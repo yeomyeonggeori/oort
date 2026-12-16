@@ -1714,6 +1714,133 @@ mod tests {
                 );
             }
         }
+
+        // #7451 (보안 검수 1차 수리): `work_host_status`가 쓰는 `work_host::find_adapters`는
+        // 어댑터를 찾으면 ACP 어댑터 절대 경로를, 못 찾을 때만 고정 이름을 반환한다.
+        // 이 값은 S12의 `claude` 실행 파일이나 앱 헬퍼 경로로 쓸 수 없다.
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn work_host_status_adapters_return_absolute_acp_path_when_found_and_literal_when_missing()
+        {
+            let sandbox = Sandbox::new("work-host-adapters", 0, false);
+            let bin = sandbox.root.join("adapters-bin");
+            std::fs::create_dir_all(&bin).unwrap();
+
+            let claude_acp = bin.join("claude-agent-acp");
+            let claude_cli = bin.join("claude");
+            for file in [&claude_acp, &claude_cli] {
+                std::fs::write(file, "#!/bin/sh\nexit 0\n").unwrap();
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+
+            let search_path = std::env::join_paths([&bin]).unwrap();
+            let adapters = crate::work_host::find_adapters(&search_path);
+
+            let claude = adapters
+                .iter()
+                .find(|adapter| adapter.key == "claude")
+                .expect("claude adapter entry");
+            assert!(claude.found);
+            assert!(Path::new(&claude.executable).is_absolute());
+            assert_eq!(PathBuf::from(&claude.executable), claude_acp);
+            assert_ne!(PathBuf::from(&claude.executable), claude_cli);
+            assert_ne!(PathBuf::from(&claude.executable), sandbox.exe);
+
+            let codex = adapters
+                .iter()
+                .find(|adapter| adapter.key == "codex")
+                .expect("codex adapter entry");
+            assert!(!codex.found);
+            assert_eq!(codex.executable, "codex-acp");
+        }
+
+        // #7451 (보안 검수 1차 수리): 같은 `find_on_path`를 다시 불러도 검색 순서상
+        // 앞 폴더에 새 파일이 생기거나 첫 파일이 사라지면 반환 경로가 바뀐다.
+        // 따라서 셸이 미리보기의 두 경로를 보관하고 확인 시 기록 부재·경로 불일치를
+        // 연결 생성과 CLI 실행 전에 차단해야 한다.
+        #[test]
+        fn re_resolving_claude_on_changed_search_dirs_shifts_target_unless_compared_to_stored_preview(
+        ) {
+            let sandbox = Sandbox::new("preview-drift", 0, false);
+            let bin_first = sandbox.root.join("bin-first");
+            let bin_second = sandbox.root.join("bin-second");
+            std::fs::create_dir_all(&bin_first).unwrap();
+            std::fs::create_dir_all(&bin_second).unwrap();
+
+            let executed = sandbox.root.join("executed.txt");
+            let decoy_hit = sandbox.root.join("decoy.txt");
+            let first_claude = bin_first.join("claude");
+            let second_claude = bin_second.join("claude");
+            let write_stub = |path: &Path, marker: &Path| {
+                let script = format!("#!/bin/sh\necho hit > '{}'\nexit 0\n", marker.display());
+                std::fs::write(path, script).unwrap();
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            };
+            write_stub(&first_claude, &executed);
+            write_stub(&second_claude, &decoy_hit);
+
+            let search_path = std::env::join_paths([&bin_first, &bin_second]).unwrap();
+            let matches_stored_preview =
+                |stored: Option<&(PathBuf, PathBuf)>, search: &OsString, helper: &Path| -> bool {
+                    let Some((expected_cli, expected_helper)) = stored else {
+                        return false;
+                    };
+                    let Some(current_cli) = harness_path::find_on_path("claude", search) else {
+                        return false;
+                    };
+                    &current_cli == expected_cli && helper == expected_helper.as_path()
+                };
+
+            let preview_pair = (
+                harness_path::find_on_path("claude", &search_path).expect("first claude"),
+                sandbox.exe.clone(),
+            );
+            assert_eq!(preview_pair.0, first_claude);
+            assert!(matches_stored_preview(
+                Some(&preview_pair),
+                &search_path,
+                &sandbox.exe
+            ));
+
+            // 1. Missing stored preview record or changed helper path is refused.
+            assert!(!matches_stored_preview(None, &search_path, &sandbox.exe));
+            let drifted_helper = sandbox.root.join("other/oort");
+            assert!(!matches_stored_preview(
+                Some(&preview_pair),
+                &search_path,
+                &drifted_helper
+            ));
+
+            // 2. First binary disappears -> re-calling find_on_path falls through to bin-second.
+            std::fs::remove_file(&first_claude).unwrap();
+            assert_eq!(
+                harness_path::find_on_path("claude", &search_path),
+                Some(second_claude.clone())
+            );
+            assert!(
+                !matches_stored_preview(Some(&preview_pair), &search_path, &sandbox.exe),
+                "falling through to a later PATH entry must not match the stored preview"
+            );
+
+            // 3. New earlier binary appears -> re-calling find_on_path shifts from bin-second to bin-first.
+            let second_preview = (
+                harness_path::find_on_path("claude", &search_path).expect("second claude"),
+                sandbox.exe.clone(),
+            );
+            assert_eq!(second_preview.0, second_claude);
+            write_stub(&first_claude, &executed);
+            assert_eq!(
+                harness_path::find_on_path("claude", &search_path),
+                Some(first_claude.clone())
+            );
+            assert!(
+                !matches_stored_preview(Some(&second_preview), &search_path, &sandbox.exe),
+                "an earlier PATH entry shadowing the previewed binary must not pass confirmation"
+            );
+            assert!(!executed.exists());
+            assert!(!decoy_hit.exists());
+            assert!(!sandbox.argv.exists());
+        }
     }
 
     // #7451 (mcp-E9, ADR-0190 D3-k 2): 화면 요청이 실행 파일 경로 · 헬퍼 경로 ·
@@ -1741,6 +1868,59 @@ mod tests {
             assert!(
                 serde_json::from_value::<ConnectRequest>(payload).is_err(),
                 "request with {forbidden_key} must be rejected"
+            );
+        }
+    }
+
+    // #7451 (보안 검수 1차 수리): 계약 문서의 상대 마크다운 링크가 모두 실제 파일로
+    // 열리는지 고정해 깨진 근거 링크(`../adr/...`) 재발을 막는다.
+    #[test]
+    fn install_consent_contract_relative_markdown_links_resolve_to_existing_files() {
+        let doc_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../docs/planning/handoffs/2026-12-16-7451-install-consent-executable-path-contract.md",
+        );
+        let content = std::fs::read_to_string(&doc_path).expect("contract doc must exist");
+        let doc_dir = doc_path.parent().expect("contract doc parent dir");
+
+        let mut links = Vec::new();
+        let mut rest = content.as_str();
+        while let Some(open) = rest.find("](") {
+            let after = &rest[open + 2..];
+            let Some(close) = after.find(')') else {
+                break;
+            };
+            let target = after[..close].trim();
+            if !target.is_empty()
+                && !target.starts_with("http://")
+                && !target.starts_with("https://")
+                && !target.starts_with('#')
+            {
+                let file_part = target.split('#').next().unwrap_or(target);
+                links.push(file_part.to_string());
+            }
+            rest = &after[close + 1..];
+        }
+
+        assert!(
+            links.len() >= 3,
+            "expected at least the 3 ADR links, found: {links:?}"
+        );
+        for expected in [
+            "../../adr/0190-local-terminal-lane.md",
+            "../../adr/0216-oort-cli-terminal-access.md",
+            "../../adr/0228-agent-execution-model-access-and-vault.md",
+        ] {
+            assert!(
+                links.iter().any(|link| link == expected),
+                "missing expected ADR link {expected} in {links:?}"
+            );
+        }
+        for link in &links {
+            let resolved = doc_dir.join(link);
+            assert!(
+                resolved.is_file(),
+                "broken relative link in contract doc: {link} -> {}",
+                resolved.display()
             );
         }
     }
