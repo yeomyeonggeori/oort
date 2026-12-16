@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseInboxPage } from "@momo/core/features/inbox/serverInbox";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
-import type { Channel, Member, ReadState } from "@momo/core/lib/api";
+import { ApiError, type Channel, type Member, type ReadState } from "@momo/core/lib/api";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
@@ -509,5 +509,102 @@ describe("InboxRoute + useMailbox + useChannels: High 2 (r3) 응답 순서 무�
       "공개 채널 유지 미리보기"
     );
     expect(el.querySelector(`[data-entry-key="inbox:${ITEM_PUB}"]`)).not.toBeNull();
+  });
+
+  it("High 1 (r4): 같은 InboxRoute 화면에서 전체 조회가 403 거절되거나 재알림 없는 빈 첫 쪽을 받은 뒤 멘션 탭으로 옮겨도 이전 비공개 재알림·미리보기를 보이지 않고 재허용 시 복원한다", async () => {
+    const now = Date.now();
+    type Mode = "ok" | "forbid" | "empty";
+    let mode: Mode = "ok";
+    let firstPageCalls = 0;
+
+    api.listChannels.mockResolvedValue([CHANNEL_PUB, CHANNEL_PRIV]);
+    api.fetchInbox.mockImplementation(async (_ws: string, q: { limit?: number; cursor?: string }) => {
+      if (q.limit === 1) {
+        return parseInboxPage({ items: [], nextCursor: null, unreadCount: 3 });
+      }
+      if (q.cursor === undefined) firstPageCalls += 1;
+      if (mode === "forbid") {
+        throw new ApiError(403, "forbidden");
+      }
+      if (mode === "empty") {
+        return parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 });
+      }
+      return makeInboxResponse(now, { includePrivate: true });
+    });
+
+    const clickTab = async (el: HTMLElement, tabId: string) => {
+      const btn = el.querySelector<HTMLElement>(`#${tabId}`);
+      expect(btn).not.toBeNull();
+      await act(async () => {
+        btn?.click();
+      });
+      await settle();
+    };
+
+    // 1. 같은 화면에서 전체 · 멘션 탭 모두 정상으로 재알림 캐시를 채운 뒤 전체로 돌아온다.
+    const el = await mountRoute("/inbox?filter=all");
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+    expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
+
+    await clickTab(el, "inbox-tab-mention");
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+    expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
+
+    await clickTab(el, "inbox-tab-all");
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+
+    // 2. 전체 조회만 403 거절(채널 목록은 계속 성공).
+    mode = "forbid";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inbox", WS, "all"], exact: true });
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
+    expect(el.textContent).toContain("공개 채널 유지 미리보기");
+
+    // 같은 화면에서 멘션 탭으로 옮겨도 비공개 재알림·미리보기가 돌아오지 않고 새로 확인한다.
+    const callsBeforeMention403 = firstPageCalls;
+    await clickTab(el, "inbox-tab-mention");
+    expect(firstPageCalls).toBeGreaterThan(callsBeforeMention403);
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
+    expect(el.textContent).toContain("공개 채널 유지 미리보기");
+
+    // 재허용 후 다시 읽으면 복원된다.
+    mode = "ok";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inbox", WS, "mention"], exact: true });
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+    expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
+
+    // 3. 전체에서 재알림 없는 빈 첫 쪽 + 안 읽은 수 0을 200으로 받은 뒤 멘션 탭으로 전환.
+    await clickTab(el, "inbox-tab-all");
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+
+    mode = "empty";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inbox", WS, "all"], exact: true });
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
+
+    const callsBeforeMentionEmpty = firstPageCalls;
+    await clickTab(el, "inbox-tab-mention");
+    expect(firstPageCalls).toBeGreaterThan(callsBeforeMentionEmpty);
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
+
+    // 재허용 후 다시 읽으면 복원된다.
+    mode = "ok";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inbox", WS, "mention"], exact: true });
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
+    expect(el.textContent).toContain("비공개 채널 재알림 미리보기");
   });
 });

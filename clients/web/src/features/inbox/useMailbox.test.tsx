@@ -1481,4 +1481,169 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
       )
     ).toBe(false);
   });
+
+  it("High 1 (r4): 같은 화면에서 전체 조회가 403 거절되거나 재알림 없는 빈 첫 쪽을 받으면 15초 안 멘션 전환 시 이전 비공개 재알림과 미리보기를 숨기고 재확인 후에만 복원한다", async () => {
+    const now = Date.now();
+    type InboxMode = "ok" | "forbid" | "empty" | "hold_ok" | "hold_empty";
+    let inboxMode: InboxMode = "ok";
+    let releaseHeld: (() => void) | null = null;
+    let firstPageCalls = 0;
+
+    const emptyPage = () =>
+      parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 });
+
+    const syncChannels = () => {
+      const list = [
+        { id: CH, name: "agent-lab" },
+        { id: CH_PRIV, name: "private-room" },
+      ];
+      channelsValue.groups = { channels: list, dms: [{ id: DM, name: null }] };
+      channelsValue.data = [...list, { id: DM, name: null }];
+      channelsValue.isPending = false;
+      channelsValue.isError = false;
+    };
+    syncChannels();
+    channelsValue.refetch = vi.fn(async () => {
+      syncChannels();
+      return { isError: false };
+    });
+
+    api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number; cursor?: string }) => {
+      if (q.limit === 1) {
+        return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 3 }));
+      }
+      if (q.cursor === undefined) firstPageCalls += 1;
+      if (inboxMode === "forbid") {
+        return Promise.reject(new ApiError(403, "forbidden"));
+      }
+      if (inboxMode === "empty") {
+        return Promise.resolve(emptyPage());
+      }
+      if (inboxMode === "hold_ok") {
+        return new Promise((resolve) => {
+          releaseHeld = () => resolve(makeRenotifyPage(now));
+        });
+      }
+      if (inboxMode === "hold_empty") {
+        return new Promise((resolve) => {
+          releaseHeld = () => resolve(emptyPage());
+        });
+      }
+      return Promise.resolve(makeRenotifyPage(now));
+    });
+
+    const current = (): Mailbox | null => latest;
+
+    // 1. 같은 화면·온라인 상태에서 all · mention 캐시를 15초 안에 모두 채운다.
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    await render("mention");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 2. all 새로고침: 채널 확인은 성공하고 받은편지함은 403 거절.
+    inboxMode = "forbid";
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("all");
+    expect(current()?.error).toBe(true);
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.serverUnreadCount).toBe(3);
+
+    // 같은 화면에서 mention으로 전환(화면 닫기·연결 끊김 없음): 옛 코드는 첫 쪽 요청 없이 이전 재알림과 미리보기를 되살렸다.
+    const callsAfterAll403 = firstPageCalls;
+    await render("mention");
+    expect(firstPageCalls).toBeGreaterThan(callsAfterAll403);
+    expect(current()?.error).toBe(true);
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.serverUnreadCount).toBe(3);
+
+    // mention 새로 허용 응답 → 복원.
+    inboxMode = "ok";
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("mention");
+    expect(current()?.error).toBe(false);
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // all도 다시 허용 상태로 맞춘 뒤, all 403 후 mention 새 확인 응답이 대기 중일 때도 숨김·일반 줄·읽음 수 유지 확인.
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    inboxMode = "forbid";
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("all");
+    expect(current()?.mentionRenotify).toBeNull();
+
+    const callsBeforeHold = firstPageCalls;
+    inboxMode = "hold_ok";
+    await render("mention");
+    expect(firstPageCalls).toBeGreaterThan(callsBeforeHold);
+    expect(releaseHeld).not.toBeNull();
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.serverUnreadCount).toBe(3);
+
+    await act(async () => {
+      releaseHeld?.();
+      releaseHeld = null;
+    });
+    await render("mention");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    // 3. 403 대신 all이 재알림 없는 빈 첫 쪽 + 안 읽은 수 0을 정상(200)으로 받은 경우.
+    inboxMode = "ok";
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+
+    inboxMode = "empty";
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("all");
+    expect(current()?.error).toBe(false);
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBe(0);
+
+    // 같은 화면에서 mention으로 전환: 새 확인 전에는 이전 비공개 재알림과 미리보기를 숨기고 일반 줄·읽음 수는 유지.
+    const callsAfterAllEmpty = firstPageCalls;
+    inboxMode = "hold_empty";
+    await render("mention");
+    expect(firstPageCalls).toBeGreaterThan(callsAfterAllEmpty);
+    expect(releaseHeld).not.toBeNull();
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
+    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.serverUnreadCount).toBe(3);
+
+    // mention 새 빈 응답 도착 후에도 계속 비노출.
+    await act(async () => {
+      releaseHeld?.();
+      releaseHeld = null;
+    });
+    await render("mention");
+    expect(current()?.mentionRenotify).toBeNull();
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBe(0);
+
+    // 새로 허용된 응답을 받으면 다시 보이고, all로 돌아가도 새 확인으로 복원된다.
+    inboxMode = "ok";
+    await act(async () => {
+      current()?.refetch();
+    });
+    await render("mention");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+    await render("all");
+    expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
+  });
 });

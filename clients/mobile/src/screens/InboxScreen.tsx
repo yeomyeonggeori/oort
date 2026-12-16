@@ -416,7 +416,10 @@ export default function InboxScreen({
         return false;
       }
       if (target !== null) {
-        if (item.messageId !== undefined && uuidEq(item.messageId, target.messageId)) {
+        const itemMessageId =
+          item.messageId ??
+          (item.key.startsWith('mention:') ? item.key.slice('mention:'.length) : undefined);
+        if (itemMessageId !== undefined && uuidEq(itemMessageId, target.messageId)) {
           return false;
         }
         if (suppressChannel && uuidEq(item.channelId, target.channelId)) {

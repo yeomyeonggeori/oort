@@ -29,6 +29,7 @@ import type {
 import {
   evaluateMentionRenotifyVisibility,
   excludeRenotifiedEntry,
+  isRenotifyVisibleInFilter,
   type RenotifyListExclusion,
 } from "@momo/core/features/timeline/mentionRenotify";
 import { mailboxSource } from "@momo/core/features/inbox/source";
@@ -194,6 +195,7 @@ interface InboxFirstPageVerification {
   readonly mountId: number;
   readonly filterKey: string;
   readonly epoch: number;
+  readonly renotifyEpoch: number;
   readonly requestGen: number;
 }
 
@@ -202,6 +204,62 @@ type VerifiedServerInboxPage = ServerInboxPage & {
 };
 
 let nextMailboxMountId = 0;
+
+function renotifyIdentityKey(renotify: ServerMentionRenotify | undefined): string | null {
+  if (renotify === undefined) return null;
+  return [
+    idKey(renotify.inboxItemId),
+    idKey(renotify.messageId),
+    idKey(renotify.channelId),
+    idKey(renotify.requesterMemberId),
+    renotify.requestedAtMs,
+    renotify.expiresAtMs,
+  ].join("|");
+}
+
+/**
+ * 같은 계정·공간·세대에서 현재 확인이 살아 있는 다른 재알림 표시 필터의 캐시된 재알림과
+ * 새 응답의 재알림이 달라졌는지(사라짐 포함) 확인한다(High 1 r4).
+ */
+function otherFilterHasConflictingRenotify(
+  client: ReturnType<typeof useQueryClient>,
+  workspaceId: string,
+  currentServerFilter: InboxServerFilter,
+  mountId: number,
+  epoch: number,
+  renotifyEpoch: number,
+  nextKey: string | null
+): boolean {
+  const entries = client.getQueriesData<
+    InfiniteData<VerifiedServerInboxPage, string | undefined>
+  >({
+    queryKey: ["inbox", workspaceId],
+  });
+  for (const [queryKey, data] of entries) {
+    const otherFilter = queryKey[2];
+    if (
+      typeof otherFilter !== "string" ||
+      otherFilter === currentServerFilter ||
+      !isRenotifyVisibleInFilter(otherFilter)
+    ) {
+      continue;
+    }
+    const otherFirstPage = data?.pages?.[0];
+    const otherVerify = otherFirstPage?.__firstPageVerification;
+    if (
+      otherVerify === undefined ||
+      otherVerify.mountId !== mountId ||
+      otherVerify.epoch !== epoch ||
+      otherVerify.renotifyEpoch !== renotifyEpoch
+    ) {
+      continue;
+    }
+    if (renotifyIdentityKey(otherFirstPage?.mentionRenotify) !== nextKey) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * 계정·공간별 확인된 접근 상실 채널 집합(소문자 `idKey`).
@@ -357,12 +415,16 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const mountId = mountIdRef.current;
   const [connectionEpoch, setConnectionEpoch] = useState(1);
   const connectionEpochRef = useRef(1);
+  const [renotifyEpoch, setRenotifyEpoch] = useState(1);
+  const renotifyEpochRef = useRef(1);
   const onlineRef = useRef(online);
   onlineRef.current = online;
   const prevOnlineRef = useRef(online);
   const onlineChanged = prevOnlineRef.current !== online;
   const accountScopeRef = useRef(currentAccountScope);
   accountScopeRef.current = currentAccountScope;
+  const currentFilterKeyRef = useRef("");
+  const prevFilterKeyRef = useRef("");
   const latestFilterGensRef = useRef<Map<string, number>>(new Map());
   const firstPageRequestGenSeqRef = useRef(0);
   const [channelsVerifiedState, setChannelsVerifiedState] = useState<{
@@ -375,7 +437,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   });
   const [channelsLatestGen, setChannelsLatestGen] = useState(0);
   const channelsRequestGenRef = useRef(0);
-  const reverifyInboxRequestedRef = useRef<Map<string, number>>(new Map());
+  const reverifyInboxRequestedRef = useRef<Map<string, string>>(new Map());
   const channelsReverifyRequestedEpochRef = useRef(0);
   const channelsInFlightGenRef = useRef(0);
   const [lostChannelsVersion, setLostChannelsVersion] = useState(0);
@@ -384,6 +446,8 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
       lastAccountScope.current = currentAccountScope;
       connectionEpochRef.current += 1;
       const nextEpoch = connectionEpochRef.current;
+      renotifyEpochRef.current += 1;
+      const nextRenotifyEpoch = renotifyEpochRef.current;
       latestFilterGensRef.current = new Map();
       const clearedChannels = { epoch: 0, gen: 0 };
       channelsVerifiedStateRef.current = clearedChannels;
@@ -392,6 +456,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
       channelsReverifyRequestedEpochRef.current = 0;
       channelsInFlightGenRef.current = 0;
       setConnectionEpoch(nextEpoch);
+      setRenotifyEpoch(nextRenotifyEpoch);
       setChannelsVerifiedState(clearedChannels);
       setChannelsLatestGen(0);
       queryClient.removeQueries({ queryKey: ["inbox"] });
@@ -433,24 +498,46 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const readStates = useReadStates(workspaceId);
   const serverFilter = toServerFilter(filter);
   const currentFilterKey = `${currentAccountScope}|${serverFilter}`;
+  currentFilterKeyRef.current = currentFilterKey;
   const query = useInfiniteQuery({
     queryKey: ["inbox", workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const startedEpoch = connectionEpochRef.current;
+      const startedRenotifyEpoch = renotifyEpochRef.current;
       const startedScope = `${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`;
       const startedFilterKey = `${startedScope}|${serverFilter}`;
       let reqGen = 0;
       if (pageParam === undefined) {
-        reverifyInboxRequestedRef.current.set(startedFilterKey, startedEpoch);
+        reverifyInboxRequestedRef.current.set(
+          startedFilterKey,
+          `${startedEpoch}:${startedRenotifyEpoch}`
+        );
         reqGen = ++firstPageRequestGenSeqRef.current;
         latestFilterGensRef.current.set(startedFilterKey, reqGen);
       }
-      const page = await fetchInbox(workspaceId, {
-        filter: serverFilter,
-        limit: PAGE_SIZE,
-        ...(pageParam === undefined ? {} : { cursor: pageParam }),
-      });
+      let page: ServerInboxPage;
+      try {
+        page = await fetchInbox(workspaceId, {
+          filter: serverFilter,
+          limit: PAGE_SIZE,
+          ...(pageParam === undefined ? {} : { cursor: pageParam }),
+        });
+      } catch (error) {
+        // 같은 계정·공간에서 받은편지함 조회가 거절·실패하면 다른 필터에 캐시된 재알림 확인도 즉시 무효화한다(High 1 r4).
+        if (startedScope === accountScopeRef.current) {
+          const nextRenotifyEpoch = renotifyEpochRef.current + 1;
+          renotifyEpochRef.current = nextRenotifyEpoch;
+          if (startedFilterKey === currentFilterKeyRef.current) {
+            reverifyInboxRequestedRef.current.set(
+              startedFilterKey,
+              `${connectionEpochRef.current}:${nextRenotifyEpoch}`
+            );
+          }
+          setRenotifyEpoch(nextRenotifyEpoch);
+        }
+        throw error;
+      }
       if (
         pageParam === undefined &&
         onlineRef.current &&
@@ -458,16 +545,43 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
         startedScope === accountScopeRef.current &&
         reqGen === latestFilterGensRef.current.get(startedFilterKey)
       ) {
-        const verifiedPage: VerifiedServerInboxPage = {
-          ...page,
-          __firstPageVerification: {
+        let verifiedRenotifyEpoch = startedRenotifyEpoch;
+        if (
+          verifiedRenotifyEpoch === renotifyEpochRef.current &&
+          isRenotifyVisibleInFilter(serverFilter) &&
+          otherFilterHasConflictingRenotify(
+            queryClient,
+            workspaceId,
+            serverFilter,
             mountId,
-            filterKey: startedFilterKey,
-            epoch: startedEpoch,
-            requestGen: reqGen,
-          },
-        };
-        return verifiedPage;
+            startedEpoch,
+            verifiedRenotifyEpoch,
+            renotifyIdentityKey(page.mentionRenotify)
+          )
+        ) {
+          // 더 최신 응답에서 재알림이 사라졌거나 바뀌었으면 다른 필터의 이전 확인도 무효화한다(High 1 r4).
+          const nextRenotifyEpoch = renotifyEpochRef.current + 1;
+          renotifyEpochRef.current = nextRenotifyEpoch;
+          verifiedRenotifyEpoch = nextRenotifyEpoch;
+          reverifyInboxRequestedRef.current.set(
+            startedFilterKey,
+            `${startedEpoch}:${nextRenotifyEpoch}`
+          );
+          setRenotifyEpoch(nextRenotifyEpoch);
+        }
+        if (verifiedRenotifyEpoch === renotifyEpochRef.current) {
+          const verifiedPage: VerifiedServerInboxPage = {
+            ...page,
+            __firstPageVerification: {
+              mountId,
+              filterKey: startedFilterKey,
+              epoch: startedEpoch,
+              renotifyEpoch: verifiedRenotifyEpoch,
+              requestGen: reqGen,
+            },
+          };
+          return verifiedPage;
+        }
       }
       return page;
     },
@@ -536,6 +650,8 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     }
   }, [channelsQuery.isError]);
 
+  const effectiveRenotifyEpoch = Math.max(renotifyEpoch, renotifyEpochRef.current);
+  const currentInboxVerifyToken = `${connectionEpoch}:${effectiveRenotifyEpoch}`;
   const currentFirstPage = query.data?.pages[0] as VerifiedServerInboxPage | undefined;
   const firstPageVerify = currentFirstPage?.__firstPageVerification;
   const latestRequestedFilterGen = latestFilterGensRef.current.get(currentFilterKey) ?? 0;
@@ -546,18 +662,29 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     firstPageVerify.mountId === mountId &&
     firstPageVerify.filterKey === currentFilterKey &&
     firstPageVerify.epoch === connectionEpoch &&
+    firstPageVerify.renotifyEpoch === effectiveRenotifyEpoch &&
     latestRequestedFilterGen > 0 &&
     firstPageVerify.requestGen === latestRequestedFilterGen;
 
-  // 마운트(재진입)·필터 전환·재연결 시 현재 세대의 첫 쪽과 채널 확인이 아직 없으면
+  useEffect(() => {
+    if (prevFilterKeyRef.current !== currentFilterKey) {
+      if (prevFilterKeyRef.current !== "") {
+        reverifyInboxRequestedRef.current.delete(prevFilterKeyRef.current);
+      }
+      prevFilterKeyRef.current = currentFilterKey;
+    }
+  }, [currentFilterKey]);
+
+  // 마운트(재진입)·필터 전환·재연결·다른 필터 거절/재알림 소멸 시 현재 세대의 첫 쪽과 채널 확인이 아직 없으면
   // 캐시가 15초 안이어도 새 확인 요청을 보낸다(High 1).
   useEffect(() => {
     if (!online || accountSwitched) return;
     if (!inboxVerified) {
       if (surface.isError) {
         const surfaceKey = `${currentAccountScope}|__surface__`;
-        if (reverifyInboxRequestedRef.current.get(surfaceKey) !== connectionEpoch) {
-          reverifyInboxRequestedRef.current.set(surfaceKey, connectionEpoch);
+        const surfaceEpochToken = String(connectionEpoch);
+        if (reverifyInboxRequestedRef.current.get(surfaceKey) !== surfaceEpochToken) {
+          reverifyInboxRequestedRef.current.set(surfaceKey, surfaceEpochToken);
           void surface.refetch();
         }
       } else if (
@@ -569,9 +696,9 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
           queryKey: ["inbox", workspaceId, serverFilter],
           exact: true,
         }) === 0 &&
-        reverifyInboxRequestedRef.current.get(currentFilterKey) !== connectionEpoch
+        reverifyInboxRequestedRef.current.get(currentFilterKey) !== currentInboxVerifyToken
       ) {
-        reverifyInboxRequestedRef.current.set(currentFilterKey, connectionEpoch);
+        reverifyInboxRequestedRef.current.set(currentFilterKey, currentInboxVerifyToken);
         void query.refetch();
       }
     }
@@ -601,6 +728,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     currentAccountScope,
     currentFilterKey,
     connectionEpoch,
+    currentInboxVerifyToken,
     channelsQuery,
     startChannelsRefetch,
     channelsVerifiedState,

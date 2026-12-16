@@ -250,6 +250,8 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     inboxStatus?: number;
     omitRenotify?: boolean;
     omitPrivateItems?: boolean;
+    emptyInbox?: boolean;
+    gcTime?: number;
     multiPage?: boolean;
     page2Status?: number;
     holdInbox?: () => Promise<void> | null;
@@ -340,6 +342,9 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
         if (hold) await hold;
         if (world.inboxStatus && world.inboxStatus >= 400) {
           return json(world.inboxStatus, {error: {code: 'forbidden', message: 'forbidden'}});
+        }
+        if (world.emptyInbox) {
+          return json(200, {items: [], nextCursor: null, unreadCount: 0});
         }
         if (filterParam === 'dm') {
           return json(200, {items: [], nextCursor: null, unreadCount: 0});
@@ -482,8 +487,9 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     });
     (globalThis as {fetch?: unknown}).fetch = fetchMock;
 
+    const gcTime = world.gcTime ?? 0;
     const client = new QueryClient({
-      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+      defaultOptions: {queries: {retry: false, gcTime}, mutations: {retry: false, gcTime: 0}},
     });
     render(
       <QueryClientProvider client={client}>
@@ -788,5 +794,157 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     await waitFor(() => {
       expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
     });
+  });
+
+  it('invalidates cached renotify across filters on 403 rejection or empty all-page without leaving inbox, and restores on re-allow (High 1 r4)', async () => {
+    let holdInbox = false;
+    let releaseInbox: (() => void) | null = null;
+    const world: InboxWorld = {
+      renotifyChannelId: PRIVATE_CH,
+      includePrivateChannel: true,
+      inboxStatus: 200,
+      emptyInbox: false,
+      gcTime: 30_000,
+      holdInbox: () =>
+        holdInbox
+          ? new Promise<void>(resolve => {
+              releaseInbox = resolve;
+            })
+          : null,
+    };
+
+    const {inboxListQueries, client} = await mountInboxApp(world);
+    try {
+      fireEvent.press(await screen.findByTestId('tab-inbox'));
+
+      // 1. 같은 화면·온라인 상태에서 all · unread · mentions 칩의 재알림 캐시를 15초 안에 모두 채운다.
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      fireEvent.press(await screen.findByTestId('inbox-tab-unread'));
+      await waitFor(() => {
+        expect(inboxListQueries.filter(f => f === 'unread').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      fireEvent.press(await screen.findByTestId('inbox-tab-mentions'));
+      await waitFor(() => {
+        expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      fireEvent.press(await screen.findByTestId('inbox-tab-all'));
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+
+      // 2. all 당겨서 새로고침: 채널 확인은 성공하고 받은편지함은 403 거절.
+      world.inboxStatus = 403;
+      await act(async () => {
+        await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      });
+      expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+      // 같은 화면에서 mentions로 전환(화면 닫기·오프라인 없음): 이전 비공개 재알림·미리보기를 숨기고 새로 확인한다.
+      const mentionCallsBefore403Switch = inboxListQueries.filter(f => f === 'mention').length;
+      fireEvent.press(await screen.findByTestId('inbox-tab-mentions'));
+      await waitFor(() => {
+        expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThan(
+          mentionCallsBefore403Switch,
+        );
+      });
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+      // Wait for pull-to-refresh minimum visible window to finish before next refresh.
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
+      });
+
+      // mentions 재허용 응답 후 복원.
+      world.inboxStatus = 200;
+      await act(async () => {
+        await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+
+      // all · unread도 다시 허용 상태로 맞춘 뒤 all로 돌아간다.
+      fireEvent.press(await screen.findByTestId('inbox-tab-unread'));
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      fireEvent.press(await screen.findByTestId('inbox-tab-all'));
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
+      });
+
+      // 3. 403 대신 all이 재알림 없는 빈 첫 쪽 + 안 읽은 수 0을 정상(200)으로 받은 경우.
+      world.emptyInbox = true;
+      await act(async () => {
+        await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      });
+
+      // 같은 화면에서 unread로 전환: 새 확인 응답 대기 중에도 이전 재알림과 미리보기는 숨고 공개 일반 줄은 유지.
+      const unreadCallsBeforeEmptySwitch = inboxListQueries.filter(f => f === 'unread').length;
+      holdInbox = true;
+      fireEvent.press(await screen.findByTestId('inbox-tab-unread'));
+      await waitFor(() => {
+        expect(releaseInbox).not.toBeNull();
+        expect(inboxListQueries.filter(f => f === 'unread').length).toBeGreaterThan(
+          unreadCallsBeforeEmptySwitch,
+        );
+      });
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+      // 빈 응답 도착 후에도 계속 비노출.
+      holdInbox = false;
+      act(() => {
+        releaseInbox?.();
+        releaseInbox = null;
+      });
+      await waitFor(() => {
+        expect(screen.queryByText('@recipient 일반 멘션 테스트 문구')).toBeNull();
+      });
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+
+      // mentions로 전환해도 새 확인 요청을 보내고 이전 재알림을 되살리지 않는다.
+      const mentionCallsBeforeEmptySwitch = inboxListQueries.filter(f => f === 'mention').length;
+      fireEvent.press(await screen.findByTestId('inbox-tab-mentions'));
+      await waitFor(() => {
+        expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThan(
+          mentionCallsBeforeEmptySwitch,
+        );
+      });
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+
+      // 재허용 응답 후 당겨서 새로고침 → 복원.
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
+      });
+      world.emptyInbox = false;
+      await act(async () => {
+        await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+      });
+    } finally {
+      cleanup();
+      client.clear();
+    }
   });
 });
