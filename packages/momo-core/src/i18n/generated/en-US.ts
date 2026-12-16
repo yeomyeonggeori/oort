@@ -44958,6 +44958,110 @@ export const catalog: MessageCatalog = {
       "value": "No doorbell yet."
     }
   ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "Doorbell is only available for an active connection. Activate the connection first."
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "This connection was not found on the server. Reload and try again."
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "The input does not match the server requirements. Check the URL and sender key and try again."
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "Only workspace owners or admins can manage hosted agent connections."
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "No doorbell is registered for this connection. Refresh the screen."
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "Too many requests. Try again shortly."
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "Try again shortly."
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "The sender key is empty. Enter a value and try again."
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "The sender key is too long. Make sure you pasted the exact key issued."
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "Your sign-in session expired. Sign in again and retry."
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "Could not resolve the webhook URL host. Check the spelling."
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "The webhook URL must use https. Change it to an https:// URL."
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "The webhook URL is incomplete. Enter a full URL starting with https://."
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "The webhook URL resolves to a private or reserved address and was rejected. Enter a public https URL."
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "Could not read the server response. Try again."
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
   "settings.doorbell.firedLabel": [
     {
       "type": 0,
@@ -44979,7 +45083,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "Plain messages never ring the doorbell. The signal carries zero message content and zero pending count, limited to 150 rings per hour and a 10-second minimum gap per connection."
+      "value": "Plain messages never ring the doorbell. The signal carries zero message content and zero pending count. Automatic rings are capped at 150 per hour per connection (may vary by server configuration) with a 10-second minimum gap for delegated work; manual bell tests are limited to once per 60 seconds and 5 per hour."
     }
   ],
   "settings.doorbell.loading": [
@@ -45042,6 +45146,12 @@ export const catalog: MessageCatalog = {
       "value": "Doorbell registered."
     }
   ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "Could not register the doorbell."
+    }
+  ],
   "settings.doorbell.registering": [
     {
       "type": 0,
@@ -45082,6 +45192,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "New sender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "Enter the sender key."
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "The sender key is too long."
     }
   ],
   "settings.doorbell.serverCannotConfirm": [
@@ -45206,16 +45328,34 @@ export const catalog: MessageCatalog = {
       "value": "Even when a knock arrives, read success is never shown without recorded agent read evidence."
     }
   ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Unconfirmed"
+    }
+  ],
   "settings.doorbell.testReadTimedOut": [
     {
       "type": 0,
       "value": "No inbox read from the agent was recorded before timeout."
     }
   ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Inbox read is not confirmed."
+    }
+  ],
   "settings.doorbell.testReadWaiting": [
     {
       "type": 0,
       "value": "Waiting for the agent to read its inbox."
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "A work signal was recorded, but an inbox read is not confirmed."
     }
   ],
   "settings.doorbell.testRecheck": [
@@ -45254,6 +45394,12 @@ export const catalog: MessageCatalog = {
       "value": "Doorbell removed."
     }
   ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "Could not remove the doorbell."
+    }
+  ],
   "settings.doorbell.unregistering": [
     {
       "type": 0,
@@ -45272,6 +45418,12 @@ export const catalog: MessageCatalog = {
       "value": "Only https URLs are accepted. Private and local addresses are rejected."
     }
   ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "Only https URLs are accepted."
+    }
+  ],
   "settings.doorbell.urlLabel": [
     {
       "type": 0,
@@ -45282,6 +45434,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "New webhook URL"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "Enter an https URL."
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "The URL is too long."
     }
   ],
   "settings.doorbell.wizardDoneButton": [

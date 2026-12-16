@@ -15,6 +15,7 @@ import {
   DOORBELL_TEST_POLL_MS,
   DOORBELL_TEST_TIMEOUT_MS,
   doorbellFailureMessage,
+  doorbellReadEvidenceAtMs,
   evaluateDoorbellTest,
   isDoorbellGateClosed,
   isDoorbellRingLimitedError,
@@ -28,8 +29,8 @@ import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/mod
 // - 기존 「다시 깨우기」(`POST .../doorbell/ring`)와 같은 길 · 같은 60초 쿨다운
 //   저장소(`wakeCooldownStore`)를 쓴다. 새 시험 API는 만들지 않는다.
 // - 두드림 도착(`doorbellLastFiredAtMs` + `ok_*`)과 에이전트가 실제로 읽으러 온
-//   사실(`liveness.lastWorkSignalAtMs >= requestedAtMs`)을 따로 표시한다.
-// - 두 번째 근거가 없으면 읽음 성공 표시를 절대 그리지 않는다.
+//   사실(분리된 `liveness.lastInboxReadAtMs`/`lastClaimAtMs`)을 따로 표시한다.
+// - 합쳐진 `lastWorkSignalAtMs` 만 있거나 두 번째 근거가 없으면 읽음 성공 표시를 절대 그리지 않는다.
 // =============================================================================
 
 export function DoorbellTestPanel({
@@ -112,6 +113,9 @@ export function DoorbellTestPanel({
         now + Math.max(0, result.nextAllowedAtMs - result.requestedAtMs)
       );
       setFailure(null);
+      const baselineReadEvidenceAtMs = doorbellReadEvidenceAtMs(
+        connection?.liveness
+      );
       setSession({
         requestedAtMs: result.requestedAtMs,
         startedAtMs: now,
@@ -120,6 +124,9 @@ export function DoorbellTestPanel({
           : {}),
         ...(connection?.liveness?.lastWorkSignalAtMs !== undefined
           ? { baselineWorkSignalAtMs: connection.liveness.lastWorkSignalAtMs }
+          : {}),
+        ...(baselineReadEvidenceAtMs !== undefined
+          ? { baselineReadEvidenceAtMs }
           : {}),
       });
       setLive(formatMessage("settings.doorbell.testRequestedLive"));
@@ -274,14 +281,20 @@ export function DoorbellTestPanel({
                 ? formatMessage("settings.doorbell.statusOk")
                 : evaluation.agentRead === "waiting"
                   ? formatMessage("settings.doorbell.testRechecking")
-                  : formatMessage("settings.doorbell.statusFail")}
+                  : evaluation.agentRead === "unconfirmed"
+                    ? formatMessage("settings.doorbell.testReadStatusUnconfirmed")
+                    : formatMessage("settings.doorbell.statusFail")}
             </StatusChip>
             <span className="min-w-0 break-keep text-meta text-ink-muted">
               {evaluation.agentRead === "confirmed"
                 ? formatMessage("settings.doorbell.testReadConfirmed")
-                : evaluation.agentRead === "timed_out"
-                  ? formatMessage("settings.doorbell.testReadTimedOut")
-                  : formatMessage("settings.doorbell.testReadWaiting")}
+                : evaluation.agentRead === "unconfirmed"
+                  ? evaluation.workSignalOnly
+                    ? formatMessage("settings.doorbell.testReadWorkSignalOnly")
+                    : formatMessage("settings.doorbell.testReadUnconfirmed")
+                  : evaluation.agentRead === "timed_out"
+                    ? formatMessage("settings.doorbell.testReadTimedOut")
+                    : formatMessage("settings.doorbell.testReadWaiting")}
             </span>
           </div>
 

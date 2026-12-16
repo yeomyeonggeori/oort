@@ -35,6 +35,7 @@ import {
   purgeHostedDoorbellMutations,
 } from "./doorbellScope";
 import { DoorbellTestPanel } from "./DoorbellTestPanel";
+import { hostedConnectionQueryKey } from "./hostedCredentialScope";
 import {
   hostedConnectionDetailQueryKey,
   invalidateHostedConnection,
@@ -67,6 +68,7 @@ export function DoorbellSection({
   offline,
   writesLocked,
   onRecheck,
+  onBusyChange,
   rechecking = false,
   pollIntervalMs,
   timeoutMs,
@@ -79,6 +81,8 @@ export function DoorbellSection({
   /** 이 화면 밖의 쓰기(해제 시작 등). 초인종 자신의 진행은 여기 들지 않는다. */
   writesLocked: boolean;
   onRecheck?: () => void;
+  /** 초인종 등록·해제 진행 여부를 부모(마법사 등)에 알려 닫기/건너뛰기를 잠근다. */
+  onBusyChange?: (busy: boolean) => void;
   rechecking?: boolean;
   pollIntervalMs?: number;
   timeoutMs?: number;
@@ -109,10 +113,8 @@ export function DoorbellSection({
     onRecheck ?? (() => invalidateHostedConnection(client, workspaceId, connectionId));
 
   function writeConnection(next: HostedAgentConnection) {
-    const key = hostedConnectionDetailQueryKey(
-      workspaceId,
-      normalizedId(next.id)
-    );
+    const normId = normalizedId(next.id);
+    const key = hostedConnectionDetailQueryKey(workspaceId, normId);
     const current = client.getQueryData<{
       connection: HostedAgentConnection;
       artifacts: unknown;
@@ -120,11 +122,18 @@ export function DoorbellSection({
     if (current !== undefined) {
       client.setQueryData(key, { ...current, connection: next });
     }
-    invalidateHostedConnection(client, workspaceId, normalizedId(next.id));
+    const connKey = hostedConnectionQueryKey(workspaceId, normId);
+    if (client.getQueryData<HostedAgentConnection>(connKey) !== undefined) {
+      client.setQueryData(connKey, next);
+    }
+    invalidateHostedConnection(client, workspaceId, normId);
   }
 
   const register = useMutation({
     ...HOSTED_DOORBELL_MUTATION_SCOPE,
+    onMutate: () => {
+      onBusyChange?.(true);
+    },
     mutationFn: async () => {
       const secretValue = secretRef.current;
       return parseHostedDoorbellResponse(
@@ -163,6 +172,9 @@ export function DoorbellSection({
 
   const unregister = useMutation({
     ...HOSTED_DOORBELL_MUTATION_SCOPE,
+    onMutate: () => {
+      onBusyChange?.(true);
+    },
     mutationFn: async () =>
       parseHostedDoorbellResponse(
         await unregisterHostedDoorbell(workspaceId, connectionId)
@@ -203,6 +215,15 @@ export function DoorbellSection({
   const registering = register.isPending;
   const unregistering = unregister.isPending;
   const ownBusy = registering || unregistering;
+
+  useEffect(() => {
+    onBusyChange?.(ownBusy);
+  }, [onBusyChange, ownBusy]);
+
+  useEffect(() => () => {
+    onBusyChange?.(false);
+  }, [onBusyChange]);
+
   const blocked = offline || writesLocked;
   const registerLocked =
     blocked || !active || (ownBusy && !registering);
@@ -227,8 +248,8 @@ export function DoorbellSection({
     register.mutate();
   }
 
-  const urlError = attempted ? doorbellUrlIssue(url) : null;
-  const secretError = attempted ? doorbellSecretIssue(secret) : null;
+  const urlError = attempted ? doorbellUrlIssue(url, formatMessage) : null;
+  const secretError = attempted ? doorbellSecretIssue(secret, formatMessage) : null;
   const registerLabel =
     projection === null
       ? formatMessage("settings.doorbell.register")
@@ -395,7 +416,7 @@ export function DoorbellSection({
             <InlineBanner
               separator={false}
               message={failure}
-              actionLabel="닫기"
+              actionLabel={formatMessage("settings.doorbell.closeBanner")}
               onAction={() => setFailure(null)}
               testId="hosted-doorbell-failure"
             />
@@ -489,7 +510,7 @@ export function DoorbellSection({
                   describedBy={unregisterLocked ? lockReasonId : undefined}
                   disabled={unregisterLocked}
                   busy={unregistering}
-                  busyLabel="해제 중"
+                  busyLabel={formatMessage("settings.doorbell.unregistering")}
                   onConfirm={() => {
                     if (unregisterLocked || unregistering) return;
                     setFailure(null);
@@ -510,8 +531,8 @@ export function DoorbellSection({
               >
                 {registering
                   ? projection === null
-                    ? "등록 중"
-                    : "교체 중"
+                    ? formatMessage("settings.doorbell.registering")
+                    : formatMessage("settings.doorbell.replacing")
                   : registerLabel}
               </Button>
             </div>

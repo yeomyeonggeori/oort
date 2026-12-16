@@ -151,6 +151,18 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
   throw new Error(`waitFor ${label}: ${document.body.textContent ?? ""}`);
 }
 
+function setInputValue(el: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value"
+  )?.set;
+  act(() => {
+    setter?.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 describe("HostedAgentWizard 여섯째 걸음 초인종 건너뛰기 (#7467)", () => {
   it("연결됨 다음 여섯째 걸음에서 준비물 셋을 안내하고 건너뛰면 연결이 유지되며 시험 요청은 0회다", async () => {
     const locale = await createAppLocale(
@@ -240,5 +252,137 @@ describe("HostedAgentWizard 여섯째 걸음 초인종 건너뛰기 (#7467)", ()
     expect(ringHostedDoorbell).not.toHaveBeenCalled();
     expect(registerHostedDoorbell).not.toHaveBeenCalled();
     expect(disconnectHostedConnection).not.toHaveBeenCalled();
+  });
+
+  it("초인종 등록이 진행 중일 때는 건너뛰기를 잠그고, 성공하면 완료 버튼으로 바뀐다", async () => {
+    const locale = await createAppLocale(
+      {
+        readPreference: () => "ko-KR",
+        writePreference: () => undefined,
+        readDevice: () => ({ languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
+      },
+      { loadCatalog: async () => koCatalog, applyLang: () => undefined }
+    );
+    const activeConn = {
+      id: CONN,
+      agentMemberId: AGENT,
+      status: "active",
+      authMode: "static_bearer",
+      audience: HOSTED_AGENT_PORT_AUDIENCE,
+      approvedChannelIds: [],
+      approvedScopes: ["agent:port:connect"],
+      createdAtMs: 1_700_000_000_000,
+      updatedAtMs: 1_700_000_000_000,
+    };
+    const registeredConn = {
+      ...activeConn,
+      doorbellUrl: "https://hooks.example.com/doorbell",
+      doorbellSecretMasked: "••••abcd",
+    };
+    let resolveRegister: ((value: unknown) => void) | null = null;
+    vi.mocked(registerHostedDoorbell).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRegister = resolve;
+        })
+    );
+    vi.mocked(listHostedConnections).mockResolvedValue({ connections: [activeConn] });
+    vi.mocked(getHostedConnection).mockResolvedValue({
+      connection: activeConn,
+      cleanupArtifacts: [],
+    });
+    const onOpenChange = vi.fn();
+
+    renderTree(
+      <LocaleProvider locale={locale}>
+        <MemoryRouter>
+          <QueryClientProvider client={queryClient}>
+            <SessionProvider value={SESSION}>
+              <HostedAgentWizard
+                open={true}
+                onOpenChange={onOpenChange}
+                launch={{
+                  presetId: "generic",
+                  displayName: "그록봇",
+                  handle: "grokbot",
+                  connectionId: CONN,
+                }}
+              />
+            </SessionProvider>
+          </QueryClientProvider>
+        </MemoryRouter>
+      </LocaleProvider>
+    );
+    await waitFor(
+      () => document.querySelector('[data-testid="hosted-wizard-open-doorbell"]') !== null,
+      "open-doorbell button"
+    );
+
+    act(() => {
+      (
+        document.querySelector('[data-testid="hosted-wizard-open-doorbell"]') as HTMLElement
+      ).click();
+    });
+    await flush();
+
+    // URL과 sender key 입력 후 등록 제출 (응답 대기 상태 유지)
+    setInputValue(
+      document.querySelector('[data-testid="hosted-doorbell-url"]') as HTMLInputElement,
+      "https://hooks.example.com/doorbell"
+    );
+    setInputValue(
+      document.querySelector('[data-testid="hosted-doorbell-secret"]') as HTMLInputElement,
+      "crsr_wizard_key"
+    );
+    act(() => {
+      document
+        .querySelector('[data-testid="hosted-doorbell-form"]')
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flush();
+
+    expect(registerHostedDoorbell).toHaveBeenCalledTimes(1);
+
+    // 등록 진행 중에는 건너뛰기가 잠기고 눌러도 닫히지 않는다
+    const skipBtn = document.querySelector(
+      '[data-testid="hosted-doorbell-skip"]'
+    ) as HTMLElement | null;
+    expect(skipBtn).not.toBeNull();
+    expect(skipBtn?.getAttribute("aria-disabled")).toBe("true");
+    act(() => {
+      skipBtn!.click();
+    });
+    await flush();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // 등록 응답이 성공하면 잠금이 풀리고 '완료' 버튼으로 바뀐다
+    vi.mocked(getHostedConnection).mockResolvedValue({
+      connection: registeredConn,
+      cleanupArtifacts: [],
+    });
+    await act(async () => {
+      resolveRegister?.({
+        connectionId: CONN,
+        url: "https://hooks.example.com/doorbell",
+        secretMasked: "••••abcd",
+        registeredAtMs: 1_700_000_000_500,
+      });
+    });
+    await waitFor(
+      () => document.querySelector('[data-testid="hosted-close"]') !== null,
+      "wizard done button"
+    );
+
+    const doneBtn = document.querySelector('[data-testid="hosted-close"]') as HTMLElement | null;
+    expect(doneBtn).not.toBeNull();
+    expect(doneBtn?.textContent).toBe("완료");
+    expect(doneBtn?.getAttribute("aria-disabled")).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-skip"]')).toBeNull();
+
+    act(() => {
+      doneBtn!.click();
+    });
+    await flush();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

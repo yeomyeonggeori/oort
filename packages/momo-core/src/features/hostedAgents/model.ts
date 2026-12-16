@@ -124,7 +124,16 @@ export function isHostedScope(value: string): value is HostedAgentScope {
 export interface HostedConnectionLiveness {
   state?: string;
   lastSignalAtMs?: number;
+  /**
+   * 받은함 읽기(`last_inbox_read_at`) · 일 가져가기(`last_claim_at`) · 기존 작업의
+   * 진행·완료 보고(`last_run_event_at`) 중 가장 최근 시각이다. 이 값만으로는
+   * 받은함 읽기를 구별할 수 없다.
+   */
   lastWorkSignalAtMs?: number;
+  /** 서버가 별도 필드로 내려줄 때의 받은함 읽기(`oort_inbox_read`) 시각. */
+  lastInboxReadAtMs?: number;
+  /** 서버가 별도 필드로 내려줄 때의 일 가져가기(`oort_jobs_claim`) 시각. */
+  lastClaimAtMs?: number;
   lastPingAtMs?: number;
 }
 
@@ -146,7 +155,9 @@ export interface HostedAgentConnection {
   doorbellLastStatus?: string;
   /**
    * 서버가 커넥션 투영에 실어 주는 생존 사실(ADR-0200 D4).
-   * `lastWorkSignalAtMs` 는 에이전트가 실제로 받은함을 읽거나 일을 가져간 시각이다.
+   * `lastWorkSignalAtMs` 는 받은함 읽기 · 일 가져가기 · 기존 작업의 진행·완료 보고 중
+   * 가장 최근 시각이라 이 값만으로는 받은함 읽기를 확정할 수 없다.
+   * 실제 읽음·수거 근거는 분리된 `lastInboxReadAtMs` · `lastClaimAtMs` 가 있을 때만 성립한다.
    * `lastPingAtMs` 는 핑일 뿐 읽음 근거가 아니다.
    */
   liveness?: HostedConnectionLiveness;
@@ -230,11 +241,15 @@ function toConnectionLiveness(
   const state = str(row, "state");
   const lastSignalAtMs = num(row, "lastSignalAtMs");
   const lastWorkSignalAtMs = num(row, "lastWorkSignalAtMs");
+  const lastInboxReadAtMs = num(row, "lastInboxReadAtMs");
+  const lastClaimAtMs = num(row, "lastClaimAtMs");
   const lastPingAtMs = num(row, "lastPingAtMs");
   if (
     state === undefined &&
     lastSignalAtMs === undefined &&
     lastWorkSignalAtMs === undefined &&
+    lastInboxReadAtMs === undefined &&
+    lastClaimAtMs === undefined &&
     lastPingAtMs === undefined
   ) {
     return undefined;
@@ -243,6 +258,8 @@ function toConnectionLiveness(
     ...(state !== undefined ? { state } : {}),
     ...(lastSignalAtMs !== undefined ? { lastSignalAtMs } : {}),
     ...(lastWorkSignalAtMs !== undefined ? { lastWorkSignalAtMs } : {}),
+    ...(lastInboxReadAtMs !== undefined ? { lastInboxReadAtMs } : {}),
+    ...(lastClaimAtMs !== undefined ? { lastClaimAtMs } : {}),
     ...(lastPingAtMs !== undefined ? { lastPingAtMs } : {}),
   };
 }

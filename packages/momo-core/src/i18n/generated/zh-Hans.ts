@@ -11653,6 +11653,106 @@ export const catalog: MessageCatalog = {
       "value": "尚未配置门铃。"
     }
   ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "仅可在活跃连接上操作门铃，请先激活连接。"
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "服务器上找不到此连接，请重新加载。"
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "输入内容不符合服务器要求，请检查地址和 sender key 后重试。"
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者或管理员可管理托管代理连接。"
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "此连接尚未注册门铃，请刷新页面。"
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "请求过于频繁，请稍后重试。"
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "请稍后重试。"
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "sender key 不能为空，请输入后重试。"
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "sender key 过长，请确认粘贴的是完整的原始密钥。"
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "登录会话已过期，请重新登录后重试。"
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "无法解析 webhook 地址的主机名，请检查拼写。"
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "webhook 地址必须使用 https，请改为 https:// 地址。"
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "webhook 地址不完整，请输入以 https:// 开头的完整地址。"
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "webhook 地址解析为私有或保留地址而被拒绝，请输入公网 https 地址。"
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "无法解析服务器响应，请重试。"
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
   "settings.doorbell.firedLabel": [
     {
       "type": 0,
@@ -11674,7 +11774,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量，每个连接每小时最多 150 次、最小间隔 10 秒。"
+      "value": "普通消息不会触发门铃。信号不包含任何消息内容或待办数量。自动响铃每个连接每小时上限 150 次（可能因服务器配置而异）、委派任务最小间隔 10 秒；手动门铃测试每 60 秒限 1 次、每小时限 5 次。"
     }
   ],
   "settings.doorbell.loading": [
@@ -11737,6 +11837,12 @@ export const catalog: MessageCatalog = {
       "value": "已注册门铃。"
     }
   ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "未能注册门铃。"
+    }
+  ],
   "settings.doorbell.registering": [
     {
       "type": 0,
@@ -11777,6 +11883,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新 sender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "请输入 sender key。"
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "sender key 过长。"
     }
   ],
   "settings.doorbell.serverCannotConfirm": [
@@ -11897,16 +12015,34 @@ export const catalog: MessageCatalog = {
       "value": "即使敲门已到达，若无代理实际读取记录，也不会显示读取成功。"
     }
   ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未确认"
+    }
+  ],
   "settings.doorbell.testReadTimedOut": [
     {
       "type": 0,
       "value": "超时前未记录到代理前来读取。"
     }
   ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认收件箱已被读取。"
+    }
+  ],
   "settings.doorbell.testReadWaiting": [
     {
       "type": 0,
       "value": "正在等待代理前来读取收件箱。"
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "收到了工作信号，但尚未确认收件箱已被读取。"
     }
   ],
   "settings.doorbell.testRecheck": [
@@ -11945,6 +12081,12 @@ export const catalog: MessageCatalog = {
       "value": "已移除门铃。"
     }
   ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "未能移除门铃。"
+    }
+  ],
   "settings.doorbell.unregistering": [
     {
       "type": 0,
@@ -11963,6 +12105,12 @@ export const catalog: MessageCatalog = {
       "value": "仅支持 https 地址。私有网络和本地地址会被拒绝。"
     }
   ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "仅支持 https 地址。"
+    }
+  ],
   "settings.doorbell.urlLabel": [
     {
       "type": 0,
@@ -11973,6 +12121,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新 webhook 地址"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "请输入 https 地址。"
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "地址过长。"
     }
   ],
   "settings.doorbell.wizardDoneButton": [

@@ -317,6 +317,7 @@ function HostedWizardBody({
   const connection: HostedAgentConnection | null =
     detail.data ?? issued?.connection ?? pairing?.connection ?? null;
   const [doorbellStepOpen, setDoorbellStepOpen] = useState(false);
+  const [doorbellBusy, setDoorbellBusy] = useState(false);
   const step = hostedWizardStep(connection, pairing !== null, doorbellStepOpen);
   const screen: WizardScreen = resolveScreen({
     step,
@@ -354,6 +355,7 @@ function HostedWizardBody({
   useEffect(() => {
     setSwapTicks({ replace: false, run: false });
     setDoorbellStepOpen(false);
+    setDoorbellBusy(false);
   }, [selectedId]);
   const stall = appManaged ? null : hostedSwapStall(connection, nowMs, swapTicks.replace);
 
@@ -563,7 +565,8 @@ function HostedWizardBody({
     },
   });
 
-  const busy = create.isPending || regenerate.isPending || confirm.isPending;
+  const wizardBusy = create.isPending || regenerate.isPending || confirm.isPending;
+  const busy = wizardBusy || doorbellBusy;
   // 자동 시도가 발사한 뮤테이션에만 스켈레톤을 묶는다. 실패 뒤 수동 재시도는
   // 푸터 버튼 안 스피너로 남기고 identity 초점을 유지한다.
   const advancingToPairing = autoAdvancePending && pairing === null;
@@ -781,7 +784,8 @@ function HostedWizardBody({
               connection={connection}
               loading={detail.isPending}
               offline={offline}
-              writesLocked={busy}
+              writesLocked={wizardBusy}
+              onBusyChange={setDoorbellBusy}
               onRecheck={() => void detail.refetch()}
               rechecking={detail.isFetching}
             />

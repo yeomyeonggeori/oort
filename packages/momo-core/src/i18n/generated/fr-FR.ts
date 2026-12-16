@@ -12110,6 +12110,110 @@ export const catalog: MessageCatalog = {
       "value": "Aucune sonnette configurée."
     }
   ],
+  "settings.doorbell.errorConnectionNotActive": [
+    {
+      "type": 0,
+      "value": "La sonnette n'est disponible que sur une connexion active. Activez d'abord la connexion."
+    }
+  ],
+  "settings.doorbell.errorConnectionNotFound": [
+    {
+      "type": 0,
+      "value": "Cette connexion est introuvable sur le serveur. Rechargez la page."
+    }
+  ],
+  "settings.doorbell.errorContractMismatch": [
+    {
+      "type": 0,
+      "value": "Les valeurs ne respectent pas le format attendu par le serveur. Vérifiez l'URL et la sender key puis réessayez."
+    }
+  ],
+  "settings.doorbell.errorForbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires ou administrateurs de l'espace peuvent gérer les connexions d'agents hébergés."
+    }
+  ],
+  "settings.doorbell.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "Aucune sonnette n'est enregistrée pour cette connexion. Actualisez l'écran."
+    }
+  ],
+  "settings.doorbell.errorRateLimited": [
+    {
+      "type": 0,
+      "value": "Trop de requêtes. Réessayez dans un instant."
+    }
+  ],
+  "settings.doorbell.errorRetryLater": [
+    {
+      "type": 0,
+      "value": "Réessayez dans un instant."
+    }
+  ],
+  "settings.doorbell.errorSecretEmpty": [
+    {
+      "type": 0,
+      "value": "La sender key est vide. Saisissez une valeur et réessayez."
+    }
+  ],
+  "settings.doorbell.errorSecretExceeds": [
+    {
+      "type": 0,
+      "value": "La sender key est trop longue. Vérifiez que vous avez collé la clé exacte."
+    }
+  ],
+  "settings.doorbell.errorUnauthorized": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Reconnectez-vous puis réessayez."
+    }
+  ],
+  "settings.doorbell.errorUrlHostUnresolved": [
+    {
+      "type": 0,
+      "value": "Impossible de résoudre l'hôte de l'URL webhook. Vérifiez l'orthographe."
+    }
+  ],
+  "settings.doorbell.errorUrlMustUseHttps": [
+    {
+      "type": 0,
+      "value": "L'URL webhook doit utiliser https. Remplacez-la par une URL https://."
+    }
+  ],
+  "settings.doorbell.errorUrlNotAbsolute": [
+    {
+      "type": 0,
+      "value": "L'URL webhook est incomplète. Saisissez une URL complète commençant par https://."
+    }
+  ],
+  "settings.doorbell.errorUrlPrivateAddress": [
+    {
+      "type": 0,
+      "value": "L'URL webhook pointe vers une adresse privée ou réservée et a été refusée. Saisissez une URL https publique."
+    }
+  ],
+  "settings.doorbell.errorWireShape": [
+    {
+      "type": 0,
+      "value": "Impossible de lire la réponse du serveur. Réessayez."
+    }
+  ],
+  "settings.doorbell.failureWithDetail": [
+    {
+      "type": 1,
+      "value": "prefix"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
   "settings.doorbell.firedLabel": [
     {
       "type": 0,
@@ -12131,7 +12235,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.limitNotice": [
     {
       "type": 0,
-      "value": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente, avec une limite de 150 sonneries par heure et un intervalle minimal de 10 secondes par connexion."
+      "value": "Les messages ordinaires ne font jamais sonner la sonnette. Le signal ne contient ni texte ni nombre en attente. Les sonneries automatiques sont plafonnées à 150 par heure par connexion (selon la configuration du serveur) avec un intervalle minimal de 10 secondes pour le travail délégué ; les tests manuels sont limités à une fois toutes les 60 secondes et 5 par heure."
     }
   ],
   "settings.doorbell.loading": [
@@ -12194,6 +12298,12 @@ export const catalog: MessageCatalog = {
       "value": "Sonnette enregistrée."
     }
   ],
+  "settings.doorbell.registerFailedPrefix": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer la sonnette."
+    }
+  ],
   "settings.doorbell.registering": [
     {
       "type": 0,
@@ -12234,6 +12344,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nouvelle sender key"
+    }
+  ],
+  "settings.doorbell.secretRequired": [
+    {
+      "type": 0,
+      "value": "Saisissez la sender key."
+    }
+  ],
+  "settings.doorbell.secretTooLong": [
+    {
+      "type": 0,
+      "value": "La sender key est trop longue."
     }
   ],
   "settings.doorbell.serverCannotConfirm": [
@@ -12358,16 +12480,34 @@ export const catalog: MessageCatalog = {
       "value": "Même si le signal arrive, la lecture réussie n'est jamais affichée sans preuve enregistrée de l'agent."
     }
   ],
+  "settings.doorbell.testReadStatusUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Non confirmé"
+    }
+  ],
   "settings.doorbell.testReadTimedOut": [
     {
       "type": 0,
       "value": "Aucune lecture par l'agent enregistrée dans le délai imparti."
     }
   ],
+  "settings.doorbell.testReadUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Lecture de la boîte de réception non confirmée."
+    }
+  ],
   "settings.doorbell.testReadWaiting": [
     {
       "type": 0,
       "value": "En attente que l'agent lise sa boîte de réception."
+    }
+  ],
+  "settings.doorbell.testReadWorkSignalOnly": [
+    {
+      "type": 0,
+      "value": "Un signal d'activité a été reçu, mais la lecture de la boîte de réception n'est pas confirmée."
     }
   ],
   "settings.doorbell.testRecheck": [
@@ -12406,6 +12546,12 @@ export const catalog: MessageCatalog = {
       "value": "Sonnette retirée."
     }
   ],
+  "settings.doorbell.unregisterFailedPrefix": [
+    {
+      "type": 0,
+      "value": "Impossible de retirer la sonnette."
+    }
+  ],
   "settings.doorbell.unregistering": [
     {
       "type": 0,
@@ -12424,6 +12570,12 @@ export const catalog: MessageCatalog = {
       "value": "Seules les URL https sont acceptées. Les adresses privées et locales sont refusées."
     }
   ],
+  "settings.doorbell.urlHttpsOnly": [
+    {
+      "type": 0,
+      "value": "Seules les URL https sont acceptées."
+    }
+  ],
   "settings.doorbell.urlLabel": [
     {
       "type": 0,
@@ -12434,6 +12586,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nouvelle URL webhook"
+    }
+  ],
+  "settings.doorbell.urlRequired": [
+    {
+      "type": 0,
+      "value": "Saisissez une URL https."
+    }
+  ],
+  "settings.doorbell.urlTooLong": [
+    {
+      "type": 0,
+      "value": "L'URL est trop longue."
     }
   ],
   "settings.doorbell.wizardDoneButton": [

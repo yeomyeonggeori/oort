@@ -2,7 +2,10 @@ import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { num, record, str, WireShapeError } from "../../lib/wire";
-import type { HostedAgentConnection } from "./model";
+import type {
+  HostedAgentConnection,
+  HostedConnectionLiveness,
+} from "./model";
 
 // =============================================================================
 // Hosted-connection doorbell (ADR-0171 / WD-2).
@@ -17,9 +20,12 @@ import type { HostedAgentConnection } from "./model";
 
 export const DOORBELL_URL_MAX = 2048;
 export const DOORBELL_SECRET_MAX = 4096;
-/** 안내하는 실제 한도(#7467, ADR-0171 증보). */
+/** 안내하는 자동 울림 기준 한도(#7467, ADR-0171 증보). 서버 설정에 따라 달라질 수 있다. */
 export const DOORBELL_HOURLY_CAP = 150;
 export const DOORBELL_MIN_GAP_SECONDS = 10;
+/** 수동 벨 시험(다시 깨우기) 한도(ADR-0200 D4, `RING_COOLDOWN_SECONDS` / `RING_HOURLY_LIMIT`). */
+export const DOORBELL_MANUAL_RING_COOLDOWN_SECONDS = 60;
+export const DOORBELL_MANUAL_RING_HOURLY_LIMIT = 5;
 export const DOORBELL_TEST_POLL_MS = 3_000;
 export const DOORBELL_TEST_TIMEOUT_MS = 30_000;
 
@@ -172,25 +178,51 @@ export function applyDoorbellRegistration(
   };
 }
 
-export function doorbellUrlIssue(raw: string): string | null {
+export function doorbellUrlIssue(
+  raw: string,
+  formatMessage?: MessageService["formatMessage"]
+): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return "https 주소를 입력하세요.";
-  if (trimmed.length > DOORBELL_URL_MAX) return "주소가 너무 길어요.";
+  if (!trimmed) {
+    return formatMessage
+      ? formatMessage("settings.doorbell.urlRequired")
+      : "https 주소를 입력하세요.";
+  }
+  if (trimmed.length > DOORBELL_URL_MAX) {
+    return formatMessage
+      ? formatMessage("settings.doorbell.urlTooLong")
+      : "주소가 너무 길어요.";
+  }
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
-    return "https 주소를 입력하세요.";
+    return formatMessage
+      ? formatMessage("settings.doorbell.urlRequired")
+      : "https 주소를 입력하세요.";
   }
-  if (parsed.protocol !== "https:") return "https 주소만 등록돼요.";
+  if (parsed.protocol !== "https:") {
+    return formatMessage
+      ? formatMessage("settings.doorbell.urlHttpsOnly")
+      : "https 주소만 등록돼요.";
+  }
   return null;
 }
 
-export function doorbellSecretIssue(raw: string): string | null {
+export function doorbellSecretIssue(
+  raw: string,
+  formatMessage?: MessageService["formatMessage"]
+): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return "sender key를 입력하세요.";
+  if (!trimmed) {
+    return formatMessage
+      ? formatMessage("settings.doorbell.secretRequired")
+      : "sender key를 입력하세요.";
+  }
   if (trimmed.length > DOORBELL_SECRET_MAX) {
-    return "sender key가 너무 길어요.";
+    return formatMessage
+      ? formatMessage("settings.doorbell.secretTooLong")
+      : "sender key가 너무 길어요.";
   }
   return null;
 }
@@ -230,6 +262,20 @@ export function doorbellServerState(
   return "cannot_confirm";
 }
 
+/**
+ * 서버 수거 판정(`collected_since`)과 동일하게 받은함 읽기(`lastInboxReadAtMs`)와
+ * 일 가져가기(`lastClaimAtMs`)만 읽음·수거 근거로 취한다.
+ * 진행 보고가 섞이는 `lastWorkSignalAtMs` 와 핑(`lastPingAtMs`)은 포함하지 않는다.
+ */
+export function doorbellReadEvidenceAtMs(
+  liveness: HostedConnectionLiveness | undefined
+): number | undefined {
+  const inbox = liveness?.lastInboxReadAtMs;
+  const claim = liveness?.lastClaimAtMs;
+  if (inbox !== undefined && claim !== undefined) return Math.max(inbox, claim);
+  return inbox ?? claim;
+}
+
 export interface DoorbellTestSession {
   /** 서버가 `POST .../doorbell/ring` 응답으로 돌려준 요청 시각(서버 시계). */
   requestedAtMs: number;
@@ -239,15 +285,23 @@ export interface DoorbellTestSession {
   baselineFiredAtMs?: number;
   /** 시험 직전의 에이전트 마지막 작업 신호 시각(있었다면). */
   baselineWorkSignalAtMs?: number;
+  /** 시험 직전의 받은함 읽기·일 가져가기 시각(서버가 분리 필드를 줄 때). */
+  baselineReadEvidenceAtMs?: number;
 }
 
 export type DoorbellKnockState = "waiting" | "delivered" | "failed" | "timed_out";
-export type DoorbellAgentReadState = "waiting" | "confirmed" | "timed_out";
+export type DoorbellAgentReadState =
+  | "waiting"
+  | "unconfirmed"
+  | "confirmed"
+  | "timed_out";
 
 export interface DoorbellTestEvaluation {
   knock: DoorbellKnockState;
   knockStatus?: string;
   agentRead: DoorbellAgentReadState;
+  /** 합쳐진 작업 신호(lastWorkSignalAtMs)만 새로 왔고 분리된 읽음 근거는 없는가. */
+  workSignalOnly: boolean;
   timedOut: boolean;
   /** 두드림 실패이거나 두드림+읽기가 모두 확인되어 자동 확인을 멈춰도 되는가. */
   settled: boolean;
@@ -257,8 +311,12 @@ export interface DoorbellTestEvaluation {
  * 벨 시험의 두 근거를 따로 판정한다 (#7467).
  *
  * 1. 두드림 도착: `doorbellLastFiredAtMs >= requestedAtMs` 이고 `doorbellLastStatus` 가 `ok_*`.
- * 2. 에이전트 읽기: `liveness.lastWorkSignalAtMs >= requestedAtMs` (그리고 시험 전 기록보다 새것).
- *    - `lastPingAtMs` 나 `ok_200` 만으로는 **절대** `confirmed` 가 되지 않는다.
+ * 2. 에이전트 읽기: 두드림이 도착(`delivered`)했고, 분리된 읽음·수거 근거
+ *    (`liveness.lastInboxReadAtMs` 또는 `liveness.lastClaimAtMs`)가 요청 이후이면서
+ *    시험 전 기록보다 새로워야만 `confirmed` 가 된다.
+ *    - `lastWorkSignalAtMs` 는 기존 작업의 진행·완료 보고(`last_run_event_at`)가 합쳐지므로
+ *      이 값만 새로 오면 `unconfirmed`(받은함 읽기 미확인)로 남긴다.
+ *    - `lastPingAtMs`, `ok_200`, 두드림 실패 상태에서는 **절대** `confirmed` 가 되지 않는다.
  */
 export function evaluateDoorbellTest(
   session: DoorbellTestSession,
@@ -283,17 +341,30 @@ export function evaluateDoorbellTest(
     knock = "waiting";
   }
 
+  const readEvidenceAt = doorbellReadEvidenceAtMs(connection?.liveness);
+  const readEvidenceFresh =
+    readEvidenceAt !== undefined &&
+    readEvidenceAt >= session.requestedAtMs &&
+    (session.baselineReadEvidenceAtMs === undefined ||
+      readEvidenceAt > session.baselineReadEvidenceAtMs);
+
   const workAt = connection?.liveness?.lastWorkSignalAtMs;
-  const readFresh =
+  const workSignalFresh =
     workAt !== undefined &&
     workAt >= session.requestedAtMs &&
     (session.baselineWorkSignalAtMs === undefined ||
       workAt > session.baselineWorkSignalAtMs);
 
+  const workSignalOnly = workSignalFresh && !readEvidenceFresh;
+
   let agentRead: DoorbellAgentReadState;
-  if (readFresh) {
+  if (knock === "delivered" && readEvidenceFresh) {
     agentRead = "confirmed";
-  } else if (timedOut || knock === "failed") {
+  } else if (knock === "failed") {
+    agentRead = "unconfirmed";
+  } else if (workSignalFresh) {
+    agentRead = "unconfirmed";
+  } else if (timedOut) {
     agentRead = "timed_out";
   } else {
     agentRead = "waiting";
@@ -306,6 +377,7 @@ export function evaluateDoorbellTest(
     knock,
     ...(knockStatus !== undefined ? { knockStatus } : {}),
     agentRead,
+    workSignalOnly,
     timedOut,
     settled,
   };
@@ -314,53 +386,57 @@ export function evaluateDoorbellTest(
 export type DoorbellAction = "register" | "unregister" | "ring";
 
 /**
- * 400/409/404 의 서버 계약 문구는 닫힌 집합이다 — 화면에는 그대로가 아니라
- * 한국어 문장(무슨 일 + 다음 행동)으로 사상한다(model.ts 규율 3). 목록 밖 문구는
+ * 400/409/404 의 서버 계약 문구는 닫힌 집합이다 — 화면에는 wire 원문 대신
+ * 사전 키(무슨 일 + 다음 행동)로 사상한다(model.ts 규율 3). 목록 밖 문구는
  * status 분기 일반 안내로 떨어진다. 시크릿 원문은 서버가 응답에 싣지 않으므로
  * 어느 분기도 원문을 재노출하지 않는다.
  */
-const DOORBELL_NOT_REGISTERED_MSG =
-  "이 연결에는 등록된 초인종이 없어요. 화면을 새로 고치세요.";
+type DoorbellContractMessageId =
+  | "settings.doorbell.errorUrlNotAbsolute"
+  | "settings.doorbell.errorUrlMustUseHttps"
+  | "settings.doorbell.errorUrlPrivateAddress"
+  | "settings.doorbell.errorUrlHostUnresolved"
+  | "settings.doorbell.errorSecretEmpty"
+  | "settings.doorbell.errorSecretExceeds"
+  | "settings.doorbell.errorConnectionNotActive"
+  | "settings.doorbell.errorNotRegistered";
 
-const WIRE_CONTRACT_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+const WIRE_CONTRACT_MESSAGE_KEYS: ReadonlyArray<
+  readonly [string, DoorbellContractMessageId]
+> = [
   [
     "webhook URL must be an absolute HTTP(S) URL",
-    "webhook 주소가 완전한 주소가 아니에요. https:// 로 시작하는 전체 주소를 넣으세요.",
+    "settings.doorbell.errorUrlNotAbsolute",
   ],
-  [
-    "webhook URL must use HTTPS",
-    "webhook 주소는 https만 받아요. https:// 주소로 바꾸세요.",
-  ],
+  ["webhook URL must use HTTPS", "settings.doorbell.errorUrlMustUseHttps"],
   [
     "webhook URL resolves to a private or reserved address",
-    "webhook 주소가 사설망·예약 대역이라 거부되었어요. 공인 https 주소를 넣으세요.",
+    "settings.doorbell.errorUrlPrivateAddress",
   ],
   [
     "webhook URL host could not be resolved",
-    "webhook 주소의 호스트를 찾지 못했어요. 주소 철자를 확인하세요.",
+    "settings.doorbell.errorUrlHostUnresolved",
   ],
-  [
-    "doorbell secret must not be empty",
-    "sender key가 비어 있어요. 값을 넣고 다시 시도하세요.",
-  ],
-  [
-    "doorbell secret exceeds",
-    "sender key가 너무 길어요. 발급받은 키 그대로인지 확인하세요.",
-  ],
+  ["doorbell secret must not be empty", "settings.doorbell.errorSecretEmpty"],
+  ["doorbell secret exceeds", "settings.doorbell.errorSecretExceeds"],
   [
     "doorbell requires an active hosted connection",
-    "활성 연결에서만 초인종을 다룰 수 있어요. 연결을 먼저 활성 상태로 만드세요.",
+    "settings.doorbell.errorConnectionNotActive",
   ],
-  ["doorbell is not registered", DOORBELL_NOT_REGISTERED_MSG],
-  ["no doorbell is registered for this connection", DOORBELL_NOT_REGISTERED_MSG],
+  ["doorbell is not registered", "settings.doorbell.errorNotRegistered"],
+  [
+    "no doorbell is registered for this connection",
+    "settings.doorbell.errorNotRegistered",
+  ],
 ];
 
-function wireContractMessage(wire: string): string | null {
-  for (const [needle, sentence] of WIRE_CONTRACT_MESSAGES) {
-    if (wire.startsWith(needle)) return sentence;
+function wireContractMessageKey(wire: string): DoorbellContractMessageId | null {
+  for (const [needle, key] of WIRE_CONTRACT_MESSAGE_KEYS) {
+    if (wire.startsWith(needle)) return key;
   }
   return null;
 }
+
 export function doorbellFailureMessage(
   formatMessage: MessageService["formatMessage"],
   action: DoorbellAction,
@@ -368,39 +444,43 @@ export function doorbellFailureMessage(
 ): string {
   const prefix =
     action === "register"
-      ? "초인종을 등록하지 못했어요."
+      ? formatMessage("settings.doorbell.registerFailedPrefix")
       : action === "unregister"
-        ? "초인종을 해제하지 못했어요."
+        ? formatMessage("settings.doorbell.unregisterFailedPrefix")
         : formatMessage("settings.doorbell.testKnockFailed");
+  const combine = (detail: string) =>
+    formatMessage("settings.doorbell.failureWithDetail", { prefix, detail });
   if (error instanceof NetworkError) {
-    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+    return combine(networkErrorMessage(formatMessage, error));
   }
   if (error instanceof WireShapeError) {
-    return `${prefix} 서버 응답을 확인하지 못했어요. 다시 시도하세요.`;
+    return combine(formatMessage("settings.doorbell.errorWireShape"));
   }
   if (error instanceof ApiError) {
     if (error.status === 400 || error.status === 409) {
-      const mapped = wireContractMessage(error.message.trim());
-      if (mapped) return `${prefix} ${mapped}`;
-      return `${prefix} 입력값이 서버 계약과 맞지 않아요. 주소와 sender key를 확인한 뒤 다시 시도하세요.`;
+      const mapped = wireContractMessageKey(error.message.trim());
+      return combine(
+        formatMessage(mapped ?? "settings.doorbell.errorContractMismatch")
+      );
     }
     if (error.status === 401) {
-      return `${prefix} 로그인 세션이 만료되었어요. 다시 로그인한 뒤 시도하세요.`;
+      return combine(formatMessage("settings.doorbell.errorUnauthorized"));
     }
     if (error.status === 403) {
-      return `${prefix} 호스티드 봇 초대는 워크스페이스 소유자나 관리자만 다룰 수 있어요.`;
+      return combine(formatMessage("settings.doorbell.errorForbidden"));
     }
     if (error.status === 404) {
-      const mapped = wireContractMessage(error.message.trim());
-      if (mapped) return `${prefix} ${mapped}`;
-      return `${prefix} 이 연결이 서버에 없어요. 다시 불러오세요.`;
+      const mapped = wireContractMessageKey(error.message.trim());
+      return combine(
+        formatMessage(mapped ?? "settings.doorbell.errorConnectionNotFound")
+      );
     }
     if (error.status === 429) {
-      return `${prefix} 요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요.`;
+      return combine(formatMessage("settings.doorbell.errorRateLimited"));
     }
-    return `${prefix} 잠시 뒤에 다시 시도하세요.`;
+    return combine(formatMessage("settings.doorbell.errorRetryLater"));
   }
-  return `${prefix} 잠시 뒤에 다시 시도하세요.`;
+  return combine(formatMessage("settings.doorbell.errorRetryLater"));
 }
 
 export function doorbellLastStatusTone(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
@@ -7,6 +8,8 @@ import { WireShapeError } from "../../lib/wire";
 import {
   applyDoorbellRegistration,
   DOORBELL_HOURLY_CAP,
+  DOORBELL_MANUAL_RING_COOLDOWN_SECONDS,
+  DOORBELL_MANUAL_RING_HOURLY_LIMIT,
   DOORBELL_MIN_GAP_SECONDS,
   DOORBELL_TEST_TIMEOUT_MS,
   doorbellFailureMessage,
@@ -241,6 +244,41 @@ describe("게이트 닫힘과 실패 문구", () => {
       doorbellFailureMessage(ko, "unregister", new WireShapeError())
     ).toContain("서버 응답을 확인하지 못했어요");
   });
+
+  it("영어(en-US)에서는 모든 실패·검증 안내가 사전 문구로 나오고 한글이 0자다", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const samples = [
+      doorbellFailureMessage(en, "ring", new ApiError(401, "unauthorized")),
+      doorbellFailureMessage(en, "ring", new ApiError(403, "forbidden")),
+      doorbellFailureMessage(en, "ring", new ApiError(404, "doorbell is not registered")),
+      doorbellFailureMessage(en, "ring", new ApiError(404, "hosted connection not found")),
+      doorbellFailureMessage(
+        en,
+        "ring",
+        new ApiError(409, "doorbell requires an active hosted connection")
+      ),
+      doorbellFailureMessage(en, "ring", new ApiError(429, "rate limited")),
+      doorbellFailureMessage(en, "ring", new ApiError(500, "internal")),
+      doorbellFailureMessage(en, "ring", new WireShapeError()),
+      doorbellFailureMessage(en, "ring", new NetworkError("timeout", 15_000)),
+      doorbellFailureMessage(
+        en,
+        "register",
+        new ApiError(400, "webhook URL resolves to a private or reserved address")
+      ),
+      doorbellFailureMessage(en, "register", new ApiError(400, "unknown contract")),
+      doorbellFailureMessage(en, "unregister", new ApiError(404, "doorbell is not registered")),
+      doorbellUrlIssue("", en),
+      doorbellUrlIssue("http://hooks.example/a", en),
+      doorbellUrlIssue(`https://hooks.example/${"a".repeat(2050)}`, en),
+      doorbellSecretIssue("", en),
+      doorbellSecretIssue("x".repeat(4097), en),
+    ];
+    for (const text of samples) {
+      expect(text).toBeTruthy();
+      expect(text).not.toMatch(/[가-힣]/);
+    }
+  });
 });
 
 describe("마지막 상태 톤", () => {
@@ -292,9 +330,10 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
     expect(result.settled).toBe(false);
   });
 
-  it("두 번째 근거(lastWorkSignalAtMs >= requestedAtMs)가 들어와야 읽음 성공이다", () => {
+  it("기존 작업 진행 보고(lastWorkSignalAtMs)만 새로 오면 받은함 읽기 미확인으로 남는다", () => {
     const req = 1_700_000_000_000;
-    const result = evaluateDoorbellTest(
+    // 현재 응답처럼 분리 필드가 없거나, lastInboxReadAtMs는 이전 그대로이고 lastWorkSignalAtMs만 오른 경우
+    const mergedOnly = evaluateDoorbellTest(
       { requestedAtMs: req, startedAtMs: req, baselineWorkSignalAtMs: req - 5_000 },
       connection({
         doorbellLastFiredAtMs: req + 500,
@@ -306,9 +345,116 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
       }),
       req + 2_000
     );
-    expect(result.knock).toBe("delivered");
-    expect(result.agentRead).toBe("confirmed");
-    expect(result.settled).toBe(true);
+    expect(mergedOnly.knock).toBe("delivered");
+    expect(mergedOnly.agentRead).toBe("unconfirmed");
+    expect(mergedOnly.workSignalOnly).toBe(true);
+    expect(mergedOnly.settled).toBe(false);
+
+    const progressOnlyWithStaleRead = evaluateDoorbellTest(
+      {
+        requestedAtMs: req,
+        startedAtMs: req,
+        baselineWorkSignalAtMs: req - 5_000,
+        baselineReadEvidenceAtMs: req - 5_000,
+      },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "ok_200",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: req + 1_500,
+          lastInboxReadAtMs: req - 5_000,
+        },
+      }),
+      req + 2_000
+    );
+    expect(progressOnlyWithStaleRead.knock).toBe("delivered");
+    expect(progressOnlyWithStaleRead.agentRead).toBe("unconfirmed");
+    expect(progressOnlyWithStaleRead.workSignalOnly).toBe(true);
+    expect(progressOnlyWithStaleRead.settled).toBe(false);
+  });
+
+  it("두드림이 실패하면 작업 신호나 읽기 시각이 새로 와도 읽음 성공으로 표시하지 않는다", () => {
+    const req = 1_700_000_000_000;
+    const failedWithWork = evaluateDoorbellTest(
+      { requestedAtMs: req, startedAtMs: req, baselineWorkSignalAtMs: req - 5_000 },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "http_500",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: req + 1_500,
+        },
+      }),
+      req + 2_000
+    );
+    expect(failedWithWork.knock).toBe("failed");
+    expect(failedWithWork.agentRead).toBe("unconfirmed");
+    expect(failedWithWork.settled).toBe(true);
+
+    const failedWithRead = evaluateDoorbellTest(
+      { requestedAtMs: req, startedAtMs: req, baselineReadEvidenceAtMs: req - 5_000 },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "http_500",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: req + 1_500,
+          lastInboxReadAtMs: req + 1_500,
+        },
+      }),
+      req + 2_000
+    );
+    expect(failedWithRead.knock).toBe("failed");
+    expect(failedWithRead.agentRead).toBe("unconfirmed");
+    expect(failedWithRead.settled).toBe(true);
+  });
+
+  it("두드림 도착과 분리된 실제 읽기 근거(lastInboxReadAtMs 또는 lastClaimAtMs)가 있어야 읽음 성공이다", () => {
+    const req = 1_700_000_000_000;
+    const inboxRead = evaluateDoorbellTest(
+      {
+        requestedAtMs: req,
+        startedAtMs: req,
+        baselineWorkSignalAtMs: req - 5_000,
+        baselineReadEvidenceAtMs: req - 5_000,
+      },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "ok_200",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: req + 1_500,
+          lastInboxReadAtMs: req + 1_500,
+        },
+      }),
+      req + 2_000
+    );
+    expect(inboxRead.knock).toBe("delivered");
+    expect(inboxRead.agentRead).toBe("confirmed");
+    expect(inboxRead.workSignalOnly).toBe(false);
+    expect(inboxRead.settled).toBe(true);
+
+    const claimed = evaluateDoorbellTest(
+      {
+        requestedAtMs: req,
+        startedAtMs: req,
+        baselineReadEvidenceAtMs: req - 5_000,
+      },
+      connection({
+        doorbellLastFiredAtMs: req + 500,
+        doorbellLastStatus: "ok_200",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: req + 1_600,
+          lastClaimAtMs: req + 1_600,
+        },
+      }),
+      req + 2_000
+    );
+    expect(claimed.knock).toBe("delivered");
+    expect(claimed.agentRead).toBe("confirmed");
+    expect(claimed.settled).toBe(true);
   });
 
   it("시간 초과 뒤에도 두드림 도착과 읽음 미확인을 따로 유지한다", () => {
@@ -327,7 +473,7 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
     expect(result.settled).toBe(false);
   });
 
-  it("커넥션 파서가 liveness.lastWorkSignalAtMs를 보존하고 등록 반영도 유지한다", () => {
+  it("커넥션 파서가 liveness의 작업·읽기·수거 시각을 보존하고 등록 반영도 유지한다", () => {
     const parsed = toHostedConnection({
       id: CONNECTION,
       agentMemberId: AGENT,
@@ -342,10 +488,14 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
         state: "responsive",
         lastSignalAtMs: 100,
         lastWorkSignalAtMs: 90,
+        lastInboxReadAtMs: 85,
+        lastClaimAtMs: 80,
         lastPingAtMs: 100,
       },
     });
     expect(parsed?.liveness?.lastWorkSignalAtMs).toBe(90);
+    expect(parsed?.liveness?.lastInboxReadAtMs).toBe(85);
+    expect(parsed?.liveness?.lastClaimAtMs).toBe(80);
     const updated = applyDoorbellRegistration(parsed!, {
       connectionId: CONNECTION,
       url: "https://hooks.example/a",
@@ -353,11 +503,15 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
       registeredAtMs: 200,
     });
     expect(updated.liveness?.lastWorkSignalAtMs).toBe(90);
+    expect(updated.liveness?.lastInboxReadAtMs).toBe(85);
+    expect(updated.liveness?.lastClaimAtMs).toBe(80);
   });
 
-  it("실제 한도(시간당 150회 · 10초 간격)와 일반 글·내용 0개 안내를 7개 언어 사전에서 유지한다", () => {
+  it("자동 울림(시간당 150회 · 10초 간격)과 수동 시험(60초 · 시간당 5회) 한도를 구분해 안내한다", () => {
     expect(DOORBELL_HOURLY_CAP).toBe(150);
     expect(DOORBELL_MIN_GAP_SECONDS).toBe(10);
+    expect(DOORBELL_MANUAL_RING_COOLDOWN_SECONDS).toBe(60);
+    expect(DOORBELL_MANUAL_RING_HOURLY_LIMIT).toBe(5);
     const koNotice = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog })(
       "settings.doorbell.limitNotice"
     );
@@ -366,5 +520,20 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
     expect(koNotice).toContain("일반 글");
     expect(koNotice).toContain("내용");
     expect(koNotice).toContain("대기 건수");
+    expect(koNotice).toContain("자동 울림");
+    expect(koNotice).toContain("수동");
+    expect(koNotice).toContain("60초");
+    expect(koNotice).toContain("5회");
+
+    const enNotice = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog })(
+      "settings.doorbell.limitNotice"
+    );
+    expect(enNotice).toContain("Automatic");
+    expect(enNotice).toContain("150");
+    expect(enNotice).toContain("10-second");
+    expect(enNotice).toContain("manual");
+    expect(enNotice).toContain("60 seconds");
+    expect(enNotice).toContain("5 per hour");
+    expect(enNotice).not.toMatch(/[가-힣]/);
   });
 });

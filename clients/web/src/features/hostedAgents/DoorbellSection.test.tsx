@@ -122,6 +122,25 @@ function click(el: Element | null) {
   });
 }
 
+function setInputValue(el: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value"
+  )?.set;
+  act(() => {
+    setter?.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+function submitForm(el: Element | null) {
+  expect(el).not.toBeNull();
+  act(() => {
+    el!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+
 async function flushMicrotasks() {
   await act(async () => {
     await Promise.resolve();
@@ -165,14 +184,40 @@ describe("DoorbellSection (#7467)", () => {
     expect(limitNotice).toContain("일반 글");
     expect(limitNotice).toContain("내용");
     expect(limitNotice).toContain("대기 건수");
+    expect(limitNotice).toContain("자동 울림");
+    expect(limitNotice).toContain("수동");
+    expect(limitNotice).toContain("60초");
+    expect(limitNotice).toContain("5회");
 
     expect(registerHostedDoorbell).not.toHaveBeenCalled();
     expect(unregisterHostedDoorbell).not.toHaveBeenCalled();
     expect(ringHostedDoorbell).not.toHaveBeenCalled();
   });
 
-  it("영어 화면(en-US)에서는 새 한글 문구가 0개다", async () => {
+  it("영어 화면(en-US)에서는 초기·실패·검증·진행 중 상태까지 새 한글 문구가 0개다", async () => {
     const locale = await makeLocale("en-US");
+    let resolveRegister: ((value: unknown) => void) | null = null;
+    vi.mocked(registerHostedDoorbell).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRegister = resolve;
+        })
+    );
+    vi.mocked(ringHostedDoorbell)
+      .mockRejectedValueOnce(new ApiError(401, "unauthorized"))
+      .mockRejectedValueOnce(new ApiError(403, "forbidden"))
+      .mockRejectedValueOnce(new ApiError(404, "doorbell is not registered"))
+      .mockRejectedValueOnce(
+        new ApiError(409, "doorbell requires an active hosted connection")
+      );
+    let resolveUnregister: ((value: unknown) => void) | null = null;
+    vi.mocked(unregisterHostedDoorbell).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUnregister = resolve;
+        })
+    );
+
     const registered = makeConnection({
       doorbellUrl: "https://hooks.example.com/doorbell",
       doorbellSecretMasked: "••••abcd",
@@ -198,12 +243,94 @@ describe("DoorbellSection (#7467)", () => {
       )
     );
 
-    const text = host!.querySelector('[data-testid="hosted-doorbell-section"]')?.textContent ?? "";
-    expect(text).toContain("Doorbell settings");
-    expect(text).toContain("Test bell");
-    expect(text).toContain("150");
-    expect(text).toContain("10-second");
-    expect(text).not.toMatch(/[가-힣]/);
+    const sectionText = () =>
+      host!.querySelector('[data-testid="hosted-doorbell-section"]')?.textContent ?? "";
+
+    expect(sectionText()).toContain("Doorbell settings");
+    expect(sectionText()).toContain("Test bell");
+    expect(sectionText()).toContain("150");
+    expect(sectionText()).toContain("10-second");
+    expect(sectionText()).toContain("60 seconds");
+    expect(sectionText()).toContain("5 per hour");
+    expect(sectionText()).not.toMatch(/[가-힣]/);
+
+    // 1) 빈 폼 제출 → 검증 오류 문구에도 한글 0자
+    submitForm(host!.querySelector('[data-testid="hosted-doorbell-form"]'));
+    await flushMicrotasks();
+    expect(sectionText()).toContain("Enter an https URL.");
+    expect(sectionText()).toContain("Enter the sender key.");
+    expect(sectionText()).not.toMatch(/[가-힣]/);
+
+    // 2) 벨 시험 401/403/JSON 404/409 실패 안내에도 한글 0자
+    for (let i = 0; i < 4; i += 1) {
+      click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+      await flushMicrotasks();
+      const failureBanner = host!.querySelector('[data-testid="hosted-doorbell-test-failure"]');
+      expect(failureBanner).not.toBeNull();
+      expect(failureBanner?.textContent).not.toMatch(/[가-힣]/);
+      expect(sectionText()).not.toMatch(/[가-힣]/);
+    }
+
+    // 3) 교체(등록) 진행 중 상태 문구에도 한글 0자
+    setInputValue(
+      host!.querySelector('[data-testid="hosted-doorbell-url"]') as HTMLInputElement,
+      "https://hooks.example.com/new"
+    );
+    setInputValue(
+      host!.querySelector('[data-testid="hosted-doorbell-secret"]') as HTMLInputElement,
+      "crsr_replace_key"
+    );
+    submitForm(host!.querySelector('[data-testid="hosted-doorbell-form"]'));
+    await flushMicrotasks();
+    expect(
+      host!.querySelector('[data-testid="hosted-doorbell-register"]')?.textContent
+    ).toBe("Replacing");
+    expect(sectionText()).not.toMatch(/[가-힣]/);
+
+    // 교체 실패(403) → 오류 배너와 닫기 버튼에도 한글 0자
+    vi.mocked(registerHostedDoorbell).mockRejectedValueOnce(new ApiError(403, "forbidden"));
+    await act(async () => {
+      resolveRegister?.({
+        connectionId: CONN,
+        url: "https://hooks.example.com/new",
+        secretMasked: "••••wxyz",
+        registeredAtMs: 1_700_000_000_100,
+      });
+    });
+    await flushMicrotasks();
+
+    setInputValue(
+      host!.querySelector('[data-testid="hosted-doorbell-url"]') as HTMLInputElement,
+      "https://hooks.example.com/fail"
+    );
+    setInputValue(
+      host!.querySelector('[data-testid="hosted-doorbell-secret"]') as HTMLInputElement,
+      "crsr_fail_key"
+    );
+    submitForm(host!.querySelector('[data-testid="hosted-doorbell-form"]'));
+    await flushMicrotasks();
+    const regFail = host!.querySelector('[data-testid="hosted-doorbell-failure"]');
+    expect(regFail).not.toBeNull();
+    expect(regFail?.textContent).toContain("Dismiss");
+    expect(regFail?.textContent).not.toMatch(/[가-힣]/);
+
+    // 4) 해제 진행 중 상태 문구에도 한글 0자
+    click(host!.querySelector('[data-testid="hosted-doorbell-unregister"]'));
+    await flushMicrotasks();
+    click(host!.querySelector('[data-testid="hosted-doorbell-unregister-confirm"]'));
+    await flushMicrotasks();
+    expect(sectionText()).toContain("Removing");
+    expect(sectionText()).not.toMatch(/[가-힣]/);
+
+    await act(async () => {
+      resolveUnregister?.({
+        connectionId: CONN,
+        url: "https://hooks.example.com/doorbell",
+        secretMasked: "••••abcd",
+        registeredAtMs: 1_700_000_000_200,
+      });
+    });
+    await flushMicrotasks();
   });
 
   it("서버 꺼짐(빈 404)과 확인 불가를 구별한다", async () => {
@@ -416,7 +543,7 @@ describe("DoorbellSection (#7467)", () => {
     // 재확인은 벨 시험 요청을 다시 쏘지 않는다
     expect(ringHostedDoorbell).toHaveBeenCalledTimes(1);
 
-    // 재확인 결과 두 번째 근거(lastWorkSignalAtMs >= requestedAtMs) 도착 → 읽음 확인
+    // 재확인 결과 합쳐진 작업 신호(lastWorkSignalAtMs)만 도착(진행 보고 등) → 읽음 미확인 유지, 성공 표시 0건
     mountWith(
       makeConnection({
         ...knockOnly,
@@ -427,11 +554,87 @@ describe("DoorbellSection (#7467)", () => {
         },
       })
     );
+    const unconfirmedReadRow = host!.querySelector('[data-testid="hosted-doorbell-test-read"]');
+    expect(unconfirmedReadRow?.getAttribute("data-state")).toBe("unconfirmed");
+    expect(unconfirmedReadRow?.textContent).toContain("미확인");
+    expect(unconfirmedReadRow?.textContent).not.toContain("읽으러 왔어요");
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-no-read-evidence"]')).not.toBeNull();
+
+    // 분리된 실제 읽기 근거(lastInboxReadAtMs >= requestedAtMs) 도착 → 읽음 확인
+    mountWith(
+      makeConnection({
+        ...knockOnly,
+        liveness: {
+          state: "responsive",
+          lastSignalAtMs: t0 + 17_000,
+          lastWorkSignalAtMs: t0 + 17_000,
+          lastInboxReadAtMs: t0 + 17_000,
+        },
+      })
+    );
     expect(host!.querySelector('[data-testid="hosted-doorbell-test-read"]')?.getAttribute("data-state")).toBe(
       "confirmed"
     );
     expect(host!.querySelector('[data-testid="hosted-doorbell-test-read"]')?.textContent).toContain(
       "읽으러 왔어요"
     );
+  });
+
+  it("두드림 실패(http_500) 뒤 진행 보고가 와도 읽음 성공 표시 0건이다", async () => {
+    vi.useFakeTimers();
+    const t0 = 1_700_000_000_000;
+    vi.setSystemTime(t0);
+
+    const locale = await makeLocale("ko-KR");
+    vi.mocked(ringHostedDoorbell).mockResolvedValue({
+      requestedAtMs: t0,
+      nextAllowedAtMs: t0 + 60_000,
+    });
+    const mountWith = (conn: HostedAgentConnection) =>
+      renderTree(
+        createElement(
+          LocaleProvider,
+          { locale },
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(DoorbellSection, {
+              workspaceId: WS,
+              connectionId: CONN,
+              connection: conn,
+              loading: false,
+              offline: false,
+              writesLocked: false,
+            })
+          )
+        )
+      );
+
+    const base = makeConnection({
+      doorbellUrl: "https://hooks.example.com/doorbell",
+      doorbellSecretMasked: "••••abcd",
+    });
+    mountWith(base);
+    click(host!.querySelector('[data-testid="hosted-doorbell-test"]'));
+    await flushMicrotasks();
+
+    mountWith(
+      makeConnection({
+        ...base,
+        doorbellLastFiredAtMs: t0 + 500,
+        doorbellLastStatus: "http_500",
+        liveness: {
+          state: "responsive",
+          lastWorkSignalAtMs: t0 + 1_000,
+        },
+      })
+    );
+
+    expect(host!.querySelector('[data-testid="hosted-doorbell-test-knock"]')?.getAttribute("data-state")).toBe(
+      "failed"
+    );
+    const readRow = host!.querySelector('[data-testid="hosted-doorbell-test-read"]');
+    expect(readRow?.getAttribute("data-state")).toBe("unconfirmed");
+    expect(readRow?.textContent).not.toContain("읽으러 왔어요");
   });
 });
