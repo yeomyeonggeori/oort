@@ -57,6 +57,8 @@ import { PersonalKeyRevokeDialog } from "./PersonalKeyRevokeDialog";
 
 const PERSONAL_AGENT_FORM_ID = "ai-my-personal-agent-form";
 
+type CreatingKeySeed = Pick<PersonalKey, "id" | "format" | "label">;
+
 export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
   const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
@@ -75,7 +77,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
         member.ownerHumanId?.toLowerCase() === session.member.id.toLowerCase()
     ) ?? null;
 
-  const [creating, setCreating] = useState<PersonalKey | null>(null);
+  const [creating, setCreating] = useState<CreatingKeySeed | null>(null);
   const [revoking, setRevoking] = useState<PersonalKey | null>(null);
   const [createdHandle, setCreatedHandle] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -92,6 +94,9 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
   });
 
   const list = keys.data ?? [];
+  const latestCreating = creating ? (list.find((item) => item.id === creating.id) ?? null) : null;
+  const creatingKey = latestCreating ?? creating;
+  const creatingStatus = latestCreating?.status ?? null;
   const createdMsg = createdHandle ? personalKeyAgentCreated(createdHandle) : null;
   const revokeTitleRef = revoking
     ? personalKeyRevokeTitle(session.member.displayName, companyOfKey(revoking))
@@ -191,7 +196,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
                         onClick={(event) => {
                           if (offline) return;
                           opener.current = event.currentTarget;
-                          setCreating(key);
+                          setCreating({ id: key.id, format: key.format, label: key.label });
                         }}
                         data-testid="ai-my-personal-key-create-agent"
                       >
@@ -221,12 +226,13 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
         </ul>
       )}
 
-      <Dialog open={creating !== null} onOpenChange={(open) => !open && setCreating(null)}>
-        {creating && (
+      <Dialog open={creatingKey !== null} onOpenChange={(open) => !open && setCreating(null)}>
+        {creatingKey && (
           <DialogContent opener={opener.current} data-testid="ai-my-personal-agent-dialog">
             <AgentForm
-              key={creating.id}
-              keyRow={creating}
+              key={creatingKey.id}
+              keyRow={creatingKey}
+              keyStatus={creatingStatus}
               memberName={session.member.displayName}
               memberHandle={session.member.handle}
               workspaceId={workspaceId}
@@ -263,6 +269,7 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
 
 function AgentForm({
   keyRow,
+  keyStatus,
   memberName,
   memberHandle,
   workspaceId,
@@ -270,7 +277,8 @@ function AgentForm({
   onClose,
   onCreated,
 }: {
-  keyRow: PersonalKey;
+  keyRow: CreatingKeySeed;
+  keyStatus: PersonalKey["status"] | null;
   memberName: string;
   memberHandle: string;
   workspaceId: string;
@@ -318,14 +326,16 @@ function AgentForm({
       icon: <KeyRound aria-hidden="true" />,
       label: formatMessage(PERSONAL_KEYS_OPERATOR_KEYS.columns.company),
       value: company,
-      chip: (
-        <StatusChip
-          tone={AI_PILL_CHIP_TONE[keyRow.status === "active" ? "ok" : "mute"]}
-          data-tone={keyRow.status === "active" ? "ok" : "mute"}
-        >
-          {formatMessage(PERSONAL_KEY_STATUS_KEYS[keyRow.status])}
-        </StatusChip>
-      ),
+      chip:
+        keyStatus !== null ? (
+          <StatusChip
+            tone={AI_PILL_CHIP_TONE[keyStatus === "active" ? "ok" : "mute"]}
+            data-tone={keyStatus === "active" ? "ok" : "mute"}
+            testId="ai-my-personal-agent-key-status"
+          >
+            {formatMessage(PERSONAL_KEY_STATUS_KEYS[keyStatus])}
+          </StatusChip>
+        ) : undefined,
     },
     ...(keyRow.label
       ? [

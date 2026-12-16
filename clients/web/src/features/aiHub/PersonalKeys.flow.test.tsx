@@ -24,6 +24,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 import { MyPersonalKeysSection } from "./MyPersonalKeysSection";
+import { personalKeysQueryPrefix } from "./personalKeysShared";
 
 // =============================================================================
 // 개인 API 키 UI (#3469): 운영자 발급·목록·회수, 본인 목록·에이전트 만들기·회수,
@@ -589,6 +590,64 @@ describe("D6 공용 창 부품 · 대상·상태·안내 구분 · 위험 입구
     expect(facts.textContent).not.toMatch(/sk-|apiKey|bearer/i);
     expect(byId("ai-my-personal-agent-cancel")!.className).toContain("bg-surface-muted");
     expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
+  });
+
+  it("내 키 에이전트 만들기 창이 열린 동안 목록이 회수되거나 행이 사라져도 입력을 유지한 채 최신 상태를 반영한다", async () => {
+    const selectedId = "00000000-0000-7000-8000-0000000004a1";
+    const otherId = "00000000-0000-7000-8000-0000000004ff";
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([key({ id: selectedId, status: "active", label: "초기 메모" })]);
+    mount("mine", SEOYEON);
+    await until("ai-my-personal-keys-list");
+
+    click("ai-my-personal-key-create-agent");
+    await until("ai-my-personal-agent-form");
+
+    const statusChip = byId("ai-my-personal-agent-key-status")!;
+    expect(statusChip.textContent).toBe("사용 중");
+    expect(statusChip.getAttribute("data-tone")).toBe("ok");
+
+    const nameInput = byId("ai-my-personal-agent-name") as HTMLInputElement;
+    const handleInput = byId("ai-my-personal-agent-handle") as HTMLInputElement;
+    const modelInput = byId("ai-my-personal-agent-model") as HTMLInputElement;
+    act(() => {
+      fireEvent.change(nameInput, { target: { value: "서연의 전용 도우미" } });
+      fireEvent.change(handleInput, { target: { value: "seoyeon-helper" } });
+      fireEvent.change(modelInput, { target: { value: "claude-sonnet-5" } });
+    });
+
+    // 창이 열린 동안 운영자가 해당 키를 회수하고 내 목록이 갱신되면 최신 상태('회수됨')를 따르고 입력은 유지된다.
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([
+      key({ id: selectedId, status: "revoked", revokedAtMs: 1_790_100_000_000, label: "회수된 메모" }),
+    ]);
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: personalKeysQueryPrefix(WS) });
+    });
+
+    await waitFor(() => {
+      expect(byId("ai-my-personal-agent-key-status")?.textContent).toBe("회수됨");
+      expect(byId("ai-my-personal-agent-key-status")?.getAttribute("data-tone")).toBe("mute");
+    });
+    expect(byId("ai-my-personal-agent-facts")?.textContent).not.toContain("사용 중");
+    expect(byId("ai-my-personal-agent-facts")?.textContent).toContain("회수된 메모");
+    expect((byId("ai-my-personal-agent-name") as HTMLInputElement).value).toBe("서연의 전용 도우미");
+    expect((byId("ai-my-personal-agent-handle") as HTMLInputElement).value).toBe("seoyeon-helper");
+    expect((byId("ai-my-personal-agent-model") as HTMLInputElement).value).toBe("claude-sonnet-5");
+
+    // 선택한 ID의 행이 최신 목록에서 사라져도(다른 활성 키가 있더라도) 활성('사용 중')이라고 단정하지 않고 입력은 유지한다.
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([key({ id: otherId, status: "active", label: "다른 활성 키" })]);
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: personalKeysQueryPrefix(WS) });
+    });
+
+    await waitFor(() => {
+      expect(byId("ai-my-personal-agent-key-status")).toBeNull();
+    });
+    const factsText = byId("ai-my-personal-agent-facts")?.textContent ?? "";
+    expect(factsText).not.toContain("사용 중");
+    expect(factsText).not.toContain("회수됨");
+    expect((byId("ai-my-personal-agent-name") as HTMLInputElement).value).toBe("서연의 전용 도우미");
+    expect((byId("ai-my-personal-agent-handle") as HTMLInputElement).value).toBe("seoyeon-helper");
+    expect((byId("ai-my-personal-agent-model") as HTMLInputElement).value).toBe("claude-sonnet-5");
   });
 
   it("운영자 발급 창: 대상·상태·안내 구분, 고정 선 0, 회색 안내 상자 0, 위험 입구 빨강 채움 0, 키 원문 미노출", async () => {
