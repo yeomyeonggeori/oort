@@ -16,6 +16,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {ThemeProvider} from '../src/design/theme';
+import {useSetPresence} from '../src/features/profile/selfStatus';
 import {
   EXTERNAL_WEBHOOKS_QUERY_ROOT,
   externalWebhooksKeys,
@@ -48,7 +49,7 @@ import {sweepHangulWord, sweepLineHeadroom, type Walkable} from './fixtures/hang
 //   5. 일곱 언어 사전 · 영어 화면 새 한글 0 · 낭독 순서 · 큰 글자 · 좁은 폭 · 밝게/어둡게 렌더 확인.
 // =============================================================================
 
-const BASE = 'https://api.example.com';
+const BASE = 'https://api.example.test';
 const WS_A = '22222222-2222-4222-8222-222222222201';
 const WS_B = '22222222-2222-4222-8222-222222222202';
 const ADMIN_A_ID = '11111111-1111-4111-8111-111111111101';
@@ -91,7 +92,7 @@ const DISCORD_SECRET_URL = [
 const GENERIC_PATH_SECRET = '0'.repeat(24);
 const CREDENTIAL_PASS_MARKER = '0'.repeat(20);
 const CREDENTIAL_QUERY_MARKER = '0'.repeat(22);
-const CREDENTIAL_URL = `https://svc:${CREDENTIAL_PASS_MARKER}@hooks.example.com/v1/ingest/${GENERIC_PATH_SECRET}?token=${CREDENTIAL_QUERY_MARKER}#frag`;
+const CREDENTIAL_URL = `https://svc:${CREDENTIAL_PASS_MARKER}@receiver.example.test/v1/ingest/${GENERIC_PATH_SECRET}?token=${CREDENTIAL_QUERY_MARKER}#frag`;
 const BODY_MARKER = 'PRIVATE_BODY_MARKER_NEVER_SPEAK_7473';
 
 function makeMember(id: string, workspaceId: string, handle = 'admin'): Member {
@@ -158,7 +159,7 @@ const DEFAULT_INCOMING = [
     channelId: CH_PUBLIC,
     channelKind: 'public',
     mode: 'raw_json',
-    label: 'QA 피드백 주소',
+    label: '공개 채널 수신 주소',
     ingressStatus: 'active',
     automationPaused: true,
     createdAtMs: 1_770_000_030_000,
@@ -335,6 +336,16 @@ function collectAccessibilityStrings(
   return out;
 }
 
+function countCachedRows(client: QueryClient, prefix: readonly unknown[]): number {
+  return client
+    .getQueryCache()
+    .findAll({queryKey: prefix})
+    .reduce((sum, query) => {
+      const data = query.state.data;
+      return sum + (Array.isArray(data) ? data.length : data !== undefined ? 1 : 0);
+    }, 0);
+}
+
 function assertPaneAndAppClean(
   viewJson: unknown,
   paneTestId: string,
@@ -436,7 +447,7 @@ function setSession(member: Member) {
   sessionPort.applyLogin({
     accessToken: `access-${member.id}-${member.workspaceId}`,
     refreshToken: `refresh-${member.id}`,
-    realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
+    realtimeWebSocketUrl: 'wss://api.example.test/connection/websocket',
     member,
   });
 }
@@ -1066,7 +1077,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
     fireEvent.press(await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`)));
     await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
-    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('QA 피드백 주소');
+    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('공개 채널 수신 주소');
 
     // Switch workspace + account
     setSession(adminBWsB);
@@ -1082,8 +1093,8 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull();
     const serialized = JSON.stringify(view.toJSON());
     const spoken = collectAccessibilityStrings(view.toJSON()).join('\n');
-    expect(serialized).not.toContain('QA 피드백 주소');
-    expect(spoken).not.toContain('QA 피드백 주소');
+    expect(serialized).not.toContain('공개 채널 수신 주소');
+    expect(spoken).not.toContain('공개 채널 수신 주소');
     view.unmount();
     await sharedClient.cancelQueries();
     sharedClient.clear();
@@ -1166,7 +1177,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
       fireEvent.press(await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PUBLIC}`)));
       await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
-      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('QA 피드백 주소');
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('공개 채널 수신 주소');
 
       // 1) Workspace-only change (same member ID, WS_A -> WS_B)
       setSession(adminAWsB);
@@ -1179,8 +1190,8 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       );
       expect(screen.queryByTestId('incoming-address-detail-pane')).toBeNull();
       expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull();
-      expect(collectAllTreeStrings(view.toJSON()).join('\n')).not.toContain('QA 피드백 주소');
-      expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain('QA 피드백 주소');
+      expect(collectAllTreeStrings(view.toJSON()).join('\n')).not.toContain('공개 채널 수신 주소');
+      expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain('공개 채널 수신 주소');
 
       // Open detail in WS_B as ADMIN_A
       fireEvent.press(screen.getByTestId('shell-plus'));
@@ -1337,7 +1348,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       assertPaneAndAppClean(
         view.toJSON(),
         'incoming-addresses-pane',
-        ['QA 피드백 주소', '내가 든 비공개 주소'],
+        ['공개 채널 수신 주소', '내가 든 비공개 주소'],
         ['ops-private'],
       );
 
@@ -1491,7 +1502,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       assertPaneAndAppClean(
         view.toJSON(),
         'outgoing-notifications-pane',
-        ['hooks.example.com', 'hooks.slack.com/••••0000'],
+        ['receiver.example.test', 'hooks.slack.com/••••0000'],
         ['ops-private'],
       );
 
@@ -1611,7 +1622,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       assertPaneAndAppClean(
         view.toJSON(),
         'incoming-addresses-pane',
-        ['내가 든 비공개 주소', 'QA 피드백 주소'],
+        ['내가 든 비공개 주소', '공개 채널 수신 주소'],
         ['ops-private'],
       );
       expect(webhookReadCalls).toBe(callsBeforeRoster403);
@@ -1659,7 +1670,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       assertPaneAndAppClean(
         view.toJSON(),
         'outgoing-notifications-pane',
-        ['hooks.slack.com/••••0000', 'hooks.example.com'],
+        ['hooks.slack.com/••••0000', 'receiver.example.test'],
         ['ops-private'],
       );
       expect(webhookReadCalls).toBe(callsBeforeOutgoingRoster403);
@@ -1749,7 +1760,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
               id: SUB_PUBLIC_UNJOINED,
               workspaceId: WS_A,
               format: 'oort',
-              url: 'https://unjoined-public.example.com/hook',
+              url: 'https://unjoined-public.example.test/hook',
               eventKinds: ['mention'],
               scope: 'channel',
               channelIds: [CH_PUBLIC_UNJOINED],
@@ -2270,26 +2281,34 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     }
   });
 
-  it('High 2 회귀(r3, 폰 안의 명부 로컬 변경 대조) — 양쪽 기록 403 뒤 명부 서버 응답이 보류된 채 내 상태를 바꿔 dataUpdateCount가 늘어도 AI 시트 두 줄이 열리지 않고, 서버 200 관리자 명부에서만 열린다', async () => {
+  it('High 2 회귀(r3·r4, 실제 createQueryClient 응답 순서 고정) — 양쪽 기록 403 뒤 서버 관리자 명부 0건·보류 1건 상태에서 내 상태를 로컬 변경해도 AI 시트 두 줄이 열리지 않고, 서버 200 관리자 명부에서만 열린다', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     let receiptsStatus = 200;
     let deliveriesStatus = 200;
     let holdNextRoster = false;
+    let countOwnerAfterDeny = false;
+    let ownerRosterResponsesAfterDeny = 0;
     const heldRosterResolvers: Array<(role: MembershipRole) => void> = [];
 
-    const sharedClient = new QueryClient({
-      defaultOptions: {queries: {retry: false, gcTime: 60_000}},
-    });
+    // Use the real app QueryClient (`retry: 1`, `staleTime: 30_000`) so reopening
+    // AiSheet does not silently trigger an immediate server owner roster refetch.
+    const sharedClient = createQueryClient();
     globalThis.fetch = jest.fn(async (url: string) => {
       if (url.includes('/roster')) {
         if (holdNextRoster) {
           holdNextRoster = false;
           return new Promise<Response>(resolve => {
-            heldRosterResolvers.push(role =>
-              resolve(reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, role)})),
-            );
+            heldRosterResolvers.push(role => {
+              if (countOwnerAfterDeny && (role === 'owner' || role === 'admin')) {
+                ownerRosterResponsesAfterDeny += 1;
+              }
+              resolve(reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, role)}));
+            });
           });
+        }
+        if (countOwnerAfterDeny) {
+          ownerRosterResponsesAfterDeny += 1;
         }
         return reply(200, {members: makeRoster(ADMIN_A_ID, WS_A, 'owner')});
       }
@@ -2346,6 +2365,8 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
 
       receiptsStatus = 403;
+      countOwnerAfterDeny = true;
+      ownerRosterResponsesAfterDeny = 0;
       await act(async () => {
         await sharedClient.invalidateQueries({
           queryKey: externalWebhooksKeys.incomingReceiptsPrefix(WS_A, ADMIN_A_ID),
@@ -2353,7 +2374,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       });
       await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
 
-      // Return to home and open AI sheet -> both external webhook rows hidden
+      // Return to home and open AI sheet -> 0 owner roster responses arrived & both rows stay hidden
       fireEvent.press(
         within(screen.getByTestId('incoming-address-detail-pane')).getByTestId('header-back'),
       );
@@ -2364,12 +2385,16 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await waitFor(() => expect(screen.queryByTestId('incoming-addresses-pane')).toBeNull());
       fireEvent.press(screen.getByTestId('shell-plus'));
       fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(ownerRosterResponsesAfterDeny).toBe(0);
       expect(screen.getByTestId('ai-sheet')).toBeTruthy();
       expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
       expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
 
       // Local self-status update (`useSetPresence` optimistic setQueryData) increments roster dataUpdateCount
-      // while the server roster refetch is still held pending
+      // while the server roster refetch is held pending (0 owner responses, 1 held)
       const countBeforeLocalEdit =
         sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount ?? 0;
       holdNextRoster = true;
@@ -2384,18 +2409,23 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
           queryKey: workspaceKeys.roster(WS_A),
         });
       });
+      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
+      expect(ownerRosterResponsesAfterDeny).toBe(0);
       expect(
         sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount,
       ).toBeGreaterThan(countBeforeLocalEdit);
+      await act(async () => {
+        await Promise.resolve();
+      });
       expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
       expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
 
-      // Even if server roster resolves as non-admin member, rows stay hidden
-      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
+      // Even if server roster resolves as non-admin member, rows stay hidden (still 0 owner responses)
       await act(async () => {
         heldRosterResolvers.shift()?.('member');
         await heldRosterPromise1;
       });
+      expect(ownerRosterResponsesAfterDeny).toBe(0);
       expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
       expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
 
@@ -2404,6 +2434,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await act(async () => {
         await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
       });
+      expect(ownerRosterResponsesAfterDeny).toBe(1);
       await waitFor(() => expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy());
       expect(screen.getByTestId('ai-row-incoming')).toBeTruthy();
 
@@ -2413,6 +2444,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
 
       deliveriesStatus = 403;
+      ownerRosterResponsesAfterDeny = 0;
       await act(async () => {
         await sharedClient.invalidateQueries({
           queryKey: externalWebhooksKeys.outgoingDeliveriesPrefix(WS_A, ADMIN_A_ID),
@@ -2432,6 +2464,10 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await waitFor(() => expect(screen.queryByTestId('outgoing-notifications-pane')).toBeNull());
       fireEvent.press(screen.getByTestId('shell-plus'));
       fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(ownerRosterResponsesAfterDeny).toBe(0);
       expect(screen.getByTestId('ai-sheet')).toBeTruthy();
       expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
       expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
@@ -2450,19 +2486,24 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
           queryKey: workspaceKeys.roster(WS_A),
         });
       });
+      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
+      expect(ownerRosterResponsesAfterDeny).toBe(0);
       expect(
         sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.dataUpdateCount,
       ).toBeGreaterThan(countBeforeLocalEdit2);
+      await act(async () => {
+        await Promise.resolve();
+      });
       expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
       expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
 
       // Release server 200 owner roster -> both rows reappear
       deliveriesStatus = 200;
-      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
       await act(async () => {
         heldRosterResolvers.shift()?.('owner');
         await heldRosterPromise2;
       });
+      expect(ownerRosterResponsesAfterDeny).toBe(1);
       await waitFor(() => expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy());
       expect(screen.getByTestId('ai-row-incoming')).toBeTruthy();
     } finally {
@@ -2473,20 +2514,298 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     }
   });
 
+  it('High 1 회귀(r4, 실제 createQueryClient + AppShell + useSetPresence 양방향) — 서버 200 명부가 일반 멤버 강등 또는 명부 제외를 확인한 뒤 내 상태 저장이 실패해 되돌려도 이전 상세·낭독·캐시·요청 0건이고, 새 서버 200 관리자 명부에서만 열린다', async () => {
+    const member = makeMember(ADMIN_A_ID, WS_A);
+    setSession(member);
+
+    type RosterReply =
+      | {kind: 'role'; role: MembershipRole}
+      | {kind: 'removed'}
+      | {kind: 'hold'};
+
+    const rosterQueue: RosterReply[] = [];
+    const heldRosterResolvers: Array<(replySpec: Exclude<RosterReply, {kind: 'hold'}>) => void> = [];
+    const heldPresenceResolvers: Array<(status: number) => void> = [];
+    let ownerRosterResponsesAfterRevoke = 0;
+    let countOwnerAfterRevoke = false;
+    let webhookListCalls = 0;
+    let webhookHistoryCalls = 0;
+
+    // Real app QueryClient (`retry: 1`, `staleTime: 30_000`)
+    const sharedClient = createQueryClient();
+    globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/presence') && init?.method === 'PUT') {
+        return new Promise<Response>(resolve => {
+          heldPresenceResolvers.push(status =>
+            resolve(
+              status >= 200 && status < 300
+                ? reply(status, {ok: true})
+                : reply(status, {error: {message: 'presence save failed'}}),
+            ),
+          );
+        });
+      }
+      if (url.includes('/roster')) {
+        const next = rosterQueue.shift() ?? {kind: 'role', role: 'owner'};
+        if (next.kind === 'hold') {
+          return new Promise<Response>(resolve => {
+            heldRosterResolvers.push(resolved => {
+              if (
+                countOwnerAfterRevoke &&
+                resolved.kind === 'role' &&
+                (resolved.role === 'owner' || resolved.role === 'admin')
+              ) {
+                ownerRosterResponsesAfterRevoke += 1;
+              }
+              resolve(
+                reply(200, {
+                  members:
+                    resolved.kind === 'removed'
+                      ? []
+                      : makeRoster(ADMIN_A_ID, WS_A, resolved.role),
+                }),
+              );
+            });
+          });
+        }
+        if (
+          countOwnerAfterRevoke &&
+          next.kind === 'role' &&
+          (next.role === 'owner' || next.role === 'admin')
+        ) {
+          ownerRosterResponsesAfterRevoke += 1;
+        }
+        return reply(200, {
+          members:
+            next.kind === 'removed'
+              ? []
+              : makeRoster(ADMIN_A_ID, WS_A, next.role),
+        });
+      }
+      if (url.includes('/channels') && !url.includes('/messages')) {
+        return reply(200, {
+          channels: [
+            {id: CH_PUBLIC, workspaceId: WS_A, kind: 'public', name: 'general', muted: false},
+            {id: CH_PRIVATE_IN, workspaceId: WS_A, kind: 'private', name: 'ops-private', muted: false},
+          ],
+        });
+      }
+      if (url.includes('/webhooks/') && url.endsWith('/receipts')) {
+        webhookHistoryCalls += 1;
+        return reply(200, {receipts: makeReceipts(INST_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/webhooks')) {
+        webhookListCalls += 1;
+        return reply(200, {installations: DEFAULT_INCOMING});
+      }
+      if (url.includes('/event-subscriptions/') && url.endsWith('/deliveries')) {
+        webhookHistoryCalls += 1;
+        return reply(200, {deliveries: makeDeliveries(SUB_PRIVATE_IN, 3)});
+      }
+      if (url.endsWith('/event-subscriptions')) {
+        webhookListCalls += 1;
+        return reply(200, {eventSubscriptions: DEFAULT_OUTGOING});
+      }
+      if (url.includes('/work-sessions')) return reply(200, {workSessions: []});
+      if (url.includes('/work-hosts')) return reply(200, {workHosts: []});
+      if (url.includes('/read-state')) return reply(200, {read_states: []});
+      if (url.includes('/approvals')) return reply(200, {approvals: []});
+      if (url.includes('/pins')) return reply(200, {pins: []});
+      if (url.includes('/plugins')) return reply(200, {plugins: [], toolPolicy: {plugins: []}});
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+
+    let presenceMutation: ReturnType<typeof useSetPresence> | null = null;
+    function PresenceHarness() {
+      presenceMutation = useSetPresence(WS_A, ADMIN_A_ID);
+      return null;
+    }
+
+    const view = render(
+      <ThemeProvider>
+        <QueryClientProvider client={sharedClient}>
+          <PresenceHarness />
+          <AppShell member={member} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    const runDirection = async (
+      direction: 'incoming' | 'outgoing',
+      revocation: {kind: 'role'; role: 'member'} | {kind: 'removed'},
+    ) => {
+      // Open detail screen as confirmed owner
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      if (direction === 'incoming') {
+        fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-incoming')));
+        fireEvent.press(
+          await waitFor(() => screen.getByTestId(`incoming-address-row-${INST_PRIVATE_IN}`)),
+        );
+        await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
+        expect(
+          sharedClient.getQueryData<unknown[]>(
+            externalWebhooksKeys.incomingReceipts(WS_A, ADMIN_A_ID, INST_PRIVATE_IN),
+          ),
+        ).toHaveLength(3);
+      } else {
+        fireEvent.press(await waitFor(() => screen.getByTestId('ai-row-outgoing')));
+        fireEvent.press(
+          await waitFor(() => screen.getByTestId(`outgoing-notification-row-${SUB_PRIVATE_IN}`)),
+        );
+        await waitFor(() => expect(screen.getByTestId('outgoing-deliveries-list')).toBeTruthy());
+        expect(
+          sharedClient.getQueryData<unknown[]>(
+            externalWebhooksKeys.outgoingDeliveries(WS_A, ADMIN_A_ID, SUB_PRIVATE_IN),
+          ),
+        ).toHaveLength(3);
+      }
+
+      // 1) Start real `useSetPresence` save while still owner (captures pre-demotion roster)
+      act(() => {
+        presenceMutation!.mutate({status: 'away'});
+      });
+      await waitFor(() => expect(heldPresenceResolvers).toHaveLength(1));
+
+      // 2) While presence save is in flight, server 200 roster demotes to member OR removes self
+      const listCallsBeforeRevoke = webhookListCalls;
+      const historyCallsBeforeRevoke = webhookHistoryCalls;
+      countOwnerAfterRevoke = true;
+      ownerRosterResponsesAfterRevoke = 0;
+      rosterQueue.push(revocation);
+      await act(async () => {
+        await sharedClient.invalidateQueries({queryKey: workspaceKeys.roster(WS_A)});
+      });
+
+      const deniedId =
+        direction === 'incoming' ? 'incoming-detail-denied' : 'outgoing-detail-denied';
+      const titleId =
+        direction === 'incoming' ? 'incoming-detail-title' : 'outgoing-detail-title';
+      const expectedGenericTitle =
+        direction === 'incoming' ? '받는 주소' : '보내는 알림';
+      const summaryId =
+        direction === 'incoming' ? 'incoming-detail-summary' : 'outgoing-detail-summary';
+      const listId =
+        direction === 'incoming' ? 'incoming-receipts-list' : 'outgoing-deliveries-list';
+      const paneId =
+        direction === 'incoming'
+          ? 'incoming-address-detail-pane'
+          : 'outgoing-notification-detail-pane';
+      const listPaneId =
+        direction === 'incoming'
+          ? 'incoming-addresses-pane'
+          : 'outgoing-notifications-pane';
+      const forbiddenTokens =
+        direction === 'incoming'
+          ? ['내가 든 비공개 주소', 'rcpt-002', 'rcpt-001', 'rcpt-000']
+          : ['hooks.slack.com/••••0000', 'dlv-002', 'dlv-001', 'dlv-000'];
+
+      await waitFor(() => expect(screen.getByTestId(deniedId)).toBeTruthy());
+      expect(screen.getByTestId(titleId)).toHaveTextContent(expectedGenericTitle);
+      expect(screen.queryByTestId(summaryId)).toBeNull();
+      expect(screen.queryByTestId(listId)).toBeNull();
+      assertPaneAndAppClean(view.toJSON(), paneId, forbiddenTokens, ['ops-private']);
+      // All cached webhook lists + receipts/deliveries MUST already be wiped on normal-200 demotion/removal
+      expect(countCachedRows(sharedClient, EXTERNAL_WEBHOOKS_QUERY_ROOT)).toBe(0);
+      expect(webhookListCalls).toBe(listCallsBeforeRevoke);
+      expect(webhookHistoryCalls).toBe(historyCallsBeforeRevoke);
+
+      // 3) Presence save fails (500) -> rollback runs; hold the post-error roster refetch pending
+      rosterQueue.push({kind: 'hold'});
+      await act(async () => {
+        heldPresenceResolvers.shift()?.(500);
+      });
+      await waitFor(() => expect(heldRosterResolvers).toHaveLength(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      // Roster cache itself MUST NOT have resurrected stale `owner` role
+      const rosterAfterRollback = sharedClient.getQueryData<RosterMember[]>(
+        workspaceKeys.roster(WS_A),
+      );
+      if (revocation.kind === 'removed') {
+        expect(rosterAfterRollback).toEqual([]);
+      } else {
+        expect(rosterAfterRollback?.find(row => row.id === ADMIN_A_ID)?.role).toBe('member');
+      }
+
+      // Detail screen, VoiceOver, cache, and request counts MUST remain clean after presence failure
+      expect(ownerRosterResponsesAfterRevoke).toBe(0);
+      expect(screen.getByTestId(deniedId)).toBeTruthy();
+      expect(screen.getByTestId(titleId)).toHaveTextContent(expectedGenericTitle);
+      expect(screen.queryByTestId(summaryId)).toBeNull();
+      expect(screen.queryByTestId(listId)).toBeNull();
+      assertPaneAndAppClean(view.toJSON(), paneId, forbiddenTokens, ['ops-private']);
+      expect(countCachedRows(sharedClient, EXTERNAL_WEBHOOKS_QUERY_ROOT)).toBe(0);
+      expect(webhookListCalls).toBe(listCallsBeforeRevoke);
+      expect(webhookHistoryCalls).toBe(historyCallsBeforeRevoke);
+
+      // 4) Defense-in-depth: even if local setQueryData forcibly writes stale owner into roster cache,
+      // server-confirmed snapshot keeps detail denied, cache empty, requests 0, and AI sheet rows hidden
+      act(() => {
+        sharedClient.setQueryData<RosterMember[]>(
+          workspaceKeys.roster(WS_A),
+          makeRoster(ADMIN_A_ID, WS_A, 'owner'),
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId(deniedId)).toBeTruthy();
+      assertPaneAndAppClean(view.toJSON(), paneId, forbiddenTokens, ['ops-private']);
+      expect(countCachedRows(sharedClient, EXTERNAL_WEBHOOKS_QUERY_ROOT)).toBe(0);
+      expect(webhookListCalls).toBe(listCallsBeforeRevoke);
+      expect(webhookHistoryCalls).toBe(historyCallsBeforeRevoke);
+
+      // Navigate back to Home -> AI sheet MUST still hide both external webhook rows
+      fireEvent.press(within(screen.getByTestId(paneId)).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId(paneId)).toBeNull());
+      fireEvent.press(within(screen.getByTestId(listPaneId)).getByTestId('header-back'));
+      await waitFor(() => expect(screen.queryByTestId(listPaneId)).toBeNull());
+      fireEvent.press(screen.getByTestId('shell-plus'));
+      fireEvent.press(screen.getByTestId('plus-menu-ai'));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(ownerRosterResponsesAfterRevoke).toBe(0);
+      expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+      expect(screen.queryByTestId('ai-row-incoming')).toBeNull();
+      expect(screen.queryByTestId('ai-row-outgoing')).toBeNull();
+
+      // 5) Only a NEW server 200 roster confirming owner reopens external webhooks
+      await act(async () => {
+        heldRosterResolvers.shift()?.({kind: 'role', role: 'owner'});
+      });
+      expect(ownerRosterResponsesAfterRevoke).toBe(1);
+      await waitFor(() => expect(screen.getByTestId('ai-row-incoming')).toBeTruthy());
+      expect(screen.getByTestId('ai-row-outgoing')).toBeTruthy();
+      fireEvent.press(screen.getByTestId('ai-close'));
+      await waitFor(() => expect(screen.queryByTestId('ai-sheet')).toBeNull());
+    };
+
+    try {
+      await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+      await runDirection('incoming', {kind: 'role', role: 'member'});
+      await runDirection('outgoing', {kind: 'role', role: 'member'});
+      await runDirection('incoming', {kind: 'removed'});
+      await runDirection('outgoing', {kind: 'removed'});
+    } finally {
+      view.unmount();
+      while (heldPresenceResolvers.length > 0) heldPresenceResolvers.shift()?.(500);
+      while (heldRosterResolvers.length > 0) {
+        heldRosterResolvers.shift()?.({kind: 'role', role: 'owner'});
+      }
+      await sharedClient.cancelQueries();
+      sharedClient.clear();
+    }
+  });
+
   it('Medium 회귀(양방향 4건) — 정상 기록 3건을 연 뒤 404·403 각각에서 거절 안내를 유지하면서 조회 저장소(QueryClient)의 이전 기록은 0건이다', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     let receiptsStatus = 200;
     let deliveriesStatus = 200;
-
-    const countCachedRows = (client: QueryClient, prefix: readonly unknown[]): number =>
-      client
-        .getQueryCache()
-        .findAll({queryKey: prefix})
-        .reduce((sum, query) => {
-          const data = query.state.data;
-          return sum + (Array.isArray(data) ? data.length : data !== undefined ? 1 : 0);
-        }, 0);
 
     const sharedClient = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: 60_000}},
@@ -2736,10 +3055,10 @@ describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs
     expect(screen.queryByText(/받기 거절/)).toBeNull();
 
     // High 2: generic format strips raw path, path token, credentials, query, and fragment — only host remains
-    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('hooks.example.com');
+    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('receiver.example.test');
     expect(
       within(screen.getByTestId('outgoing-detail-destination')).getByText(
-        'hooks.example.com',
+        'receiver.example.test',
       ),
     ).toBeTruthy();
 
@@ -2779,7 +3098,7 @@ describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs
           id: SUB_WS,
           workspaceId: WS_A,
           format: 'oort',
-          url: `https://notify.example.com/v1/custom-ingest/${GENERIC_PATH_SECRET}/deliver?auth=${CREDENTIAL_QUERY_MARKER}`,
+          url: `https://relay.example.test/v1/custom-ingest/${GENERIC_PATH_SECRET}/deliver?auth=${CREDENTIAL_QUERY_MARKER}`,
           eventKinds: ['mention'],
           scope: 'workspace',
           enabled: true,
@@ -2801,13 +3120,13 @@ describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs
     await waitFor(() => expect(screen.getByTestId('outgoing-notifications-list')).toBeTruthy());
 
     const row = screen.getByTestId(`outgoing-notification-row-${SUB_WS}`);
-    expect(within(row).getByText('notify.example.com')).toBeTruthy();
+    expect(within(row).getByText('relay.example.test')).toBeTruthy();
 
     const tree = view.toJSON();
     const allSpoken = collectAccessibilityStrings(tree).join('\n');
     const allVisible = collectAllTreeStrings(tree).join('\n');
-    expect(allSpoken).toContain('notify.example.com');
-    expect(allVisible).toContain('notify.example.com');
+    expect(allSpoken).toContain('relay.example.test');
+    expect(allVisible).toContain('relay.example.test');
     for (const forbidden of [GENERIC_PATH_SECRET, CREDENTIAL_QUERY_MARKER, '/v1/custom-ingest', '/deliver']) {
       expect(allSpoken).not.toContain(forbidden);
       expect(allVisible).not.toContain(forbidden);
@@ -2913,7 +3232,7 @@ describe('수용기준 3 — 네 상태(불러오는 중 · 빈 목록 · 실패
               id: SUB_WS,
               workspaceId: WS_A,
               format: 'oort',
-              url: 'https://ws-a.example.com/hook',
+              url: 'https://ws-a.example.test/hook',
               eventKinds: ['mention'],
               enabled: true,
               deliveryFailureCount: 0,
@@ -2930,7 +3249,7 @@ describe('수용기준 3 — 네 상태(불러오는 중 · 빈 목록 · 실패
               id: SUB_WS_B,
               workspaceId: WS_B,
               format: 'oort',
-              url: 'https://ws-b.example.com/hook',
+              url: 'https://ws-b.example.test/hook',
               eventKinds: ['mention'],
               enabled: true,
               deliveryFailureCount: 0,

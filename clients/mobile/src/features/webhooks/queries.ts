@@ -44,14 +44,16 @@ import {
 //     a NEW server list request started strictly AFTER the 404 returns it again.
 //     A stale list request started before the 404 can never unhide or re-cache
 //     the hidden item.
-//   - 403 on ANY external webhook request or 401/403 on ANY roster fetch attempt
-//     (including an initial attempt followed by a 500 retry or subsequent 500)
-//     immediately locks out ALL external webhook views (AiSheet entries, both
-//     lists, both details) for that `(workspaceId, memberId)` and wipes/removes
-//     cached webhook queries until a NEW server-confirmed 200 roster fetch
-//     started AFTER the denial confirms owner/admin permission again. Local
-//     optimistic roster edits (`setQueryData` in e.g. `useSetPresence`) never
-//     clear this lock.
+//   - 403 on ANY external webhook request, 401/403 on ANY roster fetch attempt
+//     (including an initial attempt followed by a 500 retry or subsequent 500),
+//     OR a server-confirmed 200 roster that demotes or removes the current
+//     member immediately locks out ALL external webhook views (AiSheet entries,
+//     both lists, both details) for that `(workspaceId, memberId)` and wipes /
+//     removes cached webhook queries until a NEW server-confirmed 200 roster
+//     fetch confirms owner/admin permission again. Authorization reads ONLY the
+//     server-confirmed roster snapshot — local optimistic roster edits or error
+//     rollbacks (`setQueryData` in e.g. `useSetPresence`) never grant or restore
+//     access.
 // =============================================================================
 
 export const EXTERNAL_WEBHOOKS_QUERY_ROOT = ['external-webhooks-readonly'] as const;
@@ -211,6 +213,12 @@ function isScopeLockedForFetch(
       memberId,
       guard.accessDeniedAtSeq,
     );
+  }
+  if (
+    rosterServer.confirmedMembers !== null &&
+    !isServerRosterConfirmedAdmin(rosterServer, memberId, 0)
+  ) {
+    return true;
   }
   return false;
 }
@@ -458,11 +466,15 @@ export function useExternalWebhooksGuard(
 /**
  * Shared authorization gate for AiSheet and all four external-webhook screens.
  *
- * Latches lockout on the FIRST 401/403 from roster (surviving auto-retry 500
- * or subsequent 500 failures) OR 403 from any external webhook request, and
- * lifts lockout ONLY when a subsequent server-confirmed 200 roster fetch
- * confirms owner/admin permission again. Local optimistic roster edits never
- * lift the lock.
+ * Reads the viewer's role EXCLUSIVELY from server-confirmed 200 roster
+ * responses (`useRosterServerSnapshot`), never from mutable local QueryClient
+ * roster cache writes. Latches lockout on the FIRST 401/403 from roster
+ * (surviving auto-retry 500 or subsequent 500 failures) OR 403 from any
+ * external webhook request, and immediately denies + wipes cached webhook data
+ * whenever a server 200 roster confirms a non-admin role or omits the viewer.
+ * Local optimistic roster edits or error rollbacks (`useSetPresence`) can never
+ * grant or restore access; only a newer server-confirmed 200 roster confirming
+ * owner/admin reopens external webhooks.
  */
 export function useExternalWebhooksAccess(
   workspaceId: string,
@@ -478,6 +490,27 @@ export function useExternalWebhooksAccess(
     rosterServer.confirmedAtSeq === 0 &&
     isExternalWebhookAuthDenied(rosterError);
   const serverRosterAuthDenied = rosterServer.authDeniedAtSeq !== null;
+
+  const serverRosterConfirmed = rosterServer.confirmedMembers !== null;
+  const serverConfirmedMember = useMemo(() => {
+    if (!rosterServer.confirmedMembers) return undefined;
+    return memberFor(
+      makeDirectory([...rosterServer.confirmedMembers]),
+      member.id,
+    );
+  }, [member.id, rosterServer.confirmedMembers]);
+
+  const serverConfirmedAllowed = useMemo(() => {
+    if (!serverRosterConfirmed) return false;
+    return canViewExternalWebhooks({
+      rosterReady: true,
+      rosterError: null,
+      memberKind: member.kind,
+      role: serverConfirmedMember?.role,
+    });
+  }, [member.kind, serverConfirmedMember?.role, serverRosterConfirmed]);
+
+  const serverRoleRevoked = serverRosterConfirmed && !serverConfirmedAllowed;
 
   const lockedAtSeq = maxNullableSeq(
     guard.accessDeniedAtSeq,
@@ -506,7 +539,7 @@ export function useExternalWebhooksAccess(
   const rosterAuthDenied = directRosterAuthDenied || serverRosterAuthDenied;
   const operatorDenied =
     guard.accessDeniedAtSeq !== null && !serverReconfirmedAdmin;
-  const accessLocked = rosterAuthDenied || operatorDenied;
+  const accessLocked = rosterAuthDenied || operatorDenied || serverRoleRevoked;
 
   useEffect(() => {
     if (rosterServer.authDeniedAtSeq !== null) {
@@ -556,14 +589,16 @@ export function useExternalWebhooksAccess(
     }
   }, [accessLocked, member.id, queryClient, workspaceId]);
 
-  const viewerRole = accessLocked
-    ? undefined
-    : memberFor(directoryQuery.directory, member.id)?.role;
+  const viewerRole =
+    accessLocked || !serverRosterConfirmed
+      ? undefined
+      : serverConfirmedMember?.role;
 
   const allowed =
     !accessLocked &&
+    serverRosterConfirmed &&
     canViewExternalWebhooks({
-      rosterReady: !directoryQuery.isPending,
+      rosterReady: !directoryQuery.isPending && serverRosterConfirmed,
       rosterError,
       memberKind: member.kind,
       role: viewerRole,

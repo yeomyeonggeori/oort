@@ -135,7 +135,7 @@ describe("web parity with existing incoming & outgoing models", () => {
           channelId: CH_PUBLIC,
           authorMemberId: "019f9b10-0000-7000-8000-000000000101",
           mode: "native",
-          label: "배포 알림",
+          label: "외부 수신 A",
           status: "active",
           createdAtMs: 1_754_700_000_000,
           updatedAtMs: 1_754_700_000_000,
@@ -171,7 +171,7 @@ describe("web parity with existing incoming & outgoing models", () => {
     const baseSub = (overrides: Partial<EventSubscription>): EventSubscription => ({
       id: "019f9b10-0000-7000-8000-000000000801",
       workspaceId: WS_A,
-      url: "https://hooks.example.com/oort",
+      url: "https://receiver.example.test/events",
       eventKinds: ["mention", "approval_request", "work.status_changed"],
       enabled: true,
       deliveryFailureCount: 0,
@@ -306,7 +306,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             workspaceId: WS_A,
             channelId: CH_PUBLIC,
             mode: "raw_json",
-            label: "QA 피드백",
+            label: "외부 수신 B",
             ingressStatus: "paused",
             automationPaused: true,
             createdAtMs: 1_770_000_000_000,
@@ -347,29 +347,29 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
     expect(
       sanitizeOutgoingDestination(
         "oort",
-        `https://admin:${"0".repeat(20)}@hooks.example.com/oort/events?token=${"0".repeat(22)}#frag`
+        `https://admin:${"0".repeat(20)}@receiver.example.test/events/hook?token=${"0".repeat(22)}#frag`
       )
-    ).toBe("hooks.example.com");
+    ).toBe("receiver.example.test");
     expect(
-      sanitizeOutgoingDestination("oort", `https://hooks.example.com/hooks/${GENERIC_PATH_SECRET}`)
-    ).toBe("hooks.example.com");
+      sanitizeOutgoingDestination("oort", `https://receiver.example.test/hooks/${GENERIC_PATH_SECRET}`)
+    ).toBe("receiver.example.test");
     // High 2 regression: generic non-/hooks/ path carrying a secret token strips path & token, leaving only host
     const genericSanitized = sanitizeOutgoingDestination(
       "oort",
-      `https://notify.example.com/v1/ingest/${GENERIC_PATH_SECRET}/callback`,
-      `https://notify.example.com/v1/ingest/${GENERIC_PATH_SECRET}`
+      `https://relay.example.test/v1/ingest/${GENERIC_PATH_SECRET}/callback`,
+      `https://relay.example.test/v1/ingest/${GENERIC_PATH_SECRET}`
     );
-    expect(genericSanitized).toBe("notify.example.com");
+    expect(genericSanitized).toBe("relay.example.test");
     expect(genericSanitized).not.toContain(GENERIC_PATH_SECRET);
     expect(genericSanitized).not.toContain("/v1/ingest");
     // Verified masked label is accepted on generic format too
     expect(
       sanitizeOutgoingDestination(
         "oort",
-        `https://notify.example.com/v1/ingest/${GENERIC_PATH_SECRET}`,
-        "notify.example.com/••••0000"
+        `https://relay.example.test/v1/ingest/${GENERIC_PATH_SECRET}`,
+        "relay.example.test/••••0000"
       )
-    ).toBe("notify.example.com/••••0000");
+    ).toBe("relay.example.test/••••0000");
 
     // Cross-workspace outgoing notification throws WireShapeError
     expect(() =>
@@ -379,7 +379,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             {
               id: SUB_1,
               workspaceId: WS_B,
-              url: "https://hooks.example.com/oort",
+              url: "https://receiver.example.test/events",
               eventKinds: ["mention"],
               enabled: true,
               deliveryFailureCount: 0,
@@ -447,7 +447,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             id: "019f9b10-0000-7000-8000-000000000101",
             workspaceId: WS_A,
             format: "oort",
-            url: "https://hooks.example.com/ws",
+            url: "https://receiver.example.test/ws",
             eventKinds: ["mention"],
             scope: "workspace",
             enabled: true,
@@ -609,7 +609,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             id: "019f9b10-0000-7000-8000-000000000301",
             workspaceId: WS_A,
             format: "oort",
-            url: "https://ws.example.com/events",
+            url: "https://ws.example.test/events",
             eventKinds: ["mention"],
             scope: "workspace",
             enabled: true,
@@ -635,7 +635,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             id: "019f9b10-0000-7000-8000-000000000304",
             workspaceId: WS_A,
             format: "oort",
-            url: "https://unjoined-public.example.com/events",
+            url: "https://unjoined-public.example.test/events",
             eventKinds: ["mention"],
             scope: "channel",
             channelIds: [CH_PUBLIC_UNJOINED],
@@ -648,7 +648,7 @@ describe("secret, body, secret-URL redaction, private channel, and cross-workspa
             id: "019f9b10-0000-7000-8000-000000000303",
             workspaceId: WS_A,
             format: "oort",
-            url: "https://public.example.com/events",
+            url: "https://public.example.test/events",
             eventKinds: ["mention"],
             scope: "channel",
             channelIds: [CH_PUBLIC_UNJOINED],
