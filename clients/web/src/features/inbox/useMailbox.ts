@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQueries,
@@ -27,8 +27,8 @@ import type {
   ServerMentionRenotify,
 } from "@momo/core/features/inbox/serverInbox";
 import {
+  evaluateMentionRenotifyVisibility,
   excludeRenotifiedEntry,
-  resolveVisibleMentionRenotify,
 } from "@momo/core/features/timeline/mentionRenotify";
 import { mailboxSource } from "@momo/core/features/inbox/source";
 import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
@@ -49,6 +49,7 @@ import {
 } from "@momo/core/features/inbox/mailbox";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { useSession } from "@/app/session";
+import { useOffline } from "@/features/common/useOffline";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
 import {
@@ -263,9 +264,22 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const lastAccountScope = useRef<string>(`${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`);
   const currentAccountScope = `${workspaceId.toLowerCase()}|${selfId.toLowerCase()}`;
   const accountSwitched = lastAccountScope.current !== currentAccountScope;
+  const offline = useOffline();
+  const online = !offline;
+  const [inboxSuccessSeq, setInboxSuccessSeq] = useState(0);
+  const inboxSuccessSeqRef = useRef(0);
+  const [requireFreshAfterSeq, setRequireFreshAfterSeq] = useState(0);
+  const [channelsNeedsFresh, setChannelsNeedsFresh] = useState(false);
+  const reverifyInboxRequestedForRef = useRef(0);
+  const channelsReverifyFlightRef = useRef(false);
   useEffect(() => {
     if (lastAccountScope.current !== currentAccountScope) {
       lastAccountScope.current = currentAccountScope;
+      inboxSuccessSeqRef.current = 0;
+      reverifyInboxRequestedForRef.current = 0;
+      setInboxSuccessSeq(0);
+      setRequireFreshAfterSeq(0);
+      setChannelsNeedsFresh(false);
       queryClient.removeQueries({ queryKey: ["inbox"] });
     }
   }, [currentAccountScope, queryClient]);
@@ -299,16 +313,82 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const query = useInfiniteQuery({
     queryKey: ["inbox", workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      fetchInbox(workspaceId, {
+    queryFn: async ({ pageParam }) => {
+      const page = await fetchInbox(workspaceId, {
         filter: serverFilter,
         limit: PAGE_SIZE,
         ...(pageParam === undefined ? {} : { cursor: pageParam }),
-      }),
+      });
+      if (pageParam === undefined) {
+        inboxSuccessSeqRef.current += 1;
+        setInboxSuccessSeq(inboxSuccessSeqRef.current);
+      }
+      return page;
+    },
     getNextPageParam: (last: ServerInboxPage) => last.nextCursor ?? undefined,
     enabled: serverOn,
     staleTime: STALE_MS,
   });
+
+  // 연결이 끊기거나 받은편지함·채널 조회가 실패하면 이전 캐시만으로 재알림을 복원하지 않는다.
+  // 재연결·재조회로 새 응답이 허용할 때만 다시 노출한다(High 1).
+  useEffect(() => {
+    if (!online || query.isError || surface.isError) {
+      const nextRequired = inboxSuccessSeqRef.current + 1;
+      setRequireFreshAfterSeq((prev) => Math.max(prev, nextRequired));
+    }
+  }, [online, query.isError, surface.isError]);
+
+  useEffect(() => {
+    if ((!online || channelsQuery.isError) && typeof channelsQuery.refetch === "function") {
+      setChannelsNeedsFresh(true);
+    }
+  }, [online, channelsQuery.isError, channelsQuery.refetch]);
+
+  useEffect(() => {
+    if (!online) return;
+    if (inboxSuccessSeq < requireFreshAfterSeq) {
+      if (surface.isError) {
+        if (reverifyInboxRequestedForRef.current < requireFreshAfterSeq) {
+          reverifyInboxRequestedForRef.current = requireFreshAfterSeq;
+          void surface.refetch();
+        }
+      } else if (
+        serverOn &&
+        surface.data === "present" &&
+        !query.isFetching &&
+        reverifyInboxRequestedForRef.current < requireFreshAfterSeq
+      ) {
+        reverifyInboxRequestedForRef.current = requireFreshAfterSeq;
+        void query.refetch();
+      }
+    }
+    if (
+      channelsNeedsFresh &&
+      typeof channelsQuery.refetch === "function" &&
+      !channelsReverifyFlightRef.current
+    ) {
+      channelsReverifyFlightRef.current = true;
+      void channelsQuery.refetch().then(
+        (res) => {
+          channelsReverifyFlightRef.current = false;
+          if (!res.isError) setChannelsNeedsFresh(false);
+        },
+        () => {
+          channelsReverifyFlightRef.current = false;
+        }
+      );
+    }
+  }, [
+    online,
+    serverOn,
+    surface,
+    query,
+    channelsQuery,
+    inboxSuccessSeq,
+    requireFreshAfterSeq,
+    channelsNeedsFresh,
+  ]);
 
   const activeChannelIds = useMemo(() => {
     const ids = new Set<string>();
@@ -316,24 +396,55 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     for (const ch of channelsQuery.groups.dms) ids.add(idKey(ch.id));
     return ids;
   }, [channelsQuery.groups]);
-  const channelsLoaded = !channelsQuery.isPending && channelsQuery.data !== undefined;
+  const channelsLoaded =
+    !channelsQuery.isPending &&
+    !channelsQuery.isError &&
+    channelsQuery.data !== undefined;
+  const readStatesFailed = readStates.isError === true;
+  const accessVerified =
+    surface.data === "present" &&
+    !surface.isError &&
+    !query.isError &&
+    !channelsQuery.isError &&
+    !readStatesFailed &&
+    inboxSuccessSeq >= requireFreshAfterSeq &&
+    !channelsNeedsFresh;
 
-  const { serverEntries, mentionRenotify } = useMemo(() => {
+  // 만료 시각이 되면 화면이 열려 있는 동안에도 재알림을 즉시 숨기도록 한 번만 예약한다.
+  const rawRenotifyExpiresAtMs = query.data?.pages[0]?.mentionRenotify?.expiresAtMs ?? null;
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (rawRenotifyExpiresAtMs === null) return;
+    const delayMs = rawRenotifyExpiresAtMs - Date.now();
+    if (delayMs <= 0) return;
+    const waitMs = Math.min(delayMs, 2_147_483_000);
+    const timer = setTimeout(() => {
+      setExpiryTick((tick) => tick + 1);
+    }, waitMs);
+    return () => clearTimeout(timer);
+  }, [rawRenotifyExpiresAtMs, expiryTick]);
+
+  const { serverEntries, mentionRenotify, mentionRenotifyMatched } = useMemo(() => {
     const nowMs = Date.now();
     const pages = query.data?.pages ?? [];
     const allItems = pages.flatMap((page) => page.items);
-    const visible = accountSwitched
+    const rawRenotify = pages[0]?.mentionRenotify;
+    const visibility = accountSwitched
       ? null
-      : resolveVisibleMentionRenotify({
+      : evaluateMentionRenotifyVisibility({
           source: serverOn ? "server" : "probing",
-          renotify: pages[0]?.mentionRenotify,
+          renotify: rawRenotify,
           filter,
           nowMs,
           items: allItems,
           readStatesByChannel: readStates.byChannel,
           activeChannelIds,
           channelsLoaded,
+          online,
+          accessVerified,
         });
+    const visible = visibility?.visible ?? null;
+    const listExclusion = visibility?.excludeFromList ?? null;
 
     const out: MailboxEntry[] = [];
     for (const item of allItems) {
@@ -403,10 +514,11 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     }
 
     return {
-      serverEntries: excludeRenotifiedEntry(out, visible),
+      serverEntries: excludeRenotifiedEntry(out, listExclusion),
       mentionRenotify: renotifyView,
+      mentionRenotifyMatched: visible?.matchedItem !== null && visible !== null,
     };
-    // 시각 라벨은 데이터가 바뀔 때 다시 그려진다(now는 의존에 넣지 않는다).
+    // 시각 라벨은 데이터가 바뀔 때 다시 그려지며, 만료 시각에는 `expiryTick`이 한 번 깨운다.
   }, [
     query.data,
     serverOn,
@@ -416,6 +528,9 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     readStates.byChannel,
     activeChannelIds,
     channelsLoaded,
+    online,
+    accessVerified,
+    expiryTick,
     formatMessage,
   ]);
 
@@ -444,6 +559,36 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     reread: rereadStale,
   });
 
+  // 첫 쪽에 원문 멘션 줄이 없어 순번을 모를 때, 해당 채널 읽음 위치가 전진하면 서버에 다시 확인한다.
+  const unmatchedRenotifyRead = useMemo(() => {
+    if (mentionRenotify === null || mentionRenotifyMatched) return null;
+    const seq =
+      readStates.byChannel.get(idKey(mentionRenotify.renotify.channelId))
+        ?.lastReadSeq ?? null;
+    return {
+      itemId: idKey(mentionRenotify.renotify.inboxItemId),
+      seq,
+    };
+  }, [mentionRenotify, mentionRenotifyMatched, readStates.byChannel]);
+  const seenUnmatchedReadRef = useRef<{ itemId: string; seq: number | null } | null>(null);
+  useEffect(() => {
+    if (!serverOn || !online || unmatchedRenotifyRead === null) {
+      seenUnmatchedReadRef.current = null;
+      return;
+    }
+    const prev = seenUnmatchedReadRef.current;
+    if (prev === null || prev.itemId !== unmatchedRenotifyRead.itemId) {
+      seenUnmatchedReadRef.current = unmatchedRenotifyRead;
+      return;
+    }
+    const nextSeq = unmatchedRenotifyRead.seq;
+    if (nextSeq !== null && (prev.seq === null || nextSeq > prev.seq)) {
+      if (query.isFetching) return;
+      seenUnmatchedReadRef.current = unmatchedRenotifyRead;
+      rereadStale();
+    }
+  }, [serverOn, online, unmatchedRenotifyRead, query.isFetching, rereadStale]);
+
   const entries = useMemo(() => {
     const tasks = needsAction.items
       .map((item) => taskEntry(formatMessage, item, Date.now()))
@@ -455,8 +600,16 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const refetchServer = useCallback(() => {
     if (surface.isError) void surface.refetch();
     else void query.refetch();
+    if (typeof channelsQuery.refetch === "function") {
+      void channelsQuery.refetch().then(
+        (res) => {
+          if (!res.isError) setChannelsNeedsFresh(false);
+        },
+        () => undefined
+      );
+    }
     needsAction.refetch();
-  }, [surface, query, needsAction]);
+  }, [surface, query, channelsQuery, needsAction]);
 
   if (absent) return { ...composed, source: "composed" };
 
@@ -466,7 +619,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   return {
     source: serverOn ? "server" : "probing",
     entries: listed ? entries : [],
-    mentionRenotify: listed ? mentionRenotify : null,
+    mentionRenotify: listed && online && accessVerified ? mentionRenotify : null,
     serverUnreadCount: serverUnreadOf(query.data?.pages[0]?.unreadCount, staleItems.length),
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,

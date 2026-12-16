@@ -24,6 +24,7 @@ import {
 import { renotifyAnchorPath, takeUrlAnchor } from "@/features/inbox/anchor";
 import { InboxRoute } from "@/features/inbox/InboxRoute";
 import type { MentionRenotifyMailboxView } from "@/features/inbox/useMailbox";
+import { useTimeline, type UseTimelineResult } from "./useTimeline";
 
 vi.mock("@/i18n/useFormatMessage", async () => {
   const { koreanFormatMessage } = await import("@/testing/koLocale");
@@ -31,11 +32,16 @@ vi.mock("@/i18n/useFormatMessage", async () => {
 });
 
 const requestMentionRenotifyMock = vi.fn();
+const fetchMessagesMock = vi.fn();
 vi.mock("@momo/core/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@momo/core/lib/api")>("@momo/core/lib/api");
   return {
     ...actual,
     requestMentionRenotify: (...args: unknown[]) => requestMentionRenotifyMock(...args),
+    fetchMessages: (...args: unknown[]) => fetchMessagesMock(...args),
+    fetchChannelPins: () => Promise.resolve({ pins: [] }),
+    fetchReactionSnapshot: () => Promise.resolve({ reactions: [] }),
+    fetchMessageUnfurls: () => Promise.resolve({ unfurls: [] }),
   };
 });
 
@@ -115,8 +121,8 @@ vi.mock("@/features/inbox/useInbox", () => ({
   }),
   useFeedContext: () => ({
     directory: { members: [], byId: new Map() },
-    labelFor: (id: string) => (id === CH ? "출시" : id),
-    actorFor: () => ({ name: "다온", isAgent: false }),
+    labelFor: (id: string) => (id === CH ? "일반" : id),
+    actorFor: () => ({ name: "작성자", isAgent: false }),
     isLoading: false,
   }),
   useMentionCount: () => 2,
@@ -150,8 +156,8 @@ function sessionFor(memberId: string): SessionContextValue {
         id: memberId,
         workspaceId: WS,
         kind: "human",
-        displayName: memberId === SELF ? "다온" : "하루",
-        handle: memberId === SELF ? "daon" : "haru",
+        displayName: memberId === SELF ? "작성자" : "수신자",
+        handle: memberId === SELF ? "sender" : "recipient",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -169,12 +175,12 @@ function makeEntry(overrides: Partial<MailboxEntry>): MailboxEntry {
     itemId: ITEM1,
     kind: "mention",
     channelId: CH,
-    channelLabel: "출시",
-    typeLabel: "멘션 · #출시",
-    source: { kind: "place", place: { kind: "channel", name: "출시" } },
-    actor: "다온",
+    channelLabel: "일반",
+    typeLabel: "멘션 · #일반",
+    source: { kind: "place", place: { kind: "channel", name: "일반" } },
+    actor: "작성자",
     actorIsAgent: false,
-    preview: "@haru 배포 체크리스트 3번 항목 확인 부탁해요",
+    preview: "@recipient 테스트 멘션 본문 확인 요청",
     atMs: NOW - 86_400_000,
     timeLabel: "어제",
     unread: true,
@@ -194,6 +200,7 @@ beforeAll(async () => {
 beforeEach(() => {
   resetWebMentionRenotifyStore();
   requestMentionRenotifyMock.mockReset();
+  fetchMessagesMock.mockReset();
   markReadMock.mockClear();
   offlineState.value = false;
   mailboxMock.entries = [];
@@ -441,8 +448,8 @@ describe("web mentionRenotify R3 InboxRoute section & jump", () => {
     expect(section?.textContent).toContain("다시 알림");
     // No count badge next to the section title.
     expect(section?.textContent).not.toContain("다시 알림 1");
-    expect(section?.textContent).toContain("다온 님이 한 번 더 알렸어요");
-    expect(section?.textContent).toContain("배포 체크리스트 3번 항목 확인 부탁해요");
+    expect(section?.textContent).toContain("작성자 님이 한 번 더 알렸어요");
+    expect(section?.textContent).toContain("테스트 멘션 본문 확인 요청");
 
     // Existing row for entry2 remains visible below.
     expect(el.textContent).toContain("다른 멘션 내용");
@@ -463,5 +470,137 @@ describe("web mentionRenotify R3 InboxRoute section & jump", () => {
     mailboxMock.mentionRenotify = null;
     const { host: el } = await mountInbox("/inbox?filter=dm");
     expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+  });
+
+  it("hides top renotify section and preview while offline even if mailbox holds stale data, preserving regular list", async () => {
+    const entry1 = makeEntry({ preview: "비공개 채널 재알림 본문" });
+    const entry2 = makeEntry({
+      key: `srv:${ITEM2}`,
+      itemId: ITEM2,
+      messageId: MSG2,
+      preview: "일반 채널 멘션 본문",
+      seq: 43,
+    });
+    mailboxMock.entries = [entry2];
+    mailboxMock.mentionRenotify = {
+      renotify: {
+        inboxItemId: ITEM1,
+        messageId: MSG1,
+        channelId: CH,
+        requesterMemberId: SELF,
+        requestedAtMs: NOW - 60_000,
+        expiresAtMs: NOW + 86_400_000,
+      },
+      entry: entry1,
+    };
+    offlineState.value = true;
+
+    const { host: el } = await mountInbox("/inbox");
+    expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.querySelector('[data-testid="inbox-renotify-row"]')).toBeNull();
+    expect(el.textContent).not.toContain("비공개 채널 재알림 본문");
+    expect(el.textContent).toContain("일반 채널 멘션 본문");
+  });
+});
+
+describe("web mentionRenotify R4 older original message lookup (useTimeline.loadUntilMessage)", () => {
+  it("loads older page to find a valid renotified message beyond first page and distinguishes deleted/missing", async () => {
+    const MSG_HEAD = "00000000-0000-7000-8000-000000009001";
+    const MSG_OLDER = "00000000-0000-7000-8000-000000009002";
+    const MSG_DEL = "00000000-0000-7000-8000-000000009003";
+    const MSG_GONE = "00000000-0000-7000-8000-000000009004";
+
+    fetchMessagesMock.mockImplementation(
+      async (_ws: string, _ch: string, q?: { before?: number; limit?: number }) => {
+        if (q?.before === undefined) {
+          return {
+            messages: [
+              {
+                id: MSG_HEAD,
+                channelId: CH,
+                seq: 100,
+                hlcTs: 100,
+                hlcCount: 0,
+                authorMemberId: SELF,
+                type: "text",
+                body: "최신 글",
+                state: "sent",
+                createdAtMs: NOW,
+              },
+            ],
+            nextBefore: 100,
+          };
+        }
+        return {
+          messages: [
+            {
+              id: MSG_OLDER,
+              channelId: CH,
+              seq: 20,
+              hlcTs: 20,
+              hlcCount: 0,
+              authorMemberId: SELF,
+              type: "text",
+              body: "첫 쪽 밖의 정상 멘션 원문",
+              state: "sent",
+              createdAtMs: NOW - 86_400_000,
+            },
+            {
+              id: MSG_DEL,
+              channelId: CH,
+              seq: 19,
+              hlcTs: 19,
+              hlcCount: 0,
+              authorMemberId: SELF,
+              type: "text",
+              body: "",
+              state: "deleted",
+              createdAtMs: NOW - 86_400_000,
+            },
+          ],
+          nextBefore: undefined,
+        };
+      }
+    );
+
+    let timeline!: UseTimelineResult;
+    function TimelineProbe() {
+      timeline = useTimeline(null, WS, CH, OTHER);
+      return null;
+    }
+
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(createElement(TimelineProbe));
+      await Promise.resolve();
+    });
+    for (let i = 0; i < 4; i += 1) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    }
+    expect(timeline.status).toBe("ready");
+    expect(timeline.state.messages.map((m) => m.id)).toEqual([MSG_HEAD]);
+
+    let outcome!: string;
+    await act(async () => {
+      outcome = (await timeline.loadUntilMessage?.(MSG_OLDER, 20)) ?? "missing";
+    });
+    expect(outcome).toBe("found");
+    expect(timeline.state.messages.some((m) => m.id === MSG_OLDER)).toBe(true);
+
+    let deletedOutcome!: string;
+    await act(async () => {
+      deletedOutcome = (await timeline.loadUntilMessage?.(MSG_DEL, 19)) ?? "missing";
+    });
+    expect(deletedOutcome).toBe("deleted");
+
+    let missingOutcome!: string;
+    await act(async () => {
+      missingOutcome = (await timeline.loadUntilMessage?.(MSG_GONE, 5)) ?? "found";
+    });
+    expect(missingOutcome).toBe("missing");
   });
 });

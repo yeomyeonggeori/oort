@@ -65,6 +65,7 @@ import {
   teamMemoryNoticeRowView,
 } from '../features/inbox/inboxRowModel';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
+import {useConnectionGates} from '../features/connection/useConnectionGates';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {
@@ -309,6 +310,8 @@ export default function InboxScreen({
   // 배선은 `useOnline` 이 든다 — 승인 컨트롤이 서는 화면이 둘이 됐고, 같은
   // 컨트롤이 화면마다 다른 오프라인 결을 가지면 그것은 어휘 분열이다.
   const online = useOnline();
+  const connectionGates = useConnectionGates();
+  const canReachServer = online && connectionGates.canSend;
   const locale = useLocaleService();
   const formatMessage = useFormatMessage();
 
@@ -354,7 +357,7 @@ export default function InboxScreen({
     () => (mailboxActive ? filterMailbox(mailbox.entries, tab) : []),
     [mailbox.entries, mailboxActive, tab],
   );
-  const visibleMentionRenotify = mailbox.mentionRenotify ?? null;
+  const visibleMentionRenotify = canReachServer ? (mailbox.mentionRenotify ?? null) : null;
   const openMentionRenotify = useCallback(
     (view: MentionRenotifyMailboxView) => {
       markItemRead(view.entry);
@@ -387,23 +390,40 @@ export default function InboxScreen({
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
   const filteredMentionItems = useMemo(() => {
-    if (filter !== 'mentions' || visibleMentionRenotify === null) return feed.items;
-    return feed.items.filter(
-      item =>
-        item.messageId === undefined ||
-        !uuidEq(item.messageId, visibleMentionRenotify.renotify.messageId),
-    );
-  }, [filter, feed.items, visibleMentionRenotify]);
+    if (filter !== 'mentions') return feed.items;
+    const exclusion = visibleMentionRenotify ?? mailbox.mentionRenotifyExclusion ?? null;
+    if (exclusion === null) return feed.items;
+    const target = exclusion.renotify;
+    const suppressChannel =
+      'suppressChannel' in exclusion && exclusion.suppressChannel === true;
+    return feed.items.filter(item => {
+      if (item.messageId !== undefined && uuidEq(item.messageId, target.messageId)) {
+        return false;
+      }
+      if (suppressChannel && uuidEq(item.channelId, target.channelId)) {
+        return false;
+      }
+      return true;
+    });
+  }, [filter, feed.items, visibleMentionRenotify, mailbox.mentionRenotifyExclusion]);
   const panelSurface = PANEL_SURFACE[filter];
 
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을
   // 알고 있으므로(`feed.refetch` = 무효화), 당김은 그것을 부르는 새 입구일 뿐이다 —
   // 탭을 바꾸면 대상도 함께 바뀐다.
+  // 멘션 탭은 상단 「다시 알림」 묶음이 별도 서버 `/inbox` 첫 쪽에 서 있으므로 함께 갱신한다.
   //
   // 실패하면 그 한 줄(`notice`)이 목록 위에 남는다(#3992): 캐시된 항목이 있으면 실패해도 화면 어디에도 흔적이
   // 없어서, 눈을 돌린 사람이 놓치기 쉽다. 탭을 옮기면(`resetKey`) 다른 목록의 일이라 거두고, 탭이 숨으면(`active`) 거둔다.
+  const pullRefetch = useCallback(() => {
+    if (mailboxActive) return mailbox.refetch();
+    if (filter === 'mentions' && mailbox.source !== 'composed') {
+      return Promise.all([feed.refetch(), mailbox.refetch()]);
+    }
+    return feed.refetch();
+  }, [mailboxActive, filter, mailbox, feed]);
   const {refreshControl, scrollProps, notice} = usePullRefresh(
-    mailboxActive ? mailbox.refetch : feed.refetch,
+    pullRefetch,
     'inbox-refresh',
     {active, resetKey: tab},
   );

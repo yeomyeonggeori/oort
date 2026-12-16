@@ -19,6 +19,7 @@ import {
   buildMentionRenotifyMenuItem,
   classifyMentionRenotifyError,
   evaluateMentionRenotify,
+  evaluateMentionRenotifyVisibility,
   excludeRenotifiedEntry,
   isMentionRenotifyUnsupportedError,
   isRenotifyAgeEligible,
@@ -61,10 +62,10 @@ function member(
 }
 
 const DIR = makeDirectory([
-  member(SELF, "다온", "daon", "human"),
-  member(PEER, "하루", "haru", "human"),
-  member(OTHER, "새봄", "saebom", "human"),
-  member(AGENT, "코메토", "kometto", "agent"),
+  member(SELF, "작성자", "sender", "human"),
+  member(PEER, "수신자", "recipient", "human"),
+  member(OTHER, "참여자", "member3", "human"),
+  member(AGENT, "에이전트", "agent1", "agent"),
 ]);
 
 function msg(overrides: Partial<Message> = {}): Message {
@@ -77,7 +78,7 @@ function msg(overrides: Partial<Message> = {}): Message {
     authorMemberId: SELF,
     type: "text",
     state: "sent",
-    body: "@haru 배포 체크리스트 3번 항목 확인 부탁해요",
+    body: "@recipient 테스트 멘션 본문 확인 요청",
     props: { mention_member_ids: [PEER] },
     createdAtMs: NOW - RENOTIFY_MIN_AGE_MS - 60_000,
     ...overrides,
@@ -107,7 +108,7 @@ describe("mentionRenotify R1 eligibility (positive & negative controls)", () => 
     expect(at24h).toEqual({
       status: "available",
       targetMemberId: PEER,
-      targetLabel: "haru",
+      targetLabel: "recipient",
     });
 
     const justBefore7d = evaluateMentionRenotify({
@@ -141,13 +142,13 @@ describe("mentionRenotify R1 eligibility (positive & negative controls)", () => 
       ["no mentions", { message: msg({ props: {} }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
       ["two humans", { message: msg({ props: { mention_member_ids: [PEER, OTHER] } }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
       ["human + agent (checked before human filter)", { message: msg({ props: { mention_member_ids: [PEER, AGENT] } }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
-      ["agent only", { message: msg({ body: "@kometto 확인", props: { mention_member_ids: [AGENT] } }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
-      ["self mention", { message: msg({ body: "@daon 메모", props: { mention_member_ids: [SELF] } }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
-      ["unknown member fail-closed", { message: msg(), selfMemberId: SELF, channelKind: "public", directory: makeDirectory([member(SELF, "다온", "daon")]), nowMs: NOW }],
-      ["group @channel token", { message: msg({ body: "@haru @channel 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
-      ["group @here token", { message: msg({ body: "@haru @here 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
-      ["group @전체 Korean token", { message: msg({ body: "@haru @전체 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
-      ["unresolved extra @token", { message: msg({ body: "@haru @ghost 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
+      ["agent only", { message: msg({ body: "@agent1 확인", props: { mention_member_ids: [AGENT] } }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
+      ["self mention", { message: msg({ body: "@sender 메모", props: { mention_member_ids: [SELF] } }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
+      ["unknown member fail-closed", { message: msg(), selfMemberId: SELF, channelKind: "public", directory: makeDirectory([member(SELF, "작성자", "sender")]), nowMs: NOW }],
+      ["group @channel token", { message: msg({ body: "@recipient @channel 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
+      ["group @here token", { message: msg({ body: "@recipient @here 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
+      ["group @전체 Korean token", { message: msg({ body: "@recipient @전체 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
+      ["unresolved extra @token", { message: msg({ body: "@recipient @ghost 확인해요" }), selfMemberId: SELF, channelKind: "public", directory: DIR, nowMs: NOW }],
     ];
 
     for (const [label, input] of hiddenCases) {
@@ -156,10 +157,10 @@ describe("mentionRenotify R1 eligibility (positive & negative controls)", () => 
   });
 
   it("ignores email addresses while rejecting unresolved @ tokens", () => {
-    const target = { id: PEER, handle: "haru", displayName: "하루" };
-    expect(bodyHasOnlySingleTargetMention("@haru send to dev@example.com", target)).toBe(true);
-    expect(bodyHasOnlySingleTargetMention("@하루 확인 부탁해요", target)).toBe(true);
-    expect(bodyHasOnlySingleTargetMention("@haru <@channel>", target)).toBe(false);
+    const target = { id: PEER, handle: "recipient", displayName: "수신자" };
+    expect(bodyHasOnlySingleTargetMention("@recipient send to dev@example.com", target)).toBe(true);
+    expect(bodyHasOnlySingleTargetMention("@수신자 테스트 확인 요청", target)).toBe(true);
+    expect(bodyHasOnlySingleTargetMention("@recipient <@channel>", target)).toBe(false);
     expect(bodyHasOnlySingleTargetMention("plain text without mention", target)).toBe(false);
   });
 
@@ -358,6 +359,71 @@ describe("mentionRenotify R2 store (idempotency, privacy, scope isolation, stale
     expect(store.getNotice(scopeA, MSG1)).toBeNull();
   });
 
+  it("drops stale success and failure responses even after A -> B -> A scope round-trip", async () => {
+    const store = new MentionRenotifyClientStore();
+    const scopeA = mentionRenotifyScopeKey({
+      serverBase: "https://oort.example",
+      workspaceId: WS,
+      memberId: SELF,
+    });
+    const scopeB = mentionRenotifyScopeKey({
+      serverBase: "https://oort.example",
+      workspaceId: WS,
+      memberId: PEER,
+    });
+    store.activateScope(scopeA);
+
+    let resolveOldSuccess!: (v: {
+      status: "accepted";
+      messageId: string;
+      requestedAtMs: number;
+      expiresAtMs: number;
+    }) => void;
+    let rejectOldFailure!: (err: unknown) => void;
+
+    const oldSuccess = store.submit({
+      scopeKey: scopeA,
+      channelId: CH,
+      messageId: MSG1,
+      createId: () => "01950000-0000-7000-8000-cccccccccccc",
+      send: () =>
+        new Promise((resolve) => {
+          resolveOldSuccess = resolve;
+        }),
+      now: () => NOW,
+    });
+    const oldFailure = store.submit({
+      scopeKey: scopeA,
+      channelId: CH,
+      messageId: MSG2,
+      createId: () => "01950000-0000-7000-8000-dddddddddddd",
+      send: () =>
+        new Promise((_resolve, reject) => {
+          rejectOldFailure = reject;
+        }),
+      now: () => NOW,
+    });
+
+    // Switch A -> B -> A before either original A request settles.
+    store.activateScope(scopeB);
+    store.activateScope(scopeA);
+
+    resolveOldSuccess({
+      status: "accepted",
+      messageId: MSG1,
+      requestedAtMs: NOW,
+      expiresAtMs: NOW + RENOTIFY_MIN_AGE_MS,
+    });
+    rejectOldFailure(new ApiError(429, "limit", "rate_limit_exceeded", 600));
+
+    expect(await oldSuccess).toBe("ignored");
+    expect(await oldFailure).toBe("ignored");
+    expect(store.getNotice(scopeA, MSG1)).toBeNull();
+    expect(store.getNotice(scopeA, MSG2)).toBeNull();
+    expect(store.isAlreadyRequested(scopeA, MSG1)).toBe(false);
+    expect(store.getRateLimitUntilMs(scopeA, NOW)).toBeNull();
+  });
+
   it("distinguishes requester rate limit (429), unsupported server (405/501/plain 404), and network error", () => {
     expect(
       classifyMentionRenotifyError(
@@ -391,12 +457,12 @@ describe("mentionRenotify R3 inbox projection & deduplication", () => {
     id: ITEM1,
     kind: "mention",
     reasons: ["mention"],
-    channel: { id: CH, name: "출시", kind: "public" },
+    channel: { id: CH, name: "일반", kind: "public" },
     message: {
       id: MSG1,
       seq: 42,
       authorMemberId: SELF,
-      preview: "@haru 배포 체크리스트 3번 항목 확인 부탁해요",
+      preview: "@recipient 테스트 멘션 본문 확인 요청",
       deleted: false,
     },
     actorMemberId: SELF,
@@ -555,6 +621,102 @@ describe("mentionRenotify R3 inbox projection & deduplication", () => {
     expect(deduped[0].itemId).toBe("other-item");
   });
 
+  it("fails closed when channels are unloaded, offline, access-unverified, or access-lost without leaking previews back to regular rows", () => {
+    const CH_OTHER = "01950000-0000-7000-8000-000000000099";
+    const activeChannels = new Set([CH.toLowerCase(), CH_OTHER.toLowerCase()]);
+    const parsed = parseInboxPage({
+      items: [],
+      nextCursor: null,
+      unreadCount: 2,
+      mentionRenotify: renotifyWire,
+    })!.mentionRenotify!;
+    const rows = [
+      { itemId: ITEM1, messageId: MSG1, channelId: CH },
+      { itemId: "same-channel-item", messageId: MSG2, channelId: CH },
+      { itemId: "other-channel-item", messageId: "01950000-0000-7000-8000-000000001099", channelId: CH_OTHER },
+    ];
+
+    // Channels not yet loaded -> fail-closed hidden and renotified row suppressed from regular list.
+    const unloaded = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: new Set(),
+      channelsLoaded: false,
+      online: true,
+      accessVerified: true,
+    });
+    expect(unloaded.status).toBe("hidden");
+    expect(unloaded.status === "hidden" && unloaded.reason).toBe("access_unverified");
+    expect(unloaded.visible).toBeNull();
+    expect(excludeRenotifiedEntry(rows, unloaded.excludeFromList).map((r) => r.itemId)).toEqual([
+      "same-channel-item",
+      "other-channel-item",
+    ]);
+
+    // Offline -> hidden and renotified row does NOT fall back into regular list.
+    const offline = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: activeChannels,
+      channelsLoaded: true,
+      online: false,
+      accessVerified: true,
+    });
+    expect(offline.status).toBe("hidden");
+    expect(offline.status === "hidden" && offline.reason).toBe("offline");
+    expect(excludeRenotifiedEntry(rows, offline.excludeFromList).map((r) => r.itemId)).toEqual([
+      "same-channel-item",
+      "other-channel-item",
+    ]);
+
+    // Refetch/permission error -> accessVerified: false -> hidden and renotified row suppressed.
+    const failed = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: activeChannels,
+      channelsLoaded: true,
+      online: true,
+      accessVerified: false,
+    });
+    expect(failed.status).toBe("hidden");
+    expect(failed.status === "hidden" && failed.reason).toBe("access_unverified");
+    expect(excludeRenotifiedEntry(rows, failed.excludeFromList).map((r) => r.itemId)).toEqual([
+      "same-channel-item",
+      "other-channel-item",
+    ]);
+
+    // Lost channel access -> hidden AND all cached rows from that lost-access channel are suppressed.
+    const lost = evaluateMentionRenotifyVisibility({
+      source: "server",
+      renotify: parsed,
+      filter: "all",
+      nowMs: NOW,
+      items: [sampleItem],
+      readStatesByChannel: new Map(),
+      activeChannelIds: new Set([CH_OTHER.toLowerCase()]),
+      channelsLoaded: true,
+      online: true,
+      accessVerified: true,
+    });
+    expect(lost.status).toBe("hidden");
+    expect(lost.status === "hidden" && lost.reason).toBe("access_lost");
+    expect(excludeRenotifiedEntry(rows, lost.excludeFromList).map((r) => r.itemId)).toEqual([
+      "other-channel-item",
+    ]);
+  });
+
   it("formats all mention re-notification copy across all 7 supported locales", async () => {
     for (const loc of supportedLocales) {
       const catalog = await loadMessageCatalog(loc);
@@ -570,7 +732,7 @@ describe("mentionRenotify R3 inbox projection & deduplication", () => {
       expect(svc.formatMessage("timeline.renotify.accepted").trim().length).toBeGreaterThan(0);
       expect(svc.formatMessage("inbox.renotify.sectionTitle").trim().length).toBeGreaterThan(0);
       expect(
-        svc.formatMessage("inbox.renotify.metaLine", { name: "Daon", time: "11:05" }).trim().length
+        svc.formatMessage("inbox.renotify.metaLine", { name: "Sender", time: "11:05" }).trim().length
       ).toBeGreaterThan(0);
     }
   });

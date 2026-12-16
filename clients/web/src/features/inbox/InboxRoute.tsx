@@ -427,7 +427,9 @@ export function InboxRoute() {
   // 로딩과 오류는 **이 탭에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 투영에 줄이
   // 있는 순간 「처리할 일」 탭이 원장의 실패·로딩을 가리고 「지금 처리할 일이 없어요」라고 말한다 —
   // 그 탭의 내용은 승인 원장 하나다(#5092).
-  const hasVisibleRows = shown.length > 0 || mailbox.mentionRenotify != null;
+  // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
+  const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
+  const hasVisibleRows = shown.length > 0 || visibleMentionRenotify != null;
   const state =
     mailbox.isLoading && !hasVisibleRows
       ? "loading"
@@ -572,8 +574,8 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
-                      {mailbox.mentionRenotify && (() => {
-                        const { renotify, entry } = mailbox.mentionRenotify;
+                      {visibleMentionRenotify && (() => {
+                        const { renotify, entry } = visibleMentionRenotify;
                         const member =
                           entry.actorMemberId === undefined
                             ? null

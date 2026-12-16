@@ -1,4 +1,5 @@
 import type {Member, Message} from '@momo/core/lib/api';
+import NetInfo from '@react-native-community/netinfo';
 import {createLocaleService, resolveLocaleContext} from '@momo/core/i18n';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -32,21 +33,28 @@ import {
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const ME = '11111111-1111-4111-8111-111111111111';
-const DAON = '33333333-3333-4333-8333-333333333333';
-const RELEASE_CH = 'aaaaaaaa-0000-4000-8000-000000000001';
+const SENDER = '33333333-3333-4333-8333-333333333333';
+const PUBLIC_CH = 'aaaaaaaa-0000-4000-8000-000000000001';
 const DM_CH = 'aaaaaaaa-0000-4000-8000-000000000002';
+const PRIVATE_CH = 'aaaaaaaa-0000-4000-8000-000000000003';
 const MSG_RENOTIFY = 'bbbbbbbb-0000-4000-8000-000000000011';
 const MSG_OTHER = 'bbbbbbbb-0000-4000-8000-000000000012';
+const MSG_PRIV_EXTRA = 'bbbbbbbb-0000-4000-8000-000000000013';
 const ITEM_RENOTIFY = 'cccccccc-0000-4000-8000-000000000021';
 const ITEM_OTHER = 'cccccccc-0000-4000-8000-000000000022';
+const ITEM_PRIV_EXTRA = 'cccccccc-0000-4000-8000-000000000023';
 const BASE = 'https://api.example.com';
+
+const netInfo = NetInfo as unknown as {
+  __emit: (state: {isConnected: boolean; isInternetReachable: boolean}) => void;
+};
 
 const SELF: Member = {
   id: ME,
   workspaceId: WS,
   kind: 'human',
-  displayName: '하루',
-  handle: 'haru',
+  displayName: '수신자',
+  handle: 'recipient',
 };
 const LOGIN_BODY = {
   accessToken: 'access-token-1',
@@ -60,31 +68,32 @@ const ROSTER = [
     workspaceId: WS,
     kind: 'human',
     status: 'active',
-    displayName: '하루',
-    handle: 'haru',
-    channelCount: 2,
-    channelIds: [RELEASE_CH, DM_CH],
+    displayName: '수신자',
+    handle: 'recipient',
+    channelCount: 3,
+    channelIds: [PUBLIC_CH, DM_CH, PRIVATE_CH],
     capabilities: [],
     createdAtMs: 0,
     updatedAtMs: 0,
   },
   {
-    id: DAON,
+    id: SENDER,
     workspaceId: WS,
     kind: 'human',
     status: 'active',
-    displayName: '다온',
-    handle: 'daon',
-    channelCount: 2,
-    channelIds: [RELEASE_CH, DM_CH],
+    displayName: '작성자',
+    handle: 'sender',
+    channelCount: 3,
+    channelIds: [PUBLIC_CH, DM_CH, PRIVATE_CH],
     capabilities: [],
     createdAtMs: 0,
     updatedAtMs: 0,
   },
 ];
 const CHANNELS = [
-  {id: RELEASE_CH, workspaceId: WS, kind: 'public', name: '출시', muted: false},
-  {id: DM_CH, workspaceId: WS, kind: 'dm', dmKey: 'a', memberIds: [ME, DAON], muted: false},
+  {id: PUBLIC_CH, workspaceId: WS, kind: 'public', name: '일반', muted: false},
+  {id: DM_CH, workspaceId: WS, kind: 'dm', dmKey: 'a', memberIds: [ME, SENDER], muted: false},
+  {id: PRIVATE_CH, workspaceId: WS, kind: 'private', name: '비공개', muted: false},
 ];
 
 const json = (status: number, body: unknown): Response =>
@@ -97,13 +106,13 @@ const json = (status: number, body: unknown): Response =>
 function sampleMessage(): Message {
   return {
     id: MSG_RENOTIFY,
-    channelId: RELEASE_CH,
+    channelId: PUBLIC_CH,
     seq: 42,
     hlcTs: 42,
     hlcCount: 0,
     authorMemberId: ME,
     type: 'text',
-    body: '@daon 배포 체크리스트 확인 부탁해요',
+    body: '@sender 테스트 멘션 본문 확인 요청',
     state: 'sent',
     createdAtMs: Date.now() - 25 * 60 * 60 * 1000,
   };
@@ -118,6 +127,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => {
+    netInfo.__emit({isConnected: true, isInternetReachable: true});
+  });
   cleanup();
   releaseReduceMotion();
   jest.restoreAllMocks();
@@ -142,7 +154,7 @@ describe('phone mentionRenotify R1 sheet & R4 jump notice', () => {
         message={sampleMessage()}
         chips={[]}
         availability={baseAvailability}
-        authorLabel="하루"
+        authorLabel="수신자"
         renotify={{
           title: '다시 알리기',
           detail: '한 번만 보낼 수 있어요',
@@ -173,7 +185,7 @@ describe('phone mentionRenotify R1 sheet & R4 jump notice', () => {
         message={sampleMessage()}
         chips={[]}
         availability={baseAvailability}
-        authorLabel="하루"
+        authorLabel="수신자"
         renotify={{
           title: '다시 알리기',
           detail: '고친 글은 다시 알릴 수 없어요',
@@ -200,7 +212,7 @@ describe('phone mentionRenotify R1 sheet & R4 jump notice', () => {
         message={sampleMessage()}
         chips={[]}
         availability={baseAvailability}
-        authorLabel="하루"
+        authorLabel="수신자"
         renotify={null}
         onRenotify={onRenotify}
         onClose={jest.fn()}
@@ -230,7 +242,17 @@ describe('phone mentionRenotify R1 sheet & R4 jump notice', () => {
 });
 
 describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump', () => {
-  async function mountInboxApp(options: {legacyServer?: boolean} = {}) {
+  interface InboxWorld {
+    legacyServer?: boolean;
+    renotifyChannelId?: string;
+    includePrivateChannel?: boolean;
+    includePrivateExtraItem?: boolean;
+    inboxStatus?: number;
+    omitRenotify?: boolean;
+    holdInbox?: () => Promise<void> | null;
+  }
+
+  async function mountInboxApp(world: InboxWorld = {}) {
     setServerBase(BASE);
     sessionPort.applyLogin(LOGIN_BODY);
 
@@ -239,6 +261,8 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     const expiresAt = new Date(now + 23 * 60 * 60 * 1000).toISOString();
     const createdAt = new Date(now - 26 * 60 * 60 * 1000).toISOString();
     const readCalls: string[] = [];
+    const inboxListQueries: string[] = [];
+    const targetChannel = world.renotifyChannelId ?? PUBLIC_CH;
 
     const fetchMock = jest.fn(async (url: string, init?: {method?: string}) => {
       const parsed = new URL(String(url));
@@ -249,18 +273,23 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
         return json(200, {members: ROSTER});
       }
       if (parsed.pathname.endsWith('/channels')) {
-        return json(200, {channels: CHANNELS});
+        const channels =
+          world.includePrivateChannel === false
+            ? CHANNELS.filter(ch => ch.id !== PRIVATE_CH)
+            : CHANNELS;
+        return json(200, {channels});
       }
       if (parsed.pathname.includes('/read-state')) {
         return json(200, {
           read_states: [
-            {channel_id: RELEASE_CH, last_read_seq: 40, latest_seq: 43, unread_count: 2, mention_count: 2},
+            {channel_id: PUBLIC_CH, last_read_seq: 40, latest_seq: 43, unread_count: 2, mention_count: 2},
+            {channel_id: PRIVATE_CH, last_read_seq: 10, latest_seq: 12, unread_count: 2, mention_count: 2},
             {channel_id: DM_CH, last_read_seq: 5, latest_seq: 5, unread_count: 0, mention_count: 0},
           ],
         });
       }
       if (/\/inbox(\/|$)/.test(parsed.pathname)) {
-        if (options.legacyServer) {
+        if (world.legacyServer) {
           return json(404, {error: {code: 'not_found', message: 'not found'}});
         }
         if (parsed.pathname.endsWith('/read') && (init?.method === 'PUT' || init?.method === 'POST')) {
@@ -272,72 +301,139 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
           return json(200, {items: [], nextCursor: null, unreadCount: 2});
         }
         const filterParam = parsed.searchParams.get('filter') ?? 'all';
+        inboxListQueries.push(filterParam);
+        const hold = world.holdInbox?.();
+        if (hold) await hold;
+        if (world.inboxStatus && world.inboxStatus >= 400) {
+          return json(world.inboxStatus, {error: {code: 'forbidden', message: 'forbidden'}});
+        }
         if (filterParam === 'dm') {
           return json(200, {items: [], nextCursor: null, unreadCount: 0});
         }
-        return json(200, {
-          items: [
-            {
-              id: ITEM_RENOTIFY,
-              kind: 'mention',
-              reasons: ['mention'],
-              channel: {id: RELEASE_CH, name: '출시', kind: 'public'},
-              message: {
-                id: MSG_RENOTIFY,
-                seq: 42,
-                authorMemberId: DAON,
-                preview: '@haru 배포 체크리스트 3번 항목 확인 부탁해요',
-                deleted: false,
-              },
-              actorMemberId: DAON,
-              createdAt,
-              readAt: null,
+        const renotifyChannelObj =
+          targetChannel === PRIVATE_CH
+            ? {id: PRIVATE_CH, name: '비공개', kind: 'private'}
+            : {id: PUBLIC_CH, name: '일반', kind: 'public'};
+        const items: unknown[] = [
+          {
+            id: ITEM_RENOTIFY,
+            kind: 'mention',
+            reasons: ['mention'],
+            channel: renotifyChannelObj,
+            message: {
+              id: MSG_RENOTIFY,
+              seq: targetChannel === PRIVATE_CH ? 11 : 42,
+              authorMemberId: SENDER,
+              preview: '@recipient 테스트 멘션 본문 확인 요청',
+              deleted: false,
             },
-            {
-              id: ITEM_OTHER,
-              kind: 'mention',
-              reasons: ['mention'],
-              channel: {id: RELEASE_CH, name: '출시', kind: 'public'},
-              message: {
-                id: MSG_OTHER,
-                seq: 43,
-                authorMemberId: DAON,
-                preview: '@haru QA 결과 공유드려요',
-                deleted: false,
-              },
-              actorMemberId: DAON,
-              createdAt: requestedAt,
-              readAt: null,
-            },
-          ],
-          nextCursor: null,
-          unreadCount: 2,
-          mentionRenotify: {
-            inboxItemId: ITEM_RENOTIFY,
-            messageId: MSG_RENOTIFY,
-            channelId: RELEASE_CH,
-            requesterMemberId: DAON,
-            requestedAt,
-            expiresAt,
+            actorMemberId: SENDER,
+            createdAt,
+            readAt: null,
           },
+          {
+            id: ITEM_OTHER,
+            kind: 'mention',
+            reasons: ['mention'],
+            channel: {id: PUBLIC_CH, name: '일반', kind: 'public'},
+            message: {
+              id: MSG_OTHER,
+              seq: 43,
+              authorMemberId: SENDER,
+              preview: '@recipient 일반 멘션 테스트 문구',
+              deleted: false,
+            },
+            actorMemberId: SENDER,
+            createdAt: requestedAt,
+            readAt: null,
+          },
+        ];
+        if (world.includePrivateExtraItem) {
+          items.splice(1, 0, {
+            id: ITEM_PRIV_EXTRA,
+            kind: 'mention',
+            reasons: ['mention'],
+            channel: {id: PRIVATE_CH, name: '비공개', kind: 'private'},
+            message: {
+              id: MSG_PRIV_EXTRA,
+              seq: 12,
+              authorMemberId: SENDER,
+              preview: '@recipient 비공개 채널 추가 테스트 문구',
+              deleted: false,
+            },
+            actorMemberId: SENDER,
+            createdAt: requestedAt,
+            readAt: null,
+          });
+        }
+        return json(200, {
+          items,
+          nextCursor: null,
+          unreadCount: items.length,
+          ...(world.omitRenotify
+            ? {}
+            : {
+                mentionRenotify: {
+                  inboxItemId: ITEM_RENOTIFY,
+                  messageId: MSG_RENOTIFY,
+                  channelId: targetChannel,
+                  requesterMemberId: SENDER,
+                  requestedAt,
+                  expiresAt,
+                },
+              }),
         });
       }
-      if (parsed.pathname.includes(`/channels/${RELEASE_CH}/messages`)) {
+      if (parsed.pathname.includes(`/channels/${PUBLIC_CH}/messages`)) {
+        const msgs: unknown[] = [
+          {
+            id: MSG_OTHER,
+            channelId: PUBLIC_CH,
+            seq: 43,
+            hlcTs: 43,
+            hlcCount: 0,
+            authorMemberId: SENDER,
+            type: 'text',
+            body: '@recipient 일반 멘션 테스트 문구',
+            createdAtMs: now - 60_000,
+            props: {mention_member_ids: [ME]},
+          },
+        ];
+        if (targetChannel === PUBLIC_CH) {
+          msgs.unshift({
+            id: MSG_RENOTIFY,
+            channelId: PUBLIC_CH,
+            seq: 42,
+            hlcTs: 42,
+            hlcCount: 0,
+            authorMemberId: SENDER,
+            type: 'text',
+            body: '@recipient 테스트 멘션 본문 확인 요청',
+            createdAtMs: now - 26 * 60 * 60 * 1000,
+            props: {mention_member_ids: [ME]},
+          });
+        }
+        return json(200, {messages: msgs, nextBeforeSeq: null});
+      }
+      if (parsed.pathname.includes(`/channels/${PRIVATE_CH}/messages`)) {
         return json(200, {
-          messages: [
-            {
-              id: MSG_RENOTIFY,
-              channelId: RELEASE_CH,
-              seq: 42,
-              hlcTs: 42,
-              hlcCount: 0,
-              authorMemberId: DAON,
-              type: 'text',
-              body: '@haru 배포 체크리스트 3번 항목 확인 부탁해요',
-              createdAtMs: now - 26 * 60 * 60 * 1000,
-              props: {mention_member_ids: [ME]},
-            },
-          ],
+          messages:
+            targetChannel === PRIVATE_CH
+              ? [
+                  {
+                    id: MSG_RENOTIFY,
+                    channelId: PRIVATE_CH,
+                    seq: 11,
+                    hlcTs: 11,
+                    hlcCount: 0,
+                    authorMemberId: SENDER,
+                    type: 'text',
+                    body: '@recipient 테스트 멘션 본문 확인 요청',
+                    createdAtMs: now - 26 * 60 * 60 * 1000,
+                    props: {mention_member_ids: [ME]},
+                  },
+                ]
+              : [],
           nextBeforeSeq: null,
         });
       }
@@ -360,7 +456,7 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
       </QueryClientProvider>,
     );
 
-    return {fetchMock, readCalls};
+    return {fetchMock, readCalls, inboxListQueries, client};
   }
 
   it('renders top section without count, deduplicates row, marks read and opens original message on press', async () => {
@@ -376,9 +472,9 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
 
     expect(screen.getByText('다시 알림')).toBeTruthy();
     // Deduplication: the renotified message preview appears exactly once (inside the top section, not duplicated below).
-    expect(screen.getAllByText('@haru 배포 체크리스트 3번 항목 확인 부탁해요')).toHaveLength(1);
+    expect(screen.getAllByText('@recipient 테스트 멘션 본문 확인 요청')).toHaveLength(1);
     // Regular sibling mention remains visible below.
-    expect(screen.getByText('@haru QA 결과 공유드려요')).toBeTruthy();
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
 
     // Press renotify row -> marks inbox item read and navigates to channel.
     await act(async () => {
@@ -396,6 +492,120 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     fireEvent.press(inboxTab);
 
     await waitFor(() => {
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    });
+  });
+
+  it('hides renotify and suppresses private previews on disconnect, 403 error, and lost channel access, then restores only after allowed fresh response (High 1)', async () => {
+    let releaseReconnect!: () => void;
+    let holdActive = false;
+    const world: InboxWorld = {
+      renotifyChannelId: PRIVATE_CH,
+      includePrivateChannel: true,
+      includePrivateExtraItem: true,
+      inboxStatus: 200,
+      holdInbox: () =>
+        holdActive
+          ? new Promise<void>(resolve => {
+              releaseReconnect = resolve;
+            })
+          : null,
+    };
+
+    await mountInboxApp(world);
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+
+    // 1. 정상 표시: 비공개 채널 재알림 상단 노출, 일반 목록에 중복 없음, 공개 줄 유지.
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
+    expect(screen.getAllByText('@recipient 테스트 멘션 본문 확인 요청')).toHaveLength(1);
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+    // 2. 연결 끊김: 같은 캐시에서 상단 재알림 제거, 재알림 미리보기가 일반 줄로 돌아오지 않음, 공개 줄 보존.
+    act(() => {
+      netInfo.__emit({isConnected: false, isInternetReachable: false});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    });
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+    // 3. 재연결 직후 새 응답 도착 전: 캐시만으로 복원되지 않음.
+    holdActive = true;
+    world.inboxStatus = 403;
+    act(() => {
+      netInfo.__emit({isConnected: true, isInternetReachable: true});
+    });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+
+    // 4. 새 응답이 403 권한 거절: 여전히 비노출 + 일반 목록 보존.
+    holdActive = false;
+    act(() => {
+      releaseReconnect();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    });
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+    // 5. 채널 접근 상실(비공개 채널 제거) 후 당겨서 새로고침: 비공개 채널의 다른 캐시 미리보기도 일반 줄로 돌아오지 않음.
+    world.inboxStatus = 200;
+    world.includePrivateChannel = false;
+    await act(async () => {
+      await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.queryByText('@recipient 비공개 채널 추가 테스트 문구')).toBeNull();
+    });
+    expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
+    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+
+    // Wait for pull-to-refresh minimum visible window (450ms) to finish before the next pull.
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
+    });
+
+    // 6. 정상 복귀: 채널 접근 복원 + 200 새 응답 후 당겨서 새로고침 → 재알림 복원.
+    world.includePrivateChannel = true;
+    await act(async () => {
+      await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
+    expect(screen.getAllByText('@recipient 테스트 멘션 본문 확인 요청')).toHaveLength(1);
+  });
+
+  it('refreshes server /inbox on pull-to-refresh in the phone mentions tab (Medium 1)', async () => {
+    const world: InboxWorld = {omitRenotify: false};
+    const {inboxListQueries} = await mountInboxApp(world);
+    fireEvent.press(await screen.findByTestId('tab-inbox'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
+
+    // 멘션 탭으로 이동.
+    fireEvent.press(await screen.findByTestId('inbox-tab-mentions'));
+    await waitFor(() => {
+      expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
+    });
+
+    const beforeCount = inboxListQueries.filter(f => f === 'mention').length;
+    world.omitRenotify = true;
+
+    await act(async () => {
+      await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
+    });
+
+    await waitFor(() => {
+      expect(inboxListQueries.filter(f => f === 'mention').length).toBeGreaterThan(beforeCount);
       expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
     });
   });

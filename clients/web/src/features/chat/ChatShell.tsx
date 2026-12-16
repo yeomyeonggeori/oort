@@ -1022,9 +1022,48 @@ export function ChatShell() {
     if (msg !== null) {
       if (isRenotify) {
         const matched = messages.find((m) => uuidEq(m.id, msg));
-        if (matched !== undefined && matched.state === "deleted") {
-          setAnchorMissed("renotify-missing");
-          return undefined;
+        if (matched !== undefined) {
+          if (matched.state === "deleted") {
+            setAnchorMissed("renotify-missing");
+            return undefined;
+          }
+          if (timelineJump.current?.bringIntoView({ messageId: msg }) === false) {
+            setAnchorMissed("renotify-missing");
+            return undefined;
+          }
+          return watchForMessageId(msg, { onExpire, nudge });
+        }
+        if (typeof timeline.loadUntilMessage === "function") {
+          let cancelled = false;
+          let stopWatch: (() => void) | undefined;
+          const parsedSeq =
+            rawSeq !== null && Number.isFinite(Number(rawSeq))
+              ? Number(rawSeq)
+              : null;
+          void timeline.loadUntilMessage(msg, parsedSeq).then((outcome) => {
+            if (cancelled) return;
+            if (outcome === "found") {
+              stopWatch = watchForMessageId(msg, {
+                onExpire: () => setAnchorMissed("unknown"),
+                nudge,
+              });
+              nudge();
+              return;
+            }
+            if (outcome === "deleted" || outcome === "missing") {
+              setAnchorMissed("renotify-missing");
+              return;
+            }
+            if (outcome === "older") {
+              setAnchorMissed("older");
+              return;
+            }
+            setAnchorMissed("unknown");
+          });
+          return () => {
+            cancelled = true;
+            stopWatch?.();
+          };
         }
       }
       if (timelineJump.current?.bringIntoView({ messageId: msg }) === false) {

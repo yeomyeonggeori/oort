@@ -560,6 +560,7 @@ export class MentionRenotifyClientStore {
   private scopes = new Map<string, MentionRenotifyScopeState>();
   private listeners = new Set<() => void>();
   private version = 0;
+  private generation = 0;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -581,6 +582,7 @@ export class MentionRenotifyClientStore {
    */
   activateScope(scopeKey: string): void {
     if (this.activeScope === scopeKey) return;
+    this.generation += 1;
     this.activeScope = scopeKey;
     for (const existing of [...this.scopes.keys()]) {
       if (existing !== scopeKey) this.scopes.delete(existing);
@@ -592,6 +594,7 @@ export class MentionRenotifyClientStore {
   }
 
   resetAll(): void {
+    this.generation += 1;
     this.activeScope = null;
     this.scopes.clear();
     this.emit();
@@ -673,6 +676,7 @@ export class MentionRenotifyClientStore {
     const now = input.now ?? (() => Date.now());
     const state = this.stateOf(input.scopeKey);
     if (!state) return "ignored";
+    const startGeneration = this.generation;
 
     const msgKey = idKey(input.messageId);
     const existingNotice = state.inlineNotices.get(msgKey);
@@ -706,9 +710,11 @@ export class MentionRenotifyClientStore {
 
     try {
       const receipt = await input.send(clientRequestId);
-      // Stale response guard: scope switched while request was in flight.
+      // Stale response guard: scope switched (including A -> B -> A) or reset while in flight.
       const current = this.stateOf(input.scopeKey);
-      if (!current) return "ignored";
+      if (!current || current !== state || this.generation !== startGeneration) {
+        return "ignored";
+      }
       current.requestedMessageIds.add(msgKey);
       current.acceptedTimestampsMs = [
         ...current.acceptedTimestampsMs.filter((t) => t > now() - RENOTIFY_WINDOW_MS),
@@ -722,7 +728,9 @@ export class MentionRenotifyClientStore {
       return "accepted";
     } catch (error: unknown) {
       const current = this.stateOf(input.scopeKey);
-      if (!current) return "ignored";
+      if (!current || current !== state || this.generation !== startGeneration) {
+        return "ignored";
+      }
       const classified = classifyMentionRenotifyError(error, now());
       switch (classified.kind) {
         case "rate_limited": {
@@ -862,19 +870,13 @@ export interface VisibleMentionRenotify {
   matchedItem: ServerInboxItem | null;
 }
 
-/**
- * 받은편지함 맨 위 「다시 알림」 한 건이 지금 보여야 하는지 판정한다(웹·폰 공용).
- *
- * 숨기는 조건:
- * - 서버 투영 경로가 아님(구 서버·탐지 중)
- * - 서버 응답에 `mentionRenotify`가 없음
- * - 현재 필터가 「전체 · 안 읽음 · 멘션」 밖(예: DM·스레드·답글·처리할 일·나중에·에이전트)
- * - 24시간 만료(`expiresAtMs <= nowMs`)
- * - 로컬에서 이미 읽음 처리함(`locallyReadItemIds`)
- * - 채널 접근 상실(`channelsLoaded`인데 `activeChannelIds`에 없음)
- * - 일치하는 `ServerInboxItem`이 삭제되었거나 이미 읽음(`!isServerItemUnread`)
- */
-export function resolveVisibleMentionRenotify(input: {
+export interface RenotifyListExclusion {
+  renotify: ServerMentionRenotify;
+  /** 채널 접근을 잃은 경우 해당 채널의 캐시된 일반 줄 미리보기도 함께 제외한다. */
+  suppressChannel?: boolean;
+}
+
+export interface MentionRenotifyVisibilityInput {
   source: "probing" | "server" | "composed";
   renotify: ServerMentionRenotify | null | undefined;
   filter: string;
@@ -883,20 +885,127 @@ export function resolveVisibleMentionRenotify(input: {
   readStatesByChannel: ReadonlyMap<string, Pick<ReadState, "lastReadSeq">>;
   activeChannelIds: ReadonlySet<string>;
   channelsLoaded: boolean;
+  /** 현재 네트워크·서버 연결이 살아 있는가. `false`면 fail-closed 비노출. */
+  online?: boolean;
+  /**
+   * 현재 세션의 최신 받은편지함·채널 접근 확인이 성공했는가.
+   * 오프라인·재연결 미갱신·권한 오류·조회 실패 시 `false`로 넘겨 fail-closed 비노출한다.
+   */
+  accessVerified?: boolean;
   locallyReadItemIds?: ReadonlySet<string>;
-}): VisibleMentionRenotify | null {
-  if (input.source !== "server") return null;
-  const { renotify } = input;
-  if (!renotify) return null;
-  if (!isRenotifyVisibleInFilter(input.filter)) return null;
-  if (renotify.expiresAtMs <= input.nowMs) return null;
+}
 
-  const itemKey = idKey(renotify.inboxItemId);
-  if (input.locallyReadItemIds?.has(itemKey)) return null;
+export type MentionRenotifyVisibilityResult =
+  | {
+      status: "visible";
+      visible: VisibleMentionRenotify;
+      /** 상단 묶음에 표시 중이므로 아래 일반 목록에서 같은 줄을 중복 제거한다. */
+      excludeFromList: RenotifyListExclusion;
+    }
+  | {
+      status: "hidden";
+      reason:
+        | "unsupported_source"
+        | "absent"
+        | "offline"
+        | "access_unverified"
+        | "access_lost"
+        | "filter"
+        | "expired"
+        | "read"
+        | "deleted";
+      visible: null;
+      /**
+       * 연결 끊김·접근 확인 실패·채널 접근 상실로 숨긴 경우에는 캐시된 재알림 미리보기가
+       * 아래 일반 목록으로 떨어지지 않도록 제외 대상을 함께 돌려준다.
+       */
+      excludeFromList: RenotifyListExclusion | null;
+    };
+
+/**
+ * 받은편지함 맨 위 「다시 알림」의 노출 여부와 일반 목록 제외 대상을 함께 판정한다(웹·폰 공용).
+ *
+ * 목록 중복 제거보다 **먼저** 연결 상태·세션 조회 성공·채널 접근 확인을 검사(fail-closed)한다:
+ * - 오프라인(`online === false`)
+ * - 받은편지함·채널 조회 미확인/실패(`accessVerified === false` 또는 `!channelsLoaded`)
+ * - 채널 접근 상실(`!activeChannelIds.has(channelId)`)
+ * 위 세 조건에서는 재알림 묶음을 숨기고(`visible: null`), 캐시된 재알림 항목(접근 상실 시 해당 채널 줄 포함)이
+ * 일반 목록으로 되돌아와 미리보기가 남지 않도록 `excludeFromList`를 유지한다.
+ */
+export function evaluateMentionRenotifyVisibility(
+  input: MentionRenotifyVisibilityInput
+): MentionRenotifyVisibilityResult {
+  if (input.source !== "server") {
+    return {
+      status: "hidden",
+      reason: "unsupported_source",
+      visible: null,
+      excludeFromList: null,
+    };
+  }
+  const { renotify } = input;
+  if (!renotify) {
+    return {
+      status: "hidden",
+      reason: "absent",
+      visible: null,
+      excludeFromList: null,
+    };
+  }
+
+  if (input.online === false) {
+    return {
+      status: "hidden",
+      reason: "offline",
+      visible: null,
+      excludeFromList: { renotify, suppressChannel: false },
+    };
+  }
+
+  if (input.accessVerified === false || !input.channelsLoaded) {
+    return {
+      status: "hidden",
+      reason: "access_unverified",
+      visible: null,
+      excludeFromList: { renotify, suppressChannel: false },
+    };
+  }
 
   const channelKey = idKey(renotify.channelId);
-  if (input.channelsLoaded && !input.activeChannelIds.has(channelKey)) {
-    return null;
+  if (!input.activeChannelIds.has(channelKey)) {
+    return {
+      status: "hidden",
+      reason: "access_lost",
+      visible: null,
+      excludeFromList: { renotify, suppressChannel: true },
+    };
+  }
+
+  if (!isRenotifyVisibleInFilter(input.filter)) {
+    return {
+      status: "hidden",
+      reason: "filter",
+      visible: null,
+      excludeFromList: null,
+    };
+  }
+  if (renotify.expiresAtMs <= input.nowMs) {
+    return {
+      status: "hidden",
+      reason: "expired",
+      visible: null,
+      excludeFromList: null,
+    };
+  }
+
+  const itemKey = idKey(renotify.inboxItemId);
+  if (input.locallyReadItemIds?.has(itemKey)) {
+    return {
+      status: "hidden",
+      reason: "read",
+      visible: null,
+      excludeFromList: null,
+    };
   }
 
   const matchedItem =
@@ -908,27 +1017,69 @@ export function resolveVisibleMentionRenotify(input: {
 
   const lastReadSeq = input.readStatesByChannel.get(channelKey)?.lastReadSeq;
   if (matchedItem !== null) {
-    if (matchedItem.message.deleted) return null;
-    if (!isServerItemUnread(matchedItem, lastReadSeq)) return null;
+    if (matchedItem.message.deleted) {
+      return {
+        status: "hidden",
+        reason: "deleted",
+        visible: null,
+        excludeFromList: null,
+      };
+    }
+    if (!isServerItemUnread(matchedItem, lastReadSeq)) {
+      return {
+        status: "hidden",
+        reason: "read",
+        visible: null,
+        excludeFromList: null,
+      };
+    }
   }
 
-  return { renotify, matchedItem };
+  const visible: VisibleMentionRenotify = { renotify, matchedItem };
+  return {
+    status: "visible",
+    visible,
+    excludeFromList: { renotify, suppressChannel: false },
+  };
 }
 
 /**
- * 「다시 알림」 묶음이 위에 서 있는 동안, 아래 일반 목록에서 같은 멘션 줄을 중복 제거한다.
- * 페이지를 더 불러(`fetchMore`) 나중에 내려온 줄에도 그대로 적용되어 같은 줄은 언제나 한 번이다.
+ * 받은편지함 맨 위 「다시 알림」 한 건이 지금 보여야 하는지 판정한다(웹·폰 공용).
+ */
+export function resolveVisibleMentionRenotify(
+  input: MentionRenotifyVisibilityInput
+): VisibleMentionRenotify | null {
+  return evaluateMentionRenotifyVisibility(input).visible;
+}
+
+/**
+ * 「다시 알림」 묶음이 위에 서 있는 동안(중복 제거) 또는 연결 끊김·권한 확인 실패·채널 접근 상실로
+ * 재알림을 숨긴 동안(미리보기 비노출), 아래 일반 목록에서 해당 멘션 줄을 제외한다.
+ * 페이지를 더 불러(`fetchMore`) 나중에 내려온 줄에도 그대로 적용된다.
  */
 export function excludeRenotifiedEntry<
-  T extends Pick<MailboxEntry, "itemId" | "messageId">,
->(entries: readonly T[], visible: VisibleMentionRenotify | null): T[] {
-  if (visible === null) return [...entries];
-  const { inboxItemId, messageId } = visible.renotify;
+  T extends Pick<MailboxEntry, "itemId" | "messageId"> & { channelId?: string },
+>(
+  entries: readonly T[],
+  exclusion: VisibleMentionRenotify | RenotifyListExclusion | null
+): T[] {
+  if (exclusion === null) return [...entries];
+  const { renotify } = exclusion;
+  const suppressChannel =
+    "suppressChannel" in exclusion && exclusion.suppressChannel === true;
+  const { inboxItemId, messageId, channelId } = renotify;
   return entries.filter((entry) => {
     if (entry.itemId !== undefined && uuidEq(entry.itemId, inboxItemId)) {
       return false;
     }
     if (entry.messageId !== undefined && uuidEq(entry.messageId, messageId)) {
+      return false;
+    }
+    if (
+      suppressChannel &&
+      entry.channelId !== undefined &&
+      uuidEq(entry.channelId, channelId)
+    ) {
       return false;
     }
     return true;

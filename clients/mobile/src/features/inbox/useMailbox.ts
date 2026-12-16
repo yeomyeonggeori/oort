@@ -16,8 +16,9 @@ import type {
   TeamMemoryAdminNotice,
 } from '@momo/core/features/inbox/serverInbox';
 import {
+  evaluateMentionRenotifyVisibility,
   excludeRenotifiedEntry,
-  resolveVisibleMentionRenotify,
+  type RenotifyListExclusion,
 } from '@momo/core/features/timeline/mentionRenotify';
 import {mailboxSource} from '@momo/core/features/inbox/source';
 import {actorToken, relativeLabel} from '@momo/core/features/inbox/model';
@@ -43,11 +44,13 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNow} from '../../lib/useNow';
 import {invalidateAndReport} from '../../query/invalidateReport';
 import {useSession} from '../../session/useSession';
+import {useConnectionGates} from '../connection/useConnectionGates';
 import {useChannels, useReadStates} from '../workspace/queries';
+import {useOnline} from './useOnline';
 import {
   useFeedContext,
   useMentionMessages,
@@ -103,6 +106,11 @@ export interface Mailbox {
   entries: MailboxEntry[];
   /** 서버 투영 첫 페이지의 최신 유효 재알림 1건(필터·만료·읽음·접근 상실 반영). 배지·칩 수에는 더하지 않는다. */
   mentionRenotify?: MentionRenotifyMailboxView | null;
+  /**
+   * 상단 묶음 중복 제거 또는 연결 끊김·권한 확인 실패·채널 접근 상실로 비노출된 재알림 제외 대상.
+   * 멘션 탭(`useMentions`)에서도 같은 미리보기가 일반 줄로 되돌아오지 않게 쓴다.
+   */
+  mentionRenotifyExclusion?: RenotifyListExclusion | null;
   /** 서버 투영 첫 페이지의 팀 기억 관리자 알림(#7381 · #7411). 구 서버·비어 있으면 `[]`. */
   teamMemoryNotices: TeamMemoryAdminNotice[];
   hasMore: boolean;
@@ -155,9 +163,23 @@ export function useMailbox(
   const lastAccountScope = useRef<string>(`${workspaceId.toLowerCase()}|${member.id.toLowerCase()}`);
   const currentAccountScope = `${workspaceId.toLowerCase()}|${member.id.toLowerCase()}`;
   const accountSwitched = lastAccountScope.current !== currentAccountScope;
+  const onlineNet = useOnline();
+  const connectionGates = useConnectionGates();
+  const online = onlineNet && connectionGates.canSend;
+  const [inboxSuccessSeq, setInboxSuccessSeq] = useState(0);
+  const inboxSuccessSeqRef = useRef(0);
+  const [requireFreshAfterSeq, setRequireFreshAfterSeq] = useState(0);
+  const [channelsNeedsFresh, setChannelsNeedsFresh] = useState(false);
+  const reverifyInboxRequestedForRef = useRef(0);
+  const channelsReverifyFlightRef = useRef(false);
   useEffect(() => {
     if (lastAccountScope.current !== currentAccountScope) {
       lastAccountScope.current = currentAccountScope;
+      inboxSuccessSeqRef.current = 0;
+      reverifyInboxRequestedForRef.current = 0;
+      setInboxSuccessSeq(0);
+      setRequireFreshAfterSeq(0);
+      setChannelsNeedsFresh(false);
       queryClient.removeQueries({queryKey: ['inbox']});
     }
   }, [currentAccountScope, queryClient]);
@@ -189,16 +211,86 @@ export function useMailbox(
   const query = useInfiniteQuery({
     queryKey: ['inbox', workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({pageParam}) =>
-      fetchInbox(workspaceId, {
+    queryFn: async ({pageParam}) => {
+      const page = await fetchInbox(workspaceId, {
         filter: serverFilter,
         limit: PAGE_SIZE,
         ...(pageParam === undefined ? {} : {cursor: pageParam}),
-      }),
+      });
+      if (pageParam === undefined) {
+        inboxSuccessSeqRef.current += 1;
+        setInboxSuccessSeq(inboxSuccessSeqRef.current);
+      }
+      return page;
+    },
     getNextPageParam: (last: ServerInboxPage) => last.nextCursor ?? undefined,
     enabled: serverOn,
     staleTime: STALE_MS,
   });
+
+  // 연결이 끊기거나 받은편지함·채널 조회가 실패하면 이전 캐시만으로 재알림을 복원하지 않는다.
+  // 재연결·재조회로 새 응답이 허용할 때만 다시 노출한다(High 1).
+  useEffect(() => {
+    if (!online || query.isError || surface.isError) {
+      const nextRequired = inboxSuccessSeqRef.current + 1;
+      setRequireFreshAfterSeq(prev => Math.max(prev, nextRequired));
+    }
+  }, [online, query.isError, surface.isError]);
+
+  useEffect(() => {
+    if (
+      (!online || channelsQuery.isError) &&
+      typeof channelsQuery.refetch === 'function'
+    ) {
+      setChannelsNeedsFresh(true);
+    }
+  }, [online, channelsQuery.isError, channelsQuery.refetch]);
+
+  useEffect(() => {
+    if (!enabled || !online) return;
+    if (inboxSuccessSeq < requireFreshAfterSeq) {
+      if (surface.isError) {
+        if (reverifyInboxRequestedForRef.current < requireFreshAfterSeq) {
+          reverifyInboxRequestedForRef.current = requireFreshAfterSeq;
+          void surface.refetch();
+        }
+      } else if (
+        serverOn &&
+        surface.data === 'present' &&
+        !query.isFetching &&
+        reverifyInboxRequestedForRef.current < requireFreshAfterSeq
+      ) {
+        reverifyInboxRequestedForRef.current = requireFreshAfterSeq;
+        void query.refetch();
+      }
+    }
+    if (
+      channelsNeedsFresh &&
+      typeof channelsQuery.refetch === 'function' &&
+      !channelsReverifyFlightRef.current
+    ) {
+      channelsReverifyFlightRef.current = true;
+      void channelsQuery.refetch().then(
+        res => {
+          channelsReverifyFlightRef.current = false;
+          if (!res.isError) setChannelsNeedsFresh(false);
+        },
+        () => {
+          channelsReverifyFlightRef.current = false;
+        },
+      );
+    }
+  }, [
+    enabled,
+    online,
+    serverOn,
+    surface,
+    query,
+    channelsQuery,
+    inboxSuccessSeq,
+    requireFreshAfterSeq,
+    channelsNeedsFresh,
+  ]);
 
   const activeChannelIds = useMemo(() => {
     const ids = new Set<string>();
@@ -206,27 +298,58 @@ export function useMailbox(
     for (const ch of channelsQuery.groups.dms) ids.add(idKey(ch.id));
     return ids;
   }, [channelsQuery.groups]);
-  const channelsLoaded = !channelsQuery.isPending && channelsQuery.data !== undefined;
+  const channelsLoaded =
+    !channelsQuery.isPending &&
+    !channelsQuery.isError &&
+    channelsQuery.data !== undefined;
+  const readStatesFailed = readStates.isError === true;
+  const accessVerified =
+    surface.data === 'present' &&
+    !surface.isError &&
+    !query.isError &&
+    !channelsQuery.isError &&
+    !readStatesFailed &&
+    inboxSuccessSeq >= requireFreshAfterSeq &&
+    !channelsNeedsFresh;
   const effectiveFilter = displayFilter ?? filter;
 
-  const {entries, mentionRenotify} = useMemo(() => {
+  // 만료 시각에 1분 틱을 기다리지 않고 즉시 숨기도록 예약한다.
+  const rawRenotifyExpiresAtMs = query.data?.pages[0]?.mentionRenotify?.expiresAtMs ?? null;
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (rawRenotifyExpiresAtMs === null) return;
+    const delayMs = rawRenotifyExpiresAtMs - Date.now();
+    if (delayMs <= 0) return;
+    const waitMs = Math.min(delayMs, 2_147_483_000);
+    const timer = setTimeout(() => {
+      setExpiryTick(tick => tick + 1);
+    }, waitMs);
+    return () => clearTimeout(timer);
+  }, [rawRenotifyExpiresAtMs, expiryTick]);
+
+  const {entries, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched} = useMemo(() => {
+    const evalNowMs = Math.max(nowMs, Date.now());
     const tasks = needsAction.items
       .map(item => taskEntry(formatMessage, item, nowMs))
       .filter((entry): entry is MailboxEntry => entry !== null);
     const pages = query.data?.pages ?? [];
     const allItems = pages.flatMap(page => page.items);
-    const visible = accountSwitched
+    const visibility = accountSwitched
       ? null
-      : resolveVisibleMentionRenotify({
+      : evaluateMentionRenotifyVisibility({
           source: serverOn ? 'server' : 'probing',
           renotify: pages[0]?.mentionRenotify,
           filter: effectiveFilter,
-          nowMs,
+          nowMs: evalNowMs,
           items: allItems,
           readStatesByChannel: readStates.byChannel,
           activeChannelIds,
           channelsLoaded,
+          online,
+          accessVerified,
         });
+    const visible = visibility?.visible ?? null;
+    const listExclusion = visibility?.excludeFromList ?? null;
 
     const server: MailboxEntry[] = [];
     for (const item of allItems) {
@@ -299,8 +422,10 @@ export function useMailbox(
 
     // 서버가 준 순서가 정본이다. 처리할 일만 맨 위에 둔다.
     return {
-      entries: [...orderMailbox(tasks), ...excludeRenotifiedEntry(server, visible)],
+      entries: [...orderMailbox(tasks), ...excludeRenotifiedEntry(server, listExclusion)],
       mentionRenotify: renotifyView,
+      mentionRenotifyExclusion: listExclusion,
+      mentionRenotifyMatched: visible !== null && visible.matchedItem !== null,
     };
   }, [
     needsAction.items,
@@ -313,8 +438,42 @@ export function useMailbox(
     readStates.byChannel,
     activeChannelIds,
     channelsLoaded,
+    online,
+    accessVerified,
+    expiryTick,
     formatMessage,
   ]);
+
+  // 첫 쪽에 원문 멘션 줄이 없어 순번을 모를 때, 해당 채널 읽음 위치가 전진하면 서버에 다시 확인한다.
+  const unmatchedRenotifyRead = useMemo(() => {
+    if (mentionRenotify === null || mentionRenotifyMatched) return null;
+    const seq =
+      readStates.byChannel.get(idKey(mentionRenotify.renotify.channelId))
+        ?.lastReadSeq ?? null;
+    return {
+      itemId: idKey(mentionRenotify.renotify.inboxItemId),
+      seq,
+    };
+  }, [mentionRenotify, mentionRenotifyMatched, readStates.byChannel]);
+  const seenUnmatchedReadRef = useRef<{itemId: string; seq: number | null} | null>(null);
+  const {refetch: rereadInbox} = query;
+  useEffect(() => {
+    if (!enabled || !serverOn || !online || unmatchedRenotifyRead === null) {
+      seenUnmatchedReadRef.current = null;
+      return;
+    }
+    const prev = seenUnmatchedReadRef.current;
+    if (prev === null || prev.itemId !== unmatchedRenotifyRead.itemId) {
+      seenUnmatchedReadRef.current = unmatchedRenotifyRead;
+      return;
+    }
+    const nextSeq = unmatchedRenotifyRead.seq;
+    if (nextSeq !== null && (prev.seq === null || nextSeq > prev.seq)) {
+      if (query.isFetching) return;
+      seenUnmatchedReadRef.current = unmatchedRenotifyRead;
+      void rereadInbox();
+    }
+  }, [enabled, serverOn, online, unmatchedRenotifyRead, query.isFetching, rereadInbox]);
 
   const teamMemoryNotices = useMemo<TeamMemoryAdminNotice[]>(
     () => query.data?.pages?.[0]?.teamMemoryNotices ?? [],
@@ -322,21 +481,35 @@ export function useMailbox(
   );
 
   const refetch = useCallback((): Promise<unknown> => {
-    return Promise.all([
+    const tasks: Promise<unknown>[] = [
       surface.isError ? surface.refetch() : query.refetch(),
       needsAction.refetch(),
-    ]);
-  }, [surface, query, needsAction]);
+    ];
+    if (typeof channelsQuery.refetch === 'function') {
+      tasks.push(
+        channelsQuery.refetch().then(
+          res => {
+            if (!res.isError) setChannelsNeedsFresh(false);
+            return res;
+          },
+          () => undefined,
+        ),
+      );
+    }
+    return Promise.all(tasks);
+  }, [surface, query, channelsQuery, needsAction]);
 
   if (absent) return {...composed, source: 'composed'};
+
+  const listed = serverOn && !(query.isError && !query.data);
 
   return {
     source: serverOn ? 'server' : 'probing',
     // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
-    entries: serverOn && !(query.isError && !query.data) ? entries : [],
-    mentionRenotify:
-      serverOn && !(query.isError && !query.data) ? mentionRenotify : null,
-    teamMemoryNotices: serverOn && !(query.isError && !query.data) ? teamMemoryNotices : [],
+    entries: listed ? entries : [],
+    mentionRenotify: listed && online && accessVerified ? mentionRenotify : null,
+    mentionRenotifyExclusion: listed ? mentionRenotifyExclusion : null,
+    teamMemoryNotices: listed ? teamMemoryNotices : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     fetchMore: () => void query.fetchNextPage(),
@@ -659,6 +832,7 @@ function useComposedMailbox(
     fetchMore: () => undefined,
     entries,
     mentionRenotify: null,
+    mentionRenotifyExclusion: null,
     teamMemoryNotices: [],
     isLoading:
       enabled &&
