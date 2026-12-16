@@ -272,9 +272,13 @@ describe("EventSubscriptionSection (#7470)", () => {
       screen.getByTestId("event-subscription-kind-approval_request").textContent
     ).toContain("속성 전체가 나가요");
 
-    // Pasting a Slack bearer URL under oort format must block submission with 0 POST calls and never echo the URL
+    // Pasting a Slack bearer URL under oort format must mask & scrub the input, block submission with 0 POST calls, and never echo the URL
     const slackSecretUrl = "https://hooks.slack.com/services/T111/B222/SECRETTOKEN9999";
     fireEvent.change(urlInput, { target: { value: slackSecretUrl } });
+    expect(urlInput.value).toBe("");
+    expect(urlInput.type).toBe("password");
+    expect(urlInput.getAttribute("autocomplete")).toBe("new-password");
+
     fireEvent.click(
       within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox")
     );
@@ -283,6 +287,22 @@ describe("EventSubscriptionSection (#7470)", () => {
     const form = screen.getByTestId("event-subscription-create-form");
     expect(form.textContent).toContain("Slack을 고른 뒤");
     expect(form.textContent).not.toContain("SECRETTOKEN9999");
+    expect(urlInput.value).toBe("");
+    expect(urlInput.value).not.toContain("SECRETTOKEN9999");
+    expect(urlInput.type).toBe("password");
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => c[1]?.method === "POST")
+    ).toHaveLength(0);
+
+    // Pasting a Discord bearer URL under default oort format is also scrubbed & masked with 0 POST calls
+    const discordSecretUrl =
+      "https://discord.com/api/webhooks/123456789012345678/DISCORDSECRET8888";
+    fireEvent.change(urlInput, { target: { value: discordSecretUrl } });
+    fireEvent.click(screen.getByTestId("event-subscription-create"));
+    expect(form.textContent).toContain("Discord를 고른 뒤");
+    expect(form.textContent).not.toContain("DISCORDSECRET8888");
+    expect(urlInput.value).toBe("");
+    expect(urlInput.type).toBe("password");
     expect(
       vi.mocked(settingsRequest).mock.calls.filter((c) => c[1]?.method === "POST")
     ).toHaveLength(0);
@@ -332,8 +352,9 @@ describe("EventSubscriptionSection (#7470)", () => {
         return {
           eventSubscription: wireSub({
             id: "019f94e3-3333-7000-8000-000000000002",
-            format: "oort",
-            url: "https://hooks.example.com/wrong",
+            format: "teams",
+            scope: "dm_all",
+            url: body.url,
             eventKinds: body.eventKinds,
           }),
           secret: "whsec_must_never_render",
@@ -380,7 +401,8 @@ describe("EventSubscriptionSection (#7470)", () => {
       format: "slack",
     });
 
-    // Second POST gets mismatched server response -> NO secret card, shows unverified error + reload button
+    // Second POST gets same URL + valid secret but explicit unknown format/scope -> NO secret card,
+    // previous created notice is cleared, shows unverified error + reload button
     fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
       target: { value: "https://hooks.example.com/expected" },
     });
@@ -390,6 +412,7 @@ describe("EventSubscriptionSection (#7470)", () => {
     fireEvent.click(screen.getByTestId("event-subscription-create"));
 
     await screen.findByTestId("event-subscription-create-error");
+    expect(screen.queryByTestId("event-subscription-created-notice")).toBeNull();
     expect(screen.getByTestId("event-subscription-create-reload")).toBeTruthy();
     expect(screen.queryByTestId("event-subscription-secret")).toBeNull();
     expect(document.body.textContent).not.toContain("whsec_must_never_render");
@@ -461,6 +484,129 @@ describe("EventSubscriptionSection (#7470)", () => {
     expect(
       vi.mocked(settingsRequest).mock.calls.filter((c) => c[1]?.method === "POST")
     ).toHaveLength(0);
+  });
+
+  it("High 2: hides stale private rows and blocks deliveries/create while channels refetch, then reflects retained vs left membership and excludes foreign-workspace channels", async () => {
+    const privateSubId = "019f94e3-4444-7000-8000-000000000010";
+    const foreignWs = "019f94e3-0000-7000-8000-000000000099";
+    const privateSub = wireSub({
+      id: privateSubId,
+      url: "https://hooks.example.com/private-refetch-sub",
+      scope: "channels",
+      channelIds: ["ch-priv-empty-roster"],
+    });
+
+    vi.mocked(settingsRequest).mockImplementation(async (path) => {
+      if (String(path).endsWith("/event-subscriptions")) {
+        return { eventSubscriptions: [privateSub] };
+      }
+      if (String(path).includes("/deliveries")) {
+        return { deliveries: [] };
+      }
+      throw new Error(`Unexpected settingsRequest: ${String(path)}`);
+    });
+
+    const channelsWithForeign: (Channel & { confidential?: boolean })[] = [
+      ...sampleChannels(),
+      {
+        id: "ch-foreign-ws",
+        workspaceId: foreignWs,
+        kind: "public",
+        name: "foreign-workspace-chan",
+        memberIds: [],
+        muted: false,
+      },
+    ];
+
+    vi.mocked(listChannels).mockResolvedValueOnce(channelsWithForeign);
+    const { client } = mount(ko, { extendedScopeSupported: true });
+
+    // 1. Initial load confirmed -> private row appears, foreign workspace channel excluded from picker
+    const initialRows = await screen.findAllByTestId("event-subscription-row");
+    expect(initialRows).toHaveLength(1);
+    expect(initialRows[0].getAttribute("data-row-id")).toBe(privateSubId);
+
+    fireEvent.click(screen.getByLabelText(/채널 선택/));
+    const picker = await screen.findByTestId("event-subscription-channel-picker");
+    expect(picker.textContent).not.toContain("foreign-workspace-chan");
+
+    // Select a private channel in CreateForm so we also verify create is blocked during refetch
+    fireEvent.click(within(picker).getByLabelText(/ops-private/));
+    fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
+      target: { value: "https://hooks.example.com/during-refetch" },
+    });
+    fireEvent.click(
+      within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox")
+    );
+
+    // Open deliveries panel once, then trigger channel refetch -> row & deliveries must NOT persist/fire while refetch is in-flight
+    let resolveRefetch1: ((channels: Channel[]) => void) | null = null;
+    vi.mocked(listChannels).mockImplementationOnce(
+      () =>
+        new Promise<Channel[]>((resolve) => {
+          resolveRefetch1 = resolve;
+        })
+    );
+
+    act(() => {
+      void client.invalidateQueries({ queryKey: ["channels", WS] });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    });
+    expect(document.body.textContent).not.toContain("private-refetch-sub");
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => String(c[0]).includes("/deliveries"))
+    ).toHaveLength(0);
+
+    // Create while channel refetch is in-flight -> blocked with 0 POST calls
+    fireEvent.click(screen.getByTestId("event-subscription-create"));
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => c[1]?.method === "POST")
+    ).toHaveLength(0);
+
+    // 2. Refetch 1 resolves with membership RETAINED -> row reappears and deliveries can be opened
+    await act(async () => {
+      resolveRefetch1?.(sampleChannels());
+    });
+    const retainedRows = await screen.findAllByTestId("event-subscription-row");
+    expect(retainedRows).toHaveLength(1);
+    fireEvent.click(within(retainedRows[0]).getByTestId("event-subscription-deliveries-toggle"));
+    await within(retainedRows[0]).findByTestId("event-subscription-deliveries-empty");
+    const deliveriesAfterRetain = vi
+      .mocked(settingsRequest)
+      .mock.calls.filter((c) => String(c[0]).includes("/deliveries")).length;
+    expect(deliveriesAfterRetain).toBe(1);
+
+    // 3. Refetch 2 starts -> row hides immediately during in-flight, 0 new deliveries requests
+    let resolveRefetch2: ((channels: Channel[]) => void) | null = null;
+    vi.mocked(listChannels).mockImplementationOnce(
+      () =>
+        new Promise<Channel[]>((resolve) => {
+          resolveRefetch2 = resolve;
+        })
+    );
+    act(() => {
+      void client.invalidateQueries({ queryKey: ["channels", WS] });
+    });
+    await waitFor(() => {
+      expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    });
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => String(c[0]).includes("/deliveries"))
+    ).toHaveLength(deliveriesAfterRetain);
+
+    // 4. Refetch 2 resolves with user LEFT private channel -> row remains 0, 0 new deliveries requests
+    await act(async () => {
+      resolveRefetch2?.(sampleChannels().filter((c) => c.id !== "ch-priv-empty-roster"));
+    });
+    await screen.findByTestId("event-subscription-empty");
+    expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("private-refetch-sub");
+    expect(
+      vi.mocked(settingsRequest).mock.calls.filter((c) => String(c[0]).includes("/deliveries"))
+    ).toHaveLength(deliveriesAfterRetain);
   });
 
   it("masks Slack/Discord and legacy oort Slack URLs, gates redeliver on enabled state & finishedAtMs, caps 51 deliveries at 50, deletes & refetches, and scrubs secrets on dismiss/access loss", async () => {

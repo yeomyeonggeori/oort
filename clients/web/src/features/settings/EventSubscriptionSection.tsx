@@ -15,6 +15,7 @@ import {
   canRedeliverDelivery,
   createEventSubscription,
   deleteEventSubscription,
+  destinationProblem,
   effectiveSubscriptionFormat,
   eventSubscriptionState,
   filterVisibleSubscriptions,
@@ -42,6 +43,7 @@ import {
   normalizeDestination,
   redeliverEventSubscriptionDelivery,
   rotateEventSubscriptionSecret,
+  sealedProviderOfUrl,
   setEventSubscriptionEnabled,
   testEventSubscription,
   type CreatedEventSubscription,
@@ -125,16 +127,24 @@ export function EventSubscriptionSection({
   const { directory } = useDirectory(workspaceId);
 
   const channelsConfirmed =
-    channelsQuery.isSuccess && !channelsQuery.isError && Array.isArray(channelsQuery.data);
+    channelsQuery.isSuccess &&
+    !channelsQuery.isError &&
+    !channelsQuery.isFetching &&
+    Array.isArray(channelsQuery.data);
 
   const allChannels = useMemo<SelectableChannel[]>(
-    () => (channelsConfirmed ? (channelsQuery.data as SelectableChannel[]) : []),
-    [channelsConfirmed, channelsQuery.data]
+    () =>
+      channelsConfirmed
+        ? (channelsQuery.data as SelectableChannel[]).filter(
+            (c) => Boolean(c.workspaceId) && uuidEq(c.workspaceId!, workspaceId)
+          )
+        : [],
+    [channelsConfirmed, channelsQuery.data, workspaceId]
   );
 
   const selectableChannels = useMemo(
-    () => allChannels.filter((c) => isSelectableSubscriptionChannel(c, memberId)),
-    [allChannels, memberId]
+    () => allChannels.filter((c) => isSelectableSubscriptionChannel(c, memberId, workspaceId)),
+    [allChannels, memberId, workspaceId]
   );
 
   const channelNameById = useMemo(() => {
@@ -414,9 +424,14 @@ export function EventSubscriptionSection({
   const rotatingId = rotate.isPending ? (rotate.variables?.id ?? null) : null;
 
   const waitingForChannelVerification =
-    subscriptions.isSuccess && hasChannelScopedRows && channelsQuery.isPending;
+    subscriptions.isSuccess &&
+    hasChannelScopedRows &&
+    (channelsQuery.isPending || channelsQuery.isFetching);
   const channelVerificationFailed =
-    subscriptions.isSuccess && hasChannelScopedRows && channelsQuery.isError;
+    subscriptions.isSuccess &&
+    hasChannelScopedRows &&
+    !channelsQuery.isFetching &&
+    channelsQuery.isError;
 
   return (
     <SectionShell title={formatMessage("settings.eventSub.title")} lines={lines}>
@@ -511,6 +526,10 @@ export function EventSubscriptionSection({
           }
           registerReset={(resetFn) => {
             createResetRef.current = resetFn;
+          }}
+          onCreateAttempt={() => {
+            setCreatedNotice(null);
+            setRowIssue(null);
           }}
           onReloadList={() => void subscriptions.refetch()}
           onCreated={(created) => {
@@ -1130,6 +1149,7 @@ function CreateForm({
   currentSessionEpoch,
   isCurrentSession,
   registerReset,
+  onCreateAttempt,
   onReloadList,
   onCreated,
 }: {
@@ -1143,6 +1163,7 @@ function CreateForm({
   currentSessionEpoch: () => number;
   isCurrentSession: (epoch: number) => boolean;
   registerReset: (resetFn: () => void) => void;
+  onCreateAttempt: () => void;
   onReloadList: () => void;
   onCreated: (created: CreatedEventSubscription) => void;
 }) {
@@ -1157,6 +1178,9 @@ function CreateForm({
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
   const [format, setFormat] = useState<EventSubscriptionFormat>("oort");
   const [url, setUrl] = useState("");
+  const [rejectedSealedProvider, setRejectedSealedProvider] = useState<
+    "slack" | "discord" | null
+  >(null);
   const [kinds, setKinds] = useState<OutboundStage1EventKind[]>([]);
   const [includeBody, setIncludeBody] = useState(false);
   const [bodyNoticeShown, setBodyNoticeShown] = useState(false);
@@ -1227,6 +1251,7 @@ function CreateForm({
       });
       if (isCurrentSession(epoch)) {
         setUrl("");
+        setRejectedSealedProvider(null);
         setKinds([]);
         setSelectedChannelIds([]);
         setScope("workspace");
@@ -1242,13 +1267,24 @@ function CreateForm({
         format: effectiveSubscriptionFormat(created.eventSubscription),
       };
     },
+    onMutate: () => {
+      onCreateAttempt();
+    },
+    onError: () => {
+      onCreateAttempt();
+    },
   });
 
   useEffect(() => {
     registerReset(create.reset);
   }, [registerReset, create.reset]);
 
-  const urlProblem = formatDestinationError(formatMessage, url, format);
+  const urlProblem =
+    rejectedSealedProvider === "slack"
+      ? formatMessage("outboundNotifications.url.useSlackFormat")
+      : rejectedSealedProvider === "discord"
+        ? formatMessage("outboundNotifications.url.useDiscordFormat")
+        : formatDestinationError(formatMessage, url, format);
   const noKinds = kinds.length === 0;
   const noChannelsSelected =
     effectiveScope === "channels" && selectedChannelIds.length === 0;
@@ -1260,10 +1296,29 @@ function CreateForm({
   const unverifiedCreate =
     create.isError && create.error instanceof WireShapeError;
 
+  function handleUrlChange(next: string) {
+    const detected = sealedProviderOfUrl(next);
+    if (detected !== null && detected !== format) {
+      setUrl("");
+      setRejectedSealedProvider(detected);
+      setAttempted(true);
+      return;
+    }
+    setRejectedSealedProvider(null);
+    setUrl(next);
+  }
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (offline || create.isPending) return;
+    onCreateAttempt();
     setAttempted(true);
+    const detected = sealedProviderOfUrl(url);
+    if (detected !== null && detected !== format) {
+      setUrl("");
+      setRejectedSealedProvider(detected);
+      return;
+    }
     if (
       !normalizeDestination(url, format) ||
       noKinds ||
@@ -1274,6 +1329,12 @@ function CreateForm({
     }
     create.mutate();
   }
+
+  const maskUrlInput =
+    format !== "oort" ||
+    rejectedSealedProvider !== null ||
+    sealedProviderOfUrl(url) !== null ||
+    destinationProblem(url, format) === "credentials";
 
   function toggleKind(kind: OutboundStage1EventKind, on: boolean) {
     setKinds((current) =>
@@ -1447,6 +1508,7 @@ function CreateForm({
           ) {
             setFormat(next);
             setUrl("");
+            setRejectedSealedProvider(null);
             setAttempted(false);
             if (next !== "oort") {
               setIncludeBody(false);
@@ -1474,13 +1536,13 @@ function CreateForm({
           ref={urlRef}
           id={urlFieldId}
           name="url"
-          type={format === "oort" ? "url" : "password"}
+          type={maskUrlInput ? "password" : "url"}
           inputMode="url"
-          autoComplete={format === "oort" ? "off" : "new-password"}
+          autoComplete={maskUrlInput ? "new-password" : "off"}
           spellCheck={false}
           placeholder={destinationPlaceholder}
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => handleUrlChange(event.target.value)}
           className="font-mono"
           data-testid="event-subscription-url-input"
         />

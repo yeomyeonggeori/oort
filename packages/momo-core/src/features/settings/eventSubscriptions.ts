@@ -364,35 +364,89 @@ function sealedProviderOfParsedUrl(parsed: URL): "slack" | "discord" | null {
 
 /** Detects Slack/Discord bearer-secret webhook URLs regardless of declared format. */
 export function sealedProviderOfUrl(raw: string): "slack" | "discord" | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
   try {
-    return sealedProviderOfParsedUrl(new URL(raw.trim()));
+    return sealedProviderOfParsedUrl(new URL(trimmed));
   } catch {
+    if (!trimmed.includes("://") && !/\s/.test(trimmed)) {
+      try {
+        return sealedProviderOfParsedUrl(new URL(`https://${trimmed}`));
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 }
 
-function isAlreadyMaskedSealedUrl(value: string): boolean {
+const CANONICAL_MASKED_SEALED_URL_RE =
+  /^([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)\/(••••|…)([A-Za-z0-9._-]{4})?$/i;
+
+interface ParsedMaskedSealedUrl {
+  host: string;
+  mask: "••••" | "…";
+  tail: string;
+}
+
+function parseCanonicalMaskedSealedUrl(value: string): ParsedMaskedSealedUrl | null {
+  const match = CANONICAL_MASKED_SEALED_URL_RE.exec(value);
+  if (!match) return null;
+  const host = match[1].toLowerCase();
+  if (host.includes("..")) return null;
+  const mask = match[2] === "••••" ? "••••" : "…";
+  const tail = match[3] ?? "";
+  return { host, mask, tail };
+}
+
+function rebuildCanonicalMaskedSealedUrl(parsed: ParsedMaskedSealedUrl): string {
+  return `${parsed.host}/${parsed.mask}${parsed.tail}`;
+}
+
+function isAllowedMaskedHostForFormat(
+  host: string,
+  format: EventSubscriptionFormat
+): boolean {
+  if (format === "slack") {
+    return host === "hooks.slack.com" || host === "hooks.slack-gov.com";
+  }
+  if (format === "discord") {
+    return DISCORD_WEBHOOK_HOSTS.has(host);
+  }
   return (
-    value.length > 0 &&
-    !value.includes("://") &&
-    !value.includes("/services/") &&
-    !value.includes("/webhooks/") &&
-    value.includes("/")
+    host === "hooks.slack.com" ||
+    host === "hooks.slack-gov.com" ||
+    DISCORD_WEBHOOK_HOSTS.has(host)
   );
+}
+
+function knownSealedHostPrefix(raw: string): string | null {
+  const slash = raw.indexOf("/");
+  if (slash <= 0) return null;
+  const host = raw.slice(0, slash).trim().toLowerCase();
+  if (
+    host === "hooks.slack.com" ||
+    host === "hooks.slack-gov.com" ||
+    DISCORD_WEBHOOK_HOSTS.has(host)
+  ) {
+    return host;
+  }
+  return null;
 }
 
 function maskSealedUrl(raw: string): string {
   try {
     const parsed = new URL(raw);
+    const host = parsed.hostname.toLowerCase();
     const segments = parsed.pathname.split("/").filter((seg) => seg.length > 0);
     const token = segments.length > 0 ? segments[segments.length - 1] : "";
     if (token.length < 8) {
-      return `${parsed.host}/…`;
+      return `${host}/…`;
     }
-    return `${parsed.host}/…${token.slice(-4)}`;
+    return `${host}/…${token.slice(-4)}`;
   } catch {
-    const clean = raw.trim();
-    return clean.length >= 8 ? `…${clean.slice(-4)}` : "…";
+    const knownHost = knownSealedHostPrefix(raw);
+    return knownHost ? `${knownHost}/…` : "…";
   }
 }
 
@@ -400,30 +454,28 @@ function matchesSealedDestination(
   returnedMasked: string,
   requestedRawUrl: string
 ): boolean {
-  if (!isAlreadyMaskedSealedUrl(returnedMasked)) return false;
+  const parsedMask = parseCanonicalMaskedSealedUrl(returnedMasked);
+  if (!parsedMask) return false;
   let parsed: URL;
   try {
     parsed = new URL(requestedRawUrl);
   } catch {
     return false;
   }
-  const hostPrefix = `${parsed.host.toLowerCase()}/`;
-  if (!returnedMasked.toLowerCase().startsWith(hostPrefix)) return false;
+  if (parsedMask.host !== parsed.hostname.toLowerCase()) return false;
   const segments = parsed.pathname.split("/").filter((seg) => seg.length > 0);
   const token = segments.length > 0 ? segments[segments.length - 1] : "";
   if (token.length >= 8) {
-    if (returnedMasked.toLowerCase() === `${hostPrefix}${token.toLowerCase()}`) {
-      return false;
-    }
-    return returnedMasked.endsWith(token.slice(-4));
+    return parsedMask.tail === token.slice(-4);
   }
-  return true;
+  return parsedMask.tail === "";
 }
 
 /**
  * Masks Slack/Discord bearer URLs down to host + last 4 characters even if a
  * raw URL slips into `url` or an existing `oort` row stores a Slack/Discord
- * webhook URL. Strips embedded userinfo on `oort` URLs.
+ * webhook URL. Only canonical masked shapes are accepted and always rebuilt
+ * from parsed host + mask + tail. Strips embedded userinfo on `oort` URLs.
  */
 export function maskSubscriptionDestination(
   url: string,
@@ -436,11 +488,15 @@ export function maskSubscriptionDestination(
     sealedProviderOfUrl(url) !== null ||
     (urlMasked !== undefined && sealedProviderOfUrl(urlMasked) !== null);
   if (sealed) {
-    if (urlMasked && isAlreadyMaskedSealedUrl(urlMasked)) {
-      return urlMasked;
+    if (urlMasked) {
+      const parsedMasked = parseCanonicalMaskedSealedUrl(urlMasked);
+      if (parsedMasked && isAllowedMaskedHostForFormat(parsedMasked.host, format)) {
+        return rebuildCanonicalMaskedSealedUrl(parsedMasked);
+      }
     }
-    if (isAlreadyMaskedSealedUrl(url)) {
-      return url;
+    const parsedUrl = parseCanonicalMaskedSealedUrl(url);
+    if (parsedUrl && isAllowedMaskedHostForFormat(parsedUrl.host, format)) {
+      return rebuildCanonicalMaskedSealedUrl(parsedUrl);
     }
     return maskSealedUrl(urlMasked ?? url);
   }
@@ -459,12 +515,19 @@ export function maskSubscriptionDestination(
 
 function subscriptionFromWire(value: unknown): EventSubscription {
   const row = record(value);
+  if (!row) throw new WireShapeError();
   const id = str(row, "id");
   const workspaceId = str(row, "workspaceId");
-  const rawFormat = str(row, "format");
-  const format: EventSubscriptionFormat = isSubscriptionFormat(rawFormat)
-    ? rawFormat
-    : "oort";
+
+  // Distinguish omitted/null (older server) from an explicitly unknown/invalid format.
+  let format: EventSubscriptionFormat = "oort";
+  if (row.format !== undefined && row.format !== null) {
+    if (typeof row.format !== "string" || !isSubscriptionFormat(row.format)) {
+      throw new WireShapeError();
+    }
+    format = row.format;
+  }
+
   const urlMasked = str(row, "urlMasked");
   const rawUrl = str(row, "url") ?? urlMasked;
   const eventKinds = stringArrayField(row, "eventKinds");
@@ -485,16 +548,48 @@ function subscriptionFromWire(value: unknown): EventSubscription {
   ) {
     throw new WireShapeError();
   }
-  const rawScope = str(row, "scope");
-  const scope: EventSubscriptionScope | undefined =
-    rawScope === "workspace" || rawScope === "channels" ? rawScope : undefined;
-  const channelIds = stringArrayField(row, "channelIds") ?? undefined;
-  const rawChannelKind = str(row, "channelKind");
-  const channelKind =
-    rawChannelKind === "public" || rawChannelKind === "private"
-      ? rawChannelKind
-      : undefined;
-  const includeBody = bool(row, "includeBody");
+
+  // Distinguish omitted/null from an explicitly unknown/invalid scope.
+  let explicitScope: EventSubscriptionScope | undefined;
+  if (row.scope !== undefined && row.scope !== null) {
+    if (row.scope !== "workspace" && row.scope !== "channels") {
+      throw new WireShapeError();
+    }
+    explicitScope = row.scope;
+  }
+
+  let channelIds: string[] | undefined;
+  if (row.channelIds !== undefined && row.channelIds !== null) {
+    const parsedIds = stringArrayField(row, "channelIds");
+    if (parsedIds === null || parsedIds.some((cid) => cid.trim().length === 0)) {
+      throw new WireShapeError();
+    }
+    channelIds = parsedIds.length > 0 ? parsedIds : undefined;
+  }
+
+  let channelKind: "public" | "private" | undefined;
+  if (row.channelKind !== undefined && row.channelKind !== null) {
+    if (row.channelKind !== "public" && row.channelKind !== "private") {
+      throw new WireShapeError();
+    }
+    channelKind = row.channelKind;
+  }
+
+  let includeBody: boolean | undefined;
+  if (row.includeBody !== undefined && row.includeBody !== null) {
+    if (typeof row.includeBody !== "boolean") {
+      throw new WireShapeError();
+    }
+    includeBody = row.includeBody;
+  }
+
+  if (
+    explicitScope === "workspace" &&
+    ((channelIds && channelIds.length > 0) || channelKind === "private")
+  ) {
+    throw new WireShapeError();
+  }
+
   const ownerOrphaned = bool(row, "ownerOrphaned");
   const isSealed =
     format === "slack" ||
@@ -508,8 +603,8 @@ function subscriptionFromWire(value: unknown): EventSubscription {
     url: displayUrl,
     urlMasked: isSealed ? displayUrl : urlMasked,
     eventKinds,
-    scope: scope ?? (channelIds && channelIds.length > 0 ? "channels" : "workspace"),
-    channelIds: channelIds && channelIds.length > 0 ? channelIds : undefined,
+    scope: explicitScope ?? (channelIds && channelIds.length > 0 ? "channels" : "workspace"),
+    channelIds,
     channelKind,
     includeBody,
     ownerOrphaned,
@@ -985,26 +1080,36 @@ export async function createEventSubscription(
     eventSubscription.eventKinds.length === kinds.length &&
     [...eventSubscription.eventKinds].sort().every((k, i) => k === kinds[i]);
 
-  const rawReturnedFormat = str(rawSub, "format");
+  const rawFormatValue = rawSub?.format;
   const formatMatches =
     format === "oort"
-      ? effectiveSubscriptionFormat(eventSubscription) === "oort"
-      : rawReturnedFormat === format;
+      ? (rawFormatValue === undefined ||
+          rawFormatValue === null ||
+          rawFormatValue === "oort") &&
+        effectiveSubscriptionFormat(eventSubscription) === "oort"
+      : rawFormatValue === format;
 
   const rawReturnedUrl = str(rawSub, "url");
   const rawReturnedMasked = str(rawSub, "urlMasked");
   const expectedUrlMatches =
     format === "oort"
       ? rawReturnedUrl === url && eventSubscription.url === url
-      : !rawReturnedUrl?.includes("://") &&
-        !rawReturnedMasked?.includes("://") &&
-        matchesSealedDestination(rawReturnedMasked ?? rawReturnedUrl ?? "", url);
+      : (rawReturnedMasked !== undefined || rawReturnedUrl !== undefined) &&
+        (rawReturnedMasked === undefined ||
+          matchesSealedDestination(rawReturnedMasked, url)) &&
+        (rawReturnedUrl === undefined ||
+          matchesSealedDestination(rawReturnedUrl, url));
 
+  const rawScopeValue = rawSub?.scope;
   const scopeMatches =
     requestedScope === "channels"
-      ? eventSubscription.scope === "channels" &&
+      ? rawScopeValue === "channels" &&
+        eventSubscription.scope === "channels" &&
         sameNormalizedIdSet(eventSubscription.channelIds, requestedChannelIds)
-      : eventSubscription.scope === "workspace" &&
+      : (rawScopeValue === undefined ||
+          rawScopeValue === null ||
+          rawScopeValue === "workspace") &&
+        eventSubscription.scope === "workspace" &&
         (!eventSubscription.channelIds || eventSubscription.channelIds.length === 0) &&
         eventSubscription.channelKind !== "private";
 
@@ -1272,8 +1377,14 @@ export function isChannelScopedSubscription(
  */
 export function isSelectableSubscriptionChannel(
   channel: SelectableChannel,
-  memberId?: string
+  memberId?: string,
+  workspaceId?: string
 ): boolean {
+  if (workspaceId !== undefined) {
+    if (!channel.workspaceId || !uuidEq(channel.workspaceId, workspaceId)) {
+      return false;
+    }
+  }
   if (channel.archivedAtMs !== undefined) return false;
   if (channel.confidential === true) return false;
   const rawKind = channel.kind as string;
@@ -1336,7 +1447,7 @@ export function filterVisibleSubscriptions(
       return false;
     }
     const wsChannels = channels.filter(
-      (c) => !c.workspaceId || uuidEq(c.workspaceId, sub.workspaceId)
+      (c) => Boolean(c.workspaceId) && uuidEq(c.workspaceId!, sub.workspaceId)
     );
     const accessiblePrivateIds = new Set(
       wsChannels

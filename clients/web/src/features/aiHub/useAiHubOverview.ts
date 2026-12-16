@@ -46,6 +46,7 @@ import { useOverviewToolsInput } from "./useOverviewTools";
 /** react-query 결과에서 이 파일이 읽는 칸. */
 interface ReadableQuery<T> {
   isPending: boolean;
+  isFetching?: boolean;
   isError: boolean;
   error: unknown;
   data: T | undefined;
@@ -124,13 +125,16 @@ export function toOutgoingSubscriptionsRead(
   }
   const hasChannelScoped = events.data.some(isChannelScopedSubscription);
   if (hasChannelScoped) {
-    if (channels.isPending) return READ_LOADING;
+    if (channels.isPending || channels.isFetching) return READ_LOADING;
     if (channels.isError || channels.data === undefined) {
       return { state: "error" };
     }
   }
   const channelsConfirmed =
-    !channels.isPending && !channels.isError && Array.isArray(channels.data);
+    !channels.isPending &&
+    !channels.isFetching &&
+    !channels.isError &&
+    Array.isArray(channels.data);
   const visible = filterVisibleSubscriptions(
     events.data,
     channels.data ?? [],

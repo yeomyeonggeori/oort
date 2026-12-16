@@ -39,13 +39,23 @@ describe("toOutgoingSubscriptionsRead (#7470 High 2)", () => {
     { id: "c-priv-out", workspaceId: WS, kind: "private", name: "hidden", memberIds: [OTHER] },
   ];
 
-  it("holds loading while channel list is pending and fails closed on channel load error", () => {
+  it("holds loading while channel list is pending or refetching and fails closed on channel load error", () => {
     const okEvents = { isPending: false, isError: false, error: null, data: subs };
 
     expect(
       toOutgoingSubscriptionsRead(
         okEvents,
-        { isPending: true, isError: false, error: null, data: undefined },
+        { isPending: true, isFetching: true, isError: false, error: null, data: undefined },
+        ME
+      )
+    ).toEqual({ state: "loading" });
+
+    // High 2: during a channel refetch (isPending=false, stale data still present, isFetching=true),
+    // never count stale private channel subscriptions.
+    expect(
+      toOutgoingSubscriptionsRead(
+        okEvents,
+        { isPending: false, isFetching: true, isError: false, error: null, data: channels },
         ME
       )
     ).toEqual({ state: "loading" });
@@ -53,20 +63,39 @@ describe("toOutgoingSubscriptionsRead (#7470 High 2)", () => {
     expect(
       toOutgoingSubscriptionsRead(
         okEvents,
-        { isPending: false, isError: true, error: new Error("boom"), data: undefined },
+        { isPending: false, isFetching: false, isError: true, error: new Error("boom"), data: channels },
         ME
       )
     ).toEqual({ state: "error" });
   });
 
-  it("counts only enabled subscriptions whose channels are confirmed accessible (including memberIds: [])", () => {
+  it("counts only enabled subscriptions whose channels are confirmed accessible (including memberIds: []) and reflects retained vs left membership", () => {
     const okEvents = { isPending: false, isError: false, error: null, data: subs };
-    const okChannels = { isPending: false, isError: false, error: null, data: channels };
+    const okChannels = {
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      data: channels,
+    };
 
     // ws-enabled (1) + ch-priv-empty-roster (1) = 2; ws-disabled and ch-priv-out excluded.
     expect(toOutgoingSubscriptionsRead(okEvents, okChannels, ME)).toEqual({
       state: "ok",
       value: 2,
+    });
+
+    // After refetch reflects leaving c-priv-empty -> only ws-enabled (1) remains.
+    const leftChannels = {
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      data: channels.filter((c) => c.id !== "c-priv-empty"),
+    };
+    expect(toOutgoingSubscriptionsRead(okEvents, leftChannels, ME)).toEqual({
+      state: "ok",
+      value: 1,
     });
   });
 
