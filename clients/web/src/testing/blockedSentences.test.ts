@@ -43,6 +43,10 @@ const ALLOWED: readonly Allowed[] = [
   { file: AUTH_CATALOG, includes: "모든 연결이 끊겨요", why: NOT_APP_SERVER },
   { file: AUTH_CATALOG, includes: "이 연결을 쓰던 도구는 바로 끊겨요", why: NOT_APP_SERVER },
   { file: AUTH_CATALOG, includes: "이 연결은 저절로 끊겨요", why: NOT_APP_SERVER },
+  // 폰 「명령줄·AI 도구」(DevToolsPage)의 문장도 사전으로 옮겨졌다(#7456): 웹 제품 화면이 쓰지 않으며,
+  // 빈 목록은 발급한 연결이 없다는 뜻이고 오프라인 안내는 폰 NetInfo(기기 인터넷 끊김)가 확정 원인이다.
+  { file: AUTH_CATALOG, includes: "만든 연결이 없어요", why: NOT_APP_SERVER },
+  { file: AUTH_CATALOG, includes: "인터넷 연결이 끊겨 있어요. 다시 연결되면 지울 수 있어요.", why: "폰 전용 키(auth.devAccessPhone.offline)로 웹에 서지 않으며, 폰 NetInfo 기준 기기 인터넷 오프라인이 확정 원인이다" },
   { file: DOWNLOADS_CATALOG, includes: "연결이 끊겨 받지 못했어요", why: "내려받기 한 건의 네트워크 실패 분류다: 연결 상태 모델의 게이트가 아니다" },
   // 설정 화면의 두 문장도 사전으로 옮겨졌다(#7422): 문장이 사는 사전 파일에서 지킨다.
   { file: SETTINGS_CATALOG, includes: "만든 연결이 없어요", why: NOT_APP_SERVER },

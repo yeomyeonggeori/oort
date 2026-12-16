@@ -6063,10 +6063,196 @@ export const catalog: MessageCatalog = {
       "value": "You can't see this again once you close this screen. Copy it now and keep it somewhere safe."
     }
   ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "Admins can view all workspace connections in desktop settings."
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "Create new connections on a computer under Settings › CLI & AI tools."
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "Device "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "No connections yet"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "Connections are turned off. New connections can't be created until turned back on."
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "No connections yet. New connections are limited to read-only."
+    }
+  ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 0,
+      "value": "Expires "
+    },
+    {
+      "type": 1,
+      "value": "expiry"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "Last used "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load connections"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "Loading"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "You're offline. Reconnect to remove a connection."
+    }
+  ],
   "auth.devAccessPhone.passwordAndToolNote": [
     {
       "type": 0,
       "value": "Changing your password disconnects every connection. The tool is whatever the creator picked. It isn't a verified fact."
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "Connection removed."
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "Asks once more before removing."
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "Removing…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "View and remove connections you created."
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "An admin paused guest connections. They are unavailable right now, and you can remove them if you no longer need them."
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "CLI and AI tool connections are turned off in this workspace."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "Only read access is allowed in this workspace right now."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "Guest connections are limited to read access only."
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "CLI & AI tools"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "Unavailable right now"
     }
   ],
   "auth.devAccessPreset.readDescription": [
@@ -6141,6 +6327,16 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 0,
+      "value": "Blocked right now: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "auth.devAccessRow.neverUsed": [
     {
       "type": 0,
@@ -6151,6 +6347,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read channel list"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "Open new DMs"
     }
   ],
   "auth.devAccessScope.identity": [
@@ -6165,6 +6367,12 @@ export const catalog: MessageCatalog = {
       "value": "Read inbox"
     }
   ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "View members"
+    }
+  ],
   "auth.devAccessScope.messagesRead": [
     {
       "type": 0,
@@ -6177,10 +6385,46 @@ export const catalog: MessageCatalog = {
       "value": "Send messages"
     }
   ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "Reactions"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "Read"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "Mark as read"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
   "auth.devAccessScope.unknown": [
     {
       "type": 0,
       "value": "Unknown scope"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "View work"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "Create & close work"
     }
   ],
   "auth.devAccessScopeLabel.custom": [
@@ -6219,6 +6463,12 @@ export const catalog: MessageCatalog = {
       "value": "Read and send · chosen channels only"
     }
   ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
   "auth.devAccessTool.claudeCode": [
     {
       "type": 0,
@@ -6235,6 +6485,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Codex CLI"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
     }
   ],
   "auth.devAccessTool.other": [
@@ -21016,6 +21272,904 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Emoticon suggestions"
+    }
+  ],
+  "externalWebhooks.common.attempts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attempt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attempts"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.channelLabel": [
+    {
+      "type": 0,
+      "value": "Target channel"
+    }
+  ],
+  "externalWebhooks.common.destinationLabel": [
+    {
+      "type": 0,
+      "value": "Destination"
+    }
+  ],
+  "externalWebhooks.common.disabledReasonLabel": [
+    {
+      "type": 0,
+      "value": "Pause reason"
+    }
+  ],
+  "externalWebhooks.common.durationMs": [
+    {
+      "type": 2,
+      "value": "ms",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "externalWebhooks.common.eventsLabel": [
+    {
+      "type": 0,
+      "value": "Events"
+    }
+  ],
+  "externalWebhooks.common.failureStreak": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " consecutive delivery failure"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " consecutive delivery failures"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.formatLabel": [
+    {
+      "type": 0,
+      "value": "Send format"
+    }
+  ],
+  "externalWebhooks.common.historyLimitHeading": [
+    {
+      "type": 0,
+      "value": "Recent records (up to "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.common.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 2,
+      "value": "status",
+      "style": null
+    }
+  ],
+  "externalWebhooks.common.modeLabel": [
+    {
+      "type": 0,
+      "value": "Receive format"
+    }
+  ],
+  "externalWebhooks.common.offline": [
+    {
+      "type": 0,
+      "value": "You are offline. Showing the last fetched records."
+    }
+  ],
+  "externalWebhooks.common.payloadBytes": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " B"
+    }
+  ],
+  "externalWebhooks.common.permissionDetail": [
+    {
+      "type": 0,
+      "value": "Only workspace owners and admins can view external connection addresses and notification status."
+    }
+  ],
+  "externalWebhooks.common.permissionHeadline": [
+    {
+      "type": 0,
+      "value": "Owners and admins only"
+    }
+  ],
+  "externalWebhooks.common.readonlyNote": [
+    {
+      "type": 0,
+      "value": "On mobile, you can only view status and recent records. Create, change, test, copy, and redeliver on web or desktop."
+    }
+  ],
+  "externalWebhooks.common.redactedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " redacted"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " redacted"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.redeliveryBadge": [
+    {
+      "type": 0,
+      "value": "Redelivery"
+    }
+  ],
+  "externalWebhooks.common.scopeChannel": [
+    {
+      "type": 0,
+      "value": "Selected channels"
+    }
+  ],
+  "externalWebhooks.common.scopeLabel": [
+    {
+      "type": 0,
+      "value": "Scope"
+    }
+  ],
+  "externalWebhooks.common.scopePrivateChannel": [
+    {
+      "type": 0,
+      "value": "Private channel"
+    }
+  ],
+  "externalWebhooks.common.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "Whole workspace (public channels)"
+    }
+  ],
+  "externalWebhooks.common.signalLinked": [
+    {
+      "type": 0,
+      "value": "Signal linked"
+    }
+  ],
+  "externalWebhooks.common.staleAt": [
+    {
+      "type": 0,
+      "value": "Last checked: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "externalWebhooks.common.statusLabel": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "externalWebhooks.common.summaryHeading": [
+    {
+      "type": 0,
+      "value": "Status summary"
+    }
+  ],
+  "externalWebhooks.common.testBadge": [
+    {
+      "type": 0,
+      "value": "Test"
+    }
+  ],
+  "externalWebhooks.common.unknownChannel": [
+    {
+      "type": 0,
+      "value": "Channel unavailable"
+    }
+  ],
+  "externalWebhooks.delivery.delivered": [
+    {
+      "type": 0,
+      "value": "Delivered"
+    }
+  ],
+  "externalWebhooks.delivery.failed": [
+    {
+      "type": 0,
+      "value": "Delivery failed"
+    }
+  ],
+  "externalWebhooks.delivery.failureClientError": [
+    {
+      "type": 0,
+      "value": "Destination rejected request (4xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureConnect": [
+    {
+      "type": 0,
+      "value": "Connection failed"
+    }
+  ],
+  "externalWebhooks.delivery.failureGone": [
+    {
+      "type": 0,
+      "value": "Destination gone (410)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "Rate limited (429)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRefused": [
+    {
+      "type": 0,
+      "value": "Blocked by destination policy"
+    }
+  ],
+  "externalWebhooks.delivery.failureServerError": [
+    {
+      "type": 0,
+      "value": "Destination server error (5xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureTimeout": [
+    {
+      "type": 0,
+      "value": "Response timed out"
+    }
+  ],
+  "externalWebhooks.delivery.pending": [
+    {
+      "type": 0,
+      "value": "Pending"
+    }
+  ],
+  "externalWebhooks.delivery.retrying": [
+    {
+      "type": 0,
+      "value": "Retrying"
+    }
+  ],
+  "externalWebhooks.delivery.skipped": [
+    {
+      "type": 0,
+      "value": "Skipped"
+    }
+  ],
+  "externalWebhooks.error.forbidden": [
+    {
+      "type": 0,
+      "value": "Only workspace owners and admins can view this."
+    }
+  ],
+  "externalWebhooks.error.network": [
+    {
+      "type": 0,
+      "value": "Check your network connection and try again."
+    }
+  ],
+  "externalWebhooks.error.notFound": [
+    {
+      "type": 0,
+      "value": "Item not found. Reload the list."
+    }
+  ],
+  "externalWebhooks.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Too many requests. Try again shortly."
+    }
+  ],
+  "externalWebhooks.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Your session expired. Sign in again to continue."
+    }
+  ],
+  "externalWebhooks.error.unknown": [
+    {
+      "type": 0,
+      "value": "Try again shortly."
+    }
+  ],
+  "externalWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "Couldn't read the server response. Try again."
+    }
+  ],
+  "externalWebhooks.event.approvalRequest": [
+    {
+      "type": 0,
+      "value": "Approval request"
+    }
+  ],
+  "externalWebhooks.event.approvalResolved": [
+    {
+      "type": 0,
+      "value": "Approval decision"
+    }
+  ],
+  "externalWebhooks.event.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "externalWebhooks.event.messageCreated": [
+    {
+      "type": 0,
+      "value": "New message"
+    }
+  ],
+  "externalWebhooks.event.ping": [
+    {
+      "type": 0,
+      "value": "Test ping"
+    }
+  ],
+  "externalWebhooks.event.signalClaimed": [
+    {
+      "type": 0,
+      "value": "Signal claimed"
+    }
+  ],
+  "externalWebhooks.event.signalPaused": [
+    {
+      "type": 0,
+      "value": "Signal automation paused"
+    }
+  ],
+  "externalWebhooks.event.signalReceived": [
+    {
+      "type": 0,
+      "value": "Signal received"
+    }
+  ],
+  "externalWebhooks.event.signalResolved": [
+    {
+      "type": 0,
+      "value": "Signal resolved"
+    }
+  ],
+  "externalWebhooks.event.subscriptionDisabled": [
+    {
+      "type": 0,
+      "value": "Notification auto-paused"
+    }
+  ],
+  "externalWebhooks.event.workItemAssigned": [
+    {
+      "type": 0,
+      "value": "Work item assigned"
+    }
+  ],
+  "externalWebhooks.event.workItemClosed": [
+    {
+      "type": 0,
+      "value": "Work item closed"
+    }
+  ],
+  "externalWebhooks.event.workItemCreated": [
+    {
+      "type": 0,
+      "value": "Work item created"
+    }
+  ],
+  "externalWebhooks.event.workStatusChanged": [
+    {
+      "type": 0,
+      "value": "Work status change"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedBadge": [
+    {
+      "type": 0,
+      "value": "Automation paused"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedNote": [
+    {
+      "type": 0,
+      "value": "Receiving and channel posts continue, but automatic runs are paused."
+    }
+  ],
+  "externalWebhooks.incoming.backToAi": [
+    {
+      "type": 0,
+      "value": "Close incoming addresses"
+    }
+  ],
+  "externalWebhooks.incoming.backToList": [
+    {
+      "type": 0,
+      "value": "Back to incoming addresses"
+    }
+  ],
+  "externalWebhooks.incoming.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Create an incoming address on web or desktop to view its status and recent receipts here."
+    }
+  ],
+  "externalWebhooks.incoming.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No incoming addresses"
+    }
+  ],
+  "externalWebhooks.incoming.errorHeadline": [
+    {
+      "type": 0,
+      "value": "Couldn't load incoming addresses"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "When requests arrive at this address, up to 50 recent receipts appear here."
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "No recent receipts"
+    }
+  ],
+  "externalWebhooks.incoming.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "Couldn't load recent receipts"
+    }
+  ],
+  "externalWebhooks.incoming.historyHeading": [
+    {
+      "type": 0,
+      "value": "Recent receipts (up to "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.incoming.historyLoading": [
+    {
+      "type": 0,
+      "value": "Loading recent receipts."
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "You can still view the current address status."
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "Receipt history isn't available on this server"
+    }
+  ],
+  "externalWebhooks.incoming.loading": [
+    {
+      "type": 0,
+      "value": "Loading incoming addresses."
+    }
+  ],
+  "externalWebhooks.incoming.modeNative": [
+    {
+      "type": 0,
+      "value": "oort signed"
+    }
+  ],
+  "externalWebhooks.incoming.modeRawJson": [
+    {
+      "type": 0,
+      "value": "Raw JSON"
+    }
+  ],
+  "externalWebhooks.incoming.modeSlack": [
+    {
+      "type": 0,
+      "value": "Slack-compatible"
+    }
+  ],
+  "externalWebhooks.incoming.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "externalWebhooks.incoming.statusPaused": [
+    {
+      "type": 0,
+      "value": "Ingress paused"
+    }
+  ],
+  "externalWebhooks.incoming.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revoked"
+    }
+  ],
+  "externalWebhooks.incoming.subtitle": [
+    {
+      "type": 0,
+      "value": "Read-only"
+    }
+  ],
+  "externalWebhooks.incoming.title": [
+    {
+      "type": 0,
+      "value": "Incoming addresses"
+    }
+  ],
+  "externalWebhooks.outgoing.backToAi": [
+    {
+      "type": 0,
+      "value": "Close outgoing notifications"
+    }
+  ],
+  "externalWebhooks.outgoing.backToList": [
+    {
+      "type": 0,
+      "value": "Back to outgoing notifications"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Create an outgoing notification on web or desktop to view its status and recent deliveries here."
+    }
+  ],
+  "externalWebhooks.outgoing.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No outgoing notifications"
+    }
+  ],
+  "externalWebhooks.outgoing.errorHeadline": [
+    {
+      "type": 0,
+      "value": "Couldn't load outgoing notifications"
+    }
+  ],
+  "externalWebhooks.outgoing.formatDiscord": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "externalWebhooks.outgoing.formatOort": [
+    {
+      "type": 0,
+      "value": "oort signed"
+    }
+  ],
+  "externalWebhooks.outgoing.formatSlack": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "When notifications are sent, up to 50 recent deliveries appear here."
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "No recent deliveries"
+    }
+  ],
+  "externalWebhooks.outgoing.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "Couldn't load recent deliveries"
+    }
+  ],
+  "externalWebhooks.outgoing.historyHeading": [
+    {
+      "type": 0,
+      "value": "Recent deliveries (up to "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.outgoing.historyLoading": [
+    {
+      "type": 0,
+      "value": "Loading recent deliveries."
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "You can still view the current notification status."
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "Delivery history isn't available on this server"
+    }
+  ],
+  "externalWebhooks.outgoing.loading": [
+    {
+      "type": 0,
+      "value": "Loading outgoing notifications."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonAdmin": [
+    {
+      "type": 0,
+      "value": "An admin paused this notification."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonConsecutive": [
+    {
+      "type": 0,
+      "value": "Automatically paused after consecutive delivery failures."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonDestinationGone": [
+    {
+      "type": 0,
+      "value": "Automatically paused because the destination no longer exists."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonServer5xx": [
+    {
+      "type": 0,
+      "value": "Automatically paused after repeated destination server errors."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "No pause reason was recorded."
+    }
+  ],
+  "externalWebhooks.outgoing.statusAutoDisabled": [
+    {
+      "type": 0,
+      "value": "Auto-paused"
+    }
+  ],
+  "externalWebhooks.outgoing.statusDisabledByAdmin": [
+    {
+      "type": 0,
+      "value": "Paused by admin"
+    }
+  ],
+  "externalWebhooks.outgoing.statusEnabled": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "externalWebhooks.outgoing.statusNeedsReview": [
+    {
+      "type": 0,
+      "value": "Needs review"
+    }
+  ],
+  "externalWebhooks.outgoing.subtitle": [
+    {
+      "type": 0,
+      "value": "Read-only"
+    }
+  ],
+  "externalWebhooks.outgoing.title": [
+    {
+      "type": 0,
+      "value": "Outgoing notifications"
+    }
+  ],
+  "externalWebhooks.receipt.accepted": [
+    {
+      "type": 0,
+      "value": "Accepted"
+    }
+  ],
+  "externalWebhooks.receipt.reasonArrayExceeded": [
+    {
+      "type": 0,
+      "value": "Rejected: JSON array limit exceeded"
+    }
+  ],
+  "externalWebhooks.receipt.reasonChannelArchived": [
+    {
+      "type": 0,
+      "value": "Rejected: channel is archived"
+    }
+  ],
+  "externalWebhooks.receipt.reasonDepthExceeded": [
+    {
+      "type": 0,
+      "value": "Rejected: JSON nesting limit exceeded"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidJson": [
+    {
+      "type": 0,
+      "value": "Rejected: invalid JSON"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidPayload": [
+    {
+      "type": 0,
+      "value": "Rejected: unsupported payload"
+    }
+  ],
+  "externalWebhooks.receipt.reasonKeysExceeded": [
+    {
+      "type": 0,
+      "value": "Rejected: JSON key limit exceeded"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPaused": [
+    {
+      "type": 0,
+      "value": "Rejected while ingress is paused"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPayloadTooLarge": [
+    {
+      "type": 0,
+      "value": "Rejected: payload too large"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "Rejected: rate limit exceeded"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRevoked": [
+    {
+      "type": 0,
+      "value": "Rejected because address is revoked"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "Request rejected"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": [
+    {
+      "type": 0,
+      "value": "Rejected: blocks format unsupported"
+    }
+  ],
+  "externalWebhooks.receipt.rejected": [
+    {
+      "type": 0,
+      "value": "Receive rejected"
+    }
+  ],
+  "externalWebhooks.sheet.incomingDetail": [
+    {
+      "type": 0,
+      "value": "View status and recent receipt records only."
+    }
+  ],
+  "externalWebhooks.sheet.incomingHint": [
+    {
+      "type": 0,
+      "value": "Opens the incoming addresses list."
+    }
+  ],
+  "externalWebhooks.sheet.outgoingDetail": [
+    {
+      "type": 0,
+      "value": "View status and recent delivery records only."
+    }
+  ],
+  "externalWebhooks.sheet.outgoingHint": [
+    {
+      "type": 0,
+      "value": "Opens the outgoing notifications list."
     }
   ],
   "hostedAgents.entry.absent": [

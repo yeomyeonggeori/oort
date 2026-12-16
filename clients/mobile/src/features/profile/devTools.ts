@@ -91,21 +91,24 @@ export function useRevokeDevCredential(workspaceId: string) {
 }
 
 /**
- * 설정 페이지의 「명령줄·AI 도구 ›」 행이 서는가. **접근하지 못하는 기능을 광고하지 않는다**: 내가 만들 수 있거나(소유자·관리자),
- * 이미 만든 연결이 하나라도 있을 때(스위치가 바뀐 뒤에도 지우러 올 길이 남는다)만 선다.
+ * 설정 페이지의 「명령줄·AI 도구 ›」 행이 서는가. **접근하지 못하는 기능을 광고하지 않는다**: 내가 만들 수 있거나(소유자·관리자·허용된 멤버),
+ * 이미 만든 연결이 하나라도 있거나(스위치가 바뀐 뒤에도 지우러 올 길이 남는다), 워크스페이스 정책이 확인된 **전체 꺼짐(`off`)**일 때만 선다
+ * (전체를 끄면 기존 연결도 모두 폐기되므로 꺼짐 사유를 설정에서 확인할 입구가 남아야 한다).
  *
  * - 정책 조회가 끝나기 전(`isPending`)에는 그리지 않는다. 끝났다는 것은 답이 왔거나 실패했다는 뜻이다. 실패하면 모르는 것을
- *   「만들 수 있다」로 읽지 않고, 목록이 말하는 사실(내 연결 1개 이상)만 본다.
- * - 목록은 모르는 동안 0 으로 읽는다. 만들 수 있는 사람은 목록을 기다리지 않고 행이 서고, 개수는 목록이 온 뒤에 붙는다.
+ *   「만들 수 있다」나 「꺼짐」으로 읽지 않고, 목록이 말하는 사실(내 연결 1개 이상)만 본다.
+ * - 일반 권한 거절(`canCreate: false`이고 `policy !== 'off'`)이며 내 연결도 없으면 기존 숨김 조건을 유지한다.
+ * - 목록은 모르는 동안 0 으로 읽는다. 만들 수 있거나 전체 꺼짐이 확인된 사람은 목록을 기다리지 않고 행이 서고, 개수는 목록이 온 뒤에 붙는다.
  * - `enabled` 가 거짓이면(행을 열 문이 없는 호스트: 측정 하네스의 직접 호출) 아무것도 읽지 않는다.
  */
 export function useDevToolsEntry(workspaceId: string, selfId: string, enabled: boolean) {
   const policy = useDevAccessPolicy(workspaceId, enabled);
   const credentials = useMyDevCredentials(workspaceId, selfId, enabled);
   const count = credentials.data?.length;
+  const off = policy.data?.policy === 'off';
   const visible =
     enabled &&
     !policy.isPending &&
-    (policy.data?.canCreate === true || (count ?? 0) > 0);
-  return {visible, count};
+    (policy.data?.canCreate === true || off || (count ?? 0) > 0);
+  return {visible, count, off};
 }
