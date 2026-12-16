@@ -912,7 +912,6 @@
   "settings.doorbell.unregisterConfirm": "Retirer",
   "settings.doorbell.registeredLive": "Sonnette enregistrée.",
   "settings.doorbell.unregisteredLive": "Sonnette retirée.",
-  "settings.doorbell.offlineNote": "Vous êtes hors ligne : impossible de modifier ou tester la sonnette pour l'instant.",
   "settings.doorbell.busyNote": "L'action précédente est encore en cours. Attendez qu'elle se termine.",
   "settings.doorbell.notActiveNote": "La sonnette ne peut être enregistrée ou testée que sur une connexion active.",
   "settings.doorbell.loading": "Chargement des paramètres de la sonnette.",

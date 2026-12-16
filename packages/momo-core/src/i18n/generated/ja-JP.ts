@@ -1793,6 +1793,18 @@ export const catalog: MessageCatalog = {
       "value": "例: my-team またはワークスペースID"
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "オフラインのため、今はドアベルの変更や試験ができません。"
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "サーバーに届かないため、今はドアベルの変更や試験ができません。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -11659,12 +11671,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "有効な接続でのみドアベルを登録・試験できます。"
-    }
-  ],
-  "settings.doorbell.offlineNote": [
-    {
-      "type": 0,
-      "value": "オフラインのため、今はドアベルの変更や試験ができません。"
     }
   ],
   "settings.doorbell.precheckHeadline": [

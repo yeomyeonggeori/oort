@@ -912,7 +912,6 @@
   "settings.doorbell.unregisterConfirm": "移除",
   "settings.doorbell.registeredLive": "已註冊門鈴。",
   "settings.doorbell.unregisteredLive": "已移除門鈴。",
-  "settings.doorbell.offlineNote": "目前處於離線狀態，暫時無法更改或測試門鈴。",
   "settings.doorbell.busyNote": "上一項操作尚未完成，請待完成後再繼續。",
   "settings.doorbell.notActiveNote": "僅可在啟用中的連線註冊或測試門鈴。",
   "settings.doorbell.loading": "正在載入門鈴設定。",

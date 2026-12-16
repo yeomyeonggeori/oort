@@ -960,6 +960,8 @@ export const messageKeys = [
   "blocked.approveOrDisconnect.serverUnreachable",
   "blocked.changeAiLink.offline",
   "blocked.changeAiLink.serverUnreachable",
+  "blocked.changeDoorbell.offline",
+  "blocked.changeDoorbell.serverUnreachable",
   "blocked.changeHere.offline",
   "blocked.changeHere.serverUnreachable",
   "blocked.changeIt.offline",
@@ -5606,7 +5608,6 @@ export const messageKeys = [
   "settings.doorbell.loading",
   "settings.doorbell.neverFired",
   "settings.doorbell.notActiveNote",
-  "settings.doorbell.offlineNote",
   "settings.doorbell.precheckHeadline",
   "settings.doorbell.precheckItem1",
   "settings.doorbell.precheckItem2",
@@ -9199,6 +9200,8 @@ export const argumentSpecs = {
   "blocked.approveOrDisconnect.serverUnreachable": {},
   "blocked.changeAiLink.offline": {},
   "blocked.changeAiLink.serverUnreachable": {},
+  "blocked.changeDoorbell.offline": {},
+  "blocked.changeDoorbell.serverUnreachable": {},
   "blocked.changeHere.offline": {},
   "blocked.changeHere.serverUnreachable": {},
   "blocked.changeIt.offline": {},
@@ -15423,7 +15426,6 @@ export const argumentSpecs = {
   "settings.doorbell.loading": {},
   "settings.doorbell.neverFired": {},
   "settings.doorbell.notActiveNote": {},
-  "settings.doorbell.offlineNote": {},
   "settings.doorbell.precheckHeadline": {},
   "settings.doorbell.precheckItem1": {},
   "settings.doorbell.precheckItem2": {},
@@ -19649,6 +19651,8 @@ export interface MessageArgs {
   "blocked.approveOrDisconnect.serverUnreachable": Record<string, never>;
   "blocked.changeAiLink.offline": Record<string, never>;
   "blocked.changeAiLink.serverUnreachable": Record<string, never>;
+  "blocked.changeDoorbell.offline": Record<string, never>;
+  "blocked.changeDoorbell.serverUnreachable": Record<string, never>;
   "blocked.changeHere.offline": Record<string, never>;
   "blocked.changeHere.serverUnreachable": Record<string, never>;
   "blocked.changeIt.offline": Record<string, never>;
@@ -24295,7 +24299,6 @@ export interface MessageArgs {
   "settings.doorbell.loading": Record<string, never>;
   "settings.doorbell.neverFired": Record<string, never>;
   "settings.doorbell.notActiveNote": Record<string, never>;
-  "settings.doorbell.offlineNote": Record<string, never>;
   "settings.doorbell.precheckHeadline": Record<string, never>;
   "settings.doorbell.precheckItem1": Record<string, never>;
   "settings.doorbell.precheckItem2": Record<string, never>;

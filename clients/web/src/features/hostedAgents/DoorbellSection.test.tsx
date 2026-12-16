@@ -18,8 +18,10 @@ import {
   resetWakeCooldowns,
   setWakeCooldown,
 } from "@/features/agents/wakeCooldownStore";
+import { ConnectionContext } from "@/features/common/connectionContext";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { connectionScene } from "@/testing/connectionViews";
 import { DoorbellSection } from "./DoorbellSection";
 
 vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => {
@@ -732,5 +734,55 @@ describe("DoorbellSection (#7467)", () => {
     expect(host!.querySelector('[data-testid="hosted-doorbell-test-result"]')).toBeNull();
     expect(panelText500).not.toContain("두드림이 도착했어요");
     expect(panelText500).not.toContain("읽으러 왔어요");
+  });
+
+  it("오프라인 잠금 안내는 기기 오프라인과 서버 연결 불가를 구별해 말한다 (#5260)", async () => {
+    const ko = await makeLocale("ko-KR");
+    const conn = makeConnection();
+
+    renderTree(
+      <LocaleProvider locale={ko}>
+        <QueryClientProvider client={queryClient}>
+          <ConnectionContext.Provider value={connectionScene("deviceOffline")}>
+            <DoorbellSection
+              workspaceId={WS}
+              connectionId={CONN}
+              connection={conn}
+              loading={false}
+              offline={true}
+              writesLocked={false}
+            />
+          </ConnectionContext.Provider>
+        </QueryClientProvider>
+      </LocaleProvider>
+    );
+
+    const offlineNote = host!.querySelector('[data-testid="hosted-doorbell-offline"]');
+    expect(offlineNote?.textContent).toBe(
+      "오프라인이라 지금은 초인종을 바꾸거나 시험할 수 없어요."
+    );
+
+    renderTree(
+      <LocaleProvider locale={ko}>
+        <QueryClientProvider client={queryClient}>
+          <ConnectionContext.Provider value={connectionScene("serverUnreachable")}>
+            <DoorbellSection
+              workspaceId={WS}
+              connectionId={CONN}
+              connection={conn}
+              loading={false}
+              offline={true}
+              writesLocked={false}
+            />
+          </ConnectionContext.Provider>
+        </QueryClientProvider>
+      </LocaleProvider>
+    );
+
+    const serverNote = host!.querySelector('[data-testid="hosted-doorbell-offline"]');
+    expect(serverNote?.textContent).toBe(
+      "서버에 닿지 못해 지금은 초인종을 바꾸거나 시험할 수 없어요."
+    );
+    expect(serverNote?.textContent).not.toContain("오프라인");
   });
 });

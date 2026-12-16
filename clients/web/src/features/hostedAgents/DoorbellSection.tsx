@@ -4,6 +4,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { BlockedReason } from "@/features/common/BlockedReason";
 import { useTickingNow } from "@/features/agents/agentWorkingSignal";
 import {
   ConfirmButton,
@@ -479,7 +480,7 @@ export function DoorbellSection({
                 className="break-keep text-meta text-ink-muted"
                 data-testid="hosted-doorbell-offline"
               >
-                {formatMessage("settings.doorbell.offlineNote")}
+                <BlockedReason frame="changeDoorbell" />
               </p>
             )}
             {!offline && (writesLocked || ownBusy) && (

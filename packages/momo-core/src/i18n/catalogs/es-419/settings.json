@@ -912,7 +912,6 @@
   "settings.doorbell.unregisterConfirm": "Quitar",
   "settings.doorbell.registeredLive": "Timbre registrado.",
   "settings.doorbell.unregisteredLive": "Timbre quitado.",
-  "settings.doorbell.offlineNote": "Estás sin conexión, así que no puedes cambiar ni probar el timbre ahora.",
   "settings.doorbell.busyNote": "La acción anterior sigue en curso. Espera a que termine para continuar.",
   "settings.doorbell.notActiveNote": "El timbre solo puede registrarse o probarse en una conexión activa.",
   "settings.doorbell.loading": "Cargando configuración del timbre.",

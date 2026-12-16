@@ -1876,6 +1876,18 @@ export const catalog: MessageCatalog = {
       "value": "Ex. : my-team ou identifiant de l'espace de travail"
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne : impossible de modifier ou tester la sonnette pour l'instant."
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "Impossible de joindre le serveur : vous ne pouvez pas modifier ni tester la sonnette pour l'instant."
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -12260,12 +12272,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "La sonnette ne peut être enregistrée ou testée que sur une connexion active."
-    }
-  ],
-  "settings.doorbell.offlineNote": [
-    {
-      "type": 0,
-      "value": "Vous êtes hors ligne : impossible de modifier ou tester la sonnette pour l'instant."
     }
   ],
   "settings.doorbell.precheckHeadline": [

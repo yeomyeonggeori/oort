@@ -8015,6 +8015,18 @@ export const catalog: MessageCatalog = {
       "value": "We can't reach the server, so you can't change or check this connection right now."
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "You're offline, so you can't change or test the doorbell right now."
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "We can't reach the server, so you can't change or test the doorbell right now."
+    }
+  ],
   "blocked.changeHere.offline": [
     {
       "type": 0,
@@ -45108,12 +45120,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Doorbell can only be registered or tested on an active connection."
-    }
-  ],
-  "settings.doorbell.offlineNote": [
-    {
-      "type": 0,
-      "value": "You are offline, so you cannot change or test the doorbell right now."
     }
   ],
   "settings.doorbell.precheckHeadline": [

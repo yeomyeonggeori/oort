@@ -1809,6 +1809,18 @@ export const catalog: MessageCatalog = {
       "value": "例如：my-team 或工作區 ID"
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "目前處於離線狀態，暫時無法更改或測試門鈴。"
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "無法連線到伺服器，暫時無法更改或測試門鈴。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -11799,12 +11811,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "僅可在啟用中的連線註冊或測試門鈴。"
-    }
-  ],
-  "settings.doorbell.offlineNote": [
-    {
-      "type": 0,
-      "value": "目前處於離線狀態，暫時無法更改或測試門鈴。"
     }
   ],
   "settings.doorbell.precheckHeadline": [

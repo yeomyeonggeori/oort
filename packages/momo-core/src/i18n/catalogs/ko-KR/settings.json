@@ -1504,7 +1504,6 @@
   "settings.doorbell.unregisterConfirm": "해제",
   "settings.doorbell.registeredLive": "초인종을 등록했어요.",
   "settings.doorbell.unregisteredLive": "초인종을 해제했어요.",
-  "settings.doorbell.offlineNote": "연결이 끊겨 있어 지금은 초인종을 바꾸거나 시험할 수 없어요.",
   "settings.doorbell.busyNote": "앞서 누른 작업이 아직 끝나지 않았어요. 끝난 뒤에 이어서 할 수 있어요.",
   "settings.doorbell.notActiveNote": "활성 연결에서만 초인종을 등록하거나 시험할 수 있어요.",
   "settings.doorbell.loading": "초인종 설정을 불러오는 중이에요.",

@@ -912,7 +912,6 @@
   "settings.doorbell.unregisterConfirm": "解除",
   "settings.doorbell.registeredLive": "ドアベルを登録しました。",
   "settings.doorbell.unregisteredLive": "ドアベルを解除しました。",
-  "settings.doorbell.offlineNote": "オフラインのため、今はドアベルの変更や試験ができません。",
   "settings.doorbell.busyNote": "前の操作がまだ完了していません。完了後に続けてください。",
   "settings.doorbell.notActiveNote": "有効な接続でのみドアベルを登録・試験できます。",
   "settings.doorbell.loading": "ドアベル設定を読み込んでいます。",

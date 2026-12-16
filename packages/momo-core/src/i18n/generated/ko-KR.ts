@@ -7424,6 +7424,18 @@ export const catalog: MessageCatalog = {
       "value": "서버에 닿지 못해 지금은 이 연결을 바꾸거나 확인할 수 없어요."
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "오프라인이라 지금은 초인종을 바꾸거나 시험할 수 없어요."
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못해 지금은 초인종을 바꾸거나 시험할 수 없어요."
+    }
+  ],
   "blocked.changeHere.offline": [
     {
       "type": 0,
@@ -42121,12 +42133,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "활성 연결에서만 초인종을 등록하거나 시험할 수 있어요."
-    }
-  ],
-  "settings.doorbell.offlineNote": [
-    {
-      "type": 0,
-      "value": "연결이 끊겨 있어 지금은 초인종을 바꾸거나 시험할 수 없어요."
     }
   ],
   "settings.doorbell.precheckHeadline": [

@@ -1504,7 +1504,6 @@
   "settings.doorbell.unregisterConfirm": "Remove",
   "settings.doorbell.registeredLive": "Doorbell registered.",
   "settings.doorbell.unregisteredLive": "Doorbell removed.",
-  "settings.doorbell.offlineNote": "You are offline, so you cannot change or test the doorbell right now.",
   "settings.doorbell.busyNote": "The previous action is still running. Wait for it to finish before continuing.",
   "settings.doorbell.notActiveNote": "Doorbell can only be registered or tested on an active connection.",
   "settings.doorbell.loading": "Loading doorbell settings.",

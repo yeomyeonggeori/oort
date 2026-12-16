@@ -1880,6 +1880,18 @@ export const catalog: MessageCatalog = {
       "value": "Ej.: my-team o ID del espacio de trabajo"
     }
   ],
+  "blocked.changeDoorbell.offline": [
+    {
+      "type": 0,
+      "value": "Estás sin conexión, así que no puedes cambiar ni probar el timbre ahora."
+    }
+  ],
+  "blocked.changeDoorbell.serverUnreachable": [
+    {
+      "type": 0,
+      "value": "No podemos conectar con el servidor, así que no puedes cambiar ni probar el timbre ahora."
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -12296,12 +12308,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "El timbre solo puede registrarse o probarse en una conexión activa."
-    }
-  ],
-  "settings.doorbell.offlineNote": [
-    {
-      "type": 0,
-      "value": "Estás sin conexión, así que no puedes cambiar ni probar el timbre ahora."
     }
   ],
   "settings.doorbell.precheckHeadline": [
