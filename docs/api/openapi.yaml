@@ -3230,6 +3230,12 @@ paths:
         `channelRestricted`. The answer is `no-store`. Without `scope` it is the
         caller's own; `?scope=all` is every member's and needs an owner or admin
         (403 otherwise). Any other `scope` value is a 400.
+        For the caller's own list, read `getDevAccessPolicy` in the same workspace.
+        With `policy=members` and `guestsAllowed=false`, a guest sees
+        `canCreate=false`: listed connections are paused and can still be deleted.
+        A regular member sees `canCreate=true` and is unaffected. Re-enabling guests
+        restores the same unexpired, unrevoked ids. Switching to `policy=off`
+        revokes connections, including paused ones. Those ids stay absent on reopening.
       security:
         - bearerAuth: []
       parameters:
