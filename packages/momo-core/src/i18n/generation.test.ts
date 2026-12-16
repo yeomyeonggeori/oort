@@ -175,4 +175,31 @@ describe('seven-language catalog skeleton (#5589, ADR-0213 §2)', () => {
       expect(diagnostics, locale).toEqual([]);
     }
   });
+
+  it('ships timeline.workRecord.kindRead beside common.dialogGroup.write and common.action.cancel in all 7 locales without en-US fallback (#7492)', async () => {
+    const keys = [
+      'timeline.workRecord.kindRead',
+      'common.dialogGroup.write',
+      'common.action.cancel',
+    ] as const;
+    expect(supportedLocales).toHaveLength(7);
+    for (const locale of supportedLocales) {
+      const catalog = await loadMessageCatalog(locale);
+      const diagnostics: MessageDiagnostic[] = [];
+      const service = createMessageService({
+        messageLocale: locale,
+        catalog,
+        onDiagnostic: entry => diagnostics.push(entry),
+      });
+      for (const key of keys) {
+        expect(catalog[key], `${locale}:${key}`).toBeDefined();
+        const formatted = service.formatMessage(key).trim();
+        expect(formatted.length, `${locale}:${key}`).toBeGreaterThan(0);
+        if (locale !== 'en-US' && key === 'timeline.workRecord.kindRead') {
+          expect(formatted, `${locale}:${key}`).not.toBe('Read');
+        }
+      }
+      expect(diagnostics, locale).toEqual([]);
+    }
+  });
 });

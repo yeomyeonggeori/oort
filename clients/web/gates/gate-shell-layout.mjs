@@ -993,26 +993,52 @@ async function assertPluginScopeConsent(page, size) {
   const dialog = page.getByTestId("plugin-scope-consent");
   const confirm = page.getByTestId("plugin-scope-confirm");
   await dialog.waitFor({ state: "visible" });
+  await waitForPageCondition(
+    page,
+    'document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')?.getAttribute("tabindex") === "0"'
+  );
   const layout = await page.evaluate(`(() => {
     const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
-    const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const header = panel?.querySelector('[data-dialog-header]');
+    const body = panel?.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const scrollport = body?.querySelector('[data-dialog-scrollport]');
     const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
     const installationSignal = document.querySelector(
       '[data-testid="plugin-scope-installation-signal"]'
     );
+    const headerIcon = header?.querySelector('[data-dialog-header-tile]');
+    const descriptionId = panel?.getAttribute("aria-describedby");
+    const description =
+      (descriptionId ? document.getElementById(descriptionId) : null) ??
+      header?.querySelector("p");
     const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
-    const momoMark = document.querySelector('[data-testid="plugin-scope-momo-mark"]');
     const buttons = [
       document.querySelector('[data-testid="plugin-scope-cancel"]'),
       document.querySelector('[data-testid="plugin-scope-confirm"]'),
     ];
-    if (!panel || !scrollbox || !title || !installationSignal || !firstBadges || !momoMark || buttons.some((button) => !button)) {
+    if (
+      !panel ||
+      !header ||
+      !body ||
+      !scrollport ||
+      !title ||
+      !installationSignal ||
+      !headerIcon ||
+      !description ||
+      !firstBadges ||
+      buttons.some((button) => !button)
+    ) {
       return { missing: true };
     }
     const panelRect = panel.getBoundingClientRect();
-    const scrollboxRect = scrollbox.getBoundingClientRect();
+    const scrollportRect = scrollport.getBoundingClientRect();
     const titleRect = title.getBoundingClientRect();
     const installationSignalRect = installationSignal.getBoundingClientRect();
+    const headerIconRect = headerIcon.getBoundingClientRect();
+    const headerIconChild = headerIcon.firstElementChild;
+    const headerIconChildRect = headerIconChild ? headerIconChild.getBoundingClientRect() : null;
+    const descriptionRect = description.getBoundingClientRect();
+    const descriptionStyle = getComputedStyle(description);
     const badgeRect = firstBadges.getBoundingClientRect();
     const buttonRects = buttons.map((button) => button.getBoundingClientRect());
     const inViewport = (rect) => rect.top >= 0 && rect.bottom <= window.innerHeight + 1;
@@ -1021,21 +1047,45 @@ async function assertPluginScopeConsent(page, size) {
       panel: { top: Math.round(panelRect.top), bottom: Math.round(panelRect.bottom) },
       titleRect: { top: Math.round(titleRect.top), bottom: Math.round(titleRect.bottom) },
       buttonRects: buttonRects.map((rect) => ({ top: Math.round(rect.top), bottom: Math.round(rect.bottom) })),
-      scrollboxOverflowY: getComputedStyle(scrollbox).overflowY,
-      scrollboxScrolls: scrollbox.scrollHeight > scrollbox.clientHeight,
-      scrollTop: scrollbox.scrollTop,
+      scrollportOverflowY: getComputedStyle(scrollport).overflowY,
+      scrollportScrolls: scrollport.scrollHeight > scrollport.clientHeight,
+      scrollTop: scrollport.scrollTop,
+      scrollportTabIndex: scrollport.getAttribute("tabindex"),
+      scrollportRole: scrollport.getAttribute("role"),
       titleInViewport: inViewport(titleRect),
       titleInPanel: inPanel(titleRect),
       installationSignalText: installationSignal.textContent,
       installationSignalInViewport: inViewport(installationSignalRect),
       installationSignalInPanel: inPanel(installationSignalRect),
+      headerIconText: headerIcon.textContent?.trim() ?? "",
+      headerIconFits:
+        headerIconRect.width > 0 &&
+        headerIconRect.height > 0 &&
+        headerIcon.scrollWidth <= headerIcon.clientWidth &&
+        headerIcon.scrollHeight <= headerIcon.clientHeight &&
+        (!headerIconChildRect ||
+          (headerIconChildRect.left >= headerIconRect.left - 1 &&
+            headerIconChildRect.right <= headerIconRect.right + 1 &&
+            headerIconChildRect.top >= headerIconRect.top - 1 &&
+            headerIconChildRect.bottom <= headerIconRect.bottom + 1)) &&
+        inViewport(headerIconRect) &&
+        inPanel(headerIconRect),
+      descriptionInHeader: header.contains(description),
+      descriptionText: description.textContent?.trim() ?? "",
+      descriptionFits:
+        descriptionRect.width > 0 &&
+        descriptionRect.height > 0 &&
+        description.scrollWidth <= description.clientWidth + 1 &&
+        description.scrollHeight <= description.clientHeight + 1 &&
+        descriptionStyle.textOverflow !== "ellipsis" &&
+        inViewport(descriptionRect) &&
+        inPanel(descriptionRect),
       firstBadgeText: firstBadges.textContent,
       firstBadgesVisible:
-        badgeRect.top >= scrollboxRect.top &&
-        badgeRect.bottom <= scrollboxRect.bottom &&
+        badgeRect.top >= scrollportRect.top &&
+        badgeRect.bottom <= scrollportRect.bottom &&
         inViewport(badgeRect) &&
         inPanel(badgeRect),
-      momoMarkFits: momoMark.scrollWidth <= momoMark.clientWidth,
       contactCopyHonest:
         panel.textContent?.includes("문의할 수 있는 관리자:") === true &&
         panel.textContent?.includes("설치 관리자:") === false,
@@ -1046,18 +1096,24 @@ async function assertPluginScopeConsent(page, size) {
   check(
     `${size.name} 다중-scope 동의 제목과 확인·취소 버튼이 열자마자 함께 보인다`,
     layout.missing !== true &&
-      layout.scrollboxOverflowY === "auto" &&
-      layout.scrollboxScrolls === true &&
+      layout.scrollportOverflowY === "auto" &&
+      layout.scrollportScrolls === true &&
       layout.scrollTop === 0 &&
+      layout.scrollportTabIndex === "0" &&
+      layout.scrollportRole === "region" &&
       layout.titleInViewport === true &&
       layout.titleInPanel === true &&
       layout.installationSignalText?.includes("워크스페이스 설치됨") &&
       layout.installationSignalInViewport === true &&
       layout.installationSignalInPanel === true &&
+      layout.headerIconText.length > 0 &&
+      layout.headerIconFits === true &&
+      layout.descriptionInHeader === true &&
+      layout.descriptionText.includes("선택한 권한의 도구가 내 사용자 정책에 추가돼요.") &&
+      layout.descriptionFits === true &&
       layout.firstBadgesVisible === true &&
       layout.firstBadgeText?.includes("승인:") &&
       layout.firstBadgeText?.includes("위험도:") &&
-      layout.momoMarkFits === true &&
       layout.contactCopyHonest === true &&
       layout.buttonsInViewport === true &&
       layout.buttonsInPanel === true,
@@ -1185,6 +1241,32 @@ async function assertPluginScopeConsent(page, size) {
     page,
     'document.activeElement === document.querySelector(\'[data-testid="plugin-scope-confirm"]\')'
   );
+  // 본문이 넘치면 DialogBody의 실제 스크롤 영역([data-dialog-scrollport])이 tabindex="0" 키보드
+  // 스크롤 영역이 되므로, 확인 버튼에서 첫 Tab은 스크롤 영역으로, 다음 Tab이 첫 권한 체크박스로 랩된다.
+  await page.keyboard.press("Tab");
+  await waitForPageCondition(
+    page,
+    'document.activeElement === document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')'
+  );
+  const scrollportFocus = await page.evaluate(`(() => {
+    const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
+    if (!scrollport) return { missing: true };
+    const style = getComputedStyle(scrollport);
+    return {
+      tabIndex: scrollport.getAttribute("tabindex"),
+      role: scrollport.getAttribute("role"),
+      outlineWidth: style.outlineWidth,
+      outlineOffset: style.outlineOffset,
+    };
+  })()`);
+  check(
+    `${size.name} Tab 랩 첫 정거장은 실제 스크롤 영역이고 인셋 포커스 링이 보인다`,
+    scrollportFocus.missing !== true &&
+      scrollportFocus.tabIndex === "0" &&
+      scrollportFocus.role === "region" &&
+      matchesInsetFocusRing(scrollportFocus, FOCUS_RING_CONTRACT),
+    JSON.stringify(scrollportFocus)
+  );
   await page.keyboard.press("Tab");
   await waitForPageCondition(
     page,
@@ -1197,12 +1279,12 @@ async function assertPluginScopeConsent(page, size) {
   // lands reads the pre-scroll position. Let the scroll settle first.
   await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
   const wrappedFocus = await page.evaluate(`(() => {
-    const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
     const checkbox = document.querySelector(
       '[data-testid=${JSON.stringify(`plugin-scope-${NOTION_SCOPE_FIXTURE[0][0]}`)}]'
     );
-    if (!scrollbox || !checkbox) return { missing: true };
-    const s = scrollbox.getBoundingClientRect();
+    if (!scrollport || !checkbox) return { missing: true };
+    const s = scrollport.getBoundingClientRect();
     const c = checkbox.getBoundingClientRect();
     const style = getComputedStyle(checkbox);
     return {
@@ -1253,14 +1335,14 @@ async function assertPluginScopeConsent(page, size) {
       const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
       const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
       const confirm = document.querySelector('[data-testid="plugin-scope-confirm"]');
-      const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+      const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
       const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
       const firstTools = document.querySelector('[data-testid="plugin-scope-tools"]');
-      if (!panel || !title || !confirm || !scrollbox || !firstBadges || !firstTools) return { missing: true };
+      if (!panel || !title || !confirm || !scrollport || !firstBadges || !firstTools) return { missing: true };
       const p = panel.getBoundingClientRect();
       const t = title.getBoundingClientRect();
       const c = confirm.getBoundingClientRect();
-      const s = scrollbox.getBoundingClientRect();
+      const s = scrollport.getBoundingClientRect();
       const b = firstBadges.getBoundingClientRect();
       const tools = firstTools.getBoundingClientRect();
       return {

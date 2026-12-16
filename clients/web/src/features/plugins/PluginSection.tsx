@@ -1233,13 +1233,13 @@ function PluginScopeConsentDialog({
             // Make the scroll owner follow the focused body control explicitly;
             // the fixed footer never enters this handler.
             const target = event.target;
-            if (!(target instanceof HTMLElement)) return;
+            if (!(target instanceof HTMLElement) || target.hasAttribute("data-dialog-scrollport")) return;
             window.requestAnimationFrame(() => {
               target.scrollIntoView({ block: "nearest" });
             });
           }}
         >
-          <fieldset className="flex min-w-0 flex-col gap-3" aria-busy={pending || undefined}>
+          <fieldset className="flex min-w-0 flex-col gap-2" aria-busy={pending || undefined}>
             <legend className="text-body font-semibold text-ink">
               {isGrant ? "허용할 권한" : "회수할 권한"}
             </legend>

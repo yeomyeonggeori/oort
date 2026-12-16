@@ -1171,15 +1171,24 @@ describe("#7492 앱 권한 동의와 설치 해제 확인 창(D7)", () => {
     expect(footer?.className).not.toContain("border-t");
     expect(body?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
 
-    // 설치 상태가 머리에, 설명이 머리 부제에 선다.
+    // 앱 아이콘 타일 · 설치 상태 · 부제가 머리에 서고, 실제 스크롤 영역은 본문 안쪽에 있다.
+    const iconTile = header?.querySelector("[data-dialog-header-tile]") ?? null;
+    expect(iconTile?.textContent?.trim()).toBe("N");
     expect(header?.contains(dq("plugin-scope-installation-signal"))).toBe(true);
-    expect(header?.textContent).toContain("선택한 권한의 도구가 내 사용자 정책에 추가돼요.");
+    const descriptionId = dialog?.getAttribute("aria-describedby") ?? "";
+    const description = descriptionId ? document.getElementById(descriptionId) : header?.querySelector("p") ?? null;
+    expect(description).not.toBeNull();
+    expect(header?.contains(description)).toBe(true);
+    expect(description?.textContent).toContain("선택한 권한의 도구가 내 사용자 정책에 추가돼요.");
+    expect(body?.querySelector("[data-dialog-scrollport]")).not.toBeNull();
 
     // 읽기·쓰기 두 묶음으로 나뉘고 쓰기 표식이 사라진 항목은 0개다.
     const readGroup = dq("plugin-scope-group-read");
     const writeGroup = dq("plugin-scope-group-write");
     expect(readGroup).not.toBeNull();
     expect(writeGroup).not.toBeNull();
+    expect(readGroup?.querySelector("h3")?.textContent).toBe("Read");
+    expect(writeGroup?.querySelector("h3")?.textContent).toBe("Write");
     expect(readGroup?.contains(dq("plugin-scope-row-notion:read"))).toBe(true);
     expect(readGroup?.contains(dq("plugin-scope-row-notion:write"))).toBe(false);
     expect(writeGroup?.contains(dq("plugin-scope-row-notion:write"))).toBe(true);

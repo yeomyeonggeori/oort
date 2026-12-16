@@ -79,6 +79,7 @@
   "timeline.workLog.paused": "停止",
   "timeline.workLog.streaming": "返信を作成中",
   "timeline.workLog.inProgress": "進行中",
+  "timeline.workRecord.kindRead": "読み取り",
   "timeline.triggerChip.whoOthers": "{name}ほか{count, number}件",
   "timeline.triggerChip.labelDeclined": "エージェント {who} のリクエストは拒否されました。",
   "timeline.triggerChip.labelExpired": "エージェント {who} のリクエストは期限切れになりました。",

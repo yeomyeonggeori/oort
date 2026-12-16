@@ -79,6 +79,7 @@
   "timeline.workLog.paused": "已暂停",
   "timeline.workLog.streaming": "正在回复",
   "timeline.workLog.inProgress": "进行中",
+  "timeline.workRecord.kindRead": "读取",
   "timeline.triggerChip.whoOthers": "{name}等{count, number}位",
   "timeline.triggerChip.labelDeclined": "智能体 {who} 的请求已被拒绝。",
   "timeline.triggerChip.labelExpired": "智能体 {who} 的请求已过期。",

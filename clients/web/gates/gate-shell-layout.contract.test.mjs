@@ -102,4 +102,29 @@ describe("shell layout gate contract", () => {
       /must be inset by its width/
     );
   });
+
+  it("measures plugin consent header icon, description, inner scrollport, and two-step Tab wrap (#7492)", () => {
+    const gateSource = readFileSync(resolve(WEB_ROOT, "gates/gate-shell-layout.mjs"), "utf8");
+    const start = gateSource.indexOf("async function assertPluginScopeConsent(");
+    const end = gateSource.indexOf("async function pressOpenSettings(");
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const body = gateSource.slice(start, end);
+
+    expect(body).not.toContain("plugin-scope-momo-mark");
+    expect(body).toContain("[data-dialog-header-tile]");
+    expect(body).toContain('getAttribute("aria-describedby")');
+    expect(body).toContain('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
+    expect(body).toContain("headerIconFits");
+    expect(body).toContain("descriptionFits");
+    expect(body).toContain("firstBadgesVisible");
+
+    const tabMatches = [...body.matchAll(/page\.keyboard\.press\("Tab"\)/g)];
+    expect(tabMatches).toHaveLength(2);
+    const scrollportFocusIdx = body.indexOf("scrollportFocus");
+    const firstTabIdx = tabMatches[0].index ?? -1;
+    const secondTabIdx = tabMatches[1].index ?? -1;
+    expect(scrollportFocusIdx).toBeGreaterThan(firstTabIdx);
+    expect(secondTabIdx).toBeGreaterThan(scrollportFocusIdx);
+  });
 });
