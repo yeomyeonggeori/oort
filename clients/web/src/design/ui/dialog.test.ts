@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, createElement, useState } from "react";
+import { act, createElement, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hash, Power, Terminal } from "lucide-react";
@@ -21,6 +21,7 @@ import {
   computeHeaderScrollFocusDelta,
   restoreDialogOpenerFocus,
   shouldScrollDialogHeader,
+  useRestoreFocusOnClose,
   type DialogFocusTarget,
 } from "./dialog";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
@@ -104,6 +105,75 @@ describe("useRestoreFocusOnClose (#1865 H-3)", () => {
     expect(source).toContain("React.useEffect");
     expect(source).not.toContain("useLayoutEffect");
     expect(source).toContain("setTimeout(0)");
+  });
+
+  it("닫힘 복귀 뒤 직전 opener 참조를 비워 다음 null opener 열기·닫기가 이전 단추로 튀지 않는다", () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      const openerRef = useRef<DialogFocusTarget | null>(null);
+      useRestoreFocusOnClose(open, openerRef);
+      return createElement(
+        "div",
+        null,
+        createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "opener-a",
+            onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+              openerRef.current = event.currentTarget;
+              setOpen(true);
+            },
+          },
+          "열기 A"
+        ),
+        createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "opener-null",
+            onClick: () => {
+              openerRef.current = null;
+              setOpen(true);
+            },
+          },
+          "열기 없음"
+        ),
+        createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "close-btn",
+            onClick: () => setOpen(false),
+          },
+          "닫기"
+        )
+      );
+    }
+
+    const host = mount(createElement(Harness));
+    const openerA = host.querySelector<HTMLButtonElement>('[data-testid="opener-a"]')!;
+    const openerNull = host.querySelector<HTMLButtonElement>('[data-testid="opener-null"]')!;
+    const closeBtn = host.querySelector<HTMLButtonElement>('[data-testid="close-btn"]')!;
+
+    act(() => {
+      openerA.click();
+    });
+    act(() => {
+      closeBtn.focus();
+      closeBtn.click();
+    });
+    expect(document.activeElement).toBe(openerA);
+
+    act(() => {
+      openerNull.focus();
+      openerNull.click();
+    });
+    act(() => {
+      closeBtn.focus();
+      closeBtn.click();
+    });
+    expect(document.activeElement).toBe(closeBtn);
   });
 });
 

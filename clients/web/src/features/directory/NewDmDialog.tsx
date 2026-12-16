@@ -17,7 +17,7 @@ import {
   DialogBody,
   DialogContent,
   DialogHeader,
-  restoreDialogOpenerFocus,
+  useRestoreFocusOnClose,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { Button } from "@/design/ui/button";
@@ -378,6 +378,7 @@ export function NewDmProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const openerRef = useRef<DialogFocusTarget | null>(null);
   const busyRef = useRef(false);
+  useRestoreFocusOnClose(open, openerRef);
   const openNewDm = useCallback((opener?: DialogFocusTarget | null) => {
     openerRef.current = opener ?? null;
     setOpen(true);
@@ -385,9 +386,6 @@ export function NewDmProvider({ children }: { children: ReactNode }) {
   const onOpenChange = useCallback((next: boolean) => {
     if (!next && busyRef.current) return;
     setOpen(next);
-    if (next) return;
-    const opener = openerRef.current;
-    queueMicrotask(() => restoreDialogOpenerFocus(opener));
   }, []);
   return (
     <NewDmOpenContext.Provider value={openNewDm}>

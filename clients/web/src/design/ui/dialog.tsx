@@ -99,7 +99,9 @@ export function useRestoreFocusOnClose(open: boolean, opener: DialogOpener): voi
     }
     if (!wasOpen.current) return;
     wasOpen.current = false;
-    restoreDialogOpenerFocus(openerRef.current);
+    const target = openerRef.current;
+    openerRef.current = null;
+    restoreDialogOpenerFocus(target);
   }, [open]);
 }
 
