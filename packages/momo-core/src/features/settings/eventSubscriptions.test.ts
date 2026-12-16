@@ -1,15 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
+import { settingsRequest } from "./api";
 import {
+  DELIVERY_LOG_LIMIT,
+  DELIVERY_REDELIVER_WINDOW_MS,
   DESTINATION_MAX_LENGTH,
   EVENT_SUBSCRIPTION_KINDS,
+  OUTBOUND_STAGE1_EVENT_KINDS,
   UNVERIFIED_CREATE_MESSAGE,
+  canRedeliverDelivery,
+  createEventSubscription,
   deliveryFailureLine,
+  deliveryFromWire,
   destinationError,
   destinationProblem,
   disabledReasonLine,
@@ -19,11 +26,37 @@ import {
   eventSubscriptionErrorMessage,
   eventSubscriptionState,
   eventSubscriptionStatus,
+  filterVisibleSubscriptions,
+  formatDisabledReason,
+  formatEventKindPayload,
+  formatSubscriptionError,
+  formatSubscriptionStatus,
+  hasBodyEgress,
+  isBodyIncludedForKind,
   isEventSubscriptionKind,
+  isSelectableSubscriptionChannel,
+  listEventSubscriptionDeliveries,
+  listEventSubscriptions,
+  maskSubscriptionDestination,
+  nextSelectedChannelIds,
   normalizeDestination,
+  sealedProviderOfUrl,
   sortEventSubscriptions,
   type EventSubscription,
+  type SelectableChannel,
 } from "./eventSubscriptions";
+
+vi.mock("./api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./api")>();
+  return {
+    ...actual,
+    settingsRequest: vi.fn(),
+  };
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 const WORKSPACE = "019f94e3-0000-7000-8000-000000000001";
 
@@ -40,6 +73,60 @@ function row(overrides: Partial<EventSubscription> = {}): EventSubscription {
     ...overrides,
   };
 }
+
+describe("outbound wire boundaries (#7470)", () => {
+  it.each([
+    "https://hooks.slack.com./services/T111/B222/FIXTURETOKEN1234",
+    "https://discord.com./api/webhooks/123456789012345678/FIXTURETOKEN1234",
+    "https://discord.com/api/%77ebhooks/123456789012345678/FIXTURETOKEN1234",
+    "https://hooks.example.com/https://hooks.slack.com/services/T111/B222/FIXTURETOKEN1234",
+    "https://hooks.example.com/?target=https://discord.com/api/webhooks/123456789012345678/FIXTURETOKEN1234",
+  ])("High 1: provider aliases stay out of plaintext creates and legacy displays (%s)", async (url) => {
+    expect(maskSubscriptionDestination(url, "oort")).not.toContain("FIXTURETOKEN");
+    await expect(createEventSubscription(WORKSPACE, { url, eventKinds: ["mention"] }))
+      .rejects.toBeInstanceOf(WireShapeError);
+    expect(settingsRequest).not.toHaveBeenCalled();
+  });
+
+  it("High 1: the secondary URL field cannot retain an unmasked provider URL in the list cache", async () => {
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscriptions: [{ ...row(), urlMasked: "https://hooks.slack.com/services/T111/B222/FIXTURETOKEN1234" }],
+    });
+    const parsed = await listEventSubscriptions(WORKSPACE);
+    expect(JSON.stringify(parsed)).not.toContain("FIXTURETOKEN");
+  });
+
+  it("High 2: private access requires a current member even when a cached channel is present", () => {
+    const channel: SelectableChannel = {
+      id: "private", kind: "private", workspaceId: WORKSPACE, memberIds: ["previous"],
+    };
+    const sub = row({ scope: "channels", channelIds: [channel.id] });
+    expect(isSelectableSubscriptionChannel(channel, undefined, WORKSPACE)).toBe(false);
+    expect(filterVisibleSubscriptions([sub], [channel], true, undefined)).toEqual([]);
+    expect(filterVisibleSubscriptions([sub], [channel], true, "previous")).toEqual([sub]);
+  });
+
+  it("High 3: only an explicit boolean marks an orphan and a disabled row keeps its recorded reason", async () => {
+    const dto = { ...row(), format: "oort", createdBy: "creator", updatedBy: "admin" };
+    for (const [fields, expected] of [
+      [{}, "enabled"],
+      [{ ownerOrphaned: null }, "enabled"],
+      [{ ownerOrphaned: false }, "enabled"],
+      [{ ownerOrphaned: true }, "owner_orphaned"],
+      [{ enabled: false, disabledReason: "destination_gone" }, "auto_disabled"],
+      [{ enabled: false, ownerOrphaned: true, disabledReason: "private_channel_admin_absent" }, "auto_disabled"],
+      [{ enabled: false, disabledReason: "owner_orphaned" }, "needs_review"],
+    ] as const) {
+      vi.mocked(settingsRequest).mockResolvedValueOnce({ eventSubscriptions: [{ ...dto, ...fields }] });
+      const [parsed] = await listEventSubscriptions(WORKSPACE);
+      expect(eventSubscriptionState(parsed)).toBe(expected);
+    }
+    for (const ownerOrphaned of ["false", "true", 1, {}]) {
+      vi.mocked(settingsRequest).mockResolvedValueOnce({ eventSubscriptions: [{ ...dto, ownerOrphaned }] });
+      await expect(listEventSubscriptions(WORKSPACE)).rejects.toBeInstanceOf(WireShapeError);
+    }
+  });
+});
 
 describe("destination validation", () => {
   it("accepts a public https destination and trims it", () => {
@@ -153,9 +240,22 @@ describe("subscription state", () => {
     expect(disabledReasonLine(row({ enabled: false }))).toContain("기록되지 않았어요");
 
     // An unknown future reason lands in the same honest bucket, not in a
-    // silently wrong one.
-    const future = row({ enabled: false, disabledReason: "destination_gone" });
+    // silently wrong one. `destination_gone` is now an official auto-disabled
+    // reason (ADR-0233 D7 / #6714 · #6951).
+    const future = row({ enabled: false, disabledReason: "unknown_future_reason" });
     expect(eventSubscriptionState(future)).toBe("needs_review");
+    expect(
+      eventSubscriptionState(row({ enabled: false, disabledReason: "destination_gone" }))
+    ).toBe("auto_disabled");
+    expect(
+      eventSubscriptionState(row({ enabled: false, disabledReason: "consecutive_failures" }))
+    ).toBe("auto_disabled");
+    expect(
+      eventSubscriptionState(row({ enabled: false, disabledReason: "private_channel_admin_absent" }))
+    ).toBe("auto_disabled");
+    expect(
+      eventSubscriptionState(row({ enabled: true, ownerOrphaned: true }))
+    ).toBe("owner_orphaned");
   });
 
   it("separates the admin stop from the automatic one", () => {
@@ -337,5 +437,654 @@ describe("failure copy", () => {
     expect(eventSubscriptionErrorMessage(ko, "create", timeout)).not.toContain(
       "Network timeout"
     );
+  });
+});
+
+describe("ADR-0233 D2~D9 outbound notifications contract (#7470)", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+  const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+
+  it("enforces Slack and Discord official webhook hosts and rejects disallowed variants", () => {
+    // Positive controls (matching engine snowflake 10..22 digits and token >= 8 chars)
+    expect(
+      destinationProblem("https://hooks.slack.com/services/T123/B456/secretToken99", "slack")
+    ).toBeNull();
+    expect(
+      destinationProblem(
+        "https://discord.com/api/webhooks/123456789012345678/secretToken99",
+        "discord"
+      )
+    ).toBeNull();
+    expect(
+      destinationProblem(
+        "https://discord.com/api/v10/webhooks/123456789012345678/secretToken99",
+        "discord"
+      )
+    ).toBeNull();
+
+    // Negative controls
+    expect(
+      destinationProblem("https://hooks.slack-gov.com/services/T123/B456/secretToken99", "slack")
+    ).toBe("slack_host");
+    expect(
+      destinationProblem("https://evil.example.com/services/T123/B456/secretToken99", "slack")
+    ).toBe("slack_host");
+    expect(
+      destinationProblem("https://discordapp.com/api/webhooks/123456789012345678/secretToken99", "discord")
+    ).toBe("discord_host");
+    expect(
+      destinationProblem("https://canary.discord.com/api/webhooks/123456789012345678/secretToken99", "discord")
+    ).toBe("discord_host");
+    expect(
+      destinationProblem("https://ptb.discord.com/api/webhooks/123456789012345678/secretToken99", "discord")
+    ).toBe("discord_host");
+    // Too-short Discord snowflake ID (< 10 digits) is rejected to match engine outbound.rs.
+    expect(
+      destinationProblem("https://discord.com/api/webhooks/123456/secretToken99", "discord")
+    ).toBe("discord_host");
+
+    // High 1: Slack/Discord bearer URLs are refused under oort (and cross-provider) formats.
+    expect(
+      destinationProblem("https://hooks.slack.com/services/T123/B456/secretToken99", "oort")
+    ).toBe("use_slack_format");
+    expect(
+      destinationProblem(
+        "https://discord.com/api/webhooks/123456789012345678/secretToken99",
+        "oort"
+      )
+    ).toBe("use_discord_format");
+    expect(
+      destinationProblem(
+        "https://discord.com/api/webhooks/123456789012345678/secretToken99",
+        "slack"
+      )
+    ).toBe("use_discord_format");
+    expect(
+      destinationProblem("https://hooks.slack.com/services/T123/B456/secretToken99", "discord")
+    ).toBe("use_slack_format");
+  });
+
+  it("masks Slack and Discord destinations to host + last 4 chars only, including legacy oort rows", () => {
+    const slackUrl = "https://hooks.slack.com/services/T0001/B0002/SUPERSECRETABCD";
+    const maskedSlack = maskSubscriptionDestination(slackUrl, "slack");
+    expect(maskedSlack).toBe("hooks.slack.com/…ABCD");
+    expect(maskedSlack).not.toContain("SUPERSECRET");
+
+    const discordUrl = "https://discord.com/api/webhooks/123456789012345678/MYSECRETWXYZ";
+    const maskedDiscord = maskSubscriptionDestination(discordUrl, "discord");
+    expect(maskedDiscord).toBe("discord.com/…WXYZ");
+    expect(maskedDiscord).not.toContain("MYSECRET");
+
+    // Legacy oort rows storing a Slack/Discord webhook URL must also be masked.
+    expect(maskSubscriptionDestination(slackUrl, "oort")).toBe("hooks.slack.com/…ABCD");
+    expect(maskSubscriptionDestination(discordUrl, "oort")).toBe("discord.com/…WXYZ");
+    // Short tokens (< 8 chars) mask completely to host/…
+    expect(
+      maskSubscriptionDestination("https://hooks.slack.com/services/T01/B02/short", "slack")
+    ).toBe("hooks.slack.com/…");
+
+    // High 1: extra characters between host and last 4 chars are never echoed; only canonical masks are rebuilt.
+    expect(
+      maskSubscriptionDestination("hooks.slack.com/EXTRA_LEAK••••ABCD", "slack")
+    ).toBe("hooks.slack.com/…");
+    expect(
+      maskSubscriptionDestination(
+        "hooks.slack.com/EXTRA_LEAK••••ABCD",
+        "slack",
+        "hooks.slack.com/EXTRA_LEAK••••ABCD"
+      )
+    ).not.toContain("EXTRA_LEAK");
+    expect(
+      maskSubscriptionDestination("hooks.slack.com/••••ABCD", "slack", "hooks.slack.com/••••ABCD")
+    ).toBe("hooks.slack.com/••••ABCD");
+    expect(sealedProviderOfUrl("hooks.slack.com/services/T111/B222/SECRET9999")).toBe("slack");
+    expect(
+      sealedProviderOfUrl("discord.com/api/webhooks/123456789012345678/SECRET9999")
+    ).toBe("discord");
+  });
+
+  it("excludes DM, group DM, confidential, archived, foreign-workspace, and non-member private channels", () => {
+    const me = "member-admin-1";
+    const otherWs = "019f94e3-0000-7000-8000-000000000099";
+    const channels: SelectableChannel[] = [
+      { id: "c-pub", workspaceId: WORKSPACE, kind: "public", name: "general", archivedAtMs: undefined },
+      { id: "c-priv-in", workspaceId: WORKSPACE, kind: "private", name: "ops", memberIds: [me] },
+      { id: "c-priv-out", workspaceId: WORKSPACE, kind: "private", name: "secret-ops", memberIds: ["other-admin"] },
+      { id: "c-dm", workspaceId: WORKSPACE, kind: "dm", name: "dm" },
+      { id: "c-gdm", workspaceId: WORKSPACE, kind: "group_dm" as SelectableChannel["kind"], name: "gdm" },
+      { id: "c-conf", workspaceId: WORKSPACE, kind: "public", name: "board", confidential: true },
+      { id: "c-arch", workspaceId: WORKSPACE, kind: "public", name: "old", archivedAtMs: 1_700_000_000_000 },
+      { id: "c-foreign-ws", workspaceId: otherWs, kind: "public", name: "other-ws-general" },
+      { id: "c-missing-ws", kind: "public", name: "missing-ws-general" },
+    ];
+    const allowedWithoutWs = channels
+      .slice(0, 7)
+      .filter((c) => isSelectableSubscriptionChannel(c, me));
+    expect(allowedWithoutWs.map((c) => c.id)).toEqual(["c-pub", "c-priv-in"]);
+
+    // High 2: passing current workspaceId excludes foreign-workspace and workspace-less channels.
+    const allowedForWs = channels.filter((c) =>
+      isSelectableSubscriptionChannel(c, me, WORKSPACE)
+    );
+    expect(allowedForWs.map((c) => c.id)).toEqual(["c-pub", "c-priv-in"]);
+  });
+
+  it("allows multi-select for public channels but enforces single-channel selection for private", () => {
+    const all: Pick<SelectableChannel, "id" | "kind">[] = [
+      { id: "pub-1", kind: "public" },
+      { id: "pub-2", kind: "public" },
+      { id: "priv-1", kind: "private" },
+    ];
+    let selected = nextSelectedChannelIds([], all[0], all);
+    selected = nextSelectedChannelIds(selected, all[1], all);
+    expect(selected).toEqual(["pub-1", "pub-2"]);
+
+    // Selecting a private channel replaces public selections with the single private channel.
+    selected = nextSelectedChannelIds(selected, all[2], all);
+    expect(selected).toEqual(["priv-1"]);
+
+    // Selecting a public channel clears the private channel.
+    selected = nextSelectedChannelIds(selected, all[0], all);
+    expect(selected).toEqual(["pub-1"]);
+  });
+
+  it("hides channel-scoped subscriptions until accessible workspace channels are confirmed, even when channelKind is omitted", () => {
+    const me = "member-admin-1";
+    const channels: SelectableChannel[] = [
+      { id: "pub-1", workspaceId: WORKSPACE, kind: "public", name: "general", memberIds: [] },
+      { id: "priv-in", workspaceId: WORKSPACE, kind: "private", name: "ops", memberIds: [me] },
+      // Engine GET /channels emits memberIds: [] for non-DM channels; membership is already enforced by the endpoint.
+      { id: "priv-empty-roster", workspaceId: WORKSPACE, kind: "private", name: "sec-ops", memberIds: [] },
+    ];
+    const subs: EventSubscription[] = [
+      row({ id: "s-ws", scope: "workspace" }),
+      row({ id: "s-priv-in", scope: "channels", channelIds: ["priv-in"], channelKind: "private" }),
+      row({ id: "s-priv-empty-roster", scope: "channels", channelIds: ["priv-empty-roster"] }),
+      row({ id: "s-priv-out", scope: "channels", channelIds: ["priv-out"], channelKind: "private" }),
+      row({ id: "s-omitted-kind-out", scope: "channels", channelIds: ["priv-out"] }),
+      row({ id: "s-empty-channels", scope: "channels", channelIds: [] }),
+      row({ id: "s-pub", scope: "channels", channelIds: ["pub-1"] }),
+    ];
+
+    // Fail-closed while channels are not loaded/errored: ALL channel-scoped rows are hidden (including omitted channelKind).
+    expect(filterVisibleSubscriptions(subs, [], false, me).map((s) => s.id)).toEqual(["s-ws"]);
+
+    // Loaded: workspace + confirmed public + confirmed member private (both explicit & empty memberIds) survive;
+    // non-member private (with or without channelKind) and empty channelIds are 0.
+    expect(filterVisibleSubscriptions(subs, channels, true, me).map((s) => s.id)).toEqual([
+      "s-ws",
+      "s-priv-in",
+      "s-priv-empty-roster",
+      "s-pub",
+    ]);
+
+    // High 2: channels with missing or foreign workspaceId cannot authorize subscriptions.
+    const unverifiedWsChannels: SelectableChannel[] = [
+      { id: "pub-1", kind: "public", name: "missing-ws", memberIds: [] },
+      {
+        id: "priv-in",
+        workspaceId: "019f94e3-0000-7000-8000-000000000099",
+        kind: "private",
+        name: "foreign-ws",
+        memberIds: [me],
+      },
+    ];
+    expect(
+      filterVisibleSubscriptions(subs, unverifiedWsChannels, true, me).map((s) => s.id)
+    ).toEqual(["s-ws"]);
+  });
+
+  it("separates body-included kinds from ID-only kinds and never includes body for signal.*", () => {
+    expect(OUTBOUND_STAGE1_EVENT_KINDS).toContain("message.created");
+    expect(OUTBOUND_STAGE1_EVENT_KINDS).toContain("signal.received");
+
+    // Mention & approval always include body even when includeBody is false.
+    expect(isBodyIncludedForKind("mention", false)).toBe(true);
+    expect(isBodyIncludedForKind("approval_request", false)).toBe(true);
+
+    // New message.created is off by default, on only when explicitly enabled.
+    expect(isBodyIncludedForKind("message.created", false)).toBe(false);
+    expect(isBodyIncludedForKind("message.created", true)).toBe(true);
+
+    // Signal & other metadata-only events never include body even when includeBody is true.
+    expect(isBodyIncludedForKind("signal.received", true)).toBe(false);
+    expect(isBodyIncludedForKind("work.status_changed", true)).toBe(false);
+    expect(isBodyIncludedForKind("subscription.disabled", true)).toBe(false);
+
+    expect(hasBodyEgress({ eventKinds: ["message.created"], includeBody: false })).toBe(false);
+    expect(hasBodyEgress({ eventKinds: ["message.created"], includeBody: true })).toBe(true);
+    expect(hasBodyEgress({ eventKinds: ["mention"], includeBody: false })).toBe(true);
+  });
+
+  it("strips unexpected body/secret fields from delivery log rows and gates 7-day failed redelivery on finishedAtMs and enabled state", () => {
+    const now = 1_770_000_000_000;
+    const wire = {
+      id: "d-1",
+      subscriptionId: "s-1",
+      eventKind: "message.created",
+      outcome: "failed",
+      attempts: 8,
+      httpStatus: 502,
+      durationMs: 145,
+      failureClass: "server_error",
+      createdAtMs: now - 8 * 24 * 60 * 60 * 1000,
+      finishedAtMs: now - 1000,
+      body: "SECRET_MESSAGE_BODY_LEAK",
+      secret: "whsec_leak",
+      url: "https://hooks.slack.com/services/T/B/LEAK",
+    };
+    const parsed = deliveryFromWire(wire);
+    expect(JSON.stringify(parsed)).not.toContain("SECRET_MESSAGE_BODY_LEAK");
+    expect(JSON.stringify(parsed)).not.toContain("whsec_leak");
+    expect(JSON.stringify(parsed)).not.toContain("hooks.slack.com");
+    expect(DELIVERY_LOG_LIMIT).toBe(50);
+
+    // Positive: created >7d ago, but terminal failure (finishedAtMs) is within 7 days on enabled subscription.
+    expect(canRedeliverDelivery(parsed, { nowMs: now, subscriptionEnabled: true })).toBe(true);
+    // Exact 7-day boundary inclusive (age === DELIVERY_REDELIVER_WINDOW_MS -> allowed).
+    expect(
+      canRedeliverDelivery(
+        { ...parsed, finishedAtMs: now - DELIVERY_REDELIVER_WINDOW_MS },
+        { nowMs: now, subscriptionEnabled: true }
+      )
+    ).toBe(true);
+    // Exact 7-day boundary exclusive (age === DELIVERY_REDELIVER_WINDOW_MS + 1 -> blocked).
+    expect(
+      canRedeliverDelivery(
+        { ...parsed, finishedAtMs: now - DELIVERY_REDELIVER_WINDOW_MS - 1 },
+        { nowMs: now, subscriptionEnabled: true }
+      )
+    ).toBe(false);
+    // Missing finishedAtMs (not yet terminally failed) -> blocked.
+    expect(
+      canRedeliverDelivery(
+        { ...parsed, finishedAtMs: undefined },
+        { nowMs: now, subscriptionEnabled: true }
+      )
+    ).toBe(false);
+    // Paused/disabled subscription -> blocked (engine returns 409).
+    expect(canRedeliverDelivery(parsed, { nowMs: now, subscriptionEnabled: false })).toBe(false);
+    expect(canRedeliverDelivery({ ...parsed, outcome: "delivered" }, now)).toBe(false);
+    expect(canRedeliverDelivery({ ...parsed, test: true }, now)).toBe(false);
+    // 409 error on redeliver maps to paused-subscription message.
+    expect(formatSubscriptionError(ko, "redeliver", new ApiError(409, "disabled"))).toContain(
+      "다시 켜세요"
+    );
+  });
+
+  it("blocks wrong-format and incomplete-scope requests with 0 wire calls, and verifies create response against request", async () => {
+    const slackUrl = "https://hooks.slack.com/services/T0001/B0002/SUPERSECRET9999";
+    const discordUrl = "https://discord.com/api/webhooks/123456789012345678/MYSECRETWXYZ";
+
+    // High 1: Slack/Discord URL under oort format must NOT call the network.
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: slackUrl,
+        format: "oort",
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: discordUrl,
+        format: "oort",
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+    // High 3: incomplete channel scope must NOT silently widen to workspace.
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: "https://hooks.example.com/oort",
+        format: "oort",
+        scope: "channels",
+        channelIds: [],
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+    expect(settingsRequest).not.toHaveBeenCalled();
+
+    // Positive: valid Slack create sends format:"slack" and accepts server masked destination.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-slack-1",
+        workspaceId: WORKSPACE,
+        format: "slack",
+        url: "hooks.slack.com/••••9999",
+        urlMasked: "hooks.slack.com/••••9999",
+        eventKinds: ["mention"],
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+    });
+    const createdSlack = await createEventSubscription(WORKSPACE, {
+      url: slackUrl,
+      format: "slack",
+      eventKinds: ["mention"],
+    });
+    expect(createdSlack.eventSubscription.format).toBe("slack");
+    expect(createdSlack.eventSubscription.url).toBe("hooks.slack.com/••••9999");
+    expect(settingsRequest).toHaveBeenCalledTimes(1);
+    const sentBody = JSON.parse(
+      (vi.mocked(settingsRequest).mock.calls[0]?.[1]?.body as string) ?? "{}"
+    );
+    expect(sentBody).toEqual({
+      url: slackUrl,
+      eventKinds: ["mention"],
+      enabled: true,
+      format: "slack",
+    });
+
+    // Negative: server echoes plaintext URL for Slack -> rejected as WireShapeError.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-slack-leak",
+        workspaceId: WORKSPACE,
+        format: "slack",
+        url: slackUrl,
+        eventKinds: ["mention"],
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+    });
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: slackUrl,
+        format: "slack",
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+
+    // Negative: server returns wrong format (oort instead of slack) -> rejected.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-wrong-fmt",
+        workspaceId: WORKSPACE,
+        format: "oort",
+        url: "hooks.slack.com/••••9999",
+        eventKinds: ["mention"],
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+    });
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: slackUrl,
+        format: "slack",
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+
+    // Negative: server widens channel scope to workspace -> rejected.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-widened",
+        workspaceId: WORKSPACE,
+        format: "oort",
+        url: "https://hooks.example.com/oort",
+        eventKinds: ["mention"],
+        scope: "workspace",
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+      secret: "whsec_should_not_return",
+      signatureVersion: "v1",
+      algorithm: "HMAC-SHA256",
+    });
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: "https://hooks.example.com/oort",
+        format: "oort",
+        scope: "channels",
+        channelIds: ["ch-1"],
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+
+    // Negative: server flips includeBody on when requested off -> rejected.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-body-flip",
+        workspaceId: WORKSPACE,
+        format: "oort",
+        url: "https://hooks.example.com/oort",
+        eventKinds: ["message.created"],
+        includeBody: true,
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+      secret: "whsec_should_not_return",
+      signatureVersion: "v1",
+      algorithm: "HMAC-SHA256",
+    });
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: "https://hooks.example.com/oort",
+        format: "oort",
+        eventKinds: ["message.created"],
+        includeBody: false,
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+
+    // High 1: extra characters between host and last 4 chars in masked Slack response -> rejected.
+    for (const badMasked of [
+      "hooks.slack.com/EXTRA••••9999",
+      "hooks.slack.com/••••EXTRA9999",
+      "hooks.slack.com/T0001/B0002/9999",
+    ]) {
+      vi.mocked(settingsRequest).mockResolvedValueOnce({
+        eventSubscription: {
+          id: "sub-slack-bad-mask",
+          workspaceId: WORKSPACE,
+          format: "slack",
+          url: badMasked,
+          urlMasked: badMasked,
+          eventKinds: ["mention"],
+          enabled: true,
+          deliveryFailureCount: 0,
+          createdAtMs: 1_770_000_000_000,
+          updatedAtMs: 1_770_000_000_000,
+        },
+      });
+      await expect(
+        createEventSubscription(WORKSPACE, {
+          url: slackUrl,
+          format: "slack",
+          eventKinds: ["mention"],
+        })
+      ).rejects.toBeInstanceOf(WireShapeError);
+    }
+
+    // High 1: valid urlMasked paired with leaked extra chars in url -> rejected.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-slack-url-leak",
+        workspaceId: WORKSPACE,
+        format: "slack",
+        url: "hooks.slack.com/LEAK••••9999",
+        urlMasked: "hooks.slack.com/••••9999",
+        eventKinds: ["mention"],
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+    });
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: slackUrl,
+        format: "slack",
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+
+    // High 3: explicit unknown format/scope with same URL & valid secret -> rejected (never coerced to oort/workspace).
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-unknown-fields",
+        workspaceId: WORKSPACE,
+        format: "teams",
+        scope: "dm_all",
+        url: "https://hooks.example.com/oort",
+        eventKinds: ["mention"],
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+      secret: "whsec_unknown_format_must_not_return",
+      signatureVersion: "v1",
+      algorithm: "HMAC-SHA256",
+    });
+    await expect(
+      createEventSubscription(WORKSPACE, {
+        url: "https://hooks.example.com/oort",
+        format: "oort",
+        eventKinds: ["mention"],
+      })
+    ).rejects.toBeInstanceOf(WireShapeError);
+
+    // High 3 positive control: older server omitting format and scope on oort workspace create still succeeds.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscription: {
+        id: "sub-legacy-omitted",
+        workspaceId: WORKSPACE,
+        url: "https://hooks.example.com/oort",
+        eventKinds: ["mention"],
+        enabled: true,
+        deliveryFailureCount: 0,
+        createdAtMs: 1_770_000_000_000,
+        updatedAtMs: 1_770_000_000_000,
+      },
+      secret: "whsec_legacy_ok",
+      signatureVersion: "v1",
+      algorithm: "HMAC-SHA256",
+    });
+    const legacyCreated = await createEventSubscription(WORKSPACE, {
+      url: "https://hooks.example.com/oort",
+      format: "oort",
+      eventKinds: ["mention"],
+    });
+    expect(legacyCreated.eventSubscription.format).toBe("oort");
+    expect(legacyCreated.eventSubscription.scope).toBe("workspace");
+    expect(legacyCreated.secret).toBe("whsec_legacy_ok");
+  });
+
+  it("caps delivery list at 50 rows when server returns 51 rows, rebuilds malformed masked Slack URLs, and rejects unknown explicit format/scope on list", async () => {
+    const now = 1_770_000_000_000;
+    const fiftyOne = Array.from({ length: 51 }, (_, i) => ({
+      id: `d-${i + 1}`,
+      subscriptionId: "s-1",
+      eventKind: "mention",
+      outcome: "delivered",
+      attempts: 1,
+      httpStatus: 200,
+      durationMs: 30,
+      createdAtMs: now - i * 1000,
+      finishedAtMs: now - i * 1000,
+      body: `SHOULD_BE_STRIPPED_${i}`,
+    }));
+    vi.mocked(settingsRequest).mockResolvedValueOnce({ deliveries: fiftyOne });
+    const result = await listEventSubscriptionDeliveries(WORKSPACE, "s-1");
+    expect(result).toHaveLength(50);
+    expect(JSON.stringify(result)).not.toContain("SHOULD_BE_STRIPPED");
+
+    // Legacy oort row carrying a Slack URL is masked on list ingress too; malformed masked strings strip extra chars.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscriptions: [
+        {
+          id: "sub-legacy-slack",
+          workspaceId: WORKSPACE,
+          format: "oort",
+          url: "https://hooks.slack.com/services/T111/B222/LEGACYSECRET8888",
+          eventKinds: ["mention"],
+          enabled: true,
+          deliveryFailureCount: 0,
+          createdAtMs: now,
+          updatedAtMs: now,
+        },
+        {
+          id: "sub-malformed-mask",
+          workspaceId: WORKSPACE,
+          format: "slack",
+          url: "hooks.slack.com/MIDDLE_LEAK••••8888",
+          urlMasked: "hooks.slack.com/MIDDLE_LEAK••••8888",
+          eventKinds: ["mention"],
+          enabled: true,
+          deliveryFailureCount: 0,
+          createdAtMs: now - 10,
+          updatedAtMs: now - 10,
+        },
+      ],
+    });
+    const subs = await listEventSubscriptions(WORKSPACE);
+    expect(subs[0]?.url).toBe("hooks.slack.com/…8888");
+    expect(subs[1]?.url).toBe("hooks.slack.com/…");
+    expect(JSON.stringify(subs)).not.toContain("LEGACYSECRET");
+    expect(JSON.stringify(subs)).not.toContain("MIDDLE_LEAK");
+
+    // High 3: list rejects explicit unknown format or scope instead of coercing to oort/workspace.
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscriptions: [
+        {
+          id: "sub-unknown-scope",
+          workspaceId: WORKSPACE,
+          format: "oort",
+          scope: "dm_all",
+          url: "https://hooks.example.com/oort",
+          eventKinds: ["mention"],
+          enabled: true,
+          deliveryFailureCount: 0,
+          createdAtMs: now,
+          updatedAtMs: now,
+        },
+      ],
+    });
+    await expect(listEventSubscriptions(WORKSPACE)).rejects.toBeInstanceOf(WireShapeError);
+  });
+
+  it("describes actual per-format payload fields and clarifies 24h overlap sends two signatures, not secrets", () => {
+    const oortApproval = formatEventKindPayload(ko, "approval_request", false, "oort");
+    const slackApproval = formatEventKindPayload(ko, "approval_request", false, "slack");
+    const discordApproval = formatEventKindPayload(ko, "approval_request", false, "discord");
+
+    expect(oortApproval.content).toContain("속성 전체가 나가요");
+    expect(slackApproval.content).toContain("속성 전체는 보내지 않아요");
+    expect(discordApproval.content).toContain("속성 전체는 보내지 않아요");
+    expect(slackApproval.identifiers).not.toContain("작성자");
+
+    // Rotation wording must state two signatures are sent, never secrets themselves.
+    expect(ko("outboundNotifications.action.rotateQuestion")).toContain("서명");
+    expect(ko("outboundNotifications.secret.overlapNote")).toContain("서명");
+    expect(ko("outboundNotifications.secret.overlapNote")).toContain("비밀 자체는 보내지 않아요");
+    expect(en("outboundNotifications.secret.overlapNote")).toContain("signatures");
+    expect(en("outboundNotifications.secret.overlapNote")).not.toMatch(/[가-힣]/);
+  });
+
+  it("distinguishes owner-orphaned vs auto-disabled in localized status and reason copy", () => {
+    const orphaned = row({ enabled: true, ownerOrphaned: true });
+    const gone = row({ enabled: false, disabledReason: "destination_gone" });
+    expect(formatSubscriptionStatus(ko, orphaned).label).toBe("주인 없음");
+    expect(formatSubscriptionStatus(ko, gone).label).toBe("자동 꺼짐");
+    expect(formatDisabledReason(ko, orphaned)).toContain("관리자");
+    expect(formatDisabledReason(ko, gone)).toContain("410/404");
+
+    // English copy has zero Hangul characters.
+    const enText = [
+      formatSubscriptionStatus(en, orphaned).label,
+      formatSubscriptionStatus(en, gone).label,
+      formatDisabledReason(en, orphaned) ?? "",
+      formatDisabledReason(en, gone) ?? "",
+    ].join(" ");
+    expect(enText).not.toMatch(/[가-힣]/);
   });
 });

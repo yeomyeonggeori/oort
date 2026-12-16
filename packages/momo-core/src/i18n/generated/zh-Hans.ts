@@ -9908,6 +9908,1092 @@ export const catalog: MessageCatalog = {
       "value": "仅自己"
     }
   ],
+  "outboundNotifications.action.deliveries": [
+    {
+      "type": 0,
+      "value": "投递记录"
+    }
+  ],
+  "outboundNotifications.action.hideDeliveries": [
+    {
+      "type": 0,
+      "value": "收起记录"
+    }
+  ],
+  "outboundNotifications.action.pause": [
+    {
+      "type": 0,
+      "value": "暂停"
+    }
+  ],
+  "outboundNotifications.action.pausing": [
+    {
+      "type": 0,
+      "value": "暂停中"
+    }
+  ],
+  "outboundNotifications.action.redeliver": [
+    {
+      "type": 0,
+      "value": "重新发送"
+    }
+  ],
+  "outboundNotifications.action.redelivering": [
+    {
+      "type": 0,
+      "value": "重发中"
+    }
+  ],
+  "outboundNotifications.action.resume": [
+    {
+      "type": 0,
+      "value": "重新开启"
+    }
+  ],
+  "outboundNotifications.action.resuming": [
+    {
+      "type": 0,
+      "value": "开启中"
+    }
+  ],
+  "outboundNotifications.action.rotate": [
+    {
+      "type": 0,
+      "value": "重新生成签名密钥"
+    }
+  ],
+  "outboundNotifications.action.rotateConfirm": [
+    {
+      "type": 0,
+      "value": "重新生成"
+    }
+  ],
+  "outboundNotifications.action.rotateQuestion": [
+    {
+      "type": 0,
+      "value": "要生成新的签名密钥吗？24小时内将同时发送新旧两个签名（密钥本身不会被发送）。"
+    }
+  ],
+  "outboundNotifications.action.rotating": [
+    {
+      "type": 0,
+      "value": "生成中"
+    }
+  ],
+  "outboundNotifications.action.test": [
+    {
+      "type": 0,
+      "value": "发送测试"
+    }
+  ],
+  "outboundNotifications.action.testing": [
+    {
+      "type": 0,
+      "value": "测试中"
+    }
+  ],
+  "outboundNotifications.body.badge": [
+    {
+      "type": 0,
+      "value": "含正文"
+    }
+  ],
+  "outboundNotifications.body.enableNotice": [
+    {
+      "type": 0,
+      "value": "所选范围的消息正文将发送到工作区外，请仅在信任接收方时开启（信号原文永不发送）。"
+    }
+  ],
+  "outboundNotifications.body.toggleHint": [
+    {
+      "type": 0,
+      "value": "默认关闭（仅发送ID）。提及和审批请求仍会包含正文。"
+    }
+  ],
+  "outboundNotifications.body.toggleLabel": [
+    {
+      "type": 0,
+      "value": "为新增事件类型包含消息正文"
+    }
+  ],
+  "outboundNotifications.deliveries.attempts": [
+    {
+      "type": 0,
+      "value": "尝试 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "outboundNotifications.deliveries.disabledRedeliverNote": [
+    {
+      "type": 0,
+      "value": "订阅处于暂停状态时无法重发，请先重新开启订阅。"
+    }
+  ],
+  "outboundNotifications.deliveries.empty": [
+    {
+      "type": 0,
+      "value": "暂无投递记录。"
+    }
+  ],
+  "outboundNotifications.deliveries.failureClientError": [
+    {
+      "type": 0,
+      "value": "请求被拒"
+    }
+  ],
+  "outboundNotifications.deliveries.failureConnect": [
+    {
+      "type": 0,
+      "value": "连接失败"
+    }
+  ],
+  "outboundNotifications.deliveries.failureGone": [
+    {
+      "type": 0,
+      "value": "地址不存在"
+    }
+  ],
+  "outboundNotifications.deliveries.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "速率限制(429)"
+    }
+  ],
+  "outboundNotifications.deliveries.failureRefused": [
+    {
+      "type": 0,
+      "value": "地址策略拒绝"
+    }
+  ],
+  "outboundNotifications.deliveries.failureServerError": [
+    {
+      "type": 0,
+      "value": "服务器错误"
+    }
+  ],
+  "outboundNotifications.deliveries.failureTimeout": [
+    {
+      "type": 0,
+      "value": "超时"
+    }
+  ],
+  "outboundNotifications.deliveries.noBodyNote": [
+    {
+      "type": 0,
+      "value": "投递记录不保存也不展示消息正文，仅支持重发7天内失败的投递。"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeDelivered": [
+    {
+      "type": 0,
+      "value": "已送达"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeFailed": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomePending": [
+    {
+      "type": 0,
+      "value": "等待中"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeRetrying": [
+    {
+      "type": 0,
+      "value": "重试中"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeSkipped": [
+    {
+      "type": 0,
+      "value": "已跳过"
+    }
+  ],
+  "outboundNotifications.deliveries.redeliveredAnnouncement": [
+    {
+      "type": 0,
+      "value": "已请求重新发送失败的投递。"
+    }
+  ],
+  "outboundNotifications.deliveries.redeliveryTag": [
+    {
+      "type": 0,
+      "value": "重发"
+    }
+  ],
+  "outboundNotifications.deliveries.testTag": [
+    {
+      "type": 0,
+      "value": "测试"
+    }
+  ],
+  "outboundNotifications.deliveries.title": [
+    {
+      "type": 0,
+      "value": "最近投递记录（最多50条 · 不含正文）"
+    }
+  ],
+  "outboundNotifications.error.create": [
+    {
+      "type": 0,
+      "value": "无法创建订阅。"
+    }
+  ],
+  "outboundNotifications.error.delete": [
+    {
+      "type": 0,
+      "value": "无法删除订阅。"
+    }
+  ],
+  "outboundNotifications.error.deliveries": [
+    {
+      "type": 0,
+      "value": "无法加载投递记录。"
+    }
+  ],
+  "outboundNotifications.error.detailBadRequest": [
+    {
+      "type": 0,
+      "value": "服务器拒绝了地址或所选配置，请检查后重试。"
+    }
+  ],
+  "outboundNotifications.error.detailForbidden": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者和管理员可管理外部通知。"
+    }
+  ],
+  "outboundNotifications.error.detailGeneric": [
+    {
+      "type": 0,
+      "value": "请稍后重试。"
+    }
+  ],
+  "outboundNotifications.error.detailNotFound": [
+    {
+      "type": 0,
+      "value": "未找到该订阅或记录，请刷新列表。"
+    }
+  ],
+  "outboundNotifications.error.detailRedeliverDisabled": [
+    {
+      "type": 0,
+      "value": "订阅已暂停，无法重发，请先重新开启订阅。"
+    }
+  ],
+  "outboundNotifications.error.detailTooMany": [
+    {
+      "type": 0,
+      "value": "请求过于频繁，请稍后重试。"
+    }
+  ],
+  "outboundNotifications.error.detailUnauthorized": [
+    {
+      "type": 0,
+      "value": "登录已过期，请重新登录后重试。"
+    }
+  ],
+  "outboundNotifications.error.detailUnverifiedCreate": [
+    {
+      "type": 0,
+      "value": "无法确认订阅是否已创建。由于签名密钥无法再次获取，请刷新列表并删除重复项后重新创建。"
+    }
+  ],
+  "outboundNotifications.error.detailWireShape": [
+    {
+      "type": 0,
+      "value": "无法解析服务器响应，请刷新列表。"
+    }
+  ],
+  "outboundNotifications.error.disable": [
+    {
+      "type": 0,
+      "value": "无法暂停订阅。"
+    }
+  ],
+  "outboundNotifications.error.enable": [
+    {
+      "type": 0,
+      "value": "无法重新开启订阅。"
+    }
+  ],
+  "outboundNotifications.error.load": [
+    {
+      "type": 0,
+      "value": "无法加载订阅列表。"
+    }
+  ],
+  "outboundNotifications.error.redeliver": [
+    {
+      "type": 0,
+      "value": "无法重新发送。"
+    }
+  ],
+  "outboundNotifications.error.rotate": [
+    {
+      "type": 0,
+      "value": "无法重新生成签名密钥。"
+    }
+  ],
+  "outboundNotifications.error.test": [
+    {
+      "type": 0,
+      "value": "无法执行测试发送。"
+    }
+  ],
+  "outboundNotifications.format.discordDetail": [
+    {
+      "type": 0,
+      "value": "仅允许 discord.com/api/webhooks/ 地址，密文存储并仅显示主机与末尾4位，采用固定模板并屏蔽提及提醒。"
+    }
+  ],
+  "outboundNotifications.format.discordHint": [
+    {
+      "type": 0,
+      "value": "仅支持 https://discord.com/api/webhooks/…（不支持 discordapp.com、ptb、canary）。保存后仅显示主机与末尾4位。"
+    }
+  ],
+  "outboundNotifications.format.discordLabel": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "outboundNotifications.format.discordPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://discord.com/api/webhooks/123456789/token"
+    }
+  ],
+  "outboundNotifications.format.label": [
+    {
+      "type": 0,
+      "value": "发送格式"
+    }
+  ],
+  "outboundNotifications.format.noTestNote": [
+    {
+      "type": 1,
+      "value": "format"
+    },
+    {
+      "type": 0,
+      "value": " 格式会直接发到真实频道，因此不支持测试发送和签名密钥轮换。"
+    }
+  ],
+  "outboundNotifications.format.oortDetail": [
+    {
+      "type": 0,
+      "value": "向公开 HTTPS 地址发送签名 JSON（oort.event.v1），支持全部第一阶段事件、测试发送和签名密钥轮换。"
+    }
+  ],
+  "outboundNotifications.format.oortLabel": [
+    {
+      "type": 0,
+      "value": "oort"
+    }
+  ],
+  "outboundNotifications.format.slackDetail": [
+    {
+      "type": 0,
+      "value": "仅允许 hooks.slack.com/services/ 地址，密文存储并仅显示主机与末尾4位，采用固定模板并屏蔽提及提醒。"
+    }
+  ],
+  "outboundNotifications.format.slackHint": [
+    {
+      "type": 0,
+      "value": "仅支持 https://hooks.slack.com/services/…（不支持 slack-gov.com）。保存后仅显示主机与末尾4位。"
+    }
+  ],
+  "outboundNotifications.format.slackLabel": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "outboundNotifications.format.slackPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://hooks.slack.com/services/T000/B000/XXXX"
+    }
+  ],
+  "outboundNotifications.format.unsignedCreatedAnnouncement": [
+    {
+      "type": 0,
+      "value": "已创建 "
+    },
+    {
+      "type": 1,
+      "value": "format"
+    },
+    {
+      "type": 0,
+      "value": " 通知。地址已加密保存，仅显示主机和末尾4位。"
+    }
+  ],
+  "outboundNotifications.intro.scope": [
+    {
+      "type": 0,
+      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestContent": [
+    {
+      "type": 0,
+      "value": "仅按固定模板发送消息正文，不发送消息的全部属性。"
+    }
+  ],
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带事件类型、频道、消息、运行ID和序号。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionContent": [
+    {
+      "type": 0,
+      "value": "按固定模板发送消息正文，不包含被提及成员ID列表。"
+    }
+  ],
+  "outboundNotifications.kind.adapterMentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带事件类型、频道、消息、作者ID和序号。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherContent": [
+    {
+      "type": 0,
+      "value": "仅按固定模板发送事件类型，不发送消息正文和原始内容。"
+    }
+  ],
+  "outboundNotifications.kind.adapterOtherIdentifiers": [
+    {
+      "type": 0,
+      "value": "仅附带事件类型、频道ID和消息ID。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "按固定模板发送前后状态、工具名、退出码和结束原因，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带事件类型、工作会话和频道ID。"
+    }
+  ],
+  "outboundNotifications.kind.approvalRequestContent": [
+    {
+      "type": 0,
+      "value": "发送消息正文与全部消息属性（含被提及成员ID）。"
+    }
+  ],
+  "outboundNotifications.kind.approvalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带消息、频道、作者、运行ID与序号。"
+    }
+  ],
+  "outboundNotifications.kind.approvalRequestLabel": [
+    {
+      "type": 0,
+      "value": "审批请求"
+    }
+  ],
+  "outboundNotifications.kind.approvalResolvedContent": [
+    {
+      "type": 0,
+      "value": "仅发送审批结果，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.approvalResolvedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带审批、消息、频道与处理人ID。"
+    }
+  ],
+  "outboundNotifications.kind.approvalResolvedLabel": [
+    {
+      "type": 0,
+      "value": "审批完成"
+    }
+  ],
+  "outboundNotifications.kind.mentionContent": [
+    {
+      "type": 0,
+      "value": "发送消息正文与被提及成员ID。"
+    }
+  ],
+  "outboundNotifications.kind.mentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带消息、频道、作者、线程、运行ID、消息类型与序号。"
+    }
+  ],
+  "outboundNotifications.kind.mentionLabel": [
+    {
+      "type": 0,
+      "value": "提及"
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedContentIdOnly": [
+    {
+      "type": 0,
+      "value": "仅发送消息ID和序号，默认不含正文。"
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedContentWithBody": [
+    {
+      "type": 0,
+      "value": "随事件发送消息正文（已开启含正文）。"
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带消息、频道、作者ID与序号。"
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedLabel": [
+    {
+      "type": 0,
+      "value": "频道新消息"
+    }
+  ],
+  "outboundNotifications.kind.signalClaimedContent": [
+    {
+      "type": 0,
+      "value": "发送负责人与信号状态，不含原始信号正文。"
+    }
+  ],
+  "outboundNotifications.kind.signalClaimedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带信号、地址与负责人ID。"
+    }
+  ],
+  "outboundNotifications.kind.signalClaimedLabel": [
+    {
+      "type": 0,
+      "value": "信号已认领"
+    }
+  ],
+  "outboundNotifications.kind.signalReceivedContent": [
+    {
+      "type": 0,
+      "value": "发送信号类型、状态、关联任务与PR链接，不含原始信号正文。"
+    }
+  ],
+  "outboundNotifications.kind.signalReceivedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带信号、地址与频道ID。"
+    }
+  ],
+  "outboundNotifications.kind.signalReceivedLabel": [
+    {
+      "type": 0,
+      "value": "收到信号"
+    }
+  ],
+  "outboundNotifications.kind.signalResolvedContent": [
+    {
+      "type": 0,
+      "value": "发送信号结果与关联任务或PR链接，不含原始信号正文。"
+    }
+  ],
+  "outboundNotifications.kind.signalResolvedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带信号、地址与任务ID。"
+    }
+  ],
+  "outboundNotifications.kind.signalResolvedLabel": [
+    {
+      "type": 0,
+      "value": "信号已完成"
+    }
+  ],
+  "outboundNotifications.kind.subscriptionDisabledContent": [
+    {
+      "type": 0,
+      "value": "发送另一条订阅被自动停用的原因，不含正文。"
+    }
+  ],
+  "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带订阅ID。"
+    }
+  ],
+  "outboundNotifications.kind.subscriptionDisabledLabel": [
+    {
+      "type": 0,
+      "value": "其他订阅自动停用"
+    }
+  ],
+  "outboundNotifications.kind.systemSignalPausedContent": [
+    {
+      "type": 0,
+      "value": "发送因连续失败或达到上限而暂停的原因，不含正文。"
+    }
+  ],
+  "outboundNotifications.kind.systemSignalPausedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带地址与频道ID。"
+    }
+  ],
+  "outboundNotifications.kind.systemSignalPausedLabel": [
+    {
+      "type": 0,
+      "value": "信号自动执行暂停"
+    }
+  ],
+  "outboundNotifications.kind.workItemAssignedContent": [
+    {
+      "type": 0,
+      "value": "发送工作项编号与分配状态，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.workItemAssignedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带工作项、负责人与频道ID。"
+    }
+  ],
+  "outboundNotifications.kind.workItemAssignedLabel": [
+    {
+      "type": 0,
+      "value": "分配工作项"
+    }
+  ],
+  "outboundNotifications.kind.workItemClosedContent": [
+    {
+      "type": 0,
+      "value": "发送工作项编号与关闭状态，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.workItemClosedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带工作项、频道与关闭者ID。"
+    }
+  ],
+  "outboundNotifications.kind.workItemClosedLabel": [
+    {
+      "type": 0,
+      "value": "关闭工作项"
+    }
+  ],
+  "outboundNotifications.kind.workItemCreatedContent": [
+    {
+      "type": 0,
+      "value": "发送工作项编号与状态，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.workItemCreatedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带工作项、频道与创建者ID。"
+    }
+  ],
+  "outboundNotifications.kind.workItemCreatedLabel": [
+    {
+      "type": 0,
+      "value": "创建工作项"
+    }
+  ],
+  "outboundNotifications.kind.workStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "发送前后状态、工具名、起止时间、退出码与结束原因，不含消息正文。"
+    }
+  ],
+  "outboundNotifications.kind.workStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "附带工作会话、继承会话、频道、线程与成员ID。"
+    }
+  ],
+  "outboundNotifications.kind.workStatusChangedLabel": [
+    {
+      "type": 0,
+      "value": "任务状态变更"
+    }
+  ],
+  "outboundNotifications.reason.adminAbsent": [
+    {
+      "type": 0,
+      "value": "因私密频道内已无活跃管理员，已自动暂停。"
+    }
+  ],
+  "outboundNotifications.reason.consecutiveFailures": [
+    {
+      "type": 0,
+      "value": "因连续发送失败已自动停用。重新开启后失败次数将归零。"
+    }
+  ],
+  "outboundNotifications.reason.destinationGone": [
+    {
+      "type": 0,
+      "value": "因接收地址已不存在（410/404）而自动停用。"
+    }
+  ],
+  "outboundNotifications.reason.disabledByAdmin": [
+    {
+      "type": 0,
+      "value": "管理员已暂停发送。"
+    }
+  ],
+  "outboundNotifications.reason.needsReview": [
+    {
+      "type": 0,
+      "value": "未记录暂停原因，请重新开启或删除。"
+    }
+  ],
+  "outboundNotifications.reason.ownerOrphaned": [
+    {
+      "type": 0,
+      "value": "创建此通知的管理员已离开频道或失去管理员权限，请其他管理员检查或删除。"
+    }
+  ],
+  "outboundNotifications.reason.server5xx": [
+    {
+      "type": 0,
+      "value": "因接收服务器反复报错已自动停用。重新开启后失败次数将归零。"
+    }
+  ],
+  "outboundNotifications.scope.channelListLabel": [
+    {
+      "type": 0,
+      "value": "选择频道"
+    }
+  ],
+  "outboundNotifications.scope.channelRequiredError": [
+    {
+      "type": 0,
+      "value": "请至少选择一个频道。"
+    }
+  ],
+  "outboundNotifications.scope.channels": [
+    {
+      "type": 0,
+      "value": "选择频道"
+    }
+  ],
+  "outboundNotifications.scope.channelsBadge": [
+    {
+      "type": 0,
+      "value": "频道: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "outboundNotifications.scope.channelsDetail": [
+    {
+      "type": 0,
+      "value": "可多选公开频道，或单选1个您已加入的私密频道。"
+    }
+  ],
+  "outboundNotifications.scope.channelsLoadError": [
+    {
+      "type": 0,
+      "value": "无法确认可访问的频道，已隐藏按频道范围设置的订阅。"
+    }
+  ],
+  "outboundNotifications.scope.channelUnavailableError": [
+    {
+      "type": 0,
+      "value": "已选频道中存在不再可用的频道，请重新检查列表后再选择。"
+    }
+  ],
+  "outboundNotifications.scope.dmExcludedNote": [
+    {
+      "type": 0,
+      "value": "私信、群私信和机密频道不可订阅，不会出现在列表中。"
+    }
+  ],
+  "outboundNotifications.scope.label": [
+    {
+      "type": 0,
+      "value": "发送范围"
+    }
+  ],
+  "outboundNotifications.scope.noEligibleChannels": [
+    {
+      "type": 0,
+      "value": "没有可选择的公开或私密频道。"
+    }
+  ],
+  "outboundNotifications.scope.privateChannelBadge": [
+    {
+      "type": 0,
+      "value": "私密频道: "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "outboundNotifications.scope.privatePreviewNotice": [
+    {
+      "type": 0,
+      "value": "为私密频道绑定通知时，服务器会在频道内发送一行提示（含目标主机）；解除时也会发送提示。"
+    }
+  ],
+  "outboundNotifications.scope.privateSingleNote": [
+    {
+      "type": 0,
+      "value": "私密频道只能单独订阅，不能与其他频道混选。"
+    }
+  ],
+  "outboundNotifications.scope.privateTag": [
+    {
+      "type": 0,
+      "value": "私密"
+    }
+  ],
+  "outboundNotifications.scope.publicTag": [
+    {
+      "type": 0,
+      "value": "公开"
+    }
+  ],
+  "outboundNotifications.scope.workspace": [
+    {
+      "type": 0,
+      "value": "整个工作区"
+    }
+  ],
+  "outboundNotifications.scope.workspaceBadge": [
+    {
+      "type": 0,
+      "value": "整个工作区（公开频道）"
+    }
+  ],
+  "outboundNotifications.scope.workspaceDetail": [
+    {
+      "type": 0,
+      "value": "仅发送公开频道与工作区级事件，不含私密频道、私信和机密频道。"
+    }
+  ],
+  "outboundNotifications.scope.workspaceOnlyServerNote": [
+    {
+      "type": 0,
+      "value": "当前服务器仅支持整个工作区（公开频道）范围和3种核心事件类型。"
+    }
+  ],
+  "outboundNotifications.secret.overlapNote": [
+    {
+      "type": 0,
+      "value": "24小时内将同时发送新旧两个签名（密钥本身不会被发送），更新接收端后再关闭此卡片。"
+    }
+  ],
+  "outboundNotifications.secret.overlapUntil": [
+    {
+      "type": 0,
+      "value": "旧密钥并行截止"
+    }
+  ],
+  "outboundNotifications.secret.rotatedLead": [
+    {
+      "type": 0,
+      "value": "已生成新的签名密钥，仅在此显示一次，请立即保存。"
+    }
+  ],
+  "outboundNotifications.status.autoDisabled": [
+    {
+      "type": 0,
+      "value": "自动停用"
+    }
+  ],
+  "outboundNotifications.status.disabledByAdmin": [
+    {
+      "type": 0,
+      "value": "管理员已暂停"
+    }
+  ],
+  "outboundNotifications.status.enabled": [
+    {
+      "type": 0,
+      "value": "启用中"
+    }
+  ],
+  "outboundNotifications.status.failureStreak": [
+    {
+      "type": 0,
+      "value": "连续发送失败 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "outboundNotifications.status.needsReview": [
+    {
+      "type": 0,
+      "value": "需要检查"
+    }
+  ],
+  "outboundNotifications.status.ownerOrphaned": [
+    {
+      "type": 0,
+      "value": "无负责人"
+    }
+  ],
+  "outboundNotifications.test.durationMs": [
+    {
+      "type": 1,
+      "value": "ms"
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "outboundNotifications.test.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "outboundNotifications.test.noDuration": [
+    {
+      "type": 0,
+      "value": "未测量"
+    }
+  ],
+  "outboundNotifications.test.noStatus": [
+    {
+      "type": 0,
+      "value": "无响应"
+    }
+  ],
+  "outboundNotifications.test.pending": [
+    {
+      "type": 0,
+      "value": "已发送测试请求，响应较慢，请在投递记录中查看最终状态。"
+    }
+  ],
+  "outboundNotifications.test.result": [
+    {
+      "type": 0,
+      "value": "测试结果："
+    },
+    {
+      "type": 1,
+      "value": "outcome"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "outboundNotifications.url.credentials": [
+    {
+      "type": 0,
+      "value": "请勿在地址中包含用户名或密码，接收端认证请使用签名密钥。"
+    }
+  ],
+  "outboundNotifications.url.discordHost": [
+    {
+      "type": 0,
+      "value": "Discord 格式仅允许 https://discord.com/api/webhooks/… 地址。"
+    }
+  ],
+  "outboundNotifications.url.empty": [
+    {
+      "type": 0,
+      "value": "请输入接收地址。"
+    }
+  ],
+  "outboundNotifications.url.fragment": [
+    {
+      "type": 0,
+      "value": "HTTP 请求不会发送 # 后的片段，请移除 #。"
+    }
+  ],
+  "outboundNotifications.url.scheme": [
+    {
+      "type": 0,
+      "value": "仅允许 https:// 或 http:// 开头，生产环境仅接受公开 https 地址。"
+    }
+  ],
+  "outboundNotifications.url.slackHost": [
+    {
+      "type": 0,
+      "value": "Slack 格式仅允许 https://hooks.slack.com/services/… 地址。"
+    }
+  ],
+  "outboundNotifications.url.tooLong": [
+    {
+      "type": 0,
+      "value": "地址不能超过 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " 字节。"
+    }
+  ],
+  "outboundNotifications.url.unparsable": [
+    {
+      "type": 0,
+      "value": "无法解析地址，请按 https://hooks.example.com/oort 格式输入。"
+    }
+  ],
+  "outboundNotifications.url.useDiscordFormat": [
+    {
+      "type": 0,
+      "value": "填写 Discord Webhook 地址前，请先将发送格式切换为 Discord。"
+    }
+  ],
+  "outboundNotifications.url.useSlackFormat": [
+    {
+      "type": 0,
+      "value": "填写 Slack Webhook 地址前，请先将发送格式切换为 Slack。"
+    }
+  ],
   "presence.pauseUntil.durationLabel": [
     {
       "type": 0,

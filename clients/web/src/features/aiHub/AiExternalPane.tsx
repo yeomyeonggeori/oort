@@ -428,7 +428,7 @@ export function AiExternalPane({ offline, workspaceId, memberId }: PaneProps) {
         path="outgoing"
         element={
           <Detail id="outgoing">
-            <EventSubscriptionSection workspaceId={workspaceId} offline={offline} />
+            <EventSubscriptionSection workspaceId={workspaceId} memberId={memberId} offline={offline} />
           </Detail>
         }
       />

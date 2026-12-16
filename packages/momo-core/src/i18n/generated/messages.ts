@@ -4329,6 +4329,175 @@ export const messageKeys = [
   "onboarding.workspaceProfile.title",
   "onboarding.workspaceProfile.troubleLine",
   "onboarding.workspaceProfile.workspaceName",
+  "outboundNotifications.action.deliveries",
+  "outboundNotifications.action.hideDeliveries",
+  "outboundNotifications.action.pause",
+  "outboundNotifications.action.pausing",
+  "outboundNotifications.action.redeliver",
+  "outboundNotifications.action.redelivering",
+  "outboundNotifications.action.resume",
+  "outboundNotifications.action.resuming",
+  "outboundNotifications.action.rotate",
+  "outboundNotifications.action.rotateConfirm",
+  "outboundNotifications.action.rotateQuestion",
+  "outboundNotifications.action.rotating",
+  "outboundNotifications.action.test",
+  "outboundNotifications.action.testing",
+  "outboundNotifications.body.badge",
+  "outboundNotifications.body.enableNotice",
+  "outboundNotifications.body.toggleHint",
+  "outboundNotifications.body.toggleLabel",
+  "outboundNotifications.deliveries.attempts",
+  "outboundNotifications.deliveries.disabledRedeliverNote",
+  "outboundNotifications.deliveries.empty",
+  "outboundNotifications.deliveries.failureClientError",
+  "outboundNotifications.deliveries.failureConnect",
+  "outboundNotifications.deliveries.failureGone",
+  "outboundNotifications.deliveries.failureRateLimited",
+  "outboundNotifications.deliveries.failureRefused",
+  "outboundNotifications.deliveries.failureServerError",
+  "outboundNotifications.deliveries.failureTimeout",
+  "outboundNotifications.deliveries.noBodyNote",
+  "outboundNotifications.deliveries.outcomeDelivered",
+  "outboundNotifications.deliveries.outcomeFailed",
+  "outboundNotifications.deliveries.outcomePending",
+  "outboundNotifications.deliveries.outcomeRetrying",
+  "outboundNotifications.deliveries.outcomeSkipped",
+  "outboundNotifications.deliveries.redeliveredAnnouncement",
+  "outboundNotifications.deliveries.redeliveryTag",
+  "outboundNotifications.deliveries.testTag",
+  "outboundNotifications.deliveries.title",
+  "outboundNotifications.error.create",
+  "outboundNotifications.error.delete",
+  "outboundNotifications.error.deliveries",
+  "outboundNotifications.error.detailBadRequest",
+  "outboundNotifications.error.detailForbidden",
+  "outboundNotifications.error.detailGeneric",
+  "outboundNotifications.error.detailNotFound",
+  "outboundNotifications.error.detailRedeliverDisabled",
+  "outboundNotifications.error.detailTooMany",
+  "outboundNotifications.error.detailUnauthorized",
+  "outboundNotifications.error.detailUnverifiedCreate",
+  "outboundNotifications.error.detailWireShape",
+  "outboundNotifications.error.disable",
+  "outboundNotifications.error.enable",
+  "outboundNotifications.error.load",
+  "outboundNotifications.error.redeliver",
+  "outboundNotifications.error.rotate",
+  "outboundNotifications.error.test",
+  "outboundNotifications.format.discordDetail",
+  "outboundNotifications.format.discordHint",
+  "outboundNotifications.format.discordLabel",
+  "outboundNotifications.format.discordPlaceholder",
+  "outboundNotifications.format.label",
+  "outboundNotifications.format.noTestNote",
+  "outboundNotifications.format.oortDetail",
+  "outboundNotifications.format.oortLabel",
+  "outboundNotifications.format.slackDetail",
+  "outboundNotifications.format.slackHint",
+  "outboundNotifications.format.slackLabel",
+  "outboundNotifications.format.slackPlaceholder",
+  "outboundNotifications.format.unsignedCreatedAnnouncement",
+  "outboundNotifications.intro.scope",
+  "outboundNotifications.kind.adapterApprovalRequestContent",
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers",
+  "outboundNotifications.kind.adapterMentionContent",
+  "outboundNotifications.kind.adapterMentionIdentifiers",
+  "outboundNotifications.kind.adapterOtherContent",
+  "outboundNotifications.kind.adapterOtherIdentifiers",
+  "outboundNotifications.kind.adapterWorkStatusChangedContent",
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers",
+  "outboundNotifications.kind.approvalRequestContent",
+  "outboundNotifications.kind.approvalRequestIdentifiers",
+  "outboundNotifications.kind.approvalRequestLabel",
+  "outboundNotifications.kind.approvalResolvedContent",
+  "outboundNotifications.kind.approvalResolvedIdentifiers",
+  "outboundNotifications.kind.approvalResolvedLabel",
+  "outboundNotifications.kind.mentionContent",
+  "outboundNotifications.kind.mentionIdentifiers",
+  "outboundNotifications.kind.mentionLabel",
+  "outboundNotifications.kind.messageCreatedContentIdOnly",
+  "outboundNotifications.kind.messageCreatedContentWithBody",
+  "outboundNotifications.kind.messageCreatedIdentifiers",
+  "outboundNotifications.kind.messageCreatedLabel",
+  "outboundNotifications.kind.signalClaimedContent",
+  "outboundNotifications.kind.signalClaimedIdentifiers",
+  "outboundNotifications.kind.signalClaimedLabel",
+  "outboundNotifications.kind.signalReceivedContent",
+  "outboundNotifications.kind.signalReceivedIdentifiers",
+  "outboundNotifications.kind.signalReceivedLabel",
+  "outboundNotifications.kind.signalResolvedContent",
+  "outboundNotifications.kind.signalResolvedIdentifiers",
+  "outboundNotifications.kind.signalResolvedLabel",
+  "outboundNotifications.kind.subscriptionDisabledContent",
+  "outboundNotifications.kind.subscriptionDisabledIdentifiers",
+  "outboundNotifications.kind.subscriptionDisabledLabel",
+  "outboundNotifications.kind.systemSignalPausedContent",
+  "outboundNotifications.kind.systemSignalPausedIdentifiers",
+  "outboundNotifications.kind.systemSignalPausedLabel",
+  "outboundNotifications.kind.workItemAssignedContent",
+  "outboundNotifications.kind.workItemAssignedIdentifiers",
+  "outboundNotifications.kind.workItemAssignedLabel",
+  "outboundNotifications.kind.workItemClosedContent",
+  "outboundNotifications.kind.workItemClosedIdentifiers",
+  "outboundNotifications.kind.workItemClosedLabel",
+  "outboundNotifications.kind.workItemCreatedContent",
+  "outboundNotifications.kind.workItemCreatedIdentifiers",
+  "outboundNotifications.kind.workItemCreatedLabel",
+  "outboundNotifications.kind.workStatusChangedContent",
+  "outboundNotifications.kind.workStatusChangedIdentifiers",
+  "outboundNotifications.kind.workStatusChangedLabel",
+  "outboundNotifications.reason.adminAbsent",
+  "outboundNotifications.reason.consecutiveFailures",
+  "outboundNotifications.reason.destinationGone",
+  "outboundNotifications.reason.disabledByAdmin",
+  "outboundNotifications.reason.needsReview",
+  "outboundNotifications.reason.ownerOrphaned",
+  "outboundNotifications.reason.server5xx",
+  "outboundNotifications.scope.channelListLabel",
+  "outboundNotifications.scope.channelRequiredError",
+  "outboundNotifications.scope.channels",
+  "outboundNotifications.scope.channelsBadge",
+  "outboundNotifications.scope.channelsDetail",
+  "outboundNotifications.scope.channelsLoadError",
+  "outboundNotifications.scope.channelUnavailableError",
+  "outboundNotifications.scope.dmExcludedNote",
+  "outboundNotifications.scope.label",
+  "outboundNotifications.scope.noEligibleChannels",
+  "outboundNotifications.scope.privateChannelBadge",
+  "outboundNotifications.scope.privatePreviewNotice",
+  "outboundNotifications.scope.privateSingleNote",
+  "outboundNotifications.scope.privateTag",
+  "outboundNotifications.scope.publicTag",
+  "outboundNotifications.scope.workspace",
+  "outboundNotifications.scope.workspaceBadge",
+  "outboundNotifications.scope.workspaceDetail",
+  "outboundNotifications.scope.workspaceOnlyServerNote",
+  "outboundNotifications.secret.overlapNote",
+  "outboundNotifications.secret.overlapUntil",
+  "outboundNotifications.secret.rotatedLead",
+  "outboundNotifications.status.autoDisabled",
+  "outboundNotifications.status.disabledByAdmin",
+  "outboundNotifications.status.enabled",
+  "outboundNotifications.status.failureStreak",
+  "outboundNotifications.status.needsReview",
+  "outboundNotifications.status.ownerOrphaned",
+  "outboundNotifications.test.durationMs",
+  "outboundNotifications.test.httpStatus",
+  "outboundNotifications.test.noDuration",
+  "outboundNotifications.test.noStatus",
+  "outboundNotifications.test.pending",
+  "outboundNotifications.test.result",
+  "outboundNotifications.url.credentials",
+  "outboundNotifications.url.discordHost",
+  "outboundNotifications.url.empty",
+  "outboundNotifications.url.fragment",
+  "outboundNotifications.url.scheme",
+  "outboundNotifications.url.slackHost",
+  "outboundNotifications.url.tooLong",
+  "outboundNotifications.url.unparsable",
+  "outboundNotifications.url.useDiscordFormat",
+  "outboundNotifications.url.useSlackFormat",
   "presence.dnd.hint",
   "presence.dnd.hintPick",
   "presence.menu.cardLabel",
@@ -13920,6 +14089,197 @@ export const argumentSpecs = {
   "onboarding.workspaceProfile.title": {},
   "onboarding.workspaceProfile.troubleLine": {},
   "onboarding.workspaceProfile.workspaceName": {},
+  "outboundNotifications.action.deliveries": {},
+  "outboundNotifications.action.hideDeliveries": {},
+  "outboundNotifications.action.pause": {},
+  "outboundNotifications.action.pausing": {},
+  "outboundNotifications.action.redeliver": {},
+  "outboundNotifications.action.redelivering": {},
+  "outboundNotifications.action.resume": {},
+  "outboundNotifications.action.resuming": {},
+  "outboundNotifications.action.rotate": {},
+  "outboundNotifications.action.rotateConfirm": {},
+  "outboundNotifications.action.rotateQuestion": {},
+  "outboundNotifications.action.rotating": {},
+  "outboundNotifications.action.test": {},
+  "outboundNotifications.action.testing": {},
+  "outboundNotifications.body.badge": {},
+  "outboundNotifications.body.enableNotice": {},
+  "outboundNotifications.body.toggleHint": {},
+  "outboundNotifications.body.toggleLabel": {},
+  "outboundNotifications.deliveries.attempts": {
+    "count": "string"
+  },
+  "outboundNotifications.deliveries.disabledRedeliverNote": {},
+  "outboundNotifications.deliveries.empty": {},
+  "outboundNotifications.deliveries.failureClientError": {},
+  "outboundNotifications.deliveries.failureConnect": {},
+  "outboundNotifications.deliveries.failureGone": {},
+  "outboundNotifications.deliveries.failureRateLimited": {},
+  "outboundNotifications.deliveries.failureRefused": {},
+  "outboundNotifications.deliveries.failureServerError": {},
+  "outboundNotifications.deliveries.failureTimeout": {},
+  "outboundNotifications.deliveries.noBodyNote": {},
+  "outboundNotifications.deliveries.outcomeDelivered": {},
+  "outboundNotifications.deliveries.outcomeFailed": {},
+  "outboundNotifications.deliveries.outcomePending": {},
+  "outboundNotifications.deliveries.outcomeRetrying": {},
+  "outboundNotifications.deliveries.outcomeSkipped": {},
+  "outboundNotifications.deliveries.redeliveredAnnouncement": {},
+  "outboundNotifications.deliveries.redeliveryTag": {},
+  "outboundNotifications.deliveries.testTag": {},
+  "outboundNotifications.deliveries.title": {},
+  "outboundNotifications.error.create": {},
+  "outboundNotifications.error.delete": {},
+  "outboundNotifications.error.deliveries": {},
+  "outboundNotifications.error.detailBadRequest": {},
+  "outboundNotifications.error.detailForbidden": {},
+  "outboundNotifications.error.detailGeneric": {},
+  "outboundNotifications.error.detailNotFound": {},
+  "outboundNotifications.error.detailRedeliverDisabled": {},
+  "outboundNotifications.error.detailTooMany": {},
+  "outboundNotifications.error.detailUnauthorized": {},
+  "outboundNotifications.error.detailUnverifiedCreate": {},
+  "outboundNotifications.error.detailWireShape": {},
+  "outboundNotifications.error.disable": {},
+  "outboundNotifications.error.enable": {},
+  "outboundNotifications.error.load": {},
+  "outboundNotifications.error.redeliver": {},
+  "outboundNotifications.error.rotate": {},
+  "outboundNotifications.error.test": {},
+  "outboundNotifications.format.discordDetail": {},
+  "outboundNotifications.format.discordHint": {},
+  "outboundNotifications.format.discordLabel": {},
+  "outboundNotifications.format.discordPlaceholder": {},
+  "outboundNotifications.format.label": {},
+  "outboundNotifications.format.noTestNote": {
+    "format": "string"
+  },
+  "outboundNotifications.format.oortDetail": {},
+  "outboundNotifications.format.oortLabel": {},
+  "outboundNotifications.format.slackDetail": {},
+  "outboundNotifications.format.slackHint": {},
+  "outboundNotifications.format.slackLabel": {},
+  "outboundNotifications.format.slackPlaceholder": {},
+  "outboundNotifications.format.unsignedCreatedAnnouncement": {
+    "format": "string"
+  },
+  "outboundNotifications.intro.scope": {},
+  "outboundNotifications.kind.adapterApprovalRequestContent": {},
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": {},
+  "outboundNotifications.kind.adapterMentionContent": {},
+  "outboundNotifications.kind.adapterMentionIdentifiers": {},
+  "outboundNotifications.kind.adapterOtherContent": {},
+  "outboundNotifications.kind.adapterOtherIdentifiers": {},
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": {},
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": {},
+  "outboundNotifications.kind.approvalRequestContent": {},
+  "outboundNotifications.kind.approvalRequestIdentifiers": {},
+  "outboundNotifications.kind.approvalRequestLabel": {},
+  "outboundNotifications.kind.approvalResolvedContent": {},
+  "outboundNotifications.kind.approvalResolvedIdentifiers": {},
+  "outboundNotifications.kind.approvalResolvedLabel": {},
+  "outboundNotifications.kind.mentionContent": {},
+  "outboundNotifications.kind.mentionIdentifiers": {},
+  "outboundNotifications.kind.mentionLabel": {},
+  "outboundNotifications.kind.messageCreatedContentIdOnly": {},
+  "outboundNotifications.kind.messageCreatedContentWithBody": {},
+  "outboundNotifications.kind.messageCreatedIdentifiers": {},
+  "outboundNotifications.kind.messageCreatedLabel": {},
+  "outboundNotifications.kind.signalClaimedContent": {},
+  "outboundNotifications.kind.signalClaimedIdentifiers": {},
+  "outboundNotifications.kind.signalClaimedLabel": {},
+  "outboundNotifications.kind.signalReceivedContent": {},
+  "outboundNotifications.kind.signalReceivedIdentifiers": {},
+  "outboundNotifications.kind.signalReceivedLabel": {},
+  "outboundNotifications.kind.signalResolvedContent": {},
+  "outboundNotifications.kind.signalResolvedIdentifiers": {},
+  "outboundNotifications.kind.signalResolvedLabel": {},
+  "outboundNotifications.kind.subscriptionDisabledContent": {},
+  "outboundNotifications.kind.subscriptionDisabledIdentifiers": {},
+  "outboundNotifications.kind.subscriptionDisabledLabel": {},
+  "outboundNotifications.kind.systemSignalPausedContent": {},
+  "outboundNotifications.kind.systemSignalPausedIdentifiers": {},
+  "outboundNotifications.kind.systemSignalPausedLabel": {},
+  "outboundNotifications.kind.workItemAssignedContent": {},
+  "outboundNotifications.kind.workItemAssignedIdentifiers": {},
+  "outboundNotifications.kind.workItemAssignedLabel": {},
+  "outboundNotifications.kind.workItemClosedContent": {},
+  "outboundNotifications.kind.workItemClosedIdentifiers": {},
+  "outboundNotifications.kind.workItemClosedLabel": {},
+  "outboundNotifications.kind.workItemCreatedContent": {},
+  "outboundNotifications.kind.workItemCreatedIdentifiers": {},
+  "outboundNotifications.kind.workItemCreatedLabel": {},
+  "outboundNotifications.kind.workStatusChangedContent": {},
+  "outboundNotifications.kind.workStatusChangedIdentifiers": {},
+  "outboundNotifications.kind.workStatusChangedLabel": {},
+  "outboundNotifications.reason.adminAbsent": {},
+  "outboundNotifications.reason.consecutiveFailures": {},
+  "outboundNotifications.reason.destinationGone": {},
+  "outboundNotifications.reason.disabledByAdmin": {},
+  "outboundNotifications.reason.needsReview": {},
+  "outboundNotifications.reason.ownerOrphaned": {},
+  "outboundNotifications.reason.server5xx": {},
+  "outboundNotifications.scope.channelListLabel": {},
+  "outboundNotifications.scope.channelRequiredError": {},
+  "outboundNotifications.scope.channels": {},
+  "outboundNotifications.scope.channelsBadge": {
+    "channels": "string"
+  },
+  "outboundNotifications.scope.channelsDetail": {},
+  "outboundNotifications.scope.channelsLoadError": {},
+  "outboundNotifications.scope.channelUnavailableError": {},
+  "outboundNotifications.scope.dmExcludedNote": {},
+  "outboundNotifications.scope.label": {},
+  "outboundNotifications.scope.noEligibleChannels": {},
+  "outboundNotifications.scope.privateChannelBadge": {
+    "channel": "string"
+  },
+  "outboundNotifications.scope.privatePreviewNotice": {},
+  "outboundNotifications.scope.privateSingleNote": {},
+  "outboundNotifications.scope.privateTag": {},
+  "outboundNotifications.scope.publicTag": {},
+  "outboundNotifications.scope.workspace": {},
+  "outboundNotifications.scope.workspaceBadge": {},
+  "outboundNotifications.scope.workspaceDetail": {},
+  "outboundNotifications.scope.workspaceOnlyServerNote": {},
+  "outboundNotifications.secret.overlapNote": {},
+  "outboundNotifications.secret.overlapUntil": {},
+  "outboundNotifications.secret.rotatedLead": {},
+  "outboundNotifications.status.autoDisabled": {},
+  "outboundNotifications.status.disabledByAdmin": {},
+  "outboundNotifications.status.enabled": {},
+  "outboundNotifications.status.failureStreak": {
+    "count": "string"
+  },
+  "outboundNotifications.status.needsReview": {},
+  "outboundNotifications.status.ownerOrphaned": {},
+  "outboundNotifications.test.durationMs": {
+    "ms": "string"
+  },
+  "outboundNotifications.test.httpStatus": {
+    "code": "string"
+  },
+  "outboundNotifications.test.noDuration": {},
+  "outboundNotifications.test.noStatus": {},
+  "outboundNotifications.test.pending": {},
+  "outboundNotifications.test.result": {
+    "duration": "string",
+    "outcome": "string",
+    "status": "string"
+  },
+  "outboundNotifications.url.credentials": {},
+  "outboundNotifications.url.discordHost": {},
+  "outboundNotifications.url.empty": {},
+  "outboundNotifications.url.fragment": {},
+  "outboundNotifications.url.scheme": {},
+  "outboundNotifications.url.slackHost": {},
+  "outboundNotifications.url.tooLong": {
+    "max": "string"
+  },
+  "outboundNotifications.url.unparsable": {},
+  "outboundNotifications.url.useDiscordFormat": {},
+  "outboundNotifications.url.useSlackFormat": {},
   "presence.dnd.hint": {},
   "presence.dnd.hintPick": {},
   "presence.menu.cardLabel": {
@@ -23388,6 +23748,175 @@ export interface MessageArgs {
   "onboarding.workspaceProfile.title": Record<string, never>;
   "onboarding.workspaceProfile.troubleLine": Record<string, never>;
   "onboarding.workspaceProfile.workspaceName": Record<string, never>;
+  "outboundNotifications.action.deliveries": Record<string, never>;
+  "outboundNotifications.action.hideDeliveries": Record<string, never>;
+  "outboundNotifications.action.pause": Record<string, never>;
+  "outboundNotifications.action.pausing": Record<string, never>;
+  "outboundNotifications.action.redeliver": Record<string, never>;
+  "outboundNotifications.action.redelivering": Record<string, never>;
+  "outboundNotifications.action.resume": Record<string, never>;
+  "outboundNotifications.action.resuming": Record<string, never>;
+  "outboundNotifications.action.rotate": Record<string, never>;
+  "outboundNotifications.action.rotateConfirm": Record<string, never>;
+  "outboundNotifications.action.rotateQuestion": Record<string, never>;
+  "outboundNotifications.action.rotating": Record<string, never>;
+  "outboundNotifications.action.test": Record<string, never>;
+  "outboundNotifications.action.testing": Record<string, never>;
+  "outboundNotifications.body.badge": Record<string, never>;
+  "outboundNotifications.body.enableNotice": Record<string, never>;
+  "outboundNotifications.body.toggleHint": Record<string, never>;
+  "outboundNotifications.body.toggleLabel": Record<string, never>;
+  "outboundNotifications.deliveries.attempts": { count: string };
+  "outboundNotifications.deliveries.disabledRedeliverNote": Record<string, never>;
+  "outboundNotifications.deliveries.empty": Record<string, never>;
+  "outboundNotifications.deliveries.failureClientError": Record<string, never>;
+  "outboundNotifications.deliveries.failureConnect": Record<string, never>;
+  "outboundNotifications.deliveries.failureGone": Record<string, never>;
+  "outboundNotifications.deliveries.failureRateLimited": Record<string, never>;
+  "outboundNotifications.deliveries.failureRefused": Record<string, never>;
+  "outboundNotifications.deliveries.failureServerError": Record<string, never>;
+  "outboundNotifications.deliveries.failureTimeout": Record<string, never>;
+  "outboundNotifications.deliveries.noBodyNote": Record<string, never>;
+  "outboundNotifications.deliveries.outcomeDelivered": Record<string, never>;
+  "outboundNotifications.deliveries.outcomeFailed": Record<string, never>;
+  "outboundNotifications.deliveries.outcomePending": Record<string, never>;
+  "outboundNotifications.deliveries.outcomeRetrying": Record<string, never>;
+  "outboundNotifications.deliveries.outcomeSkipped": Record<string, never>;
+  "outboundNotifications.deliveries.redeliveredAnnouncement": Record<string, never>;
+  "outboundNotifications.deliveries.redeliveryTag": Record<string, never>;
+  "outboundNotifications.deliveries.testTag": Record<string, never>;
+  "outboundNotifications.deliveries.title": Record<string, never>;
+  "outboundNotifications.error.create": Record<string, never>;
+  "outboundNotifications.error.delete": Record<string, never>;
+  "outboundNotifications.error.deliveries": Record<string, never>;
+  "outboundNotifications.error.detailBadRequest": Record<string, never>;
+  "outboundNotifications.error.detailForbidden": Record<string, never>;
+  "outboundNotifications.error.detailGeneric": Record<string, never>;
+  "outboundNotifications.error.detailNotFound": Record<string, never>;
+  "outboundNotifications.error.detailRedeliverDisabled": Record<string, never>;
+  "outboundNotifications.error.detailTooMany": Record<string, never>;
+  "outboundNotifications.error.detailUnauthorized": Record<string, never>;
+  "outboundNotifications.error.detailUnverifiedCreate": Record<string, never>;
+  "outboundNotifications.error.detailWireShape": Record<string, never>;
+  "outboundNotifications.error.disable": Record<string, never>;
+  "outboundNotifications.error.enable": Record<string, never>;
+  "outboundNotifications.error.load": Record<string, never>;
+  "outboundNotifications.error.redeliver": Record<string, never>;
+  "outboundNotifications.error.rotate": Record<string, never>;
+  "outboundNotifications.error.test": Record<string, never>;
+  "outboundNotifications.format.discordDetail": Record<string, never>;
+  "outboundNotifications.format.discordHint": Record<string, never>;
+  "outboundNotifications.format.discordLabel": Record<string, never>;
+  "outboundNotifications.format.discordPlaceholder": Record<string, never>;
+  "outboundNotifications.format.label": Record<string, never>;
+  "outboundNotifications.format.noTestNote": { format: string };
+  "outboundNotifications.format.oortDetail": Record<string, never>;
+  "outboundNotifications.format.oortLabel": Record<string, never>;
+  "outboundNotifications.format.slackDetail": Record<string, never>;
+  "outboundNotifications.format.slackHint": Record<string, never>;
+  "outboundNotifications.format.slackLabel": Record<string, never>;
+  "outboundNotifications.format.slackPlaceholder": Record<string, never>;
+  "outboundNotifications.format.unsignedCreatedAnnouncement": { format: string };
+  "outboundNotifications.intro.scope": Record<string, never>;
+  "outboundNotifications.kind.adapterApprovalRequestContent": Record<string, never>;
+  "outboundNotifications.kind.adapterApprovalRequestIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.adapterMentionContent": Record<string, never>;
+  "outboundNotifications.kind.adapterMentionIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.adapterOtherContent": Record<string, never>;
+  "outboundNotifications.kind.adapterOtherIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.adapterWorkStatusChangedContent": Record<string, never>;
+  "outboundNotifications.kind.adapterWorkStatusChangedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.approvalRequestContent": Record<string, never>;
+  "outboundNotifications.kind.approvalRequestIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.approvalRequestLabel": Record<string, never>;
+  "outboundNotifications.kind.approvalResolvedContent": Record<string, never>;
+  "outboundNotifications.kind.approvalResolvedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.approvalResolvedLabel": Record<string, never>;
+  "outboundNotifications.kind.mentionContent": Record<string, never>;
+  "outboundNotifications.kind.mentionIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.mentionLabel": Record<string, never>;
+  "outboundNotifications.kind.messageCreatedContentIdOnly": Record<string, never>;
+  "outboundNotifications.kind.messageCreatedContentWithBody": Record<string, never>;
+  "outboundNotifications.kind.messageCreatedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.messageCreatedLabel": Record<string, never>;
+  "outboundNotifications.kind.signalClaimedContent": Record<string, never>;
+  "outboundNotifications.kind.signalClaimedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.signalClaimedLabel": Record<string, never>;
+  "outboundNotifications.kind.signalReceivedContent": Record<string, never>;
+  "outboundNotifications.kind.signalReceivedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.signalReceivedLabel": Record<string, never>;
+  "outboundNotifications.kind.signalResolvedContent": Record<string, never>;
+  "outboundNotifications.kind.signalResolvedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.signalResolvedLabel": Record<string, never>;
+  "outboundNotifications.kind.subscriptionDisabledContent": Record<string, never>;
+  "outboundNotifications.kind.subscriptionDisabledIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.subscriptionDisabledLabel": Record<string, never>;
+  "outboundNotifications.kind.systemSignalPausedContent": Record<string, never>;
+  "outboundNotifications.kind.systemSignalPausedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.systemSignalPausedLabel": Record<string, never>;
+  "outboundNotifications.kind.workItemAssignedContent": Record<string, never>;
+  "outboundNotifications.kind.workItemAssignedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.workItemAssignedLabel": Record<string, never>;
+  "outboundNotifications.kind.workItemClosedContent": Record<string, never>;
+  "outboundNotifications.kind.workItemClosedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.workItemClosedLabel": Record<string, never>;
+  "outboundNotifications.kind.workItemCreatedContent": Record<string, never>;
+  "outboundNotifications.kind.workItemCreatedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.workItemCreatedLabel": Record<string, never>;
+  "outboundNotifications.kind.workStatusChangedContent": Record<string, never>;
+  "outboundNotifications.kind.workStatusChangedIdentifiers": Record<string, never>;
+  "outboundNotifications.kind.workStatusChangedLabel": Record<string, never>;
+  "outboundNotifications.reason.adminAbsent": Record<string, never>;
+  "outboundNotifications.reason.consecutiveFailures": Record<string, never>;
+  "outboundNotifications.reason.destinationGone": Record<string, never>;
+  "outboundNotifications.reason.disabledByAdmin": Record<string, never>;
+  "outboundNotifications.reason.needsReview": Record<string, never>;
+  "outboundNotifications.reason.ownerOrphaned": Record<string, never>;
+  "outboundNotifications.reason.server5xx": Record<string, never>;
+  "outboundNotifications.scope.channelListLabel": Record<string, never>;
+  "outboundNotifications.scope.channelRequiredError": Record<string, never>;
+  "outboundNotifications.scope.channels": Record<string, never>;
+  "outboundNotifications.scope.channelsBadge": { channels: string };
+  "outboundNotifications.scope.channelsDetail": Record<string, never>;
+  "outboundNotifications.scope.channelsLoadError": Record<string, never>;
+  "outboundNotifications.scope.channelUnavailableError": Record<string, never>;
+  "outboundNotifications.scope.dmExcludedNote": Record<string, never>;
+  "outboundNotifications.scope.label": Record<string, never>;
+  "outboundNotifications.scope.noEligibleChannels": Record<string, never>;
+  "outboundNotifications.scope.privateChannelBadge": { channel: string };
+  "outboundNotifications.scope.privatePreviewNotice": Record<string, never>;
+  "outboundNotifications.scope.privateSingleNote": Record<string, never>;
+  "outboundNotifications.scope.privateTag": Record<string, never>;
+  "outboundNotifications.scope.publicTag": Record<string, never>;
+  "outboundNotifications.scope.workspace": Record<string, never>;
+  "outboundNotifications.scope.workspaceBadge": Record<string, never>;
+  "outboundNotifications.scope.workspaceDetail": Record<string, never>;
+  "outboundNotifications.scope.workspaceOnlyServerNote": Record<string, never>;
+  "outboundNotifications.secret.overlapNote": Record<string, never>;
+  "outboundNotifications.secret.overlapUntil": Record<string, never>;
+  "outboundNotifications.secret.rotatedLead": Record<string, never>;
+  "outboundNotifications.status.autoDisabled": Record<string, never>;
+  "outboundNotifications.status.disabledByAdmin": Record<string, never>;
+  "outboundNotifications.status.enabled": Record<string, never>;
+  "outboundNotifications.status.failureStreak": { count: string };
+  "outboundNotifications.status.needsReview": Record<string, never>;
+  "outboundNotifications.status.ownerOrphaned": Record<string, never>;
+  "outboundNotifications.test.durationMs": { ms: string };
+  "outboundNotifications.test.httpStatus": { code: string };
+  "outboundNotifications.test.noDuration": Record<string, never>;
+  "outboundNotifications.test.noStatus": Record<string, never>;
+  "outboundNotifications.test.pending": Record<string, never>;
+  "outboundNotifications.test.result": { duration: string; outcome: string; status: string };
+  "outboundNotifications.url.credentials": Record<string, never>;
+  "outboundNotifications.url.discordHost": Record<string, never>;
+  "outboundNotifications.url.empty": Record<string, never>;
+  "outboundNotifications.url.fragment": Record<string, never>;
+  "outboundNotifications.url.scheme": Record<string, never>;
+  "outboundNotifications.url.slackHost": Record<string, never>;
+  "outboundNotifications.url.tooLong": { max: string };
+  "outboundNotifications.url.unparsable": Record<string, never>;
+  "outboundNotifications.url.useDiscordFormat": Record<string, never>;
+  "outboundNotifications.url.useSlackFormat": Record<string, never>;
   "presence.dnd.hint": Record<string, never>;
   "presence.dnd.hintPick": Record<string, never>;
   "presence.menu.cardLabel": { name: string; trigger: string };
