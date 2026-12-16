@@ -24,6 +24,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 import { MyPersonalKeysSection } from "./MyPersonalKeysSection";
+import { personalKeysQueryPrefix } from "./personalKeysShared";
 
 // =============================================================================
 // 개인 API 키 UI (#3469): 운영자 발급·목록·회수, 본인 목록·에이전트 만들기·회수,
@@ -553,5 +554,130 @@ describe("멤버: 받은 개인 키", () => {
     const dialog = await until("ai-personal-revoke-dialog");
     expect(dialog.textContent).toContain("Revoke Alex's Anthropic key?");
     assertNoHangul();
+  });
+});
+
+describe("D6 공용 창 부품 · 대상·상태·안내 구분 · 위험 입구 빨강 채움 0 (#7491)", () => {
+  it("내 키 에이전트 만들기 창: agent 타일 · 대상/상태 사실 타일 · 고정 선 0 · 위험 입구 빨강 채움 0", async () => {
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([key({ label: "아주긴메모값겹침방지확인용라벨문자열" })]);
+    mount("mine", SEOYEON, { memberName: "아주긴사용자이름겹침방지확인용문자열", memberHandle: "seoyeon" });
+    await until("ai-my-personal-keys-list");
+
+    const revokeEntry = byId("ai-my-personal-key-revoke")!;
+    expect(revokeEntry.className).not.toContain("bg-danger-fill");
+
+    click("ai-my-personal-key-create-agent");
+    const dialog = await until("ai-my-personal-agent-dialog");
+    const header = dialog.querySelector("[data-dialog-header]")!;
+    const body = dialog.querySelector("[data-dialog-body]")!;
+    const footer = dialog.querySelector("[data-dialog-footer]")!;
+    const tile = dialog.querySelector('[data-dialog-header-tile="agent"]');
+    const facts = byId("ai-my-personal-agent-facts")!;
+
+    expect(tile).not.toBeNull();
+    expect(tile?.className).toContain("bg-agent-soft");
+    expect(tile?.className).toContain("text-agent");
+    expect(dialog.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header.className).not.toMatch(/\bborder-b\b/);
+    expect(footer.className).not.toMatch(/\bborder-t\b/);
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(facts.tagName).toBe("DL");
+    expect(facts.hasAttribute("data-dialog-facts")).toBe(true);
+    expect(facts.textContent).toContain("아주긴사용자이름겹침방지확인용문자열");
+    expect(facts.textContent).toContain("Anthropic");
+    expect(facts.textContent).toContain("사용 중");
+    expect(facts.textContent).toContain("아주긴메모값겹침방지확인용라벨문자열");
+    expect(facts.textContent).not.toMatch(/sk-|apiKey|bearer/i);
+    expect(byId("ai-my-personal-agent-cancel")!.className).toContain("bg-surface-muted");
+    expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
+  });
+
+  it("내 키 에이전트 만들기 창이 열린 동안 목록이 회수되거나 행이 사라져도 입력을 유지한 채 최신 상태를 반영한다", async () => {
+    const selectedId = "00000000-0000-7000-8000-0000000004a1";
+    const otherId = "00000000-0000-7000-8000-0000000004ff";
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([key({ id: selectedId, status: "active", label: "초기 메모" })]);
+    mount("mine", SEOYEON);
+    await until("ai-my-personal-keys-list");
+
+    click("ai-my-personal-key-create-agent");
+    await until("ai-my-personal-agent-form");
+
+    const statusChip = byId("ai-my-personal-agent-key-status")!;
+    expect(statusChip.textContent).toBe("사용 중");
+    expect(statusChip.getAttribute("data-tone")).toBe("ok");
+
+    const nameInput = byId("ai-my-personal-agent-name") as HTMLInputElement;
+    const handleInput = byId("ai-my-personal-agent-handle") as HTMLInputElement;
+    const modelInput = byId("ai-my-personal-agent-model") as HTMLInputElement;
+    act(() => {
+      fireEvent.change(nameInput, { target: { value: "서연의 전용 도우미" } });
+      fireEvent.change(handleInput, { target: { value: "seoyeon-helper" } });
+      fireEvent.change(modelInput, { target: { value: "claude-sonnet-5" } });
+    });
+
+    // 창이 열린 동안 운영자가 해당 키를 회수하고 내 목록이 갱신되면 최신 상태('회수됨')를 따르고 입력은 유지된다.
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([
+      key({ id: selectedId, status: "revoked", revokedAtMs: 1_790_100_000_000, label: "회수된 메모" }),
+    ]);
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: personalKeysQueryPrefix(WS) });
+    });
+
+    await waitFor(() => {
+      expect(byId("ai-my-personal-agent-key-status")?.textContent).toBe("회수됨");
+      expect(byId("ai-my-personal-agent-key-status")?.getAttribute("data-tone")).toBe("mute");
+    });
+    expect(byId("ai-my-personal-agent-facts")?.textContent).not.toContain("사용 중");
+    expect(byId("ai-my-personal-agent-facts")?.textContent).toContain("회수된 메모");
+    expect((byId("ai-my-personal-agent-name") as HTMLInputElement).value).toBe("서연의 전용 도우미");
+    expect((byId("ai-my-personal-agent-handle") as HTMLInputElement).value).toBe("seoyeon-helper");
+    expect((byId("ai-my-personal-agent-model") as HTMLInputElement).value).toBe("claude-sonnet-5");
+
+    // 선택한 ID의 행이 최신 목록에서 사라져도(다른 활성 키가 있더라도) 활성('사용 중')이라고 단정하지 않고 입력은 유지한다.
+    vi.mocked(listMyPersonalKeys).mockResolvedValue([key({ id: otherId, status: "active", label: "다른 활성 키" })]);
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: personalKeysQueryPrefix(WS) });
+    });
+
+    await waitFor(() => {
+      expect(byId("ai-my-personal-agent-key-status")).toBeNull();
+    });
+    const factsText = byId("ai-my-personal-agent-facts")?.textContent ?? "";
+    expect(factsText).not.toContain("사용 중");
+    expect(factsText).not.toContain("회수됨");
+    expect((byId("ai-my-personal-agent-name") as HTMLInputElement).value).toBe("서연의 전용 도우미");
+    expect((byId("ai-my-personal-agent-handle") as HTMLInputElement).value).toBe("seoyeon-helper");
+    expect((byId("ai-my-personal-agent-model") as HTMLInputElement).value).toBe("claude-sonnet-5");
+  });
+
+  it("운영자 발급 창: 대상·상태·안내 구분, 고정 선 0, 회색 안내 상자 0, 위험 입구 빨강 채움 0, 키 원문 미노출", async () => {
+    vi.mocked(listPersonalKeys).mockResolvedValue([key()]);
+    mount("operator");
+    await until("ai-personal-keys-list");
+
+    const revokeEntry = byId("ai-personal-key-revoke")!;
+    expect(revokeEntry.className).not.toContain("bg-danger-fill");
+
+    click("ai-personal-issue");
+    const dialog = await until("ai-personal-issue-dialog");
+    const header = dialog.querySelector("[data-dialog-header]")!;
+    const body = dialog.querySelector("[data-dialog-body]")!;
+    const footer = dialog.querySelector("[data-dialog-footer]")!;
+    const guidance = byId("ai-personal-issue-guidance")!;
+
+    expect(dialog.querySelector('[data-dialog-header-tile="muted"]')).not.toBeNull();
+    expect(dialog.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header.className).not.toMatch(/\bborder-b\b/);
+    expect(footer.className).not.toMatch(/\bborder-t\b/);
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(guidance.querySelector("[data-dialog-note]")).not.toBeNull();
+    expect(guidance.className).not.toContain("bg-surface-muted");
+    expect(byId("ai-personal-issue-cancel")!.className).toContain("bg-surface-muted");
+    expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
+
+    // 키 입력 뒤에도 원문은 guidance/facts/제목 어디에도 노출되지 않는다.
+    (byId("ai-personal-issue-key") as HTMLInputElement).value = SECRET;
+    expect(header.textContent).not.toContain(SECRET);
+    expect(guidance.textContent).not.toContain(SECRET);
   });
 });
