@@ -9194,6 +9194,998 @@ export const catalog: MessageCatalog = {
       "value": "Moi seul"
     }
   ],
+  "outboundNotifications.action.deliveries": [
+    {
+      "type": 0,
+      "value": "Journal d'envoi"
+    }
+  ],
+  "outboundNotifications.action.hideDeliveries": [
+    {
+      "type": 0,
+      "value": "Masquer le journal"
+    }
+  ],
+  "outboundNotifications.action.pause": [
+    {
+      "type": 0,
+      "value": "Mettre en pause"
+    }
+  ],
+  "outboundNotifications.action.pausing": [
+    {
+      "type": 0,
+      "value": "Mise en pause"
+    }
+  ],
+  "outboundNotifications.action.redeliver": [
+    {
+      "type": 0,
+      "value": "Renvoyer"
+    }
+  ],
+  "outboundNotifications.action.redelivering": [
+    {
+      "type": 0,
+      "value": "Renvoi en cours"
+    }
+  ],
+  "outboundNotifications.action.resume": [
+    {
+      "type": 0,
+      "value": "Réactiver"
+    }
+  ],
+  "outboundNotifications.action.resuming": [
+    {
+      "type": 0,
+      "value": "Réactivation"
+    }
+  ],
+  "outboundNotifications.action.rotate": [
+    {
+      "type": 0,
+      "value": "Régénérer le secret"
+    }
+  ],
+  "outboundNotifications.action.rotateConfirm": [
+    {
+      "type": 0,
+      "value": "Régénérer"
+    }
+  ],
+  "outboundNotifications.action.rotateQuestion": [
+    {
+      "type": 0,
+      "value": "Générer un nouveau secret de signature ? L'ancien reste valide en parallèle pendant 24 heures."
+    }
+  ],
+  "outboundNotifications.action.rotating": [
+    {
+      "type": 0,
+      "value": "Régénération"
+    }
+  ],
+  "outboundNotifications.action.test": [
+    {
+      "type": 0,
+      "value": "Envoyer un test"
+    }
+  ],
+  "outboundNotifications.action.testing": [
+    {
+      "type": 0,
+      "value": "Envoi du test"
+    }
+  ],
+  "outboundNotifications.body.badge": [
+    {
+      "type": 0,
+      "value": "Texte inclus"
+    }
+  ],
+  "outboundNotifications.body.enableNotice": [
+    {
+      "type": 0,
+      "value": "Le texte des messages quittera l'espace. Activez cette option uniquement pour une destination de confiance. (Le brut des signaux n'est jamais inclus.)"
+    }
+  ],
+  "outboundNotifications.body.toggleHint": [
+    {
+      "type": 0,
+      "value": "Désactivé par défaut (ID uniquement). Les mentions et demandes d'approbation incluent toujours le texte."
+    }
+  ],
+  "outboundNotifications.body.toggleLabel": [
+    {
+      "type": 0,
+      "value": "Inclure le texte des messages pour les nouveaux événements"
+    }
+  ],
+  "outboundNotifications.deliveries.attempts": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " tentatives"
+    }
+  ],
+  "outboundNotifications.deliveries.empty": [
+    {
+      "type": 0,
+      "value": "Aucun envoi pour le moment."
+    }
+  ],
+  "outboundNotifications.deliveries.failureClientError": [
+    {
+      "type": 0,
+      "value": "Requête refusée"
+    }
+  ],
+  "outboundNotifications.deliveries.failureConnect": [
+    {
+      "type": 0,
+      "value": "Échec de connexion"
+    }
+  ],
+  "outboundNotifications.deliveries.failureGone": [
+    {
+      "type": 0,
+      "value": "Destination introuvable"
+    }
+  ],
+  "outboundNotifications.deliveries.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "Limite atteinte (429)"
+    }
+  ],
+  "outboundNotifications.deliveries.failureRefused": [
+    {
+      "type": 0,
+      "value": "Bloqué par politique URL"
+    }
+  ],
+  "outboundNotifications.deliveries.failureServerError": [
+    {
+      "type": 0,
+      "value": "Erreur serveur"
+    }
+  ],
+  "outboundNotifications.deliveries.failureTimeout": [
+    {
+      "type": 0,
+      "value": "Délai dépassé"
+    }
+  ],
+  "outboundNotifications.deliveries.noBodyNote": [
+    {
+      "type": 0,
+      "value": "Le journal ne stocke ni n'affiche aucun texte de message. Seuls les échecs des 7 derniers jours peuvent être renvoyés."
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeDelivered": [
+    {
+      "type": 0,
+      "value": "Livré"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeFailed": [
+    {
+      "type": 0,
+      "value": "Échoué"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomePending": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeRetrying": [
+    {
+      "type": 0,
+      "value": "Nouvelle tentative"
+    }
+  ],
+  "outboundNotifications.deliveries.outcomeSkipped": [
+    {
+      "type": 0,
+      "value": "Ignoré"
+    }
+  ],
+  "outboundNotifications.deliveries.redeliveredAnnouncement": [
+    {
+      "type": 0,
+      "value": "Renvoi demandé pour la livraison échouée."
+    }
+  ],
+  "outboundNotifications.deliveries.redeliveryTag": [
+    {
+      "type": 0,
+      "value": "Renvoi"
+    }
+  ],
+  "outboundNotifications.deliveries.testTag": [
+    {
+      "type": 0,
+      "value": "Test"
+    }
+  ],
+  "outboundNotifications.deliveries.title": [
+    {
+      "type": 0,
+      "value": "Envois récents (50 max · sans texte)"
+    }
+  ],
+  "outboundNotifications.error.create": [
+    {
+      "type": 0,
+      "value": "Impossible de créer l'abonnement."
+    }
+  ],
+  "outboundNotifications.error.delete": [
+    {
+      "type": 0,
+      "value": "Impossible de supprimer l'abonnement."
+    }
+  ],
+  "outboundNotifications.error.deliveries": [
+    {
+      "type": 0,
+      "value": "Impossible de charger le journal d'envoi."
+    }
+  ],
+  "outboundNotifications.error.detailBadRequest": [
+    {
+      "type": 0,
+      "value": "Le serveur a refusé l'URL ou les options. Vérifiez puis réessayez."
+    }
+  ],
+  "outboundNotifications.error.detailForbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent gérer les notifications sortantes."
+    }
+  ],
+  "outboundNotifications.error.detailGeneric": [
+    {
+      "type": 0,
+      "value": "Réessayez dans un instant."
+    }
+  ],
+  "outboundNotifications.error.detailNotFound": [
+    {
+      "type": 0,
+      "value": "Abonnement ou envoi introuvable. Rechargez la liste."
+    }
+  ],
+  "outboundNotifications.error.detailTooMany": [
+    {
+      "type": 0,
+      "value": "Trop de requêtes. Réessayez dans un instant."
+    }
+  ],
+  "outboundNotifications.error.detailUnauthorized": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Reconnectez-vous puis réessayez."
+    }
+  ],
+  "outboundNotifications.error.detailUnverifiedCreate": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier la création. Le secret ne pouvant pas être récupéré, rechargez la liste et supprimez tout doublon avant de recréer."
+    }
+  ],
+  "outboundNotifications.error.detailWireShape": [
+    {
+      "type": 0,
+      "value": "Impossible de lire la réponse du serveur. Rechargez la liste."
+    }
+  ],
+  "outboundNotifications.error.disable": [
+    {
+      "type": 0,
+      "value": "Impossible de mettre en pause l'abonnement."
+    }
+  ],
+  "outboundNotifications.error.enable": [
+    {
+      "type": 0,
+      "value": "Impossible de réactiver l'abonnement."
+    }
+  ],
+  "outboundNotifications.error.load": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les abonnements."
+    }
+  ],
+  "outboundNotifications.error.redeliver": [
+    {
+      "type": 0,
+      "value": "Impossible de renvoyer."
+    }
+  ],
+  "outboundNotifications.error.rotate": [
+    {
+      "type": 0,
+      "value": "Impossible de régénérer le secret."
+    }
+  ],
+  "outboundNotifications.error.test": [
+    {
+      "type": 0,
+      "value": "Impossible d'envoyer le test."
+    }
+  ],
+  "outboundNotifications.format.discordDetail": [
+    {
+      "type": 0,
+      "value": "Autorise uniquement discord.com/api/webhooks/. URL chiffrée et masquée (hôte + 4 derniers caractères). Mentions désactivées."
+    }
+  ],
+  "outboundNotifications.format.discordHint": [
+    {
+      "type": 0,
+      "value": "Seules les URLs https://discord.com/api/webhooks/… sont acceptées (discordapp.com, ptb, canary non pris en charge). Seuls l'hôte et les 4 derniers caractères s'affichent."
+    }
+  ],
+  "outboundNotifications.format.discordLabel": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "outboundNotifications.format.discordPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://discord.com/api/webhooks/123456789/token"
+    }
+  ],
+  "outboundNotifications.format.label": [
+    {
+      "type": 0,
+      "value": "Format d'envoi"
+    }
+  ],
+  "outboundNotifications.format.noTestNote": [
+    {
+      "type": 0,
+      "value": "Le format "
+    },
+    {
+      "type": 1,
+      "value": "format"
+    },
+    {
+      "type": 0,
+      "value": " publie dans un vrai canal ; l'envoi de test et la rotation du secret ne sont pas disponibles."
+    }
+  ],
+  "outboundNotifications.format.oortDetail": [
+    {
+      "type": 0,
+      "value": "Envoie du JSON signé (oort.event.v1) vers une URL HTTPS publique. Prend en charge tous les événements, l'envoi de test et la rotation du secret."
+    }
+  ],
+  "outboundNotifications.format.oortLabel": [
+    {
+      "type": 0,
+      "value": "oort"
+    }
+  ],
+  "outboundNotifications.format.slackDetail": [
+    {
+      "type": 0,
+      "value": "Autorise uniquement hooks.slack.com/services/. URL chiffrée et masquée (hôte + 4 derniers caractères). Mentions désactivées."
+    }
+  ],
+  "outboundNotifications.format.slackHint": [
+    {
+      "type": 0,
+      "value": "Seules les URLs https://hooks.slack.com/services/… sont acceptées (slack-gov.com non pris en charge). Seuls l'hôte et les 4 derniers caractères s'affichent."
+    }
+  ],
+  "outboundNotifications.format.slackLabel": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "outboundNotifications.format.slackPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://hooks.slack.com/services/T000/B000/XXXX"
+    }
+  ],
+  "outboundNotifications.format.unsignedCreatedAnnouncement": [
+    {
+      "type": 0,
+      "value": "Notification "
+    },
+    {
+      "type": 1,
+      "value": "format"
+    },
+    {
+      "type": 0,
+      "value": " créée. L'URL est chiffrée ; seuls l'hôte et les 4 derniers caractères sont affichés."
+    }
+  ],
+  "outboundNotifications.intro.scope": [
+    {
+      "type": 0,
+      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+    }
+  ],
+  "outboundNotifications.kind.approvalRequestContent": [
+    {
+      "type": 0,
+      "value": "Envoie le texte du message et toutes ses propriétés, y compris les ID mentionnés."
+    }
+  ],
+  "outboundNotifications.kind.approvalRequestIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de message, canal, auteur et exécution, et la séquence."
+    }
+  ],
+  "outboundNotifications.kind.approvalRequestLabel": [
+    {
+      "type": 0,
+      "value": "Demande d'approbation"
+    }
+  ],
+  "outboundNotifications.kind.approvalResolvedContent": [
+    {
+      "type": 0,
+      "value": "Envoie uniquement le résultat. Le texte du message n'est pas inclus."
+    }
+  ],
+  "outboundNotifications.kind.approvalResolvedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID d'approbation, message, canal et décideur."
+    }
+  ],
+  "outboundNotifications.kind.approvalResolvedLabel": [
+    {
+      "type": 0,
+      "value": "Approbation résolue"
+    }
+  ],
+  "outboundNotifications.kind.mentionContent": [
+    {
+      "type": 0,
+      "value": "Envoie le texte du message et les ID des membres mentionnés."
+    }
+  ],
+  "outboundNotifications.kind.mentionIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de message, canal, auteur, fil et exécution, le type et la séquence."
+    }
+  ],
+  "outboundNotifications.kind.mentionLabel": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedContentIdOnly": [
+    {
+      "type": 0,
+      "value": "Envoie uniquement l'ID et la séquence. Texte désactivé par défaut."
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedContentWithBody": [
+    {
+      "type": 0,
+      "value": "Envoie le texte du message (inclusion activée)."
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de message, canal et auteur, et la séquence."
+    }
+  ],
+  "outboundNotifications.kind.messageCreatedLabel": [
+    {
+      "type": 0,
+      "value": "Nouveau message de canal"
+    }
+  ],
+  "outboundNotifications.kind.signalClaimedContent": [
+    {
+      "type": 0,
+      "value": "Envoie le responsable et l'état. Jamais le contenu brut."
+    }
+  ],
+  "outboundNotifications.kind.signalClaimedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de signal, adresse et responsable."
+    }
+  ],
+  "outboundNotifications.kind.signalClaimedLabel": [
+    {
+      "type": 0,
+      "value": "Signal pris en charge"
+    }
+  ],
+  "outboundNotifications.kind.signalReceivedContent": [
+    {
+      "type": 0,
+      "value": "Envoie le type, l'état, la tâche liée et l'URL de PR. Jamais le contenu brut."
+    }
+  ],
+  "outboundNotifications.kind.signalReceivedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de signal, adresse et canal."
+    }
+  ],
+  "outboundNotifications.kind.signalReceivedLabel": [
+    {
+      "type": 0,
+      "value": "Signal reçu"
+    }
+  ],
+  "outboundNotifications.kind.signalResolvedContent": [
+    {
+      "type": 0,
+      "value": "Envoie le résultat et la tâche ou PR liée. Jamais le contenu brut."
+    }
+  ],
+  "outboundNotifications.kind.signalResolvedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de signal, adresse et tâche."
+    }
+  ],
+  "outboundNotifications.kind.signalResolvedLabel": [
+    {
+      "type": 0,
+      "value": "Signal résolu"
+    }
+  ],
+  "outboundNotifications.kind.subscriptionDisabledContent": [
+    {
+      "type": 0,
+      "value": "Envoie la raison de désactivation d'un autre abonnement. Sans texte."
+    }
+  ],
+  "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut l'ID de l'abonnement."
+    }
+  ],
+  "outboundNotifications.kind.subscriptionDisabledLabel": [
+    {
+      "type": 0,
+      "value": "Autre abonnement désactivé"
+    }
+  ],
+  "outboundNotifications.kind.systemSignalPausedContent": [
+    {
+      "type": 0,
+      "value": "Envoie la raison de la pause après échecs ou limites. Sans texte."
+    }
+  ],
+  "outboundNotifications.kind.systemSignalPausedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID d'adresse et de canal."
+    }
+  ],
+  "outboundNotifications.kind.systemSignalPausedLabel": [
+    {
+      "type": 0,
+      "value": "Exécution auto du signal en pause"
+    }
+  ],
+  "outboundNotifications.kind.workItemAssignedContent": [
+    {
+      "type": 0,
+      "value": "Envoie le numéro et l'état d'assignation. Sans texte du message."
+    }
+  ],
+  "outboundNotifications.kind.workItemAssignedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de tâche, responsable et canal."
+    }
+  ],
+  "outboundNotifications.kind.workItemAssignedLabel": [
+    {
+      "type": 0,
+      "value": "Tâche assignée"
+    }
+  ],
+  "outboundNotifications.kind.workItemClosedContent": [
+    {
+      "type": 0,
+      "value": "Envoie le numéro et l'état fermé. Sans texte du message."
+    }
+  ],
+  "outboundNotifications.kind.workItemClosedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de tâche, canal et responsable."
+    }
+  ],
+  "outboundNotifications.kind.workItemClosedLabel": [
+    {
+      "type": 0,
+      "value": "Tâche fermée"
+    }
+  ],
+  "outboundNotifications.kind.workItemCreatedContent": [
+    {
+      "type": 0,
+      "value": "Envoie le numéro et l'état. Sans texte du message."
+    }
+  ],
+  "outboundNotifications.kind.workItemCreatedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de tâche, canal et créateur."
+    }
+  ],
+  "outboundNotifications.kind.workItemCreatedLabel": [
+    {
+      "type": 0,
+      "value": "Tâche créée"
+    }
+  ],
+  "outboundNotifications.kind.workStatusChangedContent": [
+    {
+      "type": 0,
+      "value": "Envoie l'ancien et le nouvel état, l'outil, les horaires, le code et la raison. Sans texte du message."
+    }
+  ],
+  "outboundNotifications.kind.workStatusChangedIdentifiers": [
+    {
+      "type": 0,
+      "value": "Inclut les ID de session, session reprise, canal, fil et membre."
+    }
+  ],
+  "outboundNotifications.kind.workStatusChangedLabel": [
+    {
+      "type": 0,
+      "value": "Changement d'état de tâche"
+    }
+  ],
+  "outboundNotifications.reason.adminAbsent": [
+    {
+      "type": 0,
+      "value": "Mis en pause automatiquement faute d'administrateur actif dans ce canal privé."
+    }
+  ],
+  "outboundNotifications.reason.consecutiveFailures": [
+    {
+      "type": 0,
+      "value": "Désactivé automatiquement après des échecs consécutifs. Le réactiver remet le compteur à 0."
+    }
+  ],
+  "outboundNotifications.reason.destinationGone": [
+    {
+      "type": 0,
+      "value": "Désactivé automatiquement car la destination n'existe plus (410/404)."
+    }
+  ],
+  "outboundNotifications.reason.disabledByAdmin": [
+    {
+      "type": 0,
+      "value": "Un administrateur a mis l'envoi en pause."
+    }
+  ],
+  "outboundNotifications.reason.needsReview": [
+    {
+      "type": 0,
+      "value": "Aucune raison enregistrée. Réactivez ou supprimez cet abonnement."
+    }
+  ],
+  "outboundNotifications.reason.ownerOrphaned": [
+    {
+      "type": 0,
+      "value": "L'administrateur créateur a quitté le canal ou perdu ses droits. Un autre administrateur doit vérifier ou supprimer cet abonnement."
+    }
+  ],
+  "outboundNotifications.reason.server5xx": [
+    {
+      "type": 0,
+      "value": "Désactivé automatiquement après des erreurs serveur répétées. Le réactiver remet le compteur à 0."
+    }
+  ],
+  "outboundNotifications.scope.channelListLabel": [
+    {
+      "type": 0,
+      "value": "Canaux"
+    }
+  ],
+  "outboundNotifications.scope.channelRequiredError": [
+    {
+      "type": 0,
+      "value": "Sélectionnez au moins un canal."
+    }
+  ],
+  "outboundNotifications.scope.channels": [
+    {
+      "type": 0,
+      "value": "Canaux sélectionnés"
+    }
+  ],
+  "outboundNotifications.scope.channelsBadge": [
+    {
+      "type": 0,
+      "value": "Canaux : "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "outboundNotifications.scope.channelsDetail": [
+    {
+      "type": 0,
+      "value": "Sélectionnez plusieurs canaux publics ou un seul canal privé dont vous êtes membre."
+    }
+  ],
+  "outboundNotifications.scope.dmExcludedNote": [
+    {
+      "type": 0,
+      "value": "Les MP, MP de groupe et canaux confidentiels ne sont pas éligibles et sont masqués."
+    }
+  ],
+  "outboundNotifications.scope.label": [
+    {
+      "type": 0,
+      "value": "Portée"
+    }
+  ],
+  "outboundNotifications.scope.noEligibleChannels": [
+    {
+      "type": 0,
+      "value": "Aucun canal public ou privé éligible."
+    }
+  ],
+  "outboundNotifications.scope.privateChannelBadge": [
+    {
+      "type": 0,
+      "value": "Canal privé : "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "outboundNotifications.scope.privatePreviewNotice": [
+    {
+      "type": 0,
+      "value": "Lors de l'ajout sur un canal privé, le serveur publie une ligne d'avis (avec l'hôte destinataire), puis une autre lors de la suppression."
+    }
+  ],
+  "outboundNotifications.scope.privateSingleNote": [
+    {
+      "type": 0,
+      "value": "Un canal privé ne peut être abonné que seul, sans le combiner à d'autres canaux."
+    }
+  ],
+  "outboundNotifications.scope.privateTag": [
+    {
+      "type": 0,
+      "value": "Privé"
+    }
+  ],
+  "outboundNotifications.scope.publicTag": [
+    {
+      "type": 0,
+      "value": "Public"
+    }
+  ],
+  "outboundNotifications.scope.workspace": [
+    {
+      "type": 0,
+      "value": "Espace entier"
+    }
+  ],
+  "outboundNotifications.scope.workspaceBadge": [
+    {
+      "type": 0,
+      "value": "Espace (canaux publics)"
+    }
+  ],
+  "outboundNotifications.scope.workspaceDetail": [
+    {
+      "type": 0,
+      "value": "Envoie uniquement les événements des canaux publics et de l'espace. Canaux privés, MP et confidentiels exclus."
+    }
+  ],
+  "outboundNotifications.secret.overlapNote": [
+    {
+      "type": 0,
+      "value": "L'ancien secret continue de signer en parallèle pendant 24 heures. Fermez cette carte après mise à jour."
+    }
+  ],
+  "outboundNotifications.secret.overlapUntil": [
+    {
+      "type": 0,
+      "value": "Fin de chevauchement de l'ancien secret"
+    }
+  ],
+  "outboundNotifications.secret.rotatedLead": [
+    {
+      "type": 0,
+      "value": "Nouveau secret généré. Il n'est affiché qu'une seule fois ici : copiez-le maintenant."
+    }
+  ],
+  "outboundNotifications.status.autoDisabled": [
+    {
+      "type": 0,
+      "value": "Désactivé auto"
+    }
+  ],
+  "outboundNotifications.status.disabledByAdmin": [
+    {
+      "type": 0,
+      "value": "En pause (admin)"
+    }
+  ],
+  "outboundNotifications.status.enabled": [
+    {
+      "type": 0,
+      "value": "Actif"
+    }
+  ],
+  "outboundNotifications.status.failureStreak": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " échecs d'envoi consécutifs"
+    }
+  ],
+  "outboundNotifications.status.needsReview": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "outboundNotifications.status.ownerOrphaned": [
+    {
+      "type": 0,
+      "value": "Sans propriétaire"
+    }
+  ],
+  "outboundNotifications.test.durationMs": [
+    {
+      "type": 1,
+      "value": "ms"
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "outboundNotifications.test.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "outboundNotifications.test.noDuration": [
+    {
+      "type": 0,
+      "value": "Non mesuré"
+    }
+  ],
+  "outboundNotifications.test.noStatus": [
+    {
+      "type": 0,
+      "value": "Aucune réponse"
+    }
+  ],
+  "outboundNotifications.test.pending": [
+    {
+      "type": 0,
+      "value": "Test envoyé. La réponse tarde ; vérifiez le journal d'envoi."
+    }
+  ],
+  "outboundNotifications.test.result": [
+    {
+      "type": 0,
+      "value": "Résultat du test : "
+    },
+    {
+      "type": 1,
+      "value": "outcome"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "outboundNotifications.url.credentials": [
+    {
+      "type": 0,
+      "value": "N'incluez pas d'identifiants dans l'URL. Utilisez le secret de signature."
+    }
+  ],
+  "outboundNotifications.url.discordHost": [
+    {
+      "type": 0,
+      "value": "Le format Discord n'accepte que les URLs https://discord.com/api/webhooks/…."
+    }
+  ],
+  "outboundNotifications.url.empty": [
+    {
+      "type": 0,
+      "value": "Saisissez une URL de destination."
+    }
+  ],
+  "outboundNotifications.url.fragment": [
+    {
+      "type": 0,
+      "value": "Le fragment # n'est jamais envoyé par HTTP. Supprimez-le."
+    }
+  ],
+  "outboundNotifications.url.scheme": [
+    {
+      "type": 0,
+      "value": "Seules les URLs https:// ou http:// sont acceptées. En production, seules les URLs https publiques sont autorisées."
+    }
+  ],
+  "outboundNotifications.url.slackHost": [
+    {
+      "type": 0,
+      "value": "Le format Slack n'accepte que les URLs https://hooks.slack.com/services/…."
+    }
+  ],
+  "outboundNotifications.url.tooLong": [
+    {
+      "type": 0,
+      "value": "L'URL ne peut pas dépasser "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " octets."
+    }
+  ],
+  "outboundNotifications.url.unparsable": [
+    {
+      "type": 0,
+      "value": "URL invalide. Utilisez un format tel que https://hooks.example.com/oort."
+    }
+  ],
   "presence.pauseUntil.durationLabel": [
     {
       "type": 0,

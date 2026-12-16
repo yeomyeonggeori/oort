@@ -6,10 +6,15 @@ import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import {
+  DELIVERY_LOG_LIMIT,
+  DELIVERY_REDELIVER_WINDOW_MS,
   DESTINATION_MAX_LENGTH,
   EVENT_SUBSCRIPTION_KINDS,
+  OUTBOUND_STAGE1_EVENT_KINDS,
   UNVERIFIED_CREATE_MESSAGE,
+  canRedeliverDelivery,
   deliveryFailureLine,
+  deliveryFromWire,
   destinationError,
   destinationProblem,
   disabledReasonLine,
@@ -19,10 +24,19 @@ import {
   eventSubscriptionErrorMessage,
   eventSubscriptionState,
   eventSubscriptionStatus,
+  filterVisibleSubscriptions,
+  formatDisabledReason,
+  formatSubscriptionStatus,
+  hasBodyEgress,
+  isBodyIncludedForKind,
   isEventSubscriptionKind,
+  isSelectableSubscriptionChannel,
+  maskSubscriptionDestination,
+  nextSelectedChannelIds,
   normalizeDestination,
   sortEventSubscriptions,
   type EventSubscription,
+  type SelectableChannel,
 } from "./eventSubscriptions";
 
 const WORKSPACE = "019f94e3-0000-7000-8000-000000000001";
@@ -153,9 +167,22 @@ describe("subscription state", () => {
     expect(disabledReasonLine(row({ enabled: false }))).toContain("기록되지 않았어요");
 
     // An unknown future reason lands in the same honest bucket, not in a
-    // silently wrong one.
-    const future = row({ enabled: false, disabledReason: "destination_gone" });
+    // silently wrong one. `destination_gone` is now an official auto-disabled
+    // reason (ADR-0233 D7 / #6714 · #6951).
+    const future = row({ enabled: false, disabledReason: "unknown_future_reason" });
     expect(eventSubscriptionState(future)).toBe("needs_review");
+    expect(
+      eventSubscriptionState(row({ enabled: false, disabledReason: "destination_gone" }))
+    ).toBe("auto_disabled");
+    expect(
+      eventSubscriptionState(row({ enabled: false, disabledReason: "consecutive_failures" }))
+    ).toBe("auto_disabled");
+    expect(
+      eventSubscriptionState(row({ enabled: false, disabledReason: "private_channel_admin_absent" }))
+    ).toBe("auto_disabled");
+    expect(
+      eventSubscriptionState(row({ enabled: true, ownerOrphaned: true }))
+    ).toBe("owner_orphaned");
   });
 
   it("separates the admin stop from the automatic one", () => {
@@ -337,5 +364,183 @@ describe("failure copy", () => {
     expect(eventSubscriptionErrorMessage(ko, "create", timeout)).not.toContain(
       "Network timeout"
     );
+  });
+});
+
+describe("ADR-0233 D2~D9 outbound notifications contract (#7470)", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+  const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+
+  it("enforces Slack and Discord official webhook hosts and rejects disallowed variants", () => {
+    // Positive controls
+    expect(
+      destinationProblem("https://hooks.slack.com/services/T123/B456/secretToken99", "slack")
+    ).toBeNull();
+    expect(
+      destinationProblem("https://discord.com/api/webhooks/123456/secretToken99", "discord")
+    ).toBeNull();
+    expect(
+      destinationProblem("https://discord.com/api/v10/webhooks/123456/secretToken99", "discord")
+    ).toBeNull();
+
+    // Negative controls
+    expect(
+      destinationProblem("https://hooks.slack-gov.com/services/T123/B456/tok", "slack")
+    ).toBe("slack_host");
+    expect(
+      destinationProblem("https://evil.example.com/services/T123/B456/tok", "slack")
+    ).toBe("slack_host");
+    expect(
+      destinationProblem("https://discordapp.com/api/webhooks/123/tok", "discord")
+    ).toBe("discord_host");
+    expect(
+      destinationProblem("https://canary.discord.com/api/webhooks/123/tok", "discord")
+    ).toBe("discord_host");
+    expect(
+      destinationProblem("https://ptb.discord.com/api/webhooks/123/tok", "discord")
+    ).toBe("discord_host");
+  });
+
+  it("masks Slack and Discord destinations to host + last 4 chars only", () => {
+    const slackUrl = "https://hooks.slack.com/services/T0001/B0002/SUPERSECRETABCD";
+    const maskedSlack = maskSubscriptionDestination(slackUrl, "slack");
+    expect(maskedSlack).toBe("hooks.slack.com/…ABCD");
+    expect(maskedSlack).not.toContain("SUPERSECRET");
+
+    const discordUrl = "https://discord.com/api/webhooks/999999/MYSECRETWXYZ";
+    const maskedDiscord = maskSubscriptionDestination(discordUrl, "discord");
+    expect(maskedDiscord).toBe("discord.com/…WXYZ");
+    expect(maskedDiscord).not.toContain("MYSECRET");
+  });
+
+  it("excludes DM, group DM, confidential, archived, and non-member private channels", () => {
+    const me = "member-admin-1";
+    const channels: SelectableChannel[] = [
+      { id: "c-pub", kind: "public", name: "general", archivedAtMs: undefined },
+      { id: "c-priv-in", kind: "private", name: "ops", memberIds: [me] },
+      { id: "c-priv-out", kind: "private", name: "secret-ops", memberIds: ["other-admin"] },
+      { id: "c-dm", kind: "dm", name: "dm" },
+      { id: "c-gdm", kind: "group_dm" as SelectableChannel["kind"], name: "gdm" },
+      { id: "c-conf", kind: "public", name: "board", confidential: true },
+      { id: "c-arch", kind: "public", name: "old", archivedAtMs: 1_700_000_000_000 },
+    ];
+    const allowed = channels.filter((c) => isSelectableSubscriptionChannel(c, me));
+    expect(allowed.map((c) => c.id)).toEqual(["c-pub", "c-priv-in"]);
+  });
+
+  it("allows multi-select for public channels but enforces single-channel selection for private", () => {
+    const all: Pick<SelectableChannel, "id" | "kind">[] = [
+      { id: "pub-1", kind: "public" },
+      { id: "pub-2", kind: "public" },
+      { id: "priv-1", kind: "private" },
+    ];
+    let selected = nextSelectedChannelIds([], all[0], all);
+    selected = nextSelectedChannelIds(selected, all[1], all);
+    expect(selected).toEqual(["pub-1", "pub-2"]);
+
+    // Selecting a private channel replaces public selections with the single private channel.
+    selected = nextSelectedChannelIds(selected, all[2], all);
+    expect(selected).toEqual(["priv-1"]);
+
+    // Selecting a public channel clears the private channel.
+    selected = nextSelectedChannelIds(selected, all[0], all);
+    expect(selected).toEqual(["pub-1"]);
+  });
+
+  it("hides private-channel subscriptions the caller does not belong to (fail-closed while loading)", () => {
+    const me = "member-admin-1";
+    const channels: SelectableChannel[] = [
+      { id: "pub-1", kind: "public", name: "general" },
+      { id: "priv-in", kind: "private", name: "ops", memberIds: [me] },
+    ];
+    const subs: EventSubscription[] = [
+      row({ id: "s-ws", scope: "workspace" }),
+      row({ id: "s-priv-in", scope: "channels", channelIds: ["priv-in"], channelKind: "private" }),
+      row({ id: "s-priv-out", scope: "channels", channelIds: ["priv-out"], channelKind: "private" }),
+    ];
+
+    // Fail-closed while channels are not loaded: private rows are hidden.
+    expect(filterVisibleSubscriptions(subs, [], false, me).map((s) => s.id)).toEqual(["s-ws"]);
+
+    // Loaded: only workspace + member private channel survive; non-member private is 0.
+    expect(filterVisibleSubscriptions(subs, channels, true, me).map((s) => s.id)).toEqual([
+      "s-ws",
+      "s-priv-in",
+    ]);
+  });
+
+  it("separates body-included kinds from ID-only kinds and never includes body for signal.*", () => {
+    expect(OUTBOUND_STAGE1_EVENT_KINDS).toContain("message.created");
+    expect(OUTBOUND_STAGE1_EVENT_KINDS).toContain("signal.received");
+
+    // Mention & approval always include body even when includeBody is false.
+    expect(isBodyIncludedForKind("mention", false)).toBe(true);
+    expect(isBodyIncludedForKind("approval_request", false)).toBe(true);
+
+    // New message.created is off by default, on only when explicitly enabled.
+    expect(isBodyIncludedForKind("message.created", false)).toBe(false);
+    expect(isBodyIncludedForKind("message.created", true)).toBe(true);
+
+    // Signal & other metadata-only events never include body even when includeBody is true.
+    expect(isBodyIncludedForKind("signal.received", true)).toBe(false);
+    expect(isBodyIncludedForKind("work.status_changed", true)).toBe(false);
+    expect(isBodyIncludedForKind("subscription.disabled", true)).toBe(false);
+
+    expect(hasBodyEgress({ eventKinds: ["message.created"], includeBody: false })).toBe(false);
+    expect(hasBodyEgress({ eventKinds: ["message.created"], includeBody: true })).toBe(true);
+    expect(hasBodyEgress({ eventKinds: ["mention"], includeBody: false })).toBe(true);
+  });
+
+  it("strips unexpected body/secret fields from delivery log rows and gates 7-day failed redelivery", () => {
+    const now = 1_770_000_000_000;
+    const wire = {
+      id: "d-1",
+      subscriptionId: "s-1",
+      eventKind: "message.created",
+      outcome: "failed",
+      attempts: 8,
+      httpStatus: 502,
+      durationMs: 145,
+      failureClass: "server_error",
+      createdAtMs: now - 1000,
+      body: "SECRET_MESSAGE_BODY_LEAK",
+      secret: "whsec_leak",
+      url: "https://hooks.slack.com/services/T/B/LEAK",
+    };
+    const parsed = deliveryFromWire(wire);
+    expect(JSON.stringify(parsed)).not.toContain("SECRET_MESSAGE_BODY_LEAK");
+    expect(JSON.stringify(parsed)).not.toContain("whsec_leak");
+    expect(JSON.stringify(parsed)).not.toContain("hooks.slack.com");
+    expect(DELIVERY_LOG_LIMIT).toBe(50);
+
+    // Positive: failed non-test within 7 days.
+    expect(canRedeliverDelivery(parsed, now)).toBe(true);
+    // Negative: older than 7 days, delivered, or test ping.
+    expect(
+      canRedeliverDelivery(
+        { ...parsed, createdAtMs: now - DELIVERY_REDELIVER_WINDOW_MS - 1 },
+        now
+      )
+    ).toBe(false);
+    expect(canRedeliverDelivery({ ...parsed, outcome: "delivered" }, now)).toBe(false);
+    expect(canRedeliverDelivery({ ...parsed, test: true }, now)).toBe(false);
+  });
+
+  it("distinguishes owner-orphaned vs auto-disabled in localized status and reason copy", () => {
+    const orphaned = row({ enabled: true, ownerOrphaned: true });
+    const gone = row({ enabled: false, disabledReason: "destination_gone" });
+    expect(formatSubscriptionStatus(ko, orphaned).label).toBe("주인 없음");
+    expect(formatSubscriptionStatus(ko, gone).label).toBe("자동 꺼짐");
+    expect(formatDisabledReason(ko, orphaned)).toContain("관리자");
+    expect(formatDisabledReason(ko, gone)).toContain("410/404");
+
+    // English copy has zero Hangul characters.
+    const enText = [
+      formatSubscriptionStatus(en, orphaned).label,
+      formatSubscriptionStatus(en, gone).label,
+      formatDisabledReason(en, orphaned) ?? "",
+      formatDisabledReason(en, gone) ?? "",
+    ].join(" ");
+    expect(enText).not.toMatch(/[가-힣]/);
   });
 });
