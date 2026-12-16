@@ -84,5 +84,7 @@
   "timeline.triggerChip.labelExpired": "La demande de l'agent {who} a expiré.",
   "timeline.triggerChip.labelUncollected": "L'agent {who} n'a pas pris la demande.",
   "timeline.triggerChip.labelTimedOut": "L'exécution de l'agent {who} s'est terminée par : {status}.",
-  "timeline.triggerChip.labelFailed": "L'exécution de l'agent {who} a échoué."
+  "timeline.triggerChip.labelFailed": "L'exécution de l'agent {who} a échoué.",
+  "timeline.sentVia.dev": "Depuis la ligne de commande",
+  "timeline.sentVia.devTooltip": "Envoyé depuis la ligne de commande ou une connexion d’outil IA"
 }

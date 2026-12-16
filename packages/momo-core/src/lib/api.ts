@@ -582,6 +582,29 @@ export interface QuotedMessage {
   propsKind?: string;
 }
 
+/**
+ * ADR-0216 D8 — 서버가 인증 자격의 종류에서 파생해 내려주는 글 출처(`message.sent_via`).
+ * 응답 전용이며 요청 본문으로 보내거나 바꿀 수 없다.
+ */
+export type MessageSentVia = "dev" | "server_template";
+
+export function messageSentViaFromWire(value: unknown): MessageSentVia | undefined {
+  if (value === "dev" || value === "server_template") return value;
+  return undefined;
+}
+
+function normalizeMessageFromWire(message: Message): Message {
+  const raw = (message as { sentVia?: unknown }).sentVia;
+  const sentVia = messageSentViaFromWire(raw);
+  if (sentVia !== undefined) {
+    return raw === sentVia ? message : { ...message, sentVia };
+  }
+  if (!("sentVia" in message)) return message;
+  const rest = { ...message };
+  delete rest.sentVia;
+  return rest;
+}
+
 export interface Message {
   id: string;
   channelId: string;
@@ -689,6 +712,11 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
+  /**
+   * ADR-0216 D8 — 개발자 토큰(`"dev"`)이나 서버 템플릿(`"server_template"`)처럼
+   * 서버가 인증 자격에서 파생해 실어 주는 전송 경로. 앱 글이나 옛 응답에는 키가 없다.
+   */
+  sentVia?: MessageSentVia;
 }
 
 function isMessage(value: unknown): value is Message {
@@ -3671,7 +3699,7 @@ export async function fetchMessages(
   return {
     ...rest,
     ...(typeof nextBefore === "number" ? { nextBefore } : {}),
-    messages: (messages ?? []).filter(isMessage),
+    messages: (messages ?? []).filter(isMessage).map(normalizeMessageFromWire),
   };
 }
 
@@ -3943,7 +3971,7 @@ export interface ThreadRepliesPage {
  * clamped to 1...200 by the server; the work session panel asks for the ceiling
  * because a session thread is an event log, not a conversation.
  */
-export function fetchThreadReplies(
+export async function fetchThreadReplies(
   workspaceId: string,
   channelId: string,
   rootId: string,
@@ -3954,13 +3982,19 @@ export function fetchThreadReplies(
   if (cursor !== undefined) params.set("cursor", String(cursor));
   if (limit !== undefined) params.set("limit", String(limit));
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  return request<ThreadRepliesPage>(
+  const page = await request<ThreadRepliesPage>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(
       rootId
     )}/replies${suffix}`
   );
+  return {
+    ...page,
+    messages: Array.isArray(page.messages)
+      ? page.messages.filter(isMessage).map(normalizeMessageFromWire)
+      : [],
+  };
 }
 
 /** 「보낸 곳」 카드 한 장(OpenAPI `SentPlace`, ADR-0226 증보 E5 · #7207). */
@@ -4182,7 +4216,7 @@ export function sendMessage(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -4228,7 +4262,7 @@ export function sendThreadReply(
       workspaceId
     )}/channels/${encodeURIComponent(channelId)}/messages`,
     { method: "POST", body: JSON.stringify(body) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 // ---- 첨부 3경로 (ADR-0151 D1 / openapi tag `attachments`) --------------------
@@ -5288,7 +5322,7 @@ export function editMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "PATCH", body: JSON.stringify({ body: bodyText }) }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /**
@@ -5304,7 +5338,7 @@ export function deleteMessage(
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
     { method: "DELETE" }
-  );
+  ).then(normalizeMessageFromWire);
 }
 
 /** One member's reaction moving one way (server `ReactionDeltaDto`). */

@@ -54647,6 +54647,18 @@ export const catalog: MessageCatalog = {
       "value": "글 보기"
     }
   ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "명령줄에서"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "명령줄·AI 도구 연결로 보낸 글이에요"
+    }
+  ],
   "timeline.spawnHost.candidateWithReason": [
     {
       "type": 1,

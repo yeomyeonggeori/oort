@@ -1,6 +1,11 @@
 import type { InboxEvent } from "../features/inbox/serverInbox";
 import type { ScheduledMessageFrame } from "../features/scheduled/events";
-import type { Message, MessageAttachment, PinnedMessageWire } from "./api";
+import {
+  messageSentViaFromWire,
+  type Message,
+  type MessageAttachment,
+  type PinnedMessageWire,
+} from "./api";
 import {
   messageUnfurlFromWire,
   type MessageUnfurl,
@@ -62,6 +67,8 @@ export interface MessageNewEvent {
      * 서버 필드는 호환을 위해 유지).
      */
     also_in_channel?: boolean;
+    /** ADR-0216 D8 — 서버가 인증 자격에서 파생해 실어 주는 전송 경로(`"dev"` 등). */
+    sent_via?: string | null;
     /**
      * Server-decided message properties, forwarded verbatim by the relay
      * (server `MessageRoutes.broadcastPayload`, omitted when empty). This is
@@ -365,6 +372,8 @@ export function payloadToMessage(p: MessageNewEvent["payload"]): Message {
   if (typeof p.deleted_at_ms === "number") message.deletedAtMs = p.deleted_at_ms;
   const attachments = attachmentsFromWire(p.attachments);
   if (attachments.length > 0) message.attachments = attachments;
+  const sentVia = messageSentViaFromWire(p.sent_via);
+  if (sentVia !== undefined) message.sentVia = sentVia;
   return message;
 }
 

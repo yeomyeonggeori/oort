@@ -84,5 +84,7 @@
   "timeline.triggerChip.labelExpired": "エージェント {who} のリクエストは期限切れになりました。",
   "timeline.triggerChip.labelUncollected": "エージェント {who} はリクエストを取得しませんでした。",
   "timeline.triggerChip.labelTimedOut": "エージェント {who} の実行は「{status}」で終了しました。",
-  "timeline.triggerChip.labelFailed": "エージェント {who} の実行に失敗しました。"
+  "timeline.triggerChip.labelFailed": "エージェント {who} の実行に失敗しました。",
+  "timeline.sentVia.dev": "コマンドラインから",
+  "timeline.sentVia.devTooltip": "コマンドライン・AIツール接続から送信されたメッセージです"
 }

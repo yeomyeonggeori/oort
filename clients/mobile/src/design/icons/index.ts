@@ -116,6 +116,9 @@ export const CONV_ICONS = {
   // 허들 헤드폰(#6423, 시안 19 U9). 머리 묶음의 첫 칸과 허들 칩의 얼굴 — Lucide `headphones`(위 굽는 법). 칩 안 마이크 꺼짐 표지는 `mic-off`(14pt).
   headphones: require('./headphones.png') as ImageSourcePropType,
   micOff: require('./mic-off14.png') as ImageSourcePropType,
+  // 글 꼬리 「명령줄에서」 표지(#7454, ADR-0216 D8 · S7). Lucide `terminal`(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로 —
+  // polyline `4 17 10 11 4 5` + line `12,19→20,19`)을 같은 레시피(선 1.8, viewBox 24, 12pt 의 1·2·3배: `rsvg-convert -w <12|24|36>`)로 옮겨 담았다.
+  terminal: require('./terminal12.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -143,6 +146,7 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   recent: 18,
   headphones: 20,
   micOff: 14,
+  terminal: 12,
 };
 
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------

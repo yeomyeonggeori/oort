@@ -16008,6 +16008,18 @@ export const catalog: MessageCatalog = {
       "value": "查看消息"
     }
   ],
+  "timeline.sentVia.dev": [
+    {
+      "type": 0,
+      "value": "来自命令行"
+    }
+  ],
+  "timeline.sentVia.devTooltip": [
+    {
+      "type": 0,
+      "value": "通过命令行或 AI 工具连接发送的消息"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,
