@@ -4048,6 +4048,853 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "externalWebhooks.common.attempts": [
+    {
+      "type": 0,
+      "value": "尝试 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "externalWebhooks.common.channelLabel": [
+    {
+      "type": 0,
+      "value": "接收频道"
+    }
+  ],
+  "externalWebhooks.common.destinationLabel": [
+    {
+      "type": 0,
+      "value": "目标地址"
+    }
+  ],
+  "externalWebhooks.common.disabledReasonLabel": [
+    {
+      "type": 0,
+      "value": "停用原因"
+    }
+  ],
+  "externalWebhooks.common.durationMs": [
+    {
+      "type": 2,
+      "value": "ms",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "externalWebhooks.common.eventsLabel": [
+    {
+      "type": 0,
+      "value": "发送事件"
+    }
+  ],
+  "externalWebhooks.common.failureStreak": [
+    {
+      "type": 0,
+      "value": "连续发送失败 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "externalWebhooks.common.formatLabel": [
+    {
+      "type": 0,
+      "value": "发送格式"
+    }
+  ],
+  "externalWebhooks.common.historyLimitHeading": [
+    {
+      "type": 0,
+      "value": "最近记录（最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "externalWebhooks.common.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 2,
+      "value": "status",
+      "style": null
+    }
+  ],
+  "externalWebhooks.common.modeLabel": [
+    {
+      "type": 0,
+      "value": "接收格式"
+    }
+  ],
+  "externalWebhooks.common.offline": [
+    {
+      "type": 0,
+      "value": "当前处于离线状态。显示上次获取的记录。"
+    }
+  ],
+  "externalWebhooks.common.payloadBytes": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " B"
+    }
+  ],
+  "externalWebhooks.common.permissionDetail": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者和管理员可查看外部连接地址和通知状态。"
+    }
+  ],
+  "externalWebhooks.common.permissionHeadline": [
+    {
+      "type": 0,
+      "value": "仅所有者和管理员可查看"
+    }
+  ],
+  "externalWebhooks.common.readonlyNote": [
+    {
+      "type": 0,
+      "value": "在手机上仅可查看状态和最近记录。请在网页端或桌面端进行创建、修改、测试、复制和重新发送。"
+    }
+  ],
+  "externalWebhooks.common.redactedCount": [
+    {
+      "type": 0,
+      "value": "已脱敏 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "externalWebhooks.common.redeliveryBadge": [
+    {
+      "type": 0,
+      "value": "重新发送"
+    }
+  ],
+  "externalWebhooks.common.scopeChannel": [
+    {
+      "type": 0,
+      "value": "选定频道"
+    }
+  ],
+  "externalWebhooks.common.scopeLabel": [
+    {
+      "type": 0,
+      "value": "适用范围"
+    }
+  ],
+  "externalWebhooks.common.scopePrivateChannel": [
+    {
+      "type": 0,
+      "value": "私密频道"
+    }
+  ],
+  "externalWebhooks.common.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "整个工作区（公开频道）"
+    }
+  ],
+  "externalWebhooks.common.signalLinked": [
+    {
+      "type": 0,
+      "value": "已关联信号"
+    }
+  ],
+  "externalWebhooks.common.staleAt": [
+    {
+      "type": 0,
+      "value": "上次检查："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "externalWebhooks.common.statusLabel": [
+    {
+      "type": 0,
+      "value": "状态"
+    }
+  ],
+  "externalWebhooks.common.summaryHeading": [
+    {
+      "type": 0,
+      "value": "状态摘要"
+    }
+  ],
+  "externalWebhooks.common.testBadge": [
+    {
+      "type": 0,
+      "value": "测试"
+    }
+  ],
+  "externalWebhooks.common.unknownChannel": [
+    {
+      "type": 0,
+      "value": "无频道信息"
+    }
+  ],
+  "externalWebhooks.delivery.delivered": [
+    {
+      "type": 0,
+      "value": "已发送"
+    }
+  ],
+  "externalWebhooks.delivery.failed": [
+    {
+      "type": 0,
+      "value": "发送失败"
+    }
+  ],
+  "externalWebhooks.delivery.failureClientError": [
+    {
+      "type": 0,
+      "value": "目标拒绝请求(4xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureConnect": [
+    {
+      "type": 0,
+      "value": "连接失败"
+    }
+  ],
+  "externalWebhooks.delivery.failureGone": [
+    {
+      "type": 0,
+      "value": "目标地址不存在(410)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "超出频率限制(429)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRefused": [
+    {
+      "type": 0,
+      "value": "被地址策略拦截"
+    }
+  ],
+  "externalWebhooks.delivery.failureServerError": [
+    {
+      "type": 0,
+      "value": "目标服务器错误(5xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureTimeout": [
+    {
+      "type": 0,
+      "value": "响应超时"
+    }
+  ],
+  "externalWebhooks.delivery.pending": [
+    {
+      "type": 0,
+      "value": "等待中"
+    }
+  ],
+  "externalWebhooks.delivery.retrying": [
+    {
+      "type": 0,
+      "value": "重试中"
+    }
+  ],
+  "externalWebhooks.delivery.skipped": [
+    {
+      "type": 0,
+      "value": "已跳过"
+    }
+  ],
+  "externalWebhooks.error.forbidden": [
+    {
+      "type": 0,
+      "value": "仅工作区所有者和管理员可查看。"
+    }
+  ],
+  "externalWebhooks.error.network": [
+    {
+      "type": 0,
+      "value": "请检查网络连接后重试。"
+    }
+  ],
+  "externalWebhooks.error.notFound": [
+    {
+      "type": 0,
+      "value": "未找到该项目，请刷新列表。"
+    }
+  ],
+  "externalWebhooks.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "请求过于频繁，请稍后重试。"
+    }
+  ],
+  "externalWebhooks.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "登录已过期，请重新登录后重试。"
+    }
+  ],
+  "externalWebhooks.error.unknown": [
+    {
+      "type": 0,
+      "value": "请稍后重试。"
+    }
+  ],
+  "externalWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "无法解析服务器响应，请重试。"
+    }
+  ],
+  "externalWebhooks.event.approvalRequest": [
+    {
+      "type": 0,
+      "value": "审批请求"
+    }
+  ],
+  "externalWebhooks.event.approvalResolved": [
+    {
+      "type": 0,
+      "value": "审批结果"
+    }
+  ],
+  "externalWebhooks.event.mention": [
+    {
+      "type": 0,
+      "value": "提及"
+    }
+  ],
+  "externalWebhooks.event.messageCreated": [
+    {
+      "type": 0,
+      "value": "新消息"
+    }
+  ],
+  "externalWebhooks.event.ping": [
+    {
+      "type": 0,
+      "value": "测试发送"
+    }
+  ],
+  "externalWebhooks.event.signalClaimed": [
+    {
+      "type": 0,
+      "value": "信号已认领"
+    }
+  ],
+  "externalWebhooks.event.signalPaused": [
+    {
+      "type": 0,
+      "value": "信号自动执行已暂停"
+    }
+  ],
+  "externalWebhooks.event.signalReceived": [
+    {
+      "type": 0,
+      "value": "收到信号"
+    }
+  ],
+  "externalWebhooks.event.signalResolved": [
+    {
+      "type": 0,
+      "value": "信号已完成"
+    }
+  ],
+  "externalWebhooks.event.subscriptionDisabled": [
+    {
+      "type": 0,
+      "value": "通知自动暂停"
+    }
+  ],
+  "externalWebhooks.event.workItemAssigned": [
+    {
+      "type": 0,
+      "value": "分配任务"
+    }
+  ],
+  "externalWebhooks.event.workItemClosed": [
+    {
+      "type": 0,
+      "value": "关闭任务"
+    }
+  ],
+  "externalWebhooks.event.workItemCreated": [
+    {
+      "type": 0,
+      "value": "创建任务"
+    }
+  ],
+  "externalWebhooks.event.workStatusChanged": [
+    {
+      "type": 0,
+      "value": "工作状态变更"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedBadge": [
+    {
+      "type": 0,
+      "value": "自动执行已暂停"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedNote": [
+    {
+      "type": 0,
+      "value": "接收和频道消息继续进行，但自动执行已暂停。"
+    }
+  ],
+  "externalWebhooks.incoming.backToAi": [
+    {
+      "type": 0,
+      "value": "关闭接收地址"
+    }
+  ],
+  "externalWebhooks.incoming.backToList": [
+    {
+      "type": 0,
+      "value": "返回接收地址列表"
+    }
+  ],
+  "externalWebhooks.incoming.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在网页端或桌面端创建接收地址后，可在此查看状态和最近接收记录。"
+    }
+  ],
+  "externalWebhooks.incoming.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无接收地址"
+    }
+  ],
+  "externalWebhooks.incoming.errorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载接收地址列表"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "收到发往此地址的请求后，最多显示最近 50 条接收记录。"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无最近接收记录"
+    }
+  ],
+  "externalWebhooks.incoming.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载最近接收记录"
+    }
+  ],
+  "externalWebhooks.incoming.historyHeading": [
+    {
+      "type": 0,
+      "value": "最近接收记录（最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "externalWebhooks.incoming.historyLoading": [
+    {
+      "type": 0,
+      "value": "正在加载最近接收记录。"
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "仍可查看地址的当前状态。"
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持查看接收记录"
+    }
+  ],
+  "externalWebhooks.incoming.loading": [
+    {
+      "type": 0,
+      "value": "正在加载接收地址列表。"
+    }
+  ],
+  "externalWebhooks.incoming.modeNative": [
+    {
+      "type": 0,
+      "value": "oort 签名"
+    }
+  ],
+  "externalWebhooks.incoming.modeRawJson": [
+    {
+      "type": 0,
+      "value": "原始 JSON"
+    }
+  ],
+  "externalWebhooks.incoming.modeSlack": [
+    {
+      "type": 0,
+      "value": "Slack 兼容"
+    }
+  ],
+  "externalWebhooks.incoming.statusActive": [
+    {
+      "type": 0,
+      "value": "接收中"
+    }
+  ],
+  "externalWebhooks.incoming.statusPaused": [
+    {
+      "type": 0,
+      "value": "接收已暂停"
+    }
+  ],
+  "externalWebhooks.incoming.statusRevoked": [
+    {
+      "type": 0,
+      "value": "已吊销"
+    }
+  ],
+  "externalWebhooks.incoming.subtitle": [
+    {
+      "type": 0,
+      "value": "只读"
+    }
+  ],
+  "externalWebhooks.incoming.title": [
+    {
+      "type": 0,
+      "value": "接收地址"
+    }
+  ],
+  "externalWebhooks.outgoing.backToAi": [
+    {
+      "type": 0,
+      "value": "关闭发送通知"
+    }
+  ],
+  "externalWebhooks.outgoing.backToList": [
+    {
+      "type": 0,
+      "value": "返回发送通知列表"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyDetail": [
+    {
+      "type": 0,
+      "value": "在网页端或桌面端创建发送通知后，可在此查看状态和最近发送记录。"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无发送通知"
+    }
+  ],
+  "externalWebhooks.outgoing.errorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载发送通知列表"
+    }
+  ],
+  "externalWebhooks.outgoing.formatDiscord": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "externalWebhooks.outgoing.formatOort": [
+    {
+      "type": 0,
+      "value": "oort 签名"
+    }
+  ],
+  "externalWebhooks.outgoing.formatSlack": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "发送通知后，最多显示最近 50 条发送记录。"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无最近发送记录"
+    }
+  ],
+  "externalWebhooks.outgoing.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "无法加载最近发送记录"
+    }
+  ],
+  "externalWebhooks.outgoing.historyHeading": [
+    {
+      "type": 0,
+      "value": "最近发送记录（最多 "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "externalWebhooks.outgoing.historyLoading": [
+    {
+      "type": 0,
+      "value": "正在加载最近发送记录。"
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "仍可查看通知的当前状态。"
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持查看发送记录"
+    }
+  ],
+  "externalWebhooks.outgoing.loading": [
+    {
+      "type": 0,
+      "value": "正在加载发送通知列表。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonAdmin": [
+    {
+      "type": 0,
+      "value": "管理员已暂停发送此通知。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonConsecutive": [
+    {
+      "type": 0,
+      "value": "连续发送失败，已自动暂停。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonDestinationGone": [
+    {
+      "type": 0,
+      "value": "目标地址不存在，已自动暂停。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonServer5xx": [
+    {
+      "type": 0,
+      "value": "目标服务器反复出错，已自动暂停。"
+    }
+  ],
+  "externalWebhooks.outgoing.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "未记录暂停原因。"
+    }
+  ],
+  "externalWebhooks.outgoing.statusAutoDisabled": [
+    {
+      "type": 0,
+      "value": "已自动暂停"
+    }
+  ],
+  "externalWebhooks.outgoing.statusDisabledByAdmin": [
+    {
+      "type": 0,
+      "value": "管理员已暂停"
+    }
+  ],
+  "externalWebhooks.outgoing.statusEnabled": [
+    {
+      "type": 0,
+      "value": "启用中"
+    }
+  ],
+  "externalWebhooks.outgoing.statusNeedsReview": [
+    {
+      "type": 0,
+      "value": "需要检查状态"
+    }
+  ],
+  "externalWebhooks.outgoing.subtitle": [
+    {
+      "type": 0,
+      "value": "只读"
+    }
+  ],
+  "externalWebhooks.outgoing.title": [
+    {
+      "type": 0,
+      "value": "发送通知"
+    }
+  ],
+  "externalWebhooks.receipt.accepted": [
+    {
+      "type": 0,
+      "value": "已接收"
+    }
+  ],
+  "externalWebhooks.receipt.reasonArrayExceeded": [
+    {
+      "type": 0,
+      "value": "数组长度超限而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonChannelArchived": [
+    {
+      "type": 0,
+      "value": "频道已归档而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonDepthExceeded": [
+    {
+      "type": 0,
+      "value": "嵌套层级超限而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSON 格式错误而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidPayload": [
+    {
+      "type": 0,
+      "value": "不支持的正文格式而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonKeysExceeded": [
+    {
+      "type": 0,
+      "value": "键数量超限而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPaused": [
+    {
+      "type": 0,
+      "value": "接收已暂停而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPayloadTooLarge": [
+    {
+      "type": 0,
+      "value": "正文过大而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "超出频率限制而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRevoked": [
+    {
+      "type": 0,
+      "value": "地址已吊销而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "请求被拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": [
+    {
+      "type": 0,
+      "value": "不支持的 blocks 格式而拒绝"
+    }
+  ],
+  "externalWebhooks.receipt.rejected": [
+    {
+      "type": 0,
+      "value": "接收被拒"
+    }
+  ],
+  "externalWebhooks.sheet.incomingDetail": [
+    {
+      "type": 0,
+      "value": "仅可查看状态和最近接收记录。"
+    }
+  ],
+  "externalWebhooks.sheet.incomingHint": [
+    {
+      "type": 0,
+      "value": "打开接收地址列表。"
+    }
+  ],
+  "externalWebhooks.sheet.outgoingDetail": [
+    {
+      "type": 0,
+      "value": "仅可查看状态和最近发送记录。"
+    }
+  ],
+  "externalWebhooks.sheet.outgoingHint": [
+    {
+      "type": 0,
+      "value": "打开发送通知列表。"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -9137,6 +9984,18 @@ export const catalog: MessageCatalog = {
       "value": "搜索"
     }
   ],
+  "search.kind.reset": [
+    {
+      "type": 0,
+      "value": "重置"
+    }
+  ],
+  "search.kind.resetLabel": [
+    {
+      "type": 0,
+      "value": "清除所有搜索条件"
+    }
+  ],
   "search.recent.removeInLabel": [
     {
       "type": 0,
@@ -9213,6 +10072,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "私密频道"
+    }
+  ],
+  "search.scope.chosenChip": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 中"
     }
   ],
   "search.state.searchAllConversations": [
@@ -16113,6 +16986,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在回复"
+    }
+  ],
+  "timeline.workRecord.kindRead": [
+    {
+      "type": 0,
+      "value": "读取"
     }
   ],
   "workItems.activity.doing": [

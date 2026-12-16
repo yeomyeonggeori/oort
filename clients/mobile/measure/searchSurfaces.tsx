@@ -26,7 +26,7 @@ import type {SearchPhase} from '@momo/core/features/search/searchModel';
 // 검색 탭의 캡처 표면 (#5365 · #7513 IFS-3). 서버 없이 **배송되는 `SearchView` 와 `ConversationPickerSheet`** 에 장면을 건넨다 — 옛 `SearchBody` 하네스와
 // 같은 방법이다(서버가 주지 않는 빈 결과·오류·찬 최근 목록·제안·한 대화 0건을 사진으로 남긴다). 사람·채널은 지어낸 이름이다.
 //
-//   -momoMeasure SEARCH-HOME | SEARCH-SUGGEST | SEARCH-ALL | SEARCH-MESSAGES | SEARCH-SCOPED-EMPTY | SEARCH-PICKER | SEARCH-S4
+//   -momoMeasure SEARCH-HOME | SEARCH-SUGGEST | SEARCH-ALL | SEARCH-MESSAGES | SEARCH-SCOPED-EMPTY | SEARCH-SCOPED-LONG | SEARCH-PICKER | SEARCH-S4
 //   (라이트: LIGHT-SEARCH-…)
 //   (옛 이름 SEARCH-IDLE · SEARCH-SEARCHING · SEARCH-EMPTY · SEARCH-ERROR · SEARCH-RESULTS 는 같은 화면의 해당 상태다)
 // =============================================================================
@@ -89,6 +89,7 @@ const LAUNCH = channel(1, '출시-준비', 'public');
 const LUNA_PROJECT = channel(2, '루나-프로젝트', 'public');
 const LUNA_DESIGN = channel(3, '루나-디자인', 'private');
 const LUNCH = channel(4, '점심', 'public');
+const LONG_SCOPE = channel(5, '루나-design-system-릴리스-노트-자동화-검토-채널', 'public');
 const CHANNELS = [LAUNCH, LUNA_PROJECT, LUNA_DESIGN, LUNCH];
 const DMS = [dm(1, INTERN), dm(2, HARU), dm(3, DAON)];
 
@@ -175,6 +176,7 @@ export type SearchSurfaceWhich =
   | 'all'
   | 'messages'
   | 'scoped-empty'
+  | 'scoped-long'
   | 'picker'
   | 'searching'
   | 'empty'
@@ -256,15 +258,18 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
   }
   const home = which === 'home' || which === 'suggest';
   const scopedEmpty = which === 'scoped-empty';
+  const scopedLong = which === 'scoped-long';
   const query = home
     ? ''
     : scopedEmpty
       ? '회의록2'
-      : which === 'empty'
-        ? '없는말'
-        : '루나';
+      : scopedLong
+        ? '루나'
+        : which === 'empty'
+          ? '없는말'
+          : '루나';
   const kind: SearchKind =
-    which === 'messages' || which === 'picker' || scopedEmpty ? 'messages' : 'all';
+    which === 'messages' || which === 'picker' || scopedEmpty || scopedLong ? 'messages' : 'all';
   const phase: SearchPhase =
     which === 'searching'
       ? 'searching'
@@ -277,10 +282,12 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
             : 'results';
   const hits = phase === 'results' ? HITS : [];
   const search = messageSearch(query, phase, hits);
-  const showsLocal = which !== 'empty' && !scopedEmpty && !home;
+  const showsLocal = which !== 'empty' && !scopedEmpty && !scopedLong && !home;
   const scope = scopedEmpty
     ? {id: LAUNCH.id, title: LAUNCH.name ?? '', isPrivate: false}
-    : null;
+    : scopedLong
+      ? {id: LONG_SCOPE.id, title: LONG_SCOPE.name ?? '', isPrivate: false}
+      : null;
   return (
     <>
       <Screen>

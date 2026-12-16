@@ -23,6 +23,7 @@ import {
   TOUCH_TARGET,
 } from '../src/design/tokens';
 import {SEARCH_KINDS} from '../src/features/search/localSearch';
+import {SCOPE_CHIP_TOKEN, splitScopeChipTemplate} from '../src/features/search/SearchRows';
 import {
   __resetSearchRecentsCache,
   recentsFor,
@@ -282,7 +283,9 @@ describe('AC2: 최근 연 대화 · 최근 검색 바탕 카드 · 범위 재검
 
     expect(screen.getByTestId('search-input').props.value).toBe('배포 일정');
     expect(screen.getByTestId('search-kind-messages').props.accessibilityState.selected).toBe(true);
-    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent('출시-준비');
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(
+      t('search.scope.chosenChip', {name: '출시-준비'}),
+    );
     await settle(100);
     expect(searchMessages).toHaveBeenLastCalledWith(
       WS_ID,
@@ -843,7 +846,9 @@ describe('r1 수리 High ①: 큰 글자 최근 연 대화 · 제안 사람 이�
     fireEvent.changeText(screen.getByTestId('search-input'), '회의록2');
     await searched();
 
-    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent('출시-준비');
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(
+      t('search.scope.chosenChip', {name: '출시-준비'}),
+    );
 
     // ⓧ로 검색어 비우기 (누름 면 44 이상)
     const clearField = screen.getByTestId('search-clear');
@@ -1028,6 +1033,14 @@ describe('r1 수리 High ②: P2-5 고른 대화 칩 순서 · 긴 이름 × 화
 
       const labelNode = within(chosen).getByText(isPrivate ? '루나-디자인' : '출시-준비');
       expect(StyleSheet.flatten(labelNode.props.style).color).toBe(palette.accentText);
+      const suffixNode = within(chosen).getByText('에서');
+      expect(StyleSheet.flatten(suffixNode.props.style).color).toBe(palette.accentText);
+      expect(
+        contrast(
+          String(StyleSheet.flatten(suffixNode.props.style).color),
+          String(chipStyle.backgroundColor),
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
 
       const icons = within(chosen).UNSAFE_getAllByType(Image);
       const leadIcon = icons.find(
@@ -1048,4 +1061,276 @@ describe('r1 수리 High ②: P2-5 고른 대화 칩 순서 · 긴 이름 × 화
       expect(contrast(String(crossTint), String(chipStyle.backgroundColor))).toBeGreaterThanOrEqual(4.5);
     },
   );
+});
+
+describe('#7544: 칩 줄 끝 「초기화」(C1 ①) · 고른 대화 칩 「# <채널>에서 ×」(C2 ①)', () => {
+  const RESET_AND_SCOPE_KEYS = [
+    'search.kind.reset',
+    'search.kind.resetLabel',
+    'search.scope.chosenChip',
+  ] as const;
+
+  it('AC1: 아무것도 안 켜졌으면 「초기화」가 없고, 좁히기 칩이나 고른 대화가 켜지면 나타나 눌러 한꺼번에 푼다(검색어 · 최근 기록 유지)', async () => {
+    rememberConversation(scopeKey, CH_LAUNCH.id);
+    rememberSearch(scopeKey, '배포 일정', CH_LAUNCH.id);
+    searchMessages.mockResolvedValue({hits: [makeHit(1, CH_LAUNCH.id)]});
+    await mountSearch();
+
+    // 초기 상태: 전체 + 범위 없음 → 초기화 숨김.
+    expect(screen.queryByTestId('search-reset-filters')).toBeNull();
+
+    // 채널 칩만 켜져도 초기화가 나타난다.
+    fireEvent.press(screen.getByTestId('search-kind-channels'));
+    expect(screen.getByTestId('search-reset-filters')).toHaveTextContent(t('search.kind.reset'));
+    fireEvent.press(screen.getByTestId('search-reset-filters'));
+    expect(screen.getByTestId('search-kind-all').props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByTestId('search-reset-filters')).toBeNull();
+
+    // 사람 칩만 켜져도 초기화가 나타난다.
+    fireEvent.press(screen.getByTestId('search-kind-people'));
+    expect(screen.getByTestId('search-reset-filters')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('search-reset-filters'));
+    expect(screen.queryByTestId('search-reset-filters')).toBeNull();
+
+    // 검색어 + 메시지 칩 + 고른 대화 상태에서 초기화 → 칩·범위만 풀리고 검색어·최근 기록은 유지.
+    fireEvent.changeText(screen.getByTestId('search-input'), '회의록');
+    fireEvent.press(screen.getByTestId('search-kind-messages'));
+    fireEvent.press(screen.getByTestId('search-scope-pick'));
+    fireEvent.press(screen.getByTestId(`search-picker-item-${CH_LAUNCH.id}`));
+    await settle(600);
+    await searched();
+    expect(searchMessages.mock.lastCall?.[2]).toEqual(
+      expect.objectContaining({channelId: CH_LAUNCH.id}),
+    );
+    expect(screen.getByTestId('search-reset-filters')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('search-reset-filters'));
+    await searched();
+
+    expect(screen.getByTestId('search-kind-all').props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByTestId('search-scope')).toBeNull();
+    expect(screen.queryByTestId('search-reset-filters')).toBeNull();
+    expect(screen.getByTestId('search-input').props.value).toBe('회의록');
+    expect(searchMessages.mock.lastCall?.[2]).not.toHaveProperty('channelId');
+    expect(recentsFor(scopeKey).conversations).toEqual([CH_LAUNCH.id]);
+    expect(recentsFor(scopeKey).searches).toEqual([{query: '배포 일정', channelId: CH_LAUNCH.id}]);
+  });
+
+  it('AC1: 검색어를 ⓧ로 비운 뒤 조건만 남았을 때와 「전체」로 돌아와 고른 대화만 남았을 때도 「초기화」로 모두 푼다', async () => {
+    await mountSearch();
+    fireEvent.changeText(screen.getByTestId('search-input'), '회의록');
+    fireEvent.press(screen.getByTestId('search-kind-messages'));
+    fireEvent.press(screen.getByTestId('search-scope-pick'));
+    fireEvent.press(screen.getByTestId(`search-picker-item-${CH_LAUNCH.id}`));
+    await settle(600);
+
+    // ⓧ로 검색어만 비워도 조건과 「초기화」는 남는다.
+    fireEvent.press(screen.getByTestId('search-clear'));
+    expect(screen.getByTestId('search-input').props.value).toBe('');
+    expect(screen.getByTestId('search-scope-chosen')).toBeTruthy();
+    expect(screen.getByTestId('search-reset-filters')).toBeTruthy();
+
+    // 「전체」 칩으로 옮겨 고른 대화 상태만 남았을 때도 「초기화」가 보이고, 누르면 범위까지 풀린다.
+    fireEvent.press(screen.getByTestId('search-kind-all'));
+    expect(screen.getByTestId('search-reset-filters')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('search-reset-filters'));
+    expect(screen.queryByTestId('search-reset-filters')).toBeNull();
+
+    // 다시 「메시지」로 가면 범위가 풀려 「모든 대화」다.
+    fireEvent.press(screen.getByTestId('search-kind-messages'));
+    expect(screen.queryByTestId('search-scope-chosen')).toBeNull();
+  });
+
+  it.each([
+    ['375pt 기본', 375, 1.0],
+    ['375pt AX5', 375, 3.571],
+    ['402pt AX5', 402, 3.571],
+  ] as const)(
+    'AC2: 「초기화」는 누름 면 44 · 낭독 문장(검색 조건 모두 지우기) · 스크롤 줄 바깥 오른쪽 끝 고정으로 가로 스크롤 끝에서도 닿는다 (%s)',
+    async (_label, width, fontScale) => {
+      setWindow(width, fontScale);
+      await mountSearch();
+      fireEvent.press(screen.getByTestId('search-kind-messages'));
+
+      // 종류 칩 4개는 그대로 스크롤 가능한 search-kinds 안에 있다.
+      expect(screen.getAllByTestId(/^search-kind-/)).toHaveLength(4);
+      const rail = screen.getByTestId('search-kinds');
+      expect(rail.props.horizontal).toBe(true);
+      const railStyle = StyleSheet.flatten(rail.props.style);
+      expect(railStyle.flex).toBe(1);
+      expect(railStyle.minWidth).toBe(0);
+
+      // 초기화 칩은 search-kinds 스크롤 밖 오른쪽 끝에 고정되어 항상 닿는다.
+      expect(within(rail).queryByTestId('search-reset-filters')).toBeNull();
+      const resetChip = screen.getByTestId('search-reset-filters');
+      expect(resetChip.props.accessibilityRole).toBe('button');
+      expect(resetChip.props.accessibilityLabel).toBe(t('search.kind.resetLabel'));
+      expect(resetChip).toHaveTextContent(t('search.kind.reset'));
+
+      const resetStyle = StyleSheet.flatten(resetChip.props.style);
+      expect(resetStyle.minHeight).toBe(FEED_ROW.chipHeight);
+      expect(resetStyle.flexShrink).toBe(0);
+      expect(Number(resetStyle.minHeight) + Number(resetChip.props.hitSlop) * 2).toBeGreaterThanOrEqual(
+        TOUCH_TARGET,
+      );
+
+      // 렌더 순서: 4개 종류 칩 뒤(오른쪽 끝)에 선다.
+      const treeJson = JSON.stringify(screen.toJSON());
+      expect(treeJson.indexOf('search-kind-people')).toBeLessThan(
+        treeJson.indexOf('search-reset-filters'),
+      );
+
+      fireEvent.press(resetChip);
+      expect(screen.queryByTestId('search-reset-filters')).toBeNull();
+      expect(screen.getByTestId('search-kind-all').props.accessibilityState.selected).toBe(true);
+    },
+  );
+
+  it.each([
+    ['375pt 기본', 375, 1.0],
+    ['375pt AX5', 375, 3.571],
+    ['402pt AX5', 402, 3.571],
+  ] as const)(
+    'AC3: 긴 채널 이름 고른 대화 칩은 「# <이름>에서 ×」 꼴로 이름만 줄임표, 「에서」 · # · ×는 늘 보인다 (%s)',
+    async (_label, width, fontScale) => {
+      setWindow(width, fontScale);
+      await mountSearch();
+      fireEvent.press(screen.getByTestId('search-kind-messages'));
+      fireEvent.press(screen.getByTestId('search-scope-pick'));
+      fireEvent.press(screen.getByTestId(`search-picker-item-${CH_LONG_NAME.id}`));
+      await settle(600);
+
+      const chosen = screen.getByTestId('search-scope-chosen');
+      expect(chosen).toHaveTextContent(`${CH_LONG_NAME.name}에서`);
+      expect(chosen.props.accessibilityLabel).toContain(CH_LONG_NAME.name as string);
+
+      // 이름만 flexShrink: 1 + minWidth: 0 + tail 줄임표.
+      const nameNode = within(chosen).getByText(CH_LONG_NAME.name as string);
+      const nameStyle = StyleSheet.flatten(nameNode.props.style);
+      expect(nameNode.props.numberOfLines).toBe(1);
+      expect(nameNode.props.ellipsizeMode).toBe('tail');
+      expect(nameStyle.flexShrink).toBe(1);
+      expect(nameStyle.minWidth).toBe(0);
+
+      // 「에서」는 flexShrink: 0 으로 줄거나 사라지지 않는다.
+      const suffixNode = within(chosen).getByText('에서');
+      const suffixStyle = StyleSheet.flatten(suffixNode.props.style);
+      expect(suffixNode.props.numberOfLines).toBe(1);
+      expect(suffixStyle.flexShrink).toBe(0);
+
+      // # · × 아이콘도 flexShrink: 0 으로 유지된다.
+      const icons = within(chosen).UNSAFE_getAllByType(Image);
+      expect(
+        StyleSheet.flatten(icons.find(img => img.props.source === HOME_ICONS.hash)!.props.style)
+          .flexShrink,
+      ).toBe(0);
+      expect(
+        StyleSheet.flatten(icons.find(img => img.props.source === CONV_ICONS.cross)!.props.style)
+          .flexShrink,
+      ).toBe(0);
+    },
+  );
+
+  it('AC3: 7개 언어 사전 모두에 초기화 · 고른 대화 칩 3개 키가 비지 않고 들어 있으며 템플릿 분리가 언어별로 정확하다', () => {
+    const locales = ['ko-KR', 'en-US', 'ja-JP', 'zh-Hans', 'zh-Hant', 'es-419', 'fr-FR'] as const;
+    for (const locale of locales) {
+      const filePath = path.join(
+        __dirname,
+        '../../../packages/momo-core/src/i18n/catalogs',
+        locale,
+        'search.json',
+      );
+      const data = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, string>;
+      for (const key of RESET_AND_SCOPE_KEYS) {
+        expect(typeof data[key]).toBe('string');
+        expect(data[key].trim()).not.toBe('');
+      }
+      expect(data['search.scope.chosenChip']).toContain('{name}');
+      const parts = splitScopeChipTemplate(
+        data['search.scope.chosenChip'].replace('{name}', SCOPE_CHIP_TOKEN),
+      );
+      expect(parts.prefix !== '' || parts.suffix !== '').toBe(true);
+    }
+
+    expect(splitScopeChipTemplate(`${SCOPE_CHIP_TOKEN}에서`)).toEqual({prefix: '', suffix: '에서'});
+    expect(splitScopeChipTemplate(`in ${SCOPE_CHIP_TOKEN}`)).toEqual({prefix: 'in', suffix: ''});
+    expect(splitScopeChipTemplate(`在 ${SCOPE_CHIP_TOKEN} 中`)).toEqual({
+      prefix: '在',
+      suffix: ' 中',
+    });
+  });
+
+  it('AC3: 영어(en-US) 화면에서 Reset 칩 · in # launch-prep 칩이 한글 0글자로 그려지고, scoped-long 캡처 표면도 정상 렌더된다', async () => {
+    const controller = await createMobileLocaleController({
+      port: makePort('en-US'),
+      initializeIntl: () => undefined,
+    });
+    activeController = controller;
+    renderWithQuery(
+      <MobileLocaleProvider createController={async () => controller}>
+        <SearchView
+          search={{
+            query: 'minutes',
+            setQuery: () => {},
+            setQueryNow: () => {},
+            phase: 'empty',
+            settledQuery: 'minutes',
+            hits: [],
+            hasMore: false,
+            loadingMore: false,
+            loadMore: () => {},
+            retry: () => {},
+          }}
+          directory={makeDirectory(FULL_ROSTER)}
+          kind="messages"
+          onKind={() => {}}
+          onSubmit={() => {}}
+          inputLabel="Search messages"
+          scope={{id: CH_LAUNCH.id, title: 'launch-prep', isPrivate: false}}
+          onPickScope={() => {}}
+          onClearScope={() => {}}
+          channels={[]}
+          people={[]}
+          localPending={false}
+          recentTiles={[]}
+          recentSearches={[]}
+          onOpenRecent={() => {}}
+          onPickRecentSearch={() => {}}
+          onClearRecentSearches={() => {}}
+          onOpenChannel={() => {}}
+          onOpenPerson={() => {}}
+          renderMessage={() => <Text />}
+          dmFailure={null}
+          clearance={0}
+        />
+      </MobileLocaleProvider>,
+    );
+    await settle(25);
+
+    const resetChip = screen.getByTestId('search-reset-filters');
+    expect(resetChip).toHaveTextContent('Reset');
+    expect(resetChip.props.accessibilityLabel).toBe('Clear all search filters');
+
+    const chosen = screen.getByTestId('search-scope-chosen');
+    expect(within(chosen).getByText('in')).toBeTruthy();
+    expect(within(chosen).getByText('launch-prep')).toBeTruthy();
+    expect(StyleSheet.flatten(within(chosen).getByText('in').props.style).flexShrink).toBe(0);
+    expect(JSON.stringify(screen.toJSON())).not.toMatch(/[가-힣]/);
+
+    // 캡처 표면 SEARCH-SCOPED-LONG 스모크 확인.
+    cleanup();
+    const koCtrl = await createMobileLocaleController({
+      port: makePort('ko-KR'),
+      initializeIntl: () => undefined,
+    });
+    activeController = koCtrl;
+    renderWithQuery(
+      <MobileLocaleProvider createController={async () => koCtrl}>
+        <SearchSurface which="scoped-long" />
+      </MobileLocaleProvider>,
+    );
+    await settle(25);
+    expect(screen.getByTestId('search-reset-filters')).toHaveTextContent('초기화');
+    expect(within(screen.getByTestId('search-scope-chosen')).getByText('에서')).toBeTruthy();
+  });
 });

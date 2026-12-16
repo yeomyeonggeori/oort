@@ -6,5 +6,8 @@
   "search.state.searchAllConversations": "Rechercher dans toutes les conversations",
   "search.recent.removeLabel": "Supprimer la recherche récente {query}",
   "search.recent.removeInLabel": "Supprimer la recherche récente {query} dans {where}",
-  "search.row.fileLabel": "{name}, {source}, {date}, {meta}"
+  "search.row.fileLabel": "{name}, {source}, {date}, {meta}",
+  "search.kind.reset": "Réinitialiser",
+  "search.kind.resetLabel": "Effacer tous les filtres de recherche",
+  "search.scope.chosenChip": "dans {name}"
 }

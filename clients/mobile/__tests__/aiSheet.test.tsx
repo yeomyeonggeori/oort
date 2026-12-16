@@ -445,16 +445,23 @@ describe('개인 에이전트 거르기', () => {
       myTools: false,
       personal: false,
       apps: false,
+      externalWebhooks: false,
     });
     expect(aiSheetSections({gateOpen: true, personal: [], appsProvided: false})).toEqual({
       agents: true,
       myTools: true,
       personal: false,
       apps: false,
+      externalWebhooks: false,
     });
     expect(
-      aiSheetSections({gateOpen: true, personal: one, appsProvided: true}),
-    ).toMatchObject({personal: true, apps: true});
+      aiSheetSections({
+        gateOpen: true,
+        personal: one,
+        appsProvided: true,
+        canManageExternalWebhooks: true,
+      }),
+    ).toMatchObject({personal: true, apps: true, externalWebhooks: true});
     expect(macChip(null)).toBeNull();
     expect(macChip(macState([]))).toBeNull();
     expect(macChip(macState(ownMacs([host(true)] as never, SELF_ID)))).toMatchObject({on: true});

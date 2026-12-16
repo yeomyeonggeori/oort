@@ -38,6 +38,8 @@ import { openWorkPanelByAddress } from "./work-openers.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import {
   buildExactSourceBeforePreview,
+  evaluateGithubScopeConsentLayout,
+  evaluatePluginScopeConsentLayout,
   matchesInsetFocusRing,
   parseInsetFocusRingContract,
 } from "./gate-shell-layout-contract.mjs";
@@ -993,71 +995,111 @@ async function assertPluginScopeConsent(page, size) {
   const dialog = page.getByTestId("plugin-scope-consent");
   const confirm = page.getByTestId("plugin-scope-confirm");
   await dialog.waitFor({ state: "visible" });
-  const layout = await page.evaluate(`(() => {
+  await waitForPageCondition(
+    page,
+    'document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')?.getAttribute("tabindex") === "0"'
+  );
+  const rawLayout = await page.evaluate(`(() => {
     const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
-    const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const header = panel?.querySelector('[data-dialog-header]');
+    const body = panel?.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const scrollport = body?.querySelector('[data-dialog-scrollport]');
     const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
     const installationSignal = document.querySelector(
       '[data-testid="plugin-scope-installation-signal"]'
     );
+    const headerIcon = header?.querySelector('[data-dialog-header-tile]');
+    const descriptionId = panel?.getAttribute("aria-describedby");
+    const description =
+      (descriptionId ? document.getElementById(descriptionId) : null) ??
+      header?.querySelector("p");
     const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
-    const momoMark = document.querySelector('[data-testid="plugin-scope-momo-mark"]');
     const buttons = [
       document.querySelector('[data-testid="plugin-scope-cancel"]'),
       document.querySelector('[data-testid="plugin-scope-confirm"]'),
     ];
-    if (!panel || !scrollbox || !title || !installationSignal || !firstBadges || !momoMark || buttons.some((button) => !button)) {
+    if (
+      !panel ||
+      !header ||
+      !body ||
+      !scrollport ||
+      !title ||
+      !installationSignal ||
+      !headerIcon ||
+      !description ||
+      !firstBadges ||
+      buttons.some((button) => !button)
+    ) {
       return { missing: true };
     }
-    const panelRect = panel.getBoundingClientRect();
-    const scrollboxRect = scrollbox.getBoundingClientRect();
-    const titleRect = title.getBoundingClientRect();
-    const installationSignalRect = installationSignal.getBoundingClientRect();
-    const badgeRect = firstBadges.getBoundingClientRect();
-    const buttonRects = buttons.map((button) => button.getBoundingClientRect());
-    const inViewport = (rect) => rect.top >= 0 && rect.bottom <= window.innerHeight + 1;
-    const inPanel = (rect) => rect.top >= panelRect.top && rect.bottom <= panelRect.bottom;
+    const pickRect = (rect) => ({
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+    });
+    const headerIconChild = headerIcon.firstElementChild;
+    const descriptionStyle = getComputedStyle(description);
     return {
-      panel: { top: Math.round(panelRect.top), bottom: Math.round(panelRect.bottom) },
-      titleRect: { top: Math.round(titleRect.top), bottom: Math.round(titleRect.bottom) },
-      buttonRects: buttonRects.map((rect) => ({ top: Math.round(rect.top), bottom: Math.round(rect.bottom) })),
-      scrollboxOverflowY: getComputedStyle(scrollbox).overflowY,
-      scrollboxScrolls: scrollbox.scrollHeight > scrollbox.clientHeight,
-      scrollTop: scrollbox.scrollTop,
-      titleInViewport: inViewport(titleRect),
-      titleInPanel: inPanel(titleRect),
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      panelRect: pickRect(panel.getBoundingClientRect()),
+      scrollportRect: pickRect(scrollport.getBoundingClientRect()),
+      titleRect: pickRect(title.getBoundingClientRect()),
+      installationSignalRect: pickRect(installationSignal.getBoundingClientRect()),
+      headerIconRect: pickRect(headerIcon.getBoundingClientRect()),
+      headerIconChildRect: headerIconChild ? pickRect(headerIconChild.getBoundingClientRect()) : null,
+      descriptionRect: pickRect(description.getBoundingClientRect()),
+      badgeRect: pickRect(firstBadges.getBoundingClientRect()),
+      buttonRects: buttons.map((button) => pickRect(button.getBoundingClientRect())),
+      scrollportOverflowY: getComputedStyle(scrollport).overflowY,
+      scrollportScrolls: scrollport.scrollHeight > scrollport.clientHeight,
+      scrollTop: scrollport.scrollTop,
+      scrollportTabIndex: scrollport.getAttribute("tabindex"),
+      scrollportRole: scrollport.getAttribute("role"),
       installationSignalText: installationSignal.textContent,
-      installationSignalInViewport: inViewport(installationSignalRect),
-      installationSignalInPanel: inPanel(installationSignalRect),
+      headerIconText: headerIcon.textContent?.trim() ?? "",
+      headerIconScrollWidth: headerIcon.scrollWidth,
+      headerIconClientWidth: headerIcon.clientWidth,
+      headerIconScrollHeight: headerIcon.scrollHeight,
+      headerIconClientHeight: headerIcon.clientHeight,
+      descriptionInHeader: header.contains(description),
+      descriptionText: description.textContent?.trim() ?? "",
+      descriptionScrollWidth: description.scrollWidth,
+      descriptionClientWidth: description.clientWidth,
+      descriptionScrollHeight: description.scrollHeight,
+      descriptionClientHeight: description.clientHeight,
+      descriptionTextOverflow: descriptionStyle.textOverflow,
       firstBadgeText: firstBadges.textContent,
-      firstBadgesVisible:
-        badgeRect.top >= scrollboxRect.top &&
-        badgeRect.bottom <= scrollboxRect.bottom &&
-        inViewport(badgeRect) &&
-        inPanel(badgeRect),
-      momoMarkFits: momoMark.scrollWidth <= momoMark.clientWidth,
       contactCopyHonest:
         panel.textContent?.includes("문의할 수 있는 관리자:") === true &&
         panel.textContent?.includes("설치 관리자:") === false,
-      buttonsInViewport: buttonRects.every(inViewport),
-      buttonsInPanel: buttonRects.every(inPanel),
     };
   })()`);
+  const layout = evaluatePluginScopeConsentLayout(rawLayout);
   check(
     `${size.name} 다중-scope 동의 제목과 확인·취소 버튼이 열자마자 함께 보인다`,
     layout.missing !== true &&
-      layout.scrollboxOverflowY === "auto" &&
-      layout.scrollboxScrolls === true &&
+      layout.panelInViewport === true &&
+      layout.scrollportOverflowY === "auto" &&
+      layout.scrollportScrolls === true &&
       layout.scrollTop === 0 &&
+      layout.scrollportTabIndex === "0" &&
+      layout.scrollportRole === "region" &&
       layout.titleInViewport === true &&
       layout.titleInPanel === true &&
       layout.installationSignalText?.includes("워크스페이스 설치됨") &&
       layout.installationSignalInViewport === true &&
       layout.installationSignalInPanel === true &&
+      layout.headerIconText.length > 0 &&
+      layout.headerIconFits === true &&
+      layout.descriptionInHeader === true &&
+      layout.descriptionText.includes("선택한 권한의 도구가 내 사용자 정책에 추가돼요.") &&
+      layout.descriptionFits === true &&
       layout.firstBadgesVisible === true &&
       layout.firstBadgeText?.includes("승인:") &&
       layout.firstBadgeText?.includes("위험도:") &&
-      layout.momoMarkFits === true &&
       layout.contactCopyHonest === true &&
       layout.buttonsInViewport === true &&
       layout.buttonsInPanel === true,
@@ -1185,6 +1227,32 @@ async function assertPluginScopeConsent(page, size) {
     page,
     'document.activeElement === document.querySelector(\'[data-testid="plugin-scope-confirm"]\')'
   );
+  // 본문이 넘치면 DialogBody의 실제 스크롤 영역([data-dialog-scrollport])이 tabindex="0" 키보드
+  // 스크롤 영역이 되므로, 확인 버튼에서 첫 Tab은 스크롤 영역으로, 다음 Tab이 첫 권한 체크박스로 랩된다.
+  await page.keyboard.press("Tab");
+  await waitForPageCondition(
+    page,
+    'document.activeElement === document.querySelector(\'[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]\')'
+  );
+  const scrollportFocus = await page.evaluate(`(() => {
+    const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
+    if (!scrollport) return { missing: true };
+    const style = getComputedStyle(scrollport);
+    return {
+      tabIndex: scrollport.getAttribute("tabindex"),
+      role: scrollport.getAttribute("role"),
+      outlineWidth: style.outlineWidth,
+      outlineOffset: style.outlineOffset,
+    };
+  })()`);
+  check(
+    `${size.name} Tab 랩 첫 정거장은 실제 스크롤 영역이고 인셋 포커스 링이 보인다`,
+    scrollportFocus.missing !== true &&
+      scrollportFocus.tabIndex === "0" &&
+      scrollportFocus.role === "region" &&
+      matchesInsetFocusRing(scrollportFocus, FOCUS_RING_CONTRACT),
+    JSON.stringify(scrollportFocus)
+  );
   await page.keyboard.press("Tab");
   await waitForPageCondition(
     page,
@@ -1197,12 +1265,12 @@ async function assertPluginScopeConsent(page, size) {
   // lands reads the pre-scroll position. Let the scroll settle first.
   await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
   const wrappedFocus = await page.evaluate(`(() => {
-    const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+    const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
     const checkbox = document.querySelector(
       '[data-testid=${JSON.stringify(`plugin-scope-${NOTION_SCOPE_FIXTURE[0][0]}`)}]'
     );
-    if (!scrollbox || !checkbox) return { missing: true };
-    const s = scrollbox.getBoundingClientRect();
+    if (!scrollport || !checkbox) return { missing: true };
+    const s = scrollport.getBoundingClientRect();
     const c = checkbox.getBoundingClientRect();
     const style = getComputedStyle(checkbox);
     return {
@@ -1249,35 +1317,37 @@ async function assertPluginScopeConsent(page, size) {
     await githubGrant.waitFor({ state: "visible" });
     await githubGrant.click();
     await dialog.waitFor({ state: "visible" });
-    const githubLayout = await page.evaluate(`(() => {
+    const rawGithubLayout = await page.evaluate(`(() => {
       const panel = document.querySelector('[data-testid="plugin-scope-consent"]');
       const title = document.querySelector('[data-testid="plugin-scope-consent-title"]');
       const confirm = document.querySelector('[data-testid="plugin-scope-confirm"]');
-      const scrollbox = document.querySelector('[data-testid="plugin-scope-consent-body"]');
+      const scrollport = document.querySelector('[data-testid="plugin-scope-consent-body"] [data-dialog-scrollport]');
       const firstBadges = document.querySelector('[data-testid^="plugin-scope-badges-"]');
       const firstTools = document.querySelector('[data-testid="plugin-scope-tools"]');
-      if (!panel || !title || !confirm || !scrollbox || !firstBadges || !firstTools) return { missing: true };
-      const p = panel.getBoundingClientRect();
-      const t = title.getBoundingClientRect();
-      const c = confirm.getBoundingClientRect();
-      const s = scrollbox.getBoundingClientRect();
-      const b = firstBadges.getBoundingClientRect();
-      const tools = firstTools.getBoundingClientRect();
+      if (!panel || !title || !confirm || !scrollport || !firstBadges || !firstTools) return { missing: true };
+      const pickRect = (rect) => ({
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      });
       return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        panelRect: pickRect(panel.getBoundingClientRect()),
+        titleRect: pickRect(title.getBoundingClientRect()),
+        confirmRect: pickRect(confirm.getBoundingClientRect()),
+        scrollportRect: pickRect(scrollport.getBoundingClientRect()),
+        badgeRect: pickRect(firstBadges.getBoundingClientRect()),
+        toolsRect: pickRect(firstTools.getBoundingClientRect()),
         title: title.textContent,
-        titleVisible: t.top >= p.top && t.bottom <= p.bottom && t.top >= 0,
-        confirmVisible: c.top >= p.top && c.bottom <= p.bottom && c.bottom <= window.innerHeight + 1,
         firstBadgeText: firstBadges.textContent,
-        firstBadgesVisible:
-          b.top >= s.top && b.bottom <= s.bottom &&
-          b.top >= p.top && b.bottom <= p.bottom &&
-          b.top >= 0 && b.bottom <= window.innerHeight + 1,
-        badgesBeforeTools: b.bottom <= tools.top + 0.5,
         // 이름은 쉼표로 이어 붙어 있다(「연결된 도구:」 낱말에는 쉼표가 없다).
         toolNameCount: firstTools.textContent.split(",").length,
-        toolsLineHeight: Math.round(tools.height),
       };
     })()`);
+    const githubLayout = evaluateGithubScopeConsentLayout(rawGithubLayout);
     // #5094(#5048 D5): 출하 시드 GitHub의 `github:read`는 연결된 도구가 26개라 「연결된 도구」 줄이 열 몇 줄로 접힌다. 위험도·승인 칩
     // (`plugin-scope-badges-*`)이 그 **뒤**에 서 있을 때는 760x480 창에서 스크롤 상자 아래(폴드 밖)로 밀렸고, 이 게이트는 그 사실을
     // 경고(`KNOWN DEFECT`)로만 남겼다. 이제 칩은 도구 줄보다 **먼저** 선다 — 첫 권한의 칩이 스크롤 없이 보이고(`firstBadgesVisible`)
@@ -1286,6 +1356,7 @@ async function assertPluginScopeConsent(page, size) {
     check(
       `${size.name} 출하 시드 GitHub도 제목과 확인 버튼이 열자마자 함께 보이고, 위험도·승인 칩이 연결된 도구 목록보다 먼저 보인다`,
       githubLayout.missing !== true &&
+        githubLayout.panelInViewport === true &&
         githubLayout.title?.includes("GitHub") &&
         githubLayout.titleVisible === true &&
         githubLayout.confirmVisible === true &&

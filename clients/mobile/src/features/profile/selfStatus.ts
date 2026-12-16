@@ -18,7 +18,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useState} from 'react';
 
 import {useNow} from '../../lib/useNow';
-import {workspaceKeys} from '../workspace/queries';
+import {getRosterServerSnapshot, workspaceKeys} from '../workspace/queries';
 
 // =============================================================================
 // 내 상태와 알림 일시 중지의 쓰기 — 프로필 시트가 바로 바꾸는 두 가지 (#2848).
@@ -137,9 +137,35 @@ function patchSelf(
   });
 }
 
+function restoreSelfPresence(
+  rows: RosterMember[] | undefined,
+  selfId: string,
+  previousSelf: RosterMember,
+): RosterMember[] | undefined {
+  return rows?.map(row => {
+    if (!uuidEq(row.id, selfId)) return row;
+    const next: RosterMember = {...row};
+    if (previousSelf.presenceStatus === undefined) delete next.presenceStatus;
+    else next.presenceStatus = previousSelf.presenceStatus;
+    if (previousSelf.dndUntilMs === undefined) delete next.dndUntilMs;
+    else next.dndUntilMs = previousSelf.dndUntilMs;
+    if (previousSelf.statusEmoji === undefined) delete next.statusEmoji;
+    else next.statusEmoji = previousSelf.statusEmoji;
+    if (previousSelf.statusText === undefined) delete next.statusText;
+    else next.statusText = previousSelf.statusText;
+    if (previousSelf.statusExpiresAtMs === undefined) {
+      delete next.statusExpiresAtMs;
+    } else {
+      next.statusExpiresAtMs = previousSelf.statusExpiresAtMs;
+    }
+    return next;
+  });
+}
+
 /**
  * 내 선언 상태·상태 글 쓰기. 명부 캐시에 먼저 칠하고(시트의 알약이 바로
- * 바뀐다), 실패하면 되돌리고, 성공하면 서버 값으로 다시 읽는다.
+ * 바뀐다), 실패하면 내 상태 칸만 되돌리고(역할·구성원은 유지하며 더 새 서버
+ * 명부가 이미 왔으면 덮어쓰지 않는다), 성공하면 서버 값으로 다시 읽는다.
  */
 export function useSetPresence(workspaceId: string, selfId: string) {
   const client = useQueryClient();
@@ -149,20 +175,32 @@ export function useSetPresence(workspaceId: string, selfId: string) {
     onMutate: async (write: PresenceWrite) => {
       await client.cancelQueries({queryKey: key});
       const previous = client.getQueryData<RosterMember[]>(key);
+      const previousSelf = previous?.find(row => uuidEq(row.id, selfId));
+      const serverConfirmedAtSeq =
+        getRosterServerSnapshot(workspaceId).confirmedAtSeq;
       client.setQueryData<RosterMember[]>(key, rows =>
         patchSelf(rows, selfId, write),
       );
-      return {previous};
+      return {previousSelf, serverConfirmedAtSeq};
     },
     onError: (_error, _write, context) => {
-      if (context?.previous) client.setQueryData(key, context.previous);
+      if (!context?.previousSelf) return;
+      if (
+        getRosterServerSnapshot(workspaceId).confirmedAtSeq >
+        context.serverConfirmedAtSeq
+      ) {
+        return;
+      }
+      client.setQueryData<RosterMember[]>(key, rows =>
+        restoreSelfPresence(rows, selfId, context.previousSelf!),
+      );
     },
     onSettled: (_data, _error, write, context) => {
       void client.invalidateQueries({queryKey: key});
       // 방해 금지에 들어가거나 나오면 서버가 알림 일시 중지를 함께 바꾼다(증보 2). 규칙을
       // 다시 읽지 않으면 스위치가 옛 값(꺼짐)으로 남아 멈춘 알림을 숨긴다. 쓰는 것이 아니라
       // 읽는 것이다 — 폰은 방해 금지를 고르며 notification-rules 를 쓰지 않는다.
-      const was = context?.previous?.find(row => uuidEq(row.id, selfId));
+      const was = context?.previousSelf;
       if (write.status === 'dnd' || was?.presenceStatus === 'dnd') {
         void client.invalidateQueries({queryKey: notificationRulesKey(workspaceId)});
       }
