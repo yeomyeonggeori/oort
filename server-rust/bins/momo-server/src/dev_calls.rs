@@ -76,6 +76,23 @@ pub(crate) async fn tool(
     .await;
 }
 
+const DIAGNOSTIC_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+
+async fn finish_diagnostic_write<F, E>(write: F) -> bool
+where
+    F: std::future::Future<Output = Result<(), E>>,
+{
+    if matches!(
+        tokio::time::timeout(DIAGNOSTIC_WRITE_TIMEOUT, write).await,
+        Ok(Ok(()))
+    ) {
+        true
+    } else {
+        tracing::warn!("developer call diagnostic unavailable");
+        false
+    }
+}
+
 async fn record(
     state: &AppState,
     workspace: Uuid,
@@ -92,10 +109,74 @@ async fn record(
             dev_calls::append_in_tx(conn, workspace, credential, &name, result.code()).await
         })
     });
-    if !matches!(
-        tokio::time::timeout(Duration::from_secs(2), write).await,
-        Ok(Ok(()))
-    ) {
-        tracing::warn!("developer call diagnostic unavailable");
+    let _ = finish_diagnostic_write(write).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use momo_auth::dev_token::{
+        DevForm, SCOPE_DEV_IDENTITY, SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH,
+    };
+
+    use super::*;
+
+    fn sample_identity(role: &str, scopes: &[&str]) -> DevIdentity {
+        DevIdentity {
+            token_id: Uuid::from_u128(1),
+            member_id: Uuid::from_u128(2),
+            workspace_id: Uuid::from_u128(3),
+            form: DevForm::Card,
+            scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
+            channel_ids: None,
+            role: role.to_owned(),
+            session_id: None,
+            label: "card".to_owned(),
+            tool: None,
+            client: None,
+            device_name: None,
+            created_at_ms: 0,
+            expires_at_ms: 1,
+            last_used_at_ms: None,
+            lineage_expires_at_ms: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn diagnostic_write_swallows_db_errors_and_times_out_at_two_seconds() {
+        assert_eq!(DIAGNOSTIC_WRITE_TIMEOUT, Duration::from_secs(2));
+        assert!(finish_diagnostic_write(async { Ok::<(), &str>(()) }).await);
+        assert!(!finish_diagnostic_write(async { Err::<(), &str>("db unavailable") }).await);
+
+        let started = std::time::Instant::now();
+        assert!(!finish_diagnostic_write(std::future::pending::<Result<(), &str>>()).await);
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= DIAGNOSTIC_WRITE_TIMEOUT && elapsed < Duration::from_secs(4),
+            "expected 2s diagnostic timeout, took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn call_result_denied_distinguishes_missing_scope_role_ceiling_and_workspace_cap() {
+        let missing = sample_identity("member", &[SCOPE_DEV_IDENTITY]);
+        assert_eq!(
+            CallResult::denied(&missing, SCOPE_DEV_SEARCH),
+            CallResult::ScopeDenied
+        );
+        let guest = sample_identity("guest", &[SCOPE_DEV_IDENTITY, SCOPE_DEV_SEARCH]);
+        assert_eq!(
+            CallResult::denied(&guest, SCOPE_DEV_SEARCH),
+            CallResult::RoleDenied
+        );
+        let capped = sample_identity("member", &[SCOPE_DEV_IDENTITY, SCOPE_DEV_MESSAGES_WRITE]);
+        assert_eq!(
+            CallResult::denied(&capped, SCOPE_DEV_MESSAGES_WRITE),
+            CallResult::ScopeCapped
+        );
+        assert_eq!(CallResult::Success.code(), "success");
+        assert_eq!(CallResult::ScopeDenied.code(), "scope_denied");
+        assert_eq!(CallResult::ScopeCapped.code(), "scope_capped");
+        assert_eq!(CallResult::RoleDenied.code(), "role_denied");
+        assert_eq!(CallResult::RateLimited.code(), "rate_limited");
     }
 }

@@ -3704,6 +3704,7 @@ async fn call_history_is_one_closed_verdict_per_rest_or_mcp_call() {
         .expect(400);
     w.get(&limited, &search).await.expect(403);
     w.get(&token, &search).await.expect(200);
+    w.list(&token, Era::Legacy).await.expect(200);
     assert!(!w.tool(&token, "oort_me_post", args.clone()).await.is_error);
     w.call(&token, "oort_me_post", args.clone())
         .await
@@ -3739,6 +3740,51 @@ async fn call_history_is_one_closed_verdict_per_rest_or_mcp_call() {
     w.get(&token, &search).await.expect(403);
     w.call(&token, "oort_me_search", query).await.expect(400);
 
+    // DevResolution::PolicyDenied branches: guest toggle off, admins-only switch, workspace off.
+    sqlx::query(
+        "UPDATE workspace_dev_access_policy SET guests_allowed = false WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    w.call(&token, "oort_me_whoami", json!({}))
+        .await
+        .expect(403);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(s.holder.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE workspace_dev_access_policy
+            SET policy = 'admins', allowed_scopes = NULL, guests_allowed = true
+          WHERE workspace_id = $1",
+    )
+    .bind(w.ws)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    w.get(&token, &search).await.expect(403);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'owner' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(s.holder.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE workspace_dev_access_policy SET policy = 'off' WHERE workspace_id = $1")
+        .bind(w.ws)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    w.get(&token, &search).await.expect(403);
+
     let rows: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(c) FROM dev_credential_call c WHERE workspace_id = $1 ORDER BY called_at",
     )
@@ -3766,6 +3812,7 @@ async fn call_history_is_one_closed_verdict_per_rest_or_mcp_call() {
             "scope_denied",
         ),
         (id, "GET /v1/workspaces/{ws}/search/messages", "success"),
+        (id, "POST /v1/mcp/me", "success"),
         (id, "oort_me_post", "success"),
         (id, "oort_me_post", "rate_limited"),
         (
@@ -3781,6 +3828,10 @@ async fn call_history_is_one_closed_verdict_per_rest_or_mcp_call() {
         (id, "oort_me_search", "scope_capped"),
         (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
         (id, "oort_me_search", "role_denied"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+        (id, "POST /v1/mcp/me", "role_denied"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
+        (id, "GET /v1/workspaces/{ws}/search/messages", "role_denied"),
     ];
     assert_eq!(rows.len(), expected.len());
     for (row, (credential, name, result)) in rows.iter().zip(expected) {
@@ -3838,4 +3889,73 @@ async fn the_hourly_call_budget_stops_only_diagnostics() {
         names,
         ["GET /v1/workspaces/{ws}/channels", "oort_me_whoami"]
     );
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#7453)"]
+async fn diagnostic_timeout_or_db_failure_never_changes_call_response() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state).await;
+    let w = &s.w;
+
+    // 1. Immediate DB failure inside append_in_tx: 'infinity' + 1us stays 'infinity' and hits
+    //    PRIMARY KEY (23505). Both REST and MCP calls must still return their exact 200 answers.
+    let (err_id, err_card) = w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    sqlx::query(
+        "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at)
+         VALUES ($1, $2, 'oort_me_whoami', 'success', 'infinity'::timestamptz)",
+    )
+    .bind(w.ws)
+    .bind(err_id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let rest_reply = w.get(&err_card, "channels").await;
+    rest_reply.expect(200);
+    assert!(rest_reply.json()["channels"].is_array());
+    let whoami = w.tool(&err_card, "oort_me_whoami", json!({})).await;
+    assert!(!whoami.is_error);
+    assert_eq!(whoami.structured["memberId"], s.holder.id.to_string());
+    let err_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM dev_credential_call WHERE workspace_id = $1 AND credential_id = $2",
+    )
+    .bind(w.ws)
+    .bind(err_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(err_rows, 1);
+
+    // 2. Diagnostic write blocked past 2s: hold the per-connection advisory lock on a separate
+    //    connection so append_in_tx stalls and hits the 2s timeout while the call stays 200.
+    let (slow_id, slow_card) = w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    let lock_key = format!("dev-call:{}:{slow_id}", w.ws);
+    let mut locker = w.su.acquire().await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .execute(&mut *locker)
+        .await
+        .unwrap();
+    let started = std::time::Instant::now();
+    let slow_reply = w.get(&slow_card, "channels").await;
+    let elapsed = started.elapsed();
+    let _ = sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .execute(&mut *locker)
+        .await;
+    slow_reply.expect(200);
+    assert!(slow_reply.json()["channels"].is_array());
+    assert!(
+        elapsed >= std::time::Duration::from_secs(2) && elapsed < std::time::Duration::from_secs(5),
+        "expected 2s diagnostic timeout, took {elapsed:?}"
+    );
+    let slow_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM dev_credential_call WHERE workspace_id = $1 AND credential_id = $2",
+    )
+    .bind(w.ws)
+    .bind(slow_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(slow_rows, 0);
 }

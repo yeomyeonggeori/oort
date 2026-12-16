@@ -508,6 +508,32 @@ pub(crate) async fn require_dev_principal(
     }
 }
 
+fn judge_resolution(
+    resolution: DevResolution,
+    ws_policy: &WorkspaceDevAccessPolicy,
+    required_scope: &str,
+) -> Result<DevIdentity, DoorVerdict> {
+    let identity = match resolution {
+        DevResolution::Unknown => return Err(DoorVerdict::Unknown),
+        DevResolution::PolicyDenied(identity) => {
+            return Err(DoorVerdict::Refused {
+                holder: Holder::of(&identity),
+                refusal: Refusal::Policy,
+                result: CallResult::RoleDenied,
+            });
+        }
+        DevResolution::Active(identity) => identity,
+    };
+    if let Err(refusal) = check_door_scope(&identity, ws_policy, required_scope) {
+        return Err(DoorVerdict::Refused {
+            holder: Holder::of(&identity),
+            refusal,
+            result: CallResult::denied(&identity, required_scope),
+        });
+    }
+    Ok(identity)
+}
+
 /// Steps 3–5 of the module docs, in one tenant transaction on the claimed workspace.
 async fn decide(
     state: &AppState,
@@ -528,32 +554,18 @@ async fn decide(
             let ws_policy = load_workspace_dev_access_policy_in_tx(conn, claimed_workspace)
                 .await
                 .map_err(DbError::from)?;
-            let identity = match resolve_dev_token_with_policy_in_tx(
+            let resolution = resolve_dev_token_with_policy_in_tx(
                 conn,
                 claimed_workspace,
                 &raw_token,
                 &ws_policy,
             )
             .await
-            .map_err(DbError::from)?
-            {
-                DevResolution::Unknown => return Ok(DoorVerdict::Unknown),
-                DevResolution::PolicyDenied(identity) => {
-                    return Ok(DoorVerdict::Refused {
-                        holder: Holder::of(&identity),
-                        refusal: Refusal::Policy,
-                        result: CallResult::RoleDenied,
-                    })
-                }
-                DevResolution::Active(identity) => identity,
+            .map_err(DbError::from)?;
+            let identity = match judge_resolution(resolution, &ws_policy, required_scope) {
+                Ok(identity) => identity,
+                Err(verdict) => return Ok(verdict),
             };
-            if let Err(refusal) = check_door_scope(&identity, &ws_policy, required_scope) {
-                return Ok(DoorVerdict::Refused {
-                    holder: Holder::of(&identity),
-                    refusal,
-                    result: CallResult::denied(&identity, required_scope),
-                });
-            }
 
             // D9 budgets on stable ids. `check_many` admits all axes or none, so the
             // largest denied `Retry-After` is truthful (rate_limit.rs).
@@ -1743,5 +1755,111 @@ mod tests {
         let (status, _, _) = send(&base, reqwest::Method::GET, &channels, &card(WS)).await;
         assert_eq!(status, reqwest::StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn policy_denied_resolution_records_role_denied_for_switch_and_guest_toggle() {
+        use momo_auth::dev_token::{DevAccessPolicy, DevForm};
+
+        let make_identity = |role: &str, scopes: &[&str]| DevIdentity {
+            token_id: Uuid::from_u128(10),
+            member_id: Uuid::from_u128(20),
+            workspace_id: WS,
+            form: DevForm::Card,
+            scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
+            channel_ids: None,
+            role: role.to_owned(),
+            session_id: None,
+            label: "card".to_owned(),
+            tool: None,
+            client: None,
+            device_name: None,
+            created_at_ms: 0,
+            expires_at_ms: 1,
+            last_used_at_ms: None,
+            lineage_expires_at_ms: None,
+        };
+        let all_scopes = [SCOPE_DEV_IDENTITY, SCOPE_DEV_SEARCH];
+
+        for (role, policy) in [
+            (
+                "member",
+                WorkspaceDevAccessPolicy::uncapped(DevAccessPolicy::Admins),
+            ),
+            (
+                "owner",
+                WorkspaceDevAccessPolicy::uncapped(DevAccessPolicy::Off),
+            ),
+            (
+                "guest",
+                WorkspaceDevAccessPolicy {
+                    policy: DevAccessPolicy::Members,
+                    allowed_scopes: None,
+                    guests_allowed: false,
+                },
+            ),
+        ] {
+            let verdict = judge_resolution(
+                DevResolution::PolicyDenied(make_identity(role, &all_scopes)),
+                &policy,
+                SCOPE_DEV_SEARCH,
+            )
+            .expect_err("policy denied must refuse");
+            assert!(matches!(
+                verdict,
+                DoorVerdict::Refused {
+                    refusal: Refusal::Policy,
+                    result: CallResult::RoleDenied,
+                    ..
+                }
+            ));
+        }
+
+        let capped_policy = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(vec![SCOPE_DEV_IDENTITY.to_owned()]),
+            guests_allowed: true,
+        };
+        assert!(matches!(
+            judge_resolution(
+                DevResolution::Active(make_identity("member", &[SCOPE_DEV_IDENTITY])),
+                &WorkspaceDevAccessPolicy::default_unconfigured(),
+                SCOPE_DEV_SEARCH,
+            ),
+            Err(DoorVerdict::Refused {
+                result: CallResult::ScopeDenied,
+                ..
+            })
+        ));
+        assert!(matches!(
+            judge_resolution(
+                DevResolution::Active(make_identity("guest", &all_scopes)),
+                &WorkspaceDevAccessPolicy::default_unconfigured(),
+                SCOPE_DEV_SEARCH,
+            ),
+            Err(DoorVerdict::Refused {
+                result: CallResult::RoleDenied,
+                ..
+            })
+        ));
+        assert!(matches!(
+            judge_resolution(
+                DevResolution::Active(make_identity("member", &all_scopes)),
+                &capped_policy,
+                SCOPE_DEV_SEARCH,
+            ),
+            Err(DoorVerdict::Refused {
+                result: CallResult::ScopeCapped,
+                ..
+            })
+        ));
+        assert!(matches!(
+            judge_resolution(
+                DevResolution::Unknown,
+                &WorkspaceDevAccessPolicy::default_unconfigured(),
+                SCOPE_DEV_IDENTITY,
+            ),
+            Err(DoorVerdict::Unknown)
+        ));
     }
 }
