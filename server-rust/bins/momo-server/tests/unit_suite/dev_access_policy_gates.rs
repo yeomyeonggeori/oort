@@ -595,6 +595,86 @@ fn dev_access_policy_lockdown_matches_across_both_bootstrap_role_files() {
 }
 
 #[test]
+fn openapi_has_every_registered_developer_operation() {
+    let spec = std::fs::read_to_string(repo_root().join("docs/api/openapi.yaml")).unwrap();
+    let paths = extract_marked_block(&spec, "\npaths:\n", "\ncomponents:\n");
+    let operations = momo_auth::DEV_ROUTE_TABLE
+        .iter()
+        .map(|route| (route.method, route.template, true))
+        // The manager action is session-only and must stay outside the token table.
+        .chain([(
+            "POST",
+            "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",
+            false,
+        )]);
+    let token = "        - devTokenAuth: []";
+    for (method, template, accepts_token) in operations {
+        let path = template
+            .replace("{ws}", "{workspaceId}")
+            .replace("{ch}", "{channelId}")
+            .replace("{id}", "{messageId}")
+            .replace("{root}", "{rootId}")
+            .replace("{item}", "{itemId}");
+        let header = format!("\n  {path}:\n");
+        let (_, body) = paths
+            .split_once(&header)
+            .unwrap_or_else(|| panic!("missing path {path}"));
+        let verb = format!("    {}:", method.to_ascii_lowercase());
+        let mut lines = body
+            .lines()
+            .take_while(|line| line.is_empty() || line.starts_with("    "));
+        assert!(lines.any(|line| line == verb), "missing {method} {path}");
+        let operation: Vec<_> = lines
+            .take_while(|line| line.is_empty() || line.starts_with("      "))
+            .collect();
+        assert_eq!(operation.contains(&token), accepts_token, "{method} {path}");
+        if !accepts_token {
+            assert!(operation.contains(&"        - bearerAuth: []"));
+        }
+    }
+    // No additional operation may advertise a developer token.
+    assert_eq!(
+        paths.matches(token).count(),
+        momo_auth::DEV_ROUTE_TABLE.len()
+    );
+}
+
+#[test]
+fn dev_scope_enum_and_core_policy_samples_match_the_server_registry() {
+    let root = repo_root();
+    let spec = std::fs::read_to_string(root.join("docs/api/openapi.yaml")).unwrap();
+    // DevScope uses a JSON flow sequence. Compare the whole list, including order.
+    let scope = extract_marked_block(&spec, "\n    DevScope:\n", "\n    DevTool:\n");
+    let names = scope
+        .lines()
+        .find_map(|line| line.strip_prefix("      enum: "))
+        .expect("DevScope enum");
+    assert_eq!(
+        serde_json::from_str::<Vec<String>>(names).unwrap(),
+        DEV_SCOPES
+    );
+
+    let samples: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            root.join("packages/momo-core/src/features/auth/__fixtures__/devAccessPolicy.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut policy = WorkspaceDevAccessPolicy::default_unconfigured();
+    assert_eq!(
+        samples["unconfigured"]["allowedScopes"],
+        json!(policy.effective_allowed_scopes())
+    );
+    // No optional scopes still leaves self-check and self-revoke on the wire.
+    policy.allowed_scopes = Some(vec![SCOPE_DEV_IDENTITY.to_string()]);
+    assert_eq!(
+        samples["noChoices"]["allowedScopes"],
+        json!(policy.effective_allowed_scopes())
+    );
+}
+
+#[test]
 fn openapi_documents_dev_access_policy_update_and_scope_cap() {
     let spec = std::fs::read_to_string(repo_root().join("docs/api/openapi.yaml"))
         .expect("read docs/api/openapi.yaml");
