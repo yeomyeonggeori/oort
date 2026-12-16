@@ -54,8 +54,9 @@ pub const LIVE_ACTIVITY_PUT_RATE_WINDOW_SECS: u64 = 60;
 pub const LIVE_ACTIVITY_MEMBER_LOCK_SQL: &str =
     "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))";
 
-/// Unique index names from the `live_activity_registration` migration.
+/// Unique index / primary-key constraint names from the `live_activity_registration` migration.
 const TOKEN_ACTIVE_UNIQ_CONSTRAINT: &str = "live_activity_token_active_uniq";
+const TOKEN_PURPOSE_PK_CONSTRAINT: &str = "apns_token_purpose_pkey";
 const SQLSTATE_UNIQUE_VIOLATION: &str = "23505";
 const SQLSTATE_LOCK_NOT_AVAILABLE: &str = "55P03";
 const SQLSTATE_DEADLOCK_DETECTED: &str = "40P01";
@@ -615,12 +616,21 @@ impl From<sqlx::Error> for LiveActivityError {
     }
 }
 
+/// Returns `true` when a PostgreSQL unique-violation constraint name represents a global
+/// token-ownership or token-purpose collision (mapped to opaque `409 live_activity_token_conflict`).
+pub fn is_token_conflict_constraint(constraint: Option<&str>) -> bool {
+    matches!(
+        constraint,
+        Some(TOKEN_ACTIVE_UNIQ_CONSTRAINT | TOKEN_PURPOSE_PK_CONSTRAINT)
+    )
+}
+
 fn classify_write_error(error: sqlx::Error) -> LiveActivityError {
     if let Some(db_err) = error.as_database_error() {
         let code = db_err.code();
         match code.as_deref() {
             Some(SQLSTATE_UNIQUE_VIOLATION) => {
-                if db_err.constraint() == Some(TOKEN_ACTIVE_UNIQ_CONSTRAINT) {
+                if is_token_conflict_constraint(db_err.constraint()) {
                     return LiveActivityError::TokenConflict;
                 }
                 return LiveActivityError::ConcurrentUpdate;
@@ -2283,5 +2293,69 @@ mod tests {
                 && UPSERT_RUN_VISIBILITY_SQL.contains("history_from_seq"),
             "run visibility SQL must share-lock channel/membership and enforce DM history_from_seq"
         );
+    }
+
+    #[test]
+    fn r2_write_error_classifies_both_token_hash_uniq_and_purpose_pk_as_token_conflict() {
+        use std::borrow::Cow;
+
+        #[derive(Debug)]
+        struct StubDbErr {
+            code: &'static str,
+            constraint: Option<&'static str>,
+        }
+        impl std::fmt::Display for StubDbErr {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "stub {}", self.code)
+            }
+        }
+        impl std::error::Error for StubDbErr {}
+        impl sqlx::error::DatabaseError for StubDbErr {
+            fn message(&self) -> &str {
+                "stub"
+            }
+            fn code(&self) -> Option<Cow<'_, str>> {
+                Some(Cow::Borrowed(self.code))
+            }
+            fn constraint(&self) -> Option<&str> {
+                self.constraint
+            }
+            fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+                self
+            }
+            fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+                self
+            }
+            fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+                self
+            }
+            fn kind(&self) -> sqlx::error::ErrorKind {
+                sqlx::error::ErrorKind::UniqueViolation
+            }
+        }
+
+        let err = |code: &'static str, constraint: Option<&'static str>| {
+            classify_write_error(sqlx::Error::Database(Box::new(StubDbErr {
+                code,
+                constraint,
+            })))
+        };
+
+        assert!(matches!(
+            err("23505", Some("live_activity_token_active_uniq")),
+            LiveActivityError::TokenConflict
+        ));
+        assert!(matches!(
+            err("23505", Some("apns_token_purpose_pkey")),
+            LiveActivityError::TokenConflict
+        ));
+        assert!(matches!(
+            err("23505", Some("live_activity_device_active_uniq")),
+            LiveActivityError::ConcurrentUpdate
+        ));
+        assert!(matches!(
+            err("55P03", None),
+            LiveActivityError::ConcurrentUpdate
+        ));
     }
 }

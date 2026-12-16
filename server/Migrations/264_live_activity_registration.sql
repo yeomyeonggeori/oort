@@ -9,7 +9,9 @@
 -- 불변식:
 --   * 테넌트 표: workspace_id NOT NULL + RLS ENABLE · FORCE + ws_isolation 정책
 --     (NULLIF(current_setting('app.workspace_id', true), '')::uuid).
---   * 소유자 권한 실행 함수 0개, 새 BYPASSRLS 역할 0개, 새 트리거 0개.
+--   * 소유자 권한 실행 함수 0개, 새 BYPASSRLS 역할 0개.
+--   * push_token · live_activity_registration 용도 동기화 트리거는 모두 SECURITY INVOKER
+--     (호출자 RLS FORCE 아래 동작)이며 타 공간 원문을 읽지 않는다.
 --   * 한 폰(workspace_id, device_id)당 활성 행 최대 1개(live_activity_device_active_uniq).
 --   * 한 번 ended_at IS NOT NULL로 닫힌 activity_id는 같은 (workspace_id, device_id)에서
 --     재사용/부활 불가(live_activity_device_activity_uniq).
@@ -35,9 +37,13 @@
 --     SET LOCAL lock_timeout = '5s'로 잠금 대기 상한을 묶고, 각 외래 키는 새 빈 표에
 --     NOT VALID로 추가한 뒤 즉시 VALIDATE CONSTRAINT 한다(재적용 시 pg_constraint 검사로
 --     이미 있으면 건너뛰어 부모 표 SHARE ROW EXCLUSIVE 잠금을 잡지 않는다).
---   * 되돌릴 때는 서버 바이너리를 먼저 이전 판으로 내리고 두 표는 보존한다:
---     MOMO_LIVE_ACTIVITY_ENABLED=false 상태에서도 session_end.rs와 device.rs가 두 표를
---     참조하므로 표를 먼저 DROP하면 안 된다.
+--   * push_token에는 구 서버 롤링 배포·롤백 기간에도 apns_token_purpose 누락과 교차
+--     재사용을 막는 AFTER INSERT 동기화 트리거와 식별 열(workspace_id, apns_token, env)
+--     불변 BEFORE UPDATE 트리거를 백필 직전에 부착한다(같은 lock_timeout 5s 상한,
+--     재적용 시 pg_trigger 검사로 이미 있으면 건너뛰어 부모 표 잠금 0).
+--   * 되돌릴 때는 서버 바이너리를 먼저 이전 판으로 내리고 두 표와 트리거는 보존한다:
+--     MOMO_LIVE_ACTIVITY_ENABLED=false 상태에서도 session_end.rs·device.rs와 구 서버
+--     push_token INSERT가 용도 분리 정합성을 유지해야 하므로 표·트리거를 DROP하면 안 된다.
 -- =============================================================================
 
 DO $$
@@ -213,11 +219,177 @@ CREATE POLICY ws_isolation ON apns_token_purpose
   USING (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid)
   WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid);
 
--- 기존 push_token 행을 일반 알림(alert) 용도로 멱등 적재.
+-- 일반 알림(push_token)과 활동 토큰(live_activity_registration)의 전 테넌트 용도 분리
+-- DB 강제(SECURITY INVOKER, FORCE RLS 유지, 타 공간 원문 비조회):
+--   * 이관 직후 구 서버 바이너리(롤링 배포·롤백 기간 포함)가 apns_token_purpose를 직접
+--     호출하지 않고 push_token에 INSERT해도, 같은 트랜잭션의 AFTER INSERT 트리거가
+--     apns_token_purpose('alert')를 원자적으로 기록하고 이미 'live_activity' 또는 타 공간에
+--     선점된 토큰이면 SQLSTATE 23505로 거절한다(구 device.rs는 409로 매핑).
+--   * push_token의 (workspace_id, apns_token, env)는 불변으로 묶어 UPDATE 우회를 차단하며,
+--     momo_notifier의 invalidated_at·updated_at 열 한정 UPDATE는 건드리지 않는다.
+--   * live_activity_registration의 활성 토큰 INSERT/회전도 같은 INVOKER 트리거로 이중 보증한다.
+CREATE OR REPLACE FUNCTION sync_push_token_apns_purpose()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_hash bytea := sha256(convert_to(lower(NEW.apns_token), 'UTF8'));
+  v_purpose text;
+BEGIN
+  INSERT INTO public.apns_token_purpose (workspace_id, token_hash, apns_env, purpose)
+  VALUES (NEW.workspace_id, v_hash, NEW.env, 'alert')
+  ON CONFLICT (token_hash, apns_env) DO NOTHING;
+
+  SELECT purpose
+    INTO v_purpose
+    FROM public.apns_token_purpose
+   WHERE workspace_id = NEW.workspace_id
+     AND token_hash = v_hash
+     AND apns_env = NEW.env;
+
+  IF v_purpose IS DISTINCT FROM 'alert' THEN
+    RAISE EXCEPTION 'apns token purpose conflict'
+      USING ERRCODE = '23505',
+            CONSTRAINT = 'apns_token_purpose_pkey';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION sync_push_token_apns_purpose() FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION guard_push_token_identity_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+     OR NEW.apns_token IS DISTINCT FROM OLD.apns_token
+     OR NEW.env IS DISTINCT FROM OLD.env THEN
+    RAISE EXCEPTION 'push_token identity columns (workspace_id, apns_token, env) are immutable'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION guard_push_token_identity_immutable() FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION sync_live_activity_apns_purpose()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_purpose text;
+BEGIN
+  INSERT INTO public.apns_token_purpose (workspace_id, token_hash, apns_env, purpose)
+  VALUES (NEW.workspace_id, NEW.token_hash, NEW.apns_env, 'live_activity')
+  ON CONFLICT (token_hash, apns_env) DO NOTHING;
+
+  SELECT purpose
+    INTO v_purpose
+    FROM public.apns_token_purpose
+   WHERE workspace_id = NEW.workspace_id
+     AND token_hash = NEW.token_hash
+     AND apns_env = NEW.apns_env;
+
+  IF v_purpose IS DISTINCT FROM 'live_activity' THEN
+    RAISE EXCEPTION 'apns token purpose conflict'
+      USING ERRCODE = '23505',
+            CONSTRAINT = 'apns_token_purpose_pkey';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION sync_live_activity_apns_purpose() FROM PUBLIC;
+
+-- 트리거를 백필보다 먼저 부착한다: 첫 적용 시 push_token의 SHARE ROW EXCLUSIVE 잠금
+-- (lock_timeout 5s 상한) 아래 트리거가 먼저 걸려 진행 중 구 서버 INSERT가 끝난 뒤 백필이
+-- 실행되므로 트리거 부착과 백필 사이에 누락 구간이 0이다. 재적용 시 pg_trigger 검사로
+-- 이미 있으면 건너뛰어 부모 표 잠금을 잡지 않는다.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_trigger
+     WHERE tgrelid = 'public.push_token'::regclass
+       AND tgname = 'push_token_sync_apns_purpose_trg'
+       AND NOT tgisinternal
+  ) THEN
+    CREATE TRIGGER push_token_sync_apns_purpose_trg
+      AFTER INSERT ON public.push_token
+      FOR EACH ROW
+      EXECUTE FUNCTION sync_push_token_apns_purpose();
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_trigger
+     WHERE tgrelid = 'public.push_token'::regclass
+       AND tgname = 'push_token_identity_immutable_trg'
+       AND NOT tgisinternal
+  ) THEN
+    CREATE TRIGGER push_token_identity_immutable_trg
+      BEFORE UPDATE OF workspace_id, apns_token, env ON public.push_token
+      FOR EACH ROW
+      EXECUTE FUNCTION guard_push_token_identity_immutable();
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_trigger
+     WHERE tgrelid = 'public.live_activity_registration'::regclass
+       AND tgname = 'live_activity_sync_apns_purpose_trg'
+       AND NOT tgisinternal
+  ) THEN
+    CREATE TRIGGER live_activity_sync_apns_purpose_trg
+      AFTER INSERT OR UPDATE OF workspace_id, token_hash, apns_env ON public.live_activity_registration
+      FOR EACH ROW
+      WHEN (NEW.token_hash IS NOT NULL)
+      EXECUTE FUNCTION sync_live_activity_apns_purpose();
+  END IF;
+END $$;
+
+-- 기존 push_token 행을 일반 알림(alert) 용도로 멱등 적재(트리거 부착 직후 수행해 누락 구간 0).
 INSERT INTO apns_token_purpose (workspace_id, token_hash, apns_env, purpose)
 SELECT workspace_id, sha256(convert_to(lower(apns_token), 'UTF8')), env, 'alert'
   FROM push_token
 ON CONFLICT (token_hash, apns_env) DO NOTHING;
+
+-- 정합성 확인: 이관/재적용 완료 시점에 누락된 push_token 또는 용도·공간 충돌이 있으면 fail-closed.
+DO $$
+DECLARE
+  missing_count bigint;
+  conflict_count bigint;
+BEGIN
+  SELECT count(*)
+    INTO missing_count
+    FROM public.push_token pt
+   WHERE NOT EXISTS (
+     SELECT 1
+       FROM public.apns_token_purpose p
+      WHERE p.token_hash = sha256(convert_to(lower(pt.apns_token), 'UTF8'))
+        AND p.apns_env = pt.env
+   );
+  IF missing_count > 0 THEN
+    RAISE EXCEPTION 'apns_token_purpose backfill incomplete: % push_token rows missing', missing_count;
+  END IF;
+
+  SELECT count(*)
+    INTO conflict_count
+    FROM public.push_token pt
+    JOIN public.apns_token_purpose p
+      ON p.token_hash = sha256(convert_to(lower(pt.apns_token), 'UTF8'))
+     AND p.apns_env = pt.env
+   WHERE p.purpose <> 'alert'
+      OR p.workspace_id <> pt.workspace_id;
+  IF conflict_count > 0 THEN
+    RAISE EXCEPTION 'apns_token_purpose integrity violation: % push_token rows conflict', conflict_count;
+  END IF;
+END $$;
 
 -- BEGIN live-activity-registration-lockdown (#7520; ADR-0204 증보 8 LA2-1 · LA2-2).
 -- Identical in the live_activity_registration migration,

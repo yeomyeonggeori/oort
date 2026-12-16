@@ -83,7 +83,7 @@ pub use live_activity::{
     end_device_live_activities_in_tx, end_member_live_activities_in_tx,
     end_session_live_activities_in_tx, ended_live_activity_content_state,
     evaluate_existing_activity, evaluate_token_purpose_claim, expected_live_activity_topic,
-    get_active_live_activity_in_tx, live_activity_member_lock_key,
+    get_active_live_activity_in_tx, is_token_conflict_constraint, live_activity_member_lock_key,
     reduce_live_activity_content_state, reduce_live_activity_status,
     resolve_live_activity_status_in_tx, upsert_live_activity_in_tx, validate_activity_id,
     ExistingActivityDecision, ExistingActivitySnapshot, LiveActivityContentState,

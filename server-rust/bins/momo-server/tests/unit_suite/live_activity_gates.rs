@@ -369,3 +369,114 @@ fn openapi_covers_live_activity_routes_statuses_and_all_closed_error_codes() {
         );
     }
 }
+
+#[test]
+fn live_activity_r2_cross_workspace_legacy_push_token_and_expiry_guards_hold() {
+    use momo_push::is_token_conflict_constraint;
+
+    let root = repo_root();
+
+    // 1. Migration DB-level synchronization: INVOKER triggers on push_token &
+    //    live_activity_registration installed BEFORE backfill + post-backfill fail-closed check.
+    let migrations_dir = root.join("server/Migrations");
+    let mut matched = 0;
+    for entry in fs::read_dir(&migrations_dir).expect("read server/Migrations") {
+        let path = entry.expect("entry").path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.contains("live_activity_registration") && name.ends_with(".sql") {
+            matched += 1;
+            let mig = fs::read_to_string(&path).unwrap();
+
+            assert!(
+                !mig.contains("SECURITY DEFINER"),
+                "{name}: triggers/functions must stay SECURITY INVOKER (zero SECURITY DEFINER)"
+            );
+
+            for required in [
+                "CREATE OR REPLACE FUNCTION sync_push_token_apns_purpose()",
+                "REVOKE ALL ON FUNCTION sync_push_token_apns_purpose() FROM PUBLIC;",
+                "CREATE OR REPLACE FUNCTION guard_push_token_identity_immutable()",
+                "REVOKE ALL ON FUNCTION guard_push_token_identity_immutable() FROM PUBLIC;",
+                "CREATE OR REPLACE FUNCTION sync_live_activity_apns_purpose()",
+                "REVOKE ALL ON FUNCTION sync_live_activity_apns_purpose() FROM PUBLIC;",
+                "SET search_path = public, pg_temp",
+                "CREATE TRIGGER push_token_sync_apns_purpose_trg",
+                "AFTER INSERT ON public.push_token",
+                "EXECUTE FUNCTION sync_push_token_apns_purpose();",
+                "CREATE TRIGGER push_token_identity_immutable_trg",
+                "BEFORE UPDATE OF workspace_id, apns_token, env ON public.push_token",
+                "EXECUTE FUNCTION guard_push_token_identity_immutable();",
+                "CREATE TRIGGER live_activity_sync_apns_purpose_trg",
+                "AFTER INSERT OR UPDATE OF workspace_id, token_hash, apns_env ON public.live_activity_registration",
+                "WHEN (NEW.token_hash IS NOT NULL)",
+                "EXECUTE FUNCTION sync_live_activity_apns_purpose();",
+                "CONSTRAINT = 'apns_token_purpose_pkey'",
+                "ERRCODE = '23505'",
+                "ERRCODE = '23514'",
+            ] {
+                assert!(
+                    mig.contains(required),
+                    "{name}: missing required r2 cross-workspace token sync DDL `{required}`"
+                );
+            }
+
+            // Ordering: trigger installation MUST precede push_token backfill, and fail-closed
+            // integrity verification MUST follow backfill so zero gap can exist on upgrade/rollback.
+            let trig_pos = mig
+                .find("CREATE TRIGGER push_token_sync_apns_purpose_trg")
+                .expect("push_token trigger present");
+            let backfill_pos = mig
+                .find("INSERT INTO apns_token_purpose (workspace_id, token_hash, apns_env, purpose)\nSELECT workspace_id, sha256(convert_to(lower(apns_token), 'UTF8')), env, 'alert'\n  FROM push_token")
+                .expect("push_token backfill present");
+            let verify_pos = mig
+                .find("apns_token_purpose backfill incomplete")
+                .expect("post-backfill missing check present");
+            let conflict_verify_pos = mig
+                .find("apns_token_purpose integrity violation")
+                .expect("post-backfill conflict check present");
+
+            assert!(
+                trig_pos < backfill_pos,
+                "{name}: push_token trigger must be installed BEFORE push_token backfill"
+            );
+            assert!(
+                backfill_pos < verify_pos && verify_pos < conflict_verify_pos,
+                "{name}: post-backfill integrity verification must follow backfill"
+            );
+        }
+    }
+    assert_eq!(matched, 1, "expected one live activity migration");
+
+    // 2. Write-error constraint classifier maps both active token uniq and purpose PK to TokenConflict.
+    assert!(is_token_conflict_constraint(Some(
+        "live_activity_token_active_uniq"
+    )));
+    assert!(is_token_conflict_constraint(Some(
+        "apns_token_purpose_pkey"
+    )));
+    assert!(!is_token_conflict_constraint(Some(
+        "live_activity_device_active_uniq"
+    )));
+    assert!(!is_token_conflict_constraint(None));
+
+    // 3. PG conformance suite covers post-migration legacy push_token insert + rotation rejection
+    //    AND shifts both selected_at and expires_at into the past in the expiry test (Medium).
+    let pg_tests =
+        fs::read_to_string(root.join("server-rust/bins/momo-server/tests/live_activity_pg.rs"))
+            .unwrap();
+    for needle in [
+        "act-rls-b-legacy-new",
+        "legacy_alert_token_a",
+        "SET selected_at = now() - interval '8 hours 1 minute'",
+        "expires_at = now() - interval '1 minute'",
+    ] {
+        assert!(
+            pg_tests.contains(needle),
+            "live_activity_pg.rs missing r2 conformance coverage `{needle}`"
+        );
+    }
+    assert!(
+        !pg_tests.contains("SET expires_at = now() - interval '1 second'"),
+        "live_activity_pg.rs must not move expires_at before selected_at without shifting selected_at"
+    );
+}

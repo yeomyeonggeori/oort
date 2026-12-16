@@ -860,6 +860,227 @@ async fn la_t2_rls_force_cross_workspace_isolation_and_opaque_token_conflict() {
         "act-rls-b-live"
     );
 
+    // High 2 (r2): simulate an OLD server (rolling upgrade or rollback binary) inserting a
+    // regular alert push_token in Workspace A directly via `momo_app` WITHOUT calling
+    // `claim_apns_token_purpose_in_tx`. The DB INVOKER trigger (`push_token_sync_apns_purpose_trg`)
+    // must atomically populate `apns_token_purpose`, blocking cross-workspace Live Activity
+    // registration AND rotation in Workspace B while preserving Bob's active activity,
+    // Alice's regular re-registration, and Bob's separate valid Live Activity token.
+    let legacy_dev_a = Uuid::new_v4();
+    let legacy_alert_token_a = hex_token(0x47);
+    let bob_rotated_token = hex_token(0x48);
+    {
+        let mut legacy_tx = w.app_pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws_a.to_string())
+            .execute(&mut *legacy_tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO device (id, workspace_id, member_id, platform) \
+             VALUES ($1, $2, $3, 'ios'::device_platform)",
+        )
+        .bind(legacy_dev_a)
+        .bind(ws_a)
+        .bind(alice.id)
+        .execute(&mut *legacy_tx)
+        .await
+        .unwrap();
+        let inserted_legacy: Option<Uuid> = sqlx::query_scalar(
+            "INSERT INTO push_token \
+               (workspace_id, device_id, member_id, apns_token, env, topic) \
+             VALUES ($1, $2, $3, $4, 'production'::push_env, $5) \
+             ON CONFLICT (apns_token, env) DO NOTHING \
+             RETURNING id",
+        )
+        .bind(ws_a)
+        .bind(legacy_dev_a)
+        .bind(alice.id)
+        .bind(&legacy_alert_token_a)
+        .bind(DEFAULT_IOS_BUNDLE_ID)
+        .fetch_optional(&mut *legacy_tx)
+        .await
+        .unwrap();
+        assert!(
+            inserted_legacy.is_some(),
+            "old-path regular push_token insert in workspace A must succeed"
+        );
+        legacy_tx.commit().await.unwrap();
+    }
+
+    // Cross-workspace NEW Live Activity registration with the old-path regular token -> opaque 409.
+    let legacy_new_resp = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-rls-b-legacy-new",
+                "activityPushToken": legacy_alert_token_a,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(legacy_new_resp.status().as_u16(), 409);
+    let legacy_new_text = legacy_new_resp.text().await.unwrap();
+    assert!(!legacy_new_text.contains(&legacy_alert_token_a));
+    let legacy_new_body: Value = serde_json::from_str(&legacy_new_text).unwrap();
+    assert_eq!(
+        legacy_new_body["error"]["code"],
+        CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+    assert_eq!(
+        legacy_new_body["error"]["message"],
+        conflict_body["error"]["message"]
+    );
+
+    // Cross-workspace ROTATION of Bob's existing active activity onto the old-path regular token -> opaque 409.
+    let legacy_rot_resp = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-rls-b-live",
+                "activityPushToken": legacy_alert_token_a,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(legacy_rot_resp.status().as_u16(), 409);
+    let legacy_rot_text = legacy_rot_resp.text().await.unwrap();
+    assert!(!legacy_rot_text.contains(&legacy_alert_token_a));
+    let legacy_rot_body: Value = serde_json::from_str(&legacy_rot_text).unwrap();
+    assert_eq!(
+        legacy_rot_body["error"]["code"],
+        CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+    assert_eq!(
+        legacy_rot_body["error"]["message"],
+        conflict_body["error"]["message"]
+    );
+
+    // Bob's existing active Live Activity and its original tokenSuffix must remain untouched.
+    let bob_after_legacy: Value = w
+        .get_la(&bob.token, ws_b, dev_b)
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        bob_after_legacy["liveActivity"]["activityId"],
+        "act-rls-b-live"
+    );
+    assert_eq!(bob_after_legacy["liveActivity"]["tokenSuffix"], "00000044");
+
+    // Workspace A's own regular push_token re-registration still succeeds (unpolluted by ws_b).
+    let alice_rereg_legacy = w
+        .try_register_device(
+            &alice,
+            legacy_dev_a,
+            "ios",
+            &legacy_alert_token_a,
+            "production",
+        )
+        .await;
+    assert_eq!(
+        alice_rereg_legacy.status().as_u16(),
+        200,
+        "original workspace regular re-registration must still succeed"
+    );
+
+    // Workspace B can still rotate its Live Activity with a separate valid activity token.
+    let bob_valid_rot = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-rls-b-live",
+                "activityPushToken": bob_rotated_token,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(bob_valid_rot.status().as_u16(), 200);
+    let bob_valid_rot_body: Value = bob_valid_rot.json().await.unwrap();
+    assert_eq!(
+        bob_valid_rot_body["liveActivity"]["tokenSuffix"],
+        "00000048"
+    );
+
+    // Reverse old-server path: inserting Workspace A's active Live Activity token directly into
+    // `push_token` in Workspace B (without `claim_apns_token_purpose_in_tx`) must fail with 23505.
+    {
+        let mut rev_legacy_tx = w.app_pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws_b.to_string())
+            .execute(&mut *rev_legacy_tx)
+            .await
+            .unwrap();
+        let rev_dev_b = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO device (id, workspace_id, member_id, platform) \
+             VALUES ($1, $2, $3, 'ios'::device_platform)",
+        )
+        .bind(rev_dev_b)
+        .bind(ws_b)
+        .bind(bob.id)
+        .execute(&mut *rev_legacy_tx)
+        .await
+        .unwrap();
+        let rev_err = sqlx::query(
+            "INSERT INTO push_token \
+               (workspace_id, device_id, member_id, apns_token, env, topic) \
+             VALUES ($1, $2, $3, $4, 'production'::push_env, $5)",
+        )
+        .bind(ws_b)
+        .bind(rev_dev_b)
+        .bind(bob.id)
+        .bind(&shared_token)
+        .bind(DEFAULT_IOS_BUNDLE_ID)
+        .execute(&mut *rev_legacy_tx)
+        .await
+        .expect_err("old-path push_token insert of another workspace's activity token must fail");
+        let code = rev_err
+            .as_database_error()
+            .and_then(|d| d.code())
+            .map(|c| c.into_owned());
+        assert_eq!(code.as_deref(), Some("23505"));
+        rev_legacy_tx.rollback().await.unwrap();
+    }
+
+    // Immutability guard: mutating `push_token.apns_token` cannot bypass the INSERT trigger.
+    {
+        let mut mut_tx = w.app_pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws_a.to_string())
+            .execute(&mut *mut_tx)
+            .await
+            .unwrap();
+        let mut_err = sqlx::query(
+            "UPDATE push_token SET apns_token = $1 WHERE workspace_id = $2 AND device_id = $3",
+        )
+        .bind(hex_token(0x49))
+        .bind(ws_a)
+        .bind(legacy_dev_a)
+        .execute(&mut *mut_tx)
+        .await
+        .expect_err("mutating push_token.apns_token must be blocked");
+        let code = mut_err
+            .as_database_error()
+            .and_then(|d| d.code())
+            .map(|c| c.into_owned());
+        assert_eq!(code.as_deref(), Some("23514"));
+        mut_tx.rollback().await.unwrap();
+    }
+
     // High 2 reverse direction: submitting Workspace A's Live Activity token as a regular alert
     // push_token (in Workspace B or Workspace A) must fail with 409 and preserve Alice's activity.
     let rev_cross = w
@@ -1214,10 +1435,13 @@ async fn la_t3_idempotency_rotation_replacement_late_old_activity_and_repeated_d
         .await;
     assert_eq!(r_before.status().as_u16(), 200);
 
-    // Simulate > 8h elapsed before notifier sweep runs.
+    // Simulate > 8h elapsed before notifier sweep runs while keeping `expires_at > selected_at`
+    // (preserving the 8-hour TTL interval even when setup finishes in under 1 second).
     sqlx::query(
         "UPDATE live_activity_registration \
-            SET expires_at = now() - interval '1 second' \
+            SET selected_at = now() - interval '8 hours 1 minute', \
+                last_confirmed_at = now() - interval '8 hours 1 minute', \
+                expires_at = now() - interval '1 minute' \
           WHERE workspace_id = $1 AND device_id = $2 AND activity_id = 'act-ttl'",
     )
     .bind(ws)
