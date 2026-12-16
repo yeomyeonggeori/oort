@@ -87,6 +87,8 @@ fn seat_decision_route_reconfirms_permissions_and_keeps_single_decision_path() {
         "peek_pending_seat_request_target_in_tx(",
         "lock_actor_channel_membership_in_tx(",
         "active_workspace_role_for_update(",
+        "momo_messaging::channel_archived_share_in_tx(",
+        "crate::routes::messages::channel_archived_refusal()",
         "verify_personal_seat_permissions_for_approval_in_tx(",
         "evaluate_personal_seat_scopes_and_read_tier(",
         "load_raw_channel_read_grant_for_quick_add_in_tx(",
@@ -281,5 +283,82 @@ fn personal_seat_tier1_persisted_floor_survives_access_layer_toggle_while_preser
     assert_eq!(
         agent_port_read_floor(&revoked_only, false),
         Some(AgentPortReadFloor::MentionThreads)
+    );
+}
+
+#[test]
+fn seat_decision_locks_channel_archive_state_before_approval_writes() {
+    let connections_src =
+        fs::read_to_string(manifest_dir().join("src/routes/hosted_agent_connections.rs"))
+            .expect("read routes/hosted_agent_connections.rs");
+    let prod = connections_src
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or(&connections_src);
+    let decide_fn = prod
+        .split("pub async fn decide_seat_request(")
+        .nth(1)
+        .expect("decide_seat_request must exist");
+
+    // Lock order & pre-write archive refusal inside decide_seat_request (r3 High 1):
+    //   1) `channel_archived_share_in_tx` locks the channel row BEFORE locking
+    //      `hosted_agent_connection` (`FOR UPDATE`), matching `hosted_team_quick_add`
+    //      and `lock_channel_archive_target_in_tx`.
+    //   2) `channel_archived_refusal()` returns `Ok(Err(...))` BEFORE any write
+    //      (`grant_hosted_channels_in_tx`, `ensure_initial_mention_thread_read_grant_in_tx`,
+    //      `settle_seat_request_in_tx`) so the transaction commits zero mutations.
+    let pos_channel_lock = decide_fn
+        .find("momo_messaging::channel_archived_share_in_tx(")
+        .expect("decide_seat_request must lock channel archive state via channel_archived_share_in_tx");
+    let pos_conn_lock = decide_fn
+        .find("SELECT id FROM hosted_agent_connection")
+        .expect("decide_seat_request must lock hosted_agent_connection");
+    let pos_archive_refusal = decide_fn
+        .find("crate::routes::messages::channel_archived_refusal()")
+        .expect("decide_seat_request must refuse archived channels with channel_archived_refusal");
+    let pos_grant = decide_fn
+        .find("momo_auth::grant_hosted_channels_in_tx(")
+        .expect("decide_seat_request must call grant_hosted_channels_in_tx");
+    let pos_read_grant = decide_fn
+        .find("ensure_initial_mention_thread_read_grant_in_tx(")
+        .expect("decide_seat_request must call ensure_initial_mention_thread_read_grant_in_tx");
+    let pos_settle = decide_fn
+        .find("momo_agent::teammate_call::settle_seat_request_in_tx(")
+        .expect("decide_seat_request must call settle_seat_request_in_tx");
+
+    assert!(
+        pos_channel_lock < pos_conn_lock,
+        "channel FOR SHARE lock must happen before hosted_agent_connection FOR UPDATE"
+    );
+    assert!(
+        pos_archive_refusal < pos_grant
+            && pos_archive_refusal < pos_read_grant
+            && pos_archive_refusal < pos_settle,
+        "channel_archived_refusal() must return before any seat/membership/read-grant/settle write"
+    );
+
+    // Defense-in-depth: `grant_hosted_channels_in_tx` itself must lock target channels
+    // `FOR SHARE OF c` before appending approved channels or inserting membership.
+    let hosted_conn_src = fs::read_to_string(
+        manifest_dir().join("../../crates/momo-auth/src/hosted_connection.rs"),
+    )
+    .expect("read crates/momo-auth/src/hosted_connection.rs");
+    let hosted_conn_prod = hosted_conn_src
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or(&hosted_conn_src);
+    let grant_section = hosted_conn_prod
+        .split("fn grant_hosted_channels_qualifying_sql()")
+        .nth(1)
+        .expect("grant_hosted_channels_qualifying_sql must exist");
+    let pos_for_share = grant_section
+        .find("FOR SHARE OF c")
+        .expect("grant_hosted_channels_in_tx must lock channel rows FOR SHARE OF c");
+    let pos_append = grant_section
+        .find("append_approved_channels_in_tx(")
+        .expect("grant_hosted_channels_in_tx must call append_approved_channels_in_tx");
+    assert!(
+        pos_for_share < pos_append,
+        "channel FOR SHARE OF c must execute before append_approved_channels_in_tx"
     );
 }

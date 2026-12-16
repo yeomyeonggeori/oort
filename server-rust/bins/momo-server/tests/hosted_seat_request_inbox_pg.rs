@@ -1861,3 +1861,315 @@ async fn medium_fifty_one_seat_requests_paginate_without_omission_or_duplicates(
         .await;
     assert_eq!(st_bad, 400);
 }
+
+/// r3 High 1 (ADR-0229 D1-8 · R24): if a channel archive commits first in an
+/// in-flight transaction (explicit admin archive holding `FOR UPDATE OF c` OR
+/// auto-archive / direct update holding `FOR NO KEY UPDATE`), a concurrent
+/// personal seat approval MUST block on the locked `channel` row, re-evaluate
+/// `archived_at` after waiting, refuse with `409 channel_archived` before any
+/// write, leave the seat request pending with zero approval effects
+/// (`approved_channel_ids`, `membership`, `agent_channel_read_grant`, approval
+/// `audit_log`), and succeed once the channel is unarchived.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB"]
+async fn high1_r3_concurrent_channel_archive_blocks_approval_with_zero_effects() {
+    let _guard = test_lock().await;
+    let w = World::boot(true).await;
+
+    let requester = w.human("Owner", "member").await;
+    let admin = w.human("Approver Admin", "admin").await;
+    let archiver = w.human("Archiver Admin", "admin").await;
+
+    let ch = w.channel("archive-race-room", "public", true).await;
+    w.seat(ch, requester.id, "member").await;
+    w.seat(ch, admin.id, "member").await;
+    w.seat(ch, archiver.id, "member").await;
+
+    let personal = w
+        .personal_connection(requester.id, "Archive Race Personal", PERSONAL_READ_SCOPES)
+        .await;
+    let (st, req) = w
+        .request_seat(w.ws, &requester.token, personal.connection_id, ch)
+        .await;
+    assert_eq!(st, 201, "{req}");
+    let req_id = req["seatRequestId"].as_str().unwrap().to_string();
+
+    // Case A: Concurrent real admin archive (`lock_channel_archive_target_in_tx`
+    // + `archive_channel_in_tx`, holding `FOR UPDATE OF c`) commits first.
+    let mut tx_archive = w.app.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(w.ws.to_string())
+        .execute(&mut *tx_archive)
+        .await
+        .unwrap();
+    let archive_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_archive)
+        .await
+        .unwrap();
+    let momo_messaging::ChannelArchiveLockOutcome::Authorized(target) =
+        momo_messaging::lock_channel_archive_target_in_tx(&mut tx_archive, w.ws, ch, archiver.id)
+            .await
+            .expect("lock archive target")
+    else {
+        panic!("archiver admin must be authorized to archive public channel");
+    };
+    let archived_out = momo_messaging::archive_channel_in_tx(&mut tx_archive, &target)
+        .await
+        .expect("archive channel in tx");
+    assert!(
+        matches!(
+            archived_out,
+            momo_messaging::ChannelArchiveOutcome::Archived { .. }
+        ),
+        "expected Archived outcome: {archived_out:?}"
+    );
+
+    let base_a = w.base.clone();
+    let http_a = w.http.clone();
+    let token_a = admin.token.clone();
+    let ws_a = w.ws;
+    let req_id_a = req_id.clone();
+    let mut decide_a = tokio::spawn(async move {
+        let resp = http_a
+            .post(format!(
+                "{base_a}/v1/workspaces/{ws_a}/hosted-seat-requests/{req_id_a}/decision"
+            ))
+            .bearer_auth(&token_a)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(archive_pid) => {}
+        finished = &mut decide_a => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on locked channel row");
+        }
+    }
+    tx_archive.commit().await.unwrap();
+    let (st_a, body_a) = decide_a.await.unwrap();
+    assert_eq!(
+        st_a, 409,
+        "committed channel archive must refuse seat approval with 409: {body_a}"
+    );
+    assert_eq!(
+        body_a["error"]["code"].as_str(),
+        Some(momo_messaging::CHANNEL_ARCHIVED_CODE),
+        "refusal code must be channel_archived: {body_a}"
+    );
+    w.assert_seat_not_granted(w.ws, personal.connection_id, personal.agent_id, ch, &req_id)
+        .await;
+    let read_grant_rows_a: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(w.ws)
+    .bind(ch)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        read_grant_rows_a, 0,
+        "refused decision on archived channel must write zero agent_channel_read_grant rows"
+    );
+
+    // Archived channel's pending seat request stays hidden from inbox while archived.
+    let (st_inbox_archived, inbox_archived) = w.inbox(w.ws, &admin.token, "?filter=all").await;
+    assert_eq!(st_inbox_archived, 200, "{inbox_archived}");
+    assert_eq!(
+        inbox_archived["hostedSeatRequestsPending"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0,
+        "archived channel request must stay excluded from inbox: {inbox_archived}"
+    );
+    assert_eq!(inbox_archived["todoCount"], 0);
+
+    // Positive control: unarchive the channel -> request reappears and same approval succeeds.
+    let mut tx_unarchive = w.app.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(w.ws.to_string())
+        .execute(&mut *tx_unarchive)
+        .await
+        .unwrap();
+    let momo_messaging::ChannelArchiveLockOutcome::Authorized(unarchive_target) =
+        momo_messaging::lock_channel_archive_target_in_tx(&mut tx_unarchive, w.ws, ch, archiver.id)
+            .await
+            .expect("lock unarchive target")
+    else {
+        panic!("archiver admin must be authorized to unarchive public channel");
+    };
+    let unarchived_out =
+        momo_messaging::unarchive_channel_in_tx(&mut tx_unarchive, &unarchive_target, None)
+            .await
+            .expect("unarchive channel in tx");
+    assert!(
+        matches!(
+            unarchived_out,
+            momo_messaging::ChannelUnarchiveOutcome::Unarchived { .. }
+        ),
+        "expected Unarchived outcome: {unarchived_out:?}"
+    );
+    tx_unarchive.commit().await.unwrap();
+
+    let (st_inbox_restored, inbox_restored) = w.inbox(w.ws, &admin.token, "?filter=all").await;
+    assert_eq!(st_inbox_restored, 200, "{inbox_restored}");
+    assert_eq!(
+        inbox_restored["hostedSeatRequestsPending"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "unarchived channel request must reappear in inbox: {inbox_restored}"
+    );
+    let (st_ok, body_ok) = w.decide_seat(w.ws, &admin.token, &req_id, true).await;
+    assert_eq!(
+        st_ok, 200,
+        "restored channel approval must succeed: {body_ok}"
+    );
+    assert_eq!(body_ok["status"], "approved");
+
+    let approved_after: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT approved_channel_ids FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(w.ws)
+    .bind(personal.connection_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert!(
+        approved_after.contains(&ch),
+        "restored approval must append channel to approved_channel_ids: {approved_after:?}"
+    );
+    let active_membership_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 AND left_at IS NULL",
+    )
+    .bind(w.ws)
+    .bind(ch)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(active_membership_after, 1);
+    let persisted_tier_after: Option<String> = sqlx::query_scalar(
+        "SELECT tier::text FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+            AND revoked_at IS NULL",
+    )
+    .bind(w.ws)
+    .bind(ch)
+    .bind(personal.agent_id)
+    .fetch_optional(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        persisted_tier_after.as_deref(),
+        Some("mention_thread"),
+        "restored approval must persist initial tier ① floor"
+    );
+
+    // Case B: Concurrent non-key `UPDATE channel SET archived_at = now()` (acquires
+    // `FOR NO KEY UPDATE`, matching last-member private-channel auto-archive) MUST also
+    // block `decide_seat_request` (proving `FOR SHARE` rather than `FOR KEY SHARE`) and
+    // refuse with zero effects once committed.
+    let ch_auto = w.channel("archive-race-auto", "public", true).await;
+    w.seat(ch_auto, requester.id, "member").await;
+    w.seat(ch_auto, admin.id, "member").await;
+    let (st_req2, req2) = w
+        .request_seat(w.ws, &requester.token, personal.connection_id, ch_auto)
+        .await;
+    assert_eq!(st_req2, 201, "{req2}");
+    let req2_id = req2["seatRequestId"].as_str().unwrap().to_string();
+
+    let mut tx_auto = w.su.begin().await.unwrap();
+    let auto_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_auto)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE channel SET archived_at = now(), updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(w.ws)
+    .bind(ch_auto)
+    .execute(&mut *tx_auto)
+    .await
+    .unwrap();
+
+    let base_b = w.base.clone();
+    let http_b = w.http.clone();
+    let token_b = admin.token.clone();
+    let ws_b = w.ws;
+    let req_id_b = req2_id.clone();
+    let mut decide_b = tokio::spawn(async move {
+        let resp = http_b
+            .post(format!(
+                "{base_b}/v1/workspaces/{ws_b}/hosted-seat-requests/{req_id_b}/decision"
+            ))
+            .bearer_auth(&token_b)
+            .json(&json!({"approve": true}))
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap();
+        (status, body)
+    });
+
+    tokio::select! {
+        _ = w.wait_for_lock_waiter(auto_pid) => {}
+        finished = &mut decide_b => {
+            let (st, body) = finished.unwrap();
+            panic!("decision returned {st} ({body}) without waiting on FOR NO KEY UPDATE channel archive");
+        }
+    }
+    tx_auto.commit().await.unwrap();
+    let (st_b, body_b) = decide_b.await.unwrap();
+    assert_eq!(
+        st_b, 409,
+        "committed non-key channel archive update must refuse approval with 409: {body_b}"
+    );
+    assert_eq!(
+        body_b["error"]["code"].as_str(),
+        Some(momo_messaging::CHANNEL_ARCHIVED_CODE),
+        "refusal code must be channel_archived: {body_b}"
+    );
+    w.assert_seat_not_granted(
+        w.ws,
+        personal.connection_id,
+        personal.agent_id,
+        ch_auto,
+        &req2_id,
+    )
+    .await;
+    let read_grant_rows_b: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(w.ws)
+    .bind(ch_auto)
+    .bind(personal.agent_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(read_grant_rows_b, 0);
+
+    // Restore ch_auto -> retry succeeds.
+    sqlx::query("UPDATE channel SET archived_at = NULL WHERE workspace_id = $1 AND id = $2")
+        .bind(w.ws)
+        .bind(ch_auto)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let (st_ok2, body_ok2) = w.decide_seat(w.ws, &admin.token, &req2_id, true).await;
+    assert_eq!(st_ok2, 200, "{body_ok2}");
+}

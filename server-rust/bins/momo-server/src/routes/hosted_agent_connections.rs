@@ -1939,14 +1939,18 @@ pub async fn decide_seat_request(
             Box::pin(async move {
                 use momo_agent::teammate_call::SeatDecider;
                 // Lock order (deadlock-free with leave_channel_in_tx,
+                // lock_channel_archive_target_in_tx, hosted_team_quick_add,
                 // terminate_workspace_membership_in_tx, change_workspace_role_in_tx, and
                 // retire_personal_external_connections_for_departed_owner_in_tx):
                 //   L1: decider's channel `membership` (`FOR SHARE`)
                 //   L2: decider's `workspace_membership` (`FOR UPDATE`) + `member` (`FOR NO KEY UPDATE`)
-                //   L3: `hosted_agent_connection` (`FOR UPDATE`, on approve)
-                //   L4: `hosted_seat_request` (`FOR UPDATE`)
+                //   L3: target `channel` (`FOR SHARE`, on approve — serializes with archive/auto-archive)
+                //   L4: `hosted_agent_connection` (`FOR UPDATE`, on approve)
+                //   L5: `hosted_seat_request` (`FOR UPDATE`)
                 // Holding L1 + L2 across the full transaction guarantees a concurrent leave,
                 // suspension, removal, or demotion cannot commit underneath a pending approval.
+                // Holding L3 across the approval transaction guarantees a concurrent channel
+                // archive cannot commit underneath a pending approval (ADR-0229 D1-8 · R24).
                 let Some((target_channel_id, target_connection_id)) =
                     momo_agent::teammate_call::peek_pending_seat_request_target_in_tx(
                         conn,
@@ -1989,7 +1993,13 @@ pub async fn decide_seat_request(
                         "a workspace admin in this channel is required",
                     )));
                 }
-                if approve {
+                let channel_archived = if approve {
+                    let archived = momo_messaging::channel_archived_share_in_tx(
+                        conn,
+                        workspace_id,
+                        target_channel_id,
+                    )
+                    .await?;
                     let _ = sqlx::query_scalar::<_, Uuid>(
                         "SELECT id FROM hosted_agent_connection \
                           WHERE workspace_id = $1 AND id = $2 \
@@ -1999,7 +2009,10 @@ pub async fn decide_seat_request(
                     .bind(target_connection_id)
                     .fetch_optional(&mut *conn)
                     .await?;
-                }
+                    archived
+                } else {
+                    false
+                };
                 let Some((seat, actor_in_channel, owner)) =
                     momo_agent::teammate_call::lock_pending_seat_request_in_tx(
                         conn,
@@ -2050,6 +2063,22 @@ pub async fn decide_seat_request(
                     )));
                 }
                 let status = if approve {
+                    // ADR-0229 D1-8 · R24 (#7526 r3 High 1): refuse new seat approvals on
+                    // archived channels BEFORE any write using the post-wait locked channel
+                    // state (`L3` above; re-lock defensively if `seat.channel_id` ever differed).
+                    let archived = if seat.channel_id == target_channel_id {
+                        channel_archived
+                    } else {
+                        momo_messaging::channel_archived_share_in_tx(
+                            conn,
+                            workspace_id,
+                            seat.channel_id,
+                        )
+                        .await?
+                    };
+                    if archived {
+                        return Ok(Err(crate::routes::messages::channel_archived_refusal()));
+                    }
                     let raw_read_state = match verify_personal_seat_permissions_for_approval_in_tx(
                         conn,
                         workspace_id,
