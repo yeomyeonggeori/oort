@@ -131,4 +131,4 @@
   - 실제 서명된 macOS `.app` 번들(`/Applications/oort.app/Contents/MacOS/oort`)에서의 `std::env::current_exe()` + `canonicalize` + `helper_location_ok` 실기기 실행(단위 시험은 임시 샌드박스 `.app/Contents/MacOS/oort`로 검증).
   - 실제 `claude` 바이너리(2.1.327 이후 최신 판)와 팀 서버 `/v1/mcp/me` 간 도구 호출 401 왕복(ADR-0190 724행 그대로 구현 칸 완료 조건으로 유지).
   - `#7187` 4도구 탐색 코드(`origin/track/uxui@465a4ad69`)가 `track/engine`과 병합된 트리에서의 동시 실행(`track/engine`에는 아직 승격·동기화 전).
-- **되돌리기**: 이 계약 문서, `docs/planning/ENGINE_HANDOFF.md`의 `A-53` 행, 그리고 `clients/desktop/src-tauri/src/agent_port.rs`의 단위 시험 6건을 제거하면 이전 상태로 복귀한다. 프로덕션 코드 · DB 스키마 · OpenAPI 변경은 0건이다.
+- **되돌리기**: 이 계약 문서, `docs/planning/ENGINE_HANDOFF.md`의 `A-53` 행, 그리고 `clients/desktop/src-tauri/src/agent_port.rs`의 단위 시험 5건을 제거하면 이전 상태로 복귀한다. 프로덕션 코드 · DB 스키마 · OpenAPI 변경은 0건이다.

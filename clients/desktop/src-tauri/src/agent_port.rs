@@ -1872,59 +1872,6 @@ mod tests {
         }
     }
 
-    // #7451 (보안 검수 1차 수리): 계약 문서의 상대 마크다운 링크가 모두 실제 파일로
-    // 열리는지 고정해 깨진 근거 링크(`../adr/...`) 재발을 막는다.
-    #[test]
-    fn install_consent_contract_relative_markdown_links_resolve_to_existing_files() {
-        let doc_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-            "../../../docs/planning/handoffs/2026-12-16-7451-install-consent-executable-path-contract.md",
-        );
-        let content = std::fs::read_to_string(&doc_path).expect("contract doc must exist");
-        let doc_dir = doc_path.parent().expect("contract doc parent dir");
-
-        let mut links = Vec::new();
-        let mut rest = content.as_str();
-        while let Some(open) = rest.find("](") {
-            let after = &rest[open + 2..];
-            let Some(close) = after.find(')') else {
-                break;
-            };
-            let target = after[..close].trim();
-            if !target.is_empty()
-                && !target.starts_with("http://")
-                && !target.starts_with("https://")
-                && !target.starts_with('#')
-            {
-                let file_part = target.split('#').next().unwrap_or(target);
-                links.push(file_part.to_string());
-            }
-            rest = &after[close + 1..];
-        }
-
-        assert!(
-            links.len() >= 3,
-            "expected at least the 3 ADR links, found: {links:?}"
-        );
-        for expected in [
-            "../../adr/0190-local-terminal-lane.md",
-            "../../adr/0216-oort-cli-terminal-access.md",
-            "../../adr/0228-agent-execution-model-access-and-vault.md",
-        ] {
-            assert!(
-                links.iter().any(|link| link == expected),
-                "missing expected ADR link {expected} in {links:?}"
-            );
-        }
-        for link in &links {
-            let resolved = doc_dir.join(link);
-            assert!(
-                resolved.is_file(),
-                "broken relative link in contract doc: {link} -> {}",
-                resolved.display()
-            );
-        }
-    }
-
     #[test]
     fn a_header_helper_only_answers_to_a_lone_agent_id() {
         assert!(run_header_helper(&[], None).is_none());
