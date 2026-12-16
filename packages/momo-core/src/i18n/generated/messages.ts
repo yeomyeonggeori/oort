@@ -2760,6 +2760,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.guidePickleDetail",
   "hostedAgents.quickAdd.guidePickleName",
   "hostedAgents.quickAdd.guideTestingGroup",
+  "hostedAgents.quickAdd.memberNeedsApproval",
   "hostedAgents.quickAdd.mentionAddCount",
   "hostedAgents.quickAdd.mentionAddHint",
   "hostedAgents.quickAdd.mentionAddRow",
@@ -2768,14 +2769,18 @@ export const messageKeys = [
   "hostedAgents.quickAdd.noApproverInChannel",
   "hostedAgents.quickAdd.offline",
   "hostedAgents.quickAdd.pendingApprovalExists",
-  "hostedAgents.quickAdd.permHistory",
   "hostedAgents.quickAdd.permissionChanged",
-  "hostedAgents.quickAdd.permMentionOnly",
-  "hostedAgents.quickAdd.permMentionThread",
   "hostedAgents.quickAdd.permPersonal",
-  "hostedAgents.quickAdd.permReadOnly",
-  "hostedAgents.quickAdd.permSinceApproved",
+  "hostedAgents.quickAdd.permProposeAllowed",
+  "hostedAgents.quickAdd.permProposeNone",
+  "hostedAgents.quickAdd.permReadHistory",
+  "hostedAgents.quickAdd.permReadMentionThread",
+  "hostedAgents.quickAdd.permReadNone",
+  "hostedAgents.quickAdd.permReadSinceApproved",
+  "hostedAgents.quickAdd.permReportRunsOnly",
   "hostedAgents.quickAdd.permTeamMemory",
+  "hostedAgents.quickAdd.permWriteAndReportRuns",
+  "hostedAgents.quickAdd.permWriteMessagesOnly",
   "hostedAgents.quickAdd.personalRequiresRequest",
   "hostedAgents.quickAdd.recheck",
   "hostedAgents.quickAdd.rechecking",
@@ -11564,6 +11569,7 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.guidePickleDetail": {},
   "hostedAgents.quickAdd.guidePickleName": {},
   "hostedAgents.quickAdd.guideTestingGroup": {},
+  "hostedAgents.quickAdd.memberNeedsApproval": {},
   "hostedAgents.quickAdd.mentionAddCount": {
     "count": "number"
   },
@@ -11576,24 +11582,26 @@ export const argumentSpecs = {
   },
   "hostedAgents.quickAdd.offline": {},
   "hostedAgents.quickAdd.pendingApprovalExists": {},
-  "hostedAgents.quickAdd.permHistory": {
-    "channel": "string"
-  },
   "hostedAgents.quickAdd.permissionChanged": {},
-  "hostedAgents.quickAdd.permMentionOnly": {
-    "channel": "string"
-  },
-  "hostedAgents.quickAdd.permMentionThread": {
-    "channel": "string"
-  },
   "hostedAgents.quickAdd.permPersonal": {},
-  "hostedAgents.quickAdd.permReadOnly": {
+  "hostedAgents.quickAdd.permProposeAllowed": {},
+  "hostedAgents.quickAdd.permProposeNone": {},
+  "hostedAgents.quickAdd.permReadHistory": {
     "channel": "string"
   },
-  "hostedAgents.quickAdd.permSinceApproved": {
+  "hostedAgents.quickAdd.permReadMentionThread": {
     "channel": "string"
   },
+  "hostedAgents.quickAdd.permReadNone": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.permReadSinceApproved": {
+    "channel": "string"
+  },
+  "hostedAgents.quickAdd.permReportRunsOnly": {},
   "hostedAgents.quickAdd.permTeamMemory": {},
+  "hostedAgents.quickAdd.permWriteAndReportRuns": {},
+  "hostedAgents.quickAdd.permWriteMessagesOnly": {},
   "hostedAgents.quickAdd.personalRequiresRequest": {},
   "hostedAgents.quickAdd.recheck": {},
   "hostedAgents.quickAdd.rechecking": {},
@@ -21290,6 +21298,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.guidePickleDetail": Record<string, never>;
   "hostedAgents.quickAdd.guidePickleName": Record<string, never>;
   "hostedAgents.quickAdd.guideTestingGroup": Record<string, never>;
+  "hostedAgents.quickAdd.memberNeedsApproval": Record<string, never>;
   "hostedAgents.quickAdd.mentionAddCount": { count: number };
   "hostedAgents.quickAdd.mentionAddHint": Record<string, never>;
   "hostedAgents.quickAdd.mentionAddRow": Record<string, never>;
@@ -21298,14 +21307,18 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.noApproverInChannel": { channel: string };
   "hostedAgents.quickAdd.offline": Record<string, never>;
   "hostedAgents.quickAdd.pendingApprovalExists": Record<string, never>;
-  "hostedAgents.quickAdd.permHistory": { channel: string };
   "hostedAgents.quickAdd.permissionChanged": Record<string, never>;
-  "hostedAgents.quickAdd.permMentionOnly": { channel: string };
-  "hostedAgents.quickAdd.permMentionThread": { channel: string };
   "hostedAgents.quickAdd.permPersonal": Record<string, never>;
-  "hostedAgents.quickAdd.permReadOnly": { channel: string };
-  "hostedAgents.quickAdd.permSinceApproved": { channel: string };
+  "hostedAgents.quickAdd.permProposeAllowed": Record<string, never>;
+  "hostedAgents.quickAdd.permProposeNone": Record<string, never>;
+  "hostedAgents.quickAdd.permReadHistory": { channel: string };
+  "hostedAgents.quickAdd.permReadMentionThread": { channel: string };
+  "hostedAgents.quickAdd.permReadNone": { channel: string };
+  "hostedAgents.quickAdd.permReadSinceApproved": { channel: string };
+  "hostedAgents.quickAdd.permReportRunsOnly": Record<string, never>;
   "hostedAgents.quickAdd.permTeamMemory": Record<string, never>;
+  "hostedAgents.quickAdd.permWriteAndReportRuns": Record<string, never>;
+  "hostedAgents.quickAdd.permWriteMessagesOnly": Record<string, never>;
   "hostedAgents.quickAdd.personalRequiresRequest": Record<string, never>;
   "hostedAgents.quickAdd.recheck": Record<string, never>;
   "hostedAgents.quickAdd.rechecking": Record<string, never>;

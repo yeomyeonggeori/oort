@@ -8,7 +8,10 @@ import {
   isChannelMember,
   withChannelMemberAdded,
 } from '@momo/core/features/channels/memberAdd';
-import {canOpenChannelAgentInvite} from '@momo/core/features/hostedAgents/quickAdd';
+import {
+  canOpenChannelAgentInvite,
+  canRequestChannelPersonalAgent,
+} from '@momo/core/features/hostedAgents/quickAdd';
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
@@ -150,10 +153,10 @@ function SheetBody({
   const viewer = memberFor(directory, member.id);
   const viewerRole =
     viewer?.kind === 'human' && viewer.status === 'active' ? viewer.role : undefined;
+  // 활성 비게스트 사람이고 해당 채널의 활성 멤버임이 확인될 때만 에이전트 탭을 연다(ADR-0229 R91).
   const agentTabAllowed =
-    viewerRole === undefined
-      ? target.initialTab === 'agents'
-      : canOpenChannelAgentInvite(viewerRole, target.kind);
+    canOpenChannelAgentInvite(viewerRole, target.kind) &&
+    canRequestChannelPersonalAgent(viewer, target.id);
   const [tab, setTab] = useState<'people' | 'agents'>(
     target.initialTab === 'agents' ? 'agents' : 'people',
   );

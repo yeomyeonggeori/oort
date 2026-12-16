@@ -20720,6 +20720,12 @@ export const catalog: MessageCatalog = {
       "value": "시험하고 있어요"
     }
   ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "이미 채널 멤버이지만 연결 승인이 필요해요"
+    }
+  ],
   "hostedAgents.quickAdd.mentionAddCount": [
     {
       "type": 0,
@@ -20781,52 +20787,10 @@ export const catalog: MessageCatalog = {
       "value": "이미 열려 있는 승인 카드가 있어요. 채널의 기존 승인 카드를 먼저 결정해 주세요."
     }
   ],
-  "hostedAgents.quickAdd.permHistory": [
-    {
-      "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "의 지난 대화를 읽고 부를 때 답해요"
-    }
-  ],
   "hostedAgents.quickAdd.permissionChanged": [
     {
       "type": 0,
       "value": "권한이 바뀌었어요 · 목록을 다시 읽었어요"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionOnly": [
-    {
-      "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "에서 부를 때 받은 글만 보고 답해요 · 지난 대화는 읽지 않아요"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionThread": [
-    {
-      "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "에서 부를 때 받은 글과 그 스레드만 보고 답해요 · 지난 대화는 읽지 않아요"
     }
   ],
   "hostedAgents.quickAdd.permPersonal": [
@@ -20835,21 +20799,19 @@ export const catalog: MessageCatalog = {
       "value": "처음에는 나만 불러요 · 부를 때만 움직이고 지난 글은 읽지 않아요"
     }
   ],
-  "hostedAgents.quickAdd.permReadOnly": [
+  "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "에서 읽기 전용으로만 연결돼 있어요"
+      "value": "작업 제안 가능 (사람 승인 필요)"
     }
   ],
-  "hostedAgents.quickAdd.permSinceApproved": [
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "작업 제안 불가"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
       "value": "#"
@@ -20860,13 +20822,73 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에서 승인된 때부터의 대화를 읽고 부를 때 답해요"
+      "value": "의 지난 대화를 읽어요"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에서 부를 때 받은 글과 그 스레드만 읽어요 · 지난 대화는 읽지 않아요"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에서 부를 때 받은 글만 봐요 · 지난 대화는 읽지 않아요"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에서 승인된 때부터의 대화를 읽어요"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "일반 글 쓰기 불가 · 일감 결과 글 게시 가능"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
       "value": "팀 기억 읽기 권한이 이미 켜져 있어요"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "일반 글 쓰기 가능 · 일감 결과 글 게시 가능"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "일반 글 쓰기 가능 · 결과 글 게시 불가"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [

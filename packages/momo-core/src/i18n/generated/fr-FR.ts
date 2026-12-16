@@ -5962,6 +5962,12 @@ export const catalog: MessageCatalog = {
       "value": "En test"
     }
   ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "Déjà membre du canal, mais l’approbation de la connexion reste requise"
+    }
+  ],
   "hostedAgents.quickAdd.mentionAddCount": [
     {
       "type": 2,
@@ -6023,7 +6029,31 @@ export const catalog: MessageCatalog = {
       "value": "Une carte d’approbation est déjà ouverte. Décidez d’abord sur la carte du canal."
     }
   ],
-  "hostedAgents.quickAdd.permHistory": [
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "Autorisations modifiées · Liste actualisée"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "Moi seul au départ · Réagit uniquement aux mentions et ne lit pas l’historique"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeAllowed": [
+    {
+      "type": 0,
+      "value": "Peut proposer des actions (approbation humaine requise)"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "Ne peut pas proposer d’actions"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
       "value": "Lit l’historique de #"
@@ -6031,33 +6061,9 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " et répond aux mentions"
     }
   ],
-  "hostedAgents.quickAdd.permissionChanged": [
-    {
-      "type": 0,
-      "value": "Autorisations modifiées · Liste actualisée"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionOnly": [
-    {
-      "type": 0,
-      "value": "Lit uniquement les mentions dans #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " et répond · Ne lit pas l’historique"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionThread": [
+  "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
       "value": "Lit uniquement les mentions et leurs fils dans #"
@@ -6071,23 +6077,21 @@ export const catalog: MessageCatalog = {
       "value": " · Ne lit pas l’historique"
     }
   ],
-  "hostedAgents.quickAdd.permPersonal": [
+  "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Moi seul au départ · Réagit uniquement aux mentions et ne lit pas l’historique"
-    }
-  ],
-  "hostedAgents.quickAdd.permReadOnly": [
-    {
-      "type": 0,
-      "value": "Connecté en lecture seule dans #"
+      "value": "Voit uniquement les mentions dans #"
     },
     {
       "type": 1,
       "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · Ne lit pas l’historique"
     }
   ],
-  "hostedAgents.quickAdd.permSinceApproved": [
+  "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
       "value": "Lit les messages dans #"
@@ -6098,13 +6102,31 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " depuis l’approbation et répond aux mentions"
+      "value": " depuis l’approbation"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "Ne publie pas de messages ordinaires · Peut publier les résultats de tâches"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
       "value": "La lecture de la mémoire d’équipe est déjà active"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "Peut publier des messages ordinaires et des résultats de tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "Peut publier des messages ordinaires · Ne publie pas de résultats"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [

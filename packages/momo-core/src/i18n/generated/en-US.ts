@@ -22702,6 +22702,12 @@ export const catalog: MessageCatalog = {
       "value": "In testing"
     }
   ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "Already a channel member, but connection approval is still required"
+    }
+  ],
   "hostedAgents.quickAdd.mentionAddCount": [
     {
       "type": 2,
@@ -22763,7 +22769,31 @@ export const catalog: MessageCatalog = {
       "value": "An approval card is already open. Decide the existing card in the channel first."
     }
   ],
-  "hostedAgents.quickAdd.permHistory": [
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "Permissions changed · List refreshed"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "Only me at first · Runs only when mentioned and does not read past messages"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeAllowed": [
+    {
+      "type": 0,
+      "value": "Can propose workspace actions (human approval required)"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "Cannot propose workspace actions"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
       "value": "Reads past messages in #"
@@ -22771,33 +22801,9 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " and replies when mentioned"
     }
   ],
-  "hostedAgents.quickAdd.permissionChanged": [
-    {
-      "type": 0,
-      "value": "Permissions changed · List refreshed"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionOnly": [
-    {
-      "type": 0,
-      "value": "Reads only mentions in #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " and replies · Does not read past messages"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionThread": [
+  "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
       "value": "Reads only mentions and their threads in #"
@@ -22808,26 +22814,24 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Does not read past messages"
+      "value": " · No past messages"
     }
   ],
-  "hostedAgents.quickAdd.permPersonal": [
+  "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Only me at first · Runs only when mentioned and does not read past messages"
-    }
-  ],
-  "hostedAgents.quickAdd.permReadOnly": [
-    {
-      "type": 0,
-      "value": "Connected read-only in #"
+      "value": "Sees only messages that mention it in #"
     },
     {
       "type": 1,
       "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · No past messages"
     }
   ],
-  "hostedAgents.quickAdd.permSinceApproved": [
+  "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
       "value": "Reads messages in #"
@@ -22838,13 +22842,31 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " from approval onward and replies when mentioned"
+      "value": " from approval onward"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "Cannot post regular messages · Can publish job result posts"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
       "value": "Team memory read access is already enabled"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "Can post regular messages · Can publish job result posts"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "Can post regular messages · Cannot publish result posts"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [

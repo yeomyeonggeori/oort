@@ -32,14 +32,22 @@ const OTHER_AGENT = "00000000-0000-7000-8000-000000000403";
 
 const listAddableMock = vi.fn();
 const approveQuickAddMock = vi.fn();
+const getConnectionMock = vi.fn();
 const listConnectionsMock = vi.fn();
 const listOwnSeatRequestsMock = vi.fn();
 const requestSeatMock = vi.fn();
+const fetchRosterMock = vi.fn();
+
+vi.mock("@momo/core/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
+  fetchRoster: (...args: unknown[]) => fetchRosterMock(...args),
+}));
 
 vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/hostedAgents/api")>()),
   listAddableHostedTeamAgents: (...args: unknown[]) => listAddableMock(...args),
   approveHostedTeamAgentQuickAdd: (...args: unknown[]) => approveQuickAddMock(...args),
+  getHostedConnection: (...args: unknown[]) => getConnectionMock(...args),
   listHostedConnections: (...args: unknown[]) => listConnectionsMock(...args),
   listOwnHostedAgentSeatRequests: (...args: unknown[]) => listOwnSeatRequestsMock(...args),
   requestHostedAgentSeat: (...args: unknown[]) => requestSeatMock(...args),
@@ -73,8 +81,8 @@ function makeCandidate(patch: Partial<QuickAddCandidate> = {}): QuickAddCandidat
   return {
     connectionId: TEAM_CONN,
     agentMemberId: TEAM_AGENT,
-    agentDisplayName: "Grok Bot",
-    handle: "release",
+    agentDisplayName: "Team Agent 1",
+    handle: "team-agent-1",
     classification: "team",
     executionPlace: "external_connection",
     verifiedBrandBadge: null,
@@ -121,7 +129,7 @@ function makeListOk(
     data: {
       channel: {
         channelId,
-        channelName: "release",
+        channelName: "ops-room",
         kind: "public",
         browseListed: true,
         memberCount: 4,
@@ -184,9 +192,11 @@ beforeEach(() => {
   offlineState.value = false;
   listAddableMock.mockReset();
   approveQuickAddMock.mockReset();
+  getConnectionMock.mockReset();
   listConnectionsMock.mockReset();
   listOwnSeatRequestsMock.mockReset();
   requestSeatMock.mockReset();
+  fetchRosterMock.mockReset();
   directoryState.isPending = false;
   directoryState.error = null;
   directoryState.members = [
@@ -210,6 +220,20 @@ beforeEach(() => {
     }),
   ];
   listAddableMock.mockResolvedValue(makeListOk(CH_A, [makeCandidate()]));
+  getConnectionMock.mockResolvedValue({
+    connection: {
+      id: TEAM_CONN,
+      agentMemberId: TEAM_AGENT,
+      status: "active",
+      authMode: "static_bearer",
+      audience: "/v1/mcp/agent-port",
+      approvedChannelIds: [],
+      approvedScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    },
+  });
+  fetchRosterMock.mockImplementation(async () => directoryState.members);
   listConnectionsMock.mockResolvedValue({
     connections: [
       {
@@ -311,12 +335,12 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     });
     await mount(ko);
     await act(async () => {
-      openFn!({ id: CH_A, name: "release", kind: "public", initialTab: "agents" });
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
     });
     await flush();
 
-    // 이름이 "Grok Bot"이어도 verifiedBrandBadge가 null이면 기본 아이콘만 쓴다(AC #2).
-    const logo = document.querySelector<HTMLElement>('[data-testid="quick-add-logo-release"]')!;
+    // verifiedBrandBadge가 null인 일반 연결은 기본 아이콘만 쓴다(AC #2).
+    const logo = document.querySelector<HTMLElement>('[data-testid="quick-add-logo-team-agent-1"]')!;
     expect(logo.dataset.brandKind).toBe("default");
     // previewToken은 화면 어디에도 노출되지 않는다(AC #3 · #5).
     expect(document.body.textContent ?? "").not.toContain("qapv1.secret-preview.mac");
@@ -332,7 +356,7 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
 
     expect(approveQuickAddMock).toHaveBeenCalledTimes(1);
     expect(approveQuickAddMock).toHaveBeenCalledWith(WS, CH_A, TEAM_CONN, "qapv1.secret-preview.mac");
-    expect(document.querySelector('[data-testid="quick-add-done"]')?.textContent).toContain("#release에 들어왔어요");
+    expect(document.querySelector('[data-testid="quick-add-done"]')?.textContent).toContain("#ops-room에 들어왔어요");
     expect(document.querySelector('[data-testid="quick-add-go-channel"]')).not.toBeNull();
   });
 
@@ -410,7 +434,7 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     expect(document.querySelector('[data-testid="quick-add-recheck"]')).not.toBeNull();
   });
 
-  it("AC #5 방 전환 시 이전 채널의 지연 응답을 버린다", async () => {
+  it("AC #5 방 전환 시 이전 채널의 지연 응답과 닫기 콜백의 핸들 오염을 모두 차단한다", async () => {
     let resolveA!: (value: unknown) => void;
     approveQuickAddMock.mockImplementationOnce(
       () => new Promise((resolve) => { resolveA = resolve; })
@@ -418,9 +442,17 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     listAddableMock.mockImplementation(async (_ws: string, ch: string) =>
       makeListOk(ch, [makeCandidate()])
     );
+    const onAfterCloseA = vi.fn();
+    const onAfterCloseB = vi.fn();
     await mount(ko);
     await act(async () => {
-      openFn!({ id: CH_A, name: "release", kind: "public", initialTab: "agents" });
+      openFn!({
+        id: CH_A,
+        name: "ops-room",
+        kind: "public",
+        initialTab: "agents",
+        onAfterClose: onAfterCloseA,
+      });
     });
     await flush();
 
@@ -431,11 +463,17 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
 
     // CH_A 응답 전에 CH_B로 전환
     await act(async () => {
-      openFn!({ id: CH_B, name: "other", kind: "public", initialTab: "agents" });
+      openFn!({
+        id: CH_B,
+        name: "other",
+        kind: "public",
+        initialTab: "agents",
+        onAfterClose: onAfterCloseB,
+      });
     });
     await flush();
 
-    // CH_A의 지연 성공 응답 도착 -> 버려져야 함!
+    // CH_A의 지연 성공 응답 도착 -> 화면과 상위 창의 addedHandleRef 모두 오염되면 안 됨!
     await act(async () => {
       resolveA({
         kind: "ok",
@@ -456,6 +494,229 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
 
     expect(document.querySelector('[data-testid="quick-add-done"]')).toBeNull();
     expect(document.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
+
+    // CH_B 창을 닫을 때 CH_A의 핸들이 전달되지 않아야 한다(Medium #2).
+    const closeBtn = document.querySelector<HTMLButtonElement>('[data-testid="add-member-close"]')!;
+    await act(async () => {
+      closeBtn.click();
+    });
+    await flush();
+    expect(onAfterCloseB).toHaveBeenCalledTimes(1);
+    expect(onAfterCloseB).toHaveBeenCalledWith({});
+  });
+
+  it("보안 회귀(High #1): 허용 B(결과 게시 가능 · 지난 대화 읽기 · 작업 제안)를 사실대로 표시하고 설명 불가 조합은 잠근다", async () => {
+    const allowedBHistory = makeCandidate({
+      connectionId: TEAM_CONN,
+      handle: "worker-b",
+      agentDisplayName: "Team Worker B",
+      effectiveScopes: [
+        "agent:port:connect",
+        "agent:jobs:read",
+        "agent:runs:callback",
+        "messages:read",
+        "workspace:propose",
+      ],
+      effectiveReadTier: "history",
+      canWriteMessages: false,
+      canReportRuns: true,
+      canReceiveInbox: false,
+      canClaimJobs: true,
+      canProposeWorkspaceActions: true,
+    });
+    const unexplainable = makeCandidate({
+      connectionId: "00000000-0000-7000-8000-000000000399",
+      agentMemberId: "00000000-0000-7000-8000-000000000499",
+      handle: "read-only-bad",
+      agentDisplayName: "Bad Scope Agent",
+      effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read"],
+      effectiveReadTier: "history",
+      canWriteMessages: false,
+      canReportRuns: false,
+      canReceiveInbox: true,
+      canClaimJobs: false,
+      canProposeWorkspaceActions: false,
+    });
+    listAddableMock.mockResolvedValueOnce(makeListOk(CH_A, [allowedBHistory, unexplainable]));
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="quick-add-team-card"]'));
+    expect(cards).toHaveLength(2);
+    const workerCard = cards.find((c) => c.dataset.connectionId === TEAM_CONN)!;
+    expect(workerCard.textContent).toContain("지난 대화를 읽어요");
+    expect(workerCard.textContent).toContain("일반 글 쓰기 불가 · 일감 결과 글 게시 가능");
+    expect(workerCard.textContent).toContain("작업 제안 가능");
+    expect(workerCard.textContent).not.toContain("읽기 전용");
+    expect(workerCard.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
+
+    const badCard = cards.find((c) => c.dataset.connectionId === unexplainable.connectionId)!;
+    expect(badCard.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
+    const lockedBtn = badCard.querySelector<HTMLButtonElement>('[data-testid="quick-add-locked-button"]')!;
+    expect(lockedBtn).not.toBeNull();
+    expect(lockedBtn.disabled).toBe(true);
+  });
+
+  it("보안 회귀(High #2): 이미 채널 멤버인 미승인 후보에는 승인을 허용하고, 응답 유실 복구는 최신 approvedChannelIds와 활성 명부 둘 다 확인하며 카드를 유지한다", async () => {
+    const memberUnapproved = makeCandidate({ alreadyChannelMember: true });
+    // 첫 조회는 후보 1건, 이후 재조회에서는 후보에서 사라진 상황(예: 미결 승인/상한 등)을 재현한다.
+    listAddableMock
+      .mockResolvedValueOnce(makeListOk(CH_A, [memberUnapproved]))
+      .mockResolvedValue(makeListOk(CH_A, []));
+    // 에이전트는 이미 채널 멤버이지만 연결의 approvedChannelIds에는 아직 CH_A가 없다.
+    directoryState.members = [
+      ...directoryState.members,
+      makeMember(TEAM_AGENT, { kind: "agent", displayName: "Team Agent 1", handle: "team-agent-1", channelIds: [CH_A] }),
+    ];
+    fetchRosterMock.mockResolvedValue(directoryState.members);
+    getConnectionMock.mockResolvedValueOnce({
+      connection: {
+        id: TEAM_CONN,
+        agentMemberId: TEAM_AGENT,
+        status: "active",
+        authMode: "static_bearer",
+        audience: "/v1/mcp/agent-port",
+        approvedChannelIds: [],
+        approvedScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
+        createdAtMs: 1,
+        updatedAtMs: 1,
+      },
+    });
+    approveQuickAddMock.mockResolvedValueOnce({ kind: "failed" });
+
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "private-ops", kind: "private", initialTab: "agents" });
+    });
+    await flush();
+
+    // 이미 채널 멤버여도 승인 단추가 살아 있어야 한다(대화로 단추가 아님!).
+    expect(document.querySelector('[data-testid="quick-add-go-channel"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-member-needs-approval"]')).not.toBeNull();
+    const addBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-team-button"]')!;
+    expect(addBtn).not.toBeNull();
+
+    // 승인 응답 유실 -> approvedChannelIds 미확인이므로 완료가 아닌 미확인 + 카드·재확인 단추 유지!
+    await act(async () => {
+      addBtn.click();
+    });
+    await flush();
+
+    expect(document.querySelector('[data-testid="quick-add-done"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-unconfirmed"]')).not.toBeNull();
+    const recheckBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-recheck"]')!;
+    expect(recheckBtn).not.toBeNull();
+
+    // 재확인 1차: 연결은 승인됐으나 명부 재조회가 실패하면 이전 캐시로 완료 처리하지 않는다!
+    getConnectionMock.mockResolvedValueOnce({
+      connection: {
+        id: TEAM_CONN,
+        agentMemberId: TEAM_AGENT,
+        status: "active",
+        authMode: "static_bearer",
+        audience: "/v1/mcp/agent-port",
+        approvedChannelIds: [CH_A],
+        approvedScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
+        createdAtMs: 1,
+        updatedAtMs: 1,
+      },
+    });
+    fetchRosterMock.mockRejectedValueOnce(new Error("roster failed"));
+    await act(async () => {
+      recheckBtn.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="quick-add-done"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-recheck"]')).not.toBeNull();
+
+    // 재확인 2차: 연결 approvedChannelIds와 최신 명부 활성 멤버십 둘 다 확인되면 완료로 전환된다.
+    getConnectionMock.mockResolvedValueOnce({
+      connection: {
+        id: TEAM_CONN,
+        agentMemberId: TEAM_AGENT,
+        status: "active",
+        authMode: "static_bearer",
+        audience: "/v1/mcp/agent-port",
+        approvedChannelIds: [CH_A],
+        approvedScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
+        createdAtMs: 1,
+        updatedAtMs: 1,
+      },
+    });
+    fetchRosterMock.mockResolvedValueOnce(directoryState.members);
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-recheck"]')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="quick-add-done"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-go-channel"]')).not.toBeNull();
+  });
+
+  it("보안 회귀(Medium #1): 제한 응답에 후보가 섞이거나 추가 권한/일감 수가 0이 아니면 승인 단추를 잠근다", async () => {
+    // 1. 제한 채널 응답에 후보가 섞여 들어온 경우 -> 승인 단추 0개
+    listAddableMock.mockResolvedValueOnce(
+      makeListOk(CH_A, [makeCandidate()], {
+        hasGuests: true,
+        eligibleForQuickAdd: false,
+        ineligibleReason: "has_guests",
+      })
+    );
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "partner", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    expect(document.querySelector('[data-testid="quick-add-restricted-banner"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-team-card"]')).toBeNull();
+
+    // 2. 추가 권한·일감 수가 0이 아닌 후보 -> 잠금 단추, 승인 불가
+    listAddableMock.mockResolvedValueOnce(
+      makeListOk(CH_B, [makeCandidate({ newlyGrantedScopesCount: 1 })])
+    );
+    await act(async () => {
+      openFn!({ id: CH_B, name: "ops-2", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
+    const lockedBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-locked-button"]')!;
+    expect(lockedBtn).not.toBeNull();
+    expect(lockedBtn.disabled).toBe(true);
+  });
+
+  it("보안 회귀(Medium #2): 역할 미확인 또는 해당 채널 비참여 상태에서는 initialTab='agents'여도 에이전트 요청 화면을 열지 않는다", async () => {
+    // 역할 미확인(명부 비어 있음)
+    directoryState.members = [];
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="channel-agent-invite-tab"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-button"]')).toBeNull();
+
+    // 활성 멤버이지만 CH_B에 참여하지 않은 상태
+    directoryState.members = [
+      makeMember(ME, { displayName: "Member A", handle: "member-a", role: "member", channelIds: [CH_A] }),
+      makeMember(MY_AGENT, {
+        kind: "agent",
+        displayName: "My Personal Bot",
+        handle: "my-bot",
+        executionPlace: "external_connection",
+        ownerHumanId: ME,
+        channelIds: [],
+      }),
+    ];
+    await act(async () => {
+      openFn!({ id: CH_B, name: "other-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="channel-agent-invite-tab"]')).toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-button"]')).toBeNull();
   });
 
   it("I5-1 게스트 방 · I5-5 제품 안내(시험 중 제품 단추 0) · I4-8 서버 미지원 · 영어 화면 한글 0", async () => {

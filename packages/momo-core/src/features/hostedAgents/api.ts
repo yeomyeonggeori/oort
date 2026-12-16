@@ -164,12 +164,12 @@ export function listHostedConnections(workspaceId: string): Promise<unknown> {
   return hostedRequest(collection(workspaceId));
 }
 
-/** 비밀값 없는 단건. 마법사가 상태 전이를 이걸로 따라간다. */
+/** 비밀값 없는 단건. 마법사와 빠른 추가 복구 재확인이 상태·승인 채널을 이걸로 따라간다. */
 export function getHostedConnection(
   workspaceId: string,
   connectionId: string
 ): Promise<unknown> {
-  return hostedRequest(connection(workspaceId, connectionId));
+  return hostedRequest(connection(workspaceId, connectionId), { cache: "no-store" });
 }
 
 // Do not forward server text or JSON excerpts from this flow.

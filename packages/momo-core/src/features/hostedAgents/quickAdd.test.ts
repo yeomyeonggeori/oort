@@ -10,19 +10,25 @@ import type { HostedAgentConnection } from "./model";
 import {
   buildPersonalAgentInviteRows,
   canOpenChannelAgentInvite,
+  canRequestChannelPersonalAgent,
   canViewTeamQuickAdd,
   confirmPersonalSeatStatus,
   confirmTeamQuickAddSeated,
   describeQuickAddPermission,
   hasChannelGuests,
   hasOtherChannelAdmin,
+  hasZeroExtraGrantsAndJobs,
+  isQuickAddCandidateSafeToApprove,
+  isQuickAddChannelEligible,
   parseQuickAddApprove,
   parseQuickAddList,
   QUICK_ADD_ERROR_CODES,
   quickAddIneligibleBannerRef,
   quickAddRefusalFeedback,
+  resolveQuickAddRestrictedState,
   resolveVerifiedBrandBadge,
   type QuickAddCandidate,
+  type QuickAddReadTier,
 } from "./quickAdd";
 
 const WS = "00000000-0000-4000-8000-000000000001";
@@ -37,8 +43,8 @@ const OTHER_USER = "00000000-0000-4000-8000-000000000403";
 const SAMPLE_CANDIDATE: QuickAddCandidate = {
   connectionId: CONN,
   agentMemberId: AGENT,
-  agentDisplayName: "Grok Bot",
-  handle: "release",
+  agentDisplayName: "Team Agent 1",
+  handle: "team-agent-1",
   classification: "team",
   executionPlace: "external_connection",
   verifiedBrandBadge: null,
@@ -135,7 +141,7 @@ describe("quick-add REST wire contract & secret hygiene (#7506)", () => {
     const fetch = serve(200, {
       channel: {
         channelId: CH,
-        channelName: "release",
+        channelName: "ops-room",
         kind: "public",
         browseListed: true,
         memberCount: 4,
@@ -238,6 +244,111 @@ describe("quick-add REST wire contract & secret hygiene (#7506)", () => {
     });
   });
 
+  it("fails closed on inconsistent channel responses and non-zero extra grants/jobs", () => {
+    const baseChannel = {
+      channelId: CH,
+      channelName: "ops-room",
+      kind: "public",
+      browseListed: true,
+      memberCount: 4,
+      hasGuests: false,
+      isConfidential: false,
+      archived: false,
+      eligibleForQuickAdd: true,
+      ineligibleReason: null as "has_guests" | null,
+    };
+
+    // Restricted channel response containing candidates -> fail closed.
+    expect(
+      parseQuickAddList(
+        200,
+        {
+          channel: {
+            ...baseChannel,
+            hasGuests: true,
+            eligibleForQuickAdd: false,
+            ineligibleReason: "has_guests",
+          },
+          maxApprovedChannels: 50,
+          candidates: [SAMPLE_CANDIDATE],
+        },
+        CH
+      )
+    ).toEqual({ kind: "failed", status: 200 });
+
+    // Contradictory channel flags -> fail closed.
+    expect(
+      parseQuickAddList(
+        200,
+        {
+          channel: { ...baseChannel, hasGuests: true, eligibleForQuickAdd: true, ineligibleReason: null },
+          maxApprovedChannels: 50,
+          candidates: [],
+        },
+        CH
+      )
+    ).toEqual({ kind: "failed", status: 200 });
+    expect(
+      parseQuickAddList(
+        200,
+        {
+          channel: { ...baseChannel, eligibleForQuickAdd: false, ineligibleReason: null },
+          maxApprovedChannels: 50,
+          candidates: [],
+        },
+        CH
+      )
+    ).toEqual({ kind: "failed", status: 200 });
+    expect(
+      parseQuickAddList(
+        200,
+        {
+          channel: { ...baseChannel, eligibleForQuickAdd: true, ineligibleReason: "has_guests" },
+          maxApprovedChannels: 50,
+          candidates: [],
+        },
+        CH
+      )
+    ).toEqual({ kind: "failed", status: 200 });
+
+    // Any non-zero extra grant or job count -> fail closed.
+    const nonZeroFields = [
+      { newlyGrantedScopesCount: 1 },
+      { newlyGrantedTeamMemoryCount: 1 },
+      { newlyGrantedReadTierUpgradesCount: 1 },
+      { newlyGrantedTeammateCallCount: 1 },
+      { jobsEnqueuedOnApprove: 1 },
+    ] as const;
+    for (const patch of nonZeroFields) {
+      const tampered = { ...SAMPLE_CANDIDATE, ...patch };
+      expect(hasZeroExtraGrantsAndJobs(tampered)).toBe(false);
+      expect(isQuickAddCandidateSafeToApprove(tampered)).toBe(false);
+      expect(
+        parseQuickAddList(
+          200,
+          { channel: baseChannel, maxApprovedChannels: 50, candidates: [tampered] },
+          CH
+        )
+      ).toEqual({ kind: "failed", status: 200 });
+    }
+
+    // Channel eligibility & restricted-state helper also fail closed if given inconsistent data directly.
+    const restrictedWithCandidate = {
+      channel: {
+        ...baseChannel,
+        hasGuests: true,
+        eligibleForQuickAdd: false,
+        ineligibleReason: "has_guests" as const,
+      },
+      maxApprovedChannels: 50,
+      candidates: [SAMPLE_CANDIDATE],
+    };
+    expect(isQuickAddChannelEligible(restrictedWithCandidate.channel)).toBe(false);
+    expect(resolveQuickAddRestrictedState(restrictedWithCandidate, "ops-room")?.reason).toBe(
+      "has_guests"
+    );
+  });
+
   it("maps every closed server error code to a defined recovery action", () => {
     for (const code of QUICK_ADD_ERROR_CODES) {
       const parsed = parseQuickAddApprove(409, { error: { code, message: "raw-en" } }, CH, CONN);
@@ -270,6 +381,16 @@ describe("role & channel boundaries (positive + negative controls)", () => {
     expect(canOpenChannelAgentInvite("owner", "dm")).toBe(false);
     expect(canOpenChannelAgentInvite("owner", "public", true)).toBe(false);
     expect(canOpenChannelAgentInvite(undefined, "public")).toBe(false);
+  });
+
+  it("allows personal seat requests ONLY for active non-guest human members of the channel (ADR-0229 R91)", () => {
+    expect(canRequestChannelPersonalAgent(makeMember(ME, { role: "member", channelIds: [CH] }), CH)).toBe(true);
+    expect(canRequestChannelPersonalAgent(makeMember(ME, { role: "owner", channelIds: [CH] }), CH)).toBe(true);
+    expect(canRequestChannelPersonalAgent(undefined, CH)).toBe(false);
+    expect(canRequestChannelPersonalAgent(makeMember(ME, { role: "guest", channelIds: [CH] }), CH)).toBe(false);
+    expect(canRequestChannelPersonalAgent(makeMember(ME, { role: "member", status: "suspended", channelIds: [CH] }), CH)).toBe(false);
+    expect(canRequestChannelPersonalAgent(makeMember(ME, { role: "member", channelIds: [OTHER_CH] }), CH)).toBe(false);
+    expect(canRequestChannelPersonalAgent(makeMember(AGENT, { kind: "agent", channelIds: [CH] }), CH)).toBe(false);
   });
 
   it("shows only viewer's own external personal agents and never leaks other members' agents", () => {
@@ -339,67 +460,110 @@ describe("role & channel boundaries (positive + negative controls)", () => {
 });
 
 describe("re-read confirmation & permission description", () => {
-  it("marks team quick-add seated ONLY when both server approval and roster membership confirm", () => {
+  it("marks team quick-add seated ONLY when fresh connection approvedChannelIds AND active roster membership confirm", () => {
     const memberInChannel = [makeMember(AGENT, { kind: "agent", channelIds: [CH] })];
     const memberNotInChannel = [makeMember(AGENT, { kind: "agent", channelIds: [] })];
-    const okEmpty = {
-      kind: "ok" as const,
-      data: {
-        channel: {
-          channelId: CH,
-          channelName: "release",
-          kind: "public",
-          browseListed: true,
-          memberCount: 3,
-          hasGuests: false,
-          isConfidential: false,
-          archived: false,
-          eligibleForQuickAdd: true,
-          ineligibleReason: null,
-        },
-        maxApprovedChannels: 50,
-        candidates: [],
-      },
+    const suspendedInChannel = [
+      makeMember(AGENT, { kind: "agent", status: "suspended", channelIds: [CH] }),
+    ];
+    const foreignWorkspaceMember = [
+      makeMember(AGENT, {
+        workspaceId: "00000000-0000-4000-8000-000000000099",
+        kind: "agent",
+        channelIds: [CH],
+      }),
+    ];
+    const approvedConn: HostedAgentConnection = {
+      ...makeConnection(CONN, AGENT, "active"),
+      approvedChannelIds: [CH],
     };
-    const okStillCandidate = {
-      kind: "ok" as const,
-      data: { ...okEmpty.data, candidates: [SAMPLE_CANDIDATE] },
+    const unapprovedConn: HostedAgentConnection = {
+      ...makeConnection(CONN, AGENT, "active"),
+      approvedChannelIds: [OTHER_CH],
     };
 
     expect(
       confirmTeamQuickAddSeated({
-        listResult: okEmpty,
+        connection: approvedConn,
         roster: memberInChannel,
+        workspaceId: WS,
         channelId: CH,
         connectionId: CONN,
         agentMemberId: AGENT,
       })
     ).toBe(true);
-    // Missing membership -> false
+
+    // Agent is already a channel member, but connection does NOT approve CH -> false!
     expect(
       confirmTeamQuickAddSeated({
-        listResult: okEmpty,
+        connection: unapprovedConn,
+        roster: memberInChannel,
+        workspaceId: WS,
+        channelId: CH,
+        connectionId: CONN,
+        agentMemberId: AGENT,
+      })
+    ).toBe(false);
+
+    // Approved on connection, but agent is not an active channel member -> false!
+    expect(
+      confirmTeamQuickAddSeated({
+        connection: approvedConn,
         roster: memberNotInChannel,
+        workspaceId: WS,
         channelId: CH,
         connectionId: CONN,
         agentMemberId: AGENT,
       })
     ).toBe(false);
-    // Still unapproved candidate -> false
     expect(
       confirmTeamQuickAddSeated({
-        listResult: okStillCandidate,
-        roster: memberInChannel,
+        connection: approvedConn,
+        roster: suspendedInChannel,
+        workspaceId: WS,
         channelId: CH,
         connectionId: CONN,
         agentMemberId: AGENT,
       })
     ).toBe(false);
-    // Failed re-read -> false
     expect(
       confirmTeamQuickAddSeated({
-        listResult: { kind: "failed" },
+        connection: approvedConn,
+        roster: foreignWorkspaceMember,
+        workspaceId: WS,
+        channelId: CH,
+        connectionId: CONN,
+        agentMemberId: AGENT,
+      })
+    ).toBe(false);
+
+    // Either fetch failed (null) -> false (no stale fallback)!
+    expect(
+      confirmTeamQuickAddSeated({
+        connection: null,
         roster: memberInChannel,
+        workspaceId: WS,
+        channelId: CH,
+        connectionId: CONN,
+        agentMemberId: AGENT,
+      })
+    ).toBe(false);
+    expect(
+      confirmTeamQuickAddSeated({
+        connection: approvedConn,
+        roster: null,
+        workspaceId: WS,
+        channelId: CH,
+        connectionId: CONN,
+        agentMemberId: AGENT,
+      })
+    ).toBe(false);
+    // Disconnected or mismatched connection -> false!
+    expect(
+      confirmTeamQuickAddSeated({
+        connection: { ...approvedConn, status: "disconnected" },
+        roster: memberInChannel,
+        workspaceId: WS,
         channelId: CH,
         connectionId: CONN,
         agentMemberId: AGENT,
@@ -407,7 +571,7 @@ describe("re-read confirmation & permission description", () => {
     ).toBe(false);
   });
 
-  it("marks personal seat request approved ONLY when both seat status and roster membership confirm", () => {
+  it("marks personal seat request approved ONLY when both seat status and fresh active roster membership confirm", () => {
     const approvedRow = [
       {
         seatRequestId: "r1",
@@ -421,6 +585,7 @@ describe("re-read confirmation & permission description", () => {
       confirmPersonalSeatStatus({
         requests: approvedRow,
         roster: [makeMember(AGENT, { kind: "agent", channelIds: [CH] })],
+        workspaceId: WS,
         channelId: CH,
         agentMemberId: AGENT,
       })
@@ -429,28 +594,180 @@ describe("re-read confirmation & permission description", () => {
       confirmPersonalSeatStatus({
         requests: approvedRow,
         roster: [makeMember(AGENT, { kind: "agent", channelIds: [] })],
+        workspaceId: WS,
         channelId: CH,
         agentMemberId: AGENT,
       })
     ).toBe("pending");
+    expect(
+      confirmPersonalSeatStatus({
+        requests: approvedRow,
+        roster: null,
+        workspaceId: WS,
+        channelId: CH,
+        agentMemberId: AGENT,
+      })
+    ).toBe("unknown");
   });
 
-  it("describes all four read tiers and read-only mode truthfully", () => {
-    expect(describeQuickAddPermission({ effectiveReadTier: "none", canWriteMessages: true }, "release").key).toBe(
-      "hostedAgents.quickAdd.permMentionOnly"
+  it("describes Allowed A, Allowed B across all four read tiers, and locks unexplainable combinations", () => {
+    const tierExpectedKey: Record<QuickAddReadTier, string> = {
+      none: "hostedAgents.quickAdd.permReadNone",
+      mention_thread: "hostedAgents.quickAdd.permReadMentionThread",
+      since_approved: "hostedAgents.quickAdd.permReadSinceApproved",
+      history: "hostedAgents.quickAdd.permReadHistory",
+    };
+
+    // Allowed B (jobs:read + runs:callback, NO messages:write) x 4 read tiers x propose toggle:
+    // Must NEVER be labeled read-only; must report actual read tier, result publishing, and propose.
+    for (const tier of ["none", "mention_thread", "since_approved", "history"] as const) {
+      for (const propose of [false, true]) {
+        const scopes = [
+          "agent:port:connect",
+          "agent:jobs:read",
+          "agent:runs:callback",
+          ...(tier === "none" ? [] : ["messages:read"]),
+          ...(propose ? ["workspace:propose"] : []),
+        ];
+        const desc = describeQuickAddPermission(
+          {
+            effectiveReadTier: tier,
+            effectiveScopes: scopes,
+            canWriteMessages: false,
+            canReportRuns: true,
+            canReceiveInbox: false,
+            canClaimJobs: true,
+            canProposeWorkspaceActions: propose,
+          },
+          "ops-room"
+        );
+        expect(desc.explainable).toBe(true);
+        if (desc.explainable) {
+          expect(desc.read.key).toBe(tierExpectedKey[tier]);
+          expect(desc.write.key).toBe("hostedAgents.quickAdd.permReportRunsOnly");
+          expect(desc.propose.key).toBe(
+            propose ? "hostedAgents.quickAdd.permProposeAllowed" : "hostedAgents.quickAdd.permProposeNone"
+          );
+        }
+      }
+    }
+
+    // Allowed A (write only) and Allowed A+B (write + report runs)
+    const allowedA = describeQuickAddPermission(
+      {
+        effectiveReadTier: "none",
+        effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
+        canWriteMessages: true,
+        canReportRuns: false,
+        canReceiveInbox: true,
+        canClaimJobs: false,
+        canProposeWorkspaceActions: false,
+      },
+      "ops-room"
     );
-    expect(describeQuickAddPermission({ effectiveReadTier: "mention_thread", canWriteMessages: true }, "release").key).toBe(
-      "hostedAgents.quickAdd.permMentionThread"
+    expect(allowedA).toEqual({
+      explainable: true,
+      read: { key: "hostedAgents.quickAdd.permReadNone", values: { channel: "ops-room" } },
+      write: { key: "hostedAgents.quickAdd.permWriteMessagesOnly" },
+      propose: { key: "hostedAgents.quickAdd.permProposeNone" },
+    });
+
+    const allowedAB = describeQuickAddPermission(
+      {
+        effectiveReadTier: "history",
+        effectiveScopes: [
+          "agent:port:connect",
+          "agent:jobs:read",
+          "agent:runs:callback",
+          "messages:read",
+          "messages:write",
+          "workspace:propose",
+        ],
+        canWriteMessages: true,
+        canReportRuns: true,
+        canReceiveInbox: false,
+        canClaimJobs: true,
+        canProposeWorkspaceActions: true,
+      },
+      "ops-room"
     );
-    expect(describeQuickAddPermission({ effectiveReadTier: "since_approved", canWriteMessages: true }, "release").key).toBe(
-      "hostedAgents.quickAdd.permSinceApproved"
-    );
-    expect(describeQuickAddPermission({ effectiveReadTier: "history", canWriteMessages: true }, "release").key).toBe(
-      "hostedAgents.quickAdd.permHistory"
-    );
-    expect(describeQuickAddPermission({ effectiveReadTier: "none", canWriteMessages: false }, "release").key).toBe(
-      "hostedAgents.quickAdd.permReadOnly"
-    );
+    expect(allowedAB).toEqual({
+      explainable: true,
+      read: { key: "hostedAgents.quickAdd.permReadHistory", values: { channel: "ops-room" } },
+      write: { key: "hostedAgents.quickAdd.permWriteAndReportRuns" },
+      propose: { key: "hostedAgents.quickAdd.permProposeAllowed" },
+    });
+
+    // Unexplainable / disallowed combinations MUST be locked (explainable: false):
+    // 1. Read-only (no write, no report runs)
+    expect(
+      describeQuickAddPermission(
+        {
+          effectiveReadTier: "history",
+          effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:read"],
+          canWriteMessages: false,
+          canReportRuns: false,
+          canReceiveInbox: true,
+          canClaimJobs: false,
+          canProposeWorkspaceActions: false,
+        },
+        "ops-room"
+      )
+    ).toEqual({ explainable: false });
+
+    // 2. runs:callback without jobs:read (fails Allowed B)
+    expect(
+      describeQuickAddPermission(
+        {
+          effectiveReadTier: "none",
+          effectiveScopes: ["agent:port:connect", "agent:inbox:read", "agent:runs:callback"],
+          canWriteMessages: false,
+          canReportRuns: true,
+          canReceiveInbox: true,
+          canClaimJobs: false,
+          canProposeWorkspaceActions: false,
+        },
+        "ops-room"
+      )
+    ).toEqual({ explainable: false });
+
+    // 3. workspace:initiate included
+    expect(
+      describeQuickAddPermission(
+        {
+          effectiveReadTier: "none",
+          effectiveScopes: [
+            "agent:port:connect",
+            "agent:inbox:read",
+            "messages:write",
+            "workspace:initiate",
+          ],
+          canWriteMessages: true,
+          canReportRuns: false,
+          canReceiveInbox: true,
+          canClaimJobs: false,
+          canProposeWorkspaceActions: false,
+        },
+        "ops-room"
+      )
+    ).toEqual({ explainable: false });
+
+    // 4. Unknown scope or scope/tier contradiction
+    expect(
+      describeQuickAddPermission(
+        {
+          effectiveReadTier: "history",
+          effectiveScopes: ["agent:port:connect", "agent:inbox:read", "messages:write"],
+          canWriteMessages: true,
+          canReportRuns: false,
+          canReceiveInbox: true,
+          canClaimJobs: false,
+          canProposeWorkspaceActions: false,
+        },
+        "ops-room"
+      )
+    ).toEqual({ explainable: false });
+
     expect(quickAddIneligibleBannerRef("has_guests", "partner").key).toBe(
       "hostedAgents.quickAdd.restrictedGuests"
     );

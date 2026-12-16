@@ -3,19 +3,24 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import {
   approveHostedTeamAgentQuickAdd,
+  getHostedConnection,
   hostedSeatRequestsQueryKey,
   hostedTeamQuickAddQueryKey,
   listAddableHostedTeamAgents,
   listOwnHostedAgentSeatRequests,
 } from "@momo/core/features/hostedAgents/api";
+import { parseHostedConnection } from "@momo/core/features/hostedAgents/model";
 import {
   buildPersonalAgentInviteRows,
+  canRequestChannelPersonalAgent,
   canViewTeamQuickAdd,
   confirmPersonalSeatStatus,
   confirmTeamQuickAddSeated,
   filterQuickAddTeamCandidates,
   hasChannelGuests,
   hasOtherChannelAdmin,
+  isQuickAddCandidateSafeToApprove,
+  isQuickAddChannelEligible,
   quickAddRefusalFeedback,
   type PersonalAgentInviteRow,
   type QuickAddCandidate,
@@ -23,10 +28,9 @@ import {
 } from "@momo/core/features/hostedAgents/quickAdd";
 import { isMyExternalAgent } from "@momo/core/features/hostedAgents/entry";
 import type { HostedSeatRequestRow } from "@momo/core/features/hostedAgents/seatRequest";
-import type { MembershipRole, RosterMember } from "@momo/core/lib/api";
-import { uuidEq } from "@momo/core/lib/api";
+import { fetchRoster, uuidEq, type MembershipRole } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
-import type { Directory } from "@/features/workspace/useWorkspace";
+import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { hostedListQuery, hostedListQueryKey } from "./hostedCredentialScope";
 import { seatRequestSucceeded, useSendHostedSeatRequest } from "./seatRequests";
 
@@ -75,10 +79,12 @@ export function useChannelAgentQuickAddController({
   const { workspaceId, session } = useSession();
   const viewerId = session.member.id;
   const client = useQueryClient();
-  const isAdmin = canViewTeamQuickAdd(viewerRole);
+  const viewer = useMemo(() => memberFor(directory, viewerId), [directory, viewerId]);
+  const canRequestPersonal = canRequestChannelPersonalAgent(viewer, channelId);
+  const isAdmin = canViewTeamQuickAdd(viewerRole) && canRequestPersonal;
 
-  // 채널이 바뀌면 이전 방에서 날아간 응답을 모두 버린다.
-  const activeChannelRef = useRef(channelId);
+  // 채널이 바뀌거나 패널이 언마운트되면 이전 방에서 날아간 응답을 모두 버린다.
+  const activeChannelRef = useRef<string | null>(channelId);
   const inFlightTeamRef = useRef(new Set<string>());
   const inFlightPersonalRef = useRef(new Set<string>());
 
@@ -86,6 +92,9 @@ export function useChannelAgentQuickAddController({
   const [teamStates, setTeamStates] = useState<ReadonlyMap<string, TeamCardLocalState>>(
     new Map()
   );
+  const [retainedTeamCandidates, setRetainedTeamCandidates] = useState<
+    ReadonlyMap<string, QuickAddCandidate>
+  >(new Map());
   const [pendingPersonalIds, setPendingPersonalIds] = useState<ReadonlySet<string>>(new Set());
   const [personalStates, setPersonalStates] = useState<
     ReadonlyMap<string, PersonalCardLocalState>
@@ -98,12 +107,18 @@ export function useChannelAgentQuickAddController({
     inFlightPersonalRef.current.clear();
     setPendingTeamIds(new Set());
     setTeamStates(new Map());
+    setRetainedTeamCandidates(new Map());
     setPendingPersonalIds(new Set());
     setPersonalStates(new Map());
     setServerUnsupported(false);
+    return () => {
+      activeChannelRef.current = null;
+      inFlightTeamRef.current.clear();
+      inFlightPersonalRef.current.clear();
+    };
   }, [channelId]);
 
-  // 팀 빠른 추가 후보 목록: 공간 관리자만 조회한다.
+  // 팀 빠른 추가 후보 목록: 채널에 참여 중인 공간 관리자만 조회한다.
   const teamQuery = useQuery<QuickAddListResult>({
     queryKey: hostedTeamQuickAddQueryKey(workspaceId, channelId),
     queryFn: () => listAddableHostedTeamAgents(workspaceId, channelId),
@@ -122,7 +137,7 @@ export function useChannelAgentQuickAddController({
 
   const connectionsQuery = useQuery({
     ...hostedListQuery(workspaceId),
-    enabled: myExternalAgents.length > 0,
+    enabled: canRequestPersonal && myExternalAgents.length > 0,
   });
 
   const connections = useMemo(
@@ -144,6 +159,7 @@ export function useChannelAgentQuickAddController({
     queries: myConnectionIds.map((connectionId) => ({
       queryKey: hostedSeatRequestsQueryKey(workspaceId, viewerId, connectionId),
       queryFn: () => listOwnHostedAgentSeatRequests(workspaceId, connectionId),
+      enabled: canRequestPersonal,
       retry: false,
     })),
   });
@@ -162,23 +178,44 @@ export function useChannelAgentQuickAddController({
   const sendSeatRequest = useSendHostedSeatRequest();
 
   const teamData = teamQuery.data?.kind === "ok" ? teamQuery.data.data : null;
+  const teamFailed = teamQuery.data?.kind === "failed";
   const teamUnsupported =
     serverUnsupported ||
     teamQuery.data?.kind === "unsupported" ||
     teamQuery.data?.kind === "disabled";
 
+  // 제한되거나 일관되지 않은 채널 응답에서는 라이브 승인 후보를 0개로 잠근다.
+  const channelEligible = teamData !== null && isQuickAddChannelEligible(teamData.channel);
+  const liveTeamCandidates = useMemo(
+    () => (channelEligible && teamData ? teamData.candidates : []),
+    [channelEligible, teamData]
+  );
+  const liveTeamConnectionIds = useMemo(
+    () => new Set(liveTeamCandidates.map((c) => c.connectionId)),
+    [liveTeamCandidates]
+  );
+
   const filteredTeamCandidates = useMemo(() => {
-    const list = teamData ? filterQuickAddTeamCandidates(teamData.candidates, query) : [];
-    // 이미 이 채널에 있거나 완료된 카드는 목록 아래로 내린다(I4-2).
+    // 목록이 갱신돼 후보가 빠지더라도 완료/미확인(재확인) 상태의 카드는 유지한다.
+    const merged: QuickAddCandidate[] = [...liveTeamCandidates];
+    const seen = new Set(liveTeamCandidates.map((c) => c.connectionId));
+    for (const [connectionId, candidate] of retainedTeamCandidates.entries()) {
+      if (!seen.has(connectionId) && teamStates.has(connectionId)) {
+        merged.push(candidate);
+        seen.add(connectionId);
+      }
+    }
+    const list = filterQuickAddTeamCandidates(merged, query);
+    // 승인 완료된 카드만 목록 아래로 내린다. 이미 채널 멤버여도 승인이 없으면 후보로 유지한다.
     return [...list].sort((a, b) => {
-      const aDone =
-        a.alreadyChannelMember || teamStates.get(a.connectionId)?.kind === "already_seated";
-      const bDone =
-        b.alreadyChannelMember || teamStates.get(b.connectionId)?.kind === "already_seated";
+      const aKind = teamStates.get(a.connectionId)?.kind;
+      const bKind = teamStates.get(b.connectionId)?.kind;
+      const aDone = aKind === "already_seated" || aKind === "added";
+      const bDone = bKind === "already_seated" || bKind === "added";
       if (aDone !== bDone) return aDone ? 1 : -1;
       return a.agentDisplayName.localeCompare(b.agentDisplayName);
     });
-  }, [teamData, query, teamStates]);
+  }, [liveTeamCandidates, retainedTeamCandidates, query, teamStates]);
 
   const personalRows = useMemo(
     () =>
@@ -203,8 +240,13 @@ export function useChannelAgentQuickAddController({
   const channelIsConfidential = teamData?.channel.isConfidential ?? false;
 
   const updateTeamState = useCallback(
-    (connectionId: string, next: TeamCardLocalState) => {
-      setTeamStates((prev) => new Map(prev).set(connectionId, next));
+    (candidate: QuickAddCandidate, next: TeamCardLocalState) => {
+      setRetainedTeamCandidates((prev) =>
+        prev.has(candidate.connectionId)
+          ? prev
+          : new Map(prev).set(candidate.connectionId, candidate)
+      );
+      setTeamStates((prev) => new Map(prev).set(candidate.connectionId, next));
     },
     []
   );
@@ -213,37 +255,53 @@ export function useChannelAgentQuickAddController({
     async (candidate: QuickAddCandidate) => {
       if (offline) return;
       const requestedChannel = channelId;
-      updateTeamState(candidate.connectionId, { kind: "rechecking" });
-      const listRes = await listAddableHostedTeamAgents(workspaceId, requestedChannel);
-      await client.invalidateQueries({ queryKey: ["roster", workspaceId] });
-      const roster = client.getQueryData<RosterMember[]>(["roster", workspaceId]) ?? directory.members;
+      updateTeamState(candidate, { kind: "rechecking" });
+
+      // 같은 공간·연결의 최신 approvedChannelIds와 최신 명부의 활성 멤버십을 직접 읽는다.
+      // 한쪽이라도 새로 읽지 못하면 이전 캐시로 대체하지 않고 미확인(읽기 전용 재확인)을 유지한다.
+      const [freshConnection, freshRoster] = await Promise.all([
+        getHostedConnection(workspaceId, candidate.connectionId)
+          .then((wire) => parseHostedConnection(wire))
+          .catch(() => null),
+        fetchRoster(workspaceId, { includeSuspended: true }).catch(() => null),
+      ]);
       if (activeChannelRef.current !== requestedChannel) return;
-      client.setQueryData(hostedTeamQuickAddQueryKey(workspaceId, requestedChannel), listRes);
+
+      if (freshRoster !== null) {
+        client.setQueryData(["roster", workspaceId], freshRoster);
+      }
 
       if (
         confirmTeamQuickAddSeated({
-          listResult: listRes,
-          roster,
+          connection: freshConnection,
+          roster: freshRoster,
+          workspaceId,
           channelId: requestedChannel,
           connectionId: candidate.connectionId,
           agentMemberId: candidate.agentMemberId,
         })
       ) {
-        updateTeamState(candidate.connectionId, {
+        void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
+        void client.invalidateQueries({
+          queryKey: hostedTeamQuickAddQueryKey(workspaceId, requestedChannel),
+        });
+        updateTeamState(candidate, {
           kind: "added",
           agentHandle: candidate.handle,
         });
         onAgentAdded?.(candidate.handle);
         return;
       }
-      updateTeamState(candidate.connectionId, { kind: "unconfirmed" });
+      updateTeamState(candidate, { kind: "unconfirmed" });
     },
-    [offline, channelId, updateTeamState, workspaceId, client, directory.members, onAgentAdded]
+    [offline, channelId, updateTeamState, workspaceId, client, onAgentAdded]
   );
 
   const approveTeam = useCallback(
     async (candidate: QuickAddCandidate) => {
-      if (!isAdmin || offline) return;
+      if (!isAdmin || offline || !channelEligible) return;
+      if (!liveTeamConnectionIds.has(candidate.connectionId)) return;
+      if (!isQuickAddCandidateSafeToApprove(candidate)) return;
       if (inFlightTeamRef.current.has(candidate.connectionId)) return;
       const requestedChannel = channelId;
       inFlightTeamRef.current.add(candidate.connectionId);
@@ -256,7 +314,7 @@ export function useChannelAgentQuickAddController({
           candidate.connectionId,
           candidate.previewToken
         );
-        // 방이 바뀌었으면 이전 응답을 즉시 버린다.
+        // 방이 바뀌었거나 언마운트됐으면 이전 응답을 즉시 버린다.
         if (activeChannelRef.current !== requestedChannel) return;
 
         if (result.kind === "ok") {
@@ -265,7 +323,7 @@ export function useChannelAgentQuickAddController({
           void client.invalidateQueries({
             queryKey: hostedTeamQuickAddQueryKey(workspaceId, requestedChannel),
           });
-          updateTeamState(candidate.connectionId, {
+          updateTeamState(candidate, {
             kind: "added",
             agentHandle: candidate.handle,
           });
@@ -282,29 +340,29 @@ export function useChannelAgentQuickAddController({
           const feedback = quickAddRefusalFeedback(result.code);
           if (feedback.recovery === "already_seated") {
             void client.invalidateQueries({ queryKey: ["roster", workspaceId] });
-            updateTeamState(candidate.connectionId, { kind: "already_seated" });
+            updateTeamState(candidate, { kind: "already_seated" });
           } else if (feedback.recovery === "refresh") {
             void client.invalidateQueries({
               queryKey: hostedTeamQuickAddQueryKey(workspaceId, requestedChannel),
             });
-            updateTeamState(candidate.connectionId, {
+            updateTeamState(candidate, {
               kind: "permission_changed",
               messageKey: feedback.messageKey,
             });
           } else if (feedback.recovery === "disconnected") {
-            updateTeamState(candidate.connectionId, {
+            updateTeamState(candidate, {
               kind: "disconnected",
               messageKey: feedback.messageKey,
             });
           } else if (feedback.recovery === "locked") {
-            updateTeamState(candidate.connectionId, {
+            updateTeamState(candidate, {
               kind: "locked",
               messageKey: feedback.messageKey,
             });
           } else if (feedback.recovery === "unsupported") {
             setServerUnsupported(true);
           } else {
-            updateTeamState(candidate.connectionId, {
+            updateTeamState(candidate, {
               kind: "error",
               messageKey: feedback.messageKey,
             });
@@ -312,7 +370,7 @@ export function useChannelAgentQuickAddController({
           return;
         }
 
-        // 응답 유실 / 서버 오류: 바로 완료로 바꾸지 않고 서버를 다시 읽어 승인과 멤버십을 확인한다.
+        // 응답 유실 / 서버 오류: 바로 완료로 바꾸지 않고 서버에서 연결 승인과 활성 멤버십을 직접 재확인한다.
         await recheckTeam(candidate);
       } finally {
         inFlightTeamRef.current.delete(candidate.connectionId);
@@ -328,6 +386,8 @@ export function useChannelAgentQuickAddController({
     [
       isAdmin,
       offline,
+      channelEligible,
+      liveTeamConnectionIds,
       channelId,
       workspaceId,
       client,
@@ -349,10 +409,14 @@ export function useChannelAgentQuickAddController({
       if (offline || !row.connection) return;
       const requestedChannel = channelId;
       updatePersonalState(row.agent.id, { kind: "rechecking" });
-      const listRes = await listOwnHostedAgentSeatRequests(workspaceId, row.connection.id);
-      await client.invalidateQueries({ queryKey: ["roster", workspaceId] });
-      const roster = client.getQueryData<RosterMember[]>(["roster", workspaceId]) ?? directory.members;
+      const [listRes, freshRoster] = await Promise.all([
+        listOwnHostedAgentSeatRequests(workspaceId, row.connection.id),
+        fetchRoster(workspaceId, { includeSuspended: true }).catch(() => null),
+      ]);
       if (activeChannelRef.current !== requestedChannel) return;
+      if (freshRoster !== null) {
+        client.setQueryData(["roster", workspaceId], freshRoster);
+      }
       client.setQueryData(
         hostedSeatRequestsQueryKey(workspaceId, viewerId, row.connection.id),
         listRes
@@ -360,7 +424,8 @@ export function useChannelAgentQuickAddController({
 
       const status = confirmPersonalSeatStatus({
         requests: listRes.kind === "ok" ? listRes.requests : undefined,
-        roster,
+        roster: freshRoster,
+        workspaceId,
         channelId: requestedChannel,
         agentMemberId: row.agent.id,
       });
@@ -376,12 +441,12 @@ export function useChannelAgentQuickAddController({
         updatePersonalState(row.agent.id, { kind: "unconfirmed" });
       }
     },
-    [offline, channelId, updatePersonalState, workspaceId, client, directory.members, viewerId]
+    [offline, channelId, updatePersonalState, workspaceId, client, viewerId]
   );
 
   const requestPersonal = useCallback(
     async (row: PersonalAgentInviteRow) => {
-      if (offline || !row.connection || !row.ready) return;
+      if (!canRequestPersonal || offline || !row.connection || !row.ready) return;
       if (inFlightPersonalRef.current.has(row.agent.id)) return;
       const requestedChannel = channelId;
       inFlightPersonalRef.current.add(row.agent.id);
@@ -411,7 +476,7 @@ export function useChannelAgentQuickAddController({
           });
           return;
         }
-        // 응답 유실 시 서버에서 내 요청 목록을 다시 읽어 확인한다.
+        // 응답 유실 시 서버에서 내 요청 목록과 명부를 다시 읽어 확인한다.
         await recheckPersonal(row);
       } finally {
         inFlightPersonalRef.current.delete(row.agent.id);
@@ -424,20 +489,24 @@ export function useChannelAgentQuickAddController({
         }
       }
     },
-    [offline, channelId, sendSeatRequest, updatePersonalState, recheckPersonal]
+    [canRequestPersonal, offline, channelId, sendSeatRequest, updatePersonalState, recheckPersonal]
   );
 
   const anyBusy = pendingTeamIds.size > 0 || pendingPersonalIds.size > 0;
   const loading =
     (isAdmin && teamQuery.isPending) ||
-    (myExternalAgents.length > 0 && connectionsQuery.isPending);
+    (canRequestPersonal && myExternalAgents.length > 0 && connectionsQuery.isPending);
 
   return {
     isAdmin,
+    canRequestPersonal,
     loading,
     anyBusy,
     teamData,
+    teamFailed,
     teamUnsupported,
+    channelEligible,
+    liveTeamConnectionIds,
     filteredTeamCandidates,
     pendingTeamIds,
     teamStates,

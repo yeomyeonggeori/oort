@@ -5683,6 +5683,12 @@ export const catalog: MessageCatalog = {
       "value": "测试中"
     }
   ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "已是频道成员，但仍需批准此连接"
+    }
+  ],
   "hostedAgents.quickAdd.mentionAddCount": [
     {
       "type": 0,
@@ -5744,52 +5750,10 @@ export const catalog: MessageCatalog = {
       "value": "已有待处理的审批卡片，请先处理频道中的现有卡片。"
     }
   ],
-  "hostedAgents.quickAdd.permHistory": [
-    {
-      "type": 0,
-      "value": "读取 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 的历史消息，并在被提及时回复"
-    }
-  ],
   "hostedAgents.quickAdd.permissionChanged": [
     {
       "type": 0,
       "value": "权限已变更 · 已刷新列表"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionOnly": [
-    {
-      "type": 0,
-      "value": "仅在 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 被提及时读取该消息并回复 · 不读取历史消息"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionThread": [
-    {
-      "type": 0,
-      "value": "仅在 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 被提及时读取该消息与话题并回复 · 不读取历史消息"
     }
   ],
   "hostedAgents.quickAdd.permPersonal": [
@@ -5798,21 +5762,19 @@ export const catalog: MessageCatalog = {
       "value": "初始仅我可调用 · 仅在被提及时运行，不读取历史消息"
     }
   ],
-  "hostedAgents.quickAdd.permReadOnly": [
+  "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "在 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 仅以只读方式连接"
+      "value": "可提议工作区操作（需人工批准）"
     }
   ],
-  "hostedAgents.quickAdd.permSinceApproved": [
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "不可提议工作区操作"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
       "value": "读取 #"
@@ -5823,13 +5785,73 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 批准后的消息，并在被提及时回复"
+      "value": " 的历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "仅读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中提及它的消息和话题 · 不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "仅查看 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中提及它的消息 · 不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 批准后的消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "不可发送普通消息 · 可发布任务结果"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
       "value": "已开启团队记忆读取权限"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "可发送普通消息 · 可发布任务结果"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "可发送普通消息 · 不可发布任务结果"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [

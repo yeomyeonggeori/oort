@@ -8,7 +8,7 @@ import {
 import { arrayField, bool, num, record, str, stringArrayField } from "../../lib/wire";
 import { isChannelMember } from "../channels/memberAdd";
 import { isMyExternalAgent } from "./entry";
-import type { HostedAgentConnection } from "./model";
+import { isHostedScope, type HostedAgentConnection } from "./model";
 import {
   canRequestHostedSeat,
   hostedConnectionForAgent,
@@ -26,6 +26,9 @@ import {
 //   * 개인용 연결은 기존 PX2 경로(seat-requests)만 쓰며 자기 승인 단추를 두지 않는다.
 //   * 공식 제품 로고는 서버가 검증해 내려준 닫힌 enum(`verifiedBrandBadge`)에만 연결한다.
 //     이름 · 핸들 · 로컬 앱 감지만으로 제품 로고를 붙이지 않는다.
+//   * 엔진은 증명된 일반 팀 연결에도 `verifiedBrandBadge`를 항상 `null`로 내려준다(ADR-0162:1757).
+//     따라서 배지는 로고 표시 근거로만 쓰고, 시험 중 제품과 허용된 일반 연결의 구분은
+//     서버 자격 판정(`GET …/addable` · `POST …/approve` 닫힌 계약)으로 보장한다.
 //   * previewToken · 서버 영어 원문 · 비밀값은 화면 문구나 로그로 옮기지 않는다.
 // =============================================================================
 
@@ -224,7 +227,7 @@ function parseChannelInfo(raw: unknown, requestedChannelId: string): QuickAddCha
   ) {
     return null;
   }
-  return {
+  const channel: QuickAddChannelInfo = {
     channelId,
     channelName,
     kind,
@@ -236,6 +239,56 @@ function parseChannelInfo(raw: unknown, requestedChannelId: string): QuickAddCha
     eligibleForQuickAdd,
     ineligibleReason,
   };
+  if (!isQuickAddChannelConsistent(channel)) {
+    return null;
+  }
+  return channel;
+}
+
+/**
+ * 채널 자격 응답의 자체 일관성을 검사한다.
+ * 게스트 · 기밀 · 보관 · DM 채널은 `eligibleForQuickAdd: false` 와 일치하는 `ineligibleReason`을
+ * 가져야 하며, 허용 채널은 `ineligibleReason: null` 이어야 한다.
+ */
+export function isQuickAddChannelConsistent(channel: QuickAddChannelInfo): boolean {
+  const restrictedByFacts =
+    channel.hasGuests ||
+    channel.isConfidential ||
+    channel.archived ||
+    channel.kind === "dm";
+  if (restrictedByFacts && channel.eligibleForQuickAdd) return false;
+  if (!channel.eligibleForQuickAdd && channel.ineligibleReason === null) return false;
+  if (channel.eligibleForQuickAdd && channel.ineligibleReason !== null) return false;
+  if (channel.ineligibleReason === "has_guests" && !channel.hasGuests) return false;
+  if (channel.ineligibleReason === "is_confidential" && !channel.isConfidential) return false;
+  if (channel.ineligibleReason === "archived" && !channel.archived) return false;
+  if (channel.ineligibleReason === "dm" && channel.kind !== "dm") return false;
+  return true;
+}
+
+/** 이 채널 응답이 일관되고 빠른 추가가 허용된 상태인가. */
+export function isQuickAddChannelEligible(channel: QuickAddChannelInfo): boolean {
+  return isQuickAddChannelConsistent(channel) && channel.eligibleForQuickAdd;
+}
+
+/** 추가 부여 권한 · 팀 기억 · 읽기 승격 · 동료 호출 · 일감 수가 모두 0인지 검사한다(ADR-0162 증보 17). */
+export function hasZeroExtraGrantsAndJobs(
+  candidate: Pick<
+    QuickAddCandidate,
+    | "newlyGrantedScopesCount"
+    | "newlyGrantedTeamMemoryCount"
+    | "newlyGrantedReadTierUpgradesCount"
+    | "newlyGrantedTeammateCallCount"
+    | "jobsEnqueuedOnApprove"
+  >
+): boolean {
+  return (
+    candidate.newlyGrantedScopesCount === 0 &&
+    candidate.newlyGrantedTeamMemoryCount === 0 &&
+    candidate.newlyGrantedReadTierUpgradesCount === 0 &&
+    candidate.newlyGrantedTeammateCallCount === 0 &&
+    candidate.jobsEnqueuedOnApprove === 0
+  );
 }
 
 function parseCandidate(raw: unknown): QuickAddCandidate | null {
@@ -280,6 +333,13 @@ function parseCandidate(raw: unknown): QuickAddCandidate | null {
     approvedChannelCountBefore === undefined ||
     approvedChannelCountAfter === undefined ||
     maxApprovedChannels === undefined ||
+    !Number.isInteger(approvedChannelCountBefore) ||
+    !Number.isInteger(approvedChannelCountAfter) ||
+    !Number.isInteger(maxApprovedChannels) ||
+    approvedChannelCountBefore < 0 ||
+    approvedChannelCountAfter < approvedChannelCountBefore ||
+    maxApprovedChannels <= 0 ||
+    approvedChannelCountAfter > maxApprovedChannels ||
     effectiveScopes === null ||
     !isReadTier(effectiveReadTier) ||
     canWriteMessages === undefined ||
@@ -288,11 +348,11 @@ function parseCandidate(raw: unknown): QuickAddCandidate | null {
     canClaimJobs === undefined ||
     canProposeWorkspaceActions === undefined ||
     existingTeamMemoryGrant === undefined ||
-    newlyGrantedScopesCount === undefined ||
-    newlyGrantedTeamMemoryCount === undefined ||
-    newlyGrantedReadTierUpgradesCount === undefined ||
-    newlyGrantedTeammateCallCount === undefined ||
-    jobsEnqueuedOnApprove === undefined ||
+    newlyGrantedScopesCount !== 0 ||
+    newlyGrantedTeamMemoryCount !== 0 ||
+    newlyGrantedReadTierUpgradesCount !== 0 ||
+    newlyGrantedTeammateCallCount !== 0 ||
+    jobsEnqueuedOnApprove !== 0 ||
     alreadyChannelMember === undefined ||
     reSeat === undefined ||
     !previewToken ||
@@ -375,9 +435,16 @@ export function parseQuickAddList(
   if (!channel || maxApprovedChannels === undefined || rawCandidates === null) {
     return failed(status);
   }
-  const candidates = rawCandidates
-    .map(parseCandidate)
-    .filter((item): item is QuickAddCandidate => item !== null);
+  // 제한된 채널 응답에 후보가 섞이면 일관되지 않은 응답이므로 잠근다(fail-closed).
+  if (!channel.eligibleForQuickAdd && rawCandidates.length > 0) {
+    return failed(status);
+  }
+  const candidates: QuickAddCandidate[] = [];
+  for (const raw of rawCandidates) {
+    const parsed = parseCandidate(raw);
+    if (!parsed) return failed(status);
+    candidates.push(parsed);
+  }
   return {
     kind: "ok",
     data: {
@@ -475,6 +542,19 @@ export function canOpenChannelAgentInvite(
   return kind === "public" || kind === "private";
 }
 
+/**
+ * 개인 외부 에이전트 채널 추가 요청 가능 여부(ADR-0229 R91).
+ * 활성 비게스트 사람이고 해당 채널의 활성 멤버임이 명부에서 확인될 때만 참이다.
+ */
+export function canRequestChannelPersonalAgent(
+  viewer: RosterMember | null | undefined,
+  channelId: string
+): boolean {
+  if (!viewer || viewer.kind !== "human" || viewer.status !== "active") return false;
+  if (viewer.role === "guest") return false;
+  return isChannelMember(viewer, channelId);
+}
+
 /** 현재 채널에 나 말고 승인할 수 있는 활성 공간 관리자가 있는지(I4-5 판정). */
 export function hasOtherChannelAdmin(
   members: readonly RosterMember[],
@@ -501,56 +581,166 @@ export function hasChannelGuests(
   );
 }
 
-export type QuickAddPermissionRef =
-  | { key: "hostedAgents.quickAdd.permReadOnly"; values: { channel: string } }
-  | { key: "hostedAgents.quickAdd.permMentionOnly"; values: { channel: string } }
-  | { key: "hostedAgents.quickAdd.permMentionThread"; values: { channel: string } }
-  | { key: "hostedAgents.quickAdd.permSinceApproved"; values: { channel: string } }
-  | { key: "hostedAgents.quickAdd.permHistory"; values: { channel: string } };
+export type QuickAddReadScopeRef =
+  | { key: "hostedAgents.quickAdd.permReadNone"; values: { channel: string } }
+  | { key: "hostedAgents.quickAdd.permReadMentionThread"; values: { channel: string } }
+  | { key: "hostedAgents.quickAdd.permReadSinceApproved"; values: { channel: string } }
+  | { key: "hostedAgents.quickAdd.permReadHistory"; values: { channel: string } };
 
-/** 서버가 계산한 실제 읽기 · 쓰기 권한을 거짓 없이 한 문장으로 옮긴다(I2-Q4). */
-export function describeQuickAddPermission(
-  candidate: Pick<QuickAddCandidate, "effectiveReadTier" | "canWriteMessages">,
-  channelName: string
-): QuickAddPermissionRef {
-  if (!candidate.canWriteMessages) {
-    return {
-      key: "hostedAgents.quickAdd.permReadOnly",
-      values: { channel: channelName },
+export type QuickAddWriteScopeRef =
+  | { key: "hostedAgents.quickAdd.permWriteMessagesOnly" }
+  | { key: "hostedAgents.quickAdd.permReportRunsOnly" }
+  | { key: "hostedAgents.quickAdd.permWriteAndReportRuns" };
+
+export type QuickAddProposeScopeRef =
+  | { key: "hostedAgents.quickAdd.permProposeAllowed" }
+  | { key: "hostedAgents.quickAdd.permProposeNone" };
+
+export type QuickAddPermissionDescription =
+  | {
+      explainable: true;
+      read: QuickAddReadScopeRef;
+      write: QuickAddWriteScopeRef;
+      propose: QuickAddProposeScopeRef;
+    }
+  | {
+      explainable: false;
     };
+
+export type QuickAddPermissionCandidate = Pick<
+  QuickAddCandidate,
+  | "effectiveReadTier"
+  | "effectiveScopes"
+  | "canWriteMessages"
+  | "canReportRuns"
+  | "canReceiveInbox"
+  | "canClaimJobs"
+  | "canProposeWorkspaceActions"
+>;
+
+/**
+ * 서버가 계산한 실제 읽기 범위 · 일반 글 쓰기 · 결과 게시 · 작업 제안 여부를
+ * 각각 실제 값으로 설명한다(ADR-0162 허용 A/B · 읽기 4단계).
+ * 허용 A/B 밖이거나 scope·flag·읽기 단계가 모순되는 설명 불가 조합은 `explainable: false`로 잠근다.
+ */
+export function describeQuickAddPermission(
+  candidate: QuickAddPermissionCandidate,
+  channelName: string
+): QuickAddPermissionDescription {
+  if (!isReadTier(candidate.effectiveReadTier)) {
+    return { explainable: false };
   }
+
+  // 모든 실효 scope가 닫힌 집합 안이고, 필수/금지 조건과 boolean 플래그가 일치해야 한다.
+  const scopes = candidate.effectiveScopes;
+  if (!Array.isArray(scopes)) return { explainable: false };
+  for (const s of scopes) {
+    if (!isHostedScope(s)) return { explainable: false };
+  }
+  const has = (scope: string) => scopes.includes(scope);
+  if (!has("agent:port:connect") || has("workspace:initiate")) {
+    return { explainable: false };
+  }
+  if (
+    has("messages:write") !== candidate.canWriteMessages ||
+    has("agent:runs:callback") !== candidate.canReportRuns ||
+    has("agent:inbox:read") !== candidate.canReceiveInbox ||
+    has("agent:jobs:read") !== candidate.canClaimJobs ||
+    has("workspace:propose") !== candidate.canProposeWorkspaceActions
+  ) {
+    return { explainable: false };
+  }
+  const hasMessagesRead = has("messages:read");
+  if (!hasMessagesRead && candidate.effectiveReadTier !== "none") {
+    return { explainable: false };
+  }
+  if (hasMessagesRead && candidate.effectiveReadTier === "none") {
+    return { explainable: false };
+  }
+
+  // 엔진 허용 A / 허용 B 불변식 (hosted_quick_add.rs:246-259).
+  const allowedA =
+    (candidate.canReceiveInbox || candidate.canClaimJobs) && candidate.canWriteMessages;
+  const allowedB = candidate.canClaimJobs && candidate.canReportRuns;
+  if (!allowedA && !allowedB) {
+    return { explainable: false };
+  }
+
+  let read: QuickAddReadScopeRef;
   switch (candidate.effectiveReadTier) {
     case "none":
-      return {
-        key: "hostedAgents.quickAdd.permMentionOnly",
-        values: { channel: channelName },
-      };
+      read = { key: "hostedAgents.quickAdd.permReadNone", values: { channel: channelName } };
+      break;
     case "mention_thread":
-      return {
-        key: "hostedAgents.quickAdd.permMentionThread",
+      read = {
+        key: "hostedAgents.quickAdd.permReadMentionThread",
         values: { channel: channelName },
       };
+      break;
     case "since_approved":
-      return {
-        key: "hostedAgents.quickAdd.permSinceApproved",
+      read = {
+        key: "hostedAgents.quickAdd.permReadSinceApproved",
         values: { channel: channelName },
       };
+      break;
     case "history":
-      return {
-        key: "hostedAgents.quickAdd.permHistory",
-        values: { channel: channelName },
-      };
+      read = { key: "hostedAgents.quickAdd.permReadHistory", values: { channel: channelName } };
+      break;
   }
+
+  let write: QuickAddWriteScopeRef;
+  if (candidate.canWriteMessages && candidate.canReportRuns) {
+    write = { key: "hostedAgents.quickAdd.permWriteAndReportRuns" };
+  } else if (candidate.canWriteMessages) {
+    write = { key: "hostedAgents.quickAdd.permWriteMessagesOnly" };
+  } else if (candidate.canReportRuns) {
+    write = { key: "hostedAgents.quickAdd.permReportRunsOnly" };
+  } else {
+    return { explainable: false };
+  }
+
+  const propose: QuickAddProposeScopeRef = candidate.canProposeWorkspaceActions
+    ? { key: "hostedAgents.quickAdd.permProposeAllowed" }
+    : { key: "hostedAgents.quickAdd.permProposeNone" };
+
+  return { explainable: true, read, write, propose };
+}
+
+/**
+ * 한 번 누르기 승인을 허용해도 안전한 후보인지 최종 검사한다.
+ * 추가 부여 권한·일감 수가 0이 아니거나, 설명할 수 없는 권한 조합이면 거짓(잠금)이다.
+ */
+export function isQuickAddCandidateSafeToApprove(candidate: QuickAddCandidate): boolean {
+  if (
+    candidate.classification !== "team" ||
+    candidate.executionPlace !== "external_connection"
+  ) {
+    return false;
+  }
+  if (!hasZeroExtraGrantsAndJobs(candidate)) return false;
+  if (
+    !Number.isInteger(candidate.approvedChannelCountBefore) ||
+    !Number.isInteger(candidate.approvedChannelCountAfter) ||
+    !Number.isInteger(candidate.maxApprovedChannels) ||
+    candidate.approvedChannelCountBefore < 0 ||
+    candidate.approvedChannelCountAfter < candidate.approvedChannelCountBefore ||
+    candidate.maxApprovedChannels <= 0 ||
+    candidate.approvedChannelCountAfter > candidate.maxApprovedChannels
+  ) {
+    return false;
+  }
+  return describeQuickAddPermission(candidate, "").explainable;
 }
 
 export type QuickAddIneligibleBannerRef =
   | { key: "hostedAgents.quickAdd.restrictedGuests"; values: { channel: string } }
   | { key: "hostedAgents.quickAdd.restrictedConfidential"; values: { channel: string } }
   | { key: "hostedAgents.quickAdd.restrictedArchived"; values?: undefined }
-  | { key: "hostedAgents.quickAdd.restrictedDm"; values?: undefined };
+  | { key: "hostedAgents.quickAdd.restrictedDm"; values?: undefined }
+  | { key: "hostedAgents.quickAdd.restrictedChannel"; values?: undefined };
 
 export function quickAddIneligibleBannerRef(
-  reason: QuickAddIneligibleReason,
+  reason: QuickAddIneligibleReason | "inconsistent",
   channelName: string
 ): QuickAddIneligibleBannerRef {
   switch (reason) {
@@ -565,7 +755,38 @@ export function quickAddIneligibleBannerRef(
       return { key: "hostedAgents.quickAdd.restrictedArchived" };
     case "dm":
       return { key: "hostedAgents.quickAdd.restrictedDm" };
+    case "inconsistent":
+      return { key: "hostedAgents.quickAdd.restrictedChannel" };
   }
+}
+
+/**
+ * 채널 목록 응답이 제한되거나 일관되지 않았는지 판정한다.
+ * 제한 안내가 서거나 일관되지 않은 응답(예: 제한 채널인데 후보가 섞임)이면
+ * 이유·배너를 돌려주고, 호출자는 팀 후보 승인 단추를 0개로 잠가야 한다.
+ */
+export function resolveQuickAddRestrictedState(
+  data: QuickAddListData | null | undefined,
+  channelName: string
+): {
+  reason: QuickAddIneligibleReason | "inconsistent";
+  banner: QuickAddIneligibleBannerRef;
+} | null {
+  if (!data) return null;
+  const { channel, candidates } = data;
+  if (!isQuickAddChannelConsistent(channel)) {
+    const reason = channel.ineligibleReason ?? "inconsistent";
+    return { reason, banner: quickAddIneligibleBannerRef(reason, channelName) };
+  }
+  if (!channel.eligibleForQuickAdd) {
+    const reason = channel.ineligibleReason ?? "inconsistent";
+    return { reason, banner: quickAddIneligibleBannerRef(reason, channelName) };
+  }
+  if (candidates.some((c) => !hasZeroExtraGrantsAndJobs(c))) {
+    // 개별 카드가 잠금 표시를 하므로 채널 자체는 제한 배너가 아니다.
+    return null;
+  }
+  return null;
 }
 
 export type QuickAddRefusalRecovery =
@@ -679,45 +900,53 @@ export function buildPersonalAgentInviteRows(input: {
 
 /**
  * 응답 유실 · 재진입 뒤 팀 에이전트 완료 판정(AC #4).
- * 서버 재조회(승인 집합)와 명부(채널 멤버십) **둘 다** 확인될 때만 참이다.
+ * 후보 목록에서 빠졌다는 추측을 쓰지 않고, 같은 공간·연결의 최신 `approvedChannelIds`와
+ * 최신 명부의 해당 에이전트 활성 채널 멤버십 **둘 다** 직접 확인될 때만 참이다.
  */
 export function confirmTeamQuickAddSeated(input: {
-  listResult: QuickAddListResult;
-  roster: readonly RosterMember[];
+  connection: HostedAgentConnection | null | undefined;
+  roster: readonly RosterMember[] | null | undefined;
+  workspaceId: string;
   channelId: string;
   connectionId: string;
   agentMemberId: string;
 }): boolean {
-  const { listResult, roster, channelId, connectionId, agentMemberId } = input;
-  if (listResult.kind !== "ok") return false;
+  const { connection, roster, workspaceId, channelId, connectionId, agentMemberId } = input;
+  if (!connection || !roster) return false;
+  if (connection.status !== "active") return false;
+  if (!uuidEq(connection.id, connectionId)) return false;
+  if (!uuidEq(connection.agentMemberId, agentMemberId)) return false;
+  if (!connection.approvedChannelIds.some((id) => uuidEq(id, channelId))) return false;
   const agent = roster.find((m) => uuidEq(m.id, agentMemberId));
-  if (!agent || !isChannelMember(agent, channelId)) return false;
-  // 서버의 미승인 후보 목록에 여전히 남아 있으면 승인이 확인되지 않은 것이다.
-  const stillAddable = listResult.data.candidates.some(
-    (c) => uuidEq(c.connectionId, connectionId)
-  );
-  return !stillAddable;
+  if (!agent) return false;
+  if (!uuidEq(agent.workspaceId, workspaceId)) return false;
+  if (agent.kind !== "agent" || agent.status !== "active") return false;
+  return isChannelMember(agent, channelId);
 }
 
 /**
  * 응답 유실 · 재진입 뒤 개인 요청 상태 판정(AC #4).
- * 승인 완료(`approved`)는 서버 요청 상태 `approved`와 채널 멤버십 **둘 다** 확인될 때만 돌려준다.
+ * 승인 완료(`approved`)는 서버 요청 상태 `approved`와 최신 명부의 활성 채널 멤버십 **둘 다** 확인될 때만 돌려준다.
  */
 export function confirmPersonalSeatStatus(input: {
   requests: readonly HostedSeatRequestRow[] | undefined;
-  roster: readonly RosterMember[];
+  roster: readonly RosterMember[] | null | undefined;
+  workspaceId?: string;
   channelId: string;
   agentMemberId: string;
 }): "approved" | "pending" | "declined" | "unknown" {
-  const { requests, roster, channelId, agentMemberId } = input;
+  const { requests, roster, workspaceId, channelId, agentMemberId } = input;
   if (!requests) return "unknown";
   const latest = requests.find((row) => uuidEq(row.channelId, channelId));
   if (!latest) return "unknown";
   if (latest.status === "pending") return "pending";
   if (latest.status === "declined") return "declined";
   if (latest.status === "approved") {
+    if (!roster) return "unknown";
     const agent = roster.find((m) => uuidEq(m.id, agentMemberId));
-    return agent && isChannelMember(agent, channelId) ? "approved" : "pending";
+    if (!agent || agent.kind !== "agent" || agent.status !== "active") return "pending";
+    if (workspaceId && !uuidEq(agent.workspaceId, workspaceId)) return "pending";
+    return isChannelMember(agent, channelId) ? "approved" : "pending";
   }
   return "unknown";
 }

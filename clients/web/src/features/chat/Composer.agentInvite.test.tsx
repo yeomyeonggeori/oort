@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 const SAMPLE: ComposerCandidate[] = [
-  { kind: "mention", id: "m1", lead: "@haru", hint: "하루", insert: "@haru " },
+  { kind: "mention", id: "m1", lead: "@member-1", hint: "팀원 1", insert: "@member-1 " },
 ];
 
 describe("ComposerAutocompleteList 멘션 에이전트 추가 입구 (#7506 I1-d)", () => {

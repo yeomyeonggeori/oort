@@ -5615,6 +5615,12 @@ export const catalog: MessageCatalog = {
       "value": "テスト中"
     }
   ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "すでにチャンネルメンバーですが、接続の承認が必要です"
+    }
+  ],
   "hostedAgents.quickAdd.mentionAddCount": [
     {
       "type": 0,
@@ -5676,52 +5682,10 @@ export const catalog: MessageCatalog = {
       "value": "承認待ちのカードがあります。先にチャンネル内のカードを処理してください。"
     }
   ],
-  "hostedAgents.quickAdd.permHistory": [
-    {
-      "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "の過去の会話を読み取り、メンション時に返信します"
-    }
-  ],
   "hostedAgents.quickAdd.permissionChanged": [
     {
       "type": 0,
       "value": "権限が変更されました · 一覧を更新しました"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionOnly": [
-    {
-      "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "でメンションされた投稿だけを読み取って返信します · 過去の会話は読みません"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionThread": [
-    {
-      "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "でメンションされた投稿とスレッドだけを読み取って返信します · 過去の会話は読みません"
     }
   ],
   "hostedAgents.quickAdd.permPersonal": [
@@ -5730,21 +5694,19 @@ export const catalog: MessageCatalog = {
       "value": "最初は自分だけが呼べます · 呼ばれた時だけ動き、過去の投稿は読みません"
     }
   ],
-  "hostedAgents.quickAdd.permReadOnly": [
+  "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "#"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "では読み取り専用で接続されています"
+      "value": "作業提案が可能（人の承認が必要）"
     }
   ],
-  "hostedAgents.quickAdd.permSinceApproved": [
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "作業提案は不可"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
       "value": "#"
@@ -5755,13 +5717,73 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "で承認後の会話を読み取り、メンション時に返信します"
+      "value": "の過去の会話を読みます"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "でメンションされた投稿とスレッドだけを読みます · 過去の会話は読みません"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "でメンションされた投稿だけを見ます · 過去の会話は読みません"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "で承認後の会話を読みます"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "通常の投稿は不可 · ジョブ結果の投稿が可能"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
       "value": "チームメモリの読み取り権限が有効です"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "通常の投稿が可能 · ジョブ結果の投稿が可能"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "通常の投稿が可能 · 結果の投稿は不可"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [

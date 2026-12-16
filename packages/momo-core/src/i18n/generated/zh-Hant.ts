@@ -5683,6 +5683,12 @@ export const catalog: MessageCatalog = {
       "value": "測試中"
     }
   ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "已是頻道成員，但仍需核准此連線"
+    }
+  ],
   "hostedAgents.quickAdd.mentionAddCount": [
     {
       "type": 0,
@@ -5744,52 +5750,10 @@ export const catalog: MessageCatalog = {
       "value": "已有待處理的核准卡片，請先決定頻道中的現有卡片。"
     }
   ],
-  "hostedAgents.quickAdd.permHistory": [
-    {
-      "type": 0,
-      "value": "讀取 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 的過去對話，並在被提及時回覆"
-    }
-  ],
   "hostedAgents.quickAdd.permissionChanged": [
     {
       "type": 0,
       "value": "權限已變更 · 已重新整理清單"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionOnly": [
-    {
-      "type": 0,
-      "value": "僅在 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 被提及時讀取該則訊息並回覆 · 不讀取過去對話"
-    }
-  ],
-  "hostedAgents.quickAdd.permMentionThread": [
-    {
-      "type": 0,
-      "value": "僅在 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 被提及時讀取該則訊息與討論串並回覆 · 不讀取過去對話"
     }
   ],
   "hostedAgents.quickAdd.permPersonal": [
@@ -5798,21 +5762,19 @@ export const catalog: MessageCatalog = {
       "value": "起初僅我可呼叫 · 僅在被呼叫時運作，不讀取過去訊息"
     }
   ],
-  "hostedAgents.quickAdd.permReadOnly": [
+  "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "在 #"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": " 僅以唯讀方式連線"
+      "value": "可提議工作區操作（需人工核准）"
     }
   ],
-  "hostedAgents.quickAdd.permSinceApproved": [
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "不可提議工作區操作"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
       "value": "讀取 #"
@@ -5823,13 +5785,73 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 核准後的對話，並在被提及時回覆"
+      "value": " 的過去對話"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "僅讀取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中提及它的訊息與討論串 · 不讀取過去對話"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "僅檢視 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中提及它的訊息 · 不讀取過去對話"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "讀取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 核准後的對話"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "不可發送一般訊息 · 可發布任務結果"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
       "value": "已開啟團隊記憶讀取權限"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "可發送一般訊息 · 可發布任務結果"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "可發送一般訊息 · 不可發布任務結果"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [

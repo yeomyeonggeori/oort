@@ -15,7 +15,10 @@ import {
   hasAddableMembers,
   isChannelMember,
 } from "@momo/core/features/channels/memberAdd";
-import { canOpenChannelAgentInvite } from "@momo/core/features/hostedAgents/quickAdd";
+import {
+  canOpenChannelAgentInvite,
+  canRequestChannelPersonalAgent,
+} from "@momo/core/features/hostedAgents/quickAdd";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
@@ -209,10 +212,10 @@ function AddChannelMemberPanel({
   const viewer = memberFor(directory, session.member.id);
   const viewerRole =
     viewer?.kind === "human" && viewer.status === "active" ? viewer.role : undefined;
+  // 활성 비게스트 사람이고 해당 채널의 활성 멤버임이 확인될 때만 에이전트 탭을 연다(ADR-0229 R91).
   const agentTabAllowed =
-    viewerRole === undefined
-      ? target.initialTab === "agents"
-      : canOpenChannelAgentInvite(viewerRole, target.kind ?? "public");
+    canOpenChannelAgentInvite(viewerRole, target.kind ?? "public") &&
+    canRequestChannelPersonalAgent(viewer, target.id);
   const [tab, setTab] = useState<"people" | "agents">(
     target.initialTab === "agents" ? "agents" : "people"
   );
@@ -553,9 +556,13 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
 
   const [target, setTarget] = useState<AddChannelMemberTarget | null>(null);
   const [guideTarget, setGuideTarget] = useState<AddChannelMemberTarget | null>(null);
+  const [openSeq, setOpenSeq] = useState(0);
+  const openSeqRef = useRef(0);
   const addedHandleRef = useRef<string | undefined>(undefined);
   const open = target !== null;
   const openAddMember = useCallback((next: AddChannelMemberTarget) => {
+    openSeqRef.current += 1;
+    setOpenSeq(openSeqRef.current);
     addedHandleRef.current = undefined;
     setGuideTarget(null);
     setTarget(next);
@@ -565,6 +572,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
       // 열림 상태만 여기서 되돌린다. 검색어와 진행 중 상태는 패널이 열려 있는
       // 동안에만 존재하도록 열릴 때만 마운트한다(아래 `open &&`).
       if (!next) {
+        openSeqRef.current += 1;
         const closing = target;
         const addedAgentHandle = addedHandleRef.current;
         addedHandleRef.current = undefined;
@@ -579,6 +587,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
 
   const onOpenGuide = useCallback(() => {
     if (!target) return;
+    openSeqRef.current += 1;
     const current = target;
     setTarget(null);
     setGuideTarget(current);
@@ -592,16 +601,18 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* 열려 있는 동안에만 마운트한다: 이전에 친 검색어와 실패가 다음 열기까지
             따라오지 않고, 여는 순간의 activeElement가 곧 "무엇이 이걸 열었나"라
-            닫을 때 캐럿이 그리로 돌아간다(dialog.tsx). key={target.id}로 채널을
-            바꾸면 이전 채널의 상태를 즉시 버린다. */}
+            닫을 때 캐럿이 그리로 돌아간다(dialog.tsx). key로 채널·열기 회차를
+            갈라 이전 패널의 늦은 콜백이 현재 창의 핸들 값을 바꾸지 못하게 한다. */}
         {open && (
           <AddChannelMemberPanel
-            key={target.id}
+            key={`${target.id}:${openSeq}`}
             target={target}
             onOpenChange={onOpenChange}
             onOpenGuide={onOpenGuide}
             onAgentAdded={(handle) => {
-              addedHandleRef.current = handle;
+              if (openSeqRef.current === openSeq) {
+                addedHandleRef.current = handle;
+              }
             }}
           />
         )}

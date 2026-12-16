@@ -1,6 +1,7 @@
 import {
   describeQuickAddPermission,
-  quickAddIneligibleBannerRef,
+  isQuickAddCandidateSafeToApprove,
+  resolveQuickAddRestrictedState,
   type PersonalAgentInviteRow,
   type QuickAddCandidate,
 } from '@momo/core/features/hostedAgents/quickAdd';
@@ -45,6 +46,7 @@ function TeamAgentCard({
   channelName,
   offline,
   pending,
+  liveInList,
   state,
   isFirst,
   onAdd,
@@ -55,6 +57,7 @@ function TeamAgentCard({
   channelName: string;
   offline: boolean;
   pending: boolean;
+  liveInList: boolean;
   state: MobileTeamCardState | undefined;
   isFirst: boolean;
   onAdd: () => void;
@@ -64,12 +67,19 @@ function TeamAgentCard({
   const styles = useStyles(buildStyles);
   const t = useFormatMessage();
   const perm = describeQuickAddPermission(candidate, channelName);
-  const alreadyIn = candidate.alreadyChannelMember || state?.kind === 'already_seated';
+  const safeToApprove = isQuickAddCandidateSafeToApprove(candidate);
+  // 채널 멤버라는 사실(alreadyChannelMember)과 연결 승인 완료를 혼동하지 않는다.
+  const alreadyIn = state?.kind === 'already_seated';
   const added = state?.kind === 'added';
+  const memberNeedsApproval = candidate.alreadyChannelMember && !added && !alreadyIn;
   const unconfirmed = state?.kind === 'unconfirmed' || state?.kind === 'rechecking';
   const rechecking = state?.kind === 'rechecking';
   const disconnected = state?.kind === 'disconnected';
-  const locked = state?.kind === 'locked';
+  const locked = state?.kind === 'locked' || !perm.explainable || !safeToApprove;
+  const lockedReasonKey =
+    state?.kind === 'locked'
+      ? state.messageKey
+      : 'hostedAgents.quickAdd.unknownScopeReason';
 
   return (
     <View
@@ -89,9 +99,27 @@ function TeamAgentCard({
         <Text style={styles.accountLine}>
           {t('hostedAgents.quickAdd.accountTeam', {handle: candidate.handle})}
         </Text>
-        <Sentence style={styles.permLine} testID={`quick-add-perm-${candidate.handle}`}>
-          {t(perm.key, perm.values as never)}
-        </Sentence>
+        {perm.explainable && safeToApprove ? (
+          <>
+            <Sentence style={styles.permLine} testID={`quick-add-perm-${candidate.handle}`}>
+              {t(perm.read.key, perm.read.values as never)}
+            </Sentence>
+            <Sentence style={styles.metaLine} testID={`quick-add-perm-cap-${candidate.handle}`}>
+              {t(perm.write.key)} · {t(perm.propose.key)}
+            </Sentence>
+          </>
+        ) : (
+          <Sentence style={styles.warnLine} testID={`quick-add-perm-${candidate.handle}`}>
+            {t('hostedAgents.quickAdd.unknownScopeTitle')}
+          </Sentence>
+        )}
+        {memberNeedsApproval ? (
+          <Sentence
+            style={styles.metaLine}
+            testID={`quick-add-member-needs-approval-${candidate.handle}`}>
+            {t('hostedAgents.quickAdd.memberNeedsApproval')}
+          </Sentence>
+        ) : null}
         {candidate.existingTeamMemoryGrant ? (
           <Sentence style={styles.metaLine}>
             {t('hostedAgents.quickAdd.permTeamMemory')}
@@ -128,7 +156,7 @@ function TeamAgentCard({
         ) : null}
         {locked ? (
           <Sentence style={styles.warnLine} testID={`quick-add-locked-${candidate.handle}`}>
-            {t(state.messageKey)}
+            {t(lockedReasonKey)}
           </Sentence>
         ) : null}
         {state?.kind === 'error' ? (
@@ -158,7 +186,7 @@ function TeamAgentCard({
               onPress={onRecheck}
               testID={`quick-add-recheck-${candidate.handle}`}
             />
-          ) : disconnected ? null : locked ? (
+          ) : disconnected ? null : locked || !liveInList ? (
             <OutlineButton
               size="small"
               label={t('hostedAgents.quickAdd.addAction')}
@@ -187,6 +215,7 @@ function PersonalAgentCard({
   row,
   channelName,
   offline,
+  canRequestPersonal,
   pending,
   state,
   otherAdminPresent,
@@ -200,6 +229,7 @@ function PersonalAgentCard({
   row: PersonalAgentInviteRow;
   channelName: string;
   offline: boolean;
+  canRequestPersonal: boolean;
   pending: boolean;
   state: MobilePersonalCardState | undefined;
   otherAdminPresent: boolean;
@@ -331,7 +361,7 @@ function PersonalAgentCard({
                     ? 'hostedAgents.quickAdd.requestAgain'
                     : 'hostedAgents.quickAdd.requestAction',
               )}
-              disabled={offline || pending}
+              disabled={offline || pending || !canRequestPersonal}
               onPress={onRequest}
               testID={`quick-add-personal-btn-${row.agent.handle}`}
             />
@@ -377,13 +407,8 @@ export function ChannelAgentInviteTab({
     query,
   });
 
-  const restrictedReason =
-    ctrl.teamData && !ctrl.teamData.channel.eligibleForQuickAdd
-      ? ctrl.teamData.channel.ineligibleReason
-      : null;
-  const restrictedBanner = restrictedReason
-    ? quickAddIneligibleBannerRef(restrictedReason, channelName)
-    : null;
+  const restrictedState = resolveQuickAddRestrictedState(ctrl.teamData, channelName);
+  const restrictedBanner = restrictedState?.banner ?? null;
 
   const hasTeamCards = ctrl.isAdmin && ctrl.filteredTeamCandidates.length > 0;
   const hasPersonalCards = ctrl.personalRows.length > 0;
@@ -410,6 +435,12 @@ export function ChannelAgentInviteTab({
           <Sentence style={styles.metaLine}>
             {t(restrictedBanner.key, restrictedBanner.values as never)}
           </Sentence>
+        </View>
+      ) : null}
+
+      {ctrl.isAdmin && ctrl.teamFailed ? (
+        <View style={styles.noticeRow} testID="quick-add-team-failed">
+          <Sentence style={styles.warnLine}>{t('hostedAgents.quickAdd.unconfirmed')}</Sentence>
         </View>
       ) : null}
 
@@ -468,6 +499,7 @@ export function ChannelAgentInviteTab({
                     channelName={channelName}
                     offline={offline}
                     pending={ctrl.pendingTeamIds.has(candidate.connectionId)}
+                    liveInList={ctrl.liveTeamConnectionIds.has(candidate.connectionId)}
                     state={ctrl.teamStates.get(candidate.connectionId)}
                     isFirst={index === 0}
                     onAdd={() => void ctrl.approveTeam(candidate)}
@@ -494,6 +526,7 @@ export function ChannelAgentInviteTab({
                     row={row}
                     channelName={channelName}
                     offline={offline}
+                    canRequestPersonal={ctrl.canRequestPersonal}
                     pending={ctrl.pendingPersonalIds.has(row.agent.id)}
                     state={ctrl.personalStates.get(row.agent.id)}
                     otherAdminPresent={ctrl.otherAdminPresent}
