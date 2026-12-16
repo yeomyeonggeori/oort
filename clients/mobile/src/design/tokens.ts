@@ -855,3 +855,118 @@ export const phoneEntry = {
   label: {fontSize: 14, lineHeight: 20},
   body: {fontSize: 15, lineHeight: 22},
 } as const;
+
+/**
+ * 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 규격 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const FEED_ROW = {
+  /** 기본 글자에서 줄의 최소 높이(pt). */
+  minHeight: 64,
+  /** 바탕 카드 바깥 일반 줄의 좌우·상하 여백(pt): 시안 `.ir { padding: 10px 20px }`. */
+  padX: 20,
+  padY: 10,
+  /** 바탕 카드 안 줄의 사방 여백(pt): 시안 `.well .ir { padding: 12px }`. */
+  cardPad: space.md,
+  /** 얼굴과 본문 사이 간격(pt): 시안 `.ir { gap: 12px }`. */
+  leadGap: space.md,
+  /** 얼굴 한 변(pt): 시안 `.lead` · `.av` 44pt. */
+  face: TOUCH_TARGET,
+  /** 처리할 일 · 에이전트 · 채널 타일 반경(pt): 시안 반경 13pt. */
+  tileRadius: 13,
+  /** 타일 안 아이콘 크기(pt): 시안 `.av .ico` 22pt. */
+  tileIcon: 22,
+  /** 그룹 DM 겹친 원 지름(pt): 시안 `.av.grp span` 28pt. */
+  groupFace: 28,
+  /** 그룹 DM 겹친 원 테두리 두께(pt): 시안 2pt. */
+  groupRim: 2,
+  /** 종류 배지 지름(pt) · 안쪽 글리프(pt) · 돌출 오프셋(pt) · 멘션 테두리(pt). */
+  badgeSize: 20,
+  badgeIcon: 12,
+  badgeOffset: -space.xs,
+  badgeSignalRim: 2,
+  /** 본문 줄 사이 세로 틈(pt): 시안 `.rb { gap: 2px }`. */
+  bodyGap: 2,
+  /** 첫 줄(이름 · 출처 · 시각) 조각 사이 가로 틈(pt): 시안 `.r1 { gap: 6px }`. */
+  headGap: 6,
+  /** 출처 최소 폭(pt) — 긴 이름 옆에서도 출처가 완전히 사라지지 않게: 시안 `.src { min-width: 56px }`. */
+  sourceMinWidth: 56,
+  /** 둘째 줄 미리보기와 오른쪽 표시 사이 간격(pt): 시안 `.r2 { gap: 8px }`. */
+  previewGap: space.sm,
+  /** 안 읽음 점 지름(pt): 시안 `.dot` 8pt. */
+  dot: space.sm,
+  /** 이동 줄 오른쪽 셰브런(pt): 시안 `.chev .ico` 18pt. */
+  chevron: 18,
+  /** 단추 줄 위 간격 · 단추 사이 간격(pt): 시안 `.acts` 8pt. */
+  actionsGap: space.sm,
+  actionsTop: space.sm,
+  /** 바탕 카드 양옆 바깥 여백(pt)과 반경(pt): 시안 `.well` 12pt · 반경 20pt. */
+  cardMarginX: space.md,
+  cardRadius: radius.card,
+  /** 칩 보이는 높이(pt) · 좌우 여백(pt) · 조각 간격(pt) · 아이콘(pt): 시안 `.cp` 36 · 14 · 5 · 16. */
+  chipHeight: 36,
+  chipPadX: 14,
+  chipGap: 5,
+  chipIcon: 16,
+  /** 고른 칩 안 개수의 투명도: 시안 `.cp.on .n` 0.72. */
+  chipCountOnOpacity: 0.72,
+  /** 칩 줄 간격 · 여백(pt): 시안 `.chips` gap 8 · padding 12 16 4. */
+  chipsGap: space.sm,
+  chipsPadX: SAFE_GUTTER,
+  chipsPadTop: space.md,
+  chipsPadBottom: space.xs,
+} as const;
+
+/**
+ * + 메뉴 작은 팝오버 규격 (#7514 IFS-4, 12-15 확정 시안 P3-M1~M2 · Q15).
+ *
+ * `PlusMenu.tsx` 가 이 상수를 그대로 `PLUS_MENU` 로 재노출한다. 색은 `Palette` 역할만,
+ * 글자 크기는 `font.body`(16) · `line.heading`(22) 만 쓴다.
+ */
+export const PLUS_MENU_CHROME = {
+  /** 기본 팝오버 폭(pt). */
+  width: 236,
+  /** + 원 위쪽과의 틈(pt). */
+  gap: space.sm,
+  /** 그릇 안쪽 여백(pt): 시안 `.pop { padding: 6px }`. */
+  padding: 6,
+  /** 항목 줄 최소 높이(pt, 터치 44pt 이상): 시안 `.pop .mi { height: 48px }`. */
+  rowHeight: 48,
+  /** 항목 아이콘 크기(pt): 시안 `.pop .mi .ico` 20pt. */
+  iconSize: 20,
+  /** 열림 애니메이션 길이(ms). */
+  appearMs: 140,
+} as const;
+
+/**
+ * 검색 탭 머리 · 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const SEARCH_CHROME = {
+  /** 검색 큰 제목 자간 · 머리 줄 최소 높이(시안 `.hdr` 52 · `.lt` -1.05). */
+  largeTitleTracking: -1.05,
+  headerMinHeight: TOUCH_TARGET + space.sm,
+  /** 입력칸 좌우 여백 · 앞 아이콘 · 칸 안 지우기 원과 X 글리프(시안 `.sf` 14 · 18 · 20 · 12). */
+  fieldPadX: 14,
+  fieldIcon: 18,
+  clearBadge: 20,
+  clearGlyph: 12,
+  /** 섹션 머리 위 · 아래 여백(시안 `.sh` 14 · 6). */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 최근 연 대화 · 제안 사람 얼굴(52) · 칸 폭(68) · 둥근 네모 반경(16) · 이름 간격(6). */
+  recentFace: TOUCH_TARGET + space.sm,
+  recentItemWidth: TOUCH_TARGET + space.sm + space.lg,
+  recentTileRadius: space.lg,
+  faceGap: 6,
+  /** 최근 검색 줄 최소 높이(시안 `.rs` 48). */
+  recentRowMinHeight: TOUCH_TARGET + space.xs,
+  /** 빈 결과 아이콘 타일 · 반경 · 아이콘 · 설명 최대 폭(시안 `.empty` 56 · 18 · 26 · 280). */
+  emptyTop: TOUCH_TARGET + space.xs,
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyDetailMaxWidth: 280,
+} as const;

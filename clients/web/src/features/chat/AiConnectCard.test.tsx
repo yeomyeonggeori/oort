@@ -304,7 +304,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
     expect(q(host, "ai-connect-card-only-me")?.textContent).toContain("나에게만 보여요");
     const card = q(host, "ai-connect-card") as HTMLElement;
     expect(card.textContent).toContain("내 계정 · 이 맥");
-    expect(card.textContent).toContain("팀 AI 키 · 이 서버");
+    expect(card.textContent).toContain("팀 API 키 · 이 서버");
     expect(card.textContent).not.toMatch(/hermes|에이전트가 제안/);
     expect(pillOf(q(host, "ai-connect-card-grok")).text).toBe("준비 중");
     // 줄 이름은 코어 도구 이름 표의 글자다(ADR-0228 A4, #7224).
@@ -374,7 +374,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
     const host = mountCard();
     const line = await until(host, "ai-connect-card-browser");
     expect(line.textContent).toBe(
-      "구독 계정은 데스크탑 앱에서만 연결하고 볼 수 있어요. 이 브라우저 탭에는 이 맥의 CLI가 없어요."
+      "구독 계정을 보거나 연결하려면 데스크탑 앱을 열어 주세요. 웹에서는 이 맥의 명령줄 도구를 쓸 수 없어요."
     );
   });
 });
@@ -768,7 +768,7 @@ describe("흐름 ② 팀 키 (운영자) · 비밀값", () => {
     await until(host, "ai-connect-card-key-input");
     act(() => (q(host, "ai-connect-card-key-save") as HTMLButtonElement).click());
     expect(putProviderLink).not.toHaveBeenCalled();
-    expect(q(host, "ai-connect-card-key-form")?.textContent).toContain("키를 붙여 넣으세요");
+    expect(q(host, "ai-connect-card-key-form")?.textContent).toContain("API 키를 붙여 넣어 주세요");
   });
 
   it("Esc 는 폼을 먼저 닫고, 카드는 그다음이다", async () => {
@@ -809,7 +809,7 @@ describe("오프라인 저장 (review #2961 H1)", () => {
     const save = q(host, "ai-connect-card-key-save") as HTMLButtonElement;
     expect(save.getAttribute("aria-disabled")).toBe("true");
     expect(document.getElementById(save.getAttribute("aria-describedby")?.split(" ")[0] ?? "")?.textContent).toContain(
-      "You're offline, so you can't check or change the team AI key right now."
+      "You're offline, so you can't check or change the team API key right now."
     );
     input.value = SECRET;
     await act(async () => save.click());
@@ -1007,7 +1007,7 @@ describe("네 상태 · 권한", () => {
     vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(500, "서버 오류"));
     const host = mountCard({ line: "team" });
     const error = await until(host, "ai-connect-card-team-error");
-    expect(error.textContent).toContain("팀 AI 키를 불러오지 못했어요");
+    expect(error.textContent).toContain("팀 API 키를 불러오지 못했어요");
     vi.mocked(fetchProviderLink).mockResolvedValue(KEY_LINK);
     act(() => error.querySelector("button")?.click());
     await until(host, "ai-connect-card-team");
@@ -1018,7 +1018,7 @@ describe("네 상태 · 권한", () => {
     const check = await until(host, "ai-connect-card-team-check");
     expect(check.getAttribute("aria-disabled")).toBe("true");
     const reason = check.getAttribute("aria-describedby") as string;
-    expect(document.getElementById(reason)?.textContent).toContain("You're offline, so you can't check or change the team AI key right now.");
+    expect(document.getElementById(reason)?.textContent).toContain("You're offline, so you can't check or change the team API key right now.");
     act(() => check.click());
     expect(testProviderLink).not.toHaveBeenCalled();
   });

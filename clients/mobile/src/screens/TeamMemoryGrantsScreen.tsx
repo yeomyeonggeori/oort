@@ -5,6 +5,7 @@ import {
   AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
   agentTeamMemoryGrantStateKey,
+  agentTeamMemoryOperatorNoticeKey,
   agentTeamMemoryWriteErrorReasonKey,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
@@ -46,6 +47,7 @@ import {
   useGrantAgentTeamMemory,
   useRevokeAgentTeamMemory,
 } from '../features/memory/agentGrantsQueries';
+import {useMemorySettings} from '../features/memory/queries';
 import {SettingsNote, SwitchRow} from '../features/profile/settingsRows';
 import {useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
@@ -84,8 +86,11 @@ export default function TeamMemoryGrantsScreen({
     (viewerRole === 'owner' || viewerRole === 'admin');
 
   const grantsQuery = useAgentTeamMemoryGrants(workspaceId, queryEnabled);
+  const settingsQuery = useMemorySettings(workspaceId, queryEnabled);
   const grantMutation = useGrantAgentTeamMemory(workspaceId);
   const revokeMutation = useRevokeAgentTeamMemory(workspaceId);
+  const operatorSwitches = settingsQuery.data?.operatorSwitches;
+  const operatorNoticeKey = agentTeamMemoryOperatorNoticeKey(operatorSwitches);
 
   const [pendingConfirmAgentId, setPendingConfirmAgentId] = useState<string | null>(null);
   const [confirmErrorKey, setConfirmErrorKey] = useState<PlainMessageKey | null>(null);
@@ -126,7 +131,9 @@ export default function TeamMemoryGrantsScreen({
   );
 
   const {refreshControl, scrollProps, notice} = usePullRefresh(
-    () => grantsQuery.refetch(),
+    async () => {
+      await Promise.all([grantsQuery.refetch(), settingsQuery.refetch()]);
+    },
     'team-memory-grants-refresh',
     {active: true},
   );
@@ -279,6 +286,14 @@ export default function TeamMemoryGrantsScreen({
             {formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.lead)}
           </Sentence>
 
+          {operatorNoticeKey !== null ? (
+            <NoticeBlock
+              flush
+              headline={formatMessage(operatorNoticeKey)}
+              testID="team-memory-grants-operator-notice"
+            />
+          ) : null}
+
           <GroupCard testID="team-memory-grants-card">
             {entry.agents.map(grant => {
               const rowError = actionError?.agentId === grant.agentId ? actionError.key : null;
@@ -349,6 +364,7 @@ export default function TeamMemoryGrantsScreen({
           online={online}
           busy={busyAgentId === pendingConfirmGrant.agentId && grantMutation.isPending}
           errorKey={confirmErrorKey}
+          operatorSwitches={operatorSwitches}
           onConfirm={handleConfirmGrant}
           onClose={handleCloseConfirm}
         />

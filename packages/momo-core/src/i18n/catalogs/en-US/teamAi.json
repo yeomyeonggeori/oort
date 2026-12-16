@@ -1,10 +1,10 @@
 {
   "teamAi.stage.checkingLine": "Checking the team AI connection.",
-  "teamAi.stage.notOperatorLine": "The server operator adds the team AI key.",
+  "teamAi.stage.notOperatorLine": "The server operator adds the team API key.",
   "teamAi.stage.notOperatorDetail": "Once the operator adds a key under Settings › AI, you can turn the helper on. You can skip this for now.",
   "teamAi.stage.loadErrorLine": "Could not check the team AI connection.",
   "teamAi.stage.loadErrorDetail": "Check your connection and try again, or set this up later under Settings › AI.",
-  "teamAi.stage.keyLine": "Add a team AI key?",
+  "teamAi.stage.keyLine": "Add a team API key?",
   "teamAi.stage.keyDetail": "With a key, a helper in chat answers questions and raises changes as approval cards. If you skip, the helper stays off.",
   "teamAi.stage.verifyingLine": "Checking the key.",
   "teamAi.stage.keyFailedLine": "Could not verify the key.",

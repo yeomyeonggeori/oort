@@ -407,7 +407,7 @@ describe("대상이 아닌 사람 — 한 줄(시안 ③ 김하늘)", () => {
     const open = await until(host, "ai-suggest-team-open");
     const line = q(host, "ai-suggest") as HTMLElement;
     expect(line.dataset.viewer).toBe("operator");
-    expect(open.textContent).toBe("팀 AI 키 보기");
+    expect(open.textContent).toBe("팀 API 키 보기");
     expect(open.getAttribute("aria-expanded")).toBe("false");
     expect(q(line, "ai-suggest-team-panel")).toBeNull();
     act(() => open.click());

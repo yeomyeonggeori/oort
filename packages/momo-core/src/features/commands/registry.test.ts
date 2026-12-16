@@ -241,18 +241,18 @@ describe("명령 레지스트리", () => {
     expect(aiCommands.map((c) => (c.titleKey ? ko(c.titleKey) : c.title))).toEqual([
       "AI",
       "내 AI 계정",
-      "팀 AI 키",
+      "팀 API 키",
       "AI 에이전트",
       "외부 연결",
     ]);
     // 영어로 켠 화면의 AI 이동 명령 이름 · 상태 문구에는 한글이 0자다(#6851).
     const enTitles = aiCommands.map((c) => (c.titleKey ? en(c.titleKey) : c.title));
-    expect(enTitles).toEqual(["AI", "My AI accounts", "Team AI key", "AI agents", "External connections"]);
+    expect(enTitles).toEqual(["AI", "My AI accounts", "Team API key", "AI agents", "External connections"]);
     for (const text of enTitles) expect(text, text).not.toMatch(/[가-힣]/);
     const sectionResults = results.slice(1);
     expect(sectionResults.map((r) => (r.statusKey ? ko(r.statusKey) : r.status))).toEqual([
       "내 AI 계정으로 이동",
-      "팀 AI 키로 이동",
+      "팀 API 키로 이동",
       "AI 에이전트로 이동",
       "외부 연결로 이동",
     ]);

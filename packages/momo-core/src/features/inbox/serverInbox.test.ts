@@ -94,7 +94,8 @@ describe("parseInboxItem / parseInboxPage", () => {
     expect(entry.itemId).toBe(WIRE_ITEM.id);
     expect(entry.unread).toBe(true);
     expect(entry.typeLabel).toBe("답글 · #agent-lab");
-    expect(entry.actor).toBe("@grokbot");
+    expect(entry.actor).toBe("그록봇");
+    expect(entry.actorIsAgent).toBe(true);
     expect(entry.quotedPreview).toBe("배포 어떻게 됐어?");
     expect(entry.timeLabel).toBe("1분 전");
   });

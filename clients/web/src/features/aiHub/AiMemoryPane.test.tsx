@@ -195,9 +195,9 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     );
     expect(whatItems).toEqual([
       "채널 대화의 요약",
-      "기억해 두기로 한 것",
-      "사람끼리의 DM은 기본으로 빠짐",
-      "켜기 · 멈춤 · 초기화는 설정 › 기억에서",
+      "팀이 기억하기로 한 내용",
+      "사람끼리 나눈 DM은 기본적으로 제외해요.",
+      "설정 › 기억에서 켜거나 멈추고 초기화할 수 있어요.",
     ]);
 
     // 운영자 화면에도 API 키(last4)는 노출되지 않는다
@@ -213,10 +213,10 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).not.toBeNull());
 
     const chips = [...el.querySelectorAll('[data-testid="ai-memory-chips"] li')].map((li) => li.textContent);
-    expect(chips).toEqual(["켜짐", "요약 쉬는 중"]);
+    expect(chips).toEqual(["켜짐", "새 요약 중지"]);
 
     const banner = el.querySelector('[data-testid="ai-memory-summary-banner"]')!;
-    expect(banner.textContent).toContain("요약에 쓸 AI가 비어 있어 새 요약을 만들지 않아요.");
+    expect(banner.textContent).toContain("요약에 쓸 AI를 고를 때까지 새 요약을 만들지 않아요.");
     const pickAi = el.querySelector<HTMLAnchorElement>('[data-testid="ai-memory-pick-ai"]')!;
     expect(pickAi.getAttribute("href")).toBe("/ai/team-keys");
     expect(pickAi.textContent).toBe("AI 고르기");
@@ -254,7 +254,7 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     expect([...el.querySelectorAll('[data-testid="ai-memory-chips"] li')].map((li) => li.textContent)).toEqual([
       "켜짐",
     ]);
-    expect(el.querySelector('[data-testid="ai-memory-summary-ai"]')?.textContent).toBe("운영자가 정한 AI를 써요");
+    expect(el.querySelector('[data-testid="ai-memory-summary-ai"]')?.textContent).toBe("서버 운영자가 정한 AI를 써요");
     // 음성 대조: 모델 · 호스트 · 키 값 0개
     expect(el.textContent).not.toContain("gpt-5.4-mini");
     expect(el.textContent).not.toContain("OpenAI");
@@ -277,10 +277,10 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
 
     expect([...el.querySelectorAll('[data-testid="ai-memory-chips"] li')].map((li) => li.textContent)).toEqual([
       "켜짐",
-      "요약 쉬는 중",
+      "새 요약 중지",
     ]);
     expect(el.querySelector('[data-testid="ai-memory-summary-banner"]')?.textContent).toContain(
-      "요약에 쓸 AI가 비어 있어 새 요약을 만들지 않아요."
+      "요약에 쓸 AI를 고를 때까지 새 요약을 만들지 않아요."
     );
     expect(el.querySelector('[data-testid="ai-memory-pick-ai"]')).toBeNull();
   });

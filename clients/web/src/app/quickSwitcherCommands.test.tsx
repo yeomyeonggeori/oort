@@ -1028,7 +1028,7 @@ describe("⌘K 걸러내기 (#4111)", () => {
     const enLabels = aiSectionIds.map(
       (id) => commandRows().find((row) => row.dataset.commandId === id)?.textContent?.trim() ?? ""
     );
-    expect(enLabels).toEqual(["My AI accounts", "Team AI key", "AI agents", "External connections"]);
+    expect(enLabels).toEqual(["My AI accounts", "Team API key", "AI agents", "External connections"]);
     for (const label of enLabels) expect(label, label).not.toMatch(/[가-힣]/);
     // 한국어 별칭으로 검색해도 그대로 찾아진다.
     await typeQuery("구독");
@@ -1043,7 +1043,7 @@ describe("⌘K 걸러내기 (#4111)", () => {
     const koLabels = aiSectionIds.map(
       (id) => commandRows().find((row) => row.dataset.commandId === id)?.textContent?.trim() ?? ""
     );
-    expect(koLabels).toEqual(["내 AI 계정", "팀 AI 키", "AI 에이전트", "외부 연결"]);
+    expect(koLabels).toEqual(["내 AI 계정", "팀 API 키", "AI 에이전트", "외부 연결"]);
   });
 });
 

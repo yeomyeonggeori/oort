@@ -92,5 +92,15 @@
   "onboarding.startCards.close": "Cerrar la tarjeta «{title}»",
   "onboarding.startCards.sidebarAgents": "Agentes",
   "onboarding.startCards.sidebarOnlyMe": "Solo yo",
-  "onboarding.startCards.sidebarConnect": "Conectar un agente"
+  "onboarding.startCards.sidebarConnect": "Conectar un agente",
+  "onboarding.phoneAiTeam.heading": "Clave API del equipo · Este servidor",
+  "onboarding.phoneAiTeam.loading": "Cargando clave API del equipo…",
+  "onboarding.phoneAiTeam.operatorOnly": "Solo los operadores del servidor pueden cambiar la clave API del equipo o comprobar su conexión.",
+  "onboarding.phoneAiTeam.keyName": "Clave API del equipo",
+  "onboarding.phoneAiTeam.empty": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder.",
+  "onboarding.phoneAiTeam.offline": "Estás sin conexión. No se puede comprobar la clave API del equipo.",
+  "onboarding.phoneAiCard.foot": "Ingresa la clave API en una Mac o en la web.",
+  "onboarding.phoneAiTeam.loadFailed": "No se pudo cargar la clave API del equipo. {reason}",
+  "onboarding.phoneAiTeam.changeOnMac": "{reason} Cambia la clave API en una Mac o en la web.",
+  "onboarding.phoneAiTeam.configuredName": "{endpoint} · Clave API del equipo"
 }

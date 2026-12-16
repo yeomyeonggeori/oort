@@ -89,5 +89,13 @@
   "search.page.failed": "검색하지 못했습니다. 잠시 뒤 다시 시도하세요.",
   "search.entry.phoneTitle": "메시지 검색",
   "search.entry.mentionedClosed": "''{query}''이 오간 {search}",
-  "search.entry.mentionedOpen": "''{query}''가 오간 {search}"
+  "search.entry.mentionedOpen": "''{query}''가 오간 {search}",
+  "search.row.channelSubtitle": "채널",
+  "search.row.privateChannelSubtitle": "비공개 채널",
+  "search.header.title": "검색",
+  "search.suggest.channels": "내 채널",
+  "search.state.searchAllConversations": "모든 대화에서 찾기",
+  "search.recent.removeLabel": "최근 검색 {query} 지우기",
+  "search.recent.removeInLabel": "최근 검색 {query}, {where}, 지우기",
+  "search.row.fileLabel": "{name}, {source}, {date}, {meta}"
 }

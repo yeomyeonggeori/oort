@@ -66,19 +66,19 @@ const pausedMine = agent({
 
 describe("mentionAnnotation", () => {
   it("writes the second line from the core labels, for each kind of agent", () => {
-    expect(mentionAnnotation(koFm, teamKey, VIEWER)).toMatchObject({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
+    expect(mentionAnnotation(koFm, teamKey, VIEWER)).toMatchObject({ line: "팀 API 키 · 팀원 누구나", badge: "팀 API 키", locked: false });
     expect(mentionAnnotation(koFm, mineSub, VIEWER)).toMatchObject({
       line: "내 구독 · 나만 부를 수 있어요",
       badge: "내 구독",
       locked: false,
     });
     expect(mentionAnnotation(koFm, otherSub, VIEWER)).toMatchObject({
-      line: "민수 님 개인 구독 · 민수 님만 부를 수 있어요 · 맥 꺼짐",
+      line: "민수 님의 개인 구독 · 민수 님만 부를 수 있어요 · 맥 꺼짐",
       badge: "민수 님만",
       locked: true,
     });
     expect(mentionAnnotation(koFm, otherKey, VIEWER)?.locked).toBe(true);
-    expect(mentionAnnotation(koFm, otherKey, VIEWER)?.line).toBe("개인 키 · 민수 님만");
+    expect(mentionAnnotation(koFm, otherKey, VIEWER)?.line).toBe("개인 API 키 · 민수 님만");
     expect(mentionAnnotation(koFm, pausedMine, VIEWER)?.line).toBe("내 구독 · 나만 부를 수 있어요 · 문의 중");
   });
 
@@ -163,7 +163,7 @@ describe("큰 글자용 변형 (#3459)", () => {
   it("lineStatusFirst moves 문의 중 / 맥 꺼짐 to the front and keeps the same facts", () => {
     expect(mentionAnnotation(koFm, pausedMine, VIEWER)?.lineStatusFirst).toBe("문의 중 · 내 구독 · 나만 부를 수 있어요");
     expect(mentionAnnotation(koFm, otherSub, VIEWER)?.lineStatusFirst).toBe(
-      "맥 꺼짐 · 민수 님 개인 구독 · 민수 님만 부를 수 있어요"
+      "맥 꺼짐 · 민수 님의 개인 구독 · 민수 님만 부를 수 있어요"
     );
     // 상태가 없으면 본래 줄과 같다.
     expect(mentionAnnotation(koFm, teamKey, VIEWER)?.lineStatusFirst).toBe(mentionAnnotation(koFm, teamKey, VIEWER)?.line);

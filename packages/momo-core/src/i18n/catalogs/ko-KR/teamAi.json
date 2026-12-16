@@ -1,10 +1,10 @@
 {
   "teamAi.stage.checkingLine": "팀 AI를 확인하는 중이에요.",
-  "teamAi.stage.notOperatorLine": "팀 AI 키는 서버 운영자가 넣어요.",
+  "teamAi.stage.notOperatorLine": "팀 API 키는 서버 운영자가 넣어요.",
   "teamAi.stage.notOperatorDetail": "운영자가 설정 › AI에서 키를 넣으면 도우미를 켤 수 있어요. 지금은 건너뛰어도 돼요.",
   "teamAi.stage.loadErrorLine": "팀 AI를 확인하지 못했어요.",
   "teamAi.stage.loadErrorDetail": "연결을 확인하고 다시 시도하거나, 나중에 설정 › AI에서 해도 돼요.",
-  "teamAi.stage.keyLine": "팀 AI 키를 넣어 볼까요?",
+  "teamAi.stage.keyLine": "팀 API 키를 넣어 볼까요?",
   "teamAi.stage.keyDetail": "키를 넣으면 채팅에서 도우미가 질문에 답하고, 바꿀 일은 승인 카드로 올려요. 건너뛰면 도우미는 꺼진 채예요.",
   "teamAi.stage.verifyingLine": "키를 확인하는 중이에요.",
   "teamAi.stage.keyFailedLine": "키를 확인하지 못했어요.",

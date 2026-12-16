@@ -2,22 +2,34 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "Mientras verificamos con Anthropic, oort no ejecutará agentes con una suscripción de Claude Code. Puedes seguir usándola en la Terminal de tu Mac."
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "Solo tú usas estas suscripciones en esta Mac. Inicia sesión con la herramienta oficial de línea de comandos de cada servicio."
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "Miembros de IA que llamas con @. Selecciona una fila para abrir el perfil y el historial de ese agente."
+      "value": "Llama a los miembros de IA con @. Selecciona un agente para ver su perfil e historial."
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "No se crean resúmenes de canales ni resúmenes nuevos de la memoria del equipo."
+      "value": "No se crearán nuevos resúmenes de canal ni de memoria del equipo."
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "No hay una AI elegida para resúmenes."
+      "value": "No hay una IA seleccionada para los resúmenes."
     }
   ],
   "aiHub.attention.title": [
@@ -52,10 +64,124 @@ export const catalog: MessageCatalog = {
       "value": "Puedes conectarlo más tarde desde Resumen o Modelos y claves en AI."
     }
   ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "Ir a claves API del equipo"
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "Agente ejecutado externamente"
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "Desactivado en este servidor. Pide ayuda al operador del servidor."
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "Cualquier compañero puede llamarlo. Usa una clave API del equipo y paga el equipo."
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "Función"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "Quién la usa"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "Primera opción"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "Puedes seleccionar tu suscripción para funciones personales. Los agentes del equipo nunca la usan."
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "Los operadores del servidor administran la configuración del equipo. Los agentes con un modelo específico seleccionado usan ese modelo."
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "Verificación de aprobación"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "No disponible sin una clave API del equipo."
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "Usa la primera clave API del equipo de la lista."
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "Elegirás una cuenta cada vez."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "Sin una clave API del equipo, los resúmenes se detienen y los saludos usan texto predefinido."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "Los saludos usan la primera clave API del equipo. Los resúmenes de canal esperan hasta que selecciones una IA aquí."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "No hay clave API del equipo, por lo que el agente no puede responder. No se usa tu suscripción."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "No hay clave guardada. Solo se envían respuestas de ejemplo. No se usa tu suscripción."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "Usa la primera clave API del equipo y el modelo predeterminado del servidor. No se usa tu suscripción."
+    }
+  ],
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "Las Mac y los servidores donde corre Mi trabajo están en Configuración."
+      "value": "Administra la Mac o el servidor que ejecuta Mi trabajo en Configuración."
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "Administra la Mac o el servidor que ejecuta Mi trabajo en Configuración."
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -74,6 +200,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Otras conexiones"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "Agrega un agente ejecutado externamente a este espacio como miembro."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "Los detalles de conexión aparecen solo una vez, justo después de emitirlos. La desconexión se completa solo cuando el servidor la confirma."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "Agrega un agente ejecutado externamente como miembro. Los detalles de conexión aparecen solo una vez, justo después de emitirlos."
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Las suscripciones de eventos se movieron a IA › Conexiones externas › Notificaciones salientes."
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "Notificaciones salientes"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "Un miembro de IA que llamas con @. Usa una suscripción personal, una clave API personal, una clave API del equipo o un servicio externo."
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "Cada agente puede ser llamado por cualquier compañero o solo por una persona."
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "Muestra cómo se pagan las respuestas. Puede indicar suscripción personal, clave API personal, equipo u operador de servicio externo."
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "La IA que intenta usar primero cada función. Elígela en la tabla."
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "Las conexiones entre oort y otros servicios incluyen aplicaciones, URL entrantes de canal, notificaciones salientes y agentes externos."
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "Un propietario o administrador del espacio emite esta clave API a una persona. Solo los agentes restringidos a esa persona la usan."
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "Clave API personal"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "El operador del servidor agrega esta clave API. El equipo la comparte y paga el uso."
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "Clave API del equipo"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -99,13 +309,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "Externo"
+      "value": "Servicio externo"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "Clave personal"
+      "value": "Clave API personal"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -117,19 +327,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "Clave AI del equipo"
+      "value": "Clave API del equipo"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
-      "value": "Se ejecuta en este servidor · Compartido con el equipo"
+      "value": "Se ejecuta en el mismo servidor · Compartido por el equipo"
     }
   ],
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "El cambio se aplica desde la próxima respuesta."
+      "value": "El nuevo modelo se aplicará en la próxima respuesta."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -153,7 +363,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "El operador elige con qué modelo se responde."
+      "value": "El operador del servidor elige el modelo para las respuestas."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -166,6 +376,118 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ver agente"
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "Elige la primera IA para cada función. El comportamiento predeterminado varía según la función. Tu suscripción solo está disponible para funciones personales. Los agentes del equipo nunca la usan."
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "Consulta qué IA usa cada agente, quién puede llamarlo y quién paga."
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Inicia sesión en Claude Code y Codex CLI desde la aplicación de escritorio. Solo se usan herramientas oficiales de línea de comandos de Mac para mantener los datos de acceso fuera del navegador."
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "Cualquier compañero"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "Operador de servicio externo"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Suscripción del creador"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Suscripción de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "Servicio externo"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "Servicio externo autoadministrado"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "Responde cuando la Mac está encendida. No usará una clave API del equipo en su lugar."
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "Suscripción personal del creador"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 0,
+      "value": "Suscripción personal de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "Clave API personal"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "Clave API del equipo"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "Clave API del equipo ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "Clave API del equipo"
     }
   ],
   "aiHub.linkDiagnostic.baseUrlInvalid": [
@@ -261,7 +583,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "No hay una AI elegida para resúmenes, por lo que no se crean resúmenes nuevos."
+      "value": "Los nuevos resúmenes están en pausa hasta seleccionar una IA."
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -309,7 +631,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "Resúmenes en pausa"
+      "value": "Nuevos resúmenes en pausa"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -345,7 +667,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "Consulta el estado actual de la memoria del equipo y abre Memoria o su configuración."
+      "value": "Revisa el estado de la memoria del equipo y abre la memoria o la configuración."
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -357,7 +679,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "Gestionada por quien opera el servidor"
+      "value": "Usa la IA elegida por el operador del servidor"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -405,25 +727,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "Elementos guardados para recordar"
+      "value": "Elementos que el equipo eligió recordar"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "Activar, pausar o restablecer en Configuración › Memoria"
+      "value": "Activa, pausa o restablece la memoria en Configuración › Memoria."
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "Los mensajes directos entre personas quedan excluidos de forma predeterminada"
+      "value": "Los mensajes directos entre personas se excluyen de forma predeterminada."
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "Qué se recuerda"
+      "value": "¿Qué se recuerda?"
     }
   ],
   "aiHub.modelsKeys.groupMineNote": [
@@ -441,25 +763,329 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "Las filas del equipo son solo de lectura. Solo el operador puede cambiarlas."
+      "value": "Puedes ver la configuración del equipo. Solo el operador del servidor puede cambiarla."
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "Los resúmenes de canal no se crean hasta que elijas una AI aquí. La memoria del equipo tampoco agrega resúmenes nuevos."
+      "value": "Elige una IA aquí para comenzar a crear nuevos resúmenes de canal y de memoria del equipo."
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "La AI que cada función usa primero. Cada fila indica qué pasa si no eliges una."
+      "value": "Consulta qué IA intenta usar primero cada función y qué ocurre si no hay ninguna seleccionada."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "Qué AI usa cada función"
+      "value": "IA por función"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "Esta es tu configuración actual. Planeamos actualizar esta vista pronto."
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "La Mac del creador está apagada. El agente responderá cuando esté encendida. No usará una clave API del equipo en su lugar."
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "Tu Mac está apagada. El agente responderá cuando esté encendida. No usará una clave API del equipo en su lugar."
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 0,
+      "value": "La Mac de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " está apagada. El agente responderá cuando esté encendida. No usará una clave API del equipo en su lugar."
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 0,
+      "value": "Solo el creador puede llamar a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Usa la "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "clave API personal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "suscripción personal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " del creador."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Solo "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " puede llamar a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Usa la "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "clave API personal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "suscripción personal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 0,
+      "value": "Solo el creador puede llamar a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Usa la "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "clave API personal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "suscripción personal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " del creador."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Pregunta a @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", que usa una clave API del equipo, o pídele al creador."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 0,
+      "value": "Solo "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " puede llamar a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". Usa la "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "clave API personal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "suscripción personal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Pregunta a @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", que usa una clave API del equipo, o pídele a "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -471,7 +1097,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "Cualquiera puede llamar "
+      "value": "Cualquier compañero puede llamar · "
     },
     {
       "type": 2,
@@ -482,7 +1108,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "Solo una persona "
+      "value": "Solo una persona puede llamar · "
     },
     {
       "type": 2,
@@ -502,10 +1128,22 @@ export const catalog: MessageCatalog = {
       "value": "Inicia sesión en la app de escritorio"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "Cualquier compañero puede llamarlo"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "IA desconocida"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "AI desconocida "
+      "value": "IA desconocida · "
     },
     {
       "type": 2,
@@ -517,6 +1155,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aún no hay"
+    }
+  ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "Solo yo puedo llamarlo"
     }
   ],
   "aiHub.overview.chipReadFailed": [
@@ -639,7 +1283,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "Canales de conexión entre oort y herramientas externas."
+      "value": "Revisa las aplicaciones y servicios externos conectados a oort."
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -651,13 +1295,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Alertas salientes"
+      "value": "Notificaciones salientes"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "Claves API compartidas del equipo y qué AI se usa en cada función."
+      "value": "Revisa las claves API del equipo y la IA usada para cada función."
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -694,6 +1338,12 @@ export const catalog: MessageCatalog = {
       "value": "title"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "Abrir claves API del equipo"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
@@ -708,6 +1358,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "La misma vista está disponible en la web. Los pasos que requieren inicio de sesión te dirigen a la aplicación de escritorio."
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "Servicio de IA"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "Aún no hay claves API personales. Puedes emitir una por persona."
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "Para cambiar el servicio de IA después de emitirla, revoca la clave y emite una nueva."
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "Después de emitirla, la clave se borra de esta pantalla y no se puede volver a ver."
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "Pega la clave API. Las claves guardadas no se pueden volver a ver, así que ingrésala cada vez."
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "No hay miembros elegibles. Revoca la clave actual de un miembro antes de emitir otra."
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "Este servidor no proporciona una lista de servicios de IA. Revisa primero la configuración de claves API del equipo."
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "Servicio de IA"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "Emitir clave API personal"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "Emitir clave API personal"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar las claves API personales."
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "Emite una clave por persona. Solo los agentes restringidos a esa persona la usan. Nunca recurren a una clave API del equipo."
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Solo los propietarios y administradores del espacio pueden emitir o revocar claves API personales. Tu cuenta no tiene este permiso."
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "Solo los propietarios y administradores del espacio pueden emitir o revocar claves"
     }
   ],
   "aiHub.tabs.agents": [
@@ -743,7 +1483,7 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "Secciones de AI"
+      "value": "Menú de IA"
     }
   ],
   "aiHub.tabs.overview": [
@@ -752,10 +1492,78 @@ export const catalog: MessageCatalog = {
       "value": "Resumen"
     }
   ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "Comprueba la conexión para ver los modelos disponibles para cada función."
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "Servicio de IA"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder."
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "Claves API guardadas"
+    }
+  ],
   "aiHub.teamKeys.legacyKey": [
     {
       "type": 0,
       "value": "Interna · no se puede volver a crear"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "Los agentes del equipo actualmente solo envían respuestas de ejemplo."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Solo los operadores del servidor pueden ver o cambiar la configuración de claves API del equipo. Pide ayuda a un operador del servidor."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "Solo los operadores del servidor pueden ver o cambiar la configuración de claves API del equipo. Pide ayuda a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "Solicitudes de clave API del equipo"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "Los operadores del servidor agregan o cambian las claves API del equipo."
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "No hay ningún propietario del espacio disponible para contactar. Pide ayuda al operador del servidor."
     }
   ],
   "app.runtimeBadge.desktopTitle": [
@@ -3636,13 +4444,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "Las conexiones externas personales están desactivadas. Actívalas para que tú y los demás puedan conectar sus propios agentes."
+      "value": "Las conexiones de agentes externos personales están desactivadas. Actívalas para que tú y otros miembros puedan conectar su propio agente."
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "Este espacio desactivó las conexiones externas personales. Podrás conectarte cuando un propietario o administrador las active."
+      "value": "Los miembros pueden conectar sus propios agentes externos cuando un propietario o administrador del espacio lo permita."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3891,7 +4699,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Solo su titular puede solicitarlo"
+      "value": " · Solo el propietario del agente puede solicitar acceso"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -4022,7 +4830,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Conexiones externas personales de miembros"
+      "value": "Permitir que los miembros conecten sus propios agentes externos"
     }
   ],
   "hostedAgents.entry.request": [
@@ -4157,7 +4965,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "Ir a ajustes para activar"
+      "value": "Abrir configuración de conexiones"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -5216,6 +6024,96 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persona más"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personas más"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "Agente · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "Solicitud de aprobación · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "Paquete de emoticonos · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "Trabajo · Asignado a mí"
+    }
+  ],
   "inbox.source.requested": [
     {
       "type": 1,
@@ -5259,7 +6157,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.ownerResume": [
     {
       "type": 0,
-      "value": "Reanudar"
+      "value": "Volver a activar"
     }
   ],
   "memoryGrants.action.ownerTurnOff": [
@@ -5271,25 +6169,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "Revocar"
+      "value": "Revocar acceso"
     }
   ],
   "memoryGrants.callable.everyoneCalls": [
     {
       "type": 0,
-      "value": "Cualquiera puede llamarlo"
+      "value": "Cualquier compañero puede llamarlo"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "Solo propietario"
+      "value": "Solo propietario del agente"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "Cualquiera"
+      "value": "Cualquier compañero"
     }
   ],
   "memoryGrants.confirm.cancel": [
@@ -5313,7 +6211,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "Solo puedes reanudar mientras siga activo el permiso de un administrador del espacio."
+      "value": "Solo puedes volver a activarlo mientras un propietario o administrador del espacio lo permita."
     }
   ],
   "memoryGrants.error.failed": [
@@ -5349,13 +6247,13 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "No tienes permiso o no se encontró este agente."
+      "value": "Es posible que no tengas acceso o que el elemento no esté disponible."
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "Clasificación pendiente"
+      "value": "Uso personal o de equipo sin confirmar"
     }
   ],
   "memoryGrants.kind.personal": [
@@ -5367,31 +6265,31 @@ export const catalog: MessageCatalog = {
   "memoryGrants.kind.team": [
     {
       "type": 0,
-      "value": "Equipo"
+      "value": "De equipo"
     }
   ],
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "Licencia externa"
+      "value": "Servicio externo que ejecuta el agente"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "Licencia del propietario"
+      "value": "Propietario del agente"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "Licencia del equipo"
+      "value": "Equipo"
     }
   ],
   "memoryGrants.notice.rolloutPreview": [
     {
       "type": 0,
-      "value": "Elige qué agentes pueden recibir la memoria del equipo. Todos empiezan desactivados."
+      "value": "La memoria del equipo está desactivada para todos los agentes. Elige qué agentes pueden leerla."
     }
   ],
   "memoryGrants.notice.sender": [
@@ -5409,7 +6307,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.notice.teammateCallPreview": [
     {
       "type": 0,
-      "value": "Ahora los compañeros también pueden llamarlo. Las respuestas a compañeros incluyen las memorias del equipo que puedan leer."
+      "value": "Ahora los compañeros también pueden llamar a este agente. Solo usa la memoria del equipo que puede ver quien lo llama."
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -5421,25 +6319,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "Conexión externa"
+      "value": "Servicio externo que ejecuta el agente"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "Dentro del servidor"
+      "value": "En el servidor de oort"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "Computadora del propietario"
+      "value": "Computadora del propietario del agente"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "Fuera del servidor"
+      "value": "Fuera del servidor de oort"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -5469,7 +6367,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Elige si cada agente recibe la memoria del equipo. Todos empiezan desactivados."
+      "value": "Elige qué agentes pueden leer la memoria del equipo. Todos comienzan desactivados."
     }
   ],
   "memoryGrants.screen.loadError": [
@@ -5499,19 +6397,19 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.offNoMemory": [
     {
       "type": 0,
-      "value": "Los agentes desactivados no reciben memoria del equipo. En chats uno a uno, tampoco se incluyen las memorias personales de quien llama."
+      "value": "Si está desactivado, el agente no recibe memoria del equipo. Incluso en un chat uno a uno, tampoco recibe la memoria personal de quien llama."
     }
   ],
   "memoryGrants.screen.onReadsSummary": [
     {
       "type": 0,
-      "value": "Al activarlo, lee elementos de memoria y resúmenes. Los mensajes de origen se abren solo hasta el nivel de lectura aprobado del canal."
+      "value": "Cuando está activado, los agentes leen elementos de memoria y resúmenes. Solo pueden leer los mensajes originales hasta el límite permitido por el canal."
     }
   ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "Los propietarios pueden desactivar la lectura de memoria del equipo en cualquier momento y reanudarla solo mientras siga activo un permiso de administrador."
+      "value": "Puedes desactivar la memoria del equipo para tu agente en cualquier momento. Solo puedes volver a activarla mientras un propietario o administrador del espacio lo permita."
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -5529,7 +6427,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.phoneDesktopOnlyNote": [
     {
       "type": 0,
-      "value": "La desactivación del propietario y la nueva autorización se hacen desde la web o escritorio."
+      "value": "Usa la aplicación web o de escritorio para desactivar o volver a activar la memoria del equipo de tu agente."
     }
   ],
   "memoryGrants.screen.retry": [
@@ -5559,31 +6457,31 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Desactivado por el propietario"
+      "value": "Desactivado por el propietario del agente"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "Revocado"
+      "value": "Acceso revocado"
     }
   ],
   "memoryGrantsAdmin.chip.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Desactivado por el propietario"
+      "value": "Desactivado por el propietario del agente"
     }
   ],
   "memoryGrantsAdmin.confirm.descInside": [
     {
       "type": 0,
-      "value": "Al permitirlo, el agente lee los elementos y resúmenes de memoria visibles para quien lo llama. Los mensajes originales solo se abren hasta el nivel aprobado en cada canal."
+      "value": "Para responder, el agente solo lee los elementos de memoria y resúmenes que puede ver quien lo llama. El acceso a los mensajes originales sigue los límites del canal."
     }
   ],
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes originales se enviarán al destino indicado abajo. La licencia del modelo se muestra abajo."
+      "value": "Este agente se ejecuta fuera del servidor de oort. Una vez que permitas el acceso y se cumplan las condiciones de envío, los elementos de memoria, resúmenes y mensajes originales se enviarán al destino indicado abajo."
     }
   ],
   "memoryGrantsAdmin.confirm.descOutsideLocal": [
@@ -5597,61 +6495,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Por ahora no hay un camino para enviar la memoria del equipo a esa computadora, así que no se entrega nada aunque lo permitas."
+      "value": ". Todavía no se puede enviar la memoria del equipo allí, aunque permitas el acceso."
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
-      "value": "Mientras esté desactivado, este agente no recibe ninguna memoria del equipo. Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1."
+      "value": "Si está desactivado, el agente no recibe memoria del equipo. Incluso en un chat uno a uno, tampoco recibe la memoria personal de quien llama."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "Si más adelante se abre un camino, solo se enviará cuando el propietario llame directamente al agente."
+      "value": "Si el envío pasa a estar disponible, la memoria del equipo solo se enviará allí cuando el propietario del agente lo llame directamente."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
-      "value": "El operador del servidor todavía no activó el envío fuera del servidor. Si lo permites ahora, el envío comenzará cuando el operador lo active."
+      "value": "El envío externo está desactivado. Aunque permitas el acceso ahora, el operador del servidor debe activar el envío y deben cumplirse otras condiciones antes de enviar memoria del equipo."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
     {
       "type": 0,
-      "value": "Solo se envían cuando el propietario llama directamente al agente. No se envían memorias del equipo fuera del servidor para llamadas de compañeros."
+      "value": "La memoria del equipo solo sale de oort cuando el propietario del agente lo llama directamente. Las solicitudes de otros compañeros no envían memoria."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideTeam": [
     {
       "type": 0,
-      "value": "Este es un agente de equipo, así que no tiene propietario aparte. Quien lo llame en un canal, la memoria se envía fuera del servidor, limitada a la memoria del equipo que el solicitante puede leer."
+      "value": "Los agentes de equipo no tienen un propietario individual. Quien lo llame en un canal, solo sale de oort la memoria del equipo que esa persona puede ver."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
     {
       "type": 0,
-      "value": "Aún no se confirmó si este agente es personal o de equipo. Hasta que se confirme, no se envían memorias del equipo fuera del servidor."
+      "value": "Aún no sabemos si este agente es para uso personal o de equipo. No saldrá memoria del equipo de oort hasta confirmarlo."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [
     {
       "type": 0,
-      "value": "Si el propietario hace ese cambio, el administrador que otorgó el permiso recibirá un aviso y podrá revocarlo desde allí."
+      "value": "Si el propietario del agente permite que los compañeros lo llamen, el administrador que otorgó el acceso recibe una notificación y puede revocarlo allí."
     }
   ],
   "memoryGrantsAdmin.confirm.personalHiddenChannel": [
     {
       "type": 0,
-      "value": "Las memorias de canales que el propietario no puede leer también pueden usarse en esa respuesta, pero su contenido no se pasa al propietario."
+      "value": "Las respuestas pueden usar memoria de canales que el propietario del agente no puede ver. Ese contenido no se comparte con el propietario."
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnly": [
     {
       "type": 0,
-      "value": "Ahora solo el propietario puede llamarlo. Si luego cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+      "value": "Ahora solo el propietario del agente puede llamarlo. Si el propietario permite que los compañeros lo llamen, las respuestas solo usan la memoria del equipo que cada persona puede ver."
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
@@ -5665,25 +6563,25 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " puede llamarlo. Si luego el propietario cambia el ajuste para que también puedan llamarlo compañeros, las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+      "value": " puede llamarlo. Si el propietario permite que los compañeros lo llamen, las respuestas solo usan la memoria del equipo que cada persona puede ver."
     }
   ],
   "memoryGrantsAdmin.confirm.personalTeammates": [
     {
       "type": 0,
-      "value": "Los compañeros ya pueden llamarlo. Las respuestas a un compañero solo incluirán memorias del equipo que esa persona pueda leer."
+      "value": "Ahora los compañeros pueden llamarlo. Las respuestas solo usan la memoria del equipo que puede ver quien llama."
     }
   ],
   "memoryGrantsAdmin.confirm.submit": [
     {
       "type": 0,
-      "value": "Confirmar y activar"
+      "value": "Permitir memoria del equipo"
     }
   ],
   "memoryGrantsAdmin.confirm.title": [
     {
       "type": 0,
-      "value": "¿Permitir memoria del equipo para "
+      "value": "¿Permitir que "
     },
     {
       "type": 1,
@@ -5691,7 +6589,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "?"
+      "value": " lea la memoria del equipo?"
     }
   ],
   "memoryGrantsAdmin.empty.detail": [
@@ -5737,7 +6635,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.error.revokeFailed": [
     {
       "type": 0,
-      "value": "No se pudo revocar el permiso de memoria del equipo de "
+      "value": "No se pudo revocar el acceso a la memoria del equipo para "
     },
     {
       "type": 1,
@@ -5755,25 +6653,25 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.fact.offLead": [
     {
       "type": 0,
-      "value": "Los agentes desactivados no reciben ninguna memoria del equipo."
+      "value": "Si está desactivado, el agente no recibe memoria del equipo."
     }
   ],
   "memoryGrantsAdmin.fact.offPersonal": [
     {
       "type": 0,
-      "value": "Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1."
+      "value": "Incluso en un chat uno a uno, tampoco recibe la memoria personal de quien llama."
     }
   ],
   "memoryGrantsAdmin.fact.onScope": [
     {
       "type": 0,
-      "value": "Al activarlo, el agente lee los elementos y resúmenes de memoria visibles para quien lo llama. Los mensajes originales solo se abren hasta el nivel aprobado en cada canal."
+      "value": "Cuando está activado, el agente solo lee los elementos de memoria y resúmenes que puede ver quien lo llama. El acceso a los mensajes originales sigue los límites del canal."
     }
   ],
   "memoryGrantsAdmin.fact.ownerControl": [
     {
       "type": 0,
-      "value": "Cada propietario puede desactivar por separado la memoria del equipo para su propio agente."
+      "value": "Los propietarios de agentes pueden desactivar la memoria del equipo para sus propios agentes."
     }
   ],
   "memoryGrantsAdmin.field.callableBy": [
@@ -5785,13 +6683,13 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.destination": [
     {
       "type": 0,
-      "value": "Destino"
+      "value": "A dónde va la memoria del equipo"
     }
   ],
   "memoryGrantsAdmin.field.executionPlace": [
     {
       "type": 0,
-      "value": "Ejecución"
+      "value": "Dónde se ejecuta"
     }
   ],
   "memoryGrantsAdmin.field.managedBy": [
@@ -5803,37 +6701,37 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "Licencia del modelo"
+      "value": "¿Con qué permiso se usa la IA?"
     }
   ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
-      "value": "Propietario"
+      "value": "Propietario del agente"
     }
   ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
-      "value": "El operador del servidor todavía no activó las herramientas de memoria ni el envío fuera del servidor. Hasta entonces, los agentes permitidos solo reciben memorias adjuntas a la respuesta y los agentes fuera del servidor no reciben ninguna."
+      "value": "El operador del servidor desactivó las herramientas de lectura de memoria y el envío externo. En el servidor de oort, los agentes aprobados solo reciben la memoria incluida con cada solicitud. Los agentes fuera del servidor no reciben memoria del equipo."
     }
   ],
   "memoryGrantsAdmin.operator.offServerOff": [
     {
       "type": 0,
-      "value": "El operador del servidor todavía no activó el envío fuera del servidor. Hasta entonces, los agentes que se ejecutan fuera del servidor no recibirán memoria del equipo."
+      "value": "El operador del servidor desactivó el envío externo. Los agentes fuera del servidor de oort no reciben memoria del equipo hasta que se active."
     }
   ],
   "memoryGrantsAdmin.operator.readToolsOff": [
     {
       "type": 0,
-      "value": "El operador del servidor todavía no activó las herramientas de memoria. Hasta entonces, los agentes permitidos solo reciben memorias adjuntas a la respuesta."
+      "value": "El operador del servidor desactivó las herramientas de lectura de memoria. Hasta que se activen, los agentes aprobados solo reciben la memoria incluida con cada solicitud."
     }
   ],
   "memoryGrantsAdmin.section.description": [
     {
       "type": 0,
-      "value": "Elige si cada agente puede recibir memoria del equipo. Todo comienza desactivado."
+      "value": "Elige qué agentes pueden leer la memoria del equipo. Todos comienzan desactivados."
     }
   ],
   "memoryGrantsAdmin.section.title": [
@@ -5845,7 +6743,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.grantedBy": [
     {
       "type": 0,
-      "value": "Permitido · activado por "
+      "value": "Permitido por "
     },
     {
       "type": 1,
@@ -5861,19 +6759,19 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.ownerOptedOut": [
     {
       "type": 0,
-      "value": "El permiso de administrador está activo, pero el propietario lo desactivó, así que por ahora no recibe memoria."
+      "value": "Un administrador permitió el acceso, pero el propietario del agente lo desactivó. Ahora el agente no recibe memoria del equipo."
     }
   ],
   "memoryGrantsAdmin.status.revoked": [
     {
       "type": 0,
-      "value": "Revocado"
+      "value": "Acceso revocado"
     }
   ],
   "memoryGrantsAdmin.status.revokedBy": [
     {
       "type": 0,
-      "value": "Revocado · desactivado por "
+      "value": "Acceso revocado por "
     },
     {
       "type": 1,
@@ -5893,7 +6791,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.value.callableAnyone": [
     {
       "type": 0,
-      "value": "Cualquiera"
+      "value": "Cualquier compañero"
     }
   ],
   "memoryGrantsAdmin.value.callableOnlyPerson": [
@@ -7873,6 +8771,78 @@ export const catalog: MessageCatalog = {
       "value": "Elegir un aspecto"
     }
   ],
+  "onboarding.phoneAiCard.foot": [
+    {
+      "type": 0,
+      "value": "Ingresa la clave API en una Mac o en la web."
+    }
+  ],
+  "onboarding.phoneAiTeam.changeOnMac": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " Cambia la clave API en una Mac o en la web."
+    }
+  ],
+  "onboarding.phoneAiTeam.configuredName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · Clave API del equipo"
+    }
+  ],
+  "onboarding.phoneAiTeam.empty": [
+    {
+      "type": 0,
+      "value": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder."
+    }
+  ],
+  "onboarding.phoneAiTeam.heading": [
+    {
+      "type": 0,
+      "value": "Clave API del equipo · Este servidor"
+    }
+  ],
+  "onboarding.phoneAiTeam.keyName": [
+    {
+      "type": 0,
+      "value": "Clave API del equipo"
+    }
+  ],
+  "onboarding.phoneAiTeam.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la clave API del equipo. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "onboarding.phoneAiTeam.loading": [
+    {
+      "type": 0,
+      "value": "Cargando clave API del equipo…"
+    }
+  ],
+  "onboarding.phoneAiTeam.offline": [
+    {
+      "type": 0,
+      "value": "Estás sin conexión. No se puede comprobar la clave API del equipo."
+    }
+  ],
+  "onboarding.phoneAiTeam.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Solo los operadores del servidor pueden cambiar la clave API del equipo o comprobar su conexión."
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,
@@ -8465,6 +9435,94 @@ export const catalog: MessageCatalog = {
       "value": "Programar envío"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "Buscar"
+    }
+  ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar búsqueda reciente "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " en "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar búsqueda reciente "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "Canal"
+    }
+  ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "Canal privado"
+    }
+  ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "Buscar en todas las conversaciones"
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "Mis canales"
+    }
+  ],
   "settings.agentCreds.disconnect": [
     {
       "type": 0,
@@ -8480,7 +9538,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyDetail": [
     {
       "type": 0,
-      "value": "Al emitir una credencial de conexión, se muestra una sola vez. El agente usa ese valor para conectarse."
+      "value": "Los detalles de conexión aparecen solo una vez, justo después de emitirlos. Úsalos para conectar el agente."
     }
   ],
   "settings.agentCreds.emptyHeadline": [
@@ -8492,19 +9550,19 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.introLine1": [
     {
       "type": 0,
-      "value": "Conexiones para incorporar a este espacio de trabajo agentes que se ejecutan en otra infraestructura."
+      "value": "Agrega un agente ejecutado externamente a este espacio como miembro."
     }
   ],
   "settings.agentCreds.introLine2": [
     {
       "type": 0,
-      "value": "Las credenciales de conexión se muestran una sola vez justo después de emitirse. La desconexión finaliza recién cuando el servidor confirma el cierre."
+      "value": "Los detalles de conexión aparecen solo una vez, justo después de emitirlos. La desconexión se completa solo cuando el servidor la confirma."
     }
   ],
   "settings.agentCreds.issueButton": [
     {
       "type": 0,
-      "value": "Emitir nueva credencial"
+      "value": "Emitir nuevos detalles de conexión"
     }
   ],
   "settings.agentCreds.lastActivity": [
@@ -8556,7 +9614,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.title": [
     {
       "type": 0,
-      "value": "Credenciales de agentes"
+      "value": "Conexiones de agentes externos"
     }
   ],
   "settings.agentCreds.viewRecord": [
@@ -8568,7 +9626,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.addAnotherHint": [
     {
       "type": 0,
-      "value": "También puedes conectar otra cuenta de la misma CLI en esta Mac."
+      "value": "Conecta otra cuenta a la misma herramienta de línea de comandos en esta Mac."
     }
   ],
   "settings.aiAccounts.addButton": [
@@ -8580,7 +9638,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.browserLine": [
     {
       "type": 0,
-      "value": "Las cuentas con suscripción solo se pueden conectar y ver en la app de escritorio. Esta pestaña del navegador no tiene la CLI de esta Mac."
+      "value": "Abre la aplicación de escritorio para ver o conectar suscripciones. La aplicación web no puede usar las herramientas de línea de comandos de esta Mac."
     }
   ],
   "settings.aiAccounts.demoLabelPersonal": [
@@ -8610,7 +9668,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyDetail": [
     {
       "type": 0,
-      "value": "Si tienes una suscripción de Claude o ChatGPT, puedes conectarla con la CLI oficial en esta Mac."
+      "value": "Conecta una suscripción de Claude o ChatGPT usando su herramienta oficial de línea de comandos en esta Mac."
     }
   ],
   "settings.aiAccounts.emptyLine": [
@@ -8664,13 +9722,13 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.offlineBannerBody": [
     {
       "type": 0,
-      "value": "Las claves de IA del equipo muestran los últimos valores recibidos y podrás cambiarlas cuando vuelvas a conectarte. Tus cuentas en esta Mac siguen funcionando con normalidad."
+      "value": "Se muestran los últimos detalles conocidos de la clave API del equipo. Vuelve a conectarte para hacer cambios. Todavía puedes usar tu cuenta en esta Mac."
     }
   ],
   "settings.aiAccounts.operatorOnly": [
     {
       "type": 0,
-      "value": "Solo operadores"
+      "value": "Solo los operadores del servidor pueden hacer cambios"
     }
   ],
   "settings.aiAccounts.ownAccountFoot": [
@@ -8700,7 +9758,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "Cerrar panel de detalles"
+      "value": "Cerrar detalles de IA"
     }
   ],
   "settings.aiDefaults.changeInDesktop": [
@@ -8736,7 +9794,7 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.personalFoot": [
     {
       "type": 0,
-      "value": "Tu suscripción solo se usa para resultados que ves tú. Los agentes del equipo y los resúmenes nunca usan tu suscripción."
+      "value": "Tu suscripción es solo para resultados que únicamente tú ves. Los agentes del equipo y los resúmenes nunca la usan."
     }
   ],
   "settings.aiDefaults.pickInDesktop": [
@@ -8760,31 +9818,31 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.tableLabel": [
     {
       "type": 0,
-      "value": "IA que se usa por función"
+      "value": "IA por función"
     }
   ],
   "settings.aiDefaults.teamFootMember": [
     {
       "type": 0,
-      "value": "Solo un operador de este servidor puede cambiar las filas del equipo."
+      "value": "Solo los operadores del servidor pueden cambiar la configuración del equipo."
     }
   ],
   "settings.aiDefaults.teamFootOperator": [
     {
       "type": 0,
-      "value": "Solo los operadores pueden cambiar las filas del equipo. No se pudieron cargar desde este servidor, así que se muestran los valores predeterminados del servidor."
+      "value": "Solo los operadores del servidor pueden cambiar la configuración del equipo. No se pudo cargar la configuración del equipo, por lo que se muestran los valores predeterminados del servidor."
     }
   ],
   "settings.aiDefaults.teamFootOperatorLoading": [
     {
       "type": 0,
-      "value": "Solo los operadores pueden cambiar las filas del equipo."
+      "value": "Solo los operadores del servidor pueden cambiar la configuración del equipo."
     }
   ],
   "settings.aiDefaults.teamKeyOnlyNow": [
     {
       "type": 0,
-      "value": "Por ahora solo clave del equipo"
+      "value": "Por ahora solo se usan claves API del equipo"
     }
   ],
   "settings.aiDefaults.whoMyAccount": [
@@ -8796,7 +9854,46 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.whoOperator": [
     {
       "type": 0,
-      "value": "Operador"
+      "value": "Operador del servidor"
+    }
+  ],
+  "settings.aiLimits.delegationsLabel": [
+    {
+      "type": 0,
+      "value": "Delegaciones diarias a Hermes"
+    }
+  ],
+  "settings.aiLimits.description": [
+    {
+      "type": 0,
+      "value": "El equipo establece límites diarios o mensuales para el asistente que usa su clave API del equipo. El valor predeterminado es sin límite."
+    }
+  ],
+  "settings.aiLimits.usdInactive": [
+    {
+      "type": 0,
+      "value": "Se desconoce el precio de este modelo, por lo que el límite de gasto no se aplica. Considera agregar un límite de tokens."
+    }
+  ],
+  "settings.aiLimits.usdModelUnpriced": [
+    {
+      "type": 0,
+      "value": "Se desconoce el precio de este modelo, por lo que no se puede activar un límite de gasto. Prueba con un límite de tokens."
+    }
+  ],
+  "settings.aiLimits.usdUnpricedRuns": [
+    {
+      "type": 0,
+      "value": "Solicitudes excluidas del total por precio de modelo desconocido: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "settings.aiLink.accountUnlabeled": [
@@ -8814,7 +9911,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.addTeamKeyTitle": [
     {
       "type": 0,
-      "value": "Agregar clave de AI del equipo"
+      "value": "Agregar clave API del equipo"
     }
   ],
   "settings.aiLink.apiKeySource": [
@@ -8836,7 +9933,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.asideSubtitleAdd": [
     {
       "type": 0,
-      "value": "Solo operadores · Se guarda en el servidor"
+      "value": "Solo operadores del servidor · Guardado en el servidor"
     }
   ],
   "settings.aiLink.asideSubtitleApiKey": [
@@ -8854,31 +9951,31 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.availabilityMock": [
     {
       "type": 0,
-      "value": "Respuesta simulada"
+      "value": "Respuesta de ejemplo"
     }
   ],
   "settings.aiLink.busyReason": [
     {
       "type": 0,
-      "value": "La acción anterior aún no termina. Cuando finalice, podrás editar o comprobar de nuevo."
+      "value": "Espera a que termine la tarea actual antes de hacer cambios o comprobar la conexión."
     }
   ],
   "settings.aiLink.chainAddAction": [
     {
       "type": 0,
-      "value": "Agregar provider de respaldo"
+      "value": "Agregar servicio de IA de respaldo"
     }
   ],
   "settings.aiLink.chainBusyNote": [
     {
       "type": 0,
-      "value": "La acción anterior aún no termina. Cuando finalice, podrás agregar otro."
+      "value": "Podrás agregar otro servicio cuando termine la tarea actual."
     }
   ],
   "settings.aiLink.chainClearAction": [
     {
       "type": 0,
-      "value": "Borrar todos los providers de respaldo"
+      "value": "Eliminar todos los servicios de IA de respaldo"
     }
   ],
   "settings.aiLink.chainClearConfirm": [
@@ -8896,7 +9993,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainClearQuestion": [
     {
       "type": 0,
-      "value": "Se borrarán todos los providers de respaldo guardados."
+      "value": "¿Eliminar todos los servicios de IA de respaldo guardados?"
     }
   ],
   "settings.aiLink.chainDisabled": [
@@ -8908,71 +10005,46 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainFullNote": [
     {
       "type": 0,
-      "value": "Puedes tener hasta "
+      "value": "Se alcanzó el límite de servicios de IA de respaldo ("
     },
     {
-      "type": 6,
+      "type": 2,
       "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " provider de respaldo"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " providers de respaldo"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "style": null
     },
     {
       "type": 0,
-      "value": ". Quita uno antes de agregar otro."
+      "value": "). Elimina uno antes de agregar otro."
     }
   ],
   "settings.aiLink.chainIntroBadRequest": [
     {
       "type": 0,
-      "value": "Si una solicitud se rechaza por ser inválida, no pasa al siguiente provider porque fallaría por el mismo motivo."
+      "value": "Si la solicitud en sí no es válida, el siguiente servicio también la rechazaría, así que no se volverá a intentar."
     }
   ],
   "settings.aiLink.chainIntroFailover": [
     {
       "type": 0,
-      "value": "Si el primer provider no responde o supera su límite, se pasa al siguiente provider de respaldo."
+      "value": "Si el primer servicio de IA no responde o alcanza su límite, se intenta con el siguiente respaldo."
     }
   ],
   "settings.aiLink.chainOperatorOnly": [
     {
       "type": 0,
-      "value": "Solo el operador de este servidor puede ver el orden de conexión."
+      "value": "Solo los operadores del servidor pueden ver el orden de conexión."
     }
   ],
   "settings.aiLink.chainOrderRule": [
     {
       "type": 0,
-      "value": "Los nuevos providers se agregan al final de la lista. Como cada clave guardada permanece en su posición, no se puede cambiar solo el orden; para reordenar, elimina el provider y agrégalo de nuevo con su clave."
+      "value": "Los nuevos servicios de IA se agregan al final. Las claves se guardan según su posición. Para cambiar el orden, elimina el servicio y vuelve a agregarlo con su clave."
     }
   ],
   "settings.aiLink.chainRecordScope": [
     {
       "type": 0,
-      "value": "Cuando ocurre un cambio de respaldo, se registra una línea debajo de esa ejecución. Solo se muestran los cambios recibidos mientras esta pantalla está abierta, así que su ausencia no significa que no haya ocurrido."
+      "value": "Los cambios aparecen en el historial de ejecuciones. Solo se muestran las actualizaciones recibidas mientras esta vista está abierta. Es posible que haya ocurrido un cambio aunque no aparezca ninguno."
     }
   ],
   "settings.aiLink.chainSaveAction": [
@@ -8990,7 +10062,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainToggle": [
     {
       "type": 0,
-      "value": "Providers de respaldo y orden de intento"
+      "value": "Servicios de IA de respaldo y orden de reintento"
     }
   ],
   "settings.aiLink.chainUnsaved": [
@@ -9018,13 +10090,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.credentialAbsent": [
     {
       "type": 0,
-      "value": "Sin credencial"
+      "value": "Sin credenciales"
     }
   ],
   "settings.aiLink.credentialPresent": [
     {
       "type": 0,
-      "value": "Con credencial"
+      "value": "Credenciales presentes"
     }
   ],
   "settings.aiLink.defaultBadge": [
@@ -9036,7 +10108,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.defaultsScope": [
     {
       "type": 0,
-      "value": "Cuenta y modelo por función"
+      "value": "Cuenta y modelo para cada función"
     }
   ],
   "settings.aiLink.defaultsTitle": [
@@ -9106,11 +10178,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopBaseUrlAriaLabel": [
     {
       "type": 0,
-      "value": "URL del provider "
+      "value": "URL del "
     },
     {
       "type": 1,
       "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " servicio de IA"
     }
   ],
   "settings.aiLink.hopBaseUrlHint": [
@@ -9122,7 +10198,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopBaseUrlLabel": [
     {
       "type": 0,
-      "value": "URL del provider"
+      "value": "URL del servicio de IA"
     }
   ],
   "settings.aiLink.hopEnabled": [
@@ -9134,31 +10210,39 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopEnabledLabel": [
     {
       "type": 0,
-      "value": "Usar provider "
+      "value": "Activar "
     },
     {
       "type": 1,
       "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " servicio de IA"
     }
   ],
   "settings.aiLink.hopGroupLabel": [
     {
-      "type": 0,
-      "value": "Provider "
-    },
-    {
       "type": 1,
       "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " servicio de IA"
     }
   ],
   "settings.aiLink.hopKeyAriaLabel": [
     {
       "type": 0,
-      "value": "Clave del provider "
+      "value": "Clave del "
     },
     {
       "type": 1,
       "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " servicio de IA"
     }
   ],
   "settings.aiLink.hopKeyLabel": [
@@ -9170,11 +10254,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopModeAriaLabel": [
     {
       "type": 0,
-      "value": "Modo del provider "
+      "value": "Modo del "
     },
     {
       "type": 1,
       "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " servicio de IA"
     }
   ],
   "settings.aiLink.hopModeLabel": [
@@ -9192,11 +10280,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopRemoveAriaLabel": [
     {
       "type": 0,
-      "value": "Eliminar provider "
+      "value": "Eliminar "
     },
     {
       "type": 1,
       "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " servicio de IA"
     }
   ],
   "settings.aiLink.hopRemoveConfirm": [
@@ -9208,7 +10300,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopRemoveQuestion": [
     {
       "type": 0,
-      "value": "Quitar el provider "
+      "value": "¿Quitar el "
     },
     {
       "type": 1,
@@ -9216,7 +10308,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " de la lista."
+      "value": " servicio de IA de la lista?"
     }
   ],
   "settings.aiLink.legacyCannotCreate": [
@@ -9250,7 +10342,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.pageSubtitle": [
     {
       "type": 0,
-      "value": "Consulta tus suscripciones personales y las claves de API compartidas del equipo. El inicio de sesión lo realiza la CLI oficial de cada proveedor."
+      "value": "Revisa tus suscripciones y claves API del equipo. Inicia sesión con la herramienta oficial de línea de comandos de cada servicio."
     }
   ],
   "settings.aiLink.pageTitle": [
@@ -9276,7 +10368,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.probeOrderPending": [
     {
       "type": 0,
-      "value": "Este orden corresponde al guardado en el servidor. La lista de abajo tiene cambios sin guardar, por lo que los números pueden no coincidir."
+      "value": "Este es el orden guardado. Los cambios sin guardar pueden mostrar números diferentes en la lista de abajo."
     }
   ],
   "settings.aiLink.probeOrderSaved": [
@@ -9316,13 +10408,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyEmpty": [
     {
       "type": 0,
-      "value": "Aún no hay una clave de AI del equipo. Se necesita una clave de API para que los agentes del equipo respondan."
+      "value": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder."
     }
   ],
   "settings.aiLink.teamKeyEmptyMock": [
     {
       "type": 0,
-      "value": "Por ahora, los agentes del equipo solo responden con respuestas simuladas."
+      "value": "Los agentes del equipo actualmente solo envían respuestas de ejemplo."
     }
   ],
   "settings.aiLink.teamKeyEmptyUnavailable": [
@@ -9334,7 +10426,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyOperatorOnly": [
     {
       "type": 0,
-      "value": "Solo el operador de este servidor puede ver y cambiar la clave de AI del equipo. Si necesitas cambios, solicítalos al operador."
+      "value": "Solo los operadores del servidor pueden ver o cambiar la configuración de claves API del equipo. Pide ayuda a un operador del servidor."
     }
   ],
   "settings.aiLink.teamKeyRowName": [
@@ -9344,13 +10436,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Clave de AI del equipo"
+      "value": " · Clave API del equipo"
     }
   ],
   "settings.aiLink.teamKeyTitle": [
     {
       "type": 0,
-      "value": "Clave de AI del equipo"
+      "value": "Clave API del equipo"
     }
   ],
   "settings.aiLink.thisServer": [
@@ -9374,7 +10466,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.usedByTeamAgent": [
     {
       "type": 0,
-      "value": "Conexión principal cuando responden los agentes del equipo"
+      "value": "Primera conexión usada para respuestas de agentes del equipo"
     }
   ],
   "settings.aiLink.usedByTitle": [
@@ -12534,7 +13626,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accessTokenExpired": [
     {
       "type": 0,
-      "value": "Venció el "
+      "value": "Venció a las "
     },
     {
       "type": 1,
@@ -12542,7 +13634,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". El servidor lo renovará en el próximo turno"
+      "value": ". El servidor lo renovará en la próxima solicitud."
     }
   ],
   "settings.oauthGrant.accessTokenIncluded": [
@@ -12554,13 +13646,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accessTokenMissing": [
     {
       "type": 0,
-      "value": "Ninguno. El servidor emitirá uno en el próximo turno"
+      "value": "Aún ninguno. El servidor emitirá uno en la próxima solicitud."
     }
   ],
   "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
     {
       "type": 0,
-      "value": "Presente (hora de vencimiento no reportada)"
+      "value": "Token presente · Vencimiento desconocido"
     }
   ],
   "settings.oauthGrant.accessTokenValidUntil": [
@@ -12582,13 +13674,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accountLabelEmpty": [
     {
       "type": 0,
-      "value": "Indica de quién es esta suscripción. El uso de esta conexión se descuenta de su límite."
+      "value": "Ingresa el nombre del suscriptor. El uso se descuenta del límite de suscripción de esa persona."
     }
   ],
   "settings.oauthGrant.baseUrlEmpty": [
     {
       "type": 0,
-      "value": "Ingresa la URL del provider."
+      "value": "Ingresa la URL del servicio de IA."
     }
   ],
   "settings.oauthGrant.baseUrlInvalidScheme": [
@@ -12678,7 +13770,19 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.tokenEndpoint": [
     {
       "type": 0,
-      "value": "Endpoint de token"
+      "value": "URL de emisión de tokens"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "Consulta el porcentaje restante de las suscripciones de IA conectadas a este servidor. Los costos se muestran por separado abajo."
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Cuando los servicios de IA informen el uso, verás el porcentaje restante para cada límite a corto plazo y semanal."
     }
   ],
   "settings.secretInput.hide": [
@@ -13182,7 +14286,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.confirmReplace": [
     {
       "type": 0,
-      "value": "Esto reemplaza la clave de IA actual del equipo ("
+      "value": "Reemplaza la clave API del equipo ("
     },
     {
       "type": 1,
@@ -13190,13 +14294,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). Los agentes del equipo responderán de inmediato con la nueva clave. La clave se verifica después de guardarla, así que una clave incorrecta detendrá a los agentes del equipo."
+      "value": "). Los agentes del equipo usan la nueva clave de inmediato. Se comprueba después de guardar, por lo que una clave inválida detiene a los agentes del equipo."
     }
   ],
   "settings.teamKey.confirmReplaceFailed": [
     {
       "type": 0,
-      "value": "Esto reemplaza la clave de IA actual del equipo ("
+      "value": "Reemplaza la clave API del equipo ("
     },
     {
       "type": 1,
@@ -13204,13 +14308,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). Los agentes del equipo responderán de inmediato con la nueva clave. La clave actual falló la verificación recién hecha. La nueva clave también se verificará después de guardarla."
+      "value": "). Los agentes del equipo usan la nueva clave de inmediato. La clave actual acaba de fallar en su comprobación. La nueva también se comprueba después de guardar."
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustom": [
     {
       "type": 0,
-      "value": "Esto reemplaza la clave de IA actual del equipo ("
+      "value": "Reemplaza la clave API del equipo ("
     },
     {
       "type": 1,
@@ -13218,13 +14322,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). La dirección también cambiará a la nueva URL personalizada. Los agentes del equipo responderán de inmediato con la nueva clave. La clave se verifica después de guardarla, así que una clave incorrecta detendrá a los agentes del equipo."
+      "value": "). La URL también cambia a la que ingresaste. Los agentes del equipo usan la nueva clave de inmediato. Se comprueba después de guardar, por lo que una clave inválida detiene a los agentes del equipo."
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustomFailed": [
     {
       "type": 0,
-      "value": "Esto reemplaza la clave de IA actual del equipo ("
+      "value": "Reemplaza la clave API del equipo ("
     },
     {
       "type": 1,
@@ -13232,13 +14336,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). La dirección también cambiará a la nueva URL personalizada. Los agentes del equipo responderán de inmediato con la nueva clave. La clave actual falló la verificación recién hecha. La nueva clave también se verificará después de guardarla."
+      "value": "). La URL también cambia a la que ingresaste. Los agentes del equipo usan la nueva clave de inmediato. La clave actual acaba de fallar en su comprobación. La nueva también se comprueba después de guardar."
     }
   ],
   "settings.teamKey.confirmReplaceMovePreset": [
     {
       "type": 0,
-      "value": "Esto reemplaza la clave de IA actual del equipo ("
+      "value": "Reemplaza la clave API del equipo ("
     },
     {
       "type": 1,
@@ -13246,7 +14350,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). La dirección también cambiará a "
+      "value": "). La URL también cambia a la URL de "
     },
     {
       "type": 1,
@@ -13254,13 +14358,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Los agentes del equipo responderán de inmediato con la nueva clave. La clave se verifica después de guardarla, así que una clave incorrecta detendrá a los agentes del equipo."
+      "value": ". Los agentes del equipo usan la nueva clave de inmediato. Se comprueba después de guardar, por lo que una clave inválida detiene a los agentes del equipo."
     }
   ],
   "settings.teamKey.confirmReplaceMovePresetFailed": [
     {
       "type": 0,
-      "value": "Esto reemplaza la clave de IA actual del equipo ("
+      "value": "Reemplaza la clave API del equipo ("
     },
     {
       "type": 1,
@@ -13268,7 +14372,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). La dirección también cambiará a "
+      "value": "). La URL también cambia a la URL de "
     },
     {
       "type": 1,
@@ -13276,7 +14380,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Los agentes del equipo responderán de inmediato con la nueva clave. La clave actual falló la verificación recién hecha. La nueva clave también se verificará después de guardarla."
+      "value": ". Los agentes del equipo usan la nueva clave de inmediato. La clave actual acaba de fallar en su comprobación. La nueva también se comprueba después de guardar."
     }
   ],
   "settings.teamKey.currentAddressChip": [
@@ -13312,13 +14416,13 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.customUrlHint": [
     {
       "type": 0,
-      "value": "Solo se admiten URL compatibles con OpenAI. Úsalo para un proxy interno u otro proveedor."
+      "value": "Ingresa una URL compatible con OpenAI para un proxy interno u otro servicio de IA."
     }
   ],
   "settings.teamKey.customUrlLabel": [
     {
       "type": 0,
-      "value": "URL del proveedor"
+      "value": "URL del servicio de IA"
     }
   ],
   "settings.teamKey.customUrlPlaceholder": [
@@ -13330,37 +14434,37 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.formLabel": [
     {
       "type": 0,
-      "value": "Ingresar clave de IA del equipo"
+      "value": "Agregar clave API del equipo"
     }
   ],
   "settings.teamKey.keyHint": [
     {
       "type": 0,
-      "value": "Después de guardarla no volverá a mostrarse; solo queda visible el final enmascarado. Los valores de este campo no se guardan en chats ni borradores."
+      "value": "Solo es visible el final de la clave después de guardar. La clave no quedará en chats ni borradores."
     }
   ],
   "settings.teamKey.keyRequired": [
     {
       "type": 0,
-      "value": "Pega una clave. Las claves guardadas no se vuelven a enviar, así que ingrésala de nuevo cada vez."
+      "value": "Pega la clave API. Las claves guardadas no se pueden volver a ver, así que ingrésala cada vez."
     }
   ],
   "settings.teamKey.noPresets": [
     {
       "type": 0,
-      "value": "Este servidor no ofrece una lista de proveedores. Ingresa la URL en Clave de IA del equipo dentro de Configuración de IA."
+      "value": "Este servidor no proporciona una lista de servicios de IA. Ingresa la URL en la configuración de claves API del equipo dentro de IA."
     }
   ],
   "settings.teamKey.providerLegendCard": [
     {
       "type": 0,
-      "value": "Proveedor de API"
+      "value": "Servicio de IA"
     }
   ],
   "settings.teamKey.providerLegendSettings": [
     {
       "type": 0,
-      "value": "Proveedor"
+      "value": "Servicio de IA"
     }
   ],
   "settings.teamKey.replaceSaveAndCheck": [
@@ -13434,7 +14538,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.unlinkLoadingReason": [
     {
       "type": 0,
-      "value": "Todavía se están cargando los agentes afectados, así que aún no puedes desconectar."
+      "value": "Podrás desconectar cuando hayamos comprobado qué agentes usan esta clave."
     }
   ],
   "settings.teamRoles.hintWithAlwaysOn": [
@@ -13779,6 +14883,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Tu foto de fondo se queda como está."
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "El servicio de IA confirmó este cargo."
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Cuando los agentes se ejecuten, podrás ver los costos por modelo y por agente."
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "Algunos cargos están pendientes, por lo que los montos confirmados y estimados aparecen por separado."
     }
   ],
   "settings.webhook.busyCreateReason": [

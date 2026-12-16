@@ -81,13 +81,13 @@ export const catalog: MessageCatalog = {
   "aiHub.accounts.claudeDrivePausedDetail": [
     {
       "type": 0,
-      "value": "While we check with Anthropic, oort doesn't run agents on your Claude Code subscription. Sign-in in your Mac's terminal still works."
+      "value": "While we check with Anthropic, oort won’t run agents on a Claude Code subscription. You can still use it in Terminal on your Mac."
     }
   ],
   "aiHub.accounts.desktopSubtitle": [
     {
       "type": 0,
-      "value": "Subscriptions signed in on this Mac. Only you use them, and each vendor's official CLI handles sign-in."
+      "value": "Only you use these subscriptions on this Mac. Sign in with each service’s official command-line tool."
     }
   ],
   "aiHub.accounts.line": [
@@ -317,19 +317,19 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "AI members you call with @. Select a row to open that agent's profile and history."
+      "value": "Call AI members with @. Select an agent to see its profile and history."
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "Channel summaries and new team memory summaries are not being created."
+      "value": "New channel and team memory summaries won’t be created."
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "No AI is chosen for summaries."
+      "value": "No AI selected for summaries."
     }
   ],
   "aiHub.attention.title": [
@@ -387,7 +387,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Open Team AI key"
+      "value": "Go to team API keys"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -429,7 +429,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalTitle": [
     {
       "type": 0,
-      "value": "Agent running elsewhere"
+      "value": "Externally run agent"
     }
   ],
   "aiHub.create.pending": [
@@ -441,13 +441,13 @@ export const catalog: MessageCatalog = {
   "aiHub.create.serverOff": [
     {
       "type": 0,
-      "value": "This is turned off on this server. Ask an operator."
+      "value": "Disabled on this server. Ask the server operator for help."
     }
   ],
   "aiHub.create.teamDescription": [
     {
       "type": 0,
-      "value": "Answers with the team AI key. Anyone can call it, and the team pays."
+      "value": "Any teammate can call it. It uses a team API key and the team pays."
     }
   ],
   "aiHub.create.teamTitle": [
@@ -471,13 +471,13 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.columnFeature": [
     {
       "type": 0,
-      "value": "This feature"
+      "value": "Feature"
     }
   ],
   "aiHub.defaults.columnServes": [
     {
       "type": 0,
-      "value": "For whom"
+      "value": "Who uses it"
     }
   ],
   "aiHub.defaults.columnUnset": [
@@ -489,7 +489,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.columnUses": [
     {
       "type": 0,
-      "value": "Uses this AI"
+      "value": "First choice"
     }
   ],
   "aiHub.defaults.featureGuardrail": [
@@ -525,13 +525,13 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.footPersonal": [
     {
       "type": 0,
-      "value": "Your rows can use your subscription. Team agents never fall back to it."
+      "value": "You can select your subscription for personal features. Team agents never use it."
     }
   ],
   "aiHub.defaults.footTeam": [
     {
       "type": 0,
-      "value": "Operators change team rows. Agents with their own model choice use that model."
+      "value": "Server operators manage team settings. Agents with a specific model selected use that model."
     }
   ],
   "aiHub.defaults.hintAppCommand": [
@@ -543,7 +543,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.hintGuardrail": [
     {
       "type": 0,
-      "value": "Guardrail"
+      "value": "Approval check"
     }
   ],
   "aiHub.defaults.hintLocalTerminal": [
@@ -585,19 +585,19 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetAppCommandNoKey": [
     {
       "type": 0,
-      "value": "Not available without a team AI key."
+      "value": "Unavailable without a team API key."
     }
   ],
   "aiHub.defaults.unsetAppCommandTopKey": [
     {
       "type": 0,
-      "value": "Answers with the top team AI key."
+      "value": "Uses the first team API key on the list."
     }
   ],
   "aiHub.defaults.unsetAskEachTime": [
     {
       "type": 0,
-      "value": "Asks every time. You choose the account then."
+      "value": "You’ll choose an account each time."
     }
   ],
   "aiHub.defaults.unsetMacDefaultLogin": [
@@ -615,31 +615,31 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryNoKey": [
     {
       "type": 0,
-      "value": "Without a team AI key, summaries pause and the first greeting uses fixed text."
+      "value": "Without a team API key, summaries stop and greetings use preset text."
     }
   ],
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "The first greeting uses the top team AI key. Channel summaries aren't made until you choose here."
+      "value": "Greetings use the first team API key. Channel summaries wait until you select an AI here."
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [
     {
       "type": 0,
-      "value": "No team AI key, so it can't answer. It doesn't fall back to your subscription."
+      "value": "No team API key, so the agent can’t reply. Your subscription isn’t used."
     }
   ],
   "aiHub.defaults.unsetTeamAgentMock": [
     {
       "type": 0,
-      "value": "No saved key, so it answers with mock replies only. It doesn't fall back to your subscription."
+      "value": "No saved key. Only sample replies are sent. Your subscription isn’t used."
     }
   ],
   "aiHub.defaults.unsetTeamAgentTopKey": [
     {
       "type": 0,
-      "value": "Answers with the top team AI key and the server's default model. It doesn't fall back to your subscription."
+      "value": "Uses the first team API key and the server’s default model. Your subscription isn’t used."
     }
   ],
   "aiHub.external.codeHostAction": [
@@ -651,13 +651,13 @@ export const catalog: MessageCatalog = {
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "The Macs and servers where My work runs live in Settings."
+      "value": "Manage the Mac or server that runs My Work in Settings."
     }
   ],
   "aiHub.external.codeHostText": [
     {
       "type": 0,
-      "value": "Code hosts (the Macs and servers where your work runs) belong to My work, so they're in Settings."
+      "value": "Manage the Mac or server that runs My Work in Settings."
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -781,13 +781,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.externalAgentsDetail1": [
     {
       "type": 0,
-      "value": "A connection that brings agents running on other infrastructure into this workspace as members."
+      "value": "Add an externally run agent to this workspace as a member."
     }
   ],
   "aiHub.externalRow.externalAgentsDetail2": [
     {
       "type": 0,
-      "value": "The connection value is shown only once, right after it's issued. Removal finishes only after the server confirms the disconnect."
+      "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
     }
   ],
   "aiHub.externalRow.externalAgentsDetailLegacy": [
@@ -811,7 +811,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.externalAgentsSummary": [
     {
       "type": 0,
-      "value": "Brings agents running elsewhere in as members. The connection value is shown only once when issued."
+      "value": "Add an externally run agent as a member. Connection details appear only once, right after issue."
     }
   ],
   "aiHub.externalRow.externalAgentsTitle": [
@@ -1021,7 +1021,7 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Event subscriptions moved to AI › External connections › Outgoing alerts."
+      "value": "Event subscriptions moved to AI › External connections › Outgoing notifications."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
@@ -1033,13 +1033,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Outgoing alerts"
+      "value": "Outgoing notifications"
     }
   ],
   "aiHub.glossary.agentMeaning": [
     {
       "type": 0,
-      "value": "AI members you call with @. Each one uses your subscription, a team key, or an external service."
+      "value": "An AI member you call with @. It uses a personal subscription, a personal API key, a team API key or an external service."
     }
   ],
   "aiHub.glossary.agentTerm": [
@@ -1051,7 +1051,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.callableByMeaning": [
     {
       "type": 0,
-      "value": "Anyone, or one person only. Each agent has one."
+      "value": "Each agent can be called by any teammate or by one person only."
     }
   ],
   "aiHub.glossary.callableByTerm": [
@@ -1063,7 +1063,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.costMeaning": [
     {
       "type": 0,
-      "value": "Who pays when it answers: your subscription, the team, or an external operator."
+      "value": "Shows how replies are paid for. The label can be a personal subscription, personal API key, team or external service operator."
     }
   ],
   "aiHub.glossary.costTerm": [
@@ -1075,7 +1075,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.defaultAiMeaning": [
     {
       "type": 0,
-      "value": "The AI each feature tries first. Choose per feature in the table."
+      "value": "The AI each feature tries first. Choose it in the table."
     }
   ],
   "aiHub.glossary.defaultAiTerm": [
@@ -1087,7 +1087,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Paths between oort and the outside: apps · addresses that post into channels · outgoing alerts · external agent links."
+      "value": "Connections between oort and other services include apps, incoming channel URLs, outgoing notifications and external agents."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -1123,25 +1123,25 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.personalKeyMeaning": [
     {
       "type": 0,
-      "value": "An API key an operator issued to one person. Only that person's own agent uses it."
+      "value": "A workspace owner or admin issues this API key to one person. Only agents restricted to that person use it."
     }
   ],
   "aiHub.glossary.personalKeyTerm": [
     {
       "type": 0,
-      "value": "Personal key · Only me"
+      "value": "Personal API key"
     }
   ],
   "aiHub.glossary.teamAiKeyMeaning": [
     {
       "type": 0,
-      "value": "API keys an operator added. The team shares them, and the team pays."
+      "value": "The server operator adds this API key. The team shares it and pays for usage."
     }
   ],
   "aiHub.glossary.teamAiKeyTerm": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -1167,13 +1167,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "External"
+      "value": "External service"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "Personal key"
+      "value": "Personal API key"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -1185,19 +1185,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
-      "value": "Runs on this server · Shared with the team"
+      "value": "Runs on the same server · Shared by the team"
     }
   ],
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "Changes take effect on the next reply."
+      "value": "The new model takes effect on the next reply."
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -1221,7 +1221,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "The operator chooses which model replies."
+      "value": "The server operator chooses the model for replies."
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -1245,7 +1245,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.defaultAiDescription": [
     {
       "type": 0,
-      "value": "Choose which AI each feature uses first. If you don't choose, the team AI key answers. Your subscription can only be chosen on your own rows, and team agents never use it."
+      "value": "Choose the first AI for each feature. Defaults vary by feature. Your subscription is only available for personal features. Team agents never use it."
     }
   ],
   "aiHub.hub.loginNotStored": [
@@ -1263,19 +1263,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.subtitle": [
     {
       "type": 0,
-      "value": "See who uses which AI, who can call it, and who pays, all in one place."
+      "value": "See which AI each agent uses, who can call it and who pays."
     }
   ],
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Sign in to Claude Code and Codex CLI in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
+      "value": "Sign in to Claude Code and Codex CLI in the desktop app. Only official Mac command-line tools are used to keep login details out of the browser."
     }
   ],
   "aiHub.labels.anyone": [
     {
       "type": 0,
-      "value": "Anyone"
+      "value": "Any teammate"
     }
   ],
   "aiHub.labels.callableOnlyMe": [
@@ -1307,13 +1307,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.costExternal": [
     {
       "type": 0,
-      "value": "External operator"
+      "value": "External service operator"
     }
   ],
   "aiHub.labels.costOwnerCreator": [
     {
       "type": 0,
-      "value": "Creator's subscription"
+      "value": "Creator’s subscription"
     }
   ],
   "aiHub.labels.costOwnerNamed": [
@@ -1323,7 +1323,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s subscription"
+      "value": "’s subscription"
     }
   ],
   "aiHub.labels.costTeam": [
@@ -1335,13 +1335,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.external": [
     {
       "type": 0,
-      "value": "External"
+      "value": "External service"
     }
   ],
   "aiHub.labels.externalSelfRun": [
     {
       "type": 0,
-      "value": "External (self-run)"
+      "value": "Self-managed external service"
     }
   ],
   "aiHub.labels.macOff": [
@@ -1353,7 +1353,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.macOffDetail": [
     {
       "type": 0,
-      "value": "It answers once the Mac is on. The team key won't answer instead."
+      "value": "It replies when the Mac is on. It won’t use a team API key instead."
     }
   ],
   "aiHub.labels.macOn": [
@@ -1471,7 +1471,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.ownerSubscriptionCreator": [
     {
       "type": 0,
-      "value": "Creator's personal subscription"
+      "value": "Creator’s personal subscription"
     }
   ],
   "aiHub.labels.ownerSubscriptionNamed": [
@@ -1481,7 +1481,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s personal subscription"
+      "value": "’s personal subscription"
     }
   ],
   "aiHub.labels.pausedDetail": [
@@ -1493,7 +1493,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.personalKey": [
     {
       "type": 0,
-      "value": "Personal key"
+      "value": "Personal API key"
     }
   ],
   "aiHub.labels.personalSubscription": [
@@ -1519,13 +1519,13 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.teamAiKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "aiHub.labels.teamAiKeyProvider": [
     {
       "type": 0,
-      "value": "Team AI key ("
+      "value": "Team API key ("
     },
     {
       "type": 1,
@@ -1539,7 +1539,7 @@ export const catalog: MessageCatalog = {
   "aiHub.labels.teamKey": [
     {
       "type": 0,
-      "value": "Team key"
+      "value": "Team API key"
     }
   ],
   "aiHub.linkDiagnostic.baseUrlInvalid": [
@@ -1635,7 +1635,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "No AI is chosen for summaries, so new summaries are not being created."
+      "value": "New summaries are paused until an AI is selected."
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -1683,7 +1683,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "Summary paused"
+      "value": "New summaries paused"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -1719,7 +1719,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "Check the current state of team memory and jump to Memory or its settings."
+      "value": "Check team memory status and open memory or settings."
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -1731,7 +1731,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "Managed by server operator"
+      "value": "Uses the AI chosen by the server operator"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -1779,25 +1779,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "Things saved to remember"
+      "value": "Items the team chose to remember"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "Turn on, pause, or reset in Settings › Memory"
+      "value": "Turn memory on, pause it or reset it in Settings › Memory."
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "Direct messages between people are excluded by default"
+      "value": "Direct messages between people are excluded by default."
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "What is remembered"
+      "value": "What gets remembered?"
     }
   ],
   "aiHub.mention.lockedHint": [
@@ -1861,25 +1861,25 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "Team rows are view-only. Only the operator can change them."
+      "value": "You can view team settings. Only the server operator can change them."
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "Channel summaries aren't made until an AI is chosen here. Team memory isn't adding new summaries either."
+      "value": "Choose an AI here to start creating new channel and team memory summaries."
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "The AI each feature tries first. Each row says what happens if you don't choose one."
+      "value": "See which AI each feature tries first and what happens if none is selected."
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "Which AI does what"
+      "value": "AI by feature"
     }
   ],
   "aiHub.nav.agentsPageLine": [
@@ -1903,7 +1903,7 @@ export const catalog: MessageCatalog = {
   "aiHub.nav.paneNote": [
     {
       "type": 0,
-      "value": "This screen shows your current settings as they are. It will be reworked for this place soon."
+      "value": "These are your existing settings. We plan to update this view soon."
     }
   ],
   "aiHub.notice.composerNonOwnerCreator": [
@@ -2077,13 +2077,13 @@ export const catalog: MessageCatalog = {
   "aiHub.notice.hostOfflineCreator": [
     {
       "type": 0,
-      "value": "The creator's Mac is off. It answers once the Mac is on. The team key won't answer instead."
+      "value": "The creator’s Mac is off. The agent will reply when it’s on. It won’t use a team API key instead."
     }
   ],
   "aiHub.notice.hostOfflineMine": [
     {
       "type": 0,
-      "value": "Your Mac is off. It answers once the Mac is on. The team key won't answer instead."
+      "value": "Your Mac is off. The agent will reply when it’s on. It won’t use a team API key instead."
     }
   ],
   "aiHub.notice.hostOfflineNamed": [
@@ -2093,17 +2093,21 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s Mac is off. It answers once the Mac is on. The team key won't answer instead."
+      "value": "’s Mac is off. The agent will reply when it’s on. It won’t use a team API key instead."
     }
   ],
   "aiHub.notice.nonOwnerCreator": [
     {
+      "type": 0,
+      "value": "Only the creator can call "
+    },
+    {
       "type": 1,
       "value": "agent"
     },
     {
       "type": 0,
-      "value": " uses its creator's "
+      "value": ". It uses the creator’s "
     },
     {
       "type": 5,
@@ -2113,7 +2117,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "personal key"
+              "value": "personal API key"
             }
           ]
         },
@@ -2126,206 +2130,6 @@ export const catalog: MessageCatalog = {
           ]
         }
       }
-    },
-    {
-      "type": 0,
-      "value": ", so only the creator can call it."
-    },
-    {
-      "type": 5,
-      "value": "josa",
-      "options": {
-        "final": {
-          "value": []
-        },
-        "other": {
-          "value": []
-        }
-      }
-    }
-  ],
-  "aiHub.notice.nonOwnerNamed": [
-    {
-      "type": 1,
-      "value": "agent"
-    },
-    {
-      "type": 0,
-      "value": " uses "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": "'s "
-    },
-    {
-      "type": 5,
-      "value": "kind",
-      "options": {
-        "personalKey": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal key"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal subscription"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ", so only "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " can call it."
-    },
-    {
-      "type": 5,
-      "value": "josa",
-      "options": {
-        "final": {
-          "value": []
-        },
-        "other": {
-          "value": []
-        }
-      }
-    }
-  ],
-  "aiHub.notice.nonOwnerTeamCreator": [
-    {
-      "type": 1,
-      "value": "agent"
-    },
-    {
-      "type": 0,
-      "value": " uses its creator's "
-    },
-    {
-      "type": 5,
-      "value": "kind",
-      "options": {
-        "personalKey": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal key"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal subscription"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ", so only the creator can call it. Ask @"
-    },
-    {
-      "type": 1,
-      "value": "team"
-    },
-    {
-      "type": 0,
-      "value": ", which answers with the team key, or ask the creator."
-    },
-    {
-      "type": 5,
-      "value": "josa",
-      "options": {
-        "final": {
-          "value": []
-        },
-        "other": {
-          "value": []
-        }
-      }
-    }
-  ],
-  "aiHub.notice.nonOwnerTeamNamed": [
-    {
-      "type": 1,
-      "value": "agent"
-    },
-    {
-      "type": 0,
-      "value": " uses "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": "'s "
-    },
-    {
-      "type": 5,
-      "value": "kind",
-      "options": {
-        "personalKey": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal key"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "personal subscription"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "type": 0,
-      "value": ", so only "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " can call it. Ask @"
-    },
-    {
-      "type": 1,
-      "value": "team"
-    },
-    {
-      "type": 0,
-      "value": ", which answers with the team key, or ask "
-    },
-    {
-      "type": 1,
-      "value": "owner"
     },
     {
       "type": 0,
@@ -2344,6 +2148,226 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". It uses "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "’s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal API key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 0,
+      "value": "Only the creator can call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". It uses the creator’s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal API key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ask @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", which uses a team API key, or ask the creator."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ". It uses "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "’s "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal API key"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "personal subscription"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ask @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": ", which uses a team API key, or ask "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "aiHub.notice.willNotAnswer": [
     {
       "type": 0,
@@ -2359,7 +2383,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "Anyone can call "
+      "value": "Any teammate can call · "
     },
     {
       "type": 2,
@@ -2370,7 +2394,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "One person only "
+      "value": "Only one person can call · "
     },
     {
       "type": 2,
@@ -2393,19 +2417,19 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.chipEveryone": [
     {
       "type": 0,
-      "value": "Everyone"
+      "value": "Any teammate can call it"
     }
   ],
   "aiHub.overview.chipKindNotKnown": [
     {
       "type": 0,
-      "value": "AI not known yet"
+      "value": "AI unknown"
     }
   ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "AI unknown "
+      "value": "AI unknown · "
     },
     {
       "type": 2,
@@ -2428,7 +2452,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.chipOnlyMe": [
     {
       "type": 0,
-      "value": "Only me"
+      "value": "Only I can call it"
     }
   ],
   "aiHub.overview.chipOperatorOnly": [
@@ -2563,7 +2587,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "Connections between oort and external tools."
+      "value": "Review apps and external services connected to oort."
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -2575,13 +2599,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Outgoing alerts"
+      "value": "Outgoing notifications"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "Shared team API keys and which AI handles each task."
+      "value": "Review team API keys and the AI used for each feature."
     }
   ],
   "aiHub.overview.nextGoMyTools": [
@@ -2651,7 +2675,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.openTeamKeys": [
     {
       "type": 0,
-      "value": "Open team AI key"
+      "value": "Open team API keys"
     }
   ],
   "aiHub.overview.personalOnly": [
@@ -2679,13 +2703,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.webNote": [
     {
       "type": 0,
-      "value": "The same screen opens on the web. Only rows that need sign-in change to \"Sign in on the desktop app.\""
+      "value": "The same view is available on the web. Steps that require sign-in direct you to the desktop app."
     }
   ],
   "aiHub.personalKeys.columnCompany": [
     {
       "type": 0,
-      "value": "AI provider"
+      "value": "AI service"
     }
   ],
   "aiHub.personalKeys.columnHolder": [
@@ -2709,13 +2733,13 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.empty": [
     {
       "type": 0,
-      "value": "No personal keys issued yet. You can give one to each person."
+      "value": "No personal API keys yet. You can issue one per person."
     }
   ],
   "aiHub.personalKeys.formAddressFixed": [
     {
       "type": 0,
-      "value": "The AI provider can't be changed after issuing. To change it, revoke the key and issue a new one."
+      "value": "To change the AI service after issue, revoke the key and issue a new one."
     }
   ],
   "aiHub.personalKeys.formHolder": [
@@ -2751,7 +2775,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formKeyHint": [
     {
       "type": 0,
-      "value": "You can't view the key again after issuing it. Its value isn't kept on this screen either."
+      "value": "After issue, the key is cleared from this screen and can’t be viewed again."
     }
   ],
   "aiHub.personalKeys.formKeyPlaceholder": [
@@ -2763,7 +2787,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formKeyRequired": [
     {
       "type": 0,
-      "value": "Paste the key. Saved keys are never sent back, so enter it each time."
+      "value": "Paste the API key. Saved keys can’t be viewed again, so enter it each time."
     }
   ],
   "aiHub.personalKeys.formLabel": [
@@ -2781,19 +2805,19 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formNoHolder": [
     {
       "type": 0,
-      "value": "No members can receive a key. Anyone who already has one needs it revoked first."
+      "value": "No members are eligible. Revoke a member’s existing key before issuing another."
     }
   ],
   "aiHub.personalKeys.formNoProviders": [
     {
       "type": 0,
-      "value": "This server doesn't provide a list of AI providers. Check the team AI key settings first."
+      "value": "This server provides no AI service list. Check team API key settings first."
     }
   ],
   "aiHub.personalKeys.formProvider": [
     {
       "type": 0,
-      "value": "AI provider"
+      "value": "AI service"
     }
   ],
   "aiHub.personalKeys.formSubmit": [
@@ -2811,7 +2835,7 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.formTitle": [
     {
       "type": 0,
-      "value": "Issue personal key"
+      "value": "Issue personal API key"
     }
   ],
   "aiHub.personalKeys.heading": [
@@ -2829,31 +2853,31 @@ export const catalog: MessageCatalog = {
   "aiHub.personalKeys.issue": [
     {
       "type": 0,
-      "value": "Issue personal key"
+      "value": "Issue personal API key"
     }
   ],
   "aiHub.personalKeys.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn't load personal keys."
+      "value": "Couldn’t load personal API keys."
     }
   ],
   "aiHub.personalKeys.operatorBody": [
     {
       "type": 0,
-      "value": "Issue one per person. Only that person's own agent replies with this key, and the team key never replies in its place."
+      "value": "Issue one key per person. Only agents restricted to that person use it. They never fall back to a team API key."
     }
   ],
   "aiHub.personalKeys.operatorOnly": [
     {
       "type": 0,
-      "value": "Only owners and admins can issue and revoke personal keys. This account doesn't have that permission."
+      "value": "Only workspace owners and admins can issue or revoke personal API keys. Your account lacks this permission."
     }
   ],
   "aiHub.personalKeys.operatorScope": [
     {
       "type": 0,
-      "value": "Only operators issue and revoke these"
+      "value": "Only workspace owners and admins can issue or revoke keys"
     }
   ],
   "aiHub.personalKeys.revoke": [
@@ -2901,7 +2925,7 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "AI sections"
+      "value": "AI menu"
     }
   ],
   "aiHub.tabs.overview": [
@@ -2931,13 +2955,13 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
-      "value": "Check the connection to see which models each row can use."
+      "value": "Check the connection to see available models for each feature."
     }
   ],
   "aiHub.teamKeys.columnCompany": [
     {
       "type": 0,
-      "value": "AI provider"
+      "value": "AI service"
     }
   ],
   "aiHub.teamKeys.columnKey": [
@@ -2961,7 +2985,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
-      "value": "No team AI key yet. Team agents need an API key to answer."
+      "value": "No team API key yet. Team agents need one to reply."
     }
   ],
   "aiHub.teamKeys.fallbackBadge": [
@@ -3015,7 +3039,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
-      "value": "Saved keys"
+      "value": "Saved API keys"
     }
   ],
   "aiHub.teamKeys.lastCheckUnknown": [
@@ -3033,7 +3057,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.mockLine": [
     {
       "type": 0,
-      "value": "Team agents are answering with mock replies only right now."
+      "value": "Team agents currently send only sample replies."
     }
   ],
   "aiHub.teamKeys.modelsClaude": [
@@ -3057,13 +3081,13 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.operatorOnly": [
     {
       "type": 0,
-      "value": "Only operators can view and change the team key. Ask an operator if you need a change."
+      "value": "Only server operators can view or change team API key settings. Ask a server operator for help."
     }
   ],
   "aiHub.teamKeys.operatorOnlyNamed": [
     {
       "type": 0,
-      "value": "Only operators can view and change the team key. Ask "
+      "value": "Only server operators can view or change team API key settings. Ask "
     },
     {
       "type": 1,
@@ -3071,7 +3095,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " if you need a change."
+      "value": " for help."
     }
   ],
   "aiHub.teamKeys.requestDm": [
@@ -3087,19 +3111,19 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
-      "value": "Ask an operator"
+      "value": "Team API key requests"
     }
   ],
   "aiHub.teamKeys.requestHint": [
     {
       "type": 0,
-      "value": "Operators add or change keys."
+      "value": "Server operators add or change team API keys."
     }
   ],
   "aiHub.teamKeys.requestNoOperator": [
     {
       "type": 0,
-      "value": "Couldn't find an operator for this workspace. Ask the person who runs this server."
+      "value": "No workspace owner is available to contact. Ask the server operator for help."
     }
   ],
   "aiHub.teamKeys.unknownAddress": [
@@ -8078,13 +8102,13 @@ export const catalog: MessageCatalog = {
   "blocked.changeTeamAiKey.offline": [
     {
       "type": 0,
-      "value": "You're offline, so you can't check or change the team AI key right now."
+      "value": "You're offline, so you can't check or change the team API key right now."
     }
   ],
   "blocked.changeTeamAiKey.serverUnreachable": [
     {
       "type": 0,
-      "value": "We can't reach the server, so you can't check or change the team AI key right now."
+      "value": "We can't reach the server, so you can't check or change the team API key right now."
     }
   ],
   "blocked.confirmDisconnect.offline": [
@@ -10731,7 +10755,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn't load the team AI key. "
+      "value": "Couldn't load the team API key. "
     },
     {
       "type": 1,
@@ -10859,7 +10883,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.teamKey": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "chat.aiCard.teamKeyNamed": [
@@ -10869,13 +10893,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Team AI key"
+      "value": " · Team API key"
     }
   ],
   "chat.aiCard.teamTitle": [
     {
       "type": 0,
-      "value": "Team AI key · This server"
+      "value": "Team API key · This server"
     }
   ],
   "chat.aiCard.title": [
@@ -21164,13 +21188,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "Personal external connections are disabled for members. Enable them so you and other members can connect your own agents."
+      "value": "Personal external agent connections are off. Turn them on so you and other members can each connect your own agent."
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "This workspace has disabled personal external connections for members. You can connect once an owner or admin enables them."
+      "value": "Members can connect their own external agents once a workspace owner or admin allows it."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -21414,16 +21438,12 @@ export const catalog: MessageCatalog = {
   ],
   "hostedAgents.entry.otherOwner": [
     {
-      "type": 0,
-      "value": "Personal agent of "
-    },
-    {
       "type": 1,
       "value": "owner"
     },
     {
       "type": 0,
-      "value": " · Only the owner can request addition"
+      "value": "’s personal agent · Only the agent owner can request access"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -21554,7 +21574,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Personal external connections for members"
+      "value": "Allow members to connect their own external agents"
     }
   ],
   "hostedAgents.entry.request": [
@@ -21689,7 +21709,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "Go to settings to enable"
+      "value": "Open connection settings"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -24668,6 +24688,96 @@ export const catalog: MessageCatalog = {
       "value": "Inbox"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "Agent · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "Approval request · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "Emoticon set · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "Work · Assigned to me"
+    }
+  ],
   "inbox.source.channelUnknown": [
     {
       "type": 0,
@@ -27299,7 +27409,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.ownerResume": [
     {
       "type": 0,
-      "value": "Resume"
+      "value": "Turn back on"
     }
   ],
   "memoryGrants.action.ownerTurnOff": [
@@ -27311,25 +27421,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "Revoke"
+      "value": "Revoke access"
     }
   ],
   "memoryGrants.callable.everyoneCalls": [
     {
       "type": 0,
-      "value": "Anyone can call"
+      "value": "Any teammate can call it"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "Owner only"
+      "value": "Agent owner only"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "Anyone"
+      "value": "Any teammate"
     }
   ],
   "memoryGrants.confirm.cancel": [
@@ -27353,7 +27463,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "You can resume only while a workspace admin grant is active."
+      "value": "You can turn this back on only while a workspace owner or admin allows it."
     }
   ],
   "memoryGrants.error.failed": [
@@ -27389,13 +27499,13 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "You don’t have permission or this agent couldn’t be found."
+      "value": "You may lack access, or the item may be unavailable."
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "Pending classification"
+      "value": "Personal or team use unconfirmed"
     }
   ],
   "memoryGrants.kind.personal": [
@@ -27413,25 +27523,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "External runtime license"
+      "value": "External service running the agent"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "Owner license"
+      "value": "Agent owner"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "Team license"
+      "value": "Team"
     }
   ],
   "memoryGrants.notice.rolloutPreview": [
     {
       "type": 0,
-      "value": "Choose which agents can receive team memory. All agents start with team memory off."
+      "value": "Team memory is off for all agents. Choose which agents can read it."
     }
   ],
   "memoryGrants.notice.sender": [
@@ -27449,7 +27559,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.notice.teammateCallPreview": [
     {
       "type": 0,
-      "value": "Teammates can now call this agent too. Replies to teammates now include team memories that teammate can read."
+      "value": "Teammates can now call this agent. It uses only team memory the caller can see."
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -27461,25 +27571,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "External connection"
+      "value": "External service running the agent"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "Inside server"
+      "value": "On the oort server"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "Owner computer"
+      "value": "Agent owner’s computer"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "Outside server"
+      "value": "Outside the oort server"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -27509,7 +27619,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "Choose whether each agent receives team memory. All agents start off."
+      "value": "Choose which agents can read team memory. All start with access off."
     }
   ],
   "memoryGrants.screen.loadError": [
@@ -27539,19 +27649,19 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.offNoMemory": [
     {
       "type": 0,
-      "value": "Agents that are off receive no team memory. Even in 1:1 chats, the caller’s own personal memories are not included."
+      "value": "When off, the agent gets no team memory. Even in a one-on-one chat, it gets none of the caller’s personal memory."
     }
   ],
   "memoryGrants.screen.onReadsSummary": [
     {
       "type": 0,
-      "value": "When on, the agent reads memory items and summaries. Source messages open only up to the channel’s approved reading level."
+      "value": "When enabled, agents read memory items and summaries. They can read original messages only as far as the channel allows."
     }
   ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "Owners can turn off team memory reading anytime and can resume only while an admin grant is active."
+      "value": "You can turn off team memory for your agent anytime. You can turn it back on only while a workspace owner or admin allows it."
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -27569,7 +27679,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.phoneDesktopOnlyNote": [
     {
       "type": 0,
-      "value": "Owner turn-off and re-granting are available on web or desktop."
+      "value": "Use the web or desktop app to turn team memory off or back on for your agent."
     }
   ],
   "memoryGrants.screen.retry": [
@@ -27599,31 +27709,31 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Turned off by owner"
+      "value": "Turned off by agent owner"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "Revoked"
+      "value": "Access revoked"
     }
   ],
   "memoryGrantsAdmin.chip.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Turned off by owner"
+      "value": "Turned off by agent owner"
     }
   ],
   "memoryGrantsAdmin.confirm.descInside": [
     {
       "type": 0,
-      "value": "When allowed, this agent reads memory items and summaries visible to the caller. Original source messages are opened only up to the reading level approved for each channel."
+      "value": "For replies, the agent reads only memory items and summaries the caller can see. Access to original messages follows channel limits."
     }
   ],
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "This agent runs outside the server. When allowed, memory items, summaries, and source messages are sent to the destination below. The model license is shown below."
+      "value": "This agent runs outside the oort server. Once you allow access and delivery conditions are met, memory items, summaries and source messages go to the destination shown below."
     }
   ],
   "memoryGrantsAdmin.confirm.descOutsideLocal": [
@@ -27637,67 +27747,67 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "’s computer. There is currently no path for sending team memory to that computer, so nothing is delivered even if you allow it."
+      "value": "’s computer. Team memory can’t be sent there yet, even if you allow access."
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
     {
       "type": 0,
-      "value": "While turned off, this agent receives no team memory at all. The caller’s own personal memories in 1:1 conversations are not included either."
+      "value": "When off, the agent gets no team memory. Even in a one-on-one chat, it gets none of the caller’s personal memory."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideLocalLater": [
     {
       "type": 0,
-      "value": "If a path opens later, memories will be sent only when the owner calls this agent directly."
+      "value": "If delivery becomes available, team memory will go there only when the agent owner calls it directly."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
-      "value": "The server operator hasn’t turned on off-server delivery yet. If you allow it now, delivery will start once the operator turns it on."
+      "value": "External delivery is off. Even if you allow access now, the server operator must enable delivery and other conditions must be met first."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
     {
       "type": 0,
-      "value": "Memories are sent only when the owner calls this agent directly. Team memories are never sent outside the server for teammate calls."
+      "value": "Team memory goes outside oort only when the agent owner calls the agent directly. Other teammates’ requests send none."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideTeam": [
     {
       "type": 0,
-      "value": "This is a team agent, so it has no separate owner. Whoever calls it in a channel, memories are sent outside the server, limited to the team memory the caller can read."
+      "value": "Team agents have no individual owner. Whoever calls one in a channel, only team memory that person can see goes outside oort."
     }
   ],
   "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
     {
       "type": 0,
-      "value": "It hasn’t been confirmed yet whether this agent is personal or for the team. Until that is confirmed, team memories are not sent outside the server."
+      "value": "We don’t know yet if this agent is for personal or team use. No team memory goes outside oort until that’s confirmed."
     }
   ],
   "memoryGrantsAdmin.confirm.personalAdminAlert": [
     {
       "type": 0,
-      "value": "If the owner makes that change, the admin who allowed this agent will be notified and can revoke access from the notice."
+      "value": "If the agent owner lets teammates call it, the admin who granted access gets a notification and can revoke access there."
     }
   ],
   "memoryGrantsAdmin.confirm.personalHiddenChannel": [
     {
       "type": 0,
-      "value": "Memories from channels the owner can’t read may be used in that reply, but their contents aren’t passed to the owner."
+      "value": "Replies may use memory from channels the agent owner can’t see. That content isn’t shared with the owner."
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnly": [
     {
       "type": 0,
-      "value": "Right now only the owner can call this agent. If the owner later lets teammates call it too, replies to a teammate only include team memories that teammate can read."
+      "value": "Only the agent owner can call it now. If the owner lets teammates call it, replies use only team memory each caller can see."
     }
   ],
   "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
     {
       "type": 0,
-      "value": "Right now only "
+      "value": "Only "
     },
     {
       "type": 1,
@@ -27705,25 +27815,25 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " can call this agent. If the owner later lets teammates call it too, replies to a teammate only include team memories that teammate can read."
+      "value": " can call it now. If the owner lets teammates call it, replies use only team memory each caller can see."
     }
   ],
   "memoryGrantsAdmin.confirm.personalTeammates": [
     {
       "type": 0,
-      "value": "Teammates can already call this agent. Replies to a teammate only include team memories that teammate can read."
+      "value": "Teammates can call it now. Replies use only team memory the caller can see."
     }
   ],
   "memoryGrantsAdmin.confirm.submit": [
     {
       "type": 0,
-      "value": "Confirm and turn on"
+      "value": "Allow team memory"
     }
   ],
   "memoryGrantsAdmin.confirm.title": [
     {
       "type": 0,
-      "value": "Allow team memory for "
+      "value": "Allow "
     },
     {
       "type": 1,
@@ -27731,7 +27841,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "?"
+      "value": " to read team memory?"
     }
   ],
   "memoryGrantsAdmin.empty.detail": [
@@ -27795,25 +27905,25 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.fact.offLead": [
     {
       "type": 0,
-      "value": "Agents that are turned off receive no team memory at all."
+      "value": "When off, the agent gets no team memory."
     }
   ],
   "memoryGrantsAdmin.fact.offPersonal": [
     {
       "type": 0,
-      "value": "The caller’s own personal memories in 1:1 conversations aren’t included either."
+      "value": "Even in a one-on-one chat, it gets none of the caller’s personal memory."
     }
   ],
   "memoryGrantsAdmin.fact.onScope": [
     {
       "type": 0,
-      "value": "When turned on, the agent reads memory items and summaries visible to the caller. Original source messages are opened only up to the reading level approved for each channel."
+      "value": "When enabled, the agent reads only memory items and summaries the caller can see. Access to original messages follows channel limits."
     }
   ],
   "memoryGrantsAdmin.fact.ownerControl": [
     {
       "type": 0,
-      "value": "Owners can separately turn off team memory for their own agents."
+      "value": "Agent owners can turn off team memory for their own agents."
     }
   ],
   "memoryGrantsAdmin.field.callableBy": [
@@ -27825,7 +27935,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.destination": [
     {
       "type": 0,
-      "value": "Destination"
+      "value": "Where team memory goes"
     }
   ],
   "memoryGrantsAdmin.field.executionPlace": [
@@ -27843,37 +27953,37 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "Model license"
+      "value": "Whose AI access is used?"
     }
   ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
-      "value": "Owner"
+      "value": "Agent owner"
     }
   ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
-      "value": "The server operator hasn’t turned on memory tools or off-server delivery yet. Until then, allowed agents only receive memories attached to replies, and agents running outside the server receive none."
+      "value": "The server operator disabled memory read tools and external delivery. On the oort server, approved agents get only memory supplied with a request. Agents outside it get no team memory."
     }
   ],
   "memoryGrantsAdmin.operator.offServerOff": [
     {
       "type": 0,
-      "value": "The server operator hasn’t turned on off-server delivery yet. Until then, agents running outside the server won’t receive team memory."
+      "value": "The server operator disabled external delivery. Agents outside the oort server get no team memory until it’s enabled."
     }
   ],
   "memoryGrantsAdmin.operator.readToolsOff": [
     {
       "type": 0,
-      "value": "The server operator hasn’t turned on memory tools yet. Until then, allowed agents only receive memories attached to replies."
+      "value": "The server operator disabled memory read tools. Until enabled, approved agents get only memory supplied with a request."
     }
   ],
   "memoryGrantsAdmin.section.description": [
     {
       "type": 0,
-      "value": "Choose whether each agent can receive team memory. Everything starts turned off."
+      "value": "Choose which agents can read team memory. All start with access off."
     }
   ],
   "memoryGrantsAdmin.section.title": [
@@ -27885,7 +27995,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.grantedBy": [
     {
       "type": 0,
-      "value": "Allowed · turned on by "
+      "value": "Allowed by "
     },
     {
       "type": 1,
@@ -27901,19 +28011,19 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.status.ownerOptedOut": [
     {
       "type": 0,
-      "value": "Admin access is on, but the owner turned it off so this agent doesn’t receive team memory right now."
+      "value": "An admin allowed access, but the agent owner turned it off. The agent gets no team memory now."
     }
   ],
   "memoryGrantsAdmin.status.revoked": [
     {
       "type": 0,
-      "value": "Revoked"
+      "value": "Access revoked"
     }
   ],
   "memoryGrantsAdmin.status.revokedBy": [
     {
       "type": 0,
-      "value": "Revoked · turned off by "
+      "value": "Access revoked by "
     },
     {
       "type": 1,
@@ -27933,7 +28043,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.value.callableAnyone": [
     {
       "type": 0,
-      "value": "Anyone"
+      "value": "Any teammate"
     }
   ],
   "memoryGrantsAdmin.value.callableOnlyPerson": [
@@ -32366,7 +32476,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiCard.foot": [
     {
       "type": 0,
-      "value": "Enter keys on Mac or web"
+      "value": "Enter the API key on a Mac or on the web."
     }
   ],
   "onboarding.phoneAiCard.mineHead": [
@@ -32406,7 +32516,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " You can change the key on Mac or web."
+      "value": " Change the API key on a Mac or on the web."
     }
   ],
   "onboarding.phoneAiTeam.check": [
@@ -32422,13 +32532,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Team AI key"
+      "value": " · Team API key"
     }
   ],
   "onboarding.phoneAiTeam.empty": [
     {
       "type": 0,
-      "value": "No key yet. Team agents need a key to answer"
+      "value": "No team API key yet. Team agents need one to reply."
     }
   ],
   "onboarding.phoneAiTeam.env": [
@@ -32440,13 +32550,13 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.heading": [
     {
       "type": 0,
-      "value": "Team AI key · this server"
+      "value": "Team API key · This server"
     }
   ],
   "onboarding.phoneAiTeam.keyName": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "onboarding.phoneAiTeam.lastReceived": [
@@ -32468,7 +32578,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.loadFailed": [
     {
       "type": 0,
-      "value": "Couldn’t load the team AI key. "
+      "value": "Couldn’t load the team API key. "
     },
     {
       "type": 1,
@@ -32478,19 +32588,19 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.loading": [
     {
       "type": 0,
-      "value": "Loading the team AI key."
+      "value": "Loading team API key…"
     }
   ],
   "onboarding.phoneAiTeam.offline": [
     {
       "type": 0,
-      "value": "You’re offline, so the team AI key can’t be checked right now."
+      "value": "You’re offline. The team API key can’t be checked."
     }
   ],
   "onboarding.phoneAiTeam.operatorOnly": [
     {
       "type": 0,
-      "value": "Only server operators can change or check the team key."
+      "value": "Only server operators can change the team API key or check its connection."
     }
   ],
   "onboarding.phoneAiTeam.savedDate": [
@@ -35685,7 +35795,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0142.agentsLine14": [
     {
       "type": 0,
-      "value": "Admins pick the team AI key, helper name and abilities in onboarding and settings, and can switch abilities by chat."
+      "value": "Admins pick the team API key, helper name and abilities in onboarding and settings, and can switch abilities by chat."
     }
   ],
   "releaseNotes.v0142.agentsLine15": [
@@ -39197,6 +39307,12 @@ export const catalog: MessageCatalog = {
       "value": "People"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
   "search.hint.shortQuery": [
     {
       "type": 0,
@@ -39556,6 +39672,34 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "Remove recent search "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " in "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "Remove recent search "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
   "search.recent.searches": [
     {
       "type": 0,
@@ -39646,10 +39790,46 @@ export const catalog: MessageCatalog = {
       "value": " channel"
     }
   ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
   "search.row.fallbackTitle": [
     {
       "type": 0,
       "value": "Conversation"
+    }
+  ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
     }
   ],
   "search.row.messageLabel": [
@@ -39722,6 +39902,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " private channel"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "Private channel"
     }
   ],
   "search.scope.all": [
@@ -39878,6 +40064,12 @@ export const catalog: MessageCatalog = {
       "value": "Only messages from channels you belong to are searched. If it was in another channel, join it and search again."
     }
   ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "Search all conversations"
+    }
+  ],
   "search.state.shortHint": [
     {
       "type": 0,
@@ -39888,6 +40080,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Messages are searched from 2 characters."
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "My channels"
     }
   ],
   "settings.agentCreds.disconnect": [
@@ -39905,7 +40103,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyDetail": [
     {
       "type": 0,
-      "value": "When you issue a connection credential, it is shown once. The agent uses that value to connect."
+      "value": "Connection details appear only once, right after issue. Use them to connect the agent."
     }
   ],
   "settings.agentCreds.emptyHeadline": [
@@ -39917,19 +40115,19 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.introLine1": [
     {
       "type": 0,
-      "value": "Connections that bring agents running on external infrastructure into this workspace."
+      "value": "Add an externally run agent to this workspace as a member."
     }
   ],
   "settings.agentCreds.introLine2": [
     {
       "type": 0,
-      "value": "Connection credentials are shown only once right after issuance. Disconnection finishes only after the server confirms it is closed."
+      "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
     }
   ],
   "settings.agentCreds.issueButton": [
     {
       "type": 0,
-      "value": "Issue new credential"
+      "value": "Issue new connection details"
     }
   ],
   "settings.agentCreds.lastActivity": [
@@ -39981,7 +40179,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.title": [
     {
       "type": 0,
-      "value": "Agent credentials"
+      "value": "External agent connections"
     }
   ],
   "settings.agentCreds.viewRecord": [
@@ -40393,7 +40591,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.addAnotherHint": [
     {
       "type": 0,
-      "value": "You can also connect another account for the same CLI on this Mac."
+      "value": "Connect another account to the same command-line tool on this Mac."
     }
   ],
   "settings.aiAccounts.addButton": [
@@ -40405,7 +40603,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.browserLine": [
     {
       "type": 0,
-      "value": "Subscription accounts can only be connected and viewed in the desktop app. This browser tab does not have this Mac's CLI."
+      "value": "Open the desktop app to view or connect subscriptions. The web app can’t use this Mac’s command-line tools."
     }
   ],
   "settings.aiAccounts.demoLabelPersonal": [
@@ -40435,7 +40633,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyDetail": [
     {
       "type": 0,
-      "value": "If you have a Claude or ChatGPT subscription, you can connect it through the official CLI on this Mac."
+      "value": "Connect a Claude or ChatGPT subscription using its official command-line tool on this Mac."
     }
   ],
   "settings.aiAccounts.emptyLine": [
@@ -40489,13 +40687,13 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.offlineBannerBody": [
     {
       "type": 0,
-      "value": "Team AI keys show the last received values, and changes are available once you reconnect. Your accounts on this Mac still work as usual."
+      "value": "Showing the last known team API key details. Reconnect to make changes. You can still use your account on this Mac."
     }
   ],
   "settings.aiAccounts.operatorOnly": [
     {
       "type": 0,
-      "value": "Operators only"
+      "value": "Only server operators can make changes"
     }
   ],
   "settings.aiAccounts.ownAccountFoot": [
@@ -40525,7 +40723,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "Close detail panel"
+      "value": "Close AI details"
     }
   ],
   "settings.aiDefaults.changeInDesktop": [
@@ -40555,13 +40753,13 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.noUsableCredential": [
     {
       "type": 0,
-      "value": "No usable credential"
+      "value": "No usable credentials"
     }
   ],
   "settings.aiDefaults.personalFoot": [
     {
       "type": 0,
-      "value": "Your subscription is only used for results visible to you. Team agents and summaries never fall back to your subscription."
+      "value": "Your subscription is only for results you alone see. Team agents and summaries never use it."
     }
   ],
   "settings.aiDefaults.pickInDesktop": [
@@ -40585,31 +40783,31 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.tableLabel": [
     {
       "type": 0,
-      "value": "AI to use per feature"
+      "value": "AI by feature"
     }
   ],
   "settings.aiDefaults.teamFootMember": [
     {
       "type": 0,
-      "value": "Only an operator of this server can change team rows."
+      "value": "Only server operators can change team settings."
     }
   ],
   "settings.aiDefaults.teamFootOperator": [
     {
       "type": 0,
-      "value": "Only operators can change team rows. Could not load team rows from this server, so the server defaults are shown for now."
+      "value": "Only server operators can change team settings. Team settings couldn’t load, so server defaults are shown."
     }
   ],
   "settings.aiDefaults.teamFootOperatorLoading": [
     {
       "type": 0,
-      "value": "Only operators can change team rows."
+      "value": "Only server operators can change team settings."
     }
   ],
   "settings.aiDefaults.teamKeyOnlyNow": [
     {
       "type": 0,
-      "value": "Team key only for now"
+      "value": "Only team API keys are used for now"
     }
   ],
   "settings.aiDefaults.whoMyAccount": [
@@ -40621,7 +40819,7 @@ export const catalog: MessageCatalog = {
   "settings.aiDefaults.whoOperator": [
     {
       "type": 0,
-      "value": "Operator"
+      "value": "Server operator"
     }
   ],
   "settings.aiLimits.ceilingDelegations": [
@@ -40684,7 +40882,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.delegationsLabel": [
     {
       "type": 0,
-      "value": "Daily Hermes requests"
+      "value": "Daily handoffs to Hermes"
     }
   ],
   "settings.aiLimits.delegationsToday": [
@@ -40716,7 +40914,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "Limits on what the helper uses. There is no limit by default, because your team pays for its own key and decides. You can turn on a daily or monthly limit."
+      "value": "The team sets daily or monthly limits for the assistant using its team API key. The default is unlimited."
     }
   ],
   "settings.aiLimits.errorEmpty": [
@@ -41060,7 +41258,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdInactive": [
     {
       "type": 0,
-      "value": "The model in use has no known price, so this spending limit is not being applied. Consider a token limit as well."
+      "value": "Pricing is unknown for this model, so the spending limit doesn’t apply. Consider adding a token limit."
     }
   ],
   "settings.aiLimits.usdLabel": [
@@ -41072,7 +41270,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdModelUnpriced": [
     {
       "type": 0,
-      "value": "The model in use has no known price, so a spending limit can't be turned on. Try a token limit."
+      "value": "Pricing is unknown for this model, so a spending limit isn’t available. Try a token limit."
     }
   ],
   "settings.aiLimits.usdNoUsageYet": [
@@ -41119,66 +41317,17 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.usdUnpricedRuns": [
     {
-      "type": 6,
+      "type": 0,
+      "value": "Requests excluded from the total due to unknown model pricing: "
+    },
+    {
+      "type": 2,
       "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " request"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " requests"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "style": null
     },
     {
       "type": 0,
-      "value": " on a model with no known price "
-    },
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "is"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "are"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " not counted in the amount."
+      "value": "."
     }
   ],
   "settings.aiLimits.usdValueLabel": [
@@ -41202,7 +41351,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.addTeamKeyTitle": [
     {
       "type": 0,
-      "value": "Add team AI key"
+      "value": "Add team API key"
     }
   ],
   "settings.aiLink.apiKeySource": [
@@ -41224,7 +41373,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.asideSubtitleAdd": [
     {
       "type": 0,
-      "value": "Operator only · Saved on server"
+      "value": "Server operators only · Saved on the server"
     }
   ],
   "settings.aiLink.asideSubtitleApiKey": [
@@ -41242,31 +41391,31 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.availabilityMock": [
     {
       "type": 0,
-      "value": "Mock response"
+      "value": "Sample reply"
     }
   ],
   "settings.aiLink.busyReason": [
     {
       "type": 0,
-      "value": "The previous action hasn't finished yet. Once it finishes, you can edit or check again."
+      "value": "Wait for the current task to finish before making changes or checking the connection."
     }
   ],
   "settings.aiLink.chainAddAction": [
     {
       "type": 0,
-      "value": "Add fallback provider"
+      "value": "Add backup AI service"
     }
   ],
   "settings.aiLink.chainBusyNote": [
     {
       "type": 0,
-      "value": "The previous action hasn't finished yet. Once it finishes, you can add another."
+      "value": "You can add another service when the current task finishes."
     }
   ],
   "settings.aiLink.chainClearAction": [
     {
       "type": 0,
-      "value": "Clear all fallback providers"
+      "value": "Remove all backup AI services"
     }
   ],
   "settings.aiLink.chainClearConfirm": [
@@ -41284,7 +41433,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainClearQuestion": [
     {
       "type": 0,
-      "value": "Remove all saved fallback providers."
+      "value": "Remove all saved backup AI services?"
     }
   ],
   "settings.aiLink.chainDisabled": [
@@ -41296,71 +41445,46 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainFullNote": [
     {
       "type": 0,
-      "value": "You can keep up to "
+      "value": "Backup AI service limit reached ("
     },
     {
-      "type": 6,
+      "type": 2,
       "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " fallback provider"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " fallback providers"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "style": null
     },
     {
       "type": 0,
-      "value": ". Remove one before adding another."
+      "value": "). Remove one before adding another."
     }
   ],
   "settings.aiLink.chainIntroBadRequest": [
     {
       "type": 0,
-      "value": "Requests rejected as invalid are not retried on the next provider, since it would fail for the same reason."
+      "value": "If the request itself is invalid, the next service would reject it too, so it won’t be tried."
     }
   ],
   "settings.aiLink.chainIntroFailover": [
     {
       "type": 0,
-      "value": "If the first provider doesn't respond or hits its limit, requests fall back to the next provider in order."
+      "value": "If the first AI service doesn’t respond or reaches its limit, the next backup is tried."
     }
   ],
   "settings.aiLink.chainOperatorOnly": [
     {
       "type": 0,
-      "value": "Only the operator of this server can view the connection order."
+      "value": "Only server operators can view the connection order."
     }
   ],
   "settings.aiLink.chainOrderRule": [
     {
       "type": 0,
-      "value": "New providers are added to the bottom of the list. Saved keys stay bound to their position, so to reorder a provider, remove it and add it again with its key."
+      "value": "New AI services go last. Keys are stored by position. To change the order, remove the service and add it again with its key."
     }
   ],
   "settings.aiLink.chainRecordScope": [
     {
       "type": 0,
-      "value": "When a fallback happens, a line is recorded under that run. Only transitions received while this screen is open are shown, so no line doesn't mean no fallback occurred."
+      "value": "Switches appear in the run history. Only updates received while this view is open are shown. A switch may have occurred even if none appears."
     }
   ],
   "settings.aiLink.chainSaveAction": [
@@ -41378,7 +41502,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.chainToggle": [
     {
       "type": 0,
-      "value": "Fallback providers and order"
+      "value": "Backup AI services and retry order"
     }
   ],
   "settings.aiLink.chainUnsaved": [
@@ -41406,13 +41530,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.credentialAbsent": [
     {
       "type": 0,
-      "value": "No credential"
+      "value": "No credentials"
     }
   ],
   "settings.aiLink.credentialPresent": [
     {
       "type": 0,
-      "value": "Credential saved"
+      "value": "Credentials present"
     }
   ],
   "settings.aiLink.defaultBadge": [
@@ -41498,7 +41622,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider URL"
+      "value": " AI service URL"
     }
   ],
   "settings.aiLink.hopBaseUrlHint": [
@@ -41510,7 +41634,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopBaseUrlLabel": [
     {
       "type": 0,
-      "value": "Provider URL"
+      "value": "AI service URL"
     }
   ],
   "settings.aiLink.hopEnabled": [
@@ -41530,7 +41654,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI service"
     }
   ],
   "settings.aiLink.hopGroupLabel": [
@@ -41540,7 +41664,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI service"
     }
   ],
   "settings.aiLink.hopKeyAriaLabel": [
@@ -41550,7 +41674,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider key"
+      "value": " AI service key"
     }
   ],
   "settings.aiLink.hopKeyLabel": [
@@ -41566,7 +41690,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider mode"
+      "value": " AI service mode"
     }
   ],
   "settings.aiLink.hopModeLabel": [
@@ -41584,7 +41708,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopRemoveAriaLabel": [
     {
       "type": 0,
-      "value": "Delete "
+      "value": "Remove "
     },
     {
       "type": 1,
@@ -41592,7 +41716,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI service"
     }
   ],
   "settings.aiLink.hopRemoveConfirm": [
@@ -41604,7 +41728,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.hopRemoveQuestion": [
     {
       "type": 0,
-      "value": "Remove "
+      "value": "Remove the "
     },
     {
       "type": 1,
@@ -41612,7 +41736,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider from the list."
+      "value": " AI service from the list?"
     }
   ],
   "settings.aiLink.legacyCannotCreate": [
@@ -41646,7 +41770,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.pageSubtitle": [
     {
       "type": 0,
-      "value": "View your personal subscriptions and shared team API keys. Sign-in is handled by each provider's official CLI."
+      "value": "Review your subscriptions and team API keys. Sign in with each service’s official command-line tool."
     }
   ],
   "settings.aiLink.pageTitle": [
@@ -41672,7 +41796,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.probeOrderPending": [
     {
       "type": 0,
-      "value": "This is the order saved on the server. The list below has unsaved changes, so the numbers may not match."
+      "value": "This is the saved order. Unsaved changes may give the list below different numbers."
     }
   ],
   "settings.aiLink.probeOrderSaved": [
@@ -41712,13 +41836,13 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyEmpty": [
     {
       "type": 0,
-      "value": "No team AI key yet. An API key is required for team agents to reply."
+      "value": "No team API key yet. Team agents need one to reply."
     }
   ],
   "settings.aiLink.teamKeyEmptyMock": [
     {
       "type": 0,
-      "value": "Team agents currently reply with mock responses only."
+      "value": "Team agents currently send only sample replies."
     }
   ],
   "settings.aiLink.teamKeyEmptyUnavailable": [
@@ -41730,7 +41854,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.teamKeyOperatorOnly": [
     {
       "type": 0,
-      "value": "Only the operator of this server can view or change the team AI key. Ask your server operator if you need changes."
+      "value": "Only server operators can view or change team API key settings. Ask a server operator for help."
     }
   ],
   "settings.aiLink.teamKeyRowName": [
@@ -41740,13 +41864,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Team AI key"
+      "value": " · Team API key"
     }
   ],
   "settings.aiLink.teamKeyTitle": [
     {
       "type": 0,
-      "value": "Team AI key"
+      "value": "Team API key"
     }
   ],
   "settings.aiLink.thisServer": [
@@ -41770,7 +41894,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLink.usedByTeamAgent": [
     {
       "type": 0,
-      "value": "Primary connection used when team agents reply"
+      "value": "First connection used for team agent replies"
     }
   ],
   "settings.aiLink.usedByTitle": [
@@ -46822,7 +46946,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". The server will refresh it on the next turn"
+      "value": ". The server will renew it on the next request."
     }
   ],
   "settings.oauthGrant.accessTokenIncluded": [
@@ -46834,13 +46958,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accessTokenMissing": [
     {
       "type": 0,
-      "value": "None. The server will issue one on the next turn"
+      "value": "None yet. The server will issue one on the next request."
     }
   ],
   "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
     {
       "type": 0,
-      "value": "Present (expiry time not reported)"
+      "value": "Token present · Expiry unknown"
     }
   ],
   "settings.oauthGrant.accessTokenValidUntil": [
@@ -46862,13 +46986,13 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.accountLabelEmpty": [
     {
       "type": 0,
-      "value": "Enter whose subscription this is. Usage from this connection counts toward their limit."
+      "value": "Enter the subscriber’s name. Usage counts against that person’s subscription limit."
     }
   ],
   "settings.oauthGrant.baseUrlEmpty": [
     {
       "type": 0,
-      "value": "Enter a provider URL."
+      "value": "Enter the AI service URL."
     }
   ],
   "settings.oauthGrant.baseUrlInvalidScheme": [
@@ -47128,13 +47252,13 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "How much of the AI subscriptions this server connected is left right now. This is separate from the cost totals below."
+      "value": "See the percentage left on AI subscriptions connected to this server. Costs are shown separately below."
     }
   ],
   "settings.quota.emptyDetail": [
     {
       "type": 0,
-      "value": "When this server gets remaining amounts from AI providers, the short-term and weekly remaining share for each provider shows here."
+      "value": "When AI services report usage, you’ll see the percentage left for each short-term and weekly limit."
     }
   ],
   "settings.quota.emptyHeadline": [
@@ -47682,7 +47806,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.confirmReplace": [
     {
       "type": 0,
-      "value": "This replaces the current team AI key ("
+      "value": "Replace the team API key ("
     },
     {
       "type": 1,
@@ -47690,13 +47814,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). Team agents will answer with the new key right away. The key is checked after saving, so a wrong key will stop team agents."
+      "value": "). Team agents use the new key immediately. It’s checked after saving, so an invalid key stops team agents."
     }
   ],
   "settings.teamKey.confirmReplaceFailed": [
     {
       "type": 0,
-      "value": "This replaces the current team AI key ("
+      "value": "Replace the team API key ("
     },
     {
       "type": 1,
@@ -47704,13 +47828,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). Team agents will answer with the new key right away. The current key just failed verification. The new key will also be checked after saving."
+      "value": "). Team agents use the new key immediately. The current key just failed its check. The new one is also checked after saving."
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustom": [
     {
       "type": 0,
-      "value": "This replaces the current team AI key ("
+      "value": "Replace the team API key ("
     },
     {
       "type": 1,
@@ -47718,13 +47842,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). The address will also switch to the new custom URL. Team agents will answer with the new key right away. The key is checked after saving, so a wrong key will stop team agents."
+      "value": "). The URL also changes to the one you entered. Team agents use the new key immediately. It’s checked after saving, so an invalid key stops team agents."
     }
   ],
   "settings.teamKey.confirmReplaceMoveCustomFailed": [
     {
       "type": 0,
-      "value": "This replaces the current team AI key ("
+      "value": "Replace the team API key ("
     },
     {
       "type": 1,
@@ -47732,13 +47856,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). The address will also switch to the new custom URL. Team agents will answer with the new key right away. The current key just failed verification. The new key will also be checked after saving."
+      "value": "). The URL also changes to the one you entered. Team agents use the new key immediately. The current key just failed its check. The new one is also checked after saving."
     }
   ],
   "settings.teamKey.confirmReplaceMovePreset": [
     {
       "type": 0,
-      "value": "This replaces the current team AI key ("
+      "value": "Replace the team API key ("
     },
     {
       "type": 1,
@@ -47746,7 +47870,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). The address will also switch to "
+      "value": "). The URL also changes to the "
     },
     {
       "type": 1,
@@ -47754,13 +47878,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Team agents will answer with the new key right away. The key is checked after saving, so a wrong key will stop team agents."
+      "value": " URL. Team agents use the new key immediately. It’s checked after saving, so an invalid key stops team agents."
     }
   ],
   "settings.teamKey.confirmReplaceMovePresetFailed": [
     {
       "type": 0,
-      "value": "This replaces the current team AI key ("
+      "value": "Replace the team API key ("
     },
     {
       "type": 1,
@@ -47768,7 +47892,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "). The address will also switch to "
+      "value": "). The URL also changes to the "
     },
     {
       "type": 1,
@@ -47776,7 +47900,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Team agents will answer with the new key right away. The current key just failed verification. The new key will also be checked after saving."
+      "value": " URL. Team agents use the new key immediately. The current key just failed its check. The new one is also checked after saving."
     }
   ],
   "settings.teamKey.currentAddressChip": [
@@ -47812,13 +47936,13 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.customUrlHint": [
     {
       "type": 0,
-      "value": "Only OpenAI-compatible URLs are supported. Use this for an internal proxy or another provider."
+      "value": "Enter an OpenAI-compatible URL for an internal proxy or another AI service."
     }
   ],
   "settings.teamKey.customUrlLabel": [
     {
       "type": 0,
-      "value": "Provider URL"
+      "value": "AI service URL"
     }
   ],
   "settings.teamKey.customUrlPlaceholder": [
@@ -47830,37 +47954,37 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.formLabel": [
     {
       "type": 0,
-      "value": "Add team AI key"
+      "value": "Add team API key"
     }
   ],
   "settings.teamKey.keyHint": [
     {
       "type": 0,
-      "value": "Once saved, the key will not be shown again, only the masked suffix stays visible. Values entered here are never stored in chats or drafts."
+      "value": "Only the end of the key is visible after saving. The key won’t remain in chat or drafts."
     }
   ],
   "settings.teamKey.keyRequired": [
     {
       "type": 0,
-      "value": "Paste a key. Saved keys are never sent back, so enter a new one each time."
+      "value": "Paste the API key. Saved keys can’t be viewed again, so enter it each time."
     }
   ],
   "settings.teamKey.noPresets": [
     {
       "type": 0,
-      "value": "This server does not provide a list of providers. Enter the URL under Team AI key in AI settings."
+      "value": "This server provides no AI service list. Enter the URL in team API key settings under AI."
     }
   ],
   "settings.teamKey.providerLegendCard": [
     {
       "type": 0,
-      "value": "API provider"
+      "value": "AI service"
     }
   ],
   "settings.teamKey.providerLegendSettings": [
     {
       "type": 0,
-      "value": "Provider"
+      "value": "AI service"
     }
   ],
   "settings.teamKey.replaceSaveAndCheck": [
@@ -47934,7 +48058,7 @@ export const catalog: MessageCatalog = {
   "settings.teamKey.unlinkLoadingReason": [
     {
       "type": 0,
-      "value": "Still loading affected agents, so you cannot disconnect yet."
+      "value": "You can disconnect once we’ve checked which agents use this key."
     }
   ],
   "settings.teamRoles.hintWithAlwaysOn": [
@@ -49405,7 +49529,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.allSettledNote": [
     {
       "type": 0,
-      "value": "Billed amounts the AI provider has finalized."
+      "value": "The AI service confirmed this charge."
     }
   ],
   "settings.usage.bucketLabel": [
@@ -49503,7 +49627,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyDetail": [
     {
       "type": 0,
-      "value": "When agents run, costs by model and by agent build up here."
+      "value": "Once agents run, you can see costs by model and agent."
     }
   ],
   "settings.usage.emptyHeadline": [
@@ -49539,7 +49663,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.partlyEstimatedNote": [
     {
       "type": 0,
-      "value": "Part of this isn't finalized by the AI provider yet, so the two amounts are shown separately."
+      "value": "Some charges are pending, so confirmed and estimated amounts appear separately."
     }
   ],
   "settings.usage.peakDay": [
@@ -52925,7 +53049,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.keyLine": [
     {
       "type": 0,
-      "value": "Add a team AI key?"
+      "value": "Add a team API key?"
     }
   ],
   "teamAi.stage.later": [
@@ -52961,7 +53085,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.notOperatorLine": [
     {
       "type": 0,
-      "value": "The server operator adds the team AI key."
+      "value": "The server operator adds the team API key."
     }
   ],
   "teamAi.stage.reentry": [
@@ -55409,13 +55533,13 @@ export const catalog: MessageCatalog = {
   "timeline.commandSuggest.teamClose": [
     {
       "type": 0,
-      "value": "Hide team AI key"
+      "value": "Hide team API key"
     }
   ],
   "timeline.commandSuggest.teamOpen": [
     {
       "type": 0,
-      "value": "Show team AI key"
+      "value": "Show team API key"
     }
   ],
   "timeline.completion.checkDetailSpoken": [

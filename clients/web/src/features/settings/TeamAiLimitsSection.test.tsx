@@ -307,7 +307,7 @@ describe("금액 한도", () => {
     );
     let view = await mount();
     expect(toggle(view, "monthlyUsd")?.disabled).toBe(true);
-    expect(view.textContent).toContain("지금 쓰는 모델의 단가를 몰라 금액 한도를 켤 수 없어요. 토큰 한도를 써 보세요.");
+    expect(view.textContent).toContain("현재 모델의 가격을 알 수 없어 금액 한도를 켤 수 없어요. 토큰 한도를 써 보세요.");
     // 토큰 한도는 그대로 켤 수 있다.
     expect(toggle(view, "dailyTokens")?.disabled).toBe(false);
 
@@ -332,7 +332,7 @@ describe("금액 한도", () => {
     );
     const view = await mount();
     expect(pick(view, "team-ai-limit-monthlyUsd-detail")?.textContent).toBe("약 US$12.50 이상 / US$20.00");
-    expect(view.textContent).toContain("단가를 모르는 모델로 한 요청 2건은 금액에 넣지 않았어요.");
+    expect(view.textContent).toContain("모델 가격을 알 수 없는 요청 2건은 합계에서 뺐어요.");
   });
 
   it("켤 수 없다는 400 답은 금액 한도를 못 켠다고 말하고 다시 읽는다", async () => {
@@ -351,7 +351,7 @@ describe("금액 한도", () => {
     expect(toggle(view, "monthlyUsd")?.getAttribute("aria-checked")).toBe("false");
     expect(toggle(view, "monthlyUsd")?.disabled).toBe(true);
     expect(pick(view, "team-ai-limit-monthlyUsd-error")?.textContent).toBe("지금은 금액 한도를 켤 수 없어요.");
-    expect(view.textContent).toContain("단가를 몰라 금액 한도를 켤 수 없어요");
+    expect(view.textContent).toContain("가격을 알 수 없어 금액 한도를 켤 수 없어요");
   });
 });
 

@@ -274,10 +274,10 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     expect(badges).toEqual(agents.map(a => mentionAnnotation(koFm, a, VIEWER)?.badge));
     // 코어가 비어 가는 경우를 막는 못: 문자열로도 한 번 못 박는다.
     expect(lines).toEqual([
-      '팀 키 · 누구나',
+      '팀 API 키 · 팀원 누구나',
       '내 구독 · 나만 부를 수 있어요',
-      '지후 님 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐',
-      '개인 키 · 지후 님만',
+      '지후 님의 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐',
+      '개인 API 키 · 지후 님만',
       '내 구독 · 나만 부를 수 있어요 · 문의 중',
     ]);
   });
@@ -552,9 +552,9 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     expect(lines).toEqual([otherSub, pausedMine, teamKey].map(a => mentionAnnotation(koFm, a, VIEWER)?.lineStatusFirst));
     // 못 박는 문자열: 꼬리에서 앞으로 옮겼을 뿐 사실은 같다.
     expect(lines).toEqual([
-      '맥 꺼짐 · 지후 님 개인 구독 · 지후 님만 부를 수 있어요',
+      '맥 꺼짐 · 지후 님의 개인 구독 · 지후 님만 부를 수 있어요',
       '문의 중 · 내 구독 · 나만 부를 수 있어요',
-      '팀 키 · 누구나',
+      '팀 API 키 · 팀원 누구나',
     ]);
     // 말줄임이 어디서 자르든 앞 12자 안에 둘을 가르는 말이 있다.
     expect(lines[0].slice(0, 5)).toBe('맥 꺼짐 ');

@@ -85,7 +85,7 @@ describe('폰 내 계정 절 — 내 구독으로 쓰는 에이전트 (AIH-4)', 
     card();
     const text = textOf('ai-connect-card-mine-codex');
     expect(text).toContain('에이전트 @지후-codex');
-    expect(text).toContain('나만 부름');
+    expect(text).toContain('나만 부를 수 있어요');
   });
 
   it('못 읽으면 없다고 하지 않고 줄을 만들지 않는다', () => {

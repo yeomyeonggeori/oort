@@ -1,1 +1,10 @@
-{}
+{
+  "search.row.channelSubtitle": "Canal",
+  "search.row.privateChannelSubtitle": "Canal privé",
+  "search.header.title": "Rechercher",
+  "search.suggest.channels": "Mes canaux",
+  "search.state.searchAllConversations": "Rechercher dans toutes les conversations",
+  "search.recent.removeLabel": "Supprimer la recherche récente {query}",
+  "search.recent.removeInLabel": "Supprimer la recherche récente {query} dans {where}",
+  "search.row.fileLabel": "{name}, {source}, {date}, {meta}"
+}
