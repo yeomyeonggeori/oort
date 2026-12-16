@@ -60,6 +60,98 @@ const SQLSTATE_UNIQUE_VIOLATION: &str = "23505";
 const SQLSTATE_LOCK_NOT_AVAILABLE: &str = "55P03";
 const SQLSTATE_DEADLOCK_DETECTED: &str = "40P01";
 
+/// Closed purpose labels stored in `apns_token_purpose` to separate regular alert
+/// push tokens from Live Activity push tokens atomically across workspaces (#7520).
+pub const APNS_TOKEN_PURPOSE_ALERT: &str = "alert";
+pub const APNS_TOKEN_PURPOSE_LIVE_ACTIVITY: &str = "live_activity";
+
+/// Atomically claim `(token_hash, apns_env)` for `purpose` without exposing other workspaces.
+pub const CLAIM_APNS_TOKEN_PURPOSE_SQL: &str = "\
+    INSERT INTO apns_token_purpose (workspace_id, token_hash, apns_env, purpose) \
+    VALUES ($1, sha256(convert_to($2, 'UTF8')), $3::push_env, $4) \
+    ON CONFLICT (token_hash, apns_env) DO NOTHING \
+    RETURNING purpose";
+
+/// Inspect whether an already-claimed `(token_hash, apns_env)` belongs to THIS workspace
+/// (FORCE RLS hides every other workspace, returning zero rows).
+pub const LOOKUP_APNS_TOKEN_PURPOSE_SQL: &str = "\
+    SELECT purpose \
+      FROM apns_token_purpose \
+     WHERE workspace_id = $1 \
+       AND token_hash = sha256(convert_to($2, 'UTF8')) \
+       AND apns_env = $3::push_env";
+
+/// Token-rotation UPDATE for Case 1: preserves `session_id`, `selected_at`, and `expires_at`,
+/// requires matching `session_id`, active `ended_at IS NULL`, and unexpired `expires_at > now()`.
+pub const ROTATE_LIVE_ACTIVITY_TOKEN_SQL_PREFIX: &str = "\
+    UPDATE live_activity_registration \
+       SET activity_push_token = $3, \
+           token_hash = sha256(convert_to($3, 'UTF8')), \
+           token_suffix = right($3, 8), \
+           apns_topic = $4, \
+           last_confirmed_at = now(), \
+           updated_at = now() \
+     WHERE workspace_id = $1 \
+       AND id = $2 \
+       AND session_id = $5 \
+       AND ended_at IS NULL \
+       AND expires_at > now() \
+    RETURNING ";
+
+/// Lazy TTL-expiry scrub when a late PUT arrives after `expires_at` before the sweep runs.
+const SCRUB_EXPIRED_LIVE_ACTIVITY_SQL: &str = "\
+    UPDATE live_activity_registration \
+       SET ended_at = now(), \
+           end_reason = 'ttl_expired', \
+           activity_push_token = NULL, \
+           token_hash = NULL, \
+           updated_at = now() \
+     WHERE workspace_id = $1 \
+       AND id = $2 \
+       AND ended_at IS NULL \
+       AND expires_at <= now()";
+
+/// Run visibility, requester (`ActiveRunScope::Mine`), DM history floor, and non-terminal query.
+/// Takes `FOR SHARE OF c, vm` to serialize with channel archive, leave, removal, and DM leave (R3).
+pub const UPSERT_RUN_VISIBILITY_SQL: &str = "\
+    SELECT r.channel_id, \
+           r.agent_member_id, \
+           r.status::text AS status, \
+           ( \
+             EXISTS (SELECT 1 FROM message tm \
+                      WHERE tm.workspace_id = r.workspace_id \
+                        AND tm.id = r.trigger_message_id \
+                        AND tm.author_member_id = $2 \
+                        AND (vm.history_from_seq IS NULL OR tm.seq >= vm.history_from_seq)) \
+             OR EXISTS (SELECT 1 FROM audit_log al \
+                         WHERE al.workspace_id = r.workspace_id \
+                           AND al.run_id = r.id \
+                           AND al.action = 'agent.work.queued' \
+                           AND al.actor_member_id = $2) \
+           ) AS is_requester \
+      FROM agent_run r \
+      JOIN channel c \
+        ON c.workspace_id = r.workspace_id \
+       AND c.id = r.channel_id \
+       AND c.archived_at IS NULL \
+      JOIN membership vm \
+        ON vm.workspace_id = r.workspace_id \
+       AND vm.channel_id = r.channel_id \
+       AND vm.member_id = $2 \
+       AND vm.left_at IS NULL \
+     WHERE r.workspace_id = $1 \
+       AND r.id = $3 \
+       AND ( \
+         r.trigger_message_id IS NULL \
+         OR EXISTS ( \
+           SELECT 1 FROM message tm_vis \
+            WHERE tm_vis.workspace_id = r.workspace_id \
+              AND tm_vis.id = r.trigger_message_id \
+              AND (vm.history_from_seq IS NULL OR tm_vis.seq >= vm.history_from_seq) \
+         ) \
+       ) \
+       FOR SHARE OF c, vm";
+
 /// Audit actions written for Live Activity lifecycle mutations.
 pub const AUDIT_LIVE_ACTIVITY_REGISTERED: &str = "live_activity.registered";
 pub const AUDIT_LIVE_ACTIVITY_REGISTERED_SCHEMA: &str = "momo.live_activity.registered.v1";
@@ -385,6 +477,13 @@ pub enum LiveActivityRejection {
     /// Requested `activityId` was already closed (`ended_at IS NOT NULL`)
     /// (409 `activity_already_ended`).
     ActivityAlreadyEnded,
+    /// Requested `activityId` passed its 8h TTL (`expires_at <= now()`); the expired
+    /// row has been scrubbed (`end_reason = 'ttl_expired'`, token cleared) and the
+    /// renewal is rejected (409 `activity_already_ended`).
+    ActivityExpired,
+    /// Requested `activityId` belongs to a different session lineage (403 `forbidden`,
+    /// zero writes; rotation never transfers an activity across sessions).
+    SessionMismatch,
     /// Requested `activityId` is already bound to a different `runId`
     /// (409 `activity_run_mismatch`).
     ActivityRunMismatch,
@@ -392,6 +491,109 @@ pub enum LiveActivityRejection {
     /// workspace/member/device) OR with a regular alert `push_token`
     /// (409 `live_activity_token_conflict`, opaque single response).
     TokenConflict,
+}
+
+/// Pure decision verifying that a locked iOS device currently holds an active regular
+/// `push_token` registration matching `requested_env` (and optional server `configured_apns_env`).
+///
+/// A revoked/dormant device (`active_device_envs.is_empty()`) MUST re-register via
+/// `POST /devices` before any new Live Activity can be attached (ADR-0204 증보 8 R5).
+pub fn check_active_device_env(
+    active_device_envs: &[String],
+    configured_apns_env: Option<&str>,
+    requested_env: &str,
+) -> Result<(), LiveActivityRejection> {
+    if active_device_envs.is_empty() {
+        return Err(LiveActivityRejection::DeviceNotFound);
+    }
+    if let Some(expected_env) = configured_apns_env {
+        if expected_env != requested_env {
+            return Err(LiveActivityRejection::ApnsEnvMismatch);
+        }
+    }
+    if !active_device_envs.iter().any(|e| e == requested_env) {
+        return Err(LiveActivityRejection::ApnsEnvMismatch);
+    }
+    Ok(())
+}
+
+/// Pure decision for the atomic `apns_token_purpose` claim.
+///
+/// * `inserted_purpose == Some(expected_purpose)` — fresh claim succeeded.
+/// * `inserted_purpose == None` and `visible_workspace_purpose == Some(expected_purpose)` —
+///   already claimed for the SAME purpose in THIS workspace (idempotent re-register/rotation).
+/// * `visible_workspace_purpose == Some(other)` — same workspace, opposite purpose (`alert` vs
+///   `live_activity`) -> conflict.
+/// * `visible_workspace_purpose == None` — claimed in ANOTHER workspace (hidden by FORCE RLS) ->
+///   conflict (opaque, indistinguishable from same-workspace conflict).
+pub fn evaluate_token_purpose_claim(
+    inserted_purpose: Option<&str>,
+    visible_workspace_purpose: Option<&str>,
+    expected_purpose: &str,
+) -> Result<(), LiveActivityRejection> {
+    if inserted_purpose == Some(expected_purpose) {
+        return Ok(());
+    }
+    if visible_workspace_purpose == Some(expected_purpose) {
+        return Ok(());
+    }
+    Err(LiveActivityRejection::TokenConflict)
+}
+
+/// Snapshot of an existing `(workspace_id, device_id, activity_id)` row used to decide
+/// rotation vs rejection without ever mutating across session lineages or past TTL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExistingActivitySnapshot<'a> {
+    pub run_id: Uuid,
+    pub session_id: Uuid,
+    pub apns_env: &'a str,
+    pub ended: bool,
+    pub expired: bool,
+}
+
+/// Outcome of evaluating an existing `(workspace_id, device_id, activity_id)` row on `PUT`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExistingActivityDecision {
+    /// Same active, unexpired activity in the same session lineage, run, and APNs env.
+    Rotate,
+    /// Row is already closed (`ended_at IS NOT NULL`): reject with zero writes.
+    AlreadyEnded,
+    /// Row belongs to a different session lineage: reject with 403 and zero writes.
+    SessionMismatch,
+    /// Row passed `expires_at` (`ended_at IS NULL` ∧ `expires_at <= now()`): scrub and reject.
+    ExpiredNeedsScrub,
+    /// Activity is bound to a different `run_id`.
+    RunMismatch,
+    /// Activity is bound to a different `apns_env`.
+    EnvMismatch,
+}
+
+/// Pure decision for Case 1–3 when `(workspace_id, device_id, activity_id)` already exists.
+///
+/// Checks `ended` first, then `session_id` (so another session lineage never causes any write
+/// or transfers ownership), then `expired` (8h TTL cap), then `run_id`, then `apns_env`.
+pub fn evaluate_existing_activity(
+    existing: &ExistingActivitySnapshot<'_>,
+    caller_session_id: Uuid,
+    requested_run_id: Uuid,
+    requested_env: &str,
+) -> ExistingActivityDecision {
+    if existing.ended {
+        return ExistingActivityDecision::AlreadyEnded;
+    }
+    if existing.session_id != caller_session_id {
+        return ExistingActivityDecision::SessionMismatch;
+    }
+    if existing.expired {
+        return ExistingActivityDecision::ExpiredNeedsScrub;
+    }
+    if existing.run_id != requested_run_id {
+        return ExistingActivityDecision::RunMismatch;
+    }
+    if existing.apns_env != requested_env {
+        return ExistingActivityDecision::EnvMismatch;
+    }
+    ExistingActivityDecision::Rotate
 }
 
 /// Failures that always abort and roll back the database transaction.
@@ -652,13 +854,71 @@ async fn lock_live_session_in_tx(
     }
 }
 
+/// Atomically claim `(token_hash, apns_env)` in `apns_token_purpose` for `expected_purpose`
+/// (`"alert"` or `"live_activity"`). Shared by `device::register_device` and
+/// `live_activity::upsert_live_activity_in_tx` so concurrent same- or cross-workspace
+/// registrations serialize on `PRIMARY KEY (token_hash, apns_env)` without reading other
+/// workspaces' rows (FORCE RLS).
+pub(crate) async fn claim_apns_token_purpose_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    normalized_token: &str,
+    apns_env: &str,
+    expected_purpose: &str,
+) -> Result<Result<(), LiveActivityRejection>, LiveActivityError> {
+    let inserted: Option<String> = sqlx::query_scalar(CLAIM_APNS_TOKEN_PURPOSE_SQL)
+        .bind(workspace_id)
+        .bind(normalized_token)
+        .bind(apns_env)
+        .bind(expected_purpose)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(classify_write_error)?;
+
+    let visible: Option<String> = if inserted.is_some() {
+        None
+    } else {
+        sqlx::query_scalar(LOOKUP_APNS_TOKEN_PURPOSE_SQL)
+            .bind(workspace_id)
+            .bind(normalized_token)
+            .bind(apns_env)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(DbError::from)?
+    };
+
+    Ok(evaluate_token_purpose_claim(
+        inserted.as_deref(),
+        visible.as_deref(),
+        expected_purpose,
+    ))
+}
+
+async fn is_regular_push_token_in_workspace_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    normalized_token: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM push_token \
+            WHERE workspace_id = $1 AND apns_token = $2 \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(normalized_token)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Evict the oldest active registrations beyond `LIVE_ACTIVITY_MEMBER_MAX_ACTIVE`,
-/// sparing `keep_id`. Clears `activity_push_token = NULL` immediately.
+/// sparing `keep_id`. Clears `activity_push_token = NULL` and `token_hash = NULL` immediately.
 const EVICT_OLDEST_MEMBER_LIVE_ACTIVITIES_SQL: &str = "\
     UPDATE live_activity_registration \
        SET ended_at = now(), \
            end_reason = 'replaced', \
            activity_push_token = NULL, \
+           token_hash = NULL, \
            updated_at = now() \
      WHERE workspace_id = $1 \
        AND id IN ( \
@@ -713,12 +973,8 @@ pub async fn upsert_live_activity_in_tx(
         return Ok(Err(rej));
     }
 
-    // 4. APNs environment match (server config + active iOS push_token env on this device).
-    if let Some(expected_env) = configured_apns_env {
-        if expected_env != input.apns_env {
-            return Ok(Err(LiveActivityRejection::ApnsEnvMismatch));
-        }
-    }
+    // 4. Require an active iOS push_token registration on this locked device and enforce
+    //    APNs environment match (server config + active iOS push_token env; ADR-0204 R5).
     let active_device_envs: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT env::text \
            FROM push_token \
@@ -733,62 +989,22 @@ pub async fn upsert_live_activity_in_tx(
     .fetch_all(&mut *conn)
     .await
     .map_err(DbError::from)?;
-    if !active_device_envs.is_empty() && !active_device_envs.iter().any(|e| e == &input.apns_env) {
-        return Ok(Err(LiveActivityRejection::ApnsEnvMismatch));
+    if let Err(rej) =
+        check_active_device_env(&active_device_envs, configured_apns_env, &input.apns_env)
+    {
+        return Ok(Err(rej));
     }
 
-    // 5. Reject regular alert push tokens submitted as activity tokens (#7520 AC 1).
-    let is_regular_push_token: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM push_token \
-            WHERE workspace_id = $1 AND apns_token = $2 \
-         )",
-    )
-    .bind(workspace_id)
-    .bind(&input.activity_push_token)
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(DbError::from)?;
-    if is_regular_push_token {
-        return Ok(Err(LiveActivityRejection::TokenConflict));
-    }
-
-    // 6. Run visibility (unarchived channel + active membership), requester (ActiveRunScope::Mine),
-    //    and non-terminal check (R6). Order prevents non-member/non-requester existence oracles.
-    let run_row = sqlx::query(
-        "SELECT r.channel_id, \
-                r.agent_member_id, \
-                r.status::text AS status, \
-                ( \
-                  EXISTS (SELECT 1 FROM message tm \
-                           WHERE tm.workspace_id = r.workspace_id \
-                             AND tm.id = r.trigger_message_id \
-                             AND tm.author_member_id = $2) \
-                  OR EXISTS (SELECT 1 FROM audit_log al \
-                              WHERE al.workspace_id = r.workspace_id \
-                                AND al.run_id = r.id \
-                                AND al.action = 'agent.work.queued' \
-                                AND al.actor_member_id = $2) \
-                ) AS is_requester \
-           FROM agent_run r \
-           JOIN channel c \
-             ON c.workspace_id = r.workspace_id \
-            AND c.id = r.channel_id \
-            AND c.archived_at IS NULL \
-           JOIN membership vm \
-             ON vm.workspace_id = r.workspace_id \
-            AND vm.channel_id = r.channel_id \
-            AND vm.member_id = $2 \
-            AND vm.left_at IS NULL \
-          WHERE r.workspace_id = $1 \
-            AND r.id = $3",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .bind(input.run_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(DbError::from)?;
+    // 5. Run visibility (unarchived channel + active membership + DM history floor),
+    //    requester (ActiveRunScope::Mine), and non-terminal check (R3, R6).
+    //    `FOR SHARE OF c, vm` serializes with channel archive/leave/removal/DM-leave.
+    let run_row = sqlx::query(UPSERT_RUN_VISIBILITY_SQL)
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(input.run_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(classify_lock_error)?;
 
     let Some(run_row) = run_row else {
         return Ok(Err(LiveActivityRejection::RunNotFound));
@@ -809,9 +1025,10 @@ pub async fn upsert_live_activity_in_tx(
         return Ok(Err(LiveActivityRejection::RunAlreadyFinished));
     }
 
-    // 7. Inspect existing row for `(workspace_id, device_id, activity_id)` (Cases 1–3).
+    // 6. Inspect existing row for `(workspace_id, device_id, activity_id)` (Cases 1–3).
     let existing_activity = sqlx::query(
-        "SELECT id, run_id, apns_env::text AS apns_env, ended_at \
+        "SELECT id, run_id, session_id, apns_env::text AS apns_env, ended_at, \
+                (expires_at <= now()) AS is_expired \
            FROM live_activity_registration \
           WHERE workspace_id = $1 \
             AND device_id = $2 \
@@ -827,37 +1044,66 @@ pub async fn upsert_live_activity_in_tx(
     if let Some(existing) = existing_activity {
         let existing_id: Uuid = existing.try_get("id").map_err(DbError::from)?;
         let existing_run_id: Uuid = existing.try_get("run_id").map_err(DbError::from)?;
+        let existing_session_id: Uuid = existing.try_get("session_id").map_err(DbError::from)?;
         let existing_env: String = existing.try_get("apns_env").map_err(DbError::from)?;
         let existing_ended_at: Option<DateTime<Utc>> =
             existing.try_get("ended_at").map_err(DbError::from)?;
+        let is_expired: bool = existing.try_get("is_expired").map_err(DbError::from)?;
 
-        // Case 3: closed activity cannot be resurrected by a late PUT (R4).
-        if existing_ended_at.is_some() {
-            return Ok(Err(LiveActivityRejection::ActivityAlreadyEnded));
-        }
-        // Case 2: activityId cannot be rebound to another run.
-        if existing_run_id != input.run_id {
-            return Ok(Err(LiveActivityRejection::ActivityRunMismatch));
-        }
-        // Case 2b: activityId cannot change APNs environment.
-        if existing_env != input.apns_env {
-            return Ok(Err(LiveActivityRejection::ApnsEnvMismatch));
+        let snapshot = ExistingActivitySnapshot {
+            run_id: existing_run_id,
+            session_id: existing_session_id,
+            apns_env: &existing_env,
+            ended: existing_ended_at.is_some(),
+            expired: is_expired,
+        };
+        match evaluate_existing_activity(&snapshot, session_id, input.run_id, &input.apns_env) {
+            ExistingActivityDecision::AlreadyEnded => {
+                return Ok(Err(LiveActivityRejection::ActivityAlreadyEnded));
+            }
+            ExistingActivityDecision::SessionMismatch => {
+                return Ok(Err(LiveActivityRejection::SessionMismatch));
+            }
+            ExistingActivityDecision::ExpiredNeedsScrub => {
+                sqlx::query(SCRUB_EXPIRED_LIVE_ACTIVITY_SQL)
+                    .bind(workspace_id)
+                    .bind(existing_id)
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(classify_write_error)?;
+                return Ok(Err(LiveActivityRejection::ActivityExpired));
+            }
+            ExistingActivityDecision::RunMismatch => {
+                return Ok(Err(LiveActivityRejection::ActivityRunMismatch));
+            }
+            ExistingActivityDecision::EnvMismatch => {
+                return Ok(Err(LiveActivityRejection::ApnsEnvMismatch));
+            }
+            ExistingActivityDecision::Rotate => {}
         }
 
-        // Case 1: idempotent repeat or token rotation on the same active activity.
-        // Preserves `selected_at` and `expires_at` (8h cap is never extended).
+        // Atomically claim token purpose before rotating (blocks cross-workspace & concurrent alert mix).
+        if let Err(rej) = claim_apns_token_purpose_in_tx(
+            conn,
+            workspace_id,
+            &input.activity_push_token,
+            &input.apns_env,
+            APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+        )
+        .await?
+        {
+            return Ok(Err(rej));
+        }
+        if is_regular_push_token_in_workspace_in_tx(conn, workspace_id, &input.activity_push_token)
+            .await?
+        {
+            return Ok(Err(LiveActivityRejection::TokenConflict));
+        }
+
+        // Case 1: idempotent repeat or token rotation on the same active, unexpired activity
+        // in the SAME session lineage. Preserves `session_id`, `selected_at`, and `expires_at`.
         let updated_row = sqlx::query(&format!(
-            "UPDATE live_activity_registration \
-                SET activity_push_token = $3, \
-                    token_suffix = right($3, 8), \
-                    apns_topic = $4, \
-                    session_id = $5, \
-                    last_confirmed_at = now(), \
-                    updated_at = now() \
-              WHERE workspace_id = $1 \
-                AND id = $2 \
-                AND ended_at IS NULL \
-             RETURNING {LIVE_ACTIVITY_RECORD_COLS}"
+            "{ROTATE_LIVE_ACTIVITY_TOKEN_SQL_PREFIX}{LIVE_ACTIVITY_RECORD_COLS}"
         ))
         .bind(workspace_id)
         .bind(existing_id)
@@ -894,35 +1140,56 @@ pub async fn upsert_live_activity_in_tx(
         }));
     }
 
+    // 7. Atomically claim token purpose BEFORE touching any existing active registration on this
+    //    device, so a rejected conflict leaves any current Live Activity completely intact.
+    if let Err(rej) = claim_apns_token_purpose_in_tx(
+        conn,
+        workspace_id,
+        &input.activity_push_token,
+        &input.apns_env,
+        APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+    )
+    .await?
+    {
+        return Ok(Err(rej));
+    }
+    if is_regular_push_token_in_workspace_in_tx(conn, workspace_id, &input.activity_push_token)
+        .await?
+    {
+        return Ok(Err(LiveActivityRejection::TokenConflict));
+    }
+
     // 8. Case 4: atomically close any previous active Live Activity on this device
     //    before inserting the new one so `live_activity_device_active_uniq` stays clean.
-    let replaced_count = sqlx::query(
+    //    Already-expired rows close with `ttl_expired` rather than `replaced`.
+    let closed_reasons: Vec<String> = sqlx::query_scalar(
         "UPDATE live_activity_registration \
             SET ended_at = now(), \
-                end_reason = 'replaced', \
+                end_reason = CASE WHEN expires_at <= now() THEN 'ttl_expired' ELSE 'replaced' END, \
                 activity_push_token = NULL, \
+                token_hash = NULL, \
                 updated_at = now() \
           WHERE workspace_id = $1 \
             AND device_id = $2 \
-            AND ended_at IS NULL",
+            AND ended_at IS NULL \
+         RETURNING end_reason",
     )
     .bind(workspace_id)
     .bind(device_id)
-    .execute(&mut *conn)
+    .fetch_all(&mut *conn)
     .await
-    .map_err(classify_write_error)?
-    .rows_affected();
-    let replaced_previous = replaced_count > 0;
+    .map_err(classify_write_error)?;
+    let replaced_previous = closed_reasons.iter().any(|r| r == "replaced");
 
-    // 9. Insert new active registration row.
+    // 9. Insert new active registration row (storing both raw token and SHA-256 `token_hash`).
     let inserted_row = sqlx::query(&format!(
         "INSERT INTO live_activity_registration \
            (workspace_id, device_id, member_id, session_id, run_id, channel_id, \
-            activity_id, activity_push_token, token_suffix, apns_env, apns_topic, \
+            activity_id, activity_push_token, token_hash, token_suffix, apns_env, apns_topic, \
             selected_at, last_confirmed_at, expires_at) \
          VALUES \
            ($1, $2, $3, $4, $5, $6, \
-            $7, $8, right($8, 8), $9::push_env, $10, \
+            $7, $8, sha256(convert_to($8, 'UTF8')), right($8, 8), $9::push_env, $10, \
             now(), now(), now() + make_interval(secs => $11::double precision)) \
          RETURNING {LIVE_ACTIVITY_RECORD_COLS}"
     ))
@@ -1154,6 +1421,7 @@ pub async fn delete_live_activity_in_tx(
             SET ended_at = now(), \
                 end_reason = 'stopped_by_user', \
                 activity_push_token = NULL, \
+                token_hash = NULL, \
                 updated_at = now() \
           WHERE workspace_id = $1 \
             AND id = $2 \
@@ -1279,7 +1547,16 @@ pub async fn resolve_live_activity_status_in_tx(
               LIMIT 1 \
            ) ap ON true \
           WHERE r.workspace_id = $1 \
-            AND r.id = $3",
+            AND r.id = $3 \
+            AND ( \
+              r.trigger_message_id IS NULL \
+              OR EXISTS ( \
+                SELECT 1 FROM message tm_vis \
+                 WHERE tm_vis.workspace_id = r.workspace_id \
+                   AND tm_vis.id = r.trigger_message_id \
+                   AND (vm.history_from_seq IS NULL OR tm_vis.seq >= vm.history_from_seq) \
+              ) \
+            )",
     )
     .bind(workspace_id)
     .bind(viewer_member_id)
@@ -1377,6 +1654,7 @@ const END_SESSION_LIVE_ACTIVITIES_SQL: &str = "\
        SET ended_at = now(), \
            end_reason = 'session_ended', \
            activity_push_token = NULL, \
+           token_hash = NULL, \
            updated_at = now() \
      WHERE workspace_id = $1 \
        AND member_id = $2 \
@@ -1388,6 +1666,7 @@ const END_MEMBER_LIVE_ACTIVITIES_SQL: &str = "\
        SET ended_at = now(), \
            end_reason = 'session_ended', \
            activity_push_token = NULL, \
+           token_hash = NULL, \
            updated_at = now() \
      WHERE workspace_id = $1 \
        AND member_id = $2 \
@@ -1398,6 +1677,7 @@ const END_DEVICE_LIVE_ACTIVITIES_SQL: &str = "\
        SET ended_at = now(), \
            end_reason = 'device_revoked', \
            activity_push_token = NULL, \
+           token_hash = NULL, \
            updated_at = now() \
      WHERE workspace_id = $1 \
        AND device_id = $2 \
@@ -1408,6 +1688,7 @@ const END_CHANNEL_MEMBER_LIVE_ACTIVITIES_SQL: &str = "\
        SET ended_at = now(), \
            end_reason = 'permission_revoked', \
            activity_push_token = NULL, \
+           token_hash = NULL, \
            updated_at = now() \
      WHERE workspace_id = $1 \
        AND channel_id = $2 \
@@ -1419,6 +1700,7 @@ const END_CHANNEL_LIVE_ACTIVITIES_SQL: &str = "\
        SET ended_at = now(), \
            end_reason = 'permission_revoked', \
            activity_push_token = NULL, \
+           token_hash = NULL, \
            updated_at = now() \
      WHERE workspace_id = $1 \
        AND channel_id = $2 \
@@ -1782,6 +2064,10 @@ mod tests {
                 "{name} SQL must clear activity_push_token = NULL"
             );
             assert!(
+                sql.contains("token_hash = NULL"),
+                "{name} SQL must clear token_hash = NULL"
+            );
+            assert!(
                 sql.contains("ended_at IS NULL"),
                 "{name} SQL must guard ended_at IS NULL"
             );
@@ -1814,6 +2100,188 @@ mod tests {
         assert!(
             !LIVE_ACTIVITY_RECORD_COLS.contains("activity_push_token"),
             "LIVE_ACTIVITY_RECORD_COLS must carry token_suffix only"
+        );
+    }
+
+    /// High 1 (R5): a revoked/dormant device with zero active push tokens must be
+    /// rejected before re-registration, while an actively registered matching env succeeds.
+    #[test]
+    fn high1_revoked_device_without_active_push_token_is_rejected() {
+        assert_eq!(
+            check_active_device_env(&[], None, "production"),
+            Err(LiveActivityRejection::DeviceNotFound),
+            "revoked device with zero active push tokens must be rejected"
+        );
+        assert_eq!(
+            check_active_device_env(&[], Some("production"), "sandbox"),
+            Err(LiveActivityRejection::DeviceNotFound),
+            "revoked device must fail as DeviceNotFound even if env differs"
+        );
+        assert_eq!(
+            check_active_device_env(&["sandbox".to_string()], None, "production"),
+            Err(LiveActivityRejection::ApnsEnvMismatch),
+            "active device with mismatched env must be rejected"
+        );
+        assert_eq!(
+            check_active_device_env(&["production".to_string()], Some("sandbox"), "production"),
+            Err(LiveActivityRejection::ApnsEnvMismatch),
+            "server apns_env mismatch must be rejected"
+        );
+        assert_eq!(
+            check_active_device_env(
+                &["production".to_string()],
+                Some("production"),
+                "production"
+            ),
+            Ok(()),
+            "re-registered active device with matching env must succeed"
+        );
+    }
+
+    /// High 2: atomic `apns_token_purpose` claim rejects cross-workspace and opposite-purpose
+    /// collisions while permitting fresh claims and same-workspace idempotent repeats.
+    #[test]
+    fn high2_token_purpose_claim_blocks_cross_workspace_and_opposite_purpose_mix() {
+        // Fresh live_activity claim succeeds.
+        assert_eq!(
+            evaluate_token_purpose_claim(
+                Some(APNS_TOKEN_PURPOSE_LIVE_ACTIVITY),
+                None,
+                APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+            ),
+            Ok(())
+        );
+        // Same-workspace idempotent live_activity repeat succeeds (per-activity uniq arbitrates).
+        assert_eq!(
+            evaluate_token_purpose_claim(
+                None,
+                Some(APNS_TOKEN_PURPOSE_LIVE_ACTIVITY),
+                APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+            ),
+            Ok(())
+        );
+        // Same-workspace regular alert token submitted as activity token -> TokenConflict.
+        assert_eq!(
+            evaluate_token_purpose_claim(
+                None,
+                Some(APNS_TOKEN_PURPOSE_ALERT),
+                APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+            ),
+            Err(LiveActivityRejection::TokenConflict)
+        );
+        // Other-workspace token (hidden by FORCE RLS: inserted=None, visible=None) -> TokenConflict.
+        assert_eq!(
+            evaluate_token_purpose_claim(None, None, APNS_TOKEN_PURPOSE_LIVE_ACTIVITY),
+            Err(LiveActivityRejection::TokenConflict)
+        );
+        // Reverse direction: alert registration attempting to claim a live_activity or foreign token.
+        assert_eq!(
+            evaluate_token_purpose_claim(
+                None,
+                Some(APNS_TOKEN_PURPOSE_LIVE_ACTIVITY),
+                APNS_TOKEN_PURPOSE_ALERT,
+            ),
+            Err(LiveActivityRejection::TokenConflict)
+        );
+        assert_eq!(
+            evaluate_token_purpose_claim(None, None, APNS_TOKEN_PURPOSE_ALERT),
+            Err(LiveActivityRejection::TokenConflict)
+        );
+        // Same-workspace alert re-registration succeeds.
+        assert_eq!(
+            evaluate_token_purpose_claim(
+                None,
+                Some(APNS_TOKEN_PURPOSE_ALERT),
+                APNS_TOKEN_PURPOSE_ALERT,
+            ),
+            Ok(())
+        );
+    }
+
+    /// High 3 & Medium 2: rotation must reject other session lineages without mutating
+    /// `session_id`, and must reject expired rows (> 8h TTL) without writing a new token.
+    #[test]
+    fn high3_and_medium2_rotation_preserves_session_lineage_and_blocks_expired_rows() {
+        let run_a = Uuid::from_u128(0x101);
+        let run_b = Uuid::from_u128(0x102);
+        let sess_1 = Uuid::from_u128(0x201);
+        let sess_2 = Uuid::from_u128(0x202);
+
+        let active = ExistingActivitySnapshot {
+            run_id: run_a,
+            session_id: sess_1,
+            apns_env: "production",
+            ended: false,
+            expired: false,
+        };
+        assert_eq!(
+            evaluate_existing_activity(&active, sess_1, run_a, "production"),
+            ExistingActivityDecision::Rotate,
+            "same lineage active unexpired activity rotates"
+        );
+        assert_eq!(
+            evaluate_existing_activity(&active, sess_2, run_a, "production"),
+            ExistingActivityDecision::SessionMismatch,
+            "different session lineage must be rejected without transferring session_id"
+        );
+        assert_eq!(
+            evaluate_existing_activity(&active, sess_1, run_b, "production"),
+            ExistingActivityDecision::RunMismatch
+        );
+        assert_eq!(
+            evaluate_existing_activity(&active, sess_1, run_a, "sandbox"),
+            ExistingActivityDecision::EnvMismatch
+        );
+
+        let expired = ExistingActivitySnapshot {
+            expired: true,
+            ..active
+        };
+        assert_eq!(
+            evaluate_existing_activity(&expired, sess_1, run_a, "production"),
+            ExistingActivityDecision::ExpiredNeedsScrub,
+            "expired activity must be scrubbed and rejected instead of renewed"
+        );
+        assert_eq!(
+            evaluate_existing_activity(&expired, sess_2, run_a, "production"),
+            ExistingActivityDecision::SessionMismatch,
+            "different session lineage must be rejected with zero writes even on expired row"
+        );
+
+        let ended = ExistingActivitySnapshot {
+            ended: true,
+            ..active
+        };
+        assert_eq!(
+            evaluate_existing_activity(&ended, sess_1, run_a, "production"),
+            ExistingActivityDecision::AlreadyEnded
+        );
+
+        // SQL guard: rotation UPDATE must NEVER overwrite `session_id` in SET, and MUST guard
+        // `session_id = $5`, `ended_at IS NULL`, and `expires_at > now()` in WHERE.
+        let (set_clause, where_clause) = ROTATE_LIVE_ACTIVITY_TOKEN_SQL_PREFIX
+            .split_once("WHERE")
+            .expect("rotation SQL has SET and WHERE");
+        assert!(
+            !set_clause.contains("session_id"),
+            "rotation SET clause must never overwrite session_id: {set_clause}"
+        );
+        assert!(
+            where_clause.contains("session_id = $5")
+                && where_clause.contains("ended_at IS NULL")
+                && where_clause.contains("expires_at > now()"),
+            "rotation WHERE clause must guard session_id, ended_at IS NULL, and expires_at > now(): {where_clause}"
+        );
+        assert!(
+            SCRUB_EXPIRED_LIVE_ACTIVITY_SQL.contains("end_reason = 'ttl_expired'")
+                && SCRUB_EXPIRED_LIVE_ACTIVITY_SQL.contains("activity_push_token = NULL")
+                && SCRUB_EXPIRED_LIVE_ACTIVITY_SQL.contains("token_hash = NULL"),
+            "expired scrub SQL must set ttl_expired and clear raw token + hash"
+        );
+        assert!(
+            UPSERT_RUN_VISIBILITY_SQL.contains("FOR SHARE OF c, vm")
+                && UPSERT_RUN_VISIBILITY_SQL.contains("history_from_seq"),
+            "run visibility SQL must share-lock channel/membership and enforce DM history_from_seq"
         );
     }
 }

@@ -349,10 +349,17 @@ fn map_rejection(rejection: LiveActivityRejection) -> ApiError {
             CODE_RUN_ALREADY_FINISHED,
             "agent run has already finished",
         ),
-        LiveActivityRejection::ActivityAlreadyEnded => ApiError::coded(
-            StatusCode::CONFLICT,
-            CODE_ACTIVITY_ALREADY_ENDED,
-            "live activity has already ended",
+        LiveActivityRejection::ActivityAlreadyEnded | LiveActivityRejection::ActivityExpired => {
+            ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_ACTIVITY_ALREADY_ENDED,
+                "live activity has already ended",
+            )
+        }
+        LiveActivityRejection::SessionMismatch => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            CODE_FORBIDDEN,
+            "live activity belongs to another session",
         ),
         LiveActivityRejection::ActivityRunMismatch => ApiError::coded(
             StatusCode::CONFLICT,
@@ -428,6 +435,21 @@ async fn resolve_job_leased_in_tx(
         .is_some_and(|f| f.leased))
 }
 
+/// Build the per-(workspace, caller, device) rate-limit key so another member's
+/// rejected requests cannot exhaust the device owner's budget.
+pub fn live_activity_rate_limit_key(
+    workspace_id: Uuid,
+    member_id: Uuid,
+    device_id: Uuid,
+) -> String {
+    format!("la:{workspace_id}:{member_id}:{device_id}")
+}
+
+enum PutTxOutcome {
+    Upserted { created: bool, dto: LiveActivityDto },
+    ExpiredScrubbed,
+}
+
 // ---------------------------------------------------------------------------
 // PUT /v1/workspaces/{ws}/devices/{device}/live-activity
 // ---------------------------------------------------------------------------
@@ -445,8 +467,10 @@ pub async fn put(
     let device_id = parse_uuid_param(&device, "invalid device id")?;
     let input = parse_put_body(&body, &state.apns_ios_bundle_id)?;
 
-    // Per-device rate limit (ADR-0204 LA1-3: default 20/min).
-    let rate_key = format!("la:{workspace_id}:{device_id}");
+    let member_id = principal.member_id;
+
+    // Per-(caller, device) rate limit (ADR-0204 LA1-3: default 20/min).
+    let rate_key = live_activity_rate_limit_key(workspace_id, member_id, device_id);
     let verdict = state.live_activity_rate_limiter.check(
         &rate_key,
         LIVE_ACTIVITY_PUT_RATE_LIMIT,
@@ -461,11 +485,10 @@ pub async fn put(
         .with_retry_after(verdict.retry_after_seconds));
     }
 
-    let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
     let configured_apns_env = state.apns_env.clone();
 
-    let (created, dto) = settle_tx(
+    let tx_outcome = settle_tx(
         "live_activity.put",
         with_tenant_tx_prelude(
             &state.pool,
@@ -474,7 +497,7 @@ pub async fn put(
             |_conn| Box::pin(async move { Ok(()) }),
             move |conn| {
                 Box::pin(async move {
-                    let outcome = upsert_live_activity_in_tx(
+                    let outcome = match upsert_live_activity_in_tx(
                         conn,
                         workspace_id,
                         member_id,
@@ -485,7 +508,14 @@ pub async fn put(
                     )
                     .await
                     .map_err(TxFailure::from)?
-                    .map_err(|rej| TxFailure::Api(map_rejection(rej)))?;
+                    {
+                        Ok(outcome) => outcome,
+                        // Commit the lazy `ttl_expired` token scrub without storing the new token.
+                        Err(LiveActivityRejection::ActivityExpired) => {
+                            return Ok(PutTxOutcome::ExpiredScrubbed);
+                        }
+                        Err(rej) => return Err(TxFailure::Api(map_rejection(rej))),
+                    };
 
                     let job_leased = resolve_job_leased_in_tx(
                         conn,
@@ -519,12 +549,22 @@ pub async fn put(
                         last_confirmed_at_ms,
                         outcome.replaced_previous,
                     );
-                    Ok((outcome.created, dto))
+                    Ok(PutTxOutcome::Upserted {
+                        created: outcome.created,
+                        dto,
+                    })
                 })
             },
         )
         .await,
     )?;
+
+    let (created, dto) = match tx_outcome {
+        PutTxOutcome::Upserted { created, dto } => (created, dto),
+        PutTxOutcome::ExpiredScrubbed => {
+            return Err(map_rejection(LiveActivityRejection::ActivityExpired));
+        }
+    };
 
     let status = if created {
         StatusCode::CREATED
@@ -820,5 +860,53 @@ mod tests {
         ] {
             assert!(!inner.contains_key(forbidden), "forbidden key {forbidden}");
         }
+    }
+
+    #[test]
+    fn rate_limit_key_isolates_callers_so_other_members_cannot_exhaust_owner_quota() {
+        let ws = Uuid::from_u128(1);
+        let owner = Uuid::from_u128(2);
+        let attacker = Uuid::from_u128(3);
+        let device = Uuid::from_u128(4);
+
+        let owner_key = live_activity_rate_limit_key(ws, owner, device);
+        let attacker_key = live_activity_rate_limit_key(ws, attacker, device);
+        assert_ne!(
+            owner_key, attacker_key,
+            "different callers targeting the same device must use separate rate-limit buckets"
+        );
+
+        let limiter = crate::rate_limit::SlidingWindowRateLimiter::new();
+        let window = Duration::from_secs(LIVE_ACTIVITY_PUT_RATE_WINDOW_SECS);
+        for _ in 0..LIVE_ACTIVITY_PUT_RATE_LIMIT {
+            assert!(
+                limiter
+                    .check(&attacker_key, LIVE_ACTIVITY_PUT_RATE_LIMIT, window)
+                    .allowed
+            );
+        }
+        assert!(
+            !limiter
+                .check(&attacker_key, LIVE_ACTIVITY_PUT_RATE_LIMIT, window)
+                .allowed,
+            "attacker must be rate-limited after exhausting own bucket"
+        );
+        assert!(
+            limiter
+                .check(&owner_key, LIVE_ACTIVITY_PUT_RATE_LIMIT, window)
+                .allowed,
+            "device owner's bucket must remain untouched after attacker's rejected requests"
+        );
+    }
+
+    #[test]
+    fn session_mismatch_and_expired_rejections_map_to_closed_codes() {
+        let mismatch = map_rejection(LiveActivityRejection::SessionMismatch);
+        assert_eq!(mismatch.status, StatusCode::FORBIDDEN);
+        assert_eq!(mismatch.code, Some(CODE_FORBIDDEN));
+
+        let expired = map_rejection(LiveActivityRejection::ActivityExpired);
+        assert_eq!(expired.status, StatusCode::CONFLICT);
+        assert_eq!(expired.code, Some(CODE_ACTIVITY_ALREADY_ENDED));
     }
 }

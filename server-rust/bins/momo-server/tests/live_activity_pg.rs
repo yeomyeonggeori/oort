@@ -13,14 +13,14 @@ use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_push::{
     expected_live_activity_topic, AUDIT_LIVE_ACTIVITY_REGISTERED, AUDIT_LIVE_ACTIVITY_UNREGISTERED,
-    DEFAULT_IOS_BUNDLE_ID,
+    DEFAULT_IOS_BUNDLE_ID, LIVE_ACTIVITY_PUT_RATE_LIMIT,
 };
 use momo_server::routes::live_activity::{
     CODE_ACTIVITY_ALREADY_ENDED, CODE_ACTIVITY_RUN_MISMATCH, CODE_APNS_ENV_MISMATCH,
     CODE_DEVICE_PLATFORM_NOT_IOS, CODE_FORBIDDEN, CODE_INVALID_REQUEST,
     CODE_LIVE_ACTIVITY_DISABLED, CODE_LIVE_ACTIVITY_REQUESTER_ONLY,
-    CODE_LIVE_ACTIVITY_TOKEN_CONFLICT, CODE_NOT_FOUND, CODE_RUN_ALREADY_FINISHED,
-    CODE_TOKEN_REVOKED,
+    CODE_LIVE_ACTIVITY_TOKEN_CONFLICT, CODE_NOT_FOUND, CODE_RATE_LIMITED,
+    CODE_RUN_ALREADY_FINISHED, CODE_TOKEN_REVOKED,
 };
 use momo_server::AppState;
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
@@ -38,6 +38,7 @@ struct World {
 struct Person {
     ws: Uuid,
     id: Uuid,
+    email: String,
     token: String,
     refresh_token: String,
 }
@@ -108,8 +109,47 @@ impl World {
         Person {
             ws,
             id,
+            email,
             token: body["accessToken"].as_str().unwrap().to_string(),
             refresh_token: body["refreshToken"].as_str().unwrap().to_string(),
+        }
+    }
+
+    async fn login_new_session(&self, person: &Person) -> Person {
+        let resp = self
+            .http
+            .post(format!("{}/v1/auth/login", self.base))
+            .json(&json!({
+                "workspace": person.ws.to_string(),
+                "email": person.email,
+                "password": TEST_PASSWORD,
+            }))
+            .send()
+            .await
+            .expect("second login");
+        assert_eq!(resp.status().as_u16(), 200, "second login must succeed");
+        let body: Value = resp.json().await.expect("second login json");
+        Person {
+            token: body["accessToken"].as_str().unwrap().to_string(),
+            refresh_token: body["refreshToken"].as_str().unwrap().to_string(),
+            ..person.clone()
+        }
+    }
+
+    async fn refresh_session(&self, person: &Person) -> Person {
+        let resp = self
+            .http
+            .post(format!("{}/v1/auth/refresh", self.base))
+            .json(&json!({ "refreshToken": person.refresh_token }))
+            .send()
+            .await
+            .expect("refresh");
+        assert_eq!(resp.status().as_u16(), 200, "refresh must succeed");
+        let body: Value = resp.json().await.expect("refresh json");
+        Person {
+            token: body["accessToken"].as_str().unwrap().to_string(),
+            refresh_token: body["refreshToken"].as_str().unwrap().to_string(),
+            ..person.clone()
         }
     }
 
@@ -152,16 +192,15 @@ impl World {
         .expect("seat member");
     }
 
-    async fn register_device(
+    async fn try_register_device(
         &self,
         person: &Person,
         device_id: Uuid,
         platform: &str,
         apns_token: &str,
         env: &str,
-    ) {
-        let resp = self
-            .http
+    ) -> reqwest::Response {
+        self.http
             .post(format!("{}/v1/workspaces/{}/devices", self.base, person.ws))
             .bearer_auth(&person.token)
             .json(&json!({
@@ -173,7 +212,20 @@ impl World {
             }))
             .send()
             .await
-            .expect("register device");
+            .expect("register device")
+    }
+
+    async fn register_device(
+        &self,
+        person: &Person,
+        device_id: Uuid,
+        platform: &str,
+        apns_token: &str,
+        env: &str,
+    ) {
+        let resp = self
+            .try_register_device(person, device_id, platform, apns_token, env)
+            .await;
         assert!(
             matches!(resp.status().as_u16(), 200 | 201),
             "device register failed: {}",
@@ -639,7 +691,23 @@ async fn la_t1_auth_device_workspace_requester_and_regular_push_token_rejection(
     assert_eq!(body["liveActivity"]["status"], "queued");
     assert_eq!(body["liveActivity"]["replacedPrevious"], true);
 
-    // Audit rows must never contain raw tokens.
+    // Audit rows must actually exist AND never contain raw tokens (Medium 4).
+    let total_audit: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 \
+            AND action IN ($2, $3)",
+    )
+    .bind(ws_a)
+    .bind(AUDIT_LIVE_ACTIVITY_REGISTERED)
+    .bind(AUDIT_LIVE_ACTIVITY_UNREGISTERED)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert!(
+        total_audit >= 2,
+        "expected at least 2 live activity audit rows, got {total_audit}"
+    );
+
     let leaked_audit: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_log \
           WHERE workspace_id = $1 \
@@ -675,9 +743,11 @@ async fn la_t2_rls_force_cross_workspace_isolation_and_opaque_token_conflict() {
 
     let dev_a = Uuid::new_v4();
     let dev_b = Uuid::new_v4();
-    w.register_device(&alice, dev_a, "ios", &hex_token(0x41), "production")
+    let alert_token_a = hex_token(0x41);
+    let alert_token_b = hex_token(0x42);
+    w.register_device(&alice, dev_a, "ios", &alert_token_a, "production")
         .await;
-    w.register_device(&bob, dev_b, "ios", &hex_token(0x42), "production")
+    w.register_device(&bob, dev_b, "ios", &alert_token_b, "production")
         .await;
     let run_a = w
         .seed_mention_run(ws_a, ch_a, agent_a, alice.id, "running")
@@ -687,6 +757,7 @@ async fn la_t2_rls_force_cross_workspace_isolation_and_opaque_token_conflict() {
         .await;
     let topic = expected_live_activity_topic(DEFAULT_IOS_BUNDLE_ID);
     let shared_token = hex_token(0x43);
+    let bob_valid_token = hex_token(0x44);
 
     // Workspace A registers `shared_token`.
     let resp = w
@@ -705,7 +776,25 @@ async fn la_t2_rls_force_cross_workspace_isolation_and_opaque_token_conflict() {
         .await;
     assert_eq!(resp.status().as_u16(), 201);
 
-    // Workspace B attempting to register the same active token gets opaque 409 live_activity_token_conflict.
+    // Workspace B registers its own valid activity token -> 201 Created.
+    let resp_b_ok = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-rls-b-live",
+                "activityPushToken": bob_valid_token,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(resp_b_ok.status().as_u16(), 201);
+
+    // Workspace B attempting to register Workspace A's active activity token gets opaque 409,
+    // leaks zero raw token, and preserves Bob's existing active Live Activity.
     let resp = w
         .put_la(
             &bob.token,
@@ -721,10 +810,124 @@ async fn la_t2_rls_force_cross_workspace_isolation_and_opaque_token_conflict() {
         )
         .await;
     assert_eq!(resp.status().as_u16(), 409);
-    let conflict_body: Value = resp.json().await.unwrap();
+    let conflict_text = resp.text().await.unwrap();
+    assert!(!conflict_text.contains(&shared_token));
+    let conflict_body: Value = serde_json::from_str(&conflict_text).unwrap();
     assert_eq!(
         conflict_body["error"]["code"],
         CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+
+    // High 2: Workspace B attempting to register Workspace A's REGULAR alert push_token as a
+    // Live Activity token must fail with the EXACT same opaque 409 response and preserve Bob's
+    // existing active Live Activity!
+    let cross_alert_resp = w
+        .put_la(
+            &bob.token,
+            ws_b,
+            dev_b,
+            &json!({
+                "runId": run_b,
+                "activityId": "act-rls-b-cross-alert",
+                "activityPushToken": alert_token_a,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(cross_alert_resp.status().as_u16(), 409);
+    let cross_alert_text = cross_alert_resp.text().await.unwrap();
+    assert!(!cross_alert_text.contains(&alert_token_a));
+    let cross_alert_body: Value = serde_json::from_str(&cross_alert_text).unwrap();
+    assert_eq!(
+        cross_alert_body["error"]["code"],
+        CODE_LIVE_ACTIVITY_TOKEN_CONFLICT
+    );
+    assert_eq!(
+        cross_alert_body["error"]["message"], conflict_body["error"]["message"],
+        "cross-workspace alert conflict must be indistinguishable from activity conflict"
+    );
+
+    // Bob's existing active Live Activity must remain untouched after both rejected conflicts.
+    let bob_after_conflicts: Value = w
+        .get_la(&bob.token, ws_b, dev_b)
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        bob_after_conflicts["liveActivity"]["activityId"],
+        "act-rls-b-live"
+    );
+
+    // High 2 reverse direction: submitting Workspace A's Live Activity token as a regular alert
+    // push_token (in Workspace B or Workspace A) must fail with 409 and preserve Alice's activity.
+    let rev_cross = w
+        .try_register_device(&bob, Uuid::new_v4(), "ios", &shared_token, "production")
+        .await;
+    assert_eq!(rev_cross.status().as_u16(), 409);
+    let rev_same = w
+        .try_register_device(&alice, Uuid::new_v4(), "ios", &shared_token, "production")
+        .await;
+    assert_eq!(rev_same.status().as_u16(), 409);
+    let alice_still_live: Value = w
+        .get_la(&alice.token, ws_a, dev_a)
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(alice_still_live["liveActivity"]["activityId"], "act-rls-a");
+
+    // High 2 concurrency: racing regular POST /devices and PUT /live-activity with the SAME
+    // token across workspaces (and within one workspace) must never let both succeed.
+    let race_cross_token = hex_token(0x45);
+    let race_dev_b = Uuid::new_v4();
+    let race_cross_body = json!({
+        "runId": run_a,
+        "activityId": "act-race-cross",
+        "activityPushToken": race_cross_token,
+        "apnsEnv": "production",
+        "apnsTopic": topic,
+    });
+    let (r_dev_cross, r_la_cross) = tokio::join!(
+        w.try_register_device(&bob, race_dev_b, "ios", &race_cross_token, "production"),
+        w.put_la(&alice.token, ws_a, dev_a, &race_cross_body)
+    );
+    let s1 = r_dev_cross.status().as_u16();
+    let s2 = r_la_cross.status().as_u16();
+    let ok_cross = usize::from(matches!(s1, 200 | 201)) + usize::from(matches!(s2, 200 | 201));
+    assert_eq!(
+        ok_cross, 1,
+        "exactly one side may win cross-workspace alert vs activity race (got dev={s1}, la={s2})"
+    );
+    assert!(
+        s1 == 409 || s2 == 409,
+        "the losing side of alert vs activity race must get 409 (got dev={s1}, la={s2})"
+    );
+
+    let race_same_token = hex_token(0x46);
+    let race_dev_a = Uuid::new_v4();
+    let race_same_body = json!({
+        "runId": run_a,
+        "activityId": "act-race-same",
+        "activityPushToken": race_same_token,
+        "apnsEnv": "production",
+        "apnsTopic": topic,
+    });
+    let (r_dev_same, r_la_same) = tokio::join!(
+        w.try_register_device(&alice, race_dev_a, "ios", &race_same_token, "production"),
+        w.put_la(&alice.token, ws_a, dev_a, &race_same_body)
+    );
+    let s3 = r_dev_same.status().as_u16();
+    let s4 = r_la_same.status().as_u16();
+    let ok_same = usize::from(matches!(s3, 200 | 201)) + usize::from(matches!(s4, 200 | 201));
+    assert_eq!(
+        ok_same, 1,
+        "exactly one side may win same-workspace alert vs activity race (got dev={s3}, la={s4})"
+    );
+    assert!(
+        s3 == 409 || s4 == 409,
+        "the losing side of same-workspace race must get 409 (got dev={s3}, la={s4})"
     );
 
     // Cross-workspace GET / DELETE via API: 0 successes.
@@ -972,6 +1175,100 @@ async fn la_t3_idempotency_rotation_replacement_late_old_activity_and_repeated_d
         remaining_tokens, 0,
         "after repeated DELETE there must be 0 active rows and 0 lingering raw tokens"
     );
+
+    // 9. Medium 2: expired (> 8h TTL) activity cannot be renewed even before sweep runs, and
+    //    its raw token + hash are scrubbed (`ttl_expired`, new token never stored).
+    let exp_init_token = hex_token(0x56);
+    let exp_rot_before = hex_token(0x57);
+    let exp_rot_after = hex_token(0x58);
+    let r_exp_new = w
+        .put_la(
+            &alice.token,
+            ws,
+            dev,
+            &json!({
+                "runId": run_a,
+                "activityId": "act-ttl",
+                "activityPushToken": exp_init_token,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_exp_new.status().as_u16(), 201);
+
+    // Before expiry: rotation succeeds (200 OK).
+    let r_before = w
+        .put_la(
+            &alice.token,
+            ws,
+            dev,
+            &json!({
+                "runId": run_a,
+                "activityId": "act-ttl",
+                "activityPushToken": exp_rot_before,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_before.status().as_u16(), 200);
+
+    // Simulate > 8h elapsed before notifier sweep runs.
+    sqlx::query(
+        "UPDATE live_activity_registration \
+            SET expires_at = now() - interval '1 second' \
+          WHERE workspace_id = $1 AND device_id = $2 AND activity_id = 'act-ttl'",
+    )
+    .bind(ws)
+    .bind(dev)
+    .execute(&w.su)
+    .await
+    .unwrap();
+
+    // GET hides expired row.
+    let g_exp: Value = w.get_la(&alice.token, ws, dev).await.json().await.unwrap();
+    assert!(g_exp["liveActivity"].is_null());
+
+    // PUT on expired activity is rejected with 409 activity_already_ended, scrubs old token,
+    // and never stores `exp_rot_after`.
+    let r_after = w
+        .put_la(
+            &alice.token,
+            ws,
+            dev,
+            &json!({
+                "runId": run_a,
+                "activityId": "act-ttl",
+                "activityPushToken": exp_rot_after,
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_after.status().as_u16(), 409);
+    assert_eq!(
+        r_after.json::<Value>().await.unwrap()["error"]["code"],
+        CODE_ACTIVITY_ALREADY_ENDED
+    );
+
+    let (end_reason, raw_tok, tok_hash): (Option<String>, Option<String>, Option<Vec<u8>>) =
+        sqlx::query_as(
+            "SELECT end_reason, activity_push_token, token_hash \
+               FROM live_activity_registration \
+              WHERE workspace_id = $1 AND device_id = $2 AND activity_id = 'act-ttl'",
+        )
+        .bind(ws)
+        .bind(dev)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(end_reason.as_deref(), Some("ttl_expired"));
+    assert!(
+        raw_tok.is_none(),
+        "expired row must scrub activity_push_token"
+    );
+    assert!(tok_hash.is_none(), "expired row must scrub token_hash");
 }
 
 #[tokio::test]
@@ -1123,16 +1420,27 @@ async fn la_t5_session_device_and_channel_revocation_hooks() {
     let w = World::boot(true, None).await;
     let ws = w.workspace("la-revoke").await;
     let alice = w.human(ws, "Alice", "owner").await;
+    let bob = w.human(ws, "Bob", "member").await;
     let agent = w.agent(ws, "Agent").await;
     let ch = w.channel(ws, "general", "public", false).await;
-    w.seat(ws, ch, alice.id, "owner").await;
+    let ch_leave = w.channel(ws, "leave-room", "public", false).await;
+    let ch_kick = w.channel(ws, "kick-room", "public", false).await;
+    let ch_archive = w.channel(ws, "archive-room", "public", false).await;
+    let ch_dm = w.channel(ws, "dm-room", "dm", false).await;
+    for c in [ch, ch_leave, ch_kick, ch_archive, ch_dm] {
+        w.seat(ws, c, alice.id, "owner").await;
+        w.seat(ws, c, bob.id, "member").await;
+    }
     let dev = Uuid::new_v4();
+    let bob_dev = Uuid::new_v4();
     w.register_device(&alice, dev, "ios", &hex_token(0x70), "production")
+        .await;
+    w.register_device(&bob, bob_dev, "ios", &hex_token(0x7a), "production")
         .await;
     let run = w.seed_mention_run(ws, ch, agent, alice.id, "running").await;
     let topic = expected_live_activity_topic(DEFAULT_IOS_BUNDLE_ID);
 
-    // Register, then revoke device -> Live Activity closed (`device_revoked`, token NULL).
+    // 1. Register, then revoke device -> Live Activity closed (`device_revoked`, token NULL).
     let r = w
         .put_la(
             &alice.token,
@@ -1160,36 +1468,26 @@ async fn la_t5_session_device_and_channel_revocation_hooks() {
     let g: Value = w.get_la(&alice.token, ws, dev).await.json().await.unwrap();
     assert!(g["liveActivity"].is_null());
 
-    // Re-register device & Live Activity, then logout -> session_end closes Live Activity (`session_ended`, token NULL).
-    w.register_device(&alice, dev, "ios", &hex_token(0x70), "production")
-        .await;
-    let r2 = w
-        .put_la(
-            &alice.token,
-            ws,
-            dev,
-            &json!({
-                "runId": run,
-                "activityId": "act-logout",
-                "activityPushToken": hex_token(0x72),
-                "apnsEnv": "production",
-                "apnsTopic": topic,
-            }),
-        )
-        .await;
-    assert_eq!(r2.status().as_u16(), 201);
-
-    let logout = w
-        .http
-        .post(format!("{}/v1/auth/logout", w.base))
-        .bearer_auth(&alice.token)
-        .json(&json!({ "refreshToken": alice.refresh_token }))
-        .send()
-        .await
-        .unwrap();
-    assert!(matches!(logout.status().as_u16(), 200 | 204));
-
-    let active_after_logout: i64 = sqlx::query_scalar(
+    // High 1 (R5): BEFORE re-registering the revoked device, a brand-new unseen activityId
+    // MUST be rejected (404 not_found) with 0 active rows in DB.
+    let pending_body = json!({
+        "runId": run,
+        "activityId": "act-after-revoke",
+        "activityPushToken": hex_token(0x72),
+        "apnsEnv": "production",
+        "apnsTopic": topic,
+    });
+    let r_while_revoked = w.put_la(&alice.token, ws, dev, &pending_body).await;
+    assert_eq!(
+        r_while_revoked.status().as_u16(),
+        404,
+        "PUT on a revoked device before re-registration must be rejected"
+    );
+    assert_eq!(
+        r_while_revoked.json::<Value>().await.unwrap()["error"]["code"],
+        CODE_NOT_FOUND
+    );
+    let active_while_revoked: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM live_activity_registration \
           WHERE workspace_id = $1 AND device_id = $2 \
             AND (ended_at IS NULL OR activity_push_token IS NOT NULL)",
@@ -1199,10 +1497,371 @@ async fn la_t5_session_device_and_channel_revocation_hooks() {
     .fetch_one(&w.su)
     .await
     .unwrap();
+    assert_eq!(
+        active_while_revoked, 0,
+        "revoked device must hold 0 active rows and 0 raw tokens"
+    );
+
+    // High 1 contrast: AFTER re-registering the device, the EXACT same request succeeds (201)!
+    w.register_device(&alice, dev, "ios", &hex_token(0x70), "production")
+        .await;
+    let r2 = w.put_la(&alice.token, ws, dev, &pending_body).await;
+    assert_eq!(r2.status().as_u16(), 201);
+
+    // 2. High 3: Session lineage preservation across rotation & logout.
+    let original_session_id: Uuid = sqlx::query_scalar(
+        "SELECT session_id FROM live_activity_registration \
+          WHERE workspace_id = $1 AND device_id = $2 AND activity_id = 'act-after-revoke'",
+    )
+    .bind(ws)
+    .bind(dev)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+
+    // Same lineage after token refresh -> rotation succeeds (200 OK), session_id preserved.
+    let alice_refreshed = w.refresh_session(&alice).await;
+    let rot_same = w
+        .put_la(
+            &alice_refreshed.token,
+            ws,
+            dev,
+            &json!({
+                "runId": run,
+                "activityId": "act-after-revoke",
+                "activityPushToken": hex_token(0x73),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(rot_same.status().as_u16(), 200);
+    assert_eq!(
+        rot_same.json::<Value>().await.unwrap()["liveActivity"]["tokenSuffix"],
+        "00000073"
+    );
+
+    // Different login lineage of the SAME human -> rotation rejected (403 forbidden), zero DB change!
+    let alice_other_session = w.login_new_session(&alice).await;
+    let rot_other = w
+        .put_la(
+            &alice_other_session.token,
+            ws,
+            dev,
+            &json!({
+                "runId": run,
+                "activityId": "act-after-revoke",
+                "activityPushToken": hex_token(0x74),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(
+        rot_other.status().as_u16(),
+        403,
+        "rotation from a different session lineage must be rejected"
+    );
+    assert_eq!(
+        rot_other.json::<Value>().await.unwrap()["error"]["code"],
+        CODE_FORBIDDEN
+    );
+    let (sess_after_attempt, suffix_after_attempt): (Uuid, String) = sqlx::query_as(
+        "SELECT session_id, token_suffix FROM live_activity_registration \
+          WHERE workspace_id = $1 AND device_id = $2 AND activity_id = 'act-after-revoke'",
+    )
+    .bind(ws)
+    .bind(dev)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        sess_after_attempt, original_session_id,
+        "rejected cross-session rotation must not overwrite session_id"
+    );
+    assert_eq!(
+        suffix_after_attempt, "00000073",
+        "rejected cross-session rotation must not overwrite token"
+    );
+
+    // Logout original lineage -> session_end closes Live Activity (`session_ended`, token & hash NULL).
+    let logout = w
+        .http
+        .post(format!("{}/v1/auth/logout", w.base))
+        .bearer_auth(&alice_refreshed.token)
+        .json(&json!({ "refreshToken": alice_refreshed.refresh_token }))
+        .send()
+        .await
+        .unwrap();
+    assert!(matches!(logout.status().as_u16(), 200 | 204));
+
+    let active_after_logout: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM live_activity_registration \
+          WHERE workspace_id = $1 AND device_id = $2 \
+            AND (ended_at IS NULL OR activity_push_token IS NOT NULL OR token_hash IS NOT NULL)",
+    )
+    .bind(ws)
+    .bind(dev)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
     assert_eq!(active_after_logout, 0);
 
     // Calling GET with revoked session token -> 401.
-    let after_logout_get = w.get_la(&alice.token, ws, dev).await;
+    let after_logout_get = w.get_la(&alice_refreshed.token, ws, dev).await;
     assert_eq!(after_logout_get.status().as_u16(), 401);
     let _ = CODE_TOKEN_REVOKED;
+
+    // 3. Medium 3: Bob exhausting rate limit against Alice's device must NOT block Alice!
+    //    Re-register Alice's device under her still-live second session first.
+    w.register_device(
+        &alice_other_session,
+        dev,
+        "ios",
+        &hex_token(0x70),
+        "production",
+    )
+    .await;
+    for i in 0..(LIVE_ACTIVITY_PUT_RATE_LIMIT + 2) {
+        let resp = w
+            .put_la(
+                &bob.token,
+                ws,
+                dev,
+                &json!({
+                    "runId": run,
+                    "activityId": format!("act-bob-spam-{i}"),
+                    "activityPushToken": hex_token(0x80),
+                    "apnsEnv": "production",
+                    "apnsTopic": topic,
+                }),
+            )
+            .await;
+        if i < LIVE_ACTIVITY_PUT_RATE_LIMIT {
+            assert_eq!(resp.status().as_u16(), 403);
+        } else {
+            assert_eq!(resp.status().as_u16(), 429);
+            assert_eq!(
+                resp.json::<Value>().await.unwrap()["error"]["code"],
+                CODE_RATE_LIMITED
+            );
+        }
+    }
+    let alice_after_bob_spam = w
+        .put_la(
+            &alice_other_session.token,
+            ws,
+            dev,
+            &json!({
+                "runId": run,
+                "activityId": "act-alice-unblocked",
+                "activityPushToken": hex_token(0x75),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(
+        alice_after_bob_spam.status().as_u16(),
+        201,
+        "owner's PUT must succeed immediately after another member's rejected spam"
+    );
+
+    // 4. Medium 4: Channel leave, member removal, channel archive, and DM leave revocation hooks.
+    // 4a. Channel leave (`DELETE .../channels/{ch_leave}/members/me`) by Bob.
+    let bob_leave_run = w
+        .seed_mention_run(ws, ch_leave, agent, bob.id, "running")
+        .await;
+    let r_leave_reg = w
+        .put_la(
+            &bob.token,
+            ws,
+            bob_dev,
+            &json!({
+                "runId": bob_leave_run,
+                "activityId": "act-ch-leave",
+                "activityPushToken": hex_token(0x76),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_leave_reg.status().as_u16(), 201);
+    let leave_resp = w
+        .http
+        .delete(format!(
+            "{}/v1/workspaces/{ws}/channels/{ch_leave}/members/me",
+            w.base
+        ))
+        .bearer_auth(&bob.token)
+        .send()
+        .await
+        .unwrap();
+    assert!(matches!(leave_resp.status().as_u16(), 200 | 204));
+    let left_remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM live_activity_registration \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+            AND (ended_at IS NULL OR activity_push_token IS NOT NULL OR token_hash IS NOT NULL)",
+    )
+    .bind(ws)
+    .bind(ch_leave)
+    .bind(bob.id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(left_remaining, 0, "channel leave must close and scrub LA");
+
+    // 4b. Member removal (`DELETE .../channels/{ch_kick}/members/{bob}`) by Alice.
+    let bob_kick_run = w
+        .seed_mention_run(ws, ch_kick, agent, bob.id, "running")
+        .await;
+    let r_kick_reg = w
+        .put_la(
+            &bob.token,
+            ws,
+            bob_dev,
+            &json!({
+                "runId": bob_kick_run,
+                "activityId": "act-ch-kick",
+                "activityPushToken": hex_token(0x77),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_kick_reg.status().as_u16(), 201);
+    let kick_resp = w
+        .http
+        .delete(format!(
+            "{}/v1/workspaces/{ws}/channels/{ch_kick}/members/{}",
+            w.base, bob.id
+        ))
+        .bearer_auth(&alice_other_session.token)
+        .send()
+        .await
+        .unwrap();
+    assert!(matches!(kick_resp.status().as_u16(), 200 | 204));
+    let kicked_remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM live_activity_registration \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+            AND (ended_at IS NULL OR activity_push_token IS NOT NULL OR token_hash IS NOT NULL)",
+    )
+    .bind(ws)
+    .bind(ch_kick)
+    .bind(bob.id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        kicked_remaining, 0,
+        "member removal must close and scrub LA"
+    );
+
+    // 4c. Channel archive (`POST .../channels/{ch_archive}/archive`) by Alice.
+    let bob_arch_run = w
+        .seed_mention_run(ws, ch_archive, agent, bob.id, "running")
+        .await;
+    let r_arch_reg = w
+        .put_la(
+            &bob.token,
+            ws,
+            bob_dev,
+            &json!({
+                "runId": bob_arch_run,
+                "activityId": "act-ch-archive",
+                "activityPushToken": hex_token(0x78),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_arch_reg.status().as_u16(), 201);
+    let arch_resp = w
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/channels/{ch_archive}/archive",
+            w.base
+        ))
+        .bearer_auth(&alice_other_session.token)
+        .send()
+        .await
+        .unwrap();
+    assert!(matches!(arch_resp.status().as_u16(), 200 | 204));
+    let arch_remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM live_activity_registration \
+          WHERE workspace_id = $1 AND channel_id = $2 \
+            AND (ended_at IS NULL OR activity_push_token IS NOT NULL OR token_hash IS NOT NULL)",
+    )
+    .bind(ws)
+    .bind(ch_archive)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(arch_remaining, 0, "channel archive must close and scrub LA");
+
+    // 4d. DM leave (`PUT .../channels/{ch_dm}/dm-leave`): raises `history_from_seq`,
+    //     closes active DM Live Activity, and blocks re-registering the hidden pre-leave run.
+    let bob_dm_run = w
+        .seed_mention_run(ws, ch_dm, agent, bob.id, "running")
+        .await;
+    let r_dm_reg = w
+        .put_la(
+            &bob.token,
+            ws,
+            bob_dev,
+            &json!({
+                "runId": bob_dm_run,
+                "activityId": "act-dm-leave",
+                "activityPushToken": hex_token(0x79),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(r_dm_reg.status().as_u16(), 201);
+    let dm_leave_resp = w
+        .http
+        .put(format!(
+            "{}/v1/workspaces/{ws}/channels/{ch_dm}/dm-leave",
+            w.base
+        ))
+        .bearer_auth(&bob.token)
+        .json(&json!({ "seenSeq": 10 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(dm_leave_resp.status().as_u16(), 204);
+    let dm_remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM live_activity_registration \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 \
+            AND (ended_at IS NULL OR activity_push_token IS NOT NULL OR token_hash IS NOT NULL)",
+    )
+    .bind(ws)
+    .bind(ch_dm)
+    .bind(bob.id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(dm_remaining, 0, "DM leave must close and scrub LA");
+
+    // Attempting to re-register the pre-leave DM run after DM leave must fail (404 not_found).
+    let r_dm_rereg = w
+        .put_la(
+            &bob.token,
+            ws,
+            bob_dev,
+            &json!({
+                "runId": bob_dm_run,
+                "activityId": "act-dm-after-leave",
+                "activityPushToken": hex_token(0x7b),
+                "apnsEnv": "production",
+                "apnsTopic": topic,
+            }),
+        )
+        .await;
+    assert_eq!(
+        r_dm_rereg.status().as_u16(),
+        404,
+        "pre-leave DM run hidden by history_from_seq must be rejected on PUT"
+    );
 }

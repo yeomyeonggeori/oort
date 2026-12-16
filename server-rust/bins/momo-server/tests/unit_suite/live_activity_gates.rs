@@ -1,20 +1,31 @@
-//! #7520 (ADR-0204 증보 8, LA-E1) — static/offline contract guards for Live Activity
-//! token registration and single status reduction.
+//! #7520 (ADR-0204 증보 8, LA-E1) — static/offline contract & security guards for
+//! Live Activity token registration, token purpose separation, session lineage
+//! preservation, and single status reduction.
 //!
 //! Guards:
 //! 1. `live-activity-registration-lockdown` block is byte-identical across
 //!    `infra/rust/sql/bootstrap_roles.sql`, `infra/rust/sql/bootstrap_runtime_roles.sql`,
-//!    and any landed `*_live_activity_registration.sql` migration.
-//! 2. `routes/live_activity.rs` enforces `MOMO_LIVE_ACTIVITY_ENABLED` switch,
-//!    `FullPersonSession`, `no_store_middleware`, `with_tenant_tx_prelude`,
-//!    4 KiB body limit, and never reads/echoes raw `activity_push_token`.
-//! 3. `docs/api/openapi.yaml` documents `PUT`/`GET`/`DELETE` on
-//!    `/v1/workspaces/{workspaceId}/devices/{deviceId}/live-activity`,
-//!    `Cache-Control: no-store`, `additionalProperties: false`, every status code
-//!    in `LiveActivityStatus`, and all 15 closed error codes in `routes::live_activity`.
+//!    and any landed `*_live_activity_registration.sql` migration, locking down BOTH
+//!    `live_activity_registration` and `apns_token_purpose`.
+//! 2. Migration bounds lock wait (`lock_timeout`), uses `NOT VALID` + `VALIDATE CONSTRAINT`
+//!    for parent FKs, stores SHA-256 `token_hash` (never raw token) in unique indexes,
+//!    and backfills `apns_token_purpose` from `push_token`.
+//! 3. Security review r1 High 1–3 & Medium 2–4 invariants:
+//!    - High 1 (R5): revoked/dormant device (0 active `push_token`s) is rejected until re-registered.
+//!    - High 2 (AC 1): `device.rs` and `live_activity.rs` both atomically claim `apns_token_purpose`
+//!      and reject cross-workspace & opposite-purpose collisions without cross-tenant raw reads.
+//!    - High 3 (ADR LA2-1/LA2-3/R1): rotation never overwrites `session_id` and rejects other
+//!      session lineages with zero writes.
+//!    - Medium 2: expired rows (`expires_at <= now()`) are scrubbed as `ttl_expired` and rejected.
+//!    - Medium 3: rate-limit key isolates callers per `(workspace, member, device)`.
+//!    - Medium 4: `UPSERT_RUN_VISIBILITY_SQL` takes `FOR SHARE OF c, vm` and enforces DM `history_from_seq`.
+//! 4. `docs/api/openapi.yaml` documents `PUT`/`GET`/`DELETE` on the exact Live Activity
+//!    path block and `LiveActivity*` schema block (scoped, not whole-file substring search).
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use uuid::Uuid;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -32,6 +43,32 @@ fn extract_marked_block<'a>(text: &'a str, begin: &str, end: &str, label: &str) 
         .find(end)
         .unwrap_or_else(|| panic!("{label}: missing marker `{end}`"));
     &tail[..stop + end.len()]
+}
+
+fn extract_yaml_section<'a>(text: &'a str, header: &str, indent: usize) -> &'a str {
+    let needle = format!("\n{}{header}", " ".repeat(indent));
+    let start = text
+        .find(&needle)
+        .unwrap_or_else(|| panic!("openapi.yaml missing section `{header}` at indent {indent}"))
+        + 1;
+    let body = &text[start..];
+    let mut end = body.len();
+    for (offset, line) in body.match_indices('\n') {
+        let rest = &body[offset + line.len()..];
+        if rest.is_empty() {
+            break;
+        }
+        let next_line = rest.split('\n').next().unwrap_or("");
+        if next_line.trim().is_empty() || next_line.trim_start().starts_with('#') {
+            continue;
+        }
+        let leading = next_line.bytes().take_while(|b| *b == b' ').count();
+        if leading <= indent {
+            end = offset + 1;
+            break;
+        }
+    }
+    &body[..end]
 }
 
 #[test]
@@ -57,7 +94,9 @@ fn live_activity_lockdown_block_is_identical_across_bootstrap_and_migration() {
         "bootstrap_roles.sql and bootstrap_runtime_roles.sql lockdown blocks must be byte-identical"
     );
     assert!(roles_block.contains("live_activity_registration"));
+    assert!(roles_block.contains("apns_token_purpose"));
     assert!(roles_block.contains("ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']"));
+    assert!(roles_block.contains("ARRAY['SELECT', 'INSERT']"));
     assert!(!roles_block.contains("BYPASSRLS"));
 
     let mut matched = 0;
@@ -73,12 +112,31 @@ fn live_activity_lockdown_block_is_identical_across_bootstrap_and_migration() {
                 roles_block, mig_block,
                 "migration {name} lockdown block must be byte-identical to bootstrap_roles.sql"
             );
+            assert!(mig_text.contains("set_config('lock_timeout'"));
+            assert!(mig_text.contains("NOT VALID"));
+            assert!(mig_text.contains("VALIDATE CONSTRAINT"));
             assert!(mig_text.contains("ENABLE ROW LEVEL SECURITY"));
             assert!(mig_text.contains("FORCE ROW LEVEL SECURITY"));
             assert!(mig_text.contains("app.workspace_id"));
             assert!(mig_text.contains("live_activity_device_active_uniq"));
             assert!(mig_text.contains("live_activity_device_activity_uniq"));
             assert!(mig_text.contains("live_activity_token_active_uniq"));
+            assert!(mig_text.contains("CREATE TABLE IF NOT EXISTS apns_token_purpose"));
+            assert!(mig_text.contains("PRIMARY KEY (token_hash, apns_env)"));
+            assert!(mig_text.contains("FROM push_token"));
+            // Unique index must key on SHA-256 `token_hash`, never raw `activity_push_token`,
+            // so PG unique-violation DETAIL logs cannot expose raw tokens.
+            let uniq_idx = extract_marked_block(
+                &mig_text,
+                "CREATE UNIQUE INDEX IF NOT EXISTS live_activity_token_active_uniq",
+                ";",
+                name,
+            );
+            assert!(
+                uniq_idx.contains("(token_hash, apns_env)")
+                    && !uniq_idx.contains("activity_push_token"),
+                "live_activity_token_active_uniq must index (token_hash, apns_env), not raw token: {uniq_idx}"
+            );
             assert!(!mig_text.contains("SECURITY DEFINER"));
         }
     }
@@ -100,12 +158,34 @@ fn live_activity_route_preserves_session_lock_no_store_and_revocation_hooks() {
         "with_tenant_tx_prelude",
         "LIVE_ACTIVITY_MAX_BODY_BYTES",
         "resolve_live_activity_status_in_tx",
+        "live_activity_rate_limit_key",
     ] {
         assert!(
             route_prod.contains(required),
             "routes/live_activity.rs missing `{required}`"
         );
     }
+
+    let device_src =
+        fs::read_to_string(root.join("server-rust/crates/momo-push/src/device.rs")).unwrap();
+    let device_prod = device_src
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap_or(&device_src);
+    assert!(
+        device_prod.contains("claim_apns_token_purpose_in_tx")
+            && device_prod.contains("APNS_TOKEN_PURPOSE_ALERT"),
+        "device.rs must atomically claim apns_token_purpose with APNS_TOKEN_PURPOSE_ALERT"
+    );
+
+    let la_src =
+        fs::read_to_string(root.join("server-rust/crates/momo-push/src/live_activity.rs")).unwrap();
+    let la_prod = la_src.split("#[cfg(test)]").next().unwrap_or(&la_src);
+    assert!(
+        la_prod.contains("claim_apns_token_purpose_in_tx")
+            && la_prod.contains("APNS_TOKEN_PURPOSE_LIVE_ACTIVITY"),
+        "live_activity.rs must atomically claim apns_token_purpose with APNS_TOKEN_PURPOSE_LIVE_ACTIVITY"
+    );
 
     let session_end_src =
         fs::read_to_string(root.join("server-rust/bins/momo-server/src/session_end.rs")).unwrap();
@@ -131,6 +211,95 @@ fn live_activity_route_preserves_session_lock_no_store_and_revocation_hooks() {
 }
 
 #[test]
+fn live_activity_security_r1_high_guards_hold() {
+    use momo_push::{
+        check_active_device_env, evaluate_existing_activity, evaluate_token_purpose_claim,
+        ExistingActivityDecision, ExistingActivitySnapshot, LiveActivityRejection,
+        APNS_TOKEN_PURPOSE_ALERT, APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+        ROTATE_LIVE_ACTIVITY_TOKEN_SQL_PREFIX, UPSERT_RUN_VISIBILITY_SQL,
+    };
+    use momo_server::routes::live_activity::live_activity_rate_limit_key;
+
+    // High 1: revoked/dormant device with zero active push_token rows must be rejected.
+    assert_eq!(
+        check_active_device_env(&[], None, "production"),
+        Err(LiveActivityRejection::DeviceNotFound)
+    );
+    assert_eq!(
+        check_active_device_env(&["production".to_string()], None, "production"),
+        Ok(())
+    );
+
+    // High 2: cross-workspace (RLS-hidden -> None) and opposite-purpose token claims must conflict.
+    assert_eq!(
+        evaluate_token_purpose_claim(None, None, APNS_TOKEN_PURPOSE_LIVE_ACTIVITY),
+        Err(LiveActivityRejection::TokenConflict)
+    );
+    assert_eq!(
+        evaluate_token_purpose_claim(
+            None,
+            Some(APNS_TOKEN_PURPOSE_ALERT),
+            APNS_TOKEN_PURPOSE_LIVE_ACTIVITY,
+        ),
+        Err(LiveActivityRejection::TokenConflict)
+    );
+    assert_eq!(
+        evaluate_token_purpose_claim(
+            None,
+            Some(APNS_TOKEN_PURPOSE_LIVE_ACTIVITY),
+            APNS_TOKEN_PURPOSE_ALERT,
+        ),
+        Err(LiveActivityRejection::TokenConflict)
+    );
+
+    // High 3 & Medium 2: rotation rejects other session lineage and expired rows, and SQL never overwrites session_id.
+    let run_id = Uuid::from_u128(1);
+    let sess_1 = Uuid::from_u128(10);
+    let sess_2 = Uuid::from_u128(20);
+    let snap = ExistingActivitySnapshot {
+        run_id,
+        session_id: sess_1,
+        apns_env: "production",
+        ended: false,
+        expired: false,
+    };
+    assert_eq!(
+        evaluate_existing_activity(&snap, sess_1, run_id, "production"),
+        ExistingActivityDecision::Rotate
+    );
+    assert_eq!(
+        evaluate_existing_activity(&snap, sess_2, run_id, "production"),
+        ExistingActivityDecision::SessionMismatch
+    );
+    let expired_snap = ExistingActivitySnapshot {
+        expired: true,
+        ..snap
+    };
+    assert_eq!(
+        evaluate_existing_activity(&expired_snap, sess_1, run_id, "production"),
+        ExistingActivityDecision::ExpiredNeedsScrub
+    );
+    let (set_part, where_part) = ROTATE_LIVE_ACTIVITY_TOKEN_SQL_PREFIX
+        .split_once("WHERE")
+        .expect("rotation SQL has SET and WHERE");
+    assert!(!set_part.contains("session_id"));
+    assert!(where_part.contains("session_id = $5"));
+    assert!(where_part.contains("expires_at > now()"));
+
+    // Medium 3: rate-limit key separates distinct callers targeting the same device.
+    let ws = Uuid::from_u128(100);
+    let dev = Uuid::from_u128(200);
+    assert_ne!(
+        live_activity_rate_limit_key(ws, Uuid::from_u128(1), dev),
+        live_activity_rate_limit_key(ws, Uuid::from_u128(2), dev)
+    );
+
+    // Medium 4: run visibility query locks channel & membership and respects DM history_from_seq.
+    assert!(UPSERT_RUN_VISIBILITY_SQL.contains("FOR SHARE OF c, vm"));
+    assert!(UPSERT_RUN_VISIBILITY_SQL.contains("history_from_seq"));
+}
+
+#[test]
 fn openapi_covers_live_activity_routes_statuses_and_all_closed_error_codes() {
     use momo_push::LiveActivityStatus;
     use momo_server::routes::live_activity as la;
@@ -138,24 +307,40 @@ fn openapi_covers_live_activity_routes_statuses_and_all_closed_error_codes() {
     let root = repo_root();
     let openapi = fs::read_to_string(root.join("docs/api/openapi.yaml")).unwrap();
 
-    for needle in [
+    // Scope assertions to the Live Activity path block and Live Activity component schemas
+    // so unrelated endpoints/schemas cannot mask omissions.
+    let path_block = extract_yaml_section(
+        &openapi,
         "/v1/workspaces/{workspaceId}/devices/{deviceId}/live-activity:",
+        2,
+    );
+    let status_schema = extract_yaml_section(&openapi, "LiveActivityStatus:", 4);
+    let put_req_schema = extract_yaml_section(&openapi, "PutLiveActivityRequest:", 4);
+    let dto_schema = extract_yaml_section(&openapi, "LiveActivityDto:", 4);
+    let put_resp_schema = extract_yaml_section(&openapi, "PutLiveActivityResponse:", 4);
+    let get_resp_schema = extract_yaml_section(&openapi, "GetLiveActivityResponse:", 4);
+    let del_resp_schema = extract_yaml_section(&openapi, "DeleteLiveActivityResponse:", 4);
+
+    for needle in [
         "operationId: putDeviceLiveActivity",
         "operationId: getDeviceLiveActivity",
         "operationId: deleteDeviceLiveActivity",
-        "PutLiveActivityRequest:",
-        "LiveActivityStatus:",
-        "LiveActivityDto:",
-        "PutLiveActivityResponse:",
-        "GetLiveActivityResponse:",
-        "DeleteLiveActivityResponse:",
         "Cache-Control",
         "no-store",
         "already_ended_or_replaced",
         "stopped_by_user",
     ] {
-        assert!(openapi.contains(needle), "openapi.yaml missing `{needle}`");
+        assert!(
+            path_block.contains(needle),
+            "Live Activity OpenAPI path block missing `{needle}`"
+        );
     }
+
+    assert!(put_req_schema.contains("additionalProperties: false"));
+    assert!(dto_schema.contains("additionalProperties: false"));
+    assert!(put_resp_schema.contains("LiveActivityDto"));
+    assert!(get_resp_schema.contains("nullable: true"));
+    assert!(del_resp_schema.contains("stopped_by_user"));
 
     for status in [
         LiveActivityStatus::Queued,
@@ -172,15 +357,15 @@ fn openapi_covers_live_activity_routes_statuses_and_all_closed_error_codes() {
     ] {
         let label = status.as_wire();
         assert!(
-            openapi.contains(label),
-            "openapi.yaml must document LiveActivityStatus `{label}`"
+            status_schema.contains(&format!("- {label}")),
+            "LiveActivityStatus schema must document `{label}`"
         );
     }
 
     for code in la::ALL_ERROR_CODES {
         assert!(
-            openapi.contains(code),
-            "openapi.yaml must document Live Activity error code `{code}`"
+            path_block.contains(code),
+            "Live Activity OpenAPI path block must document error code `{code}`"
         );
     }
 }

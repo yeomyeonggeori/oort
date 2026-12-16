@@ -611,6 +611,26 @@ pub async fn register_device(
                 .await?;
             }
 
+            // 3b) #7520 (ADR-0204 증보 8): atomically claim `(token_hash, env)` for regular
+            //     `alert` push notifications before writing `push_token`, blocking cross-workspace
+            //     and concurrent reuse of Live Activity tokens without reading other tenants.
+            crate::live_activity::claim_apns_token_purpose_in_tx(
+                conn,
+                workspace_id,
+                &registration.apns_token,
+                &registration.env,
+                crate::live_activity::APNS_TOKEN_PURPOSE_ALERT,
+            )
+            .await
+            .map_err(|err| match err {
+                crate::live_activity::LiveActivityError::Db(db) => PushError::Db(db),
+                crate::live_activity::LiveActivityError::TokenConflict
+                | crate::live_activity::LiveActivityError::ConcurrentUpdate => {
+                    PushError::RegistrationConflict
+                }
+            })?
+            .map_err(|_| PushError::RegistrationConflict)?;
+
             // 4) Rotate: invalidate every other still-active token on this
             //    (device, env) BEFORE upserting the incoming one. Rows are kept
             //    forever — push_dispatch_log references them.
