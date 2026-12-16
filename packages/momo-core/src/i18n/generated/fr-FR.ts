@@ -4510,6 +4510,904 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "externalWebhooks.common.attempts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tentative"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tentatives"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.channelLabel": [
+    {
+      "type": 0,
+      "value": "Canal cible"
+    }
+  ],
+  "externalWebhooks.common.destinationLabel": [
+    {
+      "type": 0,
+      "value": "Destination"
+    }
+  ],
+  "externalWebhooks.common.disabledReasonLabel": [
+    {
+      "type": 0,
+      "value": "Motif de pause"
+    }
+  ],
+  "externalWebhooks.common.durationMs": [
+    {
+      "type": 2,
+      "value": "ms",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ms"
+    }
+  ],
+  "externalWebhooks.common.eventsLabel": [
+    {
+      "type": 0,
+      "value": "Événements"
+    }
+  ],
+  "externalWebhooks.common.failureStreak": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " échec d'envoi consécutif"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " échecs d'envoi consécutifs"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.formatLabel": [
+    {
+      "type": 0,
+      "value": "Format d'envoi"
+    }
+  ],
+  "externalWebhooks.common.historyLimitHeading": [
+    {
+      "type": 0,
+      "value": "Historique récent (jusqu'à "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.common.httpStatus": [
+    {
+      "type": 0,
+      "value": "HTTP "
+    },
+    {
+      "type": 2,
+      "value": "status",
+      "style": null
+    }
+  ],
+  "externalWebhooks.common.modeLabel": [
+    {
+      "type": 0,
+      "value": "Format de réception"
+    }
+  ],
+  "externalWebhooks.common.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne. Affichage des derniers enregistrements reçus."
+    }
+  ],
+  "externalWebhooks.common.payloadBytes": [
+    {
+      "type": 2,
+      "value": "bytes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " B"
+    }
+  ],
+  "externalWebhooks.common.permissionDetail": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs de l'espace de travail peuvent consulter les adresses et notifications externes."
+    }
+  ],
+  "externalWebhooks.common.permissionHeadline": [
+    {
+      "type": 0,
+      "value": "Réservé aux propriétaires et administrateurs"
+    }
+  ],
+  "externalWebhooks.common.readonlyNote": [
+    {
+      "type": 0,
+      "value": "Sur mobile, vous pouvez uniquement consulter l'état et l'historique récent. Créez, modifiez, testez, copiez ou renvoyez sur le web ou le bureau."
+    }
+  ],
+  "externalWebhooks.common.redactedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " masqué"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " masqués"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "externalWebhooks.common.redeliveryBadge": [
+    {
+      "type": 0,
+      "value": "Renvoi"
+    }
+  ],
+  "externalWebhooks.common.scopeChannel": [
+    {
+      "type": 0,
+      "value": "Canaux sélectionnés"
+    }
+  ],
+  "externalWebhooks.common.scopeLabel": [
+    {
+      "type": 0,
+      "value": "Portée"
+    }
+  ],
+  "externalWebhooks.common.scopePrivateChannel": [
+    {
+      "type": 0,
+      "value": "Canal privé"
+    }
+  ],
+  "externalWebhooks.common.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "Tout l'espace (canaux publics)"
+    }
+  ],
+  "externalWebhooks.common.signalLinked": [
+    {
+      "type": 0,
+      "value": "Signal lié"
+    }
+  ],
+  "externalWebhooks.common.staleAt": [
+    {
+      "type": 0,
+      "value": "Dernière vérification : "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "externalWebhooks.common.statusLabel": [
+    {
+      "type": 0,
+      "value": "État"
+    }
+  ],
+  "externalWebhooks.common.summaryHeading": [
+    {
+      "type": 0,
+      "value": "Résumé d'état"
+    }
+  ],
+  "externalWebhooks.common.testBadge": [
+    {
+      "type": 0,
+      "value": "Test"
+    }
+  ],
+  "externalWebhooks.common.unknownChannel": [
+    {
+      "type": 0,
+      "value": "Canal indisponible"
+    }
+  ],
+  "externalWebhooks.delivery.delivered": [
+    {
+      "type": 0,
+      "value": "Envoyé"
+    }
+  ],
+  "externalWebhooks.delivery.failed": [
+    {
+      "type": 0,
+      "value": "Échec d'envoi"
+    }
+  ],
+  "externalWebhooks.delivery.failureClientError": [
+    {
+      "type": 0,
+      "value": "Requête refusée par la destination (4xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureConnect": [
+    {
+      "type": 0,
+      "value": "Échec de connexion"
+    }
+  ],
+  "externalWebhooks.delivery.failureGone": [
+    {
+      "type": 0,
+      "value": "Destination introuvable (410)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRateLimited": [
+    {
+      "type": 0,
+      "value": "Limite de fréquence (429)"
+    }
+  ],
+  "externalWebhooks.delivery.failureRefused": [
+    {
+      "type": 0,
+      "value": "Bloqué par la politique d'adresse"
+    }
+  ],
+  "externalWebhooks.delivery.failureServerError": [
+    {
+      "type": 0,
+      "value": "Erreur du serveur cible (5xx)"
+    }
+  ],
+  "externalWebhooks.delivery.failureTimeout": [
+    {
+      "type": 0,
+      "value": "Délai de réponse dépassé"
+    }
+  ],
+  "externalWebhooks.delivery.pending": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
+  "externalWebhooks.delivery.retrying": [
+    {
+      "type": 0,
+      "value": "Nouvel essai"
+    }
+  ],
+  "externalWebhooks.delivery.skipped": [
+    {
+      "type": 0,
+      "value": "Ignoré"
+    }
+  ],
+  "externalWebhooks.error.forbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent consulter ceci."
+    }
+  ],
+  "externalWebhooks.error.network": [
+    {
+      "type": 0,
+      "value": "Vérifiez votre connexion réseau et réessayez."
+    }
+  ],
+  "externalWebhooks.error.notFound": [
+    {
+      "type": 0,
+      "value": "Élément introuvable. Rechargez la liste."
+    }
+  ],
+  "externalWebhooks.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Trop de requêtes. Réessayez bientôt."
+    }
+  ],
+  "externalWebhooks.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Reconnectez-vous pour continuer."
+    }
+  ],
+  "externalWebhooks.error.unknown": [
+    {
+      "type": 0,
+      "value": "Réessayez bientôt."
+    }
+  ],
+  "externalWebhooks.error.wireShape": [
+    {
+      "type": 0,
+      "value": "Impossible de lire la réponse du serveur. Réessayez."
+    }
+  ],
+  "externalWebhooks.event.approvalRequest": [
+    {
+      "type": 0,
+      "value": "Demande d'approbation"
+    }
+  ],
+  "externalWebhooks.event.approvalResolved": [
+    {
+      "type": 0,
+      "value": "Décision d'approbation"
+    }
+  ],
+  "externalWebhooks.event.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "externalWebhooks.event.messageCreated": [
+    {
+      "type": 0,
+      "value": "Nouveau message"
+    }
+  ],
+  "externalWebhooks.event.ping": [
+    {
+      "type": 0,
+      "value": "Envoi de test"
+    }
+  ],
+  "externalWebhooks.event.signalClaimed": [
+    {
+      "type": 0,
+      "value": "Signal pris en charge"
+    }
+  ],
+  "externalWebhooks.event.signalPaused": [
+    {
+      "type": 0,
+      "value": "Automatisation du signal en pause"
+    }
+  ],
+  "externalWebhooks.event.signalReceived": [
+    {
+      "type": 0,
+      "value": "Signal reçu"
+    }
+  ],
+  "externalWebhooks.event.signalResolved": [
+    {
+      "type": 0,
+      "value": "Signal résolu"
+    }
+  ],
+  "externalWebhooks.event.subscriptionDisabled": [
+    {
+      "type": 0,
+      "value": "Notification mise en pause automatiquement"
+    }
+  ],
+  "externalWebhooks.event.workItemAssigned": [
+    {
+      "type": 0,
+      "value": "Tâche attribuée"
+    }
+  ],
+  "externalWebhooks.event.workItemClosed": [
+    {
+      "type": 0,
+      "value": "Tâche fermée"
+    }
+  ],
+  "externalWebhooks.event.workItemCreated": [
+    {
+      "type": 0,
+      "value": "Tâche créée"
+    }
+  ],
+  "externalWebhooks.event.workStatusChanged": [
+    {
+      "type": 0,
+      "value": "Changement d'état du travail"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedBadge": [
+    {
+      "type": 0,
+      "value": "Automatisation en pause"
+    }
+  ],
+  "externalWebhooks.incoming.automationPausedNote": [
+    {
+      "type": 0,
+      "value": "La réception et les messages continuent, mais les exécutions automatiques sont en pause."
+    }
+  ],
+  "externalWebhooks.incoming.backToAi": [
+    {
+      "type": 0,
+      "value": "Fermer les adresses entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.backToList": [
+    {
+      "type": 0,
+      "value": "Retour aux adresses entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Créez une adresse entrante sur le web ou le bureau pour consulter ici son état et ses réceptions récentes."
+    }
+  ],
+  "externalWebhooks.incoming.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucune adresse entrante"
+    }
+  ],
+  "externalWebhooks.incoming.errorHeadline": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les adresses entrantes"
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Lorsque des requêtes arrivent sur cette adresse, jusqu'à 50 réceptions récentes s'affichent ici."
+    }
+  ],
+  "externalWebhooks.incoming.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucune réception récente"
+    }
+  ],
+  "externalWebhooks.incoming.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les réceptions récentes"
+    }
+  ],
+  "externalWebhooks.incoming.historyHeading": [
+    {
+      "type": 0,
+      "value": "Réceptions récentes (jusqu'à "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.incoming.historyLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des réceptions récentes."
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "Vous pouvez toujours consulter l'état actuel de l'adresse."
+    }
+  ],
+  "externalWebhooks.incoming.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "L'historique des réceptions n'est pas disponible sur ce serveur"
+    }
+  ],
+  "externalWebhooks.incoming.loading": [
+    {
+      "type": 0,
+      "value": "Chargement des adresses entrantes."
+    }
+  ],
+  "externalWebhooks.incoming.modeNative": [
+    {
+      "type": 0,
+      "value": "Signature oort"
+    }
+  ],
+  "externalWebhooks.incoming.modeRawJson": [
+    {
+      "type": 0,
+      "value": "JSON brut"
+    }
+  ],
+  "externalWebhooks.incoming.modeSlack": [
+    {
+      "type": 0,
+      "value": "Compatible Slack"
+    }
+  ],
+  "externalWebhooks.incoming.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "externalWebhooks.incoming.statusPaused": [
+    {
+      "type": 0,
+      "value": "Réception en pause"
+    }
+  ],
+  "externalWebhooks.incoming.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Révoquée"
+    }
+  ],
+  "externalWebhooks.incoming.subtitle": [
+    {
+      "type": 0,
+      "value": "Lecture seule"
+    }
+  ],
+  "externalWebhooks.incoming.title": [
+    {
+      "type": 0,
+      "value": "Adresses entrantes"
+    }
+  ],
+  "externalWebhooks.outgoing.backToAi": [
+    {
+      "type": 0,
+      "value": "Fermer les notifications sortantes"
+    }
+  ],
+  "externalWebhooks.outgoing.backToList": [
+    {
+      "type": 0,
+      "value": "Retour aux notifications sortantes"
+    }
+  ],
+  "externalWebhooks.outgoing.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Créez une notification sortante sur le web ou le bureau pour consulter ici son état et ses envois récents."
+    }
+  ],
+  "externalWebhooks.outgoing.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucune notification sortante"
+    }
+  ],
+  "externalWebhooks.outgoing.errorHeadline": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les notifications sortantes"
+    }
+  ],
+  "externalWebhooks.outgoing.formatDiscord": [
+    {
+      "type": 0,
+      "value": "Discord"
+    }
+  ],
+  "externalWebhooks.outgoing.formatOort": [
+    {
+      "type": 0,
+      "value": "Signature oort"
+    }
+  ],
+  "externalWebhooks.outgoing.formatSlack": [
+    {
+      "type": 0,
+      "value": "Slack"
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Lorsque des notifications sont envoyées, jusqu'à 50 envois récents s'affichent ici."
+    }
+  ],
+  "externalWebhooks.outgoing.historyEmptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucun envoi récent"
+    }
+  ],
+  "externalWebhooks.outgoing.historyErrorHeadline": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les envois récents"
+    }
+  ],
+  "externalWebhooks.outgoing.historyHeading": [
+    {
+      "type": 0,
+      "value": "Envois récents (jusqu'à "
+    },
+    {
+      "type": 2,
+      "value": "limit",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "externalWebhooks.outgoing.historyLoading": [
+    {
+      "type": 0,
+      "value": "Chargement des envois récents."
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableDetail": [
+    {
+      "type": 0,
+      "value": "Vous pouvez toujours consulter l'état actuel de la notification."
+    }
+  ],
+  "externalWebhooks.outgoing.historyUnavailableHeadline": [
+    {
+      "type": 0,
+      "value": "L'historique des envois n'est pas disponible sur ce serveur"
+    }
+  ],
+  "externalWebhooks.outgoing.loading": [
+    {
+      "type": 0,
+      "value": "Chargement des notifications sortantes."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonAdmin": [
+    {
+      "type": 0,
+      "value": "Un administrateur a mis cette notification en pause."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonConsecutive": [
+    {
+      "type": 0,
+      "value": "Mise en pause automatique après des échecs d'envoi consécutifs."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonDestinationGone": [
+    {
+      "type": 0,
+      "value": "Mise en pause automatique car la destination n'existe plus."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonServer5xx": [
+    {
+      "type": 0,
+      "value": "Mise en pause automatique après des erreurs répétées du serveur cible."
+    }
+  ],
+  "externalWebhooks.outgoing.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "Aucun motif de pause enregistré."
+    }
+  ],
+  "externalWebhooks.outgoing.statusAutoDisabled": [
+    {
+      "type": 0,
+      "value": "Mise en pause automatique"
+    }
+  ],
+  "externalWebhooks.outgoing.statusDisabledByAdmin": [
+    {
+      "type": 0,
+      "value": "Mise en pause par un administrateur"
+    }
+  ],
+  "externalWebhooks.outgoing.statusEnabled": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "externalWebhooks.outgoing.statusNeedsReview": [
+    {
+      "type": 0,
+      "value": "Vérification requise"
+    }
+  ],
+  "externalWebhooks.outgoing.subtitle": [
+    {
+      "type": 0,
+      "value": "Lecture seule"
+    }
+  ],
+  "externalWebhooks.outgoing.title": [
+    {
+      "type": 0,
+      "value": "Notifications sortantes"
+    }
+  ],
+  "externalWebhooks.receipt.accepted": [
+    {
+      "type": 0,
+      "value": "Reçue"
+    }
+  ],
+  "externalWebhooks.receipt.reasonArrayExceeded": [
+    {
+      "type": 0,
+      "value": "Refusée : longueur de tableau JSON dépassée"
+    }
+  ],
+  "externalWebhooks.receipt.reasonChannelArchived": [
+    {
+      "type": 0,
+      "value": "Refusée : canal archivé"
+    }
+  ],
+  "externalWebhooks.receipt.reasonDepthExceeded": [
+    {
+      "type": 0,
+      "value": "Refusée : profondeur JSON dépassée"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidJson": [
+    {
+      "type": 0,
+      "value": "Refusée : JSON invalide"
+    }
+  ],
+  "externalWebhooks.receipt.reasonInvalidPayload": [
+    {
+      "type": 0,
+      "value": "Refusée : contenu non pris en charge"
+    }
+  ],
+  "externalWebhooks.receipt.reasonKeysExceeded": [
+    {
+      "type": 0,
+      "value": "Refusée : nombre de clés JSON dépassé"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPaused": [
+    {
+      "type": 0,
+      "value": "Refusée : réception en pause"
+    }
+  ],
+  "externalWebhooks.receipt.reasonPayloadTooLarge": [
+    {
+      "type": 0,
+      "value": "Refusée : contenu trop volumineux"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "Refusée : limite de fréquence dépassée"
+    }
+  ],
+  "externalWebhooks.receipt.reasonRevoked": [
+    {
+      "type": 0,
+      "value": "Refusée : adresse révoquée"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "Requête refusée"
+    }
+  ],
+  "externalWebhooks.receipt.reasonUnsupportedBlocks": [
+    {
+      "type": 0,
+      "value": "Refusée : format blocks non pris en charge"
+    }
+  ],
+  "externalWebhooks.receipt.rejected": [
+    {
+      "type": 0,
+      "value": "Réception refusée"
+    }
+  ],
+  "externalWebhooks.sheet.incomingDetail": [
+    {
+      "type": 0,
+      "value": "Consulter uniquement l'état et l'historique récent des réceptions."
+    }
+  ],
+  "externalWebhooks.sheet.incomingHint": [
+    {
+      "type": 0,
+      "value": "Ouvre la liste des adresses entrantes."
+    }
+  ],
+  "externalWebhooks.sheet.outgoingDetail": [
+    {
+      "type": 0,
+      "value": "Consulter uniquement l'état et l'historique récent des envois."
+    }
+  ],
+  "externalWebhooks.sheet.outgoingHint": [
+    {
+      "type": 0,
+      "value": "Ouvre la liste des notifications sortantes."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
