@@ -74,6 +74,60 @@ function row(overrides: Partial<EventSubscription> = {}): EventSubscription {
   };
 }
 
+describe("outbound wire boundaries (#7470)", () => {
+  it.each([
+    "https://hooks.slack.com./services/T111/B222/FIXTURETOKEN1234",
+    "https://discord.com./api/webhooks/123456789012345678/FIXTURETOKEN1234",
+    "https://discord.com/api/%77ebhooks/123456789012345678/FIXTURETOKEN1234",
+    "https://hooks.example.com/https://hooks.slack.com/services/T111/B222/FIXTURETOKEN1234",
+    "https://hooks.example.com/?target=https://discord.com/api/webhooks/123456789012345678/FIXTURETOKEN1234",
+  ])("High 1: provider aliases stay out of plaintext creates and legacy displays (%s)", async (url) => {
+    expect(maskSubscriptionDestination(url, "oort")).not.toContain("FIXTURETOKEN");
+    await expect(createEventSubscription(WORKSPACE, { url, eventKinds: ["mention"] }))
+      .rejects.toBeInstanceOf(WireShapeError);
+    expect(settingsRequest).not.toHaveBeenCalled();
+  });
+
+  it("High 1: the secondary URL field cannot retain an unmasked provider URL in the list cache", async () => {
+    vi.mocked(settingsRequest).mockResolvedValueOnce({
+      eventSubscriptions: [{ ...row(), urlMasked: "https://hooks.slack.com/services/T111/B222/FIXTURETOKEN1234" }],
+    });
+    const parsed = await listEventSubscriptions(WORKSPACE);
+    expect(JSON.stringify(parsed)).not.toContain("FIXTURETOKEN");
+  });
+
+  it("High 2: private access requires a current member even when a cached channel is present", () => {
+    const channel: SelectableChannel = {
+      id: "private", kind: "private", workspaceId: WORKSPACE, memberIds: ["previous"],
+    };
+    const sub = row({ scope: "channels", channelIds: [channel.id] });
+    expect(isSelectableSubscriptionChannel(channel, undefined, WORKSPACE)).toBe(false);
+    expect(filterVisibleSubscriptions([sub], [channel], true, undefined)).toEqual([]);
+    expect(filterVisibleSubscriptions([sub], [channel], true, "previous")).toEqual([sub]);
+  });
+
+  it("High 3: only an explicit boolean marks an orphan and a disabled row keeps its recorded reason", async () => {
+    const dto = { ...row(), format: "oort", createdBy: "creator", updatedBy: "admin" };
+    for (const [fields, expected] of [
+      [{}, "enabled"],
+      [{ ownerOrphaned: null }, "enabled"],
+      [{ ownerOrphaned: false }, "enabled"],
+      [{ ownerOrphaned: true }, "owner_orphaned"],
+      [{ enabled: false, disabledReason: "destination_gone" }, "auto_disabled"],
+      [{ enabled: false, ownerOrphaned: true, disabledReason: "private_channel_admin_absent" }, "auto_disabled"],
+      [{ enabled: false, disabledReason: "owner_orphaned" }, "needs_review"],
+    ] as const) {
+      vi.mocked(settingsRequest).mockResolvedValueOnce({ eventSubscriptions: [{ ...dto, ...fields }] });
+      const [parsed] = await listEventSubscriptions(WORKSPACE);
+      expect(eventSubscriptionState(parsed)).toBe(expected);
+    }
+    for (const ownerOrphaned of ["false", "true", 1, {}]) {
+      vi.mocked(settingsRequest).mockResolvedValueOnce({ eventSubscriptions: [{ ...dto, ownerOrphaned }] });
+      await expect(listEventSubscriptions(WORKSPACE)).rejects.toBeInstanceOf(WireShapeError);
+    }
+  });
+});
+
 describe("destination validation", () => {
   it("accepts a public https destination and trims it", () => {
     expect(normalizeDestination("  https://hooks.example.com/oort  ")).toBe(

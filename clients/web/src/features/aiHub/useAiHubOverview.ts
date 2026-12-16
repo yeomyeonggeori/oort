@@ -20,7 +20,9 @@ import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
-import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
+import { useOffline } from "@/features/common/useOffline";
+import { useSubscriptionChannels } from "@/features/settings/useSubscriptionChannels";
+import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   READ_ABSENT,
@@ -47,6 +49,7 @@ import { useOverviewToolsInput } from "./useOverviewTools";
 interface ReadableQuery<T> {
   isPending: boolean;
   isFetching?: boolean;
+  isPaused?: boolean;
   isError: boolean;
   error: unknown;
   data: T | undefined;
@@ -125,7 +128,7 @@ export function toOutgoingSubscriptionsRead(
   }
   const hasChannelScoped = events.data.some(isChannelScopedSubscription);
   if (hasChannelScoped) {
-    if (channels.isPending || channels.isFetching) return READ_LOADING;
+    if (channels.isPending || channels.isFetching || channels.isPaused) return READ_LOADING;
     if (channels.isError || channels.data === undefined) {
       return { state: "error" };
     }
@@ -133,6 +136,7 @@ export function toOutgoingSubscriptionsRead(
   const channelsConfirmed =
     !channels.isPending &&
     !channels.isFetching &&
+    !channels.isPaused &&
     !channels.isError &&
     Array.isArray(channels.data);
   const visible = filterVisibleSubscriptions(
@@ -158,7 +162,8 @@ export function useExternalReads() {
     queryFn: () => listEventSubscriptions(workspaceId),
     retry: false,
   });
-  const channels = useChannels(workspaceId);
+  const offline = useOffline();
+  const channels = useSubscriptionChannels(workspaceId, offline);
   const apps = useAppsRead();
   const input: ExternalInput = {
     apps,

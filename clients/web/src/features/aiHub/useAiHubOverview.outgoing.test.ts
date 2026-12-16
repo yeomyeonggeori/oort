@@ -69,6 +69,13 @@ describe("toOutgoingSubscriptionsRead (#7470 High 2)", () => {
     ).toEqual({ state: "error" });
   });
 
+  it("does not count cached private rows during a paused channel check", () => {
+    const paused = { isPending: false, isFetching: false, isPaused: true, isError: false, error: null, data: channels };
+    expect(toOutgoingSubscriptionsRead(
+      { isPending: false, isError: false, error: null, data: subs }, paused, ME
+    )).toEqual({ state: "loading" });
+  });
+
   it("counts only enabled subscriptions whose channels are confirmed accessible (including memberIds: []) and reflects retained vs left membership", () => {
     const okEvents = { isPending: false, isError: false, error: null, data: subs };
     const okChannels = {

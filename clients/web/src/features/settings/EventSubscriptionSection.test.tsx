@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -54,6 +54,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
+  vi.mocked(listChannels).mockReset();
   vi.clearAllMocks();
 });
 
@@ -257,6 +259,84 @@ describe("EventSubscriptionSection (#7470)", () => {
     ).toBe("false");
   });
 
+  it.each([
+    ["Slack", "https://hooks.slack.com/services/T111/B222/"],
+    ["Discord", "https://discord.com/api/webhooks/123456789012345678/"],
+  ])("High 1: %s rejection survives split input, paste, undo and redo until explicit reset", async (provider, prefix) => {
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+    mount();
+    await screen.findByTestId("event-subscription-empty");
+    const input = () => screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
+    const form = screen.getByTestId("event-subscription-create-form") as HTMLFormElement;
+    const token = "FIXTURETOKEN1234";
+    const edit = (value: string, inputType: string) => {
+      fireEvent.input(input(), { inputType, target: { value } });
+    };
+    const expectScrubbed = () => {
+      expect(input().value).toBe("");
+      expect(input().type).toBe("password");
+      expect(form.innerHTML).not.toContain(token);
+      expect(form.textContent).toContain(provider + (provider === "Slack" ? "을 고른 뒤" : "를 고른 뒤"));
+      expect(new FormData(form).get("url")).toBeNull();
+    };
+    edit(prefix, "insertText");
+    expectScrubbed();
+    for (const [value, type] of [
+      [token, "insertFromPaste"],
+      [prefix + token, "historyUndo"],
+      [token, "historyRedo"],
+      ["https://hooks.example.com/" + token, "insertText"],
+    ]) {
+      edit(value, type);
+      expectScrubbed();
+    }
+    fireEvent.click(within(screen.getByTestId("event-subscription-kind-mention")).getByRole("checkbox"));
+    await act(async () => { fireEvent.submit(form); });
+    expect(vi.mocked(settingsRequest).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("event-subscription-url-reset"));
+    for (const char of prefix) {
+      edit(input().value + char, "insertText");
+      expect(input().type).toBe("password");
+    }
+    expectScrubbed();
+    for (const char of token) {
+      edit(input().value + char, "insertText");
+      expectScrubbed();
+    }
+    fireEvent.click(within(screen.getByTestId("event-subscription-format")).getByLabelText(new RegExp(provider)));
+    edit(prefix + token, "insertFromPaste");
+    expect(input().type).toBe("password");
+    expect(form.innerHTML).not.toContain(token);
+    expect(new FormData(form).get("url")).toBeNull();
+    await act(async () => { fireEvent.submit(form); });
+    const posts = vi.mocked(settingsRequest).mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0][1]?.body))).toMatchObject({ url: prefix + token, format: provider.toLowerCase() });
+    expect(input().value).toBe("");
+  });
+
+  it("High 1: a secret pasted into an existing destination never enters the edit history or a request", async () => {
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+    mount();
+    await screen.findByTestId("event-subscription-empty");
+    const input = screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
+    const address = "https://hooks.slack.com/services/T111/B222/FIXTURETOKEN1234";
+    fireEvent.change(input, { target: { value: "https://hooks.example.com/" } });
+    expect(fireEvent.paste(input, { clipboardData: { getData: () => address } })).toBe(false);
+    expect(input.value).toBe("");
+    expect(input.readOnly).toBe(true);
+    fireEvent.click(screen.getByTestId("event-subscription-url-reset"));
+    expect(input.readOnly).toBe(false);
+    fireEvent.input(input, { inputType: "historyUndo", target: { value: address } });
+    expect(input.value).toBe("");
+    expect(input.type).toBe("password");
+    expect(screen.getByTestId("event-subscription-create-form").innerHTML).not.toContain("FIXTURETOKEN");
+    expect(vi.mocked(settingsRequest).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
+
   it("High 1 + Medium 1: clears URL on format switch, masks Slack/Discord input, refuses Slack URL under oort, and varies payload copy by format", async () => {
     vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
     vi.mocked(listChannels).mockResolvedValue(sampleChannels());
@@ -264,8 +344,9 @@ describe("EventSubscriptionSection (#7470)", () => {
     mount(ko);
     await screen.findByTestId("event-subscription-empty");
 
-    const urlInput = screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
-    expect(urlInput.type).toBe("url");
+    let urlInput = screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
+    expect(urlInput.type).toBe("password");
+    expect(urlInput.inputMode).toBe("url");
 
     // oort shows full properties for approval_request
     expect(
@@ -313,6 +394,8 @@ describe("EventSubscriptionSection (#7470)", () => {
     );
     fireEvent.click(slackRadio);
     expect(urlInput.value).toBe("");
+    urlInput = screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
+    expect(urlInput.value).toBe("");
     expect(urlInput.type).toBe("password");
     expect(
       screen.getByTestId("event-subscription-kind-approval_request").textContent
@@ -328,7 +411,43 @@ describe("EventSubscriptionSection (#7470)", () => {
     );
     fireEvent.click(discordRadio);
     expect(urlInput.value).toBe("");
+    urlInput = screen.getByTestId("event-subscription-url-input") as HTMLInputElement;
+    expect(urlInput.value).toBe("");
     expect(urlInput.type).toBe("password");
+  });
+
+  it("High 3: the default form never promises extended kinds or carries a previous channel/body choice into workspace creation", async () => {
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [] });
+    vi.mocked(listChannels).mockResolvedValue(sampleChannels());
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const section = (extendedScopeSupported?: boolean) => (
+      <LocaleProvider locale={ko}>
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <EventSubscriptionSection workspaceId={WS} memberId={ME} offline={false}
+              extendedScopeSupported={extendedScopeSupported} />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </LocaleProvider>
+    );
+    const { rerender } = render(section(true));
+    await screen.findByTestId("event-subscription-empty");
+    fireEvent.click(screen.getByLabelText(/채널 선택/));
+    fireEvent.click(await screen.findByLabelText(/ops-private/));
+    fireEvent.click(within(screen.getByTestId("event-subscription-kind-message.created")).getByRole("checkbox"));
+    fireEvent.click(screen.getByTestId("event-subscription-include-body"));
+    fireEvent.change(screen.getByTestId("event-subscription-url-input"), {
+      target: { value: "https://hooks.example.com/channel-only" },
+    });
+    rerender(section());
+    const form = screen.getByTestId("event-subscription-create-form");
+    expect(within(form).getAllByRole("checkbox")).toHaveLength(3);
+    expect(within(form).queryByTestId("event-subscription-channel-picker")).toBeNull();
+    expect(within(form).queryByTestId("event-subscription-include-body")).toBeNull();
+    await act(async () => { fireEvent.submit(form); });
+    expect(vi.mocked(settingsRequest).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    expect(form.textContent).not.toContain("모든 1단계 이벤트");
+    expect((screen.getByTestId("event-subscription-url-input") as HTMLInputElement).value).toBe("");
   });
 
   it("High 3: default build only offers engine-supported workspace scope + 3 kinds, sends clean payload, and refuses mismatched create response", async () => {
@@ -416,6 +535,114 @@ describe("EventSubscriptionSection (#7470)", () => {
     expect(screen.getByTestId("event-subscription-create-reload")).toBeTruthy();
     expect(screen.queryByTestId("event-subscription-secret")).toBeNull();
     expect(document.body.textContent).not.toContain("whsec_must_never_render");
+  });
+
+  it("High 2: a late first load cannot authorize a later connection", async () => {
+    const sub = wireSub({ scope: "channels", channelIds: ["ch-priv-in"] });
+    vi.mocked(settingsRequest).mockResolvedValue({ eventSubscriptions: [sub] });
+    let first!: (channels: Channel[]) => void;
+    let current!: (channels: Channel[]) => void;
+    vi.mocked(listChannels)
+      .mockImplementationOnce(() => new Promise<Channel[]>((resolve) => { first = resolve; }))
+      .mockImplementationOnce(() => new Promise<Channel[]>((resolve) => { current = resolve; }));
+    mount();
+    await waitFor(() => expect(listChannels).toHaveBeenCalledTimes(1));
+    await act(async () => { onlineManager.setOnline(false); });
+    await act(async () => { onlineManager.setOnline(true); });
+    await act(async () => { first(sampleChannels()); });
+    expect(listChannels).toHaveBeenCalledTimes(2);
+    expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    await act(async () => { current([]); });
+    await screen.findByTestId("event-subscription-empty");
+    expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+  });
+
+  it.each(["test", "toggle", "rotate", "delete", "redeliver"])("High 2: private %s cannot replay across disconnect", async (operation) => {
+    const sub = wireSub({ scope: "channels", channelIds: ["ch-priv-in"] });
+    const delivery = {
+      id: "delivery", subscriptionId: sub.id, eventKind: "mention", outcome: "failed",
+      attempts: 1, createdAtMs: Date.now() - 2000, finishedAtMs: Date.now() - 1000,
+    };
+    vi.mocked(settingsRequest).mockImplementation(async (path) =>
+      path.endsWith("/event-subscriptions") ? { eventSubscriptions: [sub] } : { deliveries: [delivery] }
+    );
+    vi.mocked(listChannels).mockResolvedValueOnce(sampleChannels());
+    const { client } = mount();
+    if (operation === "redeliver") {
+      fireEvent.click(await screen.findByTestId("event-subscription-deliveries-toggle"));
+    }
+    let action = await screen.findByTestId(`event-subscription-${operation}`);
+    if (operation === "rotate" || operation === "delete") {
+      fireEvent.click(action);
+      action = await screen.findByTestId(`event-subscription-${operation}-confirm`);
+    }
+    vi.mocked(settingsRequest).mockClear();
+    let finish!: (channels: Channel[]) => void;
+    vi.mocked(listChannels).mockImplementationOnce(() => new Promise<Channel[]>((resolve) => { finish = resolve; }));
+    await act(async () => {
+      fireEvent.click(action);
+      onlineManager.setOnline(false);
+      await client.invalidateQueries({ queryKey: ["channels", WS] });
+    });
+    await act(async () => { onlineManager.setOnline(true); });
+    await waitFor(() => expect(listChannels).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(client.getMutationCache().getAll()).toHaveLength(1);
+    expect(vi.mocked(settingsRequest).mock.calls.filter(([path]) => path.includes(sub.id))).toHaveLength(0);
+    await act(async () => { finish([]); });
+    await screen.findByTestId("event-subscription-empty");
+    expect(vi.mocked(settingsRequest).mock.calls.filter(([path]) => path.includes(sub.id))).toHaveLength(0);
+  });
+
+  it.each(["retained", "left", "fresh-cache"])("High 2: reconnect waits for membership before any private request (%s)", async (scenario) => {
+    const sub = wireSub({ scope: "channels", channelIds: ["ch-priv-in"] });
+    const delivery = {
+      id: "delivery", subscriptionId: sub.id, eventKind: "mention", outcome: "failed",
+      attempts: 1, createdAtMs: Date.now() - 2000, finishedAtMs: Date.now() - 1000,
+    };
+    vi.mocked(settingsRequest).mockImplementation(async (path) =>
+      path.endsWith("/event-subscriptions") ? { eventSubscriptions: [sub] } : { deliveries: [delivery] }
+    );
+    vi.mocked(listChannels).mockResolvedValueOnce(sampleChannels());
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    mount(ko, { client });
+    fireEvent.click(await screen.findByTestId("event-subscription-deliveries-toggle"));
+    await screen.findByTestId("event-subscription-delivery-row");
+    const requests = () => vi.mocked(settingsRequest).mock.calls.filter(([path, init]) =>
+      path.includes(sub.id) || init?.method === "POST"
+    );
+    expect(requests()).toHaveLength(1);
+    let finish!: (channels: Channel[]) => void;
+    vi.mocked(listChannels).mockImplementationOnce(() => new Promise<Channel[]>((resolve) => { finish = resolve; }));
+    await act(async () => {
+      onlineManager.setOnline(false);
+      if (scenario !== "fresh-cache") {
+        await client.invalidateQueries({ queryKey: ["channels", WS] });
+        expect(client.getQueryState(["channels", WS])?.fetchStatus).toBe("paused");
+        await client.invalidateQueries({ queryKey: ["settings", "event-subscription-deliveries"] });
+      }
+    });
+    expect.soft(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    expect.soft(screen.queryAllByTestId("event-subscription-delivery-row")).toHaveLength(0);
+    await act(async () => { onlineManager.setOnline(true); });
+    await waitFor(() => expect(listChannels).toHaveBeenCalledTimes(2));
+    expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+    expect(screen.queryAllByTestId("event-subscription-delivery-row")).toHaveLength(0);
+    expect(requests()).toHaveLength(1);
+    await act(async () => {
+      finish(sampleChannels().filter((ch) => scenario !== "left" || ch.id !== "ch-priv-in"));
+    });
+    if (scenario === "left") {
+      await screen.findByTestId("event-subscription-empty");
+      expect(screen.queryAllByTestId("event-subscription-row")).toHaveLength(0);
+      expect(requests()).toHaveLength(1);
+    } else {
+      await screen.findByTestId("event-subscription-row");
+      expect(requests()).toHaveLength(1);
+      fireEvent.click(screen.getByTestId("event-subscription-deliveries-toggle"));
+      await screen.findByTestId("event-subscription-delivery-row");
+      await waitFor(() => expect(requests()).toHaveLength(2));
+    }
   });
 
   it("High 2: hides channel subscriptions (even with omitted channelKind) while channels load or fail, fires 0 delivery requests, and blocks create if selected channel disappears", async () => {

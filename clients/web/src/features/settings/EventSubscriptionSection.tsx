@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useEscapeGuard } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
-import { channelLabel, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
+import { useSubscriptionChannels } from "./useSubscriptionChannels";
+import { channelLabel, useDirectory } from "@/features/workspace/useWorkspace";
 import {
   EVENT_SUBSCRIPTION_KINDS,
   EVENT_SUBSCRIPTION_ROTATE_OVERLAP_SECONDS,
@@ -15,7 +16,6 @@ import {
   canRedeliverDelivery,
   createEventSubscription,
   deleteEventSubscription,
-  destinationProblem,
   effectiveSubscriptionFormat,
   eventSubscriptionState,
   filterVisibleSubscriptions,
@@ -123,13 +123,14 @@ export function EventSubscriptionSection({
     queryFn: () => listEventSubscriptions(workspaceId),
     retry: false,
   });
-  const channelsQuery = useChannels(workspaceId);
+  const channelsQuery = useSubscriptionChannels(workspaceId, offline);
   const { directory } = useDirectory(workspaceId);
 
   const channelsConfirmed =
     channelsQuery.isSuccess &&
     !channelsQuery.isError &&
     !channelsQuery.isFetching &&
+    !channelsQuery.isPaused &&
     Array.isArray(channelsQuery.data);
 
   const allChannels = useMemo<SelectableChannel[]>(
@@ -219,13 +220,24 @@ export function EventSubscriptionSection({
 
   const invalidate = () => void client.invalidateQueries({ queryKey });
 
+  function requireAccess(subscription: EventSubscription) {
+    if (!isChannelScopedSubscription(subscription)) return;
+    const channels = channelsQuery.currentChannels();
+    if (
+      !mountedRef.current || !channels ||
+      !filterVisibleSubscriptions([subscription], channels, true, memberId).length
+    ) throw new WireShapeError();
+  }
+
   const toggle = useMutation({
-    mutationFn: (input: { subscription: EventSubscription; enabled: boolean }) =>
-      setEventSubscriptionEnabled(
+    mutationFn: (input: { subscription: EventSubscription; enabled: boolean }) => {
+      requireAccess(input.subscription);
+      return setEventSubscriptionEnabled(
         workspaceId,
         input.subscription.id,
         input.enabled
-      ),
+      );
+    },
     onMutate: () => {
       setRowIssue(null);
       setRemoved("");
@@ -243,8 +255,10 @@ export function EventSubscriptionSection({
   });
 
   const remove = useMutation({
-    mutationFn: (subscription: EventSubscription) =>
-      deleteEventSubscription(workspaceId, subscription.id),
+    mutationFn: (subscription: EventSubscription) => {
+      requireAccess(subscription);
+      return deleteEventSubscription(workspaceId, subscription.id);
+    },
     onMutate: () => {
       setRowIssue(null);
       setRemoved("");
@@ -277,8 +291,10 @@ export function EventSubscriptionSection({
   });
 
   const testSend = useMutation({
-    mutationFn: (subscription: EventSubscription) =>
-      testEventSubscription(workspaceId, subscription.id),
+    mutationFn: (subscription: EventSubscription) => {
+      requireAccess(subscription);
+      return testEventSubscription(workspaceId, subscription.id);
+    },
     onMutate: () => {
       setRowIssue(null);
     },
@@ -297,6 +313,7 @@ export function EventSubscriptionSection({
 
   const rotate = useMutation({
     mutationFn: async (subscription: EventSubscription): Promise<{ subscriptionId: string }> => {
+      requireAccess(subscription);
       const epoch = accessEpochRef.current;
       const rotated = await rotateEventSubscriptionSecret(
         workspaceId,
@@ -426,11 +443,12 @@ export function EventSubscriptionSection({
   const waitingForChannelVerification =
     subscriptions.isSuccess &&
     hasChannelScopedRows &&
-    (channelsQuery.isPending || channelsQuery.isFetching);
+    (channelsQuery.isPending || channelsQuery.isFetching || channelsQuery.isPaused);
   const channelVerificationFailed =
     subscriptions.isSuccess &&
     hasChannelScopedRows &&
     !channelsQuery.isFetching &&
+    !channelsQuery.isPaused &&
     channelsQuery.isError;
 
   return (
@@ -463,7 +481,7 @@ export function EventSubscriptionSection({
               workspaceId={workspaceId}
               subscription={subscription}
               channelNameById={channelNameById}
-              canFetchDeliveries={!isChannelScopedSubscription(subscription) || channelsConfirmed}
+              requireAccess={() => requireAccess(subscription)}
               offline={offline}
               busy={busy}
               removing={removingId === subscription.id}
@@ -513,6 +531,9 @@ export function EventSubscriptionSection({
 
       <Subsection title={formatMessage("settings.eventSub.createSubsectionTitle")}>
         <CreateForm
+          key={JSON.stringify([workspaceId, memberId, extendedScopeSupported])}
+          currentChannels={channelsQuery.currentChannels}
+          memberId={memberId}
           workspaceId={workspaceId}
           offline={offline}
           extendedScopeSupported={extendedScopeSupported}
@@ -601,7 +622,7 @@ function SubscriptionRow({
   workspaceId,
   subscription,
   channelNameById,
-  canFetchDeliveries,
+  requireAccess,
   offline,
   busy,
   removing,
@@ -621,7 +642,7 @@ function SubscriptionRow({
   workspaceId: string;
   subscription: EventSubscription;
   channelNameById: Map<string, { label: string; kind: "public" | "private" }>;
-  canFetchDeliveries: boolean;
+  requireAccess: () => void;
   offline: boolean;
   busy: boolean;
   removing: boolean;
@@ -915,12 +936,13 @@ function SubscriptionRow({
         )}
       </div>
 
-      {showDeliveries && canFetchDeliveries && (
+      {showDeliveries && (
         <DeliveryLogPanel
           workspaceId={workspaceId}
           subscriptionId={subscription.id}
           subscriptionEnabled={subscription.enabled}
-          canFetchDeliveries={canFetchDeliveries}
+          channelScoped={isChannelScopedSubscription(subscription)}
+          requireAccess={requireAccess}
           offline={offline}
         />
       )}
@@ -934,13 +956,15 @@ function DeliveryLogPanel({
   workspaceId,
   subscriptionId,
   subscriptionEnabled,
-  canFetchDeliveries,
+  channelScoped,
+  requireAccess,
   offline,
 }: {
   workspaceId: string;
   subscriptionId: string;
   subscriptionEnabled: boolean;
-  canFetchDeliveries: boolean;
+  channelScoped: boolean;
+  requireAccess: () => void;
   offline: boolean;
 }) {
   const formatMessage = useFormatMessage();
@@ -953,16 +977,27 @@ function DeliveryLogPanel({
   ];
   const deliveries = useQuery({
     queryKey,
-    queryFn: () => listEventSubscriptionDeliveries(workspaceId, subscriptionId),
-    enabled: canFetchDeliveries,
+    queryFn: () => {
+      requireAccess();
+      return listEventSubscriptionDeliveries(workspaceId, subscriptionId);
+    },
+    // Scoped panels close on disconnect. Never enqueue their reads for
+    // automatic replay, even if an invalidation races with unmount.
+    ...(channelScoped && {
+      networkMode: "always" as const,
+      refetchOnReconnect: false,
+      refetchOnMount: "always" as const,
+    }),
     retry: false,
   });
   const [redeliverNotice, setRedeliverNotice] = useState<string | null>(null);
   const [redeliverError, setRedeliverError] = useState<string | null>(null);
 
   const redeliver = useMutation({
-    mutationFn: (deliveryId: string) =>
-      redeliverEventSubscriptionDelivery(workspaceId, subscriptionId, deliveryId),
+    mutationFn: (deliveryId: string) => {
+      requireAccess();
+      return redeliverEventSubscriptionDelivery(workspaceId, subscriptionId, deliveryId);
+    },
     onMutate: () => {
       setRedeliverError(null);
       setRedeliverNotice(null);
@@ -1139,6 +1174,8 @@ function DeliveryLogPanel({
 // --- 만들기 ------------------------------------------------------------------
 
 function CreateForm({
+  currentChannels,
+  memberId,
   workspaceId,
   offline,
   extendedScopeSupported,
@@ -1155,11 +1192,13 @@ function CreateForm({
 }: {
   workspaceId: string;
   offline: boolean;
+  memberId?: string;
+  currentChannels: () => readonly SelectableChannel[] | undefined;
   extendedScopeSupported: boolean;
   channelsConfirmed: boolean;
   selectableChannels: readonly SelectableChannel[];
   channelNameById: Map<string, { label: string; kind: "public" | "private" }>;
-  urlRef: React.Ref<HTMLInputElement>;
+  urlRef: React.RefObject<HTMLInputElement>;
   currentSessionEpoch: () => number;
   isCurrentSession: (epoch: number) => boolean;
   registerReset: (resetFn: () => void) => void;
@@ -1177,7 +1216,9 @@ function CreateForm({
   const [scope, setScope] = useState<EventSubscriptionScope>("workspace");
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
   const [format, setFormat] = useState<EventSubscriptionFormat>("oort");
-  const [url, setUrl] = useState("");
+  // Keep the draft in an unnamed password control only. A controlled
+  // value would also serialize the bearer URL into the DOM value attribute.
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [rejectedSealedProvider, setRejectedSealedProvider] = useState<
     "slack" | "discord" | null
   >(null);
@@ -1226,20 +1267,26 @@ function CreateForm({
   );
 
   const create = useMutation({
+    // A submit must never resume later with a different draft.
+    networkMode: "always",
     mutationFn: async (): Promise<{
       subscriptionId: string;
       format: EventSubscriptionFormat;
     }> => {
-      if (
-        effectiveScope === "channels" &&
-        (!channelsConfirmed ||
-          selectedChannelIds.length === 0 ||
-          selectedChannelIds.some(
-            (id) => !selectableChannelIdSet.has(id.toLowerCase())
+      if (effectiveScope === "channels") {
+        const channels = currentChannels();
+        if (
+          !channelsConfirmed || !channels || selectedChannelIds.length === 0 ||
+          selectedChannelIds.some((id) => !channels.some((channel) =>
+            uuidEq(id, channel.id) && isSelectableSubscriptionChannel(channel, memberId, workspaceId)
           ))
-      ) {
-        throw new WireShapeError();
+        ) throw new WireShapeError();
       }
+      if (kinds.some((kind) => !offeredKinds.includes(kind))) throw new WireShapeError();
+      const input = urlRef.current;
+      if (!input || rejectedSealedProvider || !onlineManager.isOnline()) throw new WireShapeError();
+      const url = input.value;
+      if (format !== "oort") input.value = "";
       const epoch = currentSessionEpoch();
       const created = await createEventSubscription(workspaceId, {
         url,
@@ -1250,7 +1297,8 @@ function CreateForm({
         includeBody: hasOptionalBodyKindSelected && includeBody ? true : undefined,
       });
       if (isCurrentSession(epoch)) {
-        setUrl("");
+        input.value = "";
+        setUrlError(null);
         setRejectedSealedProvider(null);
         setKinds([]);
         setSelectedChannelIds([]);
@@ -1284,7 +1332,7 @@ function CreateForm({
       ? formatMessage("outboundNotifications.url.useSlackFormat")
       : rejectedSealedProvider === "discord"
         ? formatMessage("outboundNotifications.url.useDiscordFormat")
-        : formatDestinationError(formatMessage, url, format);
+        : urlError;
   const noKinds = kinds.length === 0;
   const noChannelsSelected =
     effectiveScope === "channels" && selectedChannelIds.length === 0;
@@ -1296,45 +1344,42 @@ function CreateForm({
   const unverifiedCreate =
     create.isError && create.error instanceof WireShapeError;
 
-  function handleUrlChange(next: string) {
-    const detected = sealedProviderOfUrl(next);
-    if (detected !== null && detected !== format) {
-      setUrl("");
-      setRejectedSealedProvider(detected);
-      setAttempted(true);
-      return;
-    }
+  function rejectMismatchedUrl(input: HTMLInputElement, value = input.value): boolean {
+    const detected = sealedProviderOfUrl(value);
+    // The next edit may be only a token, with no provider left to detect.
+    // Stay locked through further input, pasted fragments and history edits.
+    if (detected && detected !== format) setRejectedSealedProvider(detected);
+    else if (!rejectedSealedProvider) return false;
+    input.value = "";
+    setUrlError(null);
+    setAttempted(true);
+    return true;
+  }
+
+  function resetDestination() {
+    if (urlRef.current) urlRef.current.value = "";
+    setUrlError(null);
     setRejectedSealedProvider(null);
-    setUrl(next);
+    setAttempted(false);
   }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (offline || create.isPending) return;
+    if (!onlineManager.isOnline()) return;
     onCreateAttempt();
     setAttempted(true);
-    const detected = sealedProviderOfUrl(url);
-    if (detected !== null && detected !== format) {
-      setUrl("");
-      setRejectedSealedProvider(detected);
-      return;
-    }
+    const input = urlRef.current;
+    if (!input || rejectMismatchedUrl(input)) return;
+    setUrlError(formatDestinationError(formatMessage, input.value, format));
     if (
-      !normalizeDestination(url, format) ||
+      !normalizeDestination(input.value, format) ||
       noKinds ||
       noChannelsSelected ||
       channelsUnavailable
-    ) {
-      return;
-    }
+    ) return;
     create.mutate();
   }
-
-  const maskUrlInput =
-    format !== "oort" ||
-    rejectedSealedProvider !== null ||
-    sealedProviderOfUrl(url) !== null ||
-    destinationProblem(url, format) === "credentials";
 
   function toggleKind(kind: OutboundStage1EventKind, on: boolean) {
     setKinds((current) =>
@@ -1507,9 +1552,7 @@ function CreateForm({
             next !== format
           ) {
             setFormat(next);
-            setUrl("");
-            setRejectedSealedProvider(null);
-            setAttempted(false);
+            resetDestination();
             if (next !== "oort") {
               setIncludeBody(false);
               setBodyNoticeShown(false);
@@ -1520,7 +1563,9 @@ function CreateForm({
         choices={SUBSCRIPTION_FORMATS.map((fmt) => ({
           id: fmt,
           label: formatFormatLabel(formatMessage, fmt),
-          detail: formatFormatDetail(formatMessage, fmt),
+          detail: fmt === "oort" && !extendedScopeSupported
+            ? formatMessage("settings.eventSub.secretOnceHint")
+            : formatFormatDetail(formatMessage, fmt),
         }))}
         busy={create.isPending}
         testId="event-subscription-format"
@@ -1533,20 +1578,47 @@ function CreateForm({
         error={attempted ? urlProblem : null}
       >
         <Input
+          key={format}
           ref={urlRef}
           id={urlFieldId}
-          name="url"
-          type={maskUrlInput ? "password" : "url"}
+          type="password"
           inputMode="url"
-          autoComplete={maskUrlInput ? "new-password" : "off"}
+          autoComplete="new-password"
+          readOnly={create.isPending || rejectedSealedProvider !== null}
           spellCheck={false}
           placeholder={destinationPlaceholder}
-          value={url}
-          onChange={(event) => handleUrlChange(event.target.value)}
+          onPaste={(event) => {
+            if (rejectMismatchedUrl(event.currentTarget, event.clipboardData.getData("text/plain"))) {
+              event.preventDefault();
+            }
+          }}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const edit = (event.nativeEvent as InputEvent).inputType;
+            if (edit === "historyUndo" || edit === "historyRedo") input.value = "";
+            if (!rejectMismatchedUrl(input)) {
+              setUrlError(formatDestinationError(formatMessage, input.value, format));
+            }
+          }}
           className="font-mono"
           data-testid="event-subscription-url-input"
         />
       </Field>
+      {rejectedSealedProvider && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="self-start"
+          onClick={() => {
+            resetDestination();
+            urlRef.current?.focus();
+          }}
+          data-testid="event-subscription-url-reset"
+        >
+          {formatMessage("common.action.retry")}
+        </Button>
+      )}
 
       <fieldset
         className="flex min-w-0 flex-col gap-1"
@@ -1705,7 +1777,7 @@ function CreateForm({
             ? formatMessage("common.state.creating")
             : formatMessage("settings.eventSub.createAction")}
         </Button>
-        {!offline && format === "oort" && (
+        {!offline && extendedScopeSupported && format === "oort" && (
           <span className="break-keep text-meta text-ink-muted">
             {formatMessage("settings.eventSub.secretOnceHint")}
           </span>

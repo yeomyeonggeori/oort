@@ -349,35 +349,36 @@ const DISCORD_WEBHOOK_HOSTS = new Set([
 ]);
 
 function sealedProviderOfParsedUrl(parsed: URL): "slack" | "discord" | null {
-  const host = parsed.hostname.toLowerCase();
+  // A DNS root dot or escaped path segment must not downgrade a bearer
+  // destination to a plaintext oort URL. Adapter validation remains strict.
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
   if (host === "hooks.slack.com" || host === "hooks.slack-gov.com") {
     return "slack";
   }
-  if (
-    DISCORD_WEBHOOK_HOSTS.has(host) &&
-    /^\/api\/(?:v\d+\/)?webhooks(?:\/|$)/i.test(parsed.pathname)
-  ) {
+  if (!DISCORD_WEBHOOK_HOSTS.has(host)) return null;
+  try {
+    const path = decodeURIComponent(parsed.pathname).replace(/\/{2,}/g, "/");
+    return /^\/api\/(?:v\d+\/)?webhooks(?:\/|$)/i.test(path) ? "discord" : null;
+  } catch {
     return "discord";
   }
-  return null;
 }
 
 /** Detects Slack/Discord bearer-secret webhook URLs regardless of declared format. */
 export function sealedProviderOfUrl(raw: string): "slack" | "discord" | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    return sealedProviderOfParsedUrl(new URL(trimmed));
-  } catch {
-    if (!trimmed.includes("://") && !/\s/.test(trimmed)) {
-      try {
-        return sealedProviderOfParsedUrl(new URL(`https://${trimmed}`));
-      } catch {
-        return null;
-      }
+  // An address pasted into an existing path/query is still a credential.
+  // Inspect each URL, including a scheme-less draft at the start.
+  for (const part of raw.trim().split(/(?=https?:\/\/)/i)) {
+    if (!part) continue;
+    try {
+      const parsed = new URL(/^(?:https?:|[a-z][\w+.-]*:\/\/)/i.test(part) ? part : `https://${part}`);
+      const provider = sealedProviderOfParsedUrl(parsed);
+      if (provider) return provider;
+    } catch {
+      // An incomplete prefix must not hide a subsequent pasted URL.
     }
-    return null;
   }
+  return null;
 }
 
 const CANONICAL_MASKED_SEALED_URL_RE =
@@ -437,7 +438,8 @@ function knownSealedHostPrefix(raw: string): string | null {
 function maskSealedUrl(raw: string): string {
   try {
     const parsed = new URL(raw);
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+    if (!isAllowedMaskedHostForFormat(host, "oort")) return "…";
     const segments = parsed.pathname.split("/").filter((seg) => seg.length > 0);
     const token = segments.length > 0 ? segments[segments.length - 1] : "";
     if (token.length < 8) {
@@ -590,11 +592,15 @@ function subscriptionFromWire(value: unknown): EventSubscription {
     throw new WireShapeError();
   }
 
+  // createdBy identifies the original author. Neither that ID nor a
+  // missing directory entry attests to their current administrative role.
   const ownerOrphaned = bool(row, "ownerOrphaned");
+  if (row.ownerOrphaned != null && ownerOrphaned === undefined) throw new WireShapeError();
   const isSealed =
     format === "slack" ||
     format === "discord" ||
-    sealedProviderOfUrl(rawUrl) !== null;
+    sealedProviderOfUrl(rawUrl) !== null ||
+    (urlMasked !== undefined && sealedProviderOfUrl(urlMasked) !== null);
   const displayUrl = maskSubscriptionDestination(rawUrl, format, urlMasked);
   return {
     id,
@@ -657,7 +663,7 @@ export function eventSubscriptionState(subscription: {
   ownerOrphaned?: boolean;
 }): EventSubscriptionState {
   if (subscription.enabled) {
-    return subscription.ownerOrphaned ? "owner_orphaned" : "enabled";
+    return subscription.ownerOrphaned === true ? "owner_orphaned" : "enabled";
   }
   switch (subscription.disabledReason) {
     case "disabled_by_admin":
@@ -827,7 +833,7 @@ export function destinationProblem(
   if (!parsed.hostname) return "unparsable";
   if (parsed.username || parsed.password) return "credentials";
   if (parsed.hash) return "fragment";
-  const detectedProvider = sealedProviderOfParsedUrl(parsed);
+  const detectedProvider = sealedProviderOfParsedUrl(parsed) ?? sealedProviderOfUrl(value);
   if (format === "oort") {
     if (detectedProvider === "slack") return "use_slack_format";
     if (detectedProvider === "discord") return "use_discord_format";
@@ -1390,7 +1396,7 @@ export function isSelectableSubscriptionChannel(
   const rawKind = channel.kind as string;
   if (rawKind === "public") return true;
   if (rawKind === "private") {
-    if (!memberId) return true;
+    if (!memberId) return false;
     if (channel.memberIds && channel.memberIds.length > 0) {
       return channel.memberIds.some((id) => uuidEq(id, memberId));
     }
@@ -1446,32 +1452,14 @@ export function filterVisibleSubscriptions(
     if (!sub.channelIds || sub.channelIds.length === 0) {
       return false;
     }
-    const wsChannels = channels.filter(
-      (c) => Boolean(c.workspaceId) && uuidEq(c.workspaceId!, sub.workspaceId)
+    const selectable = channels.filter((channel) =>
+      isSelectableSubscriptionChannel(channel, memberId, sub.workspaceId)
     );
     const accessiblePrivateIds = new Set(
-      wsChannels
-        .filter(
-          (c) =>
-            c.kind === "private" &&
-            c.archivedAtMs === undefined &&
-            c.confidential !== true &&
-            (!memberId ||
-              !c.memberIds ||
-              c.memberIds.length === 0 ||
-              c.memberIds.some((id) => uuidEq(id, memberId)))
-        )
-        .map((c) => c.id.toLowerCase())
+      selectable.filter((c) => c.kind === "private").map((c) => c.id.toLowerCase())
     );
     const publicIds = new Set(
-      wsChannels
-        .filter(
-          (c) =>
-            c.kind === "public" &&
-            c.archivedAtMs === undefined &&
-            c.confidential !== true
-        )
-        .map((c) => c.id.toLowerCase())
+      selectable.filter((c) => c.kind === "public").map((c) => c.id.toLowerCase())
     );
     if (sub.channelKind === "private") {
       return (
