@@ -240,12 +240,14 @@ export function DevToolsPage({
         ) : null}
         {stateBanner !== null ? (
           <View style={styles.stateNotice} testID={stateBanner.testID}>
-            <Image
-              source={HOME_ICONS.lock}
-              style={styles.cappedIcon}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
+            <View style={styles.cappedIconBox}>
+              <Image
+                source={HOME_ICONS.lock}
+                style={styles.cappedIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </View>
             <Text lineBreakStrategyIOS="hangul-word" style={styles.cappedText}>
               {stateBanner.text}
             </Text>
@@ -420,12 +422,14 @@ function CredentialRow({
         ) : null}
         {row.cappedScopesLabel !== undefined ? (
           <View style={styles.cappedLine} testID={`${base}-capped`}>
-            <Image
-              source={HOME_ICONS.lock}
-              style={styles.cappedIcon}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
+            <View style={styles.cappedIconBox}>
+              <Image
+                source={HOME_ICONS.lock}
+                style={styles.cappedIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </View>
             <Text
               lineBreakStrategyIOS="hangul-word"
               style={styles.cappedText}
@@ -436,12 +440,14 @@ function CredentialRow({
         ) : null}
         {unavailableText !== null ? (
           <View style={styles.cappedLine} testID={`${base}-unavailable`}>
-            <Image
-              source={HOME_ICONS.lock}
-              style={styles.cappedIcon}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
+            <View style={styles.cappedIconBox}>
+              <Image
+                source={HOME_ICONS.lock}
+                style={styles.cappedIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </View>
             <Text
               lineBreakStrategyIOS="hangul-word"
               style={styles.cappedText}
@@ -530,10 +536,14 @@ const buildStyles = (color: Palette) =>
       alignItems: 'flex-start',
       gap: space.xs,
     },
+    // 글리프를 첫 줄 상자(line.label) 가운데에 세워 격자 밖 marginTop 리터럴을 쓰지 않는다.
+    cappedIconBox: {
+      height: line.label,
+      justifyContent: 'center',
+    },
     cappedIcon: {
       width: 13,
       height: 13,
-      marginTop: 2,
       tintColor: color.warn,
     },
     cappedText: {
