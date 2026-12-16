@@ -89,7 +89,7 @@ async function mountScreen(channels: readonly Channel[], initialLocale: LocalePr
   renderWithQuery(
     <MobileLocaleProvider createController={async () => controller}>
       <SessionProvider member={ME}>
-        <SearchScreen onOpenResult={jest.fn()} onClose={jest.fn()} />
+        <SearchScreen onOpenResult={jest.fn()} />
       </SessionProvider>
     </MobileLocaleProvider>,
   );

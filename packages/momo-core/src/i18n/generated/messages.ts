@@ -4796,6 +4796,7 @@ export const messageKeys = [
   "search.group.more",
   "search.group.moreLabel",
   "search.group.people",
+  "search.header.title",
   "search.hint.shortQuery",
   "search.input.clearLabel",
   "search.input.exitLabel",
@@ -4833,6 +4834,8 @@ export const messageKeys = [
   "search.recent.conversations",
   "search.recent.empty",
   "search.recent.openLabel",
+  "search.recent.removeInLabel",
+  "search.recent.removeLabel",
   "search.recent.searches",
   "search.recent.searchInLabel",
   "search.recent.searchLabel",
@@ -4844,6 +4847,7 @@ export const messageKeys = [
   "search.row.channelLabel",
   "search.row.channelSubtitle",
   "search.row.fallbackTitle",
+  "search.row.fileLabel",
   "search.row.messageLabel",
   "search.row.openChannelHint",
   "search.row.openDmHint",
@@ -4870,8 +4874,10 @@ export const messageKeys = [
   "search.state.pendingChannels",
   "search.state.retry",
   "search.state.scopeNote",
+  "search.state.searchAllConversations",
   "search.state.shortHint",
   "search.state.shortHintMessages",
+  "search.suggest.channels",
   "settings.agentCreds.disconnect",
   "settings.agentCreds.doorbellSettings",
   "settings.agentCreds.emptyDetail",
@@ -14198,6 +14204,7 @@ export const argumentSpecs = {
     "group": "string"
   },
   "search.group.people": {},
+  "search.header.title": {},
   "search.hint.shortQuery": {
     "count": "number"
   },
@@ -14260,6 +14267,13 @@ export const argumentSpecs = {
   "search.recent.openLabel": {
     "name": "string"
   },
+  "search.recent.removeInLabel": {
+    "query": "string",
+    "where": "string"
+  },
+  "search.recent.removeLabel": {
+    "query": "string"
+  },
   "search.recent.searches": {},
   "search.recent.searchInLabel": {
     "query": "string",
@@ -14283,6 +14297,12 @@ export const argumentSpecs = {
   },
   "search.row.channelSubtitle": {},
   "search.row.fallbackTitle": {},
+  "search.row.fileLabel": {
+    "date": "string",
+    "meta": "string",
+    "name": "string",
+    "source": "string"
+  },
   "search.row.messageLabel": {
     "author": "string",
     "channel": "string",
@@ -14329,8 +14349,10 @@ export const argumentSpecs = {
   "search.state.pendingChannels": {},
   "search.state.retry": {},
   "search.state.scopeNote": {},
+  "search.state.searchAllConversations": {},
   "search.state.shortHint": {},
   "search.state.shortHintMessages": {},
+  "search.suggest.channels": {},
   "settings.agentCreds.disconnect": {},
   "settings.agentCreds.doorbellSettings": {},
   "settings.agentCreds.emptyDetail": {},
@@ -23146,6 +23168,7 @@ export interface MessageArgs {
   "search.group.more": Record<string, never>;
   "search.group.moreLabel": { group: string };
   "search.group.people": Record<string, never>;
+  "search.header.title": Record<string, never>;
   "search.hint.shortQuery": { count: number };
   "search.input.clearLabel": Record<string, never>;
   "search.input.exitLabel": Record<string, never>;
@@ -23183,6 +23206,8 @@ export interface MessageArgs {
   "search.recent.conversations": Record<string, never>;
   "search.recent.empty": Record<string, never>;
   "search.recent.openLabel": { name: string };
+  "search.recent.removeInLabel": { query: string; where: string };
+  "search.recent.removeLabel": { query: string };
   "search.recent.searches": Record<string, never>;
   "search.recent.searchInLabel": { query: string; where: string };
   "search.recent.searchLabel": { query: string };
@@ -23194,6 +23219,7 @@ export interface MessageArgs {
   "search.row.channelLabel": { name: string };
   "search.row.channelSubtitle": Record<string, never>;
   "search.row.fallbackTitle": Record<string, never>;
+  "search.row.fileLabel": { date: string; meta: string; name: string; source: string };
   "search.row.messageLabel": { author: string; channel: string; snippet: string };
   "search.row.openChannelHint": Record<string, never>;
   "search.row.openDmHint": Record<string, never>;
@@ -23220,8 +23246,10 @@ export interface MessageArgs {
   "search.state.pendingChannels": Record<string, never>;
   "search.state.retry": Record<string, never>;
   "search.state.scopeNote": Record<string, never>;
+  "search.state.searchAllConversations": Record<string, never>;
   "search.state.shortHint": Record<string, never>;
   "search.state.shortHintMessages": Record<string, never>;
+  "search.suggest.channels": Record<string, never>;
   "settings.agentCreds.disconnect": Record<string, never>;
   "settings.agentCreds.doorbellSettings": Record<string, never>;
   "settings.agentCreds.emptyDetail": Record<string, never>;
