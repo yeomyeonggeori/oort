@@ -61,6 +61,7 @@
 | [`docs/runbooks/t3-unsettled-usage-repair.md`](runbooks/t3-unsettled-usage-repair.md) | T3 unsettled usage 수리 |
 | [`docs/runbooks/internal-alpha-onboarding.md`](runbooks/internal-alpha-onboarding.md) | 내부 알파 온보딩 런북 |
 | [`docs/runbooks/ios-testflight.md`](runbooks/ios-testflight.md) | iOS(RN) TestFlight 내부 배포 — 아카이브·검사·업로드·1인 그룹·APNs production |
+| [`docs/runbooks/qa-thread-progress-updates.md`](runbooks/qa-thread-progress-updates.md) | QA 원래 스레드 진척·예상 시안·기기별 반영 안내 운영 절차 및 격리 모의 검증 (`#7510`) |
 | [`docs/onboarding-deeplink.md`](onboarding-deeplink.md) | `oort://join` 딥링크 |
 
 ---

@@ -2942,6 +2942,60 @@ BEGIN
 END $$;
 -- END hosted-quick-add-preview-lockdown
 
+-- BEGIN mention-renotify-lockdown (#7508; ADR-0199 증보 3 R5).
+-- Identical in the mention_renotify_request migration, infra/rust/sql/bootstrap_roles.sql
+-- and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.
+-- momo_app (RLS-bound API role) holds SELECT, INSERT, DELETE on mention_renotify_request (no
+-- UPDATE — append-only, expiry via DELETE). momo_notifier holds column-only SELECT
+-- (workspace_id, retain_until) for the two-pool retention sweep (zero BYPASSRLS writes).
+-- PUBLIC, every other runtime role, and every SET ROLE target hold zero privileges.
+-- Idempotent and order-proof.
+DO $$
+DECLARE
+  r text;
+  p text;
+  c text;
+  allowed text[];
+  want boolean;
+BEGIN
+  IF to_regclass('public.mention_renotify_request') IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE 'REVOKE ALL ON TABLE public.mention_renotify_request FROM PUBLIC';
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.mention_renotify_request FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.mention_renotify_request TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    IF r = 'momo_notifier' THEN
+      EXECUTE format('GRANT SELECT (workspace_id, retain_until) ON TABLE public.mention_renotify_request TO %I', r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.mention_renotify_request', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on mention_renotify_request',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+    FOR c IN SELECT a.attname::text FROM pg_attribute a
+              WHERE a.attrelid = 'public.mention_renotify_request'::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE'] LOOP
+        want := p = ANY (allowed)
+                OR (p = 'SELECT' AND r = 'momo_notifier' AND c IN ('workspace_id', 'retain_until'));
+        IF has_column_privilege(r, 'public.mention_renotify_request', c, p) IS DISTINCT FROM want THEN
+          RAISE EXCEPTION 'role % must % % on mention_renotify_request.%',
+            r, CASE WHEN want THEN 'hold' ELSE 'not hold' END, p, c;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END mention-renotify-lockdown
+
 -- BEGIN live-activity-registration-lockdown (#7520; ADR-0204 증보 8 LA2-1 · LA2-2).
 -- Identical in the live_activity_registration migration,
 -- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;

@@ -64,6 +64,7 @@ use momo_messaging::{
 use momo_notifier::attachment_reclaim::AttachmentReclaimer;
 use momo_notifier::avatar_reclaim::AvatarReclaimer;
 use momo_notifier::inbox_retention_sweep::sweep_read_inbox_items;
+use momo_notifier::mention_renotify_retention_sweep::sweep_expired_mention_renotify_requests;
 use momo_notifier::push::PushDrain;
 use momo_notifier::share_retention_sweep::sweep_expired_shares;
 use momo_notifier::tool_message_retention_sweep::sweep_expired_tool_messages;
@@ -610,6 +611,12 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
         "inbox retention sweep",
         "momo_notifier + momo_app",
         sweep_read_inbox_items(&notifier, &app, 32).await,
+    );
+    // loop 2c''-b — mention renotify retention (#7508): column-scoped candidate read (notifier) + RLS delete (app).
+    report.check(
+        "mention renotify retention sweep",
+        "momo_notifier + momo_app",
+        sweep_expired_mention_renotify_requests(&notifier, &app, 32).await,
     );
     // loop 2c''' — webhook raw payload retention (#6711): candidate read (notifier, column-scoped) + delete (app, RLS).
     report.check(
