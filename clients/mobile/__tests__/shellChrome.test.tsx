@@ -381,17 +381,18 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     });
   });
 
-  it('검색 탭의 X 는 입력이 있으면 입력을 지우고, 비어 있으면 홈 탭으로 돌려보낸다 — 탭바는 그대로다 (#5365)', async () => {
+  it('검색 탭에는 왼쪽 위 X 가 없고, 칸 안 지우기로 검색어만 지우며 홈으로는 하단 탭으로 돌아간다 (#7513 Q10)', async () => {
     installFetch();
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-search'));
+    expect(screen.queryByTestId('search-exit')).toBeNull();
     fireEvent.changeText(screen.getByTestId('search-input'), '배포');
 
-    fireEvent.press(screen.getByTestId('search-exit'));
+    fireEvent.press(screen.getByTestId('search-clear'));
     expect(screen.getByTestId('search-input').props.value).toBe('');
     expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: true});
 
-    fireEvent.press(screen.getByTestId('search-exit'));
+    fireEvent.press(screen.getByTestId('tab-home'));
     expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
     expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: false});
   });

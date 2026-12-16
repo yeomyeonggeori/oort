@@ -8756,16 +8756,100 @@ export const catalog: MessageCatalog = {
       "value": "定时发送"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "搜索"
+    }
+  ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "删除在"
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": "中的最近搜索“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "删除最近搜索“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "search.row.channelSubtitle": [
     {
       "type": 0,
       "value": "频道"
     }
   ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
   "search.row.privateChannelSubtitle": [
     {
       "type": 0,
       "value": "私密频道"
+    }
+  ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "在所有对话中搜索"
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "我的频道"
     }
   ],
   "settings.agentCreds.disconnect": [

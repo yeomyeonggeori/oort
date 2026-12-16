@@ -938,3 +938,35 @@ export const PLUS_MENU_CHROME = {
   /** 열림 애니메이션 길이(ms). */
   appearMs: 140,
 } as const;
+
+/**
+ * 검색 탭 머리 · 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const SEARCH_CHROME = {
+  /** 검색 큰 제목 자간 · 머리 줄 최소 높이(시안 `.hdr` 52 · `.lt` -1.05). */
+  largeTitleTracking: -1.05,
+  headerMinHeight: TOUCH_TARGET + space.sm,
+  /** 입력칸 좌우 여백 · 앞 아이콘 · 칸 안 지우기 원과 X 글리프(시안 `.sf` 14 · 18 · 20 · 12). */
+  fieldPadX: 14,
+  fieldIcon: 18,
+  clearBadge: 20,
+  clearGlyph: 12,
+  /** 섹션 머리 위 · 아래 여백(시안 `.sh` 14 · 6). */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 최근 연 대화 · 제안 사람 얼굴(52) · 칸 폭(68) · 둥근 네모 반경(16) · 이름 간격(6). */
+  recentFace: TOUCH_TARGET + space.sm,
+  recentItemWidth: TOUCH_TARGET + space.sm + space.lg,
+  recentTileRadius: space.lg,
+  faceGap: 6,
+  /** 최근 검색 줄 최소 높이(시안 `.rs` 48). */
+  recentRowMinHeight: TOUCH_TARGET + space.xs,
+  /** 빈 결과 아이콘 타일 · 반경 · 아이콘 · 설명 최대 폭(시안 `.empty` 56 · 18 · 26 · 280). */
+  emptyTop: TOUCH_TARGET + space.xs,
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyDetailMaxWidth: 280,
+} as const;

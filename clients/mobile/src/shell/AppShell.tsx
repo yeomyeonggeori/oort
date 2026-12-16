@@ -295,13 +295,11 @@ export function Shell({
     (initialQuery?: string) => dispatch({type: 'openSearch', initialQuery}),
     [],
   );
-  // 탭 하나를 고른다 — 탭바와 검색 탭의 X 가 같은 길이다. + 메뉴가 열려 있었다면 함께 접는다.
+  // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
     dispatch({type: 'selectTab', tab});
   }, []);
-  // 검색 탭의 X 가 입력이 비어 있을 때 부른다(#5365): 탭 구조는 그대로 두고 처음 탭(홈)으로 돌려보낸다.
-  const onCloseSearch = useCallback(() => selectTab(INITIAL_NAV.tab), [selectTab]);
   const onOpenAgentList = useCallback(
     () => dispatch({type: 'openAgentList'}),
     [],
@@ -620,7 +618,6 @@ export function Shell({
                   key={nav.searchSeed?.seq ?? 0}
                   initialQuery={nav.searchSeed?.initialQuery ?? ''}
                   onOpenResult={onOpenConversation}
-                  onClose={onCloseSearch}
                 />
               </TopBandSurfaceScope>
             </TabPane>

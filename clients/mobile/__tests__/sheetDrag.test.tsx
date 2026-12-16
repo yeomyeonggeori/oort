@@ -502,7 +502,8 @@ const flat = (testID: string) =>
   StyleSheet.flatten(screen.getByTestId(testID, {includeHiddenElements: true}).props.style);
 
 /** 시트가 가 있는 곳(pt, 아래가 양수). */
-const sheetY = (): number => flat('page-sheet').transform[0].translateY;
+// `travel` 은 크기가 바뀌지 않는 감싸개(`page-sheet-travel`)에 있다(#6151 H1 r3).
+const sheetY = (): number => flat('page-sheet-travel').transform[0].translateY;
 const scrimAlpha = (): number => flat('page-sheet-scrim-fade').opacity;
 
 type Emitter = {emit: (event: string, payload: unknown) => void};
