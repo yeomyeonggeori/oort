@@ -5498,10 +5498,196 @@ export const catalog: MessageCatalog = {
       "value": "이 화면을 닫으면 다시 볼 수 없어요. 지금 복사해서 안전한 곳에 넣어 두세요."
     }
   ],
+  "auth.devAccessPhone.adminNote": [
+    {
+      "type": 0,
+      "value": "관리자는 컴퓨터의 설정에서 팀 전체의 연결을 볼 수 있어요."
+    }
+  ],
+  "auth.devAccessPhone.confirmHeadline": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결을 지울까요?"
+    }
+  ],
+  "auth.devAccessPhone.count": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "auth.devAccessPhone.createOnComputer": [
+    {
+      "type": 0,
+      "value": "새 연결은 컴퓨터의 설정 › 명령줄·AI 도구에서 만들어요."
+    }
+  ],
+  "auth.devAccessPhone.deviceLabel": [
+    {
+      "type": 0,
+      "value": "기기 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "auth.devAccessPhone.empty": [
+    {
+      "type": 0,
+      "value": "만든 연결이 없어요"
+    }
+  ],
+  "auth.devAccessPhone.emptyOff": [
+    {
+      "type": 0,
+      "value": "연결이 꺼져 있어요. 다시 켜지기 전에는 새 연결을 만들 수 없어요."
+    }
+  ],
+  "auth.devAccessPhone.emptyReadOnly": [
+    {
+      "type": 0,
+      "value": "만든 연결이 없어요. 새 연결은 읽기까지만 만들 수 있어요."
+    }
+  ],
+  "auth.devAccessPhone.entryOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "auth.devAccessPhone.expiryLabel": [
+    {
+      "type": 1,
+      "value": "expiry"
+    },
+    {
+      "type": 0,
+      "value": " 만료"
+    }
+  ],
+  "auth.devAccessPhone.lastUsedLabel": [
+    {
+      "type": 0,
+      "value": "마지막 사용 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "auth.devAccessPhone.loadFailed": [
+    {
+      "type": 0,
+      "value": "연결 목록을 불러오지 못했어요"
+    }
+  ],
+  "auth.devAccessPhone.loading": [
+    {
+      "type": 0,
+      "value": "불러오는 중이에요"
+    }
+  ],
+  "auth.devAccessPhone.offline": [
+    {
+      "type": 0,
+      "value": "인터넷 연결이 끊겨 있어요. 다시 연결되면 지울 수 있어요."
+    }
+  ],
   "auth.devAccessPhone.passwordAndToolNote": [
     {
       "type": 0,
       "value": "비밀번호를 바꾸면 모든 연결이 끊겨요. 쓰는 도구는 만든 사람이 고른 값이에요. 확인된 사실은 아니에요."
+    }
+  ],
+  "auth.devAccessPhone.retry": [
+    {
+      "type": 0,
+      "value": "다시 불러오기"
+    }
+  ],
+  "auth.devAccessPhone.revokeA11yLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 지우기"
+    }
+  ],
+  "auth.devAccessPhone.revokedReceipt": [
+    {
+      "type": 0,
+      "value": "연결을 지웠어요."
+    }
+  ],
+  "auth.devAccessPhone.revokeHint": [
+    {
+      "type": 0,
+      "value": "지우기 전에 한 번 더 물어요."
+    }
+  ],
+  "auth.devAccessPhone.revokeLabel": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "auth.devAccessPhone.revokePending": [
+    {
+      "type": 0,
+      "value": "지우는 중…"
+    }
+  ],
+  "auth.devAccessPhone.rowHint": [
+    {
+      "type": 0,
+      "value": "내가 만든 연결을 보고 지워요."
+    }
+  ],
+  "auth.devAccessPhone.stateGuestPaused": [
+    {
+      "type": 0,
+      "value": "관리자가 게스트 연결을 잠시 꺼 두었어요. 지금은 쓸 수 없어요. 필요 없으면 지울 수 있어요."
+    }
+  ],
+  "auth.devAccessPhone.stateOff": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서는 명령줄·AI 도구 연결이 꺼져 있어요."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnly": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서는 읽기까지만 쓸 수 있어요."
+    }
+  ],
+  "auth.devAccessPhone.stateReadOnlyGuest": [
+    {
+      "type": 0,
+      "value": "게스트 연결은 읽기까지만 쓸 수 있어요."
+    }
+  ],
+  "auth.devAccessPhone.title": [
+    {
+      "type": 0,
+      "value": "명령줄·AI 도구"
+    }
+  ],
+  "auth.devAccessPhone.unavailableNow": [
+    {
+      "type": 0,
+      "value": "지금은 쓸 수 없어요"
     }
   ],
   "auth.devAccessPreset.readDescription": [
@@ -5576,6 +5762,16 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "auth.devAccessRow.cappedScopes": [
+    {
+      "type": 1,
+      "value": "scopes"
+    },
+    {
+      "type": 0,
+      "value": " 지금 막혀 있어요"
+    }
+  ],
   "auth.devAccessRow.neverUsed": [
     {
       "type": 0,
@@ -5586,6 +5782,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 목록 읽기"
+    }
+  ],
+  "auth.devAccessScope.dmsOpen": [
+    {
+      "type": 0,
+      "value": "새 DM 열기"
     }
   ],
   "auth.devAccessScope.identity": [
@@ -5600,6 +5802,12 @@ export const catalog: MessageCatalog = {
       "value": "인박스 읽기"
     }
   ],
+  "auth.devAccessScope.membersRead": [
+    {
+      "type": 0,
+      "value": "멤버 보기"
+    }
+  ],
   "auth.devAccessScope.messagesRead": [
     {
       "type": 0,
@@ -5612,10 +5820,46 @@ export const catalog: MessageCatalog = {
       "value": "메시지 보내기"
     }
   ],
+  "auth.devAccessScope.reactionsWrite": [
+    {
+      "type": 0,
+      "value": "반응"
+    }
+  ],
+  "auth.devAccessScope.readGroup": [
+    {
+      "type": 0,
+      "value": "읽기"
+    }
+  ],
+  "auth.devAccessScope.readStateWrite": [
+    {
+      "type": 0,
+      "value": "읽음 처리"
+    }
+  ],
+  "auth.devAccessScope.search": [
+    {
+      "type": 0,
+      "value": "검색"
+    }
+  ],
   "auth.devAccessScope.unknown": [
     {
       "type": 0,
       "value": "알 수 없는 범위"
+    }
+  ],
+  "auth.devAccessScope.workRead": [
+    {
+      "type": 0,
+      "value": "업무 보기"
+    }
+  ],
+  "auth.devAccessScope.workWrite": [
+    {
+      "type": 0,
+      "value": "업무 만들기 · 닫기"
     }
   ],
   "auth.devAccessScopeLabel.custom": [
@@ -5654,6 +5898,12 @@ export const catalog: MessageCatalog = {
       "value": "읽기 + 보내기 · 고른 채널만"
     }
   ],
+  "auth.devAccessTool.antigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity"
+    }
+  ],
   "auth.devAccessTool.claudeCode": [
     {
       "type": 0,
@@ -5670,6 +5920,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Codex CLI"
+    }
+  ],
+  "auth.devAccessTool.grokBuild": [
+    {
+      "type": 0,
+      "value": "Grok Build"
     }
   ],
   "auth.devAccessTool.other": [
