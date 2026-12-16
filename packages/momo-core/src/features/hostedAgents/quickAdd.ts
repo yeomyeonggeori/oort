@@ -51,6 +51,24 @@ export function resolveVerifiedBrandBadge(raw: unknown): VerifiedAgentBrandBadge
     : null;
 }
 
+/** 검증된 제품 식별자에 맞는 공식 제품 이름 키를 돌려준다. 미확인·일반 연결은 `brandGeneric`이다. */
+export function describeQuickAddBrand(
+  badge: VerifiedAgentBrandBadge | null | undefined
+): PlainMessageKey {
+  switch (resolveVerifiedBrandBadge(badge)) {
+    case "grokbot":
+      return "hostedAgents.quickAdd.guideGrokName";
+    case "muse":
+      return "hostedAgents.quickAdd.guideMuseName";
+    case "dots":
+      return "hostedAgents.quickAdd.guideDotsName";
+    case "pickle":
+      return "hostedAgents.quickAdd.guidePickleName";
+    default:
+      return "hostedAgents.quickAdd.brandGeneric";
+  }
+}
+
 export const QUICK_ADD_INELIGIBLE_REASONS = [
   "has_guests",
   "is_confidential",
@@ -112,6 +130,8 @@ export interface QuickAddCandidate {
   classification: "team";
   executionPlace: "external_connection";
   verifiedBrandBadge: VerifiedAgentBrandBadge | null;
+  /** 같은 제품에 계정이 둘 이상일 때 구분하는 선택적 계정 라벨(서버 제공 시). */
+  accountLabel?: string;
   authMode: string;
   approvedChannelCountBefore: number;
   approvedChannelCountAfter: number;
@@ -482,6 +502,9 @@ function parseCandidate(raw: unknown): QuickAddCandidate | null {
     return null;
   }
 
+  const rawAccountLabel = str(obj, "accountLabel") ?? str(obj, "accountName");
+  const accountLabel = rawAccountLabel?.trim();
+
   return {
     connectionId,
     agentMemberId,
@@ -490,6 +513,7 @@ function parseCandidate(raw: unknown): QuickAddCandidate | null {
     classification,
     executionPlace,
     verifiedBrandBadge: resolveVerifiedBrandBadge(obj.verifiedBrandBadge),
+    ...(accountLabel ? { accountLabel } : {}),
     authMode,
     approvedChannelCountBefore,
     approvedChannelCountAfter,
@@ -1011,7 +1035,14 @@ export interface PersonalAgentInviteRow {
 }
 
 export type PersonalAgentCardLocalState =
-  | { kind: "pending"; sentRequestId: string | null; priorRequestId: string | null }
+  | {
+      kind: "pending";
+      sentRequestId: string | null;
+      priorRequestId: string | null;
+      withdrawErrorKey?: PlainMessageKey;
+    }
+  | { kind: "withdrawn"; withdrawnRequestId: string }
+  | { kind: "withdraw_error"; messageKey: PlainMessageKey; seatRequestId: string | null }
   | { kind: "unconfirmed" }
   | { kind: "rechecking" }
   | { kind: "error"; messageKey: PlainMessageKey };
@@ -1023,6 +1054,51 @@ export interface PersonalAgentCardViewState {
   isUnconfirmed: boolean;
   isRechecking: boolean;
   isDisconnected: boolean;
+  withdrawErrorKey: PlainMessageKey | null;
+}
+
+/**
+ * 창·시트가 열려 있는 동안 카드 순서를 고정한다(I4-1 · I4-Q1).
+ * 완료되거나 상태가 바뀌더라도 처음 부여된 순서대로 제자리에 두고, 새로 들어온 카드만 뒤에 붙인다.
+ */
+export function sortWithStableOrder<T>(
+  items: readonly T[],
+  getId: (item: T) => string,
+  orderMap: ReadonlyMap<string, number>,
+  fallbackCompare: (a: T, b: T) => number
+): T[] {
+  return [...items].sort((a, b) => {
+    const aOrder = orderMap.get(getId(a));
+    const bOrder = orderMap.get(getId(b));
+    if (aOrder !== undefined && bOrder !== undefined) return aOrder - bOrder;
+    if (aOrder !== undefined) return -1;
+    if (bOrder !== undefined) return 1;
+    return fallbackCompare(a, b);
+  });
+}
+
+/** 대기 중인 개인 요청의 seatRequestId를 서버 최신 행 또는 로컬 전송 상태에서 찾는다. */
+export function resolvePendingPersonalSeatRequestId(
+  row: PersonalAgentInviteRow,
+  localState: PersonalAgentCardLocalState | undefined
+): string | null {
+  if (
+    localState?.kind === "withdrawn" &&
+    row.latestRequest &&
+    uuidEq(row.latestRequest.seatRequestId, localState.withdrawnRequestId)
+  ) {
+    return null;
+  }
+  if (row.latestRequest?.status === "pending") {
+    return row.latestRequest.seatRequestId;
+  }
+  if (localState?.kind === "pending" && localState.sentRequestId) {
+    return localState.sentRequestId;
+  }
+  if (localState?.kind === "withdraw_error" && localState.seatRequestId) {
+    return localState.seatRequestId;
+  }
+  return null;
 }
 
 /**
@@ -1095,6 +1171,7 @@ export function resolvePersonalAgentCardState(
       isUnconfirmed: true,
       isRechecking,
       isDisconnected: false,
+      withdrawErrorKey: null,
     };
   }
 
@@ -1106,8 +1183,15 @@ export function resolvePersonalAgentCardState(
       isUnconfirmed: false,
       isRechecking: false,
       isDisconnected: false,
+      withdrawErrorKey: null,
     };
   }
+
+  const locallyWithdrawn =
+    localState?.kind === "withdrawn" &&
+    row.latestRequest !== null &&
+    row.latestRequest.status === "pending" &&
+    uuidEq(row.latestRequest.seatRequestId, localState.withdrawnRequestId);
 
   let optimisticPending = false;
   if (localState?.kind === "pending") {
@@ -1123,9 +1207,16 @@ export function resolvePersonalAgentCardState(
     }
   }
 
-  const isWaiting = row.seatStatus === "pending" || optimisticPending;
+  const isWaiting = (!locallyWithdrawn && row.seatStatus === "pending") || optimisticPending;
   const isDeclined = !isWaiting && row.seatStatus === "declined";
   const isDisconnected = !row.ready && !isWaiting;
+  const withdrawErrorKey = !isWaiting
+    ? null
+    : localState?.kind === "withdraw_error"
+      ? localState.messageKey
+      : localState?.kind === "pending"
+        ? (localState.withdrawErrorKey ?? null)
+        : null;
 
   return {
     alreadySeated: false,
@@ -1134,6 +1225,7 @@ export function resolvePersonalAgentCardState(
     isUnconfirmed: false,
     isRechecking: false,
     isDisconnected,
+    withdrawErrorKey,
   };
 }
 

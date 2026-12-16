@@ -40,6 +40,7 @@ const getConnectionMock = vi.fn();
 const listConnectionsMock = vi.fn();
 const listOwnSeatRequestsMock = vi.fn();
 const requestSeatMock = vi.fn();
+const withdrawSeatMock = vi.fn();
 const fetchRosterMock = vi.fn();
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
@@ -55,6 +56,7 @@ vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
   listHostedConnections: (...args: unknown[]) => listConnectionsMock(...args),
   listOwnHostedAgentSeatRequests: (...args: unknown[]) => listOwnSeatRequestsMock(...args),
   requestHostedAgentSeat: (...args: unknown[]) => requestSeatMock(...args),
+  withdrawHostedAgentSeatRequest: (...args: unknown[]) => withdrawSeatMock(...args),
 }));
 
 const offlineState = { value: false };
@@ -200,6 +202,7 @@ beforeEach(() => {
   listConnectionsMock.mockReset();
   listOwnSeatRequestsMock.mockReset();
   requestSeatMock.mockReset();
+  withdrawSeatMock.mockReset();
   fetchRosterMock.mockReset();
   directoryState.isPending = false;
   directoryState.error = null;
@@ -1020,5 +1023,265 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     expect(listAddableMock).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[data-testid="quick-add-server-unsupported"]')).toBeNull();
     expect(document.querySelectorAll('[data-testid="quick-add-team-button"]')).toHaveLength(2);
+  });
+
+  it("웹 판정 회귀(High #1): 첫 팀 카드를 추가 완료해도 창을 닫을 때까지 순서가 유지되고 초점이 대화로 단추에 남는다", async () => {
+    const grok = makeCandidate({
+      connectionId: "00000000-0000-7000-8000-000000000501",
+      agentMemberId: "00000000-0000-7000-8000-000000000601",
+      agentDisplayName: "그록봇",
+      handle: "grokbot",
+      verifiedBrandBadge: "grokbot",
+    });
+    const dots = makeCandidate({
+      connectionId: "00000000-0000-7000-8000-000000000502",
+      agentMemberId: "00000000-0000-7000-8000-000000000602",
+      agentDisplayName: "닷츠",
+      handle: "dots",
+      verifiedBrandBadge: "dots",
+    });
+    const muse = makeCandidate({
+      connectionId: "00000000-0000-7000-8000-000000000503",
+      agentMemberId: "00000000-0000-7000-8000-000000000603",
+      agentDisplayName: "뮤즈",
+      handle: "muse",
+      verifiedBrandBadge: "muse",
+    });
+    const pickle = makeCandidate({
+      connectionId: "00000000-0000-7000-8000-000000000504",
+      agentMemberId: "00000000-0000-7000-8000-000000000604",
+      agentDisplayName: "피클",
+      handle: "pickle",
+      verifiedBrandBadge: "pickle",
+    });
+    listAddableMock
+      .mockResolvedValueOnce(makeListOk(CH_A, [grok, dots, muse, pickle]))
+      .mockResolvedValue(makeListOk(CH_A, [dots, muse, pickle]));
+    approveQuickAddMock.mockResolvedValueOnce({
+      kind: "ok",
+      data: {
+        connectionId: grok.connectionId,
+        channelId: CH_A,
+        agentMemberId: grok.agentMemberId,
+        approvedChannelCount: 2,
+        effectiveReadTier: "none",
+        effectiveReadGrantId: null,
+        effectiveReadApprovedAtMs: null,
+        reSeated: false,
+        jobsEnqueued: 0,
+      },
+    });
+
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const beforeOrder = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="quick-add-team-card"]')
+    ).map((el) => el.dataset.connectionId);
+    expect(beforeOrder).toEqual([
+      grok.connectionId,
+      dots.connectionId,
+      muse.connectionId,
+      pickle.connectionId,
+    ]);
+
+    const firstAddBtn = document.querySelector<HTMLButtonElement>(
+      `[data-testid="quick-add-team-button"][data-connection-id="${grok.connectionId}"]`
+    )!;
+    expect(firstAddBtn.getAttribute("aria-label")).toContain("그록봇(@grokbot)");
+    await act(async () => {
+      firstAddBtn.focus();
+      firstAddBtn.click();
+    });
+    await flush();
+
+    // 완료 뒤에도 그록봇이 첫 자리에 그대로 남아 있고, 초점이 그 카드의 대화로 단추로 이어진다.
+    const afterCards = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="quick-add-team-card"]')
+    );
+    expect(afterCards.map((el) => el.dataset.connectionId)).toEqual(beforeOrder);
+    expect(afterCards[0].querySelector('[data-testid="quick-add-done"]')).not.toBeNull();
+    const goBtn = afterCards[0].querySelector<HTMLButtonElement>('[data-testid="quick-add-go-channel"]')!;
+    expect(goBtn).not.toBeNull();
+    expect(goBtn.getAttribute("aria-label")).toContain("그록봇(@grokbot)");
+    expect(document.activeElement).toBe(goBtn);
+  });
+
+  it("웹 판정 회귀(High #2 · Medium #1): 검증된 네 제품은 각자 공식 그림과 제품 이름을 쓰고 일반 연결에만 기본 아이콘을 남긴다", async () => {
+    const products = [
+      makeCandidate({
+        connectionId: "00000000-0000-7000-8000-000000000511",
+        agentMemberId: "00000000-0000-7000-8000-000000000611",
+        agentDisplayName: "그록봇 팀",
+        handle: "grok-team",
+        verifiedBrandBadge: "grokbot",
+        accountLabel: "디자인 팀",
+      }),
+      makeCandidate({
+        connectionId: "00000000-0000-7000-8000-000000000512",
+        agentMemberId: "00000000-0000-7000-8000-000000000612",
+        agentDisplayName: "뮤즈 팀",
+        handle: "muse-team",
+        verifiedBrandBadge: "muse",
+      }),
+      makeCandidate({
+        connectionId: "00000000-0000-7000-8000-000000000513",
+        agentMemberId: "00000000-0000-7000-8000-000000000613",
+        agentDisplayName: "닷츠 팀",
+        handle: "dots-team",
+        verifiedBrandBadge: "dots",
+      }),
+      makeCandidate({
+        connectionId: "00000000-0000-7000-8000-000000000514",
+        agentMemberId: "00000000-0000-7000-8000-000000000614",
+        agentDisplayName: "피클 팀",
+        handle: "pickle-team",
+        verifiedBrandBadge: "pickle",
+      }),
+      makeCandidate({
+        connectionId: "00000000-0000-7000-8000-000000000515",
+        agentMemberId: "00000000-0000-7000-8000-000000000615",
+        agentDisplayName: "일반 봇",
+        handle: "generic-bot",
+        verifiedBrandBadge: null,
+      }),
+    ];
+    listAddableMock.mockResolvedValueOnce(makeListOk(CH_A, products));
+
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const verifiedSrcs = new Set<string>();
+    for (const [handle, badge, expectedBrand] of [
+      ["grok-team", "grokbot", "그록봇"],
+      ["muse-team", "muse", "뮤즈"],
+      ["dots-team", "dots", "닷츠"],
+      ["pickle-team", "pickle", "피클"],
+    ] as const) {
+      const tile = document.querySelector<HTMLElement>(`[data-testid="quick-add-logo-${handle}"]`)!;
+      expect(tile.dataset.brandKind).toBe("verified");
+      expect(tile.dataset.brandId).toBe(badge);
+      const img = tile.querySelector<HTMLImageElement>("img")!;
+      expect(img).not.toBeNull();
+      expect(img.getAttribute("src")).toBeTruthy();
+      verifiedSrcs.add(img.getAttribute("src")!);
+      const card = tile.closest<HTMLElement>('[data-testid="quick-add-team-card"]')!;
+      expect(card.querySelector('[data-testid="quick-add-account-line"]')?.textContent).toContain(expectedBrand);
+    }
+    expect(verifiedSrcs.size).toBe(4);
+    expect(
+      document
+        .querySelector('[data-testid="quick-add-logo-grok-team"]')!
+        .closest('[data-testid="quick-add-team-card"]')!
+        .querySelector('[data-testid="quick-add-account-line"]')?.textContent
+    ).toContain("디자인 팀");
+
+    // 일반 연결은 기본 아이콘과 일반 연결 문구를 유지한다.
+    const genericTile = document.querySelector<HTMLElement>('[data-testid="quick-add-logo-generic-bot"]')!;
+    expect(genericTile.dataset.brandKind).toBe("default");
+    expect(genericTile.querySelector("img")).toBeNull();
+    expect(
+      genericTile
+        .closest('[data-testid="quick-add-team-card"]')!
+        .querySelector('[data-testid="quick-add-account-line"]')?.textContent
+    ).toContain("일반 연결");
+
+    // I5-5 제품 안내 창에도 네 제품 공식 그림이 붙고 일반 연결에만 기본 아이콘이 남는다.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-connect-other"]')!.click();
+    });
+    await flush();
+    const guideSrcs = new Set<string>();
+    for (const [testId, badge] of [
+      ["guide-logo-grok", "grokbot"],
+      ["guide-logo-muse", "muse"],
+      ["guide-logo-dots", "dots"],
+      ["guide-logo-pickle", "pickle"],
+    ] as const) {
+      const tile = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+      expect(tile.dataset.brandKind).toBe("verified");
+      expect(tile.dataset.brandId).toBe(badge);
+      guideSrcs.add(tile.querySelector("img")!.getAttribute("src")!);
+    }
+    expect(guideSrcs.size).toBe(4);
+    expect(
+      document.querySelector<HTMLElement>('[data-testid="guide-logo-generic"]')?.dataset.brandKind
+    ).toBe("default");
+  });
+
+  it("웹 판정 회귀(High #3 · Medium #2): 대기 카드의 요청 거두기 단추·낭독 이름·초점 이동과 탭 방향키 이동이 동작한다", async () => {
+    const REQ_ID = "00000000-0000-7000-8000-000000000955";
+    requestSeatMock.mockResolvedValueOnce({
+      kind: "sent",
+      seatRequestId: REQ_ID,
+      channelId: CH_A,
+      hasGuests: false,
+    });
+    withdrawSeatMock
+      .mockResolvedValueOnce({ kind: "unsupported" })
+      .mockResolvedValueOnce({ kind: "withdrawn", seatRequestId: REQ_ID });
+
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "release", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    // Medium #2: 선택한 에이전트 탭이 roving tabIndex=0이고 방향키로 사람↔에이전트 전환된다.
+    const peopleTab = document.querySelector<HTMLButtonElement>('[data-testid="add-member-tab-people"]')!;
+    const agentsTab = document.querySelector<HTMLButtonElement>('[data-testid="add-member-tab-agents"]')!;
+    expect(agentsTab.tabIndex).toBe(0);
+    expect(peopleTab.tabIndex).toBe(-1);
+    await act(async () => {
+      agentsTab.focus();
+      agentsTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(document.activeElement).toBe(peopleTab);
+    expect(peopleTab.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      peopleTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await flush();
+    expect(document.activeElement).toBe(agentsTab);
+    expect(agentsTab.getAttribute("aria-selected")).toBe("true");
+
+    // High #3: 추가 요청 -> 대기 카드에 요청 거두기 단추 + 낭독 이름 + 초점 이동
+    const reqBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-personal-button"]')!;
+    expect(reqBtn.getAttribute("aria-label")).toContain("My Personal Bot(@my-bot)");
+    await act(async () => {
+      reqBtn.focus();
+      reqBtn.click();
+    });
+    await flush();
+
+    const withdrawBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-personal-withdraw"]')!;
+    expect(withdrawBtn).not.toBeNull();
+    expect(withdrawBtn.textContent).toContain("요청 거두기");
+    expect(withdrawBtn.getAttribute("aria-label")).toBe("My Personal Bot(@my-bot) 요청 거두기");
+    expect(document.activeElement).toBe(withdrawBtn);
+
+    // 서버 경로 미지원 응답 시 대기 상태 유지 + 안내 표시
+    await act(async () => {
+      withdrawBtn.click();
+    });
+    await flush();
+    expect(withdrawSeatMock).toHaveBeenCalledWith(WS, MY_CONN, REQ_ID);
+    expect(document.querySelector('[data-testid="quick-add-personal-withdraw"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="quick-add-personal-withdraw-error"]')?.textContent).toContain("요청 거두기");
+
+    // 거두기 성공 시 대기 해제 + 다시 요청 단추로 초점 복귀
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-personal-withdraw"]')!.click();
+    });
+    await flush();
+    const restoredReqBtn = document.querySelector<HTMLButtonElement>('[data-testid="quick-add-personal-button"]')!;
+    expect(restoredReqBtn).not.toBeNull();
+    expect(document.activeElement).toBe(restoredReqBtn);
   });
 });

@@ -392,10 +392,10 @@ const buildStyles = (color: Palette) =>
     },
     segmentWrap: {
       flexDirection: 'row',
-      padding: 3,
+      padding: space.xs,
       borderRadius: radius.pill,
       backgroundColor: color.surfacePressed,
-      gap: 2,
+      gap: space.xs,
     },
     segmentItem: {
       flex: 1,

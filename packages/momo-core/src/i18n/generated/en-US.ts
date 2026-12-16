@@ -22498,10 +22498,68 @@ export const catalog: MessageCatalog = {
       "value": "handle"
     }
   ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · Team account · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
   "hostedAgents.quickAdd.addAction": [
     {
       "type": 0,
       "value": "Add to this channel"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 0,
+      "value": "Add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") to this channel"
     }
   ],
   "hostedAgents.quickAdd.addedToChannel": [
@@ -22565,6 +22623,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Auth: Static bearer token"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "External connection"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -22672,6 +22736,18 @@ export const catalog: MessageCatalog = {
       "value": "Connect another agent"
     }
   ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "Hide approval details"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "Show approval details"
+    }
+  ],
   "hostedAgents.quickAdd.disconnected": [
     {
       "type": 0,
@@ -22700,6 +22776,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Go to channel"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 0,
+      "value": "Go to channel with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.guideAvailableGroup": [
@@ -23063,6 +23161,28 @@ export const catalog: MessageCatalog = {
       "value": "Check again"
     }
   ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 0,
+      "value": "Check "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") again"
+    }
+  ],
   "hostedAgents.quickAdd.rechecking": [
     {
       "type": 0,
@@ -23075,10 +23195,54 @@ export const catalog: MessageCatalog = {
       "value": "Request to add"
     }
   ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "hostedAgents.quickAdd.requestAgain": [
     {
       "type": 0,
       "value": "Request again"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 0,
+      "value": "Request "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") again"
     }
   ],
   "hostedAgents.quickAdd.requesting": [
@@ -23249,6 +23413,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " decides"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "Withdraw request"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 0,
+      "value": "Withdraw request for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "Could not withdraw the request. Please try again."
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "Withdrawing"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "This server does not support withdrawing requests yet."
     }
   ],
   "huddles.bar.allowMicrophone": [

@@ -3,6 +3,10 @@ import {
   resolveVerifiedBrandBadge,
   type VerifiedAgentBrandBadge,
 } from "@momo/core/features/hostedAgents/quickAdd";
+import dotsLogo from "@/assets/brand/agents/dots.png";
+import grokbotLogo from "@/assets/brand/agents/grokbot.png";
+import museLogo from "@/assets/brand/agents/muse.png";
+import pickleLogo from "@/assets/brand/agents/pickle.png";
 import { cn } from "@/design/lib/cn";
 
 // =============================================================================
@@ -16,7 +20,12 @@ import { cn } from "@/design/lib/cn";
 // 확인되지 않았거나 일반 연결은 Lucide `Bot` 기본 아이콘(`bg-agent-soft text-agent`)이다.
 // =============================================================================
 
-const VERIFIED_WEB_BRAND_LOGOS: Partial<Record<VerifiedAgentBrandBadge, string>> = {};
+const VERIFIED_WEB_BRAND_LOGOS: Partial<Record<VerifiedAgentBrandBadge, string>> = {
+  grokbot: grokbotLogo,
+  muse: museLogo,
+  dots: dotsLogo,
+  pickle: pickleLogo,
+};
 
 export function AgentBrandTile({
   verifiedBrandBadge,
@@ -33,8 +42,8 @@ export function AgentBrandTile({
 }) {
   const verified = resolveVerifiedBrandBadge(verifiedBrandBadge);
   const src = verified ? logoRegistry[verified] : undefined;
-  const tileClass = size === "sm" ? "size-8 rounded-lg" : "size-10 rounded-lg";
-  const iconClass = size === "sm" ? "size-4" : "size-5";
+  const tileClass = size === "sm" ? "size-8 rounded-md" : "size-control-lg rounded-md";
+  const iconClass = size === "sm" ? "size-4" : "size-6";
 
   if (src) {
     return (

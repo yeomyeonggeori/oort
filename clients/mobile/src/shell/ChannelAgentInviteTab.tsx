@@ -1,8 +1,10 @@
 import {
   describeQuickAddAuthMode,
+  describeQuickAddBrand,
   describeQuickAddChannel,
   describeQuickAddPermission,
   isQuickAddCandidateSafeToApprove,
+  resolvePendingPersonalSeatRequestId,
   resolvePersonalAgentCardState,
   resolveQuickAddRestrictedState,
   type PersonalAgentInviteRow,
@@ -74,8 +76,10 @@ function TeamAgentCard({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const t = useFormatMessage();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const perm = describeQuickAddPermission(candidate, channelName);
   const authModeRef = describeQuickAddAuthMode(candidate.authMode);
+  const brandLabel = t(describeQuickAddBrand(candidate.verifiedBrandBadge));
   const channelSummary = channelInfo ? describeQuickAddChannel(channelInfo) : null;
   const safeToApprove = isQuickAddCandidateSafeToApprove(candidate);
   // 채널 멤버라는 사실(alreadyChannelMember)과 연결 승인 완료를 혼동하지 않는다.
@@ -98,6 +102,17 @@ function TeamAgentCard({
         ? 'hostedAgents.quickAdd.serverUnsupportedPhone'
         : 'hostedAgents.quickAdd.unknownScopeReason';
 
+  const accountLine = candidate.accountLabel
+    ? t('hostedAgents.quickAdd.accountTeamNamed', {
+        brand: brandLabel,
+        account: candidate.accountLabel,
+        handle: candidate.handle,
+      })
+    : t('hostedAgents.quickAdd.accountTeamBrand', {
+        brand: brandLabel,
+        handle: candidate.handle,
+      });
+
   return (
     <View
       style={[styles.cardRow, !isFirst && styles.cardDivider]}
@@ -113,39 +128,9 @@ function TeamAgentCard({
             <Text style={styles.teamChipText}>{t('hostedAgents.quickAdd.chipTeam')}</Text>
           </View>
         </View>
-        <Text style={styles.accountLine}>
-          {t('hostedAgents.quickAdd.accountTeam', {handle: candidate.handle})}
+        <Text style={styles.accountLine} testID={`quick-add-account-line-${candidate.handle}`}>
+          {accountLine}
         </Text>
-        {authModeRef ? (
-          <Sentence
-            style={styles.metaLine}
-            testID={`quick-add-account-meta-${candidate.handle}`}>
-            {t(authModeRef.key)} ·{' '}
-            {t('hostedAgents.quickAdd.approvedChannelCount', {
-              before: candidate.approvedChannelCountBefore,
-              after: candidate.approvedChannelCountAfter,
-              max: candidate.maxApprovedChannels,
-            })}
-          </Sentence>
-        ) : null}
-        <Text
-          style={styles.metaLine}
-          testID={`quick-add-visible-ids-${candidate.handle}`}>
-          {t('hostedAgents.quickAdd.visibleIds', {
-            agentId: candidate.agentMemberId,
-            connectionId: candidate.connectionId,
-          })}
-        </Text>
-        {channelSummary && channelInfo ? (
-          <Sentence
-            style={styles.metaLine}
-            testID={`quick-add-channel-meta-${candidate.handle}`}>
-            {t(channelSummary.key, channelSummary.values)} ·{' '}
-            {t('hostedAgents.quickAdd.channelIdLabel', {
-              channelId: channelInfo.channelId,
-            })}
-          </Sentence>
-        ) : null}
         {perm.explainable && safeToApprove && authModeRef ? (
           <>
             <Sentence style={styles.permLine} testID={`quick-add-perm-${candidate.handle}`}>
@@ -153,11 +138,6 @@ function TeamAgentCard({
             </Sentence>
             <Sentence style={styles.metaLine} testID={`quick-add-perm-cap-${candidate.handle}`}>
               {t(perm.receive.key)} · {t(perm.write.key)} · {t(perm.propose.key)}
-            </Sentence>
-            <Sentence
-              style={styles.metaLine}
-              testID={`quick-add-zero-grants-${candidate.handle}`}>
-              {t('hostedAgents.quickAdd.permZeroExtraGrants')}
             </Sentence>
           </>
         ) : (
@@ -172,15 +152,72 @@ function TeamAgentCard({
             {t('hostedAgents.quickAdd.memberNeedsApproval')}
           </Sentence>
         ) : null}
-        <Sentence
-          style={styles.metaLine}
-          testID={`quick-add-team-memory-${candidate.handle}`}>
-          {t(
-            candidate.existingTeamMemoryGrant
-              ? 'hostedAgents.quickAdd.permTeamMemory'
-              : 'hostedAgents.quickAdd.permTeamMemoryNone',
-          )}
-        </Sentence>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{expanded: detailsOpen}}
+          onPress={() => setDetailsOpen(prev => !prev)}
+          style={({pressed}) => [styles.detailsToggle, pressed && styles.pressed]}
+          testID={`quick-add-details-toggle-${candidate.handle}`}>
+          <Text style={styles.detailsToggleText}>
+            {t(
+              detailsOpen
+                ? 'hostedAgents.quickAdd.detailsHide'
+                : 'hostedAgents.quickAdd.detailsShow',
+            )}
+          </Text>
+        </Pressable>
+
+        {detailsOpen ? (
+          <View style={styles.detailsBox} testID={`quick-add-details-${candidate.handle}`}>
+            {authModeRef ? (
+              <Sentence
+                style={styles.metaLine}
+                testID={`quick-add-account-meta-${candidate.handle}`}>
+                {t(authModeRef.key)} ·{' '}
+                {t('hostedAgents.quickAdd.approvedChannelCount', {
+                  before: candidate.approvedChannelCountBefore,
+                  after: candidate.approvedChannelCountAfter,
+                  max: candidate.maxApprovedChannels,
+                })}
+              </Sentence>
+            ) : null}
+            {channelSummary && channelInfo ? (
+              <Sentence
+                style={styles.metaLine}
+                testID={`quick-add-channel-meta-${candidate.handle}`}>
+                {t(channelSummary.key, channelSummary.values)} ·{' '}
+                {t('hostedAgents.quickAdd.channelIdLabel', {
+                  channelId: channelInfo.channelId,
+                })}
+              </Sentence>
+            ) : null}
+            {perm.explainable && safeToApprove && authModeRef ? (
+              <Sentence
+                style={styles.metaLine}
+                testID={`quick-add-zero-grants-${candidate.handle}`}>
+                {t('hostedAgents.quickAdd.permZeroExtraGrants')}
+              </Sentence>
+            ) : null}
+            <Sentence
+              style={styles.metaLine}
+              testID={`quick-add-team-memory-${candidate.handle}`}>
+              {t(
+                candidate.existingTeamMemoryGrant
+                  ? 'hostedAgents.quickAdd.permTeamMemory'
+                  : 'hostedAgents.quickAdd.permTeamMemoryNone',
+              )}
+            </Sentence>
+            <Text
+              style={styles.metaLine}
+              testID={`quick-add-visible-ids-${candidate.handle}`}>
+              {t('hostedAgents.quickAdd.visibleIds', {
+                agentId: candidate.agentMemberId,
+                connectionId: candidate.connectionId,
+              })}
+            </Text>
+          </View>
+        ) : null}
 
         {added ? (
           <Sentence style={styles.okLine} testID={`quick-add-done-${candidate.handle}`}>
@@ -227,35 +264,55 @@ function TeamAgentCard({
         <View style={styles.actionsRow}>
           {added || alreadyIn ? (
             <OutlineButton
+              onCard
               size="small"
               label={t('hostedAgents.quickAdd.goToChannel')}
+              accessibilityLabel={t('hostedAgents.quickAdd.goToChannelAria', {
+                name: candidate.agentDisplayName,
+                handle: candidate.handle,
+              })}
               onPress={onGoToChannel}
               testID={`quick-add-go-${candidate.handle}`}
             />
           ) : unconfirmed ? (
             <OutlineButton
+              onCard
               size="small"
               label={t(
                 rechecking ? 'hostedAgents.quickAdd.rechecking' : 'hostedAgents.quickAdd.recheck',
               )}
+              accessibilityLabel={t('hostedAgents.quickAdd.recheckAria', {
+                name: candidate.agentDisplayName,
+                handle: candidate.handle,
+              })}
               disabled={offline || rechecking}
               onPress={onRecheck}
               testID={`quick-add-recheck-${candidate.handle}`}
             />
           ) : disconnected ? null : locked || !liveInList ? (
             <OutlineButton
+              onCard
               size="small"
               label={t('hostedAgents.quickAdd.addAction')}
+              accessibilityLabel={t('hostedAgents.quickAdd.addActionAria', {
+                name: candidate.agentDisplayName,
+                handle: candidate.handle,
+              })}
               disabled
               onPress={() => undefined}
               testID={`quick-add-locked-btn-${candidate.handle}`}
             />
           ) : (
             <OutlineButton
+              onCard
               size="small"
               label={t(
                 pending ? 'hostedAgents.quickAdd.adding' : 'hostedAgents.quickAdd.addAction',
               )}
+              accessibilityLabel={t('hostedAgents.quickAdd.addActionAria', {
+                name: candidate.agentDisplayName,
+                handle: candidate.handle,
+              })}
               disabled={offline || pending}
               onPress={onAdd}
               testID={`quick-add-team-btn-${candidate.handle}`}
@@ -273,12 +330,14 @@ function PersonalAgentCard({
   offline,
   canRequestPersonal,
   pending,
+  withdrawing,
   state,
   otherAdminPresent,
   channelHasGuests,
   channelIsConfidential,
   isFirst,
   onRequest,
+  onWithdraw,
   onRecheck,
   onGoToChannel,
 }: {
@@ -287,12 +346,14 @@ function PersonalAgentCard({
   offline: boolean;
   canRequestPersonal: boolean;
   pending: boolean;
+  withdrawing: boolean;
   state: MobilePersonalCardState | undefined;
   otherAdminPresent: boolean;
   channelHasGuests: boolean;
   channelIsConfidential: boolean;
   isFirst: boolean;
   onRequest: () => void;
+  onWithdraw: () => void;
   onRecheck: () => void;
   onGoToChannel: () => void;
 }): React.JSX.Element {
@@ -305,7 +366,10 @@ function PersonalAgentCard({
     isUnconfirmed,
     isRechecking,
     isDisconnected,
+    withdrawErrorKey,
   } = resolvePersonalAgentCardState(row, state);
+  const canWithdraw =
+    resolvePendingPersonalSeatRequestId(row, state) !== null && row.connection !== null;
 
   return (
     <View
@@ -358,6 +422,14 @@ function PersonalAgentCard({
                 : t('hostedAgents.quickAdd.noApproverInChannel', {channel: channelName})}
             </Sentence>
             <Sentence style={styles.metaLine}>{t('hostedAgents.entry.selfApproval')}</Sentence>
+            {withdrawErrorKey ? (
+              <Sentence
+                style={styles.warnLine}
+                accessibilityRole="alert"
+                testID={`quick-add-personal-withdraw-error-${row.agent.handle}`}>
+                {t(withdrawErrorKey)}
+              </Sentence>
+            ) : null}
           </>
         ) : null}
 
@@ -394,23 +466,51 @@ function PersonalAgentCard({
         <View style={styles.actionsRow}>
           {isUnconfirmed ? (
             <OutlineButton
+              onCard
               size="small"
               label={t(
                 isRechecking ? 'hostedAgents.quickAdd.rechecking' : 'hostedAgents.quickAdd.recheck',
               )}
+              accessibilityLabel={t('hostedAgents.quickAdd.recheckAria', {
+                name: row.agent.displayName,
+                handle: row.agent.handle,
+              })}
               disabled={offline || isRechecking}
               onPress={onRecheck}
               testID={`quick-add-personal-recheck-${row.agent.handle}`}
             />
           ) : alreadySeated ? (
             <OutlineButton
+              onCard
               size="small"
               label={t('hostedAgents.quickAdd.goToChannel')}
+              accessibilityLabel={t('hostedAgents.quickAdd.goToChannelAria', {
+                name: row.agent.displayName,
+                handle: row.agent.handle,
+              })}
               onPress={onGoToChannel}
               testID={`quick-add-personal-go-${row.agent.handle}`}
             />
-          ) : isWaiting || isDisconnected ? null : (
+          ) : isWaiting ? (
             <OutlineButton
+              onCard
+              size="small"
+              label={t(
+                withdrawing
+                  ? 'hostedAgents.quickAdd.withdrawing'
+                  : 'hostedAgents.quickAdd.withdrawAction',
+              )}
+              accessibilityLabel={t('hostedAgents.quickAdd.withdrawAria', {
+                name: row.agent.displayName,
+                handle: row.agent.handle,
+              })}
+              disabled={offline || withdrawing || !canRequestPersonal || !canWithdraw}
+              onPress={onWithdraw}
+              testID={`quick-add-personal-withdraw-${row.agent.handle}`}
+            />
+          ) : isDisconnected ? null : (
+            <OutlineButton
+              onCard
               size="small"
               label={t(
                 pending
@@ -418,6 +518,15 @@ function PersonalAgentCard({
                   : isDeclined
                     ? 'hostedAgents.quickAdd.requestAgain'
                     : 'hostedAgents.quickAdd.requestAction',
+              )}
+              accessibilityLabel={t(
+                isDeclined
+                  ? 'hostedAgents.quickAdd.requestAgainAria'
+                  : 'hostedAgents.quickAdd.requestActionAria',
+                {
+                  name: row.agent.displayName,
+                  handle: row.agent.handle,
+                },
               )}
               disabled={offline || pending || !canRequestPersonal}
               onPress={onRequest}
@@ -588,12 +697,14 @@ export function ChannelAgentInviteTab({
                     offline={offline}
                     canRequestPersonal={ctrl.canRequestPersonal}
                     pending={ctrl.pendingPersonalIds.has(row.agent.id)}
+                    withdrawing={ctrl.withdrawingPersonalIds.has(row.agent.id)}
                     state={ctrl.personalStates.get(row.agent.id)}
                     otherAdminPresent={ctrl.otherAdminPresent}
                     channelHasGuests={ctrl.channelHasGuests}
                     channelIsConfidential={ctrl.channelIsConfidential}
                     isFirst={index === 0}
                     onRequest={() => void ctrl.requestPersonal(row)}
+                    onWithdraw={() => void ctrl.withdrawPersonal(row)}
                     onRecheck={() => void ctrl.recheckPersonal(row)}
                     onGoToChannel={onClose}
                   />
@@ -703,25 +814,43 @@ const buildStyles = (color: Palette) =>
     },
     teamChip: {
       paddingHorizontal: space.sm,
-      paddingVertical: 2,
+      paddingVertical: space.xs,
       borderRadius: radius.badge,
       backgroundColor: color.surfacePressed,
     },
     teamChipText: {
-      fontSize: font.meta,
+      fontSize: font.caption,
       fontWeight: '600',
       color: color.textMuted,
     },
     personalChip: {
       paddingHorizontal: space.sm,
-      paddingVertical: 2,
+      paddingVertical: space.xs,
       borderRadius: radius.badge,
       backgroundColor: color.agentSurface,
     },
     personalChipText: {
-      fontSize: font.meta,
+      fontSize: font.caption,
       fontWeight: '600',
       color: color.agent,
+    },
+    detailsToggle: {
+      alignSelf: 'flex-start',
+      minHeight: TOUCH_TARGET,
+      justifyContent: 'center',
+      paddingVertical: space.xs,
+    },
+    detailsToggleText: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
+    detailsBox: {
+      gap: space.xs,
+      paddingTop: space.xs,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: color.border,
     },
     accountLine: {
       fontSize: font.meta,
@@ -763,7 +892,7 @@ const buildStyles = (color: Palette) =>
     emptyTile: {
       width: 56,
       height: 56,
-      borderRadius: 18,
+      borderRadius: radius.card,
       backgroundColor: color.surface,
       alignItems: 'center',
       justifyContent: 'center',

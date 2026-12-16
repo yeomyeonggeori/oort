@@ -5407,10 +5407,64 @@ export const catalog: MessageCatalog = {
       "value": "handle"
     }
   ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · チームアカウント · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
   "hostedAgents.quickAdd.addAction": [
     {
       "type": 0,
       "value": "このチャンネルに追加"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")をこのチャンネルに追加"
     }
   ],
   "hostedAgents.quickAdd.addedToChannel": [
@@ -5478,6 +5532,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "認証: 接続値(固定トークン)"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "一般接続"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -5585,6 +5645,18 @@ export const catalog: MessageCatalog = {
       "value": "別のエージェントを接続"
     }
   ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "承認の詳細を閉じる"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "承認の詳細を見る"
+    }
+  ],
   "hostedAgents.quickAdd.disconnected": [
     {
       "type": 0,
@@ -5613,6 +5685,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネルへ"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")のチャンネルへ"
     }
   ],
   "hostedAgents.quickAdd.guideAvailableGroup": [
@@ -5976,6 +6066,24 @@ export const catalog: MessageCatalog = {
       "value": "再確認"
     }
   ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")を再確認"
+    }
+  ],
   "hostedAgents.quickAdd.rechecking": [
     {
       "type": 0,
@@ -5988,10 +6096,46 @@ export const catalog: MessageCatalog = {
       "value": "追加をリクエスト"
     }
   ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")の追加をリクエスト"
+    }
+  ],
   "hostedAgents.quickAdd.requestAgain": [
     {
       "type": 0,
       "value": "もう一度リクエスト"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")をもう一度リクエスト"
     }
   ],
   "hostedAgents.quickAdd.requesting": [
@@ -6162,6 +6306,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "の別のワークスペース管理者が決定します"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "リクエストを取り下げる"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")のリクエストを取り下げる"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "リクエストを取り下げられませんでした。しばらくして再試行してください。"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "取り下げ中"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはリクエストの取り下げにまだ対応していません。"
     }
   ],
   "huddles.bar.connecting": [

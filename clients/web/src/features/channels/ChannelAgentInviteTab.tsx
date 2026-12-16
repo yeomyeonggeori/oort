@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -13,14 +13,17 @@ import {
   MessageSquare,
   Plug,
   RefreshCw,
+  Undo2,
   UserCheck,
   WifiOff,
 } from "lucide-react";
 import {
   describeQuickAddAuthMode,
+  describeQuickAddBrand,
   describeQuickAddChannel,
   describeQuickAddPermission,
   isQuickAddCandidateSafeToApprove,
+  resolvePendingPersonalSeatRequestId,
   resolvePersonalAgentCardState,
   resolveQuickAddRestrictedState,
   type PersonalAgentInviteRow,
@@ -76,6 +79,7 @@ function TeamAgentCard({
   const formatMessage = useFormatMessage();
   const perm = describeQuickAddPermission(candidate, channelName);
   const authModeRef = describeQuickAddAuthMode(candidate.authMode);
+  const brandLabel = formatMessage(describeQuickAddBrand(candidate.verifiedBrandBadge));
   const channelSummary = channelInfo ? describeQuickAddChannel(channelInfo) : null;
   const safeToApprove = isQuickAddCandidateSafeToApprove(candidate);
   // 채널 멤버라는 사실(alreadyChannelMember)과 연결 승인 완료를 혼동하지 않는다.
@@ -98,6 +102,44 @@ function TeamAgentCard({
         ? "hostedAgents.quickAdd.serverUnsupportedDesktop"
         : "hostedAgents.quickAdd.unknownScopeReason";
 
+  // 추가/재확인 단추가 결과 단추로 바뀔 때 키보드 초점이 <body>로 빠지지 않게 같은 자리에서 이어 준다(I4-1).
+  const wantsFocusRef = useRef(false);
+  const goBtnRef = useRef<HTMLButtonElement>(null);
+  const recheckBtnRef = useRef<HTMLButtonElement>(null);
+  const actionSlot = added || alreadyIn ? "go" : unconfirmed ? "recheck" : "add";
+  const prevSlotRef = useRef(actionSlot);
+  useLayoutEffect(() => {
+    const prev = prevSlotRef.current;
+    prevSlotRef.current = actionSlot;
+    if (!wantsFocusRef.current || prev === actionSlot) return;
+    wantsFocusRef.current = false;
+    const nextBtn =
+      actionSlot === "go"
+        ? goBtnRef.current
+        : actionSlot === "recheck"
+          ? recheckBtnRef.current
+          : null;
+    if (nextBtn) {
+      nextBtn.focus();
+      if (typeof nextBtn.scrollIntoView === "function") {
+        nextBtn.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [actionSlot]);
+
+  const accountLine = candidate.accountLabel
+    ? formatMessage("hostedAgents.quickAdd.accountTeamNamed", {
+        brand: brandLabel,
+        account: candidate.accountLabel,
+        handle: candidate.handle,
+      })
+    : formatMessage("hostedAgents.quickAdd.accountTeamBrand", {
+        brand: brandLabel,
+        handle: candidate.handle,
+      });
+
+  const sheetButtonClass = "bg-surface shadow-sm hover:bg-surface-hover";
+
   return (
     <div
       className="flex flex-wrap items-start gap-3 p-3"
@@ -110,53 +152,18 @@ function TeamAgentCard({
         size="md"
         testId={`quick-add-logo-${candidate.handle}`}
       />
-      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+      <div className="flex min-w-action flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 break-words font-semibold text-ink">
             {candidate.agentDisplayName}
           </span>
-          <span className="inline-flex shrink-0 items-center rounded-full bg-surface-muted px-2 py-0.5 text-meta font-semibold text-ink-muted">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-surface-muted px-2 py-1 text-meta font-semibold text-ink-muted">
             {formatMessage("hostedAgents.quickAdd.chipTeam")}
           </span>
         </div>
-        <p className="break-words text-meta text-ink-muted">
-          {formatMessage("hostedAgents.quickAdd.accountTeam", {
-            handle: candidate.handle,
-          })}
+        <p className="break-words text-meta text-ink-muted" data-testid="quick-add-account-line">
+          {accountLine}
         </p>
-        {authModeRef && (
-          <p
-            className="break-keep text-meta text-ink-muted"
-            data-testid="quick-add-account-meta"
-          >
-            {formatMessage(authModeRef.key)} ·{" "}
-            {formatMessage("hostedAgents.quickAdd.approvedChannelCount", {
-              before: candidate.approvedChannelCountBefore,
-              after: candidate.approvedChannelCountAfter,
-              max: candidate.maxApprovedChannels,
-            })}
-          </p>
-        )}
-        <p
-          className="break-all text-meta text-ink-muted"
-          data-testid="quick-add-visible-ids"
-        >
-          {formatMessage("hostedAgents.quickAdd.visibleIds", {
-            agentId: candidate.agentMemberId,
-            connectionId: candidate.connectionId,
-          })}
-        </p>
-        {channelSummary && channelInfo && (
-          <p
-            className="break-keep text-meta text-ink-muted"
-            data-testid="quick-add-channel-meta"
-          >
-            {formatMessage(channelSummary.key, channelSummary.values)} ·{" "}
-            {formatMessage("hostedAgents.quickAdd.channelIdLabel", {
-              channelId: channelInfo.channelId,
-            })}
-          </p>
-        )}
         {perm.explainable && safeToApprove && authModeRef ? (
           <>
             <p className="break-keep text-label text-ink" data-testid="quick-add-permission">
@@ -169,12 +176,6 @@ function TeamAgentCard({
               {formatMessage(perm.receive.key)} · {formatMessage(perm.write.key)} ·{" "}
               {formatMessage(perm.propose.key)}
             </p>
-            <p
-              className="break-keep text-meta text-ink-muted"
-              data-testid="quick-add-zero-grants"
-            >
-              {formatMessage("hostedAgents.quickAdd.permZeroExtraGrants")}
-            </p>
           </>
         ) : (
           <p className="break-keep text-label text-warn" data-testid="quick-add-permission">
@@ -186,25 +187,76 @@ function TeamAgentCard({
             className="flex items-start gap-1 text-meta text-ink-muted"
             data-testid="quick-add-member-needs-approval"
           >
-            <Info className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+            <Info className="mt-1 size-3 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.memberNeedsApproval")}
             </span>
           </p>
         )}
-        <p
-          className="flex items-start gap-1 text-meta text-ink-muted"
-          data-testid="quick-add-team-memory"
-        >
-          <Info className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-          <span className="break-keep">
-            {formatMessage(
-              candidate.existingTeamMemoryGrant
-                ? "hostedAgents.quickAdd.permTeamMemory"
-                : "hostedAgents.quickAdd.permTeamMemoryNone"
+        <details className="mt-1" data-testid="quick-add-details">
+          <summary
+            className="cursor-pointer select-none text-meta font-semibold text-ink-muted hover:text-ink focus-visible:focus-ring"
+            data-testid="quick-add-details-toggle"
+          >
+            {formatMessage("hostedAgents.quickAdd.detailsShow")}
+          </summary>
+          <div className="mt-1 flex flex-col gap-1 border-t border-line pt-2">
+            {authModeRef && (
+              <p
+                className="break-keep text-meta text-ink-muted"
+                data-testid="quick-add-account-meta"
+              >
+                {formatMessage(authModeRef.key)} ·{" "}
+                {formatMessage("hostedAgents.quickAdd.approvedChannelCount", {
+                  before: candidate.approvedChannelCountBefore,
+                  after: candidate.approvedChannelCountAfter,
+                  max: candidate.maxApprovedChannels,
+                })}
+              </p>
             )}
-          </span>
-        </p>
+            {channelSummary && channelInfo && (
+              <p
+                className="break-keep text-meta text-ink-muted"
+                data-testid="quick-add-channel-meta"
+              >
+                {formatMessage(channelSummary.key, channelSummary.values)} ·{" "}
+                {formatMessage("hostedAgents.quickAdd.channelIdLabel", {
+                  channelId: channelInfo.channelId,
+                })}
+              </p>
+            )}
+            {perm.explainable && safeToApprove && authModeRef && (
+              <p
+                className="break-keep text-meta text-ink-muted"
+                data-testid="quick-add-zero-grants"
+              >
+                {formatMessage("hostedAgents.quickAdd.permZeroExtraGrants")}
+              </p>
+            )}
+            <p
+              className="flex items-start gap-1 text-meta text-ink-muted"
+              data-testid="quick-add-team-memory"
+            >
+              <Info className="mt-1 size-3 shrink-0" aria-hidden="true" />
+              <span className="break-keep">
+                {formatMessage(
+                  candidate.existingTeamMemoryGrant
+                    ? "hostedAgents.quickAdd.permTeamMemory"
+                    : "hostedAgents.quickAdd.permTeamMemoryNone"
+                )}
+              </span>
+            </p>
+            <p
+              className="break-all text-meta text-ink-muted"
+              data-testid="quick-add-visible-ids"
+            >
+              {formatMessage("hostedAgents.quickAdd.visibleIds", {
+                agentId: candidate.agentMemberId,
+                connectionId: candidate.connectionId,
+              })}
+            </p>
+          </div>
+        </details>
 
         {added && (
           <p
@@ -212,7 +264,7 @@ function TeamAgentCard({
             role="status"
             data-testid="quick-add-done"
           >
-            <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.addedToChannel", {
                 channel: channelName,
@@ -225,7 +277,7 @@ function TeamAgentCard({
             className="mt-1 flex items-start gap-1 text-meta text-ink-muted"
             data-testid="quick-add-already"
           >
-            <UserCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <UserCheck className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.alreadyInChannel")}
             </span>
@@ -237,7 +289,7 @@ function TeamAgentCard({
             role="alert"
             data-testid="quick-add-unconfirmed"
           >
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.unconfirmed")}
             </span>
@@ -249,7 +301,7 @@ function TeamAgentCard({
             role="alert"
             data-testid="quick-add-disconnected"
           >
-            <Plug className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <Plug className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">{formatMessage(state.messageKey)}</span>
           </p>
         )}
@@ -259,7 +311,7 @@ function TeamAgentCard({
             role="status"
             data-testid="quick-add-permission-changed"
           >
-            <RefreshCw className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <RefreshCw className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">{formatMessage(state.messageKey)}</span>
           </p>
         )}
@@ -269,7 +321,7 @@ function TeamAgentCard({
             role="alert"
             data-testid="quick-add-locked"
           >
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">{formatMessage(lockedReasonKey)}</span>
           </p>
         )}
@@ -279,7 +331,7 @@ function TeamAgentCard({
             role="alert"
             data-testid="quick-add-error"
           >
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">{formatMessage(state.messageKey)}</span>
           </p>
         )}
@@ -288,26 +340,41 @@ function TeamAgentCard({
       <div className="ml-auto flex shrink-0 items-center self-center">
         {added || alreadyIn ? (
           <Button
+            ref={goBtnRef}
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
+            aria-label={formatMessage("hostedAgents.quickAdd.goToChannelAria", {
+              name: candidate.agentDisplayName,
+              handle: candidate.handle,
+            })}
             onClick={onGoToChannel}
             data-testid="quick-add-go-channel"
           >
-            <MessageSquare className="size-3.5" aria-hidden="true" />
+            <MessageSquare className="size-4" aria-hidden="true" />
             {formatMessage("hostedAgents.quickAdd.goToChannel")}
           </Button>
         ) : unconfirmed ? (
           <Button
+            ref={recheckBtnRef}
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
             disabled={offline || rechecking}
             aria-busy={rechecking || undefined}
-            onClick={onRecheck}
+            aria-label={formatMessage("hostedAgents.quickAdd.recheckAria", {
+              name: candidate.agentDisplayName,
+              handle: candidate.handle,
+            })}
+            onClick={() => {
+              wantsFocusRef.current = true;
+              onRecheck();
+            }}
             data-testid="quick-add-recheck"
           >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <RefreshCw className="size-4" aria-hidden="true" />
             {formatMessage(
               rechecking
                 ? "hostedAgents.quickAdd.rechecking"
@@ -318,25 +385,38 @@ function TeamAgentCard({
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
             disabled
+            aria-label={formatMessage("hostedAgents.quickAdd.addActionAria", {
+              name: candidate.agentDisplayName,
+              handle: candidate.handle,
+            })}
             data-testid="quick-add-locked-button"
           >
-            <Lock className="size-3.5" aria-hidden="true" />
+            <Lock className="size-4" aria-hidden="true" />
             {formatMessage("hostedAgents.quickAdd.addAction")}
           </Button>
         ) : (
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
             disabled={offline}
             aria-busy={pending || undefined}
-            onClick={onAdd}
+            aria-label={formatMessage("hostedAgents.quickAdd.addActionAria", {
+              name: candidate.agentDisplayName,
+              handle: candidate.handle,
+            })}
+            onClick={() => {
+              wantsFocusRef.current = true;
+              onAdd();
+            }}
             data-testid="quick-add-team-button"
             data-connection-id={candidate.connectionId}
           >
-            {pending && <Loader2 className="spinner-busy size-3.5" aria-hidden="true" />}
+            {pending && <Loader2 className="spinner-busy size-4" aria-hidden="true" />}
             {formatMessage(
               pending ? "hostedAgents.quickAdd.adding" : "hostedAgents.quickAdd.addAction"
             )}
@@ -353,11 +433,13 @@ function PersonalAgentCard({
   offline,
   canRequestPersonal,
   pending,
+  withdrawing,
   state,
   otherAdminPresent,
   channelHasGuests,
   channelIsConfidential,
   onRequest,
+  onWithdraw,
   onRecheck,
   onGoToChannel,
 }: {
@@ -366,11 +448,13 @@ function PersonalAgentCard({
   offline: boolean;
   canRequestPersonal: boolean;
   pending: boolean;
+  withdrawing: boolean;
   state: PersonalCardLocalState | undefined;
   otherAdminPresent: boolean;
   channelHasGuests: boolean;
   channelIsConfidential: boolean;
   onRequest: () => void;
+  onWithdraw: () => void;
   onRecheck: () => void;
   onGoToChannel: () => void;
 }) {
@@ -382,7 +466,51 @@ function PersonalAgentCard({
     isUnconfirmed,
     isRechecking,
     isDisconnected,
+    withdrawErrorKey,
   } = resolvePersonalAgentCardState(row, state);
+  const pendingSeatRequestId = resolvePendingPersonalSeatRequestId(row, state);
+  const canWithdraw = pendingSeatRequestId !== null && row.connection !== null;
+
+  // 요청 보내기/거두기/재확인 전환 때 키보드 초점이 창 바깥으로 빠지지 않게 이어 준다(I3-Q1).
+  const wantsFocusRef = useRef(false);
+  const requestBtnRef = useRef<HTMLButtonElement>(null);
+  const withdrawBtnRef = useRef<HTMLButtonElement>(null);
+  const recheckBtnRef = useRef<HTMLButtonElement>(null);
+  const goBtnRef = useRef<HTMLButtonElement>(null);
+  const actionSlot = isUnconfirmed
+    ? "recheck"
+    : alreadySeated
+      ? "go"
+      : isWaiting
+        ? "withdraw"
+        : isDisconnected
+          ? "none"
+          : "request";
+  const prevSlotRef = useRef(actionSlot);
+  useLayoutEffect(() => {
+    const prev = prevSlotRef.current;
+    prevSlotRef.current = actionSlot;
+    if (!wantsFocusRef.current || prev === actionSlot) return;
+    wantsFocusRef.current = false;
+    const nextBtn =
+      actionSlot === "withdraw"
+        ? withdrawBtnRef.current
+        : actionSlot === "request"
+          ? requestBtnRef.current
+          : actionSlot === "recheck"
+            ? recheckBtnRef.current
+            : actionSlot === "go"
+              ? goBtnRef.current
+              : null;
+    if (nextBtn) {
+      nextBtn.focus();
+      if (typeof nextBtn.scrollIntoView === "function") {
+        nextBtn.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [actionSlot]);
+
+  const sheetButtonClass = "bg-surface shadow-sm hover:bg-surface-hover";
 
   return (
     <div
@@ -395,12 +523,12 @@ function PersonalAgentCard({
         size="md"
         testId={`quick-add-logo-${row.agent.handle}`}
       />
-      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+      <div className="flex min-w-action flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 break-words font-semibold text-ink">
             {row.agent.displayName}
           </span>
-          <span className="inline-flex shrink-0 items-center rounded-full bg-agent-soft px-2 py-0.5 text-meta font-semibold text-agent">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-agent-soft px-2 py-1 text-meta font-semibold text-agent">
             {formatMessage("hostedAgents.quickAdd.chipPersonal")}
           </span>
         </div>
@@ -418,7 +546,7 @@ function PersonalAgentCard({
             className="mt-1 flex items-start gap-1 text-meta text-ink-muted"
             data-testid="quick-add-personal-guests"
           >
-            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">{formatMessage("hostedAgents.entry.guests")}</span>
           </p>
         )}
@@ -427,7 +555,7 @@ function PersonalAgentCard({
             className="mt-1 flex items-start gap-1 text-meta text-ink-muted"
             data-testid="quick-add-personal-confidential"
           >
-            <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <Lock className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.confidentialPersonalNotice")}
             </span>
@@ -439,7 +567,7 @@ function PersonalAgentCard({
             className="mt-1 flex items-start gap-1 text-meta text-ink-muted"
             data-testid="quick-add-personal-already"
           >
-            <UserCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <UserCheck className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.alreadyInChannel")}
             </span>
@@ -454,7 +582,7 @@ function PersonalAgentCard({
                 role="status"
                 data-testid="quick-add-personal-waiting"
               >
-                <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <Clock className="mt-1 size-4 shrink-0" aria-hidden="true" />
                 <span className="break-keep">
                   {formatMessage("hostedAgents.quickAdd.waitingForOtherAdmin", {
                     channel: channelName,
@@ -467,7 +595,7 @@ function PersonalAgentCard({
                 role="status"
                 data-testid="quick-add-personal-no-approver"
               >
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
                 <span className="break-keep">
                   {formatMessage("hostedAgents.quickAdd.noApproverInChannel", {
                     channel: channelName,
@@ -476,11 +604,21 @@ function PersonalAgentCard({
               </p>
             )}
             <p className="flex items-start gap-1 text-meta text-ink-muted">
-              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
               <span className="break-keep">
                 {formatMessage("hostedAgents.entry.selfApproval")}
               </span>
             </p>
+            {withdrawErrorKey && (
+              <p
+                className="mt-1 flex items-start gap-1 text-meta text-warn"
+                role="alert"
+                data-testid="quick-add-personal-withdraw-error"
+              >
+                <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
+                <span className="break-keep">{formatMessage(withdrawErrorKey)}</span>
+              </p>
+            )}
           </>
         )}
 
@@ -489,7 +627,7 @@ function PersonalAgentCard({
             className="mt-1 flex items-start gap-1 text-meta text-ink-muted"
             data-testid="quick-add-personal-declined"
           >
-            <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <Ban className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span>{formatMessage("hostedAgents.entry.statusDeclined")}</span>
           </p>
         )}
@@ -499,7 +637,7 @@ function PersonalAgentCard({
             className="mt-1 flex items-start gap-1 text-meta text-warn"
             data-testid="quick-add-personal-disconnected"
           >
-            <Plug className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <Plug className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.disconnected")}
             </span>
@@ -512,7 +650,7 @@ function PersonalAgentCard({
             role="alert"
             data-testid="quick-add-personal-unconfirmed"
           >
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">
               {formatMessage("hostedAgents.quickAdd.requestUnconfirmed")}
             </span>
@@ -525,7 +663,7 @@ function PersonalAgentCard({
             role="alert"
             data-testid="quick-add-personal-error"
           >
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
             <span className="break-keep">{formatMessage(state.messageKey)}</span>
           </p>
         )}
@@ -534,15 +672,24 @@ function PersonalAgentCard({
       <div className="ml-auto flex shrink-0 items-center self-center">
         {isUnconfirmed ? (
           <Button
+            ref={recheckBtnRef}
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
             disabled={offline || isRechecking}
             aria-busy={isRechecking || undefined}
-            onClick={onRecheck}
+            aria-label={formatMessage("hostedAgents.quickAdd.recheckAria", {
+              name: row.agent.displayName,
+              handle: row.agent.handle,
+            })}
+            onClick={() => {
+              wantsFocusRef.current = true;
+              onRecheck();
+            }}
             data-testid="quick-add-personal-recheck"
           >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <RefreshCw className="size-4" aria-hidden="true" />
             {formatMessage(
               isRechecking
                 ? "hostedAgents.quickAdd.rechecking"
@@ -551,27 +698,78 @@ function PersonalAgentCard({
           </Button>
         ) : alreadySeated ? (
           <Button
+            ref={goBtnRef}
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
+            aria-label={formatMessage("hostedAgents.quickAdd.goToChannelAria", {
+              name: row.agent.displayName,
+              handle: row.agent.handle,
+            })}
             onClick={onGoToChannel}
             data-testid="quick-add-personal-go-channel"
           >
-            <MessageSquare className="size-3.5" aria-hidden="true" />
+            <MessageSquare className="size-4" aria-hidden="true" />
             {formatMessage("hostedAgents.quickAdd.goToChannel")}
           </Button>
-        ) : isWaiting || isDisconnected ? null : (
+        ) : isWaiting ? (
           <Button
+            ref={withdrawBtnRef}
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={sheetButtonClass}
+            disabled={offline || !canRequestPersonal || !canWithdraw}
+            aria-busy={withdrawing || undefined}
+            aria-label={formatMessage("hostedAgents.quickAdd.withdrawAria", {
+              name: row.agent.displayName,
+              handle: row.agent.handle,
+            })}
+            onClick={() => {
+              wantsFocusRef.current = true;
+              onWithdraw();
+            }}
+            data-testid="quick-add-personal-withdraw"
+            data-agent-id={row.agent.id}
+          >
+            {withdrawing ? (
+              <Loader2 className="spinner-busy size-4" aria-hidden="true" />
+            ) : (
+              <Undo2 className="size-4" aria-hidden="true" />
+            )}
+            {formatMessage(
+              withdrawing
+                ? "hostedAgents.quickAdd.withdrawing"
+                : "hostedAgents.quickAdd.withdrawAction"
+            )}
+          </Button>
+        ) : isDisconnected ? null : (
+          <Button
+            ref={requestBtnRef}
+            type="button"
+            size="sm"
+            variant="ghost"
+            className={sheetButtonClass}
             disabled={offline || !canRequestPersonal}
             aria-busy={pending || undefined}
-            onClick={onRequest}
+            aria-label={formatMessage(
+              isDeclined
+                ? "hostedAgents.quickAdd.requestAgainAria"
+                : "hostedAgents.quickAdd.requestActionAria",
+              {
+                name: row.agent.displayName,
+                handle: row.agent.handle,
+              }
+            )}
+            onClick={() => {
+              wantsFocusRef.current = true;
+              onRequest();
+            }}
             data-testid="quick-add-personal-button"
             data-agent-id={row.agent.id}
           >
-            {pending && <Loader2 className="spinner-busy size-3.5" aria-hidden="true" />}
+            {pending && <Loader2 className="spinner-busy size-4" aria-hidden="true" />}
             {formatMessage(
               pending
                 ? "hostedAgents.quickAdd.requesting"
@@ -639,7 +837,7 @@ export function ChannelAgentInviteTab({
           role="status"
           data-testid="quick-add-offline"
         >
-          <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <WifiOff className="mt-1 size-4 shrink-0" aria-hidden="true" />
           <span className="break-keep">
             {formatMessage("hostedAgents.quickAdd.offline")}
           </span>
@@ -652,7 +850,7 @@ export function ChannelAgentInviteTab({
           role="status"
           data-testid="quick-add-server-unsupported"
         >
-          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
           <span className="break-keep">
             {formatMessage("hostedAgents.quickAdd.serverUnsupportedDesktop")}
           </span>
@@ -667,9 +865,9 @@ export function ChannelAgentInviteTab({
           data-reason={restrictedReason}
         >
           {restrictedReason === "is_confidential" ? (
-            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <Lock className="mt-1 size-4 shrink-0" aria-hidden="true" />
           ) : (
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
           )}
           <span className="break-keep">
             {formatMessage(restrictedBanner.key, restrictedBanner.values as never)}
@@ -683,7 +881,7 @@ export function ChannelAgentInviteTab({
           role="alert"
           data-testid="quick-add-team-failed"
         >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <AlertCircle className="mt-1 size-4 shrink-0" aria-hidden="true" />
           <span className="break-keep">
             {formatMessage("hostedAgents.quickAdd.unconfirmed")}
           </span>
@@ -695,7 +893,7 @@ export function ChannelAgentInviteTab({
           className="flex items-start gap-2 rounded-lg bg-sheet px-3 py-2 text-label text-ink-muted"
           data-testid="quick-add-member-team-notice"
         >
-          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
           <span className="break-keep">
             {formatMessage("hostedAgents.quickAdd.teamAdminOnly")}
           </span>
@@ -720,7 +918,7 @@ export function ChannelAgentInviteTab({
           data-testid="quick-add-empty"
         >
           <span
-            className="grid size-12 place-items-center rounded-xl bg-surface text-ink-muted shadow-sm"
+            className="grid size-control-lg place-items-center rounded-md bg-surface text-ink-muted shadow-sm"
             aria-hidden="true"
           >
             <Bot className="size-6" />
@@ -734,12 +932,12 @@ export function ChannelAgentInviteTab({
           <Button
             type="button"
             size="sm"
-            variant="secondary"
-            className="mt-2"
+            variant="ghost"
+            className="mt-2 bg-surface shadow-sm hover:bg-surface-hover"
             onClick={onOpenGuide}
             data-testid="quick-add-empty-connect"
           >
-            <Plug className="size-3.5" aria-hidden="true" />
+            <Plug className="size-4" aria-hidden="true" />
             {formatMessage("hostedAgents.quickAdd.connectOther")}
           </Button>
         </div>
@@ -797,11 +995,13 @@ export function ChannelAgentInviteTab({
                     offline={offline}
                     canRequestPersonal={ctrl.canRequestPersonal}
                     pending={ctrl.pendingPersonalIds.has(row.agent.id)}
+                    withdrawing={ctrl.withdrawingPersonalIds.has(row.agent.id)}
                     state={ctrl.personalStates.get(row.agent.id)}
                     otherAdminPresent={ctrl.otherAdminPresent}
                     channelHasGuests={ctrl.channelHasGuests}
                     channelIsConfidential={ctrl.channelIsConfidential}
                     onRequest={() => void ctrl.requestPersonal(row)}
+                    onWithdraw={() => void ctrl.withdrawPersonal(row)}
                     onRecheck={() => void ctrl.recheckPersonal(row)}
                     onGoToChannel={onClose}
                   />

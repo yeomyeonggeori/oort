@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "仅在确认官方来源与使用条款后显示产品徽标，确认前显示默认图标。",
   "hostedAgents.quickAdd.channelInfoAddMember": "添加成员",
   "hostedAgents.quickAdd.channelAddDescription": "向 #{name} 添加工作区成员或智能体。",
-  "hostedAgents.quickAdd.requestNote": "申请后会在 #{channel} 发布一张卡片，由频道中的其他工作区管理员批准。"
+  "hostedAgents.quickAdd.requestNote": "申请后会在 #{channel} 发布一张卡片，由频道中的其他工作区管理员批准。",
+  "hostedAgents.quickAdd.withdrawAction": "撤回申请",
+  "hostedAgents.quickAdd.withdrawing": "正在撤回",
+  "hostedAgents.quickAdd.withdrawAria": "撤回 {name}(@{handle}) 的申请",
+  "hostedAgents.quickAdd.withdrawUnsupported": "此服务器暂不支持撤回申请。",
+  "hostedAgents.quickAdd.withdrawFailed": "无法撤回申请，请稍后重试。",
+  "hostedAgents.quickAdd.addActionAria": "将 {name}(@{handle}) 添加到此频道",
+  "hostedAgents.quickAdd.goToChannelAria": "与 {name}(@{handle}) 前往对话",
+  "hostedAgents.quickAdd.recheckAria": "重新确认 {name}(@{handle})",
+  "hostedAgents.quickAdd.requestActionAria": "申请添加 {name}(@{handle})",
+  "hostedAgents.quickAdd.requestAgainAria": "重新申请添加 {name}(@{handle})",
+  "hostedAgents.quickAdd.brandGeneric": "通用连接",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · 团队账号 · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "查看审批详情",
+  "hostedAgents.quickAdd.detailsHide": "收起审批详情"
 }

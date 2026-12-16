@@ -2728,13 +2728,17 @@ export const messageKeys = [
   "hostedAgents.oauthWait.until",
   "hostedAgents.quickAdd.accountPersonal",
   "hostedAgents.quickAdd.accountTeam",
+  "hostedAgents.quickAdd.accountTeamBrand",
+  "hostedAgents.quickAdd.accountTeamNamed",
   "hostedAgents.quickAdd.addAction",
+  "hostedAgents.quickAdd.addActionAria",
   "hostedAgents.quickAdd.addedToChannel",
   "hostedAgents.quickAdd.adding",
   "hostedAgents.quickAdd.alreadyInChannel",
   "hostedAgents.quickAdd.approvedChannelCount",
   "hostedAgents.quickAdd.authModeOauth",
   "hostedAgents.quickAdd.authModeStaticBearer",
+  "hostedAgents.quickAdd.brandGeneric",
   "hostedAgents.quickAdd.channelAddDescription",
   "hostedAgents.quickAdd.channelIdLabel",
   "hostedAgents.quickAdd.channelInfoAddMember",
@@ -2746,11 +2750,14 @@ export const messageKeys = [
   "hostedAgents.quickAdd.chipTeam",
   "hostedAgents.quickAdd.confidentialPersonalNotice",
   "hostedAgents.quickAdd.connectOther",
+  "hostedAgents.quickAdd.detailsHide",
+  "hostedAgents.quickAdd.detailsShow",
   "hostedAgents.quickAdd.disconnected",
   "hostedAgents.quickAdd.emptyDetailDesktop",
   "hostedAgents.quickAdd.emptyDetailPhone",
   "hostedAgents.quickAdd.emptyHeadline",
   "hostedAgents.quickAdd.goToChannel",
+  "hostedAgents.quickAdd.goToChannelAria",
   "hostedAgents.quickAdd.guideAvailableGroup",
   "hostedAgents.quickAdd.guideConnectAction",
   "hostedAgents.quickAdd.guideDialogDescription",
@@ -2795,9 +2802,12 @@ export const messageKeys = [
   "hostedAgents.quickAdd.permZeroExtraGrants",
   "hostedAgents.quickAdd.personalRequiresRequest",
   "hostedAgents.quickAdd.recheck",
+  "hostedAgents.quickAdd.recheckAria",
   "hostedAgents.quickAdd.rechecking",
   "hostedAgents.quickAdd.requestAction",
+  "hostedAgents.quickAdd.requestActionAria",
   "hostedAgents.quickAdd.requestAgain",
+  "hostedAgents.quickAdd.requestAgainAria",
   "hostedAgents.quickAdd.requesting",
   "hostedAgents.quickAdd.requestNote",
   "hostedAgents.quickAdd.requestUnconfirmed",
@@ -2819,6 +2829,11 @@ export const messageKeys = [
   "hostedAgents.quickAdd.unknownScopeTitle",
   "hostedAgents.quickAdd.visibleIds",
   "hostedAgents.quickAdd.waitingForOtherAdmin",
+  "hostedAgents.quickAdd.withdrawAction",
+  "hostedAgents.quickAdd.withdrawAria",
+  "hostedAgents.quickAdd.withdrawFailed",
+  "hostedAgents.quickAdd.withdrawing",
+  "hostedAgents.quickAdd.withdrawUnsupported",
   "huddles.bar.allowMicrophone",
   "huddles.bar.connecting",
   "huddles.bar.joined",
@@ -11546,7 +11561,20 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.accountTeam": {
     "handle": "string"
   },
+  "hostedAgents.quickAdd.accountTeamBrand": {
+    "brand": "string",
+    "handle": "string"
+  },
+  "hostedAgents.quickAdd.accountTeamNamed": {
+    "account": "string",
+    "brand": "string",
+    "handle": "string"
+  },
   "hostedAgents.quickAdd.addAction": {},
+  "hostedAgents.quickAdd.addActionAria": {
+    "handle": "string",
+    "name": "string"
+  },
   "hostedAgents.quickAdd.addedToChannel": {
     "channel": "string"
   },
@@ -11559,6 +11587,7 @@ export const argumentSpecs = {
   },
   "hostedAgents.quickAdd.authModeOauth": {},
   "hostedAgents.quickAdd.authModeStaticBearer": {},
+  "hostedAgents.quickAdd.brandGeneric": {},
   "hostedAgents.quickAdd.channelAddDescription": {
     "name": "string"
   },
@@ -11580,11 +11609,17 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.chipTeam": {},
   "hostedAgents.quickAdd.confidentialPersonalNotice": {},
   "hostedAgents.quickAdd.connectOther": {},
+  "hostedAgents.quickAdd.detailsHide": {},
+  "hostedAgents.quickAdd.detailsShow": {},
   "hostedAgents.quickAdd.disconnected": {},
   "hostedAgents.quickAdd.emptyDetailDesktop": {},
   "hostedAgents.quickAdd.emptyDetailPhone": {},
   "hostedAgents.quickAdd.emptyHeadline": {},
   "hostedAgents.quickAdd.goToChannel": {},
+  "hostedAgents.quickAdd.goToChannelAria": {
+    "handle": "string",
+    "name": "string"
+  },
   "hostedAgents.quickAdd.guideAvailableGroup": {},
   "hostedAgents.quickAdd.guideConnectAction": {},
   "hostedAgents.quickAdd.guideDialogDescription": {},
@@ -11645,9 +11680,21 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.permZeroExtraGrants": {},
   "hostedAgents.quickAdd.personalRequiresRequest": {},
   "hostedAgents.quickAdd.recheck": {},
+  "hostedAgents.quickAdd.recheckAria": {
+    "handle": "string",
+    "name": "string"
+  },
   "hostedAgents.quickAdd.rechecking": {},
   "hostedAgents.quickAdd.requestAction": {},
+  "hostedAgents.quickAdd.requestActionAria": {
+    "handle": "string",
+    "name": "string"
+  },
   "hostedAgents.quickAdd.requestAgain": {},
+  "hostedAgents.quickAdd.requestAgainAria": {
+    "handle": "string",
+    "name": "string"
+  },
   "hostedAgents.quickAdd.requesting": {},
   "hostedAgents.quickAdd.requestNote": {
     "channel": "string"
@@ -11680,6 +11727,14 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.waitingForOtherAdmin": {
     "channel": "string"
   },
+  "hostedAgents.quickAdd.withdrawAction": {},
+  "hostedAgents.quickAdd.withdrawAria": {
+    "handle": "string",
+    "name": "string"
+  },
+  "hostedAgents.quickAdd.withdrawFailed": {},
+  "hostedAgents.quickAdd.withdrawing": {},
+  "hostedAgents.quickAdd.withdrawUnsupported": {},
   "huddles.bar.allowMicrophone": {},
   "huddles.bar.connecting": {},
   "huddles.bar.joined": {},
@@ -21311,13 +21366,17 @@ export interface MessageArgs {
   "hostedAgents.oauthWait.until": { endsAt: string };
   "hostedAgents.quickAdd.accountPersonal": { handle: string };
   "hostedAgents.quickAdd.accountTeam": { handle: string };
+  "hostedAgents.quickAdd.accountTeamBrand": { brand: string; handle: string };
+  "hostedAgents.quickAdd.accountTeamNamed": { account: string; brand: string; handle: string };
   "hostedAgents.quickAdd.addAction": Record<string, never>;
+  "hostedAgents.quickAdd.addActionAria": { handle: string; name: string };
   "hostedAgents.quickAdd.addedToChannel": { channel: string };
   "hostedAgents.quickAdd.adding": Record<string, never>;
   "hostedAgents.quickAdd.alreadyInChannel": Record<string, never>;
   "hostedAgents.quickAdd.approvedChannelCount": { after: number; before: number; max: number };
   "hostedAgents.quickAdd.authModeOauth": Record<string, never>;
   "hostedAgents.quickAdd.authModeStaticBearer": Record<string, never>;
+  "hostedAgents.quickAdd.brandGeneric": Record<string, never>;
   "hostedAgents.quickAdd.channelAddDescription": { name: string };
   "hostedAgents.quickAdd.channelIdLabel": { channelId: string };
   "hostedAgents.quickAdd.channelInfoAddMember": Record<string, never>;
@@ -21329,11 +21388,14 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.chipTeam": Record<string, never>;
   "hostedAgents.quickAdd.confidentialPersonalNotice": Record<string, never>;
   "hostedAgents.quickAdd.connectOther": Record<string, never>;
+  "hostedAgents.quickAdd.detailsHide": Record<string, never>;
+  "hostedAgents.quickAdd.detailsShow": Record<string, never>;
   "hostedAgents.quickAdd.disconnected": Record<string, never>;
   "hostedAgents.quickAdd.emptyDetailDesktop": Record<string, never>;
   "hostedAgents.quickAdd.emptyDetailPhone": Record<string, never>;
   "hostedAgents.quickAdd.emptyHeadline": Record<string, never>;
   "hostedAgents.quickAdd.goToChannel": Record<string, never>;
+  "hostedAgents.quickAdd.goToChannelAria": { handle: string; name: string };
   "hostedAgents.quickAdd.guideAvailableGroup": Record<string, never>;
   "hostedAgents.quickAdd.guideConnectAction": Record<string, never>;
   "hostedAgents.quickAdd.guideDialogDescription": Record<string, never>;
@@ -21378,9 +21440,12 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.permZeroExtraGrants": Record<string, never>;
   "hostedAgents.quickAdd.personalRequiresRequest": Record<string, never>;
   "hostedAgents.quickAdd.recheck": Record<string, never>;
+  "hostedAgents.quickAdd.recheckAria": { handle: string; name: string };
   "hostedAgents.quickAdd.rechecking": Record<string, never>;
   "hostedAgents.quickAdd.requestAction": Record<string, never>;
+  "hostedAgents.quickAdd.requestActionAria": { handle: string; name: string };
   "hostedAgents.quickAdd.requestAgain": Record<string, never>;
+  "hostedAgents.quickAdd.requestAgainAria": { handle: string; name: string };
   "hostedAgents.quickAdd.requesting": Record<string, never>;
   "hostedAgents.quickAdd.requestNote": { channel: string };
   "hostedAgents.quickAdd.requestUnconfirmed": Record<string, never>;
@@ -21402,6 +21467,11 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.unknownScopeTitle": Record<string, never>;
   "hostedAgents.quickAdd.visibleIds": { agentId: string; connectionId: string };
   "hostedAgents.quickAdd.waitingForOtherAdmin": { channel: string };
+  "hostedAgents.quickAdd.withdrawAction": Record<string, never>;
+  "hostedAgents.quickAdd.withdrawAria": { handle: string; name: string };
+  "hostedAgents.quickAdd.withdrawFailed": Record<string, never>;
+  "hostedAgents.quickAdd.withdrawing": Record<string, never>;
+  "hostedAgents.quickAdd.withdrawUnsupported": Record<string, never>;
   "huddles.bar.allowMicrophone": Record<string, never>;
   "huddles.bar.connecting": Record<string, never>;
   "huddles.bar.joined": Record<string, never>;

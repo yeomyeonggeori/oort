@@ -5479,10 +5479,68 @@ export const catalog: MessageCatalog = {
       "value": "handle"
     }
   ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · 團隊帳號 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
   "hostedAgents.quickAdd.addAction": [
     {
       "type": 0,
       "value": "新增至此頻道"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 0,
+      "value": "將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 新增至此頻道"
     }
   ],
   "hostedAgents.quickAdd.addedToChannel": [
@@ -5546,6 +5604,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "認證: 固定權杖"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "一般連線"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -5653,6 +5717,18 @@ export const catalog: MessageCatalog = {
       "value": "連線其他代理"
     }
   ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "收起核准詳情"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "顯示核准詳情"
+    }
+  ],
   "hostedAgents.quickAdd.disconnected": [
     {
       "type": 0,
@@ -5681,6 +5757,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "前往對話"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 0,
+      "value": "與 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 前往對話"
     }
   ],
   "hostedAgents.quickAdd.guideAvailableGroup": [
@@ -6044,6 +6142,28 @@ export const catalog: MessageCatalog = {
       "value": "重新確認"
     }
   ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 0,
+      "value": "重新確認 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "hostedAgents.quickAdd.rechecking": [
     {
       "type": 0,
@@ -6056,10 +6176,54 @@ export const catalog: MessageCatalog = {
       "value": "申請新增"
     }
   ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 0,
+      "value": "申請新增 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "hostedAgents.quickAdd.requestAgain": [
     {
       "type": 0,
       "value": "再次申請"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 0,
+      "value": "再次申請新增 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.requesting": [
@@ -6230,6 +6394,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 的其他工作區管理員決定"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "撤回申請"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 0,
+      "value": "撤回 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 的申請"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "無法撤回申請，請稍後再試。"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "撤回中"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器尚未支援撤回申請。"
     }
   ],
   "huddles.bar.connecting": [

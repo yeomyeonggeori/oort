@@ -5479,10 +5479,68 @@ export const catalog: MessageCatalog = {
       "value": "handle"
     }
   ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · 团队账号 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
   "hostedAgents.quickAdd.addAction": [
     {
       "type": 0,
       "value": "添加到此频道"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 0,
+      "value": "将 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 添加到此频道"
     }
   ],
   "hostedAgents.quickAdd.addedToChannel": [
@@ -5546,6 +5604,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "认证: 固定令牌"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "通用连接"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -5653,6 +5717,18 @@ export const catalog: MessageCatalog = {
       "value": "连接其他智能体"
     }
   ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "收起审批详情"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "查看审批详情"
+    }
+  ],
   "hostedAgents.quickAdd.disconnected": [
     {
       "type": 0,
@@ -5681,6 +5757,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "前往对话"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 0,
+      "value": "与 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 前往对话"
     }
   ],
   "hostedAgents.quickAdd.guideAvailableGroup": [
@@ -6044,6 +6142,28 @@ export const catalog: MessageCatalog = {
       "value": "重新确认"
     }
   ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 0,
+      "value": "重新确认 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "hostedAgents.quickAdd.rechecking": [
     {
       "type": 0,
@@ -6056,10 +6176,54 @@ export const catalog: MessageCatalog = {
       "value": "申请添加"
     }
   ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 0,
+      "value": "申请添加 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "hostedAgents.quickAdd.requestAgain": [
     {
       "type": 0,
       "value": "重新申请"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 0,
+      "value": "重新申请添加 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.requesting": [
@@ -6230,6 +6394,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 中的其他工作区管理员决定"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "撤回申请"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 0,
+      "value": "撤回 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 的申请"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "无法撤回申请，请稍后重试。"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "正在撤回"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持撤回申请。"
     }
   ],
   "huddles.bar.connecting": [

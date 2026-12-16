@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "Los logotipos oficiales solo se muestran tras verificar origen y condiciones de uso. Antes se usa el icono predeterminado.",
   "hostedAgents.quickAdd.channelInfoAddMember": "Agregar miembros",
   "hostedAgents.quickAdd.channelAddDescription": "Agrega miembros del espacio o agentes a #{name}.",
-  "hostedAgents.quickAdd.requestNote": "Se publicará una tarjeta en #{channel}. Otro administrador del espacio en este canal la aprobará."
+  "hostedAgents.quickAdd.requestNote": "Se publicará una tarjeta en #{channel}. Otro administrador del espacio en este canal la aprobará.",
+  "hostedAgents.quickAdd.withdrawAction": "Retirar solicitud",
+  "hostedAgents.quickAdd.withdrawing": "Retirando",
+  "hostedAgents.quickAdd.withdrawAria": "Retirar solicitud de {name} (@{handle})",
+  "hostedAgents.quickAdd.withdrawUnsupported": "Este servidor aún no admite retirar solicitudes.",
+  "hostedAgents.quickAdd.withdrawFailed": "No se pudo retirar la solicitud. Inténtalo de nuevo.",
+  "hostedAgents.quickAdd.addActionAria": "Agregar a {name} (@{handle}) a este canal",
+  "hostedAgents.quickAdd.goToChannelAria": "Ir al canal con {name} (@{handle})",
+  "hostedAgents.quickAdd.recheckAria": "Volver a comprobar a {name} (@{handle})",
+  "hostedAgents.quickAdd.requestActionAria": "Solicitar ingreso de {name} (@{handle})",
+  "hostedAgents.quickAdd.requestAgainAria": "Solicitar de nuevo a {name} (@{handle})",
+  "hostedAgents.quickAdd.brandGeneric": "Conexión externa",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · Cuenta de equipo · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "Ver detalles de aprobación",
+  "hostedAgents.quickAdd.detailsHide": "Ocultar detalles de aprobación"
 }

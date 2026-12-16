@@ -223,6 +223,28 @@ function AddChannelMemberPanel({
 
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const peopleTabRef = useRef<HTMLButtonElement>(null);
+  const agentsTabRef = useRef<HTMLButtonElement>(null);
+
+  const handleTabKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const next = activeTab === "people" ? "agents" : "people";
+        setTab(next);
+        (next === "people" ? peopleTabRef : agentsTabRef).current?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        setTab("people");
+        peopleTabRef.current?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        setTab("agents");
+        agentsTabRef.current?.focus();
+      }
+    },
+    [activeTab]
+  );
   // 사용자가 방금 추가를 누른 멤버. 그 행이 "멤버"로 뒤집힐 때에만 캐럿을 옮기고,
   // 배경 갱신(남이 추가)으로 뒤집힌 행에서는 훔치지 않게 하는 표식이다.
   const focusAfterFlip = useRef<string | null>(null);
@@ -449,17 +471,20 @@ function AddChannelMemberPanel({
           <div
             role="tablist"
             aria-label={formatMessage("hostedAgents.quickAdd.tabsLabel")}
-            className="inline-flex rounded-full bg-surface-muted p-0.5"
+            className="inline-flex gap-1 rounded-full bg-surface-muted p-1"
             data-testid="add-member-tabs"
           >
             <button
+              ref={peopleTabRef}
               type="button"
               role="tab"
               aria-selected={activeTab === "people"}
+              tabIndex={activeTab === "people" ? 0 : -1}
               onClick={() => setTab("people")}
+              onKeyDown={handleTabKeyDown}
               data-testid="add-member-tab-people"
               className={cn(
-                "rounded-full px-3.5 py-1 text-label font-semibold focus-visible:focus-ring",
+                "rounded-full px-3 py-1 text-label font-semibold focus-visible:focus-ring",
                 activeTab === "people"
                   ? "bg-surface text-ink shadow-sm"
                   : "text-ink-muted hover:text-ink"
@@ -468,13 +493,16 @@ function AddChannelMemberPanel({
               {formatMessage("hostedAgents.quickAdd.tabPeople")}
             </button>
             <button
+              ref={agentsTabRef}
               type="button"
               role="tab"
               aria-selected={activeTab === "agents"}
+              tabIndex={activeTab === "agents" ? 0 : -1}
               onClick={() => setTab("agents")}
+              onKeyDown={handleTabKeyDown}
               data-testid="add-member-tab-agents"
               className={cn(
-                "rounded-full px-3.5 py-1 text-label font-semibold focus-visible:focus-ring",
+                "rounded-full px-3 py-1 text-label font-semibold focus-visible:focus-ring",
                 activeTab === "agents"
                   ? "bg-surface text-ink shadow-sm"
                   : "text-ink-muted hover:text-ink"

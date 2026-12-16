@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "Official logos appear only after source and usage terms are verified. Until then, the default icon is shown.",
   "hostedAgents.quickAdd.channelInfoAddMember": "Add members",
   "hostedAgents.quickAdd.channelAddDescription": "Add workspace members or agents to #{name}.",
-  "hostedAgents.quickAdd.requestNote": "A request card will be posted in #{channel}. Another workspace admin in this channel approves it."
+  "hostedAgents.quickAdd.requestNote": "A request card will be posted in #{channel}. Another workspace admin in this channel approves it.",
+  "hostedAgents.quickAdd.withdrawAction": "Withdraw request",
+  "hostedAgents.quickAdd.withdrawing": "Withdrawing",
+  "hostedAgents.quickAdd.withdrawAria": "Withdraw request for {name} (@{handle})",
+  "hostedAgents.quickAdd.withdrawUnsupported": "This server does not support withdrawing requests yet.",
+  "hostedAgents.quickAdd.withdrawFailed": "Could not withdraw the request. Please try again.",
+  "hostedAgents.quickAdd.addActionAria": "Add {name} (@{handle}) to this channel",
+  "hostedAgents.quickAdd.goToChannelAria": "Go to channel with {name} (@{handle})",
+  "hostedAgents.quickAdd.recheckAria": "Check {name} (@{handle}) again",
+  "hostedAgents.quickAdd.requestActionAria": "Request to add {name} (@{handle})",
+  "hostedAgents.quickAdd.requestAgainAria": "Request {name} (@{handle}) again",
+  "hostedAgents.quickAdd.brandGeneric": "External connection",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · Team account · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "Show approval details",
+  "hostedAgents.quickAdd.detailsHide": "Hide approval details"
 }

@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "로고는 출처와 사용 조건을 확인한 제품에만 서요. 확인 전에는 기본 아이콘이에요.",
   "hostedAgents.quickAdd.channelInfoAddMember": "멤버 추가",
   "hostedAgents.quickAdd.channelAddDescription": "#{name} 채널에 워크스페이스 멤버나 에이전트를 추가해요.",
-  "hostedAgents.quickAdd.requestNote": "요청하면 #{channel}에 카드 한 장이 올라가요. 이 채널에 있는 다른 공간 관리자가 승인하면 들어가요."
+  "hostedAgents.quickAdd.requestNote": "요청하면 #{channel}에 카드 한 장이 올라가요. 이 채널에 있는 다른 공간 관리자가 승인하면 들어가요.",
+  "hostedAgents.quickAdd.withdrawAction": "요청 거두기",
+  "hostedAgents.quickAdd.withdrawing": "거두는 중",
+  "hostedAgents.quickAdd.withdrawAria": "{name}(@{handle}) 요청 거두기",
+  "hostedAgents.quickAdd.withdrawUnsupported": "이 서버는 아직 요청 거두기를 지원하지 않아요.",
+  "hostedAgents.quickAdd.withdrawFailed": "요청을 거두지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+  "hostedAgents.quickAdd.addActionAria": "{name}(@{handle}) 이 채널에 추가",
+  "hostedAgents.quickAdd.goToChannelAria": "{name}(@{handle}) 대화로",
+  "hostedAgents.quickAdd.recheckAria": "{name}(@{handle}) 다시 확인",
+  "hostedAgents.quickAdd.requestActionAria": "{name}(@{handle}) 추가 요청",
+  "hostedAgents.quickAdd.requestAgainAria": "{name}(@{handle}) 다시 요청",
+  "hostedAgents.quickAdd.brandGeneric": "일반 연결",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · 팀 계정 · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "승인 상세 보기",
+  "hostedAgents.quickAdd.detailsHide": "승인 상세 접기"
 }

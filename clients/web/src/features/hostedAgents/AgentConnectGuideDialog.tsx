@@ -24,18 +24,21 @@ import { useOpenExternalAgentDoor } from "./ExternalAgentDoor";
 
 const TESTING_GUIDE_ROWS = [
   {
+    badge: "muse" as const,
     testId: "guide-testing-muse",
     logoTestId: "guide-logo-muse",
     nameKey: "hostedAgents.quickAdd.guideMuseName",
     detailKey: "hostedAgents.quickAdd.guideMuseDetail",
   },
   {
+    badge: "dots" as const,
     testId: "guide-testing-dots",
     logoTestId: "guide-logo-dots",
     nameKey: "hostedAgents.quickAdd.guideDotsName",
     detailKey: "hostedAgents.quickAdd.guideDotsDetail",
   },
   {
+    badge: "pickle" as const,
     testId: "guide-testing-pickle",
     logoTestId: "guide-logo-pickle",
     nameKey: "hostedAgents.quickAdd.guidePickleName",
@@ -86,7 +89,7 @@ export function AgentConnectGuideDialog({
         <DialogContent opener={opener} data-testid="agent-connect-guide-dialog">
           <div className="flex items-start gap-3 border-b border-line p-6">
             <span
-              className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-muted text-ink-muted"
+              className="grid size-control-lg shrink-0 place-items-center rounded-md bg-surface-muted text-ink-muted"
               aria-hidden="true"
             >
               <Plug className="size-4" />
@@ -108,7 +111,7 @@ export function AgentConnectGuideDialog({
               </h3>
               <div className="divide-y divide-line overflow-hidden rounded-lg bg-sheet">
                 <div className="flex flex-wrap items-center gap-3 p-3">
-                  <AgentBrandTile verifiedBrandBadge={null} size="sm" testId="guide-logo-grok" />
+                  <AgentBrandTile verifiedBrandBadge="grokbot" size="sm" testId="guide-logo-grok" />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-ink">
                       {formatMessage("hostedAgents.quickAdd.guideGrokName")}
@@ -163,7 +166,7 @@ export function AgentConnectGuideDialog({
                     data-testid={row.testId}
                   >
                     <AgentBrandTile
-                      verifiedBrandBadge={null}
+                      verifiedBrandBadge={row.badge}
                       size="sm"
                       testId={row.logoTestId}
                     />
@@ -179,7 +182,7 @@ export function AgentConnectGuideDialog({
             </section>
 
             <p className="flex items-start gap-2 text-meta text-ink-muted">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
               <span className="break-keep">
                 {formatMessage("hostedAgents.quickAdd.guideLogoNotice")}
               </span>

@@ -8,6 +8,7 @@ import {
   listHostedConnections,
   listOwnHostedAgentSeatRequests,
   requestHostedAgentSeat,
+  withdrawHostedAgentSeatRequest,
 } from '@momo/core/features/hostedAgents/api';
 import {isMyExternalAgent} from '@momo/core/features/hostedAgents/entry';
 import {
@@ -27,6 +28,8 @@ import {
   isQuickAddCandidateSafeToApprove,
   isQuickAddChannelEligible,
   quickAddRefusalFeedback,
+  resolvePendingPersonalSeatRequestId,
+  sortWithStableOrder,
   type PersonalAgentCardLocalState,
   type PersonalAgentInviteRow,
   type QuickAddCandidate,
@@ -94,9 +97,14 @@ export function useMobileChannelAgentQuickAdd({
     ReadonlyMap<string, QuickAddCandidate>
   >(new Map());
   const [pendingPersonalIds, setPendingPersonalIds] = useState<ReadonlySet<string>>(new Set());
+  const [withdrawingPersonalIds, setWithdrawingPersonalIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const [personalStates, setPersonalStates] = useState<
     ReadonlyMap<string, MobilePersonalCardState>
   >(new Map());
+  const teamOrderRef = useRef<Map<string, number>>(new Map());
+  const personalOrderRef = useRef<Map<string, number>>(new Map());
   const teamFetchSeqRef = useRef(0);
   const [latestOkListSeq, setLatestOkListSeq] = useState(0);
   const [unsupportedAtListSeq, setUnsupportedAtListSeq] = useState<number | null>(null);
@@ -109,7 +117,10 @@ export function useMobileChannelAgentQuickAdd({
     setTeamStates(new Map());
     setRetainedTeamCandidates(new Map());
     setPendingPersonalIds(new Set());
+    setWithdrawingPersonalIds(new Set());
     setPersonalStates(new Map());
+    teamOrderRef.current.clear();
+    personalOrderRef.current.clear();
     setLatestOkListSeq(0);
     setUnsupportedAtListSeq(null);
     return () => {
@@ -211,30 +222,40 @@ export function useMobileChannelAgentQuickAdd({
         seen.add(connectionId);
       }
     }
+    const compareByName = (a: QuickAddCandidate, b: QuickAddCandidate) =>
+      a.agentDisplayName.localeCompare(b.agentDisplayName);
+    // 시트가 열려 있는 동안 처음 정해진 카드 순서를 고정한다(I4-Q1): 완료 카드가 제자리를 떠나지 않는다.
+    const orderMap = teamOrderRef.current;
+    const newlySeen = merged.filter(c => !orderMap.has(c.connectionId)).sort(compareByName);
+    for (const candidate of newlySeen) {
+      orderMap.set(candidate.connectionId, orderMap.size);
+    }
     const list = filterQuickAddTeamCandidates(merged, query);
-    // 승인 완료된 카드만 목록 아래로 내린다. 이미 채널 멤버여도 승인이 없으면 후보로 유지한다.
-    return [...list].sort((a, b) => {
-      const aKind = teamStates.get(a.connectionId)?.kind;
-      const bKind = teamStates.get(b.connectionId)?.kind;
-      const aDone = aKind === 'already_seated' || aKind === 'added';
-      const bDone = bKind === 'already_seated' || bKind === 'added';
-      if (aDone !== bDone) return aDone ? 1 : -1;
-      return a.agentDisplayName.localeCompare(b.agentDisplayName);
-    });
+    return sortWithStableOrder(list, c => c.connectionId, orderMap, compareByName);
   }, [liveTeamCandidates, retainedTeamCandidates, query, teamStates]);
 
-  const personalRows = useMemo(
-    () =>
-      buildPersonalAgentInviteRows({
-        roster: directory.members,
-        connections,
-        ownRequestsByConnection,
-        channelId,
-        viewerId,
-        query,
-      }),
-    [directory.members, connections, ownRequestsByConnection, channelId, viewerId, query],
-  );
+  const personalRows = useMemo(() => {
+    const built = buildPersonalAgentInviteRows({
+      roster: directory.members,
+      connections,
+      ownRequestsByConnection,
+      channelId,
+      viewerId,
+      query,
+    });
+    const orderMap = personalOrderRef.current;
+    for (const row of built) {
+      if (!orderMap.has(row.agent.id)) {
+        orderMap.set(row.agent.id, orderMap.size);
+      }
+    }
+    return sortWithStableOrder(
+      built,
+      r => r.agent.id,
+      orderMap,
+      (a, b) => a.agent.displayName.localeCompare(b.agent.displayName),
+    );
+  }, [directory.members, connections, ownRequestsByConnection, channelId, viewerId, query]);
 
   const otherAdminPresent = useMemo(
     () => hasOtherChannelAdmin(directory.members, channelId, viewerId),
@@ -522,6 +543,85 @@ export function useMobileChannelAgentQuickAdd({
     ],
   );
 
+  const withdrawPersonal = useCallback(
+    async (row: PersonalAgentInviteRow) => {
+      if (!canRequestPersonal || offline || !row.connection) return;
+      const currentLocal = personalStates.get(row.agent.id);
+      const seatRequestId = resolvePendingPersonalSeatRequestId(row, currentLocal);
+      if (!seatRequestId) return;
+      if (inFlightPersonalRef.current.has(row.agent.id)) return;
+      const requestedChannel = channelId;
+      inFlightPersonalRef.current.add(row.agent.id);
+      setWithdrawingPersonalIds(prev => new Set(prev).add(row.agent.id));
+
+      const setWithdrawError = (messageKey: PlainMessageKey) => {
+        setPersonalStates(prev => {
+          const next = new Map(prev);
+          const existing = next.get(row.agent.id);
+          if (existing?.kind === 'pending') {
+            next.set(row.agent.id, {...existing, withdrawErrorKey: messageKey});
+          } else {
+            next.set(row.agent.id, {
+              kind: 'withdraw_error',
+              messageKey,
+              seatRequestId,
+            });
+          }
+          return next;
+        });
+      };
+
+      try {
+        const result = await withdrawHostedAgentSeatRequest(
+          workspaceId,
+          row.connection.id,
+          seatRequestId,
+        );
+        if (activeChannelRef.current !== requestedChannel) return;
+
+        if (result.kind === 'withdrawn') {
+          updatePersonalState(row.agent.id, {
+            kind: 'withdrawn',
+            withdrawnRequestId: result.seatRequestId,
+          });
+          void client.invalidateQueries({
+            queryKey: hostedSeatRequestsQueryKey(workspaceId, viewerId, row.connection.id),
+          });
+          return;
+        }
+        if (result.kind === 'unsupported') {
+          setWithdrawError('hostedAgents.quickAdd.withdrawUnsupported');
+          return;
+        }
+        if (result.kind === 'alreadyClosed' || result.kind === 'notFound') {
+          await recheckPersonal(row);
+          return;
+        }
+        setWithdrawError('hostedAgents.quickAdd.withdrawFailed');
+      } finally {
+        inFlightPersonalRef.current.delete(row.agent.id);
+        if (activeChannelRef.current === requestedChannel) {
+          setWithdrawingPersonalIds(prev => {
+            const next = new Set(prev);
+            next.delete(row.agent.id);
+            return next;
+          });
+        }
+      }
+    },
+    [
+      canRequestPersonal,
+      offline,
+      personalStates,
+      channelId,
+      workspaceId,
+      updatePersonalState,
+      client,
+      viewerId,
+      recheckPersonal,
+    ],
+  );
+
   const loading =
     (isAdmin && teamQuery.isPending) ||
     (canRequestPersonal && myExternalAgents.length > 0 && connectionsQuery.isPending);
@@ -540,6 +640,7 @@ export function useMobileChannelAgentQuickAdd({
     teamStates,
     personalRows,
     pendingPersonalIds,
+    withdrawingPersonalIds,
     personalStates,
     otherAdminPresent,
     channelHasGuests,
@@ -547,6 +648,7 @@ export function useMobileChannelAgentQuickAdd({
     approveTeam,
     recheckTeam,
     requestPersonal,
+    withdrawPersonal,
     recheckPersonal,
   };
 }

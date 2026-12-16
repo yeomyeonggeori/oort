@@ -22,7 +22,12 @@ import type {Palette} from '../../design/tokens';
 
 export const VERIFIED_MOBILE_BRAND_LOGOS: Partial<
   Record<VerifiedAgentBrandBadge, ImageSourcePropType>
-> = {};
+> = {
+  grokbot: require('../../design/brand/agents/grokbot.png') as ImageSourcePropType,
+  muse: require('../../design/brand/agents/muse.png') as ImageSourcePropType,
+  dots: require('../../design/brand/agents/dots.png') as ImageSourcePropType,
+  pickle: require('../../design/brand/agents/pickle.png') as ImageSourcePropType,
+};
 
 const TILE_SIZE = 44;
 const TILE_RADIUS = 13;
@@ -48,7 +53,12 @@ export function AgentBrandTile({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         testID={testID}>
-        <Image source={source} style={styles.logoImage} resizeMode="cover" />
+        <Image
+          source={source}
+          style={styles.logoImage}
+          resizeMode="cover"
+          testID={`${testID}-img`}
+        />
       </View>
     );
   }
@@ -59,7 +69,11 @@ export function AgentBrandTile({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       testID={testID}>
-      <Image source={MENU_ICONS.agent} style={styles.botIcon} />
+      <Image
+        source={MENU_ICONS.agent}
+        style={styles.botIcon}
+        testID={`${testID}-default-icon`}
+      />
     </View>
   );
 }

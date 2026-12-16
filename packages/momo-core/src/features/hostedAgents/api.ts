@@ -13,8 +13,10 @@ import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 import {
   parseHostedSeatList,
   parseHostedSeatSend,
+  parseHostedSeatWithdraw,
   type HostedSeatListResult,
   type HostedSeatSendResult,
+  type HostedSeatWithdrawResult,
 } from "./seatRequest";
 import {
   parseQuickAddApprove,
@@ -565,6 +567,25 @@ export async function listOwnHostedAgentSeatRequests(
 ): Promise<HostedSeatListResult> {
   const res = await seatExchange(`${connection(workspaceId, connectionId)}/seat-requests`, { method: "GET" });
   return res === null ? { kind: "failed" } : parseHostedSeatList(res.status, res.jsonOrNull(), connectionId);
+}
+
+/**
+ * POST …/seat-requests/{seatRequestId}/withdraw — 내 대기 요청 거두기(I3-Q1).
+ * 서버 경로가 아직 없으면(404/405/501) `{ kind: "unsupported" }`를 돌려주며,
+ * 모든 클라이언트의 요청 거두기 호출은 이 함수 한 곳에 모은다.
+ */
+export async function withdrawHostedAgentSeatRequest(
+  workspaceId: string,
+  connectionId: string,
+  seatRequestId: string
+): Promise<HostedSeatWithdrawResult> {
+  const path = `${connection(workspaceId, connectionId)}/seat-requests/${encodeURIComponent(
+    seatRequestId
+  )}/withdraw`;
+  const res = await seatExchange(path, { method: "POST" });
+  return res === null
+    ? { kind: "failed" }
+    : parseHostedSeatWithdraw(res.status, res.jsonOrNull(), seatRequestId);
 }
 
 // ---- 채널 팀 에이전트 빠른 추가 (ADR-0162 증보 17 · #7505 / #7506) ----------

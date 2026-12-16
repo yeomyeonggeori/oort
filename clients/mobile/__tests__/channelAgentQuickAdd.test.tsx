@@ -7,16 +7,21 @@ import {
   listHostedConnections,
   listOwnHostedAgentSeatRequests,
   requestHostedAgentSeat,
+  withdrawHostedAgentSeatRequest,
 } from '@momo/core/features/hostedAgents/api';
 import type {QuickAddCandidate, QuickAddListResult} from '@momo/core/features/hostedAgents/quickAdd';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {fetchRoster, type RosterMember} from '@momo/core/lib/api';
+import {fetchRoster, type Channel, type RosterMember} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
+import * as ReactNative from 'react-native';
 
+import {Composer} from '../src/features/conversation/Composer';
+import * as hostedQueries from '../src/features/hostedAgents/queries';
 import {ChannelAgentInviteTab} from '../src/shell/ChannelAgentInviteTab';
 import {ConversationInfoPage} from '../src/features/conversation/ConversationInfoPage';
+import {__setNonSecretStore} from '../src/storage/kv';
 
 // #7506 AI-U1 폰 에이전트 초대 I1~I5, 보안 경계(팀원 0 노출 · 자기 승인 단추 없음 ·
 // 오프라인 잠금 · 응답 유실 재조회 · 빈 목록 데스크탑 안내 · 게스트 입구 없음).
@@ -34,6 +39,7 @@ jest.mock('@momo/core/features/hostedAgents/api', () => ({
   listHostedConnections: jest.fn(),
   listOwnHostedAgentSeatRequests: jest.fn(),
   requestHostedAgentSeat: jest.fn(),
+  withdrawHostedAgentSeatRequest: jest.fn(),
 }));
 
 const listAddable = listAddableHostedTeamAgents as jest.MockedFunction<
@@ -48,6 +54,9 @@ const listOwnSeats = listOwnHostedAgentSeatRequests as jest.MockedFunction<
   typeof listOwnHostedAgentSeatRequests
 >;
 const requestSeat = requestHostedAgentSeat as jest.MockedFunction<typeof requestHostedAgentSeat>;
+const withdrawSeat = withdrawHostedAgentSeatRequest as jest.MockedFunction<
+  typeof withdrawHostedAgentSeatRequest
+>;
 const fetchRosterMock = fetchRoster as jest.MockedFunction<typeof fetchRoster>;
 
 const WS = '00000000-0000-7000-8000-000000000001';
@@ -200,6 +209,7 @@ beforeEach(() => {
   listConnections.mockReset();
   listOwnSeats.mockReset();
   requestSeat.mockReset();
+  withdrawSeat.mockReset();
   fetchRosterMock.mockReset();
 
   listAddable.mockResolvedValue(makeListOk([makeCandidate()]));
@@ -636,6 +646,13 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     renderTab({role: 'owner'});
 
     await waitFor(() =>
+      expect(screen.getByTestId('quick-add-details-toggle-team-agent-1')).toBeTruthy(),
+    );
+    // 긴 식별자와 부가 메타는 기본 접힘 상태에서 펼쳐 볼 수 있다(폰 Medium #1).
+    expect(screen.queryByTestId('quick-add-visible-ids-team-agent-1')).toBeNull();
+    fireEvent.press(screen.getByTestId('quick-add-details-toggle-team-agent-1'));
+
+    await waitFor(() =>
       expect(screen.getByTestId('quick-add-account-meta-team-agent-1')).toBeTruthy(),
     );
     const accountMeta = String(
@@ -746,5 +763,255 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     await waitFor(() => expect(screen.getByTestId('quick-add-team-btn-team-agent-1')).toBeTruthy());
     expect(screen.getByTestId('quick-add-team-btn-team-agent-2')).toBeTruthy();
     expect(screen.queryByTestId('quick-add-server-unsupported')).toBeNull();
+  });
+
+  it('폰 판정 회귀(High #4): 팀 카드가 여러 장일 때 완료한 카드가 시트를 닫을 때까지 제자리에 남는다', async () => {
+    const grok = makeCandidate({
+      connectionId: '00000000-0000-7000-8000-000000000501',
+      agentMemberId: '00000000-0000-7000-8000-000000000601',
+      agentDisplayName: '그록봇',
+      handle: 'grokbot',
+      verifiedBrandBadge: 'grokbot',
+    });
+    const dots = makeCandidate({
+      connectionId: '00000000-0000-7000-8000-000000000502',
+      agentMemberId: '00000000-0000-7000-8000-000000000602',
+      agentDisplayName: '닷츠',
+      handle: 'dots',
+      verifiedBrandBadge: 'dots',
+    });
+    const muse = makeCandidate({
+      connectionId: '00000000-0000-7000-8000-000000000503',
+      agentMemberId: '00000000-0000-7000-8000-000000000603',
+      agentDisplayName: '뮤즈',
+      handle: 'muse',
+      verifiedBrandBadge: 'muse',
+    });
+    listAddable
+      .mockResolvedValueOnce(makeListOk([grok, dots, muse]))
+      .mockResolvedValue(makeListOk([dots, muse]));
+    approveQuickAdd.mockResolvedValueOnce({
+      kind: 'ok',
+      data: {
+        connectionId: grok.connectionId,
+        channelId: CH,
+        agentMemberId: grok.agentMemberId,
+        approvedChannelCount: 2,
+        effectiveReadTier: 'none',
+        effectiveReadGrantId: null,
+        effectiveReadApprovedAtMs: null,
+        reSeated: false,
+        jobsEnqueued: 0,
+      },
+    });
+
+    renderTab({role: 'owner'});
+    await waitFor(() => expect(screen.getByTestId('quick-add-team-btn-grokbot')).toBeTruthy());
+
+    // Medium #2: 단추 낭독 이름에 표시 이름과 핸들이 포함된다.
+    expect(screen.getByTestId('quick-add-team-btn-grokbot').props.accessibilityLabel).toBe(
+      '그록봇(@grokbot) 이 채널에 추가',
+    );
+    expect(screen.getByTestId('quick-add-team-btn-dots').props.accessibilityLabel).toBe(
+      '닷츠(@dots) 이 채널에 추가',
+    );
+
+    const teamCardOrder = () =>
+      screen
+        .getAllByTestId(/^quick-add-team-card-/)
+        .map(node => String(node.props.testID));
+    expect(teamCardOrder()).toEqual([
+      'quick-add-team-card-grokbot',
+      'quick-add-team-card-dots',
+      'quick-add-team-card-muse',
+    ]);
+
+    fireEvent.press(screen.getByTestId('quick-add-team-btn-grokbot'));
+    await waitFor(() => expect(screen.getByTestId('quick-add-done-grokbot')).toBeTruthy());
+
+    // 완료 후에도 그록봇이 첫 자리를 유지하고, 대화로 단추 낭독 이름에 대상이 들어간다.
+    expect(teamCardOrder()).toEqual([
+      'quick-add-team-card-grokbot',
+      'quick-add-team-card-dots',
+      'quick-add-team-card-muse',
+    ]);
+    expect(screen.getByTestId('quick-add-go-grokbot').props.accessibilityLabel).toBe(
+      '그록봇(@grokbot) 대화로',
+    );
+  });
+
+  it('폰 판정 회귀(High #2 · Medium #1): 검증된 네 제품은 각자 공식 그림과 제품 이름을 쓰고 일반 연결에만 기본 그림을 남긴다', async () => {
+    const candidates = [
+      makeCandidate({
+        connectionId: '00000000-0000-7000-8000-000000000511',
+        agentMemberId: '00000000-0000-7000-8000-000000000611',
+        agentDisplayName: '그록봇',
+        handle: 'grok-card',
+        verifiedBrandBadge: 'grokbot',
+        accountLabel: '디자인 팀',
+      }),
+      makeCandidate({
+        connectionId: '00000000-0000-7000-8000-000000000512',
+        agentMemberId: '00000000-0000-7000-8000-000000000612',
+        agentDisplayName: '뮤즈',
+        handle: 'muse-card',
+        verifiedBrandBadge: 'muse',
+      }),
+      makeCandidate({
+        connectionId: '00000000-0000-7000-8000-000000000513',
+        agentMemberId: '00000000-0000-7000-8000-000000000613',
+        agentDisplayName: '닷츠',
+        handle: 'dots-card',
+        verifiedBrandBadge: 'dots',
+      }),
+      makeCandidate({
+        connectionId: '00000000-0000-7000-8000-000000000514',
+        agentMemberId: '00000000-0000-7000-8000-000000000614',
+        agentDisplayName: '피클',
+        handle: 'pickle-card',
+        verifiedBrandBadge: 'pickle',
+      }),
+      makeCandidate({
+        connectionId: '00000000-0000-7000-8000-000000000515',
+        agentMemberId: '00000000-0000-7000-8000-000000000615',
+        agentDisplayName: '일반 봇',
+        handle: 'generic-card',
+        verifiedBrandBadge: null,
+      }),
+    ];
+    listAddable.mockResolvedValueOnce(makeListOk(candidates));
+    renderTab({role: 'owner'});
+
+    const hidden = {includeHiddenElements: true};
+    await waitFor(() =>
+      expect(screen.getByTestId('quick-add-logo-grok-card-img', hidden)).toBeTruthy(),
+    );
+
+    const sources = new Set<unknown>();
+    for (const [handle, expectedBrand] of [
+      ['grok-card', '그록봇'],
+      ['muse-card', '뮤즈'],
+      ['dots-card', '닷츠'],
+      ['pickle-card', '피클'],
+    ] as const) {
+      const img = screen.getByTestId(`quick-add-logo-${handle}-img`, hidden);
+      expect(img.props.source).toBeTruthy();
+      sources.add(JSON.stringify(img.props.source));
+      expect(screen.queryByTestId(`quick-add-logo-${handle}-default-icon`, hidden)).toBeNull();
+      expect(String(screen.getByTestId(`quick-add-account-line-${handle}`).props.children)).toContain(
+        expectedBrand,
+      );
+    }
+    expect(sources.size).toBe(4);
+    expect(String(screen.getByTestId('quick-add-account-line-grok-card').props.children)).toContain(
+      '디자인 팀',
+    );
+
+    // 일반 연결에만 기본 그림을 남긴다.
+    expect(screen.getByTestId('quick-add-logo-generic-card-default-icon', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('quick-add-logo-generic-card-img', hidden)).toBeNull();
+    expect(
+      String(screen.getByTestId('quick-add-account-line-generic-card').props.children),
+    ).toContain('일반 연결');
+  });
+
+  it('폰 판정 회귀(High #3): 개인 요청 대기 카드에 요청 거두기 단추와 낭독 이름을 두고 거두기 호출을 코어 함수로 모은다', async () => {
+    const REQ_ID = '00000000-0000-7000-8000-000000000955';
+    requestSeat.mockResolvedValueOnce({
+      kind: 'sent',
+      seatRequestId: REQ_ID,
+      channelId: CH,
+      hasGuests: false,
+    });
+    withdrawSeat
+      .mockResolvedValueOnce({kind: 'unsupported'})
+      .mockResolvedValueOnce({kind: 'withdrawn', seatRequestId: REQ_ID});
+
+    renderTab({role: 'owner'});
+    await waitFor(() => expect(screen.getByTestId('quick-add-personal-btn-my-helper')).toBeTruthy());
+    expect(screen.getByTestId('quick-add-personal-btn-my-helper').props.accessibilityLabel).toBe(
+      '내 도우미(@my-helper) 추가 요청',
+    );
+
+    fireEvent.press(screen.getByTestId('quick-add-personal-btn-my-helper'));
+    await waitFor(() =>
+      expect(screen.getByTestId('quick-add-personal-withdraw-my-helper')).toBeTruthy(),
+    );
+    const withdrawBtn = screen.getByTestId('quick-add-personal-withdraw-my-helper');
+    expect(withdrawBtn.props.accessibilityLabel).toBe('내 도우미(@my-helper) 요청 거두기');
+
+    // 경로 미지원 응답이면 대기 상태와 거두기 단추를 유지하고 안내를 띄운다.
+    fireEvent.press(withdrawBtn);
+    await waitFor(() =>
+      expect(screen.getByTestId('quick-add-personal-withdraw-error-my-helper')).toBeTruthy(),
+    );
+    expect(withdrawSeat).toHaveBeenCalledWith(WS, MY_CONN, REQ_ID);
+    expect(screen.getByTestId('quick-add-personal-withdraw-my-helper')).toBeTruthy();
+
+    // 거두기 성공 시 대기 해제되고 다시 요청 단추가 돌아온다.
+    fireEvent.press(screen.getByTestId('quick-add-personal-withdraw-my-helper'));
+    await waitFor(() =>
+      expect(screen.getByTestId('quick-add-personal-btn-my-helper')).toBeTruthy(),
+    );
+  });
+
+  it('폰 판정 회귀(High #1): 가장 큰 글자(AX5)에서 멘션 맨 아래 에이전트 추가 줄이 수를 다음 줄로 내려 동작 이름을 온전히 보여 준다', () => {
+    const dimSpy = jest.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({
+      width: 375,
+      height: 812,
+      scale: 3,
+      fontScale: 3.1,
+    });
+    const regSpy = jest.spyOn(hostedQueries, 'useRegistrationEnabled').mockReturnValue(true);
+    const store = new Map<string, string>();
+    __setNonSecretStore({
+      getString: (k: string) => store.get(k),
+      set: (k: string, v: string) => void store.set(k, String(v)),
+      remove: (k: string) => store.delete(k),
+    } as never);
+
+    try {
+      const onOpenAgentInvite = jest.fn();
+      const channel: Channel = {id: CH, workspaceId: WS, kind: 'public', muted: false};
+      render(
+        <Composer
+          recipient="place"
+          channelLabel="출시"
+          channel={channel}
+          directory={makeDirectory(BASE_MEMBERS)}
+          viewerHumanId={ME}
+          onSend={jest.fn()}
+          onOpenAgentInvite={onOpenAgentInvite}
+        />,
+      );
+
+      fireEvent.changeText(screen.getByTestId('composer-input'), '@');
+
+      const addRow = screen.getByTestId('mention-add-agent-row');
+      expect(addRow.props.accessibilityLabel).toBe('에이전트 추가');
+
+      // 동작 이름은 numberOfLines로 잘리지 않고, AX5에서 텍스트 래퍼가 세로 쌓기로 바뀌어 수가 다음 줄로 내려간다.
+      const title = screen.getByTestId('mention-add-agent-title');
+      expect(title.props.children).toBe('에이전트 추가');
+      expect(title.props.numberOfLines).toBeUndefined();
+      const count = screen.getByTestId('mention-add-agent-count');
+      expect(String(count.props.children)).toContain('1');
+      expect(count.props.numberOfLines).toBeUndefined();
+
+      const textWrap = screen.getByTestId('mention-add-agent-text-wrap');
+      const flatStyle = ReactNative.StyleSheet.flatten(textWrap.props.style);
+      expect(flatStyle.flexDirection).toBe('column');
+
+      // 추가 줄이 멘션 시트에서 phone-entry보다 아래(맨 아래)에 선다.
+      const sheetNodes = screen.getAllByTestId(/^(phone-entry|mention-add-agent-row)$/);
+      expect(sheetNodes[sheetNodes.length - 1].props.testID).toBe('mention-add-agent-row');
+
+      fireEvent.press(addRow);
+      expect(onOpenAgentInvite).toHaveBeenCalledTimes(1);
+    } finally {
+      __setNonSecretStore(null);
+      regSpy.mockRestore();
+      dimSpy.mockRestore();
+    }
   });
 });

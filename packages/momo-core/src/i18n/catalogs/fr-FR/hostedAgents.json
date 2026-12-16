@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "Les logos officiels s’affichent uniquement après vérification de la source et des conditions d’utilisation.",
   "hostedAgents.quickAdd.channelInfoAddMember": "Ajouter des membres",
   "hostedAgents.quickAdd.channelAddDescription": "Ajoutez des membres ou des agents à #{name}.",
-  "hostedAgents.quickAdd.requestNote": "Une carte sera publiée dans #{channel}. Un autre administrateur du canal pourra l’approuver."
+  "hostedAgents.quickAdd.requestNote": "Une carte sera publiée dans #{channel}. Un autre administrateur du canal pourra l’approuver.",
+  "hostedAgents.quickAdd.withdrawAction": "Retirer la demande",
+  "hostedAgents.quickAdd.withdrawing": "Retrait en cours",
+  "hostedAgents.quickAdd.withdrawAria": "Retirer la demande pour {name} (@{handle})",
+  "hostedAgents.quickAdd.withdrawUnsupported": "Ce serveur ne prend pas encore en charge le retrait des demandes.",
+  "hostedAgents.quickAdd.withdrawFailed": "Impossible de retirer la demande. Réessayez plus tard.",
+  "hostedAgents.quickAdd.addActionAria": "Ajouter {name} (@{handle}) à ce canal",
+  "hostedAgents.quickAdd.goToChannelAria": "Aller au canal avec {name} (@{handle})",
+  "hostedAgents.quickAdd.recheckAria": "Revérifier {name} (@{handle})",
+  "hostedAgents.quickAdd.requestActionAria": "Demander l’ajout de {name} (@{handle})",
+  "hostedAgents.quickAdd.requestAgainAria": "Redemander l’ajout de {name} (@{handle})",
+  "hostedAgents.quickAdd.brandGeneric": "Connexion externe",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · Compte d’équipe · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "Afficher les détails d’approbation",
+  "hostedAgents.quickAdd.detailsHide": "Masquer les détails d’approbation"
 }

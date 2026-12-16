@@ -77,7 +77,7 @@ import {
   type TextInputSelectionChangeEventData,
   type TextLayoutEventData,
 } from 'react-native';
-import {Sentence} from '../../design/atoms';
+import {Sentence, STACK_PILL_SCALE} from '../../design/atoms';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {GlassSurface, useGlassMaterial} from '../../design/glass';
@@ -2722,6 +2722,15 @@ export function Composer({
                 </Pressable>
               );
             })}
+            {!onOpenAgentInvite ? (
+              <AbsentAgentGroup
+                agents={absentMatches}
+                directory={directory}
+                query={query?.text ?? ''}
+                onRequest={onRequestChannelAddition}
+              />
+            ) : null}
+            {phoneEntry.row}
             {onOpenAgentInvite ? (
               <Pressable
                 accessibilityRole="button"
@@ -2740,29 +2749,28 @@ export function Composer({
                   style={styles.mentionAddIcon}
                   accessibilityElementsHidden
                 />
-                <Text style={styles.mentionAddTitle} numberOfLines={1}>
-                  {formatMessage('hostedAgents.quickAdd.mentionAddRow')}
-                </Text>
-                {absent.length > 0 ? (
-                  <Text style={styles.mentionAddCount} numberOfLines={1}>
-                    {formatMessage('hostedAgents.quickAdd.mentionAddCount', {count: absent.length})}
-                  </Text>
-                ) : null}
+                <View
+                  style={[
+                    styles.mentionAddTextWrap,
+                    fontScale >= STACK_PILL_SCALE && styles.mentionAddTextStack,
+                  ]}
+                  testID="mention-add-agent-text-wrap">
+                  <Sentence style={styles.mentionAddTitle} testID="mention-add-agent-title">
+                    {formatMessage('hostedAgents.quickAdd.mentionAddRow')}
+                  </Sentence>
+                  {absent.length > 0 ? (
+                    <Sentence style={styles.mentionAddCount} testID="mention-add-agent-count">
+                      {formatMessage('hostedAgents.quickAdd.mentionAddCount', {count: absent.length})}
+                    </Sentence>
+                  ) : null}
+                </View>
                 <Image
                   source={SHEET_ICONS.chevron}
                   style={styles.mentionAddChevron}
                   accessibilityElementsHidden
                 />
               </Pressable>
-            ) : (
-              <AbsentAgentGroup
-                agents={absentMatches}
-                directory={directory}
-                query={query?.text ?? ''}
-                onRequest={onRequestChannelAddition}
-              />
-            )}
-            {phoneEntry.row}
+            ) : null}
           </ScrollView>
           {sheetHasMore && !sheetAtEnd ? (
             // 한 행만 보이는 큰 글자(막대는 끄는 동안에만 보인다)에서 「아래에 더 있다」. 높이를
@@ -3686,12 +3694,27 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     height: 18,
     tintColor: color.text,
   },
-  mentionAddTitle: {
+  mentionAddTextWrap: {
     flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
+  mentionAddTextStack: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: space.xs,
+  },
+  mentionAddTitle: {
     fontSize: font.label,
     lineHeight: line.label,
     fontWeight: '600',
     color: color.text,
+    flexShrink: 0,
   },
   mentionAddCount: {
     fontSize: font.meta,

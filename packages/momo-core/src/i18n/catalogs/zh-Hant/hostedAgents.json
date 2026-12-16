@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "僅在確認官方來源與使用條款後顯示產品標誌，確認前使用預設圖示。",
   "hostedAgents.quickAdd.channelInfoAddMember": "新增成員",
   "hostedAgents.quickAdd.channelAddDescription": "將工作區成員或代理新增至 #{name}。",
-  "hostedAgents.quickAdd.requestNote": "申請後會在 #{channel} 張貼一張卡片，由該頻道其他工作區管理員核准。"
+  "hostedAgents.quickAdd.requestNote": "申請後會在 #{channel} 張貼一張卡片，由該頻道其他工作區管理員核准。",
+  "hostedAgents.quickAdd.withdrawAction": "撤回申請",
+  "hostedAgents.quickAdd.withdrawing": "撤回中",
+  "hostedAgents.quickAdd.withdrawAria": "撤回 {name}(@{handle}) 的申請",
+  "hostedAgents.quickAdd.withdrawUnsupported": "此伺服器尚未支援撤回申請。",
+  "hostedAgents.quickAdd.withdrawFailed": "無法撤回申請，請稍後再試。",
+  "hostedAgents.quickAdd.addActionAria": "將 {name}(@{handle}) 新增至此頻道",
+  "hostedAgents.quickAdd.goToChannelAria": "與 {name}(@{handle}) 前往對話",
+  "hostedAgents.quickAdd.recheckAria": "重新確認 {name}(@{handle})",
+  "hostedAgents.quickAdd.requestActionAria": "申請新增 {name}(@{handle})",
+  "hostedAgents.quickAdd.requestAgainAria": "再次申請新增 {name}(@{handle})",
+  "hostedAgents.quickAdd.brandGeneric": "一般連線",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · 團隊帳號 · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "顯示核准詳情",
+  "hostedAgents.quickAdd.detailsHide": "收起核准詳情"
 }

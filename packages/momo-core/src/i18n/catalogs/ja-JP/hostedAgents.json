@@ -265,5 +265,20 @@
   "hostedAgents.quickAdd.guideLogoNotice": "公式ロゴは出典と利用条件を確認した製品のみ表示します。確認前は基本アイコンです。",
   "hostedAgents.quickAdd.channelInfoAddMember": "メンバーを追加",
   "hostedAgents.quickAdd.channelAddDescription": "#{name}にワークスペースメンバーやエージェントを追加します。",
-  "hostedAgents.quickAdd.requestNote": "リクエストすると#{channel}にカードが投稿されます。別のワークスペース管理者が承認すると参加します。"
+  "hostedAgents.quickAdd.requestNote": "リクエストすると#{channel}にカードが投稿されます。別のワークスペース管理者が承認すると参加します。",
+  "hostedAgents.quickAdd.withdrawAction": "リクエストを取り下げる",
+  "hostedAgents.quickAdd.withdrawing": "取り下げ中",
+  "hostedAgents.quickAdd.withdrawAria": "{name}(@{handle})のリクエストを取り下げる",
+  "hostedAgents.quickAdd.withdrawUnsupported": "このサーバーはリクエストの取り下げにまだ対応していません。",
+  "hostedAgents.quickAdd.withdrawFailed": "リクエストを取り下げられませんでした。しばらくして再試行してください。",
+  "hostedAgents.quickAdd.addActionAria": "{name}(@{handle})をこのチャンネルに追加",
+  "hostedAgents.quickAdd.goToChannelAria": "{name}(@{handle})のチャンネルへ",
+  "hostedAgents.quickAdd.recheckAria": "{name}(@{handle})を再確認",
+  "hostedAgents.quickAdd.requestActionAria": "{name}(@{handle})の追加をリクエスト",
+  "hostedAgents.quickAdd.requestAgainAria": "{name}(@{handle})をもう一度リクエスト",
+  "hostedAgents.quickAdd.brandGeneric": "一般接続",
+  "hostedAgents.quickAdd.accountTeamBrand": "{brand} · チームアカウント · @{handle}",
+  "hostedAgents.quickAdd.accountTeamNamed": "{brand} · {account} · @{handle}",
+  "hostedAgents.quickAdd.detailsShow": "承認の詳細を見る",
+  "hostedAgents.quickAdd.detailsHide": "承認の詳細を閉じる"
 }
