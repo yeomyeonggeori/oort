@@ -9267,6 +9267,18 @@ export const catalog: MessageCatalog = {
       "value": "Buscar"
     }
   ],
+  "search.kind.reset": [
+    {
+      "type": 0,
+      "value": "Restablecer"
+    }
+  ],
+  "search.kind.resetLabel": [
+    {
+      "type": 0,
+      "value": "Borrar todos los filtros de búsqueda"
+    }
+  ],
   "search.recent.removeInLabel": [
     {
       "type": 0,
@@ -9335,6 +9347,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Canal privado"
+    }
+  ],
+  "search.scope.chosenChip": [
+    {
+      "type": 0,
+      "value": "en "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "search.state.searchAllConversations": [

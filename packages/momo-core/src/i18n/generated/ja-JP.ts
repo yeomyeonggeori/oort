@@ -8646,6 +8646,18 @@ export const catalog: MessageCatalog = {
       "value": "検索"
     }
   ],
+  "search.kind.reset": [
+    {
+      "type": 0,
+      "value": "リセット"
+    }
+  ],
+  "search.kind.resetLabel": [
+    {
+      "type": 0,
+      "value": "検索条件をすべてクリア"
+    }
+  ],
   "search.recent.removeInLabel": [
     {
       "type": 0,
@@ -8722,6 +8734,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "非公開チャンネル"
+    }
+  ],
+  "search.scope.chosenChip": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "で"
     }
   ],
   "search.state.searchAllConversations": [

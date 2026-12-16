@@ -136,10 +136,11 @@ export function FeedWell({
   );
 }
 
-/** 가로 칩 줄(시안 `.chips`). */
+/** 가로 칩 줄(시안 `.chips`). `trailing` 을 넘기면 가로 스크롤 줄 오른쪽 끝에 고정한다(C1 ① · #7544). */
 export function FeedChipRow({
   children,
   scrollable = false,
+  trailing,
   accessibilityLabel,
   accessibilityRole = 'tablist',
   style,
@@ -147,12 +148,31 @@ export function FeedChipRow({
 }: {
   children: React.ReactNode;
   scrollable?: boolean;
+  trailing?: React.ReactNode;
   accessibilityLabel?: string;
   accessibilityRole?: 'tablist' | 'none';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  if (scrollable && trailing !== undefined && trailing !== null) {
+    return (
+      <View style={[styles.chipsStrip, style]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
+          accessibilityLabel={accessibilityLabel}
+          style={styles.chipsRail}
+          contentContainerStyle={styles.chipsRailContent}
+          testID={testID}>
+          {children}
+        </ScrollView>
+        <View style={styles.chipsTrailing}>{trailing}</View>
+      </View>
+    );
+  }
   if (scrollable) {
     return (
       <ScrollView
@@ -181,10 +201,12 @@ export function FeedChipRow({
 
 /**
  * 공용 알약 칩(시안 `.cp`). 보이는 높이 36pt, 누름 영역은 `slopTo` 로 44pt 를 지킨다.
- * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시를 지원한다.
+ * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시 · 고정 앞/뒤 문구(`prefix`/`suffix`)를 지원한다.
  */
 export function FeedChip({
   label,
+  prefix,
+  suffix,
   count,
   selected = false,
   tone = 'default',
@@ -198,6 +220,10 @@ export function FeedChip({
   countTestID,
 }: {
   label: string;
+  /** `leadingIcon` 앞에 서는 고정 문구(예: en-US `"in"`). 긴 이름에서도 줄지 않는다. */
+  prefix?: string;
+  /** `label` 바로 뒤에 간격 없이 붙는 고정 문구(예: ko-KR `"에서"`). 긴 이름에서도 줄지 않는다. */
+  suffix?: string;
   count?: number;
   selected?: boolean;
   tone?: 'default' | 'signal';
@@ -212,12 +238,33 @@ export function FeedChip({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const showCount = count !== undefined && count > 0;
+  const hasPrefix = prefix !== undefined && prefix !== '';
+  const hasSuffix = suffix !== undefined && suffix !== '';
   const isSignal = tone === 'signal';
   const iconStyle = isSignal
     ? styles.chipIconSignal
     : selected
       ? styles.chipIconSelected
       : styles.chipIconDefault;
+  const toneLabelStyle = isSignal
+    ? styles.chipLabelSignal
+    : selected
+      ? styles.chipLabelSelected
+      : undefined;
+
+  const labelNode = (
+    <Text
+      maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+      numberOfLines={1}
+      ellipsizeMode="tail"
+      style={[
+        styles.chipLabel,
+        shrink && styles.chipLabelShrink,
+        toneLabelStyle,
+      ]}>
+      {label}
+    </Text>
+  );
 
   return (
     <Pressable
@@ -234,21 +281,30 @@ export function FeedChip({
         pressed && !selected && styles.rowPressed,
       ]}
       testID={testID}>
+      {hasPrefix ? (
+        <Text
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          numberOfLines={1}
+          style={[styles.chipLabel, styles.chipAffix, toneLabelStyle]}>
+          {prefix}
+        </Text>
+      ) : null}
       {leadingIcon !== undefined ? (
         <Image source={leadingIcon} style={[styles.chipIcon, iconStyle]} accessibilityElementsHidden />
       ) : null}
-      <Text
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={[
-          styles.chipLabel,
-          shrink && styles.chipLabelShrink,
-          isSignal && styles.chipLabelSignal,
-          selected && !isSignal && styles.chipLabelSelected,
-        ]}>
-        {label}
-      </Text>
+      {hasSuffix ? (
+        <View style={[styles.chipLabelGroup, shrink && styles.chipShrink]}>
+          {labelNode}
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            style={[styles.chipLabel, styles.chipAffix, toneLabelStyle]}>
+            {suffix}
+          </Text>
+        </View>
+      ) : (
+        labelNode
+      )}
       {showCount ? (
         <View testID={countTestID}>
           <Text
@@ -887,6 +943,30 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
     },
     chipsScroll: {flexGrow: 0},
+    chipsStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexGrow: 0,
+    },
+    chipsRail: {
+      flex: 1,
+      minWidth: 0,
+    },
+    chipsRailContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.chipsGap,
+      paddingLeft: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
+    chipsTrailing: {
+      flexShrink: 0,
+      paddingLeft: FEED_ROW.chipsGap,
+      paddingRight: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
     chipsContent: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -919,6 +999,13 @@ const buildStyles = (color: Palette) =>
     chipSignal: {
       backgroundColor: color.accentSurface,
       borderColor: color.accentSurface,
+    },
+    chipLabelGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    chipAffix: {
+      flexShrink: 0,
     },
     chipLabel: {
       fontSize: font.label,

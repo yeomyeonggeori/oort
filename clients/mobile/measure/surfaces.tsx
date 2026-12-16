@@ -4920,6 +4920,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return <SearchSurface which="messages" />;
     case 'search-scoped-empty':
       return <SearchSurface which="scoped-empty" />;
+    case 'search-scoped-long':
+      return <SearchSurface which="scoped-long" />;
     case 'search-picker':
       return <SearchSurface which="picker" />;
     case 'search-searching':

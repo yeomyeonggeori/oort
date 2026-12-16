@@ -483,7 +483,9 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     press(`search-picker-item-${CH_PROJECT.id}`);
     await settle(600);
 
-    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(CH_PROJECT.name as string);
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(
+      t('search.scope.chosenChip', {name: CH_PROJECT.name as string}),
+    );
     await searched();
     expect(searchMessages.mock.lastCall?.[2]).toEqual(
       expect.objectContaining({channelId: CH_PROJECT.id}),
@@ -525,7 +527,9 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     fireEvent.press(screen.getByTestId('search-recent-search'));
     expect(input().props.value).toBe('롤백');
     expect(selected('messages')).toBe(true);
-    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(CH_PROJECT.name as string);
+    expect(screen.getByTestId('search-scope-chosen')).toHaveTextContent(
+      t('search.scope.chosenChip', {name: CH_PROJECT.name as string}),
+    );
     await settle(100);
     expect(screen.getAllByTestId('search-result')).toHaveLength(1);
     expect(searchMessages.mock.lastCall?.[2]).toEqual(expect.objectContaining({channelId: CH_PROJECT.id}));

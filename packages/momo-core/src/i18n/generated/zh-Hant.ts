@@ -8762,6 +8762,18 @@ export const catalog: MessageCatalog = {
       "value": "搜尋"
     }
   ],
+  "search.kind.reset": [
+    {
+      "type": 0,
+      "value": "重設"
+    }
+  ],
+  "search.kind.resetLabel": [
+    {
+      "type": 0,
+      "value": "清除所有搜尋條件"
+    }
+  ],
   "search.recent.removeInLabel": [
     {
       "type": 0,
@@ -8838,6 +8850,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "私密頻道"
+    }
+  ],
+  "search.scope.chosenChip": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 中"
     }
   ],
   "search.state.searchAllConversations": [
