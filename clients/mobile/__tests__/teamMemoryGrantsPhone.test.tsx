@@ -643,7 +643,12 @@ describe('인박스 알림 줄 -> 허용 목록 페이지 & 역할별 입구 경
         {timeout: 10_000},
       );
       expect(noticeRow).toHaveTextContent(/팀 기억/);
-      expect(noticeRow).toHaveTextContent(/처리할 일 · 팀 기억 허용/);
+      expect(screen.getByTestId(`team-memory-notice-source-${NOTICE_ROLLOUT}`)).toHaveTextContent(
+        '팀 기억 허용',
+      );
+      expect(screen.getByTestId(`team-memory-notice-source-${NOTICE_ROLLOUT}`)).not.toHaveTextContent(
+        /처리할 일/,
+      );
       expect(noticeRow).toHaveTextContent(/팀 기억을 읽을 에이전트를 골라 주세요/);
       expect(screen.getByTestId(`team-memory-notice-unread-${NOTICE_ROLLOUT}`)).toBeTruthy();
 

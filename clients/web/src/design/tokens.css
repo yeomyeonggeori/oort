@@ -308,6 +308,14 @@
   /* 설정 > 모양의 테마 미리보기 카드 폭 (#3578 S3a). 3:2 한 장의 기준 폭이고, S3b가
    * 세 장을 한 줄에 놓을 때 열 최소 폭이다(900px 창에서 3열이 들어가는 값). */
   --spacing-theme-tile-min: 160px;
+  /* 창 몸의 사실 타일(`DialogFacts`, #7486 모달 재디자인 M4) 한 칸의 최소 폭.
+   * `--spacing-theme-tile-min`(160)과 같은 꼴로, 최대 2열에서 칸당 140px 미만이면
+   * 1열로 내려 좁은 창(320)과 큰 글자에서도 가로 넘침 없이 읽힌다. */
+  --spacing-dialog-fact-min: 140px;
+  /* 창 본문(`DialogBody`, #7486 r2 M6)의 최소 높이 바닥. 좁은 폭(320) · 큰 글자 · 아주 긴 제목에서
+   * 머리와 발이 판 높이를 잠식해 본문 높이가 120px 미만으로 눌리면, 판 자체가 단일 스크롤 영역으로
+   * 전환돼 머리도 함께 스크롤하고 발은 아래에 붙어 판과 화면 안에 남는다. */
+  --spacing-dialog-body-min: 120px;
 
   /* 드로어로 설 때의 사이드바 (B6). 폰에서는 사이드바가 행을 나눠 갖지 않고 채널
    * 표면을 **덮으므로**, 열을 좁게 유지할 이유가 사라진다. 280px는 390px 폰
@@ -5374,23 +5382,114 @@
  * minus that step twice. The rhythm scale has no viewport-relative step and
  * max-h-[calc(...)] does not compile, so the measure gets a NAME, exactly as
  * app-shell does for the two-pane grid. The panel body scrolls inside it; the
- * document must never scroll (MOMO-610). */
+ * document must never scroll (MOMO-610). Height cap stays separate from the
+ * width utility below so caller `w-*` overrides evict only the default width
+ * via `cn()` without dropping the height cap (#7486). */
 @utility dialog-panel {
   max-block-size: calc(100dvh - var(--spacing-8) * 2);
+}
 
-  /* 확인 창(`ConfirmDialog` 등 `role="alertdialog"`)은 좁은 폭(320)에서도 화면
-   * 가장자리에 붙어 모서리가 잘리지 않도록 좌우 16px 여백을 둔다(#6644).
-   * 일반 대화상자(`ChannelMemberPanel` 등 `role="dialog"`)는 기존 `w-full` 폭 계약을
-   * 유지해 좁은 폭 발치 · 둘째 층 배치와 충돌하지 않게 한다. */
-  &[role="alertdialog"] {
-    inline-size: calc(100% - var(--spacing-4) * 2);
+/* 모든 가운데 창(`dialog` · `alertdialog`)이 512 + 32 미만 폭에서 좌우 16px을 남긴다(#7486, M4 Q9).
+ * 390px 화면에서 기본 폭은 358px이다. `cn.ts`의 `w` 묶음에 등록돼 호출부가 `w-*` · `sheet-panel` ·
+ * `dialog-panel-full` · `lightbox-panel`을 넘기면 캐스케이드 순서에 기대지 않고 `cn()`이 교체한다. */
+@utility dialog-panel-width {
+  inline-size: calc(100% - var(--spacing-4) * 2);
+}
+
+/* 화면 아래 가장자리에 붙어 올라오는 시트(`left-0 max-w-none translate-x-0`, 메시지 동작 · 이모지)는
+ * 가운데 창이 아니다. 좁은 창 좌우 16px 여백은 가운데 창에만 걸고, 이 역할이 폭을 화면 전체(100%)로
+ * 덮는다(#7486 r1 H1). */
+@utility sheet-panel {
+  inline-size: 100%;
+}
+
+/* 채널 멤버 패널(`ChannelMemberPanel`)은 모달이 아니라 옆 패널이라 Q9 「모든 창 좌우 16」의 예외다
+ * (planner 결정, #7486). 512px 미만에서 화면 폭 전체(100%)를 전제로 발치 실패 문턱(#5711)과
+ * 둘째 층 `@container` 양보 문턱(#6527 · #6571 · #6614)이 맞춰져 있다. */
+@utility dialog-panel-full {
+  inline-size: 100%;
+}
+
+/* 좁은 창(320) · 큰 글자 · 아주 긴 제목에서 본문(`DialogBody`)이 `--spacing-dialog-body-min`(120px)
+ * 미만으로 눌리면 `DialogContent`가 `data-dialog-header-scroll="true"`를 찍어 판 자체를 단일
+ * 스크롤 영역으로 전환한다(#7486 r2 M6). 머리도 본문과 함께 스크롤하고, 본문은 최소 바닥을 확보한
+ * 자연 높이로 펼쳐지며, 발은 아래에 고정돼 판과 화면 안에 남는다. */
+@utility dialog-panel-header-scroll {
+  &[data-dialog-header-scroll="true"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    & [data-dialog-body] {
+      flex: 1 0 auto;
+      min-block-size: min(var(--spacing-dialog-body-min), 100%);
+    }
+
+    & [data-dialog-scrollport] {
+      flex: 1 0 auto;
+      overflow-y: visible;
+    }
+
+    & [data-dialog-footer] {
+      position: sticky;
+      inset-block-end: 0;
+      background-color: var(--surface-raised);
+    }
   }
+}
+
+/* 창 몸(`DialogBody`)의 위 · 아래 스크롤 가장자리 선(#7486, M4 Q10).
+ * 넘침이 없으면 선 0개, 가려진 쪽(`data-scroll-top="true"` · `data-scroll-bottom="true"`)에만
+ * 1px `--line`을 띄운다. 절대 위치 가상 요소라 머리 · 발의 위치 변화는 0px이고,
+ * `isolation: isolate`로 내부 겹침을 몸 안에 가둔다. */
+@utility dialog-scroll-edge {
+  position: relative;
+  isolation: isolate;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    block-size: var(--spacing-px);
+    background-color: var(--line);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &::before {
+    inset-block-start: var(--spacing-4);
+  }
+
+  &::after {
+    inset-block-end: 0;
+  }
+
+  &[data-scroll-top="true"]::before {
+    opacity: 1;
+  }
+
+  &[data-scroll-bottom="true"]::after {
+    opacity: 1;
+  }
+}
+
+/* 창 몸의 사실 타일 격자(`DialogFacts`, #7486 M4). 최대 2열에서 칸당
+ * `--spacing-dialog-fact-min`(140px) 미만이면 1열로 내린다. */
+@utility dialog-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--spacing-dialog-fact-min), 50%)), 1fr)
+  );
 }
 
 /* 이미지 라이트박스는 다이얼로그의 포커스·Esc 계약을 쓰되, 패널이 아니라 화면
  * 자체가 뷰어다. dialog-panel의 32px 인셋 상한을 이름 없는 important 값으로
- * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). */
+ * 덮지 않고 이 역할이 자기 viewport 상한을 가진다(#1686). `cn.ts`에서
+ * `lightbox-panel`이 `w`(`dialog-panel-width`)와 `max-h`(`dialog-panel`) 두 축을
+ * 함께 교체하므로 빌드 CSS 순서와 무관하게 화면 전체(100% × 100dvh)를 채운다(#7486 r2 H1). */
 @utility lightbox-panel {
+  inline-size: 100%;
   max-block-size: 100dvh;
 }
 

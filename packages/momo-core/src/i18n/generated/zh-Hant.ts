@@ -2881,6 +2881,180 @@ export const catalog: MessageCatalog = {
       "value": "時間清單"
     }
   ],
+  "common.dialogGallery.blockedReason": [
+    {
+      "type": 0,
+      "value": "管理員已封鎖: 回應。重新允許後會立即開放。"
+    }
+  ],
+  "common.dialogGallery.confirmLabel": [
+    {
+      "type": 0,
+      "value": "簡短確認對話框 (24px 留白 · 危險確認)"
+    }
+  ],
+  "common.dialogGallery.factAllChannels": [
+    {
+      "type": 0,
+      "value": "我可以檢視的所有頻道"
+    }
+  ],
+  "common.dialogGallery.factHoursAgo": [
+    {
+      "type": 0,
+      "value": "3小時前"
+    }
+  ],
+  "common.dialogGallery.factToolClaude": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "common.dialogGallery.heading": [
+    {
+      "type": 0,
+      "value": "對話框元件"
+    }
+  ],
+  "common.dialogGallery.inputLabel": [
+    {
+      "type": 0,
+      "value": "輸入對話框 (焦點在取消 · 無 X)"
+    }
+  ],
+  "common.dialogGallery.longBodyHint": [
+    {
+      "type": 0,
+      "value": "長內文捲動時僅在被遮住的一側顯示 1px 邊線，頁首與頁尾不會移動。"
+    }
+  ],
+  "common.dialogGallery.sampleChannelName": [
+    {
+      "type": 0,
+      "value": "deploy"
+    }
+  ],
+  "common.dialogGallery.scrollDescription": [
+    {
+      "type": 0,
+      "value": "此代理程式在伺服器外執行。開啟後會將團隊記憶傳送至下方位置。"
+    }
+  ],
+  "common.dialogGallery.scrollLabel": [
+    {
+      "type": 0,
+      "value": "長內文對話框 (捲動邊緣線)"
+    }
+  ],
+  "common.dialogGallery.scrollTitle": [
+    {
+      "type": 0,
+      "value": "要允許外部分析機器人使用團隊記憶嗎？"
+    }
+  ],
+  "common.dialogGallery.unselectedSample": [
+    {
+      "type": 0,
+      "value": "檢視成員 · 發起私訊 · 標記已讀"
+    }
+  ],
+  "common.dialogGallery.viewDeleteAction": [
+    {
+      "type": 0,
+      "value": "刪除連線"
+    }
+  ],
+  "common.dialogGallery.viewDescription": [
+    {
+      "type": 0,
+      "value": "此連線可執行的操作與最近活動。"
+    }
+  ],
+  "common.dialogGallery.viewLabel": [
+    {
+      "type": 0,
+      "value": "檢視對話框 (關閉 X · 左側危險入口)"
+    }
+  ],
+  "common.dialogGallery.viewTitle": [
+    {
+      "type": 0,
+      "value": "筆電 Claude Code"
+    }
+  ],
+  "common.dialogGroup.sends": [
+    {
+      "type": 0,
+      "value": "將傳送這些內容"
+    }
+  ],
+  "common.dialogGroup.whenEnabled": [
+    {
+      "type": 0,
+      "value": "開啟後"
+    }
+  ],
+  "common.dialogGroup.write": [
+    {
+      "type": 0,
+      "value": "寫入"
+    }
+  ],
+  "common.dialogScope.memoryEvidence": [
+    {
+      "type": 0,
+      "value": "依據訊息"
+    }
+  ],
+  "common.dialogScope.memoryItems": [
+    {
+      "type": 0,
+      "value": "記憶項目"
+    }
+  ],
+  "common.dialogScope.react": [
+    {
+      "type": 0,
+      "value": "回應"
+    }
+  ],
+  "common.dialogScope.readChannels": [
+    {
+      "type": 0,
+      "value": "頻道 · 訊息 · 收件匣"
+    }
+  ],
+  "common.dialogScope.summary": [
+    {
+      "type": 0,
+      "value": "可用 "
+    },
+    {
+      "type": 2,
+      "value": "available",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 已封鎖 "
+    },
+    {
+      "type": 2,
+      "value": "blocked",
+      "style": null
+    }
+  ],
+  "common.dialogScope.unselected": [
+    {
+      "type": 0,
+      "value": "未選擇: "
+    },
+    {
+      "type": 1,
+      "value": "items"
+    }
+  ],
   "common.floatingGallery.formatBarLabel": [
     {
       "type": 0,
@@ -5526,6 +5700,70 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.approval.phoneConfirmApprove": [
+    {
+      "type": 0,
+      "value": "要核准此請求嗎？送出後無法復原。"
+    }
+  ],
+  "inbox.approval.phoneConfirmApproveAction": [
+    {
+      "type": 0,
+      "value": "確認核准"
+    }
+  ],
+  "inbox.approval.phoneConfirmReject": [
+    {
+      "type": 0,
+      "value": "要拒絕此請求嗎？送出後無法復原。"
+    }
+  ],
+  "inbox.approval.phoneConfirmRejectAction": [
+    {
+      "type": 0,
+      "value": "確認拒絕"
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "可在待處理分頁中核准或拒絕請求。"
+    }
+  ],
+  "inbox.row.agentActorAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，代理"
+    }
+  ],
+  "inbox.row.decisionApproved": [
+    {
+      "type": 0,
+      "value": "已核准"
+    }
+  ],
+  "inbox.row.decisionCancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "inbox.row.decisionExpired": [
+    {
+      "type": 0,
+      "value": "已過期"
+    }
+  ],
+  "inbox.row.decisionRejected": [
+    {
+      "type": 0,
+      "value": "已拒絕"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -5543,6 +5781,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "人"
+    }
+  ],
+  "inbox.row.executionStatusAria": [
+    {
+      "type": 0,
+      "value": "執行狀態："
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "inbox.row.previewAuthor": [
@@ -5579,6 +5827,12 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceApprovalUnknown": [
+    {
+      "type": 0,
+      "value": "核准請求"
+    }
+  ],
   "inbox.row.sourceExpressionSet": [
     {
       "type": 0,
@@ -5589,10 +5843,131 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceExpressionSetUnknown": [
+    {
+      "type": 0,
+      "value": "貼圖組"
+    }
+  ],
   "inbox.row.sourceWorkAssigned": [
     {
       "type": 0,
       "value": "工作 · 指派給我"
+    }
+  ],
+  "inbox.section.activeTodo": [
+    {
+      "type": 0,
+      "value": "待處理"
+    }
+  ],
+  "inbox.section.doneTodo": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "inbox.section.earlier": [
+    {
+      "type": 0,
+      "value": "昨天及更早"
+    }
+  ],
+  "inbox.section.headerWithCount": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "項"
+    }
+  ],
+  "inbox.section.quietMessages": [
+    {
+      "type": 0,
+      "value": "私訊、提及和回覆會顯示在這裡。"
+    }
+  ],
+  "inbox.section.seeAll": [
+    {
+      "type": 0,
+      "value": "查看全部"
+    }
+  ],
+  "inbox.section.today": [
+    {
+      "type": 0,
+      "value": "今天"
+    }
+  ],
+  "inbox.signal.adminOnlyNotice": [
+    {
+      "type": 0,
+      "value": "僅管理員可檢視並重新啟用此位址。"
+    }
+  ],
+  "inbox.signal.claim": [
+    {
+      "type": 0,
+      "value": "我來負責"
+    }
+  ],
+  "inbox.signal.open": [
+    {
+      "type": 0,
+      "value": "開啟訊號"
+    }
+  ],
+  "inbox.signal.openPr": [
+    {
+      "type": 0,
+      "value": "開啟 PR"
+    }
+  ],
+  "inbox.signal.sourceAddressPaused": [
+    {
+      "type": 0,
+      "value": "位址已暫停 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceReviewWaiting": [
+    {
+      "type": 0,
+      "value": "等待確認 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceUnclaimed": [
+    {
+      "type": 0,
+      "value": "未認領訊號 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.viewAddress": [
+    {
+      "type": 0,
+      "value": "檢視位址"
     }
   ],
   "inbox.source.requested": [

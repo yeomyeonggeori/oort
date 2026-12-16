@@ -3053,6 +3053,180 @@ export const catalog: MessageCatalog = {
       "value": "Opciones de hora"
     }
   ],
+  "common.dialogGallery.blockedReason": [
+    {
+      "type": 0,
+      "value": "Bloqueado por administración: Reacciones. Se abre de inmediato al volver a permitirlo."
+    }
+  ],
+  "common.dialogGallery.confirmLabel": [
+    {
+      "type": 0,
+      "value": "Confirmación corta (margen 24px · confirmación destructiva)"
+    }
+  ],
+  "common.dialogGallery.factAllChannels": [
+    {
+      "type": 0,
+      "value": "Todos los canales que puedo ver"
+    }
+  ],
+  "common.dialogGallery.factHoursAgo": [
+    {
+      "type": 0,
+      "value": "Hace 3 horas"
+    }
+  ],
+  "common.dialogGallery.factToolClaude": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "common.dialogGallery.heading": [
+    {
+      "type": 0,
+      "value": "Componentes de diálogo"
+    }
+  ],
+  "common.dialogGallery.inputLabel": [
+    {
+      "type": 0,
+      "value": "Diálogo de entrada (foco en cancelar · sin X)"
+    }
+  ],
+  "common.dialogGallery.longBodyHint": [
+    {
+      "type": 0,
+      "value": "Al desplazar un cuerpo largo aparece una línea de 1px solo en el lado oculto y el encabezado y el pie no se mueven."
+    }
+  ],
+  "common.dialogGallery.sampleChannelName": [
+    {
+      "type": 0,
+      "value": "deploy"
+    }
+  ],
+  "common.dialogGallery.scrollDescription": [
+    {
+      "type": 0,
+      "value": "Este agente corre fuera del servidor. Al activarlo, la memoria del equipo se envía al destino de abajo."
+    }
+  ],
+  "common.dialogGallery.scrollLabel": [
+    {
+      "type": 0,
+      "value": "Diálogo largo (líneas de borde al desplazarse)"
+    }
+  ],
+  "common.dialogGallery.scrollTitle": [
+    {
+      "type": 0,
+      "value": "¿Permitir memoria de equipo para Bot de análisis externo?"
+    }
+  ],
+  "common.dialogGallery.unselectedSample": [
+    {
+      "type": 0,
+      "value": "Ver miembros · Iniciar MD · Marcar leído"
+    }
+  ],
+  "common.dialogGallery.viewDeleteAction": [
+    {
+      "type": 0,
+      "value": "Eliminar conexión"
+    }
+  ],
+  "common.dialogGallery.viewDescription": [
+    {
+      "type": 0,
+      "value": "Qué puede hacer esta conexión y qué hizo recientemente."
+    }
+  ],
+  "common.dialogGallery.viewLabel": [
+    {
+      "type": 0,
+      "value": "Diálogo de vista (cierre X · entrada de peligro a la izquierda)"
+    }
+  ],
+  "common.dialogGallery.viewTitle": [
+    {
+      "type": 0,
+      "value": "Laptop Claude Code"
+    }
+  ],
+  "common.dialogGroup.sends": [
+    {
+      "type": 0,
+      "value": "Envía esto"
+    }
+  ],
+  "common.dialogGroup.whenEnabled": [
+    {
+      "type": 0,
+      "value": "Al activar"
+    }
+  ],
+  "common.dialogGroup.write": [
+    {
+      "type": 0,
+      "value": "Escritura"
+    }
+  ],
+  "common.dialogScope.memoryEvidence": [
+    {
+      "type": 0,
+      "value": "Mensajes de evidencia"
+    }
+  ],
+  "common.dialogScope.memoryItems": [
+    {
+      "type": 0,
+      "value": "Elementos de memoria"
+    }
+  ],
+  "common.dialogScope.react": [
+    {
+      "type": 0,
+      "value": "Reacciones"
+    }
+  ],
+  "common.dialogScope.readChannels": [
+    {
+      "type": 0,
+      "value": "Canales · Mensajes · Bandeja"
+    }
+  ],
+  "common.dialogScope.summary": [
+    {
+      "type": 0,
+      "value": "Disponible "
+    },
+    {
+      "type": 2,
+      "value": "available",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Bloqueado "
+    },
+    {
+      "type": 2,
+      "value": "blocked",
+      "style": null
+    }
+  ],
+  "common.dialogScope.unselected": [
+    {
+      "type": 0,
+      "value": "Sin seleccionar: "
+    },
+    {
+      "type": 1,
+      "value": "items"
+    }
+  ],
   "common.floatingGallery.formatBarLabel": [
     {
       "type": 0,
@@ -5850,6 +6024,70 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.approval.phoneConfirmApprove": [
+    {
+      "type": 0,
+      "value": "¿Aprobar esta solicitud? Una vez enviada, no se puede deshacer."
+    }
+  ],
+  "inbox.approval.phoneConfirmApproveAction": [
+    {
+      "type": 0,
+      "value": "Confirmar aprobación"
+    }
+  ],
+  "inbox.approval.phoneConfirmReject": [
+    {
+      "type": 0,
+      "value": "¿Rechazar esta solicitud? Una vez enviada, no se puede deshacer."
+    }
+  ],
+  "inbox.approval.phoneConfirmRejectAction": [
+    {
+      "type": 0,
+      "value": "Confirmar rechazo"
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "Puedes aprobar o rechazar solicitudes en la pestaña Por hacer."
+    }
+  ],
+  "inbox.row.agentActorAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", agente"
+    }
+  ],
+  "inbox.row.decisionApproved": [
+    {
+      "type": 0,
+      "value": "Aprobado"
+    }
+  ],
+  "inbox.row.decisionCancelled": [
+    {
+      "type": 0,
+      "value": "Cancelado"
+    }
+  ],
+  "inbox.row.decisionExpired": [
+    {
+      "type": 0,
+      "value": "Vencido"
+    }
+  ],
+  "inbox.row.decisionRejected": [
+    {
+      "type": 0,
+      "value": "Rechazado"
+    }
+  ],
   "inbox.row.dmGroupTitle": [
     {
       "type": 1,
@@ -5890,6 +6128,16 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.row.executionStatusAria": [
+    {
+      "type": 0,
+      "value": "Estado de ejecución: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
   "inbox.row.previewAuthor": [
     {
       "type": 1,
@@ -5924,6 +6172,12 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceApprovalUnknown": [
+    {
+      "type": 0,
+      "value": "Solicitud de aprobación"
+    }
+  ],
   "inbox.row.sourceExpressionSet": [
     {
       "type": 0,
@@ -5934,10 +6188,127 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.row.sourceExpressionSetUnknown": [
+    {
+      "type": 0,
+      "value": "Paquete de emoticones"
+    }
+  ],
   "inbox.row.sourceWorkAssigned": [
     {
       "type": 0,
       "value": "Trabajo · Asignado a mí"
+    }
+  ],
+  "inbox.section.activeTodo": [
+    {
+      "type": 0,
+      "value": "Por hacer ahora"
+    }
+  ],
+  "inbox.section.doneTodo": [
+    {
+      "type": 0,
+      "value": "Hecho"
+    }
+  ],
+  "inbox.section.earlier": [
+    {
+      "type": 0,
+      "value": "Ayer y antes"
+    }
+  ],
+  "inbox.section.headerWithCount": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "inbox.section.quietMessages": [
+    {
+      "type": 0,
+      "value": "Los mensajes directos, menciones y respuestas aparecerán aquí."
+    }
+  ],
+  "inbox.section.seeAll": [
+    {
+      "type": 0,
+      "value": "Ver todo"
+    }
+  ],
+  "inbox.section.today": [
+    {
+      "type": 0,
+      "value": "Hoy"
+    }
+  ],
+  "inbox.signal.adminOnlyNotice": [
+    {
+      "type": 0,
+      "value": "Solo los administradores pueden ver y reactivar esta dirección."
+    }
+  ],
+  "inbox.signal.claim": [
+    {
+      "type": 0,
+      "value": "Me encargo"
+    }
+  ],
+  "inbox.signal.open": [
+    {
+      "type": 0,
+      "value": "Abrir señal"
+    }
+  ],
+  "inbox.signal.openPr": [
+    {
+      "type": 0,
+      "value": "Abrir PR"
+    }
+  ],
+  "inbox.signal.sourceAddressPaused": [
+    {
+      "type": 0,
+      "value": "Dirección en pausa · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceReviewWaiting": [
+    {
+      "type": 0,
+      "value": "Esperando revisión · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceUnclaimed": [
+    {
+      "type": 0,
+      "value": "Señal sin asignar · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.viewAddress": [
+    {
+      "type": 0,
+      "value": "Ver dirección"
     }
   ],
   "inbox.source.requested": [

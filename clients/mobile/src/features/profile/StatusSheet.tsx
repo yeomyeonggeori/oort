@@ -28,7 +28,7 @@ import {
 } from 'react-native';
 
 import {ROW_GLYPH_MAX_SCALE} from '../../design/atoms';
-import {PageSheet, usePageSheetClose} from '../../design/PageSheet';
+import {PageSheet, SheetCrossfade, usePageSheetClose} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {
   ChoiceRow,
@@ -210,123 +210,124 @@ function StatusSheetBody({
       : expiryLabel(formatMessage, id as Exclude<PhoneStatusExpiryChoice, 'keep'>);
   const expiryValue = choiceLabel(expiry);
 
-  if (pickerOpen)
-    return (
-      <EmojiPicker
-        onClose={() => setPickerOpen(false)}
-        onSelect={glyph => {
-          emojiHaptic('reactionCandidateChanged');
-          setEmoji(glyph);
-          setPickerOpen(false);
-        }}
-      />
-    );
-
   return (
-    <>
-      <SheetHeader
-        title={formatMessage(CUSTOM_STATUS_DIALOG_TITLE_KEY)}
-        closeLabel={formatMessage('presence.statusDialog.closeLabel')}
-        closeTestID="status-sheet-close"
-        titleTestID="status-sheet-title"
-        confirm={{
-          label: write.isPending
-            ? formatMessage(CUSTOM_STATUS_SAVING_LABEL_KEY)
-            : formatMessage(CUSTOM_STATUS_SAVE_LABEL_KEY),
-          onPress: save,
-          disabled: !verdict.canSave || write.isPending,
-          testID: 'status-save',
-        }}
-      />
-      <SheetScroll testID="status-sheet-scroll">
-        <StatusInputPill
-          emoji={emoji}
-          emojiTrigger={emojiTrigger}
-          text={text}
-          onOpenEmoji={() => {
-            Keyboard.dismiss();
-            setPickerOpen(true);
+    <SheetCrossfade viewKey={pickerOpen ? 'picker' : 'editor'}>
+      {pickerOpen ? (
+        <EmojiPicker
+          onClose={() => setPickerOpen(false)}
+          onSelect={glyph => {
+            emojiHaptic('reactionCandidateChanged');
+            setEmoji(glyph);
+            setPickerOpen(false);
           }}
-          onTextChange={setText}
         />
-
-        {emoji ? (
-          <ListRow
-            title="이모지 빼기"
-            onPress={() => setEmoji('')}
-            testID="status-emoji-clear"
+      ) : (
+        <>
+          <SheetHeader
+            title={formatMessage(CUSTOM_STATUS_DIALOG_TITLE_KEY)}
+            closeLabel={formatMessage('presence.statusDialog.closeLabel')}
+            closeTestID="status-sheet-close"
+            titleTestID="status-sheet-title"
+            confirm={{
+              label: write.isPending
+                ? formatMessage(CUSTOM_STATUS_SAVING_LABEL_KEY)
+                : formatMessage(CUSTOM_STATUS_SAVE_LABEL_KEY),
+              onPress: save,
+              disabled: !verdict.canSave || write.isPending,
+              testID: 'status-save',
+            }}
           />
-        ) : null}
-
-        <GroupCard label="기간" testID="status-expiry-card">
-          <ListRow
-            title={formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY)}
-            value={expiryValue}
-            accessory="expand"
-            expanded={expiryOpen}
-            onPress={() => setExpiryOpen(open => !open)}
-            accessibilityLabel={formatMessage('presence.statusDialog.expiryRow', {
-              label: formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY),
-              value: expiryValue,
-            })}
-            accessibilityHint="상태가 사라질 때를 고릅니다."
-            testID="status-expiry-row"
-          />
-          {expiryOpen
-            ? choices.map(id => (
-                <ChoiceRow
-                  key={id}
-                  title={choiceLabel(id)}
-                  selected={id === expiry}
-                  onPress={() => {
-                    setExpiry(id);
-                    setExpiryOpen(false);
-                  }}
-                  testID={`status-expiry-${id}`}
-                />
-              ))
-            : null}
-        </GroupCard>
-
-        <GroupCard label="빠른 상태" testID="status-presets-card">
-          {CUSTOM_STATUS_PRESETS.map(preset => {
-            const presetLabel = formatMessage(preset.labelKey);
-            return (
-            <ListRow
-              key={preset.id}
-              // 이모지는 글자로 이름 앞에 붙는다(앞 칸 없음). 낭독에는 이름만 읽힌다(`accessibilityLabel`).
-              title={`${preset.emoji}  ${presetLabel}`}
-              onPress={() => {
-                setEmoji(preset.emoji);
-                setText(presetLabel);
+          <SheetScroll testID="status-sheet-scroll">
+            <StatusInputPill
+              emoji={emoji}
+              emojiTrigger={emojiTrigger}
+              text={text}
+              onOpenEmoji={() => {
+                Keyboard.dismiss();
+                setPickerOpen(true);
               }}
-              accessibilityLabel={presetLabel}
-              accessibilityHint="상태 글을 이것으로 채웁니다."
-              testID={`status-preset-${preset.id}`}
+              onTextChange={setText}
             />
-            );
-          })}
-        </GroupCard>
 
-        {seed.hasVisible ? (
-          <GroupCard testID="status-clear-card">
-            <ListRow
-              title={formatMessage(CUSTOM_STATUS_CLEAR_LABEL_KEY)}
-              tone="danger"
-              disabled={write.isPending}
-              onPress={clear}
-              testID="status-clear"
-            />
-          </GroupCard>
-        ) : null}
+            {emoji ? (
+              <ListRow
+                title="이모지 빼기"
+                onPress={() => setEmoji('')}
+                testID="status-emoji-clear"
+              />
+            ) : null}
 
-        {failure ? (
-          <SettingsNote tone="danger" testID="status-failure">
-            {failure}
-          </SettingsNote>
-        ) : null}
-      </SheetScroll>
-    </>
+            <GroupCard label="기간" testID="status-expiry-card">
+              <ListRow
+                title={formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY)}
+                value={expiryValue}
+                accessory="expand"
+                expanded={expiryOpen}
+                onPress={() => setExpiryOpen(open => !open)}
+                accessibilityLabel={formatMessage('presence.statusDialog.expiryRow', {
+                  label: formatMessage(CUSTOM_STATUS_EXPIRY_LABEL_KEY),
+                  value: expiryValue,
+                })}
+                accessibilityHint="상태가 사라질 때를 고릅니다."
+                testID="status-expiry-row"
+              />
+              {expiryOpen
+                ? choices.map(id => (
+                    <ChoiceRow
+                      key={id}
+                      title={choiceLabel(id)}
+                      selected={id === expiry}
+                      onPress={() => {
+                        setExpiry(id);
+                        setExpiryOpen(false);
+                      }}
+                      testID={`status-expiry-${id}`}
+                    />
+                  ))
+                : null}
+            </GroupCard>
+
+            <GroupCard label="빠른 상태" testID="status-presets-card">
+              {CUSTOM_STATUS_PRESETS.map(preset => {
+                const presetLabel = formatMessage(preset.labelKey);
+                return (
+                <ListRow
+                  key={preset.id}
+                  // 이모지는 글자로 이름 앞에 붙는다(앞 칸 없음). 낭독에는 이름만 읽힌다(`accessibilityLabel`).
+                  title={`${preset.emoji}  ${presetLabel}`}
+                  onPress={() => {
+                    setEmoji(preset.emoji);
+                    setText(presetLabel);
+                  }}
+                  accessibilityLabel={presetLabel}
+                  accessibilityHint="상태 글을 이것으로 채웁니다."
+                  testID={`status-preset-${preset.id}`}
+                />
+                );
+              })}
+            </GroupCard>
+
+            {seed.hasVisible ? (
+              <GroupCard testID="status-clear-card">
+                <ListRow
+                  title={formatMessage(CUSTOM_STATUS_CLEAR_LABEL_KEY)}
+                  tone="danger"
+                  disabled={write.isPending}
+                  onPress={clear}
+                  testID="status-clear"
+                />
+              </GroupCard>
+            ) : null}
+
+            {failure ? (
+              <SettingsNote tone="danger" testID="status-failure">
+                {failure}
+              </SettingsNote>
+            ) : null}
+          </SheetScroll>
+        </>
+      )}
+    </SheetCrossfade>
   );
 }
 

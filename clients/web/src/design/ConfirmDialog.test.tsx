@@ -186,15 +186,19 @@ describe("확정의 첫 반 초 (#5781)", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("확인 창은 좁은 폭(320)에서도 화면 가장자리에 붙지 않도록 dialog-panel[role=alertdialog] 가로 여백을 지킨다 (#6644)", () => {
+  it("확인 창과 일반 창 모두 좁은 폭(320·390)에서 좌우 16px 여백을 지키도록 dialog-panel-width가 역할 제한 없이 가로 여백을 건다 (#6644 · #7486)", () => {
     render(<DialogHarness />);
     const dialog = screen.getByRole("alertdialog");
     const classes = dialog.className.split(/\s+/);
     expect(classes).toContain("dialog-panel");
+    expect(classes).toContain("dialog-panel-width");
     expect(dialog.getAttribute("role")).toBe("alertdialog");
     const tokensCss = readFileSync(resolve(process.cwd(), "src/design/tokens.css"), "utf8");
-    expect(tokensCss).toMatch(
-      /@utility dialog-panel\s*\{[\s\S]*?&\[role="alertdialog"\]\s*\{[^}]*inline-size:\s*calc\(100%\s*-\s*var\(--spacing-4\)\s*\*\s*2\);/
-    );
+    const dialogPanelBlock = /@utility dialog-panel\s*\{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? "";
+    expect(dialogPanelBlock).toContain("max-block-size: calc(100dvh - var(--spacing-8) * 2);");
+    expect(dialogPanelBlock).not.toContain('&[role="alertdialog"]');
+    const dialogWidthBlock = /@utility dialog-panel-width\s*\{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? "";
+    expect(dialogWidthBlock).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
+    expect(dialogWidthBlock).not.toContain('&[role="alertdialog"]');
   });
 });
