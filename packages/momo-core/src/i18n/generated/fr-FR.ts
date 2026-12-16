@@ -17347,6 +17347,12 @@ export const catalog: MessageCatalog = {
       "value": "Rédaction en cours"
     }
   ],
+  "timeline.workRecord.kindRead": [
+    {
+      "type": 0,
+      "value": "Lecture"
+    }
+  ],
   "workItems.activity.doing": [
     {
       "type": 0,
