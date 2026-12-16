@@ -6,7 +6,9 @@ import {
   type AiDefaultsAccount,
   type AiDefaultsPrefs,
 } from "@momo/core/features/settings/aiDefaults";
+import { createLocaleService, resolveLocaleContext, type LocaleService } from "@momo/core/i18n";
 import { slotScopedName } from "@momo/core/lib/accountSet";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { getCurrentSlot, subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 import { readDesignParam } from "./aiMyAccountsModel";
 
@@ -34,14 +36,33 @@ function subscribe(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+let latestFormatMessage: LocaleService["formatMessage"] | null = null;
+let fallbackFormatMessage: LocaleService["formatMessage"] | null = null;
+
+function getFormatMessage(): LocaleService["formatMessage"] {
+  if (latestFormatMessage) return latestFormatMessage;
+  fallbackFormatMessage ??= createLocaleService(
+    resolveLocaleContext("en-US", { languages: [] })
+  ).formatMessage;
+  return fallbackFormatMessage;
+}
+
 /** design 캡처: `?aiDefaults=demo`면 저장 대신 이 선택으로 그린다(쓰지 않는다). */
-function designPrefs(): AiDefaultsPrefs | null {
+function designPrefs(formatMessage: LocaleService["formatMessage"] = getFormatMessage()): AiDefaultsPrefs | null {
   const pose = readDesignParam("aiDefaults");
   if (pose === "demo") {
     return {
       appCommand: { kind: "teamKey" },
-      localTerminal: { kind: "profile", harness: "claude", label: "개인" },
-      remoteWork: { kind: "profile", harness: "claude", label: "회사" },
+      localTerminal: {
+        kind: "profile",
+        harness: "claude",
+        label: formatMessage("settings.aiAccounts.demoLabelPersonal"),
+      },
+      remoteWork: {
+        kind: "profile",
+        harness: "claude",
+        label: formatMessage("settings.aiAccounts.demoLabelWork"),
+      },
     };
   }
   return null;
@@ -120,6 +141,7 @@ export function writeAiDefaults(prefs: AiDefaultsPrefs): void {
 }
 
 export function useAiDefaults(): AiDefaultsPrefs {
+  latestFormatMessage = useFormatMessage();
   return useSyncExternalStore(subscribe, snapshotPrefs, snapshotPrefs);
 }
 

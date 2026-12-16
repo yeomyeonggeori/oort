@@ -550,7 +550,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
         {
           value: "팀키",
           aliases: ["team", "팀"],
-          hint: "팀 AI 키 줄만 펼쳐 열기 · 운영자",
+          hint: "팀 API 키 줄만 펼쳐 열기 · 운영자",
           icon: "credentials",
           args: { line: "team" },
         },

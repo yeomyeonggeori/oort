@@ -43,6 +43,7 @@ describe('the three tabs (ADR-0189 D1)', () => {
       settings: false,
       channelBrowse: null,
       channelPreview: null,
+      teamMemoryGrants: false,
     });
   });
 
@@ -577,5 +578,24 @@ describe('대화 안의 「설정 열기」 (#4319)', () => {
     expect(open.tab).toBe('search');
     expect(open.searchSeed).toEqual(search.searchSeed);
     expect(navReducer(open, {type: 'back'})).toEqual(search);
+  });
+});
+
+describe('「팀 기억 허용」 모달 페이지 (#7411)', () => {
+  it('인박스에서 열면 탭은 유지되고, 뒤로 한 번이면 인박스로 돌아온다', () => {
+    const onInbox = nav({tab: 'inbox'});
+    const opened = navReducer(onInbox, {type: 'openTeamMemoryGrants'});
+    expect(opened).toEqual(nav({tab: 'inbox', teamMemoryGrants: true}));
+    expect(navReducer(opened, {type: 'openTeamMemoryGrants'})).toBe(opened);
+    expect(navReducer(opened, {type: 'back'})).toEqual(onInbox);
+  });
+
+  it('탭 선택 · 알림 입구 · 로그아웃은 허용 목록 층을 걷는다', () => {
+    const opened = navReducer(nav({tab: 'inbox'}), {type: 'openTeamMemoryGrants'});
+    expect(navReducer(opened, {type: 'selectTab', tab: 'home'}).teamMemoryGrants).toBe(false);
+    expect(
+      navReducer(opened, {type: 'openFromNotification', conversation: OPEN}).teamMemoryGrants,
+    ).toBe(false);
+    expect(navReducer(opened, {type: 'reset'})).toEqual(INITIAL_NAV);
   });
 });

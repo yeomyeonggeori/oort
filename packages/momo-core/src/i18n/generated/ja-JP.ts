@@ -2,22 +2,34 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "Anthropic に確認中のため、oort は Claude Code サブスクリプションでエージェントを実行しません。Macのターミナルではそのまま使えます。"
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "このMacで自分だけが使うサブスクリプションです。各サービスの公式コマンドラインツールでログインします。"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
-      "value": "@で呼び出すAIメンバーです。行を選ぶとそのエージェントのプロフィールと履歴が開きます。"
+      "value": "@で呼び出すAIメンバーです。エージェントを選ぶとプロフィールと履歴を確認できます。"
     }
   ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
-      "value": "チャンネルの要約とチームのメモリの新しい要約は作成されません。"
+      "value": "チャンネル要約とチーム記憶の新しい要約は作成されません。"
     }
   ],
   "aiHub.attention.summaryUnsetTitle": [
     {
       "type": 0,
-      "value": "要約に使う AI が未設定です。"
+      "value": "要約に使うAIが選ばれていません。"
     }
   ],
   "aiHub.attention.title": [
@@ -48,10 +60,124 @@ export const catalog: MessageCatalog = {
       "value": "後で接続する場合は、AI画面の「概要」または「モデルとキー」から接続できます。"
     }
   ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "チームAPIキーへ移動"
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "外部で実行するエージェント"
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "このサーバーでは無効になっています。サーバー運営者に依頼してください。"
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "チームメンバーなら誰でも呼び出せます。チームAPIキーで回答し、費用はチームが負担します。"
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "機能"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "対象"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "最初に使うAI"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "個人向け機能には自分のサブスクリプションを選べます。チームエージェントは使いません。"
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "チーム設定はサーバー運営者が管理します。モデルを個別に選んだエージェントはそのモデルを使います。"
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "承認確認"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキーがないため利用できません。"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "一覧の先頭にあるチームAPIキーを使います。"
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "毎回使うアカウントを選びます。"
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキーがないため要約は作成されません。初回のあいさつには定型文を使います。"
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "初回のあいさつには先頭のチームAPIキーを使います。チャンネル要約はここでAIを選ぶまで作成されません。"
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "チームAPIキーがないため回答できません。自分のサブスクリプションは使いません。"
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "保存されたキーがありません。サンプル回答のみを返します。自分のサブスクリプションは使いません。"
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "一覧の先頭にあるチームAPIキーとサーバー標準モデルを使います。自分のサブスクリプションは使いません。"
+    }
+  ],
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
-      "value": "「自分の作業」が動くMac・サーバーなので設定にあります。"
+      "value": "「自分の作業」を実行するMacやサーバーは設定で管理します。"
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "「自分の作業」を実行するMacやサーバーは設定で管理します。"
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -70,6 +196,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "その他の接続"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "外部で実行するエージェントをこのワークスペースのメンバーとして追加します。"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "接続情報は発行直後に一度だけ表示されます。サーバーが解除を確認して初めて解除が完了します。"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "外部で実行するエージェントをメンバーとして追加します。接続情報は発行直後に一度だけ表示されます。"
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "イベント購読は「AI › 外部接続 › 外部へ送る通知」に移動しました。"
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "外部へ送る通知"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "@で呼び出すAIメンバーです。個人サブスクリプション、個人APIキー、チームAPIキー、または外部サービスを使います。"
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "エージェントごとに、チームメンバーなら誰でも呼び出せるか、1人だけ呼び出せるかが決まります。"
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "回答の費用を誰が負担するかを示します。個人サブスクリプション、個人APIキー、チーム、または外部サービス運営者として表示されます。"
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "各機能で最初に使うAIです。表から選びます。"
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "oort と他のサービスが情報をやり取りする方法です。アプリ、チャンネル受信用URL、外部へ送る通知、外部エージェント接続があります。"
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "ワークスペースの所有者または管理者が1人に対して発行するAPIキーです。その人だけが呼び出せるエージェントが使います。"
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "個人APIキー"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が登録するAPIキーです。チームで共有し、費用もチームが負担します。"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -95,13 +305,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainExternal": [
     {
       "type": 0,
-      "value": "外部"
+      "value": "外部サービス"
     }
   ],
   "aiHub.hero.brainPersonalKey": [
     {
       "type": 0,
-      "value": "個人キー"
+      "value": "個人APIキー"
     }
   ],
   "aiHub.hero.brainSubscription": [
@@ -113,19 +323,19 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.brainTeamKey": [
     {
       "type": 0,
-      "value": "チームAIキー"
+      "value": "チームAPIキー"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
-      "value": "同じサーバーで動作 · チームで共有"
+      "value": "同じサーバーで実行 · チームで共有"
     }
   ],
   "aiHub.hero.modelHelp": [
     {
       "type": 0,
-      "value": "変更すると次の応答から新しいモデルが使われます。"
+      "value": "次の回答から新しいモデルを使います。"
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -149,7 +359,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.operatorDecides": [
     {
       "type": 0,
-      "value": "どのモデルで応答するかは運営者が決めます。"
+      "value": "回答に使うモデルはサーバー運営者が決めます。"
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -162,6 +372,190 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "エージェントを見る"
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "機能ごとに最初に使うAIを選びます。未選択時の動作は機能によって異なります。自分のサブスクリプションは個人向け機能でのみ選べます。チームエージェントは使いません。"
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "各エージェントが使うAI、呼び出せる人、費用を負担する側を確認します。"
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code と Codex CLI へのログインはデスクトップアプリで行ってください。ログイン情報がブラウザーに渡らないよう、Macの公式コマンドラインツールのみを使います。"
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "チームメンバーなら誰でも"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "外部サービス運営者"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "作成者のサブスクリプション"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんのサブスクリプション"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "外部サービス"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "外部サービス（自社運用）"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "Macがオンになると回答します。代わりにチームAPIキーは使いません。"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "作成者の個人サブスクリプション"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんの個人サブスクリプション"
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "個人APIキー"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "チームAPIキー ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "AI のアドレスが正しい http(s) アドレスではありません。"
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "AI のアドレスが空です。"
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "AI のアドレスは https:// にしてください。http:// はローカルのテスト用アドレスでのみ使えます。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "API キーがありません。"
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "API キーがテスト用の仮の値です。実際のキーに置き換えてください。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "外部 AI のアドレスがサーバー自身 (localhost) を指しています。ローカルのテストでのみ使えます。"
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "ローカルアドレスの許可リストには正確なホスト名だけを書けます。ワイルドカードや接尾辞は使えません。"
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "このキーの状態はまだ確認できていません。少ししてからもう一度見るか、キーをもう一度保存すると表示されます。"
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "外部 AI 接続がモック応答サーバーを指しています。"
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "AI のアドレスは http:// または https:// で始めてください。"
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "この接続に確認が必要な点があります。サーバーのログを確認してください。"
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "このサーバーは保存されたキーを開けません。キーをもう一度保存してください。"
     }
   ],
   "aiHub.memory.actionOpenSettings": [
@@ -185,7 +579,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.bannerSummaryUnset": [
     {
       "type": 0,
-      "value": "要約に使う AI が未設定のため、新しい要約は作成されません。"
+      "value": "要約に使うAIを選ぶまで、新しい要約は作成されません。"
     }
   ],
   "aiHub.memory.cardMeaning": [
@@ -233,7 +627,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.chipSummaryPaused": [
     {
       "type": 0,
-      "value": "要約を休止中"
+      "value": "新しい要約を一時停止中"
     }
   ],
   "aiHub.memory.errorForbidden": [
@@ -269,7 +663,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.subtitle": [
     {
       "type": 0,
-      "value": "チームメモリの現在の状態を確認し、メモリ閲覧や設定へすぐ移動できます。"
+      "value": "チーム記憶の状態を確認し、記憶や設定を開けます。"
     }
   ],
   "aiHub.memory.summaryAiConfigured": [
@@ -281,7 +675,7 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.summaryAiConfiguredMember": [
     {
       "type": 0,
-      "value": "サーバー管理者が設定した AI を使用"
+      "value": "サーバー運営者が選んだAIを使います"
     }
   ],
   "aiHub.memory.summaryAiLabel": [
@@ -329,25 +723,25 @@ export const catalog: MessageCatalog = {
   "aiHub.memory.whatConfirmedItems": [
     {
       "type": 0,
-      "value": "記憶しておくと決めた内容"
+      "value": "チームが記憶することにした内容"
     }
   ],
   "aiHub.memory.whatControlsInSettings": [
     {
       "type": 0,
-      "value": "オン · 一時停止 · 初期化は「設定 › メモリ」で操作"
+      "value": "設定 › メモリでオン・一時停止・初期化ができます。"
     }
   ],
   "aiHub.memory.whatDmExcluded": [
     {
       "type": 0,
-      "value": "メンバー同士の DM は既定で除外"
+      "value": "メンバー同士のDMは初期設定で除外されます。"
     }
   ],
   "aiHub.memory.whatTitle": [
     {
       "type": 0,
-      "value": "何が記憶されるか"
+      "value": "何が記憶されますか？"
     }
   ],
   "aiHub.modelsKeys.groupMineNote": [
@@ -365,25 +759,309 @@ export const catalog: MessageCatalog = {
   "aiHub.modelsKeys.readOnlyFoot": [
     {
       "type": 0,
-      "value": "チームの行は見るだけです。変更できるのは運営者だけです。"
+      "value": "チーム設定は閲覧のみ可能です。変更できるのはサーバー運営者だけです。"
     }
   ],
   "aiHub.modelsKeys.summaryRestingReason": [
     {
       "type": 0,
-      "value": "ここで AI を選ぶまで、チャンネルの要約は作成されません。チームの記憶にも新しい要約は追加されません。"
+      "value": "ここでAIを選ぶまで、チャンネル要約とチーム記憶の新しい要約は作成されません。"
     }
   ],
   "aiHub.modelsKeys.tableDescription": [
     {
       "type": 0,
-      "value": "機能ごとに最初に使う AI です。選ばなかった場合にどうなるかは各行に書かれています。"
+      "value": "各機能で最初に使うAIと、未選択時の動作を確認します。"
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
     {
       "type": 0,
-      "value": "どの機能にどの AI を使うか"
+      "value": "機能別のAI設定"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "現在の設定をそのまま表示しています。まもなくこの画面に合わせて更新する予定です。"
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "作成者のMacがオフです。オンになると回答します。代わりにチームAPIキーは使いません。"
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "自分のMacがオフです。オンになると回答します。代わりにチームAPIキーは使いません。"
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんのMacがオフです。オンになると回答します。代わりにチームAPIキーは使いません。"
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "を呼び出せるのは作成者だけです。作成者の"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人APIキー"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人サブスクリプション"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "を使います。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "を呼び出せるのは"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんだけです。"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんの"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人APIキー"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人サブスクリプション"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "を使います。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "を呼び出せるのは作成者だけです。作成者の"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人APIキー"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人サブスクリプション"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "を使います。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "チームAPIキーを使う@"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "に尋ねるか、作成者に依頼してみてください。"
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "を呼び出せるのは"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんだけです。"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんの"
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人APIキー"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "個人サブスクリプション"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "を使います。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "チームAPIキーを使う@"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "に尋ねるか、"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんに依頼してみてください。"
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -395,7 +1073,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
-      "value": "誰でも呼べる "
+      "value": "チームメンバーなら誰でも呼び出せます · "
     },
     {
       "type": 2,
@@ -406,7 +1084,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.callableOnePerson": [
     {
       "type": 0,
-      "value": "1人のみ "
+      "value": "1人だけ呼び出せます · "
     },
     {
       "type": 2,
@@ -426,10 +1104,22 @@ export const catalog: MessageCatalog = {
       "value": "ログインはデスクトップアプリで行います"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "チームメンバーなら誰でも呼び出せます"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "使用AI未確認"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
-      "value": "使用AI不明 "
+      "value": "使用AI未確認 · "
     },
     {
       "type": 2,
@@ -441,6 +1131,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだありません"
+    }
+  ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "自分だけ呼び出せます"
     }
   ],
   "aiHub.overview.chipReadFailed": [
@@ -521,7 +1217,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalDescription": [
     {
       "type": 0,
-      "value": "oortの外部とやり取りする経路です。"
+      "value": "oort に接続されたアプリや外部サービスを確認します。"
     }
   ],
   "aiHub.overview.externalIncoming": [
@@ -533,13 +1229,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "外部への通知"
+      "value": "外部へ送る通知"
     }
   ],
   "aiHub.overview.modelsDescription": [
     {
       "type": 0,
-      "value": "チームで共有するAPIキーと、用途ごとのAI設定です。"
+      "value": "チームAPIキーと機能ごとに使うAIを確認します。"
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -551,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude CodeやCodex CLIのサブスクリプションを使うには再認証してください。"
+      "value": "Claude Code や Codex CLI のサブスクリプションを使うには、もう一度ログインしてください。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -576,6 +1272,12 @@ export const catalog: MessageCatalog = {
       "value": "を開く"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを開く"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
@@ -590,6 +1292,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "の状態"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "ウェブでも同じ画面を見られます。ログインが必要な手順はデスクトップアプリへ案内されます。"
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AIサービス"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "まだ発行された個人APIキーはありません。1人につき1つ発行できます。"
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "発行後にAIサービスを変更することはできません。変更するにはキーを回収して新しく発行してください。"
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "発行後はキーを再表示できません。この画面からも消去されます。"
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "APIキーを貼り付けてください。保存されたキーは再表示できないため毎回入力が必要です。"
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "発行できるメンバーがいません。すでにキーを持つメンバーは先に回収してください。"
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "このサーバーはAIサービス一覧を提供していません。先にチームAPIキー設定を確認してください。"
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "AIサービス"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "個人APIキーを発行"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "個人APIキーを発行"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "個人APIキーを読み込めませんでした。"
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "1人につき1つ発行します。その人だけが呼び出せるエージェントがこのキーを使います。チームAPIキーで代わりに回答することはありません。"
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "個人APIキーを発行・回収できるのはワークスペースの所有者と管理者だけです。現在のアカウントには権限がありません。"
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "ワークスペースの所有者と管理者だけが発行・回収できます"
     }
   ],
   "aiHub.tabs.agents": [
@@ -625,13 +1417,87 @@ export const catalog: MessageCatalog = {
   "aiHub.tabs.navLabel": [
     {
       "type": 0,
-      "value": "AI セクション"
+      "value": "AI メニュー"
     }
   ],
   "aiHub.tabs.overview": [
     {
       "type": 0,
       "value": "概要"
+    }
+  ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "接続を確認すると、機能ごとに選べるモデルが表示されます。"
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AIサービス"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "まだチームAPIキーがありません。チームエージェントが回答するにはAPIキーが必要です。"
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "保存済みのAPIキー"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "内部用 · 新規作成不可"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "現在、チームエージェントはサンプル回答のみを返します。"
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "チームAPIキーの設定を閲覧・変更できるのはサーバー運営者だけです。必要ならサーバー運営者に依頼してください。"
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "チームAPIキーの設定を閲覧・変更できるのはサーバー運営者だけです。必要なら"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんに依頼してください。"
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "チームAPIキーの問い合わせ"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "サーバー運営者がチームAPIキーを追加または変更します。"
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "連絡できるワークスペース所有者が見つかりませんでした。サーバー運営者に依頼してください。"
     }
   ],
   "app.runtimeBadge.desktopTitle": [
@@ -3162,13 +4028,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.disabledAdmin": [
     {
       "type": 0,
-      "value": "メンバーの個人外部接続の登録が無効です。有効にすると自分も他のメンバーも自分のエージェントを接続できます。"
+      "value": "個人用の外部エージェント接続がオフになっています。オンにすると、自分と他のメンバーがそれぞれエージェントを接続できます。"
     }
   ],
   "hostedAgents.entry.disabledMember": [
     {
       "type": 0,
-      "value": "このワークスペースではメンバーの個人外部接続の登録が無効です。所有者か管理者が有効にすると接続できます。"
+      "value": "ワークスペースの所有者または管理者が許可すると、メンバーも個人用の外部エージェントを接続できます。"
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3413,7 +4279,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " さんの個人エージェント · 所有者のみ申請できます"
+      "value": "さんの個人エージェント · リクエストできるのはエージェントの所有者だけです"
     }
   ],
   "hostedAgents.entry.otherSuggestion": [
@@ -3536,7 +4402,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "メンバーの個人外部接続の登録"
+      "value": "メンバーによる個人用の外部エージェント接続を許可"
     }
   ],
   "hostedAgents.entry.request": [
@@ -3659,7 +4525,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.settings": [
     {
       "type": 0,
-      "value": "有効化の設定へ"
+      "value": "接続設定を開く"
     }
   ],
   "hostedAgents.entry.slash": [
@@ -4588,6 +5454,75 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.row.dmGroupTitle": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 他"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "inbox.row.previewAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "text"
+    }
+  ],
+  "inbox.row.sourceAgent": [
+    {
+      "type": 0,
+      "value": "エージェント · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceApproval": [
+    {
+      "type": 0,
+      "value": "承認リクエスト · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceExpressionSet": [
+    {
+      "type": 0,
+      "value": "スタンプセット · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.row.sourceWorkAssigned": [
+    {
+      "type": 0,
+      "value": "タスク · 自分宛て"
+    }
+  ],
   "inbox.source.requested": [
     {
       "type": 1,
@@ -4635,7 +5570,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.ownerResume": [
     {
       "type": 0,
-      "value": "再開"
+      "value": "もう一度オンにする"
     }
   ],
   "memoryGrants.action.ownerTurnOff": [
@@ -4647,25 +5582,49 @@ export const catalog: MessageCatalog = {
   "memoryGrants.action.revoke": [
     {
       "type": 0,
-      "value": "取り消す"
+      "value": "許可を取り消す"
+    }
+  ],
+  "memoryGrants.callable.everyoneCalls": [
+    {
+      "type": 0,
+      "value": "チームメンバーなら誰でも呼び出せます"
     }
   ],
   "memoryGrants.callable.ownerOnly": [
     {
       "type": 0,
-      "value": "所有者のみ"
+      "value": "エージェントの所有者のみ"
     }
   ],
   "memoryGrants.callable.teammates": [
     {
       "type": 0,
-      "value": "チームメンバーも可"
+      "value": "チームメンバーなら誰でも"
+    }
+  ],
+  "memoryGrants.confirm.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "memoryGrants.confirm.closeLabel": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可確認を閉じる"
+    }
+  ],
+  "memoryGrants.confirm.submitting": [
+    {
+      "type": 0,
+      "value": "許可中"
     }
   ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
-      "value": "ワークスペース管理者の許可が有効な間だけ再開できます。"
+      "value": "ワークスペースの所有者または管理者が許可している間だけもう一度オンにできます。"
     }
   ],
   "memoryGrants.error.failed": [
@@ -4701,43 +5660,67 @@ export const catalog: MessageCatalog = {
   "memoryGrants.error.unavailableOrForbidden": [
     {
       "type": 0,
-      "value": "権限がないか、対象のエージェントが見つかりません。"
+      "value": "アクセス権がないか、対象が見つかりません。"
     }
   ],
   "memoryGrants.kind.pending": [
     {
       "type": 0,
-      "value": "分類確認前"
+      "value": "個人用かチーム用か未確認"
     }
   ],
   "memoryGrants.kind.personal": [
     {
       "type": 0,
-      "value": "個人"
+      "value": "個人用"
     }
   ],
   "memoryGrants.kind.team": [
     {
       "type": 0,
-      "value": "チーム"
+      "value": "チーム用"
     }
   ],
   "memoryGrants.license.externalRuntime": [
     {
       "type": 0,
-      "value": "外部実行ライセンス"
+      "value": "エージェントを実行する外部サービス"
     }
   ],
   "memoryGrants.license.owner": [
     {
       "type": 0,
-      "value": "所有者ライセンス"
+      "value": "エージェントの所有者"
     }
   ],
   "memoryGrants.license.team": [
     {
       "type": 0,
-      "value": "チームライセンス"
+      "value": "チーム"
+    }
+  ],
+  "memoryGrants.notice.rolloutPreview": [
+    {
+      "type": 0,
+      "value": "現在、すべてのエージェントでチーム記憶がオフです。チーム記憶を読めるエージェントを選んでください。"
+    }
+  ],
+  "memoryGrants.notice.sender": [
+    {
+      "type": 0,
+      "value": "チーム記憶"
+    }
+  ],
+  "memoryGrants.notice.source": [
+    {
+      "type": 0,
+      "value": "対応が必要 · チーム記憶の許可"
+    }
+  ],
+  "memoryGrants.notice.teammateCallPreview": [
+    {
+      "type": 0,
+      "value": "チームメンバーもこのエージェントを呼び出せるようになりました。呼び出した人が見られるチーム記憶だけを使って回答します。"
     }
   ],
   "memoryGrants.place.dedicatedRunner": [
@@ -4749,25 +5732,25 @@ export const catalog: MessageCatalog = {
   "memoryGrants.place.externalConnection": [
     {
       "type": 0,
-      "value": "外部接続"
+      "value": "エージェントを実行する外部サービス"
     }
   ],
   "memoryGrants.place.insideServer": [
     {
       "type": 0,
-      "value": "サーバー内"
+      "value": "oort サーバー内"
     }
   ],
   "memoryGrants.place.localMachine": [
     {
       "type": 0,
-      "value": "所有者のコンピューター"
+      "value": "エージェントの所有者のコンピューター"
     }
   ],
   "memoryGrants.place.outsideServer": [
     {
       "type": 0,
-      "value": "サーバー外"
+      "value": "oort サーバー外"
     }
   ],
   "memoryGrants.place.sameServer": [
@@ -4788,10 +5771,28 @@ export const catalog: MessageCatalog = {
       "value": "許可するエージェントがまだありません。"
     }
   ],
+  "memoryGrants.screen.emptyDetail": [
+    {
+      "type": 0,
+      "value": "ワークスペースにエージェントが追加されると、ここでチーム記憶を許可できます。"
+    }
+  ],
   "memoryGrants.screen.lead": [
     {
       "type": 0,
-      "value": "ワークスペース管理者が許可したエージェントだけがチーム記憶を読み取れます。"
+      "value": "チーム記憶を読めるエージェントを選びます。最初はすべてオフです。"
+    }
+  ],
+  "memoryGrants.screen.loadError": [
+    {
+      "type": 0,
+      "value": "許可一覧を読み込めませんでした。"
+    }
+  ],
+  "memoryGrants.screen.loading": [
+    {
+      "type": 0,
+      "value": "エージェント一覧を読み込み中"
     }
   ],
   "memoryGrants.screen.notProvided": [
@@ -4800,10 +5801,28 @@ export const catalog: MessageCatalog = {
       "value": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。"
     }
   ],
+  "memoryGrants.screen.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです。接続するとチーム記憶の許可を変更できます。"
+    }
+  ],
+  "memoryGrants.screen.offNoMemory": [
+    {
+      "type": 0,
+      "value": "オフにすると、チーム記憶を一切受け取りません。1対1のチャットでも呼び出した人の個人記憶は受け取りません。"
+    }
+  ],
+  "memoryGrants.screen.onReadsSummary": [
+    {
+      "type": 0,
+      "value": "オンにすると、記憶項目と要約を読み取ります。根拠となったメッセージ原文はチャンネルで許可された範囲までのみ読み取ります。"
+    }
+  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
-      "value": "所有者はいつでもチーム記憶の読み取りをオフにでき、管理者の許可が有効な間だけ再開できます。"
+      "value": "自分のエージェントのチーム記憶はいつでもオフにできます。ワークスペースの所有者または管理者が許可している間だけもう一度オンにできます。"
     }
   ],
   "memoryGrants.screen.ownerTitle": [
@@ -4812,10 +5831,22 @@ export const catalog: MessageCatalog = {
       "value": "自分のエージェントのチーム記憶"
     }
   ],
-  "memoryGrants.screen.teammateCallNotice": [
+  "memoryGrants.screen.phoneCloseLabel": [
     {
       "type": 0,
-      "value": "所有者がチームメンバーからの呼び出しをオンにすると、呼び出したチームメンバーが読めるチーム記憶も一緒に渡されます。"
+      "value": "チーム記憶の許可を閉じる"
+    }
+  ],
+  "memoryGrants.screen.phoneDesktopOnlyNote": [
+    {
+      "type": 0,
+      "value": "自分のエージェントのチーム記憶をオフにしたりもう一度オンにしたりするには、ウェブまたはデスクトップアプリをご利用ください。"
+    }
+  ],
+  "memoryGrants.screen.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
     }
   ],
   "memoryGrants.screen.title": [
@@ -4839,13 +5870,365 @@ export const catalog: MessageCatalog = {
   "memoryGrants.state.ownerOptedOut": [
     {
       "type": 0,
-      "value": "所有者がオフ"
+      "value": "エージェントの所有者がオフにしました"
     }
   ],
   "memoryGrants.state.revoked": [
     {
       "type": 0,
-      "value": "取り消し済み"
+      "value": "許可を取り消しました"
+    }
+  ],
+  "memoryGrantsAdmin.chip.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "エージェントの所有者がオフにしました"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descInside": [
+    {
+      "type": 0,
+      "value": "回答時、呼び出した人が見られる記憶項目と要約だけを読み取ります。根拠となったメッセージ原文はチャンネルの制限に従います。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutside": [
+    {
+      "type": 0,
+      "value": "このエージェントは oort サーバー外で実行されます。許可して送信条件がそろうと、記憶項目・要約・根拠メッセージが以下の送信先に送られます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.descOutsideLocal": [
+    {
+      "type": 0,
+      "value": "このエージェントは"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのコンピューターで実行されます。許可しても、現時点ではこのコンピューターにチーム記憶を送れません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.offFooter": [
+    {
+      "type": 0,
+      "value": "オフにすると、チーム記憶を一切受け取りません。1対1のチャットでも呼び出した人の個人記憶は受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideLocalLater": [
+    {
+      "type": 0,
+      "value": "今後送信できるようになっても、エージェントの所有者が直接呼び出したときだけ送信します。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が外部送信をオフにしています。今許可しても、運営者がオンにして他の条件も満たすまでチーム記憶は送信されません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
+    {
+      "type": 0,
+      "value": "エージェントの所有者が直接呼び出したときだけチーム記憶を外部へ送信します。他のチームメンバーの呼び出しでは送信しません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideTeam": [
+    {
+      "type": 0,
+      "value": "チーム用エージェントには個人の所有者がいません。チャンネルで誰が呼び出しても、その人が見られるチーム記憶だけを外部へ送信します。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
+    {
+      "type": 0,
+      "value": "このエージェントが個人用かチーム用かまだ確認されていません。確認されるまでチーム記憶を外部へ送信しません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalAdminAlert": [
+    {
+      "type": 0,
+      "value": "エージェントの所有者がチームメンバーも呼び出せるように変更すると、許可した管理者に通知が届き、通知から許可を取り消せます。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
+    {
+      "type": 0,
+      "value": "エージェントの所有者が見られないチャンネルの記憶も回答に使われることがありますが、その内容は所有者に共有されません。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
+    {
+      "type": 0,
+      "value": "現在はエージェントの所有者だけが呼び出せます。所有者がチームメンバーも呼び出せるように変更すると、各チームメンバーが見られるチーム記憶だけをその人の回答に使います。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
+    {
+      "type": 0,
+      "value": "現在は"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんだけが呼び出せます。所有者がチームメンバーも呼び出せるように変更すると、各チームメンバーが見られるチーム記憶だけをその人の回答に使います。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.personalTeammates": [
+    {
+      "type": 0,
+      "value": "現在はチームメンバーも呼び出せます。呼び出した人が見られるチーム記憶だけを回答に使います。"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.submit": [
+    {
+      "type": 0,
+      "value": "チーム記憶を許可"
+    }
+  ],
+  "memoryGrantsAdmin.confirm.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にチーム記憶の読み取りを許可しますか？"
+    }
+  ],
+  "memoryGrantsAdmin.empty.detail": [
+    {
+      "type": 0,
+      "value": "エージェントを作成または接続すると、ここでチーム記憶の許可を管理できます。"
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にチーム記憶を許可できませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.loadFailed": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可リストを読み込めませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶の許可を取り消せませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offLead": [
+    {
+      "type": 0,
+      "value": "オフにすると、エージェントはチーム記憶を一切受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.offPersonal": [
+    {
+      "type": 0,
+      "value": "1対1のチャットでも呼び出した人の個人記憶は受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.onScope": [
+    {
+      "type": 0,
+      "value": "オンにすると、回答時に呼び出した人が見られる記憶項目と要約だけを読み取ります。根拠となったメッセージ原文はチャンネルの制限に従います。"
+    }
+  ],
+  "memoryGrantsAdmin.fact.ownerControl": [
+    {
+      "type": 0,
+      "value": "エージェントの所有者は、自分のエージェントのチーム記憶を個別にオフにできます。"
+    }
+  ],
+  "memoryGrantsAdmin.field.callableBy": [
+    {
+      "type": 0,
+      "value": "呼び出せる人"
+    }
+  ],
+  "memoryGrantsAdmin.field.destination": [
+    {
+      "type": 0,
+      "value": "チーム記憶の送信先"
+    }
+  ],
+  "memoryGrantsAdmin.field.executionPlace": [
+    {
+      "type": 0,
+      "value": "実行場所"
+    }
+  ],
+  "memoryGrantsAdmin.field.managedBy": [
+    {
+      "type": 0,
+      "value": "管理者"
+    }
+  ],
+  "memoryGrantsAdmin.field.model": [
+    {
+      "type": 0,
+      "value": "誰の権限でAIを使いますか？"
+    }
+  ],
+  "memoryGrantsAdmin.field.owner": [
+    {
+      "type": 0,
+      "value": "エージェントの所有者"
+    }
+  ],
+  "memoryGrantsAdmin.operator.bothOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が記憶を読み取るツールと外部送信をオフにしています。oort サーバー内では、許可されたエージェントもリクエスト時に渡された記憶のみを使います。サーバー外のエージェントはチーム記憶を受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.operator.offServerOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が外部送信をオフにしています。オンになるまで、oort サーバー外で実行されるエージェントはチーム記憶を受け取りません。"
+    }
+  ],
+  "memoryGrantsAdmin.operator.readToolsOff": [
+    {
+      "type": 0,
+      "value": "サーバー運営者が記憶を読み取るツールをオフにしています。オンになるまで、許可されたエージェントもリクエスト時に渡された記憶のみを使います。"
+    }
+  ],
+  "memoryGrantsAdmin.section.description": [
+    {
+      "type": 0,
+      "value": "チーム記憶を読めるエージェントを選びます。最初はすべてオフです。"
+    }
+  ],
+  "memoryGrantsAdmin.section.title": [
+    {
+      "type": 0,
+      "value": "エージェント別のチーム記憶"
+    }
+  ],
+  "memoryGrantsAdmin.status.grantedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが許可しました"
+    }
+  ],
+  "memoryGrantsAdmin.status.notGranted": [
+    {
+      "type": 0,
+      "value": "まだ許可されていません"
+    }
+  ],
+  "memoryGrantsAdmin.status.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "管理者が許可していますが、エージェントの所有者がオフにしたため現在はチーム記憶を受け取っていません。"
+    }
+  ],
+  "memoryGrantsAdmin.status.revoked": [
+    {
+      "type": 0,
+      "value": "許可を取り消しました"
+    }
+  ],
+  "memoryGrantsAdmin.status.revokedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが許可を取り消しました"
+    }
+  ],
+  "memoryGrantsAdmin.switch.ariaLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶を許可"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableAnyone": [
+    {
+      "type": 0,
+      "value": "チームメンバーなら誰でも"
+    }
+  ],
+  "memoryGrantsAdmin.value.callableOnlyPerson": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのみ"
+    }
+  ],
+  "memoryGrantsAdmin.value.noOwner": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "memoryGrantsAdmin.value.ownerComputer": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのコンピューター"
+    }
+  ],
+  "memoryGrantsAdmin.value.personName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さん"
     }
   ],
   "mobile.attachmentSave.savedToFiles": [
@@ -6665,6 +8048,78 @@ export const catalog: MessageCatalog = {
       "value": "見た目を選ぶ"
     }
   ],
+  "onboarding.phoneAiCard.foot": [
+    {
+      "type": 0,
+      "value": "APIキーはMacまたはウェブから入力してください。"
+    }
+  ],
+  "onboarding.phoneAiTeam.changeOnMac": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " APIキーはMacまたはウェブで変更できます。"
+    }
+  ],
+  "onboarding.phoneAiTeam.configuredName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · チームAPIキー"
+    }
+  ],
+  "onboarding.phoneAiTeam.empty": [
+    {
+      "type": 0,
+      "value": "まだチームAPIキーがありません。チームエージェントが回答するにはキーが必要です。"
+    }
+  ],
+  "onboarding.phoneAiTeam.heading": [
+    {
+      "type": 0,
+      "value": "チームAPIキー · このサーバー"
+    }
+  ],
+  "onboarding.phoneAiTeam.keyName": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    }
+  ],
+  "onboarding.phoneAiTeam.loadFailed": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを読み込めませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "onboarding.phoneAiTeam.loading": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを読み込んでいます…"
+    }
+  ],
+  "onboarding.phoneAiTeam.offline": [
+    {
+      "type": 0,
+      "value": "オフラインのため、チームAPIキーを確認できません。"
+    }
+  ],
+  "onboarding.phoneAiTeam.operatorOnly": [
+    {
+      "type": 0,
+      "value": "チームAPIキーの変更や接続確認ができるのはサーバー運営者だけです。"
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,
@@ -7185,10 +8640,1028 @@ export const catalog: MessageCatalog = {
       "value": "送信予約"
     }
   ],
+  "search.header.title": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "search.recent.removeInLabel": [
+    {
+      "type": 0,
+      "value": "最近の検索「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」（"
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": "）を削除"
+    }
+  ],
+  "search.recent.removeLabel": [
+    {
+      "type": 0,
+      "value": "最近の検索「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」を削除"
+    }
+  ],
+  "search.row.channelSubtitle": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "search.row.fileLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "search.row.privateChannelSubtitle": [
+    {
+      "type": 0,
+      "value": "非公開チャンネル"
+    }
+  ],
+  "search.state.searchAllConversations": [
+    {
+      "type": 0,
+      "value": "すべての会話で検索"
+    }
+  ],
+  "search.suggest.channels": [
+    {
+      "type": 0,
+      "value": "参加中のチャンネル"
+    }
+  ],
+  "settings.agentCreds.disconnect": [
+    {
+      "type": 0,
+      "value": "解除"
+    }
+  ],
+  "settings.agentCreds.doorbellSettings": [
+    {
+      "type": 0,
+      "value": "ドアベル設定"
+    }
+  ],
+  "settings.agentCreds.emptyDetail": [
+    {
+      "type": 0,
+      "value": "接続情報は発行直後に一度だけ表示されます。この情報でエージェントを接続します。"
+    }
+  ],
+  "settings.agentCreds.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "まだ接続されたエージェントはありません。"
+    }
+  ],
+  "settings.agentCreds.introLine1": [
+    {
+      "type": 0,
+      "value": "外部で実行するエージェントをこのワークスペースのメンバーとして追加します。"
+    }
+  ],
+  "settings.agentCreds.introLine2": [
+    {
+      "type": 0,
+      "value": "接続情報は発行直後に一度だけ表示されます。サーバーが解除を確認して初めて解除が完了します。"
+    }
+  ],
+  "settings.agentCreds.issueButton": [
+    {
+      "type": 0,
+      "value": "新しい接続情報を発行"
+    }
+  ],
+  "settings.agentCreds.lastActivity": [
+    {
+      "type": 0,
+      "value": "最終アクティビティ"
+    }
+  ],
+  "settings.agentCreds.lastActivityTitle": [
+    {
+      "type": 0,
+      "value": "最終アクティビティ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.agentCreds.loading": [
+    {
+      "type": 0,
+      "value": "接続一覧を読み込んでいます。"
+    }
+  ],
+  "settings.agentCreds.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "閲覧が必要な場合はオーナーまたは管理者にお問い合わせください。"
+    }
+  ],
+  "settings.agentCreds.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "外部エージェント接続はオーナー・管理者のみ閲覧できます。"
+    }
+  ],
+  "settings.agentCreds.regenerate": [
+    {
+      "type": 0,
+      "value": "再発行"
+    }
+  ],
+  "settings.agentCreds.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.agentCreds.title": [
+    {
+      "type": 0,
+      "value": "外部エージェント接続"
+    }
+  ],
+  "settings.agentCreds.viewRecord": [
+    {
+      "type": 0,
+      "value": "記録を見る"
+    }
+  ],
+  "settings.aiAccounts.addAnotherHint": [
+    {
+      "type": 0,
+      "value": "このMacで同じコマンドラインツールに別のアカウントも接続できます。"
+    }
+  ],
+  "settings.aiAccounts.addButton": [
+    {
+      "type": 0,
+      "value": "AI アカウントを追加"
+    }
+  ],
+  "settings.aiAccounts.browserLine": [
+    {
+      "type": 0,
+      "value": "サブスクリプションを確認・接続するにはデスクトップアプリを開いてください。ウェブ版ではこのMacのコマンドラインツールを使えません。"
+    }
+  ],
+  "settings.aiAccounts.demoLabelPersonal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWork": [
+    {
+      "type": 0,
+      "value": "会社"
+    }
+  ],
+  "settings.aiAccounts.demoLabelWorkLong": [
+    {
+      "type": 0,
+      "value": "会社メイン Pro アカウント（チーム共用不可・個人決済）"
+    }
+  ],
+  "settings.aiAccounts.deniedDetail": [
+    {
+      "type": 0,
+      "value": "サブスクリプションを使うエージェントはワークスペースのオーナー・管理者が作成できます。"
+    }
+  ],
+  "settings.aiAccounts.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Claude または ChatGPT のサブスクリプションがあれば、このMacの公式コマンドラインツールで接続できます。"
+    }
+  ],
+  "settings.aiAccounts.emptyLine": [
+    {
+      "type": 0,
+      "value": "接続済みのサブスクリプションはまだありません。"
+    }
+  ],
+  "settings.aiAccounts.listLabel": [
+    {
+      "type": 0,
+      "value": "この Mac のサブスクリプションアカウント"
+    }
+  ],
+  "settings.aiAccounts.login": [
+    {
+      "type": 0,
+      "value": "ログイン"
+    }
+  ],
+  "settings.aiAccounts.loginAriaLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.aiAccounts.moreLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " の詳細オプション"
+    }
+  ],
+  "settings.aiAccounts.noCliInstalled": [
+    {
+      "type": 0,
+      "value": "この Mac に Claude Code または Codex CLI のインストールが見つかりませんでした。インストールしてから再度開いてください。"
+    }
+  ],
+  "settings.aiAccounts.offlineBannerBody": [
+    {
+      "type": 0,
+      "value": "最後に取得したチームAPIキーの情報を表示しています。再接続すると変更できます。このMacの自分のアカウントは引き続き使えます。"
+    }
+  ],
+  "settings.aiAccounts.operatorOnly": [
+    {
+      "type": 0,
+      "value": "変更できるのはサーバー運営者だけです"
+    }
+  ],
+  "settings.aiAccounts.ownAccountFoot": [
+    {
+      "type": 0,
+      "value": "ご自身のアカウントのみ追加してください。このアカウントはこの Mac で自分だけが使用します。チームエージェントはこのアカウントを使いません。"
+    }
+  ],
+  "settings.aiAccounts.scopeThisMac": [
+    {
+      "type": 0,
+      "value": "この Mac"
+    }
+  ],
+  "settings.aiAccounts.sourceSubscription": [
+    {
+      "type": 0,
+      "value": "サブスクリプション"
+    }
+  ],
+  "settings.aiAccounts.title": [
+    {
+      "type": 0,
+      "value": "自分の AI アカウント"
+    }
+  ],
   "settings.aiAside.close": [
     {
       "type": 0,
-      "value": "詳細パネルを閉じる"
+      "value": "AI詳細を閉じる"
+    }
+  ],
+  "settings.aiDefaults.changeInDesktop": [
+    {
+      "type": 0,
+      "value": "デスクトップで変更"
+    }
+  ],
+  "settings.aiDefaults.checkingMacAccounts": [
+    {
+      "type": 0,
+      "value": "この Mac のアカウントを確認しています"
+    }
+  ],
+  "settings.aiDefaults.mySubscriptionPending": [
+    {
+      "type": 0,
+      "value": "自分のサブスクリプション · 準備中"
+    }
+  ],
+  "settings.aiDefaults.notInList": [
+    {
+      "type": 0,
+      "value": "一覧にありません"
+    }
+  ],
+  "settings.aiDefaults.noUsableCredential": [
+    {
+      "type": 0,
+      "value": "使える認証情報がありません"
+    }
+  ],
+  "settings.aiDefaults.personalFoot": [
+    {
+      "type": 0,
+      "value": "自分のサブスクリプションは自分だけが見る結果にのみ使います。チームエージェントや要約には使いません。"
+    }
+  ],
+  "settings.aiDefaults.pickInDesktop": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリで選択できます"
+    }
+  ],
+  "settings.aiDefaults.saving": [
+    {
+      "type": 0,
+      "value": "保存しています"
+    }
+  ],
+  "settings.aiDefaults.selectPlaceholder": [
+    {
+      "type": 0,
+      "value": "選択してください"
+    }
+  ],
+  "settings.aiDefaults.tableLabel": [
+    {
+      "type": 0,
+      "value": "機能別のAI設定"
+    }
+  ],
+  "settings.aiDefaults.teamFootMember": [
+    {
+      "type": 0,
+      "value": "チーム設定を変更できるのはサーバー運営者だけです。"
+    }
+  ],
+  "settings.aiDefaults.teamFootOperator": [
+    {
+      "type": 0,
+      "value": "チーム設定を変更できるのはサーバー運営者だけです。チーム設定を読み込めなかったため、サーバーの既定値を表示しています。"
+    }
+  ],
+  "settings.aiDefaults.teamFootOperatorLoading": [
+    {
+      "type": 0,
+      "value": "チーム設定を変更できるのはサーバー運営者だけです。"
+    }
+  ],
+  "settings.aiDefaults.teamKeyOnlyNow": [
+    {
+      "type": 0,
+      "value": "現在はチームAPIキーのみ使用します"
+    }
+  ],
+  "settings.aiDefaults.whoMyAccount": [
+    {
+      "type": 0,
+      "value": "自分の AI アカウント"
+    }
+  ],
+  "settings.aiDefaults.whoOperator": [
+    {
+      "type": 0,
+      "value": "サーバー運営者"
+    }
+  ],
+  "settings.aiLimits.delegationsLabel": [
+    {
+      "type": 0,
+      "value": "1日あたりの Hermes への引き継ぎ回数"
+    }
+  ],
+  "settings.aiLimits.description": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを使うアシスタントの1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。"
+    }
+  ],
+  "settings.aiLimits.usdInactive": [
+    {
+      "type": 0,
+      "value": "このモデルの料金が不明なため、金額上限は適用されません。トークン上限の追加をご検討ください。"
+    }
+  ],
+  "settings.aiLimits.usdModelUnpriced": [
+    {
+      "type": 0,
+      "value": "このモデルの料金が不明なため、金額上限は設定できません。トークン上限をお試しください。"
+    }
+  ],
+  "settings.aiLimits.usdUnpricedRuns": [
+    {
+      "type": 0,
+      "value": "モデル料金が不明なため合計から除外したリクエスト："
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件。"
+    }
+  ],
+  "settings.aiLink.accountUnlabeled": [
+    {
+      "type": 0,
+      "value": "ラベルなし"
+    }
+  ],
+  "settings.aiLink.addApiKey": [
+    {
+      "type": 0,
+      "value": "APIキーを追加"
+    }
+  ],
+  "settings.aiLink.addTeamKeyTitle": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを追加"
+    }
+  ],
+  "settings.aiLink.apiKeySource": [
+    {
+      "type": 0,
+      "value": "APIキー"
+    }
+  ],
+  "settings.aiLink.asideDetailLabel": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": "の詳細"
+    }
+  ],
+  "settings.aiLink.asideSubtitleAdd": [
+    {
+      "type": 0,
+      "value": "サーバー運営者専用 · サーバーに保存"
+    }
+  ],
+  "settings.aiLink.asideSubtitleApiKey": [
+    {
+      "type": 0,
+      "value": "APIキー · このサーバー · チームエージェントが使用"
+    }
+  ],
+  "settings.aiLink.asideSubtitleLegacy": [
+    {
+      "type": 0,
+      "value": "内部用接続 · このサーバー"
+    }
+  ],
+  "settings.aiLink.availabilityMock": [
+    {
+      "type": 0,
+      "value": "サンプル回答"
+    }
+  ],
+  "settings.aiLink.busyReason": [
+    {
+      "type": 0,
+      "value": "現在の処理が終わってから、変更や接続確認を行ってください。"
+    }
+  ],
+  "settings.aiLink.chainAddAction": [
+    {
+      "type": 0,
+      "value": "予備AIサービスを追加"
+    }
+  ],
+  "settings.aiLink.chainBusyNote": [
+    {
+      "type": 0,
+      "value": "現在の処理が終わると、別のサービスを追加できます。"
+    }
+  ],
+  "settings.aiLink.chainClearAction": [
+    {
+      "type": 0,
+      "value": "予備AIサービスをすべて削除"
+    }
+  ],
+  "settings.aiLink.chainClearConfirm": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "settings.aiLink.chainClearing": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "settings.aiLink.chainClearQuestion": [
+    {
+      "type": 0,
+      "value": "保存済みの予備AIサービスをすべて削除しますか？"
+    }
+  ],
+  "settings.aiLink.chainDisabled": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "settings.aiLink.chainFullNote": [
+    {
+      "type": 0,
+      "value": "予備AIサービスの上限（"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件）に達しました。1つ削除してから追加してください。"
+    }
+  ],
+  "settings.aiLink.chainIntroBadRequest": [
+    {
+      "type": 0,
+      "value": "リクエスト自体に問題があって拒否された場合、次のサービスでも同様に失敗するため再試行しません。"
+    }
+  ],
+  "settings.aiLink.chainIntroFailover": [
+    {
+      "type": 0,
+      "value": "最初のAIサービスが応答しないか上限に達すると、次の予備AIサービスを試します。"
+    }
+  ],
+  "settings.aiLink.chainOperatorOnly": [
+    {
+      "type": 0,
+      "value": "接続順を閲覧できるのはサーバー運営者だけです。"
+    }
+  ],
+  "settings.aiLink.chainOrderRule": [
+    {
+      "type": 0,
+      "value": "新しいAIサービスは末尾に追加されます。キーは順番どおりに保存されます。順番を変えるにはサービスを削除し、キーと一緒にもう一度追加してください。"
+    }
+  ],
+  "settings.aiLink.chainRecordScope": [
+    {
+      "type": 0,
+      "value": "サービスの切り替えは実行履歴に表示されます。この画面を開いている間に受け取った更新のみが表示されるため、表示がなくても切り替えが起きている場合があります。"
+    }
+  ],
+  "settings.aiLink.chainSaveAction": [
+    {
+      "type": 0,
+      "value": "接続順を保存"
+    }
+  ],
+  "settings.aiLink.chainTitle": [
+    {
+      "type": 0,
+      "value": "接続順"
+    }
+  ],
+  "settings.aiLink.chainToggle": [
+    {
+      "type": 0,
+      "value": "予備AIサービスと再試行順"
+    }
+  ],
+  "settings.aiLink.chainUnsaved": [
+    {
+      "type": 0,
+      "value": "未保存"
+    }
+  ],
+  "settings.aiLink.checkConnection": [
+    {
+      "type": 0,
+      "value": "接続を確認"
+    }
+  ],
+  "settings.aiLink.checkedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に確認"
+    }
+  ],
+  "settings.aiLink.credentialAbsent": [
+    {
+      "type": 0,
+      "value": "認証情報なし"
+    }
+  ],
+  "settings.aiLink.credentialPresent": [
+    {
+      "type": 0,
+      "value": "認証情報あり"
+    }
+  ],
+  "settings.aiLink.defaultBadge": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "settings.aiLink.defaultsScope": [
+    {
+      "type": 0,
+      "value": "機能ごとのアカウントとモデル"
+    }
+  ],
+  "settings.aiLink.defaultsTitle": [
+    {
+      "type": 0,
+      "value": "デフォルトAI"
+    }
+  ],
+  "settings.aiLink.detailOffline": [
+    {
+      "type": 0,
+      "value": " · 最後に取得した値"
+    }
+  ],
+  "settings.aiLink.detailSeparator": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.aiLink.disconnectAction": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
+  "settings.aiLink.fieldAccount": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "settings.aiLink.fieldAvailability": [
+    {
+      "type": 0,
+      "value": "利用可能状態"
+    }
+  ],
+  "settings.aiLink.fieldLastChecked": [
+    {
+      "type": 0,
+      "value": "この画面での最終確認"
+    }
+  ],
+  "settings.aiLink.fieldLastSaved": [
+    {
+      "type": 0,
+      "value": "最終保存"
+    }
+  ],
+  "settings.aiLink.fieldMethod": [
+    {
+      "type": 0,
+      "value": "登録方式"
+    }
+  ],
+  "settings.aiLink.fieldSavedKey": [
+    {
+      "type": 0,
+      "value": "保存済みのキー"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービスのURL"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlHint": [
+    {
+      "type": 0,
+      "value": "例: https://api.example.com/v1"
+    }
+  ],
+  "settings.aiLink.hopBaseUrlLabel": [
+    {
+      "type": 0,
+      "value": "AIサービスのURL"
+    }
+  ],
+  "settings.aiLink.hopEnabled": [
+    {
+      "type": 0,
+      "value": "使用"
+    }
+  ],
+  "settings.aiLink.hopEnabledLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービスを有効にする"
+    }
+  ],
+  "settings.aiLink.hopGroupLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービス"
+    }
+  ],
+  "settings.aiLink.hopKeyAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービスのキー"
+    }
+  ],
+  "settings.aiLink.hopKeyLabel": [
+    {
+      "type": 0,
+      "value": "キー"
+    }
+  ],
+  "settings.aiLink.hopModeAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービスのモード"
+    }
+  ],
+  "settings.aiLink.hopModeLabel": [
+    {
+      "type": 0,
+      "value": "モード"
+    }
+  ],
+  "settings.aiLink.hopRemoveAction": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "settings.aiLink.hopRemoveAriaLabel": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービスを削除"
+    }
+  ],
+  "settings.aiLink.hopRemoveConfirm": [
+    {
+      "type": 0,
+      "value": "外す"
+    }
+  ],
+  "settings.aiLink.hopRemoveQuestion": [
+    {
+      "type": 1,
+      "value": "ordinal"
+    },
+    {
+      "type": 0,
+      "value": " AIサービスを一覧から削除しますか？"
+    }
+  ],
+  "settings.aiLink.legacyCannotCreate": [
+    {
+      "type": 0,
+      "value": "新規作成不可"
+    }
+  ],
+  "settings.aiLink.legacyNote": [
+    {
+      "type": 0,
+      "value": "ChatGPTのauth.jsonを貼り付けて作成した内部用接続です。この方式では新規作成できないため、解除後はAPIキーで再接続してください。"
+    }
+  ],
+  "settings.aiLink.legacySource": [
+    {
+      "type": 0,
+      "value": "内部用"
+    }
+  ],
+  "settings.aiLink.moreLabel": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": "の詳細を表示"
+    }
+  ],
+  "settings.aiLink.pageSubtitle": [
+    {
+      "type": 0,
+      "value": "自分のサブスクリプションとチームAPIキーを確認します。各サービスの公式コマンドラインツールでログインします。"
+    }
+  ],
+  "settings.aiLink.pageTitle": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.aiLink.probeCheckedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に確認しました。"
+    }
+  ],
+  "settings.aiLink.probeOrderPending": [
+    {
+      "type": 0,
+      "value": "これはサーバーに保存された順番です。未保存の変更があるため、下の一覧と番号が異なる場合があります。"
+    }
+  ],
+  "settings.aiLink.probeOrderSaved": [
+    {
+      "type": 0,
+      "value": "番号はサーバーに保存された順序です。"
+    }
+  ],
+  "settings.aiLink.replaceKey": [
+    {
+      "type": 0,
+      "value": "キーを変更"
+    }
+  ],
+  "settings.aiLink.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.aiLink.statusCardTitle": [
+    {
+      "type": 0,
+      "value": "状態"
+    }
+  ],
+  "settings.aiLink.teamKeyEmpty": [
+    {
+      "type": 0,
+      "value": "まだチームAPIキーがありません。チームエージェントが回答するにはAPIキーが必要です。"
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyMock": [
+    {
+      "type": 0,
+      "value": "現在、チームエージェントはサンプル回答のみを返します。"
+    }
+  ],
+  "settings.aiLink.teamKeyEmptyUnavailable": [
+    {
+      "type": 0,
+      "value": "現在、チームエージェントは応答できません。"
+    }
+  ],
+  "settings.aiLink.teamKeyOperatorOnly": [
+    {
+      "type": 0,
+      "value": "チームAPIキーの設定を閲覧・変更できるのはサーバー運営者だけです。必要ならサーバー運営者に依頼してください。"
+    }
+  ],
+  "settings.aiLink.teamKeyRowName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · チームAPIキー"
+    }
+  ],
+  "settings.aiLink.teamKeyTitle": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    }
+  ],
+  "settings.aiLink.thisServer": [
+    {
+      "type": 0,
+      "value": "このサーバー"
+    }
+  ],
+  "settings.aiLink.usagePendingNote": [
+    {
+      "type": 0,
+      "value": "使用量の表示は準備中です。"
+    }
+  ],
+  "settings.aiLink.usagePendingShort": [
+    {
+      "type": 0,
+      "value": "使用量表示は準備中"
+    }
+  ],
+  "settings.aiLink.usedByTeamAgent": [
+    {
+      "type": 0,
+      "value": "チームエージェントの回答で最初に使われる接続"
+    }
+  ],
+  "settings.aiLink.usedByTitle": [
+    {
+      "type": 0,
+      "value": "この接続の使用先"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -7623,6 +10096,102 @@ export const catalog: MessageCatalog = {
       "value": "静止写真として使う"
     }
   ],
+  "settings.appearanceD.conversationPreviewDescription": [
+    {
+      "type": 0,
+      "value": "選んだ文字サイズ、会話の密度、リンクカードはこのように表示されます。"
+    }
+  ],
+  "settings.appearanceD.conversationPreviewLabel": [
+    {
+      "type": 0,
+      "value": "会話プレビュー"
+    }
+  ],
+  "settings.appearanceD.densityComfortable": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "settings.appearanceD.densityCompact": [
+    {
+      "type": 0,
+      "value": "コンパクト"
+    }
+  ],
+  "settings.appearanceD.densityDescription": [
+    {
+      "type": 0,
+      "value": "メッセージ間やメッセージ内の段落・リスト間の間隔です。"
+    }
+  ],
+  "settings.appearanceD.densityLabel": [
+    {
+      "type": 0,
+      "value": "会話の密度"
+    }
+  ],
+  "settings.appearanceD.densitySpacious": [
+    {
+      "type": 0,
+      "value": "ゆったり"
+    }
+  ],
+  "settings.appearanceD.displaySectionDescription": [
+    {
+      "type": 0,
+      "value": "この選択はサーバーのリンク確認や他のメンバーの画面には影響しません。"
+    }
+  ],
+  "settings.appearanceD.fontSectionDescription": [
+    {
+      "type": 0,
+      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。アプリはフォントをダウンロードせず、このデバイスにない場合はシステムフォントで表示されます。"
+    }
+  ],
+  "settings.appearanceD.fontSizeDefault": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "settings.appearanceD.fontSizeDescription": [
+    {
+      "type": 0,
+      "value": "会話と画面全体の文字に適用されます。"
+    }
+  ],
+  "settings.appearanceD.fontSizeLabel": [
+    {
+      "type": 0,
+      "value": "文字サイズ"
+    }
+  ],
+  "settings.appearanceD.fontSizeLarger": [
+    {
+      "type": 0,
+      "value": "大"
+    }
+  ],
+  "settings.appearanceD.fontSizeSmaller": [
+    {
+      "type": 0,
+      "value": "小"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLabel": [
+    {
+      "type": 0,
+      "value": "リンクプレビュー"
+    }
+  ],
+  "settings.appearanceD.linkPreviewLegend": [
+    {
+      "type": 0,
+      "value": "リンクプレビューの表示形式"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -7847,6 +10416,950 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.desktopNotif.approvalDesc": [
+    {
+      "type": 0,
+      "value": "エージェントが許可を待っています。"
+    }
+  ],
+  "settings.desktopNotif.approvalName": [
+    {
+      "type": 0,
+      "value": "承認が必要"
+    }
+  ],
+  "settings.desktopNotif.browserDefaultDetail": [
+    {
+      "type": 0,
+      "value": "タブが隠れているときに知らせるには通知をオンにしてください。押すとブラウザが許可を確認します。"
+    }
+  ],
+  "settings.desktopNotif.browserDeniedMessage": [
+    {
+      "type": 0,
+      "value": "このブラウザでは oort の通知がブロックされています。アドレスバー左側のサイト設定（鍵アイコン）で通知を許可してから、このページを再読み込みしてください。"
+    }
+  ],
+  "settings.desktopNotif.browserGrantedDetail": [
+    {
+      "type": 0,
+      "value": "このブラウザで通知を送れます。タブが隠れているときに知らせます。"
+    }
+  ],
+  "settings.desktopNotif.browserUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "このブラウザは通知に対応していません。デスクトップアプリか最新のブラウザをご利用ください。"
+    }
+  ],
+  "settings.desktopNotif.colDockBadge": [
+    {
+      "type": 0,
+      "value": "Dock バッジ"
+    }
+  ],
+  "settings.desktopNotif.colKind": [
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "settings.desktopNotif.colOsNotif": [
+    {
+      "type": 0,
+      "value": "OS 通知"
+    }
+  ],
+  "settings.desktopNotif.colPhonePush": [
+    {
+      "type": 0,
+      "value": "スマホ通知"
+    }
+  ],
+  "settings.desktopNotif.desktopDefaultDetail": [
+    {
+      "type": 0,
+      "value": "このアプリが前面にないときに知らせるには通知をオンにしてください。"
+    }
+  ],
+  "settings.desktopNotif.desktopDeniedMessage": [
+    {
+      "type": 0,
+      "value": "このアプリの通知は macOS でブロックされています。システム設定 › 通知で oort を許可してください。"
+    }
+  ],
+  "settings.desktopNotif.desktopGrantedDetail": [
+    {
+      "type": 0,
+      "value": "このデバイスでデスクトップ通知を送れます。"
+    }
+  ],
+  "settings.desktopNotif.desktopOnly": [
+    {
+      "type": 0,
+      "value": "デスクトップ専用"
+    }
+  ],
+  "settings.desktopNotif.desktopUnsupportedMessage": [
+    {
+      "type": 0,
+      "value": "この画面ではデスクトップ通知を使えません。デスクトップアプリを使うと通知が届きます。"
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "タブが前面にあり対象が画面に見えている場合は通知しません。同じ種類が続くとまとめて送ります。このタブが開いている間だけ届きます。タブタイトルの（数字）は通知設定に関係なく常に表示されます。種類別の OS 通知オフはこのデバイスにのみ保存されます。"
+    }
+  ],
+  "settings.desktopNotif.deviceSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "ウィンドウが前面にあり対象が画面に見えている場合は通知しません。同じ種類が続くとまとめて送ります。リマインダーは期限になるとアプリが前面にあっても通知します。種類別の OS 通知オフはこのデバイスにのみ保存されます。"
+    }
+  ],
+  "settings.desktopNotif.deviceSectionTitle": [
+    {
+      "type": 0,
+      "value": "このデバイスの通知"
+    }
+  ],
+  "settings.desktopNotif.dmDesc": [
+    {
+      "type": 0,
+      "value": "1対1の会話の新しいメッセージです。"
+    }
+  ],
+  "settings.desktopNotif.dmName": [
+    {
+      "type": 0,
+      "value": "新しい DM"
+    }
+  ],
+  "settings.desktopNotif.dockBadgeDesc": [
+    {
+      "type": 0,
+      "value": "対応が必要な項目（承認、応答待ち、未読メンション）の件数を Dock アイコンに表示します。"
+    }
+  ],
+  "settings.desktopNotif.dockCounted": [
+    {
+      "type": 0,
+      "value": "件数に含める"
+    }
+  ],
+  "settings.desktopNotif.dockDmDesc": [
+    {
+      "type": 0,
+      "value": "新しい DM を Dock バッジとメニューバー表示に含めます。"
+    }
+  ],
+  "settings.desktopNotif.dockDmLabel": [
+    {
+      "type": 0,
+      "value": "新しい DM も Dock バッジに数える"
+    }
+  ],
+  "settings.desktopNotif.dockNotCounted": [
+    {
+      "type": 0,
+      "value": "数えない"
+    }
+  ],
+  "settings.desktopNotif.dockOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "settings.desktopNotif.dockOffReason": [
+    {
+      "type": 0,
+      "value": "Dock バッジがオフのため、種類別の Dock バッジ表示もすべて停止しています。"
+    }
+  ],
+  "settings.desktopNotif.enableLabel": [
+    {
+      "type": 0,
+      "value": "通知をオンにする"
+    }
+  ],
+  "settings.desktopNotif.extraLineBrowser": [
+    {
+      "type": 0,
+      "value": "スマホ通知 "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.extraLineDesktop": [
+    {
+      "type": 0,
+      "value": "Dock バッジ "
+    },
+    {
+      "type": 1,
+      "value": "dock"
+    },
+    {
+      "type": 0,
+      "value": " · スマホ通知 "
+    },
+    {
+      "type": 1,
+      "value": "phone"
+    }
+  ],
+  "settings.desktopNotif.grantedLabel": [
+    {
+      "type": 0,
+      "value": "オン"
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescBrowser": [
+    {
+      "type": 0,
+      "value": "アプリ内のバッジと行表示は常にオンです。以下はこのブラウザの OS 通知のみを設定します。"
+    }
+  ],
+  "settings.desktopNotif.kindsSectionDescDesktop": [
+    {
+      "type": 0,
+      "value": "アプリ内のバッジと行表示は常にオンです。以下は OS 通知と Dock バッジのみを設定します。"
+    }
+  ],
+  "settings.desktopNotif.kindsSectionTitle": [
+    {
+      "type": 0,
+      "value": "種類別の通知"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionBrowser": [
+    {
+      "type": 0,
+      "value": "通知種類別の OS 通知、スマホ通知"
+    }
+  ],
+  "settings.desktopNotif.kindsTableCaptionDesktop": [
+    {
+      "type": 0,
+      "value": "通知種類別の OS 通知、Dock バッジ、スマホ通知"
+    }
+  ],
+  "settings.desktopNotif.kindsTableRegionLabel": [
+    {
+      "type": 0,
+      "value": "通知種類別の設定表"
+    }
+  ],
+  "settings.desktopNotif.mentionDesc": [
+    {
+      "type": 0,
+      "value": "あなたへのメンションがあるメッセージです。"
+    }
+  ],
+  "settings.desktopNotif.mentionName": [
+    {
+      "type": 0,
+      "value": "メンション"
+    }
+  ],
+  "settings.desktopNotif.notConnected": [
+    {
+      "type": 0,
+      "value": "未接続"
+    }
+  ],
+  "settings.desktopNotif.osNotifSwitchAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " の OS 通知"
+    }
+  ],
+  "settings.desktopNotif.paneWaitingDesc": [
+    {
+      "type": 0,
+      "value": "ローカルペインが入力を待っています。"
+    }
+  ],
+  "settings.desktopNotif.paneWaitingName": [
+    {
+      "type": 0,
+      "value": "応答待ち（このデバイスのセッション）"
+    }
+  ],
+  "settings.desktopNotif.permissionLabel": [
+    {
+      "type": 0,
+      "value": "通知の許可"
+    }
+  ],
+  "settings.desktopNotif.phoneSoon": [
+    {
+      "type": 0,
+      "value": "近日公開"
+    }
+  ],
+  "settings.desktopNotif.reminderDesc": [
+    {
+      "type": 0,
+      "value": "設定したメッセージの期限になりました。ウィンドウが隠れていてもこのデバイスが確認します。"
+    }
+  ],
+  "settings.desktopNotif.reminderName": [
+    {
+      "type": 0,
+      "value": "リマインダー"
+    }
+  ],
+  "settings.desktopNotif.requestingLabel": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneDesc": [
+    {
+      "type": 0,
+      "value": "他のメンバーのセッションが完了しました。"
+    }
+  ],
+  "settings.desktopNotif.teamWorkDoneName": [
+    {
+      "type": 0,
+      "value": "チームの作業完了"
+    }
+  ],
+  "settings.desktopNotif.workMineDoneDesc": [
+    {
+      "type": 0,
+      "value": "このデバイスで実行したセッションが完了しました。"
+    }
+  ],
+  "settings.desktopNotif.workMineDoneName": [
+    {
+      "type": 0,
+      "value": "自分の作業完了"
+    }
+  ],
+  "settings.devAccess.alreadyEndedNotice": [
+    {
+      "type": 0,
+      "value": "接続「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」はすでに終了していました。"
+    }
+  ],
+  "settings.devAccess.channelDm": [
+    {
+      "type": 0,
+      "value": "ダイレクトメッセージ"
+    }
+  ],
+  "settings.devAccess.channelPrivate": [
+    {
+      "type": 0,
+      "value": "非公開チャンネル"
+    }
+  ],
+  "settings.devAccess.channelPublic": [
+    {
+      "type": 0,
+      "value": "公開チャンネル"
+    }
+  ],
+  "settings.devAccess.channelsCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件選択中。最大"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "件まで選択できます。"
+    }
+  ],
+  "settings.devAccess.channelsEmpty": [
+    {
+      "type": 0,
+      "value": "参加しているチャンネルがありません。チャンネルに参加してから選択してください。"
+    }
+  ],
+  "settings.devAccess.channelsLegend": [
+    {
+      "type": 0,
+      "value": "接続がアクセスできるチャンネル"
+    }
+  ],
+  "settings.devAccess.channelsLoading": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧を読み込んでいます。"
+    }
+  ],
+  "settings.devAccess.commandLabel": [
+    {
+      "type": 0,
+      "value": "コマンド"
+    }
+  ],
+  "settings.devAccess.commandTabsLabel": [
+    {
+      "type": 0,
+      "value": "ツール別の接続方法"
+    }
+  ],
+  "settings.devAccess.copy": [
+    {
+      "type": 0,
+      "value": "コピー"
+    }
+  ],
+  "settings.devAccess.createdAnnounce": [
+    {
+      "type": 0,
+      "value": "接続「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を作成しました。下の一覧で確認できます。"
+    }
+  ],
+  "settings.devAccess.createSubmit": [
+    {
+      "type": 0,
+      "value": "接続を作成"
+    }
+  ],
+  "settings.devAccess.createTitle": [
+    {
+      "type": 0,
+      "value": "新しい接続を作成"
+    }
+  ],
+  "settings.devAccess.creating": [
+    {
+      "type": 0,
+      "value": "作成中"
+    }
+  ],
+  "settings.devAccess.daysHint": [
+    {
+      "type": 0,
+      "value": "1日から"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "日まで指定できます。"
+    }
+  ],
+  "settings.devAccess.expiryCustom": [
+    {
+      "type": 0,
+      "value": "カスタム"
+    }
+  ],
+  "settings.devAccess.factCreator": [
+    {
+      "type": 0,
+      "value": "作成者"
+    }
+  ],
+  "settings.devAccess.factDevice": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "settings.devAccess.factKind": [
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "settings.devAccess.factLastUsed": [
+    {
+      "type": 0,
+      "value": "最終使用"
+    }
+  ],
+  "settings.devAccess.factTool": [
+    {
+      "type": 0,
+      "value": "ツール"
+    }
+  ],
+  "settings.devAccess.fieldCurrentPassword": [
+    {
+      "type": 0,
+      "value": "現在のパスワード"
+    }
+  ],
+  "settings.devAccess.fieldExpiry": [
+    {
+      "type": 0,
+      "value": "有効期限"
+    }
+  ],
+  "settings.devAccess.fieldExpiryDays": [
+    {
+      "type": 0,
+      "value": "有効期限（日）"
+    }
+  ],
+  "settings.devAccess.fieldName": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "settings.devAccess.fieldScope": [
+    {
+      "type": 0,
+      "value": "範囲"
+    }
+  ],
+  "settings.devAccess.fieldTool": [
+    {
+      "type": 0,
+      "value": "使用するツール"
+    }
+  ],
+  "settings.devAccess.howToAddHeading": [
+    {
+      "type": 0,
+      "value": "ツールへの設定方法"
+    }
+  ],
+  "settings.devAccess.intro": [
+    {
+      "type": 0,
+      "value": "ターミナルやClaude Code、Codex CLIなどのツールが自分のアカウントでoortを読み書きできるよう接続を作成します。接続ごとに値は1回だけ表示されます。"
+    }
+  ],
+  "settings.devAccess.listDescAll": [
+    {
+      "type": 0,
+      "value": "このワークスペースのメンバーが作成した接続です。他の人の接続は閲覧のみ可能で、削除は作成者本人が行います。"
+    }
+  ],
+  "settings.devAccess.listDescMine": [
+    {
+      "type": 0,
+      "value": "自分のアカウントにアクセスできる接続です。使わない接続は削除してください。"
+    }
+  ],
+  "settings.devAccess.listEmptyAll": [
+    {
+      "type": 0,
+      "value": "このワークスペースにはまだ作成された接続がありません。"
+    }
+  ],
+  "settings.devAccess.listEmptyMine": [
+    {
+      "type": 0,
+      "value": "まだ作成された接続がありません。"
+    }
+  ],
+  "settings.devAccess.listLoading": [
+    {
+      "type": 0,
+      "value": "接続一覧を読み込んでいます。"
+    }
+  ],
+  "settings.devAccess.listScopeLegend": [
+    {
+      "type": 0,
+      "value": "一覧の範囲"
+    }
+  ],
+  "settings.devAccess.listTitle": [
+    {
+      "type": 0,
+      "value": "接続一覧"
+    }
+  ],
+  "settings.devAccess.memberMe": [
+    {
+      "type": 0,
+      "value": "自分"
+    }
+  ],
+  "settings.devAccess.nameHint": [
+    {
+      "type": 0,
+      "value": "一覧でこの接続を見分けるための名前です。"
+    }
+  ],
+  "settings.devAccess.notesTitle": [
+    {
+      "type": 0,
+      "value": "接続ガイド"
+    }
+  ],
+  "settings.devAccess.passwordHint": [
+    {
+      "type": 0,
+      "value": "接続を作成するたびに確認します。この値は保存されません。"
+    }
+  ],
+  "settings.devAccess.policyLoading": [
+    {
+      "type": 0,
+      "value": "接続権限を読み込んでいます。"
+    }
+  ],
+  "settings.devAccess.removedNotice": [
+    {
+      "type": 0,
+      "value": "接続「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を削除しました。"
+    }
+  ],
+  "settings.devAccess.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.devAccess.revealDescription": [
+    {
+      "type": 0,
+      "value": "作成した接続の値です。ツールへの設定方法も下に記載しています。"
+    }
+  ],
+  "settings.devAccess.revealTitle": [
+    {
+      "type": 0,
+      "value": "接続を作成しました"
+    }
+  ],
+  "settings.devAccess.revokeAction": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "settings.devAccess.revoking": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "settings.devAccess.rosterLoading": [
+    {
+      "type": 0,
+      "value": "読み込み中"
+    }
+  ],
+  "settings.devAccess.secretValueLabel": [
+    {
+      "type": 0,
+      "value": "接続値"
+    }
+  ],
+  "settings.eventSub.busyRowReason": [
+    {
+      "type": 0,
+      "value": "前の操作がまだ完了していません。完了すると一時停止や削除を続けられます。"
+    }
+  ],
+  "settings.eventSub.copySecretAction": [
+    {
+      "type": 0,
+      "value": "署名シークレットをコピー"
+    }
+  ],
+  "settings.eventSub.createAction": [
+    {
+      "type": 0,
+      "value": "サブスクリプションを作成"
+    }
+  ],
+  "settings.eventSub.createdOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 作成"
+    }
+  ],
+  "settings.eventSub.createSubsectionTitle": [
+    {
+      "type": 0,
+      "value": "新しいサブスクリプションを作成"
+    }
+  ],
+  "settings.eventSub.deleteAction": [
+    {
+      "type": 0,
+      "value": "サブスクリプションを削除"
+    }
+  ],
+  "settings.eventSub.deleteConfirmLabel": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "settings.eventSub.deleteConfirmQuestion": [
+    {
+      "type": 0,
+      "value": "削除すると送信は即座に停止され、元に戻せません。"
+    }
+  ],
+  "settings.eventSub.deletedAnnouncement": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " のサブスクリプションを削除しました。"
+    }
+  ],
+  "settings.eventSub.deleting": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "settings.eventSub.destinationHint": [
+    {
+      "type": 0,
+      "value": "本番サーバーは公開 HTTPS アドレスのみ受け付けます。保存前にサーバーがアドレスを確認し、社内ネットワークやローカルアドレスは拒否されます。"
+    }
+  ],
+  "settings.eventSub.destinationLabel": [
+    {
+      "type": 0,
+      "value": "送信先 URL"
+    }
+  ],
+  "settings.eventSub.destinationPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://hooks.example.com/oort"
+    }
+  ],
+  "settings.eventSub.dismissSecretAria": [
+    {
+      "type": 0,
+      "value": "署名シークレットを閉じる"
+    }
+  ],
+  "settings.eventSub.emptyDetail": [
+    {
+      "type": 0,
+      "value": "下で送信先 URL とイベントを選ぶと、その時点から送信が始まります。"
+    }
+  ],
+  "settings.eventSub.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "送信中のサブスクリプションはまだありません。"
+    }
+  ],
+  "settings.eventSub.eventsHint": [
+    {
+      "type": 0,
+      "value": "選択したイベントはワークスペース外へ送信されます。信頼できる受信先の場合のみ作成してください。"
+    }
+  ],
+  "settings.eventSub.eventsLabel": [
+    {
+      "type": 0,
+      "value": "送信するイベント"
+    }
+  ],
+  "settings.eventSub.eventsRequiredError": [
+    {
+      "type": 0,
+      "value": "送信するイベントを1つ以上選択してください。"
+    }
+  ],
+  "settings.eventSub.introLine1": [
+    {
+      "type": 0,
+      "value": "ワークスペースで起きた出来事を外部の HTTPS アドレスへ送信します。Slack 通知、社内ダッシュボード、自動化スクリプトの連携に使います。"
+    }
+  ],
+  "settings.eventSub.introLine2": [
+    {
+      "type": 0,
+      "value": "サブスクリプションはワークスペース全体に適用されます。特定のチャンネルだけを選ぶことはできません。"
+    }
+  ],
+  "settings.eventSub.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "外部へのイベント送信が必要な場合は、オーナーまたは管理者に依頼してください。"
+    }
+  ],
+  "settings.eventSub.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "外部への通知はオーナーまたは管理者のみが作成・削除できます。"
+    }
+  ],
+  "settings.eventSub.pauseDelivery": [
+    {
+      "type": 0,
+      "value": "送信を一時停止"
+    }
+  ],
+  "settings.eventSub.pausing": [
+    {
+      "type": 0,
+      "value": "一時停止中"
+    }
+  ],
+  "settings.eventSub.reloadListAction": [
+    {
+      "type": 0,
+      "value": "一覧を再読み込み"
+    }
+  ],
+  "settings.eventSub.resumeDelivery": [
+    {
+      "type": 0,
+      "value": "送信を再開"
+    }
+  ],
+  "settings.eventSub.resuming": [
+    {
+      "type": 0,
+      "value": "再開中"
+    }
+  ],
+  "settings.eventSub.rowActionAria": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.eventSub.secretCreatedLead": [
+    {
+      "type": 0,
+      "value": "サブスクリプションを作成しました。署名シークレットはこの画面でのみ表示されるため、今すぐ控えてください。"
+    }
+  ],
+  "settings.eventSub.secretFooterNote": [
+    {
+      "type": 0,
+      "value": "受信側はこのシークレットでリクエスト署名を検証します。シークレット管理ツールに保存してからこのブロックを閉じてください。再表示はできず、紛失した場合はサブスクリプションを削除して作り直す必要があります。一覧にはアドレスと状態のみが残ります。"
+    }
+  ],
+  "settings.eventSub.secretOnceHint": [
+    {
+      "type": 0,
+      "value": "作成後、署名シークレットは一度だけ表示されます。"
+    }
+  ],
+  "settings.eventSub.signatureMethodLabel": [
+    {
+      "type": 0,
+      "value": "署名方式"
+    }
+  ],
+  "settings.eventSub.signatureMethodValue": [
+    {
+      "type": 1,
+      "value": "algorithm"
+    },
+    {
+      "type": 0,
+      "value": "、バージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.eventSub.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "署名シークレット"
+    }
+  ],
+  "settings.eventSub.subscriptionLabelPlaceholder": [
+    {
+      "type": 0,
+      "value": "例: 個人、仕事"
+    }
+  ],
+  "settings.eventSub.title": [
+    {
+      "type": 0,
+      "value": "イベントサブスクリプション"
+    }
+  ],
+  "settings.fieldsD.copiedWithLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "済み"
+    }
+  ],
+  "settings.fieldsD.copy": [
+    {
+      "type": 0,
+      "value": "コピー"
+    }
+  ],
+  "settings.fieldsD.loginUrlRefused": [
+    {
+      "type": 0,
+      "value": "サーバーから返されたURLを開けません。最初からやり直してください。"
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -8046,6 +11559,172 @@ export const catalog: MessageCatalog = {
       "value": "システムフォント"
     }
   ],
+  "settings.fontRows.bodyDescription": [
+    {
+      "type": 0,
+      "value": "メッセージや設定などアプリ全体の文字に使います。初期設定はシステムフォントです。"
+    }
+  ],
+  "settings.fontRows.bodyLabel": [
+    {
+      "type": 0,
+      "value": "本文フォント"
+    }
+  ],
+  "settings.fontRows.codeDescription": [
+    {
+      "type": 0,
+      "value": "コードブロック、コマンド、数値列に使います。初期設定はシステムの等幅フォントです。"
+    }
+  ],
+  "settings.fontRows.codeLabel": [
+    {
+      "type": 0,
+      "value": "コードフォント"
+    }
+  ],
+  "settings.fontRows.installedLabel": [
+    {
+      "type": 0,
+      "value": "インストール済みフォント"
+    }
+  ],
+  "settings.fontRows.loadFonts": [
+    {
+      "type": 0,
+      "value": "インストール済みフォントを読み込む"
+    }
+  ],
+  "settings.fontRows.previewDescription": [
+    {
+      "type": 0,
+      "value": "適用したフォントはこのように表示されます。"
+    }
+  ],
+  "settings.fontRows.previewLabel": [
+    {
+      "type": 0,
+      "value": "プレビュー"
+    }
+  ],
+  "settings.fontRows.previewSampleBody": [
+    {
+      "type": 0,
+      "value": "本日のリリースは金曜の午後に延期しました。QAが終わったらrelease notesをチャンネルに共有してください。"
+    }
+  ],
+  "settings.fontRows.previewSampleCode": [
+    {
+      "type": 0,
+      "value": "git switch -c fix/3774-font-picker && npm test"
+    }
+  ],
+  "settings.fontRows.reloadFonts": [
+    {
+      "type": 0,
+      "value": "フォント一覧を再読み込み"
+    }
+  ],
+  "settings.fontRows.resetButton": [
+    {
+      "type": 0,
+      "value": "初期設定に戻す"
+    }
+  ],
+  "settings.fontRows.resetDescription": [
+    {
+      "type": 0,
+      "value": "本文とコードのフォントをシステムフォントに戻します。"
+    }
+  ],
+  "settings.fontRows.resetLabel": [
+    {
+      "type": 0,
+      "value": "リセット"
+    }
+  ],
+  "settings.glass.failed": [
+    {
+      "type": 0,
+      "value": "このデバイスでガラス背景をオンにできませんでした。スイッチをもう一度押して試せます。"
+    }
+  ],
+  "settings.glass.label": [
+    {
+      "type": 0,
+      "value": "ガラス背景"
+    }
+  ],
+  "settings.glass.opacityHint": [
+    {
+      "type": 0,
+      "value": "下げるほどデスクトップが透けて見えます。文字を読みやすく保つため、このテーマでは"
+    },
+    {
+      "type": 1,
+      "value": "min"
+    },
+    {
+      "type": 0,
+      "value": "%未満にはできません。"
+    }
+  ],
+  "settings.glass.opacityLabel": [
+    {
+      "type": 0,
+      "value": "ガラスの不透明度"
+    }
+  ],
+  "settings.glass.reducedTransparency": [
+    {
+      "type": 0,
+      "value": "システム設定で透明度を下げるがオンになっています。"
+    }
+  ],
+  "settings.glass.reset": [
+    {
+      "type": 0,
+      "value": "初期値に戻す"
+    }
+  ],
+  "settings.glass.supported": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルの背後にデスクトップがぼかして透けて見え、会話エリアはくっきり保たれます。"
+    }
+  ],
+  "settings.glass.unsupported": [
+    {
+      "type": 0,
+      "value": "macOSデスクトップアプリで利用できます。"
+    }
+  ],
+  "settings.glass.unusable": [
+    {
+      "type": 0,
+      "value": "このテーマでは文字の読みやすさを保つため、ガラス背景を使用できません。"
+    }
+  ],
+  "settings.glass.valueText": [
+    {
+      "type": 0,
+      "value": "不透明度 "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.glass.wallpaper": [
+    {
+      "type": 0,
+      "value": "壁紙がオンのためガラス背景を使用できません。壁紙をオフにすると再びオンにできます。"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -8056,6 +11735,290 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネルの閲覧と投稿ができます。"
+    }
+  ],
+  "settings.macHost.adaptersLabel": [
+    {
+      "type": 0,
+      "value": "利用可能なツール"
+    }
+  ],
+  "settings.macHost.adaptersNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "settings.macHost.description": [
+    {
+      "type": 0,
+      "value": "この Mac を作業ホストとして登録すると、スマホや他のデバイスから指示した作業がこの Mac で実行されます。判断と承認は登録した本人のみが行えます。"
+    }
+  ],
+  "settings.macHost.elsewhereChip": [
+    {
+      "type": 0,
+      "value": "別の場所に登録済み"
+    }
+  ],
+  "settings.macHost.elsewhereDetail": [
+    {
+      "type": 0,
+      "value": "ここで使うには、この Mac の登録情報を消去して新しく登録してください。他のワークスペースのホスト一覧には残るため、そちらで解除してください。"
+    }
+  ],
+  "settings.macHost.elsewhereHeadline": [
+    {
+      "type": 0,
+      "value": "この Mac は別のワークスペースまたはサーバーのホストとして登録されています。"
+    }
+  ],
+  "settings.macHost.forgetAction": [
+    {
+      "type": 0,
+      "value": "登録情報を消去"
+    }
+  ],
+  "settings.macHost.forgetConfirm": [
+    {
+      "type": 0,
+      "value": "消去"
+    }
+  ],
+  "settings.macHost.forgetQuestion": [
+    {
+      "type": 0,
+      "value": "この Mac のホストキーと登録情報を消去しますか？元に戻せません。"
+    }
+  ],
+  "settings.macHost.forgetting": [
+    {
+      "type": 0,
+      "value": "消去中"
+    }
+  ],
+  "settings.macHost.loadError": [
+    {
+      "type": 0,
+      "value": "この Mac の作業ホスト状態を読み込めませんでした。もう一度確認してください。"
+    }
+  ],
+  "settings.macHost.loadErrorAction": [
+    {
+      "type": 0,
+      "value": "状態を再確認"
+    }
+  ],
+  "settings.macHost.nameHint": [
+    {
+      "type": 0,
+      "value": "スマホや他のデバイスのホスト一覧にこの名前で表示されます。"
+    }
+  ],
+  "settings.macHost.nameLabel": [
+    {
+      "type": 0,
+      "value": "ホスト名"
+    }
+  ],
+  "settings.macHost.nameRequired": [
+    {
+      "type": 0,
+      "value": "ホスト名を入力してください。"
+    }
+  ],
+  "settings.macHost.nameTooLong": [
+    {
+      "type": 0,
+      "value": "ホスト名は80文字以内で入力してください。"
+    }
+  ],
+  "settings.macHost.noAdapterDetail": [
+    {
+      "type": 0,
+      "value": "登録するには ACP アダプター（claude-agent-acp または codex-acp）がこの Mac に必要です。インストールしてから再確認してください。"
+    }
+  ],
+  "settings.macHost.noSidecarDetail": [
+    {
+      "type": 0,
+      "value": "配布版の oort アプリには含まれています。開発ビルドの場合は作業ホストプログラムを一緒にビルドしてからアプリを開き直してください。"
+    }
+  ],
+  "settings.macHost.noSidecarHeadline": [
+    {
+      "type": 0,
+      "value": "このビルドには作業ホストプログラムが含まれていません。"
+    }
+  ],
+  "settings.macHost.notRegisteredChip": [
+    {
+      "type": 0,
+      "value": "未登録"
+    }
+  ],
+  "settings.macHost.notRegisteredHeadline": [
+    {
+      "type": 0,
+      "value": "この Mac はまだ作業ホストではありません。"
+    }
+  ],
+  "settings.macHost.recheck": [
+    {
+      "type": 0,
+      "value": "再確認"
+    }
+  ],
+  "settings.macHost.registerAction": [
+    {
+      "type": 0,
+      "value": "この Mac をホストに登録"
+    }
+  ],
+  "settings.macHost.registering": [
+    {
+      "type": 0,
+      "value": "登録中"
+    }
+  ],
+  "settings.macHost.registerNote": [
+    {
+      "type": 0,
+      "value": "登録すると、あなたのアカウントでログインしているすべてのデバイスに通知が届きます。リモート作業は作業フォルダ内でのみ実行されます。"
+    }
+  ],
+  "settings.macHost.restartAction": [
+    {
+      "type": 0,
+      "value": "作業ホストを再起動"
+    }
+  ],
+  "settings.macHost.restarting": [
+    {
+      "type": 0,
+      "value": "再起動中"
+    }
+  ],
+  "settings.macHost.revokedChip": [
+    {
+      "type": 0,
+      "value": "解除済み"
+    }
+  ],
+  "settings.macHost.revokedDetail": [
+    {
+      "type": 0,
+      "value": "解除されたホストには作業が届きません。もう一度使うには、この Mac の登録情報を消去して新しく登録してください。"
+    }
+  ],
+  "settings.macHost.revokedHeadline": [
+    {
+      "type": 0,
+      "value": "この Mac のホスト登録は解除されました。"
+    }
+  ],
+  "settings.macHost.sentenceOnline": [
+    {
+      "type": 0,
+      "value": "作業を受け付けています。アプリを閉じると作業ホストも停止します。"
+    }
+  ],
+  "settings.macHost.sentenceStopped": [
+    {
+      "type": 0,
+      "value": "登録されていますが、作業ホストが停止しているため作業を受け付けていません。"
+    }
+  ],
+  "settings.macHost.sentenceUnreachable": [
+    {
+      "type": 0,
+      "value": "作業ホストは起動していますが、サーバーに到達できません。"
+    }
+  ],
+  "settings.macHost.sentenceUnreachableWithLastSeen": [
+    {
+      "type": 0,
+      "value": "作業ホストは起動していますが、サーバーに到達できません。最終接続 "
+    },
+    {
+      "type": 1,
+      "value": "lastSeen"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "settings.macHost.startAction": [
+    {
+      "type": 0,
+      "value": "作業ホストを起動"
+    }
+  ],
+  "settings.macHost.starting": [
+    {
+      "type": 0,
+      "value": "起動中"
+    }
+  ],
+  "settings.macHost.statusOffline": [
+    {
+      "type": 0,
+      "value": "登録済み・オフライン"
+    }
+  ],
+  "settings.macHost.statusOnline": [
+    {
+      "type": 0,
+      "value": "オンライン"
+    }
+  ],
+  "settings.macHost.statusStopped": [
+    {
+      "type": 0,
+      "value": "登録済み・停止中"
+    }
+  ],
+  "settings.macHost.stopAction": [
+    {
+      "type": 0,
+      "value": "作業ホストを停止"
+    }
+  ],
+  "settings.macHost.stopping": [
+    {
+      "type": 0,
+      "value": "停止中"
+    }
+  ],
+  "settings.macHost.title": [
+    {
+      "type": 0,
+      "value": "この Mac の作業ホスト"
+    }
+  ],
+  "settings.macHost.unregisterAction": [
+    {
+      "type": 0,
+      "value": "登録を解除"
+    }
+  ],
+  "settings.macHost.unregistering": [
+    {
+      "type": 0,
+      "value": "解除中"
+    }
+  ],
+  "settings.macHost.unregisterQuestion": [
+    {
+      "type": 0,
+      "value": "サーバーで解除し、この Mac のホストキーを削除しますか？実行中のリモート作業は終了します。"
+    }
+  ],
+  "settings.macHost.workFolderLabel": [
+    {
+      "type": 0,
+      "value": "作業フォルダ"
     }
   ],
   "settings.memory.backToMemory": [
@@ -8657,10 +12620,486 @@ export const catalog: MessageCatalog = {
       "value": "変えた色はありません"
     }
   ],
+  "settings.navD.groupApp": [
+    {
+      "type": 0,
+      "value": "アプリ・連携"
+    }
+  ],
+  "settings.navD.groupPersonal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "settings.navD.groupWorkspace": [
+    {
+      "type": 0,
+      "value": "ワークスペース"
+    }
+  ],
+  "settings.navD.scopeAccount": [
+    {
+      "type": 0,
+      "value": "自分のアカウント"
+    }
+  ],
+  "settings.navD.scopeAccountDevice": [
+    {
+      "type": 0,
+      "value": "自分のアカウントとこの端末"
+    }
+  ],
+  "settings.navD.scopeDevice": [
+    {
+      "type": 0,
+      "value": "この端末のみに保存されます"
+    }
+  ],
+  "settings.navD.scopeWorkspace": [
+    {
+      "type": 0,
+      "value": "ワークスペース全体"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMember": [
+    {
+      "type": 0,
+      "value": "このワークスペースで表示されます"
+    }
+  ],
+  "settings.navD.scopeWorkspaceMixed": [
+    {
+      "type": 0,
+      "value": "自分の設定とワークスペース"
+    }
+  ],
+  "settings.navD.scopeWorkspaceReadable": [
+    {
+      "type": 0,
+      "value": "ワークスペース · 全員が閲覧できます"
+    }
+  ],
+  "settings.navD.sectionAiHub": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "settings.navD.sectionAppearance": [
+    {
+      "type": 0,
+      "value": "外観"
+    }
+  ],
+  "settings.navD.sectionCode": [
+    {
+      "type": 0,
+      "value": "実行ホスト"
+    }
+  ],
+  "settings.navD.sectionDevices": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "settings.navD.sectionDevTools": [
+    {
+      "type": 0,
+      "value": "CLI・AIツール"
+    }
+  ],
+  "settings.navD.sectionMembers": [
+    {
+      "type": 0,
+      "value": "メンバーと招待"
+    }
+  ],
+  "settings.navD.sectionNotifications": [
+    {
+      "type": 0,
+      "value": "通知"
+    }
+  ],
+  "settings.navD.sectionProfile": [
+    {
+      "type": 0,
+      "value": "プロフィール"
+    }
+  ],
+  "settings.navD.sectionUpdates": [
+    {
+      "type": 0,
+      "value": "アップデート"
+    }
+  ],
+  "settings.navD.sectionUsage": [
+    {
+      "type": 0,
+      "value": "使用量"
+    }
+  ],
+  "settings.navD.sectionWorkspace": [
+    {
+      "type": 0,
+      "value": "ワークスペース"
+    }
+  ],
   "settings.notifications.openSystemSettings": [
     {
       "type": 0,
       "value": "システム設定を開く"
+    }
+  ],
+  "settings.notifRules.channelNote": [
+    {
+      "type": 0,
+      "value": "特定のチャンネルだけを静かにするには、そのチャンネル名を押して通知オフを選んでください。この画面ではワークスペース全体に適用されるルールのみを扱います。"
+    }
+  ],
+  "settings.notifRules.forbidden": [
+    {
+      "type": 0,
+      "value": "通知ルールは人間のメンバーのみ設定できます。エージェントアカウントやこのワークスペースのメンバーでない場合は利用できません。メンバーの場合はワークスペースに再参加してから開いてください。"
+    }
+  ],
+  "settings.notifRules.mentionOverridesMuteLabel": [
+    {
+      "type": 0,
+      "value": "通知オフのチャンネルでもメンションは受け取る"
+    }
+  ],
+  "settings.notifRules.muteChannelLabel": [
+    {
+      "type": 0,
+      "value": "チャンネル名メニューから設定します"
+    }
+  ],
+  "settings.notifRules.muteChannelTitle": [
+    {
+      "type": 0,
+      "value": "特定のチャンネルだけ静かにする"
+    }
+  ],
+  "settings.notifRules.pauseSaveFailed": [
+    {
+      "type": 0,
+      "value": "通知の一時停止を設定できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "settings.notifRules.saveFailed": [
+    {
+      "type": 0,
+      "value": "ルールを保存できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "settings.notifRules.title": [
+    {
+      "type": 0,
+      "value": "自分の通知ルール"
+    }
+  ],
+  "settings.oauthGrant.absent": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "settings.oauthGrant.accessToken": [
+    {
+      "type": 0,
+      "value": "アクセストークン"
+    }
+  ],
+  "settings.oauthGrant.accessTokenExpired": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に期限切れになりました。次のリクエスト時にサーバーが更新します。"
+    }
+  ],
+  "settings.oauthGrant.accessTokenIncluded": [
+    {
+      "type": 0,
+      "value": "一緒に登録されます"
+    }
+  ],
+  "settings.oauthGrant.accessTokenMissing": [
+    {
+      "type": 0,
+      "value": "まだありません。次のリクエスト時にサーバーが発行します。"
+    }
+  ],
+  "settings.oauthGrant.accessTokenPresentUnknownExpiry": [
+    {
+      "type": 0,
+      "value": "トークンあり · 有効期限未確認"
+    }
+  ],
+  "settings.oauthGrant.accessTokenValidUntil": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "まで有効"
+    }
+  ],
+  "settings.oauthGrant.accountId": [
+    {
+      "type": 0,
+      "value": "アカウントID"
+    }
+  ],
+  "settings.oauthGrant.accountLabelEmpty": [
+    {
+      "type": 0,
+      "value": "契約者の名前を入力してください。利用量はその人のサブスクリプション上限から差し引かれます。"
+    }
+  ],
+  "settings.oauthGrant.baseUrlEmpty": [
+    {
+      "type": 0,
+      "value": "AIサービスのURLを入力してください。"
+    }
+  ],
+  "settings.oauthGrant.baseUrlInvalidScheme": [
+    {
+      "type": 0,
+      "value": "URLは http:// または https:// で始める必要があります。"
+    }
+  ],
+  "settings.oauthGrant.kindBearer": [
+    {
+      "type": 0,
+      "value": "キー"
+    }
+  ],
+  "settings.oauthGrant.kindEnv": [
+    {
+      "type": 0,
+      "value": "サーバー環境値"
+    }
+  ],
+  "settings.oauthGrant.kindOAuth": [
+    {
+      "type": 0,
+      "value": "ChatGPTアカウント (OAuth)"
+    }
+  ],
+  "settings.oauthGrant.oauthClient": [
+    {
+      "type": 0,
+      "value": "OAuthクライアント"
+    }
+  ],
+  "settings.oauthGrant.pasteEmpty": [
+    {
+      "type": 0,
+      "value": "auth.jsonの内容を貼り付けてください。"
+    }
+  ],
+  "settings.oauthGrant.pasteInvalidJson": [
+    {
+      "type": 0,
+      "value": "JSONとして読み取れませんでした。auth.jsonファイルの内容を欠けずにそのまま貼り付けてください。"
+    }
+  ],
+  "settings.oauthGrant.pasteNotObject": [
+    {
+      "type": 0,
+      "value": "auth.jsonは波括弧で始まるオブジェクトである必要があります。ファイル全体を貼り付けたか確認してください。"
+    }
+  ],
+  "settings.oauthGrant.pasteRefreshTokenMissing": [
+    {
+      "type": 0,
+      "value": "tokens.refresh_tokenがありません。Codex CLIでログイン済みのアカウントのauth.jsonか確認してください。"
+    }
+  ],
+  "settings.oauthGrant.pasteTokensMissing": [
+    {
+      "type": 0,
+      "value": "tokensオブジェクトがありません。~/.codex/auth.jsonファイル全体を貼り付けたか確認してください。"
+    }
+  ],
+  "settings.oauthGrant.pasteTokensNotObject": [
+    {
+      "type": 0,
+      "value": "tokensの値がオブジェクトではありません。~/.codex/auth.jsonファイルを編集せずそのまま貼り付けてください。"
+    }
+  ],
+  "settings.oauthGrant.present": [
+    {
+      "type": 0,
+      "value": "確認済み"
+    }
+  ],
+  "settings.oauthGrant.refreshToken": [
+    {
+      "type": 0,
+      "value": "リフレッシュトークン"
+    }
+  ],
+  "settings.oauthGrant.refreshTokenRead": [
+    {
+      "type": 0,
+      "value": "読み取り済み"
+    }
+  ],
+  "settings.oauthGrant.tokenEndpoint": [
+    {
+      "type": 0,
+      "value": "トークン発行URL"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "このサーバーに接続されたAIサブスクリプションの残り利用量を割合で表示します。費用は下に別に表示します。"
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "AIサービスから残り利用量が報告されると、サービス別の短期上限と週間上限の残り割合が表示されます。"
+    }
+  ],
+  "settings.secretInput.hide": [
+    {
+      "type": 0,
+      "value": "キーを隠す"
+    }
+  ],
+  "settings.secretInput.show": [
+    {
+      "type": 0,
+      "value": "キーを表示"
+    }
+  ],
+  "settings.shellD.backToApp": [
+    {
+      "type": 0,
+      "value": "アプリに戻る"
+    }
+  ],
+  "settings.shellD.errorBoundaryMessage": [
+    {
+      "type": 0,
+      "value": "サーバーから受け取った設定を読み込めませんでした。"
+    }
+  ],
+  "settings.shellD.errorBoundaryTitle": [
+    {
+      "type": 0,
+      "value": "この設定を開けませんでした"
+    }
+  ],
+  "settings.shellD.navAriaLabel": [
+    {
+      "type": 0,
+      "value": "設定セクション"
+    }
+  ],
+  "settings.shellD.previewAgentHandle": [
+    {
+      "type": 0,
+      "value": "@kim"
+    }
+  ],
+  "settings.shellD.previewAgentInitial": [
+    {
+      "type": 0,
+      "value": "キ"
+    }
+  ],
+  "settings.shellD.previewAgentOwner": [
+    {
+      "type": 0,
+      "value": "· ジフが管理"
+    }
+  ],
+  "settings.shellD.previewAgentReply": [
+    {
+      "type": 0,
+      "value": "確認しました。すぐにまとめます。\n\n変更点は2か所です。\n\n- リリースノートの要約\n- 設定デフォルト値の整理"
+    }
+  ],
+  "settings.shellD.previewAuthorInitial": [
+    {
+      "type": 0,
+      "value": "ジ"
+    }
+  ],
+  "settings.shellD.previewAuthorName": [
+    {
+      "type": 0,
+      "value": "ジフ"
+    }
+  ],
+  "settings.shellD.previewBadge": [
+    {
+      "type": 0,
+      "value": "プレビュー"
+    }
+  ],
+  "settings.shellD.previewLinkDesc": [
+    {
+      "type": 0,
+      "value": "今回のリリースでの変更点をまとめました。"
+    }
+  ],
+  "settings.shellD.previewLinkDomain": [
+    {
+      "type": 0,
+      "value": "example.com"
+    }
+  ],
+  "settings.shellD.previewLinkTitle": [
+    {
+      "type": 0,
+      "value": "v0.1.19 リリースノート"
+    }
+  ],
+  "settings.shellD.previewMessageFirst": [
+    {
+      "type": 0,
+      "value": "今週のリリースノートを投稿しました。"
+    }
+  ],
+  "settings.shellD.previewMessageLinkLead": [
+    {
+      "type": 0,
+      "value": "リリースノートはこちらです。"
+    }
+  ],
+  "settings.shellD.previewMessageSecond": [
+    {
+      "type": 0,
+      "value": "3ページの数値だけ一緒に確認してください。"
+    }
+  ],
+  "settings.shellD.themePreviewMuted": [
+    {
+      "type": 0,
+      "value": "キムインターンの返信"
+    }
+  ],
+  "settings.shellD.themePreviewPill": [
+    {
+      "type": 0,
+      "value": "新着 3"
+    }
+  ],
+  "settings.shellD.themePreviewTitle": [
+    {
+      "type": 0,
+      "value": "本日のリリース"
     }
   ],
   "settings.shortcuts.cancel": [
@@ -9015,6 +13454,302 @@ export const catalog: MessageCatalog = {
       "value": "なし"
     }
   ],
+  "settings.teamKey.apiKeyLabel": [
+    {
+      "type": 0,
+      "value": "API キー"
+    }
+  ],
+  "settings.teamKey.apiKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "キーを貼り付けてください"
+    }
+  ],
+  "settings.teamKey.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.teamKey.confirmReplace": [
+    {
+      "type": 0,
+      "value": "チームAPIキー（"
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "）を新しいキーに置き換えます。チームエージェントはすぐに新しいキーを使います。保存後に検証されるため、無効なキーだとチームエージェントが停止します。"
+    }
+  ],
+  "settings.teamKey.confirmReplaceFailed": [
+    {
+      "type": 0,
+      "value": "チームAPIキー（"
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "）を新しいキーに置き換えます。チームエージェントはすぐに新しいキーを使います。現在のキーは先ほどの確認に失敗しました。新しいキーも保存後に検証します。"
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustom": [
+    {
+      "type": 0,
+      "value": "チームAPIキー（"
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "）を新しいキーに置き換えます。URLも入力したURLに変更されます。チームエージェントはすぐに新しいキーを使います。保存後に検証されるため、無効なキーだとチームエージェントが停止します。"
+    }
+  ],
+  "settings.teamKey.confirmReplaceMoveCustomFailed": [
+    {
+      "type": 0,
+      "value": "チームAPIキー（"
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "）を新しいキーに置き換えます。URLも入力したURLに変更されます。チームエージェントはすぐに新しいキーを使います。現在のキーは先ほどの確認に失敗しました。新しいキーも保存後に検証します。"
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePreset": [
+    {
+      "type": 0,
+      "value": "チームAPIキー（"
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "）を新しいキーに置き換えます。URLも"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "のURLに変更されます。チームエージェントはすぐに新しいキーを使います。保存後に検証されるため、無効なキーだとチームエージェントが停止します。"
+    }
+  ],
+  "settings.teamKey.confirmReplaceMovePresetFailed": [
+    {
+      "type": 0,
+      "value": "チームAPIキー（"
+    },
+    {
+      "type": 1,
+      "value": "maskedKey"
+    },
+    {
+      "type": 0,
+      "value": "）を新しいキーに置き換えます。URLも"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "のURLに変更されます。チームエージェントはすぐに新しいキーを使います。現在のキーは先ほどの確認に失敗しました。新しいキーも保存後に検証します。"
+    }
+  ],
+  "settings.teamKey.currentAddressChip": [
+    {
+      "type": 0,
+      "value": "現在のアドレス · "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "settings.teamKey.currentAddressNote": [
+    {
+      "type": 0,
+      "value": "現在のアドレス（"
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": "）に新しいキーを設定します。"
+    }
+  ],
+  "settings.teamKey.customAddressChip": [
+    {
+      "type": 0,
+      "value": "URL を直接入力"
+    }
+  ],
+  "settings.teamKey.customUrlHint": [
+    {
+      "type": 0,
+      "value": "社内プロキシや別のAIサービスには、OpenAI 互換のURLを入力してください。"
+    }
+  ],
+  "settings.teamKey.customUrlLabel": [
+    {
+      "type": 0,
+      "value": "AIサービスのURL"
+    }
+  ],
+  "settings.teamKey.customUrlPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://api.example.com/v1"
+    }
+  ],
+  "settings.teamKey.formLabel": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを追加"
+    }
+  ],
+  "settings.teamKey.keyHint": [
+    {
+      "type": 0,
+      "value": "保存後はキーの末尾のみ表示されます。入力したキーはチャットや下書きに残りません。"
+    }
+  ],
+  "settings.teamKey.keyRequired": [
+    {
+      "type": 0,
+      "value": "APIキーを貼り付けてください。保存されたキーは再表示できないため毎回入力が必要です。"
+    }
+  ],
+  "settings.teamKey.noPresets": [
+    {
+      "type": 0,
+      "value": "このサーバーはAIサービス一覧を提供していません。AI画面のチームAPIキー設定からURLを入力してください。"
+    }
+  ],
+  "settings.teamKey.providerLegendCard": [
+    {
+      "type": 0,
+      "value": "AIサービス"
+    }
+  ],
+  "settings.teamKey.providerLegendSettings": [
+    {
+      "type": 0,
+      "value": "AIサービス"
+    }
+  ],
+  "settings.teamKey.replaceSaveAndCheck": [
+    {
+      "type": 0,
+      "value": "置き換えて保存・確認"
+    }
+  ],
+  "settings.teamKey.saveAndCheck": [
+    {
+      "type": 0,
+      "value": "保存して確認"
+    }
+  ],
+  "settings.teamKey.saveErrorCleared": [
+    {
+      "type": 1,
+      "value": "error"
+    },
+    {
+      "type": 0,
+      "value": " キーは入力欄から消去されたため、もう一度貼り付けてください。"
+    }
+  ],
+  "settings.teamKey.saving": [
+    {
+      "type": 0,
+      "value": "保存中"
+    }
+  ],
+  "settings.teamKey.unlinkAgentPaused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "settings.teamKey.unlinkAgentWherePaused": [
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": " · 一時停止"
+    }
+  ],
+  "settings.teamKey.unlinkConfirm": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
+  "settings.teamKey.unlinking": [
+    {
+      "type": 0,
+      "value": "解除中"
+    }
+  ],
+  "settings.teamKey.unlinkLegacyNote": [
+    {
+      "type": 0,
+      "value": "内部用の接続のため、同じ方法では再作成できません。解除後は API キーで再接続してください。"
+    }
+  ],
+  "settings.teamKey.unlinkLoading": [
+    {
+      "type": 0,
+      "value": "このキーを使用しているチームエージェントを確認しています。"
+    }
+  ],
+  "settings.teamKey.unlinkLoadingReason": [
+    {
+      "type": 0,
+      "value": "このキーを使っているエージェントを確認してから切断できます。"
+    }
+  ],
+  "settings.teamRoles.hintWithAlwaysOn": [
+    {
+      "type": 1,
+      "value": "hint"
+    },
+    {
+      "type": 1,
+      "value": "alwaysOn"
+    }
+  ],
+  "settings.teamRoles.unavailableWithReason": [
+    {
+      "type": 1,
+      "value": "unavailable"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "settings.terminal.bindingClose": [
     {
       "type": 0,
@@ -9195,10 +13930,696 @@ export const catalog: MessageCatalog = {
       "value": "このデバイスに保存できませんでした。アプリを開き直すとダークに戻ります。"
     }
   ],
+  "settings.themeCard.accentDefault": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "settings.themeCard.accentDescriptionDawnsky": [
+    {
+      "type": 0,
+      "value": "未読表示、メンション、選択リングに使われる色です。メインボタンの色は変わりません。デフォルトは夜明けです。"
+    }
+  ],
+  "settings.themeCard.accentDescriptionOther": [
+    {
+      "type": 0,
+      "value": "未読表示、メンション、選択リングに使われる色です。メインボタンの色は変わりません。デフォルトはこのテーマの色です。"
+    }
+  ],
+  "settings.themeCard.accentLabel": [
+    {
+      "type": 0,
+      "value": "アクセントカラー"
+    }
+  ],
+  "settings.themeCard.accentUnavailableWithFallback": [
+    {
+      "type": 1,
+      "value": "reasons"
+    },
+    {
+      "type": 0,
+      "value": " 選んだアクセントカラーはこのテーマでは使えないため、デフォルトの色で表示しています。"
+    }
+  ],
+  "settings.themeCard.galleryHintDark": [
+    {
+      "type": 0,
+      "value": "ダーク対応のテーマのみ表示しています。ライト専用テーマはライトから選んでください。"
+    }
+  ],
+  "settings.themeCard.galleryHintLight": [
+    {
+      "type": 0,
+      "value": "ライト対応のテーマのみ表示しています。ダーク専用テーマはダークから選んでください。"
+    }
+  ],
+  "settings.themeCard.galleryHintSystem": [
+    {
+      "type": 0,
+      "value": "ライトとダークの両方を持つテーマのみ表示しています。片方のみのテーマはライトまたはダークから選んでください。"
+    }
+  ],
+  "settings.themeCard.modeDark": [
+    {
+      "type": 0,
+      "value": "ダーク"
+    }
+  ],
+  "settings.themeCard.modeHintDark": [
+    {
+      "type": 0,
+      "value": "デバイスの設定にかかわらず、常にダーク表示にします。"
+    }
+  ],
+  "settings.themeCard.modeHintLight": [
+    {
+      "type": 0,
+      "value": "デバイスの設定にかかわらず、常にライト表示にします。"
+    }
+  ],
+  "settings.themeCard.modeHintSystemDark": [
+    {
+      "type": 0,
+      "value": "このデバイスのライト/ダーク設定に従います。現在のシステム設定はダークです。"
+    }
+  ],
+  "settings.themeCard.modeHintSystemLight": [
+    {
+      "type": 0,
+      "value": "このデバイスのライト/ダーク設定に従います。現在のシステム設定はライトです。"
+    }
+  ],
+  "settings.themeCard.modeLabel": [
+    {
+      "type": 0,
+      "value": "カラーモード"
+    }
+  ],
+  "settings.themeCard.modeLight": [
+    {
+      "type": 0,
+      "value": "ライト"
+    }
+  ],
+  "settings.themeCard.modeSystem": [
+    {
+      "type": 0,
+      "value": "システム"
+    }
+  ],
+  "settings.themeCard.previewDescription": [
+    {
+      "type": 0,
+      "value": "選んだテーマ・カラーモード・アクセントカラーでアプリはこのように表示されます。"
+    }
+  ],
+  "settings.themeCard.previewLabel": [
+    {
+      "type": 0,
+      "value": "プレビュー"
+    }
+  ],
+  "settings.themeCard.styleDescription": [
+    {
+      "type": 0,
+      "value": "アプリ全体で使う配色です。ライトとダークの両方を持つテーマはカラーモードに合わせて切り替わります。"
+    }
+  ],
+  "settings.themeCard.styleLabel": [
+    {
+      "type": 0,
+      "value": "テーマスタイル"
+    }
+  ],
+  "settings.themeCard.styleUnavailable": [
+    {
+      "type": 0,
+      "value": "テーマ一覧を読み込めませんでした。アプリを再読み込みすると再取得します。"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "背景は今使っている自分の写真のままにしました。"
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "AIサービスによって確定された請求額です。"
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "エージェントが実行されると、モデル別・エージェント別の費用を確認できます。"
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "AIサービスで未確定の金額があるため、確定額と予想額を分けて表示しています。"
+    }
+  ],
+  "settings.webhook.busyCreateReason": [
+    {
+      "type": 0,
+      "value": "前の操作がまだ完了していません。完了すると続けて作成できます。"
+    }
+  ],
+  "settings.webhook.busyRowReason": [
+    {
+      "type": 0,
+      "value": "前の操作がまだ完了していません。完了するとローテーションや失効を続けられます。"
+    }
+  ],
+  "settings.webhook.channelLabel": [
+    {
+      "type": 0,
+      "value": "受信チャンネル"
+    }
+  ],
+  "settings.webhook.channelNotFound": [
+    {
+      "type": 0,
+      "value": "チャンネルが見つかりません"
+    }
+  ],
+  "settings.webhook.channelRequiredError": [
+    {
+      "type": 0,
+      "value": "先に受信チャンネルを選択してください。"
+    }
+  ],
+  "settings.webhook.copyReceiveUrlAction": [
+    {
+      "type": 0,
+      "value": "受信 URL をコピー"
+    }
+  ],
+  "settings.webhook.copySecretAction": [
+    {
+      "type": 0,
+      "value": "署名シークレットをコピー"
+    }
+  ],
+  "settings.webhook.createAction": [
+    {
+      "type": 0,
+      "value": "URL を作成"
+    }
+  ],
+  "settings.webhook.createSubsectionLine": [
+    {
+      "type": 0,
+      "value": "発行されたシークレットはこの画面を離れると二度と表示できません。"
+    }
+  ],
+  "settings.webhook.emptyDetail": [
+    {
+      "type": 0,
+      "value": "下で受信チャンネルと受信方式を選ぶと受信 URL が発行されます。"
+    }
+  ],
+  "settings.webhook.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "作成済みの URL はまだありません。"
+    }
+  ],
+  "settings.webhook.introLine1": [
+    {
+      "type": 0,
+      "value": "外部サービスからこのワークスペースのチャンネルへ通知を送るための受信 URL を発行します。"
+    }
+  ],
+  "settings.webhook.introLine2": [
+    {
+      "type": 0,
+      "value": "シークレットは発行直後に一度だけ表示されます。サーバーは平文を保存しません。"
+    }
+  ],
+  "settings.webhook.modeLegend": [
+    {
+      "type": 0,
+      "value": "受信方式"
+    }
+  ],
+  "settings.webhook.nameHint": [
+    {
+      "type": 0,
+      "value": "一覧でこの URL を見分けるための名前です。最大 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " 文字。"
+    }
+  ],
+  "settings.webhook.nameLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "settings.webhook.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "デプロイ通知 (GitHub Actions)"
+    }
+  ],
+  "settings.webhook.noAvailableChannels": [
+    {
+      "type": 0,
+      "value": "利用可能なチャンネルがありません"
+    }
+  ],
+  "settings.webhook.noChannelCreateReason": [
+    {
+      "type": 0,
+      "value": "受信できるチャンネルがないためまだ作成できません。チャンネルを1つ作成してからここに戻ってください。"
+    }
+  ],
+  "settings.webhook.operatorOnlyContact": [
+    {
+      "type": 0,
+      "value": "受信 URL が必要な場合は、オーナーまたは管理者に依頼してください。"
+    }
+  ],
+  "settings.webhook.operatorOnlyWho": [
+    {
+      "type": 0,
+      "value": "チャンネルへの受信 URL はオーナーまたは管理者のみが作成・失効できます。"
+    }
+  ],
+  "settings.webhook.receiveUrlLabel": [
+    {
+      "type": 0,
+      "value": "受信 URL"
+    }
+  ],
+  "settings.webhook.revealDoneAction": [
+    {
+      "type": 0,
+      "value": "保存しました"
+    }
+  ],
+  "settings.webhook.revokeAction": [
+    {
+      "type": 0,
+      "value": "失効"
+    }
+  ],
+  "settings.webhook.revoking": [
+    {
+      "type": 0,
+      "value": "失効中"
+    }
+  ],
+  "settings.webhook.rotateConfirmLabel": [
+    {
+      "type": 0,
+      "value": "ローテーション"
+    }
+  ],
+  "settings.webhook.rotateOverlapNote": [
+    {
+      "type": 0,
+      "value": "以前のシークレットは以下の有効期限まで引き続き有効です。それまでに送信側を更新してください。"
+    }
+  ],
+  "settings.webhook.rotateSecretAction": [
+    {
+      "type": 0,
+      "value": "シークレットをローテーション"
+    }
+  ],
+  "settings.webhook.rotating": [
+    {
+      "type": 0,
+      "value": "ローテーション中"
+    }
+  ],
+  "settings.webhook.rowActionAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "settings.webhook.signingSecretLabel": [
+    {
+      "type": 0,
+      "value": "署名シークレット"
+    }
+  ],
+  "settings.webhook.title": [
+    {
+      "type": 0,
+      "value": "Webhook"
+    }
+  ],
+  "settings.workHost.checkingAccount": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "」アカウントを確認しています。"
+    }
+  ],
+  "settings.workHost.copyIdLabel": [
+    {
+      "type": 0,
+      "value": "ホスト ID をコピー"
+    }
+  ],
+  "settings.workHost.copyIdSubject": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 末尾 "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.description": [
+    {
+      "type": 0,
+      "value": "エージェントが実際にコマンドを実行する場所です。デスクトップアプリは設定の「デバイス」からこの Mac を登録し、Linux サーバーの workd デーモンは自動で登録します。オンライン状態はサーバーが判定し、30秒ごとに再読み込みします。ホストキーはそのホストの外には出ません。"
+    }
+  ],
+  "settings.workHost.emptyDetail": [
+    {
+      "type": 0,
+      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは workd デーモンの起動時に自動で登録されます。"
+    }
+  ],
+  "settings.workHost.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "登録されたホストはまだありません。"
+    }
+  ],
+  "settings.workHost.hostIdTail": [
+    {
+      "type": 0,
+      "value": "ID "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "settings.workHost.lastSeenSince": [
+    {
+      "type": 0,
+      "value": "最終接続 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "招待がまだ処理されていないか、ワークスペース管理者に確認してください。"
+    }
+  ],
+  "settings.workHost.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "登録されたホスト一覧はこのワークスペースのメンバーのみ閲覧できます。"
+    }
+  ],
+  "settings.workHost.otherPersonalDesc": [
+    {
+      "type": 0,
+      "value": "他のメンバーの個人ホストです。"
+    }
+  ],
+  "settings.workHost.refreshLabel": [
+    {
+      "type": 0,
+      "value": "登録一覧を再読み込み"
+    }
+  ],
+  "settings.workHost.reloading": [
+    {
+      "type": 0,
+      "value": "再読み込み中"
+    }
+  ],
+  "settings.workHost.revokedCountLabel": [
+    {
+      "type": 0,
+      "value": "、解除済み"
+    }
+  ],
+  "settings.workHost.revokedSince": [
+    {
+      "type": 0,
+      "value": "解除 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.workHost.thisServer": [
+    {
+      "type": 0,
+      "value": "このサーバー"
+    }
+  ],
+  "settings.workHost.title": [
+    {
+      "type": 0,
+      "value": "登録されたホスト"
+    }
+  ],
+  "settings.workHost.usableCountLabel": [
+    {
+      "type": 0,
+      "value": "利用可能"
+    }
+  ],
+  "settings.workTier.cloudTarget": [
+    {
+      "type": 0,
+      "value": "oort Cloud"
+    }
+  ],
+  "settings.workTier.hostsLoadError": [
+    {
+      "type": 0,
+      "value": "登録済みホストを読み込めないため、今は再開先を選べません。しばらくしてから再度確認してください。"
+    }
+  ],
+  "settings.workTier.hostsLoading": [
+    {
+      "type": 0,
+      "value": "登録済みホストを読み込んでいます。一覧が届き次第、再開先を選択できます。"
+    }
+  ],
+  "settings.workTier.inheritedHint": [
+    {
+      "type": 0,
+      "value": "ワークスペース既定値を継承しています。別の値を選んで保存すると自分のポリシーになります。"
+    }
+  ],
+  "settings.workTier.loadPolicyError": [
+    {
+      "type": 0,
+      "value": "ポリシーを読み込めませんでした。既存のセッションはそのまま維持されます。"
+    }
+  ],
+  "settings.workTier.loadWorkspaceError": [
+    {
+      "type": 0,
+      "value": "ワークスペース既定値を読み込めませんでした。"
+    }
+  ],
+  "settings.workTier.memberOnlyContact": [
+    {
+      "type": 0,
+      "value": "招待がまだ処理されていないか、ワークスペース管理者に確認してください。"
+    }
+  ],
+  "settings.workTier.memberOnlyWho": [
+    {
+      "type": 0,
+      "value": "個人ポリシーはこのワークスペースのメンバーのみ閲覧・変更できます。"
+    }
+  ],
+  "settings.workTier.myPolicyTitle": [
+    {
+      "type": 0,
+      "value": "自分のポリシー"
+    }
+  ],
+  "settings.workTier.needsTargetHint": [
+    {
+      "type": 0,
+      "value": "自動再開は再開先を選んでから保存してください。"
+    }
+  ],
+  "settings.workTier.onlyCloudAvailable": [
+    {
+      "type": 0,
+      "value": "選択できる登録済みホストがないため、oort Cloudのみ選択できます。"
+    }
+  ],
+  "settings.workTier.pickTarget": [
+    {
+      "type": 0,
+      "value": "再開先を選択"
+    }
+  ],
+  "settings.workTier.policyDescription": [
+    {
+      "type": 0,
+      "value": "セッションを実行中のホストを失ったときの動作を設定します。すでに実行中のセッションには影響しません。"
+    }
+  ],
+  "settings.workTier.policyTitle": [
+    {
+      "type": 0,
+      "value": "ホスト喪失時の再開"
+    }
+  ],
+  "settings.workTier.reloadPolicy": [
+    {
+      "type": 0,
+      "value": "ポリシーを再読み込み"
+    }
+  ],
+  "settings.workTier.reloadWorkspaceDefaults": [
+    {
+      "type": 0,
+      "value": "既定値を再読み込み"
+    }
+  ],
+  "settings.workTier.resumeTarget": [
+    {
+      "type": 0,
+      "value": "再開先"
+    }
+  ],
+  "settings.workTier.resumeTargetAriaLabel": [
+    {
+      "type": 1,
+      "value": "scopeTitle"
+    },
+    {
+      "type": 0,
+      "value": "の再開先"
+    }
+  ],
+  "settings.workTier.revert": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "settings.workTier.revertAriaLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を元に戻す"
+    }
+  ],
+  "settings.workTier.saveMyPolicy": [
+    {
+      "type": 0,
+      "value": "自分のポリシーを保存"
+    }
+  ],
+  "settings.workTier.saveWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "ワークスペース既定を保存"
+    }
+  ],
+  "settings.workTier.savingHint": [
+    {
+      "type": 0,
+      "value": "ポリシーを保存しています。"
+    }
+  ],
+  "settings.workTier.staleIneligible": [
+    {
+      "type": 0,
+      "value": "現在保存されている再開先はこのポリシーで使用できないホストのため、実行されません。別の再開先を選んで保存してください。"
+    }
+  ],
+  "settings.workTier.staleMissing": [
+    {
+      "type": 0,
+      "value": "現在保存されている再開先が登録一覧にないため、このポリシーは実行されません。別の再開先を選んで保存してください。"
+    }
+  ],
+  "settings.workTier.staleRevoked": [
+    {
+      "type": 0,
+      "value": "現在保存されている再開先は取り消されたホストのため、このポリシーは実行されません。別の再開先を選んで保存してください。"
+    }
+  ],
+  "settings.workTier.unsavedHint": [
+    {
+      "type": 0,
+      "value": "まだ保存されていません。保存ボタンを押すと適用されます。"
+    }
+  ],
+  "settings.workTier.workspaceDefaultDenied": [
+    {
+      "type": 0,
+      "value": "ワークスペース既定値はオーナーまたは管理者のみ閲覧・変更できます。自分のポリシーはその既定値を上書きします。"
+    }
+  ],
+  "settings.workTier.workspaceDefaultDesc": [
+    {
+      "type": 0,
+      "value": "自分のポリシーを設定していないメンバーに適用されます。自分のポリシーは設定の「デバイス」で設定します。"
+    }
+  ],
+  "settings.workTier.workspaceDefaultShortTitle": [
+    {
+      "type": 0,
+      "value": "ワークスペース既定"
+    }
+  ],
+  "settings.workTier.workspaceDefaultTitle": [
+    {
+      "type": 0,
+      "value": "ワークスペース既定の再開ポリシー"
     }
   ],
   "sidebar.action.openChannelList": [

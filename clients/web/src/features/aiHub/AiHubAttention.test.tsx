@@ -211,12 +211,12 @@ describe("AI 개요 맨 위 「챙길 것」 (시안 10 H2, #6742)", () => {
     await waitFor(() => expect(card(el)).toHaveLength(1));
     expect(countChip(el)).toBe("1");
     expect(el.querySelector('[data-testid="ai-hub-attention-title"], #ai-hub-attention-title')?.textContent).toBe(
-      "챙길 것"
+      "확인할 일"
     );
     const band = el.querySelector('[data-testid="ai-hub-attention-summary"]');
     expect(band?.getAttribute("data-inline-banner-tone")).toBe("warn");
-    expect(band?.textContent).toContain("요약에 쓸 AI가 비어 있어요.");
-    expect(band?.textContent).toContain("채널 요약과 팀 기억의 새 요약을 만들지 않아요.");
+    expect(band?.textContent).toContain("요약에 쓸 AI를 아직 고르지 않았어요.");
+    expect(band?.textContent).toContain("채널 요약과 팀 기억 요약을 새로 만들지 않아요.");
     await waitFor(() => expect(bandButtons(band)).toHaveLength(1));
     const pick = bandButtons(band)[0]!;
     expect(pick.textContent).toBe("AI 고르기");
@@ -242,7 +242,7 @@ describe("AI 개요 맨 위 「챙길 것」 (시안 10 H2, #6742)", () => {
     expect(countChip(el)).toBe("1");
     const band = el.querySelector('[data-testid="ai-hub-attention-summary"]');
     expect(band?.querySelectorAll("[data-inline-banner-message]")).toHaveLength(1);
-    expect(band?.textContent).toContain("요약에 쓸 AI가 비어 있어요.");
+    expect(band?.textContent).toContain("요약에 쓸 AI를 아직 고르지 않았어요.");
     expect(bandButtons(band)).toHaveLength(0);
     expect(el.textContent).not.toContain("AI 고르기");
   });

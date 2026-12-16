@@ -82,9 +82,9 @@ describe("memberCandidates", () => {
   it("carries the core line, badge and lock for agents only", () => {
     const rows = memberCandidates(koreanFormatMessage, MEMBERS, "", undefined, VIEWER);
     const byId = new Map(rows.map((row) => [row.id, row]));
-    expect(byId.get("id-intern")?.agent).toEqual({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
+    expect(byId.get("id-intern")?.agent).toEqual({ line: "팀 API 키 · 팀원 누구나", badge: "팀 API 키", locked: false });
     expect(byId.get("id-sj")?.agent).toEqual({
-      line: "지후 님 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐",
+      line: "지후 님의 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐",
       badge: "지후 님만",
       locked: true,
     });
@@ -115,7 +115,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
     expect(options).toHaveLength(4);
     const sj = options.find((o) => o.textContent?.includes("@sj"));
     expect(sj?.querySelector("[data-testid='mention-agent-line']")?.textContent).toBe(
-      "지후 님 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐"
+      "지후 님의 개인 구독 · 지후 님만 부를 수 있어요 · 맥 꺼짐"
     );
     expect(sj?.querySelector("[data-testid='mention-badge']")?.textContent).toBe("지후 님만");
     expect(sj?.querySelector("[data-testid='mention-locked-mark']")).not.toBeNull();

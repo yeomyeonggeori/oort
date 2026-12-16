@@ -15,6 +15,9 @@ import {
   updateAppearance,
 } from "@/design/theme";
 import { paintFor, presetsFor, defaultSignalFor } from "@/design/themes/derived";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AppearanceSection } from "../AppearanceSection";
 import { tileTestId } from "./tileIds";
 
@@ -28,9 +31,11 @@ import { tileTestId } from "./tileIds";
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
+let ko: AppLocale;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
   // 지연 청크의 첫 `import()`는 vite-node가 카탈로그·엔진을 변환하는 동안 느리다. 시험마다 기다리지 않게 미리 데운다.
   await Promise.all([import("./ThemeGallery"), import("./AccentGroup")]);
 }, 60_000);
@@ -86,7 +91,7 @@ function mountOnly(): HTMLElement {
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(createElement(AppearanceSection));
+    mountedRoot?.render(createElement(LocaleProvider, { locale: ko, children: createElement(AppearanceSection) }));
   });
   return host;
 }

@@ -1,5 +1,6 @@
 import { MonitorSmartphone, Users, UserRound, type LucideIcon } from "lucide-react";
-import { SCOPE_LABELS, type SettingsScope } from "../settingsNav";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
+import { settingsScopeLabel, type SettingsScope } from "../settingsNav";
 
 // 범위 칩 (#3578). 「이 설정이 나만 보는 것인가, 이 기기에만 걸리는가, 워크스페이스 전체인가」를
 // 페이지 머리에서 글자로 말한다. 장식 상태점이 아니라 **사실**이다(SKILL §8): 값은
@@ -16,6 +17,7 @@ const ICONS: Record<SettingsScope, LucideIcon> = {
 };
 
 export function ScopeChip({ scope }: { scope: SettingsScope }) {
+  const formatMessage = useFormatMessage();
   const Icon = ICONS[scope];
   return (
     <span
@@ -24,7 +26,7 @@ export function ScopeChip({ scope }: { scope: SettingsScope }) {
       className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-px text-meta text-ink-muted ring-1 ring-line"
     >
       <Icon aria-hidden className="size-3" />
-      {SCOPE_LABELS[scope]}
+      {settingsScopeLabel(scope, { formatMessage })}
     </span>
   );
 }

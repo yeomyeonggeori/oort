@@ -360,11 +360,13 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                   testId="ai-link-row"
                   company={teamKeyCompany(formatMessage, link.baseUrl)}
                   keyText={
-                    configured
-                      ? maskedBearer(link.bearerLast4)
-                      : providerSourceLabel(link.source)
+                    legacy
+                      ? formatMessage("aiHub.teamKeys.legacyKey")
+                      : configured
+                        ? maskedBearer(link.bearerLast4)
+                        : providerSourceLabel(link.source)
                   }
-                  keyMono={configured}
+                  keyMono={configured && !legacy}
                   savedText={configured && link.updatedAtMs ? `${shortDate(link.updatedAtMs)} 저장` : null}
                   badge={formatMessage(AI_TEAM_KEYS_KEYS.firstKeyBadge)}
                   uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
@@ -486,7 +488,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 data-testid="ai-team-keys-form"
               >
                 <h4 id="ai-team-keys-form-title" className="text-body font-bold text-ink">
-                  {configured ? "키 바꾸기" : "팀 AI 키 추가"}
+                  {configured ? "키 바꾸기" : "팀 API 키 추가"}
                 </h4>
                 <TeamKeyForm
                   link={link}

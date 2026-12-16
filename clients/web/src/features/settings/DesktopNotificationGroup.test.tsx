@@ -4,12 +4,6 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  DESKTOP_NOTIFICATION_DEFAULT_DETAIL,
-  DESKTOP_NOTIFICATION_DENIED_MESSAGE,
-  DESKTOP_NOTIFICATION_ENABLE_LABEL,
-  DESKTOP_NOTIFICATION_GRANTED_LABEL,
-  DESKTOP_NOTIFICATION_REQUESTING_LABEL,
-  DESKTOP_NOTIFICATION_UNSUPPORTED_MESSAGE,
   DesktopNotificationGroup,
   DesktopNotificationPermissionPanel,
 } from "./DesktopNotificationGroup";
@@ -48,9 +42,21 @@ let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
 let ko: AppLocale;
+let DESKTOP_NOTIFICATION_DEFAULT_DETAIL: string;
+let DESKTOP_NOTIFICATION_DENIED_MESSAGE: string;
+let DESKTOP_NOTIFICATION_ENABLE_LABEL: string;
+let DESKTOP_NOTIFICATION_GRANTED_LABEL: string;
+let DESKTOP_NOTIFICATION_REQUESTING_LABEL: string;
+let DESKTOP_NOTIFICATION_UNSUPPORTED_MESSAGE: string;
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
+  DESKTOP_NOTIFICATION_DEFAULT_DETAIL = ko.service.formatMessage("settings.desktopNotif.desktopDefaultDetail");
+  DESKTOP_NOTIFICATION_DENIED_MESSAGE = ko.service.formatMessage("settings.desktopNotif.desktopDeniedMessage");
+  DESKTOP_NOTIFICATION_ENABLE_LABEL = ko.service.formatMessage("settings.desktopNotif.enableLabel");
+  DESKTOP_NOTIFICATION_GRANTED_LABEL = ko.service.formatMessage("settings.desktopNotif.grantedLabel");
+  DESKTOP_NOTIFICATION_REQUESTING_LABEL = ko.service.formatMessage("settings.desktopNotif.requestingLabel");
+  DESKTOP_NOTIFICATION_UNSUPPORTED_MESSAGE = ko.service.formatMessage("settings.desktopNotif.desktopUnsupportedMessage");
 });
 
 beforeEach(() => {
@@ -78,7 +84,7 @@ function mount(tree: ReactElement): HTMLElement {
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  act(() => mountedRoot?.render(tree));
+  act(() => mountedRoot?.render(createElement(LocaleProvider, { locale: ko, children: tree })));
   return host;
 }
 
@@ -133,10 +139,13 @@ describe("DesktopNotificationPermissionPanel", () => {
 
     act(() =>
       mountedRoot?.render(
-        createElement(DesktopNotificationPermissionPanel, {
-          permission: "default",
-          requesting: true,
-          onRequest,
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(DesktopNotificationPermissionPanel, {
+            permission: "default",
+            requesting: true,
+            onRequest,
+          }),
         })
       )
     );

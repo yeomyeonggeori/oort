@@ -305,7 +305,7 @@ describe("영어로 켠 「모델과 키」 (#6831)", () => {
       ),
     ];
     expect(texts.filter((text) => text.trim() !== "").length).toBeGreaterThan(10);
-    expect(texts).toContain("Team AI key");
+    expect(texts).toContain("Team API key");
     for (const text of texts) expect(text, text).not.toMatch(/[가-힣]/);
   });
 });
@@ -338,6 +338,25 @@ describe("운영자 화면", () => {
     expect(q("ai-team-add")).toBeNull();
   });
 
+  it("가린 상태로 되살린 옛 OAuth 링크(#7281): 키 칸은 「내부용 · 새로 만들 수 없음」이고 끝자리가 없다", async () => {
+    // #7248 뒤 서버 모양: 종류만 `oauth-openai`, 계정 메타 없음(끝자리가 남아 있어도 보이지 않아야 한다).
+    const refilled = {
+      ...KEY_LINK,
+      baseUrl: "https://chatgpt.com/backend-api/codex",
+      endpointLabel: "ChatGPT",
+      credentialKind: "oauth-openai",
+    };
+    vi.mocked(fetchProviderLink).mockResolvedValue(refilled);
+    koreanMode = true;
+    mount();
+    const row = await until("ai-link-row");
+    expect(row.textContent).toContain("내부용 · 새로 만들 수 없음");
+    expect(row.textContent).toContain("읽기 전용");
+    expect(row.textContent).not.toContain("7c1e");
+    expect(row.textContent).not.toContain("저장된 키 없음");
+    expect(q("ai-link-check")).toBeNull();
+  });
+
   it("끊기: 누르면 이 키로 대답하는 에이전트 이름이 든 확인 창이 뜬다", async () => {
     mount();
     await until("ai-link-row");
@@ -352,8 +371,8 @@ describe("운영자 화면", () => {
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     mount();
     const empty = await until("ai-link-empty");
-    expect(empty.textContent).toContain("아직 팀 AI 키가 없어요");
-    expect(empty.textContent).toContain("모의 응답");
+    expect(empty.textContent).toContain("아직 팀 API 키가 없어요");
+    expect(empty.textContent).toContain("예시 답변");
     expect(q("ai-link-row")).toBeNull();
     expect(host?.textContent).not.toContain("추가 안 됨");
     act(() => q("ai-team-add")?.click());
@@ -373,7 +392,7 @@ describe("비운영자 화면(읽기 전용)", () => {
     await until("ai-default-teamAgent");
     for (const id of OPERATOR_ONLY) expect(q(id) ?? dq(id), id).toBeNull();
     // 서버는 이 사람에게 키를 보여 주지 않는다: 있다 없다를 말하지 않는다.
-    expect(host?.textContent).not.toMatch(/연결됨|추가 안 됨|아직 팀 AI 키가 없어요/);
+    expect(host?.textContent).not.toMatch(/연결됨|추가 안 됨|아직 팀 API 키가 없어요/);
     expect(fetchProviderDefaultAi).not.toHaveBeenCalled();
     expect(fetchProviderChain).not.toHaveBeenCalled();
   });
@@ -382,23 +401,24 @@ describe("비운영자 화면(읽기 전용)", () => {
     koreanMode = true;
     mount();
     await until("operator-notice");
-    expect(q("ai-team-keys-readonly")?.textContent).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 박운영 님에게 요청하세요.");
+    expect(q("ai-team-keys-readonly")?.textContent).toBe("서버 운영자만 팀 API 키 설정을 보고 바꿀 수 있어요. 필요하면 박운영 님에게 요청해 주세요.");
     await rtlWaitFor(() => expect(q("ai-team-keys-request")?.textContent).toBe("박운영 님에게 메시지"));
     await until("ai-defaults-team-foot");
     expect(q("ai-defaults-team-foot")?.getAttribute("data-operator")).toBe("no");
     // 표 이름이 「무엇에 어느 AI를 쓰나」로 바뀌었다: 옛 이름(「기본 AI」)으로 부르지 않는다. 이 시험은 로캘을 올리지 않아 영어 사전으로 읽는다.
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요.");
-    expect(enAiHubCatalog["aiHub.modelsKeys.readOnlyFoot"]).toBe("Team rows are view-only. Only the operator can change them.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 설정은 볼 수만 있어요. 서버 운영자만 바꿀 수 있어요.");
+    expect(enAiHubCatalog["aiHub.modelsKeys.readOnlyFoot"]).toBe("You can view team settings. Only the server operator can change them.");
     expect(q("ai-defaults-team-foot")?.textContent).not.toContain("기본 AI");
   });
 
   it("잠긴 줄은 잠겼다고 말한다: 팀 줄에 자물쇠, 잠긴 내 줄은 「내가 바꿔요」라고 하지 않는다", async () => {
+    koreanMode = true;
     mount();
     await until("ai-default-teamAgent");
     await rtlWaitFor(() => expect(q("ai-default-teamAgent-locked")).not.toBeNull());
     // 팀 키를 읽을 수 없는 사람에게 앱 명령은 고를 수 없는 칸이다.
     expect(q("ai-default-appCommand")?.textContent).not.toContain("내가 바꿔요");
-    expect(q("ai-default-appCommand")?.textContent).toContain("지금은 팀 키만 써요");
+    expect(q("ai-default-appCommand")?.textContent).toContain("지금은 팀 API 키만 써요");
   });
 
   it("개인 줄은 내 것이라 그대로 고를 수 있다(팀 줄과 구별)", async () => {
@@ -419,7 +439,7 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
     await rtlWaitFor(() => expectOne("teamAgent", "present"));
     expectOne("summary", "present");
     expectOne("localTerminal", "present");
-    expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약은 여기서 고를 때까지 만들지 않아요");
+    expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약은 여기서 AI를 고를 때까지 만들지 않아요");
     // 누구를 위한 줄인지는 줄이 속한 묶음 머리가 말한다(시안 10 H4).
     const groupOf = (row: string) =>
       q(`ai-default-${row}`)?.closest<HTMLElement>('section[data-testid^="ai-defaults-group-"]') ?? null;
@@ -432,8 +452,8 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     mount();
     await until("ai-link-empty");
-    await rtlWaitFor(() => expect(q("ai-default-teamAgent-unset")?.textContent).toContain("모의 응답"));
-    expect(q("ai-default-summary-unset")?.textContent).toContain("요약은 쉬고");
+    await rtlWaitFor(() => expect(q("ai-default-teamAgent-unset")?.textContent).toContain("예시 답변"));
+    expect(q("ai-default-summary-unset")?.textContent).toContain("요약은 만들지 않아요");
   });
 });
 
@@ -539,7 +559,7 @@ describe("모델과 키: 카드 차례 · 면 · 키 줄 단추", () => {
     expect(order.indexOf("team-ai-limits")).toBeGreaterThan(2);
     expect(order.indexOf("ai-personal-keys")).toBeGreaterThan(2);
     // 카드 제목 「팀 AI 키」는 그대로(용어집 낱말), 표의 제목은 그 카드 밖이다.
-    expect(q("ai-hub-pane-teamKeys")?.querySelector("h2")?.textContent).toBe("팀 AI 키");
+    expect(q("ai-hub-pane-teamKeys")?.querySelector("h2")?.textContent).toBe("팀 API 키");
     expect(q("ai-hub-pane-teamKeys")?.contains(q("ai-defaults"))).toBe(false);
   });
 

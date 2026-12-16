@@ -134,7 +134,7 @@ export function MailboxList({
                       // 점 없음 + 굵기 + 스크린리더 문장).
                       entry.unread ? "font-semibold text-ink" : "text-ink-muted",
                       // 에이전트 색은 안 읽은 줄에만: 읽은 줄은 사람과 같이 한 단계 물러선다
-                      // (에이전트임은 아바타 모양과 @ 접두가 계속 말한다).
+                      // (에이전트임은 아바타 모양이 계속 말한다).
                       entry.actorIsAgent && entry.unread && "text-agent"
                     )}
                   >

@@ -189,17 +189,17 @@ describe("표", () => {
     const heads = [...document.querySelectorAll("thead th")].map((th) => th.textContent);
     expect(heads).toEqual(["에이전트", "쓰는 AI", "부를 수 있는 사람", "비용", "상태"]);
     expect(document.querySelectorAll("tbody tr")).toHaveLength(6);
-    expect([cell("brain", "김인턴"), cell("callable", "김인턴"), cell("cost", "김인턴")]).toEqual(["팀 AI 키", "누구나", "팀"]);
+    expect([cell("brain", "김인턴"), cell("callable", "김인턴"), cell("cost", "김인턴")]).toEqual(["팀 API 키", "팀원 누구나", "팀"]);
     expect([cell("brain", "지후-codex"), cell("callable", "지후-codex"), cell("status", "지후-codex")]).toEqual(["내 구독", "나만", "내 맥 켜짐"]);
-    expect([cell("brain", "hermes"), cell("cost", "hermes")]).toEqual(["외부 (직접 운영)", "외부 운영자"]);
+    expect([cell("brain", "hermes"), cell("cost", "hermes")]).toEqual(["외부 서비스(직접 운영)", "외부 서비스 운영자"]);
   });
 
-  it("개인 키는 「개인 키 · 나만」이지 구독이 아니다", async () => {
+  it("개인 키는 「개인 API 키 · 나만」이지 구독이 아니다", async () => {
     mount();
     await until("ai-agents-table");
-    expect(cell("brain", "지후-키")).toBe("개인 키");
+    expect(cell("brain", "지후-키")).toBe("개인 API 키");
     expect(cell("callable", "지후-키")).toBe("나만");
-    expect(cell("cost", "지후-키")).toBe("개인 키");
+    expect(cell("cost", "지후-키")).toBe("개인 API 키");
     expect(cell("brain", "지후-키")).not.toContain("구독");
   });
 
@@ -220,7 +220,7 @@ describe("표", () => {
     expect(cell("callable", "서연-codex")).toBe("서연 님만 · 내가 부를 수 없어요");
     expect(q("ai-agent-callable-서연-codex")?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(cell("status", "서연-codex")).toContain("맥 꺼짐");
-    expect(cell("status", "서연-codex")).toContain("팀 키로 대신하지 않아요");
+    expect(cell("status", "서연-codex")).toContain("팀 API 키로 대신 답하지 않아요");
     expect(q("ai-agent-row-지후-codex")?.getAttribute("data-locked")).toBeNull();
   });
 
@@ -317,7 +317,7 @@ describe("에이전트 만들기 2종", () => {
       "available", "available",
     ]);
     expect(q("create-kind-mySubscription")).toBeNull();
-    expect(q("create-kind-team")?.textContent).toContain("팀 AI 키로 답해요");
+    expect(q("create-kind-team")?.textContent).toContain("팀 API 키로 답하고");
     // 시안 10 H6: 고르는 카드 둘 — 아이콘 칸 · 이름 · 한 줄 설명 · › 가 한 단추 안에 있고, 누가 만드는지는 카드 밖의 권한 표시 한 줄이다.
     for (const kind of ["team", "external"]) {
       const option = q(`create-kind-${kind}`) as HTMLElement;
@@ -405,7 +405,7 @@ describe("명부 모양 (시안 10 H6)", () => {
     expect(q("ai-hub-open-agent-list")).toBeNull();
     expect(pane.textContent).not.toContain("에이전트 열기");
     expect([...pane.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
-    expect(q("ai-agents-tagline")?.textContent).toBe("@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요.");
+    expect(q("ai-agents-tagline")?.textContent).toBe("@로 부르는 AI 멤버예요. 에이전트를 누르면 프로필과 이력을 볼 수 있어요.");
   });
 
   it("상태 · 부를 수 있는 사람의 칩은 공용 상태 칩 한 꼴이고(모서리 6 · 알약 0), 얼굴은 대화 화면의 얼굴 부품이다", async () => {

@@ -1,0 +1,321 @@
+import {
+  entryAriaLabel,
+  type MailboxEntry,
+} from '@momo/core/features/inbox/mailbox';
+import {
+  approvalOpensOnCard,
+  relativeLabel,
+  type FeedItem,
+} from '@momo/core/features/inbox/model';
+import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import {
+  mailboxSourceLine,
+  SOURCE_DM_NAMES_MAX,
+} from '@momo/core/features/inbox/source';
+import {AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS} from '@momo/core/features/memory/agentGrantsCopyKeys';
+import {
+  dmPeer,
+  idKey,
+  type Directory,
+} from '@momo/core/features/workspace/directory';
+import {uuidEq, type Channel} from '@momo/core/lib/api';
+import type {LocaleService} from '@momo/core/i18n/context';
+
+import {feedChannelSource, type FeedLeadSpec} from '../../design/feedRowParts';
+import type {FeedBadgeKind} from '../../design/icons/feedRowIcons';
+
+type FormatMessage = LocaleService['formatMessage'];
+
+export interface FeedRowPresentation {
+  title: string;
+  source: string;
+  time: string;
+  preview: string;
+  previewLines: 1 | 2;
+  lead: FeedLeadSpec;
+  badge?: FeedBadgeKind;
+  unread: boolean;
+  chevron: boolean;
+  accessibilityLabel: string;
+}
+
+function firstInitial(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed === '') return '';
+  return Array.from(trimmed)[0] ?? '';
+}
+
+/**
+ * DM 2가지(1:1 상대/나 · 그룹 DM)의 제목 · 출처 · 미리보기 · 얼굴을 정한다(#7511 AC3).
+ *
+ * - 1:1 DM: 마지막 글이 누구 것이든 제목은 상대 이름(`channelLabel`), 출처는 「DM」.
+ *   내 글에만 `inbox.mailbox.previewMine`(「나: …」)을 붙이고 상대 글에는 붙이지 않는다.
+ * - 그룹 DM: 제목은 이름 최대 2개 + 남은 인원 수(`inbox.row.dmGroupTitle`),
+ *   미리보기에는 글쓴이(`inbox.row.previewAuthor` · 내 글이면 `inbox.mailbox.previewMine`).
+ */
+export function formatDmGroupTitle(
+  names: readonly string[],
+  formatMessage: FormatMessage,
+): string {
+  if (names.length <= SOURCE_DM_NAMES_MAX) return names.join(', ');
+  return formatMessage('inbox.row.dmGroupTitle', {
+    names: names.slice(0, SOURCE_DM_NAMES_MAX).join(', '),
+    count: names.length - SOURCE_DM_NAMES_MAX,
+  });
+}
+
+function isGroupDmEntry(entry: MailboxEntry, channel: Channel | undefined): boolean {
+  if (entry.kind !== 'dm') return false;
+  if (entry.source.kind === 'place' && entry.source.place.kind === 'dm') {
+    if (entry.source.place.names.length > 1) return true;
+  }
+  return channel !== undefined && channel.kind === 'dm' && (channel.memberIds ?? []).length > 2;
+}
+
+export function mailboxRowView(input: {
+  entry: MailboxEntry;
+  formatMessage: FormatMessage;
+  directory: Directory;
+  channel?: Channel;
+  selfMemberId: string;
+}): FeedRowPresentation {
+  const {entry, formatMessage, directory, channel, selfMemberId} = input;
+  const isServerPath = entry.itemId !== undefined;
+  const isMine =
+    entry.actorMemberId !== undefined && uuidEq(entry.actorMemberId, selfMemberId);
+  const groupDm = isGroupDmEntry(entry, channel);
+  const dmNames =
+    entry.source.kind === 'place' && entry.source.place.kind === 'dm'
+      ? entry.source.place.names
+      : [];
+
+  let title: string;
+  if (entry.kind === 'dm') {
+    title =
+      groupDm && dmNames.length > 1
+        ? formatDmGroupTitle(dmNames, formatMessage)
+        : entry.channelLabel;
+  } else {
+    title = entry.actor;
+  }
+
+  let source: string;
+  if (entry.kind === 'dm') {
+    source = feedChannelSource({
+      channel: {kind: 'dm'},
+      formatMessage,
+      requester: entry.requester,
+    });
+  } else if (entry.kind === 'task') {
+    const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
+    if (hasPlace) {
+      const place = feedChannelSource({
+        channel,
+        fallbackChannelName: entry.channelLabel,
+        formatMessage,
+      });
+      source = formatMessage(
+        entry.task !== undefined && approvalOpensOnCard(entry.task)
+          ? 'inbox.row.sourceExpressionSet'
+          : 'inbox.row.sourceApproval',
+        {channel: place},
+      );
+    } else {
+      source = mailboxSourceLine(entry.source, formatMessage);
+    }
+  } else {
+    source = mailboxSourceLine(entry.source, formatMessage, entry.requester);
+  }
+
+  let preview = entry.preview;
+  if (entry.kind === 'dm') {
+    if (isMine) {
+      // 구 서버 후퇴 경로(`dmEntry`)는 이미 `previewMine`을 붙였고, 서버 경로는 원문만 싣는다.
+      preview = isServerPath
+        ? formatMessage('inbox.mailbox.previewMine', {text: entry.preview})
+        : entry.preview;
+    } else if (groupDm) {
+      preview = formatMessage('inbox.row.previewAuthor', {
+        author: entry.actor,
+        text: entry.preview,
+      });
+    }
+  }
+
+  let lead: FeedLeadSpec;
+  if (entry.kind === 'task') {
+    if (entry.task !== undefined && approvalOpensOnCard(entry.task)) {
+      lead = {kind: 'tile', icon: 'expression', tone: 'neutral'};
+    } else {
+      lead = {
+        kind: 'tile',
+        icon: 'approval',
+        tone: entry.task?.pending === false ? 'neutral' : 'warn',
+      };
+    }
+  } else if (groupDm) {
+    const otherIds = (channel?.memberIds ?? []).filter(
+      id => idKey(id) !== idKey(selfMemberId),
+    );
+    lead = {
+      kind: 'group',
+      directory,
+      memberIds: otherIds.slice(0, 2),
+      fallbackInitials: dmNames.slice(0, 2).map(firstInitial),
+    };
+  } else if (entry.kind === 'dm') {
+    const peer = channel ? dmPeer(channel, directory, selfMemberId) : null;
+    if (peer !== null) {
+      lead = {kind: 'member', directory, memberId: peer.id};
+    } else if (!isMine && entry.actorMemberId !== undefined) {
+      lead = {kind: 'member', directory, memberId: entry.actorMemberId};
+    } else {
+      lead = {
+        kind: 'fallback',
+        isAgent: entry.actorIsAgent,
+        initial: firstInitial(title),
+      };
+    }
+  } else if (entry.actorMemberId !== undefined) {
+    lead = {kind: 'member', directory, memberId: entry.actorMemberId};
+  } else {
+    lead = {
+      kind: 'fallback',
+      isAgent: entry.actorIsAgent,
+      initial: firstInitial(entry.actor),
+    };
+  }
+
+  const badge: FeedBadgeKind | undefined =
+    entry.kind === 'mention'
+      ? 'mention'
+      : entry.kind === 'reply'
+        ? 'reply'
+        : entry.kind === 'thread'
+          ? 'thread'
+          : undefined;
+
+  // 폰은 서버 · 대체 경로 모두 줄별 안 읽은 수 알약을 쓰지 않으므로(Q7 가 · AC5) 낭독도 점과 일치시킨다.
+  const accessibilityLabel = entryAriaLabel(
+    formatMessage,
+    {...entry, actor: title, preview, unreadCount: 0},
+    source,
+  );
+
+  return {
+    title,
+    source,
+    time: entry.timeLabel,
+    preview,
+    previewLines: 1,
+    lead,
+    badge,
+    unread: entry.unread,
+    chevron: false,
+    accessibilityLabel,
+  };
+}
+
+export function teamMemoryNoticeRowView(input: {
+  notice: TeamMemoryAdminNotice;
+  agentName?: string;
+  nowMs: number;
+  formatMessage: FormatMessage;
+}): FeedRowPresentation {
+  const {notice, agentName, nowMs, formatMessage} = input;
+  const unread = notice.readAtMs === null;
+  const title =
+    notice.kind === 'teammate_call_enabled' && agentName !== undefined
+      ? agentName
+      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
+  const source = formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.source);
+  const preview =
+    notice.kind === 'teammate_call_enabled'
+      ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
+      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.rolloutPreview);
+  const time = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
+  const accessibilityLabel = formatMessage('inbox.mailbox.ariaLabel', {
+    unread: unread ? 'one' : 'none',
+    count: 0,
+    showKind: 'no',
+    kind: '',
+    source,
+    actor: title,
+    time,
+    preview,
+  });
+
+  return {
+    title,
+    source,
+    time,
+    preview,
+    previewLines: 2,
+    lead: {kind: 'tile', icon: 'teamMemory', tone: 'agent'},
+    unread,
+    chevron: true,
+    accessibilityLabel,
+  };
+}
+
+export function feedItemRowView(input: {
+  item: FeedItem;
+  formatMessage: FormatMessage;
+  directory: Directory;
+}): FeedRowPresentation {
+  const {item, formatMessage, directory} = input;
+  const title = item.actor;
+
+  let source: string;
+  let lead: FeedLeadSpec;
+  let badge: FeedBadgeKind | undefined;
+  let preview: string;
+
+  if (item.kind === 'approval') {
+    const expressionSet = approvalOpensOnCard(item);
+    source = formatMessage(
+      expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
+      {channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage})},
+    );
+    lead = expressionSet
+      ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
+      : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
+    const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
+    preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+  } else if (item.kind === 'run') {
+    source = formatMessage('inbox.row.sourceAgent', {
+      channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage}),
+    });
+    lead =
+      item.actorMemberId !== undefined
+        ? {kind: 'member', directory, memberId: item.actorMemberId}
+        : {kind: 'fallback', isAgent: true, initial: firstInitial(title)};
+    badge = 'done';
+    const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
+    preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+  } else {
+    source = feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage});
+    lead =
+      item.actorMemberId !== undefined
+        ? {kind: 'member', directory, memberId: item.actorMemberId}
+        : {kind: 'fallback', isAgent: item.actorIsAgent, initial: firstInitial(title)};
+    badge = 'mention';
+    preview = item.detail ?? item.predicate;
+  }
+
+  const unread = item.kind === 'mention' || item.pending;
+  const accessibilityLabel = `${title} ${item.predicate}. ${item.channelLabel}. ${item.reason}`;
+
+  return {
+    title,
+    source,
+    time: item.timeLabel,
+    preview,
+    previewLines: 1,
+    lead,
+    badge,
+    unread,
+    chevron: false,
+    accessibilityLabel,
+  };
+}

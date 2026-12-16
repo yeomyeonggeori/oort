@@ -1,5 +1,11 @@
 {
   "inbox.source.requested": "{source} · {name} 的请求",
   "inbox.source.requestedSelf": "{source} · 我的请求",
-  "inbox.source.requestedGone": "{source} · 前成员的请求"
+  "inbox.source.requestedGone": "{source} · 前成员的请求",
+  "inbox.row.dmGroupTitle": "{names} 等{count, number}人",
+  "inbox.row.previewAuthor": "{author}: {text}",
+  "inbox.row.sourceApproval": "审批请求 · {channel}",
+  "inbox.row.sourceExpressionSet": "表情包 · {channel}",
+  "inbox.row.sourceAgent": "智能体 · {channel}",
+  "inbox.row.sourceWorkAssigned": "任务 · 指派给我"
 }

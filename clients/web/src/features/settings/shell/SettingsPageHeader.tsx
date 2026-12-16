@@ -1,5 +1,6 @@
 import { forwardRef, type ReactNode } from "react";
-import { SCOPE_LABELS, type SettingsScope } from "../settingsNav";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
+import { settingsScopeLabel, type SettingsScope } from "../settingsNav";
 import { ScopeChip } from "./ScopeChip";
 import { TryOnHeadSlot } from "../appearance/TryOnHeadSlot";
 
@@ -25,6 +26,7 @@ export const SettingsPageHeader = forwardRef<
   { title, description, scope, scopeVisible = true, includeTryOnSlot = true },
   ref
 ) {
+  const formatMessage = useFormatMessage();
   // aria-live: 목록에서 다른 페이지를 고르면 포커스는 목록에 남으므로, 바뀐 제목을
   // 보조기술이 읽게 한다(처음 그릴 때는 읽지 않는다).
   return (
@@ -53,7 +55,7 @@ export const SettingsPageHeader = forwardRef<
       ) : null}
       {scope && !scopeVisible ? (
         <span className="sr-only" data-testid="settings-scope-sr" data-scope={scope}>
-          {SCOPE_LABELS[scope]}
+          {settingsScopeLabel(scope, { formatMessage })}
         </span>
       ) : null}
     </header>

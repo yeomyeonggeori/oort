@@ -67,6 +67,14 @@ function mount(tree: ReactElement): HTMLElement {
   return host;
 }
 
+function mountKorean(): HTMLElement {
+  return mount(
+    <LocaleProvider locale={korean}>
+      <AppearanceSection />
+    </LocaleProvider>
+  );
+}
+
 function pick(host: HTMLElement, testId: string) {
   const input = host.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`);
   expect(input, testId).not.toBeNull();
@@ -111,14 +119,14 @@ describe("AppearanceSection: 색 모드", () => {
         removeEventListener: () => {},
       }));
     stub(true);
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const hint = host.querySelector("#appearance-mode-hint");
     expect(hint?.textContent).toContain("지금 이 기기의 시스템은 다크예요");
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
     mountedHost?.remove();
     stub(false);
-    const again = mount(createElement(AppearanceSection));
+    const again = mountKorean();
     expect(again.querySelector("#appearance-mode-hint")?.textContent).toContain("라이트예요");
     // 고정하면 시스템 문장은 사라지고 고정 문장이 선다.
     pick(again, "theme-choice-dark");
@@ -289,7 +297,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   const storedRecord = () => JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "{}") as Record<string, unknown>;
 
   it("offers the font size as one radio group: 작게 · 기본 · 크게, 기본이 골라져 있다", () => {
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const group = host.querySelector('[data-testid="font-size-choice"]');
     expect(group?.tagName).toBe("FIELDSET");
     const inputs = radios(host, "font-size-choice");
@@ -327,7 +335,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   });
 
   it("offers the density as one radio group: 촘촘하게 · 편하게 · 여유롭게, 편하게가 골라져 있다", () => {
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const group = host.querySelector('[data-testid="density-choice"]');
     expect(group?.tagName).toBe("FIELDSET");
     const inputs = radios(host, "density-choice");
@@ -415,7 +423,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
   });
 
   it("draws the preview text with the timeline's body type, author line and 24-hour clock", () => {
-    const host = mount(createElement(AppearanceSection));
+    const host = mountKorean();
     const preview = host.querySelector('[data-testid="conversation-preview"]')!;
     // 본문 문단은 전부 타임라인 본문 클래스(`leading-relaxed`)를 단다(따로 적은 `<p>`가 아니다).
     const paragraphs = [...preview.querySelectorAll("p")].filter((p) => !p.closest('[data-testid="preview-link-card"]'));

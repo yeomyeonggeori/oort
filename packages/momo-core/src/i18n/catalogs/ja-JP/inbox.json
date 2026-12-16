@@ -1,5 +1,11 @@
 {
   "inbox.source.requested": "{source} · {name}さんの依頼",
   "inbox.source.requestedSelf": "{source} · 自分の依頼",
-  "inbox.source.requestedGone": "{source} · 元メンバーの依頼"
+  "inbox.source.requestedGone": "{source} · 元メンバーの依頼",
+  "inbox.row.dmGroupTitle": "{names} 他{count, number}人",
+  "inbox.row.previewAuthor": "{author}: {text}",
+  "inbox.row.sourceApproval": "承認リクエスト · {channel}",
+  "inbox.row.sourceExpressionSet": "スタンプセット · {channel}",
+  "inbox.row.sourceAgent": "エージェント · {channel}",
+  "inbox.row.sourceWorkAssigned": "タスク · 自分宛て"
 }

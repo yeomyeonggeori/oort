@@ -12,6 +12,9 @@ import { writeAiDefaults } from "@/features/settings/aiDefaultsStore";
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { createLocalSessions, type LocalSessions, type MirrorTerminal } from "./localSessions";
 import { resetDockStateForTest } from "./dockState";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import type { AppLocale } from "@/i18n/localeStore";
 
 // #3010: 새 세션 메뉴의 하네스가 기본 AI 표의 「로컬 터미널 새 세션」 계정으로 뜬다.
 // 계정을 지금 쓸 수 없으면 조용히 다른 계정으로 넘어가지 않고, 표와 같은 문장을
@@ -86,13 +89,19 @@ function q(id: string) {
   return document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 }
 
+let ko: AppLocale;
+
 async function mount(sessions: LocalSessions) {
   unmountSlot = mountSidebarBodySlotForTest();
   host = document.createElement("main");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root?.render(createElement(LocalTerminalDock, { sessions, platform: "mac", presentation: "tab" }));
+    root?.render(
+      <LocaleProvider locale={ko}>
+        <LocalTerminalDock sessions={sessions} platform="mac" presentation="tab" />
+      </LocaleProvider>
+    );
   });
 }
 
@@ -129,8 +138,9 @@ function tableSentence(accounts: AiDefaultsAccount[]): string {
   return resolved.sentence;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   reactAct.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => undefined;

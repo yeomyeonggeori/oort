@@ -1,53 +1,58 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import React, {useEffect, useRef} from 'react';
-import {Animated, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Animated,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../design/atoms';
-import {MENU_ICONS, MENU_ICON_SIZE, type MenuIconName} from '../design/icons';
+import {MENU_ICONS, type MenuIconName} from '../design/icons';
 import {usePalette, useStyles} from '../design/theme';
-import {ds2Radius, type Palette, font} from '../design/tokens';
+import {
+  ds2Radius,
+  font,
+  line,
+  PLUS_MENU_CHROME,
+  SAFE_GUTTER,
+  space,
+  TOUCH_TARGET,
+  type Palette,
+} from '../design/tokens';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {PLUS_LABEL_KEY, SHELL} from './ShellChrome';
+import {PLUS_LABEL_KEY, SHELL, shellGeometry} from './ShellChrome';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
-// + 메뉴 — 탭바 위에 뜨는 작은 팝오버 (DS2-2b #2750).
+// + 메뉴 — + 원 바로 위에 뜨는 작은 팝오버 (#7514 IFS-4, 12-15 확정 시안 P3-M1~M2 · Q15).
 //
-// Buzz처럼 + 버튼에서 가벼운 선택 메뉴를 먼저 열어 생성 흐름의 진입 부담을 줄인다.
-// 이전 FAB 은 누르면 전면 시트가 곧바로 열렸다. 이제 + 는 가벼운 메뉴를 열고, 무거운
-// 일(사람 고르기, 채널 이름 짓기)만 그다음 시트로 간다.
+// ## 사양 표 (12-15 확정 시안 P3-M1 · P3-M2)
 //
-// ## 사양 표 (Buzz IMG_4161, 393pt 환산)
+//   | 항목        | 이전(#2750 · #5329)               | 이 파일 (#7514 IFS-4)                 |
+//   |-------------|-----------------------------------|---------------------------------------|
+//   | 가로        | 좌우 20 전폭 판                   | 기본 폭 236 · 오른쪽 끝을 + 원에 맞춤 |
+//   | + 원과 틈   | 8 (bottom 92)                     | 8 (bottom 92)                         |
+//   | 그릇        | surface · 반경 20 · 패딩 8        | surface · 반경 20 · 패딩 6 · 1px 선   |
+//   | 줄          | 최소 54 · 회색 타일(text 8%) · 틈 8 | 최소 48 · 회색 타일 0 · 틈 0          |
+//   | 눌림        | text 16%                          | surfacePressed                        |
+//   | 아이콘·글자 | 22 · 17 600 · text                | 20 · 16/22 600 · text                 |
+//   | 열림        | 140ms 투명도 + 이동               | 140ms 원 쪽에서 커짐(줄이기면 즉시)   |
 //
-//   | 항목        | Buzz 실측                         | 이 파일                              |
-//   |-------------|-----------------------------------|--------------------------------------|
-//   | 가로        | 좌우 ≈20 여백(폭 ≈354)            | 좌우 20                              |
-//   | 탭바와 틈   | ≈8                                | 8                                    |
-//   | 그릇        | 검정 · 반경 ≈17 · 안 여백 ≈8      | surface · 반경 20(card) · 8          |
-//   | 행          | 높이 ≈60 · 반경 ≈13 · 틈 ≈8       | 최소 54 · 반경 14(row) · 틈 8        |
-//   | 행 채움     | 그릇보다 한 단 밝은 회색          | text(잉크) 8% — 눌림 16%             |
-//   | 아이콘·글자 | ≈21 · 17 semibold · 흰색          | 22 · 17(headline) 600 · text         |
+// ## 색은 고른 테마를 따른다 (#5329 · #7514)
 //
-// ## 색은 고른 테마를 따른다 (#5329)
+// 떠 있는 판은 주 행동 색(`primary`)이 아니라 `surface` + `border`(1px) + `elevationFloat` 다.
+// 각 줄은 회색 타일 없이 `surface` 위에 바로 서고, 눌릴 때만 `surfacePressed` 가 깔린다.
+// 글자와 아이콘은 `text` 다. 옆의 + 원은 주 행동이라 계속 `primary` 다.
 //
-// 처음에는 Buzz 의 검은 그릇을 시안 A 의 잉크 반전(`.a-fab` 의 primary/onPrimary)으로 옮겼다. 라이트에서는
-// Buzz 처럼 어두운 카드였지만, 다크에서는 primary 가 밝은 잉크(`#F1F1F3`)라 어두운 화면 위에 흰 판이 떴다
-// (owner 2026-11-05 피드백: 다크에서 + 메뉴가 너무 밝다, 테마가 안 입혀진 듯하다, 레퍼런스를 그대로 옮긴 것 같다). primary/onPrimary 는
-// **주 행동**(FAB·보내기·주 버튼, `docs/design-system/README.md` §2.2)의 역할이지 떠 있는 판의 역할이 아니다 —
-// 떠 있는 판은 `surface` 다. 그래서 그릇은 `surface`, 행 타일은 `text`(잉크) 8%(탭바 선택 캡슐 `ShellChrome.capsule` 과
-// 같은 8%), 글자·아이콘은 `text`, 그림자는 `elevationFloat` 다. 라이트에서는 밝은 카드, 다크에서는 어두운 카드이고
-// Buzz 에서 잰 치수(폭·반경·행 간격)는 그대로다. 옆의 + 단추(FAB)는 주 행동이라 계속 primary 다 —
-// 다크에서 밝은 원이 어두운 메뉴 옆에 서는 것은 의도다.
+// ## 닫힘과 초점 복귀
 //
-// 행 높이를 60 에서 54 로 줄인 것은 행이 Buzz 의 셋보다 많기 때문이다(최대 넷: 새 DM · 새 채널 · AI · 작업).
-// 54 는 터치 44 를 넉넉히 넘는다.
-//
-// ## 닫힘
-//
-// 바깥(투명 스크림)을 누르면, 행을 고르면, VoiceOver escape(두 손가락 Z)로 닫힌다.
-// 스크림은 보조기술에서 숨는다. `accessibilityViewIsModal` 은 **레이어 뿌리**에
-// 둔다 — iOS 는 그 뷰의 형제를 무시하므로, 뿌리에 있어야 형제인 탭바·+·목록이
-// 가려지고 VoiceOver 가 메뉴 안에 머문다(design-review M1). escape 로 나간다.
+// 바깥(투명 스크림)을 누르면 실행 0회로 닫히고 VoiceOver 초점이 + 로 돌아간다(`AppShell`).
+// 항목을 고르면 닫고 목적지 시트/층을 연다. VoiceOver escape(두 손가락 Z)도 같다.
+// `accessibilityViewIsModal` 은 레이어 뿌리에 두어 메뉴가 열린 동안 형제(탭바·+·목록)를 가린다.
 // =============================================================================
 
 export interface PlusMenuItem {
@@ -58,18 +63,36 @@ export interface PlusMenuItem {
   onPress: () => void;
 }
 
-/** 사양 수치. 시험이 같은 이름을 읽는다. */
-export const PLUS_MENU = {
-  inset: 20,
-  gap: 8,
-  padding: 8,
-  rowGap: 8,
-  rowHeight: 54,
-  iconGap: 14,
-  rowPadding: 16,
-} as const;
+/** 사양 수치. 캡처와 시험이 같은 이름을 읽는다(정본은 `design/tokens.ts` 의 `PLUS_MENU_CHROME`). */
+export const PLUS_MENU = PLUS_MENU_CHROME;
 
-const APPEAR_MS = 140;
+/**
+ * + 메뉴의 화면 좌표 — 렌더 트리와 시험이 같은 식을 읽는다.
+ *
+ * 기본 폭 236pt, 오른쪽 끝을 + 원의 오른쪽 끝(`shellGeometry(w).plusRight`)에 맞춘다.
+ * 390pt에서 `left = 96`, `right = 58`, `bottom = 92`. 창이 좁아도 양옆 최소 여백
+ * (`SAFE_GUTTER` 16) 안에 들어온다.
+ */
+export function plusMenuGeometry(windowWidth: number): {
+  width: number;
+  left: number;
+  right: number;
+  bottom: number;
+} {
+  const maxWidth = Math.max(TOUCH_TARGET, windowWidth - SAFE_GUTTER * 2);
+  const width = Math.min(PLUS_MENU.width, maxWidth);
+  const anchorRight = shellGeometry(windowWidth).plusRight;
+  const left = Math.max(
+    SAFE_GUTTER,
+    Math.min(anchorRight - width, windowWidth - SAFE_GUTTER - width),
+  );
+  return {
+    width,
+    left,
+    right: windowWidth - (left + width),
+    bottom: SHELL.bottom + SHELL.barHeight + PLUS_MENU.gap,
+  };
+}
 
 export function PlusMenu({
   items,
@@ -81,8 +104,14 @@ export function PlusMenu({
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const {width: windowWidth, fontScale} = useWindowDimensions();
+  const frame = plusMenuGeometry(windowWidth);
   const reduceMotion = useReduceMotionRef();
   const appear = useRef(new Animated.Value(0)).current;
+  // 기본 글자(1.0)에서 16/22, 큰 글자(AX5)에서는 상한(1.6)까지 줄 높이도 비례해 잘리지 않는다.
+  const scaledLineHeight = Math.round(
+    line.heading * Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE),
+  );
 
   useEffect(() => {
     if (reduceMotion.current) {
@@ -91,7 +120,7 @@ export function PlusMenu({
     }
     Animated.timing(appear, {
       toValue: 1,
-      duration: APPEAR_MS,
+      duration: PLUS_MENU.appearMs,
       useNativeDriver: true,
     }).start();
   }, [appear, reduceMotion]);
@@ -114,12 +143,21 @@ export function PlusMenu({
         style={[
           styles.menu,
           {
+            width: frame.width,
+            left: frame.left,
+            bottom: frame.bottom,
             opacity: appear,
             transform: [
               {
                 translateY: appear.interpolate({
                   inputRange: [0, 1],
                   outputRange: [8, 0],
+                }),
+              },
+              {
+                scale: appear.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.94, 1],
                 }),
               },
             ],
@@ -141,14 +179,14 @@ export function PlusMenu({
             <Image
               source={MENU_ICONS[item.icon]}
               style={{
-                width: MENU_ICON_SIZE,
-                height: MENU_ICON_SIZE,
+                width: PLUS_MENU.iconSize,
+                height: PLUS_MENU.iconSize,
                 tintColor: palette.text,
               }}
               testID={`plus-menu-${item.key}-icon`}
             />
             <Text
-              style={styles.label}
+              style={[styles.label, {lineHeight: scaledLineHeight}]}
               maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
               numberOfLines={2}>
               {formatMessage(item.labelKey)}
@@ -164,32 +202,28 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     menu: {
       position: 'absolute',
-      left: PLUS_MENU.inset,
-      right: PLUS_MENU.inset,
-      bottom: SHELL.bottom + SHELL.barHeight + PLUS_MENU.gap,
       padding: PLUS_MENU.padding,
-      gap: PLUS_MENU.rowGap,
       borderRadius: ds2Radius.card,
-      // 떠 있는 판은 `surface` 다(위 「색은 고른 테마를 따른다」) — 주 행동 색(`primary`)이 아니다.
+      // 떠 있는 판은 `surface` + 1px `border` + `elevationFloat` 다(P3-M1 · #5329).
       backgroundColor: color.surface,
+      borderWidth: 1,
+      borderColor: color.border,
       boxShadow: color.elevationFloat,
     },
     row: {
       minHeight: PLUS_MENU.rowHeight,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: PLUS_MENU.iconGap,
-      paddingHorizontal: PLUS_MENU.rowPadding,
-      paddingVertical: 8,
+      gap: space.md,
+      paddingHorizontal: space.md,
+      paddingVertical: space.xs,
       borderRadius: ds2Radius.row,
-      // text(잉크) 8%(0x14) — 그릇보다 한 단 떨어진 행 타일. 라이트에서는 살짝 어둡게, 다크에서는 살짝 밝게.
-      backgroundColor: `${color.text}14`,
     },
-    // 눌림은 한 단 더(16%, 0x29).
-    rowPressed: {backgroundColor: `${color.text}29`},
+    rowPressed: {backgroundColor: color.surfacePressed},
     label: {
       flex: 1,
-      fontSize: font.heading,
+      fontSize: font.body,
+      lineHeight: line.heading,
       fontWeight: '600',
       color: color.text,
     },

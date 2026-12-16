@@ -32,6 +32,7 @@ const IDS = vi.hoisted(() => ({
   self: "00000000-0000-7000-8000-000000000101",
   other: "00000000-0000-7000-8000-0000000005d1",
   agent: "00000000-0000-7000-8000-000000000103",
+  listedAgent: "00000000-0000-7000-8000-000000000104",
   channel: "00000000-0000-7000-8000-00000000020a",
   dm: "00000000-0000-7000-8000-00000000020b",
 }));
@@ -96,6 +97,19 @@ vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
           status: "active",
           displayName: "한지후",
           handle: "jihu",
+          channelCount: 1,
+          channelIds: [IDS.channel],
+          capabilities: [],
+          createdAtMs: 0,
+          updatedAtMs: 0,
+        },
+        {
+          id: IDS.listedAgent,
+          workspaceId: IDS.ws,
+          kind: "agent",
+          status: "active",
+          displayName: "김인턴",
+          handle: "kim-intern",
           channelCount: 1,
           channelIds: [IDS.channel],
           capabilities: [],
@@ -738,5 +752,56 @@ describe("도우미 초대 링크 DM의 배너에는 링크가 없다 (#5025)", 
     expect(showNotification).toHaveBeenCalledTimes(1);
     expect(showNotification.mock.calls[0]).toEqual(["한지후", dictionary]);
     expect(JSON.stringify(showNotification.mock.calls)).not.toContain("join?code");
+  });
+});
+
+// =============================================================================
+// #7511 받은함 밖 변화 — 공유 `actorToken` 이 에이전트 표시 이름을 쓰면서 데스크탑 OS 알림
+// 제목도 `@핸들` 이 아닌 표시 이름(「김인턴」)으로 선다.
+// =============================================================================
+
+describe("에이전트 OS 알림 제목은 표시 이름을 쓴다 (#7511)", () => {
+  async function deliver(event: MessageNewEvent): Promise<void> {
+    setDesktopNotificationKind("mention", true, localStorage);
+    setDesktopNotificationKind("approval", true, localStorage);
+    mountRail();
+    await act(async () => {
+      onMessage?.(event);
+      osNotifier().flush();
+      await Promise.resolve();
+    });
+  }
+
+  it("에이전트가 보낸 멘션과 승인 요청 알림 제목이 핸들이 아닌 표시 이름이다", async () => {
+    const base = mentionEvent("019F96A4-E717-7F82-9750-58B2D7D28330");
+    await deliver({
+      ...base,
+      payload: {
+        ...base.payload,
+        author_member_id: IDS.listedAgent,
+        body: "@한지후 배포 체크리스트 확인 부탁해요",
+      },
+    });
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification.mock.calls[0]?.[0]).toBe("김인턴");
+    expect(showNotification.mock.calls[0]?.[0]).not.toContain("@kim-intern");
+
+    showNotification.mockReset();
+    showNotification.mockResolvedValue(true);
+
+    const approvalBase = mentionEvent("019F96A4-E717-7F82-9750-58B2D7D28331");
+    await deliver({
+      ...approvalBase,
+      payload: {
+        ...approvalBase.payload,
+        type: "approval_request",
+        author_member_id: IDS.listedAgent,
+        body: "작업 세션을 종료할까요?",
+        props: { approval_id: "019F8338-025E-7873-93A3-C1FBA9149185" },
+      },
+    });
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification.mock.calls[0]?.[0]).toBe("김인턴");
+    expect(showNotification.mock.calls[0]?.[0]).not.toContain("@kim-intern");
   });
 });

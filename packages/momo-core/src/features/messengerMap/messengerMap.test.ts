@@ -457,7 +457,10 @@ describe("AC 2: drift detection on registry mutation, recovery after rebuild, an
   it("fails against stale map when a screen label changes in settingsNav", () => {
     const file = extractor.REGISTRY_FILES.settingsNav;
     const original = readFileSync(join(REPO_ROOT, file), "utf8");
-    const mutated = original.replace('{ id: "appearance", label: "모양",', '{ id: "appearance", label: "꾸미기",');
+    const mutated = original.replace(
+      '{ id: "appearance", labelKey: "settings.navD.sectionAppearance",',
+      '{ id: "appearance", label: "꾸미기",'
+    );
     expect(mutated).not.toBe(original);
 
     const updated = extractor.generateMessengerMap({
@@ -862,8 +865,8 @@ describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and ind
     const file = extractor.REGISTRY_FILES.settingsNav;
     const original = readFileSync(join(REPO_ROOT, file), "utf8");
     const mutated = `import { IMPORTED_APPEARANCE_ID } from "./externalIds";\n${original.replace(
-      '{ id: "appearance", label: "모양",',
-      '{ id: IMPORTED_APPEARANCE_ID, label: "모양",'
+      '{ id: "appearance", labelKey: "settings.navD.sectionAppearance",',
+      '{ id: IMPORTED_APPEARANCE_ID, labelKey: "settings.navD.sectionAppearance",'
     )}`;
     expect(mutated).not.toBe(original);
 

@@ -152,6 +152,16 @@ function AddBody({
     onSubmit({ harness, label: normalizeProfileLabel(label) });
   };
 
+  const kindChoices = [
+    ["subscription", ADD_KIND_SUBSCRIPTION, ADD_SUBSCRIPTION_LEAD, true],
+    [
+      "api-key",
+      ADD_KIND_API_KEY,
+      ADD_API_KEY_LEAD,
+      onAddApiKey !== undefined,
+    ],
+  ] as const;
+
   return (
     <form
       className="flex min-w-0 flex-col gap-4"
@@ -174,22 +184,7 @@ function AddBody({
         role="radiogroup"
         aria-label={ADD_ACCOUNT_TITLE}
       >
-        {(
-          [
-            [
-              "subscription",
-              ADD_KIND_SUBSCRIPTION,
-              ADD_SUBSCRIPTION_LEAD,
-              true,
-            ],
-            [
-              "api-key",
-              ADD_KIND_API_KEY,
-              ADD_API_KEY_LEAD,
-              onAddApiKey !== undefined,
-            ],
-          ] as const
-        ).map(([id, title, lead, enabled]) => {
+        {kindChoices.map(([id, title, lead, enabled]) => {
           const checked = kind === id;
           return (
             <button
@@ -348,7 +343,7 @@ function AddBody({
               ref={inputRef}
               id={labelId}
               value={label}
-              placeholder="예: 개인, 회사"
+              placeholder={formatMessage("settings.eventSub.subscriptionLabelPlaceholder")}
               maxLength={64}
               autoComplete="off"
               onChange={(event) => setLabel(event.target.value)}
@@ -381,7 +376,7 @@ function AddBody({
           onClick={onCancel}
           data-testid="add-subscription-cancel"
         >
-          취소
+          {formatMessage("common.action.cancel")}
         </Button>
         <Button
           type="submit"

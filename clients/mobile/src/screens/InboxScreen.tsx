@@ -1,4 +1,7 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
+import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {uuidEq, type Channel} from '@momo/core/lib/api';
 import {
   isSurfaceProvided,
   serverSurface,
@@ -6,14 +9,12 @@ import {
 } from '@momo/core/features/capabilities/serverSurfaces';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {
-  entryAriaLabel,
   filterMailbox,
   mailboxCounts,
   mailboxFilterLabelKey,
   type MailboxEntry,
   type MailboxFilter,
 } from '@momo/core/features/inbox/mailbox';
-import {mailboxSourceLine} from '@momo/core/features/inbox/source';
 import {
   agentsFeedPartial,
   approvalOpensOnCard,
@@ -31,7 +32,6 @@ import {
   AccessibilityInfo,
   FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -44,8 +44,9 @@ import {
   Screen,
   ScreenHeader,
 } from '../design/atoms';
+import {FeedChip, FeedChipRow, FeedListRow} from '../design/feedRowParts';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
-import {ds2Radius, font, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
+import {font, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {SET_ID, SET_WORD} from '../features/expressions/setWords';
@@ -53,6 +54,11 @@ import {
   ApprovalDecision,
   decisionReceiptCopy,
 } from '../features/inbox/ApprovalDecision';
+import {
+  feedItemRowView,
+  mailboxRowView,
+  teamMemoryNoticeRowView,
+} from '../features/inbox/inboxRowModel';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
@@ -60,7 +66,14 @@ import {
   useInvalidateMailbox,
   useMailbox,
   useMarkInboxItemRead,
+  useMarkTeamMemoryNoticeRead,
 } from '../features/inbox/useMailbox';
+import {
+  canShowTeamMemoryNoticeEntry,
+  filterVisibleTeamMemoryNotices,
+} from '../features/memory/agentGrantsPhoneModel';
+import {useChannels, useDirectory} from '../features/workspace/queries';
+import {useNow} from '../lib/useNow';
 import {
   useAgentFeed,
   useInvalidateApprovals,
@@ -229,6 +242,7 @@ function mailboxEmptyKeys(
 export default function InboxScreen({
   active = true,
   onOpenConversation,
+  onOpenTeamMemoryGrants,
 }: {
   /**
    * 지금 이 탭이 보이는가 (goal RN-B4d / #1020).
@@ -252,11 +266,21 @@ export default function InboxScreen({
     title: string,
     anchor?: {messageId: string; seq: number},
   ) => void;
+  /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
+  onOpenTeamMemoryGrants?: () => void;
 }): React.JSX.Element {
   // 셸 안의 탭이면 바닥 위에 투명하게 서고, 목록 끝을 탭바만큼 비운다(ADR-0189 D1).
   const clearance = useTabBarClearance();
   const styles = useStyles(buildStyles);
-  const {member} = useSession();
+  const {member, workspaceId} = useSession();
+  const directoryQuery = useDirectory(workspaceId);
+  const channelsQuery = useChannels(workspaceId);
+  const allChannels = useMemo(
+    () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
+    [channelsQuery.groups],
+  );
+  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
+  const nowMs = useNow();
 
   const availableFilters = useMemo(
     () => availableInboxFilters(surface => isSurfaceProvided(surface)),
@@ -310,6 +334,7 @@ export default function InboxScreen({
     [mailbox.source, availableFilters],
   );
   const markItemRead = useMarkInboxItemRead();
+  const markTeamMemoryNoticeRead = useMarkTeamMemoryNoticeRead();
   const mailboxCount = useMemo(
     () => mailboxCounts(mailbox.entries),
     [mailbox.entries],
@@ -317,6 +342,23 @@ export default function InboxScreen({
   const mailboxShown = useMemo(
     () => (mailboxActive ? filterMailbox(mailbox.entries, tab) : []),
     [mailbox.entries, mailboxActive, tab],
+  );
+  const canShowTeamMemoryEntry = canShowTeamMemoryNoticeEntry({
+    teamMemoryProvided: isSurfaceProvided('teamMemory'),
+    directoryReady: !directoryQuery.isPending,
+    role: viewerRole,
+    hasHandler: onOpenTeamMemoryGrants !== undefined,
+  });
+  const visibleTeamMemoryNotices = useMemo(
+    () =>
+      mailboxActive
+        ? filterVisibleTeamMemoryNotices(
+            mailbox.teamMemoryNotices,
+            tab,
+            canShowTeamMemoryEntry,
+          )
+        : [],
+    [mailboxActive, mailbox.teamMemoryNotices, tab, canShowTeamMemoryEntry],
   );
 
   const feed: Feed =
@@ -525,56 +567,35 @@ export default function InboxScreen({
         active={active}
       />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityRole="tablist"
-        accessibilityLabel={formatMessage('inbox.filter.tabsLabel')}
-        style={styles.tabsScroll}
-        contentContainerStyle={styles.tabs}>
-        {tabs.map(value => (
-          <Pressable
-            key={value}
-            accessibilityRole="tab"
-            accessibilityState={{selected: value === tab}}
-            accessibilityLabel={
-              chipCount(value) > 0
-                ? formatMessage('inbox.filter.tabWithCount', {
-                    label: formatMessage(tabLabelKey(value)),
-                    count: chipCount(value),
-                  })
-                : formatMessage(tabLabelKey(value))
-            }
-            onPress={() => {
-              // 이미 고른 칩을 다시 누르는 것은 값이 넘어가는 것이 아니다.
-              if (value !== tab) haptics.selection();
-              setTab(value);
-            }}
-            style={({pressed}) => [
-              styles.tab,
-              value === tab && styles.tabActive,
-              pressed && styles.pressed,
-            ]}
-            testID={`inbox-tab-${value}`}>
-            <View style={styles.tabInner}>
-              <Text
-                style={[styles.tabLabel, value === tab && styles.tabLabelActive]}>
-                {formatMessage(tabLabelKey(value))}
-              </Text>
-              {chipCount(value) > 0 ? (
-                <View style={styles.tabCount} testID={`inbox-tab-count-${value}`}>
-                  <Text
-                    style={styles.tabCountLabel}
-                    importantForAccessibility="no"
-                    accessibilityElementsHidden>
-                    {chipCount(value) > 99 ? '99+' : String(chipCount(value))}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <FeedChipRow
+        scrollable
+        accessibilityLabel={formatMessage('inbox.filter.tabsLabel')}>
+        {tabs.map(value => {
+          const count = chipCount(value);
+          const label = formatMessage(tabLabelKey(value));
+          return (
+            <FeedChip
+              key={value}
+              label={label}
+              count={count}
+              selected={value === tab}
+              accessibilityRole="tab"
+              accessibilityLabel={
+                count > 0
+                  ? formatMessage('inbox.filter.tabWithCount', {label, count})
+                  : label
+              }
+              onPress={() => {
+                // 이미 고른 칩을 다시 누르는 것은 값이 넘어가는 것이 아니다.
+                if (value !== tab) haptics.selection();
+                setTab(value);
+              }}
+              testID={`inbox-tab-${value}`}
+              countTestID={`inbox-tab-count-${value}`}
+            />
+          );
+        })}
+      </FeedChipRow>
 
       {!approvalsProvided ? (
         <NoticeBlock
@@ -630,15 +651,15 @@ export default function InboxScreen({
       {mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
-        mailbox.isLoading && mailboxShown.length === 0 ? (
+        mailbox.isLoading && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
           <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : mailbox.error && mailboxShown.length === 0 ? (
+        ) : mailbox.error && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={mailbox.refetch}
             testID="inbox-error"
           />
-        ) : mailboxShown.length === 0 ? (
+        ) : mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 ? (
           <EmptyState
             headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
             detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
@@ -650,9 +671,34 @@ export default function InboxScreen({
           <FlatList
             data={mailboxShown}
             keyExtractor={entry => entry.key}
+            ListHeaderComponent={
+              visibleTeamMemoryNotices.length > 0 ? (
+                <>
+                  {visibleTeamMemoryNotices.map(item => (
+                    <TeamMemoryNoticeRow
+                      key={item.id}
+                      notice={item}
+                      agentName={
+                        item.agentMemberId !== undefined
+                          ? memberFor(directoryQuery.directory, item.agentMemberId)?.displayName
+                          : undefined
+                      }
+                      nowMs={nowMs}
+                      onPress={() => {
+                        markTeamMemoryNoticeRead(item);
+                        onOpenTeamMemoryGrants?.();
+                      }}
+                    />
+                  ))}
+                </>
+              ) : null
+            }
             renderItem={({item}) => (
               <MailboxRow
                 entry={item}
+                directory={directoryQuery.directory}
+                channel={allChannels.find(candidate => uuidEq(candidate.id, item.channelId))}
+                selfMemberId={member.id}
                 onPress={() => {
                   markItemRead(item);
                   onOpenConversation(item.channelId, item.channelLabel);
@@ -720,6 +766,7 @@ export default function InboxScreen({
           renderItem={({item}) => (
             <FeedRow
               item={item}
+              directory={directoryQuery.directory}
               busy={
                 marking.isPending &&
                 marking.variables?.channelId === item.channelId &&
@@ -746,264 +793,183 @@ export default function InboxScreen({
 }
 
 /**
- * 메일함의 한 줄 (#3663): 보낸 이 · 시각 / 출처 / 미리보기 · 안 읽음 점.
- * 문장은 core가 지었다 — 이 컴포넌트는 그리기만 한다. 출처 한 줄(#5696)은 웹과 같은 코어 판정
- * (`mailboxSourceLine`)이고 한 줄로 접혀 줄 높이가 출처에 따라 달라지지 않는다. 안 읽음은 점만이 아니라
- * 굵은 보낸 이와 접근성 레이블의 「안 읽음」으로도 말한다.
+ * 메일함의 한 줄 (#3663 · #7511): 공용 `FeedListRow` 로 얼굴 44 · 이름 · 출처 · 시각 / 미리보기 · 안 읽음 점을 그린다.
+ * 문장과 DM 판정은 `inboxRowModel` 이 짓고, 이 컴포넌트는 그리기만 한다.
  */
 function MailboxRow({
   entry,
+  directory,
+  channel,
+  selfMemberId,
   onPress,
 }: {
   entry: MailboxEntry;
+  directory: Directory;
+  channel?: Channel;
+  selfMemberId: string;
   onPress: () => void;
 }): React.JSX.Element {
-  const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const sourceLine = mailboxSourceLine(entry.source, formatMessage);
+  const view = mailboxRowView({
+    entry,
+    formatMessage,
+    directory,
+    channel,
+    selfMemberId,
+  });
   return (
-    <View style={styles.rowShell} testID={`mailbox-row-${entry.key}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={entryAriaLabel(formatMessage, entry, sourceLine)}
+    <View testID={`mailbox-row-${entry.key}`}>
+      <FeedListRow
+        lead={view.lead}
+        badge={view.badge}
+        title={view.title}
+        source={view.source}
+        time={view.time}
+        preview={view.preview}
+        previewLines={view.previewLines}
+        unread={view.unread}
+        chevron={view.chevron}
         onPress={onPress}
-        style={({pressed}) => [styles.mailRow, pressed && styles.pressed]}>
-        <View style={styles.rowHead}>
-          <Text
-            style={[
-              entry.actorIsAgent ? styles.actorAgent : styles.actor,
-              styles.mailActor,
-              entry.unread ? styles.mailUnreadActor : styles.mailReadActor,
-            ]}
-            numberOfLines={1}>
-            {entry.actor}
-          </Text>
-          <Text style={styles.time}>{entry.timeLabel}</Text>
-        </View>
-        <Text
-          style={styles.mailSource}
-          numberOfLines={1}
-          testID={`mailbox-source-${entry.key}`}>
-          {sourceLine}
-        </Text>
-        <View style={styles.mailPreviewLine}>
-          <Text
-            style={[styles.mailPreview, entry.unread && styles.mailPreviewUnread]}
-            numberOfLines={2}>
-            {entry.preview}
-          </Text>
-          {entry.unread ? (
-            <View style={styles.unreadDot} testID={`mailbox-unread-${entry.key}`} />
-          ) : null}
-        </View>
-      </Pressable>
+        accessibilityLabel={view.accessibilityLabel}
+        titleTestID={`mailbox-title-${entry.key}`}
+        sourceTestID={`mailbox-source-${entry.key}`}
+        previewTestID={`mailbox-preview-${entry.key}`}
+        unreadTestID={`mailbox-unread-${entry.key}`}
+      />
     </View>
   );
 }
 
 /**
- * One row = one sentence, and the core wrote all of it.
- *
- * `actor` is a separate field from `predicate` on purpose (see `FeedItem`): the
- * agent identity colour applies to the actor token alone, and a Korean subject
- * particle after an arbitrary handle would have to be guessed. So the two are
- * rendered as two `Text` runs in one line rather than concatenated.
+ * 팀 기억 관리자 알림 줄 (장면 G6 ①, #7411 · #7511).
+ * 워크스페이스 관리자에게만 보이며, 누르면 읽음 처리 후 허용 목록 페이지를 연다.
+ */
+function TeamMemoryNoticeRow({
+  notice,
+  agentName,
+  nowMs,
+  onPress,
+}: {
+  notice: TeamMemoryAdminNotice;
+  agentName?: string;
+  nowMs: number;
+  onPress: () => void;
+}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  const view = teamMemoryNoticeRowView({
+    notice,
+    agentName,
+    nowMs,
+    formatMessage,
+  });
+  return (
+    <View testID={`team-memory-notice-row-${notice.id}`}>
+      <FeedListRow
+        lead={view.lead}
+        title={view.title}
+        source={view.source}
+        time={view.time}
+        preview={view.preview}
+        previewLines={view.previewLines}
+        unread={view.unread}
+        chevron={view.chevron}
+        onPress={onPress}
+        accessibilityLabel={view.accessibilityLabel}
+        testID={`team-memory-notice-press-${notice.id}`}
+        sourceTestID={`team-memory-notice-source-${notice.id}`}
+        previewTestID={`team-memory-notice-preview-${notice.id}`}
+        unreadTestID={`team-memory-notice-unread-${notice.id}`}
+      />
+    </View>
+  );
+}
+
+/**
+ * 원장 보기(결정 대기 · 멘션 · 에이전트)의 한 줄 (#7511).
+ * `FeedListRow` 의 단추 슬롯과 보조 문구 슬롯에 결정 컨트롤과 안전 안내를 얹는다.
  */
 function FeedRow({
   item,
+  directory,
   busy,
   onPress,
   onMarkRead,
   decision,
 }: {
   item: FeedItem;
+  directory: Directory;
   busy: boolean;
   onPress: () => void;
   onMarkRead?: () => void;
-  /**
-   * 결정 컨트롤(또는 그 자리에 놓일 한 문장). 행이 짓지 않고 받아 온다 — 무엇을
-   * 붙일지는 탭·서버 제공 여부·연결 상태가 정하고, 그 셋 다 행이 모르는 것이다.
-   *
-   * 행 본문 **바깥**에 놓인다. Pressable 안의 Pressable은 iOS에서 바깥쪽이 탭을
-   * 삼키기도 하고, 무엇보다 이 컨트롤을 누르는 것은 대화를 여는 것과 다른 일이다.
-   */
   decision?: React.ReactNode;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
-  return (
-    <View style={styles.rowShell} testID={`feed-row-${item.key}`}>
-      <View style={styles.row}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${item.actor} ${item.predicate}. ${item.channelLabel}. ${item.reason}`}
-          onPress={onPress}
-          style={({pressed}) => [styles.rowBody, pressed && styles.pressed]}>
-          <View style={styles.rowHead}>
-            <Text style={styles.sentence} numberOfLines={2}>
-              <Text style={item.actorIsAgent ? styles.actorAgent : styles.actor}>
-                {item.actor}
-              </Text>
-              <Text style={styles.predicate}> {item.predicate}</Text>
-            </Text>
-            {item.timeLabel !== '' ? (
-              <Text style={styles.time}>{item.timeLabel}</Text>
-            ) : null}
-          </View>
+  const view = feedItemRowView({item, formatMessage, directory});
 
-          {item.detail ? (
-            <Text style={styles.detail} numberOfLines={3} ellipsizeMode="tail">
-              {item.detail}
-            </Text>
-          ) : null}
-
-          <View style={styles.metaLine}>
-            <Text style={styles.channel} numberOfLines={1}>
-              {item.channelLabel}
-            </Text>
-            {item.outcome ? (
-              <Text style={[styles.outcome, outcomeStyle(styles, item.outcomeTone)]}>
-                → {item.outcome}
-              </Text>
-            ) : null}
-            {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
-          </View>
-
-          {item.managedBy ? (
-            <Text style={styles.managed}>{formatMessage('inbox.approval.phoneManagedBy', {name: item.managedBy})}</Text>
-          ) : null}
-        </Pressable>
-
-        {onMarkRead ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={formatMessage('inbox.mention.phoneMarkReadAccessible', {channel: item.channelLabel})}
-            disabled={busy}
-            onPress={onMarkRead}
-            style={({pressed}) => [styles.markRead, pressed && styles.pressed]}
-            testID={`mark-read-${item.key}`}>
-            <Text style={styles.markReadLabel}>{busy ? '…' : formatMessage('inbox.mention.phoneMarkRead')}</Text>
-          </Pressable>
+  const footnote =
+    item.note || item.managedBy ? (
+      <View style={styles.footnoteGroup}>
+        {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+        {item.managedBy ? (
+          <Text style={styles.managed}>
+            {formatMessage('inbox.approval.phoneManagedBy', {name: item.managedBy})}
+          </Text>
         ) : null}
       </View>
+    ) : undefined;
 
-      {decision ? <View style={styles.decision}>{decision}</View> : null}
+  const trailingAction = onMarkRead ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={formatMessage('inbox.mention.phoneMarkReadAccessible', {channel: item.channelLabel})}
+      disabled={busy}
+      onPress={onMarkRead}
+      style={({pressed}) => [styles.markRead, pressed && styles.pressed]}
+      testID={`mark-read-${item.key}`}>
+      <Text style={styles.markReadLabel}>
+        {busy ? '…' : formatMessage('inbox.mention.phoneMarkRead')}
+      </Text>
+    </Pressable>
+  ) : undefined;
+
+  return (
+    <View testID={`feed-row-${item.key}`}>
+      <FeedListRow
+        lead={view.lead}
+        badge={view.badge}
+        title={view.title}
+        source={view.source}
+        time={view.time}
+        preview={view.preview}
+        previewLines={view.previewLines}
+        unread={view.unread}
+        chevron={view.chevron}
+        footnote={footnote}
+        actions={decision}
+        trailingAction={trailingAction}
+        onPress={onPress}
+        accessibilityLabel={view.accessibilityLabel}
+      />
     </View>
   );
 }
 
-/**
- * 결말 한 낱말의 잉크. 스타일시트를 **인자로** 받는다 (U2).
- *
- * 이 함수는 컴포넌트가 아니라서 훅을 부를 수 없고, 모듈 상수 `styles` 를 닫아
- * 잡던 옛 모양은 스킴이 둘이 된 순간 「언제나 다크의 그 색」을 뜻하게 된다.
- * 고르는 일은 부르는 쪽(`FeedRow`)이 이미 하고 있으므로, 고른 것을 넘긴다.
- */
-function outcomeStyle(
-  styles: ReturnType<typeof buildStyles>,
-  tone: FeedItem['outcomeTone'],
-) {
-  if (tone === 'ok') return styles.outcomeOk;
-  if (tone === 'danger') return styles.outcomeDanger;
-  if (tone === 'warn') return styles.outcomeWarn;
-  return styles.outcomeMuted;
-}
-
 const buildStyles = (color: Palette) => StyleSheet.create({
-  tabsScroll: {flexGrow: 0},
-  tabs: {
-    flexDirection: 'row',
-    gap: space.sm,
-    paddingHorizontal: SAFE_GUTTER,
-    paddingVertical: space.sm,
-  },
-  mailRow: {
-    minHeight: TOUCH_TARGET,
-    paddingHorizontal: SAFE_GUTTER,
-    paddingVertical: space.md,
-    gap: space.xs,
-  },
-  mailActor: {flex: 1, fontSize: font.label},
-  // 출처 줄(#5696)은 「어디서 온 글인가」를 말하는 둘째 줄이라 둘째 등급 글자색이다(셋째 등급은 본문 AA를 노리지 않는다:
-  // 밝게 3.76 · 어둡게 3.89 → textMuted 밝게 5.25~6.61 · 어둡게 6.14~7.25). 크기·한 줄 말줄임은 그대로다.
-  mailSource: {fontSize: font.meta, color: color.textMuted, flexShrink: 1},
-  mailUnreadActor: {fontWeight: '700'},
-  // 읽은 항목은 목록에 남되 한 단계 물러선다(점 없음 + 굵기 + 접근성 문장으로도 말한다).
-  mailReadActor: {color: color.textMuted},
   loadMore: {
     minHeight: TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadMoreLabel: {fontSize: font.label, color: color.textMuted},
-  mailPreviewLine: {flexDirection: 'row', alignItems: 'center', gap: space.sm},
-  mailPreview: {flex: 1, fontSize: font.label, color: color.textMuted, lineHeight: line.label},
-  mailPreviewUnread: {color: color.text},
-  unreadDot: {width: 8, height: 8, borderRadius: ds2Radius.pill, backgroundColor: color.accent},
   capped: {
     fontSize: font.meta,
     color: color.textFaint,
     paddingHorizontal: SAFE_GUTTER,
     paddingVertical: space.md,
   },
-  tab: {
-    minHeight: TOUCH_TARGET,
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
-  tabActive: {backgroundColor: color.surface, borderColor: color.accent},
-  tabInner: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
-  // 탭바 알약과 같은 잉크 알약 — 같은 수를 같은 모양으로 말한다.
-  tabCount: {
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: space.xs,
-    borderRadius: ds2Radius.badge,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.primary,
-  },
-  tabCountLabel: {fontSize: font.caption, fontWeight: '700', color: color.onPrimary},
-  tabLabel: {fontSize: font.label, color: color.textMuted},
-  tabLabelActive: {color: color.text, fontWeight: '600'},
   listContent: {paddingBottom: space.lg, ...PULL_FILL},
-  rowShell: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.border,
-  },
-  row: {flexDirection: 'row', alignItems: 'flex-start'},
-  decision: {paddingHorizontal: SAFE_GUTTER},
-  rowBody: {
-    flex: 1,
-    minHeight: TOUCH_TARGET,
-    paddingHorizontal: SAFE_GUTTER,
-    paddingVertical: space.md,
-    gap: space.xs,
-  },
-  rowHead: {flexDirection: 'row', alignItems: 'flex-start', gap: space.sm},
-  sentence: {flex: 1, fontSize: font.label, lineHeight: 20},
-  actor: {color: color.text, fontWeight: '600'},
-  actorAgent: {color: color.agent, fontWeight: '600'},
-  predicate: {color: color.text},
-  time: {fontSize: font.meta, color: color.textFaint},
-  detail: {
-    fontSize: font.meta,
-    color: color.textMuted,
-    lineHeight: 18,
-    paddingLeft: space.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: color.border,
-  },
-  metaLine: {flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap'},
-  channel: {fontSize: font.meta, color: color.textFaint, flexShrink: 1},
-  outcome: {fontSize: font.meta, fontWeight: '600'},
-  outcomeOk: {color: color.ok},
-  outcomeDanger: {color: color.danger},
-  outcomeWarn: {color: color.warn},
-  outcomeMuted: {color: color.textFaint},
+  footnoteGroup: {gap: space.xs},
   note: {fontSize: font.meta, color: color.warn},
   managed: {fontSize: font.meta, color: color.textFaint},
   receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
@@ -1022,13 +988,11 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   markRead: {
     minWidth: TOUCH_TARGET,
     minHeight: TOUCH_TARGET,
-    marginTop: space.sm,
-    marginRight: space.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: color.border,
+    borderRadius: radius.pill,
+    backgroundColor: color.surfaceMuted,
+    paddingHorizontal: space.md,
   },
   markReadLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
   pressed: {backgroundColor: color.surfacePressed},

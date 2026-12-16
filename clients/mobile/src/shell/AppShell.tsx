@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Animated, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, findNodeHandle, StyleSheet, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
 import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
@@ -65,6 +65,7 @@ import InboxScreen from '../screens/InboxScreen';
 import SearchScreen from '../screens/SearchScreen';
 import {recentsScope, rememberConversation} from '../features/search/searchRecents';
 import SettingsScreen from '../screens/SettingsScreen';
+import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
@@ -204,6 +205,11 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
+  // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
+  const plusButtonRef = useRef<View>(null);
+  const wasMenuOpenRef = useRef(false);
+  const menuPickedRef = useRef(false);
+  const menuTabRef = useRef<Tab>(nav.tab);
   // 채널을 만든 직후 잇는 「멤버 추가」 시트(#5784, 공개·비공개). 새 채널 시트가 iOS 에서 다 내려간 뒤 새 채널로 들어가고 그 위에 선다.
   const [addMembersTo, setAddMembersTo] = useState<ChannelMemberAddTarget | null>(null);
   const closeAddMembers = useCallback(() => setAddMembersTo(null), []);
@@ -289,13 +295,11 @@ export function Shell({
     (initialQuery?: string) => dispatch({type: 'openSearch', initialQuery}),
     [],
   );
-  // 탭 하나를 고른다 — 탭바와 검색 탭의 X 가 같은 길이다. + 메뉴가 열려 있었다면 함께 접는다.
+  // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
     dispatch({type: 'selectTab', tab});
   }, []);
-  // 검색 탭의 X 가 입력이 비어 있을 때 부른다(#5365): 탭 구조는 그대로 두고 처음 탭(홈)으로 돌려보낸다.
-  const onCloseSearch = useCallback(() => selectTab(INITIAL_NAV.tab), [selectTab]);
   const onOpenAgentList = useCallback(
     () => dispatch({type: 'openAgentList'}),
     [],
@@ -322,6 +326,10 @@ export function Shell({
   const onOpenSettings = useCallback(() => {
     setSettingsEntry(undefined);
     dispatch({type: 'openSettings'});
+  }, []);
+  // 인박스 알림 줄 → 「팀 기억 허용」 모달 페이지(#7411).
+  const onOpenTeamMemoryGrants = useCallback(() => {
+    dispatch({type: 'openTeamMemoryGrants'});
   }, []);
   // 대화 안의 내 프로필 시트의 「설정 열기」(#4319). 설정 층은 대화 층 **밑**에 그려지므로 대화와 그 밑의 층을 걷고 연다(`navReducer`).
   const onOpenSettingsFromConversation = useCallback(() => {
@@ -399,7 +407,10 @@ export function Shell({
         icon: 'dm',
         labelKey: 'sidebar.newDm.title',
         hintKey: 'sidebar.plus.newDmHint',
-        onPress: () => setCreate('dm'),
+        onPress: () => {
+          menuPickedRef.current = true;
+          setCreate('dm');
+        },
       },
     ];
     if (canCreateChannel) {
@@ -408,7 +419,10 @@ export function Shell({
         icon: 'channel',
         labelKey: 'channels.create.phoneTitle',
         hintKey: 'sidebar.plus.newChannelHint',
-        onPress: () => setCreate('channel'),
+        onPress: () => {
+          menuPickedRef.current = true;
+          setCreate('channel');
+        },
       });
     }
     // 에이전트 부르기 · 작업 맡기기 · 내 맥에 물어보기는 「AI」 시트 하나로 모였다(N10 #3598).
@@ -420,6 +434,7 @@ export function Shell({
       labelKey: 'sidebar.ai.title',
       hintKey: 'sidebar.plus.aiHint',
       onPress: () => {
+        menuPickedRef.current = true;
         haptics.light();
         setAi(true);
       },
@@ -433,7 +448,10 @@ export function Shell({
       key: 'work',
       icon: 'work',
       ...workMenuEntry(WORK_ITEMS_LEDGER_ENABLED),
-      onPress: () => dispatch({type: 'openWorkList'}),
+      onPress: () => {
+        menuPickedRef.current = true;
+        dispatch({type: 'openWorkList'});
+      },
     });
     return items;
   }, [canCreateChannel]);
@@ -450,10 +468,24 @@ export function Shell({
     nav.apps !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
-    nav.channelPreview !== null;
+    nav.channelPreview !== null ||
+    nav.teamMemoryGrants;
   // 설정 위에 다른 층이 얹히면(알림 입구 등) 설정은 더 이상 VoiceOver 의 모달 경계가 아니다.
   const settingsOnTop =
     nav.settings &&
+    nav.conversation === null &&
+    !nav.agentList &&
+    nav.agent === null &&
+    !nav.workList &&
+    nav.workSession === null &&
+    nav.workItem === null &&
+    nav.hosted === null &&
+    nav.apps === null &&
+    nav.channelBrowse === null &&
+    nav.channelPreview === null &&
+    !nav.teamMemoryGrants;
+  const teamMemoryGrantsOnTop =
+    nav.teamMemoryGrants &&
     nav.conversation === null &&
     !nav.agentList &&
     nav.agent === null &&
@@ -477,12 +509,30 @@ export function Shell({
     nav.apps !== null ||
     nav.settings ||
     nav.channelBrowse !== null ||
-    nav.channelPreview !== null;
+    nav.channelPreview !== null ||
+    nav.teamMemoryGrants;
   // 메뉴가 열린 채 다른 길(알림 탭 등)로 층이 서면 메뉴를 **접는다**. 숨기기만 하면
   // 층이 닫힐 때 아무도 부르지 않은 메뉴가 다시 뜬다(design-review L1).
   useEffect(() => {
     if (covered) setCreate(open => (open === 'menu' ? null : open));
   }, [covered]);
+
+  // + 메뉴가 바깥 누름·VoiceOver escape로 실행 없이 닫히면 초점을 + 로 돌려놓는다(#7514).
+  const menuOpen = create === 'menu' && !covered;
+  useEffect(() => {
+    if (wasMenuOpenRef.current && !menuOpen) {
+      const picked = menuPickedRef.current;
+      menuPickedRef.current = false;
+      if (!picked && create === null && !ai && !covered && nav.tab === menuTabRef.current) {
+        const handle = findNodeHandle(plusButtonRef.current);
+        if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
+      }
+    } else if (menuOpen) {
+      menuPickedRef.current = false;
+      menuTabRef.current = nav.tab;
+    }
+    wasMenuOpenRef.current = menuOpen;
+  }, [menuOpen, create, ai, covered, nav.tab]);
 
   const huddle = useOptionalHuddleCall();
   const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
@@ -555,6 +605,7 @@ export function Shell({
               <InboxScreen
                 active={nav.tab === 'inbox'}
                 onOpenConversation={onOpenConversation}
+                onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
               />
             </TopBandSurfaceScope>
           </TabPane>
@@ -567,7 +618,6 @@ export function Shell({
                   key={nav.searchSeed?.seq ?? 0}
                   initialQuery={nav.searchSeed?.initialQuery ?? ''}
                   onOpenResult={onOpenConversation}
-                  onClose={onCloseSearch}
                 />
               </TopBandSurfaceScope>
             </TabPane>
@@ -583,6 +633,7 @@ export function Shell({
         onSelect={selectTab}
         onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
+        plusRef={plusButtonRef}
         covered={covered}
       />
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
@@ -603,6 +654,18 @@ export function Shell({
           enter="rise"
           testID="settings-pane">
           <SettingsScreen onBack={onBack} initialPage={settingsEntry} />
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 「팀 기억 허용」 — 인박스 관리자 알림 줄이 여는 모달 페이지(#7411, 장면 G6 ②). */}
+      {nav.teamMemoryGrants ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={teamMemoryGrantsOnTop}
+          style={styles.overlay}
+          onBack={onBack}
+          enter="rise"
+          testID="team-memory-grants-pane">
+          <TeamMemoryGrantsScreen onClose={onBack} />
         </EdgeSwipeBack>
       ) : null}
 
@@ -958,6 +1021,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';
+  if (nav.teamMemoryGrants) return 'layer:teamMemoryGrants';
   if (nav.settings) return 'layer:settings';
   return `tab:${nav.tab}`;
 }
