@@ -500,17 +500,18 @@ export default function InboxScreen({
     return feed.refetch();
   }, [mailboxActive, filter, mailbox, needsAction, settledApprovals, feed]);
 
-  const {refreshControl, scrollProps, notice} = usePullRefresh(
+  const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
     refetchCurrent,
     'inbox-refresh',
     {active, resetKey: tab},
   );
-  const listScrollProps = useMemo(
+  // 목록은 당김의 `onScroll`과 스크롤 위치 기록을 `withPullScroll`로 합친 `scrollProps`를 그대로 펼친다.
+  const scrollProps = useMemo(
     () =>
       withPullScroll(event => {
         scrollOffsetRef.current = Math.max(0, event.nativeEvent.contentOffset.y);
-      }, scrollProps),
-    [scrollProps],
+      }, pullScrollProps),
+    [pullScrollProps],
   );
 
   const invalidateLedgers = useInvalidateInboxLedgers();
@@ -997,7 +998,7 @@ export default function InboxScreen({
             }
             contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
             refreshControl={refreshControl}
-            {...listScrollProps}
+            {...scrollProps}
             testID="inbox-list"
           />
         )
@@ -1071,7 +1072,7 @@ export default function InboxScreen({
             }
             contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
             refreshControl={refreshControl}
-            {...listScrollProps}
+            {...scrollProps}
             testID="inbox-list"
           />
         )
