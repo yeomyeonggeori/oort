@@ -34,12 +34,12 @@ use apps_pg::{
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use momo_auth::{
-    issue_dev_login_with_policy_in_tx, load_workspace_dev_access_policy_in_tx,
-    preview_workspace_dev_access_policy_in_tx, DevAccessPolicy, DevTool, NewDevLogin,
-    WorkspaceDevAccessPolicy, DEV_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
-    SCOPE_DEV_INBOX_READ, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_READ,
-    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
-    SCOPE_DEV_SEARCH,
+    issue_dev_login_with_policy_in_tx, list_dev_credentials_in_tx,
+    load_workspace_dev_access_policy_in_tx, preview_workspace_dev_access_policy_in_tx,
+    DevAccessPolicy, DevListScope, DevTool, NewDevLogin, WorkspaceDevAccessPolicy, DEV_SCOPES,
+    SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_DMS_OPEN, SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ,
+    SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
+    SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE, SCOPE_DEV_SEARCH,
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::{with_tenant_tx, DbError, PgPool};
@@ -3341,6 +3341,770 @@ async fn policy_preview_blocks_non_admins_foreign_workspaces_and_unbound_tenant_
     })
     .await
     .expect_err("mismatched tenant binding must fail closed");
+    assert!(
+        mismatch_err.to_string().contains("app.workspace_id"),
+        "unexpected error: {mismatch_err}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 11. #7446 (mcp-E3, ADR-0216 D15~D16 · D26) — credential list `cappedScopes`
+//     parity with `whoami`, unset / empty / partial caps, recovery without
+//     reissue/revocation, and cross-tenant + channel-name isolation
+// ---------------------------------------------------------------------------
+
+fn find_credential_owned(reply: &Reply, id: Uuid) -> Value {
+    let target = id.to_string();
+    reply
+        .json()
+        .get("credentials")
+        .and_then(Value::as_array)
+        .expect("credentials array")
+        .iter()
+        .find(|item| item["id"].as_str() == Some(target.as_str()))
+        .cloned()
+        .unwrap_or_else(|| panic!("credential {id} missing from list: {}", reply.text()))
+}
+
+fn assert_unique_non_identity_scopes(scopes: &Value, context: &str) {
+    let list = scopes
+        .as_array()
+        .unwrap_or_else(|| panic!("{context}: cappedScopes must be an array, got {scopes}"));
+    let mut seen = BTreeSet::new();
+    for entry in list {
+        let s = entry
+            .as_str()
+            .unwrap_or_else(|| panic!("{context}: scope must be string, got {entry}"));
+        assert_ne!(
+            s, SCOPE_DEV_IDENTITY,
+            "{context}: dev:identity must never appear in cappedScopes"
+        );
+        assert!(
+            seen.insert(s),
+            "{context}: duplicate blocked scope `{s}` in {list:?}"
+        );
+    }
+}
+
+/// #7446 (ADR-0216 D15~D16 · D26): in both own list (`GET …/credentials`) and privileged full
+/// list (`GET …/credentials?scope=all`), `cappedScopes` for every live card and login session
+/// matches `GET …/dev-access/self` (`whoami`) and MCP `oort_me_whoami` across:
+///   1) unset cap (`allowed_scopes IS NULL`),
+///   2) empty selectable allow-list (`allowedScopes: ["dev:identity"]`; `[]` is refused 400),
+///   3) partial allow-list (`read_only`), and
+///   4) recovery on re-widening back to all scopes — with 0 re-issuances, 0 permanent
+///      revocations, `dev:identity` always remaining usable, and 0 duplicate blocked scopes.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7446)"]
+async fn credential_list_capped_scopes_match_whoami_across_unset_empty_partial_and_recovery() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let admin = w.person("admin", "박서연").await;
+    let member = w.person("member", "최민수").await;
+    let ch = seed_channel(&w.su, w.ws, "public", &[owner.id, admin.id, member.id]).await;
+
+    let member_scopes = vec![
+        SCOPE_DEV_IDENTITY,
+        SCOPE_DEV_CHANNELS_READ,
+        SCOPE_DEV_MESSAGES_READ,
+        SCOPE_DEV_MESSAGES_WRITE,
+        SCOPE_DEV_INBOX_READ,
+        SCOPE_DEV_SEARCH,
+        SCOPE_DEV_DMS_OPEN,
+    ];
+    let member_card = w
+        .must_issue_card(&member, "민수-카드-7446", &member_scopes)
+        .await;
+
+    let owner_session_scopes = vec![
+        SCOPE_DEV_IDENTITY.to_string(),
+        SCOPE_DEV_CHANNELS_READ.to_string(),
+        SCOPE_DEV_MESSAGES_READ.to_string(),
+        SCOPE_DEV_MESSAGES_WRITE.to_string(),
+        SCOPE_DEV_INBOX_READ.to_string(),
+    ];
+    let owner_login = with_tenant_tx(&w.app, w.ws, {
+        let scopes = owner_session_scopes.clone();
+        move |conn| {
+            Box::pin(async move {
+                let ws_policy = load_workspace_dev_access_policy_in_tx(conn, w.ws).await?;
+                issue_dev_login_with_policy_in_tx(
+                    conn,
+                    w.ws,
+                    owner.id,
+                    &NewDevLogin {
+                        label: "도현-세션-7446".to_string(),
+                        tool: DevTool::Cli,
+                        client: "oort-cli".to_string(),
+                        device_name: Some("oort CLI · macOS".to_string()),
+                        scopes,
+                        channel_ids: None,
+                    },
+                    &ws_policy,
+                )
+                .await
+                .map(|res| res.expect("issue owner login"))
+                .map_err(DbError::from)
+            })
+        }
+    })
+    .await
+    .expect("owner login issued");
+
+    // Snapshot initial DB token count (1 card + 2 lineage rows = 3) and createdAtMs.
+    let initial_token_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM token WHERE workspace_id = $1 AND kind = 'dev'")
+            .bind(w.ws)
+            .fetch_one(&w.su)
+            .await
+            .expect("count dev tokens");
+    assert_eq!(
+        initial_token_rows, 3,
+        "1 card + 1 login lineage (access+refresh)"
+    );
+
+    let assert_phase = |phase: &str,
+                        own_member: &Reply,
+                        own_owner: &Reply,
+                        all_owner: &Reply,
+                        all_admin: &Reply,
+                        member_whoami: &Reply,
+                        owner_whoami: &Reply,
+                        expected_member_capped: &[&str],
+                        expected_owner_capped: &[&str]| {
+        expect_status(own_member, 200, &format!("{phase}: member own list"));
+        expect_status(own_owner, 200, &format!("{phase}: owner own list"));
+        expect_status(all_owner, 200, &format!("{phase}: owner scope=all"));
+        expect_status(all_admin, 200, &format!("{phase}: admin scope=all"));
+        expect_status(
+            member_whoami,
+            200,
+            &format!("{phase}: member whoami (dev:identity stays open)"),
+        );
+        expect_status(
+            owner_whoami,
+            200,
+            &format!("{phase}: owner whoami (dev:identity stays open)"),
+        );
+
+        let member_me = member_whoami.json();
+        let owner_me = owner_whoami.json();
+        assert_eq!(
+            member_me["cappedScopes"],
+            json!(expected_member_capped),
+            "{phase}: member whoami cappedScopes"
+        );
+        assert_eq!(
+            owner_me["cappedScopes"],
+            json!(expected_owner_capped),
+            "{phase}: owner whoami cappedScopes"
+        );
+        assert_unique_non_identity_scopes(
+            &member_me["cappedScopes"],
+            &format!("{phase} member whoami"),
+        );
+        assert_unique_non_identity_scopes(
+            &owner_me["cappedScopes"],
+            &format!("{phase} owner whoami"),
+        );
+
+        // Member card in own list AND in owner/admin `?scope=all` matches `whoami`.
+        for (list_name, list_reply) in [
+            ("member own list", own_member),
+            ("owner scope=all", all_owner),
+            ("admin scope=all", all_admin),
+        ] {
+            let item = find_credential_owned(list_reply, member_card.id);
+            assert_eq!(
+                item["scopes"], member_me["scopes"],
+                "{phase} {list_name}: member granted scopes unchanged"
+            );
+            assert_eq!(
+                item["cappedScopes"], member_me["cappedScopes"],
+                "{phase} {list_name}: member cappedScopes must match whoami"
+            );
+            assert_unique_non_identity_scopes(
+                &item["cappedScopes"],
+                &format!("{phase} {list_name} member"),
+            );
+        }
+
+        // Owner login session in own list AND in owner/admin `?scope=all` matches `whoami`.
+        for (list_name, list_reply) in [
+            ("owner own list", own_owner),
+            ("owner scope=all", all_owner),
+            ("admin scope=all", all_admin),
+        ] {
+            let item = find_credential_owned(list_reply, owner_login.session_id);
+            assert_eq!(
+                item["scopes"], owner_me["scopes"],
+                "{phase} {list_name}: owner granted scopes unchanged"
+            );
+            assert_eq!(
+                item["cappedScopes"], owner_me["cappedScopes"],
+                "{phase} {list_name}: owner cappedScopes must match whoami"
+            );
+            assert_unique_non_identity_scopes(
+                &item["cappedScopes"],
+                &format!("{phase} {list_name} owner"),
+            );
+        }
+    };
+
+    // --- Phase 1: 미설정 (no policy row / allowed_scopes IS NULL) ---
+    let own_member_1 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member.jwt),
+            None,
+        )
+        .await;
+    let own_owner_1 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_owner_1 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_admin_1 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&admin.jwt),
+            None,
+        )
+        .await;
+    let member_whoami_1 = w.whoami(&member_card.secret).await;
+    let owner_whoami_1 = w.whoami(&owner_login.access).await;
+    assert_phase(
+        "unset",
+        &own_member_1,
+        &own_owner_1,
+        &all_owner_1,
+        &all_admin_1,
+        &member_whoami_1,
+        &owner_whoami_1,
+        &[],
+        &[],
+    );
+    let initial_member_created_at = find_credential_owned(&own_member_1, member_card.id)
+        ["createdAtMs"]
+        .as_i64()
+        .expect("member createdAtMs");
+    let initial_owner_created_at = find_credential_owned(&own_owner_1, owner_login.session_id)
+        ["createdAtMs"]
+        .as_i64()
+        .expect("owner createdAtMs");
+
+    // --- Phase 2: 빈 허용 목록 (selectable scopes = 0 -> `["dev:identity"]`; literal `[]` refused 400) ---
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"allowedScopes": []}))
+            .await,
+        400,
+        "omitting dev:identity in allowedScopes is 400",
+    );
+    let empty_cap = w
+        .patch_policy(&owner.jwt, json!({"allowedScopes": [SCOPE_DEV_IDENTITY]}))
+        .await;
+    expect_status(&empty_cap, 200, "set identity-only allow-list");
+    assert_eq!(empty_cap.json()["revokedTokens"].as_u64(), Some(0));
+
+    let own_member_2 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member.jwt),
+            None,
+        )
+        .await;
+    let own_owner_2 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_owner_2 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_admin_2 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&admin.jwt),
+            None,
+        )
+        .await;
+    let member_whoami_2 = w.whoami(&member_card.secret).await;
+    let owner_whoami_2 = w.whoami(&owner_login.access).await;
+    assert_phase(
+        "empty_allow_list",
+        &own_member_2,
+        &own_owner_2,
+        &all_owner_2,
+        &all_admin_2,
+        &member_whoami_2,
+        &owner_whoami_2,
+        &[
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_INBOX_READ,
+            SCOPE_DEV_SEARCH,
+            SCOPE_DEV_DMS_OPEN,
+        ],
+        &[
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_INBOX_READ,
+        ],
+    );
+
+    // --- Phase 3: 일부 허용 (read-only cap; write / search / dms:open blocked) ---
+    let partial_cap = w
+        .patch_policy(&owner.jwt, json!({"allowedScopes": read_only_scopes()}))
+        .await;
+    expect_status(&partial_cap, 200, "set partial read-only allow-list");
+    assert_eq!(partial_cap.json()["revokedTokens"].as_u64(), Some(0));
+
+    let own_member_3 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member.jwt),
+            None,
+        )
+        .await;
+    let own_owner_3 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_owner_3 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_admin_3 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&admin.jwt),
+            None,
+        )
+        .await;
+    let member_whoami_3 = w.whoami(&member_card.secret).await;
+    let owner_whoami_3 = w.whoami(&owner_login.access).await;
+    assert_phase(
+        "partial_allow_list",
+        &own_member_3,
+        &own_owner_3,
+        &all_owner_3,
+        &all_admin_3,
+        &member_whoami_3,
+        &owner_whoami_3,
+        &[
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_SEARCH,
+            SCOPE_DEV_DMS_OPEN,
+        ],
+        &[SCOPE_DEV_MESSAGES_WRITE],
+    );
+    // MCP `oort_me_whoami` also agrees with the list's `cappedScopes`.
+    let mcp_whoami = w
+        .mcp_rpc(
+            &member_card.secret,
+            "tools/call",
+            json!({"name": "oort_me_whoami", "arguments": {}}),
+        )
+        .await;
+    expect_status(&mcp_whoami, 200, "MCP oort_me_whoami under partial cap");
+    assert_eq!(
+        mcp_whoami.json()["result"]["structuredContent"]["cappedScopes"],
+        find_credential_owned(&own_member_3, member_card.id)["cappedScopes"],
+        "MCP whoami cappedScopes must match list cappedScopes"
+    );
+    // Blocked write actually fails with 403 `dev_scope_capped` while capped.
+    let blocked_write = w
+        .send(
+            Method::POST,
+            &format!("/v1/workspaces/{}/channels/{ch}/messages", w.ws),
+            Some(&member_card.secret),
+            Some(json!({"body": "상한 중 차단될 글", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    expect_code(
+        &blocked_write,
+        403,
+        "dev_scope_capped",
+        "write blocked under partial cap",
+    );
+
+    // --- Phase 4: 상한 해제 → 같은 연결 회복, 재발급 0건, 영구 폐기 0건 ---
+    let widen = w
+        .patch_policy(&owner.jwt, json!({"allowedScopes": all_scopes()}))
+        .await;
+    expect_status(&widen, 200, "widen scope cap back to all scopes");
+    assert_eq!(widen.json()["revokedTokens"].as_u64(), Some(0));
+
+    let own_member_4 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member.jwt),
+            None,
+        )
+        .await;
+    let own_owner_4 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_owner_4 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner.jwt),
+            None,
+        )
+        .await;
+    let all_admin_4 = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&admin.jwt),
+            None,
+        )
+        .await;
+    let member_whoami_4 = w.whoami(&member_card.secret).await;
+    let owner_whoami_4 = w.whoami(&owner_login.access).await;
+    assert_phase(
+        "restored",
+        &own_member_4,
+        &own_owner_4,
+        &all_owner_4,
+        &all_admin_4,
+        &member_whoami_4,
+        &owner_whoami_4,
+        &[],
+        &[],
+    );
+    // Same connection identities & timestamps preserved; 0 new token rows (0 re-issuances)
+    // and 0 revoked rows (0 permanent revocations).
+    assert_eq!(
+        find_credential_owned(&own_member_4, member_card.id)["createdAtMs"].as_i64(),
+        Some(initial_member_created_at)
+    );
+    assert_eq!(
+        find_credential_owned(&own_owner_4, owner_login.session_id)["createdAtMs"].as_i64(),
+        Some(initial_owner_created_at)
+    );
+    let final_token_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM token WHERE workspace_id = $1 AND kind = 'dev'")
+            .bind(w.ws)
+            .fetch_one(&w.su)
+            .await
+            .expect("count final dev tokens");
+    let revoked_token_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM token WHERE workspace_id = $1 AND kind = 'dev' AND revoked_at IS NOT NULL",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count revoked dev tokens");
+    assert_eq!(
+        final_token_rows, initial_token_rows,
+        "0 re-issuances across narrow + widen"
+    );
+    assert_eq!(
+        revoked_token_rows, 0,
+        "0 permanent revocations across narrow + widen"
+    );
+    // Same card can post again immediately without re-issuance.
+    let recovered_write = w
+        .send(
+            Method::POST,
+            &format!("/v1/workspaces/{}/channels/{ch}/messages", w.ws),
+            Some(&member_card.secret),
+            Some(json!({"body": "상한 해제 후 회복된 글", "clientMsgId": Uuid::new_v4()})),
+        )
+        .await;
+    expect_status(
+        &recovered_write,
+        201,
+        "same connection recovers write after cap lifts",
+    );
+}
+
+/// #7446 (ADR-0216 D15~D16 · D26): credential lists never bleed another workspace's scope cap,
+/// never expose restricted channel names or channel UUIDs, enforce `?scope=all` admin-only and
+/// cross-workspace walls, and fail closed when `app.workspace_id` is unbound or mismatched.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7446)"]
+async fn credential_list_isolates_foreign_workspace_policy_hides_channel_names_and_enforces_scope_all(
+) {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner_a = w.person("owner", "이도현").await;
+    let member_a = w.person("member", "최민수").await;
+
+    let ws_b = seed_workspace(&w.su).await;
+    let owner_b = w.person_in(ws_b, "owner", "타공간소유자").await;
+
+    // Seed a private channel with a distinctive sentinel name and restrict member_a's card to it.
+    let secret_channel_name = "secret-channel-7446-never-leak";
+    let ch_a = seed_channel(&w.su, w.ws, "private", &[owner_a.id, member_a.id]).await;
+    sqlx::query("UPDATE channel SET name = $2 WHERE id = $1")
+        .bind(ch_a)
+        .bind(secret_channel_name)
+        .execute(&w.su)
+        .await
+        .expect("set sentinel channel name");
+
+    let member_card_reply = w
+        .send(
+            Method::POST,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member_a.jwt),
+            Some(json!({
+                "name": "한정-카드-A",
+                "tool": "claude_code",
+                "scopes": [
+                    SCOPE_DEV_IDENTITY,
+                    SCOPE_DEV_CHANNELS_READ,
+                    SCOPE_DEV_MESSAGES_READ,
+                    SCOPE_DEV_MESSAGES_WRITE,
+                    SCOPE_DEV_INBOX_READ,
+                ],
+                "channelIds": [ch_a],
+                "currentPassword": PASSWORD,
+            })),
+        )
+        .await;
+    expect_status(&member_card_reply, 201, "issue restricted card in A");
+    let card_a_id =
+        Uuid::parse_str(member_card_reply.json()["id"].as_str().expect("card A id")).expect("uuid");
+
+    let card_b_reply = w
+        .send(
+            Method::POST,
+            &dev_path(ws_b, "/credentials"),
+            Some(&owner_b.jwt),
+            Some(json!({
+                "name": "카드-B",
+                "tool": "cli",
+                "scopes": [
+                    SCOPE_DEV_IDENTITY,
+                    SCOPE_DEV_CHANNELS_READ,
+                    SCOPE_DEV_MESSAGES_READ,
+                    SCOPE_DEV_MESSAGES_WRITE,
+                    SCOPE_DEV_INBOX_READ,
+                ],
+                "currentPassword": PASSWORD,
+            })),
+        )
+        .await;
+    expect_status(&card_b_reply, 201, "issue card in B");
+    let card_b_id =
+        Uuid::parse_str(card_b_reply.json()["id"].as_str().expect("card B id")).expect("uuid");
+
+    // Narrow workspace B to identity-only while workspace A stays uncapped.
+    let cap_b = w
+        .send(
+            Method::PATCH,
+            &dev_path(ws_b, ""),
+            Some(&owner_b.jwt),
+            Some(json!({"allowedScopes": [SCOPE_DEV_IDENTITY]})),
+        )
+        .await;
+    expect_status(&cap_b, 200, "cap workspace B to identity-only");
+
+    // Workspace A lists remain completely uncapped AND leak neither channel name nor channel UUID.
+    let list_a_own = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member_a.jwt),
+            None,
+        )
+        .await;
+    let list_a_all = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner_a.jwt),
+            None,
+        )
+        .await;
+    expect_status(&list_a_own, 200, "A own list");
+    expect_status(&list_a_all, 200, "A scope=all");
+    for (label, reply) in [("A own", &list_a_own), ("A all", &list_a_all)] {
+        let raw = reply.text();
+        assert!(
+            !raw.contains(secret_channel_name),
+            "{label} must never expose restricted channel name: {raw}"
+        );
+        assert!(
+            !raw.contains(&ch_a.to_string()),
+            "{label} must never expose restricted channel id: {raw}"
+        );
+        let item = find_credential_owned(reply, card_a_id);
+        assert_eq!(item["channelRestricted"], json!(true), "{label}");
+        assert_eq!(
+            item["cappedScopes"],
+            json!([]),
+            "{label}: workspace B's cap must not bleed into workspace A"
+        );
+    }
+
+    // Workspace B lists reflect ONLY workspace B's identity-only cap.
+    let list_b_own = w
+        .send(
+            Method::GET,
+            &dev_path(ws_b, "/credentials"),
+            Some(&owner_b.jwt),
+            None,
+        )
+        .await;
+    expect_status(&list_b_own, 200, "B own list");
+    assert_eq!(
+        find_credential_owned(&list_b_own, card_b_id)["cappedScopes"],
+        json!([
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_INBOX_READ,
+        ])
+    );
+
+    // Reverse direction: widen B back to all scopes and cap A to read-only -> B stays uncapped
+    // while A reflects A's partial cap (bidirectional tenant-policy isolation).
+    expect_status(
+        &w.send(
+            Method::PATCH,
+            &dev_path(ws_b, ""),
+            Some(&owner_b.jwt),
+            Some(json!({"allowedScopes": all_scopes()})),
+        )
+        .await,
+        200,
+        "widen workspace B",
+    );
+    expect_status(
+        &w.patch_policy(&owner_a.jwt, json!({"allowedScopes": read_only_scopes()}))
+            .await,
+        200,
+        "cap workspace A to read-only",
+    );
+    let list_a_after = w
+        .send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner_a.jwt),
+            None,
+        )
+        .await;
+    let list_b_after = w
+        .send(
+            Method::GET,
+            &dev_path(ws_b, "/credentials"),
+            Some(&owner_b.jwt),
+            None,
+        )
+        .await;
+    expect_status(&list_a_after, 200, "A all list after A cap");
+    expect_status(&list_b_after, 200, "B own list after B widen");
+    assert_eq!(
+        find_credential_owned(&list_a_after, card_a_id)["cappedScopes"],
+        json!([SCOPE_DEV_MESSAGES_WRITE])
+    );
+    assert_eq!(
+        find_credential_owned(&list_b_after, card_b_id)["cappedScopes"],
+        json!([])
+    );
+
+    // Negative controls: member cannot call `?scope=all`; foreign owner cannot list workspace A.
+    expect_status(
+        &w.send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&member_a.jwt),
+            None,
+        )
+        .await,
+        403,
+        "member cannot list scope=all",
+    );
+    expect_status(
+        &w.send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials"),
+            Some(&owner_b.jwt),
+            None,
+        )
+        .await,
+        403,
+        "foreign owner cannot list A own",
+    );
+    expect_status(
+        &w.send(
+            Method::GET,
+            &dev_path(w.ws, "/credentials?scope=all"),
+            Some(&owner_b.jwt),
+            None,
+        )
+        .await,
+        403,
+        "foreign owner cannot list A scope=all",
+    );
+
+    // Domain-level fail-closed check: unbound or mismatched `app.workspace_id` errors out.
+    let mut unbound_tx = w.app.begin().await.expect("begin unbound tx");
+    let unbound_err = list_dev_credentials_in_tx(&mut unbound_tx, w.ws, DevListScope::All)
+        .await
+        .expect_err("unbound tenant must fail closed");
+    assert!(
+        unbound_err.to_string().contains("app.workspace_id"),
+        "unexpected error: {unbound_err}"
+    );
+    let _ = unbound_tx.rollback().await;
+
+    let mismatch_err = with_tenant_tx(&w.app, ws_b, move |conn| {
+        Box::pin(async move {
+            list_dev_credentials_in_tx(conn, w.ws, DevListScope::All)
+                .await
+                .map_err(DbError::from)
+        })
+    })
+    .await
+    .expect_err("mismatched tenant must fail closed");
     assert!(
         mismatch_err.to_string().contains("app.workspace_id"),
         "unexpected error: {mismatch_err}"

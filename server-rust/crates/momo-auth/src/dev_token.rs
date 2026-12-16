@@ -478,22 +478,18 @@ impl WorkspaceDevAccessPolicy {
         self.allows_scope_in(scope, &DEV_SCOPES)
     }
 
-    /// The subset of `token_scopes` currently allowed by the workspace cap.
+    /// The subset of `token_scopes` currently allowed by the workspace cap, deduplicated in order.
     pub fn effective_scopes_for(&self, token_scopes: &[String]) -> Vec<String> {
-        token_scopes
-            .iter()
-            .filter(|scope| self.allows_scope(scope))
-            .cloned()
-            .collect()
+        dedup_scopes(token_scopes.iter().filter(|scope| self.allows_scope(scope)))
     }
 
-    /// The subset of `token_scopes` currently blocked by the workspace cap.
+    /// The subset of `token_scopes` currently blocked by the workspace cap, deduplicated in order.
     pub fn capped_scopes_for(&self, token_scopes: &[String]) -> Vec<String> {
-        token_scopes
-            .iter()
-            .filter(|scope| !self.allows_scope(scope))
-            .cloned()
-            .collect()
+        dedup_scopes(
+            token_scopes
+                .iter()
+                .filter(|scope| !self.allows_scope(scope)),
+        )
     }
 
     /// The subset of `token_scopes` a member holding `role_label` may use right now: inside
@@ -504,25 +500,25 @@ impl WorkspaceDevAccessPolicy {
         token_scopes: &[String],
         role_label: &str,
     ) -> Vec<String> {
-        token_scopes
-            .iter()
-            .filter(|scope| self.allows_scope(scope) && dev_role_allows_scope(role_label, scope))
-            .cloned()
-            .collect()
+        dedup_scopes(
+            token_scopes.iter().filter(|scope| {
+                self.allows_scope(scope) && dev_role_allows_scope(role_label, scope)
+            }),
+        )
     }
 
     /// The subset of `token_scopes` blocked right now for a member holding `role_label` —
-    /// by the workspace cap or by the role ceiling. `GET …/dev-access/self` reports it.
+    /// by the workspace cap or by the role ceiling, deduplicated in order. Both
+    /// `GET …/dev-access/self` (`oort_me_whoami`) and `GET …/dev-access/credentials[?scope=all]`
+    /// report this exact subset as `cappedScopes`.
     pub fn blocked_scopes_for_role(
         &self,
         token_scopes: &[String],
         role_label: &str,
     ) -> Vec<String> {
-        token_scopes
-            .iter()
-            .filter(|scope| !(self.allows_scope(scope) && dev_role_allows_scope(role_label, scope)))
-            .cloned()
-            .collect()
+        dedup_scopes(token_scopes.iter().filter(|scope| {
+            !(self.allows_scope(scope) && dev_role_allows_scope(role_label, scope))
+        }))
     }
 
     /// Compare a browser-login request's `requested_scopes` against this workspace's
@@ -549,6 +545,16 @@ impl WorkspaceDevAccessPolicy {
             role_denied_scopes,
         }
     }
+}
+
+fn dedup_scopes<'a>(scopes: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for scope in scopes {
+        if !out.iter().any(|existing| existing == scope) {
+            out.push(scope.clone());
+        }
+    }
+    out
 }
 
 /// How a single `DEV_SCOPES` entry stands in a browser-login preview
@@ -2157,6 +2163,10 @@ pub struct DevCredentialRecord {
     pub label: String,
     pub tool: Option<String>,
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace cap or the owner's role ceiling,
+    /// computed with [`WorkspaceDevAccessPolicy::blocked_scopes_for_role`] so it matches
+    /// `GET …/dev-access/self` (`cappedScopes`).
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     pub device_name: Option<String>,
     /// Card: issuance. Lineage: approval (its cap minus 90 days).
@@ -2178,9 +2188,11 @@ pub enum DevListScope {
 }
 
 /// Live cards ∪ live lineages (one row per lineage: its live refresh, with the
-/// live access joined for the last use). `$2` NULL = the whole workspace.
+/// live access joined for the last use and the owner's current workspace role
+/// joined for `capped_scopes`). `$2` NULL = the whole workspace.
 const LIST_DEV_CREDENTIALS_SQL: &str = "SELECT t.id, t.actor_member_id, 'card' AS kind, \
             t.label, t.dev_tool, t.scopes, \
+            wm.role::text AS owner_role, \
             (t.dev_channel_ids IS NOT NULL) AS channel_restricted, \
             t.dev_device_name, \
             (EXTRACT(EPOCH FROM t.created_at) * 1000)::bigint AS created_at_ms, \
@@ -2188,6 +2200,9 @@ const LIST_DEV_CREDENTIALS_SQL: &str = "SELECT t.id, t.actor_member_id, 'card' A
             (EXTRACT(EPOCH FROM t.expires_at) * 1000)::bigint AS expires_at_ms, \
             NULL::bigint AS lineage_expires_at_ms \
        FROM token t \
+       LEFT JOIN workspace_membership wm \
+         ON wm.workspace_id = t.workspace_id \
+        AND wm.member_id = t.actor_member_id \
       WHERE t.workspace_id = $1 \
         AND ($2::uuid IS NULL OR t.actor_member_id = $2) \
         AND t.kind = 'dev' \
@@ -2197,6 +2212,7 @@ const LIST_DEV_CREDENTIALS_SQL: &str = "SELECT t.id, t.actor_member_id, 'card' A
      UNION ALL \
      SELECT r.session_id AS id, r.actor_member_id, 'session' AS kind, \
             r.label, r.dev_tool, r.scopes, \
+            wm.role::text AS owner_role, \
             (r.dev_channel_ids IS NOT NULL) AS channel_restricted, \
             r.dev_device_name, \
             (EXTRACT(EPOCH FROM (r.dev_lineage_expires_at - interval '2160 hours')) * 1000)::bigint \
@@ -2207,6 +2223,9 @@ const LIST_DEV_CREDENTIALS_SQL: &str = "SELECT t.id, t.actor_member_id, 'card' A
             (EXTRACT(EPOCH FROM r.dev_lineage_expires_at) * 1000)::bigint \
               AS lineage_expires_at_ms \
        FROM token r \
+       LEFT JOIN workspace_membership wm \
+         ON wm.workspace_id = r.workspace_id \
+        AND wm.member_id = r.actor_member_id \
        LEFT JOIN token a \
          ON a.workspace_id = r.workspace_id \
         AND a.session_id = r.session_id \
@@ -2226,6 +2245,7 @@ pub async fn list_dev_credentials_in_tx(
     workspace_id: Uuid,
     scope: DevListScope,
 ) -> Result<Vec<DevCredentialRecord>, sqlx::Error> {
+    let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
     let member = match scope {
         DevListScope::Member(member_id) => Some(member_id),
         DevListScope::All => None,
@@ -2238,6 +2258,10 @@ pub async fn list_dev_credentials_in_tx(
     rows.iter()
         .map(|row| {
             let kind: String = row.try_get("kind")?;
+            let scopes: Vec<String> = row.try_get("scopes")?;
+            let owner_role: Option<String> = row.try_get("owner_role")?;
+            let capped_scopes =
+                ws_policy.blocked_scopes_for_role(&scopes, owner_role.as_deref().unwrap_or(""));
             Ok(DevCredentialRecord {
                 id: row.try_get("id")?,
                 member_id: row.try_get("actor_member_id")?,
@@ -2248,7 +2272,8 @@ pub async fn list_dev_credentials_in_tx(
                 },
                 label: row.try_get("label")?,
                 tool: row.try_get("dev_tool")?,
-                scopes: row.try_get("scopes")?,
+                scopes,
+                capped_scopes,
                 channel_restricted: row.try_get("channel_restricted")?,
                 device_name: row.try_get("dev_device_name")?,
                 created_at_ms: row.try_get("created_at_ms")?,
@@ -4186,5 +4211,153 @@ mod tests {
             ),
             DevConnectionImpact::Unchanged
         );
+    }
+
+    /// ADR-0216 D15~D16 · D26 (#7446): blocked scopes across unset (`None`), empty allow-list
+    /// (`Some([])` and `Some(["dev:identity"])`), and partial allow-list always keep
+    /// `dev:identity` usable for every active role, never repeat a blocked scope even on
+    /// overlapping workspace+role ceilings or duplicate inputs, and recover cleanly on widen.
+    #[test]
+    fn blocked_scopes_cover_unset_empty_and_partial_caps_with_identity_kept_and_zero_duplicates() {
+        let granted = owned(&[
+            SCOPE_DEV_IDENTITY,
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_INBOX_READ,
+            SCOPE_DEV_SEARCH,
+        ]);
+        let non_identity: Vec<String> = granted
+            .iter()
+            .filter(|scope| scope.as_str() != SCOPE_DEV_IDENTITY)
+            .cloned()
+            .collect();
+
+        // (1) Unset (`None`): member/admin/owner have 0 blocked scopes; guest still keeps
+        //     `dev:identity` + read scopes and blocks write/search once each.
+        let unset = WorkspaceDevAccessPolicy::default_unconfigured();
+        assert_eq!(unset.allowed_scopes, None);
+        for role in ["owner", "admin", "member"] {
+            assert_eq!(unset.effective_scopes_for_role(&granted, role), granted);
+            assert!(unset.blocked_scopes_for_role(&granted, role).is_empty());
+        }
+        assert_eq!(
+            unset.blocked_scopes_for_role(&granted, GUEST_ROLE),
+            owned(&[SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH])
+        );
+        assert!(unset
+            .effective_scopes_for_role(&granted, GUEST_ROLE)
+            .iter()
+            .any(|s| s == SCOPE_DEV_IDENTITY));
+
+        // (2) Empty allow-list: both literal `Some([])` and DB-normalized `Some(["dev:identity"])`
+        //     block every non-identity scope and ALWAYS keep `dev:identity` usable.
+        let empty_raw = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(Vec::new()),
+            guests_allowed: true,
+        };
+        let empty_selectable = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(owned(&[SCOPE_DEV_IDENTITY])),
+            guests_allowed: true,
+        };
+        for (label, policy) in [
+            ("literal_empty", &empty_raw),
+            ("identity_only", &empty_selectable),
+        ] {
+            for role in ["owner", "admin", "member", GUEST_ROLE] {
+                let effective = policy.effective_scopes_for_role(&granted, role);
+                let blocked = policy.blocked_scopes_for_role(&granted, role);
+                assert_eq!(
+                    effective,
+                    owned(&[SCOPE_DEV_IDENTITY]),
+                    "{label}/{role} must keep dev:identity alone"
+                );
+                assert_eq!(
+                    blocked, non_identity,
+                    "{label}/{role} must block every non-identity scope once"
+                );
+                assert!(
+                    !blocked.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                    "{label}/{role} must never mark dev:identity blocked"
+                );
+                let unique: std::collections::BTreeSet<&str> =
+                    blocked.iter().map(String::as_str).collect();
+                assert_eq!(
+                    unique.len(),
+                    blocked.len(),
+                    "{label}/{role} must have 0 duplicate blocked scopes"
+                );
+            }
+        }
+
+        // (3) Partial allow-list: allowed scopes remain usable, disallowed granted scopes are
+        //     blocked once, even when workspace cap and guest role ceiling both block the same scope
+        //     or when granted scopes contain duplicate entries.
+        let partial = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(owned(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+            ])),
+            guests_allowed: true,
+        };
+        let member_blocked = partial.blocked_scopes_for_role(&granted, "member");
+        assert_eq!(
+            member_blocked,
+            owned(&[
+                SCOPE_DEV_MESSAGES_WRITE,
+                SCOPE_DEV_INBOX_READ,
+                SCOPE_DEV_SEARCH
+            ])
+        );
+        // Guest overlaps on `dev:messages:write` and `dev:search` (blocked by BOTH workspace cap
+        // and guest role ceiling): still appears once, never duplicated.
+        let guest_blocked = partial.blocked_scopes_for_role(&granted, GUEST_ROLE);
+        assert_eq!(guest_blocked, member_blocked);
+        assert_eq!(
+            partial.effective_scopes_for_role(&granted, GUEST_ROLE),
+            owned(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ
+            ])
+        );
+
+        let duplicated_input = owned(&[
+            SCOPE_DEV_IDENTITY,
+            SCOPE_DEV_IDENTITY,
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_MESSAGES_WRITE,
+            SCOPE_DEV_SEARCH,
+            SCOPE_DEV_SEARCH,
+        ]);
+        let dedup_blocked = partial.blocked_scopes_for_role(&duplicated_input, GUEST_ROLE);
+        assert_eq!(
+            dedup_blocked,
+            owned(&[SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH])
+        );
+        let dedup_effective = partial.effective_scopes_for_role(&duplicated_input, GUEST_ROLE);
+        assert_eq!(
+            dedup_effective,
+            owned(&[SCOPE_DEV_IDENTITY, SCOPE_DEV_CHANNELS_READ])
+        );
+
+        // (4) Widening back to every scope recovers to 0 blocked scopes for the same granted set.
+        let widened = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(owned(&DEV_SCOPES)),
+            guests_allowed: true,
+        };
+        assert_eq!(
+            widened.effective_scopes_for_role(&granted, "member"),
+            granted
+        );
+        assert!(widened
+            .blocked_scopes_for_role(&granted, "member")
+            .is_empty());
     }
 }
