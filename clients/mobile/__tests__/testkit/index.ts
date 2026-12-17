@@ -38,3 +38,6 @@ export {blankCopy, copyModules, copyStringCount, missingKeys, readMessageCatalog
 export {installAppClock, installTimersOnlyClock, SHELL_WAIT_TEST_TIMEOUT_MS} from '../fixtures/fakeClock';
 export {createCopy} from '@momo/core/testkit/copy';
 export {createMessageCopy} from '@momo/core/testkit/i18n';
+export {
+  assertSecretAbsent, createDeferred, createOutOfOrderQueue, makeFakeSecret, runPermissionLossScenario,
+} from '@momo/core/testkit';
