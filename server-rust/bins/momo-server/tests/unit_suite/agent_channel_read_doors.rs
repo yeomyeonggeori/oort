@@ -5,13 +5,15 @@
 //! * Any GET/HEAD route reachable by an agent bearer (`required_agent_scope(method, path).is_some()`)
 //!   that is missing from `agent_channel_read_doors.tsv` turns this red.
 //! * Any channel-message / thread / preview / inbox / attachment / pin / reaction / search / unfurl /
-//!   read-state / message-ref route in `bins/momo-server/src/lib.rs` that is missing from the list
+//!   read-state / message-ref route in the mounted router that is missing from the list
 //!   turns this red.
-//! * Every `floor:<token>` entry must still name `<token>` inside its handler body.
+//! * Every `floor:<token>` entry must still call `<token>` inside its handler body.
 //! * Every `closed_to_agent:*` entry must still return `None` from `required_agent_scope`.
 //! * The read-floor verdict remains single-sourced (`read_floor_from_grant` in `momo-agent` and
 //!   `agent_read_floor_predicate` in `momo-messaging`).
 
+use super::agent_identity_doors::{calls, code_only};
+use super::route_inventory::{fixture, mounted, Route};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -91,52 +93,22 @@ fn is_channel_read_shaped(method: &str, path: &str) -> bool {
     }
 }
 
-/// Extract `(METHOD, path, routes::<module>::<fn>)` for every mounted route in `lib.rs`.
-fn mounted_routes(lib: &str) -> Vec<(String, String, String)> {
-    let mut found = Vec::new();
-    for chunk in production(lib).split(".route(").skip(1) {
-        let Some(path) = chunk.split('"').nth(1) else {
-            continue;
-        };
-        if !path.starts_with('/') {
-            continue;
-        }
-        for (verb, method) in [("get(", "GET"), ("head(", "HEAD"), ("post(", "POST")] {
-            for (at, _) in chunk.match_indices(verb) {
-                let before = chunk[..at].chars().last().unwrap_or(' ');
-                let after = chunk[at + verb.len()..].trim_start();
-                if before.is_alphanumeric() || before == '_' || !after.starts_with("routes::") {
-                    continue;
-                }
-                let handler: String = after
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
-                    .collect();
-                found.push((method.to_string(), path.to_string(), handler));
-            }
-        }
-    }
-    found
-}
-
-/// Every route in `lib` that either (a) is a GET/HEAD route open to agent bearers via
-/// `required_agent_scope` or (b) matches a channel-message/thread/preview/inbox/attachment read
-/// shape, and is missing from `doors`.
-fn unlisted_doors(lib: &str, doors: &[[String; 4]]) -> Vec<String> {
+/// Agent-reachable reads and channel-shaped reads must name their mounted handler.
+fn unlisted_doors(routes: &[Route], doors: &[[String; 4]]) -> Vec<String> {
     let mut missing = Vec::new();
-    for (method, path, handler) in mounted_routes(lib) {
-        let concrete = materialize_path(&path);
-        let agent_reachable_read =
-            matches!(method.as_str(), "GET" | "HEAD")
-                && momo_auth::required_agent_scope(&method, &concrete).is_some();
-        let shaped_read = is_channel_read_shaped(&method, &path);
+    for route in routes {
+        let (method, path, handler) = (&route.method, &route.path, &route.handler);
+        let concrete = materialize_path(path);
+        let agent_reachable_read = matches!(method.as_str(), "GET" | "HEAD")
+            && momo_auth::required_agent_scope(method, &concrete).is_some();
+        let shaped_read = is_channel_read_shaped(method, path);
         if !agent_reachable_read && !shaped_read {
             continue;
         }
         let door = format!("{method} {path}");
         if !doors
             .iter()
-            .any(|d| d[0] == "route" && d[1] == door && d[2] == handler)
+            .any(|d| d[0] == "route" && d[1] == door && &d[2] == handler)
         {
             missing.push(format!("{door} {handler}"));
         }
@@ -164,14 +136,42 @@ fn body<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
+fn calls_floor(source: &str, name: &str, token: &str) -> bool {
+    let stripped = code_only(production(source));
+    let found = body(&stripped, name).unwrap_or_else(|| panic!("{name}: fn not found"));
+    calls(found, token)
+}
+
+#[test]
+fn the_read_floor_must_be_called_in_the_handler_itself() {
+    let source = read("bins/momo-server/src/routes/messages.rs");
+    let token = "agent_read_floor_in_tx";
+    assert!(calls_floor(&source, "history", token));
+    let (before, history) = source.split_once("fn history(").unwrap();
+    let missing = history.replacen(
+        "agent_read_floor_in_tx(",
+        "/* agent_read_floor_in_tx( */ another_call(",
+        1,
+    );
+    let changed = format!("{before}fn history({missing}");
+    assert!(!calls_floor(&changed, "history", token));
+    assert!(calls_floor(&changed, "replies", token));
+}
+
 #[test]
 fn every_agent_channel_read_door_is_listed_and_names_its_verdict() {
     let doors = doors();
-    let lib = read("bins/momo-server/src/lib.rs");
-    let mounted = mounted_routes(&lib);
-    assert!(mounted.len() >= 100, "the router scan found too little");
+    let mounted = mounted();
+    assert!(
+        mounted
+            .iter()
+            .filter(|r| matches!(r.method.as_str(), "GET" | "HEAD" | "POST"))
+            .count()
+            >= 100,
+        "the router scan found too little"
+    );
     assert_eq!(
-        unlisted_doors(&lib, &doors),
+        unlisted_doors(mounted, &doors),
         Vec::<String>::new(),
         "unlisted channel/agent read doors"
     );
@@ -179,16 +179,20 @@ fn every_agent_channel_read_door_is_listed_and_names_its_verdict() {
     for [kind, door, place, verdict] in &doors {
         assert_eq!(kind, "route", "unexpected kind: {kind}");
         let (method, path) = door.split_once(' ').expect("METHOD path");
+        assert!(
+            mounted
+                .iter()
+                .any(|r| r.method == method && r.path == path && r.handler == *place),
+            "unmounted channel read door: {door} {place}"
+        );
         let concrete = materialize_path(path);
 
         if let Some(token) = verdict.strip_prefix("floor:") {
             let parts: Vec<&str> = place.split("::").collect();
             let file = format!("bins/momo-server/src/routes/{}.rs", parts[1]);
             let text = read(&file);
-            let found = body(production(&text), parts[2])
-                .unwrap_or_else(|| panic!("{place}: fn not found"));
             assert!(
-                found.contains(token),
+                calls_floor(&text, parts[2], token),
                 "{door} ({place}) no longer calls {token}"
             );
         } else if verdict.starts_with("closed_to_agent:") {
@@ -244,16 +248,16 @@ fn a_new_unlisted_agent_read_door_turns_the_scan_red() {
     let new_unlisted =
         r#".route("/v1/workspaces/{ws}/channels/{ch}/messages/export", get(routes::messages::export))"#;
     assert_eq!(
-        unlisted_doors(new_unlisted, &doors),
+        unlisted_doors(&fixture(new_unlisted), &doors),
         vec!["GET /v1/workspaces/{ws}/channels/{ch}/messages/export routes::messages::export"]
     );
     let new_preview =
         r#".route("/v1/workspaces/{ws}/channels/{ch}/preview-v2", get(routes::channels::preview_v2))"#;
     assert_eq!(
-        unlisted_doors(new_preview, &doors),
+        unlisted_doors(&fixture(new_preview), &doors),
         vec!["GET /v1/workspaces/{ws}/channels/{ch}/preview-v2 routes::channels::preview_v2"]
     );
     let already_listed =
         r#".route("/v1/workspaces/{ws}/channels/{ch}/messages", get(routes::messages::history))"#;
-    assert!(unlisted_doors(already_listed, &doors).is_empty());
+    assert!(unlisted_doors(&fixture(already_listed), &doors).is_empty());
 }
