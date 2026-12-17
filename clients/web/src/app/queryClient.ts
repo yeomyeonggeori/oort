@@ -1,3 +1,4 @@
+import { purgeGuardedQueries } from "@momo/core/lib/guardedQueryScopes";
 import { QueryClient, type QueryClientConfig } from "@tanstack/react-query";
 import { rowOf } from "@momo/core/lib/accountSet";
 import { RequestRefusedError } from "@momo/core/lib/api";
@@ -17,7 +18,14 @@ const CONFIG: QueryClientConfig = {
   },
 };
 
-export const queryClient = new QueryClient(CONFIG);
+class AccountQueryClient extends QueryClient {
+  override clear(): void {
+    purgeGuardedQueries(this);
+    super.clear();
+  }
+}
+
+export const queryClient: QueryClient = new AccountQueryClient(CONFIG);
 
 // =============================================================================
 // One query cache per account slot (ADR-0227 D5 · I-4, #6176).
@@ -68,7 +76,7 @@ export function queryClientFor(slot: number, generation: string): QueryClient {
   }
   // Another account now holds this slot: the old cache is not its to read.
   cached?.client.clear();
-  const client = new QueryClient(CONFIG);
+  const client = new AccountQueryClient(CONFIG);
   slotCaches.set(slot, { generation, client });
   touch(slot);
   return client;

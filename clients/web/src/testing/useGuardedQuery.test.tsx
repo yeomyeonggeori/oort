@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import {useState, type ReactNode} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 import {act, cleanup, render, renderHook} from '@testing-library/react';
 import {afterEach, expect, it, vi} from 'vitest';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ApiError} from '@momo/core/lib/api';
 import {createDeferred} from '@momo/core/testkit';
+import {queryClientFor} from '@/app/queryClient';
 import {AccountQueryProvider} from '@/app/AccountQueryProvider';
 import {useGuardedQuery} from '@/lib/useGuardedQuery';
 
@@ -26,7 +27,10 @@ function wrapperFor(client: QueryClient) {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  account.key = '1:A';
+});
 
 it('shares denial but not answers, rejects a pre-denial 200 and stays locked on 500', async () => {
   const client = makeClient();
@@ -124,4 +128,72 @@ it('remounts local state on slot 1 generation A → B → A', async () => {
   expect(data).toBeUndefined();
   await act(async () => { fresh.resolve('fresh A'); });
   expect(data).toBe('fresh A');
+});
+
+it.each([
+  {start: '1:-', next: '1:A', end: '1:-', drafts: ['1:-', '1:-'], unmounts: [0, 1]},
+  {start: '1:A', next: '1:-', end: '1:B', drafts: ['1:-', '1:-'], unmounts: [1, 1]},
+  {start: '1:A', next: '1:B', end: '1:A', drafts: ['1:B', '1:A'], unmounts: [1, 2]},
+  {start: '1:-', next: '2:A', end: '1:A', drafts: ['2:A', '1:A'], unmounts: [1, 2]},
+])('tracks mounts across $start → $next → $end', ({start, next, end, drafts, unmounts}) => {
+  const unmount = vi.fn();
+  function Form() {
+    const [draft] = useState(account.key);
+    useEffect(() => () => { unmount(); }, []);
+    return <span>{draft}</span>;
+  }
+  const tree = () => <AccountQueryProvider><Form /></AccountQueryProvider>;
+  account.key = start;
+  const view = render(tree());
+  account.key = next;
+  view.rerender(tree());
+  expect(view.container.textContent).toBe(drafts[0]);
+  expect(unmount).toHaveBeenCalledTimes(unmounts[0]!);
+  account.key = end;
+  view.rerender(tree());
+  expect(view.container.textContent).toBe(drafts[1]);
+  expect(unmount).toHaveBeenCalledTimes(unmounts[1]!);
+});
+
+it('drops the denial on logout before the next account fills the slot', async () => {
+  let failure = 403;
+  function Screen() {
+    const query = useGuardedQuery({
+      scopeKey: 'logout', queryKey: ['item'],
+      queryFn: async () => { throw new ApiError(failure, 'failed'); },
+    });
+    return <span>{query.state}</span>;
+  }
+  const tree = () => <AccountQueryProvider><Screen /></AccountQueryProvider>;
+  const view = render(tree());
+  await act(async () => {});
+  expect(view.container.textContent).toBe('denied');
+  failure = 500;
+  account.key = '1:-';
+  await act(async () => { view.rerender(tree()); });
+  expect(view.container.textContent).toBe('error');
+});
+
+it.each([1, 2])('clear resets active readers and denial locks only for slot %i', async slot => {
+  const client = queryClientFor(slot, 'A');
+  const other = queryClientFor(3 - slot, 'A');
+  const useItem = () => useGuardedQuery({
+    scopeKey: 'visible', queryKey: ['item'], queryFn: async () => 'private',
+  });
+  const active = renderHook(useItem, {wrapper: wrapperFor(client)});
+  const peer = renderHook(useItem, {wrapper: wrapperFor(other)});
+  const blocked = renderHook((code: number) => useGuardedQuery({
+    scopeKey: 'blocked', queryKey: [code], queryFn: async () => { throw new ApiError(code, 'failed'); },
+  }), {wrapper: wrapperFor(client), initialProps: 403});
+  await act(async () => {});
+  expect(active.result.current.data).toBe('private');
+  expect(blocked.result.current.state).toBe('denied');
+  client.setQueryData(['cached'], 'private');
+  act(() => client.clear());
+  expect(client.getQueryData(['cached'])).toBeUndefined();
+  expect(active.result.current).toMatchObject({state: 'checking', data: undefined});
+  expect(blocked.result.current.state).toBe('checking');
+  expect(peer.result.current.data).toBe('private');
+  await act(async () => { blocked.rerender(500); });
+  expect(blocked.result.current.state).toBe('error');
 });

@@ -1,8 +1,9 @@
-import { Fragment, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { subscribeSession } from "@/lib/session";
 import { currentAccountKey, queryClientFor } from "./queryClient";
 import { purgeGuardedQueries } from "@momo/core/lib/guardedQueryScopes";
+import { SignedOutContext } from "./signedOutContext";
 import "./accountData";
 
 /**
@@ -15,11 +16,29 @@ export function AccountQueryProvider({ children }: { children: ReactNode }) {
   const key = useSyncExternalStore(subscribeSession, currentAccountKey, currentAccountKey);
   const [slotText, generation] = key.split(":") as [string, string];
   const slot = Number(slotText);
-  const client = useMemo(() => queryClientFor(slot, generation), [slot, generation]);
-  useLayoutEffect(() => () => purgeGuardedQueries(client), [client, key]);
+  const [mount, setMount] = useState(() => ({
+    slot, generation, client: queryClientFor(slot, generation), id: 0, signedOut: false,
+  }));
+  const changed = mount.slot !== slot || mount.generation !== generation;
+  // Applying login publishes the ledger before the form finishes its work.
+  const filling = mount.slot === slot && mount.generation === "-";
+  useLayoutEffect(() => {
+    if (!changed) return;
+    // Switching caches can clear live readers. Do that outside render.
+    setMount({
+      slot, generation, client: queryClientFor(slot, generation),
+      id: filling ? mount.id : mount.id + 1,
+      signedOut: mount.slot === slot && generation === "-",
+    });
+  }, [changed, filling, generation, mount.id, mount.slot, slot]);
+  useLayoutEffect(() => () => purgeGuardedQueries(mount.client), [mount.client, mount.id]);
+
+  if (changed && !filling) return null;
   return (
-    <QueryClientProvider client={client}>
-      <Fragment key={key}>{children}</Fragment>
+    <QueryClientProvider client={mount.client}>
+      <SignedOutContext.Provider key={mount.id} value={mount.signedOut}>
+        {children}
+      </SignedOutContext.Provider>
     </QueryClientProvider>
   );
 }

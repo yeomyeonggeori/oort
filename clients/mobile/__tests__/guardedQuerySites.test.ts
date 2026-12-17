@@ -26,7 +26,7 @@ function calls(path: string, code: string): string[] {
     }
     if (ts.isIdentifier(target)) return names.get(target.text);
     const name = ts.isPropertyAccessExpression(target) ? target.name.text
-      : ts.isElementAccessExpression(target) && ts.isStringLiteral(target.argumentExpression)
+      : ts.isElementAccessExpression(target) && ts.isStringLiteralLike(target.argumentExpression)
         ? target.argumentExpression.text : undefined;
     return name && raw.has(name) ? name : undefined;
   }
@@ -38,8 +38,15 @@ function calls(path: string, code: string): string[] {
       owner = node.name.getText(file);
     }
     if (ts.isBindingElement(node) && node.propertyName && ts.isIdentifier(node.name)) {
-      const name = node.propertyName.getText(file);
-      if (raw.has(name)) names.set(node.name.text, name);
+      const key = ts.isComputedPropertyName(node.propertyName) ? node.propertyName.expression : node.propertyName;
+      const name = ts.isStringLiteralLike(key) ? key.text
+        : ts.isIdentifier(node.propertyName) ? node.propertyName.text : undefined;
+      if (name && raw.has(name)) names.set(node.name.text, name);
+    }
+    if (ts.isExportSpecifier(node) && !node.isTypeOnly && !node.parent.parent.isTypeOnly) {
+      const name = (node.propertyName ?? node.name).text;
+      const hook = names.get(name);
+      if (hook) hits.push('<export>.' + hook);
     }
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       const hook = resolveHook(node.initializer);
@@ -85,6 +92,27 @@ it('counts aliases and namespace calls but ignores comments and guarded hooks', 
     'Screen.useQuery', 'Screen.useInfiniteQuery', 'Screen.useQuery',
     'Screen.useQuery', 'Screen.useInfiniteQuery',
   ]);
+});
+
+it('rejects raw re-exports and static string or template keys', () => {
+  expect(calls('bridge.ts', `
+    export {useQuery as useRaw} from '@tanstack/react-query';
+    import {useInfiniteQuery as more} from '@tanstack/react-query';
+    export {more as load};
+  `)).toEqual(['<export>.useQuery', '<export>.useInfiniteQuery']);
+  expect(calls('screen.ts', `
+    const {'useQuery': read, [\`useInfiniteQuery\`]: more, ['useQuery']: lookup} = rq;
+    read(); more(); lookup(); rq[\`useQuery\`]();
+  `)).toEqual(['<module>.useQuery', '<module>.useInfiniteQuery', '<module>.useQuery', '<module>.useQuery']);
+});
+
+it('allows guarded exports, type exports and unrelated keys', () => {
+  expect(calls('safe.ts', `
+    export {useGuardedQuery as read} from './guarded';
+    export type {useQuery} from './types';
+    const {'useQueryClient': client, [\`useGuardedQuery\`]: safe} = rq;
+    client(); safe(); rq[\`useQueryClient\`]();
+  `)).toEqual([]);
 });
 
 it('limits raw queries to existing callers', () => {

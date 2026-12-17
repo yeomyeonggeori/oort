@@ -4,7 +4,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LoginResponse } from "@momo/core/lib/api";
-import { applyLogin, clearSession } from "@/lib/session";
+import { ACCOUNT_LEDGER_KEY } from "@momo/core/lib/accountSet";
+import { applyLogin, clearSession, hasPersistedSession, slotStorageKeys } from "@/lib/session";
 import { useRestoredSession, type SessionLifecycle } from "@/app/session";
 
 // ADR-0227 I-2 (#6176): 복원이 시간 예산을 넘겨 로그인 화면이 열리고, 사람이 다시 로그인한 뒤에 그 복원이 늦게 답해도
@@ -69,4 +70,41 @@ describe("a restore that answers after a new sign-in", () => {
     expect(lifecycle?.status).toBe("signed-in");
     expect(lifecycle?.session).toBe(fresh);
   });
+});
+
+it("stays on the login form when another tab signs in after logout", async () => {
+  const { AccountQueryProvider } = await import("./AccountQueryProvider");
+  const { currentAccountKey } = await import("./queryClient");
+  const login = person("019f94e3-7a10-79cd-9dee-208f47edd9a8", "refresh");
+  applyLogin(login);
+  expect(currentAccountKey()).not.toBe("1:-");
+  host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => {
+    root?.render(<AccountQueryProvider><Probe /></AccountQueryProvider>);
+  });
+  await act(async () => restore.answer(login));
+  expect(lifecycle?.status).toBe("signed-in");
+  const key = slotStorageKeys(1).session;
+  const record = localStorage.getItem(key);
+  const ledger = localStorage.getItem(ACCOUNT_LEDGER_KEY);
+  if (!record || !ledger) throw new Error("Missing shared login");
+  await act(async () => {
+    localStorage.removeItem(ACCOUNT_LEDGER_KEY);
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue: null }));
+  });
+  expect(currentAccountKey()).toBe("1:-");
+  expect(lifecycle?.status).toBe("anonymous");
+  // The shared session becomes resumable without this tab calling signIn.
+  await act(async () => {
+    localStorage.setItem(ACCOUNT_LEDGER_KEY, ledger);
+    localStorage.setItem(key, record);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue: record }));
+  });
+  expect(hasPersistedSession()).toBe(true);
+  expect(currentAccountKey()).not.toBe("1:-");
+  expect(lifecycle?.status).toBe("anonymous");
+  await act(async () => lifecycle?.signIn(login));
+  expect(lifecycle?.status).toBe("signed-in");
 });

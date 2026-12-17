@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { BOOT_RESTORE_BUDGET_MS } from "@/app/boot";
+import { SignedOutContext } from "./signedOutContext";
 import { currentQueryClient } from "@/app/queryClient";
 import { rowOf } from "@momo/core/lib/accountSet";
 import {
@@ -148,7 +149,9 @@ export function useRestoredSession(): SessionLifecycle {
   // One resume attempt per app lifetime. Without this the effect would re-fire
   // on the store notification that a fresh sign-in emits, and rotate a token
   // that was issued one millisecond ago.
+  const signedOut = useContext(SignedOutContext);
   const attempted = useRef(
+    signedOut ||
     getWorkspaceSwitchState().phase === "switching" ||
       peekRevertSession(getCurrentSlot()) !== null
   );
