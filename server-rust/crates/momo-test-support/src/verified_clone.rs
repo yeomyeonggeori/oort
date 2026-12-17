@@ -39,6 +39,11 @@ pub const VERIFIED_CLONE_ENV: &str = "MOMO_TEST_VERIFIED_CLONE";
 
 /// Single SQL statement that reads both live database/cluster metadata and the
 /// full `schema_migrations.version` set in one `psql` invocation.
+///
+/// Versions are hex-encoded UTF-8 bytes (`H|<lower-hex>`) so control characters
+/// such as CR/LF/TAB in `schema_migrations.version` cannot collide with `psql`'s
+/// line delimiter or be stripped by line splitting. Lowercase hex preserves the
+/// exact `COLLATE "C"` byte order.
 const PROBE_SQL: &str = "SELECT kind, val FROM (\
     SELECT 0 AS ord, 'M' AS kind, \
       current_database() || E'\\t' || \
@@ -47,18 +52,10 @@ const PROBE_SQL: &str = "SELECT kind, val FROM (\
       current_setting('server_version_num') || E'\\t' || \
       COALESCE((SELECT default_version FROM pg_available_extensions WHERE name = 'vector'), '') AS val \
     UNION ALL \
-    SELECT 1 AS ord, 'V' AS kind, version AS val \
+    SELECT 1 AS ord, 'H' AS kind, encode(convert_to(version, 'UTF8'), 'hex') AS val \
     FROM schema_migrations\
   ) t \
   ORDER BY ord, val COLLATE \"C\";";
-
-/// Canonical path to `scripts/migrate.sh`, resolved relative to this crate.
-pub(crate) fn migrate_script_path() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../scripts/migrate.sh"
-    ))
-}
 
 /// Connection parameters used by `ensure_schema_and_roles_pg_env`, keeping
 /// `password` out of `psql`'s observable argv.
@@ -166,8 +163,40 @@ struct ProbeResult {
     applied_versions: Vec<String>,
 }
 
+fn decode_lower_hex_utf8(hex: &str) -> Result<String, String> {
+    if hex.is_empty() || !hex.len().is_multiple_of(2) {
+        return Err("verified-clone probe returned invalid hex migration version".to_string());
+    }
+    let hex_nibble = |b: u8| -> Option<u8> {
+        match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            _ => None,
+        }
+    };
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for pair in hex.as_bytes().chunks_exact(2) {
+        let Some(hi) = hex_nibble(pair[0]) else {
+            return Err("verified-clone probe returned non-hex migration version".to_string());
+        };
+        let Some(lo) = hex_nibble(pair[1]) else {
+            return Err("verified-clone probe returned non-hex migration version".to_string());
+        };
+        bytes.push((hi << 4) | lo);
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| "verified-clone probe returned non-UTF-8 hex migration version".to_string())
+}
+
 fn parse_probe_output(stdout: &str) -> Result<ProbeResult, String> {
-    let mut lines = stdout.lines();
+    if stdout.contains('\r') {
+        return Err("verified-clone probe returned unexpected carriage return".to_string());
+    }
+    let body = stdout.strip_suffix('\n').unwrap_or(stdout);
+    if body.is_empty() {
+        return Err("verified-clone probe returned empty output".to_string());
+    }
+    let mut lines = body.split('\n');
     let first = lines
         .next()
         .ok_or_else(|| "verified-clone probe returned empty output".to_string())?;
@@ -199,13 +228,13 @@ fn parse_probe_output(stdout: &str) -> Result<ProbeResult, String> {
 
     let mut applied_versions = Vec::new();
     for line in lines {
-        let Some(version) = line.strip_prefix("V|") else {
+        let Some(hex_version) = line.strip_prefix("H|") else {
             return Err("verified-clone probe returned malformed migration row".to_string());
         };
-        if version.is_empty() {
+        if hex_version.is_empty() {
             return Err("verified-clone probe returned empty migration version".to_string());
         }
-        applied_versions.push(version.to_string());
+        applied_versions.push(decode_lower_hex_utf8(hex_version)?);
     }
 
     Ok(ProbeResult {
@@ -222,7 +251,6 @@ fn parse_probe_output(stdout: &str) -> Result<ProbeResult, String> {
 pub(crate) struct VerificationInputs<'a> {
     pub(crate) psql: &'a Path,
     pub(crate) migrations_dir: &'a Path,
-    pub(crate) migrate_script: &'a Path,
     pub(crate) bootstrap_roles: &'a Path,
 }
 
@@ -244,43 +272,40 @@ fn verify_url_and_pg_env_binding(
         .get_database()
         .ok_or_else(|| "DATABASE_URL has no database name".to_string())?;
     if url_db != attestation.db {
-        return Err(format!(
-            "verified-clone target mismatch: DATABASE_URL database '{url_db}' != attested '{}'",
-            attestation.db
-        ));
+        return Err(
+            "verified-clone target mismatch: DATABASE_URL database does not match attested db"
+                .to_string(),
+        );
     }
 
     if let Some(env) = pg_env {
         if env.database != attestation.db || env.database != url_db {
-            return Err(format!(
-                "verified-clone PGDATABASE mismatch: PGDATABASE '{}' != DATABASE_URL database '{url_db}'",
-                env.database
-            ));
+            return Err(
+                "verified-clone PGDATABASE mismatch: PGDATABASE does not match DATABASE_URL database"
+                    .to_string(),
+            );
         }
         if env.host != options.get_host() {
-            return Err(format!(
-                "verified-clone PGHOST mismatch: PGHOST '{}' != DATABASE_URL host '{}'",
-                env.host,
-                options.get_host()
-            ));
+            return Err(
+                "verified-clone PGHOST mismatch: PGHOST does not match DATABASE_URL host"
+                    .to_string(),
+            );
         }
         let env_port: u16 = env
             .port
             .parse()
-            .map_err(|_| format!("verified-clone PGPORT '{}' is not a valid u16", env.port))?;
+            .map_err(|_| "verified-clone PGPORT is not a valid u16".to_string())?;
         if env_port != options.get_port() {
-            return Err(format!(
-                "verified-clone PGPORT mismatch: PGPORT {} != DATABASE_URL port {}",
-                env_port,
-                options.get_port()
-            ));
+            return Err(
+                "verified-clone PGPORT mismatch: PGPORT does not match DATABASE_URL port"
+                    .to_string(),
+            );
         }
         if env.user != options.get_username() {
-            return Err(format!(
-                "verified-clone PGUSER mismatch: PGUSER '{}' != DATABASE_URL user '{}'",
-                env.user,
-                options.get_username()
-            ));
+            return Err(
+                "verified-clone PGUSER mismatch: PGUSER does not match DATABASE_URL user"
+                    .to_string(),
+            );
         }
     }
 
@@ -317,13 +342,11 @@ fn run_single_probe(psql: &Path, target: ProbeTarget<'_>) -> Result<ProbeResult,
 }
 
 /// Compute the canonical `momo-pg-clone-v1` SHA-256 digest over server version,
-/// extension version, seed/verify flags, `scripts/migrate.sh`,
-/// `infra/rust/sql/bootstrap_roles.sql`, and all sorted migration filenames +
-/// file bytes.
+/// extension version, seed/verify flags, `infra/rust/sql/bootstrap_roles.sql`,
+/// and all sorted migration filenames + file bytes.
 pub(crate) fn compute_inputs_digest(
     pg_version_num: &str,
     vector_version: &str,
-    migrate_script: &Path,
     bootstrap_roles: &Path,
     sorted_migrations: &[(String, PathBuf)],
 ) -> Result<String, String> {
@@ -334,16 +357,6 @@ pub(crate) fn compute_inputs_digest(
     hasher.update(b"|");
     hasher.update(vector_version.as_bytes());
     hasher.update(b"\0seed=none\0verify=1\0");
-
-    let migrate_bytes = std::fs::read(migrate_script).map_err(|error| {
-        format!(
-            "failed to read migration script {}: {error}",
-            migrate_script.display()
-        )
-    })?;
-    hasher.update(b"migrate.sh\0");
-    hasher.update(&migrate_bytes);
-    hasher.update(b"\0");
 
     let roles_bytes = std::fs::read(bootstrap_roles).map_err(|error| {
         format!(
@@ -458,7 +471,6 @@ pub(crate) fn verify_cloned_history(
     let expected_digest = compute_inputs_digest(
         &probe.pg_version_num,
         &probe.vector_version,
-        inputs.migrate_script,
         inputs.bootstrap_roles,
         &expected,
     )?;
@@ -536,12 +548,10 @@ pub(crate) fn ensure_schema_and_roles_url(
     migrations_dir: &Path,
 ) {
     let psql = resolve_psql();
-    let migrate_script = migrate_script_path();
     let roles = bootstrap_roles_path();
     let inputs = VerificationInputs {
         psql: &psql,
         migrations_dir,
-        migrate_script: &migrate_script,
         bootstrap_roles: &roles,
     };
     ensure_schema_and_roles_url_with(database_url, verified_clone_env, &inputs);
@@ -573,12 +583,10 @@ pub(crate) fn ensure_schema_and_roles_with_pg_env(
     migrations_dir: &Path,
 ) {
     let psql = resolve_psql();
-    let migrate_script = migrate_script_path();
     let roles = bootstrap_roles_path();
     let inputs = VerificationInputs {
         psql: &psql,
         migrations_dir,
-        migrate_script: &migrate_script,
         bootstrap_roles: &roles,
     };
     ensure_schema_and_roles_pg_env_with(database_url, pg_env, verified_clone_env, &inputs);
@@ -622,10 +630,25 @@ mod tests {
         std::fs::set_permissions(path, perms).expect("chmod");
     }
 
+    fn encode_hex_utf8(text: &str) -> String {
+        let mut out = String::with_capacity(text.len() * 2);
+        for byte in text.as_bytes() {
+            let _ = write!(&mut out, "{byte:02x}");
+        }
+        out
+    }
+
+    fn probe_stdout(meta: &str, versions: &[&str]) -> String {
+        let mut out = format!("M|{meta}\n");
+        for version in versions {
+            let _ = writeln!(&mut out, "H|{}", encode_hex_utf8(version));
+        }
+        out
+    }
+
     struct Fixture {
         dir: TempDir,
         migrations_dir: PathBuf,
-        migrate_script: PathBuf,
         bootstrap_roles: PathBuf,
         psql: PathBuf,
         log_path: PathBuf,
@@ -634,34 +657,61 @@ mod tests {
 
     impl Fixture {
         fn new(tag: &str, psql_stdout: &str, psql_exit: i32) -> Self {
+            Self::new_with_expected_pw(tag, psql_stdout, psql_exit, None)
+        }
+
+        fn new_with_expected_pw(
+            tag: &str,
+            psql_stdout: &str,
+            psql_exit: i32,
+            expected_pw: Option<&str>,
+        ) -> Self {
             let dir = TempDir::new(tag);
             let migrations_dir = dir.0.join("migrations");
             std::fs::create_dir_all(&migrations_dir).expect("mkdir migrations");
             std::fs::write(migrations_dir.join("001_init.sql"), "-- init\n").expect("001");
             std::fs::write(migrations_dir.join("002_seed.sql"), "-- seed\n").expect("002");
 
-            let migrate_script = dir.0.join("migrate.sh");
-            std::fs::write(&migrate_script, "#!/bin/sh\n").expect("migrate.sh");
             let bootstrap_roles = dir.0.join("bootstrap_roles.sql");
             std::fs::write(&bootstrap_roles, "-- roles\n").expect("bootstrap_roles.sql");
 
             let expected = load_expected_migrations(&migrations_dir).expect("expected");
-            let digest = compute_inputs_digest(
-                "180006",
-                "0.8.0",
-                &migrate_script,
-                &bootstrap_roles,
-                &expected,
-            )
-            .expect("digest");
+            let digest = compute_inputs_digest("180006", "0.8.0", &bootstrap_roles, &expected)
+                .expect("digest");
 
             let log_path = dir.0.join("psql.log");
             let out_file = dir.0.join("psql.out");
             std::fs::write(&out_file, psql_stdout).expect("write out");
 
+            let pw_check = match expected_pw {
+                Some(want) => format!(
+                    "want='{want}'\n\
+                     case \"$*\" in\n\
+                       *\"$want\"*) argv_has_pw=yes ;;\n\
+                       *) argv_has_pw=no ;;\n\
+                     esac\n\
+                     if [ \"${{PGPASSWORD:-}}\" = \"$want\" ]; then\n\
+                       pw_match=yes\n\
+                     else\n\
+                       pw_match=no\n\
+                     fi\n"
+                ),
+                None => "argv_has_pw=na\npw_match=na\n".to_string(),
+            };
+
             let psql = dir.0.join("psql");
             let script = format!(
-                "#!/bin/sh\nset -eu\nprintf 'ARGS:%s|PW:%s\\n' \"$*\" \"${{PGPASSWORD:-}}\" >> \"{}\"\ncat \"{}\"\nexit {psql_exit}\n",
+                "#!/bin/sh\n\
+                 set -eu\n\
+                 case \"$*\" in\n\
+                   *schema_migrations*) kind=probe ;;\n\
+                   *bootstrap_roles.sql*) kind=roles ;;\n\
+                   *) kind=other ;;\n\
+                 esac\n\
+                 {pw_check}\
+                 printf 'kind=%s argv_has_pw=%s pw_match=%s\\n' \"$kind\" \"$argv_has_pw\" \"$pw_match\" >> \"{}\"\n\
+                 cat \"{}\"\n\
+                 exit {psql_exit}\n",
                 log_path.display(),
                 out_file.display()
             );
@@ -670,7 +720,6 @@ mod tests {
             Self {
                 dir,
                 migrations_dir,
-                migrate_script,
                 bootstrap_roles,
                 psql,
                 log_path,
@@ -682,7 +731,6 @@ mod tests {
             VerificationInputs {
                 psql: &self.psql,
                 migrations_dir: &self.migrations_dir,
-                migrate_script: &self.migrate_script,
                 bootstrap_roles: &self.bootstrap_roles,
             }
         }
@@ -695,21 +743,33 @@ mod tests {
         }
     }
 
-    const VALID_STDOUT: &str =
-        "M|nt_clone_1\t16389\t7400000000000000001\t180006\t0.8.0\nV|001_init.sql\nV|002_seed.sql\n";
+    const VALID_META: &str = "nt_clone_1\t16389\t7400000000000000001\t180006\t0.8.0";
+
+    fn valid_stdout() -> String {
+        probe_stdout(VALID_META, &["001_init.sql", "002_seed.sql"])
+    }
 
     #[test]
     fn ensure_paths_apply_roles_after_single_probe_and_fail_when_roles_fail() {
         let url = "postgres://momo:pw_url_only@127.0.0.1:5432/nt_clone_1";
-        let fx = Fixture::new("ensure-url", VALID_STDOUT, 0);
+        let fx = Fixture::new("ensure-url", &valid_stdout(), 0);
         ensure_schema_and_roles_url_with(url, Some(&fx.valid_attestation()), &fx.inputs());
         let log = std::fs::read_to_string(&fx.log_path).expect("read log");
         let lines: Vec<&str> = log.lines().collect();
         assert_eq!(lines.len(), 2, "1 probe + 1 bootstrap_roles.sql: {lines:?}");
-        assert!(lines[0].contains("schema_migrations"));
-        assert!(lines[1].contains("bootstrap_roles.sql"));
+        assert_eq!(lines[0], "kind=probe argv_has_pw=na pw_match=na");
+        assert_eq!(lines[1], "kind=roles argv_has_pw=na pw_match=na");
+        assert!(
+            !log.contains("pw_url_only") && !log.contains("postgres://"),
+            "mock psql log must never record raw argv or credentials"
+        );
 
-        let fx_env = Fixture::new("ensure-pgenv", VALID_STDOUT, 0);
+        let fx_env = Fixture::new_with_expected_pw(
+            "ensure-pgenv",
+            &valid_stdout(),
+            0,
+            Some("pw_env_secret_only"),
+        );
         let pg_env = PgEnvParams {
             host: "127.0.0.1".into(),
             port: "5432".into(),
@@ -730,15 +790,12 @@ mod tests {
             2,
             "1 probe + 1 bootstrap_roles.sql: {env_lines:?}"
         );
-        for line in &env_lines {
-            let argv_part = line.split("|PW:").next().unwrap_or("");
-            assert!(
-                !argv_part.contains("pw_env_secret_only"),
-                "PGPASSWORD leaked into argv: {line}"
-            );
-            assert!(line.contains("|PW:pw_env_secret_only"));
-        }
-        assert!(env_lines[1].contains("bootstrap_roles.sql"));
+        assert_eq!(env_lines[0], "kind=probe argv_has_pw=no pw_match=yes");
+        assert_eq!(env_lines[1], "kind=roles argv_has_pw=no pw_match=yes");
+        assert!(
+            !env_log.contains("pw_env_secret_only") && !env_log.contains("pw_url_only"),
+            "mock psql log must never record raw passwords"
+        );
     }
 
     #[test]
@@ -748,28 +805,22 @@ mod tests {
         let migrations_dir = dir.0.join("migrations");
         std::fs::create_dir_all(&migrations_dir).expect("mkdir");
         std::fs::write(migrations_dir.join("001_init.sql"), "-- init\n").expect("001");
-        let migrate_script = dir.0.join("migrate.sh");
-        std::fs::write(&migrate_script, "#!/bin/sh\n").expect("migrate.sh");
         let bootstrap_roles = dir.0.join("bootstrap_roles.sql");
         std::fs::write(&bootstrap_roles, "-- roles\n").expect("roles");
         let expected = load_expected_migrations(&migrations_dir).expect("expected");
-        let digest = compute_inputs_digest(
-            "180006",
-            "0.8.0",
-            &migrate_script,
-            &bootstrap_roles,
-            &expected,
-        )
-        .expect("digest");
+        let digest =
+            compute_inputs_digest("180006", "0.8.0", &bootstrap_roles, &expected).expect("digest");
         let psql = dir.0.join("psql");
+        let hex_001 = encode_hex_utf8("001_init.sql");
         write_exec(
             &psql,
-            "#!/bin/sh\nset -eu\ncase \"$*\" in\n  *bootstrap_roles.sql*) exit 1 ;;\n  *) printf 'M|nt_clone_1\\t16389\\t7400000000000000001\\t180006\\t0.8.0\\nV|001_init.sql\\n' ;;\nesac\n",
+            &format!(
+                "#!/bin/sh\nset -eu\ncase \"$*\" in\n  *bootstrap_roles.sql*) exit 1 ;;\n  *) printf 'M|nt_clone_1\\t16389\\t7400000000000000001\\t180006\\t0.8.0\\nH|{hex_001}\\n' ;;\nesac\n"
+            ),
         );
         let inputs = VerificationInputs {
             psql: &psql,
             migrations_dir: &migrations_dir,
-            migrate_script: &migrate_script,
             bootstrap_roles: &bootstrap_roles,
         };
         let att = format!("v1:db=nt_clone_1:oid=16389:cluster=7400000000000000001:digest={digest}");
@@ -813,14 +864,23 @@ mod tests {
 
     #[test]
     fn verified_clone_passes_in_one_psql_call_url_and_pg_env() {
-        let fx = Fixture::new("happy-url", VALID_STDOUT, 0);
+        let fx = Fixture::new("happy-url", &valid_stdout(), 0);
         let url = "postgres://momo:secret_pw@127.0.0.1:5432/nt_clone_1?sslmode=disable";
         verify_cloned_history(url, None, &fx.valid_attestation(), &fx.inputs())
             .expect("valid clone should pass");
         let log = std::fs::read_to_string(&fx.log_path).expect("read log");
         assert_eq!(log.lines().count(), 1, "must run exactly 1 psql probe");
+        assert!(
+            !log.contains("secret_pw"),
+            "log must not contain URL password"
+        );
 
-        let fx_env = Fixture::new("happy-pgenv", VALID_STDOUT, 0);
+        let fx_env = Fixture::new_with_expected_pw(
+            "happy-pgenv",
+            &valid_stdout(),
+            0,
+            Some("secret_pw_env_only"),
+        );
         let pg_env = PgEnvParams {
             host: "127.0.0.1".to_string(),
             port: "5432".to_string(),
@@ -837,24 +897,16 @@ mod tests {
         .expect("valid pg_env clone should pass");
         let env_log = std::fs::read_to_string(&fx_env.log_path).expect("read env log");
         assert_eq!(env_log.lines().count(), 1, "must run exactly 1 psql probe");
+        assert_eq!(env_log.trim(), "kind=probe argv_has_pw=no pw_match=yes");
         assert!(
-            !env_log.contains("ARGS:")
-                || !env_log
-                    .split("|PW:")
-                    .next()
-                    .unwrap()
-                    .contains("secret_pw_env_only"),
-            "PGPASSWORD must never appear in psql argv"
-        );
-        assert!(
-            env_log.contains("|PW:secret_pw_env_only"),
-            "PGPASSWORD must be passed via child env"
+            !env_log.contains("secret_pw_env_only") && !env_log.contains("secret_pw"),
+            "mock log must never record raw passwords"
         );
     }
 
     #[test]
     fn verified_clone_rejects_url_and_pg_env_mismatches_before_spawning_psql() {
-        let fx = Fixture::new("url-mismatch", VALID_STDOUT, 0);
+        let fx = Fixture::new("url-mismatch", &valid_stdout(), 0);
         let err = verify_cloned_history(
             "postgres://momo:pw@127.0.0.1:5432/other_db",
             None,
@@ -862,40 +914,71 @@ mod tests {
             &fx.inputs(),
         )
         .expect_err("wrong DATABASE_URL db must fail");
-        assert!(err.contains("DATABASE_URL database 'other_db'"));
+        assert!(err.contains("DATABASE_URL database"));
+        assert!(
+            !err.contains("other_db") && !err.contains("nt_clone_1"),
+            "mismatch error must name fields only, not values: {err}"
+        );
         assert!(!fx.log_path.exists(), "must fail before invoking psql");
 
         let bad_pg_cases = [
-            PgEnvParams {
-                host: "127.0.0.1".into(),
-                port: "5432".into(),
-                user: "momo".into(),
-                database: "wrong_db".into(),
-                password: "pw".into(),
-            },
-            PgEnvParams {
-                host: "127.0.0.2".into(),
-                port: "5432".into(),
-                user: "momo".into(),
-                database: "nt_clone_1".into(),
-                password: "pw".into(),
-            },
-            PgEnvParams {
-                host: "127.0.0.1".into(),
-                port: "5433".into(),
-                user: "momo".into(),
-                database: "nt_clone_1".into(),
-                password: "pw".into(),
-            },
-            PgEnvParams {
-                host: "127.0.0.1".into(),
-                port: "5432".into(),
-                user: "other_user".into(),
-                database: "nt_clone_1".into(),
-                password: "pw".into(),
-            },
+            (
+                PgEnvParams {
+                    host: "127.0.0.1".into(),
+                    port: "5432".into(),
+                    user: "momo".into(),
+                    database: "wrong_db".into(),
+                    password: "pw".into(),
+                },
+                "PGDATABASE",
+                "wrong_db",
+            ),
+            (
+                PgEnvParams {
+                    host: "127.0.0.2".into(),
+                    port: "5432".into(),
+                    user: "momo".into(),
+                    database: "nt_clone_1".into(),
+                    password: "pw".into(),
+                },
+                "PGHOST",
+                "127.0.0.2",
+            ),
+            (
+                PgEnvParams {
+                    host: "127.0.0.1".into(),
+                    port: "5433".into(),
+                    user: "momo".into(),
+                    database: "nt_clone_1".into(),
+                    password: "pw".into(),
+                },
+                "PGPORT",
+                "5433",
+            ),
+            (
+                PgEnvParams {
+                    host: "127.0.0.1".into(),
+                    port: "bad_port_canary".into(),
+                    user: "momo".into(),
+                    database: "nt_clone_1".into(),
+                    password: "pw".into(),
+                },
+                "PGPORT",
+                "bad_port_canary",
+            ),
+            (
+                PgEnvParams {
+                    host: "127.0.0.1".into(),
+                    port: "5432".into(),
+                    user: "other_user".into(),
+                    database: "nt_clone_1".into(),
+                    password: "pw".into(),
+                },
+                "PGUSER",
+                "other_user",
+            ),
         ];
-        for pg_env in bad_pg_cases {
+        for (pg_env, field_name, leaked_val) in bad_pg_cases {
             let err = verify_cloned_history(
                 "postgres://momo:pw@127.0.0.1:5432/nt_clone_1",
                 Some(&pg_env),
@@ -904,10 +987,70 @@ mod tests {
             )
             .expect_err("mismatched PG* env must fail");
             assert!(
-                err.contains("mismatch"),
-                "unexpected error for {pg_env:?}: {err}"
+                err.contains(field_name),
+                "expected field name {field_name} in error: {err}"
+            );
+            assert!(
+                !err.contains(leaked_val) && !err.contains("127.0.0.1") && !err.contains("5432"),
+                "error must not include env/URL values ({leaked_val}): {err}"
             );
             assert!(!fx.log_path.exists(), "must fail before invoking psql");
+        }
+    }
+
+    #[test]
+    fn verified_clone_rejects_control_characters_and_malformed_hex_versions() {
+        assert!(
+            PROBE_SQL.contains("encode(convert_to(version, 'UTF8'), 'hex')"),
+            "PROBE_SQL must hex-encode schema_migrations.version"
+        );
+        assert!(
+            PROBE_SQL.contains("'H' AS kind"),
+            "PROBE_SQL must tag hex-encoded rows with kind 'H'"
+        );
+
+        let url = "postgres://momo:pw@127.0.0.1:5432/nt_clone_1";
+
+        // Positive control: exact hex-encoded filenames pass.
+        let fx_ok = Fixture::new("ctrl-ok", &valid_stdout(), 0);
+        verify_cloned_history(url, None, &fx_ok.valid_attestation(), &fx_ok.inputs())
+            .expect("normal hex-encoded versions must pass");
+
+        // Control-character variants must never collapse to normal filenames.
+        let control_cases: &[(&str, Vec<&str>)] = &[
+            ("trailing-cr", vec!["001_init.sql\r", "002_seed.sql"]),
+            ("trailing-lf", vec!["001_init.sql\n", "002_seed.sql"]),
+            ("trailing-crlf", vec!["001_init.sql\r\n", "002_seed.sql"]),
+            ("embedded-lf-spoof", vec!["001_init.sql\n002_seed.sql"]),
+            ("trailing-tab", vec!["001_init.sql\t", "002_seed.sql"]),
+        ];
+        for (label, versions) in control_cases {
+            let fx = Fixture::new(label, &probe_stdout(VALID_META, versions), 0);
+            let err = verify_cloned_history(url, None, &fx.valid_attestation(), &fx.inputs())
+                .expect_err(&format!("control-char case {label} must fail"));
+            assert!(
+                err.contains("schema_migrations mismatch"),
+                "control-char case {label} failed for unexpected reason: {err}"
+            );
+        }
+
+        // Raw CR in stdout, legacy V| rows, odd/uppercase/non-UTF-8 hex must fail parsing.
+        let bad_raw = [
+            format!("M|{VALID_META}\r\nH|{}\n", encode_hex_utf8("001_init.sql")),
+            format!("M|{VALID_META}\nV|001_init.sql\nV|002_seed.sql\n"),
+            format!("M|{VALID_META}\nH|303\n"),
+            format!(
+                "M|{VALID_META}\nH|{}\n",
+                encode_hex_utf8("001_init.sql").to_ascii_uppercase()
+            ),
+            format!("M|{VALID_META}\nH|ff\n"),
+            format!("M|{VALID_META}\nH|\n"),
+        ];
+        for raw in &bad_raw {
+            assert!(
+                parse_probe_output(raw).is_err(),
+                "malformed probe output must be rejected: {raw:?}"
+            );
         }
     }
 
@@ -922,11 +1065,7 @@ mod tests {
         assert!(err.contains("probe failed"));
 
         // 2. Missing migration row
-        let fx_miss = Fixture::new(
-            "missing",
-            "M|nt_clone_1\t16389\t7400000000000000001\t180006\t0.8.0\nV|001_init.sql\n",
-            0,
-        );
+        let fx_miss = Fixture::new("missing", &probe_stdout(VALID_META, &["001_init.sql"]), 0);
         let err = verify_cloned_history(url, None, &fx_miss.valid_attestation(), &fx_miss.inputs())
             .expect_err("missing migration must fail");
         assert!(err.contains("missing=1") && err.contains("002_seed.sql"));
@@ -934,7 +1073,10 @@ mod tests {
         // 3. Extra migration row
         let fx_extra = Fixture::new(
             "extra",
-            "M|nt_clone_1\t16389\t7400000000000000001\t180006\t0.8.0\nV|001_init.sql\nV|002_seed.sql\nV|999_extra.sql\n",
+            &probe_stdout(
+                VALID_META,
+                &["001_init.sql", "002_seed.sql", "999_extra.sql"],
+            ),
             0,
         );
         let err =
@@ -945,7 +1087,7 @@ mod tests {
         // 4. Renamed migration row (same count, different filename!)
         let fx_rename = Fixture::new(
             "rename",
-            "M|nt_clone_1\t16389\t7400000000000000001\t180006\t0.8.0\nV|001_init.sql\nV|002_other.sql\n",
+            &probe_stdout(VALID_META, &["001_init.sql", "002_other.sql"]),
             0,
         );
         let err = verify_cloned_history(
@@ -958,7 +1100,7 @@ mod tests {
         assert!(err.contains("missing=1") && err.contains("extra=1"));
 
         // 5. Digest drift (a migration file changed after attestation)
-        let fx_drift = Fixture::new("drift", VALID_STDOUT, 0);
+        let fx_drift = Fixture::new("drift", &valid_stdout(), 0);
         let old_att = fx_drift.valid_attestation();
         std::fs::write(
             fx_drift.migrations_dir.join("002_seed.sql"),
@@ -972,7 +1114,10 @@ mod tests {
         // 6. Live OID mismatch (dropped and recreated DB with same name)
         let fx_oid = Fixture::new(
             "oid",
-            "M|nt_clone_1\t99999\t7400000000000000001\t180006\t0.8.0\nV|001_init.sql\nV|002_seed.sql\n",
+            &probe_stdout(
+                "nt_clone_1\t99999\t7400000000000000001\t180006\t0.8.0",
+                &["001_init.sql", "002_seed.sql"],
+            ),
             0,
         );
         let err = verify_cloned_history(url, None, &fx_oid.valid_attestation(), &fx_oid.inputs())
@@ -982,7 +1127,10 @@ mod tests {
         // 7. Live cluster mismatch
         let fx_cluster = Fixture::new(
             "cluster",
-            "M|nt_clone_1\t16389\t7400000000000000002\t180006\t0.8.0\nV|001_init.sql\nV|002_seed.sql\n",
+            &probe_stdout(
+                "nt_clone_1\t16389\t7400000000000000002\t180006\t0.8.0",
+                &["001_init.sql", "002_seed.sql"],
+            ),
             0,
         );
         let err = verify_cloned_history(
@@ -997,7 +1145,10 @@ mod tests {
         // 8. Live database name mismatch
         let fx_live_db = Fixture::new(
             "livedb",
-            "M|other_live_db\t16389\t7400000000000000001\t180006\t0.8.0\nV|001_init.sql\nV|002_seed.sql\n",
+            &probe_stdout(
+                "other_live_db\t16389\t7400000000000000001\t180006\t0.8.0",
+                &["001_init.sql", "002_seed.sql"],
+            ),
             0,
         );
         let err = verify_cloned_history(
@@ -1018,14 +1169,8 @@ mod tests {
         let dir = momo_db::migrate::default_migrations_dir();
         let expected = load_expected_migrations(&dir).expect("load real repo migrations");
         assert!(expected.len() >= 200);
-        let digest = compute_inputs_digest(
-            "180006",
-            "0.8.0",
-            &migrate_script_path(),
-            &bootstrap_roles_path(),
-            &expected,
-        )
-        .expect("compute digest on real repo");
+        let digest = compute_inputs_digest("180006", "0.8.0", &bootstrap_roles_path(), &expected)
+            .expect("compute digest on real repo");
         assert_eq!(digest.len(), 64);
     }
 
@@ -1051,19 +1196,29 @@ mod tests {
         std::fs::write(mig_dir.join("001_init.sql"), "-- init parity\n").expect("001");
         std::fs::write(mig_dir.join("002_seed.sql"), "-- seed parity\n").expect("002");
         let migrate_sh = scripts_dir.join("migrate.sh");
-        std::fs::write(&migrate_sh, "#!/bin/sh\necho parity\n").expect("migrate.sh");
+        let migrate_bytes = b"#!/bin/sh\necho parity\n";
+        std::fs::write(&migrate_sh, migrate_bytes).expect("migrate.sh");
         let roles_sql = roles_dir.join("bootstrap_roles.sql");
         std::fs::write(&roles_sql, "-- roles parity\n").expect("roles");
 
         let expected = load_expected_migrations(&mig_dir).expect("load expected");
         let rust_digest =
-            compute_inputs_digest("180006", "0.8.0", &migrate_sh, &roles_sql, &expected)
-                .expect("rust digest");
+            compute_inputs_digest("180006", "0.8.0", &roles_sql, &expected).expect("rust digest");
+        let mut migrate_hasher = Sha256::new();
+        migrate_hasher.update(migrate_bytes);
+        let mut migrate_hash = String::with_capacity(64);
+        for byte in migrate_hasher.finalize() {
+            let _ = write!(&mut migrate_hash, "{byte:02x}");
+        }
 
         let fake_psql = tmp.0.join("psql");
+        let hex_001 = encode_hex_utf8("001_init.sql");
+        let hex_002 = encode_hex_utf8("002_seed.sql");
         write_exec(
             &fake_psql,
-            "#!/bin/sh\nprintf 'M|momo\\t16384\\t7400000000000000123\\t180006\\t0.8.0\\nV|001_init.sql\\nV|002_seed.sql\\n'\n",
+            &format!(
+                "#!/bin/sh\nprintf 'M|momo\\t16384\\t7400000000000000123\\t180006\\t0.8.0\\nH|{hex_001}\\nH|{hex_002}\\n'\n"
+            ),
         );
 
         let status = Command::new(&helper)
@@ -1082,7 +1237,7 @@ mod tests {
             std::fs::read_to_string(out_dir.join("verified-clone.stamp")).expect("read stamp");
         assert_eq!(
             stamp.trim(),
-            format!("v1 7400000000000000123 16384 {rust_digest}"),
+            format!("v1 7400000000000000123 16384 {rust_digest} {migrate_hash}"),
             "Rust and shell helper digests must match byte-for-byte"
         );
     }

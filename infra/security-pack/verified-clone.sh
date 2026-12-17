@@ -36,6 +36,7 @@ from urllib.parse import unquote, urlparse
 IDENT_RE = re.compile(r"^[A-Za-z0-9_-]{1,63}$")
 DIGITS_RE = re.compile(r"^[0-9]+$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+HEX_EVEN_RE = re.compile(r"^(?:[0-9a-f]{2})+$")
 PG_URI_RE = re.compile(r"postgres(?:ql)?://\S+", re.IGNORECASE)
 KV_SECRET_RE = re.compile(r"(?i)\b(password|passwd|secret)\s*=\s*\S+")
 CONN_HOST_RE = re.compile(r'(?i)(connection to server at\s+)"[^"]*"(,\s*port\s+)\d+')
@@ -52,7 +53,7 @@ PROBE_SQL = (
     "    current_setting('server_version_num') || E'\\t' ||"
     "    COALESCE((SELECT default_version FROM pg_available_extensions WHERE name = 'vector'), '') AS val"
     "  UNION ALL"
-    "  SELECT 1 AS ord, 'V' AS kind, version AS val"
+    "  SELECT 1 AS ord, 'H' AS kind, encode(convert_to(version, 'UTF8'), 'hex') AS val"
     "  FROM schema_migrations"
     ") t "
     "ORDER BY ord, val COLLATE \"C\";"
@@ -112,9 +113,23 @@ def sanitize_psql_stderr(raw_bytes, url):
     return summary
 
 
+def clean_psql_env(url):
+    parsed = urlparse(url)
+    keep_pgpassword = parsed.password is None
+    env = {}
+    for key, value in os.environ.items():
+        if key.startswith("PG"):
+            if key == "PGPASSWORD" and keep_pgpassword:
+                env[key] = value
+            continue
+        env[key] = value
+    return env
+
+
 def run_psql(psql_bin, url, sql):
     proc = subprocess.run(
         [psql_bin, url, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", sql],
+        env=clean_psql_env(url),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -154,11 +169,7 @@ def compute_digest(repo_root, pg_ver, vec_ver, sorted_migrations):
     h.update(b"momo-pg-clone-v1\0")
     h.update(f"server={pg_ver}|{vec_ver}\0seed=none\0verify=1\0".encode("utf-8"))
 
-    migrate_sh = repo_root / "scripts" / "migrate.sh"
     roles_sql = repo_root / "infra" / "rust" / "sql" / "bootstrap_roles.sql"
-    h.update(b"migrate.sh\0")
-    h.update(migrate_sh.read_bytes())
-    h.update(b"\0")
     h.update(b"bootstrap_roles.sql\0")
     h.update(roles_sql.read_bytes())
     h.update(b"\0")
@@ -172,8 +183,22 @@ def compute_digest(repo_root, pg_ver, vec_ver, sorted_migrations):
     return h.hexdigest()
 
 
+def compute_migrate_script_hash(repo_root):
+    migrate_sh = repo_root / "scripts" / "migrate.sh"
+    return hashlib.sha256(migrate_sh.read_bytes()).hexdigest()
+
+
+def split_strict_lf(stdout):
+    if "\r" in stdout:
+        return None
+    body = stdout[:-1] if stdout.endswith("\n") else stdout
+    if not body:
+        return []
+    return body.split("\n")
+
+
 def parse_probe(stdout, expect_extra_meta=False):
-    lines = stdout.splitlines()
+    lines = split_strict_lf(stdout)
     if not lines or not lines[0].startswith("M|"):
         return None
     fields = lines[0][2:].split("\t")
@@ -189,9 +214,18 @@ def parse_probe(stdout, expect_extra_meta=False):
         return None
     versions = []
     for line in lines[1:]:
-        if not line.startswith("V|") or len(line) <= 2:
+        if not line.startswith("H|"):
             return None
-        versions.append(line[2:])
+        hex_val = line[2:]
+        if not HEX_EVEN_RE.match(hex_val):
+            return None
+        try:
+            decoded = bytes.fromhex(hex_val).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+        if not decoded:
+            return None
+        versions.append(decoded)
     extra = fields[5] if expect_extra_meta else None
     return db_name, oid, cluster, pg_ver, vec_ver, versions, extra
 
@@ -229,12 +263,13 @@ def cmd_stamp(psql_bin, args):
         fail("stamp schema_migrations did not match discovered migration files")
 
     digest = compute_digest(repo_root, pg_ver, vec_ver, expected)
+    migrate_sh_hash = compute_migrate_script_hash(repo_root)
     out_dir.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".vc-stamp-", dir=str(out_dir))
     try:
         os.chmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(f"v1 {cluster} {oid} {digest}\n")
+            fh.write(f"v1 {cluster} {oid} {digest} {migrate_sh_hash}\n")
         os.replace(tmp_name, stamp_path)
     except Exception:
         if os.path.exists(tmp_name):
@@ -260,15 +295,16 @@ def cmd_template(psql_bin, args):
 
     raw_stamp = stamp_path.read_text(encoding="utf-8").strip().split()
     if (
-        len(raw_stamp) != 4
+        len(raw_stamp) != 5
         or raw_stamp[0] != "v1"
         or not DIGITS_RE.match(raw_stamp[1])
         or not DIGITS_RE.match(raw_stamp[2])
         or not HEX64_RE.match(raw_stamp[3])
+        or not HEX64_RE.match(raw_stamp[4])
     ):
         print("[verified-clone] malformed stamp; falling back to normal path", file=sys.stderr)
         return
-    _, stamp_cluster, stamp_oid, stamp_digest = raw_stamp
+    _, stamp_cluster, stamp_oid, stamp_digest, stamp_migrate_hash = raw_stamp
 
     # PostgreSQL casts boolean::text to 'true'/'false' (booltext), not 't'/'f'
     # (boolout). Emit explicit 'true'/'false' literals so SQL and parser cannot
@@ -283,7 +319,7 @@ def cmd_template(psql_bin, args):
         "    COALESCE((SELECT default_version FROM pg_available_extensions WHERE name = 'vector'), '') || E'\\t' ||"
         f"    COALESCE((SELECT CASE WHEN datallowconn THEN 'true' ELSE 'false' END FROM pg_database WHERE datname = '{template_name}'), '') AS val"
         "  UNION ALL"
-        "  SELECT 1 AS ord, 'V' AS kind, version AS val"
+        "  SELECT 1 AS ord, 'H' AS kind, encode(convert_to(version, 'UTF8'), 'hex') AS val"
         "  FROM schema_migrations"
         ") t "
         "ORDER BY ord, val COLLATE \"C\";"
@@ -318,7 +354,8 @@ def cmd_template(psql_bin, args):
         return
 
     digest = compute_digest(repo_root, pg_ver, vec_ver, expected)
-    if digest != stamp_digest:
+    migrate_sh_hash = compute_migrate_script_hash(repo_root)
+    if digest != stamp_digest or migrate_sh_hash != stamp_migrate_hash:
         print("[verified-clone] input digest changed since setup; falling back", file=sys.stderr)
         return
 
@@ -351,8 +388,8 @@ def cmd_attest(psql_bin, args):
     stdout, rc, err = run_psql(psql_bin, admin_url, sql)
     if stdout is None:
         fail(format_psql_err("clone oid lookup failed", rc, err))
-    lines = stdout.splitlines()
-    if len(lines) != 1 or "\t" not in lines[0]:
+    lines = split_strict_lf(stdout)
+    if not lines or len(lines) != 1 or "\t" not in lines[0]:
         fail("clone oid lookup returned unexpected rows")
     clone_oid, live_cluster = lines[0].split("\t", 1)
     if not (DIGITS_RE.match(clone_oid) and int(clone_oid) > 0):

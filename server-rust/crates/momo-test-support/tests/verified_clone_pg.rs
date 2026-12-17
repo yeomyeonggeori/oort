@@ -106,15 +106,41 @@ async fn assert_schema_and_role_boundaries() {
         "momo_app must see only its own workspace ws_a"
     );
 
-    // 4. Negative control: catalog-readonly-lockdown denies momo_app writes to schema_migrations.
-    let write_attempt =
+    // 4. Negative + positive control: catalog-readonly-lockdown denies momo_app writes to
+    //    schema_migrations with SQLSTATE 42501 (insufficient_privilege), while the exact same
+    //    INSERT succeeds for superuser inside a rolled-back transaction.
+    let write_err =
         sqlx::query("INSERT INTO schema_migrations (version) VALUES ('__momo_app_denied.sql')")
             .execute(&app)
-            .await;
-    assert!(
-        write_attempt.is_err(),
-        "momo_app must be denied writes to schema_migrations"
+            .await
+            .expect_err("momo_app must be denied writes to schema_migrations");
+    let sqlstate = write_err
+        .as_database_error()
+        .and_then(|db_err| db_err.code())
+        .map(|code| code.into_owned());
+    assert_eq!(
+        sqlstate.as_deref(),
+        Some("42501"),
+        "expected SQLSTATE 42501 (insufficient_privilege) for momo_app write to schema_migrations, got: {write_err}"
     );
+    let mut su_tx = su
+        .begin()
+        .await
+        .expect("begin superuser control tx for schema_migrations write");
+    let su_insert =
+        sqlx::query("INSERT INTO schema_migrations (version) VALUES ('__momo_app_denied.sql')")
+            .execute(&mut *su_tx)
+            .await
+            .expect("superuser must be allowed the same schema_migrations INSERT");
+    assert_eq!(
+        su_insert.rows_affected(),
+        1,
+        "superuser control INSERT must affect 1 row"
+    );
+    su_tx
+        .rollback()
+        .await
+        .expect("rollback superuser control tx");
 
     // Cleanup fixtures.
     sqlx::query("DELETE FROM workspace WHERE id = ANY($1)")
