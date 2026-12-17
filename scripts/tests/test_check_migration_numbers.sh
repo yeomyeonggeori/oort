@@ -205,6 +205,11 @@ printf -- '-- fifth\n' >"$R/server/Migrations/005_fifth.sql"
 expect_green "PR tree with a gap, --base" "3 base files unchanged, 1 new file(s) above 3" --base base "$R/server/Migrations"
 expect_red "merged tree with a gap, --base --contiguous" "missing: 004" --base base --contiguous "$R/server/Migrations"
 
+printf -- '-- fourth\n' >"$R/server/Migrations/004_fourth.sql"
+expect_green "gap filled before landing" "3 base files unchanged, 2 new file(s) above 3" --base base --contiguous "$R/server/Migrations"
+printf -- '-- altered\n' >>"$R/server/Migrations/003_third.sql"
+expect_red "contiguous landing preserves bytes" "base migration content changed: 003_third.sql" --base base --contiguous "$R/server/Migrations"
+
 # A new number not above the base max stays red with --contiguous too.
 R="$(new_repo below-contiguous)"
 printf -- '-- late\n' >"$R/server/Migrations/003_late.sql"
