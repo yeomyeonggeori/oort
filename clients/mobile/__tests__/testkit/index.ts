@@ -41,3 +41,6 @@ export {createMessageCopy} from '@momo/core/testkit/i18n';
 export {
   assertSecretAbsent, createDeferred, createOutOfOrderQueue, makeFakeSecret, runPermissionLossScenario,
 } from '@momo/core/testkit';
+export {accountSwitch} from './accountSwitch';
+export {withFontScale} from './fontScale';
+export {assertSecretMasked, withMockClipboard} from './secret';

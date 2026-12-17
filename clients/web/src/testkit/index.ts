@@ -31,3 +31,7 @@ export function control(host: HTMLElement, role: ByRoleMatcher, name: string | R
   }
   return getByRole(host, role, {name});
 }
+
+export {accountSwitch} from './accountSwitch';
+export {assertResponsive} from './responsive.browser';
+export {assertDialogKeyboard} from './keyboard.browser';
