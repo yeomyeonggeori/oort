@@ -1,7 +1,7 @@
 //! ADR-0229 D1-6 · R12 (#7168 · #7424): the single inventory of doors that answer an agent's
 //! name, owner, photo, audit or count (`agent_identity_doors.tsv`) checked against four sources:
 //!
-//! 1. the HTTP router (`bins/momo-server/src/lib.rs`) for every identity-shaped GET route;
+//! 1. the mounted HTTP router for every identity-shaped GET route;
 //! 2. every production call site of an identity loader or the shared reader verdict (`LOADERS`);
 //! 3. credential allow-tables (`crates/momo-auth/src`, `crates/momo-mcp/src`, `DEV_ROUTE_TABLE`);
 //! 4. external Agent Port (`momo_mcp::TOOL_CATALOG`), Human MCP (`HUMAN_TOOL_CATALOG`), and
@@ -15,6 +15,7 @@
 //! * The reader verdict is one SQL text (`macro_rules! member_visibility_sql`) spliced by both
 //!   `list_workspace_roster_with_status` and `members_visible_to_viewer_in_tx`.
 
+use super::route_inventory::{fixture, mounted, Route};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -41,7 +42,7 @@ fn production(text: &str) -> &str {
 
 /// `text` with comments and string / char literals removed (newlines kept), so a name that survives
 /// only in prose, a doc line, a trailing comment or a literal never counts as code.
-fn code_only(text: &str) -> String {
+pub(super) fn code_only(text: &str) -> String {
     let c: Vec<char> = text.chars().collect();
     let ident = |ch: char| ch.is_alphanumeric() || ch == '_';
     let (mut out, mut i) = (String::new(), 0);
@@ -137,7 +138,7 @@ fn code(text: &str) -> String {
 
 /// True when `scope` (already [`code_only`]) **calls** `name`: the name as a whole path segment
 /// run, then `(` (or a turbofish), and not the `fn name(` declaration itself.
-fn calls(scope: &str, name: &str) -> bool {
+pub(super) fn calls(scope: &str, name: &str) -> bool {
     scope.match_indices(name).any(|(at, _)| {
         let before = scope[..at].chars().last();
         let after = scope[at + name.len()..].trim_start();
@@ -178,31 +179,12 @@ fn is_identity_path(path: &str) -> bool {
         || TAILS.iter().any(|tail| path.ends_with(tail))
 }
 
-/// `GET <path>` → `routes::<module>::<fn>` for every identity-shaped GET route in `lib`.
-fn identity_routes(lib: &str) -> Vec<(String, String)> {
-    let mut found = Vec::new();
-    let chunks: Vec<&str> = lib.split(".route(").skip(1).collect();
-    for chunk in chunks {
-        let Some(path) = chunk.split('"').nth(1) else {
-            continue;
-        };
-        if !path.starts_with('/') || !is_identity_path(path) {
-            continue;
-        }
-        for (at, _) in chunk.match_indices("get(") {
-            let before = chunk[..at].chars().last().unwrap_or(' ');
-            let after = chunk[at + 4..].trim_start();
-            if before.is_alphanumeric() || before == '_' || !after.starts_with("routes::") {
-                continue;
-            }
-            let handler: String = after
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
-                .collect();
-            found.push((format!("GET {path}"), handler));
-        }
-    }
-    found
+fn identity_routes(routes: &[Route]) -> Vec<(String, String)> {
+    routes
+        .iter()
+        .filter(|r| r.method == "GET" && is_identity_path(&r.path))
+        .map(|r| (format!("GET {}", r.path), r.handler.clone()))
+        .collect()
 }
 
 fn walk(dir: &Path, out: &mut Vec<(String, String)>) {
@@ -355,14 +337,14 @@ fn registered_tools() -> Vec<(String, String)> {
 }
 
 fn unlisted(
-    lib: &str,
+    routes: &[Route],
     call_sites: &[String],
     grants: &[(String, String)],
     tools: &[(String, String)],
     doors: &[[String; 4]],
 ) -> Vec<String> {
     let mut missing = Vec::new();
-    for (door, handler) in identity_routes(lib) {
+    for (door, handler) in identity_routes(routes) {
         if !doors
             .iter()
             .any(|d| d[0] == "route" && d[1] == door && d[2] == handler)
@@ -509,14 +491,14 @@ fn check_tool_claim(
 #[test]
 fn every_identity_door_is_listed_and_names_its_verdict() {
     let doors = doors();
-    let lib = read("bins/momo-server/src/lib.rs");
+    let routes = mounted();
     let calls = loader_call_sites();
     let grants = grant_sites();
     let tools = registered_tools();
     assert!(
-        identity_routes(&lib).len() >= 23 && calls.len() >= 19,
+        identity_routes(routes).len() >= 23 && calls.len() >= 19,
         "the scan found too little: routes={} calls={}",
-        identity_routes(&lib).len(),
+        identity_routes(routes).len(),
         calls.len()
     );
     assert!(
@@ -529,7 +511,7 @@ fn every_identity_door_is_listed_and_names_its_verdict() {
         tools.len()
     );
     assert_eq!(
-        unlisted(&lib, &calls, &grants, &tools, &doors),
+        unlisted(routes, &calls, &grants, &tools, &doors),
         Vec::<String>::new(),
         "unlisted identity doors"
     );
@@ -553,6 +535,13 @@ fn every_identity_door_is_listed_and_names_its_verdict() {
         }
         let (file, name) = match kind.as_str() {
             "route" => {
+                let (method, path) = door.split_once(' ').expect("METHOD path");
+                assert!(
+                    routes
+                        .iter()
+                        .any(|r| r.method == method && r.path == path && r.handler == *place),
+                    "unmounted identity door: {door} {place}"
+                );
                 let parts: Vec<&str> = place.split("::").collect();
                 (
                     format!("bins/momo-server/src/routes/{}.rs", parts[1]),
@@ -600,22 +589,22 @@ fn a_new_unlisted_door_turns_the_scan_red() {
     // 1. Unlisted identity GET route → RED.
     let lib = r#".route("/v1/workspaces/{ws}/agents/{agent}/card", get(routes::agents::card))"#;
     assert_eq!(
-        unlisted(lib, &[], &[], &[], &doors),
+        unlisted(&fixture(lib), &[], &[], &[], &doors),
         vec!["route GET /v1/workspaces/{ws}/agents/{agent}/card routes::agents::card"]
     );
     // 2. Unlisted member avatar route → RED.
     let avatar = r#".route("/v1/workspaces/{ws}/members/{member}/avatar/content", get(routes::member_avatar::leak))"#;
     assert_eq!(
-        unlisted(avatar, &[], &[], &[], &doors),
+        unlisted(&fixture(avatar), &[], &[], &[], &doors),
         vec!["route GET /v1/workspaces/{ws}/members/{member}/avatar/content routes::member_avatar::leak"]
     );
     // 3. Listed route → green.
     let listed = r#".route("/v1/workspaces/{ws}/roster", get(routes::roster::roster))"#;
-    assert!(unlisted(listed, &[], &[], &[], &doors).is_empty());
+    assert!(unlisted(&fixture(listed), &[], &[], &[], &doors).is_empty());
     // 4. Unlisted loader call site → RED.
     let stray = ["bins/momo-server/src/routes/x.rs::peek".to_string()];
     assert_eq!(
-        unlisted("", &stray, &[], &[], &doors),
+        unlisted(&[], &stray, &[], &[], &doors),
         vec!["call bins/momo-server/src/routes/x.rs::peek"]
     );
     // 5. Unlisted Agent Port or helper tool → RED.
@@ -624,7 +613,7 @@ fn a_new_unlisted_door_turns_the_scan_red() {
         ("helper".to_string(), "peek_agents".to_string()),
     ];
     assert_eq!(
-        unlisted("", &[], &[], &stray_tools, &doors),
+        unlisted(&[], &[], &[], &stray_tools, &doors),
         vec![
             "tool agent-port oort_roster_peek",
             "tool helper peek_agents"
