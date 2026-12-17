@@ -28,7 +28,7 @@ python3 scripts/check_mutation_residue.py --base origin/track/engine && scripts/
 python3 scripts/tests/test_mutation_residue.py
 ```
 
-- 제품 코드에 더한 줄에서 `SAB` 표식, `if true`·`if (true)`·`|| true`, 같은 변경 덩어리에서 기존 `const`를 같은 이름의 0으로 바꾼 경우를 차단한다. 새 0 초기값, 문서, 시험 파일은 이 검사에서 뺀다. 보고된 파일과 줄을 원래 의도와 대조한다.
+- 제품 코드에 더한 줄에서 `SAB` 표식, `if true`·`if (true)`·`|| true`·`true ||` 같은 상시 참 조건, 같은 변경 덩어리에서 기존 `const`를 같은 이름의 0으로 바꾼 경우를 차단한다. 셸의 `cmd || true`는 허용하고 Python은 `if True:`·`or True`·`True or`를 검사한다. 주석과 문자열도 `SAB` 표식은 검사한다. 새 0 초기값, 문서, 시험 파일은 이 검사에서 뺀다. 보고된 파일과 줄을 원래 의도와 대조한다.
 - Rust의 `#[ignore]` 시험을 추가하거나 속성·본문을 고쳤으면 해당 타깃을 실제로 실행한다. 컴파일만 했거나 실행 수가 0이면 증거가 되지 않는다.
 
 **무시한 시험의 실행 기록**은 아래 순서로 준비한다. 검사기는 로그와 변경분을 읽기만 한다.
