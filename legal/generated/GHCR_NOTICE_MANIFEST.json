@@ -1,20 +1,20 @@
 {
   "counts": {
     "cargo": 431,
-    "npm": 476,
-    "unique_blobs": 464
+    "npm": 451,
+    "unique_blobs": 463
   },
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "c927fe14563c38b5a455194a7a77d6955a45543380dfaa098adf1c86bfda10d3",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "326eea7e4d4983cc2869179ad7195d29ba2ce88b061c929d44f37b30a3c388f7",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "ad47cb710d2fe38d6740e1a1b1f6cd2ad5f33832d6d3e9d4631be974983aa762"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "c0c365f8e766f0ad4b0d11c179e6ab1d82f361d5bcdd3dc562eb765dfcd00200",
+    "clients_web_package_lock_sha256": "5d60526b85c766c0ce1cc75151df378d40895f393abb46db2bbf1e19ef0c8565",
     "server_rust_cargo_lock_sha256": "60ea163e72aa09b1a7e230f942dc8b8f8912d46c830ca7a179c6c51d30c36561",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "c927fe14563c38b5a455194a7a77d6955a45543380dfaa098adf1c86bfda10d3",
-    "sha256_manifest_sha256": "6e5478b5ab42c35f4d234b104dabfc07e90827904ecc279ce9d35c0575090c3a"
+    "bundle_sha256": "326eea7e4d4983cc2869179ad7195d29ba2ce88b061c929d44f37b30a3c388f7",
+    "sha256_manifest_sha256": "380f4e784ca367dbbf80860945265076ae87cc3d4439ae020a282a52da640076"
   },
   "packages": [
     {
@@ -9373,39 +9373,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/aix-ppc64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/android-arm",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9437,39 +9405,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/android-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/android-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9501,39 +9437,7 @@
       "repository": "",
       "source": "clarify",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "clarify"
-        }
-      ],
-      "name": "@esbuild/darwin-arm64",
-      "repository": "",
-      "source": "clarify",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/darwin-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9565,39 +9469,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/freebsd-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/freebsd-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9629,39 +9501,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-arm",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9693,39 +9533,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-ia32",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-loong64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9757,39 +9565,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-mips64el",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-ppc64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9821,22 +9597,6 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-riscv64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
     },
     {
@@ -9853,39 +9613,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-s390x",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/linux-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -9933,22 +9661,6 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/netbsd-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
     },
     {
@@ -9966,22 +9678,6 @@
       "source": "optional-not-installed",
       "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/openbsd-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -10029,39 +9725,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/sunos-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/win32-arm64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -10093,39 +9757,7 @@
       "repository": "",
       "source": "optional-not-installed",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/win32-ia32",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
       "version": "0.25.12"
-    },
-    {
-      "copyright": "copyright not stated in license file",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "SPDX-MIT.txt",
-          "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d",
-          "source": "optional-not-installed"
-        }
-      ],
-      "name": "@esbuild/win32-x64",
-      "repository": "",
-      "source": "optional-not-installed",
-      "spdx": "MIT",
-      "version": "0.21.5"
     },
     {
       "copyright": "copyright not stated in license file",
@@ -13522,22 +13154,6 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "0.21.5"
-    },
-    {
-      "copyright": "Copyright (c) 2020 Evan Wallace",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
-          "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681",
-          "source": "package-tree"
-        }
-      ],
-      "name": "esbuild",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
       "version": "0.25.12"
     },
     {
@@ -16228,22 +15844,6 @@
       "files": [
         {
           "name": "LICENSE.md",
-          "sha256": "04d9940b3b8b372bff74437c3b153eda8a89642669c4209a4f67135eb3132bc9",
-          "source": "package-tree"
-        }
-      ],
-      "name": "vite",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
-      "version": "5.4.21"
-    },
-    {
-      "copyright": "Copyright (c) 2019-present, VoidZero Inc. and Vite contributors",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
           "sha256": "008938a3441801ca3960f8e3ccb4c0738e7996442a53063141d57d3769a7344d",
           "source": "package-tree"
         }
@@ -16252,7 +15852,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.4.3"
+      "version": "6.4.6"
     },
     {
       "copyright": "Copyright (c) 2021-Present Vitest Team",
