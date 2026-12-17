@@ -3,14 +3,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { subscribeSession } from "@/lib/session";
 import { currentAccountKey, queryClientFor } from "./queryClient";
 import { purgeGuardedQueries } from "@momo/core/lib/guardedQueryScopes";
-import { SignedOutContext } from "./signedOutContext";
+import { SessionVisibilityContext, SignedOutContext } from "./signedOutContext";
 import "./accountData";
 
 /**
  * The query cache of this tab's current account (ADR-0227 D4 · D5, #6176).
  * Switching accounts swaps the cache and mounts the tree below afresh, so no
- * observer of the previous account's cache survives into the next one. Reusing
- * the same slot for a new generation also drops local component state.
+ * observer of the previous account's cache survives into the next one. Replacing
+ * a visible session in the same slot also drops local component state.
  */
 export function AccountQueryProvider({ children }: { children: ReactNode }) {
   const key = useSyncExternalStore(subscribeSession, currentAccountKey, currentAccountKey);
@@ -19,11 +19,15 @@ export function AccountQueryProvider({ children }: { children: ReactNode }) {
   const [mount, setMount] = useState(() => ({
     slot, generation, client: queryClientFor(slot, generation), id: 0, signedOut: false,
   }));
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const changed = mount.slot !== slot || mount.generation !== generation;
   // Applying login publishes the ledger before the form finishes its work.
-  const filling = mount.slot === slot && mount.generation === "-";
+  // Fall back to the active row only for trees without a session lifecycle.
+  const showingSession = signedIn ?? mount.generation !== "-";
+  const filling = mount.slot === slot && !showingSession;
   useLayoutEffect(() => {
     if (!changed) return;
+    if (!filling) setSignedIn(null);
     // Switching caches can clear live readers. Do that outside render.
     setMount({
       slot, generation, client: queryClientFor(slot, generation),
@@ -37,7 +41,9 @@ export function AccountQueryProvider({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={mount.client}>
       <SignedOutContext.Provider key={mount.id} value={mount.signedOut}>
-        {children}
+        <SessionVisibilityContext.Provider value={setSignedIn}>
+          {children}
+        </SessionVisibilityContext.Provider>
       </SignedOutContext.Provider>
     </QueryClientProvider>
   );

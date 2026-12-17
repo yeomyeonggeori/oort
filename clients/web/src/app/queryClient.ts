@@ -82,10 +82,11 @@ export function queryClientFor(slot: number, generation: string): QueryClient {
   return client;
 }
 
-/** The current account's generation key, `slot:generation` ("1:-" before any ledger line). */
+/** Only a usable ledger row owns an active generation. */
 export function currentAccountKey(): string {
   const slot = getCurrentSlot();
-  return `${slot}:${rowOf(getAccountLedger(), slot)?.generation ?? "-"}`;
+  const row = rowOf(getAccountLedger(), slot);
+  return `${slot}:${row?.state === "ok" && !row.removing ? row.generation : "-"}`;
 }
 
 /** The cache of this tab's current account. */
