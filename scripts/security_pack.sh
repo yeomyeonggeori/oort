@@ -205,6 +205,10 @@ cmd_setup() {
     mkdir -p "$OUT"
     (umask 077; set -C; printf '%s\n' "$digest" >"$OUT/login-$key.sha256")
   fi
+  if [ -x "$VERIFIED_CLONE_HELPER" ]; then
+    mkdir -p "$OUT"
+    PSQL_BIN="$PSQL_BIN" "$VERIFIED_CLONE_HELPER" stamp "$ROOT" "$DATABASE_URL" "$OUT"
+  fi
 }
 
 # 일부 시험은 사설 PG 클라이언트(psql)를 PGHOST·PGPORT·PGUSER·PGPASSWORD·PGDATABASE 로 띄운다
@@ -560,6 +564,7 @@ nightly_quarantine_pass() {
 # SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 전부 돈다(진단·시험 편의).
 NIGHTLY_TEMPLATE="nt_template"
 NIGHTLY_RUNNER="$SCRIPT_DIR/../infra/security-pack/nightly-target-db.sh"
+VERIFIED_CLONE_HELPER="$SCRIPT_DIR/../infra/security-pack/verified-clone.sh"
 PSQL_SHIM_DIR="$SCRIPT_DIR/../infra/security-pack/shim"
 nightly_admin() { # <SQL> — 접속 DB 와 같은 서버의 postgres DB 로 실행
   local base="${DATABASE_URL%%\?*}" query
@@ -582,6 +587,14 @@ nightly_target_db_setup() {
     # shellcheck source=infra/security-pack/login-template.sh
     source "$SCRIPT_DIR/../infra/security-pack/login-template.sh"
     login_bind_template
+  fi
+  unset NIGHTLY_VERIFIED_CLONE_TEMPLATE MOMO_TEST_VERIFIED_CLONE
+  if [ -x "$VERIFIED_CLONE_HELPER" ] && [ -f "$OUT/verified-clone.stamp" ]; then
+    local vc_token
+    vc_token="$(PSQL_BIN="$PSQL_BIN" "$VERIFIED_CLONE_HELPER" template "$ROOT" "$DATABASE_URL" "$NIGHTLY_TEMPLATE" "$OUT" || true)"
+    if [ -n "$vc_token" ]; then
+      export NIGHTLY_VERIFIED_CLONE_TEMPLATE="$vc_token"
+    fi
   fi
   [ -x "$NIGHTLY_RUNNER" ] || die "야간 실행기가 없거나 실행 권한이 없어요: $NIGHTLY_RUNNER"
   export "$var=$NIGHTLY_RUNNER"
