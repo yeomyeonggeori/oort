@@ -39,6 +39,16 @@ export function fixture(run) {
 }
 
 export function tamperGenerated(outputRoot) {
-  const file = join(outputRoot, 'en-US.ts');
+  const file = join(outputRoot, 'en-US', 'sample.ts');
   writeFileSync(file, readFileSync(file, 'utf8').replace('Sample', 'Tampered'));
+}
+
+export function writeGeneratedFile(outputRoot, relPath, content) {
+  const file = join(outputRoot, relPath);
+  mkdirSync(dirname(file), {recursive: true});
+  writeFileSync(file, content);
+}
+
+export function generatedFileExists(outputRoot, relPath) {
+  return existsSync(join(outputRoot, relPath));
 }

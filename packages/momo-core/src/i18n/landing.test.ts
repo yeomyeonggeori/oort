@@ -49,9 +49,12 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
 
       // Restored generated outputs contain keys from both base (alpha) and ours (beta).
       const messagesTs = ctx.read('packages/momo-core/src/i18n/generated/messages.ts');
-      expect(messagesTs).toContain('"sample.surface.base"');
-      expect(messagesTs).toContain('"alpha.surface.title"');
-      expect(messagesTs).toContain('"beta.surface.title"');
+      expect(messagesTs).toContain('./messages/sample');
+      expect(messagesTs).toContain('./messages/alpha');
+      expect(messagesTs).toContain('./messages/beta');
+      expect(ctx.read('packages/momo-core/src/i18n/generated/messages/sample.ts')).toContain('"sample.surface.base"');
+      expect(ctx.read('packages/momo-core/src/i18n/generated/messages/alpha.ts')).toContain('"alpha.surface.title"');
+      expect(ctx.read('packages/momo-core/src/i18n/generated/messages/beta.ts')).toContain('"beta.surface.title"');
 
       // Restored ledger preserves both base (#5700) and ours (#5701) raises, and both lowered counts (A and D).
       const mergedLedger = ctx.readJson<Ledger>(LEDGER_PATH);
@@ -403,8 +406,73 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
       expect(ctx.readIndexSnapshot()).toEqual(indexBeforeDirty);
 
       expect(() => ctx.runLand({check: true, stage: true})).toThrow(/cannot be combined/);
-      expect(ctx.generatedFiles).toHaveLength(8);
-      expect(ctx.landingOutputPaths).toHaveLength(9);
+      expect(ctx.generatedFiles).toHaveLength(32);
+      expect(ctx.landingOutputPaths).toHaveLength(33);
+    });
+  });
+
+  it('auto-merges edits to two different existing features without touching shared entrypoints (#7612)', () => {
+    withLandingFixture(ctx => {
+      // Establish a common ancestor where both alpha and beta features are already registered.
+      ctx.git('checkout', '-qb', 'shared-base', ctx.u0);
+      ctx.write({
+        ...ctx.featureCatalogFiles('alpha', {'alpha.surface.title': 'Alpha'}, {'alpha.surface.title': '알파'}),
+        ...ctx.featureCatalogFiles('beta', {'beta.surface.title': 'Beta'}, {'beta.surface.title': '베타'}),
+      });
+      ctx.runGenerate();
+      ctx.git('add', '-A');
+      ctx.git('commit', '-qm', 'base: register alpha and beta');
+      const commonBase = ctx.git('rev-parse', 'HEAD');
+
+      // Branch A edits only alpha.
+      ctx.git('checkout', '-qb', 'edit-alpha', commonBase);
+      ctx.write(ctx.featureCatalogFiles(
+        'alpha',
+        {'alpha.surface.title': 'Alpha v2', 'alpha.surface.detail': 'Detail {count, number}'},
+        {'alpha.surface.title': '알파 v2', 'alpha.surface.detail': '상세 {count, number}'},
+      ));
+      ctx.runGenerate();
+      ctx.git('add', '-A');
+      ctx.git('commit', '-qm', 'edit-alpha: update alpha copy');
+      const alphaChanged = ctx.git('diff', '--name-only', commonBase, 'HEAD').split('\n').filter(Boolean);
+
+      // Branch B edits only beta.
+      ctx.git('checkout', '-qb', 'edit-beta', commonBase);
+      ctx.write(ctx.featureCatalogFiles(
+        'beta',
+        {'beta.surface.title': 'Beta v2', 'beta.surface.note': 'Note for {name}'},
+        {'beta.surface.title': '베타 v2', 'beta.surface.note': '{name} 메모'},
+      ));
+      ctx.runGenerate();
+      ctx.git('add', '-A');
+      ctx.git('commit', '-qm', 'edit-beta: update beta copy');
+      const betaChanged = ctx.git('diff', '--name-only', commonBase, 'HEAD').split('\n').filter(Boolean);
+      const betaHead = ctx.git('rev-parse', 'HEAD');
+
+      // Neither branch touched any of the 8 shared entrypoints.
+      const sharedEntrypoints = [
+        `${GENERATED_DIR}/en-US.ts`,
+        `${GENERATED_DIR}/ko-KR.ts`,
+        `${GENERATED_DIR}/ja-JP.ts`,
+        `${GENERATED_DIR}/zh-Hans.ts`,
+        `${GENERATED_DIR}/zh-Hant.ts`,
+        `${GENERATED_DIR}/es-419.ts`,
+        `${GENERATED_DIR}/fr-FR.ts`,
+        `${GENERATED_DIR}/messages.ts`,
+      ];
+      for (const entry of sharedEntrypoints) {
+        expect(alphaChanged, `alpha touched ${entry}`).not.toContain(entry);
+        expect(betaChanged, `beta touched ${entry}`).not.toContain(entry);
+      }
+
+      // Merging branch B into branch A succeeds cleanly with zero conflicts and passes --check.
+      ctx.git('checkout', '-q', 'edit-alpha');
+      const merge = ctx.startMerge(betaHead);
+      expect(merge.statusCode, merge.stderr || merge.stdout).toBe(0);
+      expect(ctx.read(`${GENERATED_DIR}/messages/alpha.ts`)).toContain('"alpha.surface.detail"');
+      expect(ctx.read(`${GENERATED_DIR}/messages/beta.ts`)).toContain('"beta.surface.note"');
+      const checkRes = ctx.runLand({base: commonBase, ours: betaHead, check: true});
+      expect(checkRes.ok, checkRes.problems.join('\n')).toBe(true);
     });
   });
 

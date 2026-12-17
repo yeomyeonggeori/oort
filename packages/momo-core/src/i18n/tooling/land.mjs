@@ -28,6 +28,8 @@ export const TOOL_GUARD_PATHS = Object.freeze([
 ]);
 
 const LOCALE_NAME = /^[A-Za-z0-9-]+$/;
+const FEATURE_NAME = /^[a-z][a-zA-Z0-9]*$/;
+const compareEn = (a, b) => a.localeCompare(b, 'en');
 
 const UNMERGED_CODES = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 const CONFLICT_MARKER = /^(?:<{7}(?: |$)|={7}$|>{7}(?: |$))/m;
@@ -183,24 +185,44 @@ function readBaseContract(git, baseCommit) {
     return {ok: false, contract: null, problems};
   }
 
-  const generatedFiles = Object.freeze([
-    ...allLocales.map(locale => `${GENERATED_DIR}/${locale}.ts`),
-    `${GENERATED_DIR}/messages.ts`,
-  ]);
-  const landingOutputPaths = Object.freeze([...generatedFiles, ledgerPath]);
   const toolGuardPaths = Object.freeze([...new Set([...TOOL_GUARD_PATHS, directCopyToolPath])]);
 
   return {
     ok: true,
     contract: Object.freeze({
+      allLocales: Object.freeze(allLocales),
       directCopyToolPath,
       ledgerPath,
       toolGuardPaths,
-      generatedFiles,
-      landingOutputPaths,
     }),
     problems: [],
   };
+}
+
+function readCatalogFeatures(realRoot) {
+  const dir = join(realRoot, CATALOG_DIR, 'en-US');
+  if (!existsSync(dir)) {
+    return {ok: false, features: [], problems: [`missing en-US catalog directory: ${CATALOG_DIR}/en-US`]};
+  }
+  const files = readdirSync(dir).filter(name => name.endsWith('.json'));
+  const features = [];
+  const problems = [];
+  for (const file of files) {
+    const name = file.slice(0, -5);
+    if (!FEATURE_NAME.test(name)) {
+      problems.push(`invalid en-US feature catalog filename: ${CATALOG_DIR}/en-US/${file}`);
+      continue;
+    }
+    features.push(name);
+  }
+  features.sort(compareEn);
+  return {ok: problems.length === 0, features, problems};
+}
+
+function listTrackedGeneratedFiles(git) {
+  const raw = git(['ls-files', '-z', '--', GENERATED_DIR]);
+  if (!raw) return [];
+  return [...new Set(raw.split('\0').filter(Boolean))].sort();
 }
 
 /**
@@ -292,7 +314,33 @@ export function inspectPreflight({root = DEFAULT_ROOT, base, ours, env} = {}) {
       problems: baseInfo.problems,
     };
   }
-  const baseContract = baseInfo.contract;
+  const rawContract = baseInfo.contract;
+  const featureInfo = readCatalogFeatures(realRoot);
+  if (!featureInfo.ok) {
+    problems.push(...featureInfo.problems);
+  }
+  const generatedFiles = Object.freeze([
+    ...rawContract.allLocales.map(locale => `${GENERATED_DIR}/${locale}.ts`),
+    `${GENERATED_DIR}/messages.ts`,
+    ...rawContract.allLocales.flatMap(locale =>
+      featureInfo.features.map(feature => `${GENERATED_DIR}/${locale}/${feature}.ts`),
+    ),
+    ...featureInfo.features.map(feature => `${GENERATED_DIR}/messages/${feature}.ts`),
+  ]);
+  const generatedSet = new Set(generatedFiles);
+  const removedGeneratedFiles = listTrackedGeneratedFiles(git).filter(path => !generatedSet.has(path));
+  const landingOutputPaths = Object.freeze([
+    ...generatedFiles,
+    ...removedGeneratedFiles,
+    rawContract.ledgerPath,
+  ]);
+  const baseContract = Object.freeze({
+    directCopyToolPath: rawContract.directCopyToolPath,
+    ledgerPath: rawContract.ledgerPath,
+    toolGuardPaths: rawContract.toolGuardPaths,
+    generatedFiles,
+    landingOutputPaths,
+  });
 
   const guardSet = new Set(baseContract.toolGuardPaths);
   const toolChanges = new Set([

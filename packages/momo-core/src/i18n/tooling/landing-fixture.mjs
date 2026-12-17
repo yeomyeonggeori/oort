@@ -11,9 +11,14 @@ import {CATALOG_DIR, GENERATED_DIR, GENERATE_TOOL_PATH, LAND_TOOL_PATH, landI18n
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ALL_LOCALES = [...COMPLETE_LOCALES, ...DRAFT_LOCALES];
+const MERGED_FEATURES = ['alpha', 'beta', 'sample'];
 const FIXTURE_GENERATED_FILES = Object.freeze([
   ...ALL_LOCALES.map(locale => `${GENERATED_DIR}/${locale}.ts`),
   `${GENERATED_DIR}/messages.ts`,
+  ...ALL_LOCALES.flatMap(locale =>
+    MERGED_FEATURES.map(feature => `${GENERATED_DIR}/${locale}/${feature}.ts`),
+  ),
+  ...MERGED_FEATURES.map(feature => `${GENERATED_DIR}/messages/${feature}.ts`),
 ]);
 const FIXTURE_OUTPUT_PATHS = Object.freeze([...FIXTURE_GENERATED_FILES, LEDGER_PATH]);
 
@@ -79,7 +84,8 @@ function runTool(repo, relScript, args, env) {
 function readGeneratedSnapshot(repo) {
   const snap = {};
   for (const relPath of FIXTURE_GENERATED_FILES) {
-    snap[relPath] = readFileSync(join(repo, relPath), 'utf8');
+    const full = join(repo, relPath);
+    snap[relPath] = existsSync(full) ? readFileSync(full, 'utf8') : null;
   }
   snap[LEDGER_PATH] = readFileSync(join(repo, LEDGER_PATH), 'utf8');
   return snap;
