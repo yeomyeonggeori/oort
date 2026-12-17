@@ -8972,7 +8972,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/UpdateChannelResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Invalid workspace or channel UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -12431,10 +12435,6 @@ paths:
             sign-in has ended (`session_lineage_ended`).
         "404":
           description: A rebind of a public key with no live row (`device_key_not_found`) — register it fresh.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
           content:
             application/json:
               schema:
