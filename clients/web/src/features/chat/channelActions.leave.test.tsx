@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel } from "@momo/core/lib/api";
 import { channelLeaveFailure } from "@momo/core/features/channels/model";
+import { createDeferred } from "@momo/core/testkit";
 import enTimeline from "../../../../../packages/momo-core/src/i18n/catalogs/en-US/timeline.json";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
@@ -111,17 +112,6 @@ function channelFixture(over: Partial<Channel> = {}): Channel {
     muted: false,
     ...over,
   };
-}
-
-/** 서버가 아직 답하지 않은 왕복. 시험이 그 순간을 붙잡는다. */
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
 }
 
 async function flush() {
@@ -245,7 +235,7 @@ const SURFACES = [
 for (const surface of SURFACES) {
   describe(`나가기 왕복 — ${surface.name}`, () => {
     it("확인 뒤에도 다이얼로그가 서서 「나가는 중」이라 말한다", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -271,7 +261,7 @@ for (const surface of SURFACES) {
     });
 
     it("403 이면 그 자리에서 이유를 말하고 채널은 그대로 남는다", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -304,7 +294,7 @@ for (const surface of SURFACES) {
     });
 
     it("성공하면 그때 목록에서 사라지고 다이얼로그가 닫힌다", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -349,7 +339,7 @@ for (const surface of SURFACES) {
     });
 
     it("이미 나간 채널(404)을 낡은 화면에서 또 나가면 줄을 걷고 확인 창을 닫는다 (#5818 검수 M2)", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -367,7 +357,7 @@ for (const surface of SURFACES) {
     });
 
     it("요청이 도는 동안 Esc·바깥 누름·취소는 확인 창을 닫지 않는다 (#5818 검수 M4)", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -412,7 +402,7 @@ for (const surface of SURFACES) {
 
     for (const role of ["member", "guest"] as const) {
       it(`${role} 도 나가기를 보고, 누르면 관리자 길이 아니라 본인 나가기 길을 부른다 (#5778)`, async () => {
-        const pending = deferred<unknown>();
+        const pending = createDeferred<unknown>();
         leaveChannel.mockReturnValue(pending.promise);
         surface.mount(role);
         expect(byId(surface.leaveItem)).not.toBeNull();

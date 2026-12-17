@@ -19,7 +19,7 @@ import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ProfileCard } from "./ProfileCard";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
-import { createMessageCopy } from "@momo/core/testkit";
+import { createDeferred, createMessageCopy } from "@momo/core/testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -922,16 +922,6 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   const ROSTER_KEY = ["roster", WS];
   const OTHER = "00000000-0000-7000-8000-000000000102";
 
-  function deferred() {
-    let resolve: (value: unknown) => void = () => undefined;
-    let reject: (error: unknown) => void = () => undefined;
-    const promise = new Promise((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-    return { promise, resolve, reject };
-  }
-
   let place: (next: "list" | "rail") => void = () => undefined;
 
   /** 사이드바처럼 카드가 목록 끝(펼침)과 레일(접힘) 사이를 오간다: 부모가 바뀌어 카드가 다시 마운트된다. 옆에 입력 칸 하나. */
@@ -1003,7 +993,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   }
 
   it("카드가 레일로 다시 마운트돼도 쓰기는 한 번에 하나이고, 마지막에 고른 값이 서버에 남는다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise).mockResolvedValue({});
     mountPlaced();
     await chooseStatus("away");
@@ -1019,7 +1009,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("방해 금지 기한 확정도 같은 큐에 선다: 앞의 PUT이 끝난 뒤에 나간다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise).mockResolvedValue({});
     mountPlaced();
     await chooseStatus("away");
@@ -1048,7 +1038,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("쓰기가 기다리는 동안 명부가 옛 값을 다시 그려도, 그 값을 명시적으로 고르면 버리지 않고 보낸다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise).mockResolvedValue({});
     mountPlaced();
     await chooseStatus("away");
@@ -1061,7 +1051,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("늦은 실패는 본인 행의 상태 필드만 되돌린다: 그사이 온 다른 멤버 · 상태 메시지는 그대로다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     mountPlaced();
     await chooseStatus("away");
@@ -1080,7 +1070,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("늦은 실패는 그사이 서버가 다시 알려 준 본인 상태를 덮지 않는다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     mountPlaced();
     await chooseStatus("away");
@@ -1091,7 +1081,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("세션이 끝난 뒤(캐시 비움)의 늦은 실패는 명부를 다시 만들지 않고 한 줄도 세우지 않는다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     const client = mountPlaced();
     await chooseStatus("away");
@@ -1107,7 +1097,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("다음 세션(같은 캐시에 새 명부 · 새 카드)에는 앞 세션의 늦은 실패가 닿지 않는다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     const client = mountPlaced();
     await chooseStatus("away");
@@ -1138,7 +1128,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("초점이 다른 입력에 있으면 훔치지 않고, 그 입력의 Esc · 초점 이동으로는 한 줄이 걷히지 않으며, 한 줄은 프로필 줄 바로 앞의 탭 차례다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     mountPlaced();
     await chooseStatus("away");
@@ -1162,7 +1152,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   });
 
   it("접힌 사이드바에서는 입력창을 눌러도 한 줄이 서 있고, 글을 쓰기 시작하면 한 줄만 걷히며 레일 아바타의 설명은 실패를 말한다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     mountPlaced();
     act(() => place("rail"));
@@ -1199,7 +1189,7 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
     mountPlaced();
     await chooseStatus("away");
     await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
-    const again = deferred();
+    const again = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(again.promise);
     const retry = () => q("presence-failed-line")?.querySelector("button") ?? null;
     act(() => retry()!.focus());
@@ -1299,16 +1289,6 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
     });
   }
 
-  function deferred() {
-    let resolve: (value: unknown) => void = () => undefined;
-    let reject: (error: unknown) => void = () => undefined;
-    const promise = new Promise((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-    return { promise, resolve, reject };
-  }
-
   afterEach(() => {
     resetShortcutBindingsForTest();
   });
@@ -1378,7 +1358,7 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
   });
 
   it("하위 판의 줄은 쓰기가 나가는 동안에도 잠기지 않는다(하위 메뉴에는 잠긴 줄을 두지 않는다)", async () => {
-    const pending = deferred();
+    const pending = createDeferred<unknown>();
     setPresenceStatus.mockReturnValue(pending.promise);
     mountSeeded();
     await chooseStatus("away");
@@ -1406,7 +1386,7 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
   });
 
   it("메뉴가 닫힌 뒤에 실패가 와도 원래 상태로 돌아가고 프로필 줄 위에 「다시 시도」 한 줄이 뜬다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     mountSeeded();
     await chooseStatus("away");
@@ -1428,7 +1408,7 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
   });
 
   it("초점이 프로필 줄에 있을 때 실패가 오면 「다시 시도」로 옮기고, Esc 로 걷으면 · 다시 시도가 성공하면 프로필 줄로 돌아온다", async () => {
-    const first = deferred();
+    const first = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise);
     mountSeeded();
     await chooseStatus("away");
@@ -1445,7 +1425,7 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
     await vi.waitFor(() => expect(q("presence-failed-line")).toBeNull());
     await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
     // 다시 실패 → 「다시 시도」 성공 → 프로필 줄.
-    const second = deferred();
+    const second = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(second.promise);
     await chooseStatus("away");
     await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
@@ -1458,8 +1438,8 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
   });
 
   it("마지막에 고른 것이 이긴다: 앞의 쓰기가 늦게 실패해도 뒤에 고른 값을 되돌리지 않고 그 값을 이어 보낸다", async () => {
-    const first = deferred();
-    const second = deferred();
+    const first = createDeferred<unknown>();
+    const second = createDeferred<unknown>();
     setPresenceStatus.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     mountSeeded(rosterMember({ presenceStatus: "auto" }));
     await chooseStatus("away");

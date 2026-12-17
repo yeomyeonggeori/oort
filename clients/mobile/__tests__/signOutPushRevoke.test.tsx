@@ -1,4 +1,5 @@
 import {refreshSessionOutcome} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, waitFor} from '@testing-library/react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
@@ -336,19 +337,6 @@ describe('로그아웃 — 검색 탭의 최근 목록을 지운다 (#5365)', ()
 // DELETE도 401이고, 등록도 산다. 아래 가짜 서버는 그 상태를 그대로 들고 있다.
 // =============================================================================
 
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(settle => {
-    resolve = settle;
-  });
-  return {promise, resolve};
-}
-
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
     status,
@@ -388,7 +376,7 @@ function fakeServer({linked}: {linked: boolean}) {
   const accessOf = new Map([['refresh-token-1', 'access-token-1']]);
   const live = new Set(['access-token-1', 'refresh-token-1']);
   const state = {registrationLive: true, deleteStatus: null as number | null};
-  const rotationAnswer = deferred<void>();
+  const rotationAnswer = createDeferred<void>();
   releaseOutstandingRotation = () => rotationAnswer.resolve();
   let minted = 1;
   globalThis.fetch = jest.fn(
@@ -511,7 +499,7 @@ describe('로그아웃 — 진행 중인 회전에 합류한다 (#2677 리뷰 M1
 describe('로그아웃 — 기기 등록 삭제를 기다린다 (#2677 리뷰 L4)', () => {
   it('DELETE가 끝나기 전에는 POST /v1/auth/logout이 없다', async () => {
     store.set(NON_SECRET_KEYS.pushDeviceId, DEVICE);
-    const gate = deferred<void>();
+    const gate = createDeferred<void>();
     globalThis.fetch = jest.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const call = record(input, init);

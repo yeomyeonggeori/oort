@@ -12,6 +12,7 @@ vi.mock("@/i18n/useFormatMessage", async () => {
   return { useFormatMessage: () => koreanFormatMessage };
 });
 import { ApiError, type MembershipRole, type RosterMember } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
@@ -188,16 +189,6 @@ async function openStageFor(id: string) {
   await press(byId("channel-member-remove")!);
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   korean = await koreanLocaleForTest();
@@ -254,7 +245,7 @@ describe("줄 끝 ⋯ 은 서버 사다리의 거울에서만 선다 (#5778)", (
 
 describe("확인 단계 → 서버 → 줄과 영수증 (#5778)", () => {
   it("단계는 패널 안에 서고, 답하기 전에는 줄이 그대로이며 취소가 잠긴다. 받으면 줄이 사라지고 발치에 영수증", async () => {
-    const pending = deferred<unknown>();
+    const pending = createDeferred<unknown>();
     api.removeChannelMember.mockReturnValue(pending.promise);
     await mountOpen(SEOYEON);
     await openStageFor(HANEUL);
@@ -298,7 +289,7 @@ describe("확인 단계 → 서버 → 줄과 영수증 (#5778)", () => {
   });
 
   it("Esc: 단계가 서 있으면 단계만 내리고 패널은 그대로, 요청이 도는 동안은 아무 일도 없다 (#5818 검수 M4)", async () => {
-    const pending = deferred<unknown>();
+    const pending = createDeferred<unknown>();
     api.removeChannelMember.mockReturnValue(pending.promise);
     await mountOpen(SEOYEON);
     const escape = async () => {
@@ -332,7 +323,7 @@ describe("확인 단계 → 서버 → 줄과 영수증 (#5778)", () => {
   });
 
   it("바깥 누름: 요청이 도는 동안은 패널이 닫히지 않고, 돌지 않을 때는 닫힌다 (#5818 검수 M4)", async () => {
-    const pending = deferred<unknown>();
+    const pending = createDeferred<unknown>();
     api.removeChannelMember.mockReturnValue(pending.promise);
     const outsidePress = async () => {
       const overlay = document.querySelector<HTMLElement>("[data-overlay-layer], [data-state='open'].fixed.inset-0") ?? document.body;

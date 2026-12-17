@@ -3,6 +3,7 @@ import React from 'react';
 import {AppState} from 'react-native';
 import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 import {ApiError, sendMessage, sendThreadReply, type Message} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import '../src/boot/polyfills';
 import {MessageRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
@@ -26,19 +27,13 @@ const message: Message = {
   state: 'sent', createdAtMs: 0,
 };
 
-function deferred() {
-  let reject!: (error: Error) => void;
-  const promise = new Promise<never>((_, rejectPromise) => { reject = rejectPromise; });
-  return {promise, reject};
-}
-
 function row(onToggleReaction: MessageRowActions['onToggleReaction'], mine = false, id = message.id) {
   return <MessageRow message={{...message, id}} startsGroup directory={directory}
     chips={[{emoji: '👍', count: 1, mine}]} nowMs={0}
     actions={{myMemberId: 'self', onToggleReaction, onEdit: jest.fn(), onDelete: jest.fn()}} />;
 }
 
-async function fail(request: ReturnType<typeof deferred>, delay = 500) {
+async function fail(request: ReturnType<typeof createDeferred<never>>, delay = 500) {
   await act(async () => {
     jest.advanceTimersByTime(delay);
     request.reject(new Error('request failed'));
@@ -68,7 +63,7 @@ describe('반응 실패 햅틱 (#4298 High 2)', () => {
     ['off', false], ['off', true],
   ])('%s 모드, mine=%s: 달기·빼기 500ms 실패에서 error를 한 번 요청한다', async (mode, mine) => {
     setHapticMode(mode);
-    const request = deferred();
+    const request = createDeferred<never>();
     const toggle = jest.fn(() => request.promise);
     render(row(toggle, mine));
     fireEvent.press(screen.getByTestId('reaction-chip-👍'));
@@ -81,7 +76,7 @@ describe('반응 실패 햅틱 (#4298 High 2)', () => {
   });
 
   it.each([99, 100])('선택 뒤 %ims 실패는 공통 0.1초 경계를 따른다', async delay => {
-    const request = deferred();
+    const request = createDeferred<never>();
     render(row(() => request.promise));
     fireEvent.press(screen.getByTestId('reaction-chip-👍'));
     await fail(request, delay);
@@ -89,7 +84,7 @@ describe('반응 실패 햅틱 (#4298 High 2)', () => {
   });
 
   it.each(['unmount', 'return', 'background'])('%s: 화면 이탈 뒤 늦은 반응 실패는 무음이다', async departure => {
-    const request = deferred();
+    const request = createDeferred<never>();
     const toggle = () => request.promise;
     const view = render(row(toggle));
     fireEvent.press(screen.getByTestId('reaction-chip-👍'));
@@ -108,7 +103,7 @@ describe('보내기 실패 햅틱 (#4298 High 2)', () => {
   it.each<HapticMode>(['rich', 'basic', 'off'])('%s: 보내기·재시도·답글 실패마다 error 한 번이다', async mode => {
     setHapticMode(mode);
     const view = renderHook(() => useTimeline(null, 'workspace', 'channel', 'self'));
-    const send = deferred();
+    const send = createDeferred<never>();
     jest.mocked(sendMessage).mockReturnValueOnce(send.promise);
     let sending!: Promise<void>;
     act(() => { sending = view.result.current.send('안녕'); });
@@ -118,14 +113,14 @@ describe('보내기 실패 햅틱 (#4298 High 2)', () => {
     expect(view.result.current.pending[0].status).toBe('failed');
     expect(nativeCalls).toEqual(mode === 'off' ? [] : ['notification:error']);
 
-    const retry = deferred();
+    const retry = createDeferred<never>();
     jest.mocked(sendMessage).mockReturnValueOnce(retry.promise);
     act(() => { sending = view.result.current.resend(view.result.current.pending[0].clientMsgId); });
     await fail(retry);
     await sending;
     expect(jest.mocked(sendMessage).mock.calls[1][2]).toBe(jest.mocked(sendMessage).mock.calls[0][2]);
 
-    const reply = deferred();
+    const reply = createDeferred<never>();
     jest.mocked(sendThreadReply).mockReturnValueOnce(reply.promise);
     act(() => { sending = view.result.current.sendReply('root', '답글'); });
     await fail(reply);
@@ -135,7 +130,7 @@ describe('보내기 실패 햅틱 (#4298 High 2)', () => {
   });
 
   it.each(['unmount', 'return', 'workspace', 'background'])('%s: 화면 이탈 뒤 늦은 보내기 실패는 무음이다', async departure => {
-    const request = deferred();
+    const request = createDeferred<never>();
     jest.mocked(sendMessage).mockReturnValueOnce(request.promise);
     const view = renderHook(({workspace, channel}: {workspace: string; channel: string}) => useTimeline(null, workspace, channel, 'self'), {
       initialProps: {workspace: 'workspace', channel: 'channel'},
@@ -155,7 +150,7 @@ describe('보내기 실패 햅틱 (#4298 High 2)', () => {
   });
 
   it('동시에 실패한 보내기 두 건도 공통 0.1초 창에서 한 번만 울린다', async () => {
-    const request = deferred();
+    const request = createDeferred<never>();
     jest.mocked(sendMessage).mockReturnValue(request.promise);
     const {result} = renderHook(() => useTimeline(null, 'workspace', 'channel', 'self'));
     let first!: Promise<void>;
@@ -175,7 +170,7 @@ describe('보내기 실패 햅틱 (#4298 High 2)', () => {
 describe('보내기 재시도의 409 message_before_leave (D17)', () => {
   it('다시 보낸 글이 409 message_before_leave 면 실패 행·이 기기의 못 보낸 글·진동 없이 조용히 사라진다', async () => {
     const view = renderHook(() => useTimeline(null, 'workspace', 'channel', 'self'));
-    const first = deferred();
+    const first = createDeferred<never>();
     jest.mocked(sendMessage).mockReturnValueOnce(first.promise);
     let sending!: Promise<void>;
     act(() => { sending = view.result.current.send('나가기 전에 쓴 글'); });
