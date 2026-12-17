@@ -1,5 +1,6 @@
-//! ADR-0229 D1-6 · R12 (#7168 · #7424): the single inventory of doors that answer an agent's
-//! name, owner, photo, audit or count (`agent_identity_doors.tsv`) checked against four sources:
+//! ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): feature-split inventory of doors that answer an
+//! agent's name, owner, photo, audit or count (`agent_identity_doors/*.tsv`) checked as one set
+//! against four sources:
 //!
 //! 1. the mounted HTTP router for every identity-shaped GET route;
 //! 2. every production call site of an identity loader or the shared reader verdict (`LOADERS`);
@@ -7,8 +8,10 @@
 //! 4. external Agent Port (`momo_mcp::TOOL_CATALOG`), Human MCP (`HUMAN_TOOL_CATALOG`), and
 //!    Team AI helper (`READ_TOOL_NAMES` + `TOOL_READ_ATTACHMENT`) tool registries.
 //!
-//! * Any unlisted route, loader call, credential allow-table entry, or registered tool turns this
-//!   test RED.
+//! * Any unlisted route, loader call, credential allow-table entry, or registered tool — including
+//!   deleting an entire feature `.tsv` file — turns this test RED.
+//! * Any duplicate `(kind, door, place)` row across or within feature `.tsv` files, stale row not
+//!   backed by source, or unknown/empty verdict turns this test RED.
 //! * Any `reader:` / `owner:` entry whose function body no longer **calls** its verdict (comments
 //!   and string literals do not count) turns this test RED; so does a `tool` row whose claimed call
 //!   is missing from that tool's own code, or an `internal:` tool whose code reaches an identity loader.
@@ -16,10 +19,10 @@
 //!   `list_workspace_roster_with_status` and `members_visible_to_viewer_in_tx`.
 
 use super::route_inventory::{fixture, mounted, Route};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const DOORS: &str = include_str!("../../agent_identity_doors.tsv");
 const LOADERS: [&str; 5] = [
     "list_workspace_roster(",
     "list_workspace_roster_with_status(",
@@ -30,6 +33,10 @@ const LOADERS: [&str; 5] = [
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn doors_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("agent_identity_doors")
 }
 
 fn read(rel: &str) -> String {
@@ -149,17 +156,106 @@ pub(super) fn calls(scope: &str, name: &str) -> bool {
     })
 }
 
+/// Read every feature `.tsv` file directly inside `dir` in deterministic sorted order.
+/// Fail closed on missing/empty directories, subdirectories, or non-`.tsv` files.
+fn read_door_files(dir: &Path) -> Result<BTreeMap<String, String>, String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|err| format!("cannot read doors dir {}: {err}", dir.display()))?;
+    let mut files = BTreeMap::new();
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("cannot read entry in {}: {err}", dir.display()))?;
+        let path = entry.path();
+        let file_name_os = entry.file_name();
+        let file_name = file_name_os
+            .to_str()
+            .ok_or_else(|| format!("non-UTF-8 entry in {}: {:?}", dir.display(), file_name_os))?;
+        if file_name == ".DS_Store" {
+            continue;
+        }
+        let metadata = fs::metadata(&path)
+            .map_err(|err| format!("cannot stat {}: {err}", path.display()))?;
+        if metadata.is_dir() {
+            return Err(format!(
+                "agent_identity_doors must be a flat directory of .tsv files; unexpected subdirectory: {file_name}"
+            ));
+        }
+        if !metadata.is_file() || !file_name.ends_with(".tsv") {
+            return Err(format!(
+                "agent_identity_doors contains an unexpected non-.tsv entry: {file_name}"
+            ));
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+        files.insert(file_name.to_string(), text);
+    }
+    if files.is_empty() {
+        return Err(format!(
+            "{} contains no .tsv door files",
+            dir.display()
+        ));
+    }
+    Ok(files)
+}
+
+/// Parse all feature `.tsv` files into one flat `(kind, door, place, verdict)` table, rejecting
+/// empty files, malformed rows, unknown kinds, and duplicate `(kind, door, place)` entries.
+fn parse_door_files(files: &BTreeMap<String, String>) -> Result<Vec<[String; 4]>, String> {
+    if files.is_empty() {
+        return Err("no agent_identity_doors .tsv files to parse".to_string());
+    }
+    let mut rows = Vec::new();
+    let mut seen: BTreeMap<(String, String, String), String> = BTreeMap::new();
+    for (file_name, text) in files {
+        let mut count_in_file = 0usize;
+        for (line_no, raw_line) in text.lines().enumerate() {
+            let line = raw_line.trim_end_matches('\r');
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            if cols.len() != 4 {
+                return Err(format!(
+                    "{file_name}:{}: expected four tab-separated columns, got {}: {line}",
+                    line_no + 1,
+                    cols.len()
+                ));
+            }
+            if cols.iter().any(|col| col.trim().is_empty()) {
+                return Err(format!(
+                    "{file_name}:{}: empty column in row: {line}",
+                    line_no + 1
+                ));
+            }
+            let kind = cols[0];
+            if !matches!(kind, "route" | "call" | "grant" | "tool") {
+                return Err(format!(
+                    "{file_name}:{}: unknown door kind `{kind}`",
+                    line_no + 1
+                ));
+            }
+            let key = (cols[0].to_string(), cols[1].to_string(), cols[2].to_string());
+            let origin = format!("{file_name}:{}", line_no + 1);
+            if let Some(prev) = seen.insert(key.clone(), origin.clone()) {
+                return Err(format!(
+                    "duplicate identity door `{} {} {}` at {origin} (already listed at {prev})",
+                    key.0, key.1, key.2
+                ));
+            }
+            rows.push([0, 1, 2, 3].map(|i| cols[i].to_string()));
+            count_in_file += 1;
+        }
+        if count_in_file == 0 {
+            return Err(format!("{file_name}: contains no door rows"));
+        }
+    }
+    Ok(rows)
+}
+
 /// (kind, door, place, verdict)
 fn doors() -> Vec<[String; 4]> {
-    DOORS
-        .lines()
-        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
-        .map(|line| {
-            let cols: Vec<&str> = line.split('\t').collect();
-            assert_eq!(cols.len(), 4, "four tab-separated columns: {line}");
-            [0, 1, 2, 3].map(|i| cols[i].to_string())
-        })
-        .collect()
+    read_door_files(&doors_dir())
+        .and_then(|files| parse_door_files(&files))
+        .unwrap_or_else(|err| panic!("{err}"))
 }
 
 fn is_identity_path(path: &str) -> bool {
@@ -385,8 +481,27 @@ fn check_verdict_in_body(place: &str, verdict: &str, fn_body: &str) -> Result<()
     match token {
         Some(token) if calls(fn_body, token) => Ok(()),
         Some(token) => Err(format!("{place} no longer calls {token}")),
-        None if verdict.starts_with("deferred:") || verdict.starts_with("internal:") => Ok(()),
-        None => Err(format!("{place}: unknown verdict {verdict}")),
+        None => match verdict
+            .strip_prefix("deferred:")
+            .or_else(|| verdict.strip_prefix("internal:"))
+        {
+            Some(reason) if !reason.trim().is_empty() => Ok(()),
+            Some(_) => Err(format!("{place}: {verdict} without a reason")),
+            None => Err(format!("{place}: unknown verdict {verdict}")),
+        },
+    }
+}
+
+fn check_grant_verdict(door: &str, place: &str, verdict: &str) -> Result<(), String> {
+    let reason = verdict
+        .strip_prefix("reader:")
+        .or_else(|| verdict.strip_prefix("owner:"))
+        .or_else(|| verdict.strip_prefix("deferred:"))
+        .or_else(|| verdict.strip_prefix("internal:"));
+    match reason {
+        Some(reason) if !reason.trim().is_empty() => Ok(()),
+        Some(_) => Err(format!("grant {door} {place}: verdict without a reason")),
+        None => Err(format!("grant {door} {place}: unknown verdict {verdict}")),
     }
 }
 
@@ -488,6 +603,81 @@ fn check_tool_claim(
     }
 }
 
+fn verify_doors(
+    routes: &[Route],
+    call_sites: &[String],
+    grants: &[(String, String)],
+    tools: &[(String, String)],
+    doors: &[[String; 4]],
+    read_source: &dyn Fn(&str) -> String,
+) -> Result<(), String> {
+    let missing = unlisted(routes, call_sites, grants, tools, doors);
+    if !missing.is_empty() {
+        return Err(format!("unlisted identity doors: {missing:?}"));
+    }
+    for [kind, door, place, verdict] in doors {
+        match kind.as_str() {
+            "tool" => {
+                if !tools.iter().any(|(r, n)| r == door && n == place) {
+                    return Err(format!("unregistered tool door: {door} {place}"));
+                }
+                // Any Agent Port tool must never open a direct workspace roster (ADR-0229 R12).
+                if door == "agent-port"
+                    && (place.contains("roster") || place.contains("members"))
+                {
+                    return Err(format!(
+                        "Agent Port must not expose workspace roster: {place}"
+                    ));
+                }
+                check_tool_claim(door, place, verdict, read_source)?;
+            }
+            "grant" => {
+                if !grants.iter().any(|(d, p)| d == door && p == place) {
+                    return Err(format!("stale grant door not in source: {door} {place}"));
+                }
+                check_grant_verdict(door, place, verdict)?;
+            }
+            "route" => {
+                let Some((method, path)) = door.split_once(' ') else {
+                    return Err(format!("route door must be `METHOD path`: {door}"));
+                };
+                if !routes
+                    .iter()
+                    .any(|r| r.method == method && r.path == path && r.handler == *place)
+                {
+                    return Err(format!("unmounted identity door: {door} {place}"));
+                }
+                let parts: Vec<&str> = place.split("::").collect();
+                if parts.len() != 3 {
+                    return Err(format!("route place must be `routes::<mod>::<fn>`: {place}"));
+                }
+                let file = format!("bins/momo-server/src/routes/{}.rs", parts[1]);
+                let name = parts[2];
+                let text = read_source(&file);
+                let stripped = code(&text);
+                let found = body(&stripped, name)
+                    .ok_or_else(|| format!("{place}: no fn {name} in {file}"))?;
+                check_verdict_in_body(place, verdict, found)?;
+            }
+            "call" => {
+                if !call_sites.iter().any(|site| site == place) {
+                    return Err(format!("stale call door not in source: {place}"));
+                }
+                let Some((file, name)) = place.rsplit_once("::") else {
+                    return Err(format!("call place must be `<file>::<fn>`: {place}"));
+                };
+                let text = read_source(file);
+                let stripped = code(&text);
+                let found = body(&stripped, name)
+                    .ok_or_else(|| format!("{place}: no fn {name} in {file}"))?;
+                check_verdict_in_body(place, verdict, found)?;
+            }
+            other => return Err(format!("unknown door kind: {other}")),
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn every_identity_door_is_listed_and_names_its_verdict() {
     let doors = doors();
@@ -510,55 +700,8 @@ fn every_identity_door_is_listed_and_names_its_verdict() {
         "the tool registry scan found too little: {}",
         tools.len()
     );
-    assert_eq!(
-        unlisted(routes, &calls, &grants, &tools, &doors),
-        Vec::<String>::new(),
-        "unlisted identity doors"
-    );
-    for [kind, door, place, verdict] in &doors {
-        if kind == "tool" {
-            // Any Agent Port tool must never open a direct workspace roster (ADR-0229 R12).
-            if door == "agent-port" {
-                assert!(
-                    !place.contains("roster") && !place.contains("members"),
-                    "Agent Port must not expose workspace roster: {place}"
-                );
-            }
-            if let Err(err) = check_tool_claim(door, place, verdict, &read) {
-                panic!("{err}");
-            }
-            continue;
-        }
-        if kind == "grant" {
-            assert!(verdict.contains(':'), "{kind} {door} {place}: verdict");
-            continue;
-        }
-        let (file, name) = match kind.as_str() {
-            "route" => {
-                let (method, path) = door.split_once(' ').expect("METHOD path");
-                assert!(
-                    routes
-                        .iter()
-                        .any(|r| r.method == method && r.path == path && r.handler == *place),
-                    "unmounted identity door: {door} {place}"
-                );
-                let parts: Vec<&str> = place.split("::").collect();
-                (
-                    format!("bins/momo-server/src/routes/{}.rs", parts[1]),
-                    parts[2].to_string(),
-                )
-            }
-            _ => {
-                let (file, name) = place.rsplit_once("::").expect("file::fn");
-                (file.to_string(), name.to_string())
-            }
-        };
-        let text = read(&file);
-        let stripped = code(&text);
-        let found = body(&stripped, &name).unwrap_or_else(|| panic!("{place}: no fn"));
-        if let Err(err) = check_verdict_in_body(place, verdict, found) {
-            panic!("{err}");
-        }
+    if let Err(err) = verify_doors(routes, &calls, &grants, &tools, &doors, &read) {
+        panic!("{err}");
     }
 }
 
@@ -688,4 +831,244 @@ fn a_tool_row_that_claims_internal_must_not_reach_an_identity_loader() {
     // A comment naming a loader inside the arm is not a reach.
     let prose = fake("async fn run_tool() {\n    match tool {\n        TOOL_INBOX => {\n            // never list_workspace_roster_with_status(conn)\n            encode(inbox())\n        }\n    }\n}\n");
     check_tool_claim("human-mcp", "oort_me_inbox", verdict, &prose).expect("prose is not a call");
+}
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "momo-agent-identity-doors-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).expect("create temp dir");
+        Self(path)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn feature_tsv_files_detect_duplicates_malformed_rows_and_empty_dirs() {
+    let mut valid = BTreeMap::new();
+    valid.insert(
+        "a.tsv".to_string(),
+        "# comment\nroute\tGET /v1/workspaces/{ws}/roster\troutes::roster::roster\treader:list_workspace_roster_with_status\n".to_string(),
+    );
+    valid.insert(
+        "b.tsv".to_string(),
+        "grant\t-\tcrates/momo-auth/src/dev_token.rs::members\tinternal:an access-policy name\n"
+            .to_string(),
+    );
+    let parsed = parse_door_files(&valid).expect("two disjoint feature files are valid");
+    assert_eq!(parsed.len(), 2);
+
+    // 1. Cross-file duplicate (same verdict) → RED.
+    let mut cross_dup = valid.clone();
+    cross_dup.insert(
+        "c.tsv".to_string(),
+        "route\tGET /v1/workspaces/{ws}/roster\troutes::roster::roster\treader:list_workspace_roster_with_status\n".to_string(),
+    );
+    let err = parse_door_files(&cross_dup).expect_err("cross-file duplicate must fail");
+    assert!(
+        err.contains("duplicate") && err.contains("a.tsv") && err.contains("c.tsv"),
+        "{err}"
+    );
+
+    // 2. Cross-file duplicate with conflicting verdict → RED.
+    let mut conflict = valid.clone();
+    conflict.insert(
+        "c.tsv".to_string(),
+        "route\tGET /v1/workspaces/{ws}/roster\troutes::roster::roster\towner:require_owner\n"
+            .to_string(),
+    );
+    let err = parse_door_files(&conflict).expect_err("conflicting duplicate must fail");
+    assert!(err.contains("duplicate"), "{err}");
+
+    // 3. Same-file duplicate → RED.
+    let mut same_dup = BTreeMap::new();
+    same_dup.insert(
+        "a.tsv".to_string(),
+        concat!(
+            "call\t-\tbins/momo-server/src/routes/roster.rs::roster\treader:list_workspace_roster_with_status\n",
+            "call\t-\tbins/momo-server/src/routes/roster.rs::roster\treader:list_workspace_roster_with_status\n",
+        )
+        .to_string(),
+    );
+    assert!(parse_door_files(&same_dup).is_err());
+
+    // 4. Malformed rows, unknown kind, empty file, empty map → RED.
+    for bad in [
+        "route\tGET /v1/x\troutes::x::y\n",
+        "route\t\troutes::x::y\treader:ok\n",
+        "bogus\t-\tx::y\tinternal:reason\n",
+        "# comment only\n\n",
+    ] {
+        let mut files = BTreeMap::new();
+        files.insert("bad.tsv".to_string(), bad.to_string());
+        assert!(parse_door_files(&files).is_err(), "must reject: {bad:?}");
+    }
+    assert!(parse_door_files(&BTreeMap::new()).is_err());
+
+    // 5. Filesystem directory guards: empty dir, non-.tsv file, subdirectory → RED; valid .tsv → OK.
+    let empty_dir = TempDir::new("empty");
+    assert!(read_door_files(&empty_dir.0).is_err());
+
+    let stray_dir = TempDir::new("stray");
+    fs::write(
+        stray_dir.0.join("ok.tsv"),
+        "grant\t-\tx::members\tinternal:ok\n",
+    )
+    .expect("write ok.tsv");
+    assert_eq!(read_door_files(&stray_dir.0).expect("valid dir").len(), 1);
+    fs::write(stray_dir.0.join("stray.txt"), "oops\n").expect("write stray.txt");
+    assert!(read_door_files(&stray_dir.0).is_err());
+
+    let nested_dir = TempDir::new("nested");
+    fs::write(
+        nested_dir.0.join("ok.tsv"),
+        "grant\t-\tx::members\tinternal:ok\n",
+    )
+    .expect("write ok.tsv");
+    fs::create_dir(nested_dir.0.join("sub")).expect("create sub");
+    assert!(read_door_files(&nested_dir.0).is_err());
+}
+
+#[test]
+fn deleting_any_feature_tsv_file_turns_the_check_red() {
+    let files = read_door_files(&doors_dir()).expect("read feature door files");
+    assert!(
+        files.len() >= 2,
+        "expected feature-split door files, found {}",
+        files.len()
+    );
+    let routes = mounted();
+    let calls = loader_call_sites();
+    let grants = grant_sites();
+    let tools = registered_tools();
+
+    // Positive control: all feature files present → green.
+    let all_doors = parse_door_files(&files).expect("parse all feature files");
+    verify_doors(routes, &calls, &grants, &tools, &all_doors, &read)
+        .expect("complete feature set must pass");
+
+    // Negative control: deleting any single feature file must turn the check RED.
+    for dropped in files.keys() {
+        let mut remaining = files.clone();
+        remaining.remove(dropped);
+        let partial_doors = parse_door_files(&remaining).expect("remaining files still parse");
+        let err = verify_doors(routes, &calls, &grants, &tools, &partial_doors, &read)
+            .expect_err(&format!("deleting {dropped} must turn the scan red"));
+        assert!(
+            err.contains("unlisted identity doors"),
+            "deleting {dropped} produced unexpected error: {err}"
+        );
+    }
+}
+
+#[test]
+fn wrong_verdict_or_stale_row_fails_across_all_four_kinds() {
+    let routes = fixture(r#".route("/v1/workspaces/{ws}/roster", get(routes::roster::roster))"#);
+    let call_sites = vec!["bins/momo-server/src/routes/roster.rs::roster".to_string()];
+    let grants = vec![(
+        "-".to_string(),
+        "crates/momo-auth/src/dev_token.rs::members".to_string(),
+    )];
+    let tools = vec![("helper".to_string(), "list_members".to_string())];
+    let source = fake(concat!(
+        "async fn roster() {\n    list_workspace_roster_with_status(conn).await;\n}\n",
+        "async fn list_members() {\n    members_visible_to_viewer_in_tx(conn).await;\n}\n",
+    ));
+
+    let valid = vec![
+        [
+            "route".to_string(),
+            "GET /v1/workspaces/{ws}/roster".to_string(),
+            "routes::roster::roster".to_string(),
+            "reader:list_workspace_roster_with_status".to_string(),
+        ],
+        [
+            "call".to_string(),
+            "-".to_string(),
+            "bins/momo-server/src/routes/roster.rs::roster".to_string(),
+            "reader:list_workspace_roster_with_status".to_string(),
+        ],
+        [
+            "grant".to_string(),
+            "-".to_string(),
+            "crates/momo-auth/src/dev_token.rs::members".to_string(),
+            "internal:access policy name".to_string(),
+        ],
+        [
+            "tool".to_string(),
+            "helper".to_string(),
+            "list_members".to_string(),
+            "reader:members_visible_to_viewer_in_tx@x.rs::list_members".to_string(),
+        ],
+    ];
+    verify_doors(&routes, &call_sites, &grants, &tools, &valid, &source)
+        .expect("all four kinds with matching source and verdicts must pass");
+
+    // Wrong verdict on each of the four kinds → RED.
+    for (idx, bad_verdict) in [
+        (0usize, "reader:wrong_fn"),
+        (0, "bogus:anything"),
+        (0, "deferred:   "),
+        (1, "reader:wrong_fn"),
+        (1, "internal:  "),
+        (2, "bogus:anything"),
+        (2, "reader:   "),
+        (3, "reader:wrong_fn@x.rs::list_members"),
+        (3, "bogus:anything@x.rs::list_members"),
+    ] {
+        let mut rows = valid.clone();
+        rows[idx][3] = bad_verdict.to_string();
+        assert!(
+            verify_doors(&routes, &call_sites, &grants, &tools, &rows, &source).is_err(),
+            "row {idx} with bad verdict `{bad_verdict}` must fail"
+        );
+    }
+
+    // Stale row not backed by source on each of the four kinds → RED.
+    for stale in [
+        [
+            "route".to_string(),
+            "GET /v1/workspaces/{ws}/members".to_string(),
+            "routes::roster::roster".to_string(),
+            "reader:list_workspace_roster_with_status".to_string(),
+        ],
+        [
+            "call".to_string(),
+            "-".to_string(),
+            "bins/momo-server/src/routes/roster.rs::ghost".to_string(),
+            "internal:stale".to_string(),
+        ],
+        [
+            "grant".to_string(),
+            "-".to_string(),
+            "crates/momo-auth/src/dev_token.rs::ghost".to_string(),
+            "internal:stale".to_string(),
+        ],
+        [
+            "tool".to_string(),
+            "helper".to_string(),
+            "ghost_tool".to_string(),
+            "internal:stale@x.rs".to_string(),
+        ],
+    ] {
+        let mut rows = valid.clone();
+        rows.push(stale.clone());
+        assert!(
+            verify_doors(&routes, &call_sites, &grants, &tools, &rows, &source).is_err(),
+            "stale row {stale:?} must fail"
+        );
+    }
 }
