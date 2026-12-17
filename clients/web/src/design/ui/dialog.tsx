@@ -240,20 +240,40 @@ function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
   }
 }
 
+export type DialogContentVariant = "modal" | "sheet" | "lightbox" | "full";
+
+/**
+ * DialogContent 배타적 변형별 기본 클래스 맵 (#7627).
+ * 각 변형이 자기 폭·높이·배치 유틸만 들고 있어 시트·라이트박스·전폭 창과
+ * 모달 폭 유틸(dialog-panel-width)이 서로 덮어쓰지 않는다.
+ */
+export const DIALOG_CONTENT_VARIANT_CLASS: Record<DialogContentVariant, string> = {
+  modal:
+    "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+  sheet:
+    "dialog-panel sheet-panel safe-area-bottom layer-overlay-surface fixed bottom-0 left-0 flex max-w-none origin-bottom flex-col rounded-lg border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+  lightbox:
+    "lightbox-panel layer-overlay-surface fixed left-0 top-0 flex h-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent text-ink shadow-lg",
+  full:
+    "dialog-panel dialog-panel-full layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+};
+
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** 표면 변형. modal(가운데 창, 기본) · sheet(아래 시트) · lightbox(전체 화면 뷰어) · full(전폭 창). */
+    variant?: DialogContentVariant;
     /** 닫힐 때 포커스를 돌려줄 엘리먼트. 생략하면 activeElement 추정으로 폴백한다. */
     opener?: DialogFocusTarget | null;
     /** 포털 목적지. 생략하면 document.body. */
     container?: HTMLElement | null;
-    /** 패널 움직임. 생략하면 `MODAL_CONTENT_MOTION`(줌 + 페이드). 화면 전체가 뷰어인 표면(라이트박스)이 불투명도만 쓰려고 바꾼다. */
+    /** 패널 움직임. 생략하면 MODAL_CONTENT_MOTION(줌 + 페이드). 화면 전체가 뷰어인 표면(라이트박스)이 불투명도만 쓰려고 바꾼다. */
     motion?: string;
     /** Stages animate their scrim beside a floating hero while keeping the focus trap open. */
     overlayMotion?: string;
     overlayRef?: React.Ref<HTMLDivElement>;
   }
->(({ className, children, tabIndex, onOpenAutoFocus, onCloseAutoFocus, opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
+>(({ className, children, tabIndex, onOpenAutoFocus, onCloseAutoFocus, variant = "modal", opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
   // `document.activeElement` 추정은 Chromium에서만 맞다. WebKit은 마우스 클릭으로
   // <button>에 포커스를 주지 않아 캡처값이 <body>가 되고, 닫힐 때 돌려줄 자리가
   // 사라진다 — 데스크톱 셸이 WKWebView이므로 배포 대상의 절반이 그쪽이다.
@@ -288,7 +308,7 @@ export const DialogContent = React.forwardRef<
 
   React.useEffect(() => {
     const panel = panelEl;
-    if (!panel) return;
+    if (!panel || variant === "lightbox") return;
     const header = panel.querySelector<HTMLElement>("[data-dialog-header]");
     const body = panel.querySelector<HTMLElement>("[data-dialog-body]");
     if (!header && !body) return;
@@ -417,7 +437,7 @@ export const DialogContent = React.forwardRef<
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [panelEl]);
+  }, [panelEl, variant]);
 
   React.useEffect(() => {
     const panel = panelEl;
@@ -497,9 +517,9 @@ export const DialogContent = React.forwardRef<
               headerScroll ? (panelScrollEdges.bottom ? "true" : "false") : undefined
             }
             className={cn(
-              "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
-              headerScroll && "focus-visible:focus-ring",
               motion ?? MODAL_CONTENT_MOTION,
+              DIALOG_CONTENT_VARIANT_CLASS[variant],
+              headerScroll && "focus-visible:focus-ring",
               className
             )}
             onOpenAutoFocus={(event) => {
@@ -522,6 +542,7 @@ export const DialogContent = React.forwardRef<
               }
             }}
             {...props}
+            data-dialog-variant={variant}
             data-overlay-layer="surface"
           >
             {children}

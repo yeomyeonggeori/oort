@@ -5396,7 +5396,7 @@
   inline-size: calc(100% - var(--spacing-4) * 2);
 }
 
-/* 화면 아래 가장자리에 붙어 올라오는 시트(`left-0 max-w-none translate-x-0`, 메시지 동작 · 이모지)는
+/* 화면 아래 가장자리에 붙어 올라오는 시트(`left-0 max-w-none`, 메시지 동작 · 이모지)는
  * 가운데 창이 아니다. 좁은 창 좌우 16px 여백은 가운데 창에만 걸고, 이 역할이 폭을 화면 전체(100%)로
  * 덮는다(#7486 r1 H1). */
 @utility sheet-panel {
