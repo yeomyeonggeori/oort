@@ -358,6 +358,35 @@ describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
     }
   });
 
+  it("첫 실행 레이아웃과 모양 선택은 공용 값을 유지한 채 기존 순서로 한 번씩만 펼쳐진다", async () => {
+    const shared = readSharedTokensCss();
+    expect(shared).not.toMatch(/\.(?:onboarding-flow|onboarding-look-card)\s*\{/);
+    expect(shared).toContain("--spacing-onboarding-top: 56px;");
+    expect(shared).toContain("--spacing-onboarding-col: 440px;");
+    expect(shared).toContain("--spacing-objet-large: 96px;");
+    expect(shared).toContain("--spacing-theme-tile-min: 160px;");
+
+    for (const css of [readComposedTokensCss(), await compileTokensCss([])]) {
+      const rules = [
+        ".local-agent-empty-detail {",
+        ".onboarding-flow {",
+        ".onboarding-flow-foot {",
+        ".onboarding-flow-keys {",
+        ".onboarding-look-card {",
+        ".onboarding-look-reel {",
+        ".onboarding-flow .onboarding-transition-line[data-onboarding-effect] > .onboarding-transition-content {",
+      ];
+      const lines = css.split("\n").map((line) => line.trim());
+      let previous = -1;
+      for (const rule of rules) {
+        const index = lines.indexOf(rule);
+        expect(index, rule).toBeGreaterThan(previous);
+        expect(lines.lastIndexOf(rule), rule).toBe(index);
+        previous = index;
+      }
+    }
+  });
+
   it("실제 tokens.css는 tailwindcss 뒤에 로컬 조각만 순서대로 두고 누락·순환이 없다", () => {
     const raw = readFileSync(TOKENS_ENTRY_PATH, "utf8");
     const parsed = parseCssImports(raw, TOKENS_ENTRY_PATH);
@@ -372,6 +401,7 @@ describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
       "./appearance/theme-gallery.css",
       "./styles/bubbles.css",
       "./styles/reaction-pills.css",
+      "./styles/onboarding-flow.css",
     ];
     expect(
       parsed.map(({ specifier, kind, local }) => ({ specifier, kind, local }))

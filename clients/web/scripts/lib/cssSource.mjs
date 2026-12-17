@@ -172,7 +172,7 @@ function parseImportTarget(statementBody, fromPath) {
 
 /**
  * CSS 원문에서 최상위 `@import` 선언을 파싱한다.
- * 블록 주석(`/* ... *\/`)과 문자열 안의 `@import`는 건너뛰고, Tailwind가 제자리에서 펼치는 말풍선 두 조각 외에는 규칙 본문 뒤에 오는 `@import`는 거부한다.
+ * 블록 주석(`/* ... *\/`)과 문자열 안의 `@import`는 건너뛰고, Tailwind가 제자리에서 펼치는 분리 조각 외에는 규칙 본문 뒤에 오는 `@import`는 거부한다.
  */
 export function parseCssImports(source, fromPath = "<inline>") {
   const imports = [];
@@ -254,10 +254,13 @@ export function parseCssImports(source, fromPath = "<inline>") {
           throw new Error(`Unterminated CSS @import (missing ";") in ${fromPath}`);
         }
         const raw = source.slice(i, foundSemi + 1);
-        // Tailwind가 브라우저에 넘기기 전에 원래 위치에서 펼친다. 줄 보기 칩 앞뒤 순서를 보존한다.
-        const bubbleFragment = fromPath === TOKENS_ENTRY_PATH &&
-          (raw === '@import "./styles/bubbles.css";' || raw === '@import "./styles/reaction-pills.css";');
-        if (seenRule && !bubbleFragment) {
+        // Tailwind가 브라우저에 넘기기 전에 원래 위치에서 펼친다. 기존 순서를 보존하는 조각만 허용한다.
+        const inPlaceFragment = fromPath === TOKENS_ENTRY_PATH && (
+          raw === '@import "./styles/bubbles.css";' ||
+          raw === '@import "./styles/reaction-pills.css";' ||
+          raw === '@import "./styles/onboarding-flow.css";'
+        );
+        if (seenRule && !inPlaceFragment) {
           throw new Error(
             `CSS @import after rules is ignored by CSS parsers (${fromPath}): ${raw}`
           );
