@@ -619,6 +619,20 @@ docs_pr_step_rule() {
         "scripts/migration_number.sh"
       )
       ;;
+    "bootstrap role SQL assembly (#7606)")
+      DOCS_STEP_MODE="paths"
+      DOCS_STEP_RULE="infra/rust/sql/roles/* | infra/rust/sql/bootstrap_roles.sql | infra/rust/sql/bootstrap_runtime_roles.sql | server/Migrations/* | scripts/assemble_roles.py | scripts/check_role_blocks.py | scripts/tests/test_assemble_roles.py | scripts/local_gate.sh"
+      DOCS_STEP_PATTERNS=(
+        "infra/rust/sql/roles/*"
+        "infra/rust/sql/bootstrap_roles.sql"
+        "infra/rust/sql/bootstrap_runtime_roles.sql"
+        "server/Migrations/*"
+        "scripts/assemble_roles.py"
+        "scripts/check_role_blocks.py"
+        "scripts/tests/test_assemble_roles.py"
+        "scripts/local_gate.sh"
+      )
+      ;;
     "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)")
       DOCS_STEP_MODE="paths"
       DOCS_STEP_RULE="server-rust/* | clients/desktop/src-tauri/* | rustfmt.toml | .rustfmt.toml | scripts/local_gate.sh"
@@ -1238,7 +1252,7 @@ docs_pr_step_rule() {
       ;;
     "security pack contract & red proofs (#4241)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/security_pack.sh | scripts/tests/test_security_pack.sh | scripts/rust_pr_test_targets.py | infra/security-pack/* | .github/workflows/pr-ci.yml | .github/workflows/security-nightly.yml | docs/security/claims.yaml | server-rust/*"
+      DOCS_STEP_RULE="scripts/security_pack.sh | scripts/tests/test_security_pack.sh | scripts/rust_pr_test_targets.py | infra/security-pack/* | .github/workflows/pr-ci.yml | .github/workflows/security-nightly.yml | docs/security/claims.yaml | server-rust/* | server/Migrations/*"
       DOCS_STEP_PATTERNS=(
         "scripts/security_pack.sh"
         "scripts/tests/test_security_pack.sh"
@@ -1248,6 +1262,7 @@ docs_pr_step_rule() {
         ".github/workflows/security-nightly.yml"
         "docs/security/claims.yaml"
         "server-rust/*"
+        "server/Migrations/*"
       )
       ;;
     "trusted policy integrity isolated regression")
@@ -1739,6 +1754,7 @@ add_static_commands() {
   # add_secrets_commands for the cost measurement and the caveats.
   add_secrets_commands
   add_cmd_once "migration number uniqueness" 'scripts/check_migration_numbers.sh server/Migrations'
+  add_cmd_once "bootstrap role SQL assembly (#7606)" 'python3 scripts/assemble_roles.py --check && python3 scripts/tests/test_assemble_roles.py'
   add_cmd_once "diff whitespace" 'base="${LOCAL_GATE_BASE_REF:-origin/main}"; if git rev-parse --verify "$base" >/dev/null 2>&1; then git diff --check "$base"...HEAD; else echo "base ref $base unavailable; falling back to working tree whitespace checks"; fi; git diff --cached --check; git diff --check'
   # #1472: see the GATE_CARGO_FMT_CMD block above for why this is static and why
   # the baseline records rather than pins.

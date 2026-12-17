@@ -188,10 +188,26 @@ setup_db() {
 
 cmd_setup() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
+  # Bind the login fast path to this fresh setup, not to a database name.
+  local PSQL_BIN="${PSQL_BIN:-}" key="" digest="" server
+  PSQL_BIN="$(psql_bin)"
+  # shellcheck source=infra/security-pack/login-template.sh
+  source "$SCRIPT_DIR/../infra/security-pack/login-template.sh"
+  if [ "${MOMO_AGENT_SEED_MODE:-none}" = none ] && [ "${MIGRATE_IDEMPOTENCY_CHECK:-1}" = 1 ]; then
+    key="$(login_setup_key "NOT EXISTS (SELECT FROM pg_tables WHERE schemaname='public')")"
+    if [[ "$key" =~ ^[0-9]+_[0-9]+$ ]]; then
+      server="$(login_server)"
+      digest="$(login_input_hash "$ROOT" "$server")"
+    fi
+  fi
   setup_db "$DATABASE_URL"
+  if [ -n "$digest" ]; then
+    mkdir -p "$OUT"
+    (umask 077; set -C; printf '%s\n' "$digest" >"$OUT/login-$key.sha256")
+  fi
   if [ -x "$VERIFIED_CLONE_HELPER" ]; then
     mkdir -p "$OUT"
-    PSQL_BIN="$(psql_bin)" "$VERIFIED_CLONE_HELPER" stamp "$ROOT" "$DATABASE_URL" "$OUT"
+    PSQL_BIN="$PSQL_BIN" "$VERIFIED_CLONE_HELPER" stamp "$ROOT" "$DATABASE_URL" "$OUT"
   fi
 }
 
@@ -566,6 +582,12 @@ nightly_target_db_setup() {
     || die "템플릿 DB 를 만들 수 없어요('$curdb' 에 다른 연결이 있나요?)"
   export NIGHTLY_DB_TEMPLATE="$NIGHTLY_TEMPLATE" PSQL_BIN
   PSQL_BIN="$(psql_bin)"
+  unset NIGHTLY_LOGIN_SETUP NIGHTLY_LOGIN_TEMPLATE_ID
+  if [ -d "$OUT" ] && compgen -G "$OUT/login-*.sha256" >/dev/null; then
+    # shellcheck source=infra/security-pack/login-template.sh
+    source "$SCRIPT_DIR/../infra/security-pack/login-template.sh"
+    login_bind_template
+  fi
   unset NIGHTLY_VERIFIED_CLONE_TEMPLATE MOMO_TEST_VERIFIED_CLONE
   if [ -x "$VERIFIED_CLONE_HELPER" ] && [ -f "$OUT/verified-clone.stamp" ]; then
     local vc_token
