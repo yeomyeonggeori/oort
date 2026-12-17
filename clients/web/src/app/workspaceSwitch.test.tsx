@@ -4,6 +4,7 @@ import { act, useEffect, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginResponse, Member } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 
 // =============================================================================
 // #6657 (Acceptance #4 · #5 · ADR-0227 D4) — 실제 AccountQueryProvider · App ·
@@ -257,16 +258,6 @@ const SESSION_2 = loginFor(M2, WS2, "beta", "구성원2", "2");
 const SESSION_3 = loginFor(M3, WS3, "gamma", "구성원3", "3");
 const SESSION_4 = loginFor(M4, WS4, "delta", "구성원4", "4");
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
@@ -389,7 +380,7 @@ describe("Acceptance #4 — 전환 직후 첫 프레임부터 앞 워크스페�
       "알파 작성 중인 초안"
     );
 
-    const gate = deferred<LoginResponse | null>();
+    const gate = createDeferred<LoginResponse | null>();
     mocks.restoreImpl = () => gate.promise;
 
     const tile2 = host!.querySelector<HTMLButtonElement>('[data-workspace-slot="2"]')!;
@@ -448,7 +439,7 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
     vi.useFakeTimers();
     await mountOnSlot1();
 
-    const neverResolves = deferred<LoginResponse | null>();
+    const neverResolves = createDeferred<LoginResponse | null>();
     mocks.restoreImpl = () => neverResolves.promise;
     const callsBeforeSwitch = mocks.restoreCalls;
 
@@ -524,8 +515,8 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
     vi.useFakeTimers();
     await mountOnSlot1();
 
-    const refreshGate = deferred<LoginResponse | null>();
-    const channelsGate = deferred<unknown[]>();
+    const refreshGate = createDeferred<LoginResponse | null>();
+    const channelsGate = createDeferred<unknown[]>();
     mocks.restoreImpl = () => refreshGate.promise;
     mocks.listChannelsImpl = () => channelsGate.promise;
 
@@ -698,8 +689,8 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
   it("전환 중 다른 타일(3번)을 누르면 마지막 선택이 이기고, 3번도 실패하면 최초 출발 칸(1번)으로 돌아온다", async () => {
     await mountOnSlot1();
 
-    const gate2 = deferred<LoginResponse | null>();
-    const gate3 = deferred<LoginResponse | null>();
+    const gate2 = createDeferred<LoginResponse | null>();
+    const gate3 = createDeferred<LoginResponse | null>();
     mocks.restoreImpl = () =>
       sessionMod.getCurrentSlot() === 2 ? gate2.promise : gate3.promise;
 
@@ -774,7 +765,7 @@ describe("#6849 — 로그아웃 없이 더하기: 타일 +1 · 새 워크스페
   it("더한 순간 앞 셸이 내려가고(첫 그림부터 앞 내용 0) 새 칸이 열린다. 방금 받은 로그인을 써서 회전을 더 하지 않는다", async () => {
     await mountOnSlot1();
     const restoresBefore = mocks.restoreCalls;
-    const gate = deferred<unknown[]>();
+    const gate = createDeferred<unknown[]>();
     mocks.listChannelsImpl = () => gate.promise;
     let result: Awaited<ReturnType<typeof addLikeTheDialog>> | null = null;
 
@@ -883,7 +874,7 @@ describe("#7173 — 레일 메뉴로 지금 워크스페이스에서 로그아�
 
   it("복원이 되면 남은 칸(2번)의 셸이 서고, 지운 칸의 이름 · 대화 · 초안과 장부 줄이 0이다", async () => {
     await mountOnSlot1();
-    const gate = deferred<LoginResponse | null>();
+    const gate = createDeferred<LoginResponse | null>();
     mocks.restoreImpl = () => gate.promise;
     await act(async () => {
       expect(startSignOutOfSlot1()).toBe("switched");
@@ -906,7 +897,7 @@ describe("#7173 — 레일 메뉴로 지금 워크스페이스에서 로그아�
 
   it("남은 칸 복원이 실패하면(서버 꺼짐) 「복원 중」에 머물지 않고 로그인 화면이다", async () => {
     await mountOnSlot1();
-    const gate = deferred<LoginResponse | null>();
+    const gate = createDeferred<LoginResponse | null>();
     mocks.restoreImpl = () => gate.promise;
     await act(async () => {
       startSignOutOfSlot1();
@@ -924,7 +915,7 @@ describe("#7173 — 레일 메뉴로 지금 워크스페이스에서 로그아�
 
   it("느림 안내의 「이전 워크스페이스로 돌아가기」도 돌아갈 곳이 없으면 로그인 화면이다(갇히지 않음)", async () => {
     await mountOnSlot1();
-    const gate = deferred<LoginResponse | null>();
+    const gate = createDeferred<LoginResponse | null>();
     mocks.restoreImpl = () => gate.promise;
     await act(async () => {
       startSignOutOfSlot1();

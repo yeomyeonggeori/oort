@@ -10,6 +10,7 @@ import { NetworkError } from "@momo/core/lib/http";
 import { FIXTURE_EXPRESSIONS } from "@momo/core/features/expressions/fixtures";
 import type { Expression } from "@momo/core/features/expressions/types";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
+import { createDeferred } from "@momo/core/testkit";
 import { clearAllDrafts, readFailedSends } from "@/features/chat/draftStore";
 import { useTimeline, type TimelineSendOptions } from "./useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
@@ -128,17 +129,9 @@ const network = () => new NetworkError("unreachable", 15_000);
 const callIds = () => api.sendMessage.mock.calls.map((call) => call[2] as string);
 const callBodies = () => api.sendMessage.mock.calls.map((call) => call[3] as string);
 
-function deferred<T>() {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((ok) => {
-    resolve = ok;
-  });
-  return { promise, resolve };
-}
-
 describe("이모티콘 + 글 한 번에 (표현 메시지 → 글 메시지)", () => {
   it("서로 다른 열쇠로 표현이 먼저 확정된 뒤에 글이 나간다 — 표현 메시지는 `:이름:` 하나이고 인용은 글이 나른다", async () => {
-    const first = deferred<Message>();
+    const first = createDeferred<Message>();
     api.sendMessage.mockImplementationOnce(() => first.promise);
     serverConfirms();
     let sent: Promise<void> = Promise.resolve();

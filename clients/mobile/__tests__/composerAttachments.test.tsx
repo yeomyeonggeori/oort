@@ -16,7 +16,7 @@ import {
 } from '@momo/core/features/attachments/model';
 import * as declareModule from '@momo/core/features/attachments/declareImageSize';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
-import {createMessageCopy} from '@momo/core/testkit';
+import {createDeferred, createMessageCopy} from '@momo/core/testkit';
 import type {LocalePreferencePort} from '@momo/core/i18n';
 import {ApiError} from '@momo/core/lib/api';
 import * as api from '@momo/core/lib/api';
@@ -1726,16 +1726,6 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
       }
     });
 
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (error: unknown) => void;
-    const promise = new Promise<T>((ok, no) => {
-      resolve = ok;
-      reject = no;
-    });
-    return {promise, resolve, reject};
-  }
-
   function watchSurface() {
     const surface = renderHook(() => useAttachmentSurface(KEY));
     return {
@@ -1801,7 +1791,7 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
   // 순서의 증거는 이 시험이다: 선언이 **아직 돌아오지 않은** 때의 초안은 끝남이 아니다 — 끝남(= 보내기 가능)은 선언 뒤에 온다. 끝남 뒤에 선언을
   // 부르면(그 사이에 전송이 첨부를 묶으면 서버가 같은 404 로 돌려준다) 이 시점의 초안이 이미 `uploaded` 다.
   it('선언이 아직 끝나지 않았으면 초안은 끝남이 아니다 — 끝나는 순간에 끝남이 된다(선언은 보내기 가능으로 바뀌기 전이다)', async () => {
-    const held = deferred<api.AttachmentMedia>();
+    const held = createDeferred<api.AttachmentMedia>();
     declareMedia.mockReturnValue(held.promise);
     const watch = watchSurface();
     act(() => pick());
@@ -1843,7 +1833,7 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
   });
 
   it('재는 일은 올리기를 시작할 때 한다 — 완료를 기다리지 않는다', async () => {
-    const heldComplete = deferred<ReturnType<typeof photoRow>>();
+    const heldComplete = createDeferred<ReturnType<typeof photoRow>>();
     completeUpload.mockReturnValue(heldComplete.promise);
     act(() => pick());
     await settle();
@@ -1992,7 +1982,7 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
   it('선언하는 동안 로그아웃하면 옛 초안이 새 계정 표면에서 끝남이 되지 않는다', async () => {
     // 새 계정의 초안이 옛 초안과 같은 로컬 id 를 받게 해서, 옛 흐름이 되살아나 새 초안을 건드리면 눈에 보이게 한다.
     spy(jest.spyOn(globalThis.crypto, 'randomUUID')).mockReturnValue('00000000-0000-4000-8000-0000000000aa');
-    const held = deferred<api.AttachmentMedia>();
+    const held = createDeferred<api.AttachmentMedia>();
     declareMedia.mockReturnValue(held.promise);
     const watch = watchSurface();
     act(() => pick());
