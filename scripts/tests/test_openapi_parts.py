@@ -61,17 +61,7 @@ class OpenAPIParts(unittest.TestCase):
         rebuilt, parts = self.round_trip(source)
         self.assertEqual(violations(rebuilt), problems)
         print(f"round trip: {len(parts)} parts, {len(rebuilt)} bytes")
-        # These are existing failures of the separate strict check. Never
-        # require them to stay broken or silently accept a further occurrence.
-        existing = {
-            ("paths", "/v1/workspaces/{workspaceId}/device-keys", "post", "responses", "404"):
-                "duplicate key content",
-            ("paths", "/v1/workspaces/{workspaceId}/channels/{channelId}/archive",
-             "post", "responses", "400"): "unresolved $ref #/components/responses/BadRequest",
-        }
-        for problem in problems:
-            print(f"strict check failed: {problem}")
-            self.assertEqual(existing.pop(problem.path, None), problem.reason, str(problem))
+        self.assertEqual(problems, [])
 
     def test_crlf_no_final_newline_and_path_ownership(self):
         rebuilt, parts = self.round_trip(EXAMPLE.replace(b"\n", b"\r\n"))
