@@ -1494,25 +1494,7 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check",
             get(routes::file_collections::check_vault_original_deletion),
         )
-        // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
-        // LiveKit is only the optional media plane and grant verifier.
-        .route(
-            "/v1/workspaces/{ws}/channels/{ch}/huddles",
-            post(routes::huddles::start)
-                .route_layer(member_write(rate_limit::MemberWrite::HuddleStart)),
-        )
-        .route(
-            "/v1/workspaces/{ws}/channels/{ch}/huddles/active",
-            get(routes::huddles::active),
-        )
-        .route(
-            "/v1/workspaces/{ws}/huddles/{huddle}/join",
-            post(routes::huddles::join),
-        )
-        .route(
-            "/v1/workspaces/{ws}/huddles/{huddle}/leave",
-            post(routes::huddles::leave),
-        )
+        .merge(routes::huddles::router(&state))
         // ADR-0161 D5 — the workspace avatar media surface. The attachment three
         // re-aimed at a workspace: owner/admin sets, any member reads, the bytes
         // ride the same Drive primitive. `content` carries the rail's avatar for
