@@ -213,7 +213,7 @@ export function EmojiPickerDialog({
           tabIndex={-1}
           opener={opener}
           data-testid={testId}
-          className="max-h-pane-lg gap-2 p-3"
+          className="max-h-pane-lg origin-center gap-2 p-3"
           onEscapeKeyDown={onEscapeKeyDown}
           onOpenAutoFocus={(event) => {
             // 검색창을 포커스하면 소프트 키보드가 fixed 시트를 덮는다. 그렇다고

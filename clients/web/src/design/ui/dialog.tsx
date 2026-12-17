@@ -253,7 +253,7 @@ export const DIALOG_CONTENT_VARIANT_CLASS: Record<DialogContentVariant, string> 
   sheet:
     "dialog-panel sheet-panel safe-area-bottom layer-overlay-surface fixed bottom-0 left-0 flex max-w-none origin-bottom flex-col rounded-lg border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
   lightbox:
-    "lightbox-panel layer-overlay-surface fixed left-0 top-0 flex h-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent text-ink",
+    "lightbox-panel layer-overlay-surface fixed left-0 top-0 flex h-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent text-ink shadow-lg",
   full:
     "dialog-panel dialog-panel-full layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
 };
@@ -511,7 +511,6 @@ export const DialogContent = React.forwardRef<
           <DialogPrimitive.Content
             ref={setContentNode}
             {...(resolvedTabIndex !== undefined ? { tabIndex: resolvedTabIndex } : {})}
-            data-dialog-variant={variant}
             data-dialog-header-scroll={headerScroll ? "true" : undefined}
             data-scroll-top={headerScroll ? (panelScrollEdges.top ? "true" : "false") : undefined}
             data-scroll-bottom={
@@ -543,6 +542,7 @@ export const DialogContent = React.forwardRef<
               }
             }}
             {...props}
+            data-dialog-variant={variant}
             data-overlay-layer="surface"
           >
             {children}

@@ -681,8 +681,6 @@ export function MessageActionSheet({
       <DialogContent
         variant="sheet"
         data-testid="message-action-sheet"
-        // Bottom-anchored sheet: modal zoom would inherit origin-center and
-        // lift the panel off the screen edge on the opening frame (UX-R1a M-4).
         className="gap-2 p-3"
       >
         <DialogTitle className="px-3 pt-1 text-body">{formatMessage("timeline.actions.group")}</DialogTitle>
