@@ -26,7 +26,7 @@ DEFAULT_PLUGIN_DIR = REPO_ROOT / "adapters/oort-plugin"
 DEFAULT_HUMAN_RS = REPO_ROOT / "server-rust/crates/momo-mcp/src/human.rs"
 # The scopes whose tools write (ADR-0216 증보 D18 table; human.rs HUMAN_SCOPE_TABLE read_only=false).
 WRITE_SCOPES = frozenset(
-    {"dev:messages:write", "dev:dms:open", "dev:reactions:write", "dev:read-state:write"}
+    {"dev:messages:write", "dev:dms:open", "dev:reactions:write", "dev:read-state:write", "dev:work:write"}
 )
 
 REQUIRED_FILES = (
@@ -501,7 +501,7 @@ def main() -> int:
 
     print(
         f"[oort-plugin-check] PASS: bundle at {args.plugin_dir} matches {args.human_rs} "
-        "(manifest, MCP env-ref config, 0 secrets, 5 tools + inputs, safety rules, README, LICENSE)"
+        "(manifest, MCP env-ref config, 0 secrets, tools + inputs, safety rules, README, LICENSE)"
     )
     return 0
 

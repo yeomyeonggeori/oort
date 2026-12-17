@@ -1110,10 +1110,9 @@ pub enum MemberWrite {
     /// walks a conversation's whole record on one index and counts it. A key space of its own, so it
     /// neither spends nor is refused by the send and upload budgets. Human app sessions only.
     AttachmentList,
-    /// `POST …/work-items` (ADR-0222 원장-1, #6101): a person creates a numbered work item. Human app
-    /// sessions only. One accepted request bumps the workspace's shared number counter and writes the
-    /// item and an audit row; a request the handler turns away spends a unit too (the gate runs before
-    /// the handler, and a refused create writes nothing, not even a number).
+    /// `POST …/work-items` (ADR-0222 원장-1, #6101): a person creates a numbered work item.
+    /// App sessions and developer connections share this budget across REST and MCP (ADR-0216 D25).
+    /// Retries and handler refusals also spend a unit, but allocate no additional number.
     WorkItemCreate,
     /// `PATCH …/work-items/{number}` (ADR-0222 증보 H5 · H7, #7264): a person edits a work item. Human
     /// app sessions only. One accepted request can write the item, one progress-log line per changed

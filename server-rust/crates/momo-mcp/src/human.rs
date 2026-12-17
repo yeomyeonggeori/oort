@@ -6,9 +6,9 @@
 //! a different catalog and a different `serverInfo` — on purpose, so a client that
 //! registered both cannot confuse "post as the agent" with "post as me".
 //!
-//! Eleven tools — one per command of the `oort` CLI (D10), search (증보 D20), and from 증보 D17
+//! Fifteen tools — one per command of the `oort` CLI (D10), search (증보 D20), and from 증보 D17
 //! the 1:1 DM opener and the narrowed roster (no CLI command yet, D27), a reaction and two
-//! one-at-a-time read marks (D21 · D23) — and nothing that changes
+//! one-at-a-time read marks (D21 · D23), plus four work tools (D19) — and nothing that changes
 //! the workspace's structure, decides an approval or proposes an action (D4: those
 //! are closed to a developer token, so they are not tools):
 //!
@@ -32,8 +32,7 @@
 //! ## One table, so the annotation cannot disagree with the scope
 //!
 //! Each row below names its scope **once**, and [`ToolDescriptor::for_human`] derives
-//! the tool's annotations from it (`readOnlyHint` is false for the one write scope and
-//! true for every other). `tools/list` and `tools/call` read the same
+//! the tool's annotations from it (D18 distinguishes create from irreversible close). `tools/list` and `tools/call` read the same
 //! [`human_view`], which keeps a tool only if the token carries its scope — a tool a
 //! token lacks is invisible *and* uncallable, exactly like an unknown name.
 //!
@@ -71,6 +70,8 @@ pub const SCOPE_DMS_OPEN: &str = "dev:dms:open";
 pub const SCOPE_READ_STATE_WRITE: &str = "dev:read-state:write";
 /// The narrowed member roster (증보 D15 · D28).
 pub const SCOPE_MEMBERS_READ: &str = "dev:members:read";
+pub const SCOPE_WORK_READ: &str = "dev:work:read";
+pub const SCOPE_WORK_WRITE: &str = "dev:work:write";
 
 /// One row of [`HUMAN_SCOPE_TABLE`]: a scope and the hints every tool needing it carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +91,7 @@ pub struct ScopeHints {
 /// and from nowhere else — a catalog entry cannot carry hand-written hints (a test counts
 /// the one constructor). The server's suite holds the scope column equal to
 /// `momo_auth::dev_token::DEV_SCOPES`.
-pub const HUMAN_SCOPE_TABLE: [ScopeHints; 10] = [
+pub const HUMAN_SCOPE_TABLE: [ScopeHints; 12] = [
     ScopeHints {
         scope: SCOPE_IDENTITY,
         read_only: true,
@@ -155,8 +156,25 @@ pub const HUMAN_SCOPE_TABLE: [ScopeHints; 10] = [
         idempotent: true,
         destructive: false,
     },
+    ScopeHints {
+        scope: SCOPE_WORK_READ,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+    // Conservative defaults for close. Only keyed creation can be replayed (D18).
+    ScopeHints {
+        scope: SCOPE_WORK_WRITE,
+        read_only: false,
+        idempotent: false,
+        destructive: true,
+    },
 ];
 
+pub const TOOL_WORK_LIST: &str = "oort_me_work_list";
+pub const TOOL_WORK_GET: &str = "oort_me_work_get";
+pub const TOOL_WORK_CREATE: &str = "oort_me_work_create";
+pub const TOOL_WORK_CLOSE: &str = "oort_me_work_close";
 pub const TOOL_WHOAMI: &str = "oort_me_whoami";
 pub const TOOL_CHANNELS: &str = "oort_me_channels";
 pub const TOOL_READ: &str = "oort_me_read";
@@ -333,9 +351,45 @@ fn members_schema() -> Value {
     })
 }
 
+fn work_list_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false,
+        "properties": {"limit": nullable(integer(1, 100)), "cursor": nullable(text(MAX_CURSOR_BYTES))}
+    })
+}
+
+fn work_get_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["number"],
+        "properties": {"number": integer(1, i64::MAX)}
+    })
+}
+
+fn work_create_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false,
+        "required": ["title", "homeChannelId", "clientRequestId"],
+        "properties": {
+            "title": required_text(800),
+            "homeChannelId": uuid_property(),
+            "clientRequestId": required_text(128)
+        }
+    })
+}
+
+fn work_close_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["number", "state"],
+        "properties": {
+            "number": integer(1, i64::MAX),
+            "state": {"type": "string", "enum": ["done", "cancelled"]}
+        }
+    })
+}
+
 /// The human MCP's catalog. Names are unique and disjoint from
 /// [`crate::TOOL_CATALOG`]; every entry's annotations come from its scope.
-pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 11] = [
+pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 15] = [
     ToolDescriptor::for_human(
         TOOL_WHOAMI,
         "Who am I",
@@ -450,6 +504,34 @@ pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 11] = [
         SCOPE_READ_STATE_WRITE,
         inbox_mark_read_schema,
     ),
+    ToolDescriptor::for_human(
+        TOOL_WORK_LIST,
+        "List open work items",
+        "List open work items in visible home channels, newest number first.",
+        SCOPE_WORK_READ,
+        work_list_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_WORK_GET,
+        "Read a work item",
+        "Read one visible work item by its workspace number.",
+        SCOPE_WORK_READ,
+        work_get_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_WORK_CREATE,
+        "Create a work item",
+        "Create work assigned to me in a home channel. Use a title of 1 to 200 characters and a unique clientRequestId (1 to 128 ASCII letters, digits, _ or -). Reuse it only for retries.",
+        SCOPE_WORK_WRITE,
+        work_create_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_WORK_CLOSE,
+        "Close my work item",
+        "Mark work assigned to me done or cancelled. Closing cannot be undone. A repeated close returns a conflict.",
+        SCOPE_WORK_WRITE,
+        work_close_schema,
+    ),
 ];
 
 /// The tools a developer token carrying `token_scopes` may see **and** call.
@@ -489,6 +571,8 @@ mod tests {
             SCOPE_MEMBERS_READ,
             SCOPE_REACTIONS_WRITE,
             SCOPE_READ_STATE_WRITE,
+            SCOPE_WORK_READ,
+            SCOPE_WORK_WRITE,
         ])
     }
 
@@ -511,17 +595,28 @@ mod tests {
                 .unwrap_or_else(|| panic!("{} needs a scope outside the table", tool.name));
             let annotations = tool.annotations().expect("annotated");
             assert_eq!(annotations.read_only, row.read_only, "{}", tool.name);
-            assert_eq!(annotations.idempotent, row.idempotent, "{}", tool.name);
-            assert_eq!(annotations.destructive, row.destructive, "{}", tool.name);
+            let keyed = tool.name == TOOL_WORK_CREATE;
+            assert_eq!(
+                annotations.idempotent,
+                keyed || row.idempotent,
+                "{}",
+                tool.name
+            );
+            assert_eq!(
+                annotations.destructive,
+                !keyed && row.destructive,
+                "{}",
+                tool.name
+            );
             assert!(!annotations.open_world, "{}", tool.name);
         }
-        // The read-state scope is the one irreversible write (증보 D18 table).
+        // Read marks and closing work are irreversible (증보 D18 table).
         let destructive: Vec<&str> = HUMAN_SCOPE_TABLE
             .iter()
             .filter(|row| row.destructive)
             .map(|row| row.scope)
             .collect();
-        assert_eq!(destructive, [SCOPE_READ_STATE_WRITE]);
+        assert_eq!(destructive, [SCOPE_READ_STATE_WRITE, SCOPE_WORK_WRITE]);
         // Exactly one constructor of a human annotation in the crate's source.
         let needle = concat!("annotations: ", "Some(");
         let sources = [
@@ -661,21 +756,25 @@ mod tests {
                 "oort_me_react",
                 "oort_me_mark_read",
                 "oort_me_inbox_mark_read",
+                "oort_me_work_list",
+                "oort_me_work_get",
+                "oort_me_work_create",
+                "oort_me_work_close",
             ])
         );
         for forbidden in [
             "propose", "decide", "approve", "invite", "create", "edit", "delete", "all",
         ] {
             assert!(
-                names.iter().all(|name| !name.contains(forbidden)),
+                names
+                    .iter()
+                    .all(|name| *name == TOOL_WORK_CREATE || !name.contains(forbidden)),
                 "{forbidden}"
             );
         }
     }
 
-    /// R14 (b) · 증보 D18 table: every tool carries annotations; only the send, the DM opener, the
-    /// reaction and the two read marks write; only the read marks cannot be undone; none reaches
-    /// outside.
+    /// R14 (b) · D18: the closed write set and its irreversible operations.
     #[test]
     fn every_tool_is_annotated_and_only_the_write_scopes_write() {
         let write_scopes = [
@@ -683,6 +782,7 @@ mod tests {
             SCOPE_DMS_OPEN,
             SCOPE_REACTIONS_WRITE,
             SCOPE_READ_STATE_WRITE,
+            SCOPE_WORK_WRITE,
         ];
         for tool in HUMAN_TOOL_CATALOG.iter() {
             let annotations = tool
@@ -696,12 +796,17 @@ mod tests {
             );
             assert_eq!(
                 annotations.destructive,
-                tool.required_scope == SCOPE_READ_STATE_WRITE,
+                tool.required_scope == SCOPE_READ_STATE_WRITE || tool.name == TOOL_WORK_CLOSE,
                 "{}",
                 tool.name
             );
             assert!(!annotations.open_world, "{}", tool.name);
-            assert!(annotations.idempotent, "{}", tool.name);
+            assert_eq!(
+                annotations.idempotent,
+                tool.name != TOOL_WORK_CLOSE,
+                "{}",
+                tool.name
+            );
         }
         let writers: Vec<&str> = HUMAN_TOOL_CATALOG
             .iter()
@@ -715,13 +820,15 @@ mod tests {
                 TOOL_DM_OPEN,
                 TOOL_REACT,
                 TOOL_MARK_READ,
-                TOOL_INBOX_MARK_READ
+                TOOL_INBOX_MARK_READ,
+                TOOL_WORK_CREATE,
+                TOOL_WORK_CLOSE
             ]
         );
     }
 
     /// The annotation reaches the wire: `tools/list` carries the four hints on every
-    /// entry, and only the five writing tools carry `readOnlyHint: false`.
+    /// entry, and only the seven writing tools carry `readOnlyHint: false`.
     #[test]
     fn the_listing_carries_the_annotations_on_the_wire() {
         let writers = [
@@ -730,10 +837,12 @@ mod tests {
             TOOL_REACT,
             TOOL_MARK_READ,
             TOOL_INBOX_MARK_READ,
+            TOOL_WORK_CREATE,
+            TOOL_WORK_CLOSE,
         ];
         let result = modern("tools/list", &human_view(&all_scopes()));
         let tools = result["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 15);
         for tool in tools {
             let name = tool["name"].as_str().expect("name");
             let hints = &tool["annotations"];
@@ -771,7 +880,7 @@ mod tests {
     #[test]
     fn a_view_lists_and_allows_only_the_tools_whose_scope_the_token_carries() {
         let full = human_view(&all_scopes());
-        assert_eq!(full.names().len(), 11);
+        assert_eq!(full.names().len(), 15);
 
         let read_only = human_view(&read_only_scopes());
         assert_eq!(
@@ -787,6 +896,14 @@ mod tests {
         assert!(read_only.callable("oort_me_nothing").is_none());
         assert!(read_only.callable(TOOL_READ).is_some());
 
+        let work = human_view(&scopes(&[SCOPE_WORK_READ]));
+        assert_eq!(
+            listed_names(&work),
+            BTreeSet::from([TOOL_WORK_LIST.to_string(), TOOL_WORK_GET.to_string()])
+        );
+        for name in [TOOL_WORK_CREATE, TOOL_WORK_CLOSE] {
+            assert!(work.callable(name).is_none());
+        }
         let identity_only = human_view(&scopes(&[SCOPE_IDENTITY]));
         assert_eq!(
             listed_names(&identity_only),
@@ -842,6 +959,55 @@ mod tests {
             panic!("the full view must reach the send tool");
         };
         assert_eq!(call.tool.name, TOOL_POST);
+    }
+
+    #[test]
+    fn work_arguments_are_closed_and_create_needs_a_key() {
+        let view = human_view(&all_scopes());
+        let dispatch = |name: &str, arguments: Value| {
+            let body = serde_json::to_vec(&json!({
+                "jsonrpc":"2.0", "id":1, "method":"tools/call","params":{"name":name,"arguments":arguments}
+            })).unwrap();
+            dispatch_with_tools(
+                HttpRequest {
+                    content_type: Some(JSON_CONTENT_TYPE),
+                    accept: Some("application/json, text/event-stream"),
+                    protocol_version: Some(LEGACY_PROTOCOL_VERSION),
+                    mcp_method: Some("tools/call"),
+                    mcp_name: Some(name),
+                    body: &body,
+                },
+                &view,
+            )
+        };
+        let channel = "00000000-0000-4000-8000-000000000001";
+        for (tool, valid, invalid) in [
+            (TOOL_WORK_LIST, json!({"limit":100}), json!({"limit":101})),
+            (TOOL_WORK_GET, json!({"number":1}), json!({"number":0})),
+            (
+                TOOL_WORK_CREATE,
+                json!({"title":"업무","homeChannelId":channel,"clientRequestId":"create-1"}),
+                json!({"title":"업무","homeChannelId":channel}),
+            ),
+            (
+                TOOL_WORK_CLOSE,
+                json!({"number":1,"state":"done"}),
+                json!({"number":1,"state":"open"}),
+            ),
+        ] {
+            assert!(
+                matches!(dispatch(tool, valid.clone()), Outcome::Tool(_)),
+                "{tool}"
+            );
+            let mut forged = valid;
+            forged["createdVia"] = json!("dev");
+            for bad in [invalid, forged] {
+                let Outcome::Response(refusal) = dispatch(tool, bad) else {
+                    panic!("{tool} accepted invalid input")
+                };
+                assert_eq!(refusal.status, 400);
+            }
+        }
     }
 
     /// The send's input is its own allow-list: any key outside the five REST keys a

@@ -4951,8 +4951,12 @@ paths:
       operationId: createWorkItem
       summary: Create a work item (a person only).
       description: >
-        ADR-0222 원장-1 (#6066). The body is closed: `title` and `homeChannelId`
-        only, so a body that names a requester, an on-behalf-of, an assignee or an
+        ADR-0222 G5. Send `title`, `homeChannelId` and optionally `clientRequestId`.
+        Reusing a key as the same person in this workspace returns the same item for the
+        original trimmed title and channel. A different input returns 409. Both the
+        requested and original home must still be visible and within the connection's
+        channels, otherwise the request returns 404 before revealing any match.
+        A body that names the origin, a requester, an on-behalf-of, an assignee or an
         actor is a 400 and nothing is written. The server sets the requester, the
         on-behalf-of, the creator and the assignee to the caller, and the number is
         the next one of the workspace (from 1, no gap, no duplicate). The caller
@@ -4962,15 +4966,16 @@ paths:
         guest, or a caller with no active workspace role, is 403 with nothing
         written (#6101). The title refuses every control and Unicode format
         character (general category Cf), the zero-width and direction-changing
-        ones, and variation selectors (ADR-0222 data contract). Only a person's
-        app session: an agent bearer and a developer token are refused at the
-        door (403); a signed work host is refused at the door as an unknown
+        ones, and variation selectors (ADR-0222 data contract). A person may use an
+        app session or a connection with `dev:work:write` and `dev:work:read`.
+        An agent bearer is refused (403) and a signed work host is an unknown
         credential (401). Per-member budget `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`
         (default 60 per window; 0 turns it off); the budget is checked after
         sign-in and before the body is read, so a refused body spends a unit too
         (#6101). Audit `work_item.created`.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       requestBody:
@@ -4981,13 +4986,13 @@ paths:
               $ref: "#/components/schemas/CreateWorkItemRequest"
       responses:
         "201":
-          description: Created.
+          description: Created or replayed.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkItemResponse"
         "400":
-          description: "An unknown body field, a title outside 1…200 characters or with a control, format or invisible character, or a malformed channel id."
+          description: "An unknown body field, a title outside 1…200 characters or with a control, format or invisible character, or a malformed channel id or request key."
           content:
             application/json:
               schema:
@@ -4995,13 +5000,19 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: "Not a person's app session (agent bearer, developer token), a workspace guest or a caller with no active workspace role, or a workspace scope mismatch."
+          description: "Missing a full session or work write access, a workspace guest or a caller with no active workspace role, or a workspace scope mismatch."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The home channel does not exist or the caller is not an active member of it.
+          description: The requested or original home channel is missing, archived or outside the caller’s current visibility.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The request key already names a different creation request.
           content:
             application/json:
               schema:
@@ -5013,6 +5024,9 @@ paths:
       operationId: listWorkItems
       summary: List the work items the caller can see, highest number first.
       description: >
+        A connection with `dev:work:read` accepts only `limit` and `cursor`.
+        Its channel restriction applies before paging, activity and counts.
+        Handoff details are available only in the app.
         Only items whose home channel the caller is an active member of. No total;
         `nextCursor` appears only when more rows follow. An unknown query parameter
         or an unknown value is a 400 (#7266, ADR-0222 증보 2026-12-14 H6 · H9). Every
@@ -5028,6 +5042,7 @@ paths:
         workspace admin.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: view
@@ -5102,7 +5117,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a person's app session, or a workspace scope mismatch.
+          description: Missing a full session or work read access, or a workspace mismatch.
           content:
             application/json:
               schema:
@@ -5113,10 +5128,13 @@ paths:
       operationId: getWorkItem
       summary: Read one work item by its number.
       description: >
+        An app session or `dev:work:read` is required. A connection receives no
+        handoff details, and a home outside its channel selection is invisible.
         A number the caller cannot see, a number that does not exist and a number
         that exists only in another workspace are the same 404 with the same body.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: number
@@ -5142,7 +5160,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a person's app session, or a workspace scope mismatch.
+          description: Missing a full session or work read access, or a workspace mismatch.
           content:
             application/json:
               schema:
@@ -5222,13 +5240,16 @@ paths:
       operationId: closeWorkItem
       summary: Close a work item as done or cancelled (the assignee or a workspace admin).
       description: >
-        Visibility first (the same 404 as `getWorkItem`), then authority: the
+        Visibility first (the same 404 as `getWorkItem`). A connection needs
+        `dev:work:write` and `dev:work:read`. Only the current assignee can close
+        through a connection, even for an admin. In the app this is open to the
         assignee while an active member who is not a workspace guest, or a
         workspace owner/admin (ADR-0222 amendment F1.1); any other person who can
         see the item — an assignee since demoted to guest too — gets 403 and
         nothing changes. There is no reopen. Audit `work_item.closed`.
       security:
         - bearerAuth: []
+        - devTokenAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - name: number
@@ -5260,7 +5281,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a person's app session, or neither the assignee (not a workspace guest) nor a workspace owner/admin.
+          description: The credential or caller cannot close this work item.
           content:
             application/json:
               schema:
@@ -5277,6 +5298,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/workspaces/{workspaceId}/work-items/{number}/assignee:
     put:
       tags: [work-item]
@@ -20598,8 +20621,7 @@ paths:
         with an empty body, before a bearer is read.
 
 
-        Nine tools, each a thin shell over a REST row and returning that row's body
-        unchanged — one per `oort` command, search, a reaction and two read marks:
+        Fifteen tools return the same bodies as the corresponding REST calls.
         `oort_me_whoami` (`GET
         …/dev-access/self`, `dev:identity`), `oort_me_channels` (`GET …/channels`,
         `dev:channels:read`), `oort_me_read` (`GET …/channels/{channelId}/messages`, or
@@ -20620,12 +20642,16 @@ paths:
         (`PUT …/channels/{channelId}/read-state`, `dev:read-state:write`) and
         `oort_me_inbox_mark_read` (`PUT …/inbox/{itemId}/read`, `dev:read-state:write`); these
         three spend the connection's one write budget with the send. There is no read-all
-        tool. There is no
-        structure change, no approval decision and no proposal: the closed table
+        tool. The four work tools are `oort_me_work_list` (limit, cursor),
+        `oort_me_work_get` (number), `oort_me_work_create` (title, homeChannelId and
+        required clientRequestId) and `oort_me_work_close` (number, state).
+        Creation spends the app's member budget. Both work writes spend the same
+        connection write budget as REST. Neither action grants approval.
+        There is no structure change, no approval decision and no proposal: the closed table
         keeps those out of a developer token's reach, so there is nothing to call.
         `tools/list` carries `annotations` on every entry (`readOnlyHint` is false for
-        the five writing tools and `destructiveHint` true for the two read marks, all
-        derived from the tool's scope), and
+        the seven writing tools and `destructiveHint` true for the two read marks and
+        close. Only close has `idempotentHint` false because a repeat returns 409) and
         lists only the tools whose scope the token carries; a tool outside the token's
         scopes answers a call exactly as an unknown tool name does. The channel
         restriction, the membership check, the body allow-list (a send's arguments are
@@ -21461,13 +21487,18 @@ components:
         is the 404 an unknown item gets, and `unreadCount` counts inside the restriction.
         L10, L11 and L14 take the path alone: a token's query or body there is 400
         `dev_field_not_allowed`. A send, a DM open, a reaction and a read mark share the
-        connection's one write budget (a login lineage keeps it across refreshes). (L19)
+        connection's one write budget (a login lineage keeps it across refreshes).
+        (L15–L16) `GET …/work-items` and `GET …/work-items/{number}` need `dev:work:read`.
+        (L17–L18) `POST …/work-items` and `POST …/work-items/{number}/close` additionally
+        need `dev:work:write` and share the connection write budget. The home channel
+        must be visible and within the selected channels. Only the assignee may close.
+        (L19)
         `GET …/roster` needs `dev:members:read` (amendment D28): the query is `kind` and
         `limit` only; each row is `id`, `kind`, `displayName`, `handle`, `role`, and
         for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
         are never listed; each connection has its own roster budget (10 a window). The alias
         `…/members` stays closed.
-        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15); every one
+        The scope vocabulary is `DevScope` (twelve names, ADR-0216 amendment D15); every one
         of them opens a row of this table. Everything else is closed to a developer
         token: making, listing or revoking developer tokens, passwords and sessions,
         approval decisions, work spawns and permissions, structure changes, message
@@ -21491,11 +21522,12 @@ components:
         `dev_access_denied`: judged on every use, so a demoted admin's tokens stop
         with the next request. A live token without the route's scope is 403
         `dev_scope_denied`. Over budget is 429 with `Retry-After` (per window, 60
-        seconds by default: 240 requests per token, 480 per member and, for L6, 30
-        sends per token; see `RateLimited`). A channel outside the token's
-        restriction is not an error of its own: it is the 403 `not a member of this
-        channel` that a non-member, or a channel that does not exist, gets, byte for
-        byte.
+        seconds by default, with 240 requests per token, 480 per member and 30
+        writes per connection shared across REST and MCP, including work creation
+        and close). A channel outside the restriction follows the route's ordinary
+        visibility rules. L15 omits those items from the page and counts. L16–L18
+        return the same 404 as an unknown item or channel. A channel message read
+        still gives the same 403 as for a non-member.
 
 
         Every accepted request writes one `auth.dev_token.used` audit row in the
@@ -24206,7 +24238,7 @@ components:
     # (only whether there is a limit).
     DevScope:
       type: string
-      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read"]
+      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read", "dev:work:read", "dev:work:write"]
       description: >
         A developer token's scope vocabulary (ADR-0216 D4 · amendment D15), kept in
         its own `dev:` namespace so that no existing scope check (`messages:*`,
@@ -24216,7 +24248,10 @@ components:
         threads, `dev:messages:write` sends and `dev:inbox:read` reads the inbox.
         `dev:search`, `dev:reactions:write`, `dev:dms:open`,
         `dev:read-state:write` and `dev:members:read` can be issued (amendment
-        D15); the routes and tools they open are added separately. Combination
+        D15). `dev:work:read` opens the list and single item. `dev:work:write`
+        opens creation and closing assigned work and requires `dev:work:read`,
+        including in an explicit scope cap. Neither work scope is available to guests.
+        Combination
         rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
         `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
         all three read scopes; a channel-restricted connection cannot carry
@@ -24448,7 +24483,7 @@ components:
             and `dev:identity` is always added. The stored array is de-duplicated and
             in the order of `DevScope`. `[]` and `null` are a 400. A combination the
             amendment D15 rules refuse is a 400 `dev_scope_combination` (a
-            read-dependent scope without all three read scopes; `dev:dms:open` or
+            work write without work read, a read-dependent scope without all three read scopes; `dev:dms:open` or
             `dev:members:read` together with `channelIds`). A guest asking for more
             than the read scopes is a 400 `dev_scope_denied`. `dev:messages:write` is
             what lets a tool send as the person; it is not in the preset.
@@ -26226,6 +26261,12 @@ components:
         homeChannelId:
           type: string
           format: uuid
+        clientRequestId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: Optional on REST, required by `oort_me_work_create`. Scoped to the creator and workspace.
     CloseWorkItemRequest:
       type: object
       additionalProperties: false
@@ -26282,7 +26323,21 @@ components:
         - onBehalfOfMemberId
         - createdByMemberId
         - createdAtMs
+        - createdVia
+        - closedVia
       properties:
+        createdVia:
+          type: string
+          nullable: true
+          enum: [dev, null]
+          readOnly: true
+          description: Server-derived creation origin. A developer connection gives `dev` and an app session gives null.
+        closedVia:
+          type: string
+          nullable: true
+          enum: [dev, null]
+          readOnly: true
+          description: Server-derived close origin. Null while open or closed from the app.
         id:
           type: string
           format: uuid
@@ -26351,7 +26406,7 @@ components:
     WorkItemPendingHandoff:
       type: object
       description: >
-        Present on an open work item while awaiting manual reassignment after its assignee left or
+        Present in app sessions on an open work item while awaiting manual reassignment after its assignee left or
         was removed from the workspace (#6499, ADR-0222 F1).
       required:
         - id

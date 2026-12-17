@@ -57,7 +57,7 @@ pub struct ToolDescriptor {
 /// a read-only tool can be waved through, a writing one asked about. They are
 /// **hints** — the server's own scope check is what enforces anything — so the
 /// only thing that matters here is that they never disagree with that check. They
-/// cannot: the human catalog builds this from the tool's `required_scope` alone.
+/// cannot: the human catalog builds this from the tool's scope and operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ToolAnnotations {
     /// `readOnlyHint`: the tool changes nothing.
@@ -74,20 +74,27 @@ pub struct ToolAnnotations {
 impl ToolAnnotations {
     /// The annotations of a tool whose only requirement is `scope`: that scope's row of
     /// the human scope table ([`crate::human::HUMAN_SCOPE_TABLE`], ADR-0216 증보 D18 6). A
-    /// pure function of the scope, and `const` so a catalog entry cannot carry any other
+    /// pure function of the scope and operation, and `const` so a catalog entry cannot carry any other
     /// value — the scope and the annotation come from one place (ADR-0216 D5). Nothing
     /// leaves the workspace (`openWorldHint` is false). A scope outside the table gets the
     /// most cautious hints (writes, not idempotent, irreversible).
     pub const fn for_scope(scope: &str) -> ToolAnnotations {
+        Self::for_operation(scope, "")
+    }
+
+    const fn for_operation(scope: &str, name: &str) -> Self {
         let table = &crate::human::HUMAN_SCOPE_TABLE;
         let mut index = 0;
         while index < table.len() {
             let row = &table[index];
             if const_str_eq(scope, row.scope) {
+                // D18: create and close share a scope. Only create requires a replay key.
+                let keyed = const_str_eq(scope, crate::human::SCOPE_WORK_WRITE)
+                    && const_str_eq(name, crate::human::TOOL_WORK_CREATE);
                 return ToolAnnotations {
                     read_only: row.read_only,
-                    destructive: row.destructive,
-                    idempotent: row.idempotent,
+                    destructive: !keyed && row.destructive,
+                    idempotent: keyed || row.idempotent,
                     open_world: false,
                 };
             }
@@ -211,7 +218,7 @@ impl ToolDescriptor {
             description,
             required_scope,
             schema,
-            annotations: Some(ToolAnnotations::for_scope(required_scope)),
+            annotations: Some(ToolAnnotations::for_operation(required_scope, name)),
         }
     }
 }

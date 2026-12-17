@@ -20,13 +20,13 @@
 //! * **Counts by state, never by person.** `counts.open` · `counts.done` use the same filters; when the team
 //!   view is filtered to someone else's assignee the done count is left out and the done group is refused
 //!   (H8 M6 — who closed how many is not handed out).
-//! * One entry point, [`list_in_tx`], so a later developer-connection list (ADR-0216 L15) passes the same
+//! * One entry point, [`list_in_tx`], so the developer-connection list (ADR-0216 L15) passes the same
 //!   predicate instead of a copy.
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
-use momo_auth::Principal;
+use momo_auth::{DevIdentity, Principal};
 use momo_db::sqlx::{self, Row as _};
 use momo_db::PgConnection;
 use uuid::Uuid;
@@ -39,7 +39,7 @@ use crate::routes::work_item_handoffs::{
     load_pending_handoffs_for_items_in_tx, settle_work_item_db,
 };
 use crate::routes::work_items::{
-    dto, parse_number, person_session, ItemRow, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE, VISIBLE_ITEM,
+    dto, parse_number, work_session, ItemRow, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE, VISIBLE_ITEM,
 };
 use crate::AppState;
 
@@ -56,11 +56,13 @@ const ACTIVITY: &str = "(CASE WHEN w.state <> 'open' THEN 'none' \
         JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
          AND rm.member_id = $2 AND rm.left_at IS NULL \
        WHERE a.workspace_id = w.workspace_id AND r.work_item_id = w.id AND a.status = 'pending' \
+         AND ($8::uuid[] IS NULL OR (a.channel_id = ANY($8) AND r.channel_id = ANY($8))) \
          AND (a.expires_at IS NULL OR a.expires_at > now())) THEN 'approval' \
     WHEN EXISTS (SELECT 1 FROM agent_run r \
         JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
          AND rm.member_id = $2 AND rm.left_at IS NULL \
        WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
+         AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8)) \
          AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused')) THEN 'working' \
     ELSE 'none' END)";
 
@@ -68,17 +70,19 @@ const ACTIVITY: &str = "(CASE WHEN w.state <> 'open' THEN 'none' \
 const BY_AGENT: &str = "EXISTS (SELECT 1 FROM agent_run r \
     JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
      AND rm.member_id = $2 AND rm.left_at IS NULL \
-   WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id)";
+   WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
+     AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8)))";
 
 /// The filters, shared by the page and the counts. `$3` mine, `$4` assignee, `$5` channel, `$6` doer,
-/// `$7` dot. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
+/// `$7` dot, `$8` connection channel restriction. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
 fn filters() -> String {
     format!(
         " AND (NOT $3 OR w.assignee_member_id = $2) \
           AND ($4::uuid IS NULL OR w.assignee_member_id = $4) \
           AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
           AND ($6::text IS NULL OR ({BY_AGENT}) = ($6 = 'agent')) \
-          AND ($7::text IS NULL OR {ACTIVITY} = $7)"
+          AND ($7::text IS NULL OR {ACTIVITY} = $7) \
+          AND ($8::uuid[] IS NULL OR w.home_channel_id = ANY($8))"
     )
 }
 
@@ -203,15 +207,16 @@ pub(crate) async fn list_in_tx(
     workspace_id: Uuid,
     viewer: Uuid,
     filter: &ListFilter,
+    channels: Option<&[Uuid]>,
     before: Option<i64>,
     limit: i64,
 ) -> DbRejectable<(Vec<(ItemRow, String)>, WorkItemCountsDto)> {
     let filters = filters();
     let page_sql = format!(
         "SELECT {ITEM_COLUMNS}, {ACTIVITY} AS activity {VISIBLE_ITEM}{filters} \
-           AND (CASE WHEN $8 THEN w.state <> 'open' ELSE w.state = 'open' END) \
-           AND ($9::bigint IS NULL OR w.number < $9) \
-         ORDER BY w.number DESC LIMIT $10"
+           AND (CASE WHEN $9 THEN w.state <> 'open' ELSE w.state = 'open' END) \
+           AND ($10::bigint IS NULL OR w.number < $10) \
+         ORDER BY w.number DESC LIMIT $11"
     );
     let rows = sqlx::query(&page_sql)
         .bind(workspace_id)
@@ -221,6 +226,7 @@ pub(crate) async fn list_in_tx(
         .bind(filter.channel)
         .bind(filter.doer)
         .bind(filter.dot)
+        .bind(channels)
         .bind(filter.done)
         .bind(before)
         .bind(limit + 1)
@@ -252,6 +258,7 @@ pub(crate) async fn list_in_tx(
         .bind(filter.channel)
         .bind(filter.doer)
         .bind(filter.dot)
+        .bind(channels)
         .fetch_one(&mut *conn)
         .await?;
     let counts = WorkItemCountsDto {
@@ -261,17 +268,28 @@ pub(crate) async fn list_in_tx(
     Ok(Ok((page, counts)))
 }
 
-/// `GET /v1/workspaces/{ws}/work-items` — a person's app session only, like every work-item read.
+/// `GET /v1/workspaces/{ws}/work-items` — app or work read scope (L15).
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
     Path(workspace): Path<String>,
     query: Result<Query<WorkItemListQuery>, QueryRejection>,
 ) -> Result<Json<WorkItemListResponse>, ApiError> {
-    person_session(&principal, full)?;
+    let dev = work_session(&principal, full, dev, false)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let Query(query) = query.map_err(|_| ApiError::bad_request("invalid query"))?;
+    if dev.is_some()
+        && (query.view.is_some()
+            || query.assignee.is_some()
+            || query.channel.is_some()
+            || query.doer.is_some()
+            || query.dot.is_some()
+            || query.group.is_some())
+    {
+        return Err(ApiError::bad_request("only cursor and limit are allowed"));
+    }
     let viewer = principal.member_id;
     let filter = parse_list_query(&query, viewer)?;
     let before = query
@@ -292,13 +310,23 @@ pub async fn list(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (rows, counts) =
-                    match list_in_tx(conn, workspace_id, viewer, &task_filter, before, limit)
-                        .await?
-                    {
-                        Ok(found) => found,
-                        Err(refusal) => return Ok(Err(refusal)),
-                    };
+                let (rows, counts) = match list_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer,
+                    &task_filter,
+                    dev.as_ref().and_then(|id| id.channel_ids.as_deref()),
+                    before,
+                    limit,
+                )
+                .await?
+                {
+                    Ok(found) => found,
+                    Err(refusal) => return Ok(Err(refusal)),
+                };
+                if dev.is_some() {
+                    return Ok(Ok((rows, counts, Default::default())));
+                }
                 let ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|(r, _)| r.0).collect();
                 let pending =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &ids).await?;
@@ -412,6 +440,8 @@ mod tests {
     fn the_list_response_carries_no_time_count_or_rank_per_person() {
         let id = Uuid::new_v4().to_string();
         let item = WorkItemDto {
+            created_via: Some("dev".into()),
+            closed_via: None,
             id: id.clone(),
             number: 1,
             title: "t".into(),
@@ -459,6 +489,8 @@ mod tests {
                 "onBehalfOfMemberId",
                 "createdByMemberId",
                 "createdAtMs",
+                "createdVia",
+                "closedVia",
                 "closedAtMs",
                 "closedByMemberId",
                 "openStatus",

@@ -81,8 +81,8 @@ const REDIRECTS: [&str; 5] = [
 const REDIRECT: &str = REDIRECTS[0];
 
 /// `DEV_SCOPES` in the order of the contract: the order every list in an answer or a row is in
-/// (ADR-0216 증보 D15 added the last five).
-const SCOPE_ORDER: [&str; 10] = [
+/// (ADR-0216 증보 D15 added the last seven).
+const SCOPE_ORDER: [&str; 12] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -93,6 +93,8 @@ const SCOPE_ORDER: [&str; 10] = [
     "dev:dms:open",
     "dev:read-state:write",
     "dev:members:read",
+    "dev:work:read",
+    "dev:work:write",
 ];
 const ALL_SCOPES: &str =
     "dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read";
@@ -2610,6 +2612,30 @@ async fn the_issued_scopes_are_the_request_intersected_with_the_choice_and_the_t
         rows_before,
         "a refused combination stored a row"
     );
+
+    // Work read stands alone. Work write always depends on it, including OAuth.
+    let request = w
+        .start(&Authz::standard(&Pkce::fresh()).set("scope", "dev:work:read dev:work:write"))
+        .await;
+    let denied = w
+        .approve_as(&owner, &request, PASSWORD, Some(&["dev:work:write"]))
+        .await;
+    expect_code(
+        &denied,
+        400,
+        "dev_scope_combination",
+        "work write without work read",
+    );
+    assert_eq!(w.ledger_count().await, rows_before);
+    let grant = w
+        .grant(
+            &owner,
+            "dev:work:read dev:work:write",
+            Some(&["dev:work:read", "dev:work:write"]),
+        )
+        .await;
+    let work = Tokens::from_reply(&w.exchange(&grant).await);
+    assert_eq!(work.scope, "dev:identity dev:work:read dev:work:write");
 
     // (c) A choice outside the request is a 400 and stores nothing — and the same request is still
     // there to be approved properly afterwards.
@@ -5129,7 +5155,7 @@ async fn the_server_metadata_follows_the_arms_that_are_open() {
     assert_eq!(
         scopes_supported(&document),
         names(&SCOPE_ORDER),
-        "exactly the ten dev scopes — a dev-only server advertises no hosted scope"
+        "exactly the twelve dev scopes — a dev-only server advertises no hosted scope"
     );
     assert_eq!(
         document["code_challenge_methods_supported"],

@@ -132,7 +132,7 @@ use crate::routes::shared::{
 use crate::AppState;
 
 /// `scopes_supported` of this arm in the authorization-server metadata.
-pub(super) const SCOPES_SUPPORTED: [&str; 10] = DEV_SCOPES;
+pub(super) const SCOPES_SUPPORTED: [&str; DEV_SCOPES.len()] = DEV_SCOPES;
 
 /// Refusal codes a client branches on (`error.code`). The three the card route already
 /// speaks are re-used from there so each sentence has one source.
@@ -1559,7 +1559,7 @@ mod tests {
         // Not in the vocabulary, reserved, empty, or `null`: 400.
         for refused in [
             chosen(&["dev:admin"]),
-            chosen(&["dev:work:read"]),
+            chosen(&["dev:work:reopen"]),
             chosen(&["messages:write"]),
             chosen(&[]),
             OptionalPatch::Set(None),
@@ -1931,8 +1931,8 @@ mod tests {
                 "invalid_scope",
             ),
             (
-                "a work scope (it arrives with the work screen)",
-                |q| q.scope = Some("dev:work:read".to_string()),
+                "reopening work stays closed",
+                |q| q.scope = Some("dev:work:reopen".to_string()),
                 "invalid_scope",
             ),
             (

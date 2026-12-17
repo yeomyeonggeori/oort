@@ -2475,7 +2475,7 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::cloud_boxes::keep_awake),
         )
         // #6066 (ADR-0222 원장-1) — 작업 원장: 번호로 부르는 작업. 사람만 만들고, 닫기·담당자 바꾸기는
-        // 담당자 본인과 관리자만. 에이전트·개발자 토큰·서명 호스트 표에는 줄이 없다.
+        // 앱에서는 담당자 본인과 관리자만. 개발자 연결은 목록·조회·생성·본인 닫기만 연다(ADR-0216 D19).
         .route(
             "/v1/workspaces/{ws}/work-items",
             post(routes::work_items::create)
@@ -2486,7 +2486,9 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}",
             patch(routes::work_items::update)
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit))
-                .get(routes::work_items::get_one),
+                .merge(get(routes::work_items::get_one).route_layer(axum::middleware::from_fn(
+                    dev_credential::dev_path_only_gate,
+                ))),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/close",

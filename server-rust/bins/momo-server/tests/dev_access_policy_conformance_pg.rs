@@ -622,6 +622,17 @@ async fn untouched_workspace_defaults_to_members_uncapped_and_switch_applies_on_
         "dev_scope_denied",
         "guest asking for more than read",
     );
+    for scopes in [
+        &["dev:work:read"][..],
+        &["dev:work:read", "dev:work:write"][..],
+    ] {
+        expect_code(
+            &w.issue_card(&guest, "work", scopes).await,
+            400,
+            "dev_scope_denied",
+            "guest work scopes",
+        );
+    }
     let _guest_card = w
         .must_issue_card(&guest, "유진-읽기", &read_only_scopes())
         .await;
@@ -1095,7 +1106,7 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
         json!({"allowedScopes": null}),
         json!({"allowedScopes": []}),
         json!({"allowedScopes": [SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_MESSAGES_READ]}),
-        json!({"allowedScopes": [SCOPE_DEV_IDENTITY, "dev:work:read"]}),
+        json!({"allowedScopes": [SCOPE_DEV_IDENTITY, "dev:work:reopen"]}),
     ] {
         expect_status(
             &w.patch_policy(&owner.jwt, bad_cap.clone()).await,
@@ -1269,7 +1280,9 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
             "dev:reactions:write",
             "dev:dms:open",
             "dev:read-state:write",
-            "dev:members:read"
+            "dev:members:read",
+            "dev:work:read",
+            "dev:work:write"
         ])
     );
 
@@ -1921,7 +1934,7 @@ async fn workspace_dev_access_policy_enforces_rls_force_check_constraints_and_mo
         ),
         (
             "unknown scope",
-            "UPDATE workspace_dev_access_policy SET allowed_scopes = ARRAY['dev:identity', 'dev:work:read']::text[] WHERE workspace_id = $1",
+            "UPDATE workspace_dev_access_policy SET allowed_scopes = ARRAY['dev:identity', 'dev:work:reopen']::text[] WHERE workspace_id = $1",
         ),
         (
             "missing dev:identity",
@@ -2053,6 +2066,10 @@ async fn scope_combinations_are_judged_at_issuance() {
         (
             "send without the inbox",
             json!({"scopes": ["dev:channels:read", "dev:messages:read", "dev:messages:write"]}),
+        ),
+        (
+            "work write without work read",
+            json!({"scopes": ["dev:work:write"]}),
         ),
         ("search alone", json!({"scopes": ["dev:search"]})),
         (

@@ -1,11 +1,11 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to eleven tools —
+//! an agent member's; this is a *person's own credential*, narrowed to fifteen tools —
 //! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
 //! `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`,
-//! `oort_me_mark_read`, `oort_me_inbox_mark_read` (`momo_mcp::human`) — that are thin shells
-//! over the REST rows L1, L3–L7 (D4) and L9–L14, L19 (ADR-0216 증보 D17). The two
+//! `oort_me_mark_read`, `oort_me_inbox_mark_read` and the four `oort_me_work_*` tools — that are thin shells
+//! over the REST rows L1, L3–L7 (D4) and L9–L19 (ADR-0216 증보 D17). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -73,7 +73,8 @@ use momo_auth::dev_token::DevIdentity;
 use momo_auth::Principal;
 use momo_mcp::human::{
     human_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_INBOX_MARK_READ, TOOL_MARK_READ,
-    TOOL_MEMBERS, TOOL_POST, TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI,
+    TOOL_MEMBERS, TOOL_POST, TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI, TOOL_WORK_CLOSE,
+    TOOL_WORK_CREATE, TOOL_WORK_GET, TOOL_WORK_LIST,
 };
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
@@ -83,8 +84,9 @@ use crate::dev_access;
 use crate::dev_calls::{self, CallResult};
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    HistoryQuery, OpenDirectMessageRequest, RepliesQuery, RosterQuery, SearchQuery,
-    SendMessageRequest, UpdateReadStateRequestDto,
+    CloseWorkItemRequest, CreateWorkItemRequest, HistoryQuery, OpenDirectMessageRequest,
+    RepliesQuery, RosterQuery, SearchQuery, SendMessageRequest, UpdateReadStateRequestDto,
+    WorkItemListQuery,
 };
 use crate::error::ApiError;
 use crate::rate_limit::{spend_member_write, MemberWrite};
@@ -405,6 +407,20 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
     // The extractors each REST handler takes, filled from what the door verified. `Some(…)` for
     // the marker: this is a developer token, and the handler narrows by it.
     let marker = || Some(Extension(caller.credential.clone()));
+
+    let work_identity = || Some(Extension(caller.identity.clone()));
+    let number = || {
+        argument_i64(arguments, "number")
+            .map(|n| n.to_string())
+            .ok_or(ToolError::InvalidArguments)
+    };
+    let work_budget = || {
+        dev_access::spend_write_budget(state, caller.credential.connection_id).map_err(
+            |retry_after_seconds| ToolError::OverBudget {
+                retry_after_seconds,
+            },
+        )
+    };
 
     match call.tool.name {
         // L1 — `GET …/dev-access/self`. The door resolved the token and current workspace
@@ -744,6 +760,87 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             }
         }
 
+        // L15–L18 use the same handlers and verified identity as direct REST.
+        TOOL_WORK_LIST => {
+            let query = WorkItemListQuery {
+                cursor: arguments
+                    .get("cursor")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                limit: argument_i64(arguments, "limit").map(|n| n.to_string()),
+                view: None,
+                assignee: None,
+                channel: None,
+                doer: None,
+                dot: None,
+                group: None,
+            };
+            let Json(page) = crate::routes::work_items::list(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path(workspace),
+                Ok(Query(query)),
+            )
+            .await?;
+            encode(&page)
+        }
+        TOOL_WORK_GET => {
+            let Json(row) = crate::routes::work_items::get_one(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number()?)),
+            )
+            .await?;
+            encode(&row)
+        }
+        TOOL_WORK_CREATE => {
+            let request: CreateWorkItemRequest = serde_json::from_value(arguments.clone())
+                .map_err(|_| ToolError::InvalidArguments)?;
+            if request.client_request_id.is_none() {
+                return Err(ToolError::InvalidArguments);
+            }
+            work_budget()?;
+            spend_member_write(state, MemberWrite::WorkItemCreate, principal)
+                .await
+                .map_err(|retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                })?;
+            let (_, Json(row)) = crate::routes::work_items::create(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path(workspace),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&row)
+        }
+        TOOL_WORK_CLOSE => {
+            let request = CloseWorkItemRequest {
+                state: arguments
+                    .get("state")
+                    .and_then(Value::as_str)
+                    .ok_or(ToolError::InvalidArguments)?
+                    .to_owned(),
+            };
+            work_budget()?;
+            let Json(row) = crate::routes::work_items::close(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number()?)),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&row)
+        }
+
         // The view only lets a catalog tool through, and the match above names every one of
         // them; a name that reaches here is a catalog entry added without an executor. It fails
         // closed as the unknown tool it is.
@@ -886,6 +983,18 @@ mod tests {
         use momo_mcp::human::HUMAN_TOOL_CATALOG;
 
         let rows = [
+            (TOOL_WORK_LIST, "GET", "/v1/workspaces/{ws}/work-items"),
+            (
+                TOOL_WORK_GET,
+                "GET",
+                "/v1/workspaces/{ws}/work-items/{number}",
+            ),
+            (TOOL_WORK_CREATE, "POST", "/v1/workspaces/{ws}/work-items"),
+            (
+                TOOL_WORK_CLOSE,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/close",
+            ),
             (TOOL_WHOAMI, "GET", "/v1/workspaces/{ws}/dev-access/self"),
             (TOOL_CHANNELS, "GET", "/v1/workspaces/{ws}/channels"),
             (

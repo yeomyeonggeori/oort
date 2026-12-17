@@ -57,7 +57,7 @@ use momo_auth::{
 
 /// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
 /// restriction cannot narrow (「새 DM 열기」 · 「멤버 보기」, ADR-0216 증보 D22 · D28).
-const RESTRICTABLE_SCOPES: [&str; 8] = [
+const RESTRICTABLE_SCOPES: [&str; 10] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -66,6 +66,8 @@ const RESTRICTABLE_SCOPES: [&str; 8] = [
     "dev:search",
     "dev:reactions:write",
     "dev:read-state:write",
+    "dev:work:read",
+    "dev:work:write",
 ];
 
 use momo_db::sqlx;
@@ -701,7 +703,7 @@ fn message_body(client_msg_id: Uuid, body: &str) -> Value {
 // ---------------------------------------------------------------------------
 
 /// R14 (a)(b), over the wire in both eras: a token lists exactly the tools whose scope it carries;
-/// every entry has the four hints and only `oort_me_post` is not read-only; a tool the token lacks
+/// every entry has the four hints matching its operation. A tool the token lacks
 /// is answered like a name that does not exist; the server is `oort-me`; and no tool exists that
 /// structures the workspace, decides an approval or proposes an action.
 #[tokio::test]
@@ -721,15 +723,20 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_react",
         "oort_me_mark_read",
         "oort_me_inbox_mark_read",
+        "oort_me_work_list",
+        "oort_me_work_get",
+        "oort_me_work_create",
+        "oort_me_work_close",
     ];
-    // 증보 D18 table: the send, the DM opener, the reaction and the two read marks write; only
-    // the marks are irreversible.
+    // D18: read marks and closing work cannot be undone.
     let writers = [
         "oort_me_post",
         "oort_me_dm_open",
         "oort_me_react",
         "oort_me_mark_read",
         "oort_me_inbox_mark_read",
+        "oort_me_work_create",
+        "oort_me_work_close",
     ];
     let read_only_tools = [
         "oort_me_whoami",
@@ -771,9 +778,10 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
                 );
                 assert_eq!(
                     hints["destructiveHint"],
-                    json!(name.ends_with("mark_read")),
+                    json!(name.ends_with("mark_read") || name == "oort_me_work_close"),
                     "{name}"
                 );
+                assert_eq!(hints["idempotentHint"], json!(name != "oort_me_work_close"));
                 assert_eq!(hints["openWorldHint"], json!(false), "{name}");
                 assert_eq!(tool["inputSchema"]["additionalProperties"], json!(false));
             }
@@ -2112,7 +2120,11 @@ const NOT_CHANNEL_ADDRESSED: &str = "-";
 
 /// 증보 R24 (d): every row of the closed table names the test that proves its channel
 /// restriction, or says it addresses no channel. Checked by `every_closed_table_row_is_paired…`.
-const RESTRICTION_PROOFS: [(&str, &str, &str); 15] = [
+const RESTRICTION_PROOFS: [(&str, &str, &str); 19] = [
+    ("GET", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
+    ("GET", "/v1/workspaces/{ws}/work-items/{number}", "work_channels_bound_the_page_counts_read_close_and_replay"),
+    ("POST", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
+    ("POST", "/v1/workspaces/{ws}/work-items/{number}/close", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("GET", "/v1/workspaces/{ws}/dev-access/self", NOT_CHANNEL_ADDRESSED),
     ("DELETE", "/v1/workspaces/{ws}/dev-access/self", NOT_CHANNEL_ADDRESSED),
     ("GET", "/v1/workspaces/{ws}/channels", "the_channel_list_of_a_restricted_token_omits_every_other_channel_and_the_limit_counts_only_what_it_may_see"),
@@ -3732,6 +3744,396 @@ async fn a_login_connections_dm_open_and_rest_send_share_one_write_budget_across
         )
         .await;
     assert!(!served.is_error, "{served:?}");
+}
+
+const WORK_SCOPES: [&str; 3] = ["dev:identity", "dev:work:read", "dev:work:write"];
+
+fn work_body(channel: Uuid, key: &str) -> Value {
+    json!({"title":"PRIVATE-WORK-TITLE", "homeChannelId":channel, "clientRequestId":key})
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 R24, R26)"]
+async fn work_channels_bound_the_page_counts_read_close_and_replay() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let w = &s.w;
+    let token = w.card(s.holder.id, &WORK_SCOPES, Some(&[s.a])).await;
+    let reader = w.card(s.holder.id, &WORK_SCOPES[..2], Some(&[s.a])).await;
+    assert_eq!(
+        tool_names(&w.list(&reader, Era::Modern).await.expect(200).json()),
+        names(&["oort_me_whoami", "oort_me_work_list", "oort_me_work_get"])
+    );
+    let hidden = work_body(s.b, "app-key");
+    let app = w
+        .rest(Method::POST, "work-items", &s.holder.jwt, Some(&hidden))
+        .await;
+    let original = app.expect(201).json();
+    assert_eq!(original["workItem"]["number"], 1);
+    assert_eq!(original["workItem"].get("createdVia"), Some(&Value::Null));
+    let page = w.tool(&token, "oort_me_work_list", json!({})).await;
+    assert_eq!(page.structured["workItems"], json!([]));
+    assert_eq!(page.structured["counts"], json!({"open":0,"done":0}));
+    assert_eq!(
+        page.structured,
+        w.get(&token, "work-items").await.expect(200).json()
+    );
+
+    for (tool, suffix, body, args) in [
+        ("oort_me_work_get", "", None, json!({"number":1})),
+        (
+            "oort_me_work_close",
+            "/close",
+            Some(json!({"state":"done"})),
+            json!({"number":1,"state":"done"}),
+        ),
+    ] {
+        let method = if body.is_some() {
+            Method::POST
+        } else {
+            Method::GET
+        };
+        let missing = w
+            .rest(
+                method.clone(),
+                &format!("work-items/99{suffix}"),
+                &token,
+                body.as_ref(),
+            )
+            .await;
+        let outside = w
+            .rest(
+                method,
+                &format!("work-items/1{suffix}"),
+                &token,
+                body.as_ref(),
+            )
+            .await;
+        assert_eq!(outside.expect(404).body, missing.expect(404).body);
+        let refused = w.tool(&token, tool, args).await;
+        assert!(refused.is_error);
+        assert_eq!(refused.structured, refusal_of(&missing));
+    }
+    let missing = w
+        .rest(
+            Method::POST,
+            "work-items",
+            &token,
+            Some(&work_body(Uuid::new_v4(), "missing")),
+        )
+        .await;
+    let denied = w
+        .rest(Method::POST, "work-items", &token, Some(&hidden))
+        .await;
+    assert_eq!(denied.expect(404).body, missing.expect(404).body);
+    for body in [hidden, work_body(s.b, "fresh"), work_body(s.a, "app-key")] {
+        let refused = w.tool(&token, "oort_me_work_create", body).await;
+        assert!(refused.is_error);
+        assert_eq!(refused.structured["status"], 404);
+        assert!(!refused
+            .structured
+            .to_string()
+            .contains("PRIVATE-WORK-TITLE"));
+    }
+
+    let visible = work_body(s.a, "other");
+    let created = w.tool(&token, "oort_me_work_create", visible).await;
+    assert_eq!(created.structured["workItem"]["number"], 2);
+    assert_eq!(
+        w.get(&reader, "work-items/2").await.expect(200).json(),
+        created.structured
+    );
+    w.rest(
+        Method::POST,
+        "work-items",
+        &reader,
+        Some(&work_body(s.a, "forbidden")),
+    )
+    .await
+    .expect(403);
+    w.rest(
+        Method::POST,
+        "work-items/2/close",
+        &reader,
+        Some(&json!({"state":"done"})),
+    )
+    .await
+    .expect(403);
+    w.rest(
+        Method::POST,
+        "work-items",
+        &s.holder.jwt,
+        Some(&work_body(s.b, "newer")),
+    )
+    .await
+    .expect(201);
+    let page = w
+        .tool(&token, "oort_me_work_list", json!({"limit":1}))
+        .await;
+    assert_eq!(page.structured["counts"], json!({"open":1,"done":0}));
+    assert_eq!(page.structured["workItems"][0]["number"], 2);
+    assert_eq!(page.structured["workItems"][0]["createdVia"], "dev");
+    assert!(page.structured.get("nextCursor").is_none());
+    assert_eq!(
+        w.tool(&token, "oort_me_work_get", json!({"number":2}))
+            .await
+            .structured,
+        created.structured
+    );
+    let app_closed = w
+        .rest(
+            Method::POST,
+            "work-items/1/close",
+            &s.holder.jwt,
+            Some(&json!({"state":"done"})),
+        )
+        .await;
+    assert_eq!(
+        app_closed.expect(200).json()["workItem"].get("closedVia"),
+        Some(&Value::Null)
+    );
+    assert_eq!(
+        w.get(&token, "work-items").await.expect(200).json()["counts"]["done"],
+        0
+    );
+
+    // Losing the seat revokes access to both the item and its creation key.
+    sqlx::query("UPDATE membership SET left_at = now() WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3")
+        .bind(w.ws).bind(s.a).bind(s.holder.id).execute(&w.su).await.unwrap();
+    w.get(&token, "work-items/2").await.expect(404);
+    w.rest(
+        Method::POST,
+        "work-items",
+        &s.holder.jwt,
+        Some(&work_body(s.b, "other")),
+    )
+    .await
+    .expect(404);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 R26, R29)"]
+async fn keyed_work_has_one_number_authenticated_origins_and_no_approval() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let w = &s.w;
+    let (id, token) = w.card_row(s.holder.id, &WORK_SCOPES, None).await;
+    let body = work_body(s.a, "private-retry-key");
+    let missing = w
+        .call(
+            &token,
+            "oort_me_work_create",
+            without(body.clone(), "clientRequestId"),
+        )
+        .await;
+    assert_eq!(missing.json()["error"]["code"], -32602);
+    let (first, second) = tokio::join!(
+        w.tool(&token, "oort_me_work_create", body.clone()),
+        w.rest(Method::POST, "work-items", &token, Some(&body)),
+    );
+    assert!(!first.is_error);
+    assert_eq!(second.expect(201).json(), first.structured);
+    let item = &first.structured["workItem"];
+    assert_eq!(item["number"], 1);
+    assert_eq!(item["createdVia"], "dev");
+    assert_eq!(item.get("closedVia"), Some(&Value::Null));
+    for key in [
+        "requestedByMemberId",
+        "createdByMemberId",
+        "assigneeMemberId",
+        "onBehalfOfMemberId",
+    ] {
+        assert_eq!(item[key], json!(s.holder.id));
+    }
+    assert_eq!(
+        w.rest(Method::POST, "work-items", &s.holder.jwt, Some(&body))
+            .await
+            .expect(201)
+            .json(),
+        first.structured
+    );
+    let counter: i64 =
+        sqlx::query_scalar("SELECT last_number FROM work_item_counter WHERE workspace_id=$1")
+            .bind(w.ws)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    assert_eq!(counter, 1);
+    assert_eq!(audit_rows_of(w, "work_item.created").await, 1);
+    let mut different = body.clone();
+    different["title"] = json!("renamed");
+    w.rest(Method::POST, "work-items", &token, Some(&different))
+        .await
+        .expect(409);
+    w.rest(
+        Method::POST,
+        "work-items",
+        &token,
+        Some(&work_body(s.b, "private-retry-key")),
+    )
+    .await
+    .expect(409);
+    w.rest(
+        Method::PATCH,
+        "work-items/1",
+        &s.holder.jwt,
+        Some(&json!({"title":"renamed","description":"PRIVATE-WORK-DESCRIPTION"})),
+    )
+    .await
+    .expect(200);
+    assert_eq!(
+        w.tool(&token, "oort_me_work_create", body.clone())
+            .await
+            .structured["workItem"]["title"],
+        "renamed"
+    );
+    w.rest(Method::POST, "work-items", &token, Some(&different))
+        .await
+        .expect(409);
+
+    let other = w
+        .rest(Method::POST, "work-items", &s.colleague.jwt, Some(&body))
+        .await;
+    assert_eq!(other.expect(201).json()["workItem"]["number"], 2);
+    let done = json!({"state":"done"});
+    w.rest(Method::POST, "work-items/2/close", &token, Some(&done))
+        .await
+        .expect(403);
+    w.rest(
+        Method::POST,
+        "work-items/2/close",
+        &s.holder.jwt,
+        Some(&done),
+    )
+    .await
+    .expect(200);
+    let bot = seed_managed_agent(&w.su, w.ws, s.holder.id, "workbot")
+        .await
+        .id;
+    w.pending_approval(s.a, bot, "pending").await;
+    let approval: Uuid =
+        sqlx::query_scalar("SELECT id FROM approval WHERE workspace_id=$1 AND requested_by=$2")
+            .bind(w.ws)
+            .bind(bot)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+    w.rest(
+        Method::POST,
+        &format!("approvals/{approval}/decision"),
+        &token,
+        Some(&json!({"decision":"approve"})),
+    )
+    .await
+    .expect(403);
+    let args = json!({"number":1,"state":"cancelled"});
+    let closed = w.tool(&token, "oort_me_work_close", args.clone()).await;
+    assert_eq!(closed.structured["workItem"]["closedVia"], "dev");
+    assert_eq!(closed.structured["workItem"]["createdVia"], "dev");
+    assert_eq!(
+        closed.structured,
+        w.get(&s.holder.jwt, "work-items/1")
+            .await
+            .expect(200)
+            .json()
+    );
+    assert_eq!(
+        w.tool(&token, "oort_me_work_close", args).await.structured["status"],
+        409
+    );
+    let still_pending: bool = sqlx::query_scalar("SELECT status='pending' AND decided_by IS NULL FROM approval WHERE workspace_id=$1 AND id=$2")
+        .bind(w.ws).bind(approval).fetch_one(&w.su).await.unwrap();
+    assert!(still_pending);
+    let details: Vec<Value> = sqlx::query_scalar("SELECT detail FROM audit_log WHERE workspace_id=$1 AND via_token_id=$2 AND action IN ('work_item.created','work_item.closed')")
+        .bind(w.ws).bind(id).fetch_all(&w.su).await.unwrap();
+    assert_eq!(details.len(), 2);
+    for detail in details {
+        assert_eq!(without(detail, "schema"), json!({"connection_id":id}));
+    }
+    let logs: String = sqlx::query_scalar(
+        "SELECT string_agg(detail::text, ' ') FROM audit_log WHERE workspace_id=$1",
+    )
+    .bind(w.ws)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    for private in [
+        "PRIVATE-WORK-TITLE",
+        "PRIVATE-WORK-DESCRIPTION",
+        "private-retry-key",
+    ] {
+        assert!(!logs.contains(private));
+    }
+    let ws = w.ws;
+    let foreign = seed_workspace(&w.su).await;
+    let hidden = with_tenant_tx(&w.app, foreign, move |conn| Box::pin(async move {
+        Ok::<_,DbError>(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM work_item WHERE workspace_id=$1 AND created_via='dev' AND closed_via='dev'").bind(ws).fetch_one(conn).await?)
+    })).await.unwrap();
+    assert_eq!(hidden, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 D25)"]
+async fn work_writes_spend_the_same_member_and_connection_budgets_on_both_doors() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state.with_dev_access(budgets(1000, 1000, 2))).await;
+    let token = s.full_card().await;
+    s.w.rest(
+        Method::POST,
+        "work-items",
+        &token,
+        Some(&work_body(s.a, "first")),
+    )
+    .await
+    .expect(201);
+    let close =
+        s.w.tool(
+            &token,
+            "oort_me_work_close",
+            json!({"number":1,"state":"done"}),
+        )
+        .await;
+    assert!(!close.is_error);
+    s.w.call(&token, "oort_me_work_create", work_body(s.a, "over"))
+        .await
+        .expect(429);
+    s.w.rest_send(&token, s.a, &message_body(Uuid::new_v4(), "over"))
+        .await
+        .expect(429);
+    s.w.get(&token, "work-items/1").await.expect(200);
+
+    let s = studio_with(|state| {
+        state.with_rate_limit(RateLimitConfig {
+            work_item_create_per_member_limit: 2,
+            ..RateLimitConfig::default()
+        })
+    })
+    .await;
+    let token = s.full_card().await;
+    s.w.rest(
+        Method::POST,
+        "work-items",
+        &s.holder.jwt,
+        Some(&work_body(s.a, "app")),
+    )
+    .await
+    .expect(201);
+    let second =
+        s.w.tool(&token, "oort_me_work_create", work_body(s.a, "tool"))
+            .await;
+    assert_eq!(second.structured["workItem"]["number"], 2);
+    s.w.rest(
+        Method::POST,
+        "work-items",
+        &token,
+        Some(&work_body(s.a, "third")),
+    )
+    .await
+    .expect(429);
+    s.w.call(&token, "oort_me_work_create", work_body(s.a, "fourth"))
+        .await
+        .expect(429);
+    assert_eq!(audit_rows_of(&s.w, "work_item.created").await, 2);
 }
 
 #[tokio::test]

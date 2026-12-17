@@ -11,7 +11,9 @@
       "dev:reactions:write",
       "dev:dms:open",
       "dev:read-state:write",
-      "dev:members:read"
+      "dev:members:read",
+      "dev:work:read",
+      "dev:work:write"
     ],
     "guestsAllowed": true,
     "canCreate": true,
