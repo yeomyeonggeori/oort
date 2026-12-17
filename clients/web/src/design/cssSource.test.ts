@@ -1,3 +1,4 @@
+import { compileTokensCss } from "./appearance/compileTokensTestKit";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -329,6 +330,34 @@ describe("제품과 측정 화면의 스타일 진입점 순서 (#7581)", () => 
 });
 
 describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
+  it("말풍선과 알약은 줄 보기 칩 앞뒤에서 한 번씩만 펼쳐진다", async () => {
+    const shared = readSharedTokensCss();
+    expect(shared).not.toMatch(/\.(?:bubble-shape|reaction-pill)\s*\{/);
+    expect(shared).toContain("--spacing-bubble-avatar: 28px;");
+    expect(() => parseCssImports('.row {} @import "./other.css";', TOKENS_ENTRY_PATH))
+      .toThrow(/CSS @import after rules/);
+
+    for (const css of [readComposedTokensCss(), await compileTokensCss([])]) {
+      const rules = [
+        '[data-row-clock][data-row-clock-side="end"] {',
+        ".bubble-row {",
+        ".bubble-att-list {",
+        ".bubble-rx {",
+        ".reaction-chip {",
+        ".reaction-pill {",
+        '[data-send-layer="beside"] {',
+      ];
+      const lines = css.split("\n").map((line) => line.trim());
+      let previous = -1;
+      for (const rule of rules) {
+        const index = lines.indexOf(rule);
+        expect(index, rule).toBeGreaterThan(previous);
+        expect(lines.lastIndexOf(rule), rule).toBe(index);
+        previous = index;
+      }
+    }
+  });
+
   it("실제 tokens.css는 tailwindcss 뒤에 로컬 조각만 순서대로 두고 누락·순환이 없다", () => {
     const raw = readFileSync(TOKENS_ENTRY_PATH, "utf8");
     const parsed = parseCssImports(raw, TOKENS_ENTRY_PATH);
@@ -341,6 +370,8 @@ describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
       "./appearance/glass.css",
       "./appearance/wallpaper.css",
       "./appearance/theme-gallery.css",
+      "./styles/bubbles.css",
+      "./styles/reaction-pills.css",
     ];
     expect(
       parsed.map(({ specifier, kind, local }) => ({ specifier, kind, local }))
