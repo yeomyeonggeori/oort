@@ -1,0 +1,409 @@
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/**
+ * 웹 스타일 원문 읽기 도우미 (#7581).
+ *
+ * 두 읽기 대상을 분리한다:
+ *   1. 공용 값 정의 (`readSharedTokensCss`): 색·간격·글자·반경 등 공용 토큰 정의 파일만 읽는다.
+ *      `appearance/density.css`의 밀도 덮어쓰기나 분리된 구성 요소 조각을 섞지 않는다.
+ *   2. 조합 스타일시트 (`readComposedTokensCss` / `readComposedCss`): 진입점(`tokens.css`)에서
+ *      로컬 `@import`를 소스 순서대로 펼쳐 읽고, 누락과 순환을 즉시 검출한다.
+ *      패키지 `@import` (`@import "tailwindcss";`)는 번들러에 맡기고 그대로 둔다.
+ */
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const WEB_ROOT = resolve(HERE, "../..");
+export const TOKENS_ENTRY_PATH = resolve(WEB_ROOT, "src/design/tokens.css");
+export const SHARED_TOKENS_PATH = resolve(WEB_ROOT, "src/design/tokens.css");
+
+function safeCanonicalPath(filePath) {
+  const abs = resolve(filePath);
+  if (!existsSync(abs)) return abs;
+  try {
+    return realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+function skipWsAndComments(source, index) {
+  let i = index;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f") {
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      if (end < 0) return n;
+      i = end + 2;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function scanQuotedString(source, start) {
+  const quote = source[start];
+  let value = "";
+  let i = start + 1;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === "\\") {
+      if (i + 1 < n) {
+        value += source[i + 1];
+        i += 2;
+        continue;
+      }
+      return null;
+    }
+    if (ch === quote) {
+      return { value, end: i + 1 };
+    }
+    if (ch === "\n" || ch === "\r") {
+      return null;
+    }
+    value += ch;
+    i += 1;
+  }
+  return null;
+}
+
+function isLocalImportSpecifier(specifier) {
+  if (!specifier || specifier.startsWith("//")) return false;
+  return (
+    specifier.startsWith("./") ||
+    specifier.startsWith("../") ||
+    specifier.startsWith("/")
+  );
+}
+
+function parseImportTarget(statementBody, fromPath) {
+  let i = skipWsAndComments(statementBody, 0);
+  if (i >= statementBody.length) {
+    throw new Error(`Malformed CSS @import (missing target) in ${fromPath}`);
+  }
+  const ch = statementBody[i];
+  if (ch === '"' || ch === "'") {
+    const str = scanQuotedString(statementBody, i);
+    if (str === null) {
+      throw new Error(`Malformed CSS @import string in ${fromPath}`);
+    }
+    return { specifier: str.value, afterIndex: str.end };
+  }
+  if (statementBody.slice(i, i + 4).toLowerCase() === "url(") {
+    i = skipWsAndComments(statementBody, i + 4);
+    if (i >= statementBody.length) {
+      throw new Error(`Malformed CSS @import url() in ${fromPath}`);
+    }
+    const inner = statementBody[i];
+    if (inner === '"' || inner === "'") {
+      const str = scanQuotedString(statementBody, i);
+      if (str === null) {
+        throw new Error(`Malformed CSS @import url() string in ${fromPath}`);
+      }
+      const after = skipWsAndComments(statementBody, str.end);
+      if (statementBody[after] !== ")") {
+        throw new Error(`Malformed CSS @import url() closing paren in ${fromPath}`);
+      }
+      return { specifier: str.value, afterIndex: after + 1 };
+    }
+    let end = i;
+    while (end < statementBody.length && statementBody[end] !== ")") {
+      end += 1;
+    }
+    if (end >= statementBody.length) {
+      throw new Error(`Unterminated CSS @import url() in ${fromPath}`);
+    }
+    const raw = statementBody.slice(i, end).trim();
+    if (!raw) {
+      throw new Error(`Empty CSS @import url() in ${fromPath}`);
+    }
+    return { specifier: raw, afterIndex: end + 1 };
+  }
+  throw new Error(`Malformed CSS @import target in ${fromPath}: ${statementBody.trim()}`);
+}
+
+/**
+ * CSS 원문에서 최상위 `@import` 선언을 파싱한다.
+ * 블록 주석(`/* ... *\/`)과 문자열 안의 `@import`는 건너뛰고, 규칙 본문 뒤에 오는 `@import`는 거부한다.
+ */
+export function parseCssImports(source, fromPath = "<inline>") {
+  const imports = [];
+  const n = source.length;
+  let i = 0;
+  let braceDepth = 0;
+  let seenRule = false;
+
+  while (i < n) {
+    const ch = source[i];
+    if (ch === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      if (end < 0) break;
+      i = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const str = scanQuotedString(source, i);
+      i = str ? str.end : i + 1;
+      continue;
+    }
+    if (ch === "{") {
+      if (braceDepth === 0) seenRule = true;
+      braceDepth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}") {
+      braceDepth = Math.max(0, braceDepth - 1);
+      i += 1;
+      continue;
+    }
+    if (braceDepth === 0 && ch === "@") {
+      let kwEnd = i + 1;
+      while (kwEnd < n && /[A-Za-z-]/.test(source[kwEnd])) {
+        kwEnd += 1;
+      }
+      const keyword = source.slice(i + 1, kwEnd).toLowerCase();
+      if (keyword === "import") {
+        let j = kwEnd;
+        let parenDepth = 0;
+        let foundSemi = -1;
+        while (j < n) {
+          const c = source[j];
+          if (c === "/" && source[j + 1] === "*") {
+            const end = source.indexOf("*/", j + 2);
+            if (end < 0) break;
+            j = end + 2;
+            continue;
+          }
+          if (c === '"' || c === "'") {
+            const str = scanQuotedString(source, j);
+            if (!str) {
+              throw new Error(`Unterminated string in CSS @import in ${fromPath}`);
+            }
+            j = str.end;
+            continue;
+          }
+          if (c === "(") {
+            parenDepth += 1;
+            j += 1;
+            continue;
+          }
+          if (c === ")") {
+            parenDepth = Math.max(0, parenDepth - 1);
+            j += 1;
+            continue;
+          }
+          if (parenDepth === 0 && c === ";") {
+            foundSemi = j;
+            break;
+          }
+          if (parenDepth === 0 && c === "{") {
+            throw new Error(`Malformed CSS @import (unexpected "{") in ${fromPath}`);
+          }
+          j += 1;
+        }
+        if (foundSemi < 0) {
+          throw new Error(`Unterminated CSS @import (missing ";") in ${fromPath}`);
+        }
+        const raw = source.slice(i, foundSemi + 1);
+        if (seenRule) {
+          throw new Error(
+            `CSS @import after rules is ignored by CSS parsers (${fromPath}): ${raw}`
+          );
+        }
+        const body = source.slice(kwEnd, foundSemi);
+        const { specifier, afterIndex } = parseImportTarget(body, fromPath);
+        const local = isLocalImportSpecifier(specifier);
+        if (local) {
+          const restStart = skipWsAndComments(body, afterIndex);
+          if (restStart < body.length) {
+            throw new Error(
+              `Unsupported conditional local CSS @import (${fromPath}): ${raw}`
+            );
+          }
+        }
+        imports.push({
+          start: i,
+          end: foundSemi + 1,
+          raw,
+          specifier,
+          local,
+        });
+        i = foundSemi + 1;
+        continue;
+      }
+      if (keyword === "charset") {
+        const semi = source.indexOf(";", kwEnd);
+        i = semi < 0 ? n : semi + 1;
+        continue;
+      }
+      if (keyword === "layer") {
+        // Statement-form `@layer a, b;` may precede `@import`; block-form `@layer base { ... }` starts rules.
+        let j = kwEnd;
+        while (j < n) {
+          const c = source[j];
+          if (c === "/" && source[j + 1] === "*") {
+            const end = source.indexOf("*/", j + 2);
+            j = end < 0 ? n : end + 2;
+            continue;
+          }
+          if (c === ";") {
+            i = j + 1;
+            break;
+          }
+          if (c === "{") {
+            seenRule = true;
+            braceDepth = 1;
+            i = j + 1;
+            break;
+          }
+          j += 1;
+        }
+        if (j >= n) i = n;
+        continue;
+      }
+      seenRule = true;
+      i = kwEnd;
+      continue;
+    }
+    if (braceDepth === 0 && !/\s/.test(ch)) {
+      seenRule = true;
+    }
+    i += 1;
+  }
+
+  return imports;
+}
+
+/**
+ * 진입점 CSS에서 로컬 `@import` 그래프를 깊이 우선 순서대로 펼친다.
+ * 누락된 로컬 파일과 순환 참조는 즉시 예외를 던진다.
+ */
+export function collectLocalCssGraph(entryPath = TOKENS_ENTRY_PATH, options = {}) {
+  const entryAbs = resolve(entryPath);
+  if (!existsSync(entryAbs) || !statSync(entryAbs).isFile()) {
+    throw new Error(`Missing CSS entry file: ${entryAbs}`);
+  }
+  const entryCanonical = realpathSync(entryAbs);
+  const excludeSet = new Set(
+    (options.exclude ?? []).map((p) => safeCanonicalPath(p))
+  );
+
+  const files = [];
+  const recordedFiles = new Set();
+  const imports = [];
+
+  function visit(filePath, canonical, canonicalStack, displayStack) {
+    const source = readFileSync(filePath, "utf8");
+    const parsed = parseCssImports(source, filePath);
+
+    const pieces = [];
+    let cursor = 0;
+
+    for (const imp of parsed) {
+      if (!imp.local) continue;
+      const targetPath = resolve(dirname(filePath), imp.specifier);
+      if (!existsSync(targetPath) || !statSync(targetPath).isFile()) {
+        throw new Error(
+          `Missing local CSS import "${imp.specifier}" referenced from ${filePath} (resolved: ${targetPath})`
+        );
+      }
+      const targetCanonical = realpathSync(targetPath);
+      const cycleIndex = canonicalStack.indexOf(targetCanonical);
+      if (cycleIndex >= 0) {
+        const chain = [...displayStack.slice(cycleIndex), targetPath];
+        throw new Error(`Circular local CSS import: ${chain.join(" -> ")}`);
+      }
+      imports.push({
+        from: filePath,
+        specifier: imp.specifier,
+        resolved: targetPath,
+      });
+
+      pieces.push(source.slice(cursor, imp.start));
+      const childExpanded = visit(
+        targetPath,
+        targetCanonical,
+        [...canonicalStack, targetCanonical],
+        [...displayStack, targetPath]
+      );
+      if (!excludeSet.has(targetCanonical)) {
+        pieces.push(
+          childExpanded.endsWith("\n") ? childExpanded : `${childExpanded}\n`
+        );
+      }
+      cursor = imp.end;
+    }
+
+    pieces.push(source.slice(cursor));
+
+    if (!recordedFiles.has(canonical)) {
+      recordedFiles.add(canonical);
+      files.push({
+        path: filePath,
+        canonicalPath: canonical,
+        source,
+      });
+    }
+
+    return pieces.join("");
+  }
+
+  const composedCss = visit(
+    entryAbs,
+    entryCanonical,
+    [entryCanonical],
+    [entryAbs]
+  );
+
+  return {
+    entryPath: entryAbs,
+    files,
+    imports,
+    composedCss,
+  };
+}
+
+/** 임의 CSS 진입점의 로컬 `@import`를 순서대로 펼친 원문을 돌려준다. */
+export function readComposedCss(entryPath, options = {}) {
+  return collectLocalCssGraph(entryPath, options).composedCss;
+}
+
+/** `tokens.css` 진입점과 로컬 `@import` 조각을 소스 순서대로 펼친 원문을 돌려준다. */
+export function readComposedTokensCss(options = {}) {
+  return readComposedCss(TOKENS_ENTRY_PATH, options);
+}
+
+/**
+ * 공용 토큰 정의 파일만 읽는다(로컬 구성 요소 조각이나 `appearance/density.css`를 펼치지 않는다).
+ * 공용 값(색·간격·글자·반경) 정의 검사가 분리 조각과 섞이지 않게 구분한다.
+ */
+export function readSharedTokensCss(options = {}) {
+  const defPath = resolve(options.definitionPath ?? SHARED_TOKENS_PATH);
+  if (!existsSync(defPath) || !statSync(defPath).isFile()) {
+    throw new Error(`Missing shared CSS token definition file: ${defPath}`);
+  }
+  return readFileSync(defPath, "utf8");
+}
+
+/** TS/TSX 파일에서 주석을 제외하고 사이드이펙트 `.css` import 경로를 선언 순서대로 추출한다. */
+export function extractTsCssImports(source) {
+  const stripped = source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(?<!:)\/\/.*$/gm, "");
+  const out = [];
+  for (const match of stripped.matchAll(
+    /^\s*import\s+["']([^"']+\.css)["']\s*;?\s*$/gm
+  )) {
+    out.push(match[1]);
+  }
+  return out;
+}

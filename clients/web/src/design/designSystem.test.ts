@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readSharedTokensCss } from "../../scripts/lib/cssSource.mjs";
 
 // =============================================================================
 // 오르트 구름 — 비색(非色) 축의 정본 자기 검사 (#1211 D2·D3)
@@ -22,8 +23,7 @@ import { describe, expect, it } from "vitest";
 // (그 결정은 소비자 쪽 대조가 잡는다), 성질이 바뀌는 것은 사고다.
 // =============================================================================
 
-const TOKENS_CSS_PATH = fileURLToPath(new URL("./tokens.css", import.meta.url));
-const CSS = readFileSync(TOKENS_CSS_PATH, "utf8");
+const CSS = readSharedTokensCss();
 const MOTION_CSS = readFileSync(
   fileURLToPath(new URL("./motion.css", import.meta.url)),
   "utf8"

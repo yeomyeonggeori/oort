@@ -8,16 +8,14 @@ import {
   WELCOME_KICKOFF_EXIT_ANIMATION_NAME,
   WELCOME_KICKOFF_EXIT_CLASS,
 } from "@/design/motion";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 
 const require_ = createRequire(import.meta.url);
 const STAGE_TSX = readFileSync(
   new URL("./WelcomeKickoffStage.tsx", import.meta.url),
   "utf8"
 );
-const TOKENS_CSS = readFileSync(
-  new URL("../../design/tokens.css", import.meta.url),
-  "utf8"
-);
+const TOKENS_CSS = readComposedTokensCss();
 
 function codeOnly(source: string): string {
   return source

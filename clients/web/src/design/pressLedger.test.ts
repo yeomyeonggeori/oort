@@ -7,6 +7,10 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { PRESS_CLASS } from "./motion";
 import { buttonVariants } from "./ui/button";
+import {
+  readComposedTokensCss,
+  TOKENS_ENTRY_PATH,
+} from "../../scripts/lib/cssSource.mjs";
 
 /**
  * ADR-0179 D5 shrinking ledger (#2000 / UX-R1e R2).
@@ -61,7 +65,11 @@ import { buttonVariants } from "./ui/button";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_SRC = fileURLToPath(new URL("..", import.meta.url));
 const require_ = createRequire(import.meta.url);
-const TOKENS_CSS = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+const TOKENS_ENTRY_CSS = readFileSync(TOKENS_ENTRY_PATH, "utf8");
+// motion.css holds standalone motion primitives (e.g. motion-reaction-emoji-raise paired with motion-reaction-emoji-press).
+const TOKENS_CSS = readComposedTokensCss({
+  exclude: [join(HERE, "motion.css")],
+});
 const SIDEBAR_ROW_SRC = readFileSync(
   new URL("../features/sidebar/SidebarRow.tsx", import.meta.url),
   "utf8"
@@ -1301,7 +1309,7 @@ async function loadStylesheet(id: string, base: string) {
 }
 
 async function buildCss(candidates: string[]): Promise<string> {
-  const compiler = await compile(TOKENS_CSS, { base: HERE, loadStylesheet });
+  const compiler = await compile(TOKENS_ENTRY_CSS, { base: HERE, loadStylesheet });
   return compiler.build(candidates);
 }
 
