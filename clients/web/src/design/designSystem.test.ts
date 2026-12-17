@@ -401,6 +401,7 @@ const CONTROL_PRIMITIVES = [
   "icon-button.tsx",
   "input.tsx",
   "listbox-select.tsx",
+  "secret-input.tsx",
   "segmented-control.tsx",
   "select.tsx",
   "slider.tsx",

@@ -7,7 +7,7 @@ import {
 import { resetExpiryWhen } from "@momo/core/features/auth/passwordHelp";
 import type { MessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { InlineBanner } from "@/features/common/States";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { CopyTextButton } from "./CopyTextButton";
@@ -132,10 +132,10 @@ function ConfirmForm({
           <label htmlFor={passwordId} className="text-body text-ink-muted">
             {formatMessage("recovery.issue.passwordLabel")}
           </label>
-          <Input
+          <SecretInput
             id={passwordId}
             ref={passwordRef}
-            type="password"
+            revealable={false}
             name="currentPassword"
             autoComplete="current-password"
             maxLength={1024}

@@ -23,6 +23,7 @@ import {
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { useSession } from "@/app/session";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -792,6 +793,23 @@ function AddWorkspacePanel({
   ) {
     const id = field === "email" ? "add-workspace-email" : "add-workspace-password";
     const error = fieldError?.field === field ? fieldError.text : null;
+    const common = {
+      id,
+      name: field,
+      autoComplete: input.autoComplete,
+      autoCapitalize: "none",
+      autoCorrect: "off",
+      spellCheck: false,
+      disabled: adding,
+      "aria-invalid": error ? true : undefined,
+      "aria-describedby": error ? `${id}-error` : `${id}-hint`,
+      "data-testid": id,
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+        if (field === "email") setEmail(event.target.value);
+        else setPassword(event.target.value);
+        if (fieldError?.field === field) setFieldError(null);
+      },
+    };
     return (
       <WorkspaceDialogField
         label={formatMessage(field === "email" ? "auth.field.email" : "auth.field.password")}
@@ -799,26 +817,11 @@ function AddWorkspacePanel({
         hint={input.hint}
         error={error}
       >
-        <Input
-          id={id}
-          ref={field === "email" ? emailRef : passwordRef}
-          name={field}
-          type={field === "email" ? "email" : "password"}
-          value={field === "email" ? email : password}
-          onChange={(event) => {
-            if (field === "email") setEmail(event.target.value);
-            else setPassword(event.target.value);
-            if (fieldError?.field === field) setFieldError(null);
-          }}
-          autoComplete={input.autoComplete}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          disabled={adding}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : `${id}-hint`}
-          data-testid={id}
-        />
+        {field === "email" ? (
+          <Input {...common} ref={emailRef} type="email" value={email} />
+        ) : (
+          <SecretInput {...common} ref={passwordRef} revealable={false} value={password} />
+        )}
       </WorkspaceDialogField>
     );
   }

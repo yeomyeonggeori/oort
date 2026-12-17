@@ -26,7 +26,7 @@ afterEach(() => {
   host = null;
 });
 
-function mount() {
+function mount(props: ComponentProps<typeof SecretInput> = {}) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -41,6 +41,7 @@ function mount() {
             "aria-label": "키",
             "data-testid": "k",
             revealTestId: "eye",
+            ...props,
           } as ComponentProps<typeof SecretInput>),
         ),
       }),
@@ -97,4 +98,29 @@ describe("SecretInput (눈 토글)", () => {
     });
     expect(input.type).toBe("password");
   });
+
+  it("초기화와 언마운트 때 다시 가리고 기본 자동 완성은 끈다", () => {
+    const { input, eye, form } = mount();
+    expect(input.autocomplete).toBe("off");
+    act(() => eye.click());
+    expect(input.type).toBe("text");
+    act(() => form.reset());
+    expect(input.type).toBe("password");
+    act(() => eye.click());
+    expect(input.type).toBe("text");
+    act(() => root?.unmount());
+    root = null;
+    expect(input.type).toBe("password");
+  });
+
+  it.each(["current-password", "new-password", "one-time-code"])(
+    "가림 전용 칸은 버튼과 감싸는 요소 없이 %s 힌트를 보존한다",
+    (autoComplete) => {
+      const { input, eye, form } = mount({ revealable: false, autoComplete });
+      expect(input.type).toBe("password");
+      expect(input.autocomplete).toBe(autoComplete);
+      expect(input.parentElement).toBe(form);
+      expect(eye).toBeNull();
+    },
+  );
 });

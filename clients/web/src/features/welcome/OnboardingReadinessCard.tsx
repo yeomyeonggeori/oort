@@ -41,6 +41,7 @@ import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import {
   DEVICE_KEY_LOCAL_QUERY_KEY,
   DEVICE_KEYS_QUERY_KEY,
@@ -993,9 +994,9 @@ export function OnboardingReadinessCard({
                     <label htmlFor={passwordId} className="text-meta font-medium text-ink">
                       {formatMessage(ONBOARDING_READINESS_KEYS.signingPasswordLabel)}
                     </label>
-                    <Input
+                    <SecretInput
                       id={passwordId}
-                      type="password"
+                      revealable={false}
                       autoComplete="current-password"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}

@@ -17,7 +17,7 @@ import {
   type GuideState,
 } from "@momo/core/features/onboarding/guide";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { IS_TAURI } from "@/lib/env";
 import { absoluteApiBase, setServerBase } from "@/lib/serverBase";
@@ -319,10 +319,10 @@ export function ClaimPage({
               <div className="flex flex-col gap-1">
                 <label htmlFor="claim-password" className="flex flex-col gap-1 text-body">
                   <FieldLabel>{formatMessage("recovery.claim.newPassword")}</FieldLabel>
-                  <Input
+                  <SecretInput
                     id="claim-password"
                     className={ONBOARDING_FIELD_CLASS}
-                    type="password"
+                    revealable={false}
                     autoComplete="new-password"
                     maxLength={1024}
                     value={password}
@@ -352,10 +352,10 @@ export function ClaimPage({
               </div>
               <label htmlFor="claim-confirm" className="flex flex-col gap-1 text-body">
                 <FieldLabel>{formatMessage("recovery.claim.confirmPassword")}</FieldLabel>
-                <Input
+                <SecretInput
                   id="claim-confirm"
                   className={ONBOARDING_FIELD_CLASS}
-                  type="password"
+                  revealable={false}
                   autoComplete="new-password"
                   maxLength={1024}
                   value={confirm}

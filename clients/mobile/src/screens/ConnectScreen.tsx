@@ -108,6 +108,7 @@ import {useReduceMotionRef} from '../lib/useReduceMotion';
 import {isOnlineFromNetInfo} from '../query/queryClient';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {failureMessageText, type FailureMessage} from '@momo/core/features/auth/failureMessage';
+import {SecretInput} from '../design/SecretInput';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {createMobileRememberedLogin} from '../storage/rememberedLogin';
@@ -1380,15 +1381,14 @@ export default function ConnectScreen({
                   : undefined
               }
               onLayout={rowLayout.password}>
-              <TextInput
+              <SecretInput
                 ref={node => {
                   fields.current.password = node;
                 }}
-                keyboardAppearance={keyboardAppearance}
                 style={[styles.input, focusRow === 'password' && styles.inputFocus]}
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                revealable={false}
                 textContentType={passwordAutofillHint(mode)}
                 autoCapitalize="none"
                 accessibilityLabel={formatMessage('auth.field.password')}
