@@ -4,8 +4,9 @@ type Locale = "ko-KR" | "en-US";
 
 /** Runs inside the page. The root scopes clipping checks, the document must also fit. */
 export function measureOverflow(root: Element) {
+  const tolerance = 0.5; // CSS pixels, including fractional centering offsets.
   const doc = root.ownerDocument.documentElement;
-  const overflow = Math.max(0, doc.scrollWidth - doc.clientWidth);
+  const overflow = doc.scrollWidth - doc.clientWidth;
   const clipped: string[] = [];
   const elements = [root, ...root.querySelectorAll("*")];
   // A non-scrolling wrapper can cut off the whole surface.
@@ -15,16 +16,16 @@ export function measureOverflow(root: Element) {
     const style = getComputedStyle(el);
     if (style.visibility === "hidden") continue;
     const rect = el.getBoundingClientRect();
-    const outside = rect.left < 0 || rect.right > doc.clientWidth ||
-      (style.position === "fixed" && (rect.top < 0 || rect.bottom > doc.clientHeight));
-    const wide = style.overflowX !== "visible" && el.scrollWidth > el.clientWidth;
+    const outside = rect.left < -tolerance || rect.right > doc.clientWidth + tolerance ||
+      (style.position === "fixed" && (rect.top < -tolerance || rect.bottom > doc.clientHeight + tolerance));
+    const wide = style.overflowX !== "visible" && el.scrollWidth > el.clientWidth + tolerance;
     const short = (style.overflowY === "hidden" || style.overflowY === "clip") &&
-      el.scrollHeight > el.clientHeight;
+      el.scrollHeight > el.clientHeight + tolerance;
     if (outside || wide || short) {
       clipped.push(`${el.id || el.tagName} (${outside ? "viewport" : wide ? "width" : "height"})`);
     }
   }
-  return { overflow, clipped };
+  return { overflow: overflow > tolerance ? overflow : 0, clipped };
 }
 
 /** Render with the supplied app locale and return the visible surface to inspect. */

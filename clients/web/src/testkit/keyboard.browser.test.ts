@@ -6,13 +6,13 @@ import { assertDialogKeyboard } from "./keyboard.browser";
 async function fixture(page: Page, fault = "") {
   await page.setContent(`<!doctype html>
     <style>
-      input { background:white }
-      input:focus-visible { outline:2px solid black; outline-offset:-2px }
+      input, button { background:white }
+      input:focus-visible, button:focus-visible { outline:2px solid black; outline-offset:-2px }
       ${fault === "faint" ? "#second:focus-visible { outline-color:darkgray }" : ""}
       ${fault === "missing" ? "#second:focus-visible { outline-width:0 }" : ""}
     </style>
     <button id="trigger">open</button>
-    <div role="dialog" hidden><input id="first"><input id="second"><input id="last"></div>
+    <div role="dialog" hidden><input id="first"><input id="second"><button id="last">cancel</button></div>
     <button id="outside">outside</button>`);
   await page.evaluate(problem => {
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
@@ -21,7 +21,7 @@ async function fixture(page: Page, fault = "") {
     const last = document.getElementById("last")!;
     trigger.onclick = () => {
       dialog.hidden = false;
-      first.focus();
+      document.getElementById("second")!.focus();
     };
     dialog.onkeydown = event => {
       if (event.key === "Escape") {
@@ -29,15 +29,18 @@ async function fixture(page: Page, fault = "") {
         (problem === "opener" ? document.getElementById("outside")! : trigger).focus();
       }
       if (event.key !== "Tab") return;
+      if (problem === "skip" && event.target === first && !event.shiftKey) {
+        event.preventDefault();
+        last.focus();
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.shiftKey && event.target === first) {
         event.preventDefault();
         (problem === "reverse" ? first : last).focus();
       } else if (!event.shiftKey && event.target === last) {
         event.preventDefault();
         (problem === "escape" ? trigger : first).focus();
-      } else if (problem === "skip" && event.target === first) {
-        event.preventDefault();
-        last.focus();
       }
     };
   }, fault);
@@ -45,7 +48,7 @@ async function fixture(page: Page, fault = "") {
   await opener.click();
   await assertDialogKeyboard(page, {
     dialog: page.getByRole("dialog"), opener,
-    stops: ["first", "second", "last"].map(id => page.locator(`#${id}`)),
+    stops: ["second", "last", "first"].map(id => page.locator(`#${id}`)),
   });
 }
 

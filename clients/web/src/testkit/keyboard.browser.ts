@@ -51,15 +51,22 @@ export async function assertDialogKeyboard(page: Page, { dialog, opener, stops }
   if (!await stops[0].evaluate(el => el === document.activeElement)) {
     throw new Error("Unexpected initial focus");
   }
-  // macOS WebKit uses Option+Tab to include all controls.
-  const tab = page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
+  const isWebKit = page.context().browser()?.browserType().name() === "webkit";
   for (const direction of [1, -1]) {
     for (let step = 1; step <= stops.length; ++step) {
+      const index = (stops.length + direction * step) % stops.length;
+      // Opening focus can be mid-dialog. WebKit needs Option for controls, but
+      // FocusScope only loops on unmodified Tab or Shift+Tab at the DOM edges.
+      const wraps = isWebKit && await stops[index].evaluate((next, forward) => {
+        const current = document.activeElement!;
+        const position = current.compareDocumentPosition(next);
+        return current === next || Boolean(position & (forward ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
+      }, direction === 1);
+      const tab = isWebKit && !wraps ? "Alt+Tab" : "Tab";
       await page.keyboard.press(direction === 1 ? tab : `Shift+${tab}`);
       if (!await dialog.evaluate(el => el.contains(document.activeElement))) {
         throw new Error("Tab left the dialog");
       }
-      const index = (stops.length + direction * step) % stops.length;
       const { background, ring } = await stops[index].evaluate(focusColors);
       assertFocusContrast(background, ring, index);
     }
