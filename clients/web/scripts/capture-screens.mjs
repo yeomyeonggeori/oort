@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 import { assertHoverToolbarClearsBodyText as assertHoverToolbarClearsNeighborText } from "./lib/hoverToolbarOverlap.mjs";
+import { readSharedTokensCss } from "./lib/cssSource.mjs";
 import { signInThroughOnboarding } from "../e2e/advanceOnboarding.mjs";
 import { assertQrModulePitch } from "./qrModulePitch.mjs";
 import { startGuardedPreview } from "../gates/preview-guard.mjs";
@@ -211,10 +212,7 @@ async function frameEnabledToolsSection(page, where) {
   }
   return previous;
 }
-const TOKENS_CSS = readFileSync(
-  resolve(WEB_ROOT, "src/design/tokens.css"),
-  "utf8"
-);
+const TOKENS_CSS = readSharedTokensCss();
 const DRAFT_STORE_SRC = readFileSync(
   resolve(WEB_ROOT, "src/features/chat/draftStore.ts"),
   "utf8"

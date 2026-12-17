@@ -19,10 +19,14 @@ import {
   matchesInsetFocusRing,
   parseInsetFocusRingContract,
 } from "./gate-shell-layout-contract.mjs";
+import {
+  readComposedCss,
+  readComposedTokensCss,
+} from "../scripts/lib/cssSource.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packageJson = JSON.parse(readFileSync(resolve(WEB_ROOT, "package.json"), "utf8"));
-const tokensCss = readFileSync(resolve(WEB_ROOT, "src/design/tokens.css"), "utf8");
+const tokensCss = readComposedTokensCss();
 
 describe("shell layout gate contract", () => {
   it("keeps the named package entrypoint wired to the exact-source executable", () => {
@@ -99,12 +103,38 @@ describe("shell layout gate contract", () => {
     ).toBe(true);
 
     const wrongOffsetFixture = tokensCss.replace(
-      /outline-offset:\s*(var\(--focus-ring-offset,\s*)?-2px(\))?;/,
-      "outline-offset: $12px$2;"
+      /(@utility\s+focus-ring\s*\{[\s\S]*?outline-offset:\s*(?:var\(--focus-ring-offset,\s*)?)-2px(\)?;)/,
+      (_, head, tail) => `${head}2px${tail}`
     );
     expect(() => parseInsetFocusRingContract(wrongOffsetFixture)).toThrow(
       /must be inset by its width/
     );
+  });
+
+  it("reads @utility focus-ring even when split into a local @import fragment (#7581)", () => {
+    const fixtureDir = mkdtempSync(resolve(tmpdir(), "momo-shell-css-split-"));
+    try {
+      mkdirSync(resolve(fixtureDir, "styles"), { recursive: true });
+      writeFileSync(
+        resolve(fixtureDir, "styles/focus.css"),
+        [
+          "@utility focus-ring {",
+          "  &:focus-visible {",
+          "    outline: 2px solid var(--accent);",
+          "    outline-offset: -2px;",
+          "  }",
+          "}",
+        ].join("\n")
+      );
+      const entry = resolve(fixtureDir, "tokens.css");
+      writeFileSync(entry, '@import "tailwindcss";\n@import "./styles/focus.css";\n');
+      expect(parseInsetFocusRingContract(readComposedCss(entry))).toEqual({
+        outlineWidth: "2px",
+        outlineOffset: "-2px",
+      });
+    } finally {
+      rmSync(fixtureDir, { recursive: true, force: true });
+    }
   });
 
   it("measures plugin consent header icon, description, inner scrollport, and two-step Tab wrap (#7492)", () => {
