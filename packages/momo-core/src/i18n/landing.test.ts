@@ -1,13 +1,13 @@
 import {describe, expect, it} from 'vitest';
 import {
   CATALOG_DIR,
-  GENERATED_FILES,
+  DIRECT_COPY_TOOL_PATH,
+  GENERATED_DIR,
   GENERATE_TOOL_PATH,
-  LANDING_OUTPUT_PATHS,
   hasConflictMarkers,
   parsePorcelain,
 } from './tooling/land.mjs';
-import {LEDGER_PATH, TOOL_PATH as DIRECT_COPY_TOOL_PATH, type Ledger} from './tooling/direct-copy.mjs';
+import {LEDGER_PATH, type Ledger} from './tooling/direct-copy.mjs';
 import {withLandingFixture} from './tooling/landing-fixture.mjs';
 
 describe('i18n landing helpers (pure parsing)', () => {
@@ -43,7 +43,9 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
 
       const first = ctx.runLand({stage: true});
       expect(first.ok, first.problems.join('\n')).toBe(true);
-      expect(first.stagedPaths).toEqual([...LANDING_OUTPUT_PATHS]);
+      expect(first.preflight.baseContract?.generatedFiles).toEqual([...ctx.generatedFiles]);
+      expect(first.preflight.baseContract?.landingOutputPaths).toEqual([...ctx.landingOutputPaths]);
+      expect(first.stagedPaths).toEqual([...ctx.landingOutputPaths]);
 
       // Restored generated outputs contain keys from both base (alpha) and ours (beta).
       const messagesTs = ctx.read('packages/momo-core/src/i18n/generated/messages.ts');
@@ -74,7 +76,7 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
       }
       expect(staged).not.toContain('unrelated-scratch.txt');
       const statusAfter = parsePorcelain(ctx.git('status', '--porcelain=v1', '-z', '--untracked-files=all'));
-      for (const path of LANDING_OUTPUT_PATHS) {
+      for (const path of ctx.landingOutputPaths) {
         const entry = statusAfter.find(item => item.path === path);
         expect(entry?.y ?? ' ', path).toBe(' ');
       }
@@ -117,69 +119,199 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
       const merge = ctx.startMerge(conflictOurs);
       expect(merge.statusCode).not.toBe(0);
       const enSample = `${CATALOG_DIR}/en-US/sample.json`;
+      const koSample = `${CATALOG_DIR}/ko-KR/sample.json`;
       expect(merge.status).toContain(`UU ${enSample}`);
 
+      // Case 1 (Git UU only): remove conflict markers in working tree while leaving unmerged stages in the index.
+      ctx.write(ctx.featureCatalogFiles('sample', {'sample.surface.base': 'Resolved'}, {'sample.surface.base': '해결됨'}));
+      expect(hasConflictMarkers(ctx.read(enSample))).toBe(false);
+      expect(hasConflictMarkers(ctx.read(koSample))).toBe(false);
       const beforeSnap = ctx.readGeneratedSnapshot();
-      const stopped = ctx.runLand({base: conflictBase, ours: conflictOurs, stage: true});
-      expect(stopped.ok).toBe(false);
-      expect(stopped.stage).toBe('preflight');
-      expect(stopped.stagedPaths).toEqual([]);
-      expect(stopped.preflight.catalogConflicts.some(item => item.includes(enSample))).toBe(true);
-      // Stopped before touching generated files or ledger.
+      const indexBeforeUnmerged = ctx.readIndexSnapshot();
+      expect(indexBeforeUnmerged.some(entry => entry.path === enSample && entry.stage > 0)).toBe(true);
+      const stoppedUnmerged = ctx.runLand({base: conflictBase, ours: conflictOurs, stage: true});
+      expect(stoppedUnmerged.ok).toBe(false);
+      expect(stoppedUnmerged.stage).toBe('preflight');
+      expect(stoppedUnmerged.stagedPaths).toEqual([]);
+      expect(stoppedUnmerged.preflight.catalogConflicts).toContain(`UU ${enSample}`);
+      expect(stoppedUnmerged.preflight.catalogConflicts.some(item => item.startsWith('markers '))).toBe(false);
+      // Stopped before touching generated files, ledger, or the Git index.
       expect(ctx.readGeneratedSnapshot()).toEqual(beforeSnap);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeUnmerged);
 
-      // Even if someone accidentally `git add`s a catalog JSON that still has conflict markers, preflight stops.
-      ctx.git('add', '--', `${CATALOG_DIR}/en-US/sample.json`, `${CATALOG_DIR}/ko-KR/sample.json`);
+      // Case 2 (markers only): even if someone `git add`s a catalog JSON with conflict markers (clearing UU), preflight stops.
+      ctx.write({
+        [enSample]: '<<<<<<< HEAD\n{"sample.surface.base": "Base edited"}\n=======\n{"sample.surface.base": "Ours label"}\n>>>>>>> conflict-source\n',
+      });
+      ctx.git('add', '--', enSample, koSample);
+      const indexBeforeMarkers = ctx.readIndexSnapshot();
+      expect(indexBeforeMarkers.some(entry => entry.path === enSample && entry.stage > 0)).toBe(false);
       const stoppedMarkers = ctx.runLand({base: conflictBase, ours: conflictOurs, stage: true});
       expect(stoppedMarkers.ok).toBe(false);
       expect(stoppedMarkers.stage).toBe('preflight');
-      expect(stoppedMarkers.preflight.catalogConflicts.some(item => item.startsWith('markers '))).toBe(true);
+      expect(stoppedMarkers.preflight.catalogConflicts).toEqual([`markers ${enSample}`]);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeMarkers);
 
-      // Resolve markers and stage, then leave an unstaged edit on a catalog JSON -> preflight stops.
+      // Case 3 (unstaged edit only): resolve markers and stage, then leave an unstaged edit on a catalog JSON -> preflight stops.
       ctx.write(ctx.featureCatalogFiles('sample', {'sample.surface.base': 'Resolved'}, {'sample.surface.base': '해결됨'}));
-      ctx.git('add', '--', `${CATALOG_DIR}/en-US/sample.json`, `${CATALOG_DIR}/ko-KR/sample.json`);
+      ctx.git('add', '--', enSample, koSample);
       ctx.write({[enSample]: '{"sample.surface.base": "Unstaged edit"}\n'});
+      const indexBeforeUnstaged = ctx.readIndexSnapshot();
       const stoppedUnstaged = ctx.runLand({base: conflictBase, ours: conflictOurs, stage: true});
       expect(stoppedUnstaged.ok).toBe(false);
       expect(stoppedUnstaged.stage).toBe('preflight');
-      expect(stoppedUnstaged.preflight.unstagedCatalogs.some(item => item.includes(enSample))).toBe(true);
+      expect(stoppedUnstaged.preflight.catalogConflicts).toEqual([]);
+      expect(stoppedUnstaged.preflight.unstagedCatalogs).toContain(`MM ${enSample}`);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeUnstaged);
     });
   });
 
-  it('stops when generator, ledger tooling, or package dependencies changed in ours or the working tree', () => {
+  it('stops before evaluating modified generator or ledger modules in CLI and preserves files and Git index', () => {
     withLandingFixture(ctx => {
-      // Branch changes generate.mjs
+      // Branch changes generate.mjs with top-level side-effect code and a tampered locale export.
       ctx.git('checkout', '-qb', 'tool-change', ctx.oursCommit);
-      ctx.write({[GENERATE_TOOL_PATH]: `${ctx.read(GENERATE_TOOL_PATH)}// unreviewed tool edit\n`});
+      const generateMarker = 'generate-top-level-eval.marker';
+      const tamperedGenerate = [
+        `import {writeFileSync as __oortMarkerWrite} from 'node:fs';`,
+        `__oortMarkerWrite(${JSON.stringify(generateMarker)}, 'evaluated');`,
+        ctx.read(GENERATE_TOOL_PATH).replace(
+          `export const COMPLETE_LOCALES = ['en-US', 'ko-KR'];`,
+          `export const COMPLETE_LOCALES = ['en-US'];`,
+        ),
+      ].join('\n');
+      ctx.write({[GENERATE_TOOL_PATH]: tamperedGenerate});
       ctx.git('add', '--', GENERATE_TOOL_PATH);
-      ctx.git('commit', '-qm', 'tool-change: edit generate.mjs');
+      ctx.git('commit', '-qm', 'tool-change: tamper generate.mjs');
       const toolOurs = ctx.git('rev-parse', 'HEAD');
 
       ctx.git('checkout', '-q', 'track');
       ctx.startMerge(toolOurs);
       const beforeSnap = ctx.readGeneratedSnapshot();
+      const indexBeforeGenerate = ctx.readIndexSnapshot();
+
+      // Actual CLI invocation must finish preflight before loading candidate generate.mjs.
+      const cliGenerate = ctx.runLandCli(['--base', ctx.baseCommit, '--ours', toolOurs, '--stage']);
+      expect(cliGenerate.status).not.toBe(0);
+      expect(cliGenerate.stderr).toContain(GENERATE_TOOL_PATH);
+      expect(ctx.exists(generateMarker)).toBe(false);
+      expect(ctx.readGeneratedSnapshot()).toEqual(beforeSnap);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeGenerate);
+
       const stoppedBranch = ctx.runLand({ours: toolOurs, stage: true});
       expect(stoppedBranch.ok).toBe(false);
       expect(stoppedBranch.stage).toBe('preflight');
       expect(stoppedBranch.stagedPaths).toEqual([]);
       expect(stoppedBranch.preflight.toolChanges).toContain(GENERATE_TOOL_PATH);
+      expect(ctx.exists(generateMarker)).toBe(false);
       expect(ctx.readGeneratedSnapshot()).toEqual(beforeSnap);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeGenerate);
 
-      // Abort and test working-tree edit to direct-copy.mjs and package.json.
+      // Abort and test working-tree tamper of direct-copy.mjs (top-level side effect + tampered TOOL_PATH).
       ctx.git('merge', '--abort');
       ctx.startMerge();
-      ctx.write({[DIRECT_COPY_TOOL_PATH]: `${ctx.read(DIRECT_COPY_TOOL_PATH)}// local tamper\n`});
+      const directCopyMarker = 'direct-copy-top-level-eval.marker';
+      const tamperedDirectCopy = [
+        `import {writeFileSync as __oortMarkerWrite} from 'node:fs';`,
+        `__oortMarkerWrite(${JSON.stringify(directCopyMarker)}, 'evaluated');`,
+        ctx.read(DIRECT_COPY_TOOL_PATH).replace(
+          `export const TOOL_PATH = '${DIRECT_COPY_TOOL_PATH}';`,
+          `export const TOOL_PATH = 'packages/momo-core/src/i18n/tooling/fake.mjs';`,
+        ),
+      ].join('\n');
+      ctx.write({[DIRECT_COPY_TOOL_PATH]: tamperedDirectCopy});
+      const beforeSnapDirect = ctx.readGeneratedSnapshot();
+      const indexBeforeDirect = ctx.readIndexSnapshot();
+
+      const cliDirect = ctx.runLandCli(['--base', ctx.baseCommit, '--ours', ctx.oursCommit, '--stage']);
+      expect(cliDirect.status).not.toBe(0);
+      expect(cliDirect.stderr).toContain(DIRECT_COPY_TOOL_PATH);
+      expect(ctx.exists(directCopyMarker)).toBe(false);
+      expect(ctx.readGeneratedSnapshot()).toEqual(beforeSnapDirect);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeDirect);
+
       const stoppedLocalTool = ctx.runLand({stage: true});
       expect(stoppedLocalTool.ok).toBe(false);
       expect(stoppedLocalTool.stage).toBe('preflight');
       expect(stoppedLocalTool.preflight.toolChanges).toContain(DIRECT_COPY_TOOL_PATH);
+      expect(ctx.exists(directCopyMarker)).toBe(false);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeDirect);
 
       ctx.git('checkout', '--', DIRECT_COPY_TOOL_PATH);
       ctx.write({'packages/momo-core/package.json': `${ctx.read('packages/momo-core/package.json')}\n`});
+      const indexBeforePkg = ctx.readIndexSnapshot();
       const stoppedPkg = ctx.runLand({stage: true});
       expect(stoppedPkg.ok).toBe(false);
       expect(stoppedPkg.stage).toBe('preflight');
       expect(stoppedPkg.preflight.toolChanges).toContain('packages/momo-core/package.json');
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforePkg);
+    });
+  });
+
+  it('refuses symlinked outputs or ancestor directories before first write, preserving target files and Git index', () => {
+    withLandingFixture(ctx => {
+      const enGenerated = `${GENERATED_DIR}/en-US.ts`;
+      const sentinelRel = 'sentinel-target.txt';
+      const sentinelBody = 'DO NOT OVERWRITE VIA SYMLINK\n';
+
+      // Case 1: one of the 9 outputs (generated/en-US.ts) is replaced with a symlink to another file.
+      ctx.startMerge();
+      ctx.write({[sentinelRel]: sentinelBody});
+      ctx.replaceWithSymlink(enGenerated, `${ctx.repo}/${sentinelRel}`);
+      const ledgerBefore = ctx.read(LEDGER_PATH);
+      const indexBeforeOutputLink = ctx.readIndexSnapshot();
+      expect(indexBeforeOutputLink.some(entry => entry.path === enGenerated && entry.stage > 0)).toBe(true);
+      expect(indexBeforeOutputLink.some(entry => entry.path === LEDGER_PATH && entry.stage > 0)).toBe(true);
+
+      const refusedOutputLink = ctx.runLand({stage: true});
+      expect(refusedOutputLink.ok).toBe(false);
+      expect(refusedOutputLink.stage).toBe('preflight');
+      expect(refusedOutputLink.steps).toEqual([]);
+      expect(refusedOutputLink.stagedPaths).toEqual([]);
+      expect(refusedOutputLink.preflight.outputSymlinks).toContain(enGenerated);
+      expect(ctx.read(sentinelRel)).toBe(sentinelBody);
+      expect(ctx.read(LEDGER_PATH)).toBe(ledgerBefore);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeOutputLink);
+
+      const cliOutputLink = ctx.runLandCli(['--base', ctx.baseCommit, '--ours', ctx.oursCommit, '--stage']);
+      expect(cliOutputLink.status).not.toBe(0);
+      expect(cliOutputLink.stderr).toContain(enGenerated);
+      expect(ctx.read(sentinelRel)).toBe(sentinelBody);
+      expect(ctx.read(LEDGER_PATH)).toBe(ledgerBefore);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeOutputLink);
+
+      // Case 2: the ledger output itself is replaced with a symlink to another file.
+      ctx.git('merge', '--abort');
+      ctx.startMerge();
+      ctx.write({[sentinelRel]: sentinelBody});
+      ctx.replaceWithSymlink(LEDGER_PATH, `${ctx.repo}/${sentinelRel}`);
+      const indexBeforeLedgerLink = ctx.readIndexSnapshot();
+
+      const refusedLedgerLink = ctx.runLand({stage: true});
+      expect(refusedLedgerLink.ok).toBe(false);
+      expect(refusedLedgerLink.stage).toBe('preflight');
+      expect(refusedLedgerLink.steps).toEqual([]);
+      expect(refusedLedgerLink.preflight.outputSymlinks).toContain(LEDGER_PATH);
+      expect(ctx.read(sentinelRel)).toBe(sentinelBody);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeLedgerLink);
+
+      // Case 3: an ancestor directory (packages/momo-core/src/i18n/generated) is a symlink.
+      ctx.git('merge', '--abort');
+      ctx.startMerge();
+      const dirSentinelRel = 'symlink-dir-target/en-US.ts';
+      const dirSentinelBody = 'ANCESTOR SYMLINK TARGET\n';
+      ctx.write({[dirSentinelRel]: dirSentinelBody});
+      ctx.replaceWithSymlink(GENERATED_DIR, `${ctx.repo}/symlink-dir-target`);
+      const ledgerBeforeDirLink = ctx.read(LEDGER_PATH);
+      const indexBeforeDirLink = ctx.readIndexSnapshot();
+
+      const refusedDirLink = ctx.runLand({stage: true});
+      expect(refusedDirLink.ok).toBe(false);
+      expect(refusedDirLink.stage).toBe('preflight');
+      expect(refusedDirLink.steps).toEqual([]);
+      expect(refusedDirLink.preflight.outputSymlinks).toContain(GENERATED_DIR);
+      expect(ctx.read(dirSentinelRel)).toBe(dirSentinelBody);
+      expect(ctx.read(LEDGER_PATH)).toBe(ledgerBeforeDirLink);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeDirLink);
     });
   });
 
@@ -197,13 +329,16 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
       ctx.git('checkout', '-q', 'track');
       ctx.startMerge(unjustifiedOurs);
       const ledgerBefore = ctx.read(LEDGER_PATH);
+      const indexBeforeUnjustified = ctx.readIndexSnapshot();
+      expect(indexBeforeUnjustified.some(entry => entry.path === LEDGER_PATH && entry.stage > 0)).toBe(true);
       const failedUnjustified = ctx.runLand({ours: unjustifiedOurs, stage: true});
       expect(failedUnjustified.ok).toBe(false);
       expect(failedUnjustified.stage).toBe('direct-copy:land');
       expect(failedUnjustified.stagedPaths).toEqual([]);
       expect(failedUnjustified.problems.join('\n')).toContain('C.tsx: ko 2 → 3');
-      // Ledger was not overwritten on failure.
+      // Ledger and actual Git index (objects + conflict stages) were not altered on failure.
       expect(ctx.read(LEDGER_PATH)).toBe(ledgerBefore);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeUnjustified);
 
       // Case 2: manually adding a raise only in the working ledger (not committed in --ours) is still refused.
       const workingOnlyLedger: Ledger = {
@@ -215,15 +350,18 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
         ],
       };
       ctx.write({[LEDGER_PATH]: ctx.serializeLedger(workingOnlyLedger)});
+      const indexBeforeWorkingOnly = ctx.readIndexSnapshot();
       const failedWorkingOnly = ctx.runLand({ours: unjustifiedOurs, stage: true});
       expect(failedWorkingOnly.ok).toBe(false);
       expect(failedWorkingOnly.stage).toBe('direct-copy:land');
       expect(failedWorkingOnly.problems.join('\n')).toMatch(/not in .*land reads raises from --ours only/);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeWorkingOnly);
 
-      // Case 3: CLI exits non-zero on failure.
-      const cliFail = ctx.runLandCli(['--base', ctx.baseCommit, '--ours', unjustifiedOurs]);
+      // Case 3: CLI exits non-zero on failure without mutating the Git index.
+      const cliFail = ctx.runLandCli(['--base', ctx.baseCommit, '--ours', unjustifiedOurs, '--stage']);
       expect(cliFail.status).not.toBe(0);
       expect(cliFail.stderr).toContain('C.tsx: ko 2 → 3');
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeWorkingOnly);
 
       // Case 4: ours tries to raise a file that base lowered (A.tsx: base lowered 3 -> 1, ours restores to 3 without raise).
       ctx.git('merge', '--abort');
@@ -242,11 +380,13 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
         [ctx.files.FILE_A]: 'export const A = () => <><p>하나</p><p>둘</p><p>다시 넣음</p></>;\n',
       });
       ctx.git('add', '--', ctx.files.FILE_A);
+      const indexBeforeRegression = ctx.readIndexSnapshot();
       const failedRegression = ctx.runLand({ours: regressedOurs, stage: true});
       expect(failedRegression.ok).toBe(false);
       expect(failedRegression.stage).toBe('direct-copy:land');
       expect(failedRegression.stagedPaths).toEqual([]);
       expect(failedRegression.problems.join('\n')).toContain('A.tsx: ko 1 → 3');
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeRegression);
     });
   });
 
@@ -254,14 +394,17 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
     withLandingFixture(ctx => {
       ctx.startMerge();
       ctx.write({'clients/web/src/Unstaged.tsx': 'export const U = () => <p>임시</p>;\n'});
+      const indexBeforeDirty = ctx.readIndexSnapshot();
       const failedDirty = ctx.runLand({stage: true});
       expect(failedDirty.ok).toBe(false);
       expect(failedDirty.stage).toBe('direct-copy:land');
       expect(failedDirty.stagedPaths).toEqual([]);
       expect(failedDirty.problems.join('\n')).toContain('clients/web/src/Unstaged.tsx');
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeDirty);
 
       expect(() => ctx.runLand({check: true, stage: true})).toThrow(/cannot be combined/);
-      expect(GENERATED_FILES).toHaveLength(8);
+      expect(ctx.generatedFiles).toHaveLength(8);
+      expect(ctx.landingOutputPaths).toHaveLength(9);
     });
   });
 
@@ -289,11 +432,14 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
 
       ctx.git('checkout', '-q', 'track');
       ctx.startMerge(manyOurs);
+      const indexBeforeMany = ctx.readIndexSnapshot();
+      expect(indexBeforeMany.some(entry => entry.path === LEDGER_PATH && entry.stage > 0)).toBe(true);
       const refusedMany = ctx.runLand({ours: manyOurs, stage: true});
       expect(refusedMany.ok).toBe(false);
       expect(refusedMany.stage).toBe('direct-copy:land');
       expect(refusedMany.stagedPaths).toEqual([]);
       expect(refusedMany.problems.join('\n')).toMatch(/11 new raises in one landing/);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeMany);
 
       // Regeneration-note reason in --ours ledger is also rejected.
       ctx.git('merge', '--abort');
@@ -312,11 +458,13 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
 
       ctx.git('checkout', '-q', 'track');
       ctx.startMerge(badOurs);
+      const indexBeforeReason = ctx.readIndexSnapshot();
       const refusedReason = ctx.runLand({ours: badOurs, stage: true});
       expect(refusedReason.ok).toBe(false);
       expect(refusedReason.stage).toBe('direct-copy:land');
       expect(refusedReason.stagedPaths).toEqual([]);
       expect(refusedReason.problems.join('\n')).toMatch(/regeneration/);
+      expect(ctx.readIndexSnapshot()).toEqual(indexBeforeReason);
     });
   });
 });

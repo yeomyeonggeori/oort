@@ -1,16 +1,21 @@
 // Node-only git fixture for `landing.test.ts` (#7576); never imported by runtime code.
 import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {COMPLETE_LOCALES, DRAFT_LOCALES} from './generate.mjs';
 import {ANCHOR_SEAL, LEDGER_PATH, TOOL_PATH as DIRECT_COPY_TOOL_PATH, anchorSeal, serializeLedger} from './direct-copy.mjs';
-import {CATALOG_DIR, GENERATED_FILES, GENERATE_TOOL_PATH, LAND_TOOL_PATH, landI18n} from './land.mjs';
+import {CATALOG_DIR, GENERATED_DIR, GENERATE_TOOL_PATH, LAND_TOOL_PATH, landI18n} from './land.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ALL_LOCALES = [...COMPLETE_LOCALES, ...DRAFT_LOCALES];
+const FIXTURE_GENERATED_FILES = Object.freeze([
+  ...ALL_LOCALES.map(locale => `${GENERATED_DIR}/${locale}.ts`),
+  `${GENERATED_DIR}/messages.ts`,
+]);
+const FIXTURE_OUTPUT_PATHS = Object.freeze([...FIXTURE_GENERATED_FILES, LEDGER_PATH]);
 
 const FILE_A = 'clients/web/src/A.tsx';
 const FILE_B = 'clients/web/src/B.tsx';
@@ -73,11 +78,23 @@ function runTool(repo, relScript, args, env) {
 
 function readGeneratedSnapshot(repo) {
   const snap = {};
-  for (const relPath of GENERATED_FILES) {
+  for (const relPath of FIXTURE_GENERATED_FILES) {
     snap[relPath] = readFileSync(join(repo, relPath), 'utf8');
   }
   snap[LEDGER_PATH] = readFileSync(join(repo, LEDGER_PATH), 'utf8');
   return snap;
+}
+
+function readIndexSnapshot(repo, env) {
+  const raw = execFileSync('git', ['ls-files', '--stage', '-z'], {cwd: repo, env, encoding: 'utf8'});
+  return raw
+    .split('\0')
+    .filter(Boolean)
+    .map(entry => {
+      const tab = entry.indexOf('\t');
+      const [mode, oid, stage] = entry.slice(0, tab).split(' ');
+      return {mode, oid, stage: Number(stage), path: entry.slice(tab + 1)};
+    });
 }
 
 /**
@@ -201,20 +218,31 @@ export function withLandingFixture(fn) {
     );
 
     return fn({
+      work,
       repo,
       env,
       u0,
       baseCommit,
       oursCommit,
       baseAnchorLedger,
+      generatedFiles: FIXTURE_GENERATED_FILES,
+      landingOutputPaths: FIXTURE_OUTPUT_PATHS,
       files: {FILE_A, FILE_B, FILE_C, FILE_D},
       reasons: {REASON_BASE, REASON_OURS},
       git: (...args) => git(repo, ...args),
       gitTry: (...args) => gitTry(repo, ...args),
       write: files => writeFiles(repo, files),
       read: relPath => readFileSync(join(repo, relPath), 'utf8'),
+      exists: relPath => existsSync(join(repo, relPath)),
+      replaceWithSymlink: (relPath, target) => {
+        const fullPath = join(repo, relPath);
+        rmSync(fullPath, {recursive: true, force: true});
+        mkdirSync(dirname(fullPath), {recursive: true});
+        symlinkSync(target, fullPath);
+      },
       readJson: relPath => JSON.parse(readFileSync(join(repo, relPath), 'utf8')),
       readGeneratedSnapshot: () => readGeneratedSnapshot(repo),
+      readIndexSnapshot: () => readIndexSnapshot(repo, env),
       featureCatalogFiles,
       serializeLedger,
       runGenerate: () => runTool(repo, GENERATE_TOOL_PATH, [], env),

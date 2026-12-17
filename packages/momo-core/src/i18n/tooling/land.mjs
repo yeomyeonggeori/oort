@@ -1,11 +1,9 @@
 // Build/landing only: restore generated i18n catalogs from source JSON and verify the direct-copy
 // ledger together during a merge landing (#7576). Never import from product runtime code.
 import {execFileSync, spawnSync} from 'node:child_process';
-import {existsSync, readdirSync, readFileSync, realpathSync, statSync} from 'node:fs';
+import {existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {COMPLETE_LOCALES, DRAFT_LOCALES} from './generate.mjs';
-import {LEDGER_PATH, TOOL_PATH as DIRECT_COPY_TOOL_PATH} from './direct-copy.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(HERE, '../../../../..');
@@ -13,6 +11,7 @@ const DEFAULT_ROOT = resolve(HERE, '../../../../..');
 export const CATALOG_DIR = 'packages/momo-core/src/i18n/catalogs';
 export const GENERATED_DIR = 'packages/momo-core/src/i18n/generated';
 export const GENERATE_TOOL_PATH = 'packages/momo-core/src/i18n/tooling/generate.mjs';
+export const DIRECT_COPY_TOOL_PATH = 'packages/momo-core/src/i18n/tooling/direct-copy.mjs';
 export const LAND_TOOL_PATH = 'packages/momo-core/src/i18n/tooling/land.mjs';
 
 /** Tooling and dependency files whose modification must stop automatic landing for human review. */
@@ -28,14 +27,7 @@ export const TOOL_GUARD_PATHS = Object.freeze([
   'package-lock.json',
 ]);
 
-/** Exact paths produced by the approved catalog generator. */
-export const GENERATED_FILES = Object.freeze([
-  ...[...COMPLETE_LOCALES, ...DRAFT_LOCALES].map(locale => `${GENERATED_DIR}/${locale}.ts`),
-  `${GENERATED_DIR}/messages.ts`,
-]);
-
-/** Exact paths this landing helper is permitted to stage when `--stage` is requested. */
-export const LANDING_OUTPUT_PATHS = Object.freeze([...GENERATED_FILES, LEDGER_PATH]);
+const LOCALE_NAME = /^[A-Za-z0-9-]+$/;
 
 const UNMERGED_CODES = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 const CONFLICT_MARKER = /^(?:<{7}(?: |$)|={7}$|>{7}(?: |$))/m;
@@ -107,10 +99,151 @@ function listDiffPaths(git, args) {
   return raw ? raw.split('\n').filter(Boolean) : [];
 }
 
+function isSafeRelativePosixPath(value) {
+  if (typeof value !== 'string' || !value) return false;
+  if (value.startsWith('/') || value.endsWith('/') || value.includes('\\') || value.includes('\0')) {
+    return false;
+  }
+  const parts = value.split('/');
+  return parts.every(part => part.length > 0 && part !== '.' && part !== '..');
+}
+
+function parseExportedStringConst(source, name) {
+  const match = source.match(
+    new RegExp(`^export\\s+const\\s+${name}\\s*=\\s*(['"])([^'"\\\\\\r\\n]+)\\1\\s*;`, 'm'),
+  );
+  return match ? match[2] : null;
+}
+
+function parseExportedStringArrayConst(source, name) {
+  const match = source.match(
+    new RegExp(
+      `^export\\s+const\\s+${name}\\s*=\\s*(?:Object\\.freeze\\s*\\(\\s*)?\\[([\\s\\S]*?)\\](?:\\s*\\))?\\s*;`,
+      'm',
+    ),
+  );
+  if (!match) return null;
+  const body = match[1].trim();
+  if (!body) return [];
+  const items = [];
+  for (const rawItem of body.split(',')) {
+    const trimmed = rawItem.trim();
+    if (!trimmed) continue;
+    const itemMatch = trimmed.match(/^(['"])([^'"\\\r\n]+)\1$/);
+    if (!itemMatch) return null;
+    items.push(itemMatch[2]);
+  }
+  return items;
+}
+
+/**
+ * Reads approved generator and direct-copy constants directly from `baseCommit` via `git show`
+ * without importing or evaluating any candidate working-tree modules.
+ */
+function readBaseContract(git, baseCommit) {
+  const problems = [];
+  let generateSource = '';
+  let directCopySource = '';
+
+  try {
+    generateSource = git(['show', `${baseCommit}:${GENERATE_TOOL_PATH}`]);
+  } catch {
+    problems.push(`base commit ${baseCommit.slice(0, 12)} is missing ${GENERATE_TOOL_PATH}`);
+  }
+  try {
+    directCopySource = git(['show', `${baseCommit}:${DIRECT_COPY_TOOL_PATH}`]);
+  } catch {
+    problems.push(`base commit ${baseCommit.slice(0, 12)} is missing ${DIRECT_COPY_TOOL_PATH}`);
+  }
+  if (problems.length) {
+    return {ok: false, contract: null, problems};
+  }
+
+  const completeLocales = parseExportedStringArrayConst(generateSource, 'COMPLETE_LOCALES');
+  const draftLocales = parseExportedStringArrayConst(generateSource, 'DRAFT_LOCALES');
+  if (!completeLocales || !completeLocales.length || !draftLocales) {
+    problems.push(`failed to parse COMPLETE_LOCALES/DRAFT_LOCALES from ${baseCommit.slice(0, 12)}:${GENERATE_TOOL_PATH}`);
+  }
+
+  const allLocales = [...(completeLocales ?? []), ...(draftLocales ?? [])];
+  if (allLocales.some(locale => !LOCALE_NAME.test(locale)) || new Set(allLocales).size !== allLocales.length) {
+    problems.push(`invalid locale list in ${baseCommit.slice(0, 12)}:${GENERATE_TOOL_PATH}`);
+  }
+
+  const ledgerPath = parseExportedStringConst(directCopySource, 'LEDGER_PATH');
+  const directCopyToolPath = parseExportedStringConst(directCopySource, 'TOOL_PATH');
+  if (!ledgerPath || !isSafeRelativePosixPath(ledgerPath)) {
+    problems.push(`failed to parse valid LEDGER_PATH from ${baseCommit.slice(0, 12)}:${DIRECT_COPY_TOOL_PATH}`);
+  }
+  if (!directCopyToolPath || !isSafeRelativePosixPath(directCopyToolPath)) {
+    problems.push(`failed to parse valid TOOL_PATH from ${baseCommit.slice(0, 12)}:${DIRECT_COPY_TOOL_PATH}`);
+  }
+
+  if (problems.length) {
+    return {ok: false, contract: null, problems};
+  }
+
+  const generatedFiles = Object.freeze([
+    ...allLocales.map(locale => `${GENERATED_DIR}/${locale}.ts`),
+    `${GENERATED_DIR}/messages.ts`,
+  ]);
+  const landingOutputPaths = Object.freeze([...generatedFiles, ledgerPath]);
+  const toolGuardPaths = Object.freeze([...new Set([...TOOL_GUARD_PATHS, directCopyToolPath])]);
+
+  return {
+    ok: true,
+    contract: Object.freeze({
+      directCopyToolPath,
+      ledgerPath,
+      toolGuardPaths,
+      generatedFiles,
+      landingOutputPaths,
+    }),
+    problems: [],
+  };
+}
+
+/**
+ * Inspects every output path and each of its ancestor directories inside `realRoot` using `lstatSync`
+ * (without following symlinks) so writes and staging can never follow a symlink outside or inside the repo.
+ */
+function findSymlinkedOutputPaths(realRoot, outputPaths) {
+  const checked = new Set();
+  const missing = new Set();
+  const symlinks = new Set();
+
+  for (const relPath of outputPaths) {
+    const parts = relPath.split('/').filter(Boolean);
+    let current = '';
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      if (symlinks.has(current) || missing.has(current)) break;
+      if (checked.has(current)) continue;
+      checked.add(current);
+      let stat;
+      try {
+        stat = lstatSync(join(realRoot, current));
+      } catch (error) {
+        if (error && error.code === 'ENOENT') {
+          missing.add(current);
+          break;
+        }
+        throw error;
+      }
+      if (stat.isSymbolicLink()) {
+        symlinks.add(current);
+        break;
+      }
+    }
+  }
+
+  return [...symlinks].sort();
+}
+
 /**
  * Checks whether the merge candidate is safe for deterministic catalog regeneration and ledger
- * landing: no catalog source conflicts, no unstaged catalog edits, and no changes to the
- * approved generator/ledger tooling or package dependencies.
+ * landing: no catalog source conflicts, no unstaged catalog edits, no changes to the
+ * approved generator/ledger tooling or package dependencies, and no symlinks on outputs or ancestors.
  */
 export function inspectPreflight({root = DEFAULT_ROOT, base, ours, env} = {}) {
   const realRoot = realpathSync(resolve(root));
@@ -135,18 +268,37 @@ export function inspectPreflight({root = DEFAULT_ROOT, base, ours, env} = {}) {
       root: realRoot,
       baseCommit,
       oursCommit,
+      baseContract: null,
       toolChanges: [],
       catalogConflicts: [],
       unstagedCatalogs: [],
+      outputSymlinks: [],
       problems,
     };
   }
 
-  const guardSet = new Set(TOOL_GUARD_PATHS);
+  const baseInfo = readBaseContract(git, baseCommit);
+  if (!baseInfo.ok || !baseInfo.contract) {
+    return {
+      ok: false,
+      root: realRoot,
+      baseCommit,
+      oursCommit,
+      baseContract: null,
+      toolChanges: [],
+      catalogConflicts: [],
+      unstagedCatalogs: [],
+      outputSymlinks: [],
+      problems: baseInfo.problems,
+    };
+  }
+  const baseContract = baseInfo.contract;
+
+  const guardSet = new Set(baseContract.toolGuardPaths);
   const toolChanges = new Set([
-    ...listDiffPaths(git, ['diff', '--name-only', baseCommit, oursCommit, '--', ...TOOL_GUARD_PATHS]),
-    ...listDiffPaths(git, ['diff', '--name-only', baseCommit, '--', ...TOOL_GUARD_PATHS]),
-    ...listDiffPaths(git, ['diff', '--cached', '--name-only', baseCommit, '--', ...TOOL_GUARD_PATHS]),
+    ...listDiffPaths(git, ['diff', '--name-only', baseCommit, oursCommit, '--', ...baseContract.toolGuardPaths]),
+    ...listDiffPaths(git, ['diff', '--name-only', baseCommit, '--', ...baseContract.toolGuardPaths]),
+    ...listDiffPaths(git, ['diff', '--cached', '--name-only', baseCommit, '--', ...baseContract.toolGuardPaths]),
   ]);
 
   const statusEntries = parsePorcelain(git(['status', '--porcelain=v1', '-z', '--untracked-files=all']));
@@ -173,6 +325,8 @@ export function inspectPreflight({root = DEFAULT_ROOT, base, ours, env} = {}) {
     }
   }
 
+  const outputSymlinks = findSymlinkedOutputPaths(realRoot, baseContract.landingOutputPaths);
+
   const sortedToolChanges = [...toolChanges].sort();
   const sortedCatalogConflicts = [...catalogConflicts].sort();
   const sortedUnstagedCatalogs = [...unstagedCatalogs].sort();
@@ -192,15 +346,22 @@ export function inspectPreflight({root = DEFAULT_ROOT, base, ours, env} = {}) {
       `catalog source files have unstaged or untracked edits (stage resolved JSON first): ${sortedUnstagedCatalogs.join(', ')}`,
     );
   }
+  if (outputSymlinks.length) {
+    problems.push(
+      `output path or ancestor is a symbolic link (refuse to write through symlink): ${outputSymlinks.join(', ')}`,
+    );
+  }
 
   return {
     ok: problems.length === 0,
     root: realRoot,
     baseCommit,
     oursCommit,
+    baseContract,
     toolChanges: sortedToolChanges,
     catalogConflicts: sortedCatalogConflicts,
     unstagedCatalogs: sortedUnstagedCatalogs,
+    outputSymlinks,
     problems,
   };
 }
@@ -228,7 +389,7 @@ export function landI18n({
   }
 
   const preflight = inspectPreflight({root, base, ours, env});
-  if (!preflight.ok) {
+  if (!preflight.ok || !preflight.baseContract) {
     return {
       ok: false,
       stage: 'preflight',
@@ -239,24 +400,25 @@ export function landI18n({
     };
   }
 
-  const {root: realRoot, baseCommit, oursCommit} = preflight;
+  const {root: realRoot, baseCommit, oursCommit, baseContract} = preflight;
+  const directCopyScript = baseContract.directCopyToolPath;
   const landArgs = ['land', '--base', baseCommit, '--ours', oursCommit];
   if (allowManyRaises) landArgs.push('--allow-many-raises');
 
   const plan = check
     ? [
         {name: 'generate:check', script: GENERATE_TOOL_PATH, args: ['--check']},
-        {name: 'direct-copy:land-check', script: DIRECT_COPY_TOOL_PATH, args: [...landArgs, '--check']},
-        {name: 'direct-copy:check', script: DIRECT_COPY_TOOL_PATH, args: ['check']},
-        {name: 'direct-copy:compare-base', script: DIRECT_COPY_TOOL_PATH, args: ['compare-base', baseCommit]},
+        {name: 'direct-copy:land-check', script: directCopyScript, args: [...landArgs, '--check']},
+        {name: 'direct-copy:check', script: directCopyScript, args: ['check']},
+        {name: 'direct-copy:compare-base', script: directCopyScript, args: ['compare-base', baseCommit]},
       ]
     : [
-        {name: 'direct-copy:land', script: DIRECT_COPY_TOOL_PATH, args: landArgs},
+        {name: 'direct-copy:land', script: directCopyScript, args: landArgs},
         {name: 'generate', script: GENERATE_TOOL_PATH, args: []},
         {name: 'generate:check', script: GENERATE_TOOL_PATH, args: ['--check']},
-        {name: 'direct-copy:land-check', script: DIRECT_COPY_TOOL_PATH, args: [...landArgs, '--check']},
-        {name: 'direct-copy:check', script: DIRECT_COPY_TOOL_PATH, args: ['check']},
-        {name: 'direct-copy:compare-base', script: DIRECT_COPY_TOOL_PATH, args: ['compare-base', baseCommit]},
+        {name: 'direct-copy:land-check', script: directCopyScript, args: [...landArgs, '--check']},
+        {name: 'direct-copy:check', script: directCopyScript, args: ['check']},
+        {name: 'direct-copy:compare-base', script: directCopyScript, args: ['compare-base', baseCommit]},
       ];
 
   const steps = [];
@@ -278,9 +440,22 @@ export function landI18n({
 
   let stagedPaths = [];
   if (stage) {
+    const postSymlinks = findSymlinkedOutputPaths(realRoot, baseContract.landingOutputPaths);
+    if (postSymlinks.length) {
+      return {
+        ok: false,
+        stage: 'stage',
+        preflight,
+        steps,
+        stagedPaths: [],
+        problems: [
+          `output path or ancestor became a symbolic link before staging: ${postSymlinks.join(', ')}`,
+        ],
+      };
+    }
     const git = makeGit(realRoot, env);
-    git(['add', '--', ...LANDING_OUTPUT_PATHS]);
-    stagedPaths = [...LANDING_OUTPUT_PATHS];
+    git(['add', '--', ...baseContract.landingOutputPaths]);
+    stagedPaths = [...baseContract.landingOutputPaths];
   }
 
   return {
