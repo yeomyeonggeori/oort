@@ -198,7 +198,7 @@ export function purgeScope<T, E = unknown>(
     deniedAtSeq: null,
     scopeKey: options.scopeKey ?? state.scopeKey,
     scopeEpoch: state.scopeEpoch + 1,
-    session: snapshotSessionStamp(options.session ?? state.session),
+    session: snapshotSessionStamp(options.session),
     issuedSeq: state.issuedSeq,
     settledSeq: state.settledSeq,
     minValidSeq: state.issuedSeq,
@@ -236,7 +236,7 @@ export function beginGuardedQuery<T, E = unknown>(
   readonly ticket: GuardedQueryTicket;
 } {
   const nextScopeKey = options.scopeKey ?? state.scopeKey;
-  const nextSession = snapshotSessionStamp(options.session ?? state.session);
+  const nextSession = snapshotSessionStamp(options.session);
   const boundaryChanged =
     nextScopeKey !== state.scopeKey || !sameSessionStamp(state.session, nextSession);
   const base: GuardedQueryState<T, E> = boundaryChanged
@@ -291,8 +291,7 @@ function checkTicketBoundaries<T, E>(
 ):
   | { readonly ok: true; readonly state: GuardedQueryState<T, E> }
   | { readonly ok: false; readonly result: GuardedQuerySettleResult<T, E> } {
-  const synced =
-    currentSession === undefined ? state : syncGuardedSession(state, currentSession);
+  const synced = syncGuardedSession(state, currentSession);
 
   if (!sameSessionStamp(ticket.session, synced.session)) {
     return {
@@ -560,6 +559,18 @@ export function createGuardedQuery<T, E = unknown>(
     return state;
   };
 
+  const settleFailure = (
+    ticket: GuardedQueryTicket,
+    error: E
+  ): GuardedQuerySettleResult<T, E> => {
+    const result = settleGuardedFailure(state, ticket, error, {
+      deniedStatuses,
+      currentSession: readStamp(),
+    });
+    commit(result.state, true);
+    return result;
+  };
+
   return {
     getState() {
       const synced = syncGuardedSession(state, readStamp());
@@ -594,20 +605,9 @@ export function createGuardedQuery<T, E = unknown>(
       return result;
     },
 
-    fail(ticket, error) {
-      const result = settleGuardedError(state, ticket, error, readStamp());
-      commit(result.state, true);
-      return result;
-    },
+    fail: (ticket, error) => settleFailure(ticket, error),
 
-    settleFailure(ticket, error) {
-      const result = settleGuardedFailure(state, ticket, error, {
-        deniedStatuses,
-        currentSession: readStamp(),
-      });
-      commit(result.state, true);
-      return result;
-    },
+    settleFailure,
 
     purgeScope(nextScopeKey) {
       const next = purgeScope(state, {

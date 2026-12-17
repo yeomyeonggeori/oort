@@ -333,6 +333,160 @@ describe("권한 상실 잠금(deniedAtSeq) — 음성·양성 대조", () => {
     expect(late200.discardReason).toBe("denied_lock");
     expect(late200.state.status).toBe("denied");
   });
+
+  it.each(["fail", "settleFailure", "run"] as const)(
+    "컨트롤러 공개 실패 경로(%s)가 403·404 거절과 일반 500 오류를 구별한다",
+    async (failurePath) => {
+      // 1. 403 · 404 음성 대조: 같은 범위에 두 요청이 떠 있을 때 먼저 발급한 요청의 거절이
+      //    기존 데이터를 비우고 거절 전에 시작한 나머지 200도 denied_lock으로 막는다.
+      for (const deniedStatus of [403, 404] as const) {
+        const query = createGuardedQuery<string>({
+          scopeKey: `secret:${failurePath}:${deniedStatus}`,
+          readSessionStamp: () => STAMP_A,
+        });
+
+        await query.run(async () => "secret-payload");
+        expect(query.getState()).toMatchObject({ status: "granted", data: "secret-payload" });
+
+        if (failurePath === "run") {
+          const d1 = createDeferred<string>();
+          const d2 = createDeferred<string>();
+          const p1 = query.run(() => d1.promise);
+          const p2 = query.run(() => d2.promise);
+
+          d1.reject(new ApiError(deniedStatus, `http ${deniedStatus}`));
+          const deniedRes = await p1;
+          expect(deniedRes.applied).toBe(true);
+          expect(deniedRes.discardReason).toBeNull();
+          expect(query.getState()).toMatchObject({
+            status: "denied",
+            data: undefined,
+            deniedStatus,
+            fetching: false,
+          });
+          const lockedAt = query.getState().deniedAtSeq;
+          expect(lockedAt).not.toBeNull();
+
+          d2.resolve("pre-denial-200");
+          const stale200 = await p2;
+          expect(stale200.applied).toBe(false);
+          expect(stale200.discardReason).toBe("denied_lock");
+          expect(query.getState()).toMatchObject({
+            status: "denied",
+            data: undefined,
+            deniedStatus,
+            deniedAtSeq: lockedAt,
+          });
+        } else {
+          const t1 = query.begin();
+          const t2 = query.begin();
+          const deniedRes = query[failurePath](
+            t1,
+            new ApiError(deniedStatus, `http ${deniedStatus}`)
+          );
+          expect(deniedRes.applied).toBe(true);
+          expect(deniedRes.discardReason).toBeNull();
+          expect(query.getState()).toMatchObject({
+            status: "denied",
+            data: undefined,
+            deniedStatus,
+            deniedAtSeq: t2.seq,
+            fetching: false,
+          });
+
+          const stale200 = query.succeed(t2, "pre-denial-200");
+          expect(stale200.applied).toBe(false);
+          expect(stale200.discardReason).toBe("denied_lock");
+          expect(query.getState()).toMatchObject({
+            status: "denied",
+            data: undefined,
+            deniedStatus,
+            deniedAtSeq: t2.seq,
+          });
+        }
+      }
+
+      // 2. 일반 500 대조 A: 두 요청이 떠 있을 때 앞선 요청의 500은 거절 잠금 없이 stale_seq로 폐기되고 뒤 200이 적용된다.
+      const concurrent500 = createGuardedQuery<string>({
+        scopeKey: `concurrent500:${failurePath}`,
+        readSessionStamp: () => STAMP_A,
+      });
+      await concurrent500.run(async () => "initial-data");
+
+      if (failurePath === "run") {
+        const d1 = createDeferred<string>();
+        const d2 = createDeferred<string>();
+        const p1 = concurrent500.run(() => d1.promise);
+        const p2 = concurrent500.run(() => d2.promise);
+
+        d1.reject(new ApiError(500, "internal"));
+        const errRes = await p1;
+        expect(errRes.applied).toBe(false);
+        expect(errRes.discardReason).toBe("stale_seq");
+        expect(concurrent500.getState()).toMatchObject({
+          status: "granted",
+          data: "initial-data",
+          deniedStatus: null,
+          deniedAtSeq: null,
+          fetching: true,
+        });
+
+        d2.resolve("fresh-after-500");
+        const okRes = await p2;
+        expect(okRes.applied).toBe(true);
+        expect(concurrent500.getState()).toMatchObject({
+          status: "granted",
+          data: "fresh-after-500",
+          fetching: false,
+        });
+      } else {
+        const t1 = concurrent500.begin();
+        const t2 = concurrent500.begin();
+        const errRes = concurrent500[failurePath](t1, new ApiError(500, "internal"));
+        expect(errRes.applied).toBe(false);
+        expect(errRes.discardReason).toBe("stale_seq");
+        expect(concurrent500.getState()).toMatchObject({
+          status: "granted",
+          data: "initial-data",
+          deniedStatus: null,
+          deniedAtSeq: null,
+          fetching: true,
+        });
+
+        const okRes = concurrent500.succeed(t2, "fresh-after-500");
+        expect(okRes.applied).toBe(true);
+        expect(concurrent500.getState()).toMatchObject({
+          status: "granted",
+          data: "fresh-after-500",
+          fetching: false,
+        });
+      }
+
+      // 3. 일반 500 대조 B: 최신 단일 요청의 500은 denied가 아니라 error 상태로 전이한다.
+      const single500 = createGuardedQuery<string>({
+        scopeKey: `single500:${failurePath}`,
+        readSessionStamp: () => STAMP_A,
+      });
+      await single500.run(async () => "initial-data");
+      const err500 = new ApiError(500, "internal");
+      const singleRes =
+        failurePath === "run"
+          ? await single500.run(async () => {
+              throw err500;
+            })
+          : single500[failurePath](single500.begin(), err500);
+      expect(singleRes.applied).toBe(true);
+      expect(singleRes.discardReason).toBeNull();
+      expect(single500.getState()).toMatchObject({
+        status: "error",
+        data: undefined,
+        error: err500,
+        deniedStatus: null,
+        deniedAtSeq: null,
+        fetching: false,
+      });
+    }
+  );
 });
 
 describe("늦은 응답 · 필터/범위 전환 폐기 — 음성·양성 대조", () => {
@@ -476,9 +630,14 @@ describe("세션 경계(sessionStamp: epoch · member · server)와 purgeScope �
       expect(sameSessionStamp(STAMP_A, testCase.next)).toBe(false);
 
       const s0 = initialGuardedQueryState({ scopeKey: "inbox", session: STAMP_A });
-      const b1 = beginGuardedQuery<string>(s0);
-      const granted = settleGuardedSuccess(b1.state, b1.ticket, "session-a-secret").state;
-      const b2 = beginGuardedQuery(granted);
+      const b1 = beginGuardedQuery<string>(s0, { session: STAMP_A });
+      const granted = settleGuardedSuccess(
+        b1.state,
+        b1.ticket,
+        "session-a-secret",
+        STAMP_A
+      ).state;
+      const b2 = beginGuardedQuery(granted, { session: STAMP_A });
 
       // 200 · 403 · 500 모두 폐기되고, 상태는 새 세션의 checking(빈 데이터)으로 초기화된다.
       const res200 = settleGuardedSuccess(b2.state, b2.ticket, "late-a-200", testCase.next);
@@ -507,10 +666,85 @@ describe("세션 경계(sessionStamp: epoch · member · server)와 purgeScope �
     const sameCopy: GuardedSessionStamp = { ...STAMP_A };
     expect(sameSessionStamp(STAMP_A, sameCopy)).toBe(true);
     const s0 = initialGuardedQueryState({ scopeKey: "inbox", session: STAMP_A });
-    const b1 = beginGuardedQuery<string>(s0);
+    const b1 = beginGuardedQuery<string>(s0, { session: STAMP_A });
     const ok = settleGuardedSuccess(b1.state, b1.ticket, "still-same-session", sameCopy);
     expect(ok.applied).toBe(true);
     expect(ok.state).toMatchObject({ status: "granted", data: "still-same-session" });
+  });
+
+  it("순수 함수 기본 호출(세션 인자 생략)에서도 세대가 바뀌면 옛 응답을 버리고, 그대로면 받는다", () => {
+    installHostSession({
+      memberId: "m-default",
+      workspaceId: "ws-default",
+      server: "https://default.test",
+    });
+
+    // 양성 대조: 세대가 그대로인 기본 호출은 정상적으로 granted가 된다.
+    const s0 = initialGuardedQueryState({ scopeKey: "inbox" });
+    const b1 = beginGuardedQuery<string>(s0);
+    const sameEpoch = settleGuardedSuccess(b1.state, b1.ticket, "same-epoch-data");
+    expect(sameEpoch.applied).toBe(true);
+    expect(sameEpoch.discardReason).toBeNull();
+    expect(sameEpoch.state).toMatchObject({
+      status: "granted",
+      data: "same-epoch-data",
+      fetching: false,
+    });
+
+    // 음성 대조(응답 시점): 요청 시작 뒤 세대가 바뀌면 세션 인자를 생략한 settle 호출이 옛 응답을 모두 버린다.
+    const b2 = beginGuardedQuery(sameEpoch.state);
+    nextSessionEpoch();
+
+    const stale200 = settleGuardedSuccess(b2.state, b2.ticket, "stale-epoch-200");
+    expect(stale200.applied).toBe(false);
+    expect(stale200.discardReason).toBe("session_mismatch");
+    expect(stale200.state).toMatchObject({
+      status: "checking",
+      data: undefined,
+      fetching: false,
+    });
+    expect(stale200.state.session.epoch).toBe(b2.ticket.session.epoch + 1);
+
+    const stale403 = settleGuardedDenied(b2.state, b2.ticket, 403);
+    expect(stale403.applied).toBe(false);
+    expect(stale403.discardReason).toBe("session_mismatch");
+    expect(stale403.state).toMatchObject({ status: "checking", data: undefined });
+
+    const stale500 = settleGuardedError(b2.state, b2.ticket, new ApiError(500, "old-err"));
+    expect(stale500.applied).toBe(false);
+    expect(stale500.discardReason).toBe("session_mismatch");
+    expect(stale500.state).toMatchObject({ status: "checking", data: undefined });
+
+    const staleFailure = settleGuardedFailure(
+      b2.state,
+      b2.ticket,
+      new ApiError(403, "old-403")
+    );
+    expect(staleFailure.applied).toBe(false);
+    expect(staleFailure.discardReason).toBe("session_mismatch");
+    expect(staleFailure.state).toMatchObject({ status: "checking", data: undefined });
+
+    // 음성 대조(시작 시점): 세대가 바뀐 뒤 세션 인자를 생략한 beginGuardedQuery는 기존 데이터를 비우고 새 세대 티켓을 발급한다.
+    const b3 = beginGuardedQuery(sameEpoch.state);
+    expect(b3.state).toMatchObject({
+      status: "checking",
+      data: undefined,
+      fetching: true,
+    });
+    expect(b3.ticket.session.epoch).toBe(sameEpoch.state.session.epoch + 1);
+
+    const purged = purgeScope(sameEpoch.state);
+    expect(purged.session.epoch).toBe(sameEpoch.state.session.epoch + 1);
+
+    // 양성 대조: 새 세대에서 기본 호출로 시작한 요청의 200은 정상 적용된다.
+    const fresh = settleGuardedSuccess(b3.state, b3.ticket, "new-epoch-data");
+    expect(fresh.applied).toBe(true);
+    expect(fresh.discardReason).toBeNull();
+    expect(fresh.state).toMatchObject({
+      status: "granted",
+      data: "new-epoch-data",
+      fetching: false,
+    });
   });
 
   it("실제 코어 sessionStamp() · nextSessionEpoch()와 연동해 세션 전환·재로그인 응답을 차단한다", async () => {
