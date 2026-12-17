@@ -7,6 +7,7 @@ import {
   hasConflictMarkers,
   parsePorcelain,
 } from './tooling/land.mjs';
+import {COMPLETE_LOCALES, DRAFT_LOCALES} from './tooling/generate.mjs';
 import {LEDGER_PATH, type Ledger} from './tooling/direct-copy.mjs';
 import {withLandingFixture} from './tooling/landing-fixture.mjs';
 
@@ -473,6 +474,139 @@ describe('i18n catalog restoration and direct-copy ledger landing (#7576)', () =
       expect(ctx.read(`${GENERATED_DIR}/messages/beta.ts`)).toContain('"beta.surface.note"');
       const checkRes = ctx.runLand({base: commonBase, ours: betaHead, check: true});
       expect(checkRes.ok, checkRes.problems.join('\n')).toBe(true);
+    });
+  });
+
+  it('prunes and stages only owned removed fragments while preserving unrelated tracked and untracked files inside generated/ (#7612)', () => {
+    withLandingFixture(ctx => {
+      const allLocales = [...COMPLETE_LOCALES, ...DRAFT_LOCALES];
+      const trackedNote = `${GENERATED_DIR}/notes.md`;
+      const trackedManual = `${GENERATED_DIR}/en-US/manual.ts`;
+      const trackedDeleted = `${GENERATED_DIR}/messages/keepDeleted.ts`;
+      const trackedStaged = `${GENERATED_DIR}/en-US/stagedManual.ts`;
+      const untrackedNote = `${GENERATED_DIR}/untracked-note.md`;
+      const untrackedLocaleScratch = `${GENERATED_DIR}/en-US/untrackedScratch.ts`;
+      const untrackedMessagesScratch = `${GENERATED_DIR}/messages/untrackedScratch.ts`;
+      const legacyFragments = [
+        ...allLocales.map(locale => `${GENERATED_DIR}/${locale}/legacy.ts`),
+        `${GENERATED_DIR}/messages/legacy.ts`,
+      ];
+
+      // Anchor commit with a generated feature (`legacy`) plus unrelated tracked files inside generated/.
+      ctx.git('checkout', '-qb', 'owned-base', ctx.u0);
+      const initialLegacyCatalogs = Object.fromEntries(
+        allLocales.map(locale => [
+          `${CATALOG_DIR}/${locale}/legacy.json`,
+          `${JSON.stringify({'legacy.surface.title': locale === 'ko-KR' ? '옛 기능' : `Legacy v1 (${locale})`}, null, 2)}\n`,
+        ]),
+      );
+      ctx.write({
+        ...initialLegacyCatalogs,
+        [trackedNote]: 'tracked memo v1\n',
+        [trackedManual]: 'export const manual = 1;\n',
+        [trackedDeleted]: 'export const keepDeleted = 1;\n',
+        [trackedStaged]: 'export const stagedManual = 1;\n',
+      });
+      ctx.runGenerate();
+      ctx.git('add', '-A');
+      ctx.git('commit', '-qm', 'base: register legacy and unrelated tracked files in generated/');
+      const anchorWithLegacy = ctx.git('rev-parse', 'HEAD');
+
+      // Branch removes `legacy` (without adding a similarly sized file that Git rename-detection could pair with legacy.ts).
+      ctx.git('checkout', '-qb', 'drop-legacy', anchorWithLegacy);
+      ctx.git('rm', '-q', ...allLocales.map(locale => `${CATALOG_DIR}/${locale}/legacy.json`));
+      ctx.runGenerate();
+      ctx.git('add', '-A');
+      ctx.git('commit', '-qm', 'drop-legacy: remove legacy');
+      const oursDropLegacy = ctx.git('rev-parse', 'HEAD');
+
+      // Base updates `legacy` across all 7 locales and adds `alpha` so merging creates real conflicts on entrypoints and all 8 legacy.ts fragments.
+      ctx.git('checkout', '-q', 'owned-base');
+      const updatedLegacyCatalogs = Object.fromEntries(
+        allLocales.map(locale => [
+          `${CATALOG_DIR}/${locale}/legacy.json`,
+          `${JSON.stringify({
+            'legacy.surface.title': locale === 'ko-KR' ? '옛 기능 v2' : `Legacy v2 (${locale})`,
+            ...(locale === 'en-US' || locale === 'ko-KR'
+              ? {'legacy.surface.extra': locale === 'ko-KR' ? '추가 문구' : 'Extra copy'}
+              : {}),
+          }, null, 2)}\n`,
+        ]),
+      );
+      ctx.write({
+        ...updatedLegacyCatalogs,
+        ...ctx.featureCatalogFiles('alpha', {'alpha.surface.title': 'Alpha'}, {'alpha.surface.title': '알파'}),
+      });
+      ctx.runGenerate();
+      ctx.git('add', '-A');
+      ctx.git('commit', '-qm', 'owned-base: update legacy and add alpha');
+      const baseWithLegacy = ctx.git('rev-parse', 'HEAD');
+
+      const merge = ctx.startMerge(oursDropLegacy);
+      expect(merge.statusCode).not.toBe(0);
+      // Resolve source catalog conflict by removing legacy.json across all locales (leaving legacy.ts on disk + unmerged).
+      ctx.git('rm', '-qf', ...allLocales.map(locale => `${CATALOG_DIR}/${locale}/legacy.json`));
+      expect(ctx.exists(`${GENERATED_DIR}/en-US/legacy.ts`)).toBe(true);
+      // Remove one owned unmerged fragment from disk beforehand to verify Git-blob ownership fallback as well.
+      ctx.remove(`${GENERATED_DIR}/fr-FR/legacy.ts`);
+
+      // Put unrelated tracked edits/deletions/staged changes and untracked files inside generated/.
+      ctx.write({
+        [trackedNote]: 'tracked memo edited unstaged\n',
+        [trackedManual]: 'export const manual = 2;\n',
+        [trackedStaged]: 'export const stagedManual = 2;\n',
+        [untrackedNote]: 'untracked memo\n',
+        [untrackedLocaleScratch]: 'export const scratch = true;\n',
+        [untrackedMessagesScratch]: 'export const scratch = true;\n',
+      });
+      ctx.git('add', '--', trackedStaged);
+      ctx.write({[trackedStaged]: 'export const stagedManual = 3;\n'});
+      ctx.remove(trackedDeleted);
+
+      const res = ctx.runLand({base: baseWithLegacy, ours: oursDropLegacy, stage: true});
+      expect(res.ok, res.problems.join('\n')).toBe(true);
+
+      // All 8 owned removed fragments were deleted on disk and staged for removal.
+      const statusAfter = parsePorcelain(ctx.git('status', '--porcelain=v1', '-z', '--untracked-files=all'));
+      for (const fragment of legacyFragments) {
+        expect(res.stagedPaths, fragment).toContain(fragment);
+        expect(ctx.exists(fragment), fragment).toBe(false);
+        expect(statusAfter, fragment).toContainEqual({x: 'D', y: ' ', code: 'D ', path: fragment});
+      }
+
+      // None of the unrelated tracked or untracked files inside generated/ were deleted or staged.
+      const unrelatedPaths = [
+        trackedNote,
+        trackedManual,
+        trackedDeleted,
+        trackedStaged,
+        untrackedNote,
+        untrackedLocaleScratch,
+        untrackedMessagesScratch,
+      ];
+      for (const relPath of unrelatedPaths) {
+        expect(res.stagedPaths, relPath).not.toContain(relPath);
+        expect(res.preflight.baseContract?.landingOutputPaths, relPath).not.toContain(relPath);
+      }
+      expect(ctx.read(trackedNote)).toBe('tracked memo edited unstaged\n');
+      expect(ctx.read(trackedManual)).toBe('export const manual = 2;\n');
+      expect(ctx.exists(trackedDeleted)).toBe(false);
+      expect(ctx.read(trackedStaged)).toBe('export const stagedManual = 3;\n');
+      expect(ctx.git('show', `:0:${trackedStaged}`)).toBe('export const stagedManual = 2;');
+      expect(ctx.read(untrackedNote)).toBe('untracked memo\n');
+      expect(ctx.read(untrackedLocaleScratch)).toBe('export const scratch = true;\n');
+      expect(ctx.read(untrackedMessagesScratch)).toBe('export const scratch = true;\n');
+
+      expect(statusAfter).toContainEqual({x: ' ', y: 'M', code: ' M', path: trackedNote});
+      expect(statusAfter).toContainEqual({x: ' ', y: 'M', code: ' M', path: trackedManual});
+      expect(statusAfter).toContainEqual({x: ' ', y: 'D', code: ' D', path: trackedDeleted});
+      expect(statusAfter).toContainEqual({x: 'M', y: 'M', code: 'MM', path: trackedStaged});
+      expect(statusAfter).toContainEqual({x: '?', y: '?', code: '??', path: untrackedNote});
+      expect(statusAfter).toContainEqual({x: '?', y: '?', code: '??', path: untrackedLocaleScratch});
+      expect(statusAfter).toContainEqual({x: '?', y: '?', code: '??', path: untrackedMessagesScratch});
+
+      const checkAfter = ctx.runLand({base: baseWithLegacy, ours: oursDropLegacy, check: true});
+      expect(checkAfter.ok, checkAfter.problems.join('\n')).toBe(true);
     });
   });
 

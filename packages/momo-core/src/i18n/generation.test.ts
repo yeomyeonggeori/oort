@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createIntl, createIntlCache } from '@formatjs/intl';
-import { COMPLETE_LOCALES, DRAFT_LOCALES, compileCatalogs, generate } from './tooling/generate.mjs';
+import { COMPLETE_LOCALES, DRAFT_LOCALES, GENERATED_HEADER, compileCatalogs, generate } from './tooling/generate.mjs';
 import {
-  fixture, generatedFileExists, productFeatures, removeLocale, tamperGenerated, writeFeature, writeGeneratedFile,
+  fixture, generatedFileExists, listGeneratedDir, productFeatures, readGeneratedFile, removeFeature, removeLocale,
+  tamperGenerated, writeFeature, writeGeneratedFile,
 } from './tooling/fixtures.mjs';
 import { createMessageService } from './service';
 import { loadMessageCatalog } from './catalogs';
@@ -150,14 +151,113 @@ describe('ICU catalog generation and sabotage fixtures', () => {
       expect(after['messages/alpha.ts']).not.toBe(before['messages/alpha.ts']);
       expect(() => generate({ catalogRoot: root, outputRoot, check: true })).not.toThrow();
 
-      // Leftover removed fragments must fail --check and be pruned by generate().
-      writeGeneratedFile(outputRoot, 'en-US/removed.ts', '// leftover\n');
+      // Leftover removed fragments owned by the generator must fail --check and be pruned by generate().
+      writeGeneratedFile(outputRoot, 'en-US/removed.ts', `${GENERATED_HEADER}\n// leftover\n`);
       expect(() => generate({ catalogRoot: root, outputRoot, check: true })).toThrow(/unexpected fragment.*en-US\/removed\.ts/);
-      writeGeneratedFile(outputRoot, 'messages/removed.ts', '// leftover\n');
+      writeGeneratedFile(outputRoot, 'messages/removed.ts', `${GENERATED_HEADER}\n// leftover\n`);
       generate({ catalogRoot: root, outputRoot });
       expect(generatedFileExists(outputRoot, 'en-US/removed.ts')).toBe(false);
       expect(generatedFileExists(outputRoot, 'messages/removed.ts')).toBe(false);
       expect(() => generate({ catalogRoot: root, outputRoot, check: true })).not.toThrow();
+    });
+  });
+
+  it('prunes only generator-owned feature fragments and preserves unrelated files inside outputRoot (#7612)', () => {
+    fixture((root) => {
+      const outputRoot = `${root}/generated`;
+      const allLocales = [...COMPLETE_LOCALES, ...DRAFT_LOCALES];
+      writeFeature(root, 'en-US', 'alpha.json', { 'alpha.surface.title': 'Alpha' });
+      writeFeature(root, 'ko-KR', 'alpha.json', { 'alpha.surface.title': '알파' });
+      writeFeature(root, 'en-US', 'beta.json', { 'beta.surface.title': 'Beta' });
+      writeFeature(root, 'ko-KR', 'beta.json', { 'beta.surface.title': '베타' });
+      for (const locale of DRAFT_LOCALES) {
+        writeFeature(root, locale, 'alpha.json', {});
+        writeFeature(root, locale, 'beta.json', {});
+      }
+      generate({ catalogRoot: root, outputRoot });
+
+      // Unrelated files inside outputRoot (non-fragment paths, unknown folders, or .ts files without generator header).
+      const unrelatedFiles: Record<string, string> = {
+        'notes.md': 'local memo\n',
+        'en-US/notes.md': 'locale memo\n',
+        'en-US/scratch.ts': 'export const scratch = "keep";\n',
+        'messages/scratch.ts': 'export const scratch = "keep";\n',
+        'backup/alpha.ts': `${GENERATED_HEADER}\nexport const backup = true;\n`,
+        'extra.ts': `${GENERATED_HEADER}\nexport const top = true;\n`,
+      };
+      for (const [relPath, content] of Object.entries(unrelatedFiles)) {
+        writeGeneratedFile(outputRoot, relPath, content);
+      }
+
+      // --check ignores unknown/unowned files inside outputRoot.
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).not.toThrow();
+
+      // Removing beta leaves owned beta.ts fragments, which must fail --check and be pruned on generate().
+      const ownedBetaContent = readGeneratedFile(outputRoot, 'en-US/beta.ts');
+      for (const locale of allLocales) {
+        removeFeature(root, locale, 'beta.json');
+      }
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).toThrow(/Stale generated/);
+
+      generate({ catalogRoot: root, outputRoot });
+      for (const dir of [...allLocales, 'messages']) {
+        expect(generatedFileExists(outputRoot, `${dir}/beta.ts`), `${dir}/beta.ts`).toBe(false);
+      }
+      for (const [relPath, content] of Object.entries(unrelatedFiles)) {
+        expect(generatedFileExists(outputRoot, relPath), relPath).toBe(true);
+        expect(readGeneratedFile(outputRoot, relPath), relPath).toBe(content);
+      }
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).not.toThrow();
+
+      // Reintroducing only an owned leftover fragment must fail --check as unexpected fragment, while unrelated files stay untouched.
+      writeGeneratedFile(outputRoot, 'en-US/beta.ts', ownedBetaContent);
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).toThrow(/unexpected fragment.*en-US\/beta\.ts/);
+      generate({ catalogRoot: root, outputRoot });
+      expect(generatedFileExists(outputRoot, 'en-US/beta.ts')).toBe(false);
+      for (const [relPath, content] of Object.entries(unrelatedFiles)) {
+        expect(generatedFileExists(outputRoot, relPath), relPath).toBe(true);
+        expect(readGeneratedFile(outputRoot, relPath), relPath).toBe(content);
+      }
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).not.toThrow();
+    });
+  });
+
+  it('handles case-only feature rename in a single generate pass and passes --check (#7612)', () => {
+    fixture((root) => {
+      const outputRoot = `${root}/generated`;
+      const allLocales = [...COMPLETE_LOCALES, ...DRAFT_LOCALES];
+      writeFeature(root, 'en-US', 'fooBar.json', { 'fooBar.surface.title': 'Foo Bar' });
+      writeFeature(root, 'ko-KR', 'fooBar.json', { 'fooBar.surface.title': '푸 바' });
+      for (const locale of DRAFT_LOCALES) {
+        writeFeature(root, locale, 'fooBar.json', {});
+      }
+      generate({ catalogRoot: root, outputRoot });
+      for (const dir of [...allLocales, 'messages']) {
+        expect(listGeneratedDir(outputRoot, dir), dir).toContain('fooBar.ts');
+      }
+
+      // Rename feature case-only: fooBar -> foobar across all 7 locales.
+      for (const locale of allLocales) {
+        removeFeature(root, locale, 'fooBar.json');
+      }
+      writeFeature(root, 'en-US', 'foobar.json', { 'foobar.surface.title': 'Foobar' });
+      writeFeature(root, 'ko-KR', 'foobar.json', { 'foobar.surface.title': '푸바' });
+      for (const locale of DRAFT_LOCALES) {
+        writeFeature(root, locale, 'foobar.json', {});
+      }
+
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).toThrow(/Stale generated/);
+
+      // A single generate() pass must recreate the new casing without deleting the newly written fragments.
+      generate({ catalogRoot: root, outputRoot });
+      expect(() => generate({ catalogRoot: root, outputRoot, check: true })).not.toThrow();
+      for (const dir of [...allLocales, 'messages']) {
+        const entries = listGeneratedDir(outputRoot, dir);
+        expect(entries, dir).toContain('foobar.ts');
+        expect(entries, dir).not.toContain('fooBar.ts');
+      }
+      expect(readGeneratedFile(outputRoot, 'en-US/foobar.ts')).toContain('foobar.surface.title');
+      expect(readGeneratedFile(outputRoot, 'messages/foobar.ts')).toContain('foobar.surface.title');
     });
   });
 });

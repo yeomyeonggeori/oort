@@ -238,6 +238,7 @@ export function withLandingFixture(fn) {
       git: (...args) => git(repo, ...args),
       gitTry: (...args) => gitTry(repo, ...args),
       write: files => writeFiles(repo, files),
+      remove: relPath => rmSync(join(repo, relPath), {force: true}),
       read: relPath => readFileSync(join(repo, relPath), 'utf8'),
       exists: relPath => existsSync(join(repo, relPath)),
       replaceWithSymlink: (relPath, target) => {
