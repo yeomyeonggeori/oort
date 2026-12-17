@@ -155,14 +155,11 @@ describe("image lightbox integration contract", () => {
     expect(LIST).toContain("focus-visible:focus-ring");
   });
 
-  it("fills the full viewport (100dvh x 100%) by evicting DialogContent's dialog-panel cap (#7486 r2 H1)", async () => {
-    const dialogSource = readFileSync(new URL("../../design/ui/dialog.tsx", import.meta.url), "utf8");
-    const baseMatch = /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/.exec(dialogSource);
-    const lightboxMatch = /className="(lightbox-panel[^"]*)"/.exec(COMPONENT);
-    expect(baseMatch).not.toBeNull();
-    expect(lightboxMatch).not.toBeNull();
+  it("fills the full viewport (100dvh x 100%) via DialogContent variant=lightbox without dialog-panel cap (#7486 r2 H1 · #7627)", async () => {
+    expect(COMPONENT).toMatch(/<DialogContent[\s\S]{0,120}variant="lightbox"/);
+    const { DIALOG_CONTENT_VARIANT_CLASS } = await import("../../design/ui/dialog");
 
-    const merged = cn(baseMatch![1], lightboxMatch![1]).split(/\s+/).filter(Boolean);
+    const merged = cn(DIALOG_CONTENT_VARIANT_CLASS.lightbox, "gap-0").split(/\s+/).filter(Boolean);
     expect(merged).toContain("lightbox-panel");
     expect(merged).toContain("h-full");
     expect(merged).not.toContain("dialog-panel");

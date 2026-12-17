@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hash, Power, Terminal } from "lucide-react";
 import {
   DIALOG_BODY_MIN_HEIGHT_PX,
+  DIALOG_CONTENT_VARIANT_CLASS,
   Dialog,
   DialogBody,
   DialogContent,
@@ -22,6 +23,7 @@ import {
   restoreDialogOpenerFocus,
   shouldScrollDialogHeader,
   useRestoreFocusOnClose,
+  type DialogContentVariant,
   type DialogFocusTarget,
 } from "./dialog";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
@@ -1431,15 +1433,12 @@ describe("창 폭 · 여백 계산값", () => {
   };
 
   const sheetSources = [
-    ["MessageActions", "src/features/timeline/MessageActions.tsx", /className="((?:[^"]*\s)?safe-area-bottom bottom-0[^"]*)"/],
-    ["EmojiPickerDialog", "src/features/emoji/EmojiPickerDialog.tsx", /className="((?:[^"]*\s)?safe-area-bottom bottom-0[^"]*)"/],
+    ["MessageActions", "src/features/timeline/MessageActions.tsx", /<DialogContent[^>]*variant="sheet"[\s\S]*?className="([^"]*)"/],
+    ["EmojiPickerDialog", "src/features/emoji/EmojiPickerDialog.tsx", /<DialogContent[^>]*variant="sheet"[\s\S]*?className="([^"]*)"/],
   ] as const;
 
   it("가운데 창: 좁은 화면 320 · 390 · 512+32에서 양쪽 16px, 넓은 화면은 512 상한", async () => {
-    const base = classesAfter(
-      readFileSync(DIALOG_SOURCE_PATH, "utf8"),
-      /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/
-    );
+    const base = DIALOG_CONTENT_VARIANT_CLASS.modal.split(/\s+/).filter(Boolean);
     const css = await compileTokensCss(base);
     for (const viewport of [320, 390, 544]) {
       const { width, left } = geometry(css, base, viewport);
@@ -1453,15 +1452,12 @@ describe("창 폭 · 여백 계산값", () => {
     expect(1280 - wide.width).toBeGreaterThan(32 * 2);
   });
 
-  it.each(sheetSources)("아래 시트 %s: 모든 좁은 화면 폭에서 화면 폭을 다 채우고 오른쪽 여백이 0이다", async (_name, file, anchor) => {
-    const sheet = classesAfter(readFileSync(resolve(process.cwd(), file), "utf8"), anchor);
-    expect(sheet).toContain("sheet-panel");
-    const centerBase = classesAfter(
-      readFileSync(DIALOG_SOURCE_PATH, "utf8"),
-      /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/
-    );
-    const merged = cn(centerBase, sheet).split(/\s+/);
+  it.each(sheetSources)("아래 시트 %s: variant=sheet로 dialog-panel-width가 아예 들어가지 않고 모든 좁은 화면 폭을 다 채운다", async (_name, file, anchor) => {
+    const caller = classesAfter(readFileSync(resolve(process.cwd(), file), "utf8"), anchor);
+    const merged = cn(DIALOG_CONTENT_VARIANT_CLASS.sheet, caller).split(/\s+/).filter(Boolean);
+    expect(merged).toContain("sheet-panel");
     expect(merged).not.toContain("dialog-panel-width");
+    expect(merged).not.toContain("max-w-pane-md");
     const css = await compileTokensCss(merged);
     for (const viewport of [320, 390, 428, 768]) {
       const { width, left } = geometry(css, merged, viewport);
@@ -1471,15 +1467,88 @@ describe("창 폭 · 여백 계산값", () => {
     }
   });
 
+  it("전폭 창(variant=full): 320 · 390에서 화면 폭 전체, 넓은 화면은 512 상한 (#7627)", async () => {
+    const fullClasses = DIALOG_CONTENT_VARIANT_CLASS.full.split(/\s+/).filter(Boolean);
+    expect(fullClasses).toContain("dialog-panel-full");
+    expect(fullClasses).not.toContain("dialog-panel-width");
+    const css = await compileTokensCss(fullClasses);
+    for (const viewport of [320, 390]) {
+      const { width, left } = geometry(css, fullClasses, viewport);
+      expect(width).toBe(viewport);
+      expect(left - width / 2).toBe(0);
+      expect(viewport - (left + width / 2)).toBe(0);
+    }
+    expect(geometry(css, fullClasses, 1280).width).toBe(512);
+  });
+
+  it("DialogContent variant 4종(modal · sheet · lightbox · full)은 배타적 클래스를 렌더한다 (#7627)", () => {
+    const cases: Array<{
+      variant?: DialogContentVariant;
+      expectedAttr: DialogContentVariant;
+      mustHave: string[];
+      mustNotHave: string[];
+    }> = [
+      {
+        variant: undefined,
+        expectedAttr: "modal",
+        mustHave: ["dialog-panel", "dialog-panel-width", "max-w-pane-md"],
+        mustNotHave: ["sheet-panel", "lightbox-panel", "dialog-panel-full"],
+      },
+      {
+        variant: "sheet",
+        expectedAttr: "sheet",
+        mustHave: ["dialog-panel", "sheet-panel", "safe-area-bottom", "origin-bottom", "bottom-0", "left-0", "max-w-none"],
+        mustNotHave: ["dialog-panel-width", "lightbox-panel", "dialog-panel-full", "max-w-pane-md", "left-1/2", "-translate-x-1/2"],
+      },
+      {
+        variant: "lightbox",
+        expectedAttr: "lightbox",
+        mustHave: ["lightbox-panel", "left-0", "top-0", "h-full", "max-w-none", "rounded-none", "border-0", "bg-transparent"],
+        mustNotHave: ["dialog-panel", "dialog-panel-width", "sheet-panel", "dialog-panel-full", "max-w-pane-md", "dialog-panel-header-scroll"],
+      },
+      {
+        variant: "full",
+        expectedAttr: "full",
+        mustHave: ["dialog-panel", "dialog-panel-full", "max-w-pane-md"],
+        mustNotHave: ["dialog-panel-width", "sheet-panel", "lightbox-panel"],
+      },
+    ];
+
+    for (const item of cases) {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      mountedHost?.remove();
+      mountedHost = null;
+
+      mount(
+        createElement(
+          Dialog,
+          { open: true },
+          createElement(
+            DialogContent,
+            item.variant ? { variant: item.variant } : {},
+            createElement(DialogTitle, null, item.expectedAttr)
+          )
+        )
+      );
+      const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog.getAttribute("data-dialog-variant")).toBe(item.expectedAttr);
+      const classes = dialog.className.split(/\s+/).filter(Boolean);
+      for (const cls of item.mustHave) {
+        expect(classes, `${item.expectedAttr} must have ${cls}`).toContain(cls);
+      }
+      for (const cls of item.mustNotHave) {
+        expect(classes, `${item.expectedAttr} must not have ${cls}`).not.toContain(cls);
+      }
+    }
+  });
+
   it("채널 멤버 패널(옆 패널 예외): 320 · 390에서 화면 폭 전체, 넓은 화면은 512 상한", async () => {
     const memberPanel = classesAfter(
       readFileSync(resolve(process.cwd(), "src/features/channels/ChannelContextControls.tsx"), "utf8"),
       /className="(dialog-panel-full[^"]*)"/
     );
-    const centerBase = classesAfter(
-      readFileSync(DIALOG_SOURCE_PATH, "utf8"),
-      /"(dialog-panel dialog-panel-width layer-overlay-surface fixed left-1\/2[^"]*)"/
-    );
+    const centerBase = DIALOG_CONTENT_VARIANT_CLASS.modal.split(/\s+/).filter(Boolean);
     const merged = cn(centerBase, memberPanel).split(/\s+/);
     expect(merged).not.toContain("dialog-panel-width");
     expect(merged).toContain("dialog-panel-full");
@@ -1527,7 +1596,7 @@ describe("창 폭 · 여백 계산값", () => {
     }
   });
 
-  it("전체 화면 뷰어(ImageLightbox · DecisionStage): cn()이 dialog-panel과 dialog-panel-width를 모두 제거해 화면 전체(100dvh × 100%)를 채운다 (#7486 r2 H1)", async () => {
+  it("전체 화면 뷰어(ImageLightbox · DecisionStage): variant=lightbox로 dialog-panel과 dialog-panel-width 없이 화면 전체(100dvh × 100%)를 채운다 (#7486 r2 H1 · #7627)", async () => {
     const evaluateHeight = (expression: string, viewportHeight: number): number => {
       const substituted = expression
         .replace(/var\(--spacing-(\d+)\)/g, (_, n: string) => String(px(`spacing-${n}`)))
@@ -1540,14 +1609,13 @@ describe("창 폭 · 여백 계산값", () => {
     };
 
     const fullViewportSources = [
-      ["ImageLightbox", "src/features/attachments/ImageLightbox.tsx", /className="(lightbox-panel[^"]*)"/],
-      ["DecisionStage", "src/features/decisionStage/DecisionStage.tsx", /className="(lightbox-panel[^"]*)"/],
+      ["ImageLightbox", "src/features/attachments/ImageLightbox.tsx", "gap-0"],
+      ["DecisionStage", "src/features/decisionStage/DecisionStage.tsx", undefined],
     ] as const;
 
-    for (const [name, file, anchor] of fullViewportSources) {
-      const callerClasses = classesAfter(readFileSync(resolve(process.cwd(), file), "utf8"), anchor);
-      expect(callerClasses, name).toContain("lightbox-panel");
-      expect(callerClasses, name).toContain("h-full");
+    for (const [name, file, extraClassName] of fullViewportSources) {
+      const src = readFileSync(resolve(process.cwd(), file), "utf8");
+      expect(src, name).toMatch(/<DialogContent[\s\S]{0,120}variant="lightbox"/);
 
       if (mountedRoot) act(() => mountedRoot?.unmount());
       mountedRoot = null;
@@ -1560,7 +1628,7 @@ describe("창 폭 · 여백 계산값", () => {
           { open: true },
           createElement(
             DialogContent,
-            { className: callerClasses.join(" ") },
+            { variant: "lightbox", ...(extraClassName ? { className: extraClassName } : {}) },
             createElement(DialogTitle, null, name)
           )
         )
@@ -1568,8 +1636,7 @@ describe("창 폭 · 여백 계산값", () => {
 
       const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
       const merged = dialog.className.split(/\s+/).filter(Boolean);
-      // 빌드 CSS 순서에서 .dialog-panel이 .lightbox-panel 뒤에 나와도 퇴행하지 않도록
-      // dialog-panel과 dialog-panel-width가 DOM 클래스 목록에서 완전히 빠져 있어야 한다.
+      expect(dialog.getAttribute("data-dialog-variant"), name).toBe("lightbox");
       expect(merged, name).toContain("lightbox-panel");
       expect(merged, name).not.toContain("dialog-panel");
       expect(merged, name).not.toContain("dialog-panel-width");
