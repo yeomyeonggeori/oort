@@ -23,6 +23,7 @@ export interface LandingFixtureContext {
   git: (...args: string[]) => string;
   gitTry: (...args: string[]) => {status: number | null; stdout: string; stderr: string};
   write: (files: Record<string, string>) => void;
+  remove: (relPath: string) => void;
   read: (relPath: string) => string;
   exists: (relPath: string) => boolean;
   replaceWithSymlink: (relPath: string, target: string) => void;

@@ -28,6 +28,8 @@ export const TOOL_GUARD_PATHS = Object.freeze([
 ]);
 
 const LOCALE_NAME = /^[A-Za-z0-9-]+$/;
+const FEATURE_NAME = /^[a-z][a-zA-Z0-9]*$/;
+const compareEn = (a, b) => a.localeCompare(b, 'en');
 
 const UNMERGED_CODES = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 const CONFLICT_MARKER = /^(?:<{7}(?: |$)|={7}$|>{7}(?: |$))/m;
@@ -170,6 +172,11 @@ function readBaseContract(git, baseCommit) {
     problems.push(`invalid locale list in ${baseCommit.slice(0, 12)}:${GENERATE_TOOL_PATH}`);
   }
 
+  const generatedHeader = parseExportedStringConst(generateSource, 'GENERATED_HEADER');
+  if (!generatedHeader) {
+    problems.push(`failed to parse GENERATED_HEADER from ${baseCommit.slice(0, 12)}:${GENERATE_TOOL_PATH}`);
+  }
+
   const ledgerPath = parseExportedStringConst(directCopySource, 'LEDGER_PATH');
   const directCopyToolPath = parseExportedStringConst(directCopySource, 'TOOL_PATH');
   if (!ledgerPath || !isSafeRelativePosixPath(ledgerPath)) {
@@ -183,24 +190,94 @@ function readBaseContract(git, baseCommit) {
     return {ok: false, contract: null, problems};
   }
 
-  const generatedFiles = Object.freeze([
-    ...allLocales.map(locale => `${GENERATED_DIR}/${locale}.ts`),
-    `${GENERATED_DIR}/messages.ts`,
-  ]);
-  const landingOutputPaths = Object.freeze([...generatedFiles, ledgerPath]);
   const toolGuardPaths = Object.freeze([...new Set([...TOOL_GUARD_PATHS, directCopyToolPath])]);
 
   return {
     ok: true,
     contract: Object.freeze({
+      allLocales: Object.freeze(allLocales),
+      generatedHeader,
       directCopyToolPath,
       ledgerPath,
       toolGuardPaths,
-      generatedFiles,
-      landingOutputPaths,
     }),
     problems: [],
   };
+}
+
+function readCatalogFeatures(realRoot) {
+  const dir = join(realRoot, CATALOG_DIR, 'en-US');
+  if (!existsSync(dir)) {
+    return {ok: false, features: [], problems: [`missing en-US catalog directory: ${CATALOG_DIR}/en-US`]};
+  }
+  const files = readdirSync(dir).filter(name => name.endsWith('.json'));
+  const features = [];
+  const problems = [];
+  for (const file of files) {
+    const name = file.slice(0, -5);
+    if (!FEATURE_NAME.test(name)) {
+      problems.push(`invalid en-US feature catalog filename: ${CATALOG_DIR}/en-US/${file}`);
+      continue;
+    }
+    features.push(name);
+  }
+  features.sort(compareEn);
+  return {ok: problems.length === 0, features, problems};
+}
+
+function isGeneratedFragmentPath(relPath, locales) {
+  const parts = relPath.split('/');
+  if (parts.length !== 2) return false;
+  const [dir, file] = parts;
+  if (dir !== 'messages' && !locales.includes(dir)) return false;
+  if (!file.endsWith('.ts')) return false;
+  return FEATURE_NAME.test(file.slice(0, -3));
+}
+
+function hasGeneratedHeader(text, header) {
+  return text.startsWith(`${header}\n`) || text.startsWith(`${header}\r\n`);
+}
+
+function listTrackedGeneratedEntries(git) {
+  const raw = git(['ls-files', '--stage', '-z', '--', GENERATED_DIR]);
+  if (!raw) return [];
+  const byPath = new Map();
+  for (const entry of raw.split('\0')) {
+    if (!entry) continue;
+    const tab = entry.indexOf('\t');
+    if (tab < 0) continue;
+    const [, oid] = entry.slice(0, tab).split(' ');
+    const path = entry.slice(tab + 1);
+    const oids = byPath.get(path) ?? [];
+    if (oid && !oids.includes(oid)) oids.push(oid);
+    byPath.set(path, oids);
+  }
+  return [...byPath.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function hasOwnedGitBlobs(git, oids, generatedHeader) {
+  return oids.length > 0 && oids.every(oid => hasGeneratedHeader(git(['cat-file', 'blob', oid]), generatedHeader));
+}
+
+function isOwnedRemovedFragment(realRoot, git, path, oids, locales, generatedHeader) {
+  if (!path.startsWith(`${GENERATED_DIR}/`)) return false;
+  const relPath = path.slice(GENERATED_DIR.length + 1);
+  if (!isGeneratedFragmentPath(relPath, locales)) return false;
+  if (findSymlinkedOutputPaths(realRoot, [path]).length > 0) {
+    return hasOwnedGitBlobs(git, oids, generatedHeader);
+  }
+  const fullPath = join(realRoot, path);
+  let stat;
+  try {
+    stat = lstatSync(fullPath);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      return hasOwnedGitBlobs(git, oids, generatedHeader);
+    }
+    throw error;
+  }
+  if (!stat.isFile()) return false;
+  return hasGeneratedHeader(readFileSync(fullPath, 'utf8'), generatedHeader);
 }
 
 /**
@@ -292,7 +369,36 @@ export function inspectPreflight({root = DEFAULT_ROOT, base, ours, env} = {}) {
       problems: baseInfo.problems,
     };
   }
-  const baseContract = baseInfo.contract;
+  const rawContract = baseInfo.contract;
+  const featureInfo = readCatalogFeatures(realRoot);
+  if (!featureInfo.ok) {
+    problems.push(...featureInfo.problems);
+  }
+  const generatedFiles = Object.freeze([
+    ...rawContract.allLocales.map(locale => `${GENERATED_DIR}/${locale}.ts`),
+    `${GENERATED_DIR}/messages.ts`,
+    ...rawContract.allLocales.flatMap(locale =>
+      featureInfo.features.map(feature => `${GENERATED_DIR}/${locale}/${feature}.ts`),
+    ),
+    ...featureInfo.features.map(feature => `${GENERATED_DIR}/messages/${feature}.ts`),
+  ]);
+  const generatedSet = new Set(generatedFiles);
+  const removedGeneratedFiles = listTrackedGeneratedEntries(git)
+    .filter(([path, oids]) => !generatedSet.has(path)
+      && isOwnedRemovedFragment(realRoot, git, path, oids, rawContract.allLocales, rawContract.generatedHeader))
+    .map(([path]) => path);
+  const landingOutputPaths = Object.freeze([
+    ...generatedFiles,
+    ...removedGeneratedFiles,
+    rawContract.ledgerPath,
+  ]);
+  const baseContract = Object.freeze({
+    directCopyToolPath: rawContract.directCopyToolPath,
+    ledgerPath: rawContract.ledgerPath,
+    toolGuardPaths: rawContract.toolGuardPaths,
+    generatedFiles,
+    landingOutputPaths,
+  });
 
   const guardSet = new Set(baseContract.toolGuardPaths);
   const toolChanges = new Set([
