@@ -26,7 +26,10 @@ beforeAll(async () => {
 
 const NEW_FEATURE_FILE = "src/features/channels/__synthetic_new_modal__.tsx";
 
-async function lintMomoDialog(code: string, file: string): Promise<string[]> {
+async function lintMomoDialogEntries(
+  code: string,
+  file: string
+): Promise<Array<{ messageId: string; line: number }>> {
   const [result] = await eslint.lintText(code, { filePath: join(WEB_ROOT, file) });
   const fatal = result.messages.filter((m) => m.fatal);
   expect(fatal.map((m) => m.message), "fixture 구문 오류").toEqual([]);
@@ -37,7 +40,18 @@ async function lintMomoDialog(code: string, file: string): Promise<string[]> {
         m.ruleId === "momo/dialog-modal-body" ||
         m.ruleId === "momo/dialog-contract-primitives"
     )
-    .map((m) => m.messageId ?? m.message);
+    .map((m) => ({ messageId: m.messageId ?? m.message, line: m.line }));
+}
+
+async function lintMomoDialog(code: string, file: string): Promise<string[]> {
+  return (await lintMomoDialogEntries(code, file)).map((entry) => entry.messageId);
+}
+
+function lineOf(code: string, needle: string): number {
+  const lines = code.split("\n");
+  const idx = lines.findIndex((line) => line.includes(needle));
+  if (idx === -1) throw new Error(`needle not found: ${needle}`);
+  return idx + 1;
 }
 
 describe("momo/no-raw-dialog-role (#7627)", () => {
@@ -131,6 +145,233 @@ describe("momo/dialog-modal-body (#7627)", () => {
       }\n`;
       expect(await lintMomoDialog(nonModal, NEW_FEATURE_FILE), variant).toEqual([]);
     }
+  });
+
+  it("스코프 격리: 두 함수가 같은 이름 지역 변수를 써도 선언 순서와 무관하게 본문이 빠진 창 위치만 잡는다 (#7627 r1 High)", async () => {
+    const badFirst = `import { DialogBody, DialogContent } from "@/design/ui/dialog";
+export function BadFirst() {
+  const body = <p>일반 문단</p>;
+  return <DialogContent data-testid="bad-first">{body}</DialogContent>;
+}
+export function GoodSecond() {
+  const body = <DialogBody><p>본문</p></DialogBody>;
+  return <DialogContent data-testid="good-second">{body}</DialogContent>;
+}
+`;
+    expect(await lintMomoDialogEntries(badFirst, NEW_FEATURE_FILE)).toEqual([
+      { messageId: "missingDialogBody", line: lineOf(badFirst, 'data-testid="bad-first"') },
+    ]);
+
+    const goodFirst = `import { DialogBody, DialogContent } from "@/design/ui/dialog";
+export function GoodFirst() {
+  const body = <DialogBody><p>본문</p></DialogBody>;
+  return <DialogContent data-testid="good-first">{body}</DialogContent>;
+}
+export function BadSecond() {
+  const body = <p>일반 문단</p>;
+  return <DialogContent data-testid="bad-second">{body}</DialogContent>;
+}
+`;
+    expect(await lintMomoDialogEntries(goodFirst, NEW_FEATURE_FILE)).toEqual([
+      { messageId: "missingDialogBody", line: lineOf(goodFirst, 'data-testid="bad-second"') },
+    ]);
+
+    const shadowed = `import { DialogBody, DialogContent } from "@/design/ui/dialog";
+export function Outer() {
+  const body = <DialogBody><p>바깥</p></DialogBody>;
+  function Inner() {
+    const body = <p>안쪽 가림</p>;
+    return <DialogContent data-testid="shadowed-inner">{body}</DialogContent>;
+  }
+  return (
+    <DialogContent data-testid="outer-ok">
+      {body}
+      <Inner />
+    </DialogContent>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(shadowed, NEW_FEATURE_FILE)).toEqual([
+      { messageId: "missingDialogBody", line: lineOf(shadowed, 'data-testid="shadowed-inner"') },
+    ]);
+  });
+
+  it("중첩 창 격리: 안쪽 DialogContent의 본문은 바깥 창의 본문으로 인정하지 않고 위반한 창 줄을 정확히 잡는다 (#7627 r1 High)", async () => {
+    const outerMissingInnerHasBody = `import { Dialog, DialogBody, DialogContent } from "@/design/ui/dialog";
+export function NestedOuterMissing() {
+  return (
+    <DialogContent data-testid="outer-missing">
+      <p>바깥 창 본문 누락</p>
+      <Dialog open>
+        <DialogContent data-testid="inner-has-body">
+          <DialogBody><p>안쪽 창 본문</p></DialogBody>
+        </DialogContent>
+      </Dialog>
+    </DialogContent>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(outerMissingInnerHasBody, NEW_FEATURE_FILE)).toEqual([
+      {
+        messageId: "missingDialogBody",
+        line: lineOf(outerMissingInnerHasBody, 'data-testid="outer-missing"'),
+      },
+    ]);
+
+    const outerHasBodyInnerMissing = `import { Dialog, DialogBody, DialogContent } from "@/design/ui/dialog";
+export function NestedInnerMissing() {
+  return (
+    <DialogContent data-testid="outer-has-body">
+      <DialogBody><p>바깥 창 본문</p></DialogBody>
+      <Dialog open>
+        <DialogContent data-testid="inner-missing">
+          <p>안쪽 창 본문 누락</p>
+        </DialogContent>
+      </Dialog>
+    </DialogContent>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(outerHasBodyInnerMissing, NEW_FEATURE_FILE)).toEqual([
+      {
+        messageId: "missingDialogBody",
+        line: lineOf(outerHasBodyInnerMissing, 'data-testid="inner-missing"'),
+      },
+    ]);
+
+    const helperReturnsInnerDialog = `import { Dialog, DialogBody, DialogContent } from "@/design/ui/dialog";
+function InnerModal() {
+  return (
+    <Dialog open>
+      <DialogContent data-testid="helper-inner-ok">
+        <DialogBody><p>안쪽 창 본문</p></DialogBody>
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function OuterUsingHelper() {
+  return (
+    <DialogContent data-testid="outer-helper-missing">
+      <p>바깥 창 본문 누락</p>
+      <InnerModal />
+    </DialogContent>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(helperReturnsInnerDialog, NEW_FEATURE_FILE)).toEqual([
+      {
+        messageId: "missingDialogBody",
+        line: lineOf(helperReturnsInnerDialog, 'data-testid="outer-helper-missing"'),
+      },
+    ]);
+  });
+
+  it("양성 대조 유지: 같은 파일의 일반 폼 헬퍼 컴포넌트(MyPersonalKeysSection 패턴) 안 DialogBody는 계속 인정한다 (#7627 r1 High)", async () => {
+    const withLocalForm = `import { DialogBody, DialogContent, DialogHeader } from "@/design/ui/dialog";
+export function Parent() {
+  return (
+    <DialogContent data-testid="parent-with-form">
+      <AgentForm />
+    </DialogContent>
+  );
+}
+function AgentForm() {
+  return (
+    <>
+      <DialogHeader title="에이전트" />
+      <DialogBody><form /></DialogBody>
+    </>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(withLocalForm, NEW_FEATURE_FILE)).toEqual([]);
+
+    const personalKeysPath = "src/features/aiHub/MyPersonalKeysSection.tsx";
+    const personalKeysSrc = readFileSync(join(WEB_ROOT, personalKeysPath), "utf8");
+    expect(await lintMomoDialogEntries(personalKeysSrc, personalKeysPath)).toEqual([]);
+  });
+
+  it("가져오기 선언 연결: 별칭 import · 네임스페이스 import의 DialogContent/DialogBody도 본문 누락을 차단한다 (#7627 r1 Medium)", async () => {
+    const aliasedMissing = `import { DialogContent as ModalBox } from "@/design/ui/dialog";
+export function BadAlias() {
+  return (
+    <ModalBox variant="modal" data-testid="alias-missing">
+      <div>본문 없음</div>
+    </ModalBox>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(aliasedMissing, NEW_FEATURE_FILE)).toEqual([
+      { messageId: "missingDialogBody", line: lineOf(aliasedMissing, 'data-testid="alias-missing"') },
+    ]);
+
+    const aliasedWithBody = `import { DialogContent as ModalBox, DialogBody as ModalBody } from "@/design/ui/dialog";
+export function GoodAlias() {
+  return (
+    <ModalBox variant="modal">
+      <ModalBody><p>내용</p></ModalBody>
+    </ModalBox>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(aliasedWithBody, NEW_FEATURE_FILE)).toEqual([]);
+
+    const aliasedFakeBody = `import { DialogContent as ModalBox } from "@/design/ui/dialog";
+import { DialogBody } from "./unrelatedDialog";
+export function BadFakeBody() {
+  return (
+    <ModalBox variant="modal" data-testid="fake-body">
+      <DialogBody><p>다른 모듈</p></DialogBody>
+    </ModalBox>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(aliasedFakeBody, NEW_FEATURE_FILE)).toEqual([
+      { messageId: "missingDialogBody", line: lineOf(aliasedFakeBody, 'data-testid="fake-body"') },
+    ]);
+
+    const namespaceMissing = `import * as DialogUI from "@/design/ui/dialog";
+export function BadNamespace() {
+  return (
+    <DialogUI.DialogContent variant="modal" data-testid="ns-missing">
+      <div>본문 없음</div>
+    </DialogUI.DialogContent>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(namespaceMissing, NEW_FEATURE_FILE)).toEqual([
+      {
+        messageId: "missingDialogBody",
+        line: lineOf(namespaceMissing, 'data-testid="ns-missing"'),
+      },
+    ]);
+
+    const namespaceWithBody = `import * as DialogUI from "@/design/ui/dialog";
+export function GoodNamespace() {
+  return (
+    <DialogUI.DialogContent variant="modal">
+      <DialogUI.DialogBody><p>내용</p></DialogUI.DialogBody>
+    </DialogUI.DialogContent>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(namespaceWithBody, NEW_FEATURE_FILE)).toEqual([]);
+
+    const relativeAliasMissing = `import { DialogContent as LocalModal } from "../../design/ui/dialog";
+export function BadRelative() {
+  return (
+    <LocalModal data-testid="relative-missing">
+      <div>본문 없음</div>
+    </LocalModal>
+  );
+}
+`;
+    expect(await lintMomoDialogEntries(relativeAliasMissing, NEW_FEATURE_FILE)).toEqual([
+      {
+        messageId: "missingDialogBody",
+        line: lineOf(relativeAliasMissing, 'data-testid="relative-missing"'),
+      },
+    ]);
   });
 });
 

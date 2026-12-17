@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, createElement, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import ts from "typescript";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hash, Power, Terminal } from "lucide-react";
 import {
@@ -1395,8 +1396,9 @@ describe("창 폭 · 여백 계산값", () => {
   };
 
   const declarationsOf = (css: string, className: string): Array<{ prop: string; value: string; at: number }> => {
-    const escaped = className.replace(/[/]/g, "\\\\/");
-    const block = new RegExp(`\\.${escaped.replace(/[-]/g, "\\-")}\\s*\\{([^}]*)\\}`).exec(css);
+    const cssSelector = `.${className.replace(/[[\]:/]/g, "\\$&")}`;
+    const pattern = cssSelector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const block = new RegExp(`${pattern}\\s*\\{([^}]*)\\}`).exec(css);
     if (!block) return [];
     return [...block[1].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((m) => ({
       prop: m[1],
@@ -1423,7 +1425,7 @@ describe("창 폭 · 여백 계산값", () => {
 
   const geometry = (css: string, classes: string[], viewport: number) => {
     const width = winning(css, classes, ["width", "inline-size"]);
-    const maxWidth = winning(css, classes, ["max-width"]);
+    const maxWidth = winning(css, classes, ["max-width", "max-inline-size"]);
     const left = winning(css, classes, ["left"]);
     if (!width || !left) throw new Error("width/left not resolved");
     const rawWidth = evaluate(width.value, viewport);
@@ -1608,14 +1610,79 @@ describe("창 폭 · 여백 계산값", () => {
       return Function(`"use strict"; return (${substituted});`)() as number;
     };
 
+    const readStaticStrings = (expr: ts.Expression): string[] => {
+      if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+        return [expr.text];
+      }
+      if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+        return readStaticStrings(expr.expression);
+      }
+      if (ts.isBinaryExpression(expr) && (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || expr.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+        return readStaticStrings(expr.right);
+      }
+      if (ts.isConditionalExpression(expr)) {
+        return [...readStaticStrings(expr.whenTrue), ...readStaticStrings(expr.whenFalse)];
+      }
+      if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "cn") {
+        return expr.arguments.flatMap((arg) => readStaticStrings(arg));
+      }
+      throw new Error(`DialogContent className expression must be statically readable: ${expr.getText()}`);
+    };
+
+    const readCallerDialogContent = (
+      file: string
+    ): { variant: DialogContentVariant; className: string | undefined } => {
+      const src = readFileSync(resolve(process.cwd(), file), "utf8");
+      const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found: Array<{ variant: DialogContentVariant; className: string | undefined }> = [];
+      const visit = (node: ts.Node) => {
+        if (
+          (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          ts.isIdentifier(node.tagName) &&
+          node.tagName.text === "DialogContent"
+        ) {
+          let variant: DialogContentVariant = "modal";
+          let className: string | undefined;
+          for (const prop of node.attributes.properties) {
+            if (ts.isJsxSpreadAttribute(prop)) {
+              throw new Error(`${file}: DialogContent spread attribute cannot be verified statically`);
+            }
+            if (!ts.isIdentifier(prop.name)) continue;
+            const attrName = prop.name.text;
+            if (attrName === "variant" && prop.initializer) {
+              if (ts.isStringLiteral(prop.initializer)) {
+                variant = prop.initializer.text as DialogContentVariant;
+              } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+                const values = readStaticStrings(prop.initializer.expression);
+                if (values.length !== 1) throw new Error(`${file}: non-static variant`);
+                variant = values[0] as DialogContentVariant;
+              }
+            }
+            if (attrName === "className" && prop.initializer) {
+              if (ts.isStringLiteral(prop.initializer)) {
+                className = prop.initializer.text;
+              } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+                className = readStaticStrings(prop.initializer.expression).join(" ");
+              }
+            }
+          }
+          found.push({ variant, className });
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      expect(found.length, `${file} must render exactly one DialogContent`).toBe(1);
+      return found[0]!;
+    };
+
     const fullViewportSources = [
-      ["ImageLightbox", "src/features/attachments/ImageLightbox.tsx", "gap-0"],
-      ["DecisionStage", "src/features/decisionStage/DecisionStage.tsx", undefined],
+      ["ImageLightbox", "src/features/attachments/ImageLightbox.tsx"],
+      ["DecisionStage", "src/features/decisionStage/DecisionStage.tsx"],
     ] as const;
 
-    for (const [name, file, extraClassName] of fullViewportSources) {
-      const src = readFileSync(resolve(process.cwd(), file), "utf8");
-      expect(src, name).toMatch(/<DialogContent[\s\S]{0,120}variant="lightbox"/);
+    for (const [name, file] of fullViewportSources) {
+      const caller = readCallerDialogContent(file);
+      expect(caller.variant, name).toBe("lightbox");
 
       if (mountedRoot) act(() => mountedRoot?.unmount());
       mountedRoot = null;
@@ -1628,7 +1695,7 @@ describe("창 폭 · 여백 계산값", () => {
           { open: true },
           createElement(
             DialogContent,
-            { variant: "lightbox", ...(extraClassName ? { className: extraClassName } : {}) },
+            { variant: caller.variant, ...(caller.className !== undefined ? { className: caller.className } : {}) },
             createElement(DialogTitle, null, name)
           )
         )
@@ -1646,8 +1713,10 @@ describe("창 폭 · 여백 계산값", () => {
       const css = await compileTokensCss([...merged, "dialog-panel", "dialog-panel-width"]);
       const heightDecl = winning(css, merged, ["height", "block-size"]);
       const maxHeightDecl = winning(css, merged, ["max-height", "max-block-size"]);
+      const maxWidthDecl = winning(css, merged, ["max-width", "max-inline-size"]);
       expect(heightDecl, name).toBeTruthy();
       expect(maxHeightDecl?.value, name).toBe("100dvh");
+      expect(maxWidthDecl?.value, name).toBe("none");
 
       for (const [vw, vh] of [
         [1280, 800],

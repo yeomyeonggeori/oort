@@ -22,12 +22,35 @@
  *    있는지 확인해 이름 변경 시 규칙이 조용히 눈먼 초록이 되지 않게 한다.
  */
 
+import path from "node:path";
+
 const NON_MODAL_VARIANTS = new Set(["sheet", "lightbox", "full"]);
 const RAW_DIALOG_ROLES = new Set(["dialog", "alertdialog"]);
 const REQUIRED_PRIMITIVES = ["DialogContent", "DialogBody"];
+const DIALOG_PRIMITIVE_NAMES = new Set(REQUIRED_PRIMITIVES);
 
-function jsxTagName(opening) {
-  return opening.name?.type === "JSXIdentifier" ? opening.name.name : null;
+function isDialogModuleSource(source, filename) {
+  if (typeof source !== "string") return false;
+  if (/^@\/design\/ui\/dialog(?:\.[jt]sx?)?$/.test(source)) return true;
+  if (source.startsWith(".") && filename) {
+    const resolved = path.resolve(path.dirname(filename), source).replace(/\\/g, "/");
+    return /(?:^|\/)src\/design\/ui\/dialog(?:\.[jt]sx?)?$/.test(resolved);
+  }
+  return false;
+}
+
+function unwrapExpression(node) {
+  let current = node;
+  while (
+    current &&
+    (current.type === "ParenthesizedExpression" ||
+      current.type === "TSAsExpression" ||
+      current.type === "TSSatisfiesExpression" ||
+      current.type === "TSNonNullExpression")
+  ) {
+    current = current.expression;
+  }
+  return current;
 }
 
 function staticStringValue(node) {
@@ -39,10 +62,195 @@ function staticStringValue(node) {
   if (node.type === "JSXExpressionContainer") {
     return staticStringValue(node.expression);
   }
-  if (node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression" || node.type === "ParenthesizedExpression") {
+  if (
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "ParenthesizedExpression"
+  ) {
     return staticStringValue(node.expression);
   }
   return null;
+}
+
+function staticMemberPropertyName(memberExpr) {
+  if (!memberExpr || memberExpr.type !== "MemberExpression") return null;
+  if (!memberExpr.computed && memberExpr.property?.type === "Identifier") {
+    return memberExpr.property.name;
+  }
+  if (memberExpr.computed) {
+    return staticStringValue(memberExpr.property);
+  }
+  return null;
+}
+
+function findObjectPatternPropertyKey(pattern, targetId) {
+  for (const prop of pattern.properties ?? []) {
+    if (prop.type !== "Property") continue;
+    const matchesTarget =
+      prop.value === targetId ||
+      (prop.value?.type === "AssignmentPattern" && prop.value.left === targetId);
+    if (!matchesTarget) continue;
+    if (!prop.computed && prop.key?.type === "Identifier") return prop.key.name;
+    return staticStringValue(prop.key);
+  }
+  return null;
+}
+
+function buildRefToVarMap(sourceCode) {
+  const refToVar = new Map();
+  for (const scope of sourceCode.scopeManager?.scopes ?? []) {
+    for (const ref of scope.references) {
+      if (ref.resolved) {
+        refToVar.set(ref.identifier, ref.resolved);
+      }
+    }
+  }
+  return refToVar;
+}
+
+function resolveExprToDialogNamespace(expr, env, seenVars) {
+  const unwrapped = unwrapExpression(expr);
+  if (!unwrapped || unwrapped.type !== "Identifier") return false;
+  const variable = env.refToVar.get(unwrapped);
+  return resolveVariableToDialogNamespace(variable, env, seenVars);
+}
+
+function resolveVariableToDialogNamespace(variable, env, seenVars) {
+  if (!variable || seenVars.has(variable)) return false;
+  seenVars.add(variable);
+  for (const def of variable.defs ?? []) {
+    if (def.type === "ImportBinding") {
+      const importDecl = def.parent;
+      if (
+        importDecl?.type === "ImportDeclaration" &&
+        importDecl.importKind !== "type" &&
+        def.node?.type === "ImportNamespaceSpecifier" &&
+        isDialogModuleSource(importDecl.source?.value, env.filename)
+      ) {
+        return true;
+      }
+    } else if (
+      def.type === "Variable" &&
+      def.node?.type === "VariableDeclarator" &&
+      def.node.id === def.name &&
+      def.node.init
+    ) {
+      if (resolveExprToDialogNamespace(def.node.init, env, seenVars)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function resolveExprToDialogPrimitive(expr, env, seenVars) {
+  const unwrapped = unwrapExpression(expr);
+  if (!unwrapped) return null;
+  if (unwrapped.type === "Identifier") {
+    const variable = env.refToVar.get(unwrapped);
+    if (variable) return resolveVariableToDialogPrimitive(variable, env, seenVars);
+    return null;
+  }
+  if (unwrapped.type === "MemberExpression") {
+    const propName = staticMemberPropertyName(unwrapped);
+    if (
+      propName &&
+      DIALOG_PRIMITIVE_NAMES.has(propName) &&
+      resolveExprToDialogNamespace(unwrapped.object, env, new Set(seenVars))
+    ) {
+      return propName;
+    }
+  }
+  return null;
+}
+
+function resolveVariableToDialogPrimitive(variable, env, seenVars) {
+  if (!variable || seenVars.has(variable)) return null;
+  seenVars.add(variable);
+  for (const def of variable.defs ?? []) {
+    if (def.type === "ImportBinding") {
+      const importDecl = def.parent;
+      if (
+        importDecl?.type !== "ImportDeclaration" ||
+        importDecl.importKind === "type" ||
+        !isDialogModuleSource(importDecl.source?.value, env.filename)
+      ) {
+        continue;
+      }
+      if (def.node?.type === "ImportSpecifier" && def.node.importKind !== "type") {
+        const imported =
+          def.node.imported?.type === "Identifier"
+            ? def.node.imported.name
+            : typeof def.node.imported?.value === "string"
+              ? def.node.imported.value
+              : null;
+        if (imported && DIALOG_PRIMITIVE_NAMES.has(imported)) {
+          return imported;
+        }
+      }
+    } else if (def.type === "Variable" && def.node?.type === "VariableDeclarator" && def.node.init) {
+      if (def.node.id === def.name) {
+        const found = resolveExprToDialogPrimitive(def.node.init, env, seenVars);
+        if (found) return found;
+      } else if (def.node.id?.type === "ObjectPattern") {
+        const keyName = findObjectPatternPropertyKey(def.node.id, def.name);
+        if (
+          keyName &&
+          DIALOG_PRIMITIVE_NAMES.has(keyName) &&
+          resolveExprToDialogNamespace(def.node.init, env, new Set(seenVars))
+        ) {
+          return keyName;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function resolveJsxOpeningToDialogPrimitive(opening, env) {
+  const nameNode = opening?.name;
+  if (!nameNode) return null;
+  if (nameNode.type === "JSXIdentifier") {
+    const variable = env.refToVar.get(nameNode);
+    if (variable) {
+      return resolveVariableToDialogPrimitive(variable, env, new Set());
+    }
+    return DIALOG_PRIMITIVE_NAMES.has(nameNode.name) ? nameNode.name : null;
+  }
+  if (nameNode.type === "JSXMemberExpression") {
+    if (nameNode.property?.type !== "JSXIdentifier") return null;
+    const propName = nameNode.property.name;
+    if (!DIALOG_PRIMITIVE_NAMES.has(propName)) return null;
+    if (nameNode.object?.type === "JSXIdentifier") {
+      const objVar = env.refToVar.get(nameNode.object);
+      if (objVar && resolveVariableToDialogNamespace(objVar, env, new Set())) {
+        return propName;
+      }
+    }
+  }
+  return null;
+}
+
+function variableBodyTargets(variable) {
+  const targets = [];
+  for (const def of variable.defs ?? []) {
+    if (def.type === "FunctionName" && def.node?.type === "FunctionDeclaration" && def.node.body) {
+      targets.push(def.node.body);
+    } else if (
+      def.type === "Variable" &&
+      def.node?.type === "VariableDeclarator" &&
+      def.node.id === def.name &&
+      def.node.init
+    ) {
+      targets.push(def.node.init);
+    }
+  }
+  for (const ref of variable.references ?? []) {
+    if (ref.isWrite() && ref.writeExpr && !targets.includes(ref.writeExpr)) {
+      targets.push(ref.writeExpr);
+    }
+  }
+  return targets;
 }
 
 function attrOf(opening, name) {
@@ -55,55 +263,59 @@ function attrOf(opening, name) {
 }
 
 /**
- * JSX 자식 트리 안에 `<DialogBody>`가 있는지 재귀 탐색한다.
- * 같은 파일의 `const body = <DialogBody>...</DialogBody>` 별칭과
- * 로컬 헬퍼 컴포넌트(`<AgentForm />` 등)도 최대 2단계 따라간다.
+ * JSX 자식 트리 안에 해당 창의 `<DialogBody>`가 있는지 재귀 탐색한다.
+ * ESLint 스코프 분석이 연결한 실제 선언을 따라가며, 안쪽(중첩) `DialogContent`에 닿으면
+ * 그 아래는 별도 포털 창이므로 내려가지 않는다.
  */
-function subtreeContainsDialogBody(nodes, varInits, fnDecls, seenNames, depth = 0) {
+function subtreeContainsDialogBody(nodes, env, seenVars, depth = 0) {
   if (!nodes || depth > 24) return false;
   const list = Array.isArray(nodes) ? nodes : [nodes];
   for (const node of list) {
     if (!node || typeof node !== "object") continue;
     switch (node.type) {
       case "JSXElement": {
-        const name = jsxTagName(node.openingElement);
-        if (name === "DialogBody") return true;
-        if (name && !seenNames.has(name) && seenNames.size < 4) {
-          const target = fnDecls.get(name) ?? varInits.get(name);
-          if (target) {
-            seenNames.add(name);
-            const found = subtreeContainsDialogBody(target, varInits, fnDecls, seenNames, depth + 1);
-            seenNames.delete(name);
-            if (found) return true;
+        const primitive = resolveJsxOpeningToDialogPrimitive(node.openingElement, env);
+        if (primitive === "DialogBody") return true;
+        if (primitive === "DialogContent") break;
+        if (node.openingElement?.name?.type === "JSXIdentifier") {
+          const targetVar = env.refToVar.get(node.openingElement.name);
+          if (targetVar && !seenVars.has(targetVar) && seenVars.size < 4) {
+            const targets = variableBodyTargets(targetVar);
+            if (targets.length > 0) {
+              seenVars.add(targetVar);
+              const found = subtreeContainsDialogBody(targets, env, seenVars, depth + 1);
+              seenVars.delete(targetVar);
+              if (found) return true;
+            }
           }
         }
-        if (subtreeContainsDialogBody(node.children, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.children, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       }
       case "JSXFragment":
-        if (subtreeContainsDialogBody(node.children, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.children, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "JSXExpressionContainer":
-        if (subtreeContainsDialogBody(node.expression, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.expression, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "ConditionalExpression":
         if (
-          subtreeContainsDialogBody(node.consequent, varInits, fnDecls, seenNames, depth + 1) ||
-          subtreeContainsDialogBody(node.alternate, varInits, fnDecls, seenNames, depth + 1)
+          subtreeContainsDialogBody(node.consequent, env, seenVars, depth + 1) ||
+          subtreeContainsDialogBody(node.alternate, env, seenVars, depth + 1)
         ) {
           return true;
         }
         break;
       case "LogicalExpression":
         if (
-          subtreeContainsDialogBody(node.left, varInits, fnDecls, seenNames, depth + 1) ||
-          subtreeContainsDialogBody(node.right, varInits, fnDecls, seenNames, depth + 1)
+          subtreeContainsDialogBody(node.left, env, seenVars, depth + 1) ||
+          subtreeContainsDialogBody(node.right, env, seenVars, depth + 1)
         ) {
           return true;
         }
@@ -112,57 +324,54 @@ function subtreeContainsDialogBody(nodes, varInits, fnDecls, seenNames, depth = 
       case "TSAsExpression":
       case "TSSatisfiesExpression":
       case "TSNonNullExpression":
-        if (subtreeContainsDialogBody(node.expression, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.expression, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "ArrayExpression":
-        if (subtreeContainsDialogBody(node.elements, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.elements, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "CallExpression":
-        if (subtreeContainsDialogBody(node.arguments, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.arguments, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "ArrowFunctionExpression":
       case "FunctionExpression":
-      case "FunctionDeclaration":
-        if (subtreeContainsDialogBody(node.body, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.body, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "BlockStatement":
-        if (subtreeContainsDialogBody(node.body, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.body, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "IfStatement":
         if (
-          subtreeContainsDialogBody(node.consequent, varInits, fnDecls, seenNames, depth + 1) ||
-          subtreeContainsDialogBody(node.alternate, varInits, fnDecls, seenNames, depth + 1)
+          subtreeContainsDialogBody(node.consequent, env, seenVars, depth + 1) ||
+          subtreeContainsDialogBody(node.alternate, env, seenVars, depth + 1)
         ) {
           return true;
         }
         break;
       case "ReturnStatement":
-        if (subtreeContainsDialogBody(node.argument, varInits, fnDecls, seenNames, depth + 1)) {
+        if (subtreeContainsDialogBody(node.argument, env, seenVars, depth + 1)) {
           return true;
         }
         break;
       case "Identifier": {
-        if (seenNames.size < 4 && !seenNames.has(node.name) && varInits.has(node.name)) {
-          seenNames.add(node.name);
-          const found = subtreeContainsDialogBody(
-            varInits.get(node.name),
-            varInits,
-            fnDecls,
-            seenNames,
-            depth + 1
-          );
-          seenNames.delete(node.name);
-          if (found) return true;
+        const targetVar = env.refToVar.get(node);
+        if (targetVar && !seenVars.has(targetVar) && seenVars.size < 4) {
+          const targets = variableBodyTargets(targetVar);
+          if (targets.length > 0) {
+            seenVars.add(targetVar);
+            const found = subtreeContainsDialogBody(targets, env, seenVars, depth + 1);
+            seenVars.delete(targetVar);
+            if (found) return true;
+          }
         }
         break;
       }
@@ -222,23 +431,17 @@ const dialogModalBodyRule = {
     schema: [],
   },
   create(context) {
-    const varInits = new Map();
-    const fnDecls = new Map();
+    const env = {
+      refToVar: buildRefToVarMap(context.sourceCode),
+      filename: context.filename,
+    };
     const pendingDialogs = [];
 
     return {
-      VariableDeclarator(node) {
-        if (node.id?.type === "Identifier" && node.init) {
-          varInits.set(node.id.name, node.init);
-        }
-      },
-      FunctionDeclaration(node) {
-        if (node.id?.type === "Identifier") {
-          fnDecls.set(node.id.name, node);
-        }
-      },
       JSXElement(node) {
-        if (jsxTagName(node.openingElement) !== "DialogContent") return;
+        if (resolveJsxOpeningToDialogPrimitive(node.openingElement, env) !== "DialogContent") {
+          return;
+        }
         const variantAttr = attrOf(node.openingElement, "variant");
         if (variantAttr) {
           const variantValue = staticStringValue(variantAttr.value);
@@ -248,7 +451,7 @@ const dialogModalBodyRule = {
       },
       "Program:exit"() {
         for (const node of pendingDialogs) {
-          if (!subtreeContainsDialogBody(node.children, varInits, fnDecls, new Set())) {
+          if (!subtreeContainsDialogBody(node.children, env, new Set())) {
             context.report({
               node: node.openingElement,
               messageId: "missingDialogBody",
