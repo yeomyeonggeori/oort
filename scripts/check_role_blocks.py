@@ -342,16 +342,23 @@ def run_check(
     runtime_path: Path,
     migrations_dir: Path | None,
 ) -> tuple[dict[str, object], list[str]]:
-    errors: list[str] = []
-
     if not dev_path.is_file():
         return {}, [f"[FILE_MISSING] dev role SQL not found: {dev_path}"]
     if not runtime_path.is_file():
         return {}, [f"[FILE_MISSING] runtime role SQL not found: {runtime_path}"]
 
-    dev_text = dev_path.read_text(encoding="utf-8")
-    rt_text = runtime_path.read_text(encoding="utf-8")
+    return check_text(
+        dev_path.read_text(encoding="utf-8"),
+        runtime_path.read_text(encoding="utf-8"),
+        migrations_dir,
+    )
 
+
+def check_text(
+    dev_text: str, rt_text: str, migrations_dir: Path | None
+) -> tuple[dict[str, object], list[str]]:
+    """Check both candidates before the assembler writes either file."""
+    errors: list[str] = []
     dev_blocks, dev_parse_errs = extract_marked_blocks(dev_text, "bootstrap_roles.sql")
     rt_blocks, rt_parse_errs = extract_marked_blocks(rt_text, "bootstrap_runtime_roles.sql")
     errors.extend(dev_parse_errs)
