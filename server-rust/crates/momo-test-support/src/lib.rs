@@ -26,6 +26,9 @@ use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 
+mod verified_clone;
+pub use verified_clone::VERIFIED_CLONE_ENV;
+
 const HOMEBREW_PSQL_FALLBACKS: [&str; 2] = [
     "/opt/homebrew/opt/libpq/bin/psql",
     "/usr/local/opt/libpq/bin/psql",
@@ -129,13 +132,24 @@ pub fn apply_schema_and_roles(url: &str) {
 }
 
 /// Apply all migrations (`SeedMode::None`) and `bootstrap_roles.sql` once per test binary.
+///
+/// When [`VERIFIED_CLONE_ENV`] is set by a verified-clone runner, validates the
+/// attestation, input digest, live cluster/OID, and full `schema_migrations`
+/// filename set in a single `psql` invocation instead of probing each file
+/// individually, then still applies `bootstrap_roles.sql`. Any mismatch or
+/// query error panics (fail-closed). When unset, runs `run_migrations` as before.
 pub fn ensure_schema_and_roles() {
     static READY: Mutex<bool> = Mutex::new(false);
     let mut ready = READY.lock().expect("schema lock");
     if *ready {
         return;
     }
-    apply_schema_and_roles(&database_url());
+    let verified = std::env::var(VERIFIED_CLONE_ENV).ok();
+    verified_clone::ensure_schema_and_roles_url(
+        &database_url(),
+        verified.as_deref(),
+        &default_migrations_dir(),
+    );
     *ready = true;
 }
 
@@ -146,35 +160,31 @@ fn required_pg_env(name: &str) -> String {
 /// Apply all migrations (`SeedMode::None`) and `bootstrap_roles.sql` once per test binary,
 /// passing `PGHOST`/`PGPORT`/`PGUSER`/`PGDATABASE` as `psql` flags and `PGPASSWORD` only via
 /// the child environment so passwords never appear in `psql`'s observable `argv`.
+///
+/// Supports the same fail-closed [`VERIFIED_CLONE_ENV`] single-probe check as
+/// [`ensure_schema_and_roles`], additionally asserting that `PGHOST`/`PGPORT`/
+/// `PGUSER`/`PGDATABASE` match `DATABASE_URL` and keeping `PGPASSWORD` out of
+/// `psql`'s argv on both the probe and `bootstrap_roles.sql`.
 pub fn ensure_schema_and_roles_pg_env() {
     static READY: Mutex<bool> = Mutex::new(false);
     let mut ready = READY.lock().expect("schema setup mutex is healthy");
     if *ready {
         return;
     }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(bootstrap_roles_path())
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
+    let pg_env = verified_clone::PgEnvParams {
+        host: required_pg_env("PGHOST"),
+        port: required_pg_env("PGPORT"),
+        user: required_pg_env("PGUSER"),
+        database: required_pg_env("PGDATABASE"),
+        password: required_pg_env("PGPASSWORD"),
+    };
+    let verified = std::env::var(VERIFIED_CLONE_ENV).ok();
+    verified_clone::ensure_schema_and_roles_with_pg_env(
+        &database_url(),
+        &pg_env,
+        verified.as_deref(),
+        &default_migrations_dir(),
+    );
     *ready = true;
 }
 
