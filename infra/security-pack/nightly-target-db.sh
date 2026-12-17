@@ -20,6 +20,7 @@
 #   PGUSER·PGPASSWORD·PGHOST·PGPORT 는 호출자가 이미 export 했다(security_pack.sh export_pg_env).
 # =============================================================================
 set -uo pipefail
+unset MOMO_TEST_VERIFIED_CLONE
 
 err() { echo "[nightly-target-db] $*" >&2; }
 
@@ -69,5 +70,12 @@ until admin "CREATE DATABASE \"$name\" TEMPLATE \"$NIGHTLY_DB_TEMPLATE\""; do
 done
 
 export DATABASE_URL="$(url_for "$name")" PGDATABASE="$name"
+if [ -n "${NIGHTLY_VERIFIED_CLONE_TEMPLATE:-}" ]; then
+  vc_helper="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)/verified-clone.sh"
+  [ -x "$vc_helper" ] || { err "verified-clone 도우미가 없거나 실행 권한이 없어요: $vc_helper"; exit 98; }
+  vc_attest="$(PSQL_BIN="$psql_cmd" "$vc_helper" attest "$(url_for postgres)" "$name" "$NIGHTLY_DB_TEMPLATE" "$NIGHTLY_VERIFIED_CLONE_TEMPLATE")" \
+    || { err "복제 DB 검증 토큰을 만들 수 없어요: $name"; exit 98; }
+  export MOMO_TEST_VERIFIED_CLONE="$vc_attest"
+fi
 "$exe" "$@"
 exit $?
