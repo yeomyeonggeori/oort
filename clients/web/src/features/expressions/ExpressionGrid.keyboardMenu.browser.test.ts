@@ -49,14 +49,26 @@ beforeAll(async () => {
     } }],
   });
   await server.listen();
-  // 첫 page.goto의 8초에 Vite가 하네스와 정적 import를 처음 변환하는 시간까지 들지 않게 한다.
-  await server.transformRequest(`/${HARNESS_ENTRY}`);
-  await server.waitForRequestsIdle();
   console.info(`expression grid keyboard menu: real engines = ${ENGINES.join(", ")}`);
   const address = server.httpServer!.address();
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
   const playwright = await import("playwright");
   for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }), origin: `http://127.0.0.1:${address.port}` });
+
+  // 첫 이동의 8초에 Vite 의존성 묶기와 변환이 들지 않도록 공유 서버를 실제 화면으로 한 번 데운다.
+  const rig = rigs[0]!;
+  const warm = await rig.browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await warm.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
+    await page.goto(`${rig.origin}/__expression-grid-menu`, { waitUntil: "domcontentloaded", timeout: 150_000 });
+    await page.getByTestId("expression-grid").waitFor({ state: "visible", timeout: 150_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await warm.close();
+  }
 }, 180_000);
 
 afterAll(async () => {
