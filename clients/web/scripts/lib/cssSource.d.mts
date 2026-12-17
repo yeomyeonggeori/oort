@@ -2,11 +2,14 @@ export const WEB_ROOT: string;
 export const TOKENS_ENTRY_PATH: string;
 export const SHARED_TOKENS_PATH: string;
 
+export type CssImportKind = "local" | "package" | "external";
+
 export interface ParsedCssImport {
   start: number;
   end: number;
   raw: string;
   specifier: string;
+  kind: CssImportKind;
   local: boolean;
 }
 

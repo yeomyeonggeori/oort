@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { createRequire, isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +18,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const WEB_ROOT = resolve(HERE, "../..");
 export const TOKENS_ENTRY_PATH = resolve(WEB_ROOT, "src/design/tokens.css");
 export const SHARED_TOKENS_PATH = resolve(WEB_ROOT, "src/design/tokens.css");
+const webRequire = createRequire(resolve(WEB_ROOT, "package.json"));
+const EXTERNAL_URL_RE = /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/;
+const PACKAGE_SPECIFIER_RE =
+  /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(?:\/.*)?$/;
 
 function safeCanonicalPath(filePath) {
   const abs = resolve(filePath);
@@ -75,13 +80,42 @@ function scanQuotedString(source, start) {
   return null;
 }
 
-function isLocalImportSpecifier(specifier) {
-  if (!specifier || specifier.startsWith("//")) return false;
-  return (
+function isExternalUrlSpecifier(specifier) {
+  return EXTERNAL_URL_RE.test(specifier);
+}
+
+function isInstalledPackageSpecifier(specifier) {
+  if (!PACKAGE_SPECIFIER_RE.test(specifier)) return false;
+  const pkgRoot = specifier.startsWith("@")
+    ? specifier.split("/").slice(0, 2).join("/")
+    : specifier.split("/", 1)[0];
+  if (isBuiltin(pkgRoot) || isBuiltin(specifier)) return false;
+  try {
+    webRequire.resolve(specifier);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function classifyImportSpecifier(specifier, viaUrl) {
+  if (!specifier || isExternalUrlSpecifier(specifier)) {
+    return { kind: "external", local: false };
+  }
+  if (
     specifier.startsWith("./") ||
     specifier.startsWith("../") ||
     specifier.startsWith("/")
-  );
+  ) {
+    return { kind: "local", local: true };
+  }
+  if (viaUrl) {
+    return { kind: "local", local: true };
+  }
+  if (isInstalledPackageSpecifier(specifier)) {
+    return { kind: "package", local: false };
+  }
+  return { kind: "local", local: true };
 }
 
 function parseImportTarget(statementBody, fromPath) {
@@ -95,7 +129,10 @@ function parseImportTarget(statementBody, fromPath) {
     if (str === null) {
       throw new Error(`Malformed CSS @import string in ${fromPath}`);
     }
-    return { specifier: str.value, afterIndex: str.end };
+    if (!str.value.trim()) {
+      throw new Error(`Empty CSS @import target in ${fromPath}`);
+    }
+    return { specifier: str.value, afterIndex: str.end, viaUrl: false };
   }
   if (statementBody.slice(i, i + 4).toLowerCase() === "url(") {
     i = skipWsAndComments(statementBody, i + 4);
@@ -112,7 +149,10 @@ function parseImportTarget(statementBody, fromPath) {
       if (statementBody[after] !== ")") {
         throw new Error(`Malformed CSS @import url() closing paren in ${fromPath}`);
       }
-      return { specifier: str.value, afterIndex: after + 1 };
+      if (!str.value.trim()) {
+        throw new Error(`Empty CSS @import url() in ${fromPath}`);
+      }
+      return { specifier: str.value, afterIndex: after + 1, viaUrl: true };
     }
     let end = i;
     while (end < statementBody.length && statementBody[end] !== ")") {
@@ -125,7 +165,7 @@ function parseImportTarget(statementBody, fromPath) {
     if (!raw) {
       throw new Error(`Empty CSS @import url() in ${fromPath}`);
     }
-    return { specifier: raw, afterIndex: end + 1 };
+    return { specifier: raw, afterIndex: end + 1, viaUrl: true };
   }
   throw new Error(`Malformed CSS @import target in ${fromPath}: ${statementBody.trim()}`);
 }
@@ -220,8 +260,8 @@ export function parseCssImports(source, fromPath = "<inline>") {
           );
         }
         const body = source.slice(kwEnd, foundSemi);
-        const { specifier, afterIndex } = parseImportTarget(body, fromPath);
-        const local = isLocalImportSpecifier(specifier);
+        const { specifier, afterIndex, viaUrl } = parseImportTarget(body, fromPath);
+        const { kind, local } = classifyImportSpecifier(specifier, viaUrl);
         if (local) {
           const restStart = skipWsAndComments(body, afterIndex);
           if (restStart < body.length) {
@@ -235,6 +275,7 @@ export function parseCssImports(source, fromPath = "<inline>") {
           end: foundSemi + 1,
           raw,
           specifier,
+          kind,
           local,
         });
         i = foundSemi + 1;
@@ -394,16 +435,141 @@ export function readSharedTokensCss(options = {}) {
   return readFileSync(defPath, "utf8");
 }
 
-/** TS/TSX 파일에서 주석을 제외하고 사이드이펙트 `.css` import 경로를 선언 순서대로 추출한다. */
-export function extractTsCssImports(source) {
-  const stripped = source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(?<!:)\/\/.*$/gm, "");
-  const out = [];
-  for (const match of stripped.matchAll(
-    /^\s*import\s+["']([^"']+\.css)["']\s*;?\s*$/gm
-  )) {
-    out.push(match[1]);
+function skipTsWsAndComments(source, index) {
+  let i = index;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f") {
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      if (end < 0) return n;
+      i = end + 2;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "/") {
+      const end = source.indexOf("\n", i + 2);
+      if (end < 0) return n;
+      i = end + 1;
+      continue;
+    }
+    break;
   }
+  return i;
+}
+
+function scanTemplateLiteral(source, start) {
+  let i = start + 1;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === "`") {
+      return i + 1;
+    }
+    if (ch === "$" && source[i + 1] === "{") {
+      i += 2;
+      let depth = 1;
+      while (i < n && depth > 0) {
+        const c = source[i];
+        if (c === "/" && source[i + 1] === "*") {
+          const end = source.indexOf("*/", i + 2);
+          i = end < 0 ? n : end + 2;
+          continue;
+        }
+        if (c === "/" && source[i + 1] === "/") {
+          const end = source.indexOf("\n", i + 2);
+          i = end < 0 ? n : end + 1;
+          continue;
+        }
+        if (c === '"' || c === "'") {
+          const str = scanQuotedString(source, i);
+          i = str ? str.end : i + 1;
+          continue;
+        }
+        if (c === "`") {
+          i = scanTemplateLiteral(source, i);
+          continue;
+        }
+        if (c === "{") depth += 1;
+        else if (c === "}") depth -= 1;
+        i += 1;
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return n;
+}
+
+/** TS/TSX 파일에서 주석·문자열을 제외하고 사이드이펙트 `.css` import 경로를 선언 순서대로 추출한다. */
+export function extractTsCssImports(source) {
+  const out = [];
+  const n = source.length;
+  let i = 0;
+  let prevNonWs = "";
+
+  while (i < n) {
+    const ch = source[i];
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f") {
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      i = end < 0 ? n : end + 2;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "/") {
+      const end = source.indexOf("\n", i + 2);
+      i = end < 0 ? n : end + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const str = scanQuotedString(source, i);
+      i = str ? str.end : i + 1;
+      prevNonWs = ch;
+      continue;
+    }
+    if (ch === "`") {
+      i = scanTemplateLiteral(source, i);
+      prevNonWs = ch;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = i + 1;
+      while (end < n && /[A-Za-z0-9_$]/.test(source[end])) {
+        end += 1;
+      }
+      const ident = source.slice(i, end);
+      if (ident === "import" && prevNonWs !== ".") {
+        const nextIdx = skipTsWsAndComments(source, end);
+        const nextCh = source[nextIdx];
+        if (nextCh === '"' || nextCh === "'") {
+          const str = scanQuotedString(source, nextIdx);
+          if (str) {
+            if (/\.css(?:[?#].*)?$/i.test(str.value)) {
+              out.push(str.value);
+            }
+            i = str.end;
+            prevNonWs = nextCh;
+            continue;
+          }
+        }
+      }
+      prevNonWs = source[end - 1];
+      i = end;
+      continue;
+    }
+    prevNonWs = ch;
+    i += 1;
+  }
+
   return out;
 }
