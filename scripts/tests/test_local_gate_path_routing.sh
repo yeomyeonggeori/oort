@@ -286,6 +286,7 @@ PATH_ROUTING_TABLE=(
   "security pack contract & red proofs (#4241)|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|docs/security/claims.yaml|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|server-rust/crates/momo-db/tests/tenant_catalog_pg.rs|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "trusted policy integrity isolated regression|scripts/verify_policy_integrity.sh|$NEGATIVE_DOC"
   "trusted policy integrity isolated regression|.github/workflows/policy-integrity.yml|$NEGATIVE_DOC"
   "trusted policy integrity isolated regression|scripts/tests/test_policy_integrity_gate.sh|$NEGATIVE_DOC"
