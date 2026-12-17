@@ -11,7 +11,7 @@ import { Loader2 } from "lucide-react";
 import type { LoginResponse } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { ConnectPage } from "@/features/auth/ConnectPage";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 // useBrowserOffline, NOT useOffline: this route renders ABOVE AppShell, so there
@@ -643,10 +643,10 @@ function ConsentBody({
         hint={formatMessage(CLI_CONSENT_PASSWORD_HINT_KEY)}
         error={passwordWrong ? formatMessage(CLI_CONSENT_PASSWORD_WRONG_KEY) : null}
       >
-        <Input
+        <SecretInput
           ref={passwordRef}
           id="cli-consent-password"
-          type="password"
+          revealable={false}
           autoComplete="current-password"
           value={password}
           readOnly={busy}

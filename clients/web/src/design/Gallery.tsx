@@ -110,6 +110,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { ListGroup, ListRow, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import {
   Popover,
@@ -1463,6 +1464,7 @@ function ListboxSelectGallery() {
 }
 
 function GalleryBody() {
+  const formatMessage = useFormatMessage();
   const directory = useMemo(() => makeDirectory([galleryMember()]), []);
   const message = useMemo(() => galleryMessage(), []);
   const chips: ReactionChip[] = useMemo(
@@ -1698,6 +1700,18 @@ function GalleryBody() {
             <Input
               defaultValue={GALLERY_TEXT_FIXTURE}
               aria-label="갤러리 입력"
+              {...controlProps(state)}
+            />
+          </Export>
+        )}
+      </StateRow>
+
+      <StateRow title={formatMessage("settings.teamKey.apiKeyLabel")} states={FIELD_STATES}>
+        {(state) => (
+          <Export name="SecretInput">
+            <SecretInput
+              defaultValue={GALLERY_TEXT_FIXTURE}
+              aria-label={formatMessage("settings.teamKey.apiKeyLabel")}
               {...controlProps(state)}
             />
           </Export>

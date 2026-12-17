@@ -55,6 +55,30 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/design/ui/secret-input.tsx"],
+    plugins: {
+      secret: {
+        rules: {
+          "no-raw-password": {
+            create(context) {
+              const report = (node) => context.report({
+                node,
+                message: "Use SecretInput from @/design/ui/secret-input for password fields.",
+              });
+              return {
+                "JSXAttribute[name.name='type'] Literal[value=/^password$/i]": report,
+                "JSXSpreadAttribute Property[key.name='type'] > Literal[value=/^password$/i]": report,
+                "JSXAttribute[name.name='type'] TemplateElement[value.raw=/^password$/i]": report,
+              };
+            },
+          },
+        },
+      },
+    },
+    rules: { "secret/no-raw-password": "error" },
+  },
+  {
     // 진행·잠금 문법의 전수 규칙 (#4711, 옛 settingsFieldsBusy·rawControlBusySplit 의 그물).
     // `<SaveButton canSave>`·`<ChoiceRadios disabled>` 에 진행 어휘가 접혀 들어오지 않는다.
     // 규칙 정의와 이유는 eslint-rules/busyLockGrammar.js. 시험 파일(.test.tsx)은 뺀다: 진행 중

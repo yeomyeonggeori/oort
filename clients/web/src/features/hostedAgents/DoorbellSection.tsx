@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { useTickingNow } from "@/features/agents/agentWorkingSignal";
@@ -468,10 +469,10 @@ export function DoorbellSection({
               hint={formatMessage("settings.doorbell.secretHint")}
               error={secretError}
             >
-              <Input
+              <SecretInput
                 id={secretFieldId}
                 name="doorbell-secret"
-                type="password"
+                revealable={false}
                 autoComplete="off"
                 spellCheck={false}
                 value={secret}
