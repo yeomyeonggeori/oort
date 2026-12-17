@@ -24,6 +24,7 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 
 const CELL = (name: string) => `[data-testid="expression-grid"] button[aria-label="${name} 메시지에 넣기"]`;
 const MENU = '[role="menu"]';
+const HARNESS_ENTRY = "measure/expressionGridMenu.harness.tsx";
 
 type Rig = { engine: EngineName; browser: Browser; origin: string };
 const rigs: Rig[] = [];
@@ -35,17 +36,22 @@ beforeAll(async () => {
   cacheDir = mkdtempSync(join(tmpdir(), "oort-expression-menu-vite-"));
   server = await createServer({
     cacheDir,
+    // 앱 전체 대신 이 화면에서 쓰는 의존성만 미리 묶는다.
+    optimizeDeps: { entries: [HARNESS_ENTRY] },
     server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     plugins: [{ name: "expression-grid-menu-fixture", configureServer(vite) {
       vite.middlewares.use("/__expression-grid-menu", async (_req, res) => {
         res.setHeader("Content-Type", "text/html");
         res.end(await vite.transformIndexHtml("/__expression-grid-menu", `<!doctype html><html lang="en"><head><style>
           html,body{margin:0}#root{width:420px;margin:24px}
-          </style></head><body><div id="root"></div><script type="module">import {mountExpressionGridMenuHarness} from '/measure/expressionGridMenu.harness.tsx';mountExpressionGridMenuHarness();</script></body></html>`));
+          </style></head><body><div id="root"></div><script type="module">import {mountExpressionGridMenuHarness} from '/${HARNESS_ENTRY}';mountExpressionGridMenuHarness();</script></body></html>`));
       });
     } }],
   });
   await server.listen();
+  // 첫 page.goto의 8초에 Vite가 하네스와 정적 import를 처음 변환하는 시간까지 들지 않게 한다.
+  await server.transformRequest(`/${HARNESS_ENTRY}`);
+  await server.waitForRequestsIdle();
   console.info(`expression grid keyboard menu: real engines = ${ENGINES.join(", ")}`);
   const address = server.httpServer!.address();
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
