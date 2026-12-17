@@ -209,6 +209,209 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 MIXED_ASSERTION_AND_COMPILE = RUST_VALID_RED + "\n" + RUST_COMPILE_ERROR
 
+RUST_ENV_UNWRAP_FAILURE = """\
+running 1 test
+test auth::tests::loads_secret_from_env ... FAILED
+
+failures:
+
+---- auth::tests::loads_secret_from_env stdout ----
+thread 'auth::tests::loads_secret_from_env' panicked at crates/momo-server/src/auth.rs:42:54:
+called `Result::unwrap()` on an `Err` value: NotPresent
+
+failures:
+    auth::tests::loads_secret_from_env
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+RUST_RESULT_ERR_FAILURE = """\
+running 1 test
+test auth::tests::connects_db ... FAILED
+
+failures:
+
+---- auth::tests::connects_db stdout ----
+Error: Custom { kind: ConnectionRefused, error: "postgres unavailable" }
+
+failures:
+    auth::tests::connects_db
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+RUST_NO_ASSERTION_EVIDENCE = """\
+running 1 test
+test auth::tests::crashes_silently ... FAILED
+
+failures:
+    auth::tests::crashes_silently
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+JEST_TYPE_ERROR_WITH_EXPECT_EXCERPT = """\
+FAIL src/features/billing/quota.test.ts
+  ● rejects workspace over quota
+
+    TypeError: Cannot read properties of undefined (reading 'status')
+
+      11 |     const res = checkQuota(101);
+      12 |     expect(res.status).toBe(403);
+         |                ^
+      13 |   });
+
+      at Object.<anonymous> (src/features/billing/quota.test.ts:12:16)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 passed, 3 total
+"""
+
+VITEST_TYPE_ERROR_WITH_EXPECT_EXCERPT = """\
+ RUN  v2.1.8 /repo/clients/web
+
+ ❯ src/features/auth/rateLimit.test.ts (1 test | 1 failed) 12ms
+   × blocks requests above threshold
+     → Cannot read properties of undefined (reading 'status')
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/features/auth/rateLimit.test.ts > blocks requests above threshold
+TypeError: Cannot read properties of undefined (reading 'status')
+ ❯ src/features/auth/rateLimit.test.ts:12:20
+     10|   it('blocks requests above threshold', () => {
+     11|     const res = checkRateLimit(10);
+     12|     expect(res.status).toBe(429);
+       |                    ^
+     13|   });
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+"""
+
+JEST_NO_ASSERTION_EVIDENCE = """\
+FAIL src/features/billing/quota.test.ts
+  ● rejects workspace over quota
+
+    Error: fixture setup crashed
+
+      at Object.<anonymous> (src/features/billing/quota.test.ts:5:11)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+"""
+
+PLAYWRIGHT_FLAKY_PASSED_ON_RETRY = """\
+Running 2 tests using 1 worker
+
+  1) [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts ────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected string: "Too many attempts"
+    Received string: ""
+
+    Retry #1 ────────────────────────────────────────────────────────────────────────
+
+  1 flaky
+    [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts
+  1 passed (4.5s)
+"""
+
+PLAYWRIGHT_TRUNCATED_NO_SUMMARY = """\
+Running 2 tests using 1 worker
+
+  1) [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts ────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected string: "Too many attempts"
+    Received string: ""
+"""
+
+PLAYWRIGHT_FLAKY_PLUS_TYPEERROR_FAIL = """\
+Running 2 tests using 1 worker
+
+  1) [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts ────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected string: "Too many attempts"
+    Received string: ""
+
+    Retry #1 ────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › e2e/quota.spec.ts:8:5 › blocks workspace over quota ────────
+
+    TypeError: Cannot read properties of undefined (reading 'status')
+
+      11 |   const res = await fetchQuota();
+      12 |   expect(res.status).toBe(403);
+         |              ^
+
+  1 failed
+    [chromium] › e2e/quota.spec.ts:8:5 › blocks workspace over quota
+  1 flaky
+    [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts
+"""
+
+
+RUST_VALID_RED_ASSERT_MACRO = """\
+running 1 test
+test auth::tests::requires_rls_context ... FAILED
+
+failures:
+
+---- auth::tests::requires_rls_context stdout ----
+thread 'auth::tests::requires_rls_context' panicked at crates/momo-server/src/auth.rs:95:5:
+assertion failed: ctx.has_workspace_rls()
+
+failures:
+    auth::tests::requires_rls_context
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+RUST_UNLINKED_ASSERTION_WITH_UNWRAP_FAIL = """\
+running 2 tests
+test auth::tests::logs_note ... ok
+test auth::tests::loads_secret_from_env ... FAILED
+
+---- auth::tests::logs_note stdout ----
+thread 'auth::tests::logs_note' panicked at crates/momo-server/src/auth.rs:12:5:
+assertion failed: false
+
+failures:
+
+---- auth::tests::loads_secret_from_env stdout ----
+thread 'auth::tests::loads_secret_from_env' panicked at crates/momo-server/src/auth.rs:42:54:
+called `Result::unwrap()` on an `Err` value: NotPresent
+
+failures:
+    auth::tests::loads_secret_from_env
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+PLAYWRIGHT_FLAKY_ONLY = """\
+Running 1 test using 1 worker
+
+  1) [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts ────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected string: "Too many attempts"
+    Received string: ""
+
+    Retry #1 ────────────────────────────────────────────────────────────────────────
+
+  1 flaky
+    [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts
+"""
+
 
 class SpecTestRedTest(unittest.TestCase):
     def run_checker(self, log_text: str, *extra_args: str) -> tuple[int, dict]:
@@ -228,6 +431,7 @@ class SpecTestRedTest(unittest.TestCase):
             ("jest", JEST_VALID_RED),
             ("playwright", PLAYWRIGHT_VALID_RED),
             ("cargo", RUST_VALID_RED),
+            ("cargo", RUST_VALID_RED_ASSERT_MACRO),
         ]
         for expected_runner, log in cases:
             with self.subTest(runner=expected_runner):
@@ -296,6 +500,43 @@ class SpecTestRedTest(unittest.TestCase):
                 capture_output=True,
             )
             self.assertEqual(missing.returncode, 2)
+
+    def test_pre_assertion_errors_and_missing_assertion_evidence_rejected(self):
+        cases = [
+            ("rust_env_unwrap", RUST_ENV_UNWRAP_FAILURE, "cargo"),
+            ("rust_result_err", RUST_RESULT_ERR_FAILURE, "cargo"),
+            ("rust_no_assertion_evidence", RUST_NO_ASSERTION_EVIDENCE, "cargo"),
+            ("rust_unlinked_assertion_with_unwrap_fail", RUST_UNLINKED_ASSERTION_WITH_UNWRAP_FAIL, "cargo"),
+            ("jest_type_error_with_expect_excerpt", JEST_TYPE_ERROR_WITH_EXPECT_EXCERPT, "jest"),
+            ("vitest_type_error_with_expect_excerpt", VITEST_TYPE_ERROR_WITH_EXPECT_EXCERPT, "vitest"),
+            ("jest_no_assertion_evidence", JEST_NO_ASSERTION_EVIDENCE, "jest"),
+            ("playwright_flaky_plus_typeerror_fail", PLAYWRIGHT_FLAKY_PLUS_TYPEERROR_FAIL, "playwright"),
+        ]
+        for label, log, expected_runner in cases:
+            with self.subTest(case=label):
+                code, payload = self.run_checker(log)
+                self.assertEqual(code, 1, payload)
+                self.assertFalse(payload["valid_red"], payload)
+                self.assertEqual(payload["verdict"], "INVALID_FAILURE", payload)
+                self.assertEqual(payload["runner"], expected_runner, payload)
+                self.assertGreaterEqual(payload["failed_tests"], 1, payload)
+                self.assertIn("missing_assertion_evidence", payload["invalid_reasons"], payload)
+
+    def test_playwright_flaky_and_truncated_logs_rejected(self):
+        cases = [
+            ("playwright_flaky_passed_on_retry", PLAYWRIGHT_FLAKY_PASSED_ON_RETRY, "playwright_flaky_without_failure"),
+            ("playwright_flaky_only", PLAYWRIGHT_FLAKY_ONLY, "playwright_flaky_without_failure"),
+            ("playwright_truncated_no_summary", PLAYWRIGHT_TRUNCATED_NO_SUMMARY, "missing_playwright_final_summary"),
+        ]
+        for label, log, expected_reason in cases:
+            with self.subTest(case=label):
+                code, payload = self.run_checker(log)
+                self.assertEqual(code, 1, payload)
+                self.assertFalse(payload["valid_red"], payload)
+                self.assertEqual(payload["verdict"], "INVALID_FAILURE", payload)
+                self.assertEqual(payload["runner"], "playwright", payload)
+                self.assertEqual(payload["failed_tests"], 0, payload)
+                self.assertIn(expected_reason, payload["invalid_reasons"], payload)
 
 
 if __name__ == "__main__":

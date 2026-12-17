@@ -72,35 +72,190 @@ JEST_DETECT = re.compile(
     r"^\s*FAIL\s+\S+\.(?:test|spec)\.[jt]sx?$)", re.M)
 
 # Assertion / failure evidence patterns per runner
+CODE_FRAME_LINE = re.compile(r"^\s*(?:>\s*)?\d+\s*\|.*$|^\s*\|\s*[\^~].*$|^\s*\|$")
+JS_STACK_LINE = re.compile(r"^\s*(?:at\s+|❯\s+).*$")
+NON_ASSERTION_JS_ERROR = re.compile(
+    r"^\s*(?:(?:TypeError|RangeError|ReferenceError|SyntaxError|URIError|EvalError|AggregateError):"
+    r"|Error:(?!\s*(?:expect\(|Timed out \d+ms waiting for expect\()))"
+)
+
 RUST_SUMMARY_FAILED = re.compile(
     r"^test result: FAILED\.\s+(\d+)\s+passed;\s+(\d+)\s+failed;", re.M)
 RUST_SUMMARY_OK = re.compile(
     r"^test result: ok\.\s+(\d+)\s+passed;\s+0\s+failed;", re.M)
 RUST_CASE_FAILED = re.compile(r"^test\s+(\S+)\s+\.\.\.\s+FAILED$", re.M)
-RUST_ASSERTION = re.compile(
-    r"(?:assertion .*failed|assertion failed:|panicked at\b|"
-    r"(?:^\s*left:\s+.+\n\s*right:\s+.+)|Error:\s+\S+)", re.M)
+RUST_FAILURE_BLOCK_HEADER = re.compile(r"^----\s+(\S+)\s+(?:stdout|stderr)\s+----$", re.M)
+RUST_ASSERTION_PANIC = re.compile(
+    r"^thread '[^']+' panicked at (?:"
+    r"[^\n]+:\n\s*assertion (?:`[^`\n]+` failed|failed:|(?:left\s*[!=]=\s*right)\s+failed)"
+    r"|'assertion (?:`[^`\n]+` failed|failed:|(?:left\s*[!=]=\s*right)\s+failed)"
+    r")",
+    re.M,
+)
 
 VITEST_TESTS_FAILED = re.compile(r"^\s*Tests\s+(\d+)\s+failed\b", re.M)
 VITEST_TESTS_PASSED = re.compile(r"^\s*Tests\s+(\d+)\s+passed\b", re.M)
 VITEST_FILES_FAILED = re.compile(r"^\s*Test Files\s+(\d+)\s+failed\b", re.M)
-VITEST_ASSERTION = re.compile(
-    r"(?:AssertionError:|expected .+ to (?:be|equal|strictly equal|contain|match|have|throw|deeply equal)|"
-    r"(?:Expected:.*\n\s*Received:)|expect\(.+\)\.)", re.M | re.I)
+VITEST_CASE_HEADER = re.compile(r"^\s*FAIL\s+(.+?\s+>\s+.+)$", re.M)
+VITEST_ASSERTION_LINE = re.compile(
+    r"(?:^\s*AssertionError:|^\s*expected\s+.+\s+to\s+(?:be|equal|strictly equal|deeply equal|"
+    r"contain|match|have|throw|satisfy|exist|be\s+greater|be\s+less|be\s+defined|be\s+undefined|"
+    r"be\s+truthy|be\s+falsy|be\s+null)\b)",
+    re.M | re.I,
+)
 
 JEST_TESTS_FAILED = re.compile(r"^\s*Tests:\s+(?:.*,\s*)?(\d+)\s+failed\b", re.M)
 JEST_TESTS_PASSED = re.compile(r"^\s*Tests:\s+(?:.*,\s*)?(\d+)\s+passed\b", re.M)
-JEST_ASSERTION = re.compile(
-    r"(?:expect\(.+\)\.|Expected:[\s\S]{0,400}?Received:|AssertionError:|"
-    r"Expected value|Received value)", re.M)
+JEST_CASE_HEADER = re.compile(r"^\s*●\s+(.+)$", re.M)
+JEST_ASSERTION_LINE = re.compile(
+    r"(?:^\s*(?:Error:\s*)?expect\((?:received|jest\.fn\(\)|value)\)\.[A-Za-z0-9_]+|^\s*AssertionError:)",
+    re.M,
+)
 
-PLAYWRIGHT_FAILED_COUNT = re.compile(r"^\s*(\d+)\s+failed\b", re.M)
-PLAYWRIGHT_PASSED_COUNT = re.compile(r"^\s*(\d+)\s+passed\b", re.M)
-PLAYWRIGHT_FAILED_CASE = re.compile(r"^\s*\d+\)\s+\[[^\]]+\]\s+›\s+(.+)$", re.M)
-PLAYWRIGHT_ASSERTION = re.compile(
-    r"(?:Error: expect\(|expect\(locator\)\.|"
-    r"Expected(?: string| pattern| value| substring| number)?:\s*.+\n\s*Received(?: string| value)?:\s*|"
-    r"AssertionError:|Timed out \d+ms waiting for expect\()", re.M)
+JS_DIFF_EXPECTED = re.compile(r"^\s*-\s*Expected\b", re.M)
+JS_DIFF_RECEIVED = re.compile(r"^\s*\+\s*Received\b", re.M)
+JS_LABEL_EXPECTED = re.compile(r"^\s*Expected(?: [A-Za-z ]+)?:\s*", re.M)
+JS_LABEL_RECEIVED = re.compile(r"^\s*Received(?: [A-Za-z ]+)?:\s*", re.M)
+
+PLAYWRIGHT_FAILED_COUNT = re.compile(r"^\s*(\d+)\s+failed(?:\s+\([^)]+\))?\s*$", re.M)
+PLAYWRIGHT_PASSED_COUNT = re.compile(r"^\s*(\d+)\s+passed(?:\s+\([^)]+\))?\s*$", re.M)
+PLAYWRIGHT_FLAKY_COUNT = re.compile(r"^\s*(\d+)\s+flaky(?:\s+\([^)]+\))?\s*$", re.M)
+PLAYWRIGHT_SUMMARY_LINE = re.compile(
+    r"^\s*(\d+)\s+(failed|passed|flaky|skipped|did not run)(?:\s+\([^)]+\))?\s*$"
+)
+PLAYWRIGHT_CASE_HEADER = re.compile(r"^\s*\d+\)\s+(\[[^\]]+\]\s+›\s+.+?)(?:\s+─+)?\s*$", re.M)
+PLAYWRIGHT_SUMMARY_CASE_LINE = re.compile(r"^\s+(\[[^\]]+\]\s+›\s+.+?)\s*$")
+PLAYWRIGHT_RETRY_HEADER = re.compile(r"^\s*Retry #\d+\b", re.M)
+PLAYWRIGHT_ASSERTION_LINE = re.compile(
+    r"(?:^\s*Error:\s*expect\(|^\s*Error:\s*Timed out \d+ms waiting for expect\(|^\s*AssertionError:)",
+    re.M,
+)
+
+
+def strip_js_noise(block: str) -> list[str]:
+    cleaned: list[str] = []
+    for line in block.splitlines():
+        if not line.strip():
+            continue
+        if CODE_FRAME_LINE.match(line) or JS_STACK_LINE.match(line):
+            continue
+        cleaned.append(line)
+    return cleaned
+
+
+def has_expected_received_pair(cleaned_text: str) -> bool:
+    return bool(
+        (JS_LABEL_EXPECTED.search(cleaned_text) and JS_LABEL_RECEIVED.search(cleaned_text))
+        or (JS_DIFF_EXPECTED.search(cleaned_text) and JS_DIFF_RECEIVED.search(cleaned_text))
+    )
+
+
+def normalize_case_name(name: str) -> str:
+    return re.sub(r"\s+", " ", name.strip())
+
+
+def extract_rust_failure_blocks(text: str) -> list[tuple[str, str]]:
+    blocks: list[tuple[str, str]] = []
+    headers = list(RUST_FAILURE_BLOCK_HEADER.finditer(text))
+    end_marker = re.compile(r"^(?:failures:\s*$|test result:)", re.M)
+    for idx, match in enumerate(headers):
+        name = match.group(1)
+        start = match.end()
+        next_header = headers[idx + 1].start() if idx + 1 < len(headers) else len(text)
+        next_end = end_marker.search(text, start, next_header)
+        stop = next_end.start() if next_end else next_header
+        blocks.append((name, text[start:stop]))
+    return blocks
+
+
+def extract_rust_failed_names(text: str) -> set[str]:
+    names = set(RUST_CASE_FAILED.findall(text))
+    in_summary_failures = False
+    for line in text.splitlines():
+        if line.strip() == "failures:":
+            in_summary_failures = True
+            continue
+        if in_summary_failures:
+            if line.startswith("---- ") or line.startswith("test result:") or not line.strip():
+                in_summary_failures = False
+                continue
+            if line.startswith("    "):
+                token = line.strip().split()[0]
+                if token:
+                    names.add(token)
+            else:
+                in_summary_failures = False
+    return names
+
+
+def extract_vitest_failure_blocks(text: str) -> list[tuple[str, str]]:
+    blocks: list[tuple[str, str]] = []
+    headers = list(VITEST_CASE_HEADER.finditer(text))
+    end_marker = re.compile(r"^(?:⎯+|\s*Test Files\s+\d+|\s*FAIL\s+)", re.M)
+    for idx, match in enumerate(headers):
+        name = match.group(1).strip()
+        start = match.end()
+        next_header = headers[idx + 1].start() if idx + 1 < len(headers) else len(text)
+        next_end = end_marker.search(text, start, next_header)
+        stop = next_end.start() if next_end else next_header
+        blocks.append((name, text[start:stop]))
+    return blocks
+
+
+def extract_jest_failure_blocks(text: str) -> list[tuple[str, str]]:
+    blocks: list[tuple[str, str]] = []
+    headers = list(JEST_CASE_HEADER.finditer(text))
+    end_marker = re.compile(r"^(?:FAIL\s+|PASS\s+|\s*Test Suites:\s+)", re.M)
+    for idx, match in enumerate(headers):
+        title = match.group(1).strip()
+        if title.startswith("Test suite failed to run"):
+            continue
+        start = match.end()
+        next_header = headers[idx + 1].start() if idx + 1 < len(headers) else len(text)
+        next_end = end_marker.search(text, start, next_header)
+        stop = next_end.start() if next_end else next_header
+        blocks.append((title, text[start:stop]))
+    return blocks
+
+
+def extract_playwright_summary_lists(text: str) -> tuple[set[str], set[str]]:
+    failed_names: set[str] = set()
+    flaky_names: set[str] = set()
+    section: str | None = None
+    for line in text.splitlines():
+        m = PLAYWRIGHT_SUMMARY_LINE.match(line)
+        if m:
+            kind = m.group(2)
+            section = kind if kind in ("failed", "flaky") else None
+            continue
+        if section:
+            case_m = PLAYWRIGHT_SUMMARY_CASE_LINE.match(line)
+            if case_m:
+                normalized = normalize_case_name(case_m.group(1))
+                if section == "failed":
+                    failed_names.add(normalized)
+                elif section == "flaky":
+                    flaky_names.add(normalized)
+            elif line.strip():
+                section = None
+    return failed_names, flaky_names
+
+
+def extract_playwright_detail_blocks(text: str) -> list[tuple[str, str]]:
+    blocks: list[tuple[str, str]] = []
+    headers = list(PLAYWRIGHT_CASE_HEADER.finditer(text))
+    summary_end = re.compile(
+        r"^\s*\d+\s+(?:failed|passed|flaky|skipped|did not run)(?:\s+\([^)]+\))?\s*$",
+        re.M,
+    )
+    for idx, match in enumerate(headers):
+        name = normalize_case_name(match.group(1))
+        start = match.end()
+        next_header = headers[idx + 1].start() if idx + 1 < len(headers) else len(text)
+        next_summary = summary_end.search(text, start, next_header)
+        stop = next_summary.start() if next_summary else next_header
+        blocks.append((name, text[start:stop]))
+    return blocks
 
 
 def strip_ansi(text: str) -> str:
@@ -148,15 +303,21 @@ def evaluate_cargo(text: str) -> tuple[int, int, list[str]]:
         for m in RUST_SUMMARY_OK.finditer(text):
             passed += int(m.group(1))
 
-    cases = RUST_CASE_FAILED.findall(text)
-    if failed == 0 and cases:
-        failed = len(cases)
-    if cases:
-        evidence.append(f"failed_cases={len(cases)}")
+    failed_names = extract_rust_failed_names(text)
+    if failed == 0 and failed_names:
+        failed = len(failed_names)
+    if failed_names:
+        evidence.append(f"failed_cases={len(failed_names)}")
     if failed > 0:
         evidence.append(f"cargo_failed={failed}")
-    if RUST_ASSERTION.search(text):
-        evidence.append("rust_assertion_or_panic")
+
+    assertion_cases: list[str] = []
+    if failed > 0 and failed_names:
+        for case_name, body in extract_rust_failure_blocks(text):
+            if case_name in failed_names and RUST_ASSERTION_PANIC.search(body):
+                assertion_cases.append(case_name)
+    if assertion_cases:
+        evidence.append("rust_assertion")
 
     return failed, passed, evidence
 
@@ -173,7 +334,18 @@ def evaluate_vitest(text: str) -> tuple[int, int, list[str]]:
 
     if failed > 0:
         evidence.append(f"vitest_failed={failed}")
-    if VITEST_ASSERTION.search(text):
+
+    assertion_cases: list[str] = []
+    if failed > 0:
+        for case_name, body in extract_vitest_failure_blocks(text):
+            cleaned = strip_js_noise(body)
+            if not cleaned or NON_ASSERTION_JS_ERROR.match(cleaned[0]):
+                continue
+            cleaned_text = "\n".join(cleaned)
+            if VITEST_ASSERTION_LINE.search(cleaned_text) or has_expected_received_pair(cleaned_text):
+                assertion_cases.append(case_name)
+
+    if assertion_cases:
         evidence.append("vitest_assertion")
     elif failed == 0 and VITEST_FILES_FAILED.search(text):
         evidence.append("vitest_file_failed_without_test_cases")
@@ -193,28 +365,57 @@ def evaluate_jest(text: str) -> tuple[int, int, list[str]]:
 
     if failed > 0:
         evidence.append(f"jest_failed={failed}")
-    if JEST_ASSERTION.search(text):
+
+    assertion_cases: list[str] = []
+    if failed > 0:
+        for case_name, body in extract_jest_failure_blocks(text):
+            cleaned = strip_js_noise(body)
+            if not cleaned or NON_ASSERTION_JS_ERROR.match(cleaned[0]):
+                continue
+            cleaned_text = "\n".join(cleaned)
+            if JEST_ASSERTION_LINE.search(cleaned_text) or has_expected_received_pair(cleaned_text):
+                assertion_cases.append(case_name)
+
+    if assertion_cases:
         evidence.append("jest_assertion")
 
     return failed, passed, evidence
 
 
 def evaluate_playwright(text: str) -> tuple[int, int, list[str]]:
-    failed = 0
-    passed = 0
+    failed = sum(int(m.group(1)) for m in PLAYWRIGHT_FAILED_COUNT.finditer(text))
+    passed = sum(int(m.group(1)) for m in PLAYWRIGHT_PASSED_COUNT.finditer(text))
+    flaky = sum(int(m.group(1)) for m in PLAYWRIGHT_FLAKY_COUNT.finditer(text))
     evidence: list[str] = []
 
-    for m in PLAYWRIGHT_FAILED_COUNT.finditer(text):
-        failed += int(m.group(1))
-    for m in PLAYWRIGHT_PASSED_COUNT.finditer(text):
-        passed += int(m.group(1))
+    detail_blocks = extract_playwright_detail_blocks(text)
+    summary_failed_names, summary_flaky_names = extract_playwright_summary_lists(text)
 
-    cases = PLAYWRIGHT_FAILED_CASE.findall(text)
-    if failed == 0 and cases:
-        failed = len(cases)
+    if flaky > 0:
+        evidence.append(f"playwright_flaky={flaky}")
     if failed > 0:
         evidence.append(f"playwright_failed={failed}")
-    if PLAYWRIGHT_ASSERTION.search(text):
+    elif passed == 0 and flaky == 0 and detail_blocks:
+        evidence.append("playwright_missing_final_summary")
+
+    assertion_cases: list[str] = []
+    if failed > 0:
+        for case_name, body in detail_blocks:
+            if summary_failed_names:
+                if case_name not in summary_failed_names:
+                    continue
+            elif case_name in summary_flaky_names:
+                continue
+            attempts = PLAYWRIGHT_RETRY_HEADER.split(body)
+            final_attempt = attempts[-1]
+            cleaned = strip_js_noise(final_attempt)
+            if not cleaned or NON_ASSERTION_JS_ERROR.match(cleaned[0]):
+                continue
+            cleaned_text = "\n".join(cleaned)
+            if PLAYWRIGHT_ASSERTION_LINE.search(cleaned_text) or has_expected_received_pair(cleaned_text):
+                assertion_cases.append(case_name)
+
+    if assertion_cases:
         evidence.append("playwright_assertion")
 
     return failed, passed, evidence
@@ -238,7 +439,7 @@ def analyze_log(raw_text: str, runner_arg: str = "auto") -> dict:
 
     if runner == "cargo":
         failed, passed, evidence = evaluate_cargo(text)
-        has_assertion = "rust_assertion_or_panic" in evidence
+        has_assertion = "rust_assertion" in evidence
     elif runner == "vitest":
         failed, passed, evidence = evaluate_vitest(text)
         has_assertion = "vitest_assertion" in evidence
@@ -273,6 +474,28 @@ def analyze_log(raw_text: str, runner_arg: str = "auto") -> dict:
             "invalid_reasons": [],
             "evidence": evidence,
         }
+
+    if runner == "playwright" and failed == 0:
+        if any(ev.startswith("playwright_flaky=") for ev in evidence):
+            return {
+                "verdict": "INVALID_FAILURE",
+                "valid_red": False,
+                "runner": runner,
+                "failed_tests": 0,
+                "passed_tests": passed,
+                "invalid_reasons": ["playwright_flaky_without_failure"],
+                "evidence": evidence,
+            }
+        if "playwright_missing_final_summary" in evidence:
+            return {
+                "verdict": "INVALID_FAILURE",
+                "valid_red": False,
+                "runner": runner,
+                "failed_tests": 0,
+                "passed_tests": passed,
+                "invalid_reasons": ["missing_playwright_final_summary"],
+                "evidence": evidence,
+            }
 
     if failed == 0 and passed > 0:
         return {
