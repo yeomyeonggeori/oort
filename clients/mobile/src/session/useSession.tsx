@@ -1,3 +1,4 @@
+import {purgeGuardedQueries} from '@momo/core/lib/guardedQueryScopes';
 import {logout, refreshSessionOutcome, type Member} from '@momo/core/lib/api';
 import {onlineManager, useQueryClient} from '@tanstack/react-query';
 import React, {
@@ -5,6 +6,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -46,6 +48,7 @@ import {clearQueuedReplies} from '../push/queuedReplies';
 import {clearPresentationState} from '../push/presentation';
 import {clearPushOptOut} from '../push/pushOptOut';
 import {registeredPushDeviceId} from '../push/registration';
+import {GuardedSessionKey} from '../query/useGuardedQuery';
 import {purgeExternalWebhooksQueries} from '../features/webhooks/queries';
 
 // =============================================================================
@@ -258,6 +261,11 @@ export function SessionProvider({
   const queryClient = useQueryClient();
   const attachmentSessionKey = `${member.workspaceId}|${member.id}`;
 
+  useLayoutEffect(
+    () => () => purgeGuardedQueries(queryClient),
+    [attachmentSessionKey, queryClient],
+  );
+
   useEffect(() => {
     // explicit signOut만 경계가 아니다. 토큰 만료는 이 provider를 바로 내리고,
     // 같은 프로세스에서 다른 계정이 들어오면 member identity가 바뀐다. 두 경우 모두
@@ -400,7 +408,9 @@ export function SessionProvider({
   );
 
   return (
-    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={value}>
+      <GuardedSessionKey.Provider value={attachmentSessionKey}>{children}</GuardedSessionKey.Provider>
+    </SessionContext.Provider>
   );
 }
 
