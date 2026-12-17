@@ -1,3 +1,4 @@
+import {useGuardedCachedQuery, useGuardedInfiniteQuery} from '../../query/useGuardedCachedQuery';
 import {
   fetchInbox,
   fetchMessages,
@@ -29,9 +30,7 @@ import {
   type MailboxFilter,
 } from '@momo/core/features/inbox/mailbox';
 import {
-  useInfiniteQuery,
   useQueries,
-  useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import {useCallback, useMemo} from 'react';
@@ -108,7 +107,14 @@ function toServerFilter(filter: MailboxFilter): InboxServerFilter {
 /** 이 서버에 인박스 투영이 있는가. 세션 동안 한 번만 묻는다. */
 function useInboxSurface(enabled: boolean) {
   const {workspaceId} = useSession();
-  return useQuery({
+  const client = useQueryClient();
+  return useGuardedCachedQuery({
+    // A fresh probe only confirms that the API exists. It cannot authorize old pages.
+    onDenied: () => {
+      for (const page of client.getQueryCache().findAll({queryKey: ['inbox', workspaceId]})) {
+        page.reset();
+      }
+    },
     queryKey: ['inbox-surface', apiBase(), workspaceId],
     queryFn: async (): Promise<'present' | 'absent'> => {
       try {
@@ -138,7 +144,7 @@ export function useMailbox(
   const needsAction = useNeedsAction(enabled && tasksProvided);
   const surface = useInboxSurface(enabled);
   const absent = surface.data === 'absent';
-  const serverOn = enabled && !absent && (surface.data === 'present' || surface.isError);
+  const serverOn = enabled && !absent && (surface.data === 'present' || (surface.isError && !surface.denied));
   const nowMs = useNow();
   const readStates = useReadStates(workspaceId);
 
@@ -157,7 +163,8 @@ export function useMailbox(
   const ledgerFailed = tasksInTab && !needsAction.absent && needsAction.error;
 
   const serverFilter = toServerFilter(filter);
-  const query = useInfiniteQuery({
+  const query = useGuardedInfiniteQuery({
+    scopeLength: 2,
     queryKey: ['inbox', workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
     queryFn: ({pageParam}) =>

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { ABSENT_STATUSES } from "@momo/core/features/capabilities/serverSurfaces";
 import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -17,12 +18,11 @@ import {
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { subscribeGithub, unsubscribeGithub } from "@momo/core/features/github/api";
+import { fetchGithubOverview, subscribeGithub, unsubscribeGithub } from "@momo/core/features/github/api";
 import {
   CHANNEL_GITHUB_LABEL,
   GITHUB_PANE_PATH,
   githubFailureMessage,
-  isGithubUnavailable,
   reconfirmInput,
   type GithubSubscription,
   type GithubWorkspaceOverview,
@@ -36,7 +36,7 @@ import {
   type GithubSubscribeFlow,
 } from "./GithubSubscribeForm";
 import { GithubSubscriptionList } from "./GithubSubscriptionList";
-import { githubOverviewKey, githubOverviewPrefix, useGithubOverview } from "./githubQueries";
+import { githubOverviewKey, githubOverviewPrefix } from "./githubQueries";
 
 // =============================================================================
 // 채널 ⋮ › GitHub 알림 (ADR-0205 D10, #3955). 이 채널의 구독을 보고, 저장소를 더하고, 해제한다.
@@ -62,92 +62,53 @@ export function ChannelGithubDialog(props: DialogProps) {
   return <ChannelGithubSession key={JSON.stringify(scope)} {...props} />;
 }
 
-type Access =
-  | { kind: "checking"; revision: number }
-  | { kind: "granted"; revision: number }
-  | { kind: "denied"; revision: number; error: unknown };
+// A missing endpoint or an unconfigured integration also invalidates consent.
+const GITHUB_DENIALS = [401, 403, ...ABSENT_STATUSES, 503];
 
 function ChannelGithubSession(props: DialogProps) {
-  const { workspaceId, channel } = props;
-  const [access, setAccess] = useState<Access>({ kind: "checking", revision: 0 });
-  const deny = useCallback((error: unknown) => {
-    // 거부 직후 성공까지 한 렌더로 합쳐져도 이전 입력·동의는 폐기한다.
-    setAccess(({ revision }) => ({ kind: "denied", error, revision: revision + 1 }));
-  }, []);
-
-  const grant = useCallback(() => {
-    setAccess(({ revision }) => ({ kind: "granted", revision }));
-  }, []);
-
+  const deny = useRef<((error: unknown) => void) | null>(null);
   return (
-    <GithubSubscribeSession workspaceId={workspaceId} channelId={channel.id} onDenied={deny}>
-      {(subscribe) => (
-        <ChannelGithubContent
-          {...props}
-          access={access}
-          onGranted={grant}
-          onDenied={deny}
-          subscribe={subscribe}
-        />
-      )}
+    <GithubSubscribeSession
+      workspaceId={props.workspaceId}
+      channelId={props.channel.id}
+      onDenied={error => deny.current?.(error)}
+    >
+      {subscribe => <ChannelGithubContent {...props} subscribe={subscribe} denyRef={deny} />}
     </GithubSubscribeSession>
   );
 }
 
 function ChannelGithubContent({
-  workspaceId,
-  channel,
-  channelTitle,
-  open,
-  onOpenChange,
-  opener,
-  access,
-  onGranted,
-  onDenied,
-  subscribe,
+  workspaceId, channel, open, channelTitle, onOpenChange, opener, subscribe, denyRef,
 }: DialogProps & {
-  access: Access;
-  onGranted: () => void;
-  onDenied: (error: unknown) => void;
   subscribe: GithubSubscribeFlow;
+  denyRef: RefObject<((error: unknown) => void) | null>;
 }) {
+  const [revision, setRevision] = useState(0);
+  const overview = useGuardedCachedQuery({
+    queryKey: githubOverviewKey(workspaceId, channel.id),
+    queryFn: () => fetchGithubOverview(workspaceId, channel.id),
+    retry: false,
+    refetchOnMount: "always",
+    freshOnly: true,
+    keepPrevious: true,
+    deniedStatuses: GITHUB_DENIALS,
+    onDenied: () => {
+      // 403과 다음 성공이 같은 렌더에 와도 이전 입력과 동의를 넘기지 않는다.
+      detach();
+      setRevision(value => value + 1);
+    },
+  });
+  const { data, refetch } = overview;
+  const loadError = overview.lastError ?? overview.error ?? null;
+  const { deny } = overview;
+  useImperativeHandle(denyRef, () => error => deny(error, 403), [deny]);
   const formatMessage = useFormatMessage();
   const offline = useOffline();
   const client = useQueryClient();
   const [removeError, setRemoveError] = useState<string | null>(null);
   const { state: subscription, detach } = subscribe;
   const closeRef = useRef<HTMLButtonElement>(null);
-  const overview = useGithubOverview(workspaceId, open, channel.id);
-  const { revision } = access;
-  const data = access.kind === "granted" ? overview.data : undefined;
-  const loadError = overview.error ?? (access.kind === "denied" ? access.error : null);
-
-  // React Query의 렌더 알림은 합쳐질 수 있다. 403과 500이 한 틱에 와도 거부를 놓치지 않게
-  // 이 채널의 각 응답을 순서대로 읽는다. 캐시 쓰기나 다른 채널의 성공은 권한 확인이 아니다.
-  useLayoutEffect(() => {
-    const cache = client.getQueryCache();
-    const query = cache.find({ queryKey: githubOverviewKey(workspaceId, channel.id) });
-    return cache.subscribe((event) => {
-      if (event.query !== query || event.type !== "updated") return;
-      const { action } = event;
-      if (action.type === "success" && !action.manual) {
-        onGranted();
-      } else if (action.type === "error") {
-        const error = action.error;
-        if (isOperatorDenied(error) || serverSaysAbsent(error) || isGithubUnavailable(error)) {
-          detach();
-          onDenied(error);
-        }
-      }
-    });
-  }, [client, workspaceId, channel.id, detach, onGranted, onDenied]);
-
-  // 재열기 직전 조회가 아직 유효한 캐시로 남아 있어도 다시 확인한다.
-  const { isFetchedAfterMount, fetchStatus, refetch } = overview;
-  useEffect(() => {
-    if (!isFetchedAfterMount && fetchStatus === "idle") void refetch();
-  }, [isFetchedAfterMount, fetchStatus, refetch]);
-
   const onRetry = () => {
     closeRef.current?.focus();
     void refetch();
@@ -177,8 +138,7 @@ function ChannelGithubContent({
     },
     onError: (error) => {
       if (isOperatorDenied(error)) {
-        detach();
-        onDenied(error);
+        deny(error, 403);
       }
       releaseRemove();
       setRemoveError(githubFailureMessage(formatMessage, "unsubscribe", error));
@@ -198,8 +158,7 @@ function ChannelGithubContent({
     },
     onError: (error) => {
       if (isOperatorDenied(error)) {
-        detach();
-        onDenied(error);
+        deny(error, 403);
       }
       releaseReconfirm();
       setRemoveError(githubFailureMessage(formatMessage, "subscribe", error));
@@ -241,11 +200,11 @@ function ChannelGithubContent({
   const showingManagementView = usableOverview !== undefined;
   useLayoutEffect(() => {
     if (previous.current.data && (!usableOverview || previous.current.revision !== revision)) {
-      if (access.kind === "granted" && !usableOverview) detach();
+      if (data && !usableOverview) detach();
       closeRef.current?.focus();
     }
     previous.current = { data: usableOverview, revision };
-  }, [usableOverview, revision, access.kind, detach]);
+  }, [data, usableOverview, revision, detach]);
 
   // 서버가 `?channelId=` 로 거르지 못하는 옛 응답에도 이 채널 것만 보인다.
   const mine = (data?.subscriptions ?? []).filter(

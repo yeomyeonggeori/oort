@@ -1,8 +1,7 @@
+import { useGuardedCachedQuery, useGuardedInfiniteQuery } from "@/lib/useGuardedCachedQuery";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  useInfiniteQuery,
   useQueries,
-  useQuery,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
@@ -167,7 +166,14 @@ function toServerFilter(filter: MailboxFilter | "reminders"): InboxServerFilter 
  */
 export function useInboxSurface() {
   const { workspaceId } = useSession();
-  return useQuery({
+  const client = useQueryClient();
+  return useGuardedCachedQuery({
+    // A fresh probe only confirms that the API exists. It cannot authorize old pages.
+    onDenied: () => {
+      for (const page of client.getQueryCache().findAll({ queryKey: ["inbox", workspaceId] })) {
+        page.reset();
+      }
+    },
     queryKey: ["inbox-surface", apiBase(), workspaceId],
     queryFn: async (): Promise<"present" | "absent"> => {
       try {
@@ -249,7 +255,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   const needsAction = useNeedsAction(tasksProvided);
   const surface = useInboxSurface();
   const absent = surface.data === "absent";
-  const serverOn = !absent && (surface.data === "present" || surface.isError);
+  const serverOn = !absent && (surface.data === "present" || (surface.isError && !surface.denied));
   useInboxRealtime(surface.data === "present");
 
   const composed = useComposedMailbox(absent, needsAction, tasksProvided);
@@ -269,7 +275,8 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   // 읽음 위치(read-state 투영): 사이드바가 이미 든 같은 쿼리라 요청이 늘지 않는다. 항목의 점은 이 위치와 합쳐 정한다.
   const readStates = useReadStates(workspaceId);
   const serverFilter = toServerFilter(filter);
-  const query = useInfiniteQuery({
+  const query = useGuardedInfiniteQuery({
+    scopeLength: 2,
     queryKey: ["inbox", workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>

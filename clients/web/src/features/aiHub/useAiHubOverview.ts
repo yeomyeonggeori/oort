@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
 import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
@@ -90,7 +90,7 @@ function toMemoryRead(provided: boolean, query: ReadableQuery<MemoryNotice>): Me
 export function useAppsRead(): AppsRead {
   const { workspaceId } = useSession();
   const appsProvided = isSurfaceProvided("plugins");
-  const plugins = useQuery({
+  const plugins = useGuardedCachedQuery({
     queryKey: ["plugins", workspaceId.toLowerCase()],
     queryFn: () => listPlugins(workspaceId),
     retry: false,
@@ -106,9 +106,9 @@ export function useAppsRead(): AppsRead {
  */
 export function useExternalReads() {
   const { workspaceId } = useSession();
-  const hosted = useQuery(hostedListQuery(workspaceId));
-  const webhooks = useQuery(webhookListQuery(workspaceId));
-  const events = useQuery({
+  const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
+  const webhooks = useGuardedCachedQuery(webhookListQuery(workspaceId));
+  const events = useGuardedCachedQuery({
     queryKey: ["settings", "event-subscriptions", workspaceId],
     queryFn: () => listEventSubscriptions(workspaceId),
     retry: false,
@@ -149,12 +149,12 @@ export function useAiHubOverview(): AiHubOverview {
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
-  const cohosted = useQuery({
+  const cohosted = useGuardedCachedQuery({
     queryKey: ["cohosted-agent", workspaceId],
     queryFn: () => fetchCohostedStatus(workspaceId),
     retry: false,
   });
-  const providerLink = useQuery({
+  const providerLink = useGuardedCachedQuery({
     queryKey: ["settings", "provider-link"],
     queryFn: fetchProviderLink,
     retry: false,
