@@ -69,6 +69,16 @@ PATH_ROUTING_TABLE=(
   # 02. migration number uniqueness
   "migration number uniqueness|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "migration number uniqueness|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/roles/blocks/0265-live-activity.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/roles/dev/bootstrap.sql.in|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/roles/runtime/bootstrap.sql.in|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/bootstrap_roles.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/bootstrap_runtime_roles.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|server/Migrations/265_live_activity_registration.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/assemble_roles.py|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/check_role_blocks.py|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/tests/test_assemble_roles.py|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/local_gate.sh|$NEGATIVE_DOC"
   # 03. cargo fmt
   "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)|server-rust/crates/momo-wire/src/lib.rs|$NEGATIVE_DOC"
   "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)|clients/desktop/src-tauri/src/main.rs|$NEGATIVE_DOC"
