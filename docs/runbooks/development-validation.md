@@ -99,22 +99,24 @@ PG18·Centrifugo는 격리 환경에서 실행한다. 구체적 기동 계약은
 ## DB migration 번호
 새 migration을 더하는 칸은 번호를 칸을 띄울 때 한 곳에서 받는다(#6827). 트랙에 먼저 들어온 migration이 더 작은 번호를 가져야 한다(착륙 차례 = 적용 차례). 러너는 아직 적용하지 않은 파일을 번호 차례로 적용하는데, 같은 함수·권한을 다시 정의하는 migration이 많아서 차례가 뒤집히면 새 DB와 이미 돌던 DB의 결과가 달라진다.
 
-1. **칸을 띄울 때** `next`: GitHub에서 읽은 트랙 끝의 가장 큰 번호와, 그 트랙을 향해 열린 PR들이 더한 번호를 모두 보고 그다음 번호를 낸다. 그 번호를 이슈 본문에 적는다(예: `migration 번호: 220`).
-2. **PR을 열기 전에** `check <가지>`: 그 가지가 더한 번호가 트랙의 번호보다 크고 다른 열린 PR과 겹치지 않는지 답한다. 겹치면 돌릴 `move` 한 줄을 낸다.
-3. **겹치면** 그 가지의 작업 폴더에서 `move <옛 번호> <새 번호>`를 돌리고 다시 `check`한다.
+1. **칸을 띄울 때** 같은 복제본의 작업 큐에서 가지마다 `reserve <가지> <유효시간(초)>`를 한 번씩 돌린다(#7626). 가지는 PR의 짧은 이름(예: `feat/1234-x`), 시간은 양의 정수다. 트랙 끝·열린 PR·유효한 예약 중 가장 큰 번호 다음을 받아 이슈에 적는다. 유효한 동안 같은 가지로 재시도하면 기한 연장 없이 같은 번호를 받는다.
+2. **PR을 열기 전과 착륙 직전** `check <가지>`로 다른 가지의 예약과 열린 PR을 다시 확인한다. 기한이 지난 뒤에는 번호가 다시 배정될 수 있다. 늦게 열린 PR과 다른 예약이 겹치면 두 가지 모두 멈추고 통합자가 순서를 정한다.
+3. **작업을 접거나 PR에 번호가 보이면** `cancel <가지>`로 그 가지의 임시 예약만 푼다. 열린 PR의 번호는 계속 보호된다. 충돌로 옮길 때는 옛 예약을 풀고 미공개 파일만 `move`한 뒤 다시 `check`한다. 추천 번호는 예약되지 않는다.
 
 ```bash
+scripts/migration_number.sh reserve <가지> <초>
+scripts/migration_number.sh cancel <가지>
 scripts/migration_number.sh next
 scripts/migration_number.sh check <가지>
 scripts/migration_number.sh move <옛 번호> <새 번호>
 ```
 
-- `next`·`check`는 읽기만 한다(GitHub·git). GitHub를 못 읽거나 GitHub의 트랙 끝 커밋이 이 복제에 없으면 번호를 내지 않고 실패한다. 그때는 트랙을 가져온 뒤 다시 돌린다.
+- 예약은 Python 3의 파일 잠금과 Git 공통 디렉터리의 `migration-reservations-*.json`을 쓴다. 같은 복제본의 연결된 작업 폴더끼리 트랙·migration 경로별로 공유한다. 별도 복제본이나 다른 호스트에는 전파되지 않는다.
+- `next`는 미리 보기다. `next`·`check`는 읽기만 한다. `reserve`를 포함해 GitHub를 못 읽거나 GitHub의 트랙 끝 커밋이 이 복제에 없으면 번호를 내지 않고 실패한다. 트랙을 가져온 뒤 다시 돌린다.
 - `move`는 파일 이름과, 그 이름을 글자로 적은 이 가지의 새 파일(그 migration의 머리 줄·자기 시험)만 바꾼다. 트랙이나 main에 이미 있는 파일이 그 이름을 적었으면 목록만 내고 아무것도 바꾸지 않는다. 트랙·main에 이미 있는 migration은 어느 명령으로도 이름이 바뀌지 않는다. `move`는 로컬의 `origin/track/engine`·`origin/main`을 읽으니 먼저 가져온다.
-- `next`는 PR이 열린 번호만 본다. 칸 여럿을 한 번에 띄우면 첫 칸에 `next`의 번호를, 다음 칸부터 하나씩 더한 번호를 준다.
 - 가지의 번호 아래에 트랙에 아직 없는 번호가 있으면 `check`가 `note` 줄로 알린다. 그래도 PR CI는 초록이다(#6835).
 - **PR에서는 빈 번호가 괜찮다.** 바닥(`PUBLISHED_MIGRATION_FLOOR`) 위의 번호는 PR에서 겹침 없음 · 세 자리 · base의 가장 큰 번호보다 큼만 본다(`scripts/check_migration_numbers.sh --base origin/track/engine`). PR CI의 `canonical track alignment` 잡이 GitHub의 병합 커밋에서 첫 부모(병합에 쓴 기준 끝)를 기준으로 매번 돌리고, 트랙 push 확인에서는 `--contiguous`도 붙인다(#7148).
-- **착륙 때 통합자가 빈 곳을 메운다.** 트랙을 합친 나무에서 `scripts/check_migration_numbers.sh --base origin/track/engine --contiguous`가 빨가면 `scripts/migration_number.sh move <옛 번호> <빈 번호>`로 옮긴 뒤 착륙한다.
+- **착륙 때 통합자가 빈 곳을 메운다.** 트랙을 합친 나무에서 `scripts/check_migration_numbers.sh --base origin/track/engine --contiguous`가 통과해야 한다. 아래 번호가 예약 중이거나 열린 PR에 있으면 먼저 착륙시킨다. 비어 있으면 `scripts/migration_number.sh move <옛 번호> <빈 번호>`로 옮기고 두 검사를 다시 돌린다.
 - **운영 DB 마이그레이션 역할의 보조 정의자 역할 멤버십 점검(#6562):** `momo_vault_ref_definer` 같은 `NOLOGIN NOSUPERUSER NOBYPASSRLS` 정의자 역할이 소유한 함수를 후속 migration(`CREATE OR REPLACE FUNCTION`)으로 갱신할 때, 운영 DB의 마이그레이션 실행 계정(`MIGRATE_DATABASE_URL`의 `current_user`)이 슈퍼유저가 아니면 해당 역할의 멤버(`pg_has_role(current_user, 'momo_vault_ref_definer', 'MEMBER')`)여야 `42501` 없이 적용된다. 반대로 상시 런타임 역할(`momo_app` · `momo_relay` · `momo_worker` · `momo_notifier` · `momo_platform_admin`)은 멤버가 되면 안 된다. 배포 전·후 `MIGRATE_DATABASE_URL` 읽기 전용 점검 줄:
 
 ```sql
