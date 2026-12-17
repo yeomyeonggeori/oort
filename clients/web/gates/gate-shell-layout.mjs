@@ -43,6 +43,7 @@ import {
   matchesInsetFocusRing,
   parseInsetFocusRingContract,
 } from "./gate-shell-layout-contract.mjs";
+import { readComposedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 
 // CSP-safe wait: page.evaluate travels over CDP and is exempt from the page's
@@ -65,7 +66,7 @@ async function waitForPageCondition(page, expression, timeoutMs = 30_000) {
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FOCUS_RING_CONTRACT = parseInsetFocusRingContract(
-  readFileSync(resolve(WEB_ROOT, "src/design/tokens.css"), "utf8")
+  readComposedTokensCss()
 );
 
 // 설정 > 사용량 (MOMO-616) is the tallest settings panel, so it is measured from

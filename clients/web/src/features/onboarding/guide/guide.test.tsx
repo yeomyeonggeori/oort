@@ -17,6 +17,7 @@ import { OnboardingDots } from "./OnboardingDots";
 import { OnboardingGuideGallery } from "./OnboardingGuideGallery";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
+import { readComposedTokensCss } from "../../../../scripts/lib/cssSource.mjs";
 
 // 진행 점의 숨김 문장 등은 사전에서 오므로(#6064) 화면을 한국어 언어 객체 아래에서 그린다.
 const koLocale = await koreanLocale();
@@ -193,7 +194,7 @@ describe("OnboardingDots", () => {
 
 describe("진행 점 색은 core 표를 따른다 (#2807 M3)", () => {
   it("paints each dot state with the core role that clears 3:1 on the canvas", () => {
-    const css = readFileSync(join(process.cwd(), "src/design/tokens.css"), "utf8");
+    const css = readComposedTokensCss();
     const rule = (selector: string) => {
       const at = css.indexOf(`${selector} {`);
       expect(at, selector).toBeGreaterThan(-1);

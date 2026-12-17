@@ -8,6 +8,7 @@ import { HashRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor as rtlWaitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 import type { RosterMember } from "@momo/core/lib/api";
 import { fetchRoster, listChannels } from "@momo/core/lib/api";
 import {
@@ -836,10 +837,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
   });
 
   it("시안 12 L1 기하 토큰(제목 17/600 · 줄 바닥 52 · 아이콘 36 · 칩 높이 20 · 알림 띠 반경 14)과 아이콘 규율을 지킨다", () => {
-    const tokensCss = readFileSync(
-      resolve(process.cwd(), "src/design/tokens.css"),
-      "utf8"
-    );
+    const tokensCss = readComposedTokensCss();
     expect(tokensCss).toMatch(/\.local-agent-title\s*\{[^}]*font-size:\s*var\(--text-title\);[^}]*font-weight:\s*600;/s);
     expect(tokensCss).toMatch(/\.local-agent-tile\s*\{[^}]*inline-size:\s*36px;[^}]*block-size:\s*36px;[^}]*border-radius:\s*var\(--radius-md\);/s);
     expect(tokensCss).toMatch(/\.local-agent-row\s*\{[^}]*min-block-size:\s*52px;[^}]*padding:\s*8px 14px;/s);
