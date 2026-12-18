@@ -23,19 +23,20 @@ const clients = new WeakMap<object, Map<string, Scope>>();
 
 // A dormant cache entry can outlive every reader, including across A → B → A.
 // Remember ownership weakly so no cache entry is kept alive by the guard.
-const generations = new WeakMap<object, object>();
+const generations = new WeakMap<object, { purged: boolean }>();
 const owners = new WeakMap<object, object>();
 
 export function claimGuardedCache(client: object, entry: object): boolean {
-  const generation = generations.get(client) ?? {};
+  const generation = generations.get(client) ?? { purged: false };
   generations.set(client, generation);
   const previous = owners.get(entry);
   owners.set(entry, generation);
-  return previous === undefined || previous === generation;
+  return previous === generation || (previous === undefined && !generation.purged);
 }
 
 export function purgeGuardedQueries(client: object): void {
-  generations.delete(client);
+  // Unguarded writes have no owner and may predate the switch, even without readers.
+  generations.set(client, { purged: true });
   const scopes = clients.get(client);
   if (!scopes) return;
   for (const [key, scope] of scopes) {
@@ -57,6 +58,7 @@ export interface GuardedQueryInput<T> {
 // pagination). Bind its events to the same tickets as a direct queryFn.
 export interface GuardedReadEvents<T> {
   start(): void;
+  cancel(): void;
   success(data: T): void;
   failure(error: unknown, options: {
     retrying: boolean;
@@ -128,6 +130,11 @@ export function createGuardedReader<T>(client: object, scopeKey: string) {
       return subscribe({
         start() {
           ticket = query.begin();
+        },
+        cancel() {
+          // A reverted fetch no longer blocks optimistic edits to an existing grant.
+          // Never treat the reverted cache contents as a new answer.
+          ticket = undefined;
         },
         success(data) {
           if (ticket) query.succeed(ticket, data);

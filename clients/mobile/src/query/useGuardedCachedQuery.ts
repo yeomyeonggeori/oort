@@ -33,7 +33,7 @@ interface Policy {
 }
 
 interface Source<T> {
-  getCurrentQuery(): { queryKey: QueryKey };
+  getCurrentQuery(): { queryKey: QueryKey; queryHash: string };
   getCurrentResult(): QueryObserverResult<T>;
   subscribe(listener: () => void): () => void;
 }
@@ -46,13 +46,25 @@ function useGuardedObserver<T>(client: QueryClient, source: Source<T>, policy: P
   const scopeKey = hashKey(queryKey.slice(0, scopeLength));
   const { freshOnly, keepPrevious, enabled = true, onDenied } = policy;
   const observe = useCallback((events: GuardedReadEvents<T>) => {
+    const cache = client.getQueryCache();
+    let requestQuery = source.getCurrentQuery();
     const initial = source.getCurrentResult();
     if (!freshOnly && initial.isSuccess && initial.data !== undefined) events.cached(initial.data);
     if (initial.fetchStatus !== 'idle') events.start();
-    return client.getQueryCache().subscribe(event => {
-      if (event.type !== 'updated' || event.query !== source.getCurrentQuery()) return;
+    return cache.subscribe(event => {
+      if (event.type !== 'updated') return;
       const { action } = event;
-      if (action.type === 'fetch') events.start();
+      if (action.type === 'fetch') {
+        // GC can replace the entry before React subscribes. A sibling may start
+        // the shared fetch before this observer attaches to the replacement.
+        if (cache.get(requestQuery.queryHash) !== event.query) return;
+        requestQuery = event.query;
+        events.start();
+        return;
+      }
+      if (event.query !== requestQuery || event.query !== source.getCurrentQuery()) return;
+      // cancelQueries reverts via setState, without a success or error event.
+      if (action.type === 'setState' && action.state.fetchStatus === 'idle') events.cancel();
       if (action.type === 'success') {
         const result = source.getCurrentResult();
         if (!result.isSuccess) return;
@@ -63,13 +75,14 @@ function useGuardedObserver<T>(client: QueryClient, source: Source<T>, policy: P
         const denied = events.failure(action.error, {
           retrying: action.type === 'failed', keepPrevious, deniedStatuses,
         });
-        if (!denied || scopeLength === undefined) return;
+        if (!denied) return;
+        event.query.setState({ data: undefined, dataUpdatedAt: 0, isInvalidated: true });
+        if (scopeLength === undefined) return;
         // Clear other pages too. A subsequent 200 on another tab must not
         // make the old pages available via a cache hit.
         const prefix = event.query.queryKey.slice(0, scopeLength);
         for (const query of client.getQueryCache().findAll({ queryKey: prefix })) {
           if (query !== event.query) query.reset();
-          else query.setState({ data: undefined, dataUpdatedAt: 0, isInvalidated: true });
         }
       }
     });

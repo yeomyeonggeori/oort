@@ -65,6 +65,20 @@ it("a write denial invalidates pending reads and a purge invalidates pending den
   dispose();
 });
 
+it("accepts unclaimed cache entries only before the client's first purge, even without readers", () => {
+  const client = {};
+  const entry = {};
+  const other = {};
+  expect(claimGuardedCache(client, {})).toBe(true);
+  purgeGuardedQueries(client);
+  expect(claimGuardedCache(client, entry)).toBe(false);
+  expect(claimGuardedCache(client, entry)).toBe(true);
+  expect(claimGuardedCache(client, other)).toBe(false);
+  purgeGuardedQueries(client);
+  expect(claimGuardedCache(client, entry)).toBe(false);
+  expect(claimGuardedCache({}, {})).toBe(true);
+});
+
 it("readers of one request can both accept its new retry after a shared denial", () => {
   const client = {};
   const first = observe(client);

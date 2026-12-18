@@ -37,6 +37,11 @@ interface Source<T> {
   subscribe(listener: () => void): () => void;
 }
 
+// SSR runs before the guard mounts. Keep even cached error and timing metadata hidden.
+const serverSnapshot = {
+  isPaused: false, isFetching: false, dataUpdatedAt: 0, error: null, isError: false,
+};
+
 // Keep TanStack's deduplication, polling, invalidations and pagination. Only
 // the guard can release data. A manual cache write is never a server answer.
 function useGuardedObserver<T>(client: QueryClient, source: Source<T>, policy: Policy) {
@@ -62,13 +67,14 @@ function useGuardedObserver<T>(client: QueryClient, source: Source<T>, policy: P
         const denied = events.failure(action.error, {
           retrying: action.type === "failed", keepPrevious, deniedStatuses,
         });
-        if (!denied || scopeLength === undefined) return;
+        if (!denied) return;
+        event.query.setState({ data: undefined, dataUpdatedAt: 0, isInvalidated: true });
+        if (scopeLength === undefined) return;
         // Clear other pages too. A subsequent 200 on another tab must not
         // make the old pages available via a cache hit.
         const prefix = event.query.queryKey.slice(0, scopeLength);
         for (const query of client.getQueryCache().findAll({ queryKey: prefix })) {
           if (query !== event.query) query.reset();
-          else query.setState({ data: undefined, dataUpdatedAt: 0, isInvalidated: true });
         }
       }
     });
@@ -76,9 +82,10 @@ function useGuardedObserver<T>(client: QueryClient, source: Source<T>, policy: P
   const guard = useGuardedQuery<T>({
     scopeKey, queryKey, observe, enabled, onDenied, refetch: source.getCurrentResult().refetch,
   });
-  const result = useSyncExternalStore(
+  const result = useSyncExternalStore<QueryObserverResult<T> | typeof serverSnapshot>(
     useCallback(notify => source.subscribe(notify), [source]),
-    () => source.getCurrentResult()
+    () => source.getCurrentResult(),
+    () => serverSnapshot
   );
   const isError = guard.state === "denied" || guard.state === "error" || result.isError;
   const common = {

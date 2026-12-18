@@ -9,7 +9,7 @@ import {SessionProvider, useSession} from '../src/session/useSession';
 import {useHostedConnections, useOwnHostedSeatRequests} from '../src/features/hostedAgents/queries';
 import {useMailbox} from '../src/features/inbox/useMailbox';
 import {useIncomingAddresses, useExternalWebhooksAccess} from '../src/features/webhooks/queries';
-import {useDirectory} from '../src/features/workspace/queries';
+import {useDirectory, workspaceKeys} from '../src/features/workspace/queries';
 
 jest.mock('@momo/core/lib/api', () => ({
   ...jest.requireActual('@momo/core/lib/api'),
@@ -116,6 +116,62 @@ describe.each(screens)('$name', ({name, read, answer, useValue, count}) => {
     view.unmount();
     client.clear();
   });
+});
+
+it.each([false, true])('checks an unguarded roster in the same workspace (member changed: %s)', async switched => {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false, staleTime: Infinity, gcTime: 0}}});
+  const key = workspaceKeys.roster('ws');
+  const fresh = createDeferred<typeof roster>();
+  jest.mocked(fetchRoster).mockReturnValueOnce(fresh.promise);
+  let visible: number | undefined;
+  function Screen() {
+    visible = useDirectory(useSession().workspaceId).data?.length;
+    return null;
+  }
+  const tree = (id: string, open = false) => (
+    <QueryClientProvider client={client}>
+      <SessionProvider member={selfMember({id, workspaceId: 'ws'})}>
+        {open && <Screen />}
+      </SessionProvider>
+    </QueryClientProvider>
+  );
+  const view = render(tree('a'));
+  client.setQueryData(key, roster);
+  const id = switched ? 'b' : 'a';
+  view.rerender(tree(id));
+  expect(client.getQueryData(key)).toEqual(roster);
+  view.rerender(tree(id, true));
+  if (switched) {
+    expect(visible).toBeUndefined();
+    expect(client.getQueryData(key)).toBeUndefined();
+    expect(fetchRoster).toHaveBeenCalledTimes(1);
+    await act(async () => { fresh.resolve(roster.slice(1)); });
+    expect(visible).toBe(1);
+  } else {
+    expect(visible).toBe(2);
+    expect(fetchRoster).not.toHaveBeenCalled();
+  }
+  view.unmount();
+  client.clear();
+});
+
+it.each([401, 403, 404])('an unscoped %i removes the roster from direct cache reads', async status => {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  const key = workspaceKeys.roster('ws');
+  const read = jest.mocked(fetchRoster);
+  read.mockResolvedValueOnce(roster);
+  function Screen() {
+    useDirectory('ws');
+    return null;
+  }
+  const view = render(<QueryClientProvider client={client}><Screen /></QueryClientProvider>);
+  await act(async () => {});
+  expect(client.getQueryData(key)).toEqual(roster);
+  read.mockRejectedValueOnce(new ApiError(status, 'blocked'));
+  await act(async () => { await client.refetchQueries({queryKey: key}); });
+  expect(client.getQueryData(key)).toBeUndefined();
+  view.unmount();
+  client.clear();
 });
 
 it('seat requests returned as a failure value cannot be reopened by a cache write', async () => {

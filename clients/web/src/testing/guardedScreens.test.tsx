@@ -2,7 +2,7 @@
 import { createRef } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { createDeferred, makeFakeSecret, runPermissionLossScenario, selfMember } from "@momo/core/testkit";
@@ -182,6 +182,58 @@ it.each([
     await act(async () => { next.resolve(answer); });
     expect(visible()).toBe(true);
   }
+});
+
+const eventKey = ["settings", "event-subscriptions", "a"];
+
+it.each([false, true])("AI overview checks an unguarded cache after A → B → A (switch: %s)", async switched => {
+  // Start with a new slot client in each case. Clearing slot 1 also purges its guards.
+  const slot = switched ? 3 : 4;
+  const client = queryClientFor(slot, "A");
+  client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
+  api.account = `${slot}:A`;
+  const tree = (open = false) => <AccountQueryProvider>{open && <External />}</AccountQueryProvider>;
+  const view = render(tree());
+  client.setQueryData(eventKey, [row]);
+  if (switched) {
+    api.account = "2:B";
+    view.rerender(tree());
+    api.account = `${slot}:A`;
+    view.rerender(tree());
+  }
+  expect(queryClientFor(slot, "A")).toBe(client);
+  expect(client.getQueryData(eventKey)).toEqual([row]);
+  const fresh = createDeferred<typeof row[]>();
+  api.events.mockReturnValueOnce(fresh.promise);
+  await act(async () => { view.rerender(tree(true)); });
+  if (switched) {
+    expect(screen.queryByText("1")).toBeNull();
+    expect(screen.getByText("loading")).toBeTruthy();
+    expect(client.getQueryData(eventKey)).toBeUndefined();
+    expect(api.events).toHaveBeenCalledTimes(1);
+    await act(async () => { fresh.resolve([]); });
+    expect(screen.getByText("0")).toBeTruthy();
+  } else {
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(api.events).not.toHaveBeenCalled();
+  }
+});
+
+it.each([401, 403, 404])("an unscoped %i removes data from the cache and an unguarded screen", async status => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  function Unguarded() {
+    const { data } = useQuery<typeof row[]>({ queryKey: eventKey, queryFn: api.events, enabled: false });
+    return <span>{data?.[0]?.id ?? "empty"}</span>;
+  }
+  api.events.mockResolvedValue([row]);
+  render(<QueryClientProvider client={client}><External /><Unguarded /></QueryClientProvider>);
+  expect(await screen.findByText(row.id)).toBeTruthy();
+  expect(client.getQueryData(eventKey)).toEqual([row]);
+  api.events.mockRejectedValueOnce(new ApiError(status, "blocked"));
+  await act(async () => { await client.refetchQueries({ queryKey: eventKey }); });
+  expect(client.getQueryData(eventKey)).toBeUndefined();
+  expect(await screen.findByText("empty")).toBeTruthy();
+  expect(screen.queryByText(row.id)).toBeNull();
 });
 
 it("one denied mailbox filter hides active and dormant pages until their own fresh reads", async () => {
