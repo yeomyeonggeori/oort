@@ -341,8 +341,11 @@ async fn run_turn(access_layer_enabled: bool) -> String {
     assert_eq!(stats.claimed, 1, "this suite's one job was claimed");
     let calls = provider.calls();
     assert_eq!(calls.len(), 1, "the turn reached the model once");
-    calls[0]
-        .messages
+    model_context(&calls[0].messages)
+}
+
+fn model_context(messages: &[momo_agent_worker::provider::ChatMessage]) -> String {
+    messages
         .iter()
         .map(|message| message.content.as_str())
         .collect::<Vec<_>>()
@@ -637,11 +640,16 @@ impl momo_agent_worker::provider::ChatProvider for MidTurnMutatingProvider {
     async fn complete(
         &self,
         _endpoint: &momo_agent_worker::provider::ProviderEndpoint,
-        _request: &momo_agent_worker::provider::ChatRequest,
+        request: &momo_agent_worker::provider::ChatRequest,
     ) -> Result<
         momo_agent_worker::provider::ChatCompletion,
         momo_agent_worker::provider::ProviderError,
     > {
+        assert_eq!(
+            saw(&model_context(&request.messages)),
+            ALL,
+            "the model saw the wider history before the grant changed"
+        );
         let (ws, ch, agent, human) = self.seat;
         match self.change {
             MidTurnChange::None => {}
@@ -761,6 +769,17 @@ async fn pre_publish_recheck_withholds_reply_when_tier_downgraded_or_revoked_mid
             posted, expect_posts,
             "{label}: posted reply count must be {expect_posts}"
         );
+        let frames: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND partition_key = $2 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'message.new'",
+        )
+        .bind(seat.workspace_id)
+        .bind(seat.channel_id)
+        .fetch_one(&su)
+        .await
+        .expect("count message broadcasts in the seeded channel");
+        assert_eq!(frames, expect_posts, "{label}: message.new broadcasts");
 
         let (run_status, err_code): (String, Option<String>) = sqlx::query_as(
             "SELECT status::text, error->>'code' \

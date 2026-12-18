@@ -843,9 +843,14 @@ async fn t1_6_another_tenants_approval_cannot_be_locked_or_decided() {
     // the assertions above are not passing because everything is invisible.
     let victim_ws = victim.workspace_id;
     let victim_human = victim.human_id;
+    let requester = victim.agent_id;
     let owned = with_tenant_tx(&app, victim_ws, move |conn| {
         Box::pin(async move {
             assert!(is_active_human_member_in_tx(conn, victim_human).await?);
+            assert!(
+                !is_active_human_member_in_tx(conn, requester).await?,
+                "the requesting agent is active in the same room but cannot decide"
+            );
             list_approvals_in_tx(conn, victim_ws, victim_human, "pending", 100).await
         })
     })
@@ -1003,6 +1008,7 @@ async fn t1_7_a_replayed_decision_is_idempotent() {
     .expect("replay lookup")
     .expect("the ledger row is found");
     assert_eq!(replay.approval_id, approval_id);
+    assert_eq!(replay.decided_by, human_id);
     assert!(replay.approve);
     assert_eq!(
         replay.receipt, receipt,
@@ -1028,9 +1034,10 @@ async fn t1_7_a_replayed_decision_is_idempotent() {
         })
     })
     .await;
-    assert!(
-        second.is_err(),
-        "approval_decision_workspace_uniq must refuse a second row for one \
-         client_decision_id"
-    );
+    let error = second.expect_err("a second row for one client_decision_id must be refused");
+    let momo_db::DbError::Sqlx(sqlx::Error::Database(db)) = error else {
+        panic!("expected a database constraint violation: {error}");
+    };
+    assert!(db.is_unique_violation(), "{db}");
+    assert_eq!(db.constraint(), Some("approval_decision_workspace_uniq"));
 }
