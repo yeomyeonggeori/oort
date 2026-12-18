@@ -61,8 +61,10 @@ PLAYWRIGHT_INVALID_PATTERNS = (
 CARGO_DETECT = re.compile(
     r"(?:^running \d+ tests?$|^test result: (?:ok|FAILED)\.|^test \S+ \.\.\. (?:ok|FAILED|ignored)$|"
     r"^\s*Compiling \S+ v\d|^error\[E\d{4}\]:|^error: could not compile `)", re.M)
+# Unnamed projects start with the source location instead of a [project] label.
+PLAYWRIGHT_CASE_PREFIX = r"(?:\[[^\]\n]+\]|[^›\n]+:\d+:\d+)[ \t]+›[ \t]+"
 PLAYWRIGHT_DETECT = re.compile(
-    r"(?:Running \d+ tests? using \d+ workers?|^\s*\d+\)\s+\[[^\]]+\]\s+›\s+|"
+    rf"(?:Running \d+ tests? using \d+ workers?|^[ \t]*\d+\)[ \t]+{PLAYWRIGHT_CASE_PREFIX}|"
     r"Error: expect\(locator\)|browserType\.launch:|config\.webServer)", re.M)
 VITEST_DETECT = re.compile(
     r"(?:^\s*RUN\s+v\d|^\s*Test Files\s+\d+|⎯+\s*Failed Tests\s+\d+|"
@@ -86,7 +88,7 @@ RUST_SUMMARY_OK = re.compile(
 RUST_CASE_FAILED = re.compile(r"^test\s+(\S+)\s+\.\.\.\s+FAILED$", re.M)
 RUST_FAILURE_BLOCK_HEADER = re.compile(r"^----\s+(\S+)\s+(?:stdout|stderr)\s+----$", re.M)
 RUST_ASSERTION_PANIC = re.compile(
-    r"^thread '[^']+' panicked at (?:"
+    r"^thread '([^'\n]+)'(?: \(\d+\))? panicked at (?:"
     r"[^\n]+:\n\s*assertion (?:`[^`\n]+` failed|failed:|(?:left\s*[!=]=\s*right)\s+failed)"
     r"|'assertion (?:`[^`\n]+` failed|failed:|(?:left\s*[!=]=\s*right)\s+failed)"
     r")",
@@ -124,8 +126,9 @@ PLAYWRIGHT_FLAKY_COUNT = re.compile(r"^\s*(\d+)\s+flaky(?:\s+\([^)]+\))?\s*$", r
 PLAYWRIGHT_SUMMARY_LINE = re.compile(
     r"^\s*(\d+)\s+(failed|passed|flaky|skipped|did not run)(?:\s+\([^)]+\))?\s*$"
 )
-PLAYWRIGHT_CASE_HEADER = re.compile(r"^\s*\d+\)\s+(\[[^\]]+\]\s+›\s+.+?)(?:\s+─+)?\s*$", re.M)
-PLAYWRIGHT_SUMMARY_CASE_LINE = re.compile(r"^\s+(\[[^\]]+\]\s+›\s+.+?)(?:\s+─+)?\s*$")
+PLAYWRIGHT_CASE = rf"({PLAYWRIGHT_CASE_PREFIX}.+?)(?:[ \t]+─+)?[ \t]*$"
+PLAYWRIGHT_CASE_HEADER = re.compile(rf"^[ \t]*\d+\)[ \t]+{PLAYWRIGHT_CASE}", re.M)
+PLAYWRIGHT_SUMMARY_CASE_LINE = re.compile(rf"^[ \t]+{PLAYWRIGHT_CASE}")
 PLAYWRIGHT_RETRY_HEADER = re.compile(r"^\s*Retry #\d+\b", re.M)
 PLAYWRIGHT_ASSERTION_LINE = re.compile(
     r"(?:^\s*Error:\s*expect\(|^\s*Error:\s*Timed out \d+ms waiting for expect\(|^\s*AssertionError:)",
@@ -219,27 +222,34 @@ def extract_jest_failure_blocks(text: str) -> list[tuple[str, str]]:
     return blocks
 
 
-def extract_playwright_summary_lists(text: str) -> tuple[set[str], set[str]]:
+def extract_playwright_summary_lists(text: str) -> tuple[set[str], set[str], bool]:
     failed_names: set[str] = set()
     flaky_names: set[str] = set()
     section: str | None = None
+    remaining = 0
+    complete = True
     for line in text.splitlines():
         m = PLAYWRIGHT_SUMMARY_LINE.match(line)
         if m:
+            if remaining != 0:
+                complete = False
             kind = m.group(2)
             section = kind if kind in ("failed", "flaky") else None
+            remaining = int(m.group(1)) if section == "failed" else 0
             continue
         if section:
             case_m = PLAYWRIGHT_SUMMARY_CASE_LINE.match(line)
             if case_m:
                 normalized = normalize_case_name(case_m.group(1))
                 if section == "failed":
+                    # Count rows before deduplicating names for detail lookup.
+                    remaining -= 1
                     failed_names.add(normalized)
                 elif section == "flaky":
                     flaky_names.add(normalized)
             elif line.strip():
                 section = None
-    return failed_names, flaky_names
+    return failed_names, flaky_names, complete and remaining == 0
 
 
 def extract_playwright_detail_blocks(text: str) -> list[tuple[str, str]]:
@@ -297,25 +307,31 @@ def evaluate_cargo(text: str) -> tuple[int, int, list[str]]:
     passed = 0
     evidence: list[str] = []
 
+    last_failed_summary_end = 0
     for m in RUST_SUMMARY_FAILED.finditer(text):
         passed += int(m.group(1))
         failed += int(m.group(2))
+        last_failed_summary_end = m.end()
     if failed == 0:
         for m in RUST_SUMMARY_OK.finditer(text):
             passed += int(m.group(1))
 
     failed_names = extract_rust_failed_names(text)
-    if failed == 0 and failed_names:
-        failed = len(failed_names)
     if failed_names:
         evidence.append(f"failed_cases={len(failed_names)}")
     if failed > 0:
         evidence.append(f"cargo_failed={failed}")
+    # An earlier binary's summary cannot cover a later, truncated failure.
+    if failed_names and (failed == 0 or extract_rust_failed_names(text[last_failed_summary_end:])):
+        evidence.append("rust_missing_final_summary")
+        return failed, passed, evidence
 
     assertion_cases: list[str] = []
     if failed > 0 and failed_names:
         for case_name, body in extract_rust_failure_blocks(text):
-            if case_name in failed_names and RUST_ASSERTION_PANIC.search(body):
+            if case_name in failed_names and any(
+                match.group(1) == case_name for match in RUST_ASSERTION_PANIC.finditer(body)
+            ):
                 assertion_cases.append(case_name)
     if assertion_cases:
         evidence.append("rust_assertion")
@@ -398,7 +414,7 @@ def evaluate_playwright(text: str) -> tuple[int, int, list[str]]:
     evidence: list[str] = []
 
     detail_blocks = extract_playwright_detail_blocks(text)
-    summary_failed_names, summary_flaky_names = extract_playwright_summary_lists(text)
+    summary_failed_names, summary_flaky_names, summary_failed_complete = extract_playwright_summary_lists(text)
 
     if flaky > 0:
         evidence.append(f"playwright_flaky={flaky}")
@@ -406,11 +422,13 @@ def evaluate_playwright(text: str) -> tuple[int, int, list[str]]:
         evidence.append(f"playwright_failed={failed}")
         if not summary_failed_names:
             evidence.append("playwright_missing_failed_names")
+        elif not summary_failed_complete:
+            evidence.append("playwright_incomplete_failed_names")
     elif passed == 0 and flaky == 0 and detail_blocks:
         evidence.append("playwright_missing_final_summary")
 
     assertion_cases: list[str] = []
-    if failed > 0:
+    if failed > 0 and summary_failed_complete:
         for case_name, body in detail_blocks:
             if case_name not in summary_failed_names or case_name in summary_flaky_names:
                 continue
@@ -448,6 +466,8 @@ def analyze_log(raw_text: str, runner_arg: str = "auto") -> dict:
     if runner == "cargo":
         failed, passed, evidence = evaluate_cargo(text)
         has_assertion = "rust_assertion" in evidence
+        if "rust_missing_final_summary" in evidence:
+            invalid_reasons.append("missing_rust_final_summary")
     elif runner == "vitest":
         failed, passed, evidence = evaluate_vitest(text)
         has_assertion = "vitest_assertion" in evidence
@@ -526,6 +546,8 @@ def analyze_log(raw_text: str, runner_arg: str = "auto") -> dict:
             reasons.append("jest_matcher_error")
         elif "playwright_missing_failed_names" in evidence:
             reasons.append("missing_playwright_failed_names")
+        elif "playwright_incomplete_failed_names" in evidence:
+            reasons.append("incomplete_playwright_failed_names")
         else:
             reasons.append("missing_assertion_evidence")
 
