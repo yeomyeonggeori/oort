@@ -97,15 +97,17 @@ tenant-isolation, auth, push, attachment and webhook suites listed in
   log in as it, and every long-running service uses one of the roles above. The
   stack creates no other login role that bypasses RLS; the helper roles that
   migrations add are `NOLOGIN NOBYPASSRLS`.
-- **Role posture is checked at deploy time, not when the API starts.** In the
+- **Database role checks at deploy time and API startup.** In the
   self-host stack the `runtime-roles` service provisions the roles,
   `momo-migrate` refuses to migrate unless the four runtime roles have exactly
   that posture, and the API, relay, webhook sender and agent worker start only
   after `migrate` has succeeded (`infra/rust/docker-compose.rust.yml`,
   `server-rust/bins/momo-migrate/src/main.rs`). `scripts/oort doctor` reports a
-  blocker when the API's database URL does not use `momo_app`. The API's request
-  pool does not check which role it connected as. One part of the API process
-  does: the scheduled-message tick (ADR-0208) asks its own pool which role it is
+  blocker when the API's database URL does not use `momo_app`. Before listening,
+  the API checks `current_user` on its request pool and exits if the role is a
+  superuser, has `BYPASSRLS`, or cannot be verified (TEN-17). This one-time
+  check tests privileges and does not enforce a particular role name.
+  The scheduled-message tick (ADR-0208) checks its own pool the same way
   at boot (and again every tick interval while the database could not answer),
   and on a role that skips row-level security it neither ticks nor accepts
   schedules (the routes answer 503 `scheduler_disabled`).
