@@ -1,0 +1,704 @@
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        App access token (15m TTL) from login/join/refresh, sent as
+        `Authorization: Bearer <accessToken>`. Tokens are hash-persisted
+        server-side and revocable (MOMO-300).
+    cloudBoxRunnerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: oort runner credential
+      description: >
+        ADR-0197 M2 runner credential `oort_runner.<runnerId>.<secret>`, minted by the
+        instance operator's registration/rotation call and shown once. Bound to one workspace and
+        one runner; accepted only on the three `cloud-box-runner/*` routes, never as a human or
+        agent bearer. The server keeps its SHA-256 only.
+    agentPortBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: oort agent bearer
+      description: >
+        Static agent bearer presented only as
+        `Authorization: Bearer <agentCredential>`. The active agent principal
+        must carry the non-default `agent:port:connect` reachability scope and
+        match its workspace. This scheme is deliberately separate from the app
+        JWT scheme and is not OAuth or protected-resource discovery; Agent Port
+        credentials are never accepted from a URL or query parameter.
+    devTokenAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: oort developer token
+      description: >
+        ADR-0216 (#4660). A person's developer token, sent only as
+        `Authorization: Bearer momo_dev_v1.<workspaceId>.<secret>` — a copy in a query,
+        a cookie or a body is not read as authentication. The acting member is the
+        person who made the token, and the effect is that person's own rights ∩ the
+        token's scopes ∩ its channel restriction: it adds nothing a person's session
+        could not do. It is a separate credential class. It never reaches the Agent
+        Port (`/v1/mcp/agent-port`), and an agent credential or an app session JWT
+        never reaches the developer-only routes.
+
+
+        Two forms share one envelope. A card token is made in settings
+        (`POST …/dev-access/credentials`): 1 to 90 days (30 by default), shown once,
+        never renewed. A login session (`oort login`: a 15-minute access half
+        `momo_dev_v1…` and a rotating refresh half `momo_devr_v1…`, 90 days at most)
+        is opened by the browser approval, which is not served yet (#4700). A refresh
+        half is accepted on no route of this document.
+
+
+        **A closed route table, and nothing else.** A developer token reaches exactly
+        the (method, route) pairs below, each needing its scope. Every other pair —
+        every other route, and HEAD, OPTIONS or any unlisted method on these — is
+        403 `dev_route_not_allowed`, decided before the database is read, so that
+        answer says nothing about whether the token is any good. What is judged is
+        the route template the router matched, never the shape of the raw path, and a
+        `{workspaceId}` other than the token's own is the same 403.
+        (L1) `GET …/dev-access/self` and (L2) `DELETE …/dev-access/self` need
+        `dev:identity`, which every token carries. (L3) `GET …/channels` needs
+        `dev:channels:read`. (L4, L5) `GET …/channels/{channelId}/messages` and
+        `GET …/channels/{channelId}/messages/{rootId}/replies` need
+        `dev:messages:read`. (L6) `POST …/channels/{channelId}/messages` needs
+        `dev:messages:write`. (L7) `GET …/inbox` needs `dev:inbox:read` (`listInbox`;
+        its items carry reference stubs only). (L8) `POST /v1/mcp/me`
+        (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
+        needs the scope of the REST row it wraps. (L9) `GET …/search/messages` needs
+        `dev:search` (ADR-0216 amendment D17 · D20): a channel-restricted token searches
+        only its chosen channels — the restriction narrows the searched range itself and
+        is sealed into the cursor, so a cursor from another range is a 400 and a
+        `channel` outside the restriction is the 404 an unknown channel gets; the query
+        carries `q`, `limit`, `cursor` and `channel` only (anything else is 400
+        `dev_field_not_allowed`); and each token has its own search budget (429 with
+        `Retry-After`) beside the member's.
+        (L10, L11) `PUT` / `DELETE …/messages/{messageId}/reactions/{emoji}` need
+        `dev:reactions:write` (amendment D21): a message whose channel is outside a
+        token's restriction is the 404 an unknown message gets. (L12) `POST …/dms` needs
+        `dev:dms:open` (amendment D22): the body is `memberId` alone (anything else is
+        400 `dev_field_not_allowed`, nothing stored); it spends the connection's write budget;
+        a call that makes a room, restores an archived one or restores a left seat spends
+        the connection's new-DM cap (10 an hour, 30 a day; over it, 429 with `Retry-After` and
+        nothing stored) and leaves one `dm.opened_via_dev` audit row naming the room and
+        the token; a call that finds an open room spends no cap and writes no row. (L13) `PUT
+        …/channels/{channelId}/read-state` and (L14) `PUT …/inbox/{itemId}/read` need
+        `dev:read-state:write` (amendment D23): the read-state body is one object carrying
+        `last_read_seq` only (anything else, or a body that is not an object, is 400
+        `dev_field_not_allowed`), and a token's read is always background, so it never sets
+        or clears a mark-unread; a channel outside the restriction is the 403 a non-member
+        gets; an inbox item whose channel the person left or that is outside the restriction
+        is the 404 an unknown item gets, and `unreadCount` counts inside the restriction.
+        L10, L11 and L14 take the path alone: a token's query or body there is 400
+        `dev_field_not_allowed`. A send, a DM open, a reaction and a read mark share the
+        connection's one write budget (a login lineage keeps it across refreshes).
+        (L15–L16) `GET …/work-items` and `GET …/work-items/{number}` need `dev:work:read`.
+        (L17–L18) `POST …/work-items` and `POST …/work-items/{number}/close` additionally
+        need `dev:work:write` and share the connection write budget. The home channel
+        must be visible and within the selected channels. Only the assignee may close.
+        (L19)
+        `GET …/roster` needs `dev:members:read` (amendment D28): the query is `kind` and
+        `limit` only; each row is `id`, `kind`, `displayName`, `handle`, `role`, and
+        for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
+        are never listed; each connection has its own roster budget (10 a window). The alias
+        `…/members` stays closed.
+        The scope vocabulary is `DevScope` (twelve names, ADR-0216 amendment D15); every one
+        of them opens a row of this table. Everything else is closed to a developer
+        token: making, listing or revoking developer tokens, passwords and sessions,
+        approval decisions, work spawns and permissions, structure changes, message
+        edits, deletes, pins, the reaction list and attachments, realtime subscriptions,
+        and the inbox and thread read-alls.
+
+
+        **The inbox (L7), decided field by field.** For a developer token
+        `approvalsPending` is always an empty list (approval cards never reach this
+        door, and the approval list is not even read). `items` and `unreadCount`
+        count only the token's restricted channels when it has a restriction; the
+        restriction is an argument of the read itself, so `limit`, the cursor and the
+        count agree with each other. Reading marks nothing as read.
+
+
+        **Refusals at the door**, after the closed table above, in this order. A
+        string that is unknown, expired, revoked, of another workspace, malformed, a
+        refresh half, or a suspended, removed or non-human member's is one 401, byte
+        for byte the answer to any string the server does not know. A live token whose
+        member's role the workspace switch no longer admits is 403
+        `dev_access_denied`: judged on every use, so a demoted admin's tokens stop
+        with the next request. A live token without the route's scope is 403
+        `dev_scope_denied`. Over budget is 429 with `Retry-After` (per window, 60
+        seconds by default, with 240 requests per token, 480 per member and 30
+        writes per connection shared across REST and MCP, including work creation
+        and close). A channel outside the restriction follows the route's ordinary
+        visibility rules. L15 omits those items from the page and counts. L16–L18
+        return the same 404 as an unknown item or channel. A channel message read
+        still gives the same 403 as for a non-member.
+
+
+        Every accepted request writes one `auth.dev_token.used` audit row in the
+        authentication transaction; its `detail` is a closed vocabulary (method, route
+        template, required scope, a boolean `granted`), never a body, a channel id, a query
+        or a token. A password change or reset, a suspension, a removal and leaving
+        the workspace end all of the member's developer tokens in the same
+        transaction. An app logout does not.
+    workHostAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: >
+        `Authorization: MomoHost <workHostId>` plus X-Momo-Work-Host-Sent-At,
+        X-Momo-Work-Host-Request-ID, and X-Momo-Work-Host-Signature. The v2
+        Ed25519 payload also binds SHA-256(raw request body); this is not a
+        durable bearer credential. The payload signs the path only, so a
+        signed request must carry no query string — any `?…`, even an empty
+        one, is refused with the same 401 as a bad signature (ADR-0188 D7).
+        No approval route accepts this scheme (ADR-0188 D3).
+
+  parameters:
+    SettingsInclude:
+      in: query
+      name: include
+      required: false
+      description: >
+        A computed addition to the settings response (ADR-0201 증보 v3 B9-4, #4944). The only value is
+        `team_ai_limits_status`; any other is 400. Absent = the stored bag, unchanged.
+      schema:
+        type: string
+        enum: [team_ai_limits_status]
+    Expressionws:
+      in: path
+      name: ws
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Expressionid:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ExpressiondraftId:
+      in: path
+      name: draftId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Expressionsize:
+      in: query
+      name: size
+      required: true
+      schema:
+        type: string
+        enum:
+        - small
+        - large
+        - thumb
+    Expressionv:
+      in: query
+      name: v
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      description: >
+        Workspace UUID. Must equal the workspace bound into the access token;
+        any other value is rejected with 403 (tenant isolation, L4 §1.3).
+      schema:
+        type: string
+        format: uuid
+    InviteId:
+      name: inviteId
+      in: path
+      required: true
+      description: Invite-code row UUID. Never a raw invite code.
+      schema:
+        type: string
+        format: uuid
+    ChannelId:
+      name: channelId
+      in: path
+      required: true
+      description: Channel UUID.
+      schema:
+        type: string
+        format: uuid
+    MemoryItemId:
+      name: itemId
+      in: path
+      required: true
+      description: UUIDv7 team-memory item id (ADR-0196 `mem_item`; not the legacy `memoryId`).
+      schema:
+        type: string
+        format: uuid
+    MemoryTopicId:
+      name: topicId
+      in: path
+      required: true
+      description: UUIDv7 team-memory topic id (ADR-0196 `mem_topic`).
+      schema:
+        type: string
+        format: uuid
+    HuddleId:
+      name: huddleId
+      in: path
+      required: true
+      description: Huddle UUID; also used as the LiveKit room name.
+      schema:
+        type: string
+        format: uuid
+    WorkSessionId:
+      name: workSessionId
+      in: path
+      required: true
+      description: UUIDv7 work session ledger id.
+      schema:
+        type: string
+        format: uuid
+    WorkstreamId:
+      name: workstreamId
+      in: path
+      required: true
+      description: UUIDv7 workstream (goal layer) id.
+      schema:
+        type: string
+        format: uuid
+    WorkHostId:
+      name: workHostId
+      in: path
+      required: true
+      description: UUIDv7 registered execution host id.
+      schema:
+        type: string
+        format: uuid
+    WorkHostSentAt:
+      name: X-Momo-Work-Host-Sent-At
+      in: header
+      required: true
+      description: Unix epoch milliseconds inside the five-minute clock-skew window.
+      schema:
+        type: integer
+        format: int64
+    WorkHostSignature:
+      name: X-Momo-Work-Host-Signature
+      in: header
+      required: true
+      description: Raw 64-byte Ed25519 signature in standard base64.
+      schema:
+        type: string
+    WorkHostRequestId:
+      name: X-Momo-Work-Host-Request-ID
+      in: header
+      required: true
+      description: >
+        Unique UUID bound into the v2 signature and atomically accepted once
+        within its ten-minute replay-retention lifetime.
+      schema:
+        type: string
+        format: uuid
+    WorkControlId:
+      name: workControlId
+      in: path
+      required: true
+      description: UUIDv7 work control ledger id.
+      schema:
+        type: string
+        format: uuid
+    MemoryId:
+      name: memoryId
+      in: path
+      required: true
+      description: UUIDv7 memory item id.
+      schema:
+        type: string
+        format: uuid
+    WorkTool:
+      name: tool
+      in: path
+      required: true
+      description: Workspace-registered execution tool key.
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9._-]{1,63}$'
+    AttachmentId:
+      name: attachmentId
+      in: path
+      required: true
+      description: Attachment UUID owned by PostgreSQL.
+      schema:
+        type: string
+        format: uuid
+    PluginId:
+      name: pluginId
+      in: path
+      required: true
+      description: Stable plugin manifest identifier.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    DelegatedMemberId:
+      name: delegatedMemberId
+      in: query
+      required: false
+      description: Required for an agent bearer; ignored for a human bearer.
+      schema:
+        type: string
+        format: uuid
+    DelegatedChannelId:
+      name: channelId
+      in: query
+      required: false
+      description: Required for an agent bearer; must contain both agent and delegated human.
+      schema:
+        type: string
+        format: uuid
+    DelegatedMemberIdRequired:
+      name: delegatedMemberId
+      in: query
+      required: true
+      description: Active human whose grant is delegated to the agent call.
+      schema:
+        type: string
+        format: uuid
+    DelegatedChannelIdRequired:
+      name: channelId
+      in: query
+      required: true
+      description: Active channel containing both the delegated human and calling agent.
+      schema:
+        type: string
+        format: uuid
+    WebhookInstallationId:
+      name: installationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MomoSignatureVersion:
+      name: X-Momo-Signature-Version
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [v1]
+    MomoKeyId:
+      name: X-Momo-Key-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MomoTimestamp:
+      name: X-Momo-Timestamp
+      in: header
+      required: true
+      description: Unix seconds; accepted only inside the five-minute replay window.
+      schema:
+        type: integer
+        format: int64
+    MomoDeliveryId:
+      name: X-Momo-Delivery-Id
+      in: header
+      required: true
+      description: Idempotency key, 1..200 characters from the server allowlist.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    MomoSignature:
+      name: X-Momo-Signature
+      in: header
+      required: true
+      description: Lower/uppercase hexadecimal HMAC-SHA256, optionally prefixed with `v1=`.
+      schema:
+        type: string
+
+    MCPProtocolVersion:
+      name: MCP-Protocol-Version
+      in: header
+      required: false
+      description: >
+        Exact protocol version mirrored from the request body. Required and
+        equal to `2026-07-28` on every modern call. A legacy `initialize` may
+        omit it; all later legacy calls require exact `2025-11-25`.
+      schema:
+        type: string
+        enum: ["2026-07-28", "2025-11-25"]
+    MCPMethod:
+      name: Mcp-Method
+      in: header
+      required: false
+      description: >
+        Required on modern calls and byte-for-byte equal to the JSON-RPC
+        method. Legacy clients may omit it; when present it must match.
+      schema:
+        type: string
+        enum:
+          - server/discover
+          - initialize
+          - notifications/initialized
+          - ping
+          - tools/list
+          - tools/call
+    MCPName:
+      name: Mcp-Name
+      in: header
+      required: false
+      description: >
+        Required only for modern `tools/call`; must exactly equal
+        `params.name`. Forbidden on methods that do not call a tool.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+
+  headers:
+    AttachmentContentDisposition:
+      description: >
+        Always `attachment`. Attachment bytes are served from the API's own origin, so they are
+        downloaded, never rendered inline - a `206` included.
+      schema:
+        type: string
+        enum: ["attachment"]
+    AttachmentNoSniff:
+      description: Always `nosniff`.
+      schema:
+        type: string
+        enum: ["nosniff"]
+    AttachmentCacheControl:
+      description: >
+        Always `private, no-store, no-transform`. `no-transform` asks an edge not to compress or
+        otherwise rewrite the bytes, which would break the offsets a `Content-Range` promises.
+      schema:
+        type: string
+        enum: ["private, no-store, no-transform"]
+    AcceptRangesBytes:
+      description: Always `bytes`.
+      schema:
+        type: string
+        enum: ["bytes"]
+    ContentRangeSatisfied:
+      description: >
+        `bytes <first>-<last>/<size>` - the bytes sent and the attachment's whole size from the
+        database row.
+      schema:
+        type: string
+        pattern: '^bytes [0-9]+-[0-9]+/[0-9]+$'
+    ContentRangeUnsatisfied:
+      description: '`bytes */<size>` - the attachment''s whole size from the database row.'
+      schema:
+        type: string
+        pattern: '^bytes \*/[0-9]+$'
+
+  responses:
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked access token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Not an active workspace member, or workspace scope mismatch.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ProviderOperatorForbidden:
+      description: >
+        The instance-global operator boundary (MOMO-583): the caller is not a
+        human principal, or carries neither the `platform:read` scope nor an
+        owner/admin role with a verified email on the instance operator
+        allowlist. A workspace admin alone is not enough.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    HuddleNotConfigured:
+      description: LiveKit API key, secret, or URL is absent/invalid; huddles fail closed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    HuddleChangeUnavailable:
+      description: >
+        Either huddles are not configured (LiveKit API key, secret, or URL is
+        absent/invalid; huddles fail closed, no `Retry-After`), or a change to the
+        workspace's membership (a suspension, removal, departure, role change or
+        credential change) holds or is queued for the membership lock this change
+        takes shared, and it does not wait for it: nothing was read or written,
+        the response carries a `Retry-After` header in seconds (whole seconds, at
+        least 1), and retrying is safe.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying; present only for the membership-lock case.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimited:
+      description: >
+        Per-IP or per-member sliding-window rate limit exceeded (MOMO-300).
+        Carries a `Retry-After` header in seconds (whole seconds, at least 1).
+        The per-member **write** budgets (ADR-0208 D10 증보, #4234) are, per window
+        (default 60 seconds) and per member: message sends — `POST …/messages` and
+        `POST …/scheduled-messages/{id}/send-now` share one budget, default 120 for a
+        person and 600 for an agent credential; scheduled-message creates and edits,
+        default 60; attachment upload starts, default 60; video length, size and poster writes
+        (`PUT …/attachments/{id}/media`, ADR-0151 amendment 5 D5, `RATE_LIMIT_MEDIA_WRITE_PER_MEMBER`),
+        default 60; starts of a picture from a
+        photo (`POST …/expressions/photo-drafts`, ADR-0218 §8 H11), default 10; marking every
+        followed thread read (`POST …/threads/read-all`, ADR-0124 amendment 5,
+        `RATE_LIMIT_THREAD_READ_ALL_PER_MEMBER`), default 60; joining a public channel
+        (`POST …/channels/{ch}/members/me`, ADR-0224 D4,
+        `RATE_LIMIT_CHANNEL_JOIN_PER_MEMBER`), default 60; editing a channel
+        (`PATCH …/channels/{ch}`, ADR-0225 D10,
+        `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
+        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
+        default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
+        ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10; creating a group DM
+        (`POST …/dms/groups`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), default 30
+        (plus fixed-window hourly/daily/pair/pending-room caps and DB 1-hour hard cap); renaming
+        a group DM (`PATCH …/dms/{ch}`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER`),
+        default 30.
+        Two reads have budgets of their own:
+        a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
+        amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
+        of structured message references (`POST …/message-refs/resolve`, ADR-0226 D10,
+        `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER`), default 60 (in-process sliding window: resets
+        on restart and scales with replica count). Cancelling a scheduled
+        message, editing a message (`PATCH …/messages/{id}`, which streaming answers
+        use) and every other read except the two below are not budgeted. Retrying with the
+        same `clientMsgId` after a 429 is safe. The link-card proxies
+        (`GET …/unfurls/{id}/image` and `GET …/unfurls/{id}/icon`, ADR-0170 증보 D13,
+        #4881) have a per-member budget of fetches **from the card's remote site**,
+        default 240 per window (`RATE_LIMIT_UNFURL_PROXY_PER_MEMBER`, 0 removes it),
+        shared by both routes and spent only by a request that really would fetch: a
+        picture already held by the server, and an address that failed in the last few
+        minutes, cost the remote site nothing and spend nothing. Those two routes also
+        answer 429 with `Retry-After: 1` when the server has no place for the fetch: it
+        is already fetching as many remote images as it allows at once (16), this member
+        is already fetching as many as one member may (4), or it has no room for another
+        name lookup. Such a refusal says nothing about the card, is not remembered, and
+        gives back the unit of fetch budget the request spent; ask again shortly. A
+        client shows its fallback meanwhile. `POST …/channels/{ch}/unfurl-previews`
+        (ADR-0170 증보 2026-11-01 D20, #4884) has a per-member budget of its own, default 60
+        per window (`RATE_LIMIT_UNFURL_PREVIEW_PER_MEMBER`, 0 removes it), spent only by a
+        request that must fetch the page: an answer the server already holds for that
+        member and address, a switch that is off, and a request turned away for want of a
+        place spend nothing. A fetch that ends in `failed` still spent its unit and does
+        not get it back; the failure is held for 2 minutes and asking for that address
+        again meanwhile is free. It draws its places from the same pool as the card
+        proxies, so one member's previews, pictures and icons together never hold more
+        than that member's share (4); with no place it answers 429 with `Retry-After: 1`,
+        gives the unit back and remembers nothing. The preview pictures and icons
+        (`GET …/unfurl-previews/{id}/image|icon`) spend the card proxies' budget above.
+        `POST /v1/join` also has a per-account password-guess
+        budget (default 5 per window, #4625): it applies only to an address that
+        already has an active account, is spent before the password is compared
+        (a right password counts too), and answers 429 without comparing once
+        spent. Its window is `RATE_LIMIT_WINDOW_SECONDS` but never under 60
+        seconds, and it is the same budget `POST /v1/auth/login` spends for that
+        account (#6175, ADR-0227 D9).
+        Developer tokens (ADR-0216 D9, #4660) have budgets of their own, keyed on
+        stable ids and never on an address: per window (default 60 seconds) 240
+        requests per token and 480 per member (all of that member's developer
+        tokens together), and for `POST …/messages` 30 sends per token on top of
+        those; because a developer token acts as its person, its sends also count
+        against that person's per-member send budget above. A 429 at that door
+        does not touch `last_used_at` and writes no `used` audit row; at most one
+        `auth.dev_token.rate_limited` row is kept per token per window.
+        `POST …/dev-access/credentials` and `POST …/dev-access/authorization-requests/approve`
+        share one failure budget of their own: 5 wrong current passwords per member
+        per window, a card and a browser login together, after which even the right
+        password is 429, without being compared. A setting of 0, or one that
+        cannot be read, keeps the default: none of these budgets can be switched
+        off.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    MembershipBusy:
+      description: >
+        A change to the workspace's membership (a suspension, removal, departure,
+        role change or credential change) holds or is queued for the lock this door
+        takes, and this door does not wait for it. Nothing was read or written.
+        Carries a `Retry-After` header in seconds (whole seconds, at least 1);
+        retrying is safe.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AgentPortUnauthorized:
+      description: >
+        Agent bearer is missing, malformed, expired, revoked, inactive, or
+        otherwise invalid. The response body is empty. A missing credential
+        has no `error` parameter; a presented invalid credential uses
+        `error="invalid_token"`.
+      headers:
+        WWW-Authenticate:
+          description: Bearer challenge scoped to `agent:port:connect`.
+          schema:
+            type: string
+        Cache-Control:
+          description: Agent Port responses are private and must never be stored.
+          schema:
+            type: string
+            enum: ["private, no-store"]
+    AgentPortForbidden:
+      description: >
+        A present Origin is not the configured canonical HTTPS origin, or the
+        authenticated agent lacks `agent:port:connect`. The response body is
+        empty. Scope denial includes `error="insufficient_scope"`; Origin
+        denial occurs before authentication and carries no challenge.
+      headers:
+        WWW-Authenticate:
+          description: Optional Bearer insufficient-scope challenge.
+          schema:
+            type: string
+        Cache-Control:
+          description: Agent Port responses are private and must never be stored.
+          schema:
+            type: string
+            enum: ["private, no-store"]
+    AgentPortRateLimited:
+      description: >
+        Dedicated per-token, per-agent, or per-IP Agent Port sliding-window
+        limit exceeded. No raw token, token hash, body, or client metadata is
+        returned or logged.
+      headers:
+        Retry-After:
+          description: Whole seconds to wait before retrying.
+          schema:
+            type: integer
+            minimum: 1
+        Cache-Control:
+          description: Agent Port responses are private and must never be stored.
+          schema:
+            type: string
+            enum: ["private, no-store"]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
