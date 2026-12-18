@@ -111,6 +111,7 @@ JEST_ASSERTION_LINE = re.compile(
     r"(?:^\s*(?:Error:\s*)?expect\((?:received|jest\.fn\(\)|value)\)\.[A-Za-z0-9_]+|^\s*AssertionError:)",
     re.M,
 )
+JEST_MATCHER_ERROR = re.compile(r"^\s*(?:Error:\s*)?Matcher error:", re.M)
 
 JS_DIFF_EXPECTED = re.compile(r"^\s*-\s*Expected\b", re.M)
 JS_DIFF_RECEIVED = re.compile(r"^\s*\+\s*Received\b", re.M)
@@ -124,7 +125,7 @@ PLAYWRIGHT_SUMMARY_LINE = re.compile(
     r"^\s*(\d+)\s+(failed|passed|flaky|skipped|did not run)(?:\s+\([^)]+\))?\s*$"
 )
 PLAYWRIGHT_CASE_HEADER = re.compile(r"^\s*\d+\)\s+(\[[^\]]+\]\s+›\s+.+?)(?:\s+─+)?\s*$", re.M)
-PLAYWRIGHT_SUMMARY_CASE_LINE = re.compile(r"^\s+(\[[^\]]+\]\s+›\s+.+?)\s*$")
+PLAYWRIGHT_SUMMARY_CASE_LINE = re.compile(r"^\s+(\[[^\]]+\]\s+›\s+.+?)(?:\s+─+)?\s*$")
 PLAYWRIGHT_RETRY_HEADER = re.compile(r"^\s*Retry #\d+\b", re.M)
 PLAYWRIGHT_ASSERTION_LINE = re.compile(
     r"(?:^\s*Error:\s*expect\(|^\s*Error:\s*Timed out \d+ms waiting for expect\(|^\s*AssertionError:)",
@@ -367,15 +368,23 @@ def evaluate_jest(text: str) -> tuple[int, int, list[str]]:
         evidence.append(f"jest_failed={failed}")
 
     assertion_cases: list[str] = []
+    matcher_error_cases: list[str] = []
     if failed > 0:
         for case_name, body in extract_jest_failure_blocks(text):
             cleaned = strip_js_noise(body)
-            if not cleaned or NON_ASSERTION_JS_ERROR.match(cleaned[0]):
+            if not cleaned:
                 continue
             cleaned_text = "\n".join(cleaned)
+            if JEST_MATCHER_ERROR.search(cleaned_text):
+                matcher_error_cases.append(case_name)
+                continue
+            if NON_ASSERTION_JS_ERROR.match(cleaned[0]):
+                continue
             if JEST_ASSERTION_LINE.search(cleaned_text) or has_expected_received_pair(cleaned_text):
                 assertion_cases.append(case_name)
 
+    if matcher_error_cases:
+        evidence.append("jest_matcher_error")
     if assertion_cases:
         evidence.append("jest_assertion")
 
@@ -395,16 +404,15 @@ def evaluate_playwright(text: str) -> tuple[int, int, list[str]]:
         evidence.append(f"playwright_flaky={flaky}")
     if failed > 0:
         evidence.append(f"playwright_failed={failed}")
+        if not summary_failed_names:
+            evidence.append("playwright_missing_failed_names")
     elif passed == 0 and flaky == 0 and detail_blocks:
         evidence.append("playwright_missing_final_summary")
 
     assertion_cases: list[str] = []
     if failed > 0:
         for case_name, body in detail_blocks:
-            if summary_failed_names:
-                if case_name not in summary_failed_names:
-                    continue
-            elif case_name in summary_flaky_names:
+            if case_name not in summary_failed_names or case_name in summary_flaky_names:
                 continue
             attempts = PLAYWRIGHT_RETRY_HEADER.split(body)
             final_attempt = attempts[-1]
@@ -514,7 +522,12 @@ def analyze_log(raw_text: str, runner_arg: str = "auto") -> dict:
     if failed == 0:
         reasons.append("no_executed_test_failures")
     elif not has_assertion:
-        reasons.append("missing_assertion_evidence")
+        if "jest_matcher_error" in evidence:
+            reasons.append("jest_matcher_error")
+        elif "playwright_missing_failed_names" in evidence:
+            reasons.append("missing_playwright_failed_names")
+        else:
+            reasons.append("missing_assertion_evidence")
 
     return {
         "verdict": "INVALID_FAILURE",

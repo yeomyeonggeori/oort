@@ -412,6 +412,78 @@ Running 1 test using 1 worker
     [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts
 """
 
+JEST_MATCHER_ERROR_NEGATIVE_LENGTH = """\
+FAIL src/features/billing/quota.test.ts
+  ● rejects workspace over quota
+
+    expect(received).toHaveLength(expected)
+
+    Matcher error: expected length must be a non-negative integer
+
+    Expected has type:  number
+    Expected has value: -1
+
+      12 |     const res = checkQuota(101);
+      13 |     expect(res.items).toHaveLength(-1);
+         |                       ^
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 passed, 3 total
+"""
+
+JEST_MATCHER_ERROR_WITH_EXPECTED_AND_RECEIVED = """\
+FAIL src/features/billing/quota.test.ts
+  ● rejects workspace over quota
+
+    expect(received).toBeInstanceOf(expected)
+
+    Matcher error: expected value must be a constructor
+
+    Expected has type:  number
+    Expected has value: 42
+    Received has type:  object
+    Received has value: {}
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+"""
+
+PLAYWRIGHT_TRUNCATED_AFTER_FAILED_COUNT_MIXED = """\
+Running 2 tests using 1 worker
+
+  1) [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts ────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected string: "Too many attempts"
+    Received string: ""
+
+  2) [chromium] › e2e/quota.spec.ts:8:5 › blocks workspace over quota ────────
+
+    TypeError: Cannot read properties of undefined (reading 'status')
+
+      11 |   const res = await fetchQuota();
+      12 |   expect(res.status).toBe(403);
+         |              ^
+
+  1 failed
+"""
+
+PLAYWRIGHT_TRUNCATED_AFTER_FAILED_COUNT_SINGLE = """\
+Running 2 tests using 1 worker
+
+  1) [chromium] › e2e/login.spec.ts:12:5 › locks account after failed attempts ────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert')
+    Expected string: "Too many attempts"
+    Received string: ""
+
+  1 failed
+"""
+
 
 class SpecTestRedTest(unittest.TestCase):
     def run_checker(self, log_text: str, *extra_args: str) -> tuple[int, dict]:
@@ -537,6 +609,36 @@ class SpecTestRedTest(unittest.TestCase):
                 self.assertEqual(payload["runner"], "playwright", payload)
                 self.assertEqual(payload["failed_tests"], 0, payload)
                 self.assertIn(expected_reason, payload["invalid_reasons"], payload)
+
+    def test_jest_matcher_error_rejected(self):
+        cases = [
+            ("negative_length", JEST_MATCHER_ERROR_NEGATIVE_LENGTH),
+            ("expected_and_received_types", JEST_MATCHER_ERROR_WITH_EXPECTED_AND_RECEIVED),
+        ]
+        for label, log in cases:
+            with self.subTest(case=label):
+                code, payload = self.run_checker(log)
+                self.assertEqual(code, 1, payload)
+                self.assertFalse(payload["valid_red"], payload)
+                self.assertEqual(payload["verdict"], "INVALID_FAILURE", payload)
+                self.assertEqual(payload["runner"], "jest", payload)
+                self.assertGreaterEqual(payload["failed_tests"], 1, payload)
+                self.assertIn("jest_matcher_error", payload["invalid_reasons"], payload)
+
+    def test_playwright_truncated_after_failed_count_rejected(self):
+        cases = [
+            ("mixed_without_failed_names", PLAYWRIGHT_TRUNCATED_AFTER_FAILED_COUNT_MIXED),
+            ("single_without_failed_names", PLAYWRIGHT_TRUNCATED_AFTER_FAILED_COUNT_SINGLE),
+        ]
+        for label, log in cases:
+            with self.subTest(case=label):
+                code, payload = self.run_checker(log)
+                self.assertEqual(code, 1, payload)
+                self.assertFalse(payload["valid_red"], payload)
+                self.assertEqual(payload["verdict"], "INVALID_FAILURE", payload)
+                self.assertEqual(payload["runner"], "playwright", payload)
+                self.assertEqual(payload["failed_tests"], 1, payload)
+                self.assertIn("missing_playwright_failed_names", payload["invalid_reasons"], payload)
 
 
 if __name__ == "__main__":
