@@ -1,0 +1,119 @@
+    # ---- Huddles ------------------------------------------------------------
+    HuddleParticipant:
+      type: object
+      required: [memberId, displayName, joinedAtMs]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        joinedAtMs:
+          type: integer
+          format: int64
+
+    Huddle:
+      type: object
+      required: [id, workspaceId, channelId, startedBy, startedAtMs, participants]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        startedBy:
+          type: string
+          format: uuid
+        startedAtMs:
+          type: integer
+          format: int64
+        endedAtMs:
+          type: integer
+          format: int64
+          description: Present only after the last participant leaves.
+        participants:
+          type: array
+          description: Current participants only; re-entry history remains server-side.
+          items:
+            $ref: "#/components/schemas/HuddleParticipant"
+
+    HuddleResponse:
+      type: object
+      required: [huddle]
+      properties:
+        huddle:
+          $ref: "#/components/schemas/Huddle"
+
+    ActiveHuddleResponse:
+      type: object
+      properties:
+        huddle:
+          $ref: "#/components/schemas/Huddle"
+
+    JoinHuddleResponse:
+      type: object
+      required: [huddle, livekitUrl, token, expiresAtMs, ttlSeconds]
+      properties:
+        huddle:
+          $ref: "#/components/schemas/Huddle"
+        livekitUrl:
+          type: string
+        token:
+          type: string
+          description: Short-lived LiveKit HS256 access token; never persisted or logged.
+        expiresAtMs:
+          type: integer
+          format: int64
+        ttlSeconds:
+          type: integer
+          enum: [600]
+
+    LeaveHuddleResponse:
+      type: object
+      required: [huddle, ended]
+      properties:
+        huddle:
+          $ref: "#/components/schemas/Huddle"
+        ended:
+          type: boolean
+
+    HuddleRecordingConsentResponse:
+      type: object
+      required: [huddleId, memberId, noticeVersion, consentedAtMs]
+      properties:
+        huddleId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        noticeVersion:
+          type: integer
+          enum: [1]
+        consentedAtMs:
+          type: integer
+          format: int64
+
+    HuddleRecordingResponse:
+      type: object
+      required: [id, huddleId, model, status, requestedAtMs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        huddleId:
+          type: string
+          format: uuid
+        model:
+          type: string
+          description: Operator-configured ASR model; MOMO-646 does not select a winner.
+        status:
+          type: string
+          enum: [requested, recording, stopped, failed]
+        requestedAtMs:
+          type: integer
+          format: int64

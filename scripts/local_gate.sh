@@ -223,7 +223,7 @@ auto_classify_path() {
       # add_static_commands), so this only picks the cheapest lane that proves
       # an edited baseline still behaves.
       AUTO_NEED_SECRETS=1; AUTO_REASONS+=("$1 -> secrets (gitleaks triage baseline)") ;;
-    docs/api/openapi.yaml)
+    docs/api/openapi.yaml|docs/api/openapi.parts/*)
       # The client contract spec: drift is verified against the live server
       # inside the web profile (clients/web typecheck/build; rust OpenAPI verifier is static).
       AUTO_NEED_WEB=1; AUTO_REASONS+=("$1 -> web (contract spec; runtime drift gate)") ;;
@@ -687,11 +687,15 @@ docs_pr_step_rule() {
         "scripts/local_gate.sh"
       )
       ;;
-    "openapi contract spec parse")
+    "openapi contract spec parse"|"OpenAPI assembly (#7640)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="docs/api/openapi.yaml | scripts/local_gate.sh"
+      DOCS_STEP_RULE="docs/api/openapi.yaml | docs/api/openapi.parts/* | scripts/openapi_parts.py | scripts/openapi_shape_check.py | scripts/tests/test_openapi_parts.py | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "docs/api/openapi.yaml"
+        "docs/api/openapi.parts/*"
+        "scripts/openapi_parts.py"
+        "scripts/openapi_shape_check.py"
+        "scripts/tests/test_openapi_parts.py"
         "scripts/local_gate.sh"
       )
       ;;
@@ -920,8 +924,11 @@ docs_pr_step_rule() {
       ;;
     "python contract tests (openapi shape + agent seed policy)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/openapi_shape_check.py | scripts/tests/test_openapi_shape_oneof.py | scripts/tests/test_agent_seed_policy_contract.py | scripts/migrate.sh | scripts/local_gate.sh | scripts/local_alpha_runner.sh | scripts/cleanup_dogfood_seed_agents.sh | server/Migrations/* | infra/rust/docker-compose.rust.yml | docs/api/openapi.yaml"
+      DOCS_STEP_RULE="scripts/openapi_shape_check.py | scripts/tests/test_openapi_shape_oneof.py | scripts/tests/test_agent_seed_policy_contract.py | scripts/migrate.sh | scripts/local_gate.sh | scripts/local_alpha_runner.sh | scripts/cleanup_dogfood_seed_agents.sh | server/Migrations/* | infra/rust/docker-compose.rust.yml | docs/api/openapi.yaml | docs/api/openapi.parts/* | scripts/openapi_parts.py | scripts/tests/test_openapi_parts.py"
       DOCS_STEP_PATTERNS=(
+        "docs/api/openapi.parts/*"
+        "scripts/openapi_parts.py"
+        "scripts/tests/test_openapi_parts.py"
         "scripts/openapi_shape_check.py"
         "scripts/tests/test_openapi_shape_oneof.py"
         "scripts/tests/test_agent_seed_policy_contract.py"
@@ -1745,6 +1752,11 @@ GATE_RUSTFMT_BASELINE="1.9.0-stable"
 GATE_CARGO_FMT_CMD='fmt_baseline="'"$GATE_RUSTFMT_BASELINE"'"; command -v cargo >/dev/null 2>&1 || { echo "cargo is not on PATH; the two cargo workspaces cannot be format-checked. Install Rust (rustup) — this step fails closed rather than skipping, because a skipped fmt check is the hole #1472 closed."; exit 1; }; fmt_ver="$(cargo fmt --version 2>/dev/null)" || fmt_ver=""; test -n "$fmt_ver" || { echo "the rustfmt component is missing for this toolchain: rustup component add rustfmt"; exit 1; }; echo "rustfmt: $fmt_ver / recorded baseline: $fmt_baseline"; case " $fmt_ver " in *" $fmt_baseline "*) ;; *) echo "NOTE: rustfmt differs from the baseline recorded in scripts/local_gate.sh (GATE_RUSTFMT_BASELINE). This is a record, not a pin — the repo has no rust-toolchain.toml (#1442). If this run reformats files you did not touch, that is the first measured rustfmt skew in this repo: say so in the PR, re-run cargo fmt --all, and move the baseline in the same commit." ;; esac; fmt_rc=0; for fmt_manifest in server-rust/Cargo.toml clients/desktop/src-tauri/Cargo.toml; do echo "--- $fmt_manifest"; cargo fmt --all --check --manifest-path "$fmt_manifest" || fmt_rc=1; done; if [ "$fmt_rc" != 0 ]; then echo; echo "cargo fmt --all --check is RED. Fix: cargo fmt --all --manifest-path <manifest above>. The --all is load-bearing — both manifests are virtual workspaces, so cargo fmt without it exits 1 with \"Failed to find targets\" and checks nothing (#1472)."; fi; exit "$fmt_rc"'
 # --- end #1472 rustfmt drift enforcement -----------------------------------
 
+add_openapi_commands() {
+  add_cmd_once "OpenAPI assembly (#7640)" 'python3 scripts/openapi_parts.py --check && python3 scripts/tests/test_openapi_parts.py'
+  add_cmd_once "openapi contract spec parse" "$GATE_OPENAPI_YAML_PARSE_CMD"
+}
+
 add_static_commands() {
   add_cmd_once "branch skew preflight" 'scripts/check_branch_skew.sh'
   add_cmd_once "worktree clean" 'if [ "${LOCAL_GATE_ALLOW_DIRTY:-0}" = "1" ]; then echo "LOCAL_GATE_ALLOW_DIRTY=1; dirty state is recorded but not failed"; git status --short; else test -z "$(git status --porcelain)" || { echo "worktree has uncommitted changes"; git status --short; exit 1; }; fi'
@@ -1768,7 +1780,7 @@ add_static_commands() {
   add_cmd_once "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)" 'scripts/tests/test_compose_env_template_gate.sh'
   add_note_once coverage "#1250 compose/env template completeness via scripts/check_compose_env_templates.sh: every \${VAR:?} in the documented rust compose renderings must be a non-empty line in the env template(s) that rendering is documented to use, and each rendering is then handed to \`docker compose config\` so the static reading cannot drift from what compose does. Two coverage checks keep the table honest — a compose file that requires a variable but appears in no rendering is red, and so is an env template no rendering uses (or an entry in the non-compose allowlist whose file has disappeared). This closes a trap that sprang four times: interpolation happens before profile filtering, so a \`profiles: [\"workhost\"]\` service demands its variables from operators who will never select it, and \`\${VAR:?}\` refuses empty as well as unset. \`\$\${VAR:?}\` is a container-shell check (compose escapes \`\$\$\` to a literal \`$\`), not a template requirement — #1781 was the false alarm of treating the huddle LiveKit entrypoint as compose interpolation. scripts/tests/test_compose_env_template_gate.sh proves red on the exact #1246 shape (all three keys named in one run, where \`docker compose config\` names only the first), on an emptied template value, on a new \${VAR:?} with no template line, on a compose file or env template outside the table, and on an absent docker; and proves green where a false alarm would be easy — \${VAR:?} written inside a YAML comment, \${VAR:-default}, and \$\${VAR:?}."
   add_cmd_once "json syntax" 'jq empty .github/labels.json infra/centrifugo.json docs/api/openapi.undocumented-allowlist.json docs/api/harness-refine-client-msg-id.golden.json && find research/11-agent-runtime/fixtures server/Fixtures -name "*.json" -print0 | xargs -0 jq empty'
-  add_cmd_once "openapi contract spec parse" "$GATE_OPENAPI_YAML_PARSE_CMD"
+  add_openapi_commands
   add_cmd_once "Centrifugo exact credential metadata contract" 'test "$(jq -r ".channel.proxy.subscribe.include_connection_meta" infra/centrifugo.json)" = "true"; grep -Fq "\"include_connection_meta\": true" scripts/local_alpha_runner.sh'
   # #1254: CLAUDE.md makes design-review a hard rule for every UI change, so the
   # loop pointing at deleted client trees was a rule that could not be followed.
@@ -2211,6 +2223,7 @@ case "$PROFILE" in
     add_m3_dbc_commands
     ;;
   web)
+    add_openapi_commands
     add_web_commands
     ;;
   license)
