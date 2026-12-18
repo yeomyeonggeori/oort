@@ -63,6 +63,9 @@ on:
       - main
       - track/engine
       - track/uxui
+  # 트랙 push에는 web_browser 전체만 돌린다. 기존 PR·수동 잡은 그대로 둔다.
+  push:
+    branches: [track/engine, track/uxui]
   # PR 없이 레인을 한 번 돌려보고 싶을 때. 이때는 변경 파일 목록이 없으므로
   # 두 레인을 모두 돈다.
   workflow_dispatch:
@@ -81,6 +84,7 @@ jobs:
   # 않는 이유도 같다 — 이 판정에 공급망을 하나 더 늘릴 이유가 없다.
   changes:
     name: 변경 경로로 레인 선택
+    if: github.event_name != 'push'
     permissions:
       contents: read
       pull-requests: read
@@ -326,6 +330,7 @@ jobs:
   # workflow_dispatch checks the remote canonical graph instead.
   alignment:
     name: canonical track alignment
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -417,6 +422,7 @@ jobs:
   # scanning stays in the local gate. Both reuse .gitleaksignore. Fail-closed.
   gitleaks:
     name: gitleaks secret scan
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -530,6 +536,7 @@ jobs:
   # 이 레인이 빨강이다.
   advisories:
     name: dependency advisory gate
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     # 행 방지용 상한: cargo metadata가 두 워크스페이스 크레이트를 내려받는 콜드 실행이 가장 길다.
     timeout-minutes: 25
@@ -1088,13 +1095,16 @@ jobs:
   web_browser:
     name: TS web — 브라우저 시험 (크로미엄)
     needs: changes
-    if: needs.changes.outputs.node == 'true'
+    # push에서는 changes가 생략된다. PR·수동 실행은 기존 node 판정을 따른다.
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.node == 'true') }}
     runs-on: ubuntu-latest
     # 행 방지용 상한. 러너 첫 실측은 이 잡을 넣은 PR에서 처음 잰다(그 PR 본문에 적는다). 다른 웹 잡과 같은 15분에서 시작한다.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # PR 병합 결과와 첫 부모를 비교한다. 선택 실패·0개·PR 밖에서는 전체를 돌린다.
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -1126,6 +1136,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: test:browser — clients/web (*.browser.test.ts, 크로미엄, 엔진 없으면 실패)
+        env:
+          WEB_BROWSER_EVENT: ${{ github.event_name }}
         run: npm --prefix clients/web run test:browser
 
   # Branch protection requires this one stable context. Optional path lanes may
@@ -1147,7 +1159,7 @@ jobs:
       - node_core
       - node_web
       - node_mobile
-    if: always()
+    if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

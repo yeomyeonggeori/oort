@@ -40,6 +40,11 @@ extract_change_filter() {
   ' "$workflow"
 }
 
+# #7650: 트랙 push만 제외한다. PR·수동 실행에 경로 조건이나 단계별 if가 하나라도 붙으면 실패한다.
+always_except_track_push() {
+  [ "$(grep -F '    if:' <<<"$1")" = "    if: github.event_name != 'push'" ]
+}
+
 gitleaks_job_compliant() {
   local gitleaks="$1"
   [ -n "$gitleaks" ] || return 1
@@ -79,9 +84,7 @@ gitleaks_job_compliant() {
   if grep -Fq 'GITLEAKS_LICENSE' <<<"$gitleaks"; then
     return 1
   fi
-  if grep -Fq '    if:' <<<"$gitleaks"; then
-    return 1
-  fi
+  always_except_track_push "$gitleaks" || return 1
   if grep -Fq 'needs:' <<<"$gitleaks"; then
     return 1
   fi
@@ -103,9 +106,7 @@ advisories_job_compliant() {
   grep -Fq '        run: bash scripts/tests/test_advisory_gate.sh --online' <<<"$advisories" || return 1
   # Always on: a new advisory appears without any lockfile change, and a gate that
   # is path-filtered, soft, or waits on another lane would let it through.
-  if grep -Fq '    if:' <<<"$advisories"; then
-    return 1
-  fi
+  always_except_track_push "$advisories" || return 1
   if grep -Fq 'needs:' <<<"$advisories"; then
     return 1
   fi
@@ -133,9 +134,7 @@ alignment_job_compliant() {
   # Dockerfile COPY list can break on a PR no path filter would connect to it.
   grep -Fxq '        run: scripts/check_ghcr_notice_bundle.sh --stale-only' <<<"$alignment" || return 1
   # Always on, like gitleaks: the gate requires `success`, never `skipped`.
-  if grep -Fq '    if:' <<<"$alignment"; then
-    return 1
-  fi
+  always_except_track_push "$alignment" || return 1
   if grep -Fq 'needs:' <<<"$alignment"; then
     return 1
   fi
@@ -285,7 +284,7 @@ gate_job_compliant() {
   grep -Fq "      POLICY_SELECTED: \${{ needs.changes.outputs.policy }}" <<<"$gate" || return 1
   grep -Fq "      RUST_SELECTED: \${{ needs.changes.outputs.rust }}" <<<"$gate" || return 1
   grep -Fq "      NODE_SELECTED: \${{ needs.changes.outputs.node }}" <<<"$gate" || return 1
-  grep -Fq '    if: always()' <<<"$gate" || return 1
+  grep -Fxq "    if: always() && github.event_name != 'push'" <<<"$gate" || return 1
   grep -Fq 'test "$CHANGES_RESULT" = success' <<<"$gate" || return 1
   grep -Fq 'test "$ALIGNMENT_RESULT" = success' <<<"$gate" || return 1
   grep -Fq 'test "$GITLEAKS_RESULT" = success' <<<"$gate" || return 1
@@ -343,6 +342,7 @@ workflow_compliant() {
   if grep -Fq 'CONTRACT_SELECTED' "$workflow"; then
     return 1
   fi
+  always_except_track_push "$changes" || return 1
   gitleaks_job_compliant "$gitleaks" || return 1
   advisories_job_compliant "$advisories" || return 1
   if grep -Fq 'pull_request_target' "$workflow"; then
@@ -448,7 +448,7 @@ if workflow_compliant "$TMP_DIR/failure-softened.yml"; then
 fi
 
 cp "$WORKFLOW" "$TMP_DIR/missing-always.yml"
-sed -i.bak '/^    if: always()$/d' "$TMP_DIR/missing-always.yml"
+sed -i.bak '/^    if: always()/d' "$TMP_DIR/missing-always.yml"
 if workflow_compliant "$TMP_DIR/missing-always.yml"; then
   fail "gate without always() was accepted"
 fi
@@ -1969,7 +1969,18 @@ web_browser_compliant() { # <pr-ci.yml> <clients/web/package.json> — 계약을
   wb="$(job_block "$1" web_browser | grep -Ev '^[[:space:]]*#')" || return 1
   [ -n "$wb" ] || return 1
   grep -Fxq '    needs: changes' <<<"$wb" || return 1
-  grep -Fxq "    if: needs.changes.outputs.node == 'true'" <<<"$wb" || return 1
+  grep -Fxq "    if: \${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.node == 'true') }}" <<<"$wb" || return 1
+  ruby -ryaml - "$1" <<'RUBY' || return 1
+workflow = YAML.load_file(ARGV[0])
+events = workflow["on"] || workflow[true]
+exit 1 unless events["push"] == { "branches" => %w[track/engine track/uxui] }
+exit 1 unless events.key?("workflow_dispatch") && events.dig("pull_request", "branches") == %w[main track/engine track/uxui]
+steps = workflow.dig("jobs", "web_browser", "steps")
+checkout = steps.find { |step| step["uses"].to_s.start_with?("actions/checkout@") }
+exit 1 unless checkout.dig("with", "fetch-depth") == 2 && checkout.dig("with", "persist-credentials") == false
+run = steps.find { |step| step["run"] == "npm --prefix clients/web run test:browser" }
+exit 1 unless run && !run.key?("if") && run["env"] == { "WEB_BROWSER_EVENT" => '${{ github.event_name }}' }
+RUBY
   grep -Fxq '          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '"'1'" <<<"$wb" || return 1
   grep -Fxq '        run: npx playwright install --with-deps chromium' <<<"$wb" || return 1
   grep -Fxq '        run: npm --prefix clients/web run test:browser' <<<"$wb" || return 1
@@ -1994,7 +2005,12 @@ wb_mut() { # <이름> <pr|pkg> <입력(stdin)→출력(stdout) 명령…> — �
   if web_browser_compliant "$pr" "$pkg"; then fail "web_browser $name: 변이가 통과했어요"; fi
 }
 wb_mut job-renamed pr sed 's#^  web_browser:$#  web_browsers:#'
-wb_mut unconditional pr cc_repl_job web_browser "    if: needs.changes.outputs.node == 'true'" "    if: always()"
+wb_mut unconditional pr cc_repl_job web_browser "needs.changes.outputs.node == 'true'" "true"
+wb_mut skip-push pr cc_repl_job web_browser "github.event_name == 'push'" "false"
+wb_mut wrong-track pr sed 's/branches: \[track\/engine, track\/uxui\]/branches: [track\/engine]/'
+wb_mut no-dispatch pr sed '/^  workflow_dispatch:$/d'
+wb_mut shallow pr cc_repl_job web_browser 'fetch-depth: 2' 'fetch-depth: 1'
+wb_mut force-pr pr cc_repl_job web_browser '${{ github.event_name }}' 'pull_request'
 wb_mut runs-plain-test pr cc_repl_job web_browser 'run: npm --prefix clients/web run test:browser' 'run: npm --prefix clients/web run test'
 wb_mut adds-webkit pr cc_repl_job web_browser 'install --with-deps chromium' 'install --with-deps chromium webkit'
 wb_mut swallows-failure pr cc_after '    name: TS web — 브라우저 시험 (크로미엄)' '    continue-on-error: true'

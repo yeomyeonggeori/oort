@@ -454,13 +454,29 @@ async function main() {
   }
 
   const selectedGates = allGates.filter((g) => !only || only.has(g.name));
-  const selectedBrowserTests = skipBrowserTests
+  let selectedBrowserTests = skipBrowserTests
     ? []
     : only
       ? only.has("browser-tests")
         ? kindBrowserTests
         : kindBrowserTests.filter((f) => only.has(f))
       : kindBrowserTests;
+
+  const event = process.env.WEB_BROWSER_EVENT;
+  if (event && browserKind === "browser" && only?.has("browser-tests") && !skipBrowserTests) {
+    // 선택기 자체를 읽지 못해도 기존 전체 목록과 엔진·단정 검사는 유지한다.
+    try {
+      const { selectBrowserTests } = await import("./select-browser-tests.mjs");
+      const picked = selectBrowserTests(kindBrowserTests, event);
+      if (picked.length && picked.every((file) => kindBrowserTests.includes(file))) {
+        selectedBrowserTests = picked;
+      } else {
+        console.warn("[browser] 선택 목록이 비었거나 잘못되어 전체 실행");
+      }
+    } catch (error) {
+      console.warn("[browser] 선택 실패로 전체 실행", error);
+    }
+  }
 
   const needsBrowser =
     selectedBrowserTests.length > 0 ||
