@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import {
   callReadiness,
   callReadinessStepProgress,
@@ -119,7 +120,6 @@ export function useOnboardingCallReadiness(input: {
   const queryClient = useQueryClient();
   const active = enabled && desktop;
   const [awaitingOnlineRecheck, setAwaitingOnlineRecheck] = useState(false);
-  const onlineRecheckSeqRef = useRef(0);
 
   if (active && offline && !awaitingOnlineRecheck) {
     setAwaitingOnlineRecheck(true);
@@ -127,26 +127,28 @@ export function useOnboardingCallReadiness(input: {
     setAwaitingOnlineRecheck(false);
   }
 
-  const signing = useQuery({
+  const signing = useGuardedCachedQuery({
     queryKey: SIGNING_REQUIRED_KEY(workspaceId),
     queryFn: () => fetchHumanControlSignatureRequired(workspaceId),
     enabled: active && workspaceId !== "",
     retry: false,
     staleTime: 0,
     refetchOnMount: "always",
+    freshOnly: true,
   });
 
-  const hosts = useQuery({
+  const hosts = useGuardedCachedQuery({
     queryKey: ["work-hosts", workspaceId],
     queryFn: () => fetchWorkHosts(workspaceId),
     enabled: active && workspaceId !== "",
     retry: false,
     staleTime: 0,
     refetchOnMount: "always",
+    freshOnly: true,
     refetchInterval: pollingHosts ? FOLDER_WAIT_POLL_MS : false,
   });
 
-  const deviceLocal = useQuery({
+  const deviceLocal = useGuardedCachedQuery({
     queryKey: DEVICE_KEY_LOCAL_QUERY_KEY(workspaceId),
     queryFn: async () => {
       const status = await desktopDeviceKey.status(workspaceId);
@@ -157,18 +159,20 @@ export function useOnboardingCallReadiness(input: {
     retry: false,
     staleTime: 0,
     refetchOnMount: "always",
+    freshOnly: true,
   });
 
-  const deviceKeys = useQuery({
+  const deviceKeys = useGuardedCachedQuery({
     queryKey: DEVICE_KEYS_QUERY_KEY(workspaceId),
     queryFn: () => listDeviceKeys(workspaceId),
     enabled: active,
     retry: false,
     staleTime: 0,
     refetchOnMount: "always",
+    freshOnly: true,
   });
 
-  const thisMac = useQuery({
+  const thisMac = useGuardedCachedQuery({
     queryKey: THIS_MAC_QUERY_KEY,
     queryFn: async () => {
       const status = await desktopWorkHost.status();
@@ -179,18 +183,20 @@ export function useOnboardingCallReadiness(input: {
     retry: false,
     staleTime: 0,
     refetchOnMount: "always",
+    freshOnly: true,
   });
 
   // ADR-0193 D24 7: 관리자 도구 프로필 허용 여부.
   // 현재 서버(`routes/work_tool_profiles.rs`)는 관리자(owner · admin)와 서명된 호스트에게만
   // 조회를 허용하므로, 일반 멤버는 권한 오류 요청을 보내지 않고 미확인(unknown)으로 닫는다.
-  const toolProfiles = useQuery({
+  const toolProfiles = useGuardedCachedQuery({
     queryKey: WORK_TOOL_PROFILES_QUERY_KEY(workspaceId),
     queryFn: () => fetchWorkToolProfiles(workspaceId),
     enabled: active && isAdmin && workspaceId !== "",
     retry: false,
     staleTime: 0,
     refetchOnMount: "always",
+    freshOnly: true,
   });
 
   const cancelAndInvalidate = useCallback(
@@ -235,16 +241,14 @@ export function useOnboardingCallReadiness(input: {
   // 오프라인에서 온라인으로 돌아오면 창 복귀 없이도 최신 회차 재조회를 마친 뒤에만 잠금을 푼다.
   useEffect(() => {
     if (!active || offline || !awaitingOnlineRecheck) return;
-    const seq = ++onlineRecheckSeqRef.current;
     let cancelled = false;
     void recheckAll().finally(() => {
-      if (!cancelled && onlineRecheckSeqRef.current === seq) {
+      if (!cancelled) {
         setAwaitingOnlineRecheck(false);
       }
     });
     return () => {
       cancelled = true;
-      onlineRecheckSeqRef.current += 1;
     };
   }, [active, awaitingOnlineRecheck, offline, recheckAll]);
 

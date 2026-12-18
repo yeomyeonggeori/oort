@@ -1,5 +1,6 @@
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { useEffect, useId, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { cn } from "@/design/lib/cn";
@@ -68,12 +69,30 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 type RowIssue = { id: string; message: string };
 
-export function EventSubscriptionSection({
-  workspaceId,
-  offline,
-}: {
+interface SectionProps {
   workspaceId: string;
   offline: boolean;
+}
+
+export function EventSubscriptionSection(props: SectionProps) {
+  const { workspaceId } = props;
+  const [revision, setRevision] = useState(0);
+  const subscriptions = useGuardedCachedQuery({
+    queryKey: ["settings", "event-subscriptions", workspaceId],
+    queryFn: () => listEventSubscriptions(workspaceId),
+    retry: false,
+    onDenied: () => setRevision(value => value + 1),
+  });
+  // Drop one-time secrets and any late create callbacks with the old form.
+  return <SubscriptionPanel key={workspaceId + ":" + revision} {...props} subscriptions={subscriptions} />;
+}
+
+function SubscriptionPanel({
+  workspaceId,
+  offline,
+  subscriptions,
+}: SectionProps & {
+  subscriptions: ReturnType<typeof useGuardedCachedQuery<EventSubscription[]>>;
 }) {
   const formatMessage = useFormatMessage();
   const lines = [
@@ -82,12 +101,6 @@ export function EventSubscriptionSection({
   ];
   const client = useQueryClient();
   const queryKey = ["settings", "event-subscriptions", workspaceId];
-  const subscriptions = useQuery({
-    queryKey,
-    queryFn: () => listEventSubscriptions(workspaceId),
-    retry: false,
-  });
-
   const [issued, setIssued] = useState<CreatedEventSubscription | null>(null);
   const [rowIssue, setRowIssue] = useState<RowIssue | null>(null);
   const [removed, setRemoved] = useState("");
