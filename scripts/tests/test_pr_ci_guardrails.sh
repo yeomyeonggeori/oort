@@ -219,7 +219,12 @@ rust_job_compliant() {
   [ -n "$rust" ] || return 1
   grep -Fxq "    if: needs.changes.outputs.rust == 'true'" <<<"$rust" || return 1
   grep -Fxq '    needs: changes' <<<"$rust" || return 1
-  grep -Fxq '        run: /usr/bin/python3 scripts/openapi_parts.py --check' <<<"$rust" || return 1
+  [[ "$rust" == *'
+      - name: OpenAPI 조립본과 계약 확인
+        run: |
+          /usr/bin/python3 scripts/openapi_parts.py --check
+          /usr/bin/python3 scripts/tests/test_openapi_parts.py
+'* ]] || return 1
   grep -Fxq '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .' <<<"$rust" || return 1
   grep -Fxq '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
   grep -Fxq '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
@@ -947,7 +952,8 @@ done
 mutate_in_job policy-unconditional policy "    if: needs.changes.outputs.policy == 'true'"
 mutate_in_job stale-check-dropped alignment '        run: scripts/check_ghcr_notice_bundle.sh --stale-only'
 mutate_in_job oort-plugin-check-dropped alignment '        run: python3 scripts/check_oort_plugin.py'
-mutate_in_job rust-drops-openapi-check rust '        run: /usr/bin/python3 scripts/openapi_parts.py --check'
+mutate_in_job rust-drops-openapi-check rust '          /usr/bin/python3 scripts/openapi_parts.py --check'
+mutate_in_job rust-drops-openapi-tests rust '          /usr/bin/python3 scripts/tests/test_openapi_parts.py'
 mutate_in_job rust-drops-external-input-guard rust '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .'
 mutate_in_job rust-drops-pr-test-targets-guard rust '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml'
 mutate_in_job rust-drops-cargo-check-all-targets rust '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml'
@@ -1461,13 +1467,13 @@ assert_lane_matrix infra/security-pack/selection.txt true false true false true 
 assert_lane_matrix server-rust/crates/momo-wire/src/lib.rs true false false false
 assert_lane_matrix clients/desktop/src-tauri/src/main.rs true false false false
 assert_lane_matrix server/Migrations/999_new.sql true false false false
-# The bundle, either source section and the assembler must select both consumers.
+# The bundle and its parts select both consumers. Only Rust runs the Python tools.
 assert_lane_matrix docs/api/openapi.yaml true true false false
 assert_lane_matrix docs/api/openapi.parts/paths/0040-huddles.yaml.part true true false false
 assert_lane_matrix docs/api/openapi.parts/components/schemas/0040-huddles.yaml.part true true false false
-assert_lane_matrix scripts/openapi_parts.py true true true false
-assert_lane_matrix scripts/openapi_shape_check.py true true true false
-assert_lane_matrix scripts/tests/test_openapi_parts.py true true true false
+assert_lane_matrix scripts/openapi_parts.py true false true false
+assert_lane_matrix scripts/openapi_shape_check.py true false true false
+assert_lane_matrix scripts/tests/test_openapi_parts.py true false true false
 # Maestro flows, checker, installer, and runners trigger maestro_syntax (#6314).
 assert_lane_matrix clients/mobile/maestro/00-login.yaml false true false true
 assert_lane_matrix clients/mobile/maestro/subflows/login.yaml false true false true

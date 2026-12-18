@@ -172,6 +172,16 @@ class OpenAPIPublication(unittest.TestCase):
         if error:
             self.assertIn(error, result.stderr)
 
+    def test_missing_pyyaml_reports_install_command(self):
+        # Ignore PYTHONPATH and site-packages to simulate a clean interpreter.
+        result = subprocess.run(
+            [sys.executable, "-E", "-S", "scripts/openapi_parts.py", "--check"],
+            cwd=self.sandbox, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn("python3 -m pip install PyYAML", result.stderr)
+
     def test_rebuild_and_reject_output_only_change(self):
         self.cli("--check", "missing or stale")
         self.assertFalse(self.output.exists())

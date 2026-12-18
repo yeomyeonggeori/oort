@@ -258,7 +258,7 @@ jobs:
           #     `capabilities/default.json`을 읽어 번들이 기대는 권한(창 끌기·알림 확인 등)이 셸에 있는지 본다.
           #   · `scripts/design_preflight_*` — `node_web` 잡이 돌리는 웹·코어 디자인 사전 검사(#6314).
           lane_hit \
-            '^(clients/web/|clients/mobile/|packages/|server/Fixtures/|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|scripts/design_preflight_(web\.sh|web_strings\.mjs|core\.mjs|ast\.mjs|phone_strings\.mjs|names\.(mjs|digests))$|\.github/workflows/pr-ci\.yml$)' \
+            '^(clients/web/|clients/mobile/|packages/|server/Fixtures/|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|scripts/design_preflight_(web\.sh|web_strings\.mjs|core\.mjs|ast\.mjs|phone_strings\.mjs|names\.(mjs|digests))$|\.github/workflows/pr-ci\.yml$)' \
             && node=true
 
           # 정책 레인(#4696 · #6314에서 Rust 레인과 분리) — `policy` 잡의 핵심 정책·계약 회귀 8개가 읽는
@@ -821,7 +821,9 @@ jobs:
           cargo --version
 
       - name: OpenAPI 조립본과 계약 확인
-        run: /usr/bin/python3 scripts/openapi_parts.py --check
+        run: |
+          /usr/bin/python3 scripts/openapi_parts.py --check
+          /usr/bin/python3 scripts/tests/test_openapi_parts.py
 
       # #6314: `policy` 잡을 Rust 레인에서 떼어냈으므로, Rust 소스만 바뀐 PR에서
       # (1) server-rust·src-tauri 밖 파일을 새로 읽는 참조가 위 `rust` 필터에 덮이는지(#4055)와

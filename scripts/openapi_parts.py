@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
-import yaml
+try:
+    import yaml
+except ModuleNotFoundError as error:
+    if error.name != "yaml" or __name__ != "__main__":
+        raise
+    sys.exit("[openapi] PyYAML is required. Run python3 -m pip install PyYAML")
 
 sys.dont_write_bytecode = True
 from openapi_shape_check import HTTP_METHODS, positional_path
