@@ -1,3 +1,4 @@
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import {
   ApiError,
   fetchReadStates,
@@ -15,7 +16,7 @@ import {
   makeDirectory,
   type Directory,
 } from '@momo/core/features/workspace/directory';
-import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
+import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import {useCallback, useMemo, useSyncExternalStore} from 'react';
 
 // =============================================================================
@@ -51,7 +52,7 @@ export const workspaceKeys = {
 };
 
 export function useRoleLabels(workspaceId: string): RoleLabels {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.identity(workspaceId),
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,
@@ -64,7 +65,7 @@ export function useRoleLabels(workspaceId: string): RoleLabels {
  * 조회**다 — 한 요청을 두 자리가 나눠 읽는다. 웹 레일이 같은 GET 을 같은 이유로 읽는다.
  */
 export function useWorkspaceIdentity(workspaceId: string) {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.identity(workspaceId),
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,
@@ -165,30 +166,16 @@ function recordRosterServerSuccess(
   emitRosterServerChange();
 }
 
-function recordRosterServerError(
-  workspaceId: string,
-  startedAtSeq: number,
-  error: unknown,
-): void {
-  if (startedAtSeq <= lastRosterResetSeq) return;
-  if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) {
-    // Non-auth failures (e.g. 500 on auto-retry or subsequent poll) never clear a prior 401/403 denial.
-    return;
-  }
-  const wsKey = workspaceAuthKey(workspaceId);
-  const prev = rosterServerByWorkspace.get(wsKey) ?? EMPTY_ROSTER_SERVER_SNAPSHOT;
-  // A stale/cancelled older roster attempt cannot overwrite a newer server 200 confirmation.
-  if (startedAtSeq < prev.confirmedStartedAtSeq) {
-    return;
-  }
-  const nextDeniedSeq =
-    prev.authDeniedAtSeq === null
-      ? startedAtSeq
-      : Math.max(prev.authDeniedAtSeq, startedAtSeq);
-  rosterServerByWorkspace.set(wsKey, {
+// This snapshot is also consumed by presence rollback and the webhook
+// operator gate. Local cache writes are never server confirmation.
+function recordRosterDenial(workspaceId: string, error: unknown): void {
+  if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) return;
+  const prev = getRosterServerSnapshot(workspaceId);
+  if (prev.authDeniedAtSeq !== null) return;
+  rosterServerByWorkspace.set(workspaceAuthKey(workspaceId), {
     ...prev,
     confirmedMembers: null,
-    authDeniedAtSeq: nextDeniedSeq,
+    authDeniedAtSeq: nextWorkspaceAuthSeq(),
   });
   emitRosterServerChange();
 }
@@ -203,18 +190,17 @@ export function resetRosterServerState(): void {
 }
 
 export function useDirectory(workspaceId: string) {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.roster(workspaceId),
-    queryFn: async () => {
+    // Keep a rolled-back presence edit visible during an outage. A denial
+    // still drops the entire roster and clears the operator confirmation.
+    keepPrevious: true,
+    onDenied: error => recordRosterDenial(workspaceId, error),
+    queryFn: async ({signal}) => {
       const startedAtSeq = nextWorkspaceAuthSeq();
-      try {
-        const rows = await fetchRoster(workspaceId);
-        recordRosterServerSuccess(workspaceId, startedAtSeq, rows);
-        return rows;
-      } catch (error) {
-        recordRosterServerError(workspaceId, startedAtSeq, error);
-        throw error;
-      }
+      const rows = await fetchRoster(workspaceId);
+      if (!signal.aborted) recordRosterServerSuccess(workspaceId, startedAtSeq, rows);
+      return rows;
     },
     // 접속 여부(`online`)는 서버가 명부를 읽을 때 전송에서 읽어 싣는 값이라 점은 마지막 명부 읽기만큼만
     // 신선하다(#4692, ADR-0160 ②). 보이는 동안만 이 주기로 다시 읽는다: `focusManager` 가 `AppState` 에
@@ -234,9 +220,11 @@ export interface ChannelGroups {
 }
 
 export function useChannels(workspaceId: string) {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.channels(workspaceId),
     queryFn: () => listChannels(workspaceId),
+    // Keep the granted list through outages. A denial still clears it.
+    keepPrevious: true,
   });
   const groups = useMemo<ChannelGroups>(() => {
     // Archived channels are gone from the person's view, not from the server.
@@ -267,8 +255,14 @@ export function useRememberOpenedDm(
   const client = useQueryClient();
   return useCallback(
     (channel: Channel) => {
+      // Cancel synchronously before the local write so it reaches a granted
+      // list. Never revert to pre-fetch data after a denial wiped the cache.
+      const queryKey = workspaceKeys.channels(workspaceId);
+      if (client.getQueryData(queryKey) !== undefined) {
+        void client.cancelQueries({queryKey, exact: true});
+      }
       client.setQueryData<Channel[]>(
-        workspaceKeys.channels(workspaceId),
+        queryKey,
         previous => {
           const rest = (previous ?? []).filter(
             known => idKey(known.id) !== idKey(channel.id),
@@ -276,16 +270,14 @@ export function useRememberOpenedDm(
           return [...rest, channel];
         },
       );
-      void client.invalidateQueries({
-        queryKey: workspaceKeys.channels(workspaceId),
-      });
+      void client.invalidateQueries({queryKey});
     },
     [client, workspaceId],
   );
 }
 
 export function useReadStates(workspaceId: string) {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.readState(workspaceId),
     queryFn: () => fetchReadStates(workspaceId),
     // Unread is SERVER truth (ADR-0109 / P7). This client never counts anything

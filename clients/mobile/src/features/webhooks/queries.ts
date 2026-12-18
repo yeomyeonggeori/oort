@@ -1,3 +1,4 @@
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import {
   fetchIncomingAddresses,
   fetchIncomingAddressReceipts,
@@ -17,7 +18,7 @@ import {
 } from '@momo/core/features/webhooks/readonlyStatus';
 import {makeDirectory, memberFor} from '@momo/core/features/workspace/directory';
 import {ApiError} from '@momo/core/lib/api';
-import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
+import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import {useEffect, useMemo, useSyncExternalStore} from 'react';
 
 import {
@@ -276,18 +277,6 @@ function latchExternalWebhooksAccessDenied(
   });
 }
 
-function markExternalWebhooksOperatorDenied(
-  client: QueryClient,
-  workspaceId: string,
-  memberId: string,
-  startedAtSeq: number,
-): void {
-  if (startedAtSeq <= lastPurgeSeq) return;
-  const deniedSeq = nextWorkspaceAuthSeq();
-  latchExternalWebhooksAccessDenied(workspaceId, memberId, deniedSeq);
-  purgeExternalWebhooksScopeQueries(client, workspaceId, memberId);
-}
-
 function clearExternalWebhooksAccessDenied(
   workspaceId: string,
   memberId: string,
@@ -311,9 +300,7 @@ function markExternalWebhookItemHidden(
   memberId: string,
   direction: 'incoming' | 'outgoing',
   itemId: string,
-  startedAtSeq: number,
 ): void {
-  if (startedAtSeq <= lastPurgeSeq) return;
   const scopeKey = scopeKeyFor(workspaceId, memberId);
   const idKey = itemId.toLowerCase();
   const hiddenAtSeq = nextWorkspaceAuthSeq();
@@ -638,57 +625,69 @@ export function useObservedPrivateChannels(
   );
 }
 
+// The guard owns request ordering and denial. Two decisions span different
+// endpoints: a roster must reconfirm the operator, and a list must reconfirm
+// an item hidden by a history 404. Only those use the workspace clock.
+function useWebhookRead<Row>(
+  workspaceId: string,
+  memberId: string,
+  enabled: boolean,
+  direction: 'incoming' | 'outgoing',
+  queryKey: readonly string[],
+  read: () => Promise<Row[]>,
+  target: {itemId: string} | {idOf: (row: Row) => string},
+) {
+  const client = useQueryClient();
+  return useGuardedCachedQuery<Row[]>({
+    queryKey,
+    enabled,
+    retry: false,
+    gcTime: 0,
+    onDenied(error) {
+      if (isExternalWebhookAuthDenied(error)) {
+        latchExternalWebhooksAccessDenied(workspaceId, memberId, nextWorkspaceAuthSeq());
+        purgeExternalWebhooksScopeQueries(client, workspaceId, memberId);
+      } else if (isExternalWebhookNotFound(error)) {
+        if ('itemId' in target) {
+          markExternalWebhookItemHidden(client, workspaceId, memberId, direction, target.itemId);
+        } else {
+          wipeQueryData(client, queryKey);
+        }
+      }
+    },
+    queryFn: async ({signal}) => {
+      const startedAtSeq = nextWorkspaceAuthSeq();
+      const rows = await read();
+      if (signal.aborted || isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
+        throw new ApiError(403, 'forbidden');
+      }
+      if ('idOf' in target) {
+        reconcileVisibleExternalWebhookItems(
+          client, workspaceId, memberId, direction, rows.map(target.idOf), startedAtSeq,
+        );
+      }
+      const guard = readGuard(scopeKeyFor(workspaceId, memberId));
+      const hidden = direction === 'incoming' ? guard.hiddenIncomingIds : guard.hiddenOutgoingIds;
+      if ('itemId' in target) {
+        if (hidden.has(target.itemId.toLowerCase())) throw new ApiError(404, 'not found');
+        return rows;
+      }
+      return hidden.size ? rows.filter(row => !hidden.has(target.idOf(row).toLowerCase())) : rows;
+    },
+  });
+}
+
 export function useIncomingAddresses(
   workspaceId: string,
   memberId: string,
   enabled: boolean,
 ) {
-  const queryClient = useQueryClient();
-  const queryKey = externalWebhooksKeys.incomingList(workspaceId, memberId);
-  return useQuery<IncomingAddressSummary[]>({
-    queryKey,
-    queryFn: async () => {
-      const startedAtSeq = nextWorkspaceAuthSeq();
-      let rows: IncomingAddressSummary[];
-      try {
-        rows = await fetchIncomingAddresses(workspaceId);
-      } catch (error) {
-        if (isExternalWebhookAuthDenied(error)) {
-          markExternalWebhooksOperatorDenied(
-            queryClient,
-            workspaceId,
-            memberId,
-            startedAtSeq,
-          );
-        } else if (isExternalWebhookNotFound(error)) {
-          wipeQueryData(queryClient, queryKey);
-        }
-        throw error;
-      }
-      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
-        purgeQueryAndWipeData(queryClient, queryKey);
-        throw new ApiError(403, 'forbidden');
-      }
-      reconcileVisibleExternalWebhookItems(
-        queryClient,
-        workspaceId,
-        memberId,
-        'incoming',
-        rows.map(row => row.id),
-        startedAtSeq,
-      );
-      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
-      if (afterGuard.hiddenIncomingIds.size === 0) {
-        return rows;
-      }
-      return rows.filter(
-        row => !afterGuard.hiddenIncomingIds.has(row.id.toLowerCase()),
-      );
-    },
-    retry: false,
-    gcTime: 0,
-    enabled,
-  });
+  return useWebhookRead<IncomingAddressSummary>(
+    workspaceId, memberId, enabled, 'incoming',
+    externalWebhooksKeys.incomingList(workspaceId, memberId),
+    () => fetchIncomingAddresses(workspaceId),
+    {idOf: row => row.id},
+  );
 }
 
 export function useIncomingAddressReceipts(
@@ -697,54 +696,12 @@ export function useIncomingAddressReceipts(
   installationId: string,
   enabled: boolean,
 ) {
-  const queryClient = useQueryClient();
-  const queryKey = externalWebhooksKeys.incomingReceipts(
-    workspaceId,
-    memberId,
-    installationId,
+  return useWebhookRead<IncomingReceiptRecord>(
+    workspaceId, memberId, enabled, 'incoming',
+    externalWebhooksKeys.incomingReceipts(workspaceId, memberId, installationId),
+    () => fetchIncomingAddressReceipts(workspaceId, installationId),
+    {itemId: installationId},
   );
-  return useQuery<IncomingReceiptRecord[]>({
-    queryKey,
-    queryFn: async () => {
-      const startedAtSeq = nextWorkspaceAuthSeq();
-      let rows: IncomingReceiptRecord[];
-      try {
-        rows = await fetchIncomingAddressReceipts(workspaceId, installationId);
-      } catch (error) {
-        if (isExternalWebhookAuthDenied(error)) {
-          markExternalWebhooksOperatorDenied(
-            queryClient,
-            workspaceId,
-            memberId,
-            startedAtSeq,
-          );
-        } else if (isExternalWebhookNotFound(error)) {
-          markExternalWebhookItemHidden(
-            queryClient,
-            workspaceId,
-            memberId,
-            'incoming',
-            installationId,
-            startedAtSeq,
-          );
-        }
-        throw error;
-      }
-      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
-        purgeQueryAndWipeData(queryClient, queryKey);
-        throw new ApiError(403, 'forbidden');
-      }
-      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
-      if (afterGuard.hiddenIncomingIds.has(installationId.toLowerCase())) {
-        purgeQueryAndWipeData(queryClient, queryKey);
-        throw new ApiError(404, 'not found');
-      }
-      return rows;
-    },
-    retry: false,
-    gcTime: 0,
-    enabled,
-  });
 }
 
 export function useOutgoingNotifications(
@@ -752,52 +709,12 @@ export function useOutgoingNotifications(
   memberId: string,
   enabled: boolean,
 ) {
-  const queryClient = useQueryClient();
-  const queryKey = externalWebhooksKeys.outgoingList(workspaceId, memberId);
-  return useQuery<OutgoingNotificationSummary[]>({
-    queryKey,
-    queryFn: async () => {
-      const startedAtSeq = nextWorkspaceAuthSeq();
-      let rows: OutgoingNotificationSummary[];
-      try {
-        rows = await fetchOutgoingNotifications(workspaceId);
-      } catch (error) {
-        if (isExternalWebhookAuthDenied(error)) {
-          markExternalWebhooksOperatorDenied(
-            queryClient,
-            workspaceId,
-            memberId,
-            startedAtSeq,
-          );
-        } else if (isExternalWebhookNotFound(error)) {
-          wipeQueryData(queryClient, queryKey);
-        }
-        throw error;
-      }
-      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
-        purgeQueryAndWipeData(queryClient, queryKey);
-        throw new ApiError(403, 'forbidden');
-      }
-      reconcileVisibleExternalWebhookItems(
-        queryClient,
-        workspaceId,
-        memberId,
-        'outgoing',
-        rows.map(row => row.id),
-        startedAtSeq,
-      );
-      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
-      if (afterGuard.hiddenOutgoingIds.size === 0) {
-        return rows;
-      }
-      return rows.filter(
-        row => !afterGuard.hiddenOutgoingIds.has(row.id.toLowerCase()),
-      );
-    },
-    retry: false,
-    gcTime: 0,
-    enabled,
-  });
+  return useWebhookRead<OutgoingNotificationSummary>(
+    workspaceId, memberId, enabled, 'outgoing',
+    externalWebhooksKeys.outgoingList(workspaceId, memberId),
+    () => fetchOutgoingNotifications(workspaceId),
+    {idOf: row => row.id},
+  );
 }
 
 export function useOutgoingNotificationDeliveries(
@@ -806,55 +723,10 @@ export function useOutgoingNotificationDeliveries(
   subscriptionId: string,
   enabled: boolean,
 ) {
-  const queryClient = useQueryClient();
-  const queryKey = externalWebhooksKeys.outgoingDeliveries(
-    workspaceId,
-    memberId,
-    subscriptionId,
+  return useWebhookRead<OutgoingDeliveryRecord>(
+    workspaceId, memberId, enabled, 'outgoing',
+    externalWebhooksKeys.outgoingDeliveries(workspaceId, memberId, subscriptionId),
+    () => fetchOutgoingNotificationDeliveries(workspaceId, subscriptionId),
+    {itemId: subscriptionId},
   );
-  return useQuery<OutgoingDeliveryRecord[]>({
-    queryKey,
-    queryFn: async () => {
-      const startedAtSeq = nextWorkspaceAuthSeq();
-      let rows: OutgoingDeliveryRecord[];
-      try {
-        rows = await fetchOutgoingNotificationDeliveries(
-          workspaceId,
-          subscriptionId,
-        );
-      } catch (error) {
-        if (isExternalWebhookAuthDenied(error)) {
-          markExternalWebhooksOperatorDenied(
-            queryClient,
-            workspaceId,
-            memberId,
-            startedAtSeq,
-          );
-        } else if (isExternalWebhookNotFound(error)) {
-          markExternalWebhookItemHidden(
-            queryClient,
-            workspaceId,
-            memberId,
-            'outgoing',
-            subscriptionId,
-            startedAtSeq,
-          );
-        }
-        throw error;
-      }
-      if (isScopeLockedForFetch(workspaceId, memberId, startedAtSeq)) {
-        purgeQueryAndWipeData(queryClient, queryKey);
-        throw new ApiError(403, 'forbidden');
-      }
-      const afterGuard = readGuard(scopeKeyFor(workspaceId, memberId));
-      if (afterGuard.hiddenOutgoingIds.has(subscriptionId.toLowerCase())) {
-        purgeQueryAndWipeData(queryClient, queryKey);
-        throw new ApiError(404, 'not found');
-      }
-      return rows;
-    },
-    retry: false,
-    gcTime: 0,
-    enabled,
-  });
 }
