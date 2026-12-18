@@ -1,17 +1,39 @@
 #!/usr/bin/env python3
-"""Read-only OpenAPI split experiment. Run with Python 3 and PyYAML."""
+"""Check docs/api/openapi.yaml against openapi.parts, or rebuild it with --write.
 
+Requires Python 3 and PyYAML. Only edit the .yaml.part files.
+"""
+
+import argparse
+import sys
 from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
-import yaml
+try:
+    import yaml
+except ModuleNotFoundError as error:
+    if error.name != "yaml" or __name__ != "__main__":
+        raise
+    sys.exit("[openapi] PyYAML is required. Run python3 -m pip install PyYAML")
 
+sys.dont_write_bytecode = True
 from openapi_shape_check import HTTP_METHODS, positional_path
 
 
 SPEC = Path(__file__).resolve().parents[1] / "docs/api/openapi.yaml"
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+# Keep the pilot's inventory independent of the files present in a checkout.
+ORDER = (
+    "header.yaml.part",
+    "paths/0010-before.yaml.part",
+    "paths/0040-huddles.yaml.part",
+    "paths/0090-after.yaml.part",
+    "components/shared.yaml.part",
+    "components/schemas/0010-before.yaml.part",
+    "components/schemas/0040-huddles.yaml.part",
+    "components/schemas/0090-after.yaml.part",
+)
 
 
 class Problem(NamedTuple):
@@ -60,13 +82,13 @@ def split_spec(source):
     return order, parts
 
 
-def assemble(order, parts):
+def assemble(order, parts, *, separator=b""):
     missing = [name for name in order if not parts.get(name)]
     if missing:
         raise ValueError(f"missing parts: {missing}")
     if len(set(order)) != len(order) or set(parts).difference(order):
         raise ValueError("repeated or unexpected parts")
-    return b"".join(parts[name] for name in order)
+    return separator.join(parts[name] for name in order)
 
 
 def violations(source):
@@ -121,8 +143,45 @@ def violations(source):
     return errors
 
 
+def render(directory):
+    parts = {}
+    for path in directory.rglob("*"):
+        if path.is_dir():
+            continue
+        name = path.relative_to(directory).as_posix()
+        if name not in ORDER:
+            raise ValueError(f"unexpected part: {name}")
+        data = path.read_bytes()
+        if not data.strip() or not data.endswith(b"\n"):
+            raise ValueError(f"{name}: expected a nonempty part ending in a newline")
+        parts[name] = data
+
+    # The original blank lines between blocks belong to the join, not file EOFs.
+    source = assemble(ORDER, parts, separator=b"\n")
+    problems = violations(source)
+    if problems:
+        raise ValueError("\n".join(map(str, problems)))
+    return source
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="check without writing (default)")
+    mode.add_argument("--write", action="store_true", help="regenerate the single YAML file")
+    args = parser.parse_args()
+    try:
+        source = render(SPEC.with_suffix(".parts"))
+        if not SPEC.is_file() or SPEC.read_bytes() != source:
+            if not args.write:
+                raise ValueError("missing or stale openapi.yaml. Run python3 scripts/openapi_parts.py --write")
+            SPEC.write_bytes(source)
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        print(f"[openapi] {error}", file=sys.stderr)
+        return 1
+    print("[openapi] openapi.yaml matches the validated parts")
+    return 0
+
+
 if __name__ == "__main__":
-    problems = violations(SPEC.read_bytes())
-    for problem in problems:
-        print(problem)
-    raise SystemExit(int(bool(problems)))
+    raise SystemExit(main())

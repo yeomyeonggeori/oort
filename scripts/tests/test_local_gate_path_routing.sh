@@ -102,7 +102,15 @@ PATH_ROUTING_TABLE=(
   "json syntax|.github/labels.json|$NEGATIVE_DOC"
   "json syntax|infra/centrifugo.json|$NEGATIVE_DOC"
   # 09. openapi contract spec parse
+  "OpenAPI assembly (#7640)|docs/api/openapi.yaml|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|docs/api/openapi.parts/paths/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|docs/api/openapi.parts/components/schemas/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|scripts/openapi_parts.py|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|scripts/openapi_shape_check.py|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|scripts/tests/test_openapi_parts.py|$NEGATIVE_DOC"
   "openapi contract spec parse|docs/api/openapi.yaml|$NEGATIVE_DOC"
+  "openapi contract spec parse|docs/api/openapi.parts/paths/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "openapi contract spec parse|scripts/openapi_parts.py|$NEGATIVE_DOC"
   # 10. Centrifugo exact credential metadata contract
   "Centrifugo exact credential metadata contract|infra/centrifugo.json|$NEGATIVE_DOC"
   "Centrifugo exact credential metadata contract|scripts/local_alpha_runner.sh|$NEGATIVE_DOC"
@@ -186,6 +194,8 @@ PATH_ROUTING_TABLE=(
   "python syntax|adapters/hermes/momo_adapter.py|$NEGATIVE_DOC"
   # 29-31. python contracts & adapter contracts
   "python contract tests (openapi shape + agent seed policy)|scripts/openapi_shape_check.py|$NEGATIVE_DOC"
+  "python contract tests (openapi shape + agent seed policy)|docs/api/openapi.parts/paths/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "python contract tests (openapi shape + agent seed policy)|scripts/openapi_parts.py|$NEGATIVE_DOC"
   "python contract tests (openapi shape + agent seed policy)|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "hermes adapter contracts|adapters/hermes/momo_adapter.py|$NEGATIVE_DOC"
   "hermes adapter contracts|research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/platform_adapter_event_mapping.json|$NEGATIVE_DOC"
