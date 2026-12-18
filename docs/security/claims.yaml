@@ -15,7 +15,7 @@
 #   sabotage  P0 필수. how=무엇을 깨면 어느 시험이 빨개지는가, evidence=그 음성 대조의 경로(#fn).
 #
 # 선택자 모양과 레인 판정은 scripts/check_security_claims.py 머리말이 정본이다.
-# 여기에 없는 「미검증」 주장(예: API 부팅 시 DB 역할 자기검사)은 공개 문서가 쓰지 않는다.
+# 여기에 없는 「미검증」 주장은 공개 문서가 쓰지 않는다.
 version: 1
 
 claims:
@@ -33,7 +33,7 @@ claims:
       evidence: "server-rust/crates/momo-db/tests/tenant_catalog_pg.rs#control_force_missing_is_red"
   - id: TEN-2
     claim: "The runtime API role momo_app has no DML privilege on a tenant table that is not forced, cannot bypass row-level security, and sees no plain view (one without security_invoker) or foreign table outside the boundary."
-    scope: "Catalog checks on the migrated test database. Does not prove that every deployment connects as momo_app: the API does not check its own role at start-up (SECURITY.md describes the deploy-time checks)."
+    scope: "Catalog checks on the migrated test database. Does not prove that every deployment connects as momo_app. TEN-17 covers the startup privilege check."
     priority: P0
     runs: pr-ci
     proofs:
@@ -182,6 +182,21 @@ claims:
     proofs:
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#close_and_reassign_belong_to_the_assignee_and_admins"
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#a_guest_neither_creates_nor_takes_a_work_item"
+
+  - id: TEN-17
+    claim: "Before listening, momo-server checks current_user on its request pool and refuses to start if the role is a superuser, has BYPASSRLS, or cannot be verified."
+    scope: "Real server and PostgreSQL for momo_relay, the database superuser and momo_app. A closed pool exercises lookup failure in the startup check. This checks two privileges once at startup, not the role name or subsequent changes."
+    priority: P0
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#control_request_pool_bypassrls_stops_before_listening"
+      - "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#control_request_pool_superuser_stops_before_listening"
+      - "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#request_pool_momo_app_serves_health"
+      - "server-rust/bins/momo-server/src/main.rs#control_request_pool_role_lookup_failure_stops_boot"
+      - "server-rust/bins/momo-server/src/scheduler.rs#either_privilege_alone_excludes_a_write_role"
+    sabotage:
+      how: "Skipping the request pool check lets the server listen and turns both privileged-role boot controls red."
+      evidence: "server-rust/bins/momo-server/tests/scheduled_message_boot_pg.rs#control_request_pool_bypassrls_stops_before_listening"
 
   # ---- 인증·세션 -------------------------------------------------------------------
   - id: AUTH-1

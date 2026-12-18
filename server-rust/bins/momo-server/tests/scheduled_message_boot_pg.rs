@@ -10,7 +10,9 @@
 //! |---|---|---|
 //! | `a_booted_server_sends_a_due_schedule_and_stops_cleanly_on_sigterm` | the tick runs in the api process and ends with it | `main.rs` stops calling `scheduler::start`, or drops the stop sender / never sends the stop signal |
 //! | `a_server_booted_with_the_scheduler_off_neither_sends_nor_accepts` | `MOMO_SCHEDULER_ENABLED=0` travels env → config → state → routes | the env key is not read, or the routes ignore `enabled` |
-//! | `a_server_booted_on_a_role_that_skips_rls_refuses_to_send_and_to_accept` | no BYPASSRLS write path, and no schedule is accepted that will not be sent | the role guard is dropped from `scheduler::start`, or `scheduler_blocked` is not read by the routes |
+//! | `control_request_pool_*` | neither privileged role reaches the listener | the request pool guard is skipped |
+//! | `request_pool_momo_app_serves_health` | the API can still use its request pool | a safe role is refused |
+//! | `a_scheduler_on_a_role_that_skips_rls_refuses_to_send_and_to_accept` | the separate tick pool is checked even with a safe request pool | the role guard is dropped from `scheduler::start`, or `scheduler_blocked` is not read by the routes |
 //!
 //! `#[ignore]` — needs a real PG18 superuser DB plus the runtime roles:
 //!
@@ -30,8 +32,10 @@ use std::time::{Duration, Instant};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::PgConnectOptions;
 use momo_db::PgPool;
+use momo_server::{config::SchedulerSettings, scheduler, AppState};
 use momo_test_support::{
-    database_url, ensure_schema_and_roles, superuser_pool_with_max, test_lock,
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_relay_pool_with_max,
+    superuser_pool_with_max, test_lock,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -320,8 +324,70 @@ async fn create(http: &reqwest::Client, base: &str, token: &str, fx: &Fixture) -
 }
 
 // ---------------------------------------------------------------------------
-// the three boots
+// the request pool is checked even when the scheduler is switched off
 // ---------------------------------------------------------------------------
+
+async fn expect_role_refusal(url: &str) {
+    let mut server = Server::start(url, &[("MOMO_SCHEDULER_ENABLED", "0")]);
+    let started = Instant::now();
+    loop {
+        if let Some(exit) = server.child.try_wait().expect("wait for boot refusal") {
+            assert_eq!(exit.code(), Some(1), "expected a startup error");
+            break;
+        }
+        assert!(!server.log().contains("listening"), "API opened a listener");
+        assert!(started.elapsed() < Duration::from_secs(40), "boot hung");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let log = server.log();
+    assert!(!log.contains("listening"));
+    assert!(!log.contains("scheduled messages tick started"));
+    let mut errors = log.lines().filter(|line| line.starts_with("Error:"));
+    let error = errors.next().expect("one startup error");
+    assert!(error.contains("API database role is a superuser or has BYPASSRLS"));
+    assert!(error.contains("momo_app (NOSUPERUSER NOBYPASSRLS)"));
+    assert!(errors.next().is_none());
+    assert!(!log.contains(url));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn control_request_pool_bypassrls_stops_before_listening() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    expect_role_refusal(&url_as("momo_relay", "momo_relay_dev_pw")).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn control_request_pool_superuser_stops_before_listening() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    expect_role_refusal(&database_url()).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn request_pool_momo_app_serves_health() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let mut server = Server::start(
+        &url_as("momo_app", "momo_app_dev_pw"),
+        &[("MOMO_SCHEDULER_ENABLED", "0")],
+    );
+    server.ready().await;
+    let response = reqwest::get(format!("{}/healthz", server.base))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.json::<Value>().await.unwrap()["database"], "ok");
+    assert_eq!(
+        server.terminate(Duration::from_secs(30)).await,
+        Some(true),
+        "the process still exits 0 on SIGTERM:\n{}",
+        server.log()
+    );
+}
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
@@ -470,15 +536,50 @@ async fn a_server_booted_with_the_scheduler_off_neither_sends_nor_accepts() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
-async fn a_server_booted_on_a_role_that_skips_rls_refuses_to_send_and_to_accept() {
+async fn a_scheduler_on_a_role_that_skips_rls_refuses_to_send_and_to_accept() {
     let _lock = test_lock().await;
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let fx = seed(&su).await;
-    // `momo_relay` is BYPASSRLS: the api must never run its write path as such a role
-    let mut server = Server::start(&url_as("momo_relay", "momo_relay_dev_pw"), &[]);
-    server.ready().await;
-    let log = server.log();
+    // The binary now refuses a privileged request pool before starting the tick.
+    // Give only the tick the wrong role to exercise its independent refusal and HTTP 503.
+    let settings = SchedulerSettings {
+        tick_ms: 1000,
+        ..SchedulerSettings::default()
+    };
+    let state = AppState::new(
+        momo_app_pool().await,
+        common::TEST_JWT_SECRET.to_string(),
+        common::DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_scheduler(settings);
+    let relay = momo_relay_pool_with_max(2).await;
+    let (_stop_tx, stop) = tokio::sync::watch::channel(false);
+    #[derive(Clone, Default)]
+    struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let capture = Log::default();
+    {
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let task = scheduler::start(state.clone(), relay, settings, stop).await;
+        assert!(task.is_none(), "a privileged tick cannot start");
+    }
+    let log = String::from_utf8_lossy(&capture.0.lock().unwrap()).into_owned();
     assert!(
         log.contains("scheduled messages are NOT being sent")
             && log.contains("refused its database role"),
@@ -495,18 +596,13 @@ async fn a_server_booted_on_a_role_that_skips_rls_refuses_to_send_and_to_accept(
     );
 
     // …and the routes do not take what nothing will send
+    let base = common::serve_state_with_connect_info(state).await;
     let http = reqwest::Client::new();
-    let token = login(&http, &server.base, &fx).await;
-    let (status, refused) = create(&http, &server.base, &token, &fx).await;
+    let token = login(&http, &base, &fx).await;
+    let (status, refused) = create(&http, &base, &token, &fx).await;
     assert_eq!(status, 503, "{refused}");
     assert_eq!(refused["error"]["code"], "scheduler_disabled");
 
-    assert_eq!(
-        server.terminate(Duration::from_secs(30)).await,
-        Some(true),
-        "the process still exits 0 on SIGTERM:\n{}",
-        server.log()
-    );
     // leave nothing due behind: the next server to boot on this database would send it
     sqlx::query("DELETE FROM scheduled_message WHERE id = $1")
         .bind(due)

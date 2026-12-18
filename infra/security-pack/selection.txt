@@ -6,6 +6,7 @@
 tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
 tenant-isolation momo-server http_smoke_pg
+tenant-isolation momo-server scheduled_message_boot_pg
 tenant-isolation momo-server search_scope_conformance_pg
 tenant-isolation momo-server workspace_membership_pg
 tenant-isolation momo-server dm_leave_conformance_pg
