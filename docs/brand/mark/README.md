@@ -1,6 +1,7 @@
 # oort 마크 — C2-04 Bubble, 그리고 앱 아이콘 코메토
 
-- **앱 아이콘(iOS·macOS Dock·PWA)은 owner가 고른 코메토 I4 전면 클로즈업을 그대로 쓴다**(#2752). 온보딩 S0 히어로는 K6 배지 원 그대로다(#2732). 아래 「앱 아이콘: 코메토 레퍼런스」 절.
+- **데스크탑(macOS·Windows)과 폰(iOS) 앱 아이콘은 메뉴 막대와 같은 C2-04 Bubble 마크(「어두운 칩」)를 쓴다**(#7642). 바탕은 `--surface` 다크 값(`#1b1e25`), 고리는 `#ffffff`(`brand-mark.mjs` `COLORS.white`), 칩은 `--signal` 다크 값(`#ff8a4c`), 마크 폭은 바탕의 60% 가운데 정렬이다. `scripts/desktop/render_app_icons.sh`가 이 폴더의 정본 SVG(`oort-mark-black.svg` / 16·32px 광학 보정용 `oort-mark-small-black.svg`)와 `clients/web/src/design/tokens.css`에서 1024 원본 2종(`clients/desktop/src-tauri/app-icon.png`, `clients/mobile/ios/.../AppIcon-1024.png`)과 `clients/desktop/src-tauri/icons/*` 전부를 생성·검증(`--check`)한다.
+- **웹 아이콘(PWA·apple-touch)은 기존 코메토 I4 레퍼런스를 유지한다**(#2752; 웹·다운로드 사이트는 #7642 범위 밖). 온보딩 S0 히어로는 K6 배지 원 그대로다(#2732). 아래 「앱 아이콘: 코메토 레퍼런스」 절.
 - C2-04 마크는 32px 미만 자리(탭 파비콘, macOS icns 작은 칸)와 앱 안 24px 락업을 맡는다.
 - macOS 메뉴 막대 아이콘(#5193)도 small 판이다. 단색 템플릿 PNG 두 벌(18pt 칸: @1x 18x18 · @2x 36x36, 검정 + 알파)을 `scripts/desktop/render_tray_icons.sh`가 이 폴더의 `oort-mark-small-black.svg`에서 뽑는다(`--check`가 정본과 같은지 본다). 안 읽음 점 변형은 같은 마크에 오른쪽 아래 점 하나를 더한 것이다(24 격자 중심 (20.2, 20.2), 반지름 2.6; 마크는 한 픽셀도 움직이지 않는다). 템플릿 이미지는 알파만 쓰므로 색은 OS가 밝은·어두운 막대에 맞춰 입힌다. 알림이 있으면(#5358) 셸은 점 변형 대신 색 있는 두 벌(템플릿 아님: `oort-tray-unread-on-light`·`-on-dark`)을 쓴다. 같은 마크에서 색만 바꾼 것이라 모양은 그대로고 점은 없다: 링은 밝은 막대에서 정본의 색(`#17161a`), 어두운 막대에서 `#ffffff`, 오른쪽 위 행성은 웹 토큰 `--signal`(`clients/web/src/design/tokens.css`)의 라이트·다크 값이다. 막대 모양을 못 읽으면 점 변형으로 떨어진다.
 
