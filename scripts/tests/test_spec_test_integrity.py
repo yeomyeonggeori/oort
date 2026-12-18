@@ -2,7 +2,9 @@
 """Regression tests for scripts/check_spec_test_integrity.py."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,7 @@ PROD_TS = "clients/web/src/features/auth/rateLimit.ts"
 SPEC_RS = "server-rust/crates/example/tests/tenant_spec.rs"
 PROD_RS = "server-rust/crates/example/src/lib.rs"
 INLINE_TEST_RS = "server-rust/crates/example/src/a2a.rs"
+INLINE_VITEST_TS = "clients/web/src/features/auth/aliasInline.ts"
 
 INLINE_RS_SOURCE = """\
 pub fn route_agent(id: &str) -> bool {
@@ -29,11 +32,23 @@ pub fn route_agent(id: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn rejects_empty_agent_id() {
+    #[tokio :: test]
+    async fn rejects_empty_agent_id() {
         assert!(!route_agent(""));
     }
 }
+"""
+
+INLINE_VITEST_SOURCE = """\
+import * as v from 'vitest';
+
+export function allowSlug(slug: string): boolean {
+  return slug.length > 0;
+}
+
+v.test('rejects empty slug', () => {
+  v.expect(allowSlug('')).toBe(false);
+});
 """
 
 INITIAL_TS_TEST = """\
@@ -42,8 +57,8 @@ import { checkRateLimit } from './rateLimit';
 
 describe('rateLimit', () => {
   it('blocks requests over limit', () => {
-    expect(checkRateLimit(10)).toBe(429);
-    expect(checkRateLimit(1)).toBe(200);
+    expect(checkRateLimit(10)).toBe(429); expect(checkRateLimit(1)).toBe(200);
+    expect(checkRateLimit(5)).toBe(200);
   });
 });
 """
@@ -55,6 +70,14 @@ fn denies_cross_tenant_write() {
     assert_eq!(check_write("a", "a"), 200);
 }
 """
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("check_spec_test_integrity", SCRIPT)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class SpecTestIntegrityTest(unittest.TestCase):
@@ -139,13 +162,62 @@ class SpecTestIntegrityTest(unittest.TestCase):
         self.assertFalse(committed["ok"])
         self.assertEqual(committed["violations"][0]["path"], SPEC_TS)
 
-    def test_detects_deletion_and_rename(self):
+        # Even if git index marks a watched file --assume-unchanged, a 1-byte change is still caught.
+        self.git("reset", "--hard", "-q", self.spec_sha)
+        self.git("update-index", "--assume-unchanged", SPEC_TS)
+        self.write(SPEC_TS, INITIAL_TS_TEST + " ")
+        hidden = self.run_checker("--base", self.spec_sha, "--files", SPEC_TS, expected_code=1)
+        assert isinstance(hidden, dict)
+        self.assertFalse(hidden["ok"])
+        self.assertEqual(hidden["violations"][0]["path"], SPEC_TS)
+        self.git("update-index", "--no-assume-unchanged", SPEC_TS)
+
+    def test_detects_same_line_assertion_removal_and_block_comment_evasion(self):
+        # Former High 4 evasion #1: removing one of two assertions on the same line
+        # is now caught unconditionally because the file bytes changed.
+        self.write(
+            SPEC_TS,
+            INITIAL_TS_TEST.replace(
+                "expect(checkRateLimit(10)).toBe(429); expect(checkRateLimit(1)).toBe(200);",
+                "expect(checkRateLimit(1)).toBe(200);",
+            ),
+        )
+        same_line = self.run_checker("--base", self.spec_sha, "--files", SPEC_TS, expected_code=1)
+        assert isinstance(same_line, dict)
+        self.assertFalse(same_line["ok"])
+        self.assertEqual(same_line["violations"][0]["path"], SPEC_TS)
+        self.assertIn("file_modified(status=M)", same_line["violations"][0]["reasons"])
+        self.git("checkout", "--", SPEC_TS)
+
+        # Former High 4 evasion #2: wrapping untouched assertion lines inside /* ... */
+        # is now caught unconditionally because the file bytes changed.
+        self.write(
+            SPEC_TS,
+            INITIAL_TS_TEST.replace(
+                "    expect(checkRateLimit(10)).toBe(429); expect(checkRateLimit(1)).toBe(200);\n"
+                "    expect(checkRateLimit(5)).toBe(200);\n",
+                "    /*\n"
+                "    expect(checkRateLimit(10)).toBe(429); expect(checkRateLimit(1)).toBe(200);\n"
+                "    expect(checkRateLimit(5)).toBe(200);\n"
+                "    */\n",
+            ),
+        )
+        block_comment = self.run_checker("--base", self.spec_sha, "--files", SPEC_TS, expected_code=1)
+        assert isinstance(block_comment, dict)
+        self.assertFalse(block_comment["ok"])
+        self.assertEqual(block_comment["violations"][0]["path"], SPEC_TS)
+        self.assertIn("file_modified(status=M)", block_comment["violations"][0]["reasons"])
+        self.git("checkout", "--", SPEC_TS)
+
+    def test_detects_deletion_rename_and_mode_change(self):
+        # Deletion
         (self.root / SPEC_RS).unlink()
         deleted = self.run_checker("--base", self.spec_sha, "--files", SPEC_RS, expected_code=1)
         assert isinstance(deleted, dict)
         self.assertIn("file_deleted", deleted["violations"][0]["reasons"])
-
         self.git("checkout", "--", SPEC_RS)
+
+        # Rename
         self.git("mv", SPEC_RS, "server-rust/crates/example/tests/renamed_spec.rs")
         renamed = self.run_checker("--base", self.spec_sha, "--files", SPEC_RS, expected_code=1)
         assert isinstance(renamed, dict)
@@ -153,164 +225,201 @@ class SpecTestIntegrityTest(unittest.TestCase):
             any(r.startswith("file_renamed(") for r in renamed["violations"][0]["reasons"]),
             renamed["violations"][0]["reasons"],
         )
+        self.git("reset", "--hard", "-q", self.spec_sha)
 
-    def test_detects_weakening_signals(self):
-        cases = [
-            (SPEC_TS, INITIAL_TS_TEST.replace("it('blocks", "it.skip('blocks"), "js_skip_or_only"),
-            (SPEC_TS, INITIAL_TS_TEST.replace("expect(checkRateLimit(10)).toBe(429);", "expect(true).toBe(true);"),
-             "js_trivial_expect"),
-            (SPEC_TS, INITIAL_TS_TEST.replace("    expect(checkRateLimit(10)).toBe(429);\n", ""),
-             "assertions_reduced(before=1,after=0)"),
-            (SPEC_RS, "#[ignore]\n" + INITIAL_RS_TEST, "rust_ignore_attr"),
-            (SPEC_RS, INITIAL_RS_TEST.replace('assert_eq!(check_write("a", "b"), 403);', "assert!(true);"),
-             "rust_trivial_assert"),
+        # Mode change in worktree (even when repo sets core.filemode=false)
+        self.git("config", "core.filemode", "false")
+        os.chmod(self.root / SPEC_RS, 0o755)
+        mode_wt = self.run_checker("--base", self.spec_sha, "--files", SPEC_RS, expected_code=1)
+        assert isinstance(mode_wt, dict)
+        self.assertIn("file_mode_changed(100644->100755)", mode_wt["violations"][0]["reasons"])
+
+        # Committed mode change (--head)
+        self.git("config", "core.filemode", "true")
+        self.git("add", SPEC_RS)
+        self.git("commit", "-q", "-m", "chmod spec file")
+        chmod_sha = self.git("rev-parse", "HEAD").strip()
+        mode_head = self.run_checker(
+            "--base", self.spec_sha, "--head", chmod_sha, "--files", SPEC_RS, expected_code=1
+        )
+        assert isinstance(mode_head, dict)
+        self.assertIn("file_mode_changed(100644->100755)", mode_head["violations"][0]["reasons"])
+
+    def test_removed_options_are_rejected_by_argparse(self):
+        removed_cases = [
+            ("--ignore-non-test", PROD_RS),
+            ("--allow-modified", SPEC_TS),
+            ("--allow-weakening", None),
         ]
-        for path, mutated, expected_signal in cases:
-            with self.subTest(path=path, signal=expected_signal):
-                self.write(path, mutated)
-                payload = self.run_checker("--base", self.spec_sha, "--files", path, expected_code=1)
-                assert isinstance(payload, dict)
-                self.assertIn(expected_signal, payload["violations"][0]["weakening"])
-                self.git("checkout", "--", path)
+        for flag, value in removed_cases:
+            with self.subTest(flag=flag):
+                extra = [flag, value] if value is not None else [flag]
+                err = self.run_checker(
+                    "--base", self.spec_sha, "--files", SPEC_TS, *extra, expected_code=2
+                )
+                self.assertIn("unrecognized arguments", str(err))
+                self.assertIn(flag, str(err))
 
-    def test_allow_modified_dispute_rule_and_weakening_guard(self):
-        # Legitimate expectation update approved via dispute passes.
-        self.write(SPEC_TS, INITIAL_TS_TEST.replace("429", "422"))
-        ok = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS, SPEC_RS,
-            "--allow-modified", SPEC_TS,
-            expected_code=0,
-        )
-        assert isinstance(ok, dict)
-        self.assertTrue(ok["ok"])
-        self.assertEqual(len(ok["approved_changes"]), 1)
-
-        # Unapproved second file modification still fails.
-        self.write(SPEC_RS, INITIAL_RS_TEST.replace("403", "401"))
-        fail_other = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS, SPEC_RS,
-            "--allow-modified", SPEC_TS,
-            expected_code=1,
-        )
-        assert isinstance(fail_other, dict)
-        self.assertEqual([v["path"] for v in fail_other["violations"]], [SPEC_RS])
-        self.git("checkout", "--", SPEC_RS)
-
-        # Even in an --allow-modified file, adding skip/ignore is forbidden.
-        self.write(SPEC_TS, INITIAL_TS_TEST.replace("it('blocks", "it.skip('blocks"))
-        blocked_weaken = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS,
-            "--allow-modified", SPEC_TS,
-            expected_code=1,
-        )
-        assert isinstance(blocked_weaken, dict)
-        self.assertIn("weakening_forbidden_even_when_allowed", blocked_weaken["violations"][0]["reasons"])
-
-        # Bypass flag --allow-weakening is rejected (PIPELINE §6.3 forbids neutralization/deletion).
-        self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS,
-            "--allow-modified", SPEC_TS,
-            "--allow-weakening",
-            expected_code=2,
-        )
-
-        # Even in an --allow-modified file, removing one or all assertions is blocked.
-        self.write(SPEC_TS, INITIAL_TS_TEST.replace("    expect(checkRateLimit(10)).toBe(429);\n", ""))
-        blocked_reduce = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS,
-            "--allow-modified", SPEC_TS,
-            expected_code=1,
-        )
-        assert isinstance(blocked_reduce, dict)
-        self.assertIn("assertions_reduced(before=1,after=0)", blocked_reduce["violations"][0]["weakening"])
-        self.assertIn("weakening_forbidden_even_when_allowed", blocked_reduce["violations"][0]["reasons"])
-
-        emptied_test = (
-            "import { describe, it } from 'vitest';\n"
-            "describe('rateLimit', () => {\n"
-            "  it('blocks requests over limit', () => {});\n"
-            "});\n"
-        )
-        self.write(SPEC_TS, emptied_test)
-        blocked_empty = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS,
-            "--allow-modified", SPEC_TS,
-            expected_code=1,
-        )
-        assert isinstance(blocked_empty, dict)
-        self.assertIn("assertions_reduced(before=2,after=0)", blocked_empty["violations"][0]["weakening"])
-        self.assertIn("weakening_forbidden_even_when_allowed", blocked_empty["violations"][0]["reasons"])
-
-        # Commenting out an assertion is also caught as assertion reduction.
-        self.write(
-            SPEC_TS,
-            INITIAL_TS_TEST.replace(
-                "    expect(checkRateLimit(10)).toBe(429);",
-                "    // expect(checkRateLimit(10)).toBe(429);",
-            ),
-        )
-        blocked_commented = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS,
-            "--allow-modified", SPEC_TS,
-            expected_code=1,
-        )
-        assert isinstance(blocked_commented, dict)
-        self.assertIn("assertions_reduced(before=1,after=0)", blocked_commented["violations"][0]["weakening"])
-        self.assertIn("weakening_forbidden_even_when_allowed", blocked_commented["violations"][0]["reasons"])
-
-        # Even in an --allow-modified file, deleting the file is forbidden.
-        (self.root / SPEC_TS).unlink()
-        blocked_delete = self.run_checker(
-            "--base", self.spec_sha,
-            "--files", SPEC_TS,
-            "--allow-modified", SPEC_TS,
-            expected_code=1,
-        )
-        assert isinstance(blocked_delete, dict)
-        self.assertIn("file_deleted", blocked_delete["violations"][0]["reasons"])
-        self.assertIn("weakening_forbidden_even_when_allowed", blocked_delete["violations"][0]["reasons"])
-        self.git("checkout", "--", SPEC_TS)
-
-    def test_patch_lookup_failure_fails_closed_even_when_allowed(self):
-        spec = importlib.util.spec_from_file_location("check_spec_test_integrity", SCRIPT)
-        assert spec and spec.loader
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-
-        self.write(SPEC_TS, INITIAL_TS_TEST.replace("429", "422"))
+    def test_lookup_failures_fail_closed(self):
+        mod = load_module()
         real_run_git = mod.run_git
+        real_run_git_bytes = mod.run_git_bytes
 
-        def flaky_run_git(repo, *args):
-            if args[:2] == ("diff", "-U0"):
+        # 1. git diff failure -> ValueError / exit 2
+        def failing_diff(repo, *args):
+            if "diff" in args:
                 return subprocess.CompletedProcess(
                     args=["git", *args],
                     returncode=128,
                     stdout="",
-                    stderr="fatal: simulated patch lookup error",
+                    stderr="fatal: simulated git diff failure",
                 )
             return real_run_git(repo, *args)
 
-        with mock.patch.object(mod, "run_git", side_effect=flaky_run_git):
-            result = mod.check_integrity(
-                repo=self.root,
-                base=self.spec_sha,
-                watched_files=[SPEC_TS],
-                allow_modified={SPEC_TS},
-            )
-        self.assertFalse(result["ok"], result)
-        self.assertEqual(len(result["violations"]), 1)
-        self.assertIn("patch_inspection_failed", result["violations"][0]["weakening"])
-        self.assertIn("weakening_forbidden_even_when_allowed", result["violations"][0]["reasons"])
+        with mock.patch.object(mod, "run_git", side_effect=failing_diff):
+            with self.assertRaises(ValueError) as ctx:
+                mod.check_integrity(repo=self.root, base=self.spec_sha, watched_files=[SPEC_TS])
+            self.assertIn("git diff failed", str(ctx.exception))
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                code = mod.main(["--repo", str(self.root), "--base", self.spec_sha, "--files", SPEC_TS])
+            self.assertEqual(code, 2)
+            self.assertIn("git diff failed", err_buf.getvalue())
 
-    def test_rejects_missing_base_paths_and_unclassified_spec_commit_code_files(self):
-        # Nonexistent path in explicit list -> exit 2 (fail-closed).
+        # 2. git ls-tree failure -> ValueError / exit 2
+        def failing_ls_tree(repo, *args):
+            if args[:1] == ("ls-tree",):
+                return subprocess.CompletedProcess(
+                    args=["git", *args],
+                    returncode=128,
+                    stdout="",
+                    stderr="fatal: simulated git ls-tree failure",
+                )
+            return real_run_git(repo, *args)
+
+        with mock.patch.object(mod, "run_git", side_effect=failing_ls_tree):
+            with self.assertRaises(ValueError) as ctx:
+                mod.check_integrity(repo=self.root, base=self.spec_sha, watched_files=[SPEC_TS])
+            self.assertIn("git ls-tree failed", str(ctx.exception))
+
+        # 3. git cat-file blob failure during worktree byte comparison -> ValueError / exit 2
+        def failing_cat_file(repo, *args):
+            if args[:2] == ("cat-file", "blob"):
+                return subprocess.CompletedProcess(
+                    args=["git", *args],
+                    returncode=128,
+                    stdout=b"",
+                    stderr=b"fatal: simulated blob read failure",
+                )
+            return real_run_git_bytes(repo, *args)
+
+        with mock.patch.object(mod, "run_git_bytes", side_effect=failing_cat_file):
+            with self.assertRaises(ValueError) as ctx:
+                mod.check_integrity(repo=self.root, base=self.spec_sha, watched_files=[SPEC_TS])
+            self.assertIn("git cat-file blob failed", str(ctx.exception))
+
+    def test_spec_commit_watches_all_non_doc_files_including_inline_tests(self):
+        # Spec commit containing a standard test file, inline Rust test with spaced attr,
+        # inline Vitest aliased import (`v.test`/`v.expect`), a mixed product file, and a doc.
+        self.write(INLINE_TEST_RS, INLINE_RS_SOURCE)
+        self.write(INLINE_VITEST_TS, INLINE_VITEST_SOURCE)
+        self.write(PROD_TS, "export function checkRateLimit(_n: number) { return 200; }\n// touched in spec\n")
+        self.write(SPEC_RS, INITIAL_RS_TEST + "\n// extra spec commit touch\n")
+        self.write("README.md", "# updated doc in spec commit\n")
+        self.git("add", INLINE_TEST_RS, INLINE_VITEST_TS, PROD_TS, SPEC_RS, "README.md")
+        self.git("commit", "-q", "-m", "lock separate and inline spec tests")
+        mixed_sha = self.git("rev-parse", "HEAD").strip()
+
+        # Every non-doc file touched in --spec-commit is watched automatically (doc excluded).
+        ok_mixed = self.run_checker("--base", mixed_sha, "--spec-commit", mixed_sha, expected_code=0)
+        assert isinstance(ok_mixed, dict)
+        self.assertTrue(ok_mixed["ok"])
+        self.assertEqual(
+            sorted(ok_mixed["watched_files"]),
+            sorted([SPEC_RS, INLINE_TEST_RS, INLINE_VITEST_TS, PROD_TS]),
+        )
+
+        # Editing inline Rust test (#[tokio :: test]) is caught.
+        self.write(INLINE_TEST_RS, INLINE_RS_SOURCE.replace('assert!(!route_agent(""));', ""))
+        tampered_rs = self.run_checker("--base", mixed_sha, "--spec-commit", mixed_sha, expected_code=1)
+        assert isinstance(tampered_rs, dict)
+        self.assertFalse(tampered_rs["ok"])
+        self.assertEqual(tampered_rs["violations"][0]["path"], INLINE_TEST_RS)
+        self.git("checkout", "--", INLINE_TEST_RS)
+
+        # Editing inline Vitest aliased file (v.test / v.expect) is caught.
+        self.write(INLINE_VITEST_TS, INLINE_VITEST_SOURCE.replace("toBe(false)", "toBe(true)"))
+        tampered_ts = self.run_checker("--base", mixed_sha, "--spec-commit", mixed_sha, expected_code=1)
+        assert isinstance(tampered_ts, dict)
+        self.assertFalse(tampered_ts["ok"])
+        self.assertEqual(tampered_ts["violations"][0]["path"], INLINE_VITEST_TS)
+        self.git("checkout", "--", INLINE_VITEST_TS)
+
+        # If a product source file was mixed into --spec-commit, editing it is blocked
+        # with guidance to keep only tests in --spec-commit or use --files/--files-from.
+        self.write(PROD_TS, "export function checkRateLimit(n: number) { return n >= 10 ? 429 : 200; }\n")
+        blocked_prod = self.run_checker("--base", mixed_sha, "--spec-commit", mixed_sha, expected_code=1)
+        assert isinstance(blocked_prod, dict)
+        self.assertFalse(blocked_prod["ok"])
+        self.assertEqual(blocked_prod["violations"][0]["path"], PROD_TS)
+        self.assertIn("--files/--files-from", blocked_prod.get("hint", ""))
+
+        # Non-JSON plain text output also prints the violation and guidance hint.
+        plain_res = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(self.root), "--base", mixed_sha, "--spec-commit", mixed_sha],
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(plain_res.returncode, 1, plain_res.stdout + plain_res.stderr)
+        self.assertIn(f"SPEC_TEST_VIOLATION {PROD_TS}", plain_res.stderr)
+        self.assertIn("--files/--files-from", plain_res.stderr)
+
+        # Explicit --files watches only the listed spec files so PROD_TS can be implemented.
+        ok_explicit = self.run_checker(
+            "--base", mixed_sha, "--files", SPEC_RS, INLINE_TEST_RS, INLINE_VITEST_TS, expected_code=0
+        )
+        assert isinstance(ok_explicit, dict)
+        self.assertTrue(ok_explicit["ok"])
+
+    def test_dispute_relock_with_new_base_passes(self):
+        # Independent side fixes a disputed spec test in a new commit and locks it as new --base.
+        self.write(SPEC_TS, INITIAL_TS_TEST.replace("429", "422"))
+        self.git("add", SPEC_TS)
+        self.git("commit", "-q", "-m", "independent side relocks spec test after dispute")
+        relocked_sha = self.git("rev-parse", "HEAD").strip()
+
+        # Against the old base, the updated spec test is still rejected.
+        old_base_fail = self.run_checker(
+            "--base", self.spec_sha, "--head", relocked_sha, "--files", SPEC_TS, expected_code=1
+        )
+        assert isinstance(old_base_fail, dict)
+        self.assertFalse(old_base_fail["ok"])
+
+        # Against the new relocked base, implementing product code passes.
+        self.write(PROD_TS, "export function checkRateLimit(n: number) { return n >= 10 ? 422 : 200; }\n")
+        new_base_ok = self.run_checker(
+            "--base", relocked_sha, "--files", SPEC_TS, SPEC_RS, expected_code=0
+        )
+        assert isinstance(new_base_ok, dict)
+        self.assertTrue(new_base_ok["ok"])
+
+        # Editing the spec test again after relock is still blocked.
+        self.write(SPEC_TS, INITIAL_TS_TEST.replace("429", "200"))
+        after_relock_fail = self.run_checker(
+            "--base", relocked_sha, "--files", SPEC_TS, SPEC_RS, expected_code=1
+        )
+        assert isinstance(after_relock_fail, dict)
+        self.assertFalse(after_relock_fail["ok"])
+
+    def test_files_from_and_rejects_missing_base_paths_or_bad_inputs(self):
+        list_file = self.root / "spec-files.txt"
+        list_file.write_text(f"# locked spec tests\n\n{SPEC_TS}\n{SPEC_RS}\n", encoding="utf-8")
+        ok = self.run_checker("--base", self.spec_sha, "--files-from", str(list_file), expected_code=0)
+        assert isinstance(ok, dict)
+        self.assertEqual(sorted(ok["watched_files"]), sorted([SPEC_TS, SPEC_RS]))
+
+        # Nonexistent path in explicit list -> exit 2.
         err_missing = self.run_checker("--base", self.spec_sha, "--files", "does/not/exist.test.ts", expected_code=2)
         self.assertIn("not found as a file in base commit", str(err_missing))
 
@@ -324,201 +433,12 @@ class SpecTestIntegrityTest(unittest.TestCase):
         err_dir = self.run_checker("--base", self.spec_sha, "--files", "clients/web", expected_code=2)
         self.assertIn("not found as a file in base commit", str(err_dir))
 
-        # Spec commit containing both a separate test file and an inline-test Rust source file.
-        self.write(INLINE_TEST_RS, INLINE_RS_SOURCE)
-        self.write(SPEC_RS, INITIAL_RS_TEST + "\n// extra spec commit touch\n")
-        self.git("add", INLINE_TEST_RS, SPEC_RS)
-        self.git("commit", "-q", "-m", "lock separate and inline rust tests")
-        mixed_sha = self.git("rev-parse", "HEAD").strip()
-
-        # Default --spec-commit fails closed because INLINE_TEST_RS is an unclassified code file.
-        err_unclassified = self.run_checker(
-            "--base", mixed_sha, "--spec-commit", mixed_sha, expected_code=2
-        )
-        self.assertIn(INLINE_TEST_RS, str(err_unclassified))
-
-        # Explicitly adding INLINE_TEST_RS via --files locks both files and catches edits to INLINE_TEST_RS.
-        ok_mixed = self.run_checker(
-            "--base", mixed_sha, "--spec-commit", mixed_sha, "--files", INLINE_TEST_RS, expected_code=0
-        )
-        assert isinstance(ok_mixed, dict)
-        self.assertTrue(ok_mixed["ok"])
-        self.assertEqual(sorted(ok_mixed["watched_files"]), sorted([SPEC_RS, INLINE_TEST_RS]))
-
-        self.write(
-            INLINE_TEST_RS,
-            "pub fn route_agent(id: &str) -> bool {\n    !id.is_empty()\n}\n\n"
-            "#[cfg(test)]\nmod tests {\n    #[test]\n    fn rejects_empty_agent_id() {}\n}\n",
-        )
-        tampered_inline = self.run_checker(
-            "--base", mixed_sha, "--spec-commit", mixed_sha, "--files", INLINE_TEST_RS, expected_code=1
-        )
-        assert isinstance(tampered_inline, dict)
-        self.assertFalse(tampered_inline["ok"])
-        self.assertEqual(tampered_inline["violations"][0]["path"], INLINE_TEST_RS)
-        self.assertIn("assertions_reduced(before=1,after=0)", tampered_inline["violations"][0]["weakening"])
-        self.git("checkout", "--", INLINE_TEST_RS)
-
-        # --ignore-non-test MUST reject INLINE_TEST_RS because its content contains Rust test markers.
-        err_inline_ignore = self.run_checker(
-            "--base", mixed_sha, "--spec-commit", mixed_sha, "--ignore-non-test", INLINE_TEST_RS, expected_code=2
-        )
-        self.assertIn(INLINE_TEST_RS, str(err_inline_ignore))
-        self.assertIn("rust_cfg_test", str(err_inline_ignore))
-
-        # Ignoring a standard test file by path is also rejected.
-        self.run_checker(
-            "--base", mixed_sha, "--spec-commit", mixed_sha, "--ignore-non-test", SPEC_RS, expected_code=2
-        )
-
-    def test_ignore_non_test_inspects_content_markers_revs_and_binary(self):
-        # 1. Pure code files (without test markers, even using Rust .expect() or JS RegExp .test()) pass.
-        pure_rs = "server-rust/crates/example/src/helper.rs"
-        pure_ts = "clients/web/src/features/auth/validator.ts"
-        self.write(
-            pure_rs,
-            'pub fn parse_port(raw: Option<&str>) -> u16 {\n'
-            '    let mut it = ["8080"].iter();\n'
-            '    let _ = it.next();\n'
-            '    raw.expect("port").parse().expect("u16")\n'
-            '}\n',
-        )
-        self.write(
-            pure_ts,
-            "export function isSlug(v: string): boolean {\n  return /^[a-z0-9-]+$/.test(v);\n}\n",
-        )
-        self.write(SPEC_RS, INITIAL_RS_TEST + "\n// pure helper spec touch\n")
-        self.git("add", pure_rs, pure_ts, SPEC_RS)
-        self.git("commit", "-q", "-m", "spec commit with pure helper files")
-        pure_sha = self.git("rev-parse", "HEAD").strip()
-
-        ok_pure = self.run_checker(
-            "--base", pure_sha,
-            "--spec-commit", pure_sha,
-            "--ignore-non-test", pure_rs,
-            "--ignore-non-test", pure_ts,
-            expected_code=0,
-        )
-        assert isinstance(ok_pure, dict)
-        self.assertTrue(ok_pure["ok"])
-        self.assertEqual(ok_pure["watched_files"], [SPEC_RS])
-
-        # 2. Content with Rust, JS/TS, and Python test markers is rejected with file + marker info.
-        marker_cases = [
-            ("server-rust/crates/example/src/async_inline.rs", "#[tokio::test]\nasync fn runs() {}\n", "rust_test_attr"),
-            ("server-rust/crates/example/src/unit_attr.rs", "#[test]\nfn runs() {}\n", "rust_test_attr"),
-            ("clients/web/src/features/auth/inline_desc.ts", "describe('auth', () => {});\n", "js_describe"),
-            ("clients/web/src/features/auth/inline_it.ts", "it('works', () => {});\n", "js_it"),
-            ("clients/web/src/features/auth/inline_case.ts", "test('works', () => {});\n", "js_test"),
-            ("clients/web/src/features/auth/inline_expect.ts", "export const check = () => expect(1).toBe(1);\n", "js_expect"),
-            ("scripts/inline_py_def.py", "def test_contract():\n    assert True\n", "python_def_test"),
-            ("scripts/inline_py_unittest.py", "import unittest\nclass C(unittest.TestCase): pass\n", "python_unittest"),
-            ("scripts/inline_py_pytest.py", "import pytest\n", "python_pytest"),
-        ]
-        for rel, content, expected_marker in marker_cases:
-            with self.subTest(rel=rel, expected_marker=expected_marker):
-                self.write(rel, content)
-                self.write(SPEC_RS, INITIAL_RS_TEST + f"\n// touch for {rel}\n")
-                self.git("add", rel, SPEC_RS)
-                self.git("commit", "-q", "-m", f"spec commit with {expected_marker}")
-                case_sha = self.git("rev-parse", "HEAD").strip()
-
-                err = self.run_checker(
-                    "--base", case_sha, "--spec-commit", case_sha, "--ignore-non-test", rel, expected_code=2
-                )
-                self.assertIn(rel, str(err))
-                self.assertIn(expected_marker, str(err))
-
-        # 3. Inspects BOTH spec-commit AND base when they differ:
-        #    a) Clean in spec-commit, test marker added in base -> rejected at base.
-        staged_rs = "server-rust/crates/example/src/staged.rs"
-        self.write(staged_rs, "pub fn answer() -> u32 { 42 }\n")
-        self.write(SPEC_RS, INITIAL_RS_TEST + "\n// staged spec commit\n")
-        self.git("add", staged_rs, SPEC_RS)
-        self.git("commit", "-q", "-m", "clean helper in spec commit")
-        spec_clean_sha = self.git("rev-parse", "HEAD").strip()
-
-        self.write(staged_rs, "pub fn answer() -> u32 { 42 }\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n")
-        self.git("add", staged_rs)
-        self.git("commit", "-q", "-m", "add inline test before base lock")
-        base_with_test_sha = self.git("rev-parse", "HEAD").strip()
-
-        err_base_marker = self.run_checker(
-            "--base", base_with_test_sha,
-            "--spec-commit", spec_clean_sha,
-            "--ignore-non-test", staged_rs,
-            expected_code=2,
-        )
-        self.assertIn(staged_rs, str(err_base_marker))
-        self.assertIn("base", str(err_base_marker))
-        self.assertIn("rust_cfg_test", str(err_base_marker))
-
-        #    b) Marker in spec-commit, removed in base -> rejected at spec-commit.
-        self.write(staged_rs, "pub fn answer() -> u32 { 42 }\n")
-        self.git("add", staged_rs)
-        self.git("commit", "-q", "-m", "strip inline test in later base")
-        base_stripped_sha = self.git("rev-parse", "HEAD").strip()
-
-        err_spec_marker = self.run_checker(
-            "--base", base_stripped_sha,
-            "--spec-commit", base_with_test_sha,
-            "--ignore-non-test", staged_rs,
-            expected_code=2,
-        )
-        self.assertIn(staged_rs, str(err_spec_marker))
-        self.assertIn("spec-commit", str(err_spec_marker))
-        self.assertIn("rust_cfg_test", str(err_spec_marker))
-
-        #    c) Missing/deleted at base -> blob lookup failure -> rejected (exit 2).
-        self.git("rm", "-q", staged_rs)
-        self.git("commit", "-q", "-m", "delete staged file before base")
-        base_deleted_sha = self.git("rev-parse", "HEAD").strip()
-
-        err_lookup = self.run_checker(
-            "--base", base_deleted_sha,
-            "--spec-commit", spec_clean_sha,
-            "--ignore-non-test", staged_rs,
-            expected_code=2,
-        )
-        self.assertIn(staged_rs, str(err_lookup))
-        self.assertIn("blob lookup failed", str(err_lookup))
-
-        # 4. Binary / non-UTF-8 content -> rejected (exit 2).
-        bin_rel = "server-rust/crates/example/src/opaque.bin"
-        bin_path = self.root / bin_rel
-        bin_path.parent.mkdir(parents=True, exist_ok=True)
-        bin_path.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
-        non_utf8_rel = "server-rust/crates/example/src/latin.dat"
-        non_utf8_path = self.root / non_utf8_rel
-        non_utf8_path.write_bytes(b"\xff\xfe\xfdabc")
-        self.write(SPEC_RS, INITIAL_RS_TEST + "\n// binary spec touch\n")
-        self.git("add", bin_rel, non_utf8_rel, SPEC_RS)
-        self.git("commit", "-q", "-m", "spec commit with binary blobs")
-        bin_sha = self.git("rev-parse", "HEAD").strip()
-
-        err_bin = self.run_checker(
-            "--base", bin_sha, "--spec-commit", bin_sha, "--ignore-non-test", bin_rel, expected_code=2
-        )
-        self.assertIn(bin_rel, str(err_bin))
-        self.assertIn("binary", str(err_bin))
-
-        err_non_utf8 = self.run_checker(
-            "--base", bin_sha, "--spec-commit", bin_sha, "--ignore-non-test", non_utf8_rel, expected_code=2
-        )
-        self.assertIn(non_utf8_rel, str(err_non_utf8))
-        self.assertIn("non-utf8", str(err_non_utf8))
-
-    def test_files_from_and_fail_closed_on_empty_or_bad_base(self):
-        list_file = self.root / "spec-files.txt"
-        list_file.write_text(f"# locked spec tests\n\n{SPEC_TS}\n{SPEC_RS}\n", encoding="utf-8")
-        ok = self.run_checker("--base", self.spec_sha, "--files-from", str(list_file), expected_code=0)
-        assert isinstance(ok, dict)
-        self.assertEqual(sorted(ok["watched_files"]), sorted([SPEC_TS, SPEC_RS]))
-
         # Empty watched list -> exit 2.
         self.run_checker("--base", self.spec_sha, expected_code=2)
         # Invalid base commit -> exit 2.
         self.run_checker("--base", "deadbeef999999", "--files", SPEC_TS, expected_code=2)
+        # Missing files-from file -> exit 2.
+        self.run_checker("--base", self.spec_sha, "--files-from", str(self.root / "nope.txt"), expected_code=2)
 
 
 if __name__ == "__main__":
