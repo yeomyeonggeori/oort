@@ -1,8 +1,8 @@
-# oort 마크 — C2-04 Bubble, 그리고 앱 아이콘 코메토
+# oort 마크 — C2-04 Bubble, 그리고 웹 아이콘·S0 히어로 코메토
 
 - **데스크탑(macOS·Windows)과 폰(iOS) 앱 아이콘은 메뉴 막대와 같은 C2-04 Bubble 마크(「어두운 칩」)를 쓴다**(#7642). 바탕은 `--surface` 다크 값(`#1b1e25`), 고리는 `#ffffff`(`brand-mark.mjs` `COLORS.white`), 칩은 `--signal` 다크 값(`#ff8a4c`), 마크 폭은 바탕의 60% 가운데 정렬이다. `scripts/desktop/render_app_icons.sh`가 이 폴더의 정본 SVG(`oort-mark-black.svg` / 16·32px 광학 보정용 `oort-mark-small-black.svg`)와 `clients/web/src/design/tokens.css`에서 1024 원본 2종(`clients/desktop/src-tauri/app-icon.png`, `clients/mobile/ios/.../AppIcon-1024.png`)과 `clients/desktop/src-tauri/icons/*` 전부를 생성·검증(`--check`)한다.
-- **웹 아이콘(PWA·apple-touch)은 기존 코메토 I4 레퍼런스를 유지한다**(#2752; 웹·다운로드 사이트는 #7642 범위 밖). 온보딩 S0 히어로는 K6 배지 원 그대로다(#2732). 아래 「앱 아이콘: 코메토 레퍼런스」 절.
-- C2-04 마크는 32px 미만 자리(탭 파비콘, macOS icns 작은 칸)와 앱 안 24px 락업을 맡는다.
+- **웹 아이콘(PWA·apple-touch)은 기존 코메토 I4 레퍼런스를 유지한다**(#2752; 웹·다운로드 사이트는 #7642 범위 밖). 온보딩 S0 히어로는 K6 배지 원 그대로다(#2732). 아래 「웹 아이콘·S0 히어로: 코메토 레퍼런스」 절.
+- C2-04 마크는 32px 미만 자리(탭 파비콘, 데스크탑 아이콘 16–32px 광학 보정판)와 앱 안 24px 락업을 맡는다.
 - macOS 메뉴 막대 아이콘(#5193)도 small 판이다. 단색 템플릿 PNG 두 벌(18pt 칸: @1x 18x18 · @2x 36x36, 검정 + 알파)을 `scripts/desktop/render_tray_icons.sh`가 이 폴더의 `oort-mark-small-black.svg`에서 뽑는다(`--check`가 정본과 같은지 본다). 안 읽음 점 변형은 같은 마크에 오른쪽 아래 점 하나를 더한 것이다(24 격자 중심 (20.2, 20.2), 반지름 2.6; 마크는 한 픽셀도 움직이지 않는다). 템플릿 이미지는 알파만 쓰므로 색은 OS가 밝은·어두운 막대에 맞춰 입힌다. 알림이 있으면(#5358) 셸은 점 변형 대신 색 있는 두 벌(템플릿 아님: `oort-tray-unread-on-light`·`-on-dark`)을 쓴다. 같은 마크에서 색만 바꾼 것이라 모양은 그대로고 점은 없다: 링은 밝은 막대에서 정본의 색(`#17161a`), 어두운 막대에서 `#ffffff`, 오른쪽 위 행성은 웹 토큰 `--signal`(`clients/web/src/design/tokens.css`)의 라이트·다크 값이다. 막대 모양을 못 읽으면 점 변형으로 떨어진다.
 
 - 결정: owner, 2026-09-25 (#2705 → #2650). 「4번쪽으로 가줘.」
@@ -18,8 +18,9 @@
 | 단계 | 파일 | 하는 일 |
 |---|---|---|
 | 기하 | `clients/web/scripts/brand-mark.mjs` | 정수 파라미터에서 원·호·접선을 계산해 SVG를 쓴다. `--check`는 커밋된 파일이 기하와 같은지만 본다. |
-| 래스터 | `clients/web/scripts/render-brand-icons.mjs` | 코메토 레퍼런스에서 앱 아이콘·S0 히어로를, C2-04 SVG에서 파비콘 PNG를 떠내고 검사한다. `--check-only`는 다시 뜨지 않고 검사만 한다. |
-| 한 번에 | `npm --prefix clients/web run icons:brand` | 위 둘을 차례로 실행한다. 데스크탑 세트는 `cargo tauri icon`으로 만들고, icns의 32px 이하 세 칸을 `iconutil`로 C2-04 타일로 바꾼다. |
+| 데스크탑·폰 앱 아이콘 | `scripts/desktop/render_app_icons.sh` | C2-04 정본 SVG(`oort-mark-black.svg`, 16–32px `oort-mark-small-black.svg`)와 `clients/web/src/design/tokens.css`에서 `app-icon.png`, `icons/*`(icns·ico·Windows 로고 포함), `AppIcon-1024.png`를 생성·검증(`--check`)한다(#7642). |
+| 웹 래스터·통합 | `clients/web/scripts/render-brand-icons.mjs` | 코메토 레퍼런스에서 웹 아이콘(PWA·apple-touch)·S0 히어로·표정을, C2-04 SVG에서 파비콘 PNG를 떠내고 검사한다. 데스크탑·폰 앱 아이콘의 생성·검사는 `scripts/desktop/render_app_icons.sh`로 위임한다. `--check`(또는 `--check-only`)는 다시 쓰지 않고 검사만 한다. |
+| 한 번에 | `npm --prefix clients/web run icons:brand` | 기하(`brand-mark.mjs`) → 웹 래스터·표정 → 데스크탑·폰 앱 아이콘(`render_app_icons.sh`)을 차례로 실행·검사한다. `-- --check`로 전체 검사만 돌릴 수 있다. |
 
 앱 안 컴포넌트 `clients/web/src/design/brand/OortMark.tsx`에는 생성된 path를 옮겨 적는다.
 `brandMark.test.ts`가 사본과 정본이 같은지 확인한다.
@@ -131,11 +132,11 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 | `oort-mark-amber.svg` | regular | 단색 호박. 다크 바탕 |
 | `oort-mark-small-black.svg` | small | 16–32px 보정판 기준본 |
 | `clients/web/public/favicon.svg` | small | 탭 파비콘. 잉크 타일 + 오프화이트 링 + 호박 위성 |
-| `../kometto/I4-closeup-ink.png` | 레퍼런스 래스터 | 앱 아이콘의 원본(owner 선택, 1254×1254, #2752) |
+| `../kometto/I4-closeup-ink.png` | 레퍼런스 래스터 | 웹 아이콘(PWA·apple-touch)의 원본(owner 선택, 1254×1254, #2752; 데스크탑·폰은 #7642에서 C2-04로 전환) |
 | `../kometto/K6-flat-dark.png` | 레퍼런스 래스터 | S0 히어로의 원본(owner 선택, 1254×1254, #2732) |
 | `clients/web/public/oort-mark.svg` | small | 배경 없는 판. 채움이 스킴을 따라간다 |
 
-## 앱 아이콘: 코메토 레퍼런스 (#2732, #2752)
+## 웹 아이콘·S0 히어로: 코메토 레퍼런스 (#2732, #2752; 데스크탑·폰은 #7642에서 C2-04로 전환)
 
 - 결정: owner, 2026-09-25 (#2732). 「아예 그냥 데스크탑이랑 우리 로고도 이 느낌으로 가면 좋을 거 같아.」
 - R2 결정: owner, 2026-09-26 (#2732). 「레퍼런스 선택한걸 왜 그대로 안쓰고 굳이 다른 형태로 만들어 ?」
@@ -143,14 +144,15 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
   - 이제 **레퍼런스 래스터를 그대로 크롭·리사이즈한다.** 다시 그리거나, 비례를 바꾸거나, 단순화하지 않는다.
   - 캐릭터 아이콘에는 「C2-04 기하 공유」와 「후드·구슬 3:1」을 적용하지 않는다. owner 선택이 우선이다.
 - I4 결정: owner, 2026-09-26 (#2752). 「아예 그냥 원형 부분을 없애고 정방형 앱 아이콘 틀을 온전히 활용하는 형태로」, 「전부 권장대로 가자」.
-  - 앱 아이콘은 K6의 원형 배지를 버리고, 정방형을 꽉 채운 I4 클로즈업으로 바꾼다. 비교 근거는 로컬 `claudedocs/brand-2.0/round4/index.md`다(60px에서 얼굴 창·눈이 후보 중 가장 크다).
+  - 웹 아이콘은 K6의 원형 배지를 버리고, 정방형을 꽉 채운 I4 클로즈업으로 바꾼다. 비교 근거는 로컬 `claudedocs/brand-2.0/round4/index.md`다(60px에서 얼굴 창·눈이 후보 중 가장 크다).
+- 데스크탑·폰 전환(#7642): macOS·Windows·iOS 앱 아이콘은 메뉴 막대와 같은 **C2-04 어두운 칩** 정본으로 전환하고 `scripts/desktop/render_app_icons.sh`가 전담한다. 웹 아이콘(PWA·apple-touch)과 온보딩 S0 히어로·표정은 코메토 레퍼런스를 유지한다.
 
 ### 원본 두 장
 
 | 원본 | 쓰는 곳 | 사실 |
 |---|---|---|
-| `docs/brand/kometto/I4-closeup-ink.png` | 앱 아이콘 전부(iOS·macOS·PWA·apple-touch) | 로컬 `claudedocs/brand-2.0/round4/I4-closeup-ink.png`와 같은 바이트. 1254×1254 RGB 불투명, full-bleed. 잉크 바탕(모서리 약 `#171419`) 위에 얼굴 창·후드가 타일을 채우고, 후드는 가장자리 밖으로 잘린다. 아래·오른쪽 가장자리는 몸과 꼬리 색이다 |
-| `docs/brand/kometto/K6-flat-dark.png` | 온보딩 S0 히어로만 | 로컬 `claudedocs/brand-2.0/round3/K6-flat-dark.png`와 같은 바이트. 1254×1254 불투명. 잉크 바탕 `#161419` 위에 남색 배지 원(중심 (626.5, 625.5), 반지름 530.5) |
+| `docs/brand/kometto/I4-closeup-ink.png` | 웹 아이콘(PWA·apple-touch; #7642에서 데스크탑·폰은 C2-04로 분리) | 로컬 `claudedocs/brand-2.0/round4/I4-closeup-ink.png`와 같은 바이트. 1254×1254 RGB 불투명, full-bleed. 잉크 바탕(모서리 약 `#171419`) 위에 얼굴 창·후드가 타일을 채우고, 후드는 가장자리 밖으로 잘린다. 아래·오른쪽 가장자리는 몸과 꼬리 색이다 |
+| `docs/brand/kometto/K6-flat-dark.png` | 온보딩 S0 히어로·표정 6종 | 로컬 `claudedocs/brand-2.0/round3/K6-flat-dark.png`와 같은 바이트. 1254×1254 불투명. 잉크 바탕 `#161419` 위에 남색 배지 원(중심 (626.5, 625.5), 반지름 530.5) |
 
 - 두 장 모두 sha256을 렌더 검사와 `brandMark.test.ts`가 고정한다.
 - 라이트 변형을 넣을 슬롯은 지금 없다. PWA 매니페스트와 iOS 아이콘은 한 벌이다.
@@ -159,11 +161,11 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 
 | 자리 | 파일 | 원본 | 떠내는 법 |
 |---|---|---|---|
-| iOS 앱 아이콘 | `AppIcon-1024.png` | I4 | 원본 전체를 1024로. 바탕이 끝까지 차는 RGB 불투명. iOS가 스퀴클로 자른다 |
-| 웹 apple-touch·PWA any | `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` | I4 | 원본 전체를 줄인다 |
-| PWA maskable | `icon-maskable-512.png` | I4 | 원본 전체를 512로. `icon-512.png`와 같은 바이트다(아래 「maskable」) |
-| macOS Dock | `clients/desktop/src-tauri/app-icon.png` → `icons/*` | I4 | 1024 캔버스의 824 그리드 둥근 판(모서리 185.4, 여백 100 투명) 안에 원본 전체 |
-| 온보딩 S0 히어로 | `clients/web/src/assets/brand/kometto-badge.png` | K6 | 원본의 배지 원만 576으로 오려 낸다. 원 밖은 투명. `KomettoMark`가 `<img>`로 싣는다(#2732 그대로) |
+| 데스크탑 앱 아이콘 | `clients/desktop/src-tauri/app-icon.png` → `icons/*` | C2-04 정본 SVG + `tokens.css` (#7642) | `scripts/desktop/render_app_icons.sh`가 1024 캔버스의 824 둥근 타일(모서리 185.4, 여백 100 투명)과 16–32px small 광학 보정판, `icon.icns`·`icon.ico`·Windows 로고까지 생성·검증한다 |
+| iOS 앱 아이콘 | `clients/mobile/ios/.../AppIcon-1024.png` | C2-04 정본 SVG + `tokens.css` (#7642) | `scripts/desktop/render_app_icons.sh`가 바탕(`--surface` 다크)이 끝까지 차는 1024 RGB(무알파·sRGB)로 생성·검증한다. iOS가 스퀴클로 자른다 |
+| 웹 apple-touch·PWA any | `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` | I4 | `render-brand-icons.mjs`가 원본 전체를 줄인다 |
+| PWA maskable | `icon-maskable-512.png` | I4 | `render-brand-icons.mjs`가 원본 전체를 512로 뜬다. `icon-512.png`와 같은 바이트다(아래 「maskable」) |
+| 온보딩 S0 히어로 | `clients/web/src/assets/brand/kometto-badge.png` | K6 | `render-brand-icons.mjs`가 원본의 배지 원만 576으로 오려 낸다. 원 밖은 투명. `KomettoMark`가 `<img>`로 싣는다(#2732 그대로) |
 
 ### maskable: 줄이지 않고 전체를 쓴다
 
@@ -180,44 +182,33 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 
 | 파일 | 크로미움 캔버스로 줄인 원본과 (검사) | PIL Lanczos로 줄인 원본과 (독립 재측정) |
 |---|---|---|
-| `AppIcon-1024.png` | 평균 0.00, 0.00% | 평균 0.43, 0.19% |
 | `icon-512.png` | 0.00, 0.00% | 0.97, 0.97% |
 | `icon-maskable-512.png` | 0.00, 0.00% | 0.97, 0.97% |
 | `icon-192.png` | 0.00, 0.00% | 1.44, 1.02% |
 | `apple-touch-icon.png` | 0.00, 0.00% | 1.49, 1.07% |
-| `app-icon.png` (판 안) | 0.00, 0.00% | 0.45, 0.06% |
 | `kometto-badge.png` (K6, 원 안) | 0.84, 1.33% | 1.06, 1.48% (#2732 값, 파일 불변) |
 
 - 남은 차이는 줄이는 보간법의 차이(가장자리 반 픽셀)뿐이다. 모양·비례·색은 원본과 같다.
+- 데스크탑(`app-icon.png`, `icons/*`)과 iOS(`AppIcon-1024.png`)는 #7642부터 코메토 I4가 아니라 C2-04 정본에서 생성하며 `scripts/desktop/render_app_icons.sh --check`로 바이트 일치를 검증한다.
 
-### 검사 (`render-brand-icons.mjs`)
+### 검사 (`render-brand-icons.mjs` + `render_app_icons.sh`)
 
-- **원본:** 커밋된 두 레퍼런스의 sha256이 고정값과 같다. `brandMark.test.ts`도 같은 해시를 확인하고, 앱 아이콘 원본 경로가 I4인지 본다.
-- **파생:** 위 표의 「검사」 열이 평균 3 이하, 16 초과 2% 이하다.
+- **SVG 정본:** `brand-mark.mjs --check`가 커밋된 `docs/brand/mark/*.svg`·`favicon.svg`·`oort-mark.svg`의 기하 일치를 확인한다.
+- **코메토 원본:** 커밋된 두 레퍼런스의 sha256이 고정값과 같다. `brandMark.test.ts`도 같은 해시를 확인하고, 웹 아이콘 원본 경로가 I4인지 본다.
+- **웹 파생:** 위 표의 「검사」 열이 평균 3 이하, 16 초과 2% 이하다.
   - 다른 그림으로 바꾸면 평균 차가 수십으로 뛰어 실패한다. 이전 K6 아이콘으로 되돌리면 평균 차 92–102다(#2752 사보타주).
-- **크기·알파·sRGB**
-  - iOS·웹 전면판은 RGB이고 알파가 없다.
-  - macOS 판은 여백이 투명하고 판이 불투명하다.
+- **웹 크기·알파·sRGB**
+  - 웹 전면판(`apple-touch-icon`, `icon-192`, `icon-512`, `icon-maskable-512`)은 RGB이고 알파가 없다.
   - S0 배지는 원 밖이 투명하고 가운데가 불투명하다.
 - **maskable 안전 원:** 원본에서 얼굴 창과 두 눈을 flood fill로 찾고, maskable 배치로 옮긴 가장 먼 픽셀을 잰다. 얼굴 창 0.405 이하, 눈 0.38 이하다.
-- **icns 32px 이하 세 칸이 C2-04 small 타일이다.**
-- **Dock 산출물이 `app-icon.png`에서 나왔다(#2752 리뷰 M-1).** icns의 64px 이상 칸 다섯 개와 `icons/64x64·128x128·128x128@2x·icon.png`를 `app-icon.png`를 같은 크기로 줄인 것과 비교한다. RGBA 평균 차 8 이하다(실측 0.00–3.78, 이전 K6 산출물이면 약 44).
-  - `cargo tauri icon`을 다시 돌리지 않아 이전 그림이 남으면 여기서 실패한다.
-  - `icons/ios/*`, `icons/android/*`, `Square*Logo.png`, `icon.ico`는 크기도 보지 않는다. 번들 대상(`app`·`dmg`)이 아니다.
+- **데스크탑·iOS 앱 아이콘(`scripts/desktop/render_app_icons.sh --check`):** `render-brand-icons.mjs`가 이 스크립트를 호출해 C2-04 정본 SVG + `tokens.css`에서 다시 생성한 1024 원본 2종(`app-icon.png`, `AppIcon-1024.png`)과 `icons/*` 17개 파일(icns·ico·Windows 로고 포함)의 바이트 일치, 형식(iOS 무알파 RGB·데스크탑 RGBA·sRGB), `iconutil` 10슬롯 복원을 검증한다. `scripts/tests/test_render_app_icons.sh`가 60% 비율·중앙 정렬·16/32 small 정본 직접 대조·변조 탐지까지 검증한다.
 - **검사 밖:** 폰 홈 44px 배지(`clients/mobile/src/design/brand/kometto-badge*.png`, K6)는 어떤 검사에도 걸려 있지 않다(#2715 후속).
 
-### 작은 크기: 32px 미만(macOS 판 64px 미만)은 C2-04 small
+### 작은 크기: 32px 이하는 C2-04 small
 
-- 캐릭터는 32px 미만에서 눈과 말풍선 꼬리가 읽히지 않는다. macOS 판은 824 그리드 안이라 같은 픽셀에서 0.8배로 작다.
-  이 선은 #2732 R0·R1에서 표본점 판독으로 잰 값이다.
-  I4는 얼굴 창이 K6보다 커서 작은 크기에서 더 잘 읽힐 수 있다. 그래도 #2752 수용기준대로 선을 그대로 둔다. 선을 옮기려면 판독을 다시 재고 따로 결정한다.
-- 적용한 자리:
-  - 탭 파비콘(`favicon.svg`, `favicon-32.png`): C2-04 small 타일.
-  - macOS icns의 `icon_16x16`, `icon_16x16@2x`, `icon_32x32`: `iconutil`로 C2-04 타일을 끼운다.
-    64px 칸(`icon_32x32@2x`)부터는 I4다.
-  - 32pt에서는 비 Retina(C2-04)와 Retina(64px I4)가 다르게 보인다. Retina가 기본이라 받아들인다.
-  - iOS는 가장 작은 자리도 40px 이상이다. 64×64 같은 크기는 원본을 리샘플해 만든다.
-- 남은 것: Tauri가 만드는 `icon.ico`(16·24px 층)와 `32x32.png`에는 캐릭터가 그대로 있다. 번들 대상이 `app`·`dmg`뿐이라 지금은 나가지 않는다.
+- 탭 파비콘(`favicon.svg`, `favicon-32.png`): `brand-mark.mjs`·`render-brand-icons.mjs`가 C2-04 small 타일로 생성·검사한다.
+- 데스크탑 앱 아이콘(`scripts/desktop/render_app_icons.sh`): 16·24·30·32px(`32x32.png`, `Square30x30Logo.png`, `icon.icns`의 `icon_16x16`·`icon_16x16@2x`·`icon_32x32`, `icon.ico`의 16·24·32층)은 C2-04 small 광학 보정판으로, 44px 이상은 C2-04 regular로 생성한다.
+- iOS 앱 아이콘(`AppIcon-1024.png`): 단일 1024 원본을 C2-04 regular로 생성하고 iOS가 크기별로 리샘플한다.
 
 ### 표면별 판단 (앱 안)
 
@@ -228,7 +219,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 | 폰 홈 머리 브랜드 배지(44px 원) | **K6 배지 원 유지**(`clients/mobile/src/design/brand/kometto-badge.png`, #2715) | S0와 같은 근거. 원 자리라 I4를 쓰려면 원으로 잘라야 한다. 이 래스터는 `render-brand-icons.mjs` 검사 밖이다(#2715 후속) |
 | 데스크탑 앱 안 | 웹과 같다 | 데스크탑 셸은 웹 클라이언트를 싣는다 |
 
-- **iOS 18 다크·틴트 변형: 지금은 두지 않는다.** I4 바탕이 이미 어둡다(잉크).
+- **iOS 18 다크·틴트 변형: 지금은 두지 않는다.** 바탕(`--surface` 다크 `#1b1e25`)이 이미 어둡다.
   변형을 들이면 `projectShape.test.ts`의 `toHaveLength(1)`도 함께 고친다(#2650 N-4).
 
 ### 로더 (#3961, 시안 A 「공전」)

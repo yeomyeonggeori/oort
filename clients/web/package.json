@@ -58,7 +58,7 @@
     "build:design": "tsc -b && vite build --mode design",
     "capture:design": "npm run build:design && node scripts/capture-screens.mjs",
     "icons:mark": "node scripts/brand-mark.mjs",
-    "icons:brand": "node scripts/brand-mark.mjs && node scripts/render-brand-icons.mjs",
+    "icons:brand": "node scripts/render-brand-icons.mjs",
     "extract:emoji": "node scripts/extract-emoji-catalog.mjs",
     "build:ade-gate": "vite build --mode ade-gate --outDir artifacts/dist-ade-gate"
   },
