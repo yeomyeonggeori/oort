@@ -1386,6 +1386,88 @@ async fn sec07_g1_9_only_the_owner_releases_and_a_release_returns_the_job() {
     assert_eq!(status, 409, "the released lease is dead");
 }
 
+/// ADR-0229 D3. The same queued job is read twice through the agent bearer door.
+/// The second lease must use the current grant, even though the first saw history.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn gateway_hands_the_trigger_and_current_context_only_to_the_target_agent() {
+    let rig = rig(STRICT).await;
+    let agent = rig.hermes.id;
+    let grant: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4) RETURNING id",
+    )
+    .bind(rig.tenant.workspace)
+    .bind(rig.tenant.channel)
+    .bind(agent)
+    .bind(rig.tenant.owner)
+    .fetch_one(&rig.su)
+    .await
+    .expect("grant history");
+    let (status, _) = call(
+        rig.http
+            .post(format!(
+                "{}/v1/workspaces/{}/channels/{}/messages",
+                rig.base, rig.tenant.workspace, rig.tenant.channel
+            ))
+            .bearer_auth(&rig.owner_jwt)
+            .json(&json!({"clientMsgId": Uuid::new_v4(), "body": "context-only-7644"})),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let (trigger, _) = mention(&rig, "hermes").await;
+    let (status, denied) = call(
+        rig.http
+            .get(pending_url(&rig, agent))
+            .bearer_auth(&rig.scout.bearer),
+    )
+    .await;
+    assert_eq!(status, 403, "{denied}");
+    assert!(denied.get("jobs").is_none());
+    assert!(!denied.to_string().contains("context-only-7644"));
+
+    let wide = claim(&rig, &rig.hermes, agent).await;
+    assert_eq!(wide.len(), 1);
+    let first = &wide[0];
+    let job_id = first["id"].as_i64().expect("job id");
+    let payload = &first["payload"];
+    assert_eq!(payload["trigger_message_id"], upper(trigger));
+    let recent = payload["recent_messages"].as_array().expect("snapshot");
+    assert!(recent.iter().any(|row| row["body"] == "context-only-7644"));
+    let called = recent
+        .iter()
+        .find(|row| row["message_id"] == upper(trigger))
+        .expect("the call is in the snapshot");
+    assert_eq!(called["author_member_id"], upper(rig.tenant.owner));
+    assert_eq!(called["author_kind"], "human");
+    assert!(payload["prompt"]
+        .as_str()
+        .is_some_and(|s| s.contains("@hermes")));
+    assert_eq!(called["body"], payload["prompt"]);
+    let (status, _) = call(
+        rig.http
+            .post(lease_url(&rig, agent, job_id, "release"))
+            .bearer_auth(&rig.hermes.bearer)
+            .json(&lease_body(first)),
+    )
+    .await;
+    assert_eq!(status, 200);
+    sqlx::query("UPDATE agent_channel_read_grant SET tier = 'mention_thread' WHERE id = $1")
+        .bind(grant)
+        .execute(&rig.su)
+        .await
+        .expect("narrow before re-delivery");
+    let narrow = claim(&rig, &rig.hermes, agent).await;
+    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow[0]["id"], job_id);
+    let kept = &narrow[0]["payload"];
+    assert_eq!(kept["trigger_message_id"], upper(trigger));
+    assert_eq!(kept["prompt"], payload["prompt"]);
+    assert_eq!(kept["recent_messages"], json!([called]));
+    assert!(!kept.to_string().contains("context-only-7644"));
+}
+
 /// **With the flag on, the legacy secret still works — and its audit trail has no
 /// token.**
 ///
@@ -1783,6 +1865,40 @@ async fn decision_ledger(rig: &Rig, approval: Uuid) -> Vec<(Uuid, Uuid, bool, St
     .expect("read decision ledger")
 }
 
+async fn owner_developer_token(rig: &Rig) -> String {
+    use momo_auth::dev_token::{
+        issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+    };
+
+    let ws = rig.tenant.workspace;
+    let owner = rig.tenant.owner;
+    let card = NewDevCard {
+        label: "decision-test".into(),
+        tool: DevTool::Cli,
+        scopes: DEV_SCOPES.into_iter().map(str::to_string).collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    let issued = momo_db::with_tenant_tx(&momo_app_pool().await, ws, move |conn| {
+        Box::pin(async move {
+            issue_dev_card_in_tx(conn, ws, owner, &card, FIXED_POLICY)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect("issue transaction")
+    .expect("issue developer token");
+    let (status, _) = call(
+        rig.http
+            .get(format!("{}/v1/workspaces/{ws}/channels", rig.base))
+            .bearer_auth(&issued.secret),
+    )
+    .await;
+    assert_eq!(status, 200, "the owner's developer token works for reads");
+    issued.secret
+}
+
 /// **A decision through the route leaves a ledger row; approval carries the
 /// decision into the resume job, rejection cancels the run.**
 ///
@@ -1807,9 +1923,69 @@ async fn sec07_g4_1_the_decision_route_records_the_ledger_resumes_or_cancels() {
     // ---- approve ------------------------------------------------------------
     let (run, approval, call_id) = seed_parked_approval(&rig, rig.hermes.id).await;
     let key = Uuid::new_v4();
+    let by_run = format!("{}/v1/agent-runs/{run}/approval-decisions", rig.base);
+    let by_card = format!(
+        "{}/v1/workspaces/{}/approvals/{approval}/decision",
+        rig.base, rig.tenant.workspace
+    );
+    let request = |verdict: bool| {
+        json!({
+            "approval_id": approval,
+            "approve": verdict,
+            "client_decision_id": key,
+        })
+    };
+    // Both agents belong to the room. Neither the requester nor its peer can
+    // settle a live card or consume the person's retry key through either route.
+    let developer = owner_developer_token(&rig).await;
+    for path in [&by_card, &by_run] {
+        for verdict in [true, false] {
+            for agent in [&rig.hermes, &rig.scout] {
+                let (status, body) = call(
+                    rig.http
+                        .post(path)
+                        .bearer_auth(&agent.bearer)
+                        .json(&request(verdict)),
+                )
+                .await;
+                assert_eq!(status, 403, "{path}: {body}");
+                assert_eq!(
+                    error_message(&body),
+                    "agent bearer is not allowed for this route"
+                );
+            }
+            let (status, body) = call(
+                rig.http
+                    .post(path)
+                    .bearer_auth(&developer)
+                    .json(&request(verdict)),
+            )
+            .await;
+            assert_eq!(status, 403, "{path}: {body}");
+            assert_eq!(body["error"]["code"], "dev_route_not_allowed");
+        }
+    }
+    assert!(decision_ledger(&rig, approval).await.is_empty());
+    assert_eq!(run_status(&rig, run).await, "awaiting_approval");
+    assert!(job_rows(&rig, rig.hermes.id).await.is_empty());
+
     let (status, receipt) = decide(&rig, approval, true, key).await;
     assert_eq!(status, 200, "{receipt}");
     assert_eq!(receipt["status"], json!("approved"));
+    assert_eq!(receipt["decidedBy"], owner.to_string());
+    for path in [&by_card, &by_run] {
+        let replay = call(
+            rig.http
+                .post(path)
+                .bearer_auth(&rig.owner_jwt)
+                .json(&request(true)),
+        )
+        .await;
+        assert_eq!(replay, (200, receipt.clone()), "{path}");
+    }
+    let (status, conflict) = decide(&rig, approval, false, key).await;
+    assert_eq!(status, 409, "{conflict}");
+    assert_eq!(conflict["status"], "idempotency_conflict");
     assert_eq!(
         run_status(&rig, run).await,
         "queued",
