@@ -157,13 +157,17 @@ pub enum SchedulerError {
 /// than decorative (ADR-0208 D5, the `avatar_reclaim` precedent). This is the "no BYPASSRLS on a
 /// write path" contract of AGENTS.md, held in code.
 pub async fn ensure_write_pool_rls_bound(pool: &PgPool) -> Result<(), SchedulerError> {
-    let bypasses: bool = momo_db::sqlx::query_scalar(
-        "SELECT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname = current_user",
+    let (superuser, bypass_rls) = momo_db::sqlx::query_as(
+        "SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = current_user",
     )
     .fetch_one(pool)
     .await
     .map_err(DbError::from)?;
-    if bypasses {
+    check_write_role(superuser, bypass_rls)
+}
+
+fn check_write_role(superuser: bool, bypass_rls: bool) -> Result<(), SchedulerError> {
+    if superuser || bypass_rls {
         return Err(SchedulerError::PoolBypassesRls);
     }
     Ok(())
@@ -980,6 +984,17 @@ async fn run_loop(
 mod tests {
     use super::*;
     use momo_messaging::{AttachmentLinkRejected, ProvenanceRejected, ThreadRootInvalid};
+
+    #[test]
+    fn either_privilege_alone_excludes_a_write_role() {
+        check_write_role(false, false).unwrap();
+        for (superuser, bypass_rls) in [(true, false), (false, true), (true, true)] {
+            assert!(matches!(
+                check_write_role(superuser, bypass_rls),
+                Err(SchedulerError::PoolBypassesRls)
+            ));
+        }
+    }
 
     /// D8: each refusal the canonical send can make names the reason a person is shown.
     #[test]

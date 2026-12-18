@@ -7,7 +7,21 @@
 use std::net::SocketAddr;
 
 use momo_server::config::Config;
+use momo_server::scheduler::{ensure_write_pool_rls_bound, SchedulerError};
 use momo_server::{build_app, AppState};
+
+// The scheduler can retry a failed lookup with its routes disabled. The request
+// pool must be verified before any background work starts or HTTP can bind.
+async fn check_request_pool(pool: &momo_db::PgPool) -> Result<(), &'static str> {
+    ensure_write_pool_rls_bound(pool).await.map_err(|error| match error {
+        SchedulerError::PoolBypassesRls => {
+            "API database role is a superuser or has BYPASSRLS. Use momo_app (NOSUPERUSER NOBYPASSRLS)."
+        }
+        SchedulerError::Db(_) => {
+            "Cannot verify the API database role. Check database access and use momo_app (NOSUPERUSER NOBYPASSRLS)."
+        }
+    })
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -389,6 +403,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let pool = momo_db::connect(&config.db).await?;
+    check_request_pool(&pool).await?;
     let state =
         AppState::new(
             pool,
@@ -795,4 +810,15 @@ async fn shutdown_signal() {
         _ = terminate => {}
     }
     tracing::info!("shutdown signal received; draining");
+}
+
+#[tokio::test]
+async fn control_request_pool_role_lookup_failure_stops_boot() {
+    let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy_with(momo_db::sqlx::postgres::PgConnectOptions::new());
+    pool.close().await;
+    let error = check_request_pool(&pool).await.unwrap_err();
+    assert!(error.contains("Cannot verify the API database role"));
+    assert!(error.contains("momo_app (NOSUPERUSER NOBYPASSRLS)"));
+    assert_eq!(error.lines().count(), 1);
 }
