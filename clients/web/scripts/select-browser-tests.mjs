@@ -14,24 +14,61 @@ function mergeChanges() {
   return git("diff", "--no-renames", "--name-only", "-z", "HEAD^1", "HEAD", "--").split("\0").filter(Boolean);
 }
 
+function appEntries() {
+  const html = readFileSync(resolve(WEB, "index.html"), "utf8");
+  const entries = [];
+  for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+    if (!/\btype\s*=\s*["']module["']/i.test(tag)) continue;
+    const src = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!src) throw new Error("index.html 모듈 경로 확인 실패");
+    entries.push(`/${src.replace(/^\//, "")}`);
+  }
+  if (!entries.length) throw new Error("index.html 모듈 없음");
+  return entries;
+}
+
 function importsOf(file) {
-  const text = readFileSync(resolve(WEB, file), "utf8");
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
-  if (source.parseDiagnostics.length) throw new Error(`구문 오류 ${file}`);
+  // 이 파일의 구문만 검사한다. 의존성 해석은 아래 그래프에서 처리한다.
+  const filename = resolve(WEB, file);
+  const program = ts.createProgram([filename], {
+    target: ts.ScriptTarget.Latest, noResolve: true, noLib: true, types: [], allowJs: true,
+  });
+  const source = program.getSourceFile(filename);
+  if (!source || program.getSyntacticDiagnostics(source).length) throw new Error(`구문 오류 또는 읽기 실패 ${file}`);
+  const browserTest = file.endsWith(".browser.test.ts");
   const imports = new Set();
+  let createsServer = false;
+  let customHtml = false;
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier) imports.add(node.moduleSpecifier.text);
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       if (!ts.isStringLiteralLike(node.arguments[0])) throw new Error(`동적 경로 ${file}`);
       imports.add(node.arguments[0].text);
+    } else if (browserTest && ts.isCallExpression(node)) {
+      const call = node.expression.getText(source);
+      if (call === "createServer") createsServer = true;
+      if (call.endsWith(".transformIndexHtml")) customHtml = true;
+      if (call === "join" && node.arguments[0]?.getText(source) === "HERE") {
+        const entry = node.arguments[1];
+        if (entry && ts.isStringLiteralLike(entry) && /\.tsx?$/.test(entry.text)) imports.add(`./${entry.text}`);
+      }
+    } else if (browserTest && ts.isStringLiteralLike(node) && /\.tsx?$/.test(node.text)) {
+      // new URL(..., import.meta.url)과 SRC 기준으로 소스를 읽는 도우미.
+      if (/^\.\.?\//.test(node.text)) imports.add(node.text);
+      if (/^(?:features|design|app)\//.test(node.text)) imports.add(`/src/${node.text}`);
     }
     ts.forEachChild(node, visit);
   }
   visit(source);
 
   // 브라우저 시험은 HTML 안의 Vite 진입점과 esbuild에 넘기는 TSX 문자열에서도 화면을 가져온다.
-  if (file.endsWith(".browser.test.ts")) {
+  if (browserTest) {
+    const text = source.text;
+    // 자체 HTML을 제공하지 않는 Vite 시험은 앱의 index.html로 진입한다.
+    if (imports.has("vite") && createsServer && !customHtml) {
+      for (const entry of appEntries()) imports.add(entry);
+    }
     for (const [, path] of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']((?:@\/|\.\.?\/|\/measure\/)[\w./-]+)["']/g)) {
       imports.add(path);
     }
@@ -48,7 +85,7 @@ function importsOf(file) {
       : specifier.startsWith("/") ? resolve(WEB, specifier.slice(1))
       : resolve(WEB, dirname(file), specifier);
     if (/\.(?:css|json|svg|png|woff2?)(?:\?|$)/.test(path)) continue;
-    const target = ts.resolveModuleName(path, resolve(WEB, file), {
+    const target = ts.resolveModuleName(path, filename, {
       moduleResolution: ts.ModuleResolutionKind.Bundler,
       allowJs: true,
     }, ts.sys).resolvedModule;
@@ -85,19 +122,24 @@ export function selectBrowserTests(tests, event, changedFiles = mergeChanges, lo
 
     const graph = new Map();
     const reasons = new Map();
+    const unmatched = new Set([...changed].filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx")));
     const testsOnly = [...changed].every((file) => tests.includes(file));
     for (const test of tests) {
       const reachable = new Set([test]);
       for (const file of reachable) {
         if (changed.has(file)) {
-          reasons.set(test, file);
-          break;
+          if (!reasons.has(test)) reasons.set(test, file);
+          unmatched.delete(file);
+          // 한 시험이 여러 화면을 거칠 수 있다. 남은 화면까지 확인해야 한다.
+          if (!unmatched.size) break;
         }
         if (testsOnly) break;
         if (!graph.has(file)) graph.set(file, importsOf(file));
         for (const dependency of graph.get(file)) reachable.add(dependency);
       }
     }
+    const [missing] = unmatched;
+    if (missing) return full(`관련 시험 0개 ${JSON.stringify("clients/web/" + missing)}`);
     if (!reasons.size) return full("관련 시험 0개");
     for (const [test, file] of reasons) log(`[browser] ${JSON.stringify(test)} ← ${JSON.stringify(file)}`);
     return [...reasons.keys()];

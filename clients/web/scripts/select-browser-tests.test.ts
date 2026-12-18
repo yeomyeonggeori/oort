@@ -7,6 +7,15 @@ const emoji = "src/features/emoji/EmojiPickerDialog.fit.browser.test.ts";
 const schedule = "src/features/scheduled/ScheduleDialog.browser.test.ts";
 const download = "src/features/downloads/DownloadPanel.rowName.browser.test.ts";
 const tests = [channel, emoji, schedule, download];
+const spaTests = [
+  "src/app/accountSwitchDrafts.browser.test.ts",
+  "src/app/channelReclickRead.browser.test.ts",
+  "src/app/signOutDrafts.browser.test.ts",
+  "src/features/auth/ConnectPage.handoff.browser.test.ts",
+  "src/features/chat/ChatShell.headerMenuSlot.browser.test.ts",
+  "src/features/huddles/HuddlePanel.browser.test.ts",
+  "src/features/sidebar/WorkspaceRail.multi.browser.test.ts",
+];
 
 function select(...paths: string[]) {
   const log = vi.fn();
@@ -15,7 +24,7 @@ function select(...paths: string[]) {
 }
 
 describe("PR 브라우저 시험 선택", () => {
-  it("실제 러너가 병합 결과의 첫 부모와 비교해 채널 만들기 시험만 고른다", () => {
+  it("실제 러너가 병합 결과의 첫 부모와 비교해 채널 만들기 시험과 앱 전체를 여는 시험을 고른다", () => {
     // git 응답만 대체하고 실제 목록·그래프를 읽는다. 엔진 확인 단계에서 멈춰 브라우저는 띄우지 않는다.
     const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
       import child from "node:child_process";
@@ -39,8 +48,34 @@ describe("PR 브라우저 시험 선택", () => {
     });
     expect(probe.status).toBe(1);
     expect(probe.stderr).toContain("CODEX_SANDBOX=selector-test");
-    expect(probe.stdout.trim()).toBe(`[browser] "${channel}" ← "src/features/channels/CreateChannelDialog.tsx"`);
-  });
+    expect(probe.stdout.trim().split("\n")).toEqual(
+      [...spaTests, channel].sort().map((test) => `[browser] "${test}" ← "src/features/channels/CreateChannelDialog.tsx"`),
+    );
+  }, 20_000);
+
+  it.each([
+    ["huddles/HuddleBar.tsx", spaTests],
+    // 화면에 다른 경로로도 닿을 수 있으므로 esbuild가 실제로 여는 파일도 각각 확인한다.
+    ["timeline/timelineOlder.harness.tsx", ["src/features/timeline/Timeline.olderRetry.browser.test.ts"]],
+    ["updates/railCard.harness.tsx", ["src/features/updates/railCard.browser.test.ts"]],
+    ["timeline/Timeline.tsx", ["src/features/timeline/Timeline.olderRetry.browser.test.ts"]],
+    ["updates/UpdateButton.tsx", ["src/features/updates/railCard.browser.test.ts"]],
+    ["timeline/MessageRow.tsx", [
+      "src/features/timeline/quoteCardSurface.browser.test.ts",
+      "src/features/timeline/rowSurface.browser.test.ts",
+    ]],
+    ["timeline/QuoteBlock.tsx", ["src/features/timeline/quoteCardSurface.browser.test.ts"]],
+    ["inbox/FeedRow.tsx", ["src/features/timeline/rowSurface.browser.test.ts"]],
+    ["inbox/InboxRoute.tsx", ["src/features/inbox/inboxActivityLink.press.browser.test.ts"]],
+    ["chat/Composer.tsx", ["src/design/fieldTextFloor.browser.test.ts"]],
+  ] as const)("앱·하네스·소스 읽기 경로로 %s에 닿는 시험을 고른다", (screen, expected) => {
+    const source = `src/features/${screen}`;
+    const log = vi.fn();
+    // 무관한 시험까지 돌리는 전체 폴백으로는 통과할 수 없다.
+    const files = selectBrowserTests([...expected, channel], "pull_request", () => [`clients/web/${source}`], log);
+    expect(files).toEqual(expected);
+    expect(log.mock.calls).toEqual(expected.map((test) => [`[browser] "${test}" ← "${source}"`]));
+  }, 20_000);
 
   it("HTML 진입점 → 별칭 → 상대 경로를 따라 채널 만들기 시험만 고른다", () => {
     const source = "src/features/channels/ChannelNameField.tsx";
@@ -56,6 +91,23 @@ describe("PR 브라우저 시험 선택", () => {
     );
     expect(files).toEqual([schedule, download]);
     expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  it("다른 화면에 관련 시험이 있어도 연결되지 않은 화면이 섞이면 전체로 돌아간다", () => {
+    const missing = "clients/web/src/features/updates/UpdateSection.tsx";
+    const { files, log } = select("clients/web/src/features/channels/CreateChannelDialog.tsx", missing);
+    expect(files).toEqual(tests);
+    expect(log.mock.calls).toEqual([[expect.stringContaining(missing)]]);
+  });
+
+  it("한 시험에 연결된 두 화면은 모두 확인하고 단위 시험은 화면에서 제외한다", () => {
+    const { files } = select(
+      "clients/web/src/features/channels/CreateChannelDialog.tsx",
+      "clients/web/src/features/channels/ChannelNameField.tsx",
+      "clients/web/src/features/channels/channelVocabulary.test.ts",
+      "clients/web/src/features/channels/ChannelRoute.test.tsx",
+    );
+    expect(files).toEqual([channel]);
   });
 
   it.each([
