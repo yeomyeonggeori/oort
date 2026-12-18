@@ -223,6 +223,8 @@ export function useChannels(workspaceId: string) {
   const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.channels(workspaceId),
     queryFn: () => listChannels(workspaceId),
+    // Keep the granted list through outages. A denial still clears it.
+    keepPrevious: true,
   });
   const groups = useMemo<ChannelGroups>(() => {
     // Archived channels are gone from the person's view, not from the server.
@@ -253,8 +255,14 @@ export function useRememberOpenedDm(
   const client = useQueryClient();
   return useCallback(
     (channel: Channel) => {
+      // Cancel synchronously before the local write so it reaches a granted
+      // list. Never revert to pre-fetch data after a denial wiped the cache.
+      const queryKey = workspaceKeys.channels(workspaceId);
+      if (client.getQueryData(queryKey) !== undefined) {
+        void client.cancelQueries({queryKey, exact: true});
+      }
       client.setQueryData<Channel[]>(
-        workspaceKeys.channels(workspaceId),
+        queryKey,
         previous => {
           const rest = (previous ?? []).filter(
             known => idKey(known.id) !== idKey(channel.id),
@@ -262,9 +270,7 @@ export function useRememberOpenedDm(
           return [...rest, channel];
         },
       );
-      void client.invalidateQueries({
-        queryKey: workspaceKeys.channels(workspaceId),
-      });
+      void client.invalidateQueries({queryKey});
     },
     [client, workspaceId],
   );

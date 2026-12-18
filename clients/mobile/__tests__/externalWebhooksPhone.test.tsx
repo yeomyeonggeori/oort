@@ -1595,12 +1595,22 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await waitFor(() => expect(screen.getByTestId('incoming-receipts-list')).toBeTruthy());
       expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('내가 든 비공개 주소');
 
-      // Roster refresh returns 403 while stale owner roster remains in cache
+      // Keep a copy of the real owner roster to simulate a late local rollback.
+      const rosterKey = workspaceKeys.roster(WS_A);
+      const staleRoster = sharedClient.getQueryData<RosterMember[]>(rosterKey);
+      expect(staleRoster).toContainEqual(expect.objectContaining({id: ADMIN_A_ID, role: 'owner'}));
       rosterStatus = 403;
       const callsBeforeRoster403 = webhookReadCalls;
       await act(async () => {
         await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
       });
+      expect(sharedClient.getQueryData(rosterKey)).toBeUndefined();
+      expect(sharedClient.getQueryState(rosterKey)?.status).toBe('error');
+      expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy();
+
+      // Recreate the stale-data + error case without changing the 403 status.
+      const rosterQuery = sharedClient.getQueryCache().find({queryKey: rosterKey});
+      act(() => { rosterQuery?.setState({data: staleRoster}); });
       expect(sharedClient.getQueryState(['roster', WS_A])?.data).toBeTruthy();
       expect(sharedClient.getQueryState(['roster', WS_A])?.status).toBe('error');
 
