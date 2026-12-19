@@ -2933,7 +2933,8 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
     );
 
     // ---- (d) Personal API key credential door: read_owner_key_for_agent ----
-    let pending_key = with_tenant_tx(&app, ws, move |conn| {
+    let worker = momo_test_support::momo_worker_pool().await;
+    let pending_key = with_tenant_tx(&worker, ws, move |conn| {
         Box::pin(async move {
             momo_settings::read_owner_key_for_agent(conn, ws, pending_key_agent).await
         })
@@ -2957,7 +2958,7 @@ async fn pending_guard_refuses_widening_and_personal_billing_doors_with_zero_wri
     .await
     .unwrap();
 
-    let ok_key = with_tenant_tx(&app, ws, move |conn| {
+    let ok_key = with_tenant_tx(&worker, ws, move |conn| {
         Box::pin(async move {
             momo_settings::read_owner_key_for_agent(conn, ws, pending_key_agent).await
         })

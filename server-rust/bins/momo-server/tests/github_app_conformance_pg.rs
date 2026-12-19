@@ -118,7 +118,6 @@ async fn start_server(pool: PgPool, options: ServerOptions<'_>) -> String {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig::default(),
         platform_admin_emails: options
             .operator_emails

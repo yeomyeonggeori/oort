@@ -1335,7 +1335,6 @@ async fn webhook_controls_enforce_roles_private_channel_revoke_audit_and_db_rls(
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(momo_server::config::SettingsConfig {
-        provider_link_master_key: None,
         env_provider: Default::default(),
         platform_admin_emails: vec![op_email.to_ascii_lowercase()],
         environment: "local".to_string(),
@@ -1643,7 +1642,6 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(momo_server::config::SettingsConfig {
-        provider_link_master_key: None,
         env_provider: Default::default(),
         platform_admin_emails: vec![op_email.to_ascii_lowercase()],
         environment: "local".to_string(),

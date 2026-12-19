@@ -162,7 +162,6 @@ async fn start_test_server_with_surfaces(app_pool: PgPool, operator_emails: Vec<
         per_installation_limit: 60,
     })
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some("p6651-test-provider-master-key".to_string()),
         env_provider: ProviderConfig {
             mode: ProviderMode::ExternalHermes,
             base_url: TEST_ENV_PROVIDER_URL.to_string(),

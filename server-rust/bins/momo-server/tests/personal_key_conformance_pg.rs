@@ -46,7 +46,6 @@ async fn start_server(pool: PgPool) -> String {
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig {
             base_url: OPERATOR_BASE.to_string(),
             ..momo_settings::ProviderConfig::default()
@@ -70,7 +69,8 @@ async fn start_server(pool: PgPool) -> String {
         subscription_agents_enabled: false,
         ..AgentPortConfig::default()
     });
-    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
+    serve_state_with_connect_info(common::with_real_worker_sealer(state, Some(MASTER_KEY)).await)
+        .await
 }
 
 struct World {
