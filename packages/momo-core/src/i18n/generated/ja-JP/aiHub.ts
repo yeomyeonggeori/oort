@@ -1426,10 +1426,44 @@ export const catalog: MessageCatalog = {
       "value": "概要"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを追加"
+    }
+  ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "キーを変更"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "接続を確認"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "に確認"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "接続を確認すると、機能ごとに選べるモデルが表示されます。"
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "確認中"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -1438,10 +1472,28 @@ export const catalog: MessageCatalog = {
       "value": "AIサービス"
     }
   ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
       "value": "まだチームAPIキーがありません。チームエージェントが回答するにはAPIキーが必要です。"
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "オン"
     }
   ],
   "aiHub.teamKeys.keysHeading": [
@@ -1482,6 +1534,12 @@ export const catalog: MessageCatalog = {
       "value": "さんに依頼してください。"
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "もう一度確認"
+    }
+  ],
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
@@ -1498,6 +1556,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "連絡できるワークスペース所有者が見つかりませんでした。サーバー運営者に依頼してください。"
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "もう一度試す"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "に保存"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
     }
   ]
 };

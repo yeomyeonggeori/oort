@@ -2861,6 +2861,398 @@ export const catalog: MessageCatalog = {
       "value": "Warning"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "Applies to buttons, icon buttons, and send buttons."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "Button shape"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "Button shape"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "Your button shape stays the same even if you switch themes."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "Pill"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "Reset to default"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "Rounded"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "Save"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "Square"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "Component shape"
+    }
+  ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "Adds a read-only connection to Claude Code on this Mac only after you review and confirm."
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Connect to Claude Code"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "Checking Claude Code on this Mac."
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "Could not automatically revoke the newly created server connection. Please remove it from the connection list below."
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "Could not automatically remove the temporary local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "Connect"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Added a read-only Claude Code connection."
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "A read-only connection is configured in Claude Code on this Mac."
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "Connecting"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "Review all seven items below. Nothing runs until you click Connect."
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Add read-only connection to Claude Code"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: could not remove the entry from settings."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: removed the app-added entry."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: left unchanged."
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Disconnected Claude Code."
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "Disconnecting"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "Some cleanup steps did not finish. Review the server, app store, and tool results below."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "Server: could not revoke the connection. Check the connection list below."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "Server: revoked the connection."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "App store: could not remove the local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "App store: removed the local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "App store: left unchanged."
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "Command to run"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "The generated connection id replaces "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " when you click Connect. The secret value is never placed in the command."
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Confirm current password"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "How to disconnect"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "Use Disconnect on this card (revokes on server, deletes app store entry, removes app-added Claude Code entry), remove it from the connection list below, or change your password."
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "What this connection can do"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "Read-only · All channels · Expires in "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " days (sending, editing, and deleting are closed)"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "Where the value is stored"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "Stored in the oort app data folder on this Mac (readable only by this account). Claude Code settings receive only the helper command, not the secret, and other processes under this same account can run the helper to read the value."
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "Tool and executable path"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "Could not set up automatically: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "Create a read-only connection in the form below and add it to Claude Code manually."
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "Do it manually"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Connect to Claude Code"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "Automatic setup did not run without an explicit approval."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "Automatic setup is disabled in this build until live verification completes."
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "An entry named oort already exists or Claude Code rejected the command."
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "Could not find the Claude Code executable on this Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "The Claude Code command did not finish before the timeout."
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "Automatic setup does not run for unencrypted external server addresses."
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "The app executable path did not pass the safety check."
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "Previous connection cleanup has not finished yet."
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "Stopped because the executable path changed between preview and confirmation."
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "Could not write the connection value to the app store on this Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "Automatic Claude Code setup is not supported in this environment."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "Setup was cancelled in the confirmation dialog."
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "The automatic connect button stays closed until live call verification is complete. Create a connection manually below."
+    }
+  ],
   "settings.connection.noServer": [
     {
       "type": 0,

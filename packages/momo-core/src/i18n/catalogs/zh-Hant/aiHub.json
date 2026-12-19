@@ -192,5 +192,17 @@
   "aiHub.externalRow.externalAgentsSummary": "將外部執行的代理新增為成員。連線資訊僅在核發後顯示一次。",
   "aiHub.externalRow.externalAgentsDetail1": "將外部執行的代理新增為此工作區的成員。",
   "aiHub.externalRow.externalAgentsDetail2": "連線資訊僅在核發後顯示一次。只有在伺服器確認後，中斷連線才算完成。",
-  "aiHub.command.teamKeysStatus": "前往團隊 API 金鑰"
+  "aiHub.command.teamKeysStatus": "前往團隊 API 金鑰",
+  "aiHub.teamKeys.shortDate": "{month, number}月{day, number}日",
+  "aiHub.teamKeys.retry": "重試",
+  "aiHub.teamKeys.savedAt": "{date} 儲存",
+  "aiHub.teamKeys.checkedAt": "{time} 已檢查",
+  "aiHub.teamKeys.checking": "檢查中",
+  "aiHub.teamKeys.recheck": "重新檢查",
+  "aiHub.teamKeys.checkConnection": "檢查連線",
+  "aiHub.teamKeys.changeKey": "更換金鑰",
+  "aiHub.teamKeys.disconnect": "中斷連線",
+  "aiHub.teamKeys.hopOn": "已開啟",
+  "aiHub.teamKeys.hopOff": "已關閉",
+  "aiHub.teamKeys.addTeamKey": "新增團隊 API 金鑰"
 }

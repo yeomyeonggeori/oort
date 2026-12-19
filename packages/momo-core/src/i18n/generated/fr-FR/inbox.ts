@@ -229,6 +229,12 @@ export const catalog: MessageCatalog = {
       "value": "Aujourd'hui"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de traiter la demande. Réessayez dans un instant."
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -241,10 +247,22 @@ export const catalog: MessageCatalog = {
       "value": "Je m'en charge"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "Vous avez pris en charge ce signal."
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "Ouvrir le signal"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "Ouvrir l'adresse"
     }
   ],
   "inbox.signal.openPr": [
@@ -253,10 +271,38 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir la PR"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "Relancer l'automatisation"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "L'automatisation a été relancée."
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "Signaux à traiter"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "Adresse en pause · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "Échec du signal · "
     },
     {
       "type": 1,
@@ -281,6 +327,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "Non pris en charge depuis plus de 15 minutes."
     }
   ],
   "inbox.signal.viewAddress": [

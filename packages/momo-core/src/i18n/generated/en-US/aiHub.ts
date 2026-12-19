@@ -2874,6 +2874,12 @@ export const catalog: MessageCatalog = {
       "value": "Add API key"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "Add team API key"
+    }
+  ],
   "aiHub.teamKeys.agentsUnknown": [
     {
       "type": 0,
@@ -2886,10 +2892,38 @@ export const catalog: MessageCatalog = {
       "value": "Backup keys and try order"
     }
   ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "Change key"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "Check connection"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 0,
+      "value": "Checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "Check the connection to see available models for each feature."
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "Checking"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -2914,6 +2948,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Used by"
+    }
+  ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "Disconnect"
     }
   ],
   "aiHub.teamKeys.emptyLine": [
@@ -2962,6 +3002,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Features you haven't set use the top key."
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "On"
     }
   ],
   "aiHub.teamKeys.keyNone": [
@@ -3032,6 +3084,12 @@ export const catalog: MessageCatalog = {
       "value": " for help."
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "Check again"
+    }
+  ],
   "aiHub.teamKeys.requestDm": [
     {
       "type": 0,
@@ -3058,6 +3116,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No workspace owner is available to contact. Ask the server operator for help."
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 0,
+      "value": "Saved "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
     }
   ],
   "aiHub.teamKeys.unknownAddress": [

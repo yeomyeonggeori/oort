@@ -95,12 +95,12 @@ describe("합성: 슬롯이 정해진 카드의 정해진 자리에서 불린다
     ]);
   });
 
-  it("페이지 순서: (이 세팅) → 색상 → (배경) → 글꼴 → 대화 표시 → (내 테마). 배경 카드는 닫혀 있어 그려지지 않는다", () => {
+  it("페이지 순서: (이 세팅) → 색상 → (배경) → 글꼴 → 대화 표시 → 부품 모양 → (내 테마). 배경 카드는 닫혀 있어 그려지지 않는다", () => {
     const host = mount(createElement(AppearanceSection));
     const order = [...host.querySelectorAll<HTMLElement>("[data-testid=\"slot-ThisSettingCard\"], section > div h2, [data-testid=\"slot-MyThemesCard\"]")].map(
       (node) => node.textContent || node.getAttribute("data-testid")
     );
-    expect(order).toEqual(["slot-ThisSettingCard", "색상", "글꼴", "대화 표시", "slot-MyThemesCard"]);
+    expect(order).toEqual(["slot-ThisSettingCard", "색상", "글꼴", "대화 표시", "부품 모양", "slot-MyThemesCard"]);
     expect(host.querySelector('[data-testid="slot-WallpaperRow"]')).toBeNull();
     expect(host.querySelector('[data-testid="slot-SidebarColorRow"]')).toBeNull();
   });

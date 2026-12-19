@@ -145,6 +145,18 @@ pub fn store_pinned<R: RawItem>(
     item.set(&encode_pinned(origin, token))
 }
 
+/// The single server origin pinned across active account slots (ADR-0227 I-15).
+#[cfg(desktop)]
+pub fn active_pinned_origin() -> Result<Option<String>, String> {
+    use crate::session_refresh::TokenStore as _;
+    for slot in SLOT_MIN..=SLOT_MAX {
+        if let Some(origin) = store_for_slot(slot).origin()? {
+            return Ok(Some(origin));
+        }
+    }
+    Ok(None)
+}
+
 /// The pinned origins of every slot but `slot` that holds one.
 #[cfg(desktop)]
 fn other_slot_origins(slot: u8) -> Result<Vec<String>, String> {

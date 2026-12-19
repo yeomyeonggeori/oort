@@ -358,6 +358,18 @@ export const catalog: MessageCatalog = {
       "value": "エイリアス"
     }
   ],
+  "myTools.personal.aliasPlaceholderClaude": [
+    {
+      "type": 0,
+      "value": "my-claude"
+    }
+  ],
+  "myTools.personal.aliasPlaceholderCodex": [
+    {
+      "type": 0,
+      "value": "my-codex"
+    }
+  ],
   "myTools.personal.badge": [
     {
       "type": 0,

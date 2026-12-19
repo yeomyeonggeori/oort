@@ -1442,10 +1442,44 @@ export const catalog: MessageCatalog = {
       "value": "概览"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "添加团队 API 密钥"
+    }
+  ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "更换密钥"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "检查连接"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 已检查"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "检查连接后即可查看各功能可用的模型。"
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "检查中"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -1454,10 +1488,28 @@ export const catalog: MessageCatalog = {
       "value": "AI 服务"
     }
   ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "断开连接"
+    }
+  ],
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
       "value": "还没有团队 API 密钥。团队代理需要 API 密钥才能回复。"
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "已开启"
     }
   ],
   "aiHub.teamKeys.keysHeading": [
@@ -1498,6 +1550,12 @@ export const catalog: MessageCatalog = {
       "value": "。"
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
@@ -1514,6 +1572,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "没有可联系的工作区所有者。请联系服务器运营者。"
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 保存"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
     }
   ]
 };

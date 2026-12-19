@@ -817,5 +817,17 @@
   "timeline.triggerChip.labelTimedOut": "Agent {who}'s run ended with {status}.",
   "timeline.triggerChip.labelFailed": "Agent {who}'s run failed.",
   "timeline.sentVia.dev": "From command line",
-  "timeline.sentVia.devTooltip": "Sent via command line or AI tool connection"
+  "timeline.sentVia.devTooltip": "Sent via command line or AI tool connection",
+  "timeline.notice.outboundPrivateStarted": "{actor} started outbound notifications for this private channel · Host: {host}",
+  "timeline.notice.outboundPrivateStartedUnknownHost": "{actor} started outbound notifications for this private channel",
+  "timeline.notice.outboundPrivateStopped": "{actor} stopped outbound notifications for this private channel",
+  "timeline.notice.signalAssigneeChanged": "{actor} assigned signals to {agent} ({stage})",
+  "timeline.notice.signalStagePromotedPr": "{actor} raised signal automation to Pull Request",
+  "timeline.notice.signalRepoAdded": "{actor} added {repo} to allowed signal repositories",
+  "timeline.notice.unknownActor": "An admin",
+  "timeline.notice.unknownAgent": "an agent",
+  "timeline.notice.unknownRepo": "a repository",
+  "timeline.notice.stageNotifyOnly": "Notify only",
+  "timeline.notice.stageTriageAndWork": "Triage and work item",
+  "timeline.notice.stagePullRequest": "Pull Request"
 }

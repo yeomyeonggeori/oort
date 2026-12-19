@@ -737,4 +737,88 @@ describe("취소 · 다른 채널 나가기 뒤 초점 (#5913)", () => {
       env.cleanup();
     }
   });
+
+  it("보안 대조(High 2): 비공개 채널을 나가면 받은함 캐시에 남은 해당 채널의 신호도 즉시 제거한다", async () => {
+    leaveChannel.mockResolvedValue({ channelId: CHANNEL_B, memberId: ME, archived: false });
+    const env = mountNarrowDrawer(
+      [
+        channelFixture({ id: CHANNEL_B, kind: "private", name: "beta" }),
+        channelFixture({ id: CHANNEL_C, kind: "public", name: "gamma" }),
+      ],
+      `/c/${OTHER_A}`,
+      { withDrawerClose: true }
+    );
+    try {
+      client!.setQueryData(["inbox", WS, "all"], {
+        pages: [
+          {
+            items: [],
+            nextCursor: null,
+            unreadCount: 2,
+            signalItems: [
+              {
+                id: "row-beta",
+                signalId: "sig-beta",
+                installationId: "wh-beta",
+                channelId: CHANNEL_B,
+                channelName: "beta",
+                messageId: "m-beta",
+                messageSeq: 1,
+                addressLabel: "비공개 주소",
+                assignedHumanId: ME,
+                status: "paused",
+                severity: "urgent",
+                automationStage: "pull_request",
+                summary: "비공개 채널 신호",
+                createdAtMs: 1_000,
+                updatedAtMs: 1_000,
+                claimedAtMs: null,
+                readAtMs: null,
+                automationPaused: true,
+              },
+              {
+                id: "row-gamma",
+                signalId: "sig-gamma",
+                installationId: "wh-gamma",
+                channelId: CHANNEL_C,
+                channelName: "gamma",
+                messageId: "m-gamma",
+                messageSeq: 2,
+                addressLabel: "공개 주소",
+                assignedHumanId: ME,
+                status: "failed",
+                severity: "normal",
+                automationStage: "triage_and_work",
+                summary: "공개 채널 신호",
+                createdAtMs: 1_000,
+                updatedAtMs: 1_000,
+                claimedAtMs: null,
+                readAtMs: null,
+              },
+            ],
+          },
+        ],
+        pageParams: [undefined],
+      });
+
+      const betaRow = byId("channel-row-beta")!;
+      act(() => {
+        betaRow.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 40 })
+        );
+      });
+      click("channel-row-leave");
+      await flush();
+      await armedClick("channel-row-leave-confirm-confirm");
+      await flush();
+      await flush();
+
+      const inbox = client!.getQueryData<{
+        pages: Array<{ signalItems?: Array<{ signalId: string }> }>;
+      }>(["inbox", WS, "all"]);
+      expect(inbox?.pages[0]?.signalItems?.map((s) => s.signalId)).toEqual(["sig-gamma"]);
+    } finally {
+      env.cleanup();
+    }
+  });
 });
