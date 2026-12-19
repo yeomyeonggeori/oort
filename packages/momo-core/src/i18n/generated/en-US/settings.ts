@@ -3959,6 +3959,24 @@ export const catalog: MessageCatalog = {
       "value": "Tool"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "Copy verified commands and prompts for each tool anytime, even after creating a connection. No actual token or password is included."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "Connection guide by coding tool"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "Coding tool setup"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,

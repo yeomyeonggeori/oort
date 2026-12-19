@@ -903,6 +903,208 @@ export const catalog: MessageCatalog = {
       "value": "You can create connections."
     }
   ],
+  "auth.devAccessGuide.antigravityOverwriteWarning": [
+    {
+      "type": 0,
+      "value": "agy mcp add updates an existing entry with the same name. Run agy mcp list first so nothing is overwritten."
+    }
+  ],
+  "auth.devAccessGuide.claudeEnvWarning": [
+    {
+      "type": 0,
+      "value": "Environment variables are inherited by other programs launched from the same terminal, so close it when done. .mcp.json contains your server address, so do not commit it."
+    }
+  ],
+  "auth.devAccessGuide.cliAddLabel": [
+    {
+      "type": 0,
+      "value": "Add to tool"
+    }
+  ],
+  "auth.devAccessGuide.cliListHint": [
+    {
+      "type": 0,
+      "value": "Run "
+    },
+    {
+      "type": 1,
+      "value": "listCommand"
+    },
+    {
+      "type": 0,
+      "value": " first to make sure an oort entry is not already present."
+    }
+  ],
+  "auth.devAccessGuide.cliLoginLabel": [
+    {
+      "type": 0,
+      "value": "Sign in to oort first"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionDescription": [
+    {
+      "type": 0,
+      "value": "Sign in with the oort CLI, then add the stdio command below. No secret is stored in config files."
+    }
+  ],
+  "auth.devAccessGuide.cliSectionTitle": [
+    {
+      "type": 0,
+      "value": "Connect with oort mcp"
+    }
+  ],
+  "auth.devAccessGuide.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Back up ~/.codex/config.toml before running this command. codex mcp add may rewrite the file and drop unrelated lines."
+    }
+  ],
+  "auth.devAccessGuide.envAddLabel": [
+    {
+      "type": 0,
+      "value": "2. Add with the official one-line command"
+    }
+  ],
+  "auth.devAccessGuide.envConfigLabel": [
+    {
+      "type": 0,
+      "value": "Or add directly to the config file ("
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.devAccessGuide.envSummary": [
+    {
+      "type": 0,
+      "value": "Connect with an environment variable"
+    }
+  ],
+  "auth.devAccessGuide.envTokenLabel": [
+    {
+      "type": 0,
+      "value": "1. Load the connection value into an environment variable"
+    }
+  ],
+  "auth.devAccessGuide.openDocs": [
+    {
+      "type": 0,
+      "value": "View coding tool setup docs"
+    }
+  ],
+  "auth.devAccessGuide.promptLabel": [
+    {
+      "type": 0,
+      "value": "Prompt to paste into your coding tool"
+    }
+  ],
+  "auth.devAccessGuide.promptWithCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. Follow the steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never write one on screen, in a file, or in command arguments. I will complete login in the browser myself.\n- Do not edit the tool's config files directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Run oort --version to check that the oort CLI is installed. If not, stop and tell me the oort CLI is not installed yet.\n2. Run oort whoami. If it says login is needed, run oort login --server "
+    },
+    {
+      "type": 1,
+      "value": "serverUrl"
+    },
+    {
+      "type": 0,
+      "value": " and wait until I approve it in the browser.\n3. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list, codex mcp list, or agy mcp list). If it already exists, do not overwrite it; stop and ask me.\n4. If oort does not exist yet, add it with the official command for this tool. If this is another tool not listed below, stop and tell me it is not guided yet.\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "auth.devAccessGuide.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n     (Keep the single quotes so "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnvRef"
+    },
+    {
+      "type": 0,
+      "value": " is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedAntigravity": [
+    {
+      "type": 0,
+      "value": "A secret-free HTTP path without the CLI has not been verified for Antigravity yet. Guidance will appear here after the oort CLI is distributed."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedGrok": [
+    {
+      "type": 0,
+      "value": "A secret-free official command for Grok Build has not been verified yet. It will appear here once confirmed."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedTitle": [
+    {
+      "type": 0,
+      "value": "Not verified yet"
+    }
+  ],
   "auth.devAccessKind.card": [
     {
       "type": 0,

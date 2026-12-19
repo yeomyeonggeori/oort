@@ -43,6 +43,7 @@ import {
   devScopeDetail,
   devScopeKind,
   devScopeLabelKey,
+  normalizeDevServerOrigin,
   devScopeNameKey,
   devToolLabelKey,
   isOwnDevCredential,
@@ -599,6 +600,12 @@ describe("command snippets", () => {
       expect(options.map((option) => option.id)).toEqual(["helper", "env"]);
       expect(options.map((option) => option.rank)).toEqual([2, 3]);
     }
+    const antigravity = devCommandOptions("antigravity", CONTEXT);
+    expect(antigravity.map((option) => option.id)).toEqual(["stdio"]);
+    expect(antigravity.map((option) => option.rank)).toEqual([1]);
+    expect(everyStep(antigravity).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravity).join("\n")).not.toContain("curl");
+    expect(devCommandOptions("grok_build", CONTEXT)).toEqual([]);
   });
 
   it("turns the two CLI ways on and off with one constant, and the environment way is always on", () => {
@@ -614,7 +621,7 @@ describe("command snippets", () => {
   // turns the constant on after #4662 checks the real clients must change it deliberately.
   it("shows only the available option, so a way that is not available never reaches the screen", () => {
     expect(OORT_CLI_VERIFIED).toBe(false);
-    for (const tool of ALL_TOOLS) {
+    for (const tool of ["claude_code", "codex", "cli", "other"] as const) {
       const all = devCommandOptions(tool, CONTEXT);
       const shown = commandTabsFor(tool, CONTEXT);
       expect(all.some((option) => !option.available)).toBe(true);
@@ -624,10 +631,22 @@ describe("command snippets", () => {
         expect(shown.map((option) => option.id)).not.toContain(hidden.id);
       }
     }
+    // Unverified before release: Antigravity exposes stdio only after cliVerified, Grok Build never emits curl.
+    expect(commandTabsFor("antigravity", CONTEXT)).toEqual([]);
+    expect(commandTabsFor("grok_build", CONTEXT)).toEqual([]);
+    const antigravityPost = commandTabsFor("antigravity", CONTEXT, { cliVerified: true });
+    expect(antigravityPost.map((option) => option.id)).toEqual(["stdio"]);
+    expect(everyStep(antigravityPost).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravityPost).join("\n")).not.toContain("curl");
+    expect(commandTabsFor("grok_build", CONTEXT, { cliVerified: true })).toEqual([]);
+    // Direct curl commands stay strictly on direct-command tools, never on coding-tool tabs.
+    for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
+      expect(everyStep(devCommandOptions(tool, CONTEXT, { cliVerified: true })).join("\n")).not.toContain("curl");
+    }
   });
 
   it("starts the environment way by reading the value in, never by writing it into a command", () => {
-    for (const tool of ALL_TOOLS) {
+    for (const tool of ["claude_code", "codex", "cli", "other"] as const) {
       const env = commandTabsFor(tool, CONTEXT)[0];
       const first = env?.steps.find((step) => step.kind === "code");
       expect(first?.kind === "code" ? first.text : undefined).toBe("read -rs OORT_TOKEN && export OORT_TOKEN");
@@ -679,8 +698,16 @@ describe("command snippets", () => {
       expect(text).toContain("https://oort.example.com/v1/mcp/me");
       expect(text).not.toContain("com//v1");
     }
-    const local = everyStep(devCommandOptions("cli", { serverOrigin: "http://127.0.0.1:18000/", workspaceId: WS }));
-    expect(local.join("\n")).toContain(`http://127.0.0.1:18000/v1/workspaces/${WS}/dev-access/self`);
+    for (const localOrigin of [
+      "http://127.0.0.1:18000/",
+      "http://localhost:3000",
+      "http://[::1]:3000",
+    ]) {
+      const expected = localOrigin.replace(/\/+$/, "");
+      expect(normalizeDevServerOrigin(localOrigin), localOrigin).toBe(expected);
+      const local = everyStep(devCommandOptions("cli", { serverOrigin: localOrigin, workspaceId: WS }));
+      expect(local.join("\n")).toContain(`${expected}/v1/workspaces/${WS}/dev-access/self`);
+    }
   });
 
   it.each([
@@ -691,10 +718,21 @@ describe("command snippets", () => {
     ["an address with a quote", 'https://oort.example.com/"x'],
     ["an address that would expand in a shell", "https://oort.example.com/$(id)"],
     ["an address with a backtick", "https://oort.example.com/`id`"],
+    ["a remote plaintext http host", "http://oort.example.com"],
+    ["a LAN plaintext http IPv4 address", "http://192.168.1.10:28000"],
+    ["a private 10.x plaintext http address", "http://10.0.0.5:8080"],
+    ["an mDNS .local plaintext http address", "http://mac-mini.local:28000"],
+    ["a spoofed loopback prefix domain over http", "http://127.0.0.1.evil.example"],
+    ["a spoofed localhost subdomain over http", "http://localhost.evil.example"],
+    ["unspecified 0.0.0.0 over http", "http://0.0.0.0:3000"],
+    ["unspecified IPv6 [::] over http", "http://[::]:3000"],
+    ["IPv4-mapped IPv6 loopback over http", "http://[::ffff:127.0.0.1]:3000"],
   ])("writes nothing for %s", (_name, serverOrigin) => {
+    expect(normalizeDevServerOrigin(serverOrigin)).toBeNull();
     for (const tool of ALL_TOOLS) {
       expect(devCommandOptions(tool, { serverOrigin, workspaceId: WS })).toEqual([]);
       expect(commandTabsFor(tool, { serverOrigin, workspaceId: WS })).toEqual([]);
+      expect(commandTabsFor(tool, { serverOrigin, workspaceId: WS }, { cliVerified: true })).toEqual([]);
     }
     expect(DEV_COMMANDS_UNAVAILABLE_TEXT.length).toBeGreaterThan(0);
   });
