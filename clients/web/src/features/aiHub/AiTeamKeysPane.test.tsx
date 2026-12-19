@@ -348,7 +348,8 @@ describe("영어로 켠 「모델과 키」 (#6831)", () => {
     act(() => checkBtn.click());
     await rtlWaitFor(() => expect(checkBtn.textContent).toBe("Check again"));
     const checkedText = q("ai-team-keys-checked")?.textContent ?? "";
-    expect(checkedText).toBe(`Checked ${formatMoment(checkedMs)}`);
+    expect(checkedText).toBe(`Checked ${formatMoment(checkedMs, "en-US")}`);
+    expect(checkedText).not.toBe(`Checked ${formatMoment(checkedMs, "ko-KR")}`);
 
     await openKeyMenu();
     const editText = dq("ai-link-edit")?.textContent ?? "";

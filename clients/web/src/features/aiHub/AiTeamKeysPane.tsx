@@ -10,6 +10,7 @@ import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { Tooltip } from "@/design/ui/tooltip";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { memoryKeys, useMemoryNotice } from "@/features/memory/useMemory";
 import { judgeAiMemoryStatus } from "@momo/core/features/ai/aiHubMemoryModel";
 import { isSurfaceProvided, serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
@@ -119,7 +120,8 @@ interface PaneProps {
 
 export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
   const client = useQueryClient();
-  const formatMessage = useFormatMessage();
+  const localeService = useLocaleService();
+  const { formatMessage } = localeService;
   const keysEntry = glossaryEntry(aiHubSection("teamKeys").glossaryId);
   // 「요약 쉬는 중」(시안 10 H4): 기억 탭 · 탭의 점과 한 판정. 기억을 싣지 않는 서버에서는 서지 않는다.
   const memoryProvided = isSurfaceProvided("teamMemory");
@@ -380,7 +382,9 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       {pill && <AiPill tone={pill.tone}>{pill.text}</AiPill>}
                       <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
                         {probe && !offline && probe.reason !== PROBE_NOT_RUN
-                          ? formatMessage("aiHub.teamKeys.checkedAt", { time: formatMoment(probe.checkedAtMs) })
+                          ? formatMessage("aiHub.teamKeys.checkedAt", {
+                              time: formatMoment(probe.checkedAtMs, localeService.context.formatLocale),
+                            })
                           : formatMessage(AI_TEAM_KEYS_KEYS.lastCheckUnknown)}
                       </span>
                     </>
