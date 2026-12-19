@@ -547,6 +547,13 @@ SCAN_SCOPE = [
         ),
     },
     {
+        "path": "server-rust/crates/momo-push/src/live_activity_delivery.rs",
+        "mode": "symbols",
+        "symbols": ["delivery_workspaces"],
+        "column_reads": {"live_activity_registration": ["workspace_id", "ended_at"]},
+        "why": "ADR-0204 LA1-4, workspace discovery only. The app pool rereads the binding.",
+    },
+    {
         # #7453 (ADR-0216 D25): the developer call retention sweep's ONE statement on the notifier
         # pool is the cross-tenant read of expired workspace ids (two columns only: workspace_id,
         # called_at). append_in_tx / recent_in_tx / purge_in_tx run on the RLS-bound momo_app pool

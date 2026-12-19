@@ -2371,12 +2371,22 @@ async fn a_search_is_the_rest_rows_answer_and_a_restriction_narrows_the_range_it
         assert_eq!(swapped.status, 400, "{swapped:?}");
     }
 
-    // only the four keys from a token; the session's request is unchanged
-    let extra =
-        s.w.get(&token, &search_tail("q=needle7164&muted=show"))
-            .await;
-    assert_eq!(extra.status, 400, "{extra:?}");
-    assert_eq!(extra.json()["error"]["code"], "dev_field_not_allowed");
+    // only the four keys from a token (#7700 keeps author/from/to closed too); session unchanged
+    for forbidden in [
+        "q=needle7164&muted=show",
+        "q=needle7164&author=00000000-0000-0000-0000-000000000001",
+        "q=needle7164&from=1000",
+        "q=needle7164&to=2000",
+    ] {
+        let extra = s.w.get(&token, &search_tail(forbidden)).await;
+        assert_eq!(extra.status, 400, "{forbidden}: {extra:?}");
+        let body = extra.json();
+        assert_eq!(
+            body["error"]["code"], "dev_field_not_allowed",
+            "{forbidden}"
+        );
+        assert!(body.get("hits").is_none(), "{forbidden}: {body}");
+    }
     s.w.get(&s.holder.jwt, &search_tail("q=needle7164&muted=show"))
         .await
         .expect(200);

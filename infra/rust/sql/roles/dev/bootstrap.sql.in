@@ -125,6 +125,8 @@ DECLARE
     'mem_record_run_window_reads(uuid, uuid[])',
     'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer)',
     'mem_reserve_tokens(bigint, bigint)',
+    'mem_run_read_outside_answer(uuid)',
+    'mem_run_read_scope_valid(uuid, uuid)',
     'mem_run_read_tools_gate(uuid, boolean, boolean, uuid)',
     'mem_search_items_for(uuid, text, integer, uuid)',
     'mem_serve_candidates(uuid, bigint, integer, integer)',
@@ -3022,5 +3024,80 @@ BEGIN
   END LOOP;
 END $$;
 -- END dev-credential-call-lockdown
+
+-- BEGIN live-activity-discovery-lockdown (#7522, ADR-0204 LA1-4).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_notifier')
+     AND EXISTS (SELECT 1 FROM pg_attribute
+                  WHERE attrelid = to_regclass('public.live_activity_registration')
+                    AND attname = 'delivery_check_at' AND NOT attisdropped) THEN
+    GRANT SELECT (workspace_id, ended_at) ON public.live_activity_registration TO momo_notifier;
+  END IF;
+END $$;
+-- END live-activity-discovery-lockdown
+
+-- BEGIN agent-classification-confirmation-lockdown (#7659, ADR-0198 증보 3 D8).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.agent_classification_confirmation') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.agent_classification_confirmation FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.agent_classification_confirmation FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE public.agent_classification_confirmation TO momo_app;
+    END IF;
+  END LOOP;
+END $$;
+-- END agent-classification-confirmation-lockdown
+
+-- BEGIN team-agent-lifecycle-lockdown (#7658; ADR-0229 D1-8 · R17 · R18 · D3). Identical in
+-- the team_agent_lifecycle migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. Only momo_app writes lifecycle state (no DELETE),
+-- momo_worker reads to close archived runs/models/tools, momo_relay reads to stop outbound
+-- events/doorbells for archived agents, and momo_helper_read reads for roster filtering.
+-- All other runtime roles (including momo_notifier) hold zero privileges.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['team_agent_lifecycle'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+      'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+      'momo_key_ledger_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r IN ('momo_worker', 'momo_relay', 'momo_helper_read') THEN ARRAY['SELECT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END team-agent-lifecycle-lockdown
 
 COMMIT;
