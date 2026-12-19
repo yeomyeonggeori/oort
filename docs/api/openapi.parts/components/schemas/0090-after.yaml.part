@@ -2506,6 +2506,11 @@
         nextCursor:
           type: string
           description: Opaque cursor for the next older page; omitted when exhausted.
+        totalCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Total matching messages with active filters applied; present only on channel-scoped search (#7700).
 
     # ---- Read state (snake_case wire contract, ADR-0109) --------------------------
     UpdateReadStateRequest:

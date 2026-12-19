@@ -1,14 +1,15 @@
 //! Request and response types for workspace message search.
 
-use momo_messaging::SearchScope;
+use chrono::{DateTime, Utc};
+use momo_messaging::{SearchFilters, SearchScope};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// `GET …/search/messages` query string. Parsed leniently like
 /// [`HistoryQuery`](super::HistoryQuery): a garbage `limit` falls back to the default rather than
-/// 400-ing, matching Swift's `Int($0) ?? 20`. `q`, `cursor` and `channel` *are*
-/// validated, because an unusable value there changes which rows come back.
-#[derive(Debug, Deserialize)]
+/// 400-ing, matching Swift's `Int($0) ?? 20`. `q`, `cursor`, `channel`, `author`, `from` and `to`
+/// *are* validated, because an unusable value there changes which rows come back.
+#[derive(Debug, Default, Deserialize)]
 pub struct SearchQuery {
     #[serde(default)]
     pub q: Option<String>,
@@ -20,6 +21,13 @@ pub struct SearchQuery {
     /// is the workspace scope this route has always had.
     #[serde(default)]
     pub channel: Option<String>,
+    /// Optional author and `[from, to)` epoch-ms bounds (#7700).
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
 }
 
 impl SearchQuery {
@@ -49,6 +57,55 @@ impl SearchQuery {
                 .map_err(|_| SearchRequestInvalidChannel),
         }
     }
+
+    /// Parse `author`, `from` and `to` filters (#7700) before touching Postgres.
+    pub fn filters(&self) -> Result<SearchFilters, SearchRequestInvalidFilter> {
+        let author_member_id = match self.author.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(r) => {
+                Some(Uuid::parse_str(r).map_err(|_| SearchRequestInvalidFilter::InvalidAuthor)?)
+            }
+        };
+        let from_ms =
+            parse_ms(self.from.as_deref()).map_err(|_| SearchRequestInvalidFilter::InvalidFrom)?;
+        let to_ms =
+            parse_ms(self.to.as_deref()).map_err(|_| SearchRequestInvalidFilter::InvalidTo)?;
+        if let (Some(f), Some(t)) = (from_ms, to_ms) {
+            if f >= t {
+                return Err(SearchRequestInvalidFilter::EmptyRange);
+            }
+        }
+        Ok(SearchFilters {
+            author_member_id,
+            from_ms,
+            to_ms,
+        })
+    }
+}
+
+fn parse_ms(raw: Option<&str>) -> Result<Option<i64>, ()> {
+    match raw.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(s) if s.bytes().all(|b| b.is_ascii_digit()) => {
+            let ms = s.parse::<i64>().map_err(|_| ())?;
+            DateTime::<Utc>::from_timestamp_millis(ms).ok_or(())?;
+            Ok(Some(ms))
+        }
+        Some(_) => Err(()),
+    }
+}
+
+/// Invalid `author`, `from` or `to` query parameter (#7700).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SearchRequestInvalidFilter {
+    #[error("invalid author id")]
+    InvalidAuthor,
+    #[error("invalid from timestamp")]
+    InvalidFrom,
+    #[error("invalid to timestamp")]
+    InvalidTo,
+    #[error("from must be earlier than to")]
+    EmptyRange,
 }
 
 /// `channel=` was present and is not a UUID (#1931). A unit type rather than a
@@ -78,4 +135,6 @@ pub struct WorkspaceMessageSearchResponse {
     pub hits: Vec<WorkspaceMessageSearchHitDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_count: Option<i64>,
 }

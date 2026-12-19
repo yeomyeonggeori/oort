@@ -85,12 +85,19 @@ Send what happens in the workspace to an HTTPS address of yours. A subscription 
 | `approval_request` | An approval request is raised |
 | `work.status_changed` | A run changes state |
 
-These headers come with each delivery.
+Only live public channels qualify. Delivery is **at least once, with no ordering guarantee**.
+Existing subscriptions keep `momo.event.v0` and the names above. New oort subscriptions use `oort.event.v1` and, respectively, `mention.created`, `approval.requested` and `work.session.status_changed`.
+The fields are `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq` and `data`. The `actor.kind` is `human`, `agent` or `service`. Without an external source, `origin` is `null`. Only channel posts have a non-null `seq`.
+
+For signed oort requests, reject timestamps more than five minutes off and remember delivery ids for a day.
 
 | Header | Value |
 |---|---|
 | `X-Momo-Event` | The event name |
 | `X-Momo-Delivery` | The delivery id |
+| `X-Momo-Event-Id` | Occurrence UUID shared across subscriptions and manual re-deliveries, equal to v1 `id` |
+| `X-Momo-Attempt` | Attempt number starting at 1 per delivery |
+| `X-Momo-Redelivery` | `true` only for manual re-delivery, which gets a new delivery id |
 | `X-Momo-Timestamp` | The send time in Unix seconds |
 | `X-Momo-Signature` | `v1=` followed by the HMAC-SHA256 signature in hex |
 

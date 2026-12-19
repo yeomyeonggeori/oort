@@ -657,17 +657,39 @@ pub async fn is_delivery_eligible(
 pub async fn load_delivery_target(
     conn: &mut PgConnection,
     subscription_id: Uuid,
-) -> Result<Option<DeliveryTarget>, DbError> {
+    event: &Value,
+) -> Result<Option<(DeliveryTarget, Option<Value>)>, DbError> {
+    // Resolve service identities from tenant-owned relations, never caller props.
+    // The notifier enqueue trigger needs no additional access to those tables.
     let row = sqlx::query(
-        "SELECT id, workspace_id, format, url, url_sealed, url_masked, secret_ref, enabled \
-           FROM event_subscription WHERE id = $1",
+        "SELECT s.id, s.workspace_id, s.format, s.url, s.url_sealed, s.url_masked, s.secret_ref, s.enabled,
+           CASE WHEN s.envelope_version = 'v1' AND s.format = 'oort' THEN jsonb_build_object(
+             'actor', jsonb_build_object('member_id', m.id, 'kind',
+               CASE WHEN w.id IS NOT NULL OR g.author_member_id IS NOT NULL THEN 'service'
+                    WHEN m.kind IN ('human','agent') THEN m.kind::text ELSE 'service' END),
+             'origin', CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('kind','webhook','address_id',w.id)
+               WHEN g.author_member_id IS NOT NULL THEN jsonb_build_object('kind','github',
+                 'address_id',msg.props->>'github_installation_id') END) END AS context
+         FROM event_subscription s
+         LEFT JOIN message msg ON msg.workspace_id = s.workspace_id AND msg.id = $2
+             AND $3::text IN ('mention','approval_request')
+         LEFT JOIN work_session ws ON ws.workspace_id = s.workspace_id AND ws.id = $2
+             AND $3 = 'work.status_changed'
+         LEFT JOIN member m ON m.workspace_id = s.workspace_id AND m.id = COALESCE(msg.author_member_id,ws.member_id)
+         LEFT JOIN LATERAL (SELECT id FROM webhook_installation
+             WHERE workspace_id = s.workspace_id AND author_member_id = msg.author_member_id
+             ORDER BY created_at, id LIMIT 1) w ON true
+         LEFT JOIN github_workspace_author g ON g.workspace_id = s.workspace_id AND g.author_member_id = msg.author_member_id
+         WHERE s.id = $1",
     )
     .bind(subscription_id)
+    .bind(event["id"].as_str().and_then(|id| Uuid::parse_str(id).ok()))
+    .bind(event["kind"].as_str())
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else { return Ok(None) };
     let raw_format: String = row.try_get("format").map_err(DbError::from)?;
-    Ok(Some(DeliveryTarget {
+    let target = DeliveryTarget {
         id: row.try_get("id").map_err(DbError::from)?,
         workspace_id: row.try_get("workspace_id").map_err(DbError::from)?,
         format: decode_format(&raw_format).map_err(DbError::from)?,
@@ -676,7 +698,8 @@ pub async fn load_delivery_target(
         url_masked: row.try_get("url_masked").map_err(DbError::from)?,
         secret_ref: row.try_get("secret_ref").map_err(DbError::from)?,
         enabled: row.try_get("enabled").map_err(DbError::from)?,
-    }))
+    };
+    Ok(Some((target, row.try_get("context")?)))
 }
 
 /// A success settles the failure ledger back to zero.

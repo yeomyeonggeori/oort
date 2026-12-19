@@ -1078,6 +1078,14 @@ pub async fn send(
     // scheduler (ADR-0208 D4); only the refine audit below is REST's alone.
     let sent = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if author_is_agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Err(SendFailure::Rejected(ApiError::forbidden(
+                    "archived team agent cannot send messages",
+                )));
+            }
             // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
             // refused where, and exactly as, a channel the author is not a member of is
             // (or one that does not exist): the same `None`, so the same 403 below, byte
@@ -1377,6 +1385,14 @@ pub async fn replies(
     // channel mid-flight cannot still receive the page their check passed for.
     let replied = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if principal.kind == PrincipalKind::Agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Err(SendFailure::Rejected(ApiError::forbidden(
+                    "archived team agent cannot read messages",
+                )));
+            }
             // ADR-0216 D4 · R11 — the reach is the restriction ∩ today's membership, and
             // a channel outside it takes the non-member branch itself: same status, same
             // sentence, same point in the order (after the shape checks above, before the
@@ -1535,6 +1551,12 @@ pub async fn history(
 
     let page = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if principal.kind == PrincipalKind::Agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Ok(None);
+            }
             // ADR-0216 D4 · R11 — restriction ∩ today's membership, refused through the
             // very branch a non-member (or a channel that does not exist) takes.
             if !channel_in_reach

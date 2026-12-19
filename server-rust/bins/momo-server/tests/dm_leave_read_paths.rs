@@ -231,6 +231,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-unfurl/src/store.rs", "load_unfurl_in_tx", "message_unfurl", 1, Floor, "EXISTS message in the same statement"),
     ("crates/momo-unfurl/src/store.rs", "record_measured_size", "message_unfurl", 1, Write, "measured picture size after load_unfurl_in_tx; returns nothing"),
     ("crates/momo-webhook/src/raw_payload.rs", "load_readable_raw_payload_in_tx", "message", 1, Floor, "raw webhook payload read joins live message and current channel membership with history_from_seq (#6711)"),
+    ("crates/momo-webhook/src/subscriptions.rs", "load_delivery_target", "message", 1, Machine, "outbound webhook sender worker resolves v1 envelope actor/origin from author_member_id and github_installation_id only; no human requester, no message body read, and public-channel-only egress is re-checked by is_delivery_eligible (#7660, #6690)"),
     ("crates/momo-workspace-actions/src/action_resolve.rs", "resolve_pin_target_scoped_in_tx", "attachment", 2, Floor, "the same statement joins message"),
     ("crates/momo-workspace-actions/src/action_resolve.rs", "resolve_pin_target_scoped_in_tx", "message", 1, Floor, "workspace action target"),
     ("crates/momo-workspace-actions/src/kometto_scripted.rs", "lock_and_find_recent_scripted_in_tx", "message", 1, Machine, "default identity's scripted-line throttle: an EXISTS over its own lines, no body leaves"),

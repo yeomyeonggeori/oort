@@ -1,0 +1,4 @@
+# agent-classification-confirmation-lockdown (#7659; ADR-0229 D1-2 · ADR-0198 증보 3 D8):
+# momo_app alone holds SELECT/INSERT/UPDATE (also measured by tenant_catalog_pg and agent_classification_confirmation_pg).
+agent_classification_confirmation
+allow agent_classification_confirmation momo_app SELECT,INSERT,UPDATE

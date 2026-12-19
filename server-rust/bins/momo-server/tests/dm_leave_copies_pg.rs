@@ -1210,6 +1210,7 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_read_topics_core", "team memory"),
     ("mem_record_run_tool_reads", "team memory"),
     ("mem_record_run_window_reads", "team memory"),
+    ("mem_run_read_scope_valid", "team memory"),
     ("mem_run_read_tools_gate", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),

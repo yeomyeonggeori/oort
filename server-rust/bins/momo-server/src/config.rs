@@ -1336,6 +1336,24 @@ fn channel_archive_gate_open(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "true")
 }
 
+/// Environment variable controlling team-agent archive/restore transitions
+/// (#7658 · ADR-0229 D3 「처음 값은 꺼짐」 · R18).
+pub const TEAM_AGENT_ARCHIVE_ENABLED_ENV: &str = "MOMO_TEAM_AGENT_ARCHIVE_ENABLED";
+
+/// Parse `MOMO_TEAM_AGENT_ARCHIVE_ENABLED` (#7658, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII whitespace)
+/// enables new team-agent archive/restore transitions. While off, new archive transitions
+/// are refused (404, 0 writes) while already-archived team agents stay archived and closed.
+pub fn parse_team_agent_archive_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 · R18 (#7658) — read the team-agent archive switch at start-up.
+pub fn team_agent_archive_enabled_from_env() -> bool {
+    parse_team_agent_archive_enabled(env(TEAM_AGENT_ARCHIVE_ENABLED_ENV).as_deref())
+}
+
 /// Environment variable controlling the three-tier channel access layer
 /// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";

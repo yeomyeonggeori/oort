@@ -607,6 +607,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
                 cursor: text("cursor"),
                 channel: argument_uuid(arguments, "channelId")?.map(|id| id.to_string()),
+                ..Default::default()
             };
             let Json(page) = crate::routes::search::messages(
                 State(state.clone()),

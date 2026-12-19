@@ -375,7 +375,7 @@ pub async fn enqueue_single_webhook_delivery_in_tx(
     workspace_id: Uuid,
     subscription_id: Uuid,
     event: &serde_json::Value,
-    redelivery_of: Option<i64>,
+    redelivery_of: Option<&FailedWebhookDelivery>,
     test: bool,
 ) -> Result<i64, sqlx::Error> {
     let mut envelope = serde_json::json!({
@@ -384,7 +384,8 @@ pub async fn enqueue_single_webhook_delivery_in_tx(
         "event": event,
     });
     if let Some(original) = redelivery_of {
-        envelope["redelivery_of"] = serde_json::json!(original);
+        envelope["redelivery_of"] = serde_json::json!(original.id);
+        envelope["occurrence_id"] = serde_json::json!(original.occurrence_id);
     }
     if test {
         envelope["test"] = serde_json::json!(true);
@@ -453,6 +454,7 @@ pub struct FailedWebhookDelivery {
     pub id: i64,
     pub subscription_id: Uuid,
     pub event: serde_json::Value,
+    pub occurrence_id: Option<Uuid>,
     pub test: bool,
 }
 
@@ -500,6 +502,9 @@ pub async fn load_failed_webhook_delivery_in_tx(
     Ok(Some(FailedWebhookDelivery {
         id,
         subscription_id,
+        occurrence_id: payload["occurrence_id"]
+            .as_str()
+            .and_then(|id| Uuid::parse_str(id).ok()),
         event,
         test,
     }))
