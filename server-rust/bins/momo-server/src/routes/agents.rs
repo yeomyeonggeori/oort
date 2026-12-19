@@ -867,6 +867,13 @@ pub async fn put_pause(
                 else {
                     return Ok(Err(ApiError::not_found("active agent not found")));
                 };
+                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_TEAM_AGENT_ARCHIVED,
+                        "team agent is archived; restore it first",
+                    )));
+                }
 
                 if subject.is_personal() {
                     let owner_role = match subject.owner_human_id {

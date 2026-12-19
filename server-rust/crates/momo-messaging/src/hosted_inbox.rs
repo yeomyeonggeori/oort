@@ -241,6 +241,10 @@ pub async fn append_message_reference_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -381,6 +385,10 @@ pub async fn hosted_inbox_recipients_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -560,6 +568,10 @@ async fn append_reference_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -778,6 +790,10 @@ pub async fn list_hosted_inbox_within_floors_in_tx(
             AND 'agent:inbox:read'=ANY(hc.approved_scopes) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           FOR SHARE OF hc,t,m,wm,ap",
     )
     .bind(workspace_id)

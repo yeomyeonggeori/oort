@@ -117,6 +117,22 @@ pub async fn pending_jobs(
         "agent_gateway.pending_jobs",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_id).await? {
+                    momo_outbox::close_archived_agent_jobs_in_tx(conn, workspace_id, agent_id)
+                        .await
+                        .map_err(momo_db::DbError::from)?;
+                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_id,
+                    )
+                    .await?;
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_TEAM_AGENT_ARCHIVED,
+                        "team agent is archived",
+                    )));
+                }
                 if !is_active_agent_in_tx(conn, workspace_id, agent_id).await? {
                     return Ok(Err(ApiError::not_found("active agent not found")));
                 }
@@ -433,6 +449,13 @@ pub(crate) async fn record_gateway_event_in_tx(
     };
     if let Err(rejection) = actor_binding(actor_member_id, run.agent_member_id) {
         return Ok(Err(rejection));
+    }
+    if momo_agent::is_agent_archived_in_tx(conn, workspace_id, run.agent_member_id).await? {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            momo_agent::CODE_TEAM_AGENT_ARCHIVED,
+            "team agent is archived",
+        )));
     }
     // A cancellation acknowledgement is the one event a run in a
     // settled state may still carry, so the lease check widens only
@@ -812,6 +835,13 @@ pub(crate) async fn complete_gateway_run_in_tx(
     };
     if let Err(rejection) = actor_binding(actor_member_id, run.agent_member_id) {
         return Ok(Err(rejection));
+    }
+    if momo_agent::is_agent_archived_in_tx(conn, workspace_id, run.agent_member_id).await? {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            momo_agent::CODE_TEAM_AGENT_ARCHIVED,
+            "team agent is archived",
+        )));
     }
 
     // An approval hold is answered BEFORE the lease is judged: a run
@@ -1783,6 +1813,7 @@ pub(crate) async fn report_standing_in_tx(
     if run.agent_member_id != agent_member_id
         || run.status.is_terminal()
         || run.status.is_approval_held()
+        || momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await?
         || !lease_is_authorized(conn, workspace_id, run_id, &run, lease, false, hosted_lease)
             .await?
     {

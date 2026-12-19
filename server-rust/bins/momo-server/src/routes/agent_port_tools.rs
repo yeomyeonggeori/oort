@@ -163,6 +163,20 @@ pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
 /// a connect-only credential gets: an empty `tools/list` and an unknown-tool
 /// answer for every call.
 pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
+    // ADR-0229 D1-8 · R18 (#7658) — an archived team agent gets zero Agent Port
+    // tools: no inbox read, no conversation read, no job claim, no post. Fail closed.
+    match archived_caller(&state.pool, caller).await {
+        Ok(false) => {}
+        Ok(true) => return ToolView::empty(),
+        Err(error) => {
+            tracing::error!(
+                error = %error,
+                route = "/v1/mcp/agent-port",
+                "Agent Port archived-agent resolution failed"
+            );
+            return ToolView::empty();
+        }
+    }
     // ADR-0193 D6 (#2815) — with the operator's switch off, a subscription
     // (`owner_only`) agent's runtime may call nothing: no inbox read, no job
     // claim, no post. This is the one door through which a job queued before
@@ -341,6 +355,16 @@ async fn agent_reactions_free(pool: &PgPool, caller: HostedCaller) -> bool {
             false
         }
     }
+}
+
+async fn archived_caller(pool: &PgPool, caller: HostedCaller) -> Result<bool, DbError> {
+    momo_db::with_tenant_tx(pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_agent::is_agent_archived_in_tx(conn, caller.workspace_id, caller.agent_member_id)
+                .await
+        })
+    })
+    .await
 }
 
 async fn owner_only_caller(pool: &PgPool, caller: HostedCaller) -> Result<bool, DbError> {
@@ -1290,6 +1314,11 @@ pub(crate) async fn authorize_in_tx(
     caller: HostedCaller,
     scope: &str,
 ) -> Result<Result<HostedToolIdentity, ToolFailure>, DbError> {
+    if momo_agent::is_agent_archived_in_tx(conn, caller.workspace_id, caller.agent_member_id)
+        .await?
+    {
+        return Ok(Err(ToolFailure::NotAuthorized));
+    }
     let identity = momo_auth::resolve_hosted_tool_identity_in_tx(
         conn,
         caller.workspace_id,
