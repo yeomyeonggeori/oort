@@ -7,7 +7,7 @@ import {
   fetchApprovals,
   listChannels,
 } from '@momo/core/lib/api';
-import {onlineManager, useQuery} from '@tanstack/react-query';
+import {onlineManager} from '@tanstack/react-query';
 import React, {
   createContext,
   useCallback,
@@ -30,6 +30,7 @@ import {
 } from '../push/permissionStatus';
 import {registeredPushDeviceId} from '../push/registration';
 import {notificationLandingCopy} from '../push/tapArrival';
+import {useGuardedCachedQuery} from '../query/useGuardedCachedQuery';
 import {useSession} from '../session/useSession';
 import {getLiveActivity} from './api';
 import {
@@ -145,7 +146,7 @@ function useMyActiveRunIdsQuery(
   workspaceId: string,
   enabled: boolean,
 ): {runIds: ReadonlySet<string>; refetch: () => void} {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: ['live-activity', 'my-active-runs', workspaceId.toLowerCase()],
     queryFn: async () => {
       const page = await fetchAllActiveAgentRuns(workspaceId, {
@@ -379,52 +380,65 @@ function OsPermissionLiveActivityProvider(
  * `AppShell`에서 마운트할 때는 `useSession()`의 멤버·워크스페이스를 쓰고,
  * 시험에서 `memberId`·`workspaceId`를 직접 넘기면 세션 프로바이더 없이도 마운트할 수 있다.
  */
-export function LiveActivityProvider(
-  props: LiveActivityProviderProps,
-): React.JSX.Element {
-  if (props.memberId !== undefined && props.workspaceId !== undefined) {
-    if (props.notificationPermission !== undefined) {
+export function LiveActivityProvider({
+  memberId,
+  workspaceId,
+  notificationPermission,
+  ...rest
+}: LiveActivityProviderProps): React.JSX.Element {
+  if (memberId !== undefined && workspaceId !== undefined) {
+    if (notificationPermission !== undefined) {
       return (
         <LiveActivityProviderInner
-          {...props}
-          memberId={props.memberId}
-          workspaceId={props.workspaceId}
-          notificationPermission={props.notificationPermission}
+          {...rest}
+          memberId={memberId}
+          workspaceId={workspaceId}
+          notificationPermission={notificationPermission}
         />
       );
     }
     return (
       <OsPermissionLiveActivityProvider
-        {...props}
-        memberId={props.memberId}
-        workspaceId={props.workspaceId}
+        {...rest}
+        memberId={memberId}
+        workspaceId={workspaceId}
       />
     );
   }
-  return <SessionBoundLiveActivityProvider {...props} />;
+  return (
+    <SessionBoundLiveActivityProvider
+      {...rest}
+      memberId={memberId}
+      workspaceId={workspaceId}
+      notificationPermission={notificationPermission}
+    />
+  );
 }
 
 export default LiveActivityProvider;
 
-function SessionBoundLiveActivityProvider(
-  props: LiveActivityProviderProps,
-): React.JSX.Element {
+function SessionBoundLiveActivityProvider({
+  memberId,
+  workspaceId: providedWorkspaceId,
+  notificationPermission,
+  ...rest
+}: LiveActivityProviderProps): React.JSX.Element {
   const {workspaceId, member} = useSession();
-  const resolvedMemberId = props.memberId ?? member.id;
-  const resolvedWorkspaceId = props.workspaceId ?? workspaceId;
-  if (props.notificationPermission !== undefined) {
+  const resolvedMemberId = memberId ?? member.id;
+  const resolvedWorkspaceId = providedWorkspaceId ?? workspaceId;
+  if (notificationPermission !== undefined) {
     return (
       <LiveActivityProviderInner
-        {...props}
+        {...rest}
         memberId={resolvedMemberId}
         workspaceId={resolvedWorkspaceId}
-        notificationPermission={props.notificationPermission}
+        notificationPermission={notificationPermission}
       />
     );
   }
   return (
     <OsPermissionLiveActivityProvider
-      {...props}
+      {...rest}
       memberId={resolvedMemberId}
       workspaceId={resolvedWorkspaceId}
     />
