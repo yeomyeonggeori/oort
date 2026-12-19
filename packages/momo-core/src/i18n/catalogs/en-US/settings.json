@@ -1568,5 +1568,15 @@
   "settings.thisMac.errorRegisterFailed": "The server did not accept the registration. Check your network and sign-in status, then try again.",
   "settings.thisMac.errorForgetFailed": "Could not clear this Mac's registration. Reopen the app and try again.",
   "settings.thisMac.errorUnsupportedPlatform": "The work host can only be turned on in the macOS app.",
-  "settings.thisMac.errorDefault": "Could not update the work host. Please try again shortly."
+  "settings.thisMac.errorDefault": "Could not update the work host. Please try again shortly.",
+  "settings.buttonShape.title": "Component shape",
+  "settings.buttonShape.label": "Button shape",
+  "settings.buttonShape.description": "Applies to buttons, icon buttons, and send buttons.",
+  "settings.buttonShape.groupLegend": "Button shape",
+  "settings.buttonShape.pill": "Pill",
+  "settings.buttonShape.rounded": "Rounded",
+  "settings.buttonShape.square": "Square",
+  "settings.buttonShape.samplePrimary": "Save",
+  "settings.buttonShape.persistNote": "Your button shape stays the same even if you switch themes.",
+  "settings.buttonShape.reset": "Reset to default"
 }

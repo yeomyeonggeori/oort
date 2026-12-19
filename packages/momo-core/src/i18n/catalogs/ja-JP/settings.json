@@ -976,5 +976,15 @@
   "settings.thisMac.errorRegisterFailed": "サーバーが登録を受け付けませんでした。ネットワークとログイン状態を確認してもう一度お試しください。",
   "settings.thisMac.errorForgetFailed": "このMacの登録情報を消去できませんでした。アプリを開き直してからお試しください。",
   "settings.thisMac.errorUnsupportedPlatform": "作業ホストはmacOSアプリでのみオンにできます。",
-  "settings.thisMac.errorDefault": "作業ホストを変更できませんでした。しばらくしてからもう一度お試しください。"
+  "settings.thisMac.errorDefault": "作業ホストを変更できませんでした。しばらくしてからもう一度お試しください。",
+  "settings.buttonShape.title": "パーツの形",
+  "settings.buttonShape.label": "ボタンの形",
+  "settings.buttonShape.description": "ボタン、アイコンボタン、送信ボタンの角に適用されます。",
+  "settings.buttonShape.groupLegend": "ボタンの形",
+  "settings.buttonShape.pill": "ピル",
+  "settings.buttonShape.rounded": "角丸",
+  "settings.buttonShape.square": "四角",
+  "settings.buttonShape.samplePrimary": "保存",
+  "settings.buttonShape.persistNote": "テーマを変えてもボタンの形はそのまま残ります。",
+  "settings.buttonShape.reset": "初期値に戻す"
 }

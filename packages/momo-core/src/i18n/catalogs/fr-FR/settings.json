@@ -976,5 +976,15 @@
   "settings.thisMac.errorRegisterFailed": "Le serveur n'a pas accepté l'enregistrement. Vérifiez votre réseau et votre connexion puis réessayez.",
   "settings.thisMac.errorForgetFailed": "Impossible d'effacer l'enregistrement de ce Mac. Rouvrez l'application et réessayez.",
   "settings.thisMac.errorUnsupportedPlatform": "L'hôte de travail ne peut être activé que dans l'application macOS.",
-  "settings.thisMac.errorDefault": "Impossible de modifier l'hôte de travail. Veuillez réessayer dans un instant."
+  "settings.thisMac.errorDefault": "Impossible de modifier l'hôte de travail. Veuillez réessayer dans un instant.",
+  "settings.buttonShape.title": "Forme des composants",
+  "settings.buttonShape.label": "Forme des boutons",
+  "settings.buttonShape.description": "S'applique aux boutons, boutons d'icône et boutons d'envoi.",
+  "settings.buttonShape.groupLegend": "Forme des boutons",
+  "settings.buttonShape.pill": "Pilule",
+  "settings.buttonShape.rounded": "Arrondi",
+  "settings.buttonShape.square": "Carré",
+  "settings.buttonShape.samplePrimary": "Sauver",
+  "settings.buttonShape.persistNote": "La forme des boutons reste la même même si vous changez de thème.",
+  "settings.buttonShape.reset": "Réinitialiser"
 }

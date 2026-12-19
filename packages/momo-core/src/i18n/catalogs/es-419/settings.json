@@ -976,5 +976,15 @@
   "settings.thisMac.errorRegisterFailed": "El servidor no aceptó el registro. Revisa tu red y tu sesión e inténtalo de nuevo.",
   "settings.thisMac.errorForgetFailed": "No se pudo borrar el registro de esta Mac. Vuelve a abrir la aplicación e inténtalo de nuevo.",
   "settings.thisMac.errorUnsupportedPlatform": "El host de trabajo solo se puede activar en la aplicación de macOS.",
-  "settings.thisMac.errorDefault": "No se pudo actualizar el host de trabajo. Inténtalo de nuevo en un momento."
+  "settings.thisMac.errorDefault": "No se pudo actualizar el host de trabajo. Inténtalo de nuevo en un momento.",
+  "settings.buttonShape.title": "Forma de componentes",
+  "settings.buttonShape.label": "Forma de botones",
+  "settings.buttonShape.description": "Se aplica a botones, botones de ícono y botones de envío.",
+  "settings.buttonShape.groupLegend": "Forma de botones",
+  "settings.buttonShape.pill": "Píldora",
+  "settings.buttonShape.rounded": "Redondeado",
+  "settings.buttonShape.square": "Cuadrado",
+  "settings.buttonShape.samplePrimary": "Guardar",
+  "settings.buttonShape.persistNote": "La forma de los botones se mantiene aunque cambies de tema.",
+  "settings.buttonShape.reset": "Restablecer"
 }

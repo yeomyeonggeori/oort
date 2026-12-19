@@ -1698,6 +1698,66 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "套用於按鈕、圖示按鈕與傳送按鈕的邊角。"
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "按鈕形狀"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "按鈕形狀"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "更換主題後，按鈕形狀仍會保持不變。"
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "膠囊"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "恢復預設"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "圓角"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "儲存"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "方角"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "元件形狀"
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,

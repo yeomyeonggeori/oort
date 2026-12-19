@@ -2751,6 +2751,66 @@ export const catalog: MessageCatalog = {
       "value": "주의"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "단추, 아이콘 단추, 보내기 단추의 모서리에 적용돼요."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "단추 모양"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "단추 모양"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "테마를 바꿔도 단추 모양은 그대로 남아요."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "알약"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "처음 값으로"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "둥근 네모"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "각진"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "부품 모양"
+    }
+  ],
   "settings.connection.noServer": [
     {
       "type": 0,

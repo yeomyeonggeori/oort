@@ -469,6 +469,7 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
       "density-choice",
       "link-preview-choice",
       "thread-layout-choice",
+      "button-shape-group",
     ]);
     // 유리 배경(AP-3 #4190) · 대화 뒤 배경(AP-4) · 배경 움직이기(#6628) · 선택한 항목 강조(#6602) 스위치가 열렸다(슬라이더는 켜진 동안에만 선다).
     expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"], [data-testid="wallpaper-motion-toggle"], [data-testid="prominent-active-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();

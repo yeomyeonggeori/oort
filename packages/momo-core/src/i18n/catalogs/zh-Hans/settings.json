@@ -976,5 +976,15 @@
   "settings.thisMac.errorRegisterFailed": "服务器未接受此次注册。请检查网络和登录状态后重试。",
   "settings.thisMac.errorForgetFailed": "未能清除此 Mac 的注册信息。请重新打开应用后再试。",
   "settings.thisMac.errorUnsupportedPlatform": "仅可在 macOS 应用中开启工作主机。",
-  "settings.thisMac.errorDefault": "未能更新工作主机。请稍后重试。"
+  "settings.thisMac.errorDefault": "未能更新工作主机。请稍后重试。",
+  "settings.buttonShape.title": "组件形状",
+  "settings.buttonShape.label": "按钮形状",
+  "settings.buttonShape.description": "应用于按钮、图标按钮和发送按钮的边角。",
+  "settings.buttonShape.groupLegend": "按钮形状",
+  "settings.buttonShape.pill": "胶囊",
+  "settings.buttonShape.rounded": "圆角",
+  "settings.buttonShape.square": "方角",
+  "settings.buttonShape.samplePrimary": "保存",
+  "settings.buttonShape.persistNote": "更换主题后，按钮形状仍会保持不变。",
+  "settings.buttonShape.reset": "恢复默认"
 }

@@ -1706,6 +1706,66 @@ export const catalog: MessageCatalog = {
       "value": "Attention"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "S'applique aux boutons, boutons d'icône et boutons d'envoi."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "Forme des boutons"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "Forme des boutons"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "La forme des boutons reste la même même si vous changez de thème."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "Pilule"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "Arrondi"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "Sauver"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "Carré"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "Forme des composants"
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,
