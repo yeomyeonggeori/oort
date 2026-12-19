@@ -124,6 +124,7 @@ DECLARE
     'mem_item_live(uuid)',
     'mem_item_readable_by(uuid, uuid)',
     'mem_items_to_embed(text, integer)',
+    'mem_log_tool_call(uuid, text, text, integer, integer)',
     'mem_propose_item(uuid, text, text, text, uuid[])',
     'mem_purge_expired_run_read_scope(integer, integer)',
     'mem_purge_expired_run_stats(integer, integer)',
@@ -147,6 +148,7 @@ DECLARE
     'mem_stale_digests(integer, integer)',
     'mem_suppressed_messages(uuid, uuid[])',
     'mem_token_budget(bigint)',
+    'mem_tool_candidates(uuid, uuid, uuid, boolean, text, text, uuid, uuid, integer)',
     'mem_topic_assign(uuid, uuid, text, integer)',
     'mem_topic_gc(uuid)',
     'mem_topic_leaves(uuid)',
@@ -168,8 +170,8 @@ BEGIN
       CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       IF r = 'momo_app' AND t = 'mem_settings' THEN
         EXECUTE format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', t, r);
-      ELSIF r = 'momo_app' AND t IN ('mem_topic', 'mem_topic_summary', 'mem_run_read_scope', 'mem_run_stats') THEN
-        -- #3172 B-4 / #7380 / #7415: no API read route exists, so the API role has no SELECT on these tables either.
+      ELSIF r = 'momo_app' AND t IN ('mem_topic', 'mem_topic_summary', 'mem_run_read_scope', 'mem_run_stats', 'mem_tool_call') THEN
+        -- #3172 B-4 / #7380 / #7415 / #7395: no API read route exists, so the API role has no SELECT on these tables either.
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
       ELSIF r = 'momo_app' THEN
         EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', t, r);

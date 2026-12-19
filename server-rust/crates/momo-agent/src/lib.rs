@@ -168,6 +168,7 @@ pub mod memory_read_tools_gate;
 mod memory_sensitive;
 pub mod memory_suggest;
 pub mod memory_switches;
+pub mod memory_tools;
 pub mod mention;
 pub mod origin;
 pub mod owner_key;

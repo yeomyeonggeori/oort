@@ -1800,9 +1800,10 @@ const DEFINER_ONLY_TABLES: [&str; 4] = [
     "mem_cons_pair",
 ];
 /// #3172 B-4 / #7380 / #7415: tables no runtime role may read (asserted: momo_app has no SELECT either).
-const NO_READ_TABLES: [&str; 4] = [
+const NO_READ_TABLES: [&str; 5] = [
     "mem_run_read_scope",
     "mem_run_stats",
+    "mem_tool_call",
     "mem_topic",
     "mem_topic_summary",
 ];
@@ -2466,15 +2467,15 @@ fn worker_migration_path() -> PathBuf {
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
-            path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                n.ends_with("_mem_run_stats.sql") || n.ends_with("_mem_run_read_scope.sql")
-            })
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with("_mem_run_tools.sql"))
         })
         .collect();
     matches.sort();
     matches.pop().unwrap_or_else(|| {
         panic!(
-            "expected a *_mem_run_stats.sql or *_mem_run_read_scope.sql migration in {}",
+            "expected a *_mem_run_tools.sql migration in {}",
             dir.display()
         )
     })
@@ -2657,7 +2658,7 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 94] = [
+const DEFINER_ALLOW_LIST: [&str; 96] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
@@ -2703,6 +2704,7 @@ const DEFINER_ALLOW_LIST: [&str; 94] = [
     "mem_item_live(uuid)",
     "mem_item_readable_by(uuid,uuid)",
     "mem_items_to_embed(text,integer)",
+    "mem_log_tool_call(uuid,text,text,integer,integer)",
     "mem_message_changed()",
     "mem_proposal_decider(uuid)",
     "mem_proposal_evidence_ok(uuid)",
@@ -2741,6 +2743,7 @@ const DEFINER_ALLOW_LIST: [&str; 94] = [
     "mem_summary_provider()",
     "mem_suppressed_messages(uuid,uuid[])",
     "mem_token_budget(bigint)",
+    "mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
     "mem_topic_assign(uuid,uuid,text,integer)",
     "mem_topic_gc(uuid)",
     "mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)",
