@@ -1662,7 +1662,6 @@ async fn rotate_three_dialects_overlap_cut_paused_roles_and_settings() {
 
     let s = AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
         .with_settings(momo_server::config::SettingsConfig {
-            provider_link_master_key: None,
             env_provider: Default::default(),
             platform_admin_emails: vec![em(op).to_ascii_lowercase()],
             environment: "local".into(),
