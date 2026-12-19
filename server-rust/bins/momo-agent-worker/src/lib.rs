@@ -723,6 +723,7 @@ impl AgentWorker {
         config: WorkerConfig,
     ) -> AgentWorker {
         let config_memory = config.memory.clone();
+        let private_tools = private_tools::PrivateToolRegistry::builtins(&pool, &config_memory);
         let attachment_client = config
             .api_internal_origin
             .as_ref()
@@ -751,7 +752,7 @@ impl AgentWorker {
             items_stored: tokio::sync::Notify::new(),
             seal_listener: Mutex::new(None),
             scripted_clock: None,
-            private_tools: Arc::new(private_tools::PrivateToolRegistry::new()),
+            private_tools: Arc::new(private_tools),
         }
     }
 
@@ -792,7 +793,10 @@ impl AgentWorker {
         if is_cohosted_hermes {
             return Vec::new();
         }
-        let memory_verdict = if self.private_tools.has_memory_read_tools() {
+        let memory_verdict = if enabled_names
+            .iter()
+            .any(|name| self.private_tools.is_memory_read_tool(name))
+        {
             match momo_agent::evaluate_memory_read_tools_gate(
                 &self.pool,
                 workspace_id,
@@ -2433,8 +2437,10 @@ impl AgentWorker {
                 .await
                 {
                     Ok(disposition) => disposition,
-                    Err(error) => {
-                        let reason = format!("private tool call failed: {error}");
+                    Err(_) => {
+                        // The retry reason is persisted in the outbox. Database diagnostics
+                        // may include private parameters or row data.
+                        let reason = "private tool call failed";
                         tracing::error!(
                             outbox_id = job.id,
                             run_id = %run_id,
@@ -2442,7 +2448,7 @@ impl AgentWorker {
                             "private tool call failed"
                         );
                         return self
-                            .settle_retryable(&job, &reason, &transport.endpoint)
+                            .settle_retryable(&job, reason, &transport.endpoint)
                             .await;
                     }
                 };
@@ -2542,14 +2548,21 @@ impl AgentWorker {
                                 canonical_name,
                             ),
                         });
-                        request.messages.push(ChatMessage::user(
+                        // The memory executor already counted and delimited the complete turn.
+                        let turn = if self.private_tools.is_memory_read_tool(canonical_name)
+                            && momo_agent::is_private_tool(canonical_name)
+                            && !clipped.is_empty()
+                        {
+                            clipped.to_owned()
+                        } else {
                             private_tools::format_private_tool_result_turn(
                                 canonical_name,
                                 code,
                                 clipped,
                                 budget_exhausted,
-                            ),
-                        ));
+                            )
+                        };
+                        request.messages.push(ChatMessage::user(turn));
                     }
                 }
 

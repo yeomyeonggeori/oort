@@ -1354,6 +1354,92 @@ async fn the_memory_read_tools_gate_has_zero_leaks_too() {
         "Z must not read #hr via memory tools gate: {v_z_dm_hr:?}"
     );
 
+    // #7395: ask both actual executors without a channel hint so that it is the
+    // candidate predicates, not a target-channel refusal, that exclude the canary.
+    let token = &corpus
+        .canaries
+        .iter()
+        .find(|c| c.channel == Channel::Hr)
+        .unwrap()
+        .token;
+    let canary: Uuid = sqlx::query_scalar(
+        "SELECT id FROM mem_item WHERE workspace_id=$1 AND channel_id=$2 AND NOT stale \
+         AND valid_to IS NULL AND retired_at IS NULL AND strpos(body,$3)>0 LIMIT 1",
+    )
+    .bind(ws)
+    .bind(hr)
+    .bind(token)
+    .fetch_one(&su)
+    .await
+    .expect("live HR control item");
+    let topic = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            momo_agent::memory_cons::topic_assign(conn, canary, None, Some("평가 주제"), 60).await
+        })
+    })
+    .await
+    .unwrap();
+    let topic: Uuid = match topic {
+        Some(id) => id,
+        None => sqlx::query_scalar("SELECT topic_id FROM mem_item WHERE id=$1")
+            .bind(canary)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+    };
+    let mut cfg = memory_config();
+    cfg.memory.operator_switches = switches_on;
+    cfg.memory.topic_read_enabled = true;
+    cfg.memory.serve_timeout = Duration::from_secs(5);
+    let builtins = AgentWorker::new(wp.clone(), Recorder::new(), cfg);
+    let run_z_general = make_run(general, z, agent, "일반 채널 표본").await;
+    for (run_id, channel_id, visible) in [
+        (run_x_dm, dm_x, true),
+        (run_x_general, general, false),
+        (run_z_dm, dm_z, false),
+        (run_z_general, general, false),
+    ] {
+        let address = momo_agent_worker::private_tools::PrivateToolContext {
+            workspace_id: ws,
+            run_id,
+            channel_id,
+            agent_member_id: agent,
+        };
+        for (name, arguments, marker) in [
+            (
+                momo_agent::tools::MEMORY_SEARCH,
+                json!({"query":token}),
+                token.clone(),
+            ),
+            (
+                momo_agent::tools::MEMORY_TOPICS,
+                json!({}),
+                topic.to_string(),
+            ),
+        ] {
+            let call = momo_agent::ToolCall {
+                call_id: Uuid::new_v4().to_string(),
+                name: name.into(),
+                arguments,
+            };
+            let result = builtins
+                .dispatch_private_tool_call(&address, &call, &[name.into()])
+                .await
+                .unwrap();
+            assert_eq!(result.code(), "ok");
+            assert_eq!(
+                result.output_str().contains(&marker),
+                visible,
+                "{name} HR canary"
+            );
+            if !visible {
+                assert!(!result.output_str().contains(&hr.to_string()));
+                assert!(!result.output_str().contains(&canary.to_string()));
+            }
+        }
+    }
+    eprintln!("#7395: both tools, two positive controls and six negative samples, zero leaks");
+
     // 4) Guest in 1:1 DM must NOT read outside answer channel (#hr) even if a member of #hr.
     let guest = Uuid::new_v4();
     sqlx::query(

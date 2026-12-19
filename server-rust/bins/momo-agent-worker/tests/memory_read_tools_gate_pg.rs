@@ -1946,3 +1946,6 @@ async fn ac8_gate_function_is_locked_to_momo_memory_alone() {
     assert!(!v.allowed);
     assert_eq!(v.code, MemoryReadToolVerdictCode::RunNotActive);
 }
+
+#[path = "memory_read_tools_gate_pg/builtins.rs"]
+mod builtins;
