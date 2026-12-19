@@ -2686,6 +2686,17 @@ pub fn build_app(state: AppState) -> Router {
         // only agent read a plain member may make.
         // ADR-0186 증보 V4 — rename an agent. Human only (owner or admin); absent
         // from the agent-route allow-list, so an agent bearer cannot reach it.
+        // #7659 (ADR-0229 D1-2 · ADR-0198 증보 3 D8) — list and jointly confirm
+        // pending legacy agent classifications. Full human app session only;
+        // absent from agent, dev-token, and work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/agents/pending-classifications",
+            get(routes::agent_classification::list_pending),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/classification-confirmations",
+            post(routes::agent_classification::confirm),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
             patch(routes::agents::rename),
