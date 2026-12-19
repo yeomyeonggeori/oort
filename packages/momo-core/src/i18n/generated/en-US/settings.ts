@@ -6686,6 +6686,12 @@ export const catalog: MessageCatalog = {
       "value": "None"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "Unavailable"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -6834,6 +6840,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Restarting"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "Allowed tools synced."
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "Syncing"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "There is "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " running remote task."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "There are "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " running remote tasks."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Syncing again restarts the work host and may interrupt running remote work. Continue?"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "Sync again"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "Could not check for running remote tasks. Syncing again restarts the work host. Continue?"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -9297,6 +9377,12 @@ export const catalog: MessageCatalog = {
       "value": "This Mac is already registered as a host. Refresh the list."
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "Could not read this Mac's work host config file. Clear the registration and register again."
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -9321,10 +9407,22 @@ export const catalog: MessageCatalog = {
       "value": "No ACP adapter was found. Install claude-agent-acp or codex-acp and check again."
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "This Mac is not registered as a work host yet."
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "Your sign-in expired. Sign in again before registering."
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "Only the account that registered this Mac can change this."
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -9343,6 +9441,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This build does not include the work host helper."
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "No supported tools were found, so the allowlist was not changed. Install a tool and sync again."
     }
   ],
   "settings.thisMac.errorTimeout": [

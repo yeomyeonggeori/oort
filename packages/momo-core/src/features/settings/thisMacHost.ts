@@ -43,6 +43,42 @@ export interface LocalWorkHostStatus {
   displayNameSuggestion: string;
 }
 
+/** `work_host_sync_tools`'s answer (#7704): tool keys only and running state. */
+export interface LocalWorkHostToolsSynced {
+  allowedTools: string[];
+  running: boolean;
+}
+
+/**
+ * Adapters found on this Mac that are missing from the registered host's
+ * allowlist (`workd.json` `tools`, #7704). Empty when unregistered, when the
+ * allowlist is unavailable (`null`/`undefined`), or when every found adapter
+ * is already allowed.
+ */
+export function unallowedFoundAdapters(local: LocalWorkHostStatus): string[] {
+  if (!local.registered || !Array.isArray(local.allowedTools)) return [];
+  const allowed = new Set(local.allowedTools.map((tool) => tool.toLowerCase()));
+  return local.adapters
+    .filter((adapter) => adapter.found && !allowed.has(adapter.key.toLowerCase()))
+    .map((adapter) => adapter.key);
+}
+
+/**
+ * Count active remote work sessions running on `hostId` (excludes local PTYs
+ * and ended/orphaned sessions, #7704).
+ */
+export function countActiveRemoteSessionsOnHost(
+  sessions: readonly { hostId: string; status: string; origin?: string }[],
+  hostId: string
+): number {
+  return sessions.filter(
+    (session) =>
+      sameId(session.hostId, hostId) &&
+      (session.status === "running" || session.status === "idle") &&
+      session.origin !== "local_pty"
+  ).length;
+}
+
 export type ThisMacState =
   /** This build has no `momo-workd` (a development build without the sidecar). */
   | { kind: "no_sidecar" }
@@ -182,6 +218,10 @@ export type ThisMacErrorKey =
   | "settings.thisMac.errorTimeout"
   | "settings.thisMac.errorRegisterFailed"
   | "settings.thisMac.errorForgetFailed"
+  | "settings.thisMac.errorSyncToolsEmpty"
+  | "settings.thisMac.errorConfigUnreadable"
+  | "settings.thisMac.errorOtherAccount"
+  | "settings.thisMac.errorNotRegistered"
   | "settings.thisMac.errorUnsupportedPlatform"
   | "settings.thisMac.errorDefault";
 
@@ -211,6 +251,14 @@ export function thisMacErrorKey(code: string): ThisMacErrorKey {
       return "settings.thisMac.ownerRecordFailed";
     case "forget_failed":
       return "settings.thisMac.errorForgetFailed";
+    case "sync_tools_empty":
+      return "settings.thisMac.errorSyncToolsEmpty";
+    case "work_host_config_unreadable":
+      return "settings.thisMac.errorConfigUnreadable";
+    case "work_host_other_account":
+      return "settings.thisMac.errorOtherAccount";
+    case "not_registered":
+      return "settings.thisMac.errorNotRegistered";
     case "unsupported_platform":
       return "settings.thisMac.errorUnsupportedPlatform";
     default:

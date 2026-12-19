@@ -1060,5 +1060,16 @@
   "settings.workspace.defaultAppearanceAccentSeongun": "星雲",
   "settings.workspace.defaultAppearanceAccentHongyeom": "日珥",
   "settings.workspace.defaultAppearanceAccentHyeseong": "彗星",
-  "settings.workspace.defaultAppearanceAccentGamram": "橄欖"
+  "settings.workspace.defaultAppearanceAccentGamram": "橄欖",
+  "settings.macHost.adaptersUnknown": "無法確認",
+  "settings.macHost.resyncToolsAction": "重新同步",
+  "settings.macHost.resyncingTools": "同步中",
+  "settings.macHost.resyncedTools": "已重新同步允許的工具。",
+  "settings.macHost.resyncRunningConfirm": "目前有 {count} 個正在執行的遠端任務。重新同步會重啟工作主機，可能會中斷正在進行的遠端任務。要繼續嗎？",
+  "settings.macHost.resyncUnknownRunningConfirm": "無法確認是否有正在執行的遠端任務。重新同步會重啟工作主機。要繼續嗎？",
+  "settings.macHost.resyncCancelAction": "取消",
+  "settings.thisMac.errorSyncToolsEmpty": "未找到可用工具，因此未變更允許清單。安裝工具後再重新同步。",
+  "settings.thisMac.errorConfigUnreadable": "無法讀取此 Mac 的工作主機設定檔。請清除註冊資訊後重新註冊。",
+  "settings.thisMac.errorOtherAccount": "只有註冊此 Mac 的帳號可以變更。",
+  "settings.thisMac.errorNotRegistered": "此 Mac 尚未註冊為工作主機。"
 }

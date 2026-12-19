@@ -1060,5 +1060,16 @@
   "settings.workspace.defaultAppearanceAccentSeongun": "Nébuleuse",
   "settings.workspace.defaultAppearanceAccentHongyeom": "Éruption",
   "settings.workspace.defaultAppearanceAccentHyeseong": "Comète",
-  "settings.workspace.defaultAppearanceAccentGamram": "Olive"
+  "settings.workspace.defaultAppearanceAccentGamram": "Olive",
+  "settings.macHost.adaptersUnknown": "Indisponible",
+  "settings.macHost.resyncToolsAction": "Resynchroniser",
+  "settings.macHost.resyncingTools": "Synchronisation",
+  "settings.macHost.resyncedTools": "Les outils autorisés ont été synchronisés.",
+  "settings.macHost.resyncRunningConfirm": "{count, plural, one {Il y a # tâche à distance en cours.} other {Il y a # tâches à distance en cours.}} Une nouvelle synchronisation redémarrera l'hôte de travail et pourrait interrompre le travail à distance en cours. Continuer ?",
+  "settings.macHost.resyncUnknownRunningConfirm": "Impossible de vérifier si des tâches à distance sont en cours. Une nouvelle synchronisation redémarrera l'hôte de travail. Continuer ?",
+  "settings.macHost.resyncCancelAction": "Annuler",
+  "settings.thisMac.errorSyncToolsEmpty": "Aucun outil compatible n'a été trouvé, la liste autorisée n'a donc pas été modifiée. Installez un outil puis resynchronisez.",
+  "settings.thisMac.errorConfigUnreadable": "Impossible de lire le fichier de configuration de l'hôte de travail de ce Mac. Effacez l'enregistrement et enregistrez-le de nouveau.",
+  "settings.thisMac.errorOtherAccount": "Seul le compte qui a enregistré ce Mac peut modifier cela.",
+  "settings.thisMac.errorNotRegistered": "Ce Mac n'est pas encore enregistré comme hôte de travail."
 }

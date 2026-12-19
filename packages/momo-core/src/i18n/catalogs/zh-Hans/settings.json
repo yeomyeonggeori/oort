@@ -1060,5 +1060,16 @@
   "settings.workspace.defaultAppearanceAccentSeongun": "星云",
   "settings.workspace.defaultAppearanceAccentHongyeom": "日珥",
   "settings.workspace.defaultAppearanceAccentHyeseong": "彗星",
-  "settings.workspace.defaultAppearanceAccentGamram": "橄榄"
+  "settings.workspace.defaultAppearanceAccentGamram": "橄榄",
+  "settings.macHost.adaptersUnknown": "无法确认",
+  "settings.macHost.resyncToolsAction": "重新同步",
+  "settings.macHost.resyncingTools": "同步中",
+  "settings.macHost.resyncedTools": "已重新同步允许的工具。",
+  "settings.macHost.resyncRunningConfirm": "当前有 {count} 个正在运行的远程任务。重新同步会重启工作主机，可能会中断正在进行的远程任务。要继续吗？",
+  "settings.macHost.resyncUnknownRunningConfirm": "无法确认是否有正在运行的远程任务。重新同步会重启工作主机。要继续吗？",
+  "settings.macHost.resyncCancelAction": "取消",
+  "settings.thisMac.errorSyncToolsEmpty": "未找到可用工具，因此未更改允许列表。安装工具后再重新同步。",
+  "settings.thisMac.errorConfigUnreadable": "无法读取此 Mac 的工作主机配置文件。请清除注册信息后重新注册。",
+  "settings.thisMac.errorOtherAccount": "只有注册此 Mac 的账号可以更改。",
+  "settings.thisMac.errorNotRegistered": "此 Mac 尚未注册为工作主机。"
 }
