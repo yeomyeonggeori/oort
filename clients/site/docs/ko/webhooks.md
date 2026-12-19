@@ -86,7 +86,7 @@ Slack의 수신 웹훅(Incoming Webhooks)을 쓰던 도구는 주소만 바꾸�
 | `work.status_changed` | 작업 상태가 바뀌었을 때 |
 | `message.created` | 공개 채널에 글이 올라왔을 때(v1 oort 구독 · 기본 id만, 구독의 `includeBody`를 켠 경우에만 본문 포함) |
 
-공개 채널에서 나온 이벤트만 보내요. **한 번 이상, 순서 약속 없음**이 원칙이에요.
+공개 채널에서 나온 이벤트만 보내요. 「한 번 이상, 순서 약속 없음」이 원칙이에요.
 기존 구독은 `momo.event.v0`과 위 이름을 유지해요. 새 oort 구독은 `oort.event.v1`을 받고 위 순서대로 `mention.created`, `approval.requested`, `work.session.status_changed`를 써요.
 봉투에는 `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq`, `data`가 있어요. `actor.kind`는 `human`, `agent`, `service` 중 하나예요. 외부 출처가 없으면 `origin`, 채널 글이 아니면 `seq`가 `null`이에요.
 
