@@ -10,7 +10,6 @@ import {font, line, SAFE_GUTTER, space, type Palette} from '../src/design/tokens
 import {CONV} from '../src/features/conversation/convDesign';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationSearchBar} from '../src/features/conversation/ConversationSearchBar';
-import {ConversationSearchPanel} from '../src/features/conversation/ConversationSearchPanel';
 import {ConversationSearchRow} from '../src/features/conversation/ConversationSearchRow';
 import type {ConversationSearch} from '../src/features/conversation/useConversationSearch';
 import {ConversationSearchLiveSurface} from './conversationSearchLive';
@@ -102,8 +101,6 @@ function fakeSearch(over: Partial<ConversationSearch>): ConversationSearch {
     active: true,
     open: noop,
     close: noop,
-    view: 'list',
-    listOpen: true,
     query: '',
     setQuery: noop,
     submit: noop,
@@ -113,19 +110,25 @@ function fakeSearch(over: Partial<ConversationSearch>): ConversationSearch {
     hasMore: false,
     loadingMore: false,
     loadMore: noop,
+    canContinueSearch: false,
+    continueSearch: noop,
     retry: noop,
     recent: [],
     pickRecent: noop,
     clearRecent: noop,
+    authorMemberId: null,
+    setAuthorMemberId: noop,
+    dateFilter: null,
+    setDateFilter: noop,
+    hasFilter: false,
     selected: null,
     position: null,
-    choose: noop,
+    confirmJump: noop,
+    failJump: noop,
     older: noop,
     newer: noop,
     canOlder: false,
     canNewer: false,
-    backToList: noop,
-    editing: noop,
     ...over,
   };
 }
@@ -156,8 +159,6 @@ export function ConversationSearchSurface({which}: {which: string}): React.JSX.E
 
 function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const insets = useSafeAreaInsets();
-  const headerInset = insets.top + CONV.headHeight;
   const landed = which === 'landed';
   useEffect(() => {
     // 이동한 뒤 장면은 자판이 접혀 있다(실제 흐름이 `Keyboard.dismiss()` 를 부른다).
@@ -182,8 +183,6 @@ function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
             settledQuery: query,
             hits: HITS,
             hasMore: true,
-            view: 'conversation',
-            listOpen: false,
             selected: 2,
             position: {index: 3, total: 20, more: true},
             canOlder: true,
@@ -193,18 +192,6 @@ function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
   return (
     <Screen style={styles.screen}>
       <Conversation landedRow={landed ? 2 : undefined} />
-      {which === 'idle' || which === 'results' ? (
-        <ConversationSearchPanel
-          search={search}
-          directory={DIRECTORY}
-          selfMemberId={SELF_ID}
-          isDm={false}
-          topInset={headerInset}
-          nowMs={NOW}
-          onSearchAll={noop}
-          recentScope={saved => (saved.channelId === OTHER_CHANNEL ? {title: '루나-프로젝트', isPrivate: false} : null)}
-        />
-      ) : null}
       <View style={styles.headerOverlay} pointerEvents="box-none">
         <ConversationHeader
           title={which === 'entry' ? '김인턴' : '배포'}
@@ -233,17 +220,23 @@ function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
           railStatus="connected"
         />
       </View>
-      {landed && search.position !== null ? (
+      {!entry ? (
         <View style={styles.dock}>
           <ConversationSearchBar
+            phase={search.phase}
             position={search.position}
-            query={search.settledQuery}
-            canOlder
-            canNewer
+            canOlder={search.canOlder}
+            canNewer={search.canNewer}
             loadingMore={false}
-            onList={noop}
+            authorLabel={null}
+            dateLabel={null}
+            onPickPerson={noop}
+            onPickDate={noop}
+            onClearPerson={noop}
+            onClearDate={noop}
             onOlder={noop}
             onNewer={noop}
+            onRetry={noop}
           />
         </View>
       ) : null}
