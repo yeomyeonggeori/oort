@@ -20927,6 +20927,42 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/webhooks/{installationId}/receipts:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookReceipts
+      summary: List the newest 50 receive-log entries for an incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active channel member for private channels;
+        outside admins receive 404). Returns at most 50 newest entries including
+        accepted deliveries and post-auth rejections. Metadata only: five fields
+        (`receivedAtMs`, `outcome`, `bodyBytes`, `redactedCount`, optional `signalId`);
+        never contains request body, header values, URL token, or signing secret.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      responses:
+        "200":
+          description: At most 50 receive-log entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookReceiptListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Installation not found (or bound to a private channel outside the caller's membership).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/messages/{messageId}/webhook-payload:
     get:
       tags: [webhooks]
@@ -38678,6 +38714,43 @@ components:
         installation:
           $ref: "#/components/schemas/WebhookInstallation"
         revoked: {type: boolean}
+
+    WebhookReceipt:
+      type: object
+      additionalProperties: false
+      description: >
+        Metadata-only receive-log entry for an incoming webhook (#7740).
+        Contains strictly five fields; never carries request body, headers,
+        URL token, or signing secret.
+      required: [receivedAtMs, outcome, bodyBytes, redactedCount]
+      properties:
+        receivedAtMs:
+          type: integer
+          format: int64
+        outcome:
+          type: string
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+        bodyBytes:
+          type: integer
+          format: int32
+          minimum: 0
+        redactedCount:
+          type: integer
+          format: int32
+          minimum: 0
+        signalId:
+          type: string
+          format: uuid
+
+    WebhookReceiptListResponse:
+      type: object
+      required: [receipts]
+      properties:
+        receipts:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/WebhookReceipt"
 
     WebhookIngressResponse:
       type: object

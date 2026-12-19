@@ -34,20 +34,22 @@ use momo_auth::{active_workspace_role, Principal};
 use momo_messaging::{begin_preview_snapshot, send_message_in_tx, MessageType, NewMessage};
 use momo_webhook::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
-    default_automation_stage, list_installations_visible_to, load_installation_for_update,
-    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, update_installation_settings, validated_group_key_path,
-    validated_overlap_seconds, AutomationStage, IngressStatus, InstallationRow,
-    InstallationSettingsUpdate, NewInstallation, SignalSeverity, SignalType, StoredRawPayload,
-    WebhookMode, WEBHOOK_SETTINGS_NOTICE_KIND,
+    default_automation_stage, list_ingress_logs, list_installations_visible_to,
+    load_installation_channel_id, load_installation_for_update, load_readable_raw_payload_in_tx,
+    normalized_label, receive_url, revoke_installation, rotate_installation_secret,
+    update_installation_settings, validated_group_key_path, validated_overlap_seconds,
+    AutomationStage, IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate,
+    NewInstallation, SignalSeverity, SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT,
+    WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
     CreateWebhookRequest, RotateWebhookRequest, UpdateWebhookRequest, WebhookInstallationDto,
-    WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookRevokeResponse,
-    WebhookSecretResponse, WebhookUpdateResponse,
+    WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookReceiptDto,
+    WebhookReceiptListResponse, WebhookRevokeResponse, WebhookSecretResponse,
+    WebhookUpdateResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -574,6 +576,62 @@ pub async fn update(
     }))
 }
 
+fn receipt_dto(row: IngressLogRow) -> WebhookReceiptDto {
+    WebhookReceiptDto {
+        received_at_ms: epoch_ms(row.received_at),
+        outcome: row.outcome.as_db_label().to_string(),
+        body_bytes: row.body_bytes,
+        redacted_count: row.redacted_count,
+        signal_id: row.signal_id.map(|id| id.to_string()),
+    }
+}
+
+/// `GET /v1/workspaces/{ws}/webhooks/{installation}/receipts` (#7740, ADR-0115 증보 1 · ADR-0235 D2 · D10).
+/// Newest 50 receive-log rows (accepted + post-auth rejections), five metadata fields only.
+pub async fn list_receipts(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, installation)): Path<(String, String)>,
+) -> Result<Json<WebhookReceiptListResponse>, ApiError> {
+    require_human(&principal, "human workspace admin required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let installation_id = path_uuid(&installation, "invalid installation id")?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<Vec<IngressLogRow>> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(channel_id) =
+                    load_installation_channel_id(conn, workspace_id, installation_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                };
+                let receipt_channel_visible =
+                    channel_accepts_installation_by(conn, workspace_id, channel_id, member_id)
+                        .await?;
+                if !receipt_channel_visible {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
+                Ok(Ok(list_ingress_logs(
+                    conn,
+                    workspace_id,
+                    installation_id,
+                    RECEIPT_LOG_LIMIT,
+                )
+                .await?))
+            })
+        })
+        .await;
+
+    let rows = settle_db("webhooks.list_receipts", outcome)?;
+    Ok(Json(WebhookReceiptListResponse {
+        receipts: rows.into_iter().map(receipt_dto).collect(),
+    }))
+}
+
 /// `GET /v1/workspaces/{ws}/messages/{id}/webhook-payload` (#6711).
 ///
 /// Returns the redacted raw JSON payload stored for a `raw_json` webhook
@@ -857,5 +915,51 @@ mod tests {
                 "must reject: {bad}"
             );
         }
+    }
+
+    #[test]
+    fn receipt_dto_exposes_only_five_metadata_fields_and_zero_body_or_secrets() {
+        let allowed = [
+            "receivedAtMs",
+            "outcome",
+            "bodyBytes",
+            "redactedCount",
+            "signalId",
+        ];
+        let without_signal = serde_json::to_value(WebhookReceiptListResponse {
+            receipts: vec![receipt_dto(IngressLogRow {
+                received_at: chrono::DateTime::from_timestamp_millis(1_700_000_000_123).unwrap(),
+                outcome: momo_webhook::ReceiptOutcome::Paused,
+                body_bytes: 42,
+                redacted_count: 0,
+                signal_id: None,
+            })],
+        })
+        .expect("serialize");
+        let row = without_signal["receipts"][0].as_object().expect("object");
+        assert!(row.keys().all(|k| allowed.contains(&k.as_str())), "{row:?}");
+        assert_eq!(row.len(), 4);
+        assert!(row.get("signalId").is_none());
+        for forbidden in ["body", "payload", "headers", "token", "url", "secret"] {
+            assert!(row.get(forbidden).is_none(), "forbidden {forbidden}");
+        }
+
+        let sig = Uuid::from_u128(0x7740);
+        let with_signal = serde_json::to_value(receipt_dto(IngressLogRow {
+            received_at: chrono::DateTime::from_timestamp_millis(1_700_000_000_456).unwrap(),
+            outcome: momo_webhook::ReceiptOutcome::Accepted,
+            body_bytes: 128,
+            redacted_count: 2,
+            signal_id: Some(sig),
+        }))
+        .expect("serialize");
+        let obj = with_signal.as_object().expect("object");
+        assert!(obj.keys().all(|k| allowed.contains(&k.as_str())), "{obj:?}");
+        assert_eq!(obj.len(), 5);
+        assert_eq!(obj["receivedAtMs"], 1_700_000_000_456_i64);
+        assert_eq!(obj["outcome"], "accepted");
+        assert_eq!(obj["bodyBytes"], 128);
+        assert_eq!(obj["redactedCount"], 2);
+        assert_eq!(obj["signalId"], sig.to_string());
     }
 }
