@@ -1378,3 +1378,178 @@ async fn acc5_runtime_roles_momo_app_momo_notifier_and_momo_relay_enforce_same_g
     assert_eq!(subscriber.received.load(Ordering::SeqCst), 2);
     assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
 }
+
+async fn send_with_switch(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    rows: &[(Uuid, &str, Value)],
+) -> Vec<Uuid> {
+    let mut tx = su.begin().await.unwrap();
+    sqlx::query("SET LOCAL app.event_subscription_channel_scope_enabled = 'true'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let mut ids = Vec::new();
+    for (ch, body, props) in rows {
+        let seq: i64 = sqlx::query_scalar("UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1 RETURNING last_seq").bind(ch).fetch_one(&mut *tx).await.unwrap();
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO message (id,workspace_id,channel_id,seq,hlc_ts,author_member_id,type,body,props) VALUES ($1,$2,$3,$4,$5,$6,'text',$7,$8)")
+            .bind(id).bind(ws.workspace).bind(ch).bind(seq).bind(chrono::Utc::now().timestamp_millis()).bind(ws.owner).bind(body).bind(props).execute(&mut *tx).await.unwrap();
+        ids.push(id);
+    }
+    tx.commit().await.unwrap();
+    ids
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #7719 migration + bootstrap_roles.sql"]
+async fn acc_channel_scope_filtering_switch_conversion_and_rls() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let ws = seed_workspace(&su, "chscope").await;
+    let (ws_sub, ws_rx) = install_subscription(&su, &ws, &["mention"]).await;
+    let (ch_sub, ch_rx) = install_subscription(&su, &ws, &["mention"]).await;
+    let pub_a = seed_channel(&su, &ws, "public", Some("cs-a"), None, false, &[ws.owner]).await;
+    let pub_b = seed_channel(&su, &ws, "public", Some("cs-b"), None, false, &[ws.owner]).await;
+    let pub_c = seed_channel(&su, &ws, "public", Some("cs-c"), None, false, &[ws.owner]).await;
+    let mut selected = vec![pub_a, pub_b];
+    selected.sort();
+    sqlx::query("UPDATE event_subscription SET scope='channels', channel_ids=$2 WHERE id=$1")
+        .bind(ch_sub)
+        .bind(&selected)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // Switch OFF: channel sub enqueues 0 while workspace sub keeps working.
+    insert_mention_direct(&su, &ws, pub_a, "switch-off", json!({})).await;
+    assert_eq!(
+        (
+            outbox_rows(&su, ch_sub).await.len(),
+            outbox_rows(&su, ws_sub).await.len()
+        ),
+        (0, 1)
+    );
+    let _ = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(ws_rx.received.load(Ordering::SeqCst), 1);
+
+    // Switch ON: 2 selected channels deliver 1 each, unselected pub_c 0, connector-marked 0.
+    let clean = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+    let marked = json!({"mention_member_ids": [ws.peer_a.to_string()], "appsUsed": [{"pluginId": "gmail", "tool": "read", "calls": 1}]});
+    let sent = send_with_switch(
+        &su,
+        &ws,
+        &[
+            (pub_a, "sel-a", clean.clone()),
+            (pub_b, "sel-b", clean.clone()),
+            (pub_c, "unsel-c", clean.clone()),
+            (pub_a, "conn-a", marked),
+        ],
+    )
+    .await;
+    assert_eq!(
+        (
+            outbox_rows(&su, ch_sub).await.len(),
+            outbox_rows(&su, ws_sub).await.len()
+        ),
+        (2, 4)
+    );
+    let mut cfg = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_channel_subscriptions_enabled(true);
+    cfg.allow_development_http = true;
+    let on_sender = WebhookSender::new(momo_relay_pool().await, LoopbackTransport, cfg);
+    let _ = on_sender.drain_to_empty().await;
+    assert_eq!(
+        (
+            ch_rx.received.load(Ordering::SeqCst),
+            ws_rx.received.load(Ordering::SeqCst)
+        ),
+        (2, 4)
+    );
+    let got_ids: Vec<String> = ch_rx
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, _, e)| e["data"]["message_id"].as_str().unwrap().into())
+        .collect();
+    assert_eq!(got_ids, vec![sent[0].to_string(), sent[1].to_string()]);
+
+    // Enqueue pending rows, then convert pub_a -> private and pub_b -> archived: 0 new, 0 pending, 0 redelivery, 0 forged unselected.
+    let pre = send_with_switch(
+        &su,
+        &ws,
+        &[
+            (pub_a, "pre-a", clean.clone()),
+            (pub_b, "pre-b", clean.clone()),
+        ],
+    )
+    .await;
+    sqlx::query(
+        "UPDATE channel SET kind='private', browse_listed=false, is_default=false WHERE id=$1",
+    )
+    .bind(pub_a)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE channel SET archived_at=now() WHERE id=$1")
+        .bind(pub_b)
+        .execute(&su)
+        .await
+        .unwrap();
+    let before = outbox_rows(&su, ch_sub).await.len();
+    let _ = send_with_switch(
+        &su,
+        &ws,
+        &[(pub_a, "post-a", clean.clone()), (pub_b, "post-b", clean)],
+    )
+    .await;
+    assert_eq!(outbox_rows(&su, ch_sub).await.len(), before);
+    for (ch, msg, redel) in [(pub_a, pre[0], Some(1i64)), (pub_c, sent[2], None)] {
+        sqlx::query("INSERT INTO outbox (workspace_id,kind,method,payload,partition_key) VALUES ($1,'webhook_delivery','post',$2,$3)")
+            .bind(ws.workspace).bind(json!({"schema":"momo.webhook_delivery.v1","subscription_id":ch_sub,"redelivery_of":redel,"event":{"schema":"momo.event.v0","id":msg,"kind":"mention","workspace_id":ws.workspace,"occurred_at":"2026-12-20T00:00:00Z","data":{"message_id":msg,"channel_id":ch}}}))
+            .bind(ch_sub).execute(&su).await.unwrap();
+    }
+    let _ = on_sender.drain_to_empty().await;
+    assert_eq!(ch_rx.received.load(Ordering::SeqCst), 2);
+
+    // RLS + CHECK on new columns.
+    let app = momo_app_pool().await;
+    for (tenant, expected) in [
+        (ws.workspace, Some(("channels".to_string(), selected))),
+        (Uuid::new_v4(), None),
+    ] {
+        let got: Option<(String, Vec<Uuid>)> = with_tenant_tx(&app, tenant, move |conn| {
+            Box::pin(async move {
+                Ok(
+                    sqlx::query_as("SELECT scope, channel_ids FROM event_subscription WHERE id=$1")
+                        .bind(ch_sub)
+                        .fetch_optional(conn)
+                        .await?,
+                )
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(got, expected);
+    }
+    for sql in [
+        "UPDATE event_subscription SET scope='dm' WHERE id=$1",
+        "UPDATE event_subscription SET scope='channels', channel_ids='{}'::uuid[] WHERE id=$1",
+    ] {
+        assert_eq!(
+            sqlx::query(sql)
+                .bind(ch_sub)
+                .execute(&su)
+                .await
+                .unwrap_err()
+                .as_database_error()
+                .unwrap()
+                .code()
+                .as_deref(),
+            Some("23514")
+        );
+    }
+}

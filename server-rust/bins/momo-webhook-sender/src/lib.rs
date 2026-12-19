@@ -387,6 +387,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
             return Settlement::Skipped;
         }
+        if target.channel_scoped && !self.config.channel_subscriptions_enabled {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done("channel subscriptions disabled".to_string()),
+                    Settlement::Skipped,
+                )
+                .await;
+        }
         if target.format.seals_url() && !self.config.adapters_enabled {
             return self
                 .settle_without_send(
@@ -446,7 +457,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
             // (2/2): re-query Postgres through the single canonical predicate so a
             // channel that turned private/archived or a message that became
             // connector-marked/deleted while queued is never sent.
-            match self.check_delivery_eligibility(&scope).await {
+            match self.check_delivery_eligibility(&scope, target.id).await {
                 Ok(true) => {}
                 Ok(false) => {
                     return self
@@ -1000,9 +1011,10 @@ impl<T: WebhookTransport> WebhookSender<T> {
     async fn check_delivery_eligibility(
         &self,
         scope: &DeliveryEventScope,
+        subscription_id: Uuid,
     ) -> Result<bool, momo_db::DbError> {
         let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
-        momo_webhook::is_delivery_eligible(&mut conn, scope).await
+        momo_webhook::is_delivery_eligible(&mut conn, scope, subscription_id).await
     }
 
     async fn record_audit(
@@ -1590,7 +1602,7 @@ mod tests {
             .find("momo_webhook::extract_delivery_event_scope(")
             .expect("scope extraction must stay in process()");
         let check_pos = source
-            .find("self.check_delivery_eligibility(&scope)")
+            .find("self.check_delivery_eligibility(&scope, target.id)")
             .expect("DB eligibility double-check must stay in process()");
         let deliver_pos = source
             .find(".deliver_with(&url,")

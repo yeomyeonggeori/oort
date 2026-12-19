@@ -15784,10 +15784,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreatedEventSubscriptionResponse"
         "400":
-          description: Invalid event kinds or unsafe/unresolvable destination.
+          description: Invalid event kinds, scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel` — private, DM, group DM, archived, or foreign workspace), or unsafe/unresolvable destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`) or workspace 20-subscription cap reached (`event_subscription_limit_reached`).
         "429": {$ref: "#/components/responses/RateLimited"}
 
   /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}:
@@ -15821,12 +15823,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/EventSubscriptionResponse"
         "400":
-          description: Empty/invalid update or unsafe destination.
+          description: Empty/invalid update, invalid scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel`), or unsafe destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
         "404":
           description: Subscription not found in this workspace.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`).
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [event-subscriptions]
@@ -34359,16 +34363,23 @@ components:
       enum: [oort, slack, discord]
       default: oort
 
+    EventSubscriptionScope:
+      type: string
+      enum: [workspace, channels]
+      default: workspace
+
     EventSubscription:
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, format, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, scope, channelIds, url, eventKinds, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
         url:
           type: string
           maxLength: 2048
@@ -34412,6 +34423,8 @@ components:
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean, default: true}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     UpdateEventSubscriptionRequest:
       type: object
@@ -34425,6 +34438,8 @@ components:
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     EventSubscriptionDelivery:
       type: object

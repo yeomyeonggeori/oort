@@ -2953,10 +2953,12 @@
               schema:
                 $ref: "#/components/schemas/CreatedEventSubscriptionResponse"
         "400":
-          description: Invalid event kinds or unsafe/unresolvable destination.
+          description: Invalid event kinds, scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel` — private, DM, group DM, archived, or foreign workspace), or unsafe/unresolvable destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`) or workspace 20-subscription cap reached (`event_subscription_limit_reached`).
         "429": {$ref: "#/components/responses/RateLimited"}
 
   /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}:
@@ -2990,12 +2992,14 @@
               schema:
                 $ref: "#/components/schemas/EventSubscriptionResponse"
         "400":
-          description: Empty/invalid update or unsafe destination.
+          description: Empty/invalid update, invalid scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel`), or unsafe destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
         "404":
           description: Subscription not found in this workspace.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`).
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [event-subscriptions]
