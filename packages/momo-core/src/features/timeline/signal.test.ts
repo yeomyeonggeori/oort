@@ -11,16 +11,20 @@ import { workItemFromWire } from "../workItems/model";
 import { bubbleLayout } from "./bubbleLayout";
 import { startsAuthorGroup } from "./model";
 import {
+  applySignalControlResult,
   canControlSignal,
   canViewSignalRawPayload,
   containsSignalRawMarker,
   formatSignalSummary,
   hasSignalRawPayload,
   isSignalRawPayloadExpired,
+  lookupSignalState,
   parseSignalMessage,
   parseSignalRawPayload,
+  parseSignalStateSnapshot,
   resolveEffectiveSignalStatus,
   resolveSignalGroupRootId,
+  resolveSignalState,
   resolveSignalStatusLine,
   resolveSignalViewerMembership,
   safeSignalSourceUrl,
@@ -991,6 +995,115 @@ describe("signal message model (#7468 wh-U1)", () => {
       expect(digest!.body).toContain("결제 지연 요약");
       expect(containsSignalRawMarker(digest)).toBe(false);
       expect(JSON.stringify(digest)).not.toContain("SECRET_RAW_ONLY_MARKER");
+    });
+
+    it("parses separate signal_state snapshots and enforces server verification on control outcomes", () => {
+      const base = parseSignalStateSnapshot({
+        status: "working",
+        status_origin: "server",
+        agent_member_id: "m-agent",
+        agent_name: "신호봇",
+        assignee_member_id: "m-human",
+        assignee_name: "김담당",
+      });
+      expect(base).not.toBeNull();
+      expect(parseSignalStateSnapshot({ status: "bogus" })).toBeNull();
+      expect(parseSignalStateSnapshot(null)).toBeNull();
+
+      // External signal_state map lookup matches by signalId or messageId (case-insensitive)
+      const workOpened = parseSignalStateSnapshot({
+        status: "work_opened",
+        status_origin: "server",
+        work_item_number: 42,
+        work_item_verified_by_server: true,
+        assignee_member_id: "m-human",
+        assignee_name: "김담당",
+      })!;
+      const states = new Map<string, SignalStateSnapshot>([["SIG-UPPER-1", workOpened]]);
+      expect(lookupSignalState(states, "sig-upper-1", "m-1")).toBe(workOpened);
+      expect(resolveSignalState(base!, workOpened)).toBe(workOpened);
+      expect(resolveSignalState(base!, null)).toBe(base);
+
+      // Void handler preserves current state without fabricating optimistic success
+      expect(applySignalControlResult(base!, "pause", undefined)).toEqual({
+        ok: true,
+        state: base!,
+      });
+      // Explicit null is rejected
+      expect(applySignalControlResult(base!, "pause", null)).toEqual({
+        ok: false,
+        state: base!,
+      });
+
+      // Server-confirmed pause / takeOver / revert succeed
+      const pausedServer = parseSignalStateSnapshot({
+        status: "paused",
+        status_origin: "server",
+        pause_kind: "automation_paused",
+      })!;
+      expect(applySignalControlResult(base!, "pause", pausedServer)).toEqual({
+        ok: true,
+        state: pausedServer,
+      });
+      const handedOffServer = parseSignalStateSnapshot({
+        status: "handed_off",
+        status_origin: "server",
+        assignee_name: "김담당",
+      })!;
+      expect(applySignalControlResult(base!, "takeOver", handedOffServer)).toEqual({
+        ok: true,
+        state: handedOffServer,
+      });
+      const dismissed = parseSignalStateSnapshot({
+        status: "dismissed",
+        status_origin: "agent_report",
+        dismiss_kind: "not_a_task",
+        decision_reversible: true,
+      })!;
+      const revertedServer = parseSignalStateSnapshot({
+        status: "triaging",
+        status_origin: "server",
+        agent_name: "신호봇",
+      })!;
+      expect(applySignalControlResult(dismissed, "revert", revertedServer)).toEqual({
+        ok: true,
+        state: revertedServer,
+      });
+
+      // Unverified or mismatched post-action states MUST be rejected (never shown as success)
+      const spoofedPause = parseSignalStateSnapshot({
+        status: "paused",
+        status_origin: "agent_report",
+        pause_kind: "automation_paused",
+      })!;
+      expect(applySignalControlResult(base!, "pause", spoofedPause)).toEqual({
+        ok: false,
+        state: base!,
+      });
+      const wrongStatusOnPause = parseSignalStateSnapshot({
+        status: "working",
+        status_origin: "server",
+      })!;
+      expect(applySignalControlResult(base!, "pause", wrongStatusOnPause)).toEqual({
+        ok: false,
+        state: base!,
+      });
+      const wrongStatusOnTakeOver = parseSignalStateSnapshot({
+        status: "paused",
+        status_origin: "server",
+      })!;
+      expect(applySignalControlResult(base!, "takeOver", wrongStatusOnTakeOver)).toEqual({
+        ok: false,
+        state: base!,
+      });
+      const stillDismissedOnRevert = parseSignalStateSnapshot({
+        status: "dismissed",
+        status_origin: "server",
+      })!;
+      expect(applySignalControlResult(dismissed, "revert", stillDismissedOnRevert)).toEqual({
+        ok: false,
+        state: dismissed,
+      });
     });
   });
 });

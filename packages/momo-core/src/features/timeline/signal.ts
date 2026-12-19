@@ -262,6 +262,107 @@ function parseStateSnapshot(raw: unknown): SignalStateSnapshot {
 }
 
 /**
+ * Parses a standalone server `signal_state` snapshot (ADR-0235 D1 · D5).
+ * Returns `null` when `raw` is not an object or lacks a recognized `status`.
+ */
+export function parseSignalStateSnapshot(raw: unknown): SignalStateSnapshot | null {
+  const obj = record(raw);
+  if (obj === null) return null;
+  if (parseSignalStatus(obj.status) === null) return null;
+  return parseStateSnapshot(obj);
+}
+
+/**
+ * Resolves the active state snapshot for an immutable signal message by overlaying
+ * a separate server `signal_state` projection when supplied (ADR-0235 D1).
+ */
+export function resolveSignalState(
+  base: SignalStateSnapshot,
+  externalState?: SignalStateSnapshot | null
+): SignalStateSnapshot {
+  return externalState ?? base;
+}
+
+/**
+ * Looks up an external `signal_state` snapshot by `signalId` or `messageId`
+ * (tolerating UUID case differences across REST/realtime sources).
+ */
+export function lookupSignalState(
+  states: ReadonlyMap<string, SignalStateSnapshot> | null | undefined,
+  signalId: string,
+  messageId: string
+): SignalStateSnapshot | undefined {
+  if (!states || states.size === 0) return undefined;
+  const direct =
+    states.get(signalId) ??
+    states.get(messageId) ??
+    states.get(signalId.toLowerCase()) ??
+    states.get(messageId.toLowerCase());
+  if (direct !== undefined) return direct;
+  for (const [key, value] of states) {
+    if (uuidEq(key, signalId) || uuidEq(key, messageId)) return value;
+  }
+  return undefined;
+}
+
+/**
+ * Convenience lookup from a channel/thread message and an external `signal_state` map.
+ * Returns `undefined` immediately for non-signal messages or empty maps.
+ */
+export function lookupMessageSignalState(
+  message: Pick<Message, "id" | "props" | "state">,
+  states: ReadonlyMap<string, SignalStateSnapshot> | null | undefined
+): SignalStateSnapshot | undefined {
+  if (!states || states.size === 0) return undefined;
+  const sig = parseSignalMessage(message);
+  if (sig === null) return undefined;
+  return lookupSignalState(states, sig.id, message.id);
+}
+
+export type SignalControlAction = "pause" | "takeOver" | "revert";
+
+/**
+ * Validates the server-confirmed state returned by a signal control action
+ * (`pause` / `takeOver` / `revert`, ADR-0235 D5).
+ *
+ * Security invariant:
+ *   - Never synthesizes an optimistic local state transition when the handler
+ *     returns `undefined` (void).
+ *   - Rejects (`ok: false`, preserving `current`) any `null`, non-server origin,
+ *     unverified status claim, or mismatched post-action status so a refused or
+ *     spoofed response NEVER appears as a successful transition.
+ */
+export function applySignalControlResult(
+  current: SignalStateSnapshot,
+  action: SignalControlAction,
+  result: SignalStateSnapshot | null | undefined | void
+): { ok: boolean; state: SignalStateSnapshot } {
+  if (result === undefined) {
+    return { ok: true, state: current };
+  }
+  if (result === null) {
+    return { ok: false, state: current };
+  }
+  if (result.statusOrigin !== "server") {
+    return { ok: false, state: current };
+  }
+  const effective = resolveEffectiveSignalStatus(result);
+  if (effective !== result.status) {
+    return { ok: false, state: current };
+  }
+  if (action === "pause" && effective !== "paused") {
+    return { ok: false, state: current };
+  }
+  if (action === "takeOver" && effective !== "handed_off") {
+    return { ok: false, state: current };
+  }
+  if (action === "revert" && effective === "dismissed") {
+    return { ok: false, state: current };
+  }
+  return { ok: true, state: result };
+}
+
+/**
  * Parses a server-owned inbound signal from either:
  *   1. ADR-0235 D1 `props.signal` envelope (`v: 1`, `trust: "external"`), or
  *   2. Live engine `webhook_ingress.rs` server-owned provenance (`props.source === "external_webhook"`

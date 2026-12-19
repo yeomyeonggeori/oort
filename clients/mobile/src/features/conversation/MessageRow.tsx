@@ -19,11 +19,15 @@ import {
 } from '@momo/core/lib/api';
 import {messageMayHaveUnfurls, type MessageUnfurl} from '@momo/core/features/timeline/unfurl';
 import {
+  applySignalControlResult,
   formatSignalSummary,
   parseSignalMessage,
+  resolveSignalState,
   resolveSignalStatusLine,
   resolveSignalViewerMembership,
   signalAvailableActions,
+  type SignalControlAction,
+  type SignalStateSnapshot,
 } from '@momo/core/features/timeline/signal';
 import {
   dayDividerLabel,
@@ -2575,9 +2579,9 @@ export interface MessageRowActions {
    */
   onRepropose?: (draft: string) => boolean;
   /** 신호 글 조작 핸들러 (ADR-0235 D5, #7468). */
-  onPauseSignal?: (signalId: string) => Promise<void> | void;
-  onTakeOverSignal?: (signalId: string) => Promise<void> | void;
-  onRevertSignalDecision?: (signalId: string) => Promise<void> | void;
+  onPauseSignal?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
+  onTakeOverSignal?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
+  onRevertSignalDecision?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
 }
 
 export interface MessageRowProps {
@@ -2606,6 +2610,11 @@ export interface MessageRowProps {
   pinned?: boolean;
   /** This paused-agent notice stands in for N of them (core folded the rest). */
   pausedRepeat?: number;
+  /**
+   * 이 행에 적용할 서버 확인 `signal_state` 스냅샷 (ADR-0235 D1, #7468).
+   * 원글은 불변이므로 바뀐 상태가 별도로 전달될 때 행의 상태 한 줄·조작 자격만 갱신한다.
+   */
+  signalState?: SignalStateSnapshot;
   /**
    * 이 묘비가 자기를 포함해 **몇 개의 삭제된 메시지를 대신하는가** (2 이상, 감사 M-1).
    *
@@ -2848,6 +2857,7 @@ function MessageRowInner({
   requestThinking,
   registerRowNode,
   standby,
+  signalState,
 }: MessageRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
@@ -3553,23 +3563,45 @@ function MessageRowInner({
   ]);
 
   const signal = useMemo(() => parseSignalMessage(message), [message]);
+  const signalScopeKey = `${actions?.workspaceId ?? ''}|${message.channelId}|${message.id}|${signal?.id ?? ''}|${actions?.myMemberId ?? ''}`;
+  const signalScopeRef = useRef(signalScopeKey);
+  signalScopeRef.current = signalScopeKey;
+  const [signalStateOverride, setSignalStateOverride] = useState<{
+    scope: string;
+    state: SignalStateSnapshot;
+  } | null>(null);
+  useEffect(() => {
+    setSignalStateOverride(null);
+  }, [signalScopeKey, signalState]);
+  const effectiveSignalState = useMemo(
+    () =>
+      signal === null
+        ? null
+        : resolveSignalState(
+            signal.state,
+            (signalStateOverride !== null && signalStateOverride.scope === signalScopeKey
+              ? signalStateOverride.state
+              : null) ?? signalState,
+          ),
+    [signal, signalStateOverride, signalScopeKey, signalState],
+  );
   const signalSummary = useMemo(
     () => (signal === null ? null : formatSignalSummary(formatMessage, message.body, signal.addressLabel)),
     [signal, formatMessage, message.body],
   );
   const signalStatusLine = useMemo(() => {
-    if (signal === null) return null;
-    const agentMember = signal.state.agentMemberId
-      ? memberFor(directory, signal.state.agentMemberId)
+    if (signal === null || effectiveSignalState === null) return null;
+    const agentMember = effectiveSignalState.agentMemberId
+      ? memberFor(directory, effectiveSignalState.agentMemberId)
       : null;
-    const assigneeMember = signal.state.assigneeMemberId
-      ? memberFor(directory, signal.state.assigneeMemberId)
+    const assigneeMember = effectiveSignalState.assigneeMemberId
+      ? memberFor(directory, effectiveSignalState.assigneeMemberId)
       : null;
-    return resolveSignalStatusLine(formatMessage, signal.state, {
-      agentName: agentMember?.displayName ?? signal.state.agentName,
-      assigneeName: assigneeMember?.displayName ?? signal.state.assigneeName,
+    return resolveSignalStatusLine(formatMessage, effectiveSignalState, {
+      agentName: agentMember?.displayName ?? effectiveSignalState.agentName,
+      assigneeName: assigneeMember?.displayName ?? effectiveSignalState.assigneeName,
     });
-  }, [signal, directory, formatMessage]);
+  }, [signal, effectiveSignalState, directory, formatMessage]);
 
   const authorLabel =
     signal !== null
@@ -4511,7 +4543,7 @@ function MessageRowInner({
             setEditing(true);
           }}
           signalSheetActions={
-            signal !== null && !deleted
+            signal !== null && effectiveSignalState !== null && !deleted
               ? (() => {
                   const viewer = memberFor(directory, actions.myMemberId);
                   const membership = resolveSignalViewerMembership({
@@ -4519,7 +4551,7 @@ function MessageRowInner({
                     channelId: message.channelId,
                     viewerMember: viewer,
                   });
-                  const sigActions = signalAvailableActions(signal.state, {
+                  const sigActions = signalAvailableActions(effectiveSignalState, {
                     viewerMemberId: membership.viewerMemberId,
                     viewerRole: membership.viewerRole,
                     viewerIsAgent: membership.viewerIsAgent,
@@ -4528,17 +4560,33 @@ function MessageRowInner({
                     workspaceId: actions.workspaceId,
                     viewerWorkspaceId: membership.viewerWorkspaceId,
                     isChannelActiveMember: membership.isChannelActiveMember,
-                    assignedHumanId: signal.state.assigneeMemberId,
+                    assignedHumanId: effectiveSignalState.assigneeMemberId,
                   });
                   const runMobileSignalAction = (
-                    fn: (signalId: string) => Promise<void> | void,
+                    kind: SignalControlAction,
+                    fn: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void,
                   ) => {
+                    const scopeAtStart = signalScopeKey;
+                    const stateAtStart = effectiveSignalState;
                     setSheetOpen(false);
                     setRowError(null);
                     void Promise.resolve()
                       .then(() => fn(signal.id))
+                      .then((returned) => {
+                        if (signalScopeRef.current !== scopeAtStart) return;
+                        const outcome = applySignalControlResult(stateAtStart, kind, returned);
+                        if (!outcome.ok) {
+                          setRowError(formatMessage('timeline.signal.actionFailed'));
+                          return;
+                        }
+                        if (returned !== undefined) {
+                          setSignalStateOverride({scope: scopeAtStart, state: outcome.state});
+                        }
+                      })
                       .catch(() => {
-                        setRowError(formatMessage('timeline.signal.actionFailed'));
+                        if (signalScopeRef.current === scopeAtStart) {
+                          setRowError(formatMessage('timeline.signal.actionFailed'));
+                        }
                       });
                   };
                   const canPause = sigActions.canPause && actions.onPauseSignal !== undefined;
@@ -4551,13 +4599,13 @@ function MessageRowInner({
                     canRevertDecision,
                     earlierSignalMessageId: sigActions.earlierSignalMessageId,
                     onPause: canPause
-                      ? () => runMobileSignalAction(actions.onPauseSignal!)
+                      ? () => runMobileSignalAction('pause', actions.onPauseSignal!)
                       : undefined,
                     onTakeOver: canTakeOver
-                      ? () => runMobileSignalAction(actions.onTakeOverSignal!)
+                      ? () => runMobileSignalAction('takeOver', actions.onTakeOverSignal!)
                       : undefined,
                     onRevertDecision: canRevertDecision
-                      ? () => runMobileSignalAction(actions.onRevertSignalDecision!)
+                      ? () => runMobileSignalAction('revert', actions.onRevertSignalDecision!)
                       : undefined,
                     onJumpToEarlierSignal:
                       sigActions.earlierSignalMessageId !== null && actions.onOpenMessage
@@ -4728,6 +4776,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestThinking: true,
   registerRowNode: true,
   standby: true,
+  signalState: true,
 };
 
 /**
@@ -4826,7 +4875,9 @@ export function sameMessageRowProps(
     // 가지 못한다.
     a.registerRowNode === b.registerRowNode &&
     // #4455 r3 H3. 대기에서 드러남으로 바뀔 때 이 행이 다시 그려져야 한다 — 빠지면 서버 사본이 투명한 채 남는다.
-    a.standby === b.standby
+    a.standby === b.standby &&
+    // #7468 (ADR-0235 D1). 원글은 불변이고 서버 신호 상태만 바뀔 때 해당 행을 다시 그린다.
+    a.signalState === b.signalState
   );
 }
 

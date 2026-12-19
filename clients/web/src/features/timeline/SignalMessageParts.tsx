@@ -6,14 +6,17 @@ import { isDesktop } from "@/lib/tauri";
 import { uuidEq, type MembershipRole } from "@momo/core/lib/api";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import {
+  applySignalControlResult,
   canViewSignalRawPayload,
   formatSignalSummary,
   hasSignalRawPayload,
   isSignalRawPayloadExpired,
+  resolveSignalState,
   resolveSignalStatusLine,
   signalAvailableActions,
   type SignalMessageInfo,
   type SignalRawPayloadView,
+  type SignalStateSnapshot,
 } from "@momo/core/features/timeline/signal";
 import { fetchSignalRawPayload } from "@momo/core/features/timeline/signalApi";
 import { MESSAGE_BODY_CLASS } from "./MessageBody";
@@ -43,12 +46,20 @@ export interface SignalRowHandlers {
   viewerWorkspaceId?: string | null;
   /** Must be explicitly true (verified active human member of this channel) to open raw payload viewing. */
   isChannelActiveMember?: boolean;
+  /** Optional separate server `signal_state` snapshot overriding immutable message props (ADR-0235 D1). */
+  signalState?: SignalStateSnapshot | null;
   onJumpToMessage?: (messageId: string) => void;
-  onPauseSignal?: (signalId: string) => Promise<void> | void;
-  onTakeOverSignal?: (signalId: string) => Promise<void> | void;
-  onRevertSignalDecision?: (signalId: string) => Promise<void> | void;
+  onPauseSignal?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
+  onTakeOverSignal?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
+  onRevertSignalDecision?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
   onLoadSignalRaw?: (signalId: string) => Promise<SignalRawPayloadView>;
 }
+
+/** Host-supplied signal callbacks forwarded through Timeline and ThreadPanel. */
+export type HostSignalHandlers = Pick<
+  SignalRowHandlers,
+  "onPauseSignal" | "onTakeOverSignal" | "onRevertSignalDecision" | "onLoadSignalRaw"
+>;
 
 const BADGE_CLASS =
   "inline-flex shrink-0 items-center gap-1 rounded-sm border border-line bg-surface-subtle px-1.5 py-0.5 text-meta font-medium text-ink-muted break-keep";
@@ -109,6 +120,11 @@ interface ScopedActionError {
   message: string;
 }
 
+interface ScopedSignalState {
+  scope: string;
+  state: SignalStateSnapshot;
+}
+
 function emptyRawState(scope: string): ScopedRawState {
   return { scope, open: false, loading: false, error: null, data: null };
 }
@@ -143,21 +159,28 @@ export function SignalStatusStrip({
   const scopeKey = `${handlers?.workspaceId ?? ""}|${channelId}|${messageId}|${signal.id}|${handlers?.viewerMemberId ?? ""}`;
   const [busyAction, setBusyAction] = useState<"pause" | "takeOver" | "revert" | null>(null);
   const [actionErrorState, setActionErrorState] = useState<ScopedActionError | null>(null);
+  const [stateOverride, setStateOverride] = useState<ScopedSignalState | null>(null);
   const [rawState, setRawState] = useState<ScopedRawState>(() => emptyRawState(scopeKey));
 
-  const agentMember = signal.state.agentMemberId
-    ? memberFor(directory, signal.state.agentMemberId)
+  const effectiveState = resolveSignalState(
+    signal.state,
+    (stateOverride !== null && stateOverride.scope === scopeKey ? stateOverride.state : null) ??
+      handlers?.signalState
+  );
+
+  const agentMember = effectiveState.agentMemberId
+    ? memberFor(directory, effectiveState.agentMemberId)
     : null;
-  const assigneeMember = signal.state.assigneeMemberId
-    ? memberFor(directory, signal.state.assigneeMemberId)
+  const assigneeMember = effectiveState.assigneeMemberId
+    ? memberFor(directory, effectiveState.assigneeMemberId)
     : null;
 
-  const resolved = resolveSignalStatusLine(formatMessage, signal.state, {
-    agentName: agentMember?.displayName ?? signal.state.agentName,
-    assigneeName: assigneeMember?.displayName ?? signal.state.assigneeName,
+  const resolved = resolveSignalStatusLine(formatMessage, effectiveState, {
+    agentName: agentMember?.displayName ?? effectiveState.agentName,
+    assigneeName: assigneeMember?.displayName ?? effectiveState.assigneeName,
   });
 
-  const actions = signalAvailableActions(signal.state, {
+  const actions = signalAvailableActions(effectiveState, {
     viewerMemberId: handlers?.viewerMemberId,
     viewerRole: handlers?.viewerRole,
     viewerIsAgent: handlers?.viewerIsAgent,
@@ -166,7 +189,7 @@ export function SignalStatusStrip({
     workspaceId: handlers?.workspaceId,
     viewerWorkspaceId: handlers?.viewerWorkspaceId,
     isChannelActiveMember: handlers?.isChannelActiveMember,
-    assignedHumanId: signal.state.assigneeMemberId,
+    assignedHumanId: effectiveState.assigneeMemberId,
   });
 
   // Only render a control when BOTH authorized AND a verified host handler is wired.
@@ -195,6 +218,10 @@ export function SignalStatusStrip({
   canViewRawRef.current = canViewRaw;
   const requestSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setStateOverride(null);
+  }, [scopeKey, handlers?.signalState]);
 
   useEffect(() => {
     abortRef.current?.abort();
@@ -241,10 +268,23 @@ export function SignalStatusStrip({
           : handlers?.onRevertSignalDecision;
     if (!handler) return;
     const scopeAtStart = scopeKey;
+    const stateAtStart = effectiveState;
     setBusyAction(kind);
     setActionErrorState(null);
     try {
-      await handler(signal.id);
+      const returned = await handler(signal.id);
+      if (activeScopeRef.current !== scopeAtStart) return;
+      const outcome = applySignalControlResult(stateAtStart, kind, returned);
+      if (!outcome.ok) {
+        setActionErrorState({
+          scope: scopeAtStart,
+          message: formatMessage("timeline.signal.actionFailed"),
+        });
+        return;
+      }
+      if (returned !== undefined) {
+        setStateOverride({ scope: scopeAtStart, state: outcome.state });
+      }
     } catch {
       if (activeScopeRef.current === scopeAtStart) {
         setActionErrorState({

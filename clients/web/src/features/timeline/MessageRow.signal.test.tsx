@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // #7468 (wh-U1 · ADR-0235 D1 · D3 · D5 · D7 · D10): 신호 글 출처 · 평문 요약 · 13상태 · 조작 · 가려진 원문 보기.
 
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, forwardRef, useImperativeHandle, type ReactElement, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, type Message, type RosterMember } from "@momo/core/lib/api";
+import { parseSignalStateSnapshot, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
 import type { MessageUnfurl } from "@momo/core/features/timeline/unfurl";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { WorkItem } from "@momo/core/features/workItems/model";
@@ -21,6 +22,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { MessageRow } from "./MessageRow";
 import type { SignalRowHandlers } from "./SignalMessageParts";
 import { ThreadPanel } from "./ThreadPanel";
+import { Timeline } from "./Timeline";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
@@ -31,6 +33,24 @@ const AGENT_ID = "00000000-0000-7000-8000-000000000201";
 
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
 vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
+vi.mock("react-virtuoso", () => ({
+  Virtuoso: forwardRef(function MockVirtuoso(
+    props: {
+      data: { kind: string; key: string }[];
+      itemContent: (index: number, item: { kind: string; key: string }) => ReactElement;
+    },
+    ref: Ref<{ scrollToIndex: (opts: unknown) => void }>
+  ) {
+    useImperativeHandle(ref, () => ({ scrollToIndex: () => undefined }));
+    return createElement(
+      "div",
+      { "data-testid": "timeline-virtuoso" },
+      props.data.map((item, index) =>
+        createElement("div", { key: item.key }, props.itemContent(index, item))
+      )
+    );
+  }),
+}));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let mountedRoot: Root | null = null;
@@ -1008,5 +1028,286 @@ describe("MessageRow signal rendering (#7468 wh-U1)", () => {
     );
     expect(continuation.$("signal-external-badge")?.textContent).toContain("바깥에서 온 글");
     expect(continuation.$("signal-test-badge")?.textContent).toContain("시험 신호");
+  });
+
+  it("High 3 (r2): threads grouped signals under the first signal on real Timeline & ThreadPanel, overlays separate server signal_state, and transitions status only on server-confirmed control results", async () => {
+    const dir = makeDirectory(roster());
+    const now = Date.now();
+    const firstId = "00000000-0000-7000-8000-000000000801";
+    const secondId = "00000000-0000-7000-8000-000000000802";
+
+    const firstSignal: Message = {
+      id: firstId,
+      channelId: CH,
+      seq: 40,
+      hlcTs: now,
+      hlcCount: 0,
+      authorMemberId: HUMAN_OTHER,
+      type: "text",
+      body: "결제 오류 첫 신호\n초기 장애 감지",
+      state: "sent",
+      createdAtMs: now - 60_000,
+      props: {
+        source: "external_webhook",
+        webhook_installation_id: "inst-live-1",
+        webhook_mode: "raw_json",
+        webhook_label: "운영 경보",
+        webhook_has_raw_payload: true,
+        webhook_redacted_count: 1,
+      },
+    };
+    const secondGroupedSignal: Message = {
+      id: secondId,
+      channelId: CH,
+      rootId: firstId,
+      seq: 41,
+      hlcTs: now + 1000,
+      hlcCount: 0,
+      authorMemberId: HUMAN_OTHER,
+      type: "text",
+      body: "결제 오류 같은 묶음 둘째 신호\n추가 발생",
+      state: "sent",
+      createdAtMs: now - 30_000,
+      props: {
+        source: "external_webhook",
+        webhook_installation_id: "inst-live-1",
+        webhook_mode: "raw_json",
+        webhook_label: "운영 경보",
+        webhook_has_raw_payload: true,
+        webhook_redacted_count: 1,
+      },
+    };
+
+    const workOpenedState = parseSignalStateSnapshot({
+      status: "work_opened",
+      status_origin: "server",
+      agent_member_id: AGENT_ID,
+      assignee_member_id: HUMAN_ASSIGNEE,
+      work_item_number: 42,
+      work_item_verified_by_server: true,
+    })!;
+    const pausedServerState = parseSignalStateSnapshot({
+      status: "paused",
+      status_origin: "server",
+      agent_member_id: AGENT_ID,
+      assignee_member_id: HUMAN_ASSIGNEE,
+      pause_kind: "automation_paused",
+    })!;
+    const handedOffServerState = parseSignalStateSnapshot({
+      status: "handed_off",
+      status_origin: "server",
+      agent_member_id: AGENT_ID,
+      assignee_member_id: HUMAN_ASSIGNEE,
+    })!;
+    const spoofedPausedState = parseSignalStateSnapshot({
+      status: "paused",
+      status_origin: "agent_report",
+      agent_member_id: AGENT_ID,
+      assignee_member_id: HUMAN_ASSIGNEE,
+      pause_kind: "automation_paused",
+    })!;
+
+    // 1) Real Timeline: second grouped signal stays out of main flow; first signal shows rollup
+    //    and reflects separate server signal_state overlay without mutating message.props.
+    //    Without signalHandlers (current engine default), control buttons stay closed.
+    const onOpenThread = vi.fn();
+    const signalStates = new Map<string, SignalStateSnapshot>([[firstId, workOpenedState]]);
+    const timelineClosed = renderEl(
+      createElement(Timeline, {
+        messages: [firstSignal, secondGroupedSignal],
+        directory: dir,
+        status: "ready",
+        channelKind: "public",
+        isChannelActiveMember: true,
+        signalStates,
+        onOpenThread,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(timelineClosed.root.textContent).toContain("결제 오류 첫 신호");
+    expect(timelineClosed.root.textContent).not.toContain("결제 오류 같은 묶음 둘째 신호");
+    expect(timelineClosed.$("signal-status-line")?.dataset.signalStatus).toBe("work_opened");
+    expect(timelineClosed.$("signal-status-line")?.textContent).toContain("#42");
+    expect(timelineClosed.$("signal-action-pause")).toBeNull();
+    expect(timelineClosed.$("signal-action-take-over")).toBeNull();
+
+    const rollupBtn = timelineClosed.root.querySelector<HTMLButtonElement>(
+      '[data-testid="thread-anchor"]'
+    );
+    expect(rollupBtn).not.toBeNull();
+    expect(timelineClosed.$("thread-count")?.textContent).toContain("1");
+    act(() => {
+      rollupBtn!.click();
+    });
+    expect(onOpenThread).toHaveBeenCalledWith(firstSignal);
+    unmountCurrent();
+
+    // 2) Real Timeline with host-wired control handlers:
+    //    - Rejected action or unverified agent_report response keeps status intact + shows alert.
+    //    - Server-confirmed pause updates status line to paused and hides pause button.
+    //    - Server-confirmed take-over updates status line to handed_off and hides pause/take-over.
+    const pauseMock = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(403, "forbidden"))
+      .mockResolvedValueOnce(spoofedPausedState)
+      .mockResolvedValueOnce(pausedServerState);
+    const takeOverMock = vi.fn().mockResolvedValueOnce(handedOffServerState);
+
+    const timelineWired = renderEl(
+      createElement(Timeline, {
+        messages: [firstSignal, secondGroupedSignal],
+        directory: dir,
+        status: "ready",
+        channelKind: "public",
+        isChannelActiveMember: true,
+        signalStates,
+        signalHandlers: {
+          onPauseSignal: pauseMock,
+          onTakeOverSignal: takeOverMock,
+        },
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(timelineWired.$("signal-action-pause")).not.toBeNull();
+    expect(timelineWired.$("signal-action-take-over")).not.toBeNull();
+
+    // 2a) Server 403 refusal -> stays work_opened, surfaces alert
+    await act(async () => {
+      timelineWired.$("signal-action-pause")!.click();
+    });
+    expect(timelineWired.$("signal-status-line")?.dataset.signalStatus).toBe("work_opened");
+    expect(timelineWired.$("signal-action-error")?.getAttribute("role")).toBe("alert");
+
+    // 2b) Unverified agent_report response -> refused, stays work_opened, surfaces alert
+    await act(async () => {
+      timelineWired.$("signal-action-pause")!.click();
+    });
+    expect(timelineWired.$("signal-status-line")?.dataset.signalStatus).toBe("work_opened");
+    expect(timelineWired.$("signal-action-error")?.getAttribute("role")).toBe("alert");
+
+    // 2c) Server-confirmed pause -> transitions to paused_automation, error clears, pause hides
+    await act(async () => {
+      timelineWired.$("signal-action-pause")!.click();
+    });
+    expect(timelineWired.$("signal-status-line")?.dataset.signalStatus).toBe("paused_automation");
+    expect(timelineWired.$("signal-action-error")).toBeNull();
+    expect(timelineWired.$("signal-action-pause")).toBeNull();
+    expect(timelineWired.$("signal-action-take-over")).not.toBeNull();
+
+    // 2d) Server-confirmed take-over -> transitions to handed_off, controls close
+    await act(async () => {
+      timelineWired.$("signal-action-take-over")!.click();
+    });
+    expect(timelineWired.$("signal-status-line")?.dataset.signalStatus).toBe("handed_off");
+    expect(timelineWired.$("signal-action-pause")).toBeNull();
+    expect(timelineWired.$("signal-action-take-over")).toBeNull();
+    unmountCurrent();
+
+    // 3) Real ThreadPanel: renders first signal at top and second grouped signal under it,
+    //    forwarding signalStates & host-wired revert action.
+    const sessionPort: SessionPort = {
+      getAccessToken: () => "tok",
+      getRefreshToken: () => null,
+      getPersistedSession: () => null,
+      applyLogin: () => {},
+      applyRotation: () => {},
+      markAuthExpired: () => {},
+      clearSession: () => {},
+    };
+    installCoreHost({
+      apiBase: () => "https://api.oort.test",
+      absoluteApiBase: () => "https://api.oort.test",
+      buildMode: () => "test",
+      session: sessionPort,
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/replies")) {
+        return new Response(
+          JSON.stringify({
+            messages: [
+              {
+                id: secondGroupedSignal.id,
+                channelId: CH,
+                rootId: firstId,
+                seq: 41,
+                hlcTs: now + 1000,
+                hlcCount: 0,
+                authorMemberId: HUMAN_OTHER,
+                type: "text",
+                body: secondGroupedSignal.body,
+                state: "sent",
+                createdAtMs: secondGroupedSignal.createdAtMs,
+                props: secondGroupedSignal.props,
+              },
+            ],
+            following: false,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ places: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const dismissedState = parseSignalStateSnapshot({
+      status: "dismissed",
+      status_origin: "agent_report",
+      agent_member_id: AGENT_ID,
+      assignee_member_id: HUMAN_ASSIGNEE,
+      dismiss_kind: "not_a_task",
+      dismiss_reason: "단순 문의",
+      decision_reversible: true,
+    })!;
+    const revertedTriagingState = parseSignalStateSnapshot({
+      status: "triaging",
+      status_origin: "server",
+      agent_member_id: AGENT_ID,
+      assignee_member_id: HUMAN_ASSIGNEE,
+    })!;
+    const revertMock = vi.fn().mockResolvedValueOnce(revertedTriagingState);
+
+    const threadView = renderEl(
+      createElement(ThreadPanel, {
+        workspaceId: WS,
+        channelId: CH,
+        root: firstSignal,
+        directory: dir,
+        channels: [],
+        isChannelActiveMember: true,
+        signalStates: new Map<string, SignalStateSnapshot>([
+          [firstId, dismissedState],
+          [secondId, workOpenedState],
+        ]),
+        signalHandlers: {
+          onRevertSignalDecision: revertMock,
+        },
+        onClose: () => undefined,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const repliesRegion = threadView.$("thread-replies");
+    expect(repliesRegion?.textContent).toContain("결제 오류 같은 묶음 둘째 신호");
+    const statusLines = threadView.root.querySelectorAll<HTMLElement>(
+      '[data-testid="signal-status-line"]'
+    );
+    expect(statusLines.length).toBe(2);
+    expect(statusLines[0]!.dataset.signalStatus).toBe("dismissed_not_task");
+    expect(statusLines[1]!.dataset.signalStatus).toBe("work_opened");
+
+    await act(async () => {
+      threadView.$("signal-action-revert")!.click();
+    });
+    expect(revertMock).toHaveBeenCalledWith(firstId);
+    expect(
+      threadView.root.querySelectorAll<HTMLElement>('[data-testid="signal-status-line"]')[0]!
+        .dataset.signalStatus
+    ).toBe("triaging");
+    expect(threadView.$("signal-action-revert")).toBeNull();
   });
 });

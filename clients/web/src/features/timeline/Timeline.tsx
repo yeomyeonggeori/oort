@@ -87,6 +87,8 @@ import {
   type MessageRowActions,
   type MessageRowRemindRequest,
 } from "./MessageRow";
+import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
+import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
 import { useSession } from "@/app/session";
 import { RemindDialog } from "@/features/reminders/RemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
@@ -342,6 +344,8 @@ export function Timeline({
   channelName,
   channelTopic,
   isChannelActiveMember,
+  signalHandlers,
+  signalStates,
   onVisibleSeqRange,
 }: {
   messages: Message[];
@@ -369,6 +373,10 @@ export function Timeline({
   channelTopic?: string;
   /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
   isChannelActiveMember?: boolean;
+  /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
+  signalHandlers?: HostSignalHandlers;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   /**
    * Older history is exhausted. The intro is a leading row only at the start
    * of the channel, never mid-window while a previous page is still loading.
@@ -1307,11 +1315,22 @@ export function Timeline({
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
               onOpenRemind={handleOpenRemind}
-              signalHandlers={
-                isChannelActiveMember !== undefined
-                  ? { isChannelActiveMember }
-                  : undefined
-              }
+              signalHandlers={(() => {
+                const signalState = lookupMessageSignalState(item.message, signalStates);
+                if (
+                  isChannelActiveMember === undefined &&
+                  signalHandlers === undefined &&
+                  signalState === undefined
+                ) {
+                  return undefined;
+                }
+                const merged: SignalRowHandlers = {
+                  ...(signalHandlers ?? {}),
+                  ...(isChannelActiveMember !== undefined ? { isChannelActiveMember } : {}),
+                  ...(signalState !== undefined ? { signalState } : {}),
+                };
+                return merged;
+              })()}
             />
           );
         }}

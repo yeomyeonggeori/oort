@@ -608,6 +608,7 @@ export function MessageRow({
           viewerStatus: signalHandlers?.viewerStatus ?? resolvedViewer.viewerStatus,
           viewerWorkspaceId: signalHandlers?.viewerWorkspaceId ?? resolvedViewer.viewerWorkspaceId,
           isChannelActiveMember: resolvedViewer.isChannelActiveMember,
+          signalState: signalHandlers?.signalState,
           onJumpToMessage:
             signalHandlers?.onJumpToMessage ??
             (onJumpToMessage ? (id) => onJumpToMessage(id, null) : undefined),

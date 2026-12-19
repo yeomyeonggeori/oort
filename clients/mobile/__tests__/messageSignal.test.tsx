@@ -1,5 +1,9 @@
 import * as coreApi from '@momo/core/lib/api';
 import type {Message, RosterMember} from '@momo/core/lib/api';
+import {
+  parseSignalStateSnapshot,
+  type SignalStateSnapshot,
+} from '@momo/core/features/timeline/signal';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
@@ -9,6 +13,9 @@ import {StyleSheet, View} from 'react-native';
 import {FixedScheme} from '../src/design/theme';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {MessageRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
+import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
+import {Timeline} from '../src/features/conversation/Timeline';
+import type {UseTimelineResult} from '../src/features/conversation/useTimeline';
 import {useMessageUnfurls} from '../src/features/conversation/useMessageUnfurls';
 import {EMPTY_DETAIL_EXTRAS} from '../src/features/workItemDetail/detailModel';
 import {createMobileLocaleController} from '../src/i18n/controller';
@@ -456,5 +463,223 @@ describe('Phone signal message UI (#7468 wh-U1)', () => {
       expect(fetchSpy).toHaveBeenCalledWith('ws', 'msg-normal-link');
     });
     fetchSpy.mockRestore();
+  });
+
+  it('High 3 (r2): overlays separate server signal_state and transitions mobile status line only on server-confirmed control results', async () => {
+    const liveWebhookMsg: Message = {
+      id: 'msg-live-state-1',
+      channelId: 'ch',
+      seq: 30,
+      hlcTs: BASE_MS,
+      hlcCount: 0,
+      authorMemberId: OTHER,
+      type: 'text',
+      body: '결제 지연 감지\n상세 로그',
+      state: 'sent',
+      createdAtMs: BASE_MS,
+      props: {
+        source: 'external_webhook',
+        webhook_installation_id: 'inst-1',
+        webhook_mode: 'raw_json',
+        webhook_label: '운영 경보',
+        webhook_has_raw_payload: true,
+        webhook_redacted_count: 1,
+      },
+    };
+    const prOpenedServer = parseSignalStateSnapshot({
+      status: 'pr_opened',
+      status_origin: 'server',
+      agent_member_id: AGENT,
+      assignee_member_id: ASSIGNEE,
+      pr_number: 345,
+      pr_verified_by_server: true,
+    })!;
+    const spoofedPaused = parseSignalStateSnapshot({
+      status: 'paused',
+      status_origin: 'agent_report',
+      agent_member_id: AGENT,
+      assignee_member_id: ASSIGNEE,
+      pause_kind: 'automation_paused',
+    })!;
+    const pausedServer = parseSignalStateSnapshot({
+      status: 'paused',
+      status_origin: 'server',
+      agent_member_id: AGENT,
+      assignee_member_id: ASSIGNEE,
+      pause_kind: 'automation_paused',
+    })!;
+    const pauseMock = jest
+      .fn<Promise<SignalStateSnapshot | void>, [string]>()
+      .mockResolvedValueOnce(spoofedPaused)
+      .mockResolvedValueOnce(pausedServer);
+
+    render(
+      <FixedScheme scheme="light">
+        <MessageRow
+          message={liveWebhookMsg}
+          signalState={prOpenedServer}
+          startsGroup
+          directory={DIRECTORY}
+          chips={[]}
+          nowMs={BASE_MS}
+          actions={rowActions({onPauseSignal: pauseMock})}
+        />
+      </FixedScheme>,
+    );
+
+    // Separate signal_state updates immutable webhook message from received -> PR #345
+    expect(screen.getByTestId('signal-status-line').props.children).toContain('#345');
+
+    // Unverified agent_report pause response MUST NOT transition status and MUST show failure copy
+    longPressRow();
+    fireEvent.press(screen.getByTestId('sheet-signal-pause'));
+    await waitFor(() => {
+      expect(pauseMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('signal-status-line').props.children).toContain('#345');
+      expect(
+        screen.getByText('요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.'),
+      ).toBeTruthy();
+    });
+
+    // Server-confirmed pause transitions status line to paused and removes pause option next open
+    longPressRow();
+    fireEvent.press(screen.getByTestId('sheet-signal-pause'));
+    await waitFor(() => {
+      expect(pauseMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('signal-status-line').props.children).toBe(
+        '자동 실행이 멈춰 있어요',
+      );
+      expect(
+        screen.queryByText('요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.'),
+      ).toBeNull();
+    });
+    longPressRow();
+    expect(screen.queryByTestId('sheet-signal-pause')).toBeNull();
+  });
+
+  it('High 3 (r2): threads grouped signals under the first signal on mobile Timeline & ThreadPanel and forwards signalStates', async () => {
+    const firstId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa1';
+    const secondId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa2';
+    const firstSignal: Message = {
+      id: firstId,
+      channelId: 'ch',
+      seq: 50,
+      hlcTs: BASE_MS,
+      hlcCount: 0,
+      authorMemberId: OTHER,
+      type: 'text',
+      body: '폰 첫 신호 요약\n초기 장애',
+      state: 'sent',
+      createdAtMs: BASE_MS,
+      thread: {
+        reply_count: 1,
+        last_reply_seq: 51,
+        last_reply_at: BASE_MS + 30_000,
+        participant_count: 1,
+        participant_ids: [OTHER],
+      },
+      props: {
+        source: 'external_webhook',
+        webhook_installation_id: 'inst-1',
+        webhook_mode: 'raw_json',
+        webhook_label: '운영 경보',
+      },
+    };
+    const secondSignal: Message = {
+      id: secondId,
+      channelId: 'ch',
+      rootId: firstId,
+      seq: 51,
+      hlcTs: BASE_MS + 30_000,
+      hlcCount: 0,
+      authorMemberId: OTHER,
+      type: 'text',
+      body: '폰 둘째 묶음 신호\n추가 장애',
+      state: 'sent',
+      createdAtMs: BASE_MS + 30_000,
+      props: {
+        source: 'external_webhook',
+        webhook_installation_id: 'inst-1',
+        webhook_mode: 'raw_json',
+        webhook_label: '운영 경보',
+      },
+    };
+    const workOpened = parseSignalStateSnapshot({
+      status: 'work_opened',
+      status_origin: 'server',
+      agent_member_id: AGENT,
+      assignee_member_id: ASSIGNEE,
+      work_item_number: 77,
+      work_item_verified_by_server: true,
+    })!;
+    const states = new Map<string, SignalStateSnapshot>([[firstId, workOpened]]);
+
+    // 1) Main channel Timeline keeps only the first signal (with rollup + server signal_state)
+    const {unmount} = render(
+      <FixedScheme scheme="light">
+        <Timeline
+          messages={[firstSignal, secondSignal]}
+          directory={DIRECTORY}
+          status="ready"
+          myMemberId={ASSIGNEE}
+          nowMs={BASE_MS + 60_000}
+          signalStates={states}
+          actions={rowActions()}
+        />
+      </FixedScheme>,
+    );
+    expect(screen.getByText('폰 첫 신호 요약')).toBeTruthy();
+    expect(screen.queryByText('폰 둘째 묶음 신호')).toBeNull();
+    expect(screen.getByTestId('thread-rollup')).toBeTruthy();
+    expect(screen.getByTestId('signal-status-line').props.children).toContain('#77');
+    unmount();
+
+    // 2) Mobile ThreadPanel places the second grouped signal underneath the first with signalStates
+    const fakeTimeline = {
+      state: {messages: [firstSignal, secondSignal], oldestSeq: 50, newestSeq: 51},
+      status: 'ready',
+      resume: {lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0},
+      recoveryMarkers: [],
+      pending: [],
+      send: async () => {},
+      resend: async () => {},
+      discard: () => null,
+      toggleReaction: async () => {},
+      editBody: async () => {},
+      removeMessage: async () => {},
+      loadReplies: async () => ({messages: [secondSignal], following: false}),
+      sendReply: async () => {},
+      repliesPending: () => [],
+      loadOlder: async () => {},
+      reload: () => {},
+      loadingOlder: false,
+      reachedStart: true,
+      reactions: {},
+      pins: {},
+      unfurls: {},
+      applyThreadRead: () => {},
+      discardWaiting: async () => {},
+    } as unknown as UseTimelineResult;
+
+    render(
+      <FixedScheme scheme="light">
+        <ThreadPanel
+          root={firstSignal}
+          workspaceId="ws"
+          channelId="ch"
+          timeline={fakeTimeline}
+          directory={DIRECTORY}
+          myMemberId={ASSIGNEE}
+          nowMs={BASE_MS + 60_000}
+          signalStates={states}
+          onClose={() => {}}
+        />
+      </FixedScheme>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('폰 첫 신호 요약')).toBeTruthy();
+      expect(screen.getByText('폰 둘째 묶음 신호')).toBeTruthy();
+      expect(screen.getAllByTestId('signal-status-line')[0]!.props.children).toContain('#77');
+    });
   });
 });
