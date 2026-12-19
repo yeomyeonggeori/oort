@@ -457,6 +457,181 @@ pub async fn enqueue_message_created_in_tx(
     .await
 }
 
+/// Operator switch for `approval.resolved` and `subscription.disabled` outbound
+/// event subscriptions (#7734, ADR-0233 D2 · D7). Default off; exact `"true"` only.
+pub const LIFECYCLE_EVENTS_ENABLED_ENV: &str = "MOMO_EVENT_SUBSCRIPTION_LIFECYCLE_EVENTS_ENABLED";
+
+/// Pure parser for [`LIFECYCLE_EVENTS_ENABLED_ENV`]: exact `"true"` (after trim) = on; else off.
+pub fn lifecycle_events_enabled_from_value(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("true")
+}
+
+/// Read [`LIFECYCLE_EVENTS_ENABLED_ENV`] from the process environment (default off).
+pub fn lifecycle_events_enabled_from_env() -> bool {
+    lifecycle_events_enabled_from_value(std::env::var(LIFECYCLE_EVENTS_ENABLED_ENV).ok().as_deref())
+}
+
+/// Enqueue one `approval.resolved` `webhook_delivery` outbox row per enabled v1 `oort`
+/// subscription in the approval-resolution transaction (#7734, ADR-0233 D2 · D3).
+///
+/// Carries only the closed outcome (`approved` | `rejected` | `expired` | `cancelled`),
+/// never request message text or free-text reasons. Enforces channel eligibility and
+/// per-approval idempotency inside the same transaction.
+pub async fn enqueue_approval_resolved_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    approval_id: Uuid,
+    channel_id: Uuid,
+    result: &str,
+    occurred_at: DateTime<Utc>,
+    enabled: bool,
+) -> Result<u64, sqlx::Error> {
+    if !enabled || !matches!(result, "approved" | "rejected" | "expired" | "cancelled") {
+        return Ok(0);
+    }
+    let channel_scope_enabled = std::env::var("MOMO_EVENT_SUBSCRIPTION_CHANNEL_SCOPE_ENABLED")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+        == Some("true");
+    let subscription_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM event_subscription \
+          WHERE workspace_id = $1 AND enabled AND envelope_version = 'v1' AND format = 'oort' \
+            AND 'approval.resolved' = ANY(event_kinds) \
+            AND (scope = 'workspace' OR $3 OR pg_catalog.current_setting('app.event_subscription_channel_scope_enabled', true) = 'true') \
+            AND public.event_subscription_scope_allows(workspace_id, id, $2) \
+          ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(channel_scope_enabled)
+    .fetch_all(&mut *conn)
+    .await?;
+    if subscription_ids.is_empty() {
+        return Ok(0);
+    }
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT public.event_subscription_delivery_eligible($1, 'approval.resolved', $2, $3, NULL)",
+    )
+    .bind(workspace_id)
+    .bind(approval_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !eligible {
+        return Ok(0);
+    }
+    let already_enqueued: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM outbox \
+            WHERE workspace_id = $1 AND kind = 'webhook_delivery' \
+              AND payload->'event'->>'kind' = 'approval.resolved' \
+              AND payload->'event'->>'id' = $2::text \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(approval_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if already_enqueued {
+        return Ok(0);
+    }
+    let occurrence_id = Uuid::new_v4();
+    let event = serde_json::json!({
+        "schema": "momo.event.v0",
+        "id": approval_id,
+        "kind": "approval.resolved",
+        "workspace_id": workspace_id,
+        "occurred_at": occurred_at.to_rfc3339(),
+        "data": { "approval_id": approval_id, "channel_id": channel_id, "result": result },
+    });
+    let rows: Vec<(serde_json::Value, Option<Uuid>)> = subscription_ids
+        .into_iter()
+        .map(|subscription_id| {
+            (
+                serde_json::json!({
+                    "schema": "momo.webhook_delivery.v1",
+                    "subscription_id": subscription_id,
+                    "occurrence_id": occurrence_id,
+                    "event": &event,
+                }),
+                Some(subscription_id),
+            )
+        })
+        .collect();
+    crate::emit::emit_outbox_batch(
+        &mut *conn,
+        workspace_id,
+        crate::emit::OutboxKind::WebhookDelivery,
+        "post",
+        &rows,
+    )
+    .await
+}
+
+/// Enqueue one `subscription.disabled` `webhook_delivery` outbox row per OTHER enabled v1 `oort`
+/// workspace subscription in the auto-disable transaction (#7734, ADR-0233 D2 · D7).
+///
+/// Never addresses `disabled_subscription_id` itself and never carries URLs or signing secrets.
+pub async fn enqueue_subscription_disabled_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    disabled_subscription_id: Uuid,
+    reason: &str,
+    occurred_at: DateTime<Utc>,
+    enabled: bool,
+) -> Result<u64, sqlx::Error> {
+    if !enabled {
+        return Ok(0);
+    }
+    let subscription_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM event_subscription \
+          WHERE workspace_id = $1 AND enabled AND envelope_version = 'v1' AND format = 'oort' \
+            AND scope = 'workspace' \
+            AND id <> $2 \
+            AND 'subscription.disabled' = ANY(event_kinds) \
+          ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(disabled_subscription_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if subscription_ids.is_empty() {
+        return Ok(0);
+    }
+    let occurrence_id = Uuid::new_v4();
+    let event = serde_json::json!({
+        "schema": "momo.event.v0",
+        "id": disabled_subscription_id,
+        "kind": "subscription.disabled",
+        "workspace_id": workspace_id,
+        "occurred_at": occurred_at.to_rfc3339(),
+        "data": { "subscription_id": disabled_subscription_id, "reason": reason },
+    });
+    let rows: Vec<(serde_json::Value, Option<Uuid>)> = subscription_ids
+        .into_iter()
+        .map(|subscription_id| {
+            (
+                serde_json::json!({
+                    "schema": "momo.webhook_delivery.v1",
+                    "subscription_id": subscription_id,
+                    "occurrence_id": occurrence_id,
+                    "event": &event,
+                }),
+                Some(subscription_id),
+            )
+        })
+        .collect();
+    crate::emit::emit_outbox_batch(
+        &mut *conn,
+        workspace_id,
+        crate::emit::OutboxKind::WebhookDelivery,
+        "post",
+        &rows,
+    )
+    .await
+}
+
 /// Enqueue ONE `webhook_delivery` row addressed to exactly one subscription
 /// (#6746): a test `ping` or an admin's re-delivery.
 ///
@@ -724,6 +899,15 @@ mod tests {
         assert!(message_created_enabled_from_value(Some(" true ")));
         for off in [None, Some(""), Some("false"), Some("1"), Some("TRUE")] {
             assert!(!message_created_enabled_from_value(off), "{off:?}");
+        }
+    }
+
+    #[test]
+    fn lifecycle_events_switch_defaults_off_and_accepts_only_lowercase_true() {
+        assert!(lifecycle_events_enabled_from_value(Some("true")));
+        assert!(lifecycle_events_enabled_from_value(Some(" true ")));
+        for off in [None, Some(""), Some("false"), Some("1"), Some("TRUE")] {
+            assert!(!lifecycle_events_enabled_from_value(off), "{off:?}");
         }
     }
 }

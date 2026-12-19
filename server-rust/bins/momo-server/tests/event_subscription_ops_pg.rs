@@ -1372,3 +1372,86 @@ async fn message_created_switch_format_and_include_body_audit() {
         "event_subscription_message_created_unsupported"
     );
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #7734 migration"]
+async fn lifecycle_events_switch_format_and_selection() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let http = reqwest::Client::new();
+    let base_off = start_server(app.clone()).await;
+    let owner = login(&http, &base_off, fx.workspace, &fx.owner_email).await;
+    let url = format!(
+        "{base_off}/v1/workspaces/{}/event-subscriptions",
+        fx.workspace
+    );
+
+    // Default switch OFF refuses both new kinds with 409.
+    for kind in ["approval.resolved", "subscription.disabled"] {
+        let resp = http
+            .post(&url)
+            .bearer_auth(&owner)
+            .json(&json!({"url": "https://example.com/hook", "eventKinds": [kind]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+        let body: Value = resp.json().await.unwrap();
+        assert_eq!(
+            body["error"]["code"],
+            "event_subscription_lifecycle_events_disabled"
+        );
+    }
+
+    // Switch ON: oort v1 succeeds; slack & v0 rejected with 400.
+    let state_on = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.to_string(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.to_string(),
+        allow_development_http: true,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    })
+    .with_lifecycle_events_enabled(true);
+    let base_on = serve_state(state_on).await;
+    let url_on = format!(
+        "{base_on}/v1/workspaces/{}/event-subscriptions",
+        fx.workspace
+    );
+
+    let created = http
+        .post(&url_on)
+        .bearer_auth(&owner)
+        .json(&json!({
+            "url": "https://example.com/lc",
+            "eventKinds": ["approval.resolved", "subscription.disabled"]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+
+    let slack_resp = http
+        .post(&url_on)
+        .bearer_auth(&owner)
+        .json(&json!({
+            "url": "https://hooks.slack.com/services/T11111111/B22222222/sample-ref-2",
+            "format": "slack",
+            "eventKinds": ["approval.resolved"]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(slack_resp.status(), StatusCode::BAD_REQUEST);
+    let slack_body: Value = slack_resp.json().await.unwrap();
+    assert_eq!(
+        slack_body["error"]["code"],
+        "event_subscription_lifecycle_events_unsupported"
+    );
+}
