@@ -104,6 +104,7 @@ struct WebhookDeliveryPayload {
     schema: String,
     subscription_id: Uuid,
     event: serde_json::Value,
+    occurrence_id: Option<Uuid>,
     /// #6746: set when an admin re-queued a failed delivery — the original
     /// delivery id. The receiver sees `X-Momo-Redelivery: true`.
     #[serde(default)]
@@ -294,7 +295,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
             return Settlement::Failed;
         }
 
-        let target = match self.load_target(payload.subscription_id).await {
+        let (target, context) = match self.load_target(&payload).await {
             Ok(Some(target)) => target,
             // Deleted between enqueue and drain. Settled, not sent, not an error.
             Ok(None) => {
@@ -360,11 +361,12 @@ impl<T: WebhookTransport> WebhookSender<T> {
             .await;
             return Settlement::Failed;
         }
+        let occurrence_id = payload.occurrence_id.or(event_id);
         let log = LogKey {
             outbox_id: row.id,
             workspace_id: target.workspace_id,
             subscription_id: target.id,
-            event_id,
+            event_id: occurrence_id,
             redelivery_of: payload.redelivery_of,
             is_test,
             attempts: row.attempts,
@@ -602,7 +604,27 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
         };
 
-        let formatted = match format_delivery_body(target.format, &payload.event) {
+        // Keep the original entity id for both eligibility checks and legacy adapters.
+        let mut event = payload.event;
+        let mut wire_kind = event_kind.as_str();
+        let mut audit_id = event_id;
+        if let Some(context) = context {
+            audit_id = occurrence_id;
+            wire_kind = match wire_kind {
+                "mention" => "mention.created",
+                "approval_request" => "approval.requested",
+                "work.status_changed" => "work.session.status_changed",
+                other => other,
+            };
+            let data = &event["data"];
+            event = serde_json::json!({
+                "schema": "oort.event.v1", "id": occurrence_id, "type": wire_kind,
+                "workspace_id": target.workspace_id, "occurred_at": event["occurred_at"],
+                "channel": data.get("channel_id").map(|id| serde_json::json!({"id":id,"kind":"public"})),
+                "actor": context["actor"], "origin": context["origin"], "seq": data["seq"], "data": data,
+            });
+        }
+        let formatted = match format_delivery_body(target.format, &event) {
             Ok(formatted) => formatted,
             Err(error) => {
                 return self
@@ -713,7 +735,9 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     }
                     let request = OutboundRequest {
                         delivery_id: &delivery_id,
-                        event_kind: &event_kind,
+                        event_kind: wire_kind,
+                        event_id: occurrence_id,
+                        attempt: row.attempts,
                         secrets: &secrets,
                         body: &formatted.body,
                         redelivery: payload.redelivery_of.is_some(),
@@ -745,7 +769,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
         // an external host; without this line that egress leaves no trace in the
         // workspace at all. The ledger takes no body by construction (063).
         if let Some(status) = result.delivered_status() {
-            self.record_audit(&row, &target, &url.host, &event_kind, event_id, status)
+            self.record_audit(&row, &target, &url.host, &event_kind, audit_id, status)
                 .await;
         }
 
@@ -945,10 +969,10 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
     async fn load_target(
         &self,
-        subscription_id: Uuid,
-    ) -> Result<Option<DeliveryTarget>, momo_db::DbError> {
+        payload: &WebhookDeliveryPayload,
+    ) -> Result<Option<(DeliveryTarget, Option<serde_json::Value>)>, momo_db::DbError> {
         let mut conn = self.pool.acquire().await.map_err(momo_db::DbError::from)?;
-        momo_webhook::load_delivery_target(&mut conn, subscription_id).await
+        momo_webhook::load_delivery_target(&mut conn, payload.subscription_id, &payload.event).await
     }
 
     /// #6746 × #6690: settle a row the send-time double-check refused, and close its

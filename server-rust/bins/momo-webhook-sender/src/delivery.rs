@@ -35,6 +35,8 @@ pub const TIMEOUT_REASON: &str = "request timed out";
 #[derive(Debug, Clone, Copy)]
 pub struct OutboundRequest<'a> {
     pub delivery_id: &'a str,
+    pub event_id: Option<uuid::Uuid>,
+    pub attempt: i32,
     pub event_kind: &'a str,
     pub secrets: &'a [&'a str],
     pub body: &'a [u8],
@@ -42,8 +44,7 @@ pub struct OutboundRequest<'a> {
     pub redelivery: bool,
 }
 
-/// The headers of one outbound POST, in order. Outside an overlap and not a
-/// re-delivery this is exactly the pre-#6746 header set.
+/// The headers of one outbound POST, in order.
 pub fn request_headers(
     request: &OutboundRequest<'_>,
     timestamp: &str,
@@ -59,6 +60,10 @@ pub fn request_headers(
             momo_webhook::signature_header(request.secrets, timestamp, request.body),
         ),
     ];
+    if let Some(id) = request.event_id {
+        headers.push(("X-Momo-Event-Id", id.to_string()));
+    }
+    headers.push(("X-Momo-Attempt", request.attempt.to_string()));
     if request.redelivery {
         headers.push(("X-Momo-Redelivery", "true".to_string()));
     }
@@ -369,6 +374,8 @@ impl WebhookTransport for SafeWebhookTransport {
             url,
             &OutboundRequest {
                 delivery_id,
+                event_id: None,
+                attempt: 1,
                 event_kind,
                 secrets: &[secret],
                 body,
@@ -1170,15 +1177,15 @@ mod tests {
         }
     }
 
-    /// #6746: outside an overlap and not a re-delivery, the header set is the
-    /// pre-#6746 one byte for byte; the marker and the second signature appear
-    /// only when asked for.
+    /// Occurrence and attempt are independent of signature overlap and manual re-delivery.
     #[test]
     fn headers_change_only_for_overlap_and_redelivery() {
         let body = br#"{"kind":"mention"}"#;
         let plain = request_headers(
             &OutboundRequest {
                 delivery_id: "42",
+                event_id: Some(uuid::Uuid::from_u128(7)),
+                attempt: 2,
                 event_kind: "mention",
                 secrets: &["current"],
                 body,
@@ -1195,7 +1202,9 @@ mod tests {
                 "X-Momo-Delivery",
                 "X-Momo-Event",
                 "X-Momo-Timestamp",
-                "X-Momo-Signature"
+                "X-Momo-Signature",
+                "X-Momo-Event-Id",
+                "X-Momo-Attempt"
             ]
         );
         assert_eq!(
@@ -1209,6 +1218,8 @@ mod tests {
         let overlap = request_headers(
             &OutboundRequest {
                 delivery_id: "43",
+                event_id: Some(uuid::Uuid::from_u128(7)),
+                attempt: 1,
                 event_kind: "mention",
                 secrets: &["current", "previous"],
                 body,
@@ -1216,6 +1227,10 @@ mod tests {
             },
             "1700000000",
         );
+        assert_eq!(plain[6].1, uuid::Uuid::from_u128(7).to_string());
+        assert_eq!(plain[6], overlap[6]);
+        assert_eq!(plain[7].1, "2");
+        assert_eq!(overlap[7].1, "1");
         let signature = &overlap
             .iter()
             .find(|(name, _)| *name == "X-Momo-Signature")
