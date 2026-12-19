@@ -257,6 +257,12 @@ pub async fn resolve_agent_bearer_in_tx(
             AND m.kind = 'agent' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
            LEFT JOIN agent a \
              ON a.member_id = m.id \
             AND a.workspace_id = m.workspace_id \
@@ -348,6 +354,12 @@ pub async fn finalize_agent_bearer_use_in_tx(
             AND m.kind = 'agent' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
             AND a.member_id = m.id \
             AND a.workspace_id = m.workspace_id \
             AND wm.workspace_id = m.workspace_id \

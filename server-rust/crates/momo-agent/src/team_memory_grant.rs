@@ -1097,6 +1097,10 @@ async fn load_views_with_policy_in_tx(
                      ELSE NULL \
                 END AS active_co_managing_owner_id, \
                 a.base_url, COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
+                EXISTS (SELECT 1 FROM agent_teammate_call tc \
+                         WHERE tc.workspace_id=m.workspace_id AND tc.agent_member_id=m.id \
+                           AND tc.owner_member_id=a.owner_human_id AND tc.enabled_since IS NOT NULL) \
+                  AS server_teammates_open, \
                 (a.personal_external_owner_id IS NOT NULL) AS has_personal_external_owner, \
                 (a.connector_owner_human_id IS NOT NULL) AS has_connector_owner, \
                 ( \
@@ -1303,12 +1307,24 @@ async fn load_views_with_policy_in_tx(
             },
             policy,
         );
-        let callable_by = resolve_callable_by(
-            axes.invocation_scope,
-            has_connector_owner,
-            has_personal_external_owner,
-            personal_external_teammates_open,
-        );
+        let callable_by = if axes.classification == Some(AgentClassification::Personal)
+            && !has_personal_external_owner
+            && !has_connector_owner
+            && crate::teammate_call::server::runs_on_server(axes.execution_place)
+        {
+            if row.try_get("server_teammates_open")? {
+                TeamMemoryCallableBy::Teammates
+            } else {
+                TeamMemoryCallableBy::OwnerOnly
+            }
+        } else {
+            resolve_callable_by(
+                axes.invocation_scope,
+                has_connector_owner,
+                has_personal_external_owner,
+                personal_external_teammates_open,
+            )
+        };
         let can_read_team_memory = can_agent_read_team_memory(
             workspace_id,
             agent_member_id,

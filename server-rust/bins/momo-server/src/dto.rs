@@ -5059,8 +5059,8 @@ impl<'de> Deserialize<'de> for PutDmClosureRequestDto {
 
 mod search;
 pub use search::{
-    SearchQuery, SearchRequestInvalidChannel, WorkspaceMessageSearchHitDto,
-    WorkspaceMessageSearchResponse,
+    SearchQuery, SearchRequestInvalidChannel, SearchRequestInvalidFilter,
+    WorkspaceMessageSearchHitDto, WorkspaceMessageSearchResponse,
 };
 
 // ---------------------------------------------------------------------------
@@ -8692,8 +8692,7 @@ mod tests {
         let query = SearchQuery {
             q: Some("needle".into()),
             limit: Some("nonsense".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(
             query.limit(),
@@ -8701,10 +8700,8 @@ mod tests {
             "garbage limit falls back to the default"
         );
         let sized = SearchQuery {
-            q: None,
             limit: Some("7".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(sized.limit(), Some(7));
     }
@@ -8716,9 +8713,8 @@ mod tests {
     fn a_malformed_channel_scope_is_refused_while_a_blank_one_widens() {
         let query = |channel: Option<&str>| SearchQuery {
             q: Some("needle".into()),
-            limit: None,
-            cursor: None,
             channel: channel.map(str::to_string),
+            ..Default::default()
         };
         let channel = Uuid::from_u128(0xc0ffee);
         assert_eq!(query(None).scope(), Ok(SearchScope::Workspace));

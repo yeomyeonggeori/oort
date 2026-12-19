@@ -1071,7 +1071,24 @@ async fn ac2_closed_runs_and_positive_controls() {
         }
     }
 
-    // (5) Teammate calling another member's personal agent (closed in this slice).
+    // (5) R08 permits this turn. It grants no memory read authority.
+    momo_db::with_tenant_tx(&momo_app_pool().await, ws, move |conn| {
+        Box::pin(async move {
+            let setting = momo_agent::teammate_call::server::setting_in_tx(
+                conn,
+                ws,
+                personal_agent,
+                owner,
+                Some(true),
+            )
+            .await?
+            .expect("server personal agent");
+            assert!(setting.changed && setting.enabled);
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
     {
         let (teammate_run, _, _) = create_human_mention_run(
             &wp,

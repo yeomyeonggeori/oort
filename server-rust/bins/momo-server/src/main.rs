@@ -509,6 +509,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // exact `true` (after trimming whitespace) opens both routes. Already-archived state
         // and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
+        .with_team_agent_archive_enabled(momo_server::config::team_agent_archive_enabled_from_env())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())

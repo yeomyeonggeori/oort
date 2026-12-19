@@ -58,6 +58,8 @@ const TEST_MASTER_KEY: &str = "delivery-ops-outbound-master-key";
 struct Seen {
     delivery: String,
     event: String,
+    event_id: String,
+    attempt: String,
     signature: String,
     timestamp: String,
     redelivery: Option<String>,
@@ -80,6 +82,8 @@ async fn receive(State(state): State<Subscriber>, headers: HeaderMap, body: Stri
     state.seen.lock().unwrap().push(Seen {
         delivery: header("x-momo-delivery").unwrap_or_default(),
         event: header("x-momo-event").unwrap_or_default(),
+        event_id: header("x-momo-event-id").unwrap_or_default(),
+        attempt: header("x-momo-attempt").unwrap_or_default(),
         signature: header("x-momo-signature").unwrap_or_default(),
         timestamp: header("x-momo-timestamp").unwrap_or_default(),
         redelivery: header("x-momo-redelivery"),
@@ -124,6 +128,8 @@ impl WebhookTransport for LoopbackTransport {
             url,
             &OutboundRequest {
                 delivery_id,
+                event_id: None,
+                attempt: 1,
                 event_kind,
                 secrets: &[secret],
                 body,
@@ -379,7 +385,7 @@ async fn enqueue_single(
     tenant: &Tenant,
     subscription: Uuid,
     event: &Value,
-    redelivery_of: Option<i64>,
+    redelivery_of: Option<&momo_outbox::FailedWebhookDelivery>,
     test: bool,
 ) -> i64 {
     let mut conn = su.acquire().await.expect("conn");
@@ -428,7 +434,11 @@ async fn the_delivery_log_records_an_attempt_and_never_the_body() {
     let delivery_id: i64 = line.get("outbox_id");
     assert_eq!(delivery_id, rows(&su, subscription).await[0].0);
     assert_eq!(line.get::<String, _>("event_kind"), "mention");
-    assert_eq!(line.get::<Option<Uuid>, _>("event_id"), Some(message));
+    let seen = subscriber.seen.lock().unwrap()[0].clone();
+    let body: Value = serde_json::from_str(&seen.body).unwrap();
+    assert_eq!(body["data"]["message_id"], message.to_string());
+    assert_eq!(line.get::<Uuid, _>("event_id").to_string(), seen.event_id);
+    assert_eq!(body["id"], seen.event_id);
     assert_eq!(line.get::<i32, _>("attempts"), 1);
     assert_eq!(line.get::<Option<i32>, _>("http_status"), Some(200));
     assert!(line.get::<Option<i32>, _>("duration_ms").is_some());
@@ -483,6 +493,7 @@ async fn a_test_ping_reaches_only_its_own_subscription_and_leaves_the_ledger_alo
     let seen_a = a.seen.lock().unwrap().clone();
     assert_eq!(seen_a.len(), 1);
     assert_eq!(seen_a[0].event, "ping");
+    assert_eq!(seen_a[0].event_id, event["id"]);
     assert_eq!(seen_a[0].delivery, id.to_string());
     let body: Value = serde_json::from_str(&seen_a[0].body).expect("ping body");
     assert_eq!(
@@ -581,7 +592,7 @@ async fn a_redelivery_has_a_new_delivery_id_the_same_event_id_and_says_so() {
         &tenant,
         subscription,
         &failed.event,
-        Some(failed.id),
+        Some(&failed),
         false,
     )
     .await;
@@ -600,7 +611,12 @@ async fn a_redelivery_has_a_new_delivery_id_the_same_event_id_and_says_so() {
     assert_ne!(seen[1].delivery, seen[0].delivery);
     let first: Value = serde_json::from_str(&seen[0].body).expect("first body");
     let again: Value = serde_json::from_str(&seen[1].body).expect("second body");
-    assert_eq!(again["id"], message.to_string(), "same event id");
+    assert_eq!(again["data"]["message_id"], message.to_string());
+    assert_eq!(again["id"], first["id"], "same event id");
+    assert_eq!(first["id"], seen[0].event_id);
+    assert_eq!(seen[0].event_id, seen[1].event_id);
+    assert_eq!(seen[0].attempt, "1");
+    assert_eq!(seen[1].attempt, "1");
     assert_eq!(first, again, "the event itself is unchanged");
     let redelivery_of: Option<i64> = sqlx::query_scalar(
         "SELECT redelivery_of FROM event_subscription_delivery WHERE outbox_id = $1",

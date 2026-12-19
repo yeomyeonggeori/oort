@@ -3953,6 +3953,112 @@ async fn c3431_7_a_cloud_hosts_signed_session_create_is_refused_while_off() {
     );
 }
 
+/// ADR-0188 D3. An admin in the same room can use the shared host, but
+/// neither membership nor a valid host signature transfers ownership.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn t7319_only_the_owner_can_start_work_on_a_member_host() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    seed_claude_profiles(&su, &tenant).await;
+    let ws = tenant.workspace;
+    let (admin, email) = seed_teammate(&su, &tenant).await;
+    let (mac, seed) = seed_laptop(&su, &tenant).await;
+    let (other, _) = seed_host(&su, &tenant, admin, "member", "app", "개인").await;
+    let shared = seed_team_box(&su, &tenant, "공용").await;
+    let run = seed_run(&su, &tenant).await;
+    let bearer = agent_bearer(&su, &tenant).await;
+    let base = start_server_claude(app_pool, true).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, ws, &tenant.owner_email).await;
+    let mate = login(&http, &base, ws, &email).await;
+    let refusal = json!("remote_host_owner_required");
+
+    for tool in ["codex", "claude"] {
+        let before = sessions_on(&su, ws, mac).await;
+        let denied = create_session_as(&http, &base, &mate, &tenant, mac, tool).await;
+        let (status, code, message) = error_of(denied).await;
+        assert_eq!((status, code), (403, refusal.clone()), "{tool}");
+        assert_eq!(
+            message,
+            "개인 실행 자리에서는 주인만 세션을 만들 수 있어요."
+        );
+        assert_eq!(sessions_on(&su, ws, mac).await, before);
+
+        let controls = control_count(&su, ws).await;
+        let denied = spawn_request(&http, &base, &bearer, &tenant, run, other, tool).await;
+        let (status, code, _) = error_of(denied).await;
+        assert_eq!((status, code), (403, refusal.clone()), "{tool} request");
+        assert_eq!(control_count(&su, ws).await, controls);
+
+        open_claude_session(&http, &base, &owner, &tenant, mac, tool).await;
+        let source = open_claude_session(&http, &base, &mate, &tenant, shared, tool).await;
+        orphan_session(&su, source).await;
+        let resume = |target: Uuid| {
+            http.post(format!(
+                "{base}/v1/workspaces/{ws}/work-sessions/{source}/resume"
+            ))
+            .bearer_auth(&mate)
+            .json(&json!({"targetHostId": target}))
+            .send()
+        };
+        let (status, code, _) = error_of(resume(mac).await.expect("resume")).await;
+        assert_eq!((status, code), (403, refusal.clone()), "{tool} resume");
+        assert_eq!(sessions_on(&su, ws, mac).await, before + 1);
+        assert_eq!(control_count(&su, ws).await, controls);
+        assert_eq!(resume(other).await.expect("own host").status(), 201);
+        assert_eq!(
+            spawn_request(&http, &base, &bearer, &tenant, run, shared, tool)
+                .await
+                .status(),
+            201
+        );
+
+        let payload = json!({"tool": tool, "label": "일"});
+        let foreign =
+            insert_dispatched(&su, &tenant, mac, admin, None, "spawn", payload.clone()).await;
+        let mine = insert_dispatched(
+            &su,
+            &tenant,
+            mac,
+            tenant.owner,
+            None,
+            "spawn",
+            payload.clone(),
+        )
+        .await;
+        let agent =
+            insert_dispatched(&su, &tenant, mac, tenant.agent, None, "spawn", payload).await;
+        let handed = poll_pending(&http, &base, ws, mac, &seed).await;
+        assert!(handed.contains(&mine));
+        assert!(!handed.contains(&foreign));
+        assert!(!handed.contains(&agent));
+        assert_eq!(control_row(&su, foreign).await.0, "dispatched");
+
+        // The agent belongs to the host owner. Its old dispatch is still
+        // ineligible even when the correct host signs the create.
+        let body = serde_json::to_vec(&json!({
+            "channelId": tenant.channel, "hostId": mac,
+            "tool": tool, "label": "일", "controlId": agent,
+        }))
+        .unwrap();
+        let signed = SignedRequest::new(
+            reqwest::Method::POST,
+            &format!("/v1/workspaces/{ws}/work-sessions"),
+            ws,
+            mac,
+            &seed,
+            body,
+        );
+        let (status, _, message) = error_of(signed.send(&http, &base).await).await;
+        assert_eq!(status, 409);
+        assert_eq!(message, "spawn control is not dispatchable by this host");
+        assert_eq!(sessions_on(&su, ws, mac).await, before + 1);
+    }
+}
+
 // #7238 (ADR-0188 §8.14 X4) — Grok Build and Antigravity on a shared host, always.
 const PERSONAL_ONLY: &str = "personal_host_only_tool";
 

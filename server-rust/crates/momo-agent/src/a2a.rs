@@ -167,10 +167,9 @@ pub struct A2aGateSnapshot {
     pub chain_tokens: i64,
     /// Summed `usage_ledger.cost_micro_usd` over the same tree.
     pub chain_cost_micro_usd: i64,
-    /// The **target** is a subscription agent (`agent.invocation_scope =
-    /// 'owner_only'`, ADR-0193 D4), read here from the column itself rather
-    /// than from the mention candidate, so this refusal does not share a
-    /// failure with the routing's own check (#2897).
+    /// Independent check of the target's owner boundary (#2897). A server
+    /// personal target requires an authorized human on the parent run (#7657).
+    /// The subscription rule stays closed even without a hosted connection.
     pub target_owner_only: bool,
     /// The **target** runs its owner's connected apps
     /// (`agent.connector_owner_human_id IS NOT NULL`, ADR-0113 증보 2 E3, #3938),
@@ -484,7 +483,7 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     limits: &A2aLimits,
 ) -> Result<Option<A2aGateSnapshot>, DbError> {
     let source = sqlx::query(
-        "SELECT depth, step_count, max_steps FROM agent_run \
+        "SELECT depth, step_count, max_steps, channel_id FROM agent_run \
           WHERE id = $1 AND workspace_id = $2",
     )
     .bind(source_run_id)
@@ -503,7 +502,7 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     // as Swift does, so a dead run cannot lock an agent out permanently.
     let concurrency = sqlx::query(
         "SELECT a.max_concurrent_runs, \
-                (a.invocation_scope = 'owner_only') AS target_owner_only, \
+                (a.invocation_scope = 'owner_only') AS target_owner_only, a.uses_owner_key, \
                 (a.connector_owner_human_id IS NOT NULL) AS target_connector_owner, \
                 ( SELECT count(*)::int FROM agent_run r \
                    WHERE r.workspace_id = $1 \
@@ -536,6 +535,24 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     let target_owner_only: bool = concurrency
         .try_get("target_owner_only")
         .map_err(DbError::from)?;
+    // Keep the independent R08 check here too, including targets on a team key.
+    use crate::teammate_call::server::{call_in_tx, Call, Entry};
+    let target_owner_only = match call_in_tx(
+        conn,
+        workspace_id,
+        source.try_get("channel_id")?,
+        target_agent_member_id,
+        Entry::Delegation,
+        source_run_id,
+    )
+    .await?
+    {
+        Call::Other => target_owner_only,
+        Call::Closed => true,
+        Call::Allowed { .. } => {
+            target_owner_only && !concurrency.try_get::<bool, _>("uses_owner_key")?
+        }
+    };
     let target_connector_owner: bool = concurrency
         .try_get("target_connector_owner")
         .map_err(DbError::from)?;

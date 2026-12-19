@@ -8,8 +8,10 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (9 rows):
+//! Covered `verified` rows (14 rows):
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
+//!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
+//!   - `R21` (`r21_archived_channel_agent_read_matrix`, #7680)
 //!   - `R22` (`r22_archived_channel_new_post_matrix`)
 //!   - `R35` (`r35_server_default_key_management_matrix`)
 //!   - `R42` (`r42_legacy_assigned_key_issue_and_list_matrix`)
@@ -32,13 +34,18 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use chrono::{DateTime, Duration, Utc};
 use common::{
     login, serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD,
 };
 use momo_db::sqlx;
-use momo_db::PgPool;
-use momo_server::config::SettingsConfig;
+use momo_db::{with_tenant_tx, DbError, PgPool};
+use momo_drive::{DriveArchive, StubDriveArchive};
+use momo_server::config::{
+    AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, SettingsConfig,
+};
 use momo_server::AppState;
 use momo_test_support::{
     ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool_with_max, test_lock,
@@ -732,6 +739,2123 @@ async fn r19_channel_archive_and_unarchive_matrix() {
     );
 
     assert_all_seven_roles_measured("R19", &tested);
+}
+
+// ===========================================================================
+// R20: 보관한 채널의 글 읽기·검색 (◐ ◐ ◐ ◐ ◐ × ×) — #7680
+// ===========================================================================
+
+const R20_R21_GATEWAY_SECRET: &str = "permission-matrix-7680-gateway-secret";
+const R21_MCP_VERSION: &str = "2026-07-28";
+const R21_AGENT_PORT_PATH: &str = "/v1/mcp/agent-port";
+
+async fn seed_timed_message(
+    su: &PgPool,
+    ws: Uuid,
+    ch: Uuid,
+    author: Uuid,
+    body: &str,
+    created_at: DateTime<Utc>,
+    root: Option<Uuid>,
+) -> Uuid {
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO message (workspace_id, channel_id, author_member_id, seq, body, \
+            client_msg_id, hlc_ts, hlc_count, created_at, root_id, props) \
+         SELECT $1, $2, $3, COALESCE(max(seq), 0) + 1, $4, gen_random_uuid(), 1, 0, \
+                $5, $6, '{}'::jsonb \
+           FROM message WHERE channel_id = $2 RETURNING id",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(author)
+    .bind(body)
+    .bind(created_at)
+    .bind(root)
+    .fetch_one(su)
+    .await
+    .expect("seed timed message");
+    sqlx::query(
+        "UPDATE channel_seq SET last_seq = GREATEST(last_seq, \
+            (SELECT COALESCE(max(seq), 0) FROM message m WHERE m.channel_id = channel_seq.channel_id)) \
+          WHERE channel_id = $1",
+    )
+    .bind(ch)
+    .execute(su)
+    .await
+    .expect("sync channel_seq");
+    id
+}
+
+async fn storage_fingerprint(su: &PgPool, ws: Uuid) -> (i64, i64, i64, i64, i64) {
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM agent_run WHERE workspace_id = $1")
+        .bind(ws)
+        .fetch_one(su)
+        .await
+        .expect("count runs");
+    let outbox: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+        .bind(ws)
+        .fetch_one(su)
+        .await
+        .expect("count outbox");
+    let messages: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE workspace_id = $1")
+        .bind(ws)
+        .fetch_one(su)
+        .await
+        .expect("count messages");
+    let reactions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM reaction r JOIN message m ON m.id = r.message_id \
+          WHERE m.workspace_id = $1",
+    )
+    .bind(ws)
+    .fetch_one(su)
+    .await
+    .expect("count reactions");
+    let inbox: i64 = sqlx::query_scalar("SELECT count(*) FROM inbox_item WHERE workspace_id = $1")
+        .bind(ws)
+        .fetch_one(su)
+        .await
+        .expect("count inbox_item");
+    (runs, outbox, messages, reactions, inbox)
+}
+
+async fn seed_completed_attachment(
+    rig: &Rig,
+    drive: &StubDriveArchive,
+    ch: Uuid,
+    uploader: Uuid,
+    message_id: Uuid,
+    name: &str,
+    payload: &[u8],
+) -> Uuid {
+    let session = drive
+        .create_resumable_upload(ch, name, "text/plain", payload.len() as i64)
+        .await
+        .expect("create stub upload");
+    let put = rig
+        .http
+        .put(&session.upload_url)
+        .body(payload.to_vec())
+        .send()
+        .await
+        .expect("upload stub bytes");
+    assert!(put.status().is_success(), "stub upload: {}", put.status());
+    sqlx::query_scalar(
+        "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+                                 drive_file_id, name, mime, size_bytes, status) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'text/plain', $7, 'complete') RETURNING id",
+    )
+    .bind(rig.actors.workspace)
+    .bind(ch)
+    .bind(uploader)
+    .bind(message_id)
+    .bind(&session.drive_file_id)
+    .bind(name)
+    .bind(payload.len() as i64)
+    .fetch_one(&rig.su)
+    .await
+    .expect("seed attachment row")
+}
+
+async fn call_bytes(http: &reqwest::Client, url: String, token: &str) -> (u16, Vec<u8>) {
+    let resp = http
+        .get(url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .expect("http get bytes");
+    let status = resp.status().as_u16();
+    let bytes = resp.bytes().await.expect("read bytes").to_vec();
+    (status, bytes)
+}
+
+async fn issue_dev_token(
+    app: &PgPool,
+    ws: Uuid,
+    member: Uuid,
+    scopes: &[&str],
+    channel_ids: Option<Vec<Uuid>>,
+) -> String {
+    let card = momo_auth::NewDevCard {
+        label: "matrix-r20".to_string(),
+        tool: momo_auth::DevTool::Cli,
+        scopes: scopes.iter().map(|s| (*s).to_string()).collect(),
+        channel_ids,
+        expires_in_days: 7,
+    };
+    let policy = momo_auth::WorkspaceDevAccessPolicy::default_unconfigured();
+    with_tenant_tx(app, ws, move |conn| {
+        Box::pin(async move {
+            momo_auth::issue_dev_card_with_policy_in_tx(conn, ws, member, &card, &policy)
+                .await
+                .map_err(DbError::from)?
+                .map_err(|e| DbError::from(sqlx::Error::Protocol(format!("{e:?}"))))
+        })
+    })
+    .await
+    .expect("issue dev token")
+    .secret
+}
+
+async fn serve_archive_variant(
+    app: PgPool,
+    drive: Arc<dyn DriveArchive>,
+    platform_admin_emails: Vec<String>,
+    archive_enabled: bool,
+    access_layer_enabled: bool,
+) -> String {
+    let state = AppState::new(
+        app,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_drive(drive)
+    .with_channel_archive_enabled(archive_enabled)
+    .with_channel_access_layer_enabled(access_layer_enabled)
+    .with_settings(SettingsConfig {
+        platform_admin_emails,
+        environment: "local".to_string(),
+        ..SettingsConfig::default()
+    })
+    .with_agent_port(AgentPortConfig {
+        per_token_limit: 0,
+        per_agent_limit: 0,
+        per_ip_limit: 0,
+        hosted_delivery_enabled: true,
+        ..AgentPortConfig::default()
+    })
+    .with_agent_gateway(AgentGatewaySettings {
+        mode: AgentGatewayMode::Gateway,
+        secret: R20_R21_GATEWAY_SECRET.to_string(),
+        allow_legacy_secret: true,
+    });
+    serve_state_with_connect_info(common::with_real_worker_sealer(state, None).await).await
+}
+
+fn channel_ids_in_list(body: &Value) -> BTreeSet<Uuid> {
+    body["channels"]
+        .as_array()
+        .unwrap_or_else(|| panic!("channels array missing: {body}"))
+        .iter()
+        .map(|c| Uuid::parse_str(c["id"].as_str().expect("channel id")).expect("uuid"))
+        .collect()
+}
+
+fn message_ids_in_page(body: &Value) -> BTreeSet<Uuid> {
+    body["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("messages array missing: {body}"))
+        .iter()
+        .map(|m| Uuid::parse_str(m["id"].as_str().expect("message id")).expect("uuid"))
+        .collect()
+}
+
+fn search_hit_channel_ids(body: &Value) -> Vec<Uuid> {
+    body["hits"]
+        .as_array()
+        .unwrap_or_else(|| panic!("hits array missing: {body}"))
+        .iter()
+        .map(|h| Uuid::parse_str(h["channelId"].as_str().expect("hit channelId")).expect("uuid"))
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#7680 R20 archived channel list/read/search)"]
+async fn r20_archived_channel_read_and_search_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R20", "r20_archived_channel_read_and_search_matrix");
+    let rig = boot_rig("r20").await;
+    let ws = rig.actors.workspace;
+    let app = momo_app_pool_with_max(8).await;
+    let mut tested = BTreeSet::new();
+
+    // Serve two instances sharing one StubDriveArchive: switch ON (for archive/unarchive +
+    // attachment download) and switch OFF (AC 11 read parity on already-archived channels).
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind r20 drive server");
+    let drive_addr = listener.local_addr().expect("addr");
+    let base_on = format!("http://{drive_addr}");
+    let drive = Arc::new(StubDriveArchive::new(&base_on));
+    let operator_emails = vec![
+        rig.actors.operator.0.email.to_ascii_lowercase(),
+        rig.actors.ws_member_operator.0.email.to_ascii_lowercase(),
+        rig.actors.ws_guest_operator.0.email.to_ascii_lowercase(),
+    ];
+    let on_state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_drive(drive.clone())
+    .with_channel_archive_enabled(true)
+    .with_channel_access_layer_enabled(true)
+    .with_settings(SettingsConfig {
+        platform_admin_emails: operator_emails.clone(),
+        environment: "local".to_string(),
+        ..SettingsConfig::default()
+    });
+    let on_app = momo_server::build_app(common::with_real_worker_sealer(on_state, None).await);
+    tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            on_app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await;
+    });
+    let base_off =
+        serve_archive_variant(app.clone(), drive.clone(), operator_emails, false, true).await;
+
+    // Extra actors: a member who leaves before archive, and a private-channel owner so
+    // none of the 5 tested human roles sit in `hidden_priv_arch`.
+    let left_member = seed_human(&rig.su, ws, "member", "r20-left").await;
+    let left_jwt = login(&rig.http, &base_on, ws, &left_member.email).await;
+    let hidden_owner = seed_human(&rig.su, ws, "member", "r20-hidden-owner").await;
+
+    // Names are ordered alphabetically: aaa-pub < bbb-priv < ccc-hidden < zzz-live so
+    // `limit=1` proves hidden/archived channels are excluded BEFORE slicing.
+    let pub_arch = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "aaa-r20-pub",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let priv_arch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "bbb-r20-priv",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let hidden_priv_arch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "ccc-r20-hidden",
+        false,
+        hidden_owner.id,
+    )
+    .await;
+    let live_ch = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "zzz-r20-live",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+
+    let human_roles = [
+        ("workspace_admin", rig.actors.workspace_admin.0.id),
+        ("channel_admin", rig.actors.channel_admin.0.id),
+        ("member", rig.actors.member.0.id),
+        ("guest", rig.actors.guest.0.id),
+        ("owner", rig.actors.owner.0.id),
+    ];
+    for &(role_name, member_id) in &human_roles {
+        let ch_role = if role_name == "channel_admin" {
+            "admin"
+        } else {
+            "member"
+        };
+        join_channel(&rig.su, ws, pub_arch, member_id, ch_role).await;
+        join_channel(&rig.su, ws, priv_arch, member_id, ch_role).await;
+        join_channel(&rig.su, ws, live_ch, member_id, "member").await;
+    }
+    join_channel(&rig.su, ws, pub_arch, rig.actors.self_agent.0, "member").await;
+    join_channel(
+        &rig.su,
+        ws,
+        live_ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+    join_channel(&rig.su, ws, live_ch, left_member.id, "member").await;
+    join_channel(&rig.su, ws, pub_arch, left_member.id, "member").await;
+    join_channel(&rig.su, ws, priv_arch, left_member.id, "member").await;
+    join_channel(&rig.su, ws, hidden_priv_arch, hidden_owner.id, "owner").await;
+
+    // `left_member` leaves both `pub_arch` and `priv_arch` BEFORE they are archived.
+    sqlx::query(
+        "UPDATE membership SET left_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2 AND channel_id = ANY($3)",
+    )
+    .bind(ws)
+    .bind(left_member.id)
+    .bind(vec![pub_arch, priv_arch])
+    .execute(&rig.su)
+    .await
+    .expect("mark left_member left");
+
+    let t0 = Utc::now() - Duration::minutes(10);
+    // Live message is OLDER than archived messages with the shared needle so search's
+    // newest-first ordering places the hidden archived rows ahead of `live_ch`.
+    let _live_msg = seed_timed_message(
+        &rig.su,
+        ws,
+        live_ch,
+        rig.actors.member.0.id,
+        "SHARED7680 live baseline",
+        t0,
+        None,
+    )
+    .await;
+    let pub_root = seed_timed_message(
+        &rig.su,
+        ws,
+        pub_arch,
+        rig.actors.member.0.id,
+        "PUB7680NEEDLE SHARED7680 archived public root",
+        t0 + Duration::seconds(10),
+        None,
+    )
+    .await;
+    let _pub_reply = seed_timed_message(
+        &rig.su,
+        ws,
+        pub_arch,
+        rig.actors.member.0.id,
+        "archived public reply",
+        t0 + Duration::seconds(15),
+        Some(pub_root),
+    )
+    .await;
+    let priv_root = seed_timed_message(
+        &rig.su,
+        ws,
+        priv_arch,
+        rig.actors.member.0.id,
+        "PRIV7680NEEDLE SHARED7680 archived private root",
+        t0 + Duration::seconds(20),
+        None,
+    )
+    .await;
+    let _priv_reply = seed_timed_message(
+        &rig.su,
+        ws,
+        priv_arch,
+        rig.actors.member.0.id,
+        "archived private reply",
+        t0 + Duration::seconds(25),
+        Some(priv_root),
+    )
+    .await;
+    let hidden_root = seed_timed_message(
+        &rig.su,
+        ws,
+        hidden_priv_arch,
+        hidden_owner.id,
+        "HIDDEN7680NEEDLE SHARED7680 secret",
+        t0 + Duration::seconds(30),
+        None,
+    )
+    .await;
+    let _hidden_reply = seed_timed_message(
+        &rig.su,
+        ws,
+        hidden_priv_arch,
+        hidden_owner.id,
+        "hidden reply",
+        t0 + Duration::seconds(35),
+        Some(hidden_root),
+    )
+    .await;
+
+    let pub_att = seed_completed_attachment(
+        &rig,
+        &drive,
+        pub_arch,
+        rig.actors.member.0.id,
+        pub_root,
+        "archive-note.txt",
+        b"archived-bytes-7680",
+    )
+    .await;
+
+    // Pre-archive snapshots for exact comparison (AC 2, AC 7, AC 10).
+    let pre_left_pub_hist = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    let pre_left_pub_rep = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages/{pub_root}/replies"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    let pre_nonmember_hidden_hist = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{hidden_priv_arch}/messages"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    let pre_nonmember_hidden_rep = call_json(
+        &rig.http,
+        Method::GET,
+        format!(
+            "{base_on}/v1/workspaces/{ws}/channels/{hidden_priv_arch}/messages/{hidden_root}/replies"
+        ),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    let pre_member_pub_hist = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    let pre_member_pub_rep = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages/{pub_root}/replies"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    let att_path = format!("/v1/workspaces/{ws}/channels/{pub_arch}/attachments/{pub_att}/content");
+    let att_url = format!("{base_on}{att_path}");
+    let pre_att_member = call_bytes(&rig.http, att_url.clone(), rig.actors.token("member")).await;
+    let pre_att_left = call_bytes(&rig.http, att_url.clone(), &left_jwt).await;
+    let pre_att_agent =
+        call_bytes(&rig.http, att_url.clone(), rig.actors.token("self_agent")).await;
+    assert_eq!(pre_att_member, (200, b"archived-bytes-7680".to_vec()));
+    assert_eq!(pre_att_left.0, 403);
+    assert!(
+        String::from_utf8_lossy(&pre_att_left.1).contains("active channel membership required"),
+        "left member attachment refusal: {}",
+        String::from_utf8_lossy(&pre_att_left.1)
+    );
+    assert_eq!(pre_att_agent.0, 403);
+
+    // Issue developer tokens BEFORE archiving (ADR-0229 권1 「사람의 개발자 연결」 · R20).
+    let member_dev_full = issue_dev_token(
+        &app,
+        ws,
+        rig.actors.member.0.id,
+        &[
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:inbox:read",
+            "dev:search",
+        ],
+        None,
+    )
+    .await;
+    let member_dev_narrow = issue_dev_token(
+        &app,
+        ws,
+        rig.actors.member.0.id,
+        &[
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:inbox:read",
+            "dev:search",
+        ],
+        Some(vec![live_ch]),
+    )
+    .await;
+    let guest_dev = issue_dev_token(
+        &app,
+        ws,
+        rig.actors.guest.0.id,
+        &["dev:channels:read", "dev:messages:read", "dev:inbox:read"],
+        None,
+    )
+    .await;
+
+    // Archive all three channels.
+    for (target, actor_jwt) in [
+        (pub_arch, rig.actors.token("workspace_admin")),
+        (priv_arch, rig.actors.token("workspace_admin")),
+    ] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{base_on}/v1/workspaces/{ws}/channels/{target}/archive"),
+            actor_jwt,
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "archive {target}: {body}");
+    }
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(hidden_priv_arch)
+        .execute(&rig.su)
+        .await
+        .expect("archive hidden private channel");
+
+    // Snapshot storage right after archive (AC 9: reads must produce 0 storage changes).
+    let fp_after_archive = storage_fingerprint(&rig.su, ws).await;
+
+    // ---- AC 1: channel list (default 0 archived; include_archived=true -> 2 with archivedAtMs;
+    //      left_member & non-member -> 0; limit counts visible channels only) ----
+    let (st, def_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{def_list}");
+    let def_ids = channel_ids_in_list(&def_list);
+    assert!(
+        !def_ids.contains(&pub_arch) && !def_ids.contains(&priv_arch),
+        "default channel list excludes archived channels: {def_list}"
+    );
+    let (st, def_lim1) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels?limit=1"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        channel_ids_in_list(&def_lim1),
+        BTreeSet::from([live_ch]),
+        "default limit=1 skips excluded archived channels"
+    );
+
+    let (st, arch_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels?include_archived=true"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{arch_list}");
+    let arch_items = arch_list["channels"].as_array().expect("channels");
+    let archived_visible: Vec<&Value> = arch_items
+        .iter()
+        .filter(|c| c["archivedAtMs"].is_i64())
+        .collect();
+    assert_eq!(
+        archived_visible.len(),
+        2,
+        "current member sees exactly 2 archived channels with archivedAtMs: {arch_list}"
+    );
+    let arch_ids = channel_ids_in_list(&arch_list);
+    assert!(arch_ids.contains(&pub_arch) && arch_ids.contains(&priv_arch));
+    assert!(!arch_ids.contains(&hidden_priv_arch));
+
+    let (st, left_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels?include_archived=true&limit=1"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{left_list}");
+    assert_eq!(
+        channel_ids_in_list(&left_list),
+        BTreeSet::from([live_ch]),
+        "left member sees 0 archived channels and limit=1 counts only visible channels: {left_list}"
+    );
+
+    // ---- R20 5 conditional human roles (◐): positive seated + negative non-member ----
+    for &(role_name, _) in &human_roles {
+        expect_verdict(&row, role_name, "◐", &mut tested);
+        let tok = rig.actors.token(role_name);
+        // Positive: history + replies + search in archived pub & priv channels where seated.
+        for (ch, root, needle) in [
+            (pub_arch, pub_root, "PUB7680NEEDLE"),
+            (priv_arch, priv_root, "PRIV7680NEEDLE"),
+        ] {
+            let (st, h) = call_json(
+                &rig.http,
+                Method::GET,
+                format!("{base_on}/v1/workspaces/{ws}/channels/{ch}/messages"),
+                tok,
+                None,
+            )
+            .await;
+            assert_eq!(st, 200, "R20 {role_name} history {ch}: {h}");
+            assert!(message_ids_in_page(&h).contains(&root));
+
+            let (st, rep) = call_json(
+                &rig.http,
+                Method::GET,
+                format!("{base_on}/v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies"),
+                tok,
+                None,
+            )
+            .await;
+            assert_eq!(st, 200, "R20 {role_name} replies {ch}: {rep}");
+            assert_eq!(rep["messages"].as_array().unwrap().len(), 1);
+
+            let (st, srch) = call_json(
+                &rig.http,
+                Method::GET,
+                format!("{base_on}/v1/workspaces/{ws}/search/messages?q={needle}"),
+                tok,
+                None,
+            )
+            .await;
+            assert_eq!(st, 200, "R20 {role_name} search {needle}: {srch}");
+            assert_eq!(
+                search_hit_channel_ids(&srch),
+                vec![ch],
+                "R20 {role_name} search returns 1 archived hit: {srch}"
+            );
+        }
+        // Negative (missing membership): hidden_priv_arch -> 403 history/replies, 0 hits search.
+        let (st, nh) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}/v1/workspaces/{ws}/channels/{hidden_priv_arch}/messages"),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            (st, nh),
+            pre_nonmember_hidden_hist.clone(),
+            "R20 {role_name} non-member history refusal matches pre-archive"
+        );
+        let (st, nr) = call_json(
+            &rig.http,
+            Method::GET,
+            format!(
+                "{base_on}/v1/workspaces/{ws}/channels/{hidden_priv_arch}/messages/{hidden_root}/replies"
+            ),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            (st, nr),
+            pre_nonmember_hidden_rep.clone(),
+            "R20 {role_name} non-member replies refusal matches pre-archive"
+        );
+        let (st, ns) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}/v1/workspaces/{ws}/search/messages?q=HIDDEN7680NEEDLE"),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "R20 {role_name} hidden search: {ns}");
+        assert!(search_hit_channel_ids(&ns).is_empty());
+        assert!(ns.get("nextCursor").is_none() || ns["nextCursor"].is_null());
+        let (st, _) = call_json(
+            &rig.http,
+            Method::GET,
+            format!(
+                "{base_on}/v1/workspaces/{ws}/search/messages?q=HIDDEN7680NEEDLE&channel={hidden_priv_arch}"
+            ),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            st, 404,
+            "R20 {role_name} channel-scoped hidden search is 404"
+        );
+    }
+
+    // ---- AC 2 & AC 3: left_member history/replies exact pre-archive refusal + search 0 hits
+    //      + pagination counts visible hits only ----
+    let post_left_pub_hist = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(
+        post_left_pub_hist, pre_left_pub_hist,
+        "left member history unchanged"
+    );
+    let post_left_pub_rep = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages/{pub_root}/replies"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(
+        post_left_pub_rep, pre_left_pub_rep,
+        "left member replies unchanged"
+    );
+    for needle in ["PUB7680NEEDLE", "PRIV7680NEEDLE"] {
+        let (st, srch) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}/v1/workspaces/{ws}/search/messages?q={needle}"),
+            &left_jwt,
+            None,
+        )
+        .await;
+        assert_eq!(st, 200);
+        assert!(
+            search_hit_channel_ids(&srch).is_empty(),
+            "left member must get 0 hits for archived channel ({needle}): {srch}"
+        );
+        assert!(srch.get("nextCursor").is_none() || srch["nextCursor"].is_null());
+    }
+    let (st, left_paged) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=SHARED7680&limit=1"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{left_paged}");
+    assert_eq!(
+        search_hit_channel_ids(&left_paged),
+        vec![live_ch],
+        "left member search limit=1 returns only live hit, filtering hidden archived rows before paging: {left_paged}"
+    );
+    assert!(
+        left_paged.get("nextCursor").is_none() || left_paged["nextCursor"].is_null(),
+        "no nextCursor when only hidden archived rows exist: {left_paged}"
+    );
+    let (st, _) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE&channel={pub_arch}"),
+        &left_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, 404, "left member channel-scoped archived search is 404");
+
+    // ---- R20 × roles: self_agent (search closed -> 403) and operator (pure + in-ws non-member) ----
+    expect_verdict(&row, "self_agent", "×", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+        rig.actors.token("self_agent"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 403, "R20 self_agent cannot search: {body}");
+
+    expect_verdict(&row, "operator", "×", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        rig.actors.token("operator"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R20 pure installation operator cannot read: {body}"
+    );
+    let (st, body) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        &rig.actors.ws_member_operator.1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R20 ws_member_operator outside archived channel cannot read: {body}"
+    );
+    let (st, op_srch) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+        &rig.actors.ws_member_operator.1,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert!(search_hit_channel_ids(&op_srch).is_empty());
+
+    // ---- ADR-0229 권1 「사람의 개발자 연결」 (R20): member dev token passes list/read/search;
+    //      restricted dev token narrows; guest dev token passes list/read and refuses search ----
+    let (st, mdev_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels?include_archived=true"),
+        &member_dev_full,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "member dev list: {mdev_list}");
+    assert!(channel_ids_in_list(&mdev_list).contains(&pub_arch));
+    let (st, mdev_hist) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        &member_dev_full,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "member dev history: {mdev_hist}");
+    let (st, mdev_srch) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+        &member_dev_full,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "member dev search: {mdev_srch}");
+    assert_eq!(search_hit_channel_ids(&mdev_srch), vec![pub_arch]);
+
+    let (st, narrow_hist) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        &member_dev_narrow,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "narrow member dev token cannot read outside channel list: {narrow_hist}"
+    );
+    let (st, narrow_srch) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+        &member_dev_narrow,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert!(search_hit_channel_ids(&narrow_srch).is_empty());
+
+    let (st, gdev_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels?include_archived=true"),
+        &guest_dev,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "guest dev list: {gdev_list}");
+    assert!(channel_ids_in_list(&gdev_list).contains(&pub_arch));
+    let (st, gdev_hist) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+        &guest_dev,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "guest dev reads archived history: {gdev_hist}");
+    let (st, gdev_rep) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages/{pub_root}/replies"),
+        &guest_dev,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "guest dev reads archived replies: {gdev_rep}");
+    let (st, gdev_srch) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+        &guest_dev,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "guest dev token must be refused on R20 search: {gdev_srch}"
+    );
+
+    // ---- AC 7: attachment content read is NOT widened on archived channels ----
+    // ADR-0151 증보 11 (VF3 · VD3 1 · VA4) and `is_attachment_channel_member` (`c.archived_at IS NULL`)
+    // close attachment content on archived channels with the exact same 403 active-membership
+    // refusal as a left member; ADR-0229 D3 forbids widening attachment reads here.
+    let post_att_member = call_bytes(&rig.http, att_url.clone(), rig.actors.token("member")).await;
+    assert_eq!(
+        post_att_member, pre_att_left,
+        "archived channel attachment content stays closed with the existing active-membership 403"
+    );
+    assert_eq!(
+        call_bytes(&rig.http, att_url.clone(), &left_jwt).await,
+        pre_att_left
+    );
+    assert_eq!(
+        call_bytes(&rig.http, att_url.clone(), rig.actors.token("self_agent")).await,
+        pre_att_agent
+    );
+
+    // ---- AC 11: MOMO_CHANNEL_ARCHIVE_ENABLED=false gives identical list/read/search ----
+    for (path, tok) in [
+        (
+            format!("/v1/workspaces/{ws}/channels"),
+            rig.actors.token("member"),
+        ),
+        (
+            format!("/v1/workspaces/{ws}/channels?include_archived=true"),
+            rig.actors.token("member"),
+        ),
+        (
+            format!("/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+            rig.actors.token("member"),
+        ),
+        (
+            format!("/v1/workspaces/{ws}/channels/{pub_arch}/messages/{pub_root}/replies"),
+            rig.actors.token("member"),
+        ),
+        (
+            format!("/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+            rig.actors.token("member"),
+        ),
+        (
+            format!("/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+            left_jwt.as_str(),
+        ),
+    ] {
+        let on_res = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}{path}"),
+            tok,
+            None,
+        )
+        .await;
+        let off_res = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_off}{path}"),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(off_res, on_res, "switch-off read parity mismatch on {path}");
+    }
+    assert_eq!(
+        call_bytes(
+            &rig.http,
+            format!("{base_off}{att_path}"),
+            rig.actors.token("member"),
+        )
+        .await,
+        post_att_member,
+        "switch-off attachment content parity mismatch on archived channel"
+    );
+
+    // ---- AC 9: zero new runs, outbox/notifications, messages, reactions, inbox items ----
+    assert_eq!(
+        storage_fingerprint(&rig.su, ws).await,
+        fp_after_archive,
+        "reading archived channels must leave zero stored mutations"
+    );
+
+    // ---- AC 10: after unarchive, default list & read & search match pre-archive ----
+    for target in [pub_arch, priv_arch] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{base_on}/v1/workspaces/{ws}/channels/{target}/unarchive"),
+            rig.actors.token("workspace_admin"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(st, 200, "unarchive {target}: {body}");
+    }
+    let (st, restored_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/channels"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    let restored_ids = channel_ids_in_list(&restored_list);
+    assert!(restored_ids.contains(&pub_arch) && restored_ids.contains(&priv_arch));
+    assert_eq!(
+        call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages"),
+            rig.actors.token("member"),
+            None,
+        )
+        .await,
+        pre_member_pub_hist
+    );
+    assert_eq!(
+        call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}/v1/workspaces/{ws}/channels/{pub_arch}/messages/{pub_root}/replies"),
+            rig.actors.token("member"),
+            None,
+        )
+        .await,
+        pre_member_pub_rep
+    );
+    let (st, restored_srch) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}/v1/workspaces/{ws}/search/messages?q=PUB7680NEEDLE"),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(search_hit_channel_ids(&restored_srch), vec![pub_arch]);
+    assert_eq!(
+        call_bytes(&rig.http, att_url, rig.actors.token("member")).await,
+        pre_att_member,
+        "unarchived channel restores current member attachment content read"
+    );
+
+    assert_all_seven_roles_measured("R20", &tested);
+}
+
+// ===========================================================================
+// R21: 보관한 채널에서 에이전트가 읽기 (× × × × × ◐ ×) — #7680
+// ===========================================================================
+
+async fn seed_hosted_agent_for_r21(
+    su: &PgPool,
+    ws: Uuid,
+    owner: Uuid,
+    approved: &[Uuid],
+) -> (Uuid, Uuid, String) {
+    let agent = Uuid::new_v4();
+    let handle = format!("r21h-{}", &agent.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', $3, $4)",
+    )
+    .bind(agent)
+    .bind(ws)
+    .bind(&handle)
+    .bind(&handle)
+    .execute(su)
+    .await
+    .expect("seed hosted agent member");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, config, \
+                            classification, classification_status, classification_source, classified_at) \
+         VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', $3, \
+                 '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                 'team', 'classified', 'legacy_team_hosted', now())",
+    )
+    .bind(agent)
+    .bind(ws)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed hosted agent");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("seed hosted workspace_membership");
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) \
+         VALUES ($1, $2, $3, false)",
+    )
+    .bind(agent)
+    .bind(ws)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed hosted agent_profile");
+
+    let conn_id = Uuid::new_v4();
+    let scopes: Vec<String> = [
+        "agent:port:connect",
+        "agent:inbox:read",
+        "messages:read",
+        "messages:write",
+        "agent:jobs:read",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, \
+            detected_by, confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, \
+            created_by) \
+         VALUES ($1, $2, $3, 'detected', now(), now(), $4, $4, now(), $5, $6, $4)",
+    )
+    .bind(conn_id)
+    .bind(ws)
+    .bind(agent)
+    .bind(owner)
+    .bind(approved.to_vec())
+    .bind(&scopes)
+    .execute(su)
+    .await
+    .expect("seed hosted connection");
+    let bearer = format!(
+        "momo_agent_v1.{}.{}{}",
+        ws.hyphenated(),
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let token_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+                            credential_class, hosted_connection_id, audience, created_by) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), $4, 'r21-hosted', \
+                 'hosted_active', $5, '/v1/mcp/agent-port', $6) RETURNING id",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(&bearer)
+    .bind(&scopes)
+    .bind(conn_id)
+    .bind(owner)
+    .fetch_one(su)
+    .await
+    .expect("seed hosted token");
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET status = 'active', active_token_id = $3, \
+           proved_at = now(), proved_by = $4 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(conn_id)
+    .bind(token_id)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("activate hosted connection");
+    (agent, conn_id, bearer)
+}
+
+async fn call_agent_port(
+    http: &reqwest::Client,
+    base: &str,
+    bearer: &str,
+    tool_name: &str,
+    arguments: Value,
+) -> (u16, Value) {
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": "r21",
+        "method": "tools/call",
+        "params": {
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": R21_MCP_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {}
+            },
+            "name": tool_name,
+            "arguments": arguments,
+        }
+    });
+    let resp = http
+        .post(format!("{base}{R21_AGENT_PORT_PATH}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", R21_MCP_VERSION)
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", tool_name)
+        .bearer_auth(bearer)
+        .json(&body)
+        .send()
+        .await
+        .expect("agent-port call");
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    let parsed = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    (status, parsed)
+}
+
+async fn set_read_tier_r21(
+    su: &PgPool,
+    ws: Uuid,
+    ch: Uuid,
+    agent: Uuid,
+    approver: Uuid,
+    tier: Option<&str>,
+    approved_at: DateTime<Utc>,
+) {
+    sqlx::query(
+        "DELETE FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("clear grant");
+    if let Some(tier) = tier {
+        sqlx::query(
+            "INSERT INTO agent_channel_read_grant \
+               (workspace_id, channel_id, agent_member_id, tier, grant_source, \
+                approved_by_member_id, approved_at) \
+             VALUES ($1, $2, $3, $4, 'direct_channel_add', $5, $6)",
+        )
+        .bind(ws)
+        .bind(ch)
+        .bind(agent)
+        .bind(tier)
+        .bind(approver)
+        .bind(approved_at)
+        .execute(su)
+        .await
+        .expect("insert grant");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#7680 R21 archived channel agent reads)"]
+async fn r21_archived_channel_agent_read_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R21", "r21_archived_channel_agent_read_matrix");
+    let rig = boot_rig("r21").await;
+    let ws = rig.actors.workspace;
+    let app = momo_app_pool_with_max(8).await;
+    let mut tested = BTreeSet::new();
+
+    let operator_emails = vec![
+        rig.actors.operator.0.email.to_ascii_lowercase(),
+        rig.actors.ws_member_operator.0.email.to_ascii_lowercase(),
+        rig.actors.ws_guest_operator.0.email.to_ascii_lowercase(),
+    ];
+    let drive = Arc::new(StubDriveArchive::new("http://127.0.0.1"));
+    let base_on = serve_archive_variant(
+        app.clone(),
+        drive.clone(),
+        operator_emails.clone(),
+        true,
+        true,
+    )
+    .await;
+    let base_off = serve_archive_variant(app.clone(), drive, operator_emails, false, true).await;
+
+    let agent_main = rig.actors.self_agent.0;
+    let agent_main_bearer = rig.actors.self_agent.1.clone();
+    let agent_main_handle: String = sqlx::query_scalar("SELECT handle FROM member WHERE id = $1")
+        .bind(agent_main)
+        .fetch_one(&rig.su)
+        .await
+        .expect("agent_main handle");
+
+    // Unseated generic agent (same workspace, valid bearer, no channel membership).
+    let agent_outside = seed_agent(&rig.su, ws, rig.actors.owner.0.id).await;
+    let agent_outside_bearer = bearer_for_agent(&rig.su, ws, agent_outside).await;
+
+    let ch_main = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r21-main",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let ch_quiet = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r21-quiet",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let ch_jobs = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r21-jobs",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let ch_live = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r21-live",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+
+    // Two hosted agents: `hosted_main` seated in all channels; `hosted_outside` approved for
+    // `ch_main` but NOT seated in `ch_main`.
+    let (hosted_main, _hosted_conn, hosted_main_bearer) = seed_hosted_agent_for_r21(
+        &rig.su,
+        ws,
+        rig.actors.owner.0.id,
+        &[ch_main, ch_quiet, ch_jobs, ch_live],
+    )
+    .await;
+    let (_hosted_outside, _conn_out, hosted_outside_bearer) =
+        seed_hosted_agent_for_r21(&rig.su, ws, rig.actors.owner.0.id, &[ch_main]).await;
+
+    for ch in [ch_main, ch_quiet, ch_jobs, ch_live] {
+        join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+        join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+        join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, agent_main, "member").await;
+        join_channel(&rig.su, ws, ch, hosted_main, "member").await;
+    }
+
+    let approved_at = Utc::now() - Duration::minutes(10);
+    let at_ms = |delta_ms: i64| approved_at + Duration::milliseconds(delta_ms);
+
+    // Seed ch_main messages: 1ms before / 1ms after approval, uncalled thread, called thread.
+    let before_plain = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-BEFORE-1MS",
+        at_ms(-1),
+        None,
+    )
+    .await;
+    let before_att: Uuid = sqlx::query_scalar(
+        "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+                                 drive_file_id, name, mime, size_bytes, status) \
+         VALUES ($1, $2, $3, $4, 'stub:r21-att', 'r21.txt', 'text/plain', 8, 'complete') \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(ch_main)
+    .bind(rig.actors.owner.0.id)
+    .bind(before_plain)
+    .fetch_one(&rig.su)
+    .await
+    .expect("seed r21 attachment");
+    let other_root = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-OTHER-ROOT",
+        at_ms(-3_000),
+        None,
+    )
+    .await;
+    let other_reply_before = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-OTHER-REPLY-BEFORE",
+        at_ms(-2_000),
+        Some(other_root),
+    )
+    .await;
+    let other_reply_after = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-OTHER-REPLY-AFTER",
+        at_ms(1_000),
+        Some(other_root),
+    )
+    .await;
+    let called_root = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-CALLED-ROOT",
+        at_ms(-4_000),
+        None,
+    )
+    .await;
+    // Mark `called_root` as mentioning both agents and having a valid call run for each.
+    sqlx::query("UPDATE message SET props = $2 WHERE id = $1")
+        .bind(called_root)
+        .bind(json!({
+            "mention_member_ids": [
+                agent_main.to_string().to_uppercase(),
+                hosted_main.to_string().to_uppercase()
+            ]
+        }))
+        .execute(&rig.su)
+        .await
+        .expect("set mention_member_ids");
+    for ag in [agent_main, hosted_main] {
+        sqlx::query(
+            "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, \
+                trigger_message_id, status) VALUES ($1, $2, $3, $4, 'succeeded')",
+        )
+        .bind(ws)
+        .bind(ag)
+        .bind(ch_main)
+        .bind(called_root)
+        .execute(&rig.su)
+        .await
+        .expect("seed call run");
+    }
+    let called_reply = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-CALLED-REPLY",
+        at_ms(-3_500),
+        Some(called_root),
+    )
+    .await;
+    let after_plain = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_main,
+        rig.actors.owner.0.id,
+        "R21-AFTER-1MS",
+        at_ms(1),
+        None,
+    )
+    .await;
+    let _quiet_msg = seed_timed_message(
+        &rig.su,
+        ws,
+        ch_quiet,
+        rig.actors.owner.0.id,
+        "R21-QUIET-PLAIN",
+        at_ms(-5_000),
+        None,
+    )
+    .await;
+
+    let all_main = BTreeSet::from([
+        before_plain,
+        other_root,
+        other_reply_before,
+        other_reply_after,
+        called_root,
+        called_reply,
+        after_plain,
+    ]);
+    let tier2_main = BTreeSet::from([called_root, called_reply, other_reply_after, after_plain]);
+    let tier1_main = BTreeSet::from([called_root, called_reply]);
+
+    // Queue real gateway jobs + hosted inbox events through the live message-send spine:
+    //   1. `ch_jobs` (will be archived) mentions BOTH agents -> leading archived gateway job +
+    //      leading archived hosted inbox `message` & `agent_job` rows.
+    //   2. `ch_live` (stays live) mentions `agent_main` only -> 1 live gateway job + 1 visible
+    //      live hosted inbox `message` row (`live_msg`).
+    //   3. `ch_jobs` (will be archived) mentions `hosted_main` -> trailing archived hosted inbox
+    //      `message` & `agent_job` rows (must NOT set `hasMore = true`).
+    let hosted_main_handle: String = sqlx::query_scalar("SELECT handle FROM member WHERE id = $1")
+        .bind(hosted_main)
+        .fetch_one(&rig.su)
+        .await
+        .expect("hosted_main handle");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{ch_jobs}/messages"),
+        rig.actors.token("owner"),
+        Some(json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("@{agent_main_handle} @{hosted_main_handle} leading archived job"),
+        })),
+    )
+    .await;
+    assert_eq!(st, 201, "queue leading archived job: {body}");
+    let (st, live_sent) = call_json(
+        &rig.http,
+        Method::POST,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{ch_live}/messages"),
+        rig.actors.token("owner"),
+        Some(json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("@{agent_main_handle} queued live job"),
+        })),
+    )
+    .await;
+    assert_eq!(st, 201, "queue live job: {live_sent}");
+    let live_msg: Uuid = live_sent["id"]
+        .as_str()
+        .expect("live_msg id")
+        .parse()
+        .expect("live_msg uuid");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{ch_jobs}/messages"),
+        rig.actors.token("owner"),
+        Some(json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("@{hosted_main_handle} trailing archived job"),
+        })),
+    )
+    .await;
+    assert_eq!(st, 201, "queue trailing archived job: {body}");
+
+    let hist_path = format!("/v1/workspaces/{ws}/channels/{ch_main}/messages?limit=100");
+    let quiet_path = format!("/v1/workspaces/{ws}/channels/{ch_quiet}/messages?limit=100");
+    let called_rep_path =
+        format!("/v1/workspaces/{ws}/channels/{ch_main}/messages/{called_root}/replies?limit=100");
+    let other_rep_path =
+        format!("/v1/workspaces/{ws}/channels/{ch_main}/messages/{other_root}/replies?limit=100");
+    let att_path =
+        format!("/v1/workspaces/{ws}/channels/{ch_main}/attachments/{before_att}/content");
+
+    // Pre-archive snapshots for unseated agents & attachment content (AC 4, 5, 7).
+    let pre_unseated_hist = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{hist_path}"),
+        &agent_outside_bearer,
+        None,
+    )
+    .await;
+    let pre_unseated_rep = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{called_rep_path}"),
+        &agent_outside_bearer,
+        None,
+    )
+    .await;
+    let pre_unseated_mcp = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_outside_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_main, "limit": 100 }),
+    )
+    .await;
+    let pre_agent_att = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{att_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(pre_unseated_hist.0, 403);
+    assert_eq!(pre_unseated_rep.0, 403);
+    assert_eq!(
+        pre_unseated_mcp.0, 409,
+        "unseated mcp status: {pre_unseated_mcp:?}"
+    );
+    assert_eq!(
+        pre_unseated_mcp.1["error"]["code"],
+        json!(-32004),
+        "unseated mcp error: {pre_unseated_mcp:?}"
+    );
+    assert!(
+        pre_unseated_mcp.1.get("result").is_none(),
+        "unseated mcp must not carry result: {pre_unseated_mcp:?}"
+    );
+    assert_eq!(pre_agent_att.0, 403);
+
+    // Archive ch_main, ch_quiet, ch_jobs via the real archive endpoint.
+    for target in [ch_main, ch_quiet, ch_jobs] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{base_on}/v1/workspaces/{ws}/channels/{target}/archive"),
+            rig.actors.token("workspace_admin"),
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "archive {target}: {body}");
+    }
+
+    // ---- R21 × roles: non-agent roles cannot use agent-port or gateway pending jobs ----
+    for deny_role in [
+        "workspace_admin",
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "operator",
+    ] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let tok = rig.actors.token(deny_role);
+        let (st_mcp, _) = call_agent_port(
+            &rig.http,
+            &base_on,
+            tok,
+            "oort_conversation_read",
+            json!({ "channelId": ch_main, "limit": 10 }),
+        )
+        .await;
+        assert!(
+            st_mcp == 401 || st_mcp == 403,
+            "R21 {deny_role} refused on agent-port: {st_mcp}"
+        );
+        let (st_gw, _) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}/v1/workspaces/{ws}/agents/{agent_main}/gateway/jobs/pending"),
+            tok,
+            None,
+        )
+        .await;
+        assert!(
+            st_gw == 401 || st_gw == 403,
+            "R21 {deny_role} refused on gateway jobs: {st_gw}"
+        );
+    }
+
+    // ---- R21 self_agent (◐) — AC 4 (REST history & replies) & AC 5 (oort_conversation_read) ----
+    expect_verdict(&row, "self_agent", "◐", &mut tested);
+    let fp_before_reads = storage_fingerprint(&rig.su, ws).await;
+
+    // Case ① (no grant row, access layer ON): called thread only; quiet archived channel 0건.
+    for ag in [agent_main, hosted_main] {
+        set_read_tier_r21(
+            &rig.su,
+            ws,
+            ch_main,
+            ag,
+            rig.actors.owner.0.id,
+            None,
+            approved_at,
+        )
+        .await;
+        set_read_tier_r21(
+            &rig.su,
+            ws,
+            ch_quiet,
+            ag,
+            rig.actors.owner.0.id,
+            None,
+            approved_at,
+        )
+        .await;
+    }
+    let (st, h1) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{hist_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&h1),
+        tier1_main,
+        "① archived history: called thread only"
+    );
+    let (st, q1) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{quiet_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert!(
+        message_ids_in_page(&q1).is_empty(),
+        "① archived quiet history: 0건"
+    );
+    let (st, cr1) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{called_rep_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&cr1),
+        BTreeSet::from([called_reply]),
+        "① called replies"
+    );
+    let (st, or1) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{other_rep_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert!(
+        message_ids_in_page(&or1).is_empty(),
+        "① uncalled replies: 0건"
+    );
+
+    let (st, mcp1) = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_main_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_main, "limit": 100 }),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&mcp1["result"]["structuredContent"]),
+        tier1_main,
+        "① archived oort_conversation_read"
+    );
+    let (st, mcp_q1) = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_main_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_quiet, "limit": 100 }),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert!(message_ids_in_page(&mcp_q1["result"]["structuredContent"]).is_empty());
+
+    // Case ② (since_approved at approved_at): 1ms before 0건, 1ms after 1건.
+    for ag in [agent_main, hosted_main] {
+        set_read_tier_r21(
+            &rig.su,
+            ws,
+            ch_main,
+            ag,
+            rig.actors.owner.0.id,
+            Some("since_approved"),
+            approved_at,
+        )
+        .await;
+    }
+    let (st, h2) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{hist_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(message_ids_in_page(&h2), tier2_main, "② archived history");
+    let (st, or2) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{other_rep_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&or2),
+        BTreeSet::from([other_reply_after]),
+        "② archived replies: before 0, after 1"
+    );
+    let (st, mcp2) = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_main_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_main, "limit": 100 }),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&mcp2["result"]["structuredContent"]),
+        tier2_main,
+        "② archived oort_conversation_read"
+    );
+
+    // AC 11: MOMO_CHANNEL_ARCHIVE_ENABLED=false gives identical ② agent reads.
+    let (st, h2_off) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_off}{hist_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(message_ids_in_page(&h2_off), tier2_main);
+    let (st, or2_off) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_off}{other_rep_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&or2_off),
+        BTreeSet::from([other_reply_after])
+    );
+    let (st, mcp2_off) = call_agent_port(
+        &rig.http,
+        &base_off,
+        &hosted_main_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_main, "limit": 100 }),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&mcp2_off["result"]["structuredContent"]),
+        tier2_main
+    );
+
+    // Case ③ (history): past messages readable across history, replies, and oort_conversation_read.
+    for ag in [agent_main, hosted_main] {
+        set_read_tier_r21(
+            &rig.su,
+            ws,
+            ch_main,
+            ag,
+            rig.actors.owner.0.id,
+            Some("history"),
+            approved_at,
+        )
+        .await;
+    }
+    let (st, h3) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{hist_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(message_ids_in_page(&h3), all_main, "③ archived history");
+    let (st, or3) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{other_rep_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&or3),
+        BTreeSet::from([other_reply_before, other_reply_after]),
+        "③ archived replies"
+    );
+    let (st, mcp3) = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_main_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_main, "limit": 100 }),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&mcp3["result"]["structuredContent"]),
+        all_main,
+        "③ archived oort_conversation_read"
+    );
+
+    // Unseated agent: exact same refusal as before archive across all three doors.
+    assert_eq!(
+        call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}{hist_path}"),
+            &agent_outside_bearer,
+            None
+        )
+        .await,
+        pre_unseated_hist
+    );
+    assert_eq!(
+        call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}{called_rep_path}"),
+            &agent_outside_bearer,
+            None
+        )
+        .await,
+        pre_unseated_rep
+    );
+    assert_eq!(
+        call_agent_port(
+            &rig.http,
+            &base_on,
+            &hosted_outside_bearer,
+            "oort_conversation_read",
+            json!({ "channelId": ch_main, "limit": 100 }),
+        )
+        .await,
+        pre_unseated_mcp
+    );
+
+    // AC 7: attachment content remains refused identically to agent bearer even under ③.
+    assert_eq!(
+        call_json(
+            &rig.http,
+            Method::GET,
+            format!("{base_on}{att_path}"),
+            &agent_main_bearer,
+            None
+        )
+        .await,
+        pre_agent_att
+    );
+
+    // AC 9: pure reads created 0 runs, 0 outbox/notifications, 0 messages/reactions/inbox items.
+    assert_eq!(
+        storage_fingerprint(&rig.su, ws).await,
+        fp_before_reads,
+        "agent reads on archived channels must leave zero stored mutations"
+    );
+
+    // ---- AC 6: gateway pending_jobs & hosted oort_inbox_read hide archived jobs and exclude
+    //      hidden rows from page size (`limit=1`) and `hasMore` ----
+    let gw_resp = rig
+        .http
+        .get(format!(
+            "{base_on}/v1/workspaces/{ws}/agents/{agent_main}/gateway/jobs/pending?limit=1"
+        ))
+        .header(
+            momo_server::auth::GATEWAY_SECRET_HEADER,
+            R20_R21_GATEWAY_SECRET,
+        )
+        .send()
+        .await
+        .expect("gateway pending");
+    assert_eq!(gw_resp.status().as_u16(), 200);
+    let gw_json: Value = gw_resp.json().await.expect("gateway json");
+    let gw_jobs = gw_json["jobs"].as_array().expect("jobs array");
+    assert_eq!(
+        gw_jobs.len(),
+        1,
+        "gateway limit=1 returns only live job: {gw_json}"
+    );
+    let claimed_ch = gw_jobs[0]["payload"]["channel_id"]
+        .as_str()
+        .and_then(|raw| Uuid::parse_str(raw).ok());
+    assert_eq!(
+        claimed_ch,
+        Some(ch_live),
+        "archived channel job must not appear in gateway pending_jobs: {gw_json}"
+    );
+
+    // Set `ch_quiet`, `ch_jobs` & `ch_live` to ③ (with `ch_main` already ③) so `channel_floors`
+    // is empty, directly testing that hidden archived rows still do not consume `limit=1` or flip
+    // `hasMore` to true.
+    for ch in [ch_quiet, ch_jobs, ch_live] {
+        set_read_tier_r21(
+            &rig.su,
+            ws,
+            ch,
+            hosted_main,
+            rig.actors.owner.0.id,
+            Some("history"),
+            approved_at,
+        )
+        .await;
+    }
+    let (st, inbox_res) = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_main_bearer,
+        "oort_inbox_read",
+        json!({ "limit": 1 }),
+    )
+    .await;
+    assert_eq!(st, 200, "hosted inbox: {inbox_res}");
+    let inbox_sc = &inbox_res["result"]["structuredContent"];
+    let inbox_events = inbox_sc["events"].as_array().expect("inbox events");
+    assert_eq!(
+        inbox_events.len(),
+        1,
+        "hosted inbox limit=1 must return live event without counting hidden archived rows: {inbox_sc}"
+    );
+    assert_eq!(inbox_events[0]["channelId"], json!(ch_live.to_string()));
+    assert_eq!(inbox_events[0]["messageId"], json!(live_msg.to_string()));
+    assert_eq!(
+        inbox_sc["hasMore"],
+        json!(false),
+        "trailing archived job must not set hasMore=true: {inbox_sc}"
+    );
+
+    // ---- AC 10: unarchive restores pre-archive parity under ② ----
+    for ag in [agent_main, hosted_main] {
+        set_read_tier_r21(
+            &rig.su,
+            ws,
+            ch_main,
+            ag,
+            rig.actors.owner.0.id,
+            Some("since_approved"),
+            approved_at,
+        )
+        .await;
+    }
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        format!("{base_on}/v1/workspaces/{ws}/channels/{ch_main}/unarchive"),
+        rig.actors.token("workspace_admin"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, 200, "unarchive ch_main: {body}");
+    let (st, h2_restored) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{hist_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(message_ids_in_page(&h2_restored), tier2_main);
+    let (st, or2_restored) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{base_on}{other_rep_path}"),
+        &agent_main_bearer,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&or2_restored),
+        BTreeSet::from([other_reply_after])
+    );
+    let (st, mcp2_restored) = call_agent_port(
+        &rig.http,
+        &base_on,
+        &hosted_main_bearer,
+        "oort_conversation_read",
+        json!({ "channelId": ch_main, "limit": 100 }),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(
+        message_ids_in_page(&mcp2_restored["result"]["structuredContent"]),
+        tier2_main
+    );
+
+    assert_all_seven_roles_measured("R21", &tested);
 }
 
 // ===========================================================================
