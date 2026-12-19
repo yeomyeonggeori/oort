@@ -332,6 +332,7 @@ PATH_ROUTING_TABLE=(
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/hermes/config.yaml|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/Caddyfile.host-network|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/docker-compose.host-network.yml|$NEGATIVE_DOC"
+  "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/t3.override.yml|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|docs/adr/0203-cohosted-agent-detection.md|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|scripts/tests/fixtures/hermes_image_guard_inimage.py|$NEGATIVE_DOC"
   "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)|infra/fly/fly.toml|$NEGATIVE_DOC"
