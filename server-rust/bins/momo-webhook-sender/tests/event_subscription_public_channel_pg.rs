@@ -1554,7 +1554,6 @@ async fn acc_channel_scope_filtering_switch_conversion_and_rls() {
     }
 }
 
-
 struct MessageCreatedEnvGuard(Option<String>);
 impl MessageCreatedEnvGuard {
     fn set(val: &str) -> Self {
