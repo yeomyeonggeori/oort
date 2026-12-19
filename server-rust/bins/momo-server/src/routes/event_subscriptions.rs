@@ -50,9 +50,10 @@ use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_webhook::{
     create_subscription, delete_subscription, list_subscriptions, load_subscription_format,
-    masked_subscription_url, seal_subscription_url, update_subscription, validated_kinds,
-    OutboundUrl, OutboundUrlError, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
-    SubscriptionUrlError, SystemHostResolver, UpdateDestination,
+    load_subscription_meta, masked_subscription_url, seal_subscription_url, update_subscription,
+    validated_kinds, OutboundUrl, OutboundUrlError, SubscriptionDestination, SubscriptionFormat,
+    SubscriptionRow, SubscriptionUrlError, SystemHostResolver, UpdateDestination,
+    MESSAGE_CREATED_EVENT_KIND,
 };
 use uuid::Uuid;
 
@@ -83,6 +84,7 @@ fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
         url,
         url_masked: row.url_masked,
         event_kinds: row.event_kinds,
+        include_body: row.include_body,
         enabled: row.enabled,
         delivery_failure_count: row.delivery_failure_count,
         disabled_at_ms: row.disabled_at.map(epoch_ms),
@@ -92,6 +94,62 @@ fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
+}
+
+fn validate_message_created_selection(
+    enabled_switch: bool,
+    format: SubscriptionFormat,
+    envelope_version: &str,
+    event_kinds: &[String],
+) -> Result<(), ApiError> {
+    if !event_kinds
+        .iter()
+        .any(|kind| kind == MESSAGE_CREATED_EVENT_KIND)
+    {
+        return Ok(());
+    }
+    if !enabled_switch {
+        return Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            "event_subscription_message_created_disabled",
+            "message.created subscriptions are disabled",
+        ));
+    }
+    if format != SubscriptionFormat::Oort || envelope_version != "v1" {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "event_subscription_message_created_unsupported",
+            "message.created requires an oort v1 subscription",
+        ));
+    }
+    Ok(())
+}
+
+async fn write_include_body_audit(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+    member_id: Uuid,
+    via_token: Option<Uuid>,
+    previous: bool,
+    include_body: bool,
+) -> Result<(), momo_db::DbError> {
+    write_audit(
+        conn,
+        &operation_audit(
+            workspace_id,
+            "event_subscription.include_body_changed",
+            subscription_id,
+            member_id,
+            via_token,
+            serde_json::json!({
+                "previous": previous,
+                "include_body": include_body,
+            }),
+        ),
+    )
+    .await?;
+    Ok(())
 }
 
 fn parse_format(raw: Option<&str>) -> Result<SubscriptionFormat, ApiError> {
@@ -190,11 +248,13 @@ fn audit_entry(
     format: SubscriptionFormat,
     url_masked: Option<&str>,
     event_kinds: &[String],
+    include_body: bool,
     enabled: bool,
 ) -> AuditEntry {
     let mut detail = serde_json::json!({
         "format": format.as_str(),
         "event_kinds": event_kinds,
+        "include_body": include_body,
         "enabled": enabled,
     });
     if let Some(masked) = url_masked {
@@ -246,12 +306,19 @@ pub async fn create(
 
     let format = parse_format(request.format.as_deref())?;
     preauthorize(&state, workspace_id, member_id).await?;
-    let url = validate_url_for_format(&state, &request.url, format).await?;
     let event_kinds = validated_kinds(&request.event_kinds).ok_or_else(|| {
         ApiError::bad_request(
-            "eventKinds must contain mention, approval_request, or work.status_changed",
+            "eventKinds must contain mention, approval_request, work.status_changed, or message.created",
         )
     })?;
+    validate_message_created_selection(
+        state.message_created_events_enabled,
+        format,
+        "v1",
+        &event_kinds,
+    )?;
+    let url = validate_url_for_format(&state, &request.url, format).await?;
+    let include_body = request.include_body.unwrap_or(false);
     let enabled = request.enabled.unwrap_or(true);
 
     let (secret_ref, sealed_pair) = if format.seals_url() {
@@ -303,6 +370,7 @@ pub async fn create(
                     workspace_id,
                     destination,
                     &event_kinds,
+                    include_body,
                     enabled,
                     member_id,
                 )
@@ -318,10 +386,23 @@ pub async fn create(
                         row.format,
                         row.url_masked.as_deref(),
                         &row.event_kinds,
+                        row.include_body,
                         row.enabled,
                     ),
                 )
                 .await?;
+                if row.include_body {
+                    write_include_body_audit(
+                        conn,
+                        workspace_id,
+                        row.id,
+                        member_id,
+                        via_token,
+                        false,
+                        true,
+                    )
+                    .await?;
+                }
                 Ok(Ok(row))
             })
         })
@@ -376,22 +457,23 @@ pub async fn update(
 
     // Authorize and load the immutable format before doing any caller-controlled
     // DNS work, returning 404 early if the subscription does not exist here.
-    let precheck: DbRejectable<SubscriptionFormat> =
+    let precheck: DbRejectable<(SubscriptionFormat, String)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                let Some(format) =
-                    load_subscription_format(conn, workspace_id, subscription_id).await?
+                let Some(meta) =
+                    load_subscription_meta(conn, workspace_id, subscription_id).await?
                 else {
                     return Ok(Err(ApiError::not_found("event subscription not found")));
                 };
-                Ok(Ok(format))
+                Ok(Ok(meta))
             })
         })
         .await;
-    let existing_format = settle_db("event_subscriptions.update.precheck", precheck)?;
+    let (existing_format, existing_version) =
+        settle_db("event_subscriptions.update.precheck", precheck)?;
 
     let updated_destination = match request.url.as_deref() {
         // A NEW destination gets the same format + SSRF guard as create — and
@@ -426,13 +508,23 @@ pub async fn update(
         None => None,
     };
     let event_kinds = match request.event_kinds.as_deref() {
-        Some(raw) => Some(validated_kinds(raw).ok_or_else(|| {
-            ApiError::bad_request(
-                "eventKinds must contain mention, approval_request, or work.status_changed",
-            )
-        })?),
+        Some(raw) => {
+            let kinds = validated_kinds(raw).ok_or_else(|| {
+                ApiError::bad_request(
+                    "eventKinds must contain mention, approval_request, work.status_changed, or message.created",
+                )
+            })?;
+            validate_message_created_selection(
+                state.message_created_events_enabled,
+                existing_format,
+                &existing_version,
+                &kinds,
+            )?;
+            Some(kinds)
+        }
         None => None,
     };
+    let include_body = request.include_body;
     let enabled = request.enabled;
 
     let outcome: DbRejectable<SubscriptionRow> =
@@ -451,13 +543,14 @@ pub async fn update(
                         url_masked,
                     },
                 });
-                let Some(row) = update_subscription(
+                let Some((row, previous_include_body)) = update_subscription(
                     conn,
                     workspace_id,
                     subscription_id,
                     existing_format,
                     dest_ref,
                     event_kinds.as_deref(),
+                    include_body,
                     enabled,
                     member_id,
                 )
@@ -476,10 +569,23 @@ pub async fn update(
                         row.format,
                         row.url_masked.as_deref(),
                         &row.event_kinds,
+                        row.include_body,
                         row.enabled,
                     ),
                 )
                 .await?;
+                if previous_include_body != row.include_body {
+                    write_include_body_audit(
+                        conn,
+                        workspace_id,
+                        subscription_id,
+                        member_id,
+                        via_token,
+                        previous_include_body,
+                        row.include_body,
+                    )
+                    .await?;
+                }
                 Ok(Ok(row))
             })
         })
@@ -536,6 +642,7 @@ pub async fn delete(
                         row.format,
                         row.url_masked.as_deref(),
                         &row.event_kinds,
+                        row.include_body,
                         row.enabled,
                     ),
                 )
@@ -1077,6 +1184,7 @@ mod tests {
             url: Some("https://example.com/hook".into()),
             url_masked: None,
             event_kinds: vec!["mention".into()],
+            include_body: false,
             enabled: true,
             delivery_failure_count: 0,
             disabled_at: None,
@@ -1096,6 +1204,7 @@ mod tests {
             url: None,
             url_masked: Some(masked.to_string()),
             event_kinds: vec!["mention".into()],
+            include_body: false,
             enabled: true,
             delivery_failure_count: 0,
             disabled_at: None,
@@ -1356,6 +1465,43 @@ mod tests {
         let one: UpdateEventSubscriptionRequest =
             serde_json::from_str(r#"{"enabled":false}"#).expect("decode");
         assert!(!one.is_empty());
+        let body_toggle: UpdateEventSubscriptionRequest =
+            serde_json::from_str(r#"{"includeBody":true}"#).expect("decode");
+        assert!(!body_toggle.is_empty());
+    }
+
+    #[test]
+    fn message_created_selection_enforces_switch_and_oort_v1() {
+        let mc = vec![MESSAGE_CREATED_EVENT_KIND.to_string()];
+        let err = validate_message_created_selection(false, SubscriptionFormat::Oort, "v1", &mc)
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(
+            err.code,
+            Some("event_subscription_message_created_disabled")
+        );
+        for (format, ver) in [
+            (SubscriptionFormat::Slack, "v1"),
+            (SubscriptionFormat::Discord, "v1"),
+            (SubscriptionFormat::Oort, "v0"),
+        ] {
+            let err = validate_message_created_selection(true, format, ver, &mc).unwrap_err();
+            assert_eq!(err.status, StatusCode::BAD_REQUEST);
+            assert_eq!(
+                err.code,
+                Some("event_subscription_message_created_unsupported")
+            );
+        }
+        assert!(
+            validate_message_created_selection(true, SubscriptionFormat::Oort, "v1", &mc).is_ok()
+        );
+        assert!(validate_message_created_selection(
+            false,
+            SubscriptionFormat::Slack,
+            "v0",
+            &["mention".to_string()],
+        )
+        .is_ok());
     }
 
     /// Every refusal must reach the admin as a 400 they can act on — never a

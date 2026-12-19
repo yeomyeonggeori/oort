@@ -345,6 +345,9 @@ pub struct AppState {
     /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
     /// are mounted and all answer the same 404 as an unknown path.
     pub memory_topic_read_enabled: bool,
+    /// ADR-0233 (#7720) — operator switch for `message.created` outbound event subscriptions.
+    /// **Off** by default (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true` opens it).
+    pub message_created_events_enabled: bool,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
@@ -577,6 +580,7 @@ impl AppState {
             )),
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
+            message_created_events_enabled: false,
             memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
@@ -1105,6 +1109,12 @@ impl AppState {
     /// Set the human memory topic read switch (ADR-0196 증보 기1, #6504). Default: off.
     pub fn with_memory_topic_read_enabled(mut self, enabled: bool) -> Self {
         self.memory_topic_read_enabled = enabled;
+        self
+    }
+
+    /// Set the `message.created` outbound subscription switch (ADR-0233, #7720). Default: off.
+    pub fn with_message_created_events_enabled(mut self, enabled: bool) -> Self {
+        self.message_created_events_enabled = enabled;
         self
     }
 

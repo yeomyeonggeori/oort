@@ -7433,6 +7433,7 @@ pub struct EventSubscriptionDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
+    pub include_body: bool,
     pub enabled: bool,
     pub delivery_failure_count: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -7480,6 +7481,8 @@ pub struct CreateEventSubscriptionRequest {
     pub url: String,
     pub event_kinds: Vec<String>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
     #[serde(default)]
     pub format: Option<String>,
@@ -7500,12 +7503,17 @@ pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
     pub event_kinds: Option<Vec<String>>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
 }
 
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
-        self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+        self.url.is_none()
+            && self.event_kinds.is_none()
+            && self.include_body.is_none()
+            && self.enabled.is_none()
     }
 }
 
@@ -7595,6 +7603,7 @@ impl std::fmt::Debug for CreateEventSubscriptionRequest {
         f.debug_struct("CreateEventSubscriptionRequest")
             .field("url", &REDACTED_SUBSCRIPTION_URL)
             .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
             .field("enabled", &self.enabled)
             .field("format", &self.format)
             .finish()
@@ -7606,6 +7615,7 @@ impl std::fmt::Debug for UpdateEventSubscriptionRequest {
         f.debug_struct("UpdateEventSubscriptionRequest")
             .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
             .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
             .field("enabled", &self.enabled)
             .finish()
     }

@@ -361,6 +361,93 @@ pub async fn renew_webhook_lease(
     Ok(result.rows_affected() == 1)
 }
 
+/// Operator switch for `message.created` outbound event subscriptions (#7720, ADR-0233).
+/// Default off; only exact lowercase `"true"` enables enqueue, subscription selection, and send.
+pub const MESSAGE_CREATED_ENABLED_ENV: &str = "MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED";
+
+/// Pure parser for [`MESSAGE_CREATED_ENABLED_ENV`]: exact `"true"` (after trim) = on; else off.
+pub fn message_created_enabled_from_value(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("true")
+}
+
+/// Read [`MESSAGE_CREATED_ENABLED_ENV`] from the process environment (default off).
+pub fn message_created_enabled_from_env() -> bool {
+    message_created_enabled_from_value(std::env::var(MESSAGE_CREATED_ENABLED_ENV).ok().as_deref())
+}
+
+/// Enqueue one id-only `message.created` `webhook_delivery` outbox row per enabled v1 `oort`
+/// subscription in the message-write transaction (#7720, ADR-0233 D2 · D3 · D4).
+///
+/// Never places `message.body` in `outbox`: the sender fetches `body` only for subscriptions with
+/// `include_body = true` after re-checking `event_subscription_delivery_eligible`.
+pub async fn enqueue_message_created_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    channel_id: Uuid,
+    seq: i64,
+    occurred_at: DateTime<Utc>,
+    enabled: bool,
+) -> Result<u64, sqlx::Error> {
+    if !enabled {
+        return Ok(0);
+    }
+    let subscription_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM event_subscription \
+          WHERE workspace_id = $1 AND enabled AND envelope_version = 'v1' AND format = 'oort' \
+            AND 'message.created' = ANY(event_kinds) \
+          ORDER BY id",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if subscription_ids.is_empty() {
+        return Ok(0);
+    }
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT public.event_subscription_delivery_eligible($1, 'message.created', $2, $3, $2)",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !eligible {
+        return Ok(0);
+    }
+    let occurrence_id = Uuid::new_v4();
+    let event = serde_json::json!({
+        "schema": "momo.event.v0",
+        "id": message_id,
+        "kind": "message.created",
+        "workspace_id": workspace_id,
+        "occurred_at": occurred_at.to_rfc3339(),
+        "data": { "message_id": message_id, "channel_id": channel_id, "seq": seq },
+    });
+    let rows: Vec<(serde_json::Value, Option<Uuid>)> = subscription_ids
+        .into_iter()
+        .map(|subscription_id| {
+            (
+                serde_json::json!({
+                    "schema": "momo.webhook_delivery.v1",
+                    "subscription_id": subscription_id,
+                    "occurrence_id": occurrence_id,
+                    "event": &event,
+                }),
+                Some(subscription_id),
+            )
+        })
+        .collect();
+    crate::emit::emit_outbox_batch(
+        &mut *conn,
+        workspace_id,
+        crate::emit::OutboxKind::WebhookDelivery,
+        "post",
+        &rows,
+    )
+    .await
+}
+
 /// Enqueue ONE `webhook_delivery` row addressed to exactly one subscription
 /// (#6746): a test `ping` or an admin's re-delivery.
 ///
@@ -620,5 +707,14 @@ mod tests {
             webhook.contains(predicate),
             "reclaim_stuck_webhook_deliveries must reclaim rows whose lease_expires_at has passed"
         );
+    }
+
+    #[test]
+    fn message_created_switch_defaults_off_and_accepts_only_lowercase_true() {
+        assert!(message_created_enabled_from_value(Some("true")));
+        assert!(message_created_enabled_from_value(Some(" true ")));
+        for off in [None, Some(""), Some("false"), Some("1"), Some("TRUE")] {
+            assert!(!message_created_enabled_from_value(off), "{off:?}");
+        }
     }
 }
