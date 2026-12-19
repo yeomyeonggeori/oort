@@ -1,5 +1,5 @@
+-- agent_channel_access_request & agent_channel_access_notification — #7663 (ADR-0229 R23 · R24 · D3)
 -- =============================================================================
--- agent_channel_access_request & agent_channel_access_notification — #7663
 -- (ADR-0229 R23 · R24 · D3 「읽는 단계」 · 위협 표 「팀 기록에서 개인 자료나
 --  채널 내용이 드러남」)
 -- =============================================================================
