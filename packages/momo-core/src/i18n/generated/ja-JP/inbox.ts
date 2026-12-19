@@ -212,6 +212,12 @@ export const catalog: MessageCatalog = {
       "value": "今日"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "リクエストを処理できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -224,10 +230,22 @@ export const catalog: MessageCatalog = {
       "value": "私が担当します"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "担当を引き継ぎました。"
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "シグナルを開く"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "アドレスを開く"
     }
   ],
   "inbox.signal.openPr": [
@@ -236,10 +254,38 @@ export const catalog: MessageCatalog = {
       "value": "PRを開く"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "自動実行を再開"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "自動実行を再開しました。"
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "対応が必要なシグナル"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "アドレス停止中 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "シグナル失敗 · "
     },
     {
       "type": 1,
@@ -264,6 +310,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "15分以上未担当です。"
     }
   ],
   "inbox.signal.viewAddress": [

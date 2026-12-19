@@ -3714,6 +3714,130 @@ export const catalog: MessageCatalog = {
       "value": "보내는 중…"
     }
   ],
+  "timeline.notice.outboundPrivateStarted": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 비공개 채널의 외부 알림을 시작했어요 · 받는 곳: "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "timeline.notice.outboundPrivateStartedUnknownHost": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 비공개 채널의 외부 알림을 시작했어요"
+    }
+  ],
+  "timeline.notice.outboundPrivateStopped": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 비공개 채널의 외부 알림을 해제했어요"
+    }
+  ],
+  "timeline.notice.signalAssigneeChanged": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 신호 담당을 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": ")로 바꿨어요"
+    }
+  ],
+  "timeline.notice.signalRepoAdded": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 신호 허용 저장소에 "
+    },
+    {
+      "type": 1,
+      "value": "repo"
+    },
+    {
+      "type": 0,
+      "value": "를 추가했어요"
+    }
+  ],
+  "timeline.notice.signalStagePromotedPr": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 신호 자동 단계를 PR까지로 올렸어요"
+    }
+  ],
+  "timeline.notice.stageNotifyOnly": [
+    {
+      "type": 0,
+      "value": "알림만"
+    }
+  ],
+  "timeline.notice.stagePullRequest": [
+    {
+      "type": 0,
+      "value": "PR까지"
+    }
+  ],
+  "timeline.notice.stageTriageAndWork": [
+    {
+      "type": 0,
+      "value": "분류와 업무 열기까지"
+    }
+  ],
+  "timeline.notice.unknownActor": [
+    {
+      "type": 0,
+      "value": "관리자"
+    }
+  ],
+  "timeline.notice.unknownAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "timeline.notice.unknownRepo": [
+    {
+      "type": 0,
+      "value": "저장소"
+    }
+  ],
   "timeline.pending.me": [
     {
       "type": 0,

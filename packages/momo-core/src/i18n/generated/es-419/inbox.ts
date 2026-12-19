@@ -229,6 +229,12 @@ export const catalog: MessageCatalog = {
       "value": "Hoy"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo completar la solicitud. Inténtalo de nuevo en un momento."
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -241,10 +247,22 @@ export const catalog: MessageCatalog = {
       "value": "Me encargo"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "Asumiste esta señal."
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "Abrir señal"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "Abrir dirección"
     }
   ],
   "inbox.signal.openPr": [
@@ -253,10 +271,38 @@ export const catalog: MessageCatalog = {
       "value": "Abrir PR"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "Reanudar automatización"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "Automatización reanudada."
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "Señales por atender"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "Dirección en pausa · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "Señal fallida · "
     },
     {
       "type": 1,
@@ -281,6 +327,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "Sin asignar por más de 15 minutos."
     }
   ],
   "inbox.signal.viewAddress": [

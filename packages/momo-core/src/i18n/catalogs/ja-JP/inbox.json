@@ -35,5 +35,13 @@
   "inbox.signal.open": "シグナルを開く",
   "inbox.signal.openPr": "PRを開く",
   "inbox.signal.viewAddress": "アドレスを見る",
-  "inbox.signal.adminOnlyNotice": "アドレスの確認と再開は管理者のみ行えます。"
+  "inbox.signal.adminOnlyNotice": "アドレスの確認と再開は管理者のみ行えます。",
+  "inbox.signal.sourceFailed": "シグナル失敗 · {channel}",
+  "inbox.signal.openAddress": "アドレスを開く",
+  "inbox.signal.resumeAutomation": "自動実行を再開",
+  "inbox.signal.claimedReceipt": "担当を引き継ぎました。",
+  "inbox.signal.resumedReceipt": "自動実行を再開しました。",
+  "inbox.signal.actionFailed": "リクエストを処理できませんでした。しばらくしてからもう一度お試しください。",
+  "inbox.signal.sectionLabel": "対応が必要なシグナル",
+  "inbox.signal.unclaimedOverdueHint": "15分以上未担当です。"
 }
