@@ -42,6 +42,7 @@ export const messageKeys = [
   "teamAi.helper.rolesMemoryOff",
   "teamAi.helper.rolesOffline",
   "teamAi.helper.rolesSaveFailed",
+  "teamAi.nextStep.privateChannel",
   "teamAi.phone.loadFailed",
   "teamAi.phone.loading",
   "teamAi.phone.rowTitle",
@@ -163,6 +164,9 @@ export const argumentSpecs = {
   "teamAi.helper.rolesMemoryOff": {},
   "teamAi.helper.rolesOffline": {},
   "teamAi.helper.rolesSaveFailed": {},
+  "teamAi.nextStep.privateChannel": {
+    "name": "string"
+  },
   "teamAi.phone.loadFailed": {},
   "teamAi.phone.loading": {},
   "teamAi.phone.rowTitle": {},
@@ -256,6 +260,7 @@ export interface MessageArgs {
   "teamAi.helper.rolesMemoryOff": Record<string, never>;
   "teamAi.helper.rolesOffline": Record<string, never>;
   "teamAi.helper.rolesSaveFailed": Record<string, never>;
+  "teamAi.nextStep.privateChannel": { name: string };
   "teamAi.phone.loadFailed": Record<string, never>;
   "teamAi.phone.loading": Record<string, never>;
   "teamAi.phone.rowTitle": Record<string, never>;

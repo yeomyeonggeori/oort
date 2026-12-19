@@ -365,6 +365,16 @@ export const catalog: MessageCatalog = {
       "value": "할 일을 바꾸지 못했어요. 연결을 확인하고 다시 시도해 주세요."
     }
   ],
+  "teamAi.nextStep.privateChannel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (비공개)"
+    }
+  ],
   "teamAi.phone.loadFailed": [
     {
       "type": 0,

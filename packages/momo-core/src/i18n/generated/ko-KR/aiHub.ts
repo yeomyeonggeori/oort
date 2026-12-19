@@ -2818,6 +2818,12 @@ export const catalog: MessageCatalog = {
       "value": "API 키 추가"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "팀 API 키 추가"
+    }
+  ],
   "aiHub.teamKeys.agentsUnknown": [
     {
       "type": 0,
@@ -2830,10 +2836,38 @@ export const catalog: MessageCatalog = {
       "value": "예비 키와 시도 순서"
     }
   ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "키 바꾸기"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "연결 확인"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 확인"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "연결을 확인하면 기능별로 고를 수 있는 모델이 보여요."
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "확인 중"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -2858,6 +2892,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "쓰는 곳"
+    }
+  ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
     }
   ],
   "aiHub.teamKeys.emptyLine": [
@@ -2906,6 +2946,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고르지 않은 기능은 맨 위 키를 써요."
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "켜짐"
     }
   ],
   "aiHub.teamKeys.keyNone": [
@@ -2976,6 +3028,12 @@ export const catalog: MessageCatalog = {
       "value": " 님에게 요청해 주세요."
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
   "aiHub.teamKeys.requestDm": [
     {
       "type": 1,
@@ -3002,6 +3060,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연락할 워크스페이스 소유자를 찾지 못했어요. 서버 운영자에게 요청해 주세요."
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 저장"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
     }
   ],
   "aiHub.teamKeys.unknownAddress": [
