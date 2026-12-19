@@ -1706,6 +1706,338 @@ export const catalog: MessageCatalog = {
       "value": "Aviso"
     }
   ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "Agrega una conexión de solo lectura a Claude Code en esta Mac solo después de que la revises y confirmes."
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Conectar con Claude Code"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando Claude Code en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo revocar automáticamente la conexión recién creada en el servidor. Elimínala desde la lista de conexiones de abajo."
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo eliminar automáticamente la entrada local temporal en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "Conectar"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Se agregó una conexión de solo lectura a Claude Code."
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "Hay una conexión de solo lectura configurada en Claude Code en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "Conectando"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "Revisa los siete puntos siguientes. Nada se ejecuta hasta que presiones Conectar."
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Agregar conexión de solo lectura a Claude Code"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "Desconectar"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: no se pudo quitar la entrada de la configuración."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: se quitó la entrada agregada por la app."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: sin cambios."
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Se desconectó Claude Code."
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "Desconectando"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "Algunos pasos de limpieza no terminaron. Revisa los resultados del servidor, el almacenamiento de la app y la herramienta abajo."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "Servidor: no se pudo revocar la conexión. Revisa la lista de conexiones de abajo."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "Servidor: conexión revocada."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: no se pudo eliminar la entrada local en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: se eliminó la entrada local en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: sin cambios."
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "Comando a ejecutar"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "El id de conexión generado reemplaza "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " al presionar Conectar. El valor secreto nunca aparece en el comando."
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Confirmar contraseña actual"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "Cómo desconectar"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "Usa Desconectar en esta tarjeta (revoca en el servidor, borra la entrada de la app y quita la entrada de Claude Code agregada por la app), elimínala de la lista de abajo o cambia tu contraseña."
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "Qué puede hacer esta conexión"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "Solo lectura · Todos los canales · Vence en "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " días (enviar, editar y eliminar cerrados)"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "Dónde se guarda el valor"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "Se guarda en la carpeta de datos de oort en esta Mac (archivo legible solo por esta cuenta). La configuración de Claude Code recibe solo el comando auxiliar, no el secreto, y otros procesos de esta misma cuenta pueden ejecutarlo para leer el valor."
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "Herramienta y ruta del ejecutable"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "No se pudo configurar automáticamente: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "Crea una conexión de solo lectura en el formulario de abajo y agrégala manualmente a Claude Code."
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "Hacerlo manualmente"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Conectar con Claude Code"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "La configuración automática no se ejecutó sin confirmación explícita."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "La configuración automática está desactivada en esta compilación hasta completar la verificación en vivo."
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "Ya existe una entrada llamada oort o Claude Code rechazó el comando."
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "No se encontró el ejecutable de Claude Code en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "El comando de Claude Code no terminó antes del tiempo límite."
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "La configuración automática no se ejecuta para direcciones de servidor externas sin cifrar."
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "La ruta del ejecutable de la app no pasó la comprobación de seguridad."
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "La limpieza de la conexión anterior aún no terminó."
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "Se detuvo porque la ruta del ejecutable cambió entre la vista previa y la confirmación."
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo escribir el valor de conexión en el almacenamiento de la app en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "La configuración automática de Claude Code no está disponible en este entorno."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "Se canceló en el cuadro de confirmación."
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "El botón de conexión automática permanece cerrado hasta completar la verificación en vivo. Crea una conexión manualmente abajo."
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,
