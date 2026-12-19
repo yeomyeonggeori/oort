@@ -2536,6 +2536,22 @@ export default function ConversationScreen({
   );
 
   const requestRuns = useChannelRuns(channelId);
+  const requesterIdByRunId = useMemo(() => {
+    const authorByMessageId = new Map<string, string>();
+    for (const msg of timeline.state.messages) {
+      authorByMessageId.set(msg.id.toLowerCase(), msg.authorMemberId);
+    }
+    const map = new Map<string, string>();
+    for (const run of requestRuns) {
+      const triggerId = run.triggerMessageId?.toLowerCase();
+      if (triggerId === undefined) continue;
+      const author = authorByMessageId.get(triggerId);
+      if (author !== undefined) {
+        map.set(run.id.toLowerCase(), author);
+      }
+    }
+    return map;
+  }, [requestRuns, timeline.state.messages]);
   const railTurns = useMemo(() => {
     if (dmAgent === null) return turns;
     const messageIds = new Set(timeline.state.messages.map(message => message.id.toLowerCase()),);
@@ -2811,6 +2827,7 @@ export default function ConversationScreen({
               rail={workRail}
               turns={railTurns}
               runs={requestRuns}
+              requesterIdByRunId={requesterIdByRunId}
               live={railLive}
               reserved={railReserved}
               directory={directory}

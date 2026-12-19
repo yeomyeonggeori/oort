@@ -258,6 +258,12 @@ export const NON_SECRET_KEYS = {
    */
   phoneMacAgentCardClosed: 'momo.mobile.onboarding.mac-agent-card-closed.v1',
   /**
+   * 잠금 화면 따라보기 첫 시작 안내(#7525, LA-P3)를 이미 본 계정 (멤버 id 목록의 JSON, 정원 있음).
+   * 보이는 상태·시간, 숨기는 이름·내용, 최대 8시간, 앱 안 승인 안내를 첫 시작 때만 보여 주기 위한 비비밀 표시다.
+   * 로그아웃이 지우지 않으며 잃으면 첫 시작 안내를 한 번 더 볼 뿐이다.
+   */
+  liveActivityDisclosureSeen: 'momo.mobile.live-activity.disclosure-seen.v1',
+  /**
    * Live Activity 불투명 연결 키와 대기 해제 메타(#7524, LA-P2, ADR-0204 증보 8).
    * 원시 `activityPushToken`·메시지 본문·이름은 절대 적지 않으며, 불투명 키 →
    * `{workspaceId, memberId, channelId, runId, activityId}` 매핑과 오프라인 해제 대기

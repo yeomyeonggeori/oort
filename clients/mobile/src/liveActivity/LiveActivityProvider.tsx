@@ -3,6 +3,7 @@ import {channelLabel, memberFor} from '@momo/core/features/workspace/directory';
 import {
   fetchAgentRunDetail,
   fetchAgentRunProgress,
+  fetchAllActiveAgentRuns,
   fetchApprovals,
   listChannels,
 } from '@momo/core/lib/api';
@@ -17,27 +18,41 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {AccessibilityInfo, AppState} from 'react-native';
+import {AccessibilityInfo, AppState, Linking} from 'react-native';
 
 import {useInvalidateApprovals} from '../features/inbox/useInbox';
 import {useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import type {NavAction, OpenConversation, Tab} from '../nav/state';
-import {notificationLandingCopy} from '../push/tapArrival';
+import {
+  usePushPermissionState,
+  type PushPermissionView,
+} from '../push/permissionStatus';
 import {registeredPushDeviceId} from '../push/registration';
+import {notificationLandingCopy} from '../push/tapArrival';
+import {useGuardedCachedQuery} from '../query/useGuardedCachedQuery';
 import {useSession} from '../session/useSession';
 import {getLiveActivity} from './api';
 import {
+  createDefaultLiveActivityAdapter,
+  createLifecycleLiveActivityAdapter,
+  createLiveActivityController,
+  hasDefaultLiveActivityAdapterFactory,
   LiveActivityController,
-  type LiveActivityViewState,
-  type StartLiveActivityResult,
-  type StartLiveActivityTarget,
+  type LiveActivityActionResult,
+  type LiveActivityEntryController,
+  type LiveActivitySnapshot,
 } from './controller';
 import {
   consumePendingLiveActivityDeepLink,
   getPendingLiveActivityDeepLink,
   subscribeLiveActivityDeepLink,
 } from './linkInbox';
+import type {
+  ActiveLiveActivity,
+  LiveActivitySystemStatus,
+  LiveActivityTarget,
+} from './model';
 import {
   createDefaultNativeTapDeps,
   createDefaultTapLookup,
@@ -45,105 +60,388 @@ import {
 } from './tapResolver';
 
 // =============================================================================
-// LA-P2 (#7524) React Provider & tap-routing hook.
+// 잠금 화면 따라보기 컨텍스트 + 탭 라우팅 (#7524 LA-P2 + #7525 LA-P3).
 //
-// Mounted inside `SessionProvider` (and alongside `PushProvider`) in `AppShell`.
-// - `useLiveActivity()` is the shared start / stop / reconcile / status surface
-//   that LA-P3 (#7525) consumes directly.
-// - `useLiveActivityTapRouting()` handles cold and warm `oort://live-activity?k=`
-//   taps with live server re-verification (AC3 & AC4).
+// - AppShell 안에 한 번 마운트되어 LA-P2 생명주기 동기화(ActivityKit + 서버 등록/대조)와
+//   LA-P3 입구 상태(작업 기록 시트 · 「일하는 에이전트」 시트 공유 상태, 첫 안내 완료,
+//   iOS 실시간 현황 설정, 일반 알림 권한, 내 활성 작업 목록)를 하나의 경계로 묶는다.
+// - 설정에서 복귀(AppState -> active) 및 네트워크 재연결(onlineManager) 시 상태를 다시 읽고
+//   대조한다. 앱에서 시스템 질문 팝업을 흉내 내거나 자동으로 띄우지 않는다.
+// - `useLiveActivityTapRouting()`은 `oort://live-activity?k=` 불투명 키 탭을 서버 실시간
+//   권한 재확인(AC3·AC4)을 거쳐 대화·승인·작업 기록으로 라우팅한다.
 // =============================================================================
 
+const MY_ACTIVE_RUNS_STALE_MS = 15_000;
+
 export interface LiveActivityContextValue {
-  readonly state: LiveActivityViewState;
-  readonly startFollowing: (
-    target: StartLiveActivityTarget,
-  ) => Promise<StartLiveActivityResult>;
-  readonly stopFollowing: () => Promise<void>;
+  readonly snapshot: LiveActivitySnapshot;
+  readonly system: LiveActivitySystemStatus;
+  readonly workspaceId?: string;
+  readonly myMemberId?: string;
+  readonly myActiveRunIds: ReadonlySet<string>;
+  readonly now: () => number;
+  readonly start: (
+    target: LiveActivityTarget,
+  ) => Promise<LiveActivityActionResult>;
+  readonly stop: (runId: string) => Promise<LiveActivityActionResult>;
+  readonly openSettings: () => void;
+  readonly refreshStatus: () => void;
   readonly reconcileNow: () => Promise<void>;
 }
 
-const IDLE_STATE: LiveActivityViewState = {
-  phase: 'idle',
-  active: null,
-  lastError: null,
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
+const UNSUPPORTED_SNAPSHOT: LiveActivitySnapshot = {
   supported: false,
   activitiesEnabled: false,
+  active: null,
+  expiredRunIds: EMPTY_SET,
+  busyRunId: null,
+  busyAction: null,
+  error: null,
+  disclosureSeen: false,
 };
 
-const NOOP_CONTEXT: LiveActivityContextValue = {
-  state: IDLE_STATE,
-  startFollowing: async () => ({kind: 'rejected', reason: 'unsupported'}),
-  stopFollowing: async () => {},
+const NOOP_RESULT: Promise<LiveActivityActionResult> = Promise.resolve({
+  ok: false,
+  reason: 'disabled',
+});
+
+const FALLBACK_CONTEXT: LiveActivityContextValue = {
+  snapshot: UNSUPPORTED_SNAPSHOT,
+  system: {
+    supported: false,
+    activitiesEnabled: false,
+    notificationPermission: 'checking',
+  },
+  workspaceId: undefined,
+  myMemberId: undefined,
+  myActiveRunIds: EMPTY_SET,
+  now: () => Date.now(),
+  start: () => NOOP_RESULT,
+  stop: () => NOOP_RESULT,
+  openSettings: () => {
+    void Linking.openSettings().catch(() => {});
+  },
+  refreshStatus: () => {},
   reconcileNow: async () => {},
 };
 
-const LiveActivityContext = createContext<LiveActivityContextValue>(NOOP_CONTEXT);
+const LiveActivityContext =
+  createContext<LiveActivityContextValue>(FALLBACK_CONTEXT);
 
 export function useLiveActivity(): LiveActivityContextValue {
   return useContext(LiveActivityContext);
 }
 
-export default function LiveActivityProvider({
-  children,
-}: {
+const openSystemSettings = (): void => {
+  void Linking.openSettings().catch(() => {});
+};
+
+/**
+ * 내가 요청한 활성 작업 id 집합(`GET /v1/workspaces/{ws}/agent-runs?state=active&scope=mine`).
+ * 데스크탑에서 시작한 `type=work` 작업이나 아직 타임라인에 로드되지 않은 멘션 작업도 폰에서 직접 고를 수 있게 한다.
+ */
+function useMyActiveRunIdsQuery(
+  workspaceId: string,
+  enabled: boolean,
+): {runIds: ReadonlySet<string>; refetch: () => void} {
+  const query = useGuardedCachedQuery({
+    queryKey: ['live-activity', 'my-active-runs', workspaceId.toLowerCase()],
+    queryFn: async () => {
+      const page = await fetchAllActiveAgentRuns(workspaceId, {
+        scope: 'mine',
+        maxPages: 3,
+      });
+      return page.runs.map(run => run.id.toLowerCase());
+    },
+    enabled: enabled && workspaceId !== '',
+    staleTime: MY_ACTIVE_RUNS_STALE_MS,
+    retry: false,
+  });
+
+  const runIds = useMemo<ReadonlySet<string>>(
+    () => (query.data ? new Set(query.data) : EMPTY_SET),
+    [query.data],
+  );
+
+  const queryRefetch = query.refetch;
+  const refetch = useCallback(() => {
+    if (enabled && workspaceId !== '') {
+      void queryRefetch();
+    }
+  }, [enabled, workspaceId, queryRefetch]);
+
+  return {runIds, refetch};
+}
+
+export interface LiveActivityProviderProps {
   children: React.ReactNode;
+  /** 시험 주입용 제어기. 생략하면 LA-P2 생명주기 제어기를 연결한 기본 제어기를 생성한다. */
+  controller?: LiveActivityEntryController;
+  /** 시험 주입용 멤버 id. 생략하면 `useSession()`에서 읽는다. */
+  memberId?: string;
+  /** 시험 주입용 워크스페이스 id. 생략하면 `useSession()`에서 읽는다. */
+  workspaceId?: string;
+  /** 시험 주입용 내 활성 작업 id 집합(주입하면 원격 조회를 생략한다). */
+  myActiveRunIds?: ReadonlySet<string>;
+  /** 시험 주입용 일반 알림 권한(주입하면 OS 권한 조회를 생략한다). */
+  notificationPermission?: PushPermissionView;
+  /** 시험 주입용 설정 열기 핸들러. */
+  openSettings?: () => void;
+  /** 시험 주입용 시계. */
+  now?: () => number;
+}
+
+const DEFAULT_NOW = () => Date.now();
+
+function LiveActivityProviderInner({
+  children,
+  controller: injectedController,
+  memberId,
+  workspaceId,
+  myActiveRunIds: injectedMyActiveRunIds,
+  notificationPermission,
+  recheckNotificationPermission,
+  openSettings = openSystemSettings,
+  now = DEFAULT_NOW,
+}: LiveActivityProviderProps & {
+  memberId: string;
+  workspaceId: string;
+  notificationPermission: PushPermissionView;
+  recheckNotificationPermission?: () => void;
 }): React.JSX.Element {
-  const {workspaceId, member} = useSession();
-  const memberId = member.id;
+  const ownedBundle = useMemo<{
+    readonly controller: LiveActivityEntryController;
+    readonly lifecycle: LiveActivityController | null;
+  }>(() => {
+    if (injectedController !== undefined) {
+      return {controller: injectedController, lifecycle: null};
+    }
+    if (hasDefaultLiveActivityAdapterFactory()) {
+      return {
+        controller: createLiveActivityController({
+          adapter: createDefaultLiveActivityAdapter(),
+          memberId,
+          now,
+        }),
+        lifecycle: null,
+      };
+    }
+    const lifecycle = new LiveActivityController(
+      {workspaceId, memberId},
+      {isOnline: () => onlineManager.isOnline(), now},
+    );
+    const initialBinding = lifecycle.getSnapshot().active;
+    const initialActive: ActiveLiveActivity | null = initialBinding
+      ? {
+          activityId: initialBinding.activityId,
+          workspaceId: initialBinding.workspaceId,
+          channelId: initialBinding.channelId,
+          runId: initialBinding.runId,
+          startedAtMs: initialBinding.selectedAtMs,
+          expiresAtMs: initialBinding.expiresAtMs,
+        }
+      : null;
+    const adapter = createLifecycleLiveActivityAdapter(lifecycle, {
+      memberId,
+      now,
+    });
+    const controller = createLiveActivityController({
+      adapter,
+      memberId,
+      now,
+      initialActive,
+    });
+    return {controller, lifecycle};
+  }, [injectedController, workspaceId, memberId, now]);
 
-  const controller = useMemo(
-    () =>
-      new LiveActivityController(
-        {workspaceId, memberId},
-        {isOnline: () => onlineManager.isOnline()},
-      ),
-    [workspaceId, memberId],
-  );
-
-  const state = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-    controller.getSnapshot,
-  );
+  const {controller: ownedController, lifecycle} = ownedBundle;
 
   useEffect(() => {
-    controller.attach();
-    void controller.reconcileNow();
-
-    const appSub = AppState.addEventListener('change', next => {
-      if (next === 'active') {
-        void controller.reconcileNow();
-      }
-    });
-
-    const netUnsub = onlineManager.subscribe(online => {
-      if (online) {
-        void controller.reconcileNow();
-      }
-    });
-
+    if (injectedController !== undefined) return undefined;
+    if (lifecycle !== null) {
+      lifecycle.attach();
+      void ownedController.sync();
+    }
+    const netUnsub =
+      lifecycle !== null
+        ? onlineManager.subscribe(online => {
+            if (online) {
+              void ownedController.sync();
+            }
+          })
+        : null;
     return () => {
-      appSub.remove();
-      netUnsub();
-      controller.dispose();
+      netUnsub?.();
+      ownedController.dispose();
+      lifecycle?.dispose();
     };
-  }, [controller]);
+  }, [injectedController, lifecycle, ownedController]);
+
+  const snapshot = useSyncExternalStore(
+    ownedController.subscribe,
+    ownedController.getSnapshot,
+    ownedController.getSnapshot,
+  );
+
+  const myRunsQuery = useMyActiveRunIdsQuery(
+    workspaceId,
+    injectedMyActiveRunIds === undefined && snapshot.supported,
+  );
+  const myActiveRunIds = injectedMyActiveRunIds ?? myRunsQuery.runIds;
+  const refetchMyRuns = myRunsQuery.refetch;
+
+  const refreshStatus = useCallback(() => {
+    ownedController.refreshAvailability();
+    void ownedController.sync();
+    recheckNotificationPermission?.();
+    if (injectedMyActiveRunIds === undefined) {
+      refetchMyRuns();
+    }
+  }, [
+    ownedController,
+    recheckNotificationPermission,
+    injectedMyActiveRunIds,
+    refetchMyRuns,
+  ]);
+
+  // 앱이 설정에서 복귀(active)할 때 실시간 현황·일반 알림·현재 활동·내 활성 작업을 다시 읽는다.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', next => {
+      if (next !== 'active') return;
+      refreshStatus();
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [refreshStatus]);
+
+  const system = useMemo<LiveActivitySystemStatus>(
+    () => ({
+      supported: snapshot.supported,
+      activitiesEnabled: snapshot.activitiesEnabled,
+      notificationPermission,
+    }),
+    [snapshot.supported, snapshot.activitiesEnabled, notificationPermission],
+  );
 
   const value = useMemo<LiveActivityContextValue>(
     () => ({
-      state,
-      startFollowing: target => controller.startFollowing(target),
-      stopFollowing: () => controller.stopFollowing(),
-      reconcileNow: () => controller.reconcileNow(),
+      snapshot,
+      system,
+      workspaceId,
+      myMemberId: memberId,
+      myActiveRunIds,
+      now,
+      start: ownedController.start,
+      stop: ownedController.stop,
+      openSettings,
+      refreshStatus,
+      reconcileNow: ownedController.sync,
     }),
-    [controller, state],
+    [
+      snapshot,
+      system,
+      workspaceId,
+      memberId,
+      myActiveRunIds,
+      now,
+      ownedController,
+      openSettings,
+      refreshStatus,
+    ],
   );
 
   return (
     <LiveActivityContext.Provider value={value}>
       {children}
     </LiveActivityContext.Provider>
+  );
+}
+
+function OsPermissionLiveActivityProvider(
+  props: LiveActivityProviderProps & {
+    memberId: string;
+    workspaceId: string;
+  },
+): React.JSX.Element {
+  const pushPermission = usePushPermissionState();
+  return (
+    <LiveActivityProviderInner
+      {...props}
+      notificationPermission={pushPermission.permission}
+      recheckNotificationPermission={pushPermission.recheck}
+    />
+  );
+}
+
+/**
+ * `AppShell`에서 마운트할 때는 `useSession()`의 멤버·워크스페이스를 쓰고,
+ * 시험에서 `memberId`·`workspaceId`를 직접 넘기면 세션 프로바이더 없이도 마운트할 수 있다.
+ */
+export function LiveActivityProvider({
+  memberId,
+  workspaceId,
+  notificationPermission,
+  ...rest
+}: LiveActivityProviderProps): React.JSX.Element {
+  if (memberId !== undefined && workspaceId !== undefined) {
+    if (notificationPermission !== undefined) {
+      return (
+        <LiveActivityProviderInner
+          {...rest}
+          memberId={memberId}
+          workspaceId={workspaceId}
+          notificationPermission={notificationPermission}
+        />
+      );
+    }
+    return (
+      <OsPermissionLiveActivityProvider
+        {...rest}
+        memberId={memberId}
+        workspaceId={workspaceId}
+      />
+    );
+  }
+  return (
+    <SessionBoundLiveActivityProvider
+      {...rest}
+      memberId={memberId}
+      workspaceId={workspaceId}
+      notificationPermission={notificationPermission}
+    />
+  );
+}
+
+export default LiveActivityProvider;
+
+function SessionBoundLiveActivityProvider({
+  memberId,
+  workspaceId: providedWorkspaceId,
+  notificationPermission,
+  ...rest
+}: LiveActivityProviderProps): React.JSX.Element {
+  const {workspaceId, member} = useSession();
+  const resolvedMemberId = memberId ?? member.id;
+  const resolvedWorkspaceId = providedWorkspaceId ?? workspaceId;
+  if (notificationPermission !== undefined) {
+    return (
+      <LiveActivityProviderInner
+        {...rest}
+        memberId={resolvedMemberId}
+        workspaceId={resolvedWorkspaceId}
+        notificationPermission={notificationPermission}
+      />
+    );
+  }
+  return (
+    <OsPermissionLiveActivityProvider
+      {...rest}
+      memberId={resolvedMemberId}
+      workspaceId={resolvedWorkspaceId}
+    />
   );
 }
 

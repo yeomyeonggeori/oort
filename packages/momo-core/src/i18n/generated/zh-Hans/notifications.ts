@@ -2,10 +2,220 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "notifications.liveActivity.a11yFollowHint": [
+    {
+      "type": 0,
+      "value": "开启后在锁屏和灵动岛上显示此任务的状态和已用时间。"
+    }
+  ],
+  "notifications.liveActivity.a11yOpenSettingsHint": [
+    {
+      "type": 0,
+      "value": "打开 iOS 设置以开启实时活动。"
+    }
+  ],
+  "notifications.liveActivity.a11yReplaceHint": [
+    {
+      "type": 0,
+      "value": "当前正在跟踪其他任务。激活后将确认是否切换。"
+    }
+  ],
+  "notifications.liveActivity.a11yStopHint": [
+    {
+      "type": 0,
+      "value": "关闭后仅停止锁屏显示，任务将继续运行。"
+    }
+  ],
+  "notifications.liveActivity.actionFollow": [
+    {
+      "type": 0,
+      "value": "跟踪"
+    }
+  ],
+  "notifications.liveActivity.actionFollowAgain": [
+    {
+      "type": 0,
+      "value": "重新跟踪"
+    }
+  ],
+  "notifications.liveActivity.actionFollowing": [
+    {
+      "type": 0,
+      "value": "跟踪中"
+    }
+  ],
+  "notifications.liveActivity.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
   "notifications.liveActivity.alreadyDecided": [
     {
       "type": 0,
       "value": "此审批请求已处理。"
+    }
+  ],
+  "notifications.liveActivity.announceReplaced": [
+    {
+      "type": 0,
+      "value": "已切换到跟踪此任务。"
+    }
+  ],
+  "notifications.liveActivity.announceStarted": [
+    {
+      "type": 0,
+      "value": "已开启锁屏跟踪。"
+    }
+  ],
+  "notifications.liveActivity.announceStopped": [
+    {
+      "type": 0,
+      "value": "已关闭锁屏跟踪，任务将继续运行。"
+    }
+  ],
+  "notifications.liveActivity.detailExpired": [
+    {
+      "type": 0,
+      "value": "已达到 8 小时上限，显示已结束。任务仍在运行中。"
+    }
+  ],
+  "notifications.liveActivity.detailOff": [
+    {
+      "type": 0,
+      "value": "在锁屏和灵动岛上显示任务状态和已用时间。"
+    }
+  ],
+  "notifications.liveActivity.detailOn": [
+    {
+      "type": 0,
+      "value": "正在锁屏和灵动岛上显示状态。关闭后任务仍会继续运行。"
+    }
+  ],
+  "notifications.liveActivity.detailOtherActive": [
+    {
+      "type": 0,
+      "value": "当前正在跟踪另一项任务。开启后会确认是否切换到此任务。"
+    }
+  ],
+  "notifications.liveActivity.detailStarting": [
+    {
+      "type": 0,
+      "value": "正在开启实时活动。"
+    }
+  ],
+  "notifications.liveActivity.detailStopping": [
+    {
+      "type": 0,
+      "value": "正在关闭实时活动。"
+    }
+  ],
+  "notifications.liveActivity.disabledDetail": [
+    {
+      "type": 0,
+      "value": "iOS 设置中已关闭实时活动，无法开启跟踪。"
+    }
+  ],
+  "notifications.liveActivity.disclosureApprovalDetail": [
+    {
+      "type": 0,
+      "value": "需要审批时，请打开应用查看详情后再做决定，锁屏上不提供直接审批按钮。"
+    }
+  ],
+  "notifications.liveActivity.disclosureApprovalLabel": [
+    {
+      "type": 0,
+      "value": "应用内审批"
+    }
+  ],
+  "notifications.liveActivity.disclosureCancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "notifications.liveActivity.disclosureClose": [
+    {
+      "type": 0,
+      "value": "关闭跟踪说明"
+    }
+  ],
+  "notifications.liveActivity.disclosureConfirm": [
+    {
+      "type": 0,
+      "value": "开始跟踪"
+    }
+  ],
+  "notifications.liveActivity.disclosureDurationDetail": [
+    {
+      "type": 0,
+      "value": "单次显示最长持续 8 小时，不会自动延长。关闭后任务仍会继续运行。"
+    }
+  ],
+  "notifications.liveActivity.disclosureDurationLabel": [
+    {
+      "type": 0,
+      "value": "最长 8 小时"
+    }
+  ],
+  "notifications.liveActivity.disclosureHeadline": [
+    {
+      "type": 0,
+      "value": "仅在锁屏和灵动岛上跟踪此任务"
+    }
+  ],
+  "notifications.liveActivity.disclosureHiddenDetail": [
+    {
+      "type": 0,
+      "value": "智能体名称、对话内容和任务详情不会显示在锁屏上，也不会经由推送中继发送。"
+    }
+  ],
+  "notifications.liveActivity.disclosureHiddenLabel": [
+    {
+      "type": 0,
+      "value": "隐藏内容"
+    }
+  ],
+  "notifications.liveActivity.disclosureTitle": [
+    {
+      "type": 0,
+      "value": "跟踪说明"
+    }
+  ],
+  "notifications.liveActivity.disclosureVisibleDetail": [
+    {
+      "type": 0,
+      "value": "仅显示任务状态和已用时间。"
+    }
+  ],
+  "notifications.liveActivity.disclosureVisibleLabel": [
+    {
+      "type": 0,
+      "value": "显示内容"
+    }
+  ],
+  "notifications.liveActivity.errorStart": [
+    {
+      "type": 0,
+      "value": "无法开启锁屏跟踪，请稍后重试。"
+    }
+  ],
+  "notifications.liveActivity.errorStop": [
+    {
+      "type": 0,
+      "value": "无法关闭锁屏跟踪，请稍后重试。"
+    }
+  ],
+  "notifications.liveActivity.generalAlertOffDetail": [
+    {
+      "type": 0,
+      "value": "锁屏跟踪仍可正常使用。如需接收任务完成或审批提醒，请在 iOS 设置中开启通知。"
+    }
+  ],
+  "notifications.liveActivity.generalAlertOffTitle": [
+    {
+      "type": 0,
+      "value": "常规通知已关闭"
     }
   ],
   "notifications.liveActivity.noAccess": [
@@ -20,10 +230,84 @@ export const catalog: MessageCatalog = {
       "value": "您没有权限处理此审批请求。"
     }
   ],
+  "notifications.liveActivity.railControlLabel": [
+    {
+      "type": 0,
+      "value": "跟踪 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "notifications.liveActivity.replaceCancel": [
+    {
+      "type": 0,
+      "value": "保留当前任务"
+    }
+  ],
+  "notifications.liveActivity.replaceClose": [
+    {
+      "type": 0,
+      "value": "关闭切换确认"
+    }
+  ],
+  "notifications.liveActivity.replaceConfirm": [
+    {
+      "type": 0,
+      "value": "切换到此任务"
+    }
+  ],
+  "notifications.liveActivity.replaceDetail": [
+    {
+      "type": 0,
+      "value": "一次只能跟踪 1 项任务。切换仅结束上一项任务的锁屏显示，任务本身会继续运行。"
+    }
+  ],
+  "notifications.liveActivity.replaceDetailNamed": [
+    {
+      "type": 0,
+      "value": "一次只能跟踪 1 项任务。要结束 "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " 的锁屏显示并切换到 "
+    },
+    {
+      "type": 1,
+      "value": "next"
+    },
+    {
+      "type": 0,
+      "value": " 吗？上一项任务会继续运行。"
+    }
+  ],
+  "notifications.liveActivity.replaceHeadline": [
+    {
+      "type": 0,
+      "value": "要切换正在跟踪的任务吗？"
+    }
+  ],
+  "notifications.liveActivity.replaceTitle": [
+    {
+      "type": 0,
+      "value": "切换跟踪的任务"
+    }
+  ],
   "notifications.liveActivity.sessionRequired": [
     {
       "type": 0,
       "value": "请重新登录以打开此工作。"
+    }
+  ],
+  "notifications.liveActivity.title": [
+    {
+      "type": 0,
+      "value": "在锁屏上跟踪"
     }
   ],
   "notifications.liveActivity.unavailable": [

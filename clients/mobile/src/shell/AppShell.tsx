@@ -48,7 +48,8 @@ import {
 } from '../nav/state';
 import {DeviceKeyLinkGate} from '../features/deviceKey/DeviceKeyLinkSheet';
 import {NotificationPrimerGate} from '../features/onboarding/NotificationPrimer';
-import LiveActivityProvider, {
+import {
+  LiveActivityProvider,
   useLiveActivityTapRouting,
 } from '../liveActivity/LiveActivityProvider';
 import PushPresentationSync from '../push/PushPresentationSync';
