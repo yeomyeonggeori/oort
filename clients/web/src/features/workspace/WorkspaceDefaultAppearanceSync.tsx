@@ -1,7 +1,7 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { setWorkspaceDefaultAppearance } from "@/design/theme";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { workspaceIdentityKey } from "./useWorkspace";
 
 /**
@@ -14,7 +14,7 @@ import { workspaceIdentityKey } from "./useWorkspace";
  * - 직접 테마를 고른 기기에는 영향을 주지 않으며, 개인 설정 저장소에 쓰지 않는다.
  */
 export function WorkspaceDefaultAppearanceSync({ workspaceId }: { workspaceId: string }) {
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey: workspaceIdentityKey(workspaceId),
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,

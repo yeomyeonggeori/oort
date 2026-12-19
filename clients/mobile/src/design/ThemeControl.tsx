@@ -120,9 +120,9 @@ export function ThemeControl({
           accessibilityRole="text"
           accessibilityLabel={formatMessage('settings.appearance.followingWorkspaceDefault')}
           testID="workspace-default-following-notice">
-          <Text style={styles.followingNoticeText} maxFontSizeMultiplier={2}>
+          <Sentence style={styles.followingNoticeText}>
             {formatMessage('settings.appearance.followingWorkspaceDefault')}
-          </Text>
+          </Sentence>
         </View>
       ) : null}
       <SchemeGroup />

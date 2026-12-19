@@ -82,7 +82,9 @@ describe('폰 워크스페이스 기본 모양(#7478)', () => {
     expect(notice.props.accessibilityRole).toBe('text');
     expect(notice.props.accessibilityLabel).toBe('워크스페이스 기본 모양을 쓰고 있어요');
     const noticeText = screen.getByText('워크스페이스 기본 모양을 쓰고 있어요');
-    expect(noticeText.props.maxFontSizeMultiplier).toBe(2);
+    expect(noticeText.props.maxFontSizeMultiplier).toBeUndefined();
+    expect(noticeText.props.numberOfLines).toBeUndefined();
+    expect(noticeText.props.lineBreakStrategyIOS).toBe('hangul-word');
 
     // 따르는 동안 개인 설정 쓰기 0회
     const appearanceWrites = setSpy.mock.calls.filter(
