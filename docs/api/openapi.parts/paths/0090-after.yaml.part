@@ -7905,8 +7905,15 @@
     patch:
       tags: [webhooks]
       operationId: updateWebhookInstallation
-      summary: Pause or resume receiving or automation on an incoming webhook installation.
-      description: Human workspace owner/admin only (active channel member for private channels). Revoked installations return 409.
+      summary: Update controls and signal settings on an incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active channel member for private channels).
+        Revoked installations return 409. Assigning an agent requires an active workspace
+        agent in the bound channel (and an approved channel for external connections).
+        Omitting `automationStage` when changing `assignedAgentId` defaults to `notify_only`
+        without an agent and `open_work` with one; `pull_request` is refused until a
+        repository allowlist exists. Changing the assigned agent or raising `automationStage`
+        writes one audit row and one server-only channel notice (`webhook_settings_changed`).
       security:
         - bearerAuth: []
       parameters:
@@ -7926,7 +7933,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, or invalid ingressStatus.
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
           content:
             application/json:
               schema:
@@ -9251,3 +9258,63 @@
         '401': {description: Authentication required.}
         '403': {description: An active human DM participant is required.}
         '404': {description: No current consented agent seat visible to this participant.}
+
+  /v1/workspaces/{workspace}/shared-runner/profile-creators:
+    get:
+      operationId: listSharedRunnerProfileCreators
+      summary: List workspace members designated to create personal shared-runner profiles (ADR-0228 D2, ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Readable even while
+        MOMO_SHARED_RUNNER_PROFILES_ENABLED is off.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Active designated creators and creation switch state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorListResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+
+  /v1/workspaces/{workspace}/shared-runner/profile-creators/{member}:
+    put:
+      operationId: designateSharedRunnerProfileCreator
+      summary: Designate an active non-guest human to create a personal shared-runner profile (ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Target must be an active
+        non-guest human of the same workspace. Idempotent: repeating an active designation
+        writes zero additional audit rows.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Member designated (or already designated).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
+        '400': {description: Target is not an active non-guest human (invalid_shared_runner_profile_creator).}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+        '404': {description: Target member not found in this workspace.}
+    delete:
+      operationId: revokeSharedRunnerProfileCreator
+      summary: Revoke a member's designation to create a personal shared-runner profile (ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Idempotent: repeating a
+        revocation writes zero additional audit rows.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Designation revoked (or already absent).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}

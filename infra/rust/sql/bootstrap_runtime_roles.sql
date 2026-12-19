@@ -3531,6 +3531,27 @@ BEGIN
 END $$;
 -- END channel-file-policy-lockdown
 
+-- BEGIN shared-runner-profile-creator-lockdown (#7702, ADR-0228 D2 · ADR-0229 R73).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.shared_runner_profile_creator') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.shared_runner_profile_creator FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.shared_runner_profile_creator FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE public.shared_runner_profile_creator TO momo_app;
+    END IF;
+  END LOOP;
+END $$;
+-- END shared-runner-profile-creator-lockdown
+
 -- BEGIN model-vault-column-lockdown (#7662, ADR-0228 D4)
 -- Replace blanket SELECT grants after each bootstrap. The pre-migration
 -- pass may lack tables or individual columns, and a fresh DB may lack roles.

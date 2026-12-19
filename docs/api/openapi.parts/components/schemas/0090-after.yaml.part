@@ -3471,6 +3471,28 @@
           type: string
           enum: [active, paused]
         automationPaused: {type: boolean}
+        assignedAgentId:
+          type: string
+          format: uuid
+          nullable: true
+        signalType:
+          type: string
+          enum: [feedback, support, alert, other]
+        signalSeverity:
+          type: string
+          enum: [info, normal, urgent]
+        groupKeyPath:
+          type: array
+          nullable: true
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+        automationStage:
+          type: string
+          enum: [notify_only, open_work, pull_request]
 
     WebhookUpdateResponse:
       type: object
@@ -3481,7 +3503,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3503,6 +3525,21 @@
           type: string
           enum: [active, paused, revoked]
         automationPaused: {type: boolean}
+        assignedAgentId:
+          type: string
+          format: uuid
+        signalType:
+          type: string
+          enum: [feedback, support, alert, other]
+        signalSeverity:
+          type: string
+          enum: [info, normal, urgent]
+        groupKeyPath:
+          type: array
+          items: {type: string}
+        automationStage:
+          type: string
+          enum: [notify_only, open_work, pull_request]
         createdAtMs:
           type: integer
           format: int64
@@ -5500,3 +5537,36 @@
         activityId: {type: string, minLength: 1, maxLength: 128}
         endReason: {type: string, enum: [stopped_by_user]}
         reason: {type: string, enum: [already_ended_or_replaced]}
+
+    SharedRunnerProfileCreatorDto:
+      type: object
+      additionalProperties: false
+      required: [memberId, displayName, handle, designatedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        designatedByMemberId: {type: string, format: uuid, nullable: true}
+        designatedAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileCreatorListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, creationEnabled, items]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creators.v1]}
+        creationEnabled: {type: boolean}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SharedRunnerProfileCreatorDto'}
+
+    SharedRunnerProfileCreatorMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, memberId, designated, changed]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creator.v1]}
+        memberId: {type: string, format: uuid}
+        designated: {type: boolean}
+        changed: {type: boolean}
+        designatedAtMs: {type: integer, format: int64}

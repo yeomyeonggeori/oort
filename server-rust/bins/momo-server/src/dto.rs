@@ -5894,11 +5894,12 @@ pub struct AgentProfileInput {
 
 /// A field that tells "absent" (`None`, via `#[serde(default)]`) from "explicitly null"
 /// (`Some(None)`).
-fn present_or_null<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
 {
-    Ok(Some(Option::<String>::deserialize(deserializer)?))
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
 /// `POST /v1/workspaces/{ws}/subscription-agents/register` (#3392 AIH-2,
@@ -7392,6 +7393,13 @@ pub struct WebhookInstallationDto {
     pub ingress_status: String,
     /// `false` | `true` (ADR-0235 D2 · D9).
     pub automation_paused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_agent_id: Option<String>,
+    pub signal_type: String,
+    pub signal_severity: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_key_path: Option<Vec<String>>,
+    pub automation_stage: String,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7425,6 +7433,16 @@ pub struct UpdateWebhookRequest {
     pub ingress_status: Option<String>,
     #[serde(default)]
     pub automation_paused: Option<bool>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assigned_agent_id: Option<Option<String>>,
+    #[serde(default)]
+    pub signal_type: Option<String>,
+    #[serde(default)]
+    pub signal_severity: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub group_key_path: Option<Option<Vec<String>>>,
+    #[serde(default)]
+    pub automation_stage: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
