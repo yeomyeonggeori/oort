@@ -77,8 +77,9 @@ import {
   type TextInputSelectionChangeEventData,
   type TextLayoutEventData,
 } from 'react-native';
+import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
+import {useButtonShape, useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {GlassSurface, useGlassMaterial} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
@@ -1299,6 +1300,8 @@ export function Composer({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const buttonShape = useButtonShape();
+  const sendBorderRadius = buttonShapeRadius(buttonShape, 'regular', CONV.composerCircle / 2);
   // 답글 대상이 걸려 있으면 입력칸의 안내 글이 「답글 입력」이 되고 보내기의 낭독 이름이 「답글 보내기」가 된다 — 위에 선
   // 머리말이 말하는 곳으로 나간다(#4869). 안내 글은 넘겨받은 문장으로 취급되어 절 예산의 프로브도 서지 않는다.
   const replyCopy = useReplyCopy(directory);
@@ -3115,6 +3118,7 @@ export function Composer({
           onPress={submit}
           style={({pressed}) => [
             styles.send,
+            {borderRadius: sendBorderRadius},
             !canSend && styles.sendDisabled,
             pressed && canSend && styles.sendPressed,
           ]}

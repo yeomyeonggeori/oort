@@ -1039,6 +1039,7 @@
   "settings.buttonShape.samplePrimary": "保存",
   "settings.buttonShape.persistNote": "テーマを変えてもボタンの形はそのまま残ります。",
   "settings.buttonShape.reset": "初期値に戻す",
+  "settings.buttonShape.phoneNote": "ヘッダーの丸いガラスボタンと吹き出しはそのままです。",
   "settings.devAccess.guideTitle": "コーディングツールの接続方法",
   "settings.devAccess.guideDescription": "接続を作成した後でも、ツールごとの確認済みコマンドとプロンプトをここから再コピーできます。実際のトークンやパスワードは含まれません。",
   "settings.devAccess.guideTabsLabel": "コーディングツール別の接続案内",
