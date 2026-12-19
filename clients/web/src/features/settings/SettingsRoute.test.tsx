@@ -236,6 +236,7 @@ describe("SettingsRoute 전면 레이아웃", () => {
       "settings-nav-notifications",
       "settings-nav-shortcuts",
       "settings-nav-devices",
+      "settings-nav-security",
       "settings-nav-workspace",
       "settings-nav-members",
       "settings-nav-memory",
