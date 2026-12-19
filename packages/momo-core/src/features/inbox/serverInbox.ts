@@ -1,4 +1,10 @@
 import { arrayField, bool, num, record, str } from "../../lib/wire";
+import type {
+  ServerInboxSignalItem,
+  ServerSignalAutomationStage,
+  ServerSignalSeverity,
+  ServerSignalStatus,
+} from "./signalInbox";
 
 // =============================================================================
 // 서버 인박스 투영의 와이어 모양 (ADR-0199 D6, E2 #3683). 순수 파서다.
@@ -96,6 +102,11 @@ export interface ServerInboxPage {
    * servers predating team-memory admin notices.
    */
   teamMemoryNotices?: TeamMemoryAdminNotice[];
+  /**
+   * Signal items assigned to the current viewer (#7471, S11). Omitted when empty
+   * or on servers predating signal inbox projection.
+   */
+  signalItems?: ServerInboxSignalItem[];
 }
 
 export interface InboxItemReadResult {
@@ -224,6 +235,103 @@ export function parseTeamMemoryAdminNotice(raw: unknown): TeamMemoryAdminNotice 
   };
 }
 
+const SIGNAL_STATUSES: readonly ServerSignalStatus[] = [
+  "received",
+  "triaging",
+  "work_opened",
+  "working",
+  "pr_opened",
+  "awaiting_merge",
+  "resolved",
+  "dismissed",
+  "handed_off",
+  "paused",
+  "failed",
+];
+
+const SIGNAL_SEVERITIES: readonly ServerSignalSeverity[] = ["info", "normal", "urgent"];
+
+const SIGNAL_STAGES: readonly ServerSignalAutomationStage[] = [
+  "notify_only",
+  "triage_and_work",
+  "pull_request",
+];
+
+function signalStatus(raw: unknown): ServerSignalStatus | null {
+  return SIGNAL_STATUSES.find((status) => status === raw) ?? null;
+}
+
+function signalSeverity(raw: unknown): ServerSignalSeverity {
+  return SIGNAL_SEVERITIES.find((sev) => sev === raw) ?? "normal";
+}
+
+function signalStage(raw: unknown): ServerSignalAutomationStage {
+  return SIGNAL_STAGES.find((stage) => stage === raw) ?? "triage_and_work";
+}
+
+/** One malformed signal inbox item is dropped without discarding the inbox page. */
+export function parseServerInboxSignalItem(raw: unknown): ServerInboxSignalItem | null {
+  const id = str(raw, "id");
+  const signalId = str(raw, "signalId") ?? id;
+  const installationId = str(raw, "installationId") ?? "";
+  const channel = record(record(raw)?.channel);
+  const channelId = str(raw, "channelId") ?? str(channel, "id");
+  const channelName = str(raw, "channelName") ?? str(channel, "name") ?? null;
+  const message = record(record(raw)?.message);
+  const messageId = str(raw, "messageId") ?? str(message, "id");
+  const messageSeq = num(raw, "messageSeq") ?? num(message, "seq") ?? 0;
+  const addressLabel = str(raw, "addressLabel") ?? str(raw, "title");
+  const assignedHumanId = str(raw, "assignedHumanId");
+  const status = signalStatus(str(raw, "status"));
+  const createdAtMs = parseInboxTimeMs(str(raw, "createdAt"));
+  if (
+    id === undefined ||
+    signalId === undefined ||
+    channelId === undefined ||
+    messageId === undefined ||
+    addressLabel === undefined ||
+    assignedHumanId === undefined ||
+    status === null ||
+    createdAtMs === null
+  ) {
+    return null;
+  }
+  const updatedAtMs = parseInboxTimeMs(str(raw, "updatedAt")) ?? createdAtMs;
+  const claimedAtRaw = str(raw, "claimedAt");
+  const claimedAtMs = claimedAtRaw === undefined ? null : parseInboxTimeMs(claimedAtRaw);
+  const readAtRaw = str(raw, "readAt");
+  const readAtMs = readAtRaw === undefined ? null : (parseInboxTimeMs(readAtRaw) ?? 0);
+  const prUrl = str(raw, "prUrl") ?? null;
+  const prNumber = num(raw, "prNumber") ?? null;
+  const pausedReason = str(raw, "pausedReason") ?? null;
+  const failureReason = str(raw, "failureReason") ?? null;
+  const automationPaused = bool(raw, "automationPaused") ?? false;
+  return {
+    id,
+    signalId,
+    installationId,
+    channelId,
+    channelName,
+    messageId,
+    messageSeq,
+    addressLabel,
+    assignedHumanId,
+    status,
+    severity: signalSeverity(str(raw, "severity")),
+    automationStage: signalStage(str(raw, "automationStage")),
+    summary: str(raw, "summary") ?? str(message, "preview") ?? "",
+    createdAtMs,
+    updatedAtMs,
+    claimedAtMs,
+    readAtMs,
+    ...(prUrl !== null ? { prUrl } : {}),
+    ...(prNumber !== null ? { prNumber } : {}),
+    ...(pausedReason !== null ? { pausedReason } : {}),
+    ...(failureReason !== null ? { failureReason } : {}),
+    ...(automationPaused ? { automationPaused: true } : {}),
+  };
+}
+
 export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const items = arrayField(raw, "items");
   if (items === null) return null;
@@ -235,6 +343,13 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
       : rawNotices
           .map(parseTeamMemoryAdminNotice)
           .filter((notice): notice is TeamMemoryAdminNotice => notice !== null);
+  const rawSignals = arrayField(raw, "signalItems") ?? arrayField(raw, "signals");
+  const signalItems =
+    rawSignals === null
+      ? []
+      : rawSignals
+          .map(parseServerInboxSignalItem)
+          .filter((item): item is ServerInboxSignalItem => item !== null);
   return {
     items: items
       .map(parseInboxItem)
@@ -242,6 +357,7 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
     nextCursor: nextCursor === undefined || nextCursor === "" ? null : nextCursor,
     unreadCount: Math.max(0, num(raw, "unreadCount") ?? 0),
     ...(teamMemoryNotices.length > 0 ? { teamMemoryNotices } : {}),
+    ...(signalItems.length > 0 ? { signalItems } : {}),
   };
 }
 

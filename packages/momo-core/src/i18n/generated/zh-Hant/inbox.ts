@@ -212,6 +212,12 @@ export const catalog: MessageCatalog = {
       "value": "今天"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "無法處理請求，請稍後再試。"
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -224,10 +230,22 @@ export const catalog: MessageCatalog = {
       "value": "我來負責"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "已接手此訊號。"
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "開啟訊號"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "開啟位址"
     }
   ],
   "inbox.signal.openPr": [
@@ -236,10 +254,38 @@ export const catalog: MessageCatalog = {
       "value": "開啟 PR"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "重新開啟自動執行"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "已重新開啟自動執行。"
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "待處理訊號"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "位址已暫停 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "訊號失敗 · "
     },
     {
       "type": 1,
@@ -264,6 +310,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "已超過 15 分鐘未被認領。"
     }
   ],
   "inbox.signal.viewAddress": [

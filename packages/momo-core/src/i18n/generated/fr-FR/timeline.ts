@@ -240,6 +240,130 @@ export const catalog: MessageCatalog = {
       "value": "En cours"
     }
   ],
+  "timeline.notice.outboundPrivateStarted": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a activé les notifications externes pour ce canal privé · Hôte : "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "timeline.notice.outboundPrivateStartedUnknownHost": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a activé les notifications externes pour ce canal privé"
+    }
+  ],
+  "timeline.notice.outboundPrivateStopped": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a désactivé les notifications externes pour ce canal privé"
+    }
+  ],
+  "timeline.notice.signalAssigneeChanged": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a confié les signaux à "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "timeline.notice.signalRepoAdded": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a ajouté "
+    },
+    {
+      "type": 1,
+      "value": "repo"
+    },
+    {
+      "type": 0,
+      "value": " aux dépôts autorisés pour les signaux"
+    }
+  ],
+  "timeline.notice.signalStagePromotedPr": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a élevé l'automatisation des signaux jusqu'à la PR"
+    }
+  ],
+  "timeline.notice.stageNotifyOnly": [
+    {
+      "type": 0,
+      "value": "Notification seule"
+    }
+  ],
+  "timeline.notice.stagePullRequest": [
+    {
+      "type": 0,
+      "value": "Jusqu'à la PR"
+    }
+  ],
+  "timeline.notice.stageTriageAndWork": [
+    {
+      "type": 0,
+      "value": "Tri et création de tâche"
+    }
+  ],
+  "timeline.notice.unknownActor": [
+    {
+      "type": 0,
+      "value": "Un administrateur"
+    }
+  ],
+  "timeline.notice.unknownAgent": [
+    {
+      "type": 0,
+      "value": "un agent"
+    }
+  ],
+  "timeline.notice.unknownRepo": [
+    {
+      "type": 0,
+      "value": "un dépôt"
+    }
+  ],
   "timeline.requestWord.cancelled": [
     {
       "type": 0,

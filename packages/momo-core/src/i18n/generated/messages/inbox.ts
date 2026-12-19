@@ -173,13 +173,21 @@ export const messageKeys = [
   "inbox.section.quietMessages",
   "inbox.section.seeAll",
   "inbox.section.today",
+  "inbox.signal.actionFailed",
   "inbox.signal.adminOnlyNotice",
   "inbox.signal.claim",
+  "inbox.signal.claimedReceipt",
   "inbox.signal.open",
+  "inbox.signal.openAddress",
   "inbox.signal.openPr",
+  "inbox.signal.resumeAutomation",
+  "inbox.signal.resumedReceipt",
+  "inbox.signal.sectionLabel",
   "inbox.signal.sourceAddressPaused",
+  "inbox.signal.sourceFailed",
   "inbox.signal.sourceReviewWaiting",
   "inbox.signal.sourceUnclaimed",
+  "inbox.signal.unclaimedOverdueHint",
   "inbox.signal.viewAddress",
   "inbox.source.channelUnknown",
   "inbox.source.dm",
@@ -464,11 +472,20 @@ export const argumentSpecs = {
   "inbox.section.quietMessages": {},
   "inbox.section.seeAll": {},
   "inbox.section.today": {},
+  "inbox.signal.actionFailed": {},
   "inbox.signal.adminOnlyNotice": {},
   "inbox.signal.claim": {},
+  "inbox.signal.claimedReceipt": {},
   "inbox.signal.open": {},
+  "inbox.signal.openAddress": {},
   "inbox.signal.openPr": {},
+  "inbox.signal.resumeAutomation": {},
+  "inbox.signal.resumedReceipt": {},
+  "inbox.signal.sectionLabel": {},
   "inbox.signal.sourceAddressPaused": {
+    "channel": "string"
+  },
+  "inbox.signal.sourceFailed": {
     "channel": "string"
   },
   "inbox.signal.sourceReviewWaiting": {
@@ -477,6 +494,7 @@ export const argumentSpecs = {
   "inbox.signal.sourceUnclaimed": {
     "channel": "string"
   },
+  "inbox.signal.unclaimedOverdueHint": {},
   "inbox.signal.viewAddress": {},
   "inbox.source.channelUnknown": {},
   "inbox.source.dm": {
@@ -708,13 +726,21 @@ export interface MessageArgs {
   "inbox.section.quietMessages": Record<string, never>;
   "inbox.section.seeAll": Record<string, never>;
   "inbox.section.today": Record<string, never>;
+  "inbox.signal.actionFailed": Record<string, never>;
   "inbox.signal.adminOnlyNotice": Record<string, never>;
   "inbox.signal.claim": Record<string, never>;
+  "inbox.signal.claimedReceipt": Record<string, never>;
   "inbox.signal.open": Record<string, never>;
+  "inbox.signal.openAddress": Record<string, never>;
   "inbox.signal.openPr": Record<string, never>;
+  "inbox.signal.resumeAutomation": Record<string, never>;
+  "inbox.signal.resumedReceipt": Record<string, never>;
+  "inbox.signal.sectionLabel": Record<string, never>;
   "inbox.signal.sourceAddressPaused": { channel: string };
+  "inbox.signal.sourceFailed": { channel: string };
   "inbox.signal.sourceReviewWaiting": { channel: string };
   "inbox.signal.sourceUnclaimed": { channel: string };
+  "inbox.signal.unclaimedOverdueHint": Record<string, never>;
   "inbox.signal.viewAddress": Record<string, never>;
   "inbox.source.channelUnknown": Record<string, never>;
   "inbox.source.dm": { name: string };

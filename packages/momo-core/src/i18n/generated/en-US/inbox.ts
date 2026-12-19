@@ -1423,6 +1423,12 @@ export const catalog: MessageCatalog = {
       "value": "Today"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "Could not complete the request. Try again in a moment."
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -1435,10 +1441,22 @@ export const catalog: MessageCatalog = {
       "value": "I'll take it"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "You took over this signal."
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "Open signal"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "Open address"
     }
   ],
   "inbox.signal.openPr": [
@@ -1447,10 +1465,38 @@ export const catalog: MessageCatalog = {
       "value": "Open PR"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "Resume automation"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "Automation resumed."
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "Signals needing attention"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "Address paused · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "Signal failed · "
     },
     {
       "type": 1,
@@ -1475,6 +1521,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "Unclaimed for over 15 minutes."
     }
   ],
   "inbox.signal.viewAddress": [

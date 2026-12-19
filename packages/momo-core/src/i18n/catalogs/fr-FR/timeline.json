@@ -87,5 +87,17 @@
   "timeline.triggerChip.labelTimedOut": "L'exécution de l'agent {who} s'est terminée par : {status}.",
   "timeline.triggerChip.labelFailed": "L'exécution de l'agent {who} a échoué.",
   "timeline.sentVia.dev": "Depuis la ligne de commande",
-  "timeline.sentVia.devTooltip": "Envoyé depuis la ligne de commande ou une connexion d’outil IA"
+  "timeline.sentVia.devTooltip": "Envoyé depuis la ligne de commande ou une connexion d’outil IA",
+  "timeline.notice.outboundPrivateStarted": "{actor} a activé les notifications externes pour ce canal privé · Hôte : {host}",
+  "timeline.notice.outboundPrivateStartedUnknownHost": "{actor} a activé les notifications externes pour ce canal privé",
+  "timeline.notice.outboundPrivateStopped": "{actor} a désactivé les notifications externes pour ce canal privé",
+  "timeline.notice.signalAssigneeChanged": "{actor} a confié les signaux à {agent} ({stage})",
+  "timeline.notice.signalStagePromotedPr": "{actor} a élevé l'automatisation des signaux jusqu'à la PR",
+  "timeline.notice.signalRepoAdded": "{actor} a ajouté {repo} aux dépôts autorisés pour les signaux",
+  "timeline.notice.unknownActor": "Un administrateur",
+  "timeline.notice.unknownAgent": "un agent",
+  "timeline.notice.unknownRepo": "un dépôt",
+  "timeline.notice.stageNotifyOnly": "Notification seule",
+  "timeline.notice.stageTriageAndWork": "Tri et création de tâche",
+  "timeline.notice.stagePullRequest": "Jusqu'à la PR"
 }

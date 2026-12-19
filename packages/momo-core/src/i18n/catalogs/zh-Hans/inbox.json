@@ -35,5 +35,13 @@
   "inbox.signal.open": "打开信号",
   "inbox.signal.openPr": "打开 PR",
   "inbox.signal.viewAddress": "查看地址",
-  "inbox.signal.adminOnlyNotice": "仅管理员可查看并重新启用此地址。"
+  "inbox.signal.adminOnlyNotice": "仅管理员可查看并重新启用此地址。",
+  "inbox.signal.sourceFailed": "信号失败 · {channel}",
+  "inbox.signal.openAddress": "打开地址",
+  "inbox.signal.resumeAutomation": "重新开启自动执行",
+  "inbox.signal.claimedReceipt": "已接手此信号。",
+  "inbox.signal.resumedReceipt": "已重新开启自动执行。",
+  "inbox.signal.actionFailed": "无法处理请求，请稍后再试。",
+  "inbox.signal.sectionLabel": "待处理信号",
+  "inbox.signal.unclaimedOverdueHint": "已超过 15 分钟未被认领。"
 }
