@@ -896,14 +896,15 @@ pub async fn close_archived_agent_jobs_in_tx(
 
 /// ADR-0235 D4 (#7742): handle expired leases on signal gateway jobs.
 /// Up to [`SIGNAL_LEASE_MAX_REQUEUES`] (2) expiries re-expose the job (`attempts` + 1, lease
-/// cleared, `signal_state` back to `received`); the 3rd expiry closes the job, run, and
-/// `signal_state` as `failed`.
-pub async fn reclaim_expired_signal_jobs_in_tx(
+/// cleared, `signal_state` back to `received`); the 3rd expiry fails the outbox job and
+/// `signal_state`, returning the failed run IDs so the caller closes each `agent_run` and
+/// removes its status reaction in the same transaction.
+pub async fn reclaim_expired_signal_jobs_with_runs_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
-) -> Result<SignalLeaseSweep, sqlx::Error> {
-    let failed: i64 = sqlx::query_scalar(
+) -> Result<(SignalLeaseSweep, Vec<Uuid>), sqlx::Error> {
+    let expired_run_ids: Vec<Option<String>> = sqlx::query_scalar(
         "WITH expired AS ( \
            UPDATE outbox o \
               SET status = 'failed', attempts = o.attempts + 1, processed_at = now(), \
@@ -916,15 +917,6 @@ pub async fn reclaim_expired_signal_jobs_in_tx(
               AND o.lease_owner IS NOT NULL AND o.lease_expires_at <= now() \
               AND o.attempts >= $3 \
            RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
-         ), failed_runs AS ( \
-           UPDATE agent_run r \
-              SET status = 'failed'::run_status, \
-                  error = jsonb_build_object('code', 'signal_lease_expired', 'reason', $4::text), \
-                  deadline_at = NULL, updated_at = now(), finished_at = now() \
-             FROM expired e \
-            WHERE r.workspace_id = e.workspace_id AND r.id::text = e.run_id \
-              AND r.status IN ('queued', 'running', 'paused') \
-           RETURNING r.id \
          ), failed_signals AS ( \
            UPDATE signal_state s \
               SET status = 'failed', updated_at = now() \
@@ -934,14 +926,21 @@ pub async fn reclaim_expired_signal_jobs_in_tx(
               AND s.status NOT IN ('resolved', 'dismissed', 'handed_off', 'failed') \
            RETURNING 1 \
          ) \
-         SELECT count(*)::bigint FROM expired",
+         SELECT e.run_id FROM expired e",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
     .bind(SIGNAL_LEASE_MAX_REQUEUES)
     .bind(SIGNAL_LEASE_EXPIRED_LAST_ERROR)
-    .fetch_one(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
+
+    let failed = expired_run_ids.len() as i64;
+    let failed_run_ids: Vec<Uuid> = expired_run_ids
+        .into_iter()
+        .flatten()
+        .filter_map(|raw| Uuid::parse_str(&raw).ok())
+        .collect();
 
     let requeued: i64 = sqlx::query_scalar(
         "WITH requeued AS ( \
@@ -972,7 +971,18 @@ pub async fn reclaim_expired_signal_jobs_in_tx(
     .fetch_one(&mut *conn)
     .await?;
 
-    Ok(SignalLeaseSweep { requeued, failed })
+    Ok((SignalLeaseSweep { requeued, failed }, failed_run_ids))
+}
+
+/// Outbox/signal-only wrapper around [`reclaim_expired_signal_jobs_with_runs_in_tx`].
+pub async fn reclaim_expired_signal_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<SignalLeaseSweep, sqlx::Error> {
+    let (sweep, _) =
+        reclaim_expired_signal_jobs_with_runs_in_tx(conn, workspace_id, agent_member_id).await?;
+    Ok(sweep)
 }
 
 async fn claim_gateway_jobs(

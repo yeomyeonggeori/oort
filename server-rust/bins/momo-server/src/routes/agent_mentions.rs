@@ -1043,6 +1043,15 @@ pub struct SignalTurnInput<'a> {
     pub signal: SignalTurnMeta,
 }
 
+/// ADR-0235 불변식 6 · ADR-0193 D4 · ADR-0113 증보 2 E3 · ADR-0198 증보 1 D7 (#7742):
+/// signal turns never run on an `owner_only` (personal API key or subscription), `personal_agent`,
+/// `connector_owner`, or `personal_external` agent regardless of caller identity.
+fn signal_agent_allowed(agent: &MentionCandidate) -> bool {
+    agent.owner_only.is_none()
+        && agent.connector_owner.is_none()
+        && agent.personal_external.is_none()
+}
+
 /// Enqueue one signal run + `agent_job` + inbox reference + audit row in the receive transaction
 /// by reusing [`enqueue_turn_in_tx`] directly (ADR-0235 D4, #7742).
 pub(crate) async fn enqueue_signal_turn_in_tx(
@@ -1055,23 +1064,6 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         .iter()
         .find(|candidate| candidate.member_id == req.agent_member_id)
     else {
-        return Ok(None);
-    };
-    if !agent.is_channel_member || agent.paused {
-        return Ok(None);
-    }
-    let hosted_connection_id = if agent.hosted_delivery_disabled {
-        if !req.hosted_delivery_enabled || !agent.hosted_channel_approved {
-            return Ok(None);
-        }
-        let Some(connection_id) = agent.hosted_active_connection_id else {
-            return Ok(None);
-        };
-        Some(connection_id)
-    } else {
-        None
-    };
-    let Ok(routing) = resolve_mention_routing(agent, None) else {
         return Ok(None);
     };
     let connector_trial = momo_agent::ConnectorTrialAttest::default();
@@ -1095,6 +1087,18 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         context_max_messages: req.context_max_messages,
         inplace_grant_enabled: false,
         routing: None,
+    };
+    if !signal_agent_allowed(agent) {
+        return Ok(None);
+    }
+    let DeliveryGate::Open {
+        hosted_connection_id,
+    } = delivery_gate(agent, &send)
+    else {
+        return Ok(None);
+    };
+    let Ok(routing) = resolve_mention_routing(agent, None) else {
+        return Ok(None);
     };
     let trigger = MentionTrigger {
         workspace_id: req.workspace_id,
@@ -4142,5 +4146,116 @@ mod tests {
         }
         // A team connection does not read the switch.
         assert!(check(&hosted, &send_for(owner)));
+    }
+
+    #[test]
+    fn signal_gate_blocks_owner_only_personal_connector_and_personal_external_agents() {
+        let owner = Uuid::from_u128(101);
+        let webhook_author = Uuid::from_u128(102);
+        let conn_id = Uuid::from_u128(103);
+        let trial = momo_agent::ConnectorTrialAttest::default();
+        let make_send = |author: Uuid| MentionSend {
+            workspace_id: Uuid::from_u128(1),
+            channel_id: Uuid::from_u128(2),
+            message_id: Uuid::from_u128(3),
+            message_seq: 1,
+            root_id: None,
+            author_member_id: author,
+            author_is_agent: false,
+            author_is_human: false,
+            body: "signal",
+            hlc_ts: 1,
+            via_token_id: None,
+            gateway_enabled: false,
+            hosted_delivery_enabled: true,
+            subscription_agents_enabled: false,
+            claude_subscription_agents_enabled: false,
+            connector_trial: &trial,
+            context_max_messages: 20,
+            inplace_grant_enabled: false,
+            routing: None,
+        };
+        let allows = |agent: &MentionCandidate, author: Uuid| {
+            let send = make_send(author);
+            signal_agent_allowed(agent)
+                && matches!(delivery_gate(agent, &send), DeliveryGate::Open { .. })
+        };
+
+        // Positive controls: regular team managed and team hosted agents pass.
+        let managed = candidate(Uuid::from_u128(201), "team-managed");
+        assert!(allows(&managed, webhook_author));
+
+        let mut hosted = candidate(Uuid::from_u128(202), "team-hosted");
+        hosted.hosted_delivery_disabled = true;
+        hosted.hosted_active_connection_id = Some(conn_id);
+        hosted.hosted_channel_approved = true;
+        assert!(allows(&hosted, webhook_author));
+
+        // 1. owner_only with uses_owner_key = true (personal API key).
+        let mut owner_key = managed.clone();
+        owner_key.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_key.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        assert!(!allows(&owner_key, webhook_author));
+        assert!(!allows(&owner_key, owner));
+
+        // 2. owner_only subscription agent (active hosted connection).
+        let mut sub_agent = hosted.clone();
+        sub_agent.classification = Some(momo_agent::AgentClassification::Personal);
+        sub_agent.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: false,
+            personal_agent: false,
+        });
+        assert!(!allows(&sub_agent, webhook_author));
+        assert!(!allows(&sub_agent, owner));
+
+        // 3. personal_agent = true.
+        let mut personal = sub_agent.clone();
+        personal.owner_only.as_mut().unwrap().personal_agent = true;
+        assert!(!allows(&personal, webhook_author));
+        assert!(!allows(&personal, owner));
+
+        // 4. connector_owner agent.
+        let mut connector = managed.clone();
+        connector.connector_owner = Some(momo_agent::ConnectorOwner {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            trial: None,
+        });
+        assert!(!allows(&connector, webhook_author));
+        assert!(!allows(&connector, owner));
+
+        // 5. personal_external agent (active hosted connection).
+        let mut personal_ext = hosted.clone();
+        personal_ext.classification = Some(momo_agent::AgentClassification::Personal);
+        personal_ext.personal_external = Some(momo_agent::teammate_call::PersonalExternal {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            owner_standing: true,
+            channel_value: None,
+        });
+        assert!(!allows(&personal_ext, webhook_author));
+        assert!(!allows(&personal_ext, owner));
+
+        // Also ensure delivery_gate itself refuses non-member, paused, and unapproved hosted agents.
+        let mut paused = managed.clone();
+        paused.paused = true;
+        assert!(!allows(&paused, webhook_author));
+
+        let mut unapproved = hosted.clone();
+        unapproved.hosted_channel_approved = false;
+        assert!(!allows(&unapproved, webhook_author));
     }
 }

@@ -8,9 +8,10 @@ use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
 use momo_outbox::{
     claim_agent_job_batch, claim_hosted_gateway_jobs_in_tx, list_claimable_hosted_jobs_in_tx,
-    reclaim_expired_signal_jobs_in_tx, release_gateway_lease_in_tx,
-    renew_hosted_gateway_lease_in_tx, GatewayLeaseBinding, SignalLeaseSweep,
+    release_gateway_lease_in_tx, renew_hosted_gateway_lease_in_tx, GatewayLeaseBinding,
+    SignalLeaseSweep,
 };
+use momo_server::routes::agent_gateway::reclaim_expired_signal_jobs_and_runs_in_tx;
 use momo_server::routes::webhook_ingress::{
     signal_run_in_tx, SignalDispatchRuntime, SignalMessageContext,
 };
@@ -471,11 +472,9 @@ async fn signal_lease_requeues_twice_and_fails_on_third_expiry() {
         .unwrap();
 
         let sweep = with_tenant_tx(&app, s.ws, move |c| {
-            Box::pin(async move {
-                reclaim_expired_signal_jobs_in_tx(c, s.ws, s.hosted)
-                    .await
-                    .map_err(Into::into)
-            })
+            Box::pin(
+                async move { reclaim_expired_signal_jobs_and_runs_in_tx(c, s.ws, s.hosted).await },
+            )
         })
         .await
         .unwrap();
@@ -525,6 +524,15 @@ async fn signal_lease_requeues_twice_and_fails_on_third_expiry() {
             assert_eq!(claimable.len(), 0, "3rd expiry leaves 0 claimable jobs");
             assert_eq!(outbox_status, "failed");
             assert_eq!(sig_status, "failed");
+            let run_status: String = sqlx::query_scalar(
+                "SELECT status::text FROM agent_run WHERE workspace_id = $1 AND agent_member_id = $2 ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(s.ws)
+            .bind(s.hosted)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+            assert_eq!(run_status, "failed");
         }
     }
 }
@@ -881,4 +889,162 @@ async fn closed_address_settings_post_only_with_zero_runs_and_jobs() {
     .unwrap();
     assert_eq!(row.get::<i64, _>("runs"), 0);
     assert_eq!(row.get::<i64, _>("jobs"), 0);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn signal_rejects_owner_only_personal_connector_and_personal_external_agents() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let app = momo_app_pool_with_max(4).await;
+    let s = seed(&su, "sig-priv").await;
+
+    let [owner_key, sub_agent, personal_agent, connector_agent, personal_ext, sub_conn, ext_conn] =
+        [(); 7].map(|_| Uuid::new_v4());
+    let tag = &s.ws.simple().to_string()[..8];
+    let sql = format!(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES
+           ('{owner_key}', '{ws}', 'agent', 'own-key', 'okey-{tag}'),
+           ('{sub_agent}', '{ws}', 'agent', 'own-sub', 'osub-{tag}'),
+           ('{personal_agent}', '{ws}', 'agent', 'pers-ag', 'pers-{tag}'),
+           ('{connector_agent}', '{ws}', 'agent', 'conn-ag', 'conn-{tag}'),
+           ('{personal_ext}', '{ws}', 'agent', 'pext-ag', 'pext-{tag}');
+         INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES
+           ('{ws}', '{owner_key}', 'member'),
+           ('{ws}', '{sub_agent}', 'member'),
+           ('{ws}', '{personal_agent}', 'member'),
+           ('{ws}', '{connector_agent}', 'member'),
+           ('{ws}', '{personal_ext}', 'member');
+         INSERT INTO agent (
+           member_id, workspace_id, model, base_url, owner_human_id, config, max_concurrent_runs,
+           invocation_scope, uses_owner_key, subscription_harness, personal_agent,
+           connector_owner_human_id, personal_external_owner_id,
+           classification, classification_status, classification_source, classified_at
+         ) VALUES
+           ('{owner_key}', '{ws}', 'test-model', 'http://127.0.0.1:9/v1', '{human}', '{{}}', 4,
+            'owner_only', true, NULL, false, NULL, NULL,
+            'personal', 'classified', 'self_registration', now()),
+           ('{sub_agent}', '{ws}', 'hosted-agent', 'https://hosted-agent.invalid/disabled', '{human}', '{{\"execution_mode\":\"hosted_dial_in\"}}', 4,
+            'owner_only', false, 'codex', false, NULL, NULL,
+            'personal', 'classified', 'self_registration', now()),
+           ('{personal_agent}', '{ws}', 'hosted-agent', 'https://hosted-agent.invalid/disabled', '{human}', '{{\"execution_mode\":\"hosted_dial_in\"}}', 4,
+            'owner_only', false, 'codex', true, NULL, NULL,
+            'personal', 'classified', 'self_registration', now()),
+           ('{connector_agent}', '{ws}', 'test-model', 'http://127.0.0.1:9/v1', '{human}', '{{}}', 4,
+            'workspace', false, NULL, false, '{human}', NULL,
+            'team', 'classified', 'team_registration', now()),
+           ('{personal_ext}', '{ws}', 'hosted-agent', 'https://hosted-agent.invalid/disabled', '{human}', '{{\"execution_mode\":\"hosted_dial_in\"}}', 4,
+            'workspace', false, NULL, false, NULL, '{human}',
+            'personal', 'classified', 'self_registration', now());
+         INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) VALUES
+           ('{owner_key}', '{ws}', '{human}', false),
+           ('{sub_agent}', '{ws}', '{human}', false),
+           ('{personal_agent}', '{ws}', '{human}', false),
+           ('{connector_agent}', '{ws}', '{human}', false),
+           ('{personal_ext}', '{ws}', '{human}', false);
+         INSERT INTO membership (workspace_id, channel_id, member_id) VALUES
+           ('{ws}', '{ch}', '{owner_key}'),
+           ('{ws}', '{ch}', '{sub_agent}'),
+           ('{ws}', '{ch}', '{personal_agent}'),
+           ('{ws}', '{ch}', '{connector_agent}'),
+           ('{ws}', '{ch}', '{personal_ext}');
+         INSERT INTO hosted_agent_connection
+           (id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at,
+            detected_by, confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, created_by)
+           VALUES
+             ('{sub_conn}', '{ws}', '{sub_agent}', 'detected', now(), now(), '{human}', '{human}', now(),
+              ARRAY['{ch}']::uuid[],
+              ARRAY['agent:port:connect','agent:inbox:read','messages:read','messages:write','agent:jobs:read','agent:runs:callback']::text[],
+              '{human}'),
+             ('{ext_conn}', '{ws}', '{personal_ext}', 'detected', now(), now(), '{human}', '{human}', now(),
+              ARRAY['{ch}']::uuid[],
+              ARRAY['agent:port:connect','agent:inbox:read','messages:read','messages:write','agent:jobs:read','agent:runs:callback']::text[],
+              '{human}');",
+        ws = s.ws,
+        human = s.human,
+        ch = s.channel,
+    );
+    sqlx::raw_sql(&sql)
+        .execute(&su)
+        .await
+        .expect("seed private/personal agents");
+    for (idx, (agent_id, conn_id)) in [(sub_agent, sub_conn), (personal_ext, ext_conn)]
+        .into_iter()
+        .enumerate()
+    {
+        let tok_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+               credential_class, hosted_connection_id, audience, created_by) \
+             VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), $4, 'sig-priv-port', \
+                     'hosted_active', $5, '/v1/mcp/agent-port', $6) RETURNING id",
+        )
+        .bind(s.ws)
+        .bind(agent_id)
+        .bind(format!("sig-priv-bearer-{tag}-{idx}"))
+        .bind(vec![
+            "agent:port:connect".to_string(),
+            "agent:inbox:read".to_string(),
+            "messages:read".to_string(),
+            "messages:write".to_string(),
+            "agent:jobs:read".to_string(),
+            "agent:runs:callback".to_string(),
+        ])
+        .bind(conn_id)
+        .bind(s.human)
+        .fetch_one(&su)
+        .await
+        .expect("seed hosted token");
+        sqlx::query(
+            "UPDATE hosted_agent_connection SET status = 'active', active_token_id = $3, \
+                proved_at = now(), proved_by = $4 WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(s.ws)
+        .bind(conn_id)
+        .bind(tok_id)
+        .bind(agent_id)
+        .execute(&su)
+        .await
+        .expect("activate hosted conn");
+    }
+
+    for (label, agent_id) in [
+        ("owner_key", owner_key),
+        ("subscription", sub_agent),
+        ("personal_agent", personal_agent),
+        ("connector_owner", connector_agent),
+        ("personal_external", personal_ext),
+    ] {
+        let (_, _, dispatch) = post_and_dispatch(
+            &app,
+            s.ws,
+            s.addr1,
+            s.channel,
+            s.service,
+            &format!("blocked-{label}"),
+            &format!("gk-priv-{label}"),
+            open(agent_id),
+            false,
+            runtime(true),
+        )
+        .await;
+        assert_eq!(
+            dispatch,
+            SignalDispatch::Blocked(SignalCheck::AgentNotInChannel),
+            "{label} must be blocked from signal dispatch"
+        );
+    }
+
+    let row = sqlx::query(
+        "SELECT (SELECT count(*)::bigint FROM agent_run WHERE workspace_id = $1) AS runs, \
+                (SELECT count(*)::bigint FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job') AS jobs, \
+                (SELECT count(*)::bigint FROM hosted_agent_inbox_event WHERE workspace_id = $1) AS inbox",
+    )
+    .bind(s.ws)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(row.get::<i64, _>("runs"), 0);
+    assert_eq!(row.get::<i64, _>("jobs"), 0);
+    assert_eq!(row.get::<i64, _>("inbox"), 0);
 }
