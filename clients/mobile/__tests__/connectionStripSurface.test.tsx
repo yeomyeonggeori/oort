@@ -33,13 +33,13 @@ const advance = (ms: number) =>
   });
 
 describe('CONN-STRIP 표면', () => {
-  it('offline: 첫 순간엔 띠가 없고, 기기가 꺼지면 홈 띠와 대화 화면 띠가 같은 원인을 말한다', async () => {
+  it('offline: 첫 순간엔 띠가 없고, 기기가 꺼지면 홈 띠는 「오프라인이에요」, 대화 머리 띠는 「연결 중…」을 말한다 (#6027)', async () => {
     render(<SurfacesHarness name="conn-strip-offline" scheme="light" />);
     expect(screen.getByTestId('conn-strip-scene')).toBeTruthy();
     expect(strip()).toBeNull();
     await advance(300);
     expect(strip()).toHaveTextContent('오프라인이에요', {exact: false});
-    expect(banner()).toHaveTextContent('오프라인이에요', {exact: false});
+    expect(banner()).toHaveTextContent('연결 중…', {exact: false});
     expect(strip()!.props.accessibilityRole).toBe('text');
   });
 

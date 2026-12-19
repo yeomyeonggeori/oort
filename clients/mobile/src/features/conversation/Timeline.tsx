@@ -1013,6 +1013,8 @@ function TimelineInner({
   searchHighlight,
   onJumpMissed,
   onJumpLanded,
+  detachedWindow = false,
+  onReturnToLatest,
   onReaderTookList,
   jumpPills = false,
   onVisibleSeqRange,
@@ -1219,8 +1221,12 @@ function TimelineInner({
    * 아니라 사실이다. 라이브 프레임으로 온 인용에는 seq 가 없어서 `null` 이 온다.
    */
   onJumpMissed?: (reason: 'older' | 'unknown') => void;
-  /** 점프가 실제로 착지했다. 앞선 「못 찾았습니다」 고지를 거두는 신호. */
+  /** 점프가 실제로 착지했다. 앞선 「못 찾았습니다」 고지를 거두고 검색 선택을 확정하는 신호. */
   onJumpLanded?: () => void;
+  /** 오래된 검색 결과 주변 창만 띄운 상태인가(#6028) — 참이면 「최신으로」 필을 항상 보인다. */
+  detachedWindow?: boolean;
+  /** 주변 창에서 「최신으로」를 눌러 라이브 타임라인으로 돌아갈 때 부른다. */
+  onReturnToLatest?: () => void;
   /**
    * 사람이 목록을 잡았다 — 손가락의 `scrollBeginDrag` (#2632 N-1). 대화 화면이
    * 아직 판정을 기다리는 알림 착지를 접는 신호다: 늦게 온 답이 잡은 목록을 옮기면
@@ -2015,7 +2021,7 @@ function TimelineInner({
         : countNewerThan(drawnRows(messages, mainFlow), baselineSeq, myMemberId),
     [messages, baselineSeq, myMemberId, mainFlow],
   );
-  const showJumpLatest = jumpPills && !atBottom;
+  const showJumpLatest = jumpPills && (!atBottom || detachedWindow);
   if (pillsRef) {
     pillsRef.current = {
       unread: showJumpUnread,
@@ -3269,8 +3275,9 @@ function TimelineInner({
   // 벌어야 한다.
   const jumpToLatest = useCallback(() => {
     haptics.event('jumpToLatest');
+    onReturnToLatest?.();
     convergeToEnd('latest');
-  }, [convergeToEnd]);
+  }, [onReturnToLatest, convergeToEnd]);
 
   // ---- 라이브로 온 인용을 화면에 있는 행에서 푼다 (ADR-0148) ----------------
   //

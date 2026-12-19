@@ -154,6 +154,22 @@ export const catalog: MessageCatalog = {
       "value": "Older result"
     }
   ],
+  "mobile.convSearch.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "mobile.convSearch.clearFilter": [
+    {
+      "type": 0,
+      "value": "Clear "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
   "mobile.convSearch.clearInput": [
     {
       "type": 0,
@@ -164,6 +180,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Close search"
+    }
+  ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "Keep searching"
+    }
+  ],
+  "mobile.convSearch.datePickerClear": [
+    {
+      "type": 0,
+      "value": "Clear date"
+    }
+  ],
+  "mobile.convSearch.datePickerClose": [
+    {
+      "type": 0,
+      "value": "Close date picker"
+    }
+  ],
+  "mobile.convSearch.datePickerNextMonth": [
+    {
+      "type": 0,
+      "value": "Next month"
+    }
+  ],
+  "mobile.convSearch.datePickerPrevMonth": [
+    {
+      "type": 0,
+      "value": "Previous month"
+    }
+  ],
+  "mobile.convSearch.datePickerTitle": [
+    {
+      "type": 0,
+      "value": "Filter by date"
+    }
+  ],
+  "mobile.convSearch.datePickerToday": [
+    {
+      "type": 0,
+      "value": "Today"
     }
   ],
   "mobile.convSearch.dayYesterday": [
@@ -204,6 +262,38 @@ export const catalog: MessageCatalog = {
       "value": "Couldn’t search."
     }
   ],
+  "mobile.convSearch.filterDate": [
+    {
+      "type": 0,
+      "value": "Filter by date"
+    }
+  ],
+  "mobile.convSearch.filterDateActive": [
+    {
+      "type": 0,
+      "value": "Filtered by "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "mobile.convSearch.filterPerson": [
+    {
+      "type": 0,
+      "value": "Filter by person"
+    }
+  ],
+  "mobile.convSearch.filterPersonActive": [
+    {
+      "type": 0,
+      "value": "Filtered by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "mobile.convSearch.idleHint": [
     {
       "type": 0,
@@ -222,10 +312,40 @@ export const catalog: MessageCatalog = {
       "value": "Loading…"
     }
   ],
+  "mobile.convSearch.noMatches": [
+    {
+      "type": 0,
+      "value": "No results"
+    }
+  ],
   "mobile.convSearch.open": [
     {
       "type": 0,
       "value": "Search conversation"
+    }
+  ],
+  "mobile.convSearch.personPickerAll": [
+    {
+      "type": 0,
+      "value": "Everyone"
+    }
+  ],
+  "mobile.convSearch.personPickerClose": [
+    {
+      "type": 0,
+      "value": "Close person picker"
+    }
+  ],
+  "mobile.convSearch.personPickerPlaceholder": [
+    {
+      "type": 0,
+      "value": "Find a person"
+    }
+  ],
+  "mobile.convSearch.personPickerTitle": [
+    {
+      "type": 0,
+      "value": "Filter by person"
     }
   ],
   "mobile.convSearch.placeholderChannel": [
@@ -247,7 +367,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "/"
     },
     {
       "type": 1,
@@ -261,7 +381,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "/"
     },
     {
       "type": 1,
@@ -396,6 +516,12 @@ export const catalog: MessageCatalog = {
       "value": "Results in this conversation · newest first"
     }
   ],
+  "mobile.convSearch.retryShort": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
   "mobile.convSearch.searchAll": [
     {
       "type": 0,
@@ -426,6 +552,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Type at least 2 characters to start searching."
+    }
+  ],
+  "mobile.convSearch.tooShortShort": [
+    {
+      "type": 0,
+      "value": "2+ chars"
     }
   ],
   "mobile.fileCard.announceDownloaded": [
