@@ -11,6 +11,7 @@ export const WORK_ITEMS_LEDGER_ENABLED = false;
 
 export type WorkItemStatus = "planned" | "inProgress" | "done" | "cancelled";
 export type WorkItemOrigin = "server" | "agent" | "human" | "external";
+export type WorkItemCreatedVia = "dev";
 export type WorkItemEventKind = "prompt" | "thought" | "action" | "elicitation" | "response" | "error";
 export interface WorkItemDots { inProgress: boolean; approvalRequested: boolean }
 export interface WorkItemParticipant { memberId: string; kind: "human" | "agent" }
@@ -35,6 +36,8 @@ export interface WorkItem {
   /** H7(#7264): 날짜만(`YYYY-MM-DD`) · 사람이 쓴 설명. 서버가 싣지 않으면 null. */
   dueDate?: string | null;
   description?: string | null;
+  /** 만든 길(ADR-0216 D24 · #7452 · #7458): 개발자 연결 생성은 `"dev"`, 앱 · 누락 · 모르는 값은 null. */
+  createdVia?: WorkItemCreatedVia | null;
 }
 
 const EVENT_KINDS: readonly WorkItemEventKind[] = ["prompt", "thought", "action", "elicitation", "response", "error"];
@@ -82,6 +85,7 @@ export function workItemFromWire(value: unknown): WorkItem | null {
     dots: dotsFromWire(str(value, "activity")),
     dueDate: str(value, "dueDate") ?? null,
     description: str(value, "description") ?? null,
+    createdVia: str(value, "createdVia") === "dev" ? "dev" : null,
   };
 }
 
