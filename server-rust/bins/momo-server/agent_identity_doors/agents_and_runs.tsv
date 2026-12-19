@@ -7,6 +7,7 @@ route	GET /v1/workspaces/{ws}/agents/{agent}/profile	routes::agents::get_profile
 route	GET /v1/workspaces/{ws}/agents/{agent}/liveness	routes::hosted_agent_connections::agent_liveness	owner:agent_connection_manager_authorizes
 route	GET /v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::list	owner:require_agent_credential_manager_in_tx
 route	GET /v1/workspaces/{ws}/personal-agents	routes::personal_agents::list	owner:require_owner
+route	GET /v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::read_teammate_calls	owner:owner_teammate_calls
 route	GET /v1/workspaces/{ws}/memory/agent-grants	routes::agent_team_memory_grants::list	owner:authorize_team_memory_admin
 route	GET /v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::get	owner:authorize_team_memory_status_read
 route	GET /v1/workspaces/{ws}/agents/pending-classifications	routes::agent_classification::list_pending	owner:list_pending_classifications_in_tx

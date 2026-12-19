@@ -180,6 +180,7 @@ GET	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::get	auth:
 GET	/v1/workspaces/{ws}/notification-rules/push-kinds	routes::notification_rules::get_push_kinds	auth::require_principal	-
 GET	/v1/workspaces/{ws}/oauth/authorization-requests/preview	routes::agent_port_oauth::preview	auth::require_principal	-
 GET	/v1/workspaces/{ws}/personal-agents	routes::personal_agents::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::read_teammate_calls	auth::require_principal	-
 GET	/v1/workspaces/{ws}/personal-keys	routes::personal_links::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/personal-keys/mine	routes::personal_links::list_mine	auth::require_principal	-
 GET	/v1/workspaces/{ws}/plugins	routes::plugins::list	auth::require_principal	-
@@ -452,6 +453,7 @@ PUT	/v1/workspaces/{ws}/messages/{id}/pin	routes::messages::pin_message	auth::re
 PUT	/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}	routes::messages::add_reaction	auth::require_principal	dev_credential::dev_path_only_gate
 PUT	/v1/workspaces/{ws}/model-key-limits/{key_ref_id}	routes::model_key_limits::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::put_teammate_calls	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence	routes::presence::set_presence	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence/activity	routes::presence_activity::touch	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::put_settings	auth::require_principal	-

@@ -890,3 +890,60 @@ async fn a_key_on_an_operator_exempt_host_or_asked_by_a_non_holder_is_refused() 
     assert_eq!(provider.calls().len(), 1);
     assert_eq!(provider.calls()[0].bearer, KEY_M2);
 }
+
+/// R08: even a job already outside the API's pending queue must be
+/// authorized against the current grant before resolving the owner's key.
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn server_teammate_call_rechecks_queued_runs_before_spending_the_owner_key() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    issue_key(&su, &t, t.m, KEY_M, BASE_M).await;
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = worker_with(&provider, Some(TEAM_ENV_BEARER), momo_worker_pool().await);
+    let app = momo_test_support::momo_app_pool().await;
+    let (ws, agent, owner) = (t.workspace_id, t.pm, t.m);
+    let change = |enabled| {
+        let pool = app.clone();
+        async move {
+            with_tenant_tx(&pool, ws, move |conn| {
+                Box::pin(async move {
+                    let setting = momo_agent::teammate_call::server::setting_in_tx(
+                        conn,
+                        ws,
+                        agent,
+                        owner,
+                        Some(enabled),
+                    )
+                    .await?
+                    .unwrap();
+                    assert!(setting.changed);
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        }
+    };
+    change(true).await;
+    job(&su, &t, agent, t.n, "허용 중", false).await;
+    assert_eq!(drain(&worker).await.answered, 1);
+    assert_eq!(provider.calls()[0].bearer, KEY_M);
+    let first = job(&su, &t, agent, t.n, "대기 하나", false).await;
+    let second = job(&su, &t, agent, t.n, "대기 둘", false).await;
+    let mine = job(&su, &t, agent, owner, "주인 요청", false).await;
+    change(false).await;
+    assert_eq!(drain(&worker).await.answered, 1);
+    assert_eq!(run_status(&su, first).await, "failed");
+    assert_eq!(run_status(&su, second).await, "failed");
+    assert_eq!(run_status(&su, mine).await, "succeeded");
+    assert_eq!(provider.calls().len(), 2);
+    change(true).await;
+    job(&su, &t, agent, t.n, "이전 권한", false).await;
+    change(false).await;
+    change(true).await;
+    assert_eq!(drain(&worker).await.answered, 0);
+    assert_eq!(provider.calls().len(), 2);
+}
