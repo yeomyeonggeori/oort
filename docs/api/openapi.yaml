@@ -8646,6 +8646,10 @@ paths:
       description: >
         Returns public/private/dm channels where the caller has an active
         membership, ordered public -> private -> dm, then by name.
+        Archived channels are omitted by default and included with `archivedAtMs`
+        only when `include_archived=true` for current members (`limit` counts
+        only visible channels; left members and non-members never see them,
+        regardless of `MOMO_CHANNEL_ARCHIVE_ENABLED`, ADR-0229 D1-8 · R20).
 
 
         A developer token with `dev:channels:read` may call this route as its
@@ -16943,7 +16947,10 @@ paths:
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
-        be resumed against a different one.
+        be resumed against a different one. Messages in archived channels remain
+        searchable for current members (left members and non-members receive
+        zero hits and 404 for `channel=`, and paging counts only visible hits,
+        ADR-0229 D1-8 · R20).
       security:
         - bearerAuth: []
         - devTokenAuth: []

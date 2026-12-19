@@ -363,4 +363,16 @@ fn openapi_documents_channel_archive_and_unarchive_endpoints_and_schema() {
         2,
         "both archiveChannel and unarchiveChannel 404 descriptions must include `{m4_needle}`"
     );
+
+    // #7680 (ADR-0229 D1-8 · R20): listChannels and searchWorkspaceMessages must document
+    // how archived channels appear.
+    for needle in [
+        "Archived channels are omitted by default and included with `archivedAtMs`",
+        "Messages in archived channels remain",
+    ] {
+        assert!(
+            spec.contains(needle),
+            "docs/api/openapi.yaml must document archived-channel read/search behavior: `{needle}`"
+        );
+    }
 }
