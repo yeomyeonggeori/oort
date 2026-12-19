@@ -91,10 +91,10 @@ pub use github::{
 };
 pub use ingress::{
     attach_receipt_message, default_automation_stage, ingress_gate, insert_receipt,
-    load_native_ingress, load_native_receipt, load_slack_ingress, load_slack_receipt,
-    load_url_token_ingress, load_url_token_receipt, native_hmac_secret, validated_group_key_path,
-    AddressGateState, AutomationStage, IngressGate, IngressReceipt, IngressStatus, IngressTarget,
-    NewReceipt, SignalSeverity, SignalType,
+    load_native_ingress, load_native_ingress_at, load_native_receipt, load_slack_ingress,
+    load_slack_receipt, load_url_token_ingress, load_url_token_ingress_at, load_url_token_receipt,
+    native_hmac_secret, validated_group_key_path, AddressGateState, AutomationStage, IngressGate,
+    IngressReceipt, IngressStatus, IngressTarget, NewReceipt, SignalSeverity, SignalType,
 };
 pub use installations::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,

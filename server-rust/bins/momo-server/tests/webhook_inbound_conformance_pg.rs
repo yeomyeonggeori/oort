@@ -1614,3 +1614,233 @@ async fn inbound_reads_stored_signal_settings_blocks_departed_agent_and_ignores_
             .unwrap();
     assert_eq!(runs, 0);
 }
+
+/// #7741 (ADR-0235 D10 · D2 · O9 · S1 · ADR-0115 D1 · ADR-0229 R19/R79/R80):
+/// 3-dialect rotate (`no-store`, 0 leaks), pinned 24h overlap (-1s/+1s) & 0s cut, URL change on
+/// URL-secret modes, paused preservation & revoked 409, 5 refused roles + private 404, 0 cfg diff.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn rotate_three_dialects_overlap_cut_paused_roles_and_settings() {
+    use chrono::{DateTime, Duration, Utc};
+    use momo_webhook::{
+        load_native_ingress_at as load_nat, load_url_token_ingress_at as load_tok, token_hash,
+    };
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let fx = seed(&su, "wh-rot").await;
+    let (ws, ch) = (fx.workspace, fx.channel);
+    let [adm, ch_adm, mem, gst, op, ag] = [(); 6].map(|_| Uuid::new_v4());
+    let em = |id: Uuid| format!("{id}@webhook.test");
+    let (s1, s2) = (Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let ag_tok = format!("momo_agent_v1.{ws}.{s1}{s2}");
+    let mut ddl = String::new();
+    for (id, wr, cr) in [
+        (adm, "admin", ""),
+        (ch_adm, "member", "admin"),
+        (mem, "member", "member"),
+        (gst, "guest", "member"),
+        (op, "member", "member"),
+    ] {
+        let e = em(id);
+        ddl.push_str(&format!(
+            "INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ('{id}','{ws}','human','{id}','{id}');
+             INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{ws}','{id}','{wr}'::membership_role);
+             INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES ('{id}','{ws}','{e}',true,momo_password_hash('{TEST_PASSWORD}'));"
+        ));
+        if !cr.is_empty() {
+            ddl.push_str(&format!("INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ('{ws}','{ch}','{id}','{cr}'::membership_role);"));
+        }
+    }
+    let ag_h = format!("ag-{}", ag.simple());
+    ddl.push_str(&format!(
+        "INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES ('{ag}','{ws}','agent','active','{ag_h}','{ag_h}');
+         INSERT INTO agent (member_id,workspace_id,model,base_url) VALUES ('{ag}','{ws}','test-model','http://127.0.0.1:9/v1');
+         INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ('{ws}','{ch}','{ag}');
+         INSERT INTO token (workspace_id,kind,actor_member_id,subject_member_id,token_hash,scopes,label) VALUES ('{ws}','agent_bearer','{ag}',NULL,digest('{ag_tok}','sha256'),ARRAY['messages:write']::text[],'a');"
+    ));
+    sqlx::raw_sql(&ddl).execute(&su).await.unwrap();
+
+    let s = AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_settings(momo_server::config::SettingsConfig {
+            env_provider: Default::default(),
+            platform_admin_emails: vec![em(op).to_ascii_lowercase()],
+            environment: "local".into(),
+        })
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            allow_development_http: false,
+            doorbell_enabled: false,
+            per_installation_limit: 60,
+        });
+    let (base, http) = (serve_state(s).await, reqwest::Client::new());
+    let owner = login(&http, &base, ws, &fx.owner_email).await;
+    let admin = login(&http, &base, ws, &em(adm)).await;
+    let coll = format!("{base}/v1/workspaces/{ws}/webhooks");
+    let rot = |tok: &str, id: &str, ov: i64| {
+        let r = http.post(format!("{coll}/{id}/rotate")).bearer_auth(tok);
+        let r = r.json(&json!({"overlapSeconds": ov}));
+        async move { r.send().await.unwrap() }
+    };
+    let (mut revealed, mut ids) = (Vec::new(), Vec::new());
+
+    for mode in ["native", "slack_compatible", "raw_json"] {
+        let c0 = create_install(&http, &base, &owner, ws, ch, mode, mode).await;
+        let id = c0["installation"]["id"].as_str().unwrap().to_string();
+        let inst: Uuid = id.parse().unwrap();
+        let k0: Uuid = c0["keyId"].as_str().unwrap().parse().unwrap();
+        let fk = if mode == "native" { "secret" } else { "url" };
+        let cred0 = c0[fk].as_str().unwrap().to_string();
+        revealed.push(cred0.clone());
+
+        let r1 = rot(&owner, &id, 86_400).await;
+        assert_eq!(r1.status(), 200, "{mode} 24h rotate");
+        assert!(
+            r1.headers()["cache-control"] == "no-store" && r1.headers()["pragma"] == "no-cache"
+        );
+        let b1: Value = r1.json().await.unwrap();
+        let k1: Uuid = b1["keyId"].as_str().unwrap().parse().unwrap();
+        let cred1 = b1[fk].as_str().unwrap().to_string();
+        assert!(b1["overlapSeconds"] == 86_400 && k1 != k0 && cred1 != cred0);
+        if mode == "native" {
+            assert_eq!(b1["url"], c0["url"]);
+        } else {
+            let pfx = format!("/hooks/momo_hook_v1.{ws}.");
+            assert!(b1.get("secret").is_none() && cred1.starts_with(&pfx));
+        }
+        revealed.push(cred1.clone());
+
+        let q = "SELECT k.valid_until, a.created_at FROM webhook_secret_key k \
+            JOIN audit_log a ON a.workspace_id = k.workspace_id AND a.action = 'webhook.rotated' \
+             AND a.target_id = k.installation_id AND a.detail->>'key_id' = $2 WHERE k.id = $1";
+        let q = sqlx::query(q).bind(k0).bind(k1.to_string());
+        let row = q.fetch_one(&su).await.unwrap();
+        let (until, at): (DateTime<Utc>, DateTime<Utc>) = (row.get(0), row.get(1));
+        assert_eq!(until - at, Duration::seconds(86_400), "{mode}");
+        let (t_in, t_out) = (
+            Some(until - Duration::seconds(1)),
+            Some(until + Duration::seconds(1)),
+        );
+        let h0 = token_hash(cred0.trim_start_matches("/hooks/"));
+        let h1 = token_hash(cred1.trim_start_matches("/hooks/"));
+        let tx = momo_db::with_tenant_tx(&app, ws, move |c| {
+            Box::pin(async move {
+                if mode == "native" {
+                    let a = load_nat(c, ws, inst, k0, t_in).await?.is_some();
+                    let b = load_nat(c, ws, inst, k0, t_out).await?.is_some();
+                    let d = load_nat(c, ws, inst, k1, t_out).await?.is_some();
+                    Ok((a, b, d))
+                } else {
+                    let a = load_tok(c, ws, &h0, t_in).await?.is_some();
+                    let b = load_tok(c, ws, &h0, t_out).await?.is_some();
+                    let d = load_tok(c, ws, &h1, t_out).await?.is_some();
+                    Ok((a, b, d))
+                }
+            })
+        });
+        assert_eq!(tx.await.unwrap(), (true, false, true), "{mode} 24h -1s/+1s");
+
+        let send = |c: &Value, tag: &str| {
+            let (http, base, c) = (http.clone(), base.clone(), c.clone());
+            let body = format!(r#"{{"text":"{mode}-{tag}"}}"#).into_bytes();
+            let did = format!("{mode}-{tag}");
+            async move {
+                if mode == "native" {
+                    let nc = native_creds(ws, &c);
+                    post_native(&http, &base, &nc, &did, unix_now(), body, None).await
+                } else {
+                    let u = format!("{base}{}", c["url"].as_str().unwrap());
+                    let r = http.post(u).header("content-type", "application/json");
+                    r.body(body).send().await.unwrap()
+                }
+            }
+        };
+        assert_eq!(send(&c0, "ov-old").await.status(), 201);
+        assert_eq!(send(&b1, "ov-new").await.status(), 201);
+        let exp = "UPDATE webhook_secret_key SET valid_from = now() - interval '86401 seconds', \
+                   valid_until = now() - interval '1 second' WHERE id = $1";
+        sqlx::query(exp).bind(k0).execute(&su).await.unwrap();
+        let m0 = channel_message_count(&su, ch).await;
+        let e0 = error_of(send(&c0, "ov-exp").await).await;
+        assert!(e0 == (404, UNKNOWN.into()) && channel_message_count(&su, ch).await == m0);
+
+        let b2: Value = rot(&owner, &id, 0).await.json().await.unwrap();
+        assert!(b2["overlapSeconds"] == 0 && (mode == "native" || b2["url"] != b1["url"]));
+        revealed.push(b2[fk].as_str().unwrap().to_string());
+        let m1 = channel_message_count(&su, ch).await;
+        let e1 = error_of(send(&b1, "cut-old").await).await;
+        assert!(e1 == (404, UNKNOWN.into()) && channel_message_count(&su, ch).await == m1);
+        assert_eq!(send(&b2, "cut-new").await.status(), 201);
+        ids.push(id);
+    }
+
+    let tid = &ids[0];
+    let body = json!({
+        "assignedAgentId": ag, "automationStage": "open_work", "ingressStatus": "paused",
+        "automationPaused": true, "signalType": "feedback", "signalSeverity": "urgent",
+        "groupKeyPath": ["ticket", "id"],
+    });
+    let p_req = http.patch(format!("{coll}/{tid}")).bearer_auth(&owner);
+    let patched: Value = p_req
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cfg_sql = "SELECT row_to_json(t)::text FROM (SELECT assigned_agent_id,automation_stage,ingress_status,automation_paused,signal_type,signal_severity,group_key_path FROM webhook_installation WHERE id=$1::uuid) t";
+    let q_cfg = || sqlx::query_scalar::<_, String>(cfg_sql).bind(tid);
+    let before = q_cfg().fetch_one(&su).await.unwrap();
+    let rp: Value = rot(&owner, tid, 86_400).await.json().await.unwrap();
+    let dto = &rp["installation"];
+    assert!(dto["ingressStatus"] == "paused" && dto["assignedAgentId"] == ag.to_string());
+    assert!(
+        dto["automationStage"] == "open_work" && q_cfg().fetch_one(&su).await.unwrap() == before
+    );
+    let (m2, pnc) = (channel_message_count(&su, ch).await, native_creds(ws, &rp));
+    let p_raw = br#"{"text":"no"}"#.to_vec();
+    let pe =
+        error_of(post_native(&http, &base, &pnc, "p-rot", unix_now(), p_raw, None).await).await;
+    assert!(
+        pe == (404, "webhook address is not receiving".into())
+            && channel_message_count(&su, ch).await == m2
+    );
+    revealed.push(pnc.secret);
+
+    let priv_ch = seed_room(&su, &fx, "private", None).await;
+    let priv_c = create_install(&http, &base, &owner, ws, priv_ch, "raw_json", "priv").await;
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap().to_string();
+    let k_sql = "SELECT count(*)::bigint FROM webhook_secret_key WHERE workspace_id = $1";
+    let q_k = || sqlx::query_scalar::<_, i64>(k_sql).bind(ws);
+    let k0_cnt = q_k().fetch_one(&su).await.unwrap();
+    for (who, tok) in [
+        ("ch_admin", login(&http, &base, ws, &em(ch_adm)).await),
+        ("member", login(&http, &base, ws, &em(mem)).await),
+        ("guest", login(&http, &base, ws, &em(gst)).await),
+        ("agent", ag_tok),
+        ("operator", login(&http, &base, ws, &em(op)).await),
+    ] {
+        assert_eq!(rot(&tok, tid, 0).await.status(), 403, "{who}");
+    }
+    let miss = error_of(rot(&admin, &Uuid::new_v4().to_string(), 0).await).await;
+    assert!(miss.0 == 404 && error_of(rot(&admin, &priv_id, 0).await).await == miss);
+    assert_eq!(q_k().fetch_one(&su).await.unwrap(), k0_cnt);
+    assert_eq!(rot(&admin, &ids[1], 0).await.status(), 200);
+    sit(&su, ws, priv_ch, adm).await;
+    assert_eq!(rot(&admin, &priv_id, 0).await.status(), 200);
+
+    let d_req = http.delete(format!("{coll}/{tid}")).bearer_auth(&owner);
+    let rev_body: Value = d_req.send().await.unwrap().json().await.unwrap();
+    assert_eq!(rot(&owner, tid, 0).await.status(), 409);
+    let l_req = http.get(&coll).bearer_auth(&owner);
+    let listed = l_req.send().await.unwrap().text().await.unwrap();
+    let leak_sql = "SELECT detail::text FROM audit_log WHERE workspace_id=$1 UNION ALL SELECT COALESCE(secret_ref,'') || ' ' || COALESCE(token_hash,'') FROM webhook_secret_key WHERE workspace_id=$1";
+    let q_leak = sqlx::query_scalar::<_, String>(leak_sql).bind(ws);
+    let rows = q_leak.fetch_all(&su).await.unwrap();
+    let hay = format!("{listed}\n{patched}\n{rev_body}\n{}", rows.join(" "));
+    for s in &revealed {
+        let raw = s.trim_start_matches("/hooks/");
+        assert!(!hay.contains(s.as_str()) && !hay.contains(raw), "leak");
+    }
+}
