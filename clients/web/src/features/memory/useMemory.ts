@@ -53,6 +53,7 @@ import type {
 } from "@momo/core/features/memory/model";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import type { MemoryQueryView } from "@momo/core/features/memory/presentation";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // =============================================================================
 // Team memory v2 queries (ADR-0196, #3165). The server decides visibility, so
@@ -515,7 +516,7 @@ export function useAgentTeamMemoryGrant(
   agentId: string,
   enabled: boolean
 ) {
-  return useQuery<AgentTeamMemoryGrant>({
+  return useGuardedCachedQuery<AgentTeamMemoryGrant>({
     queryKey: memoryKeys.agentGrant(workspaceId, agentId),
     queryFn: () => getAgentTeamMemoryGrant(workspaceId, agentId),
     enabled,

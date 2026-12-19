@@ -51,11 +51,6 @@ import {
   filterWebTeamMemoryNotices,
 } from "./teamMemoryNoticesModel";
 import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
-import { AGENT_TEAM_MEMORY_GRANTS_SECTION_ID } from "@/features/memory/AgentTeamMemoryGrantsSection";
-import {
-  MEMORY_SETTINGS_PATH,
-  memorySettingsLinkState,
-} from "@/features/memory/memorySettingsNavigation";
 import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
@@ -489,11 +484,8 @@ export function InboxRoute() {
   const handleOpenTeamMemoryAllowlist = useCallback(
     (notice: TeamMemoryAdminNotice) => {
       void markTeamMemoryNoticeRead?.(notice);
-      navigate(`${MEMORY_SETTINGS_PATH}#${AGENT_TEAM_MEMORY_GRANTS_SECTION_ID}`, {
-        state: memorySettingsLinkState("previous"),
-      });
     },
-    [markTeamMemoryNoticeRead, navigate]
+    [markTeamMemoryNoticeRead]
   );
 
   const handleRevokeTeamMemoryFromNotice = useCallback(

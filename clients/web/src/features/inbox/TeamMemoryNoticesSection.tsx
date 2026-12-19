@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Brain, ShieldAlert } from "lucide-react";
 import {
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
@@ -9,6 +10,11 @@ import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbo
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { AGENT_TEAM_MEMORY_GRANTS_SECTION_ID } from "@/features/memory/AgentTeamMemoryGrantsSection";
+import {
+  MEMORY_SETTINGS_PATH,
+  memorySettingsLinkState,
+} from "@/features/memory/memorySettingsNavigation";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -166,14 +172,14 @@ export function TeamMemoryNoticesSection({
               data-unread={unread ? "true" : "false"}
               className="flex min-w-0 flex-col"
             >
-              <Button
-                type="button"
-                variant="ghost"
+              <Link
+                to={`${MEMORY_SETTINGS_PATH}#${AGENT_TEAM_MEMORY_GRANTS_SECTION_ID}`}
+                state={memorySettingsLinkState("previous")}
                 data-team-memory-notice-row=""
                 data-testid={`inbox-team-memory-notice-${notice.id}`}
                 data-notice-kind={notice.kind}
                 onClick={() => onOpenAllowlist(notice)}
-                className="h-auto w-full items-start justify-start gap-3 rounded-none px-4 py-3 text-left font-normal hover:bg-surface-hover active:bg-surface-pressed"
+                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
               >
                 <span
                   aria-hidden="true"
@@ -225,7 +231,7 @@ export function TeamMemoryNoticesSection({
                     )}
                   </span>
                 </span>
-              </Button>
+              </Link>
 
               {isTeammateCall && notice.agentMemberId !== undefined && (
                 <div className="flex flex-wrap items-center gap-2 px-4 pb-3 ps-14">
