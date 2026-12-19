@@ -409,4 +409,169 @@ describe("아9 #7482 — 개요 0·1·3명 · 다섯 갈래 명부 · 보안 · 
     await until("ai-agents-section-empty");
     expect(q("ai-hub-pane-agents")?.textContent ?? "").not.toMatch(/[가-힣]/);
   });
+
+  it("소유자가 비어 있는 개인 연결은 fail-closed로 하니스·상세가 0건이고 본인 소유만 하니스를 표시한다", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue([
+      person(ME, "한지후", "owner"),
+      bot("unknown-owner-sub", "주인미상 비서", {
+        brain: "subscription",
+        callableBy: "owner_only",
+      }),
+      bot("my-owned-sub", "내 비서", {
+        brain: "subscription",
+        callableBy: "owner_only",
+        ownerHumanId: ME,
+        owner: { id: ME, displayName: "한지후" },
+      }),
+    ]);
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        {
+          id: "conn-unknown-999",
+          agentMemberId: "unknown-owner-sub",
+          status: "active",
+          authMode: "static_bearer",
+          audience: "/v1/mcp/agent-port",
+          approvedChannelIds: ["ch-1"],
+          approvedScopes: ["messages:read"],
+          activeCredentialId: "cred-unknown-999",
+          createdAtMs: 1,
+          updatedAtMs: 1,
+          doorbellUrl: "https://doorbell.unknown.example/hook",
+          doorbellSecretMasked: "db_****9999",
+          invocationScope: "owner_only",
+          subscriptionHarness: "codex",
+        },
+        {
+          id: "conn-mine-111",
+          agentMemberId: "my-owned-sub",
+          status: "active",
+          authMode: "static_bearer",
+          audience: "/v1/mcp/agent-port",
+          approvedChannelIds: ["ch-1"],
+          approvedScopes: ["messages:read"],
+          createdAtMs: 2,
+          updatedAtMs: 2,
+          invocationScope: "owner_only",
+          subscriptionHarness: "codex",
+        },
+      ],
+    } as never);
+
+    renderTree(createElement(AiAgentsPane));
+    await until("ai-agents-table");
+
+    // 음성 대조: 소유자 미상 행에는 하니스·연결 상세 0건 + 호출 불가
+    const unknownRowText = q("ai-agent-row-unknown-owner-sub")?.textContent ?? "";
+    expect(unknownRowText).not.toContain("Codex CLI");
+    expect(unknownRowText).not.toContain("conn-unknown-999");
+    expect(unknownRowText).not.toContain("cred-unknown-999");
+    expect(unknownRowText).not.toContain("doorbell.unknown.example");
+    expect(unknownRowText).not.toContain("db_****9999");
+    expect(q("ai-agent-brain-unknown-owner-sub")?.textContent).toContain("개인 구독");
+    expect(q("ai-agent-row-unknown-owner-sub")?.getAttribute("data-callable-allowed")).toBe("false");
+
+    // 양성 대조: 본인 소유가 확실한 행만 하니스 표시
+    expect(q("ai-agent-brain-my-owned-sub")?.textContent).toContain("Codex CLI");
+  });
+
+  it("게스트 개요에서는 비허용 갈래·직전 공간·중복 행이 에이전트 카드와 머리 카드 모두에서 0건이고 총수가 일치한다", async () => {
+    const teamBot = bot("team-1", "팀 도우미", {
+      brain: "team_key",
+      callableBy: "everyone",
+      executionPlace: "same_server",
+    });
+    vi.mocked(fetchRoster).mockResolvedValue([
+      person(ME, "한지후", "guest"),
+      bot("my-local", "내 맥 도우미", {
+        brain: "subscription",
+        callableBy: "owner_only",
+        executionPlace: "local_machine",
+        ownerHumanId: ME,
+        owner: { id: ME, displayName: "한지후" },
+      }),
+      teamBot,
+      teamBot,
+      bot("stale-ws-bot", "다른 공간 도우미", { brain: "team_key", callableBy: "everyone" }, WS_B),
+    ]);
+
+    renderTree(createElement(AiHubOverview), { path: "/ai" });
+    await until("ai-hub-card-agents");
+    await waitFor(() => expect(q("ai-hub-card-agents")?.textContent).toContain("1명"));
+
+    // 에이전트 카드 미리보기와 총수: 허용된 팀 도우미 1명만
+    const previewEls = [...document.querySelectorAll<HTMLElement>('[data-testid^="ai-hub-agents-preview-item-"]')];
+    expect(previewEls.map((el) => el.getAttribute("data-agent-id"))).toEqual(["team-1"]);
+
+    // 상단 MemberHeroCard도 같은 프로젝션 결과를 공유해 1명만 보인다
+    const hero = await until("ai-hub-hero-member");
+    expect(hero.textContent).toContain("1명");
+    expect(hero.textContent).toContain("팀 도우미");
+    expect(hero.textContent).not.toContain("내 맥 도우미");
+    expect(hero.textContent).not.toContain("다른 공간 도우미");
+  });
+
+  it("호스티드 연결 쿼리가 403 오류로 전환되면 이전 연결 캐시를 버리고 표 분류에 재사용하지 않는다", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(fetchRoster).mockResolvedValue([
+      person(ME, "한지후", "owner"),
+      bot("old-sub", "구서버 구독", { ownerHumanId: ME }),
+    ]);
+    vi.mocked(listHostedConnections).mockResolvedValueOnce({
+      connections: [
+        {
+          id: "conn-1",
+          agentMemberId: "old-sub",
+          status: "active",
+          authMode: "static_bearer",
+          audience: "/v1/mcp/agent-port",
+          approvedChannelIds: [],
+          approvedScopes: ["messages:read"],
+          createdAtMs: 1,
+          updatedAtMs: 1,
+          invocationScope: "owner_only",
+          subscriptionHarness: "codex",
+        },
+      ],
+    } as never);
+
+    renderTree(createElement(AiAgentsPane), { client });
+    await until("ai-agents-table");
+    await waitFor(() => expect(q("ai-agent-brain-old-sub")?.textContent).toContain("Codex CLI"));
+
+    // 권한 회수로 403 반환 후 refetch
+    vi.mocked(listHostedConnections).mockRejectedValueOnce(new ApiError(403, "forbidden"));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["hosted-agents", "connections", WS_A] });
+    });
+    await waitFor(() => expect(q("ai-agent-brain-old-sub")?.textContent ?? "").not.toContain("Codex CLI"));
+  });
+
+  it("게스트에게 주인이 가려진 구독 에이전트는 실행 자리를 내 컴퓨터로 거짓 표시하지 않는다", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue([
+      person(ME, "한지후", "guest"),
+      bot("guest-hidden-sub", "가려진 비서", {
+        brain: "subscription",
+        callableBy: "owner_only",
+      }),
+      bot("guest-visible-sub", "서연 비서", {
+        brain: "subscription",
+        callableBy: "owner_only",
+        executionPlace: "local_machine",
+        ownerHumanId: OTHER,
+        owner: { id: OTHER, displayName: "서연" },
+      }),
+    ]);
+
+    renderTree(createElement(AiAgentsPane));
+    await until("ai-agents-table");
+
+    // 음성 대조: 주인이 가려진 구독 에이전트에는 「내 컴퓨터」가 나오지 않는다
+    const hiddenRowText = q("ai-agent-row-guest-hidden-sub")?.textContent ?? "";
+    expect(hiddenRowText).not.toContain("내 컴퓨터");
+    expect(q("ai-agent-meta-guest-hidden-sub")).toBeNull();
+
+    // 양성 대조: 주인이 보이는 팀원 구독 에이전트는 소유자 컴퓨터로 표시
+    expect(q("ai-agent-meta-guest-visible-sub")?.textContent).toContain("서연 님의 컴퓨터");
+  });
 });

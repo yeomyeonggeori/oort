@@ -8,7 +8,11 @@ import type {
   RosterMember,
   WorkspaceRosterMeta,
 } from "@momo/core/lib/api";
-import { projectAgentRosterView, redactForeignPersonalConnection } from "@momo/core/features/ai/agentRosterView";
+import {
+  projectAgentRosterView,
+  redactForeignPersonalConnection,
+  type ProjectedAgentRosterView,
+} from "@momo/core/features/ai/agentRosterView";
 import type { PermissionScope } from "@/design/ui/permission-indicator";
 import {
   AI_HUB_MEMORY_PATH,
@@ -243,6 +247,7 @@ export function agentsCard(
     viewerHumanId?: string | null;
     viewerRole?: MembershipRole;
     serverMeta?: WorkspaceRosterMeta | null;
+    projected?: ProjectedAgentRosterView | null;
   },
   formatMessage: LocaleService["formatMessage"]
 ): HubCardView {
@@ -279,20 +284,22 @@ export function agentsCard(
     };
   }
   const connectionsKnown = input.connections.state === "ok";
-  const projected = projectAgentRosterView({
-    members: input.roster.value,
-    workspaceId: input.workspaceId,
-    viewerHumanId: input.viewerHumanId,
-    viewerRole: input.viewerRole,
-    connections: input.connections.state === "ok" ? input.connections.value : null,
-    serverMeta: input.serverMeta,
-  });
+  const projected =
+    input.projected ??
+    projectAgentRosterView({
+      members: input.roster.value,
+      workspaceId: input.workspaceId,
+      viewerHumanId: input.viewerHumanId,
+      viewerRole: input.viewerRole,
+      connections: input.connections.state === "ok" ? input.connections.value : null,
+      serverMeta: input.serverMeta,
+    });
   const agents = projected.agents;
   const agentPreviews: OverviewAgentPreview[] = projected.overview.items.map((item) => ({
     member: item.agent,
     group: item.group,
   }));
-  const badge = formatMessage("aiHub.overview.countPeople", { count: agents.length });
+  const badge = formatMessage("aiHub.overview.countPeople", { count: projected.overview.totalCount });
   if (input.connections.state === "loading") {
     return {
       ...base,
@@ -319,7 +326,7 @@ export function agentsCard(
       invocationScope: conn?.invocationScope,
       subscriptionHarness: conn?.subscriptionHarness,
       // 목록을 읽었고 연결이 없으면 팀 키, 목록을 못 읽었으면 모른다.
-      hostedConnection: connectionsKnown ? rawConn !== undefined : undefined,
+      hostedConnection: connectionsKnown ? conn !== undefined : undefined,
     });
     if (c.callableBy === "owner") onlyMe += 1;
     else if (c.callableBy === "everyone") everyone += 1;
@@ -353,6 +360,7 @@ export function respondingAgentsList(input: {
   agents: readonly RosterMember[];
   connections: Read<readonly HostedAgentConnection[]>;
   excludeAgentId?: string | null;
+  viewerHumanId?: string | null;
   formatMessage: LocaleService["formatMessage"];
 }): RespondingAgentItem[] {
   const exclude = input.excludeAgentId?.toLowerCase() ?? null;
@@ -364,13 +372,19 @@ export function respondingAgentsList(input: {
   const items: RespondingAgentItem[] = [];
   for (const member of input.agents) {
     if (exclude && member.id.toLowerCase() === exclude) continue;
-    const conn = byAgent.get(member.id.toLowerCase());
-    const c = classifyAiAgent({
-      ownerHumanId: member.ownerHumanId,
-      invocationScope: conn?.invocationScope,
-      subscriptionHarness: conn?.subscriptionHarness,
-      hostedConnection: connectionsKnown ? conn !== undefined : undefined,
-    });
+    const rawConn = byAgent.get(member.id.toLowerCase());
+    const conn = redactForeignPersonalConnection(member, input.viewerHumanId, rawConn);
+    const c = classifyAiAgent(
+      {
+        brain: member.brain,
+        callableBy: member.callableBy,
+        ownerHumanId: member.ownerHumanId ?? member.owner?.id,
+        invocationScope: conn?.invocationScope,
+        subscriptionHarness: conn?.subscriptionHarness,
+        hostedConnection: connectionsKnown ? conn !== undefined : undefined,
+      },
+      { humanId: input.viewerHumanId }
+    );
     const brainKey =
       c.brain === "team_key"
         ? "aiHub.hero.brainTeamKey"

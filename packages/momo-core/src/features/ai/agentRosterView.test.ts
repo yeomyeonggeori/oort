@@ -6,6 +6,7 @@ import {
   ROSTER_OVERVIEW_MAX_CARDS,
   projectAgentRosterView,
   redactForeignPersonalConnection,
+  resolveAgentExecutionPlaceKind,
 } from "./agentRosterView";
 
 const WS_A = "00000000-0000-7000-8000-000000000001";
@@ -126,19 +127,155 @@ describe("projectAgentRosterView (#7482)", () => {
     ]);
   });
 
-  it("남의 개인 에이전트 연결 정보는 redactForeignPersonalConnection이 제거하고 본인·팀 연결만 남긴다", () => {
+  it("남의·소유자 미상 개인 에이전트 연결 상세는 fail-closed로 제거하고 본인·팀 연결만 남긴다", () => {
     const foreignPersonal = agent("mate-local", { brain: "subscription", callableBy: "owner_only", ownerHumanId: MATE });
+    const unknownOwnerPersonal = agent("unknown-local", { brain: "subscription", callableBy: "owner_only" });
+    const callableOwnerOnly = agent("owner-callable", { callableBy: "owner" });
     const myPersonal = agent("my-local", { brain: "subscription", callableBy: "owner_only", ownerHumanId: ME });
     const teamExternal = agent("team-ext", { brain: "external", callableBy: "everyone" });
 
-    const personalConn = { id: "c1", agentMemberId: "mate-local", invocationScope: "owner_only", subscriptionHarness: "codex" } as HostedAgentConnection;
-    const myConn = { id: "c2", agentMemberId: "my-local", invocationScope: "owner_only", subscriptionHarness: "codex" } as HostedAgentConnection;
-    const extConn = { id: "c3", agentMemberId: "team-ext", invocationScope: "workspace" } as HostedAgentConnection;
+    const detailedConn = (id: string, agentMemberId: string, extra: Partial<HostedAgentConnection> = {}) =>
+      ({
+        id,
+        agentMemberId,
+        status: "active",
+        authMode: "static_bearer",
+        audience: "/v1/mcp/agent-port",
+        approvedChannelIds: ["ch-secret-1"],
+        approvedScopes: ["messages:read"],
+        activeCredentialId: "cred-secret-1",
+        createdAtMs: 1,
+        updatedAtMs: 1,
+        doorbellUrl: "https://doorbell.secret.example/hook",
+        doorbellSecretMasked: "db_****1234",
+        liveness: { state: "alive", lastSignalAtMs: 99 },
+        invocationScope: "owner_only",
+        subscriptionHarness: "codex",
+        ...extra,
+      }) as HostedAgentConnection;
 
-    const redacted = redactForeignPersonalConnection(foreignPersonal, ME, personalConn);
-    expect(redacted?.subscriptionHarness).toBeUndefined();
-    expect(redacted?.invocationScope).toBe("owner_only");
+    const personalConn = detailedConn("c1", "mate-local");
+    const unknownOwnerConn = detailedConn("c-unk", "unknown-local");
+    const ownerCallableConn = detailedConn("c-own", "owner-callable", {
+      invocationScope: undefined,
+      subscriptionHarness: undefined,
+    });
+    const myConn = detailedConn("c2", "my-local");
+    const extConn = detailedConn("c3", "team-ext", {
+      invocationScope: "workspace",
+      subscriptionHarness: undefined,
+    });
+
+    const redactedForeign = redactForeignPersonalConnection(foreignPersonal, ME, personalConn);
+    expect(redactedForeign).toEqual({ invocationScope: "owner_only" });
+    expect(Object.keys(redactedForeign ?? {})).toEqual(["invocationScope"]);
+
+    // 소유자(owner · ownerHumanId) 미상 또는 보는 사람 미상은 fail-closed로 하니스·상세 0건
+    const redactedUnknownOwner = redactForeignPersonalConnection(unknownOwnerPersonal, ME, unknownOwnerConn);
+    expect(redactedUnknownOwner).toEqual({ invocationScope: "owner_only" });
+    expect(Object.keys(redactedUnknownOwner ?? {})).toEqual(["invocationScope"]);
+
+    const redactedUnknownViewer = redactForeignPersonalConnection(myPersonal, undefined, myConn);
+    expect(redactedUnknownViewer).toEqual({ invocationScope: "owner_only" });
+    expect(Object.keys(redactedUnknownViewer ?? {})).toEqual(["invocationScope"]);
+
+    // callableBy === "owner"도 개인 연결로 보고 상세를 제거한다
+    const redactedCallableOwner = redactForeignPersonalConnection(callableOwnerOnly, ME, ownerCallableConn);
+    expect(redactedCallableOwner).toEqual({});
+    expect(Object.keys(redactedCallableOwner ?? {})).toEqual([]);
+
+    // 양성 대조: 본인 소유 확실 · 팀 외부 연결은 그대로 유지
     expect(redactForeignPersonalConnection(myPersonal, ME, myConn)).toBe(myConn);
     expect(redactForeignPersonalConnection(teamExternal, ME, extConn)).toBe(extConn);
+  });
+
+  it("비허용 갈래 행은 게스트 폴백과 서버 forbidden 응답 모두에서 개요 · 총수 · 명부에서 0건이다", () => {
+    const myLocal = agent("my-local", {
+      brain: "subscription",
+      callableBy: "owner_only",
+      executionPlace: "local_machine",
+      ownerHumanId: ME,
+      owner: { id: ME, displayName: "지후" },
+    });
+    const mySpace = agent("my-space", {
+      brain: "personal_key",
+      callableBy: "owner_only",
+      executionPlace: "shared_runner",
+      ownerHumanId: ME,
+      owner: { id: ME, displayName: "지후" },
+    });
+    const teamOne = agent("team-1", {
+      brain: "team_key",
+      callableBy: "everyone",
+      executionPlace: "same_server",
+    });
+    const mateOne = agent("mate-1", {
+      brain: "subscription",
+      callableBy: "owner_only",
+      ownerHumanId: MATE,
+      owner: { id: MATE, displayName: "서연" },
+    });
+
+    // 게스트 폴백 경로: 개인 갈래(local_machine · our_space)는 forbidden이고 개요·총수에도 남지 않는다.
+    const guestFallback = projectAgentRosterView({
+      members: [myLocal, mySpace, teamOne, mateOne],
+      workspaceId: WS_A,
+      viewerHumanId: ME,
+      viewerRole: "guest",
+    });
+    const guestSectionIds = guestFallback.sections.flatMap((s) => s.agents.map((a) => a.id));
+    expect(guestSectionIds).toEqual(["mate-1", "team-1"]);
+    expect(guestFallback.agents.map((a) => a.id)).toEqual(["team-1", "mate-1"]);
+    expect(guestFallback.overview.totalCount).toBe(2);
+    expect(guestFallback.overview.items.map((i) => i.agent.id)).toEqual(["team-1", "mate-1"]);
+    expect(guestFallback.overview.items.map((i) => i.agent.id)).not.toContain("my-local");
+    expect(guestFallback.overview.items.map((i) => i.agent.id)).not.toContain("my-space");
+
+    // 서버 agentSections 중 일부가 forbidden일 때 agentOverview에 섞여 와도 개요·총수에서 제외한다.
+    const serverForbidden = projectAgentRosterView({
+      members: [myLocal, teamOne],
+      workspaceId: WS_A,
+      viewerHumanId: ME,
+      serverMeta: {
+        agentSections: [
+          { section: "local_machine", status: "forbidden", count: 0, agentMemberIds: ["my-local"] },
+          { section: "our_space", status: "forbidden", count: 0, agentMemberIds: [] },
+          { section: "teammate_agents", status: "ok", count: 0, agentMemberIds: [] },
+          { section: "team_agents", status: "ok", count: 1, agentMemberIds: ["team-1"] },
+          { section: "external", status: "ok", count: 0, agentMemberIds: [] },
+        ],
+        agentOverview: {
+          totalCount: 2,
+          maxCards: 3,
+          items: [
+            { agentMemberId: "my-local", group: "mine" },
+            { agentMemberId: "team-1", group: "team" },
+          ],
+          groups: [
+            { group: "mine", count: 1, agentMemberIds: ["my-local"] },
+            { group: "team", count: 1, agentMemberIds: ["team-1"] },
+            { group: "teammates", count: 0, agentMemberIds: [] },
+          ],
+        },
+      },
+    });
+    expect(serverForbidden.agents.map((a) => a.id)).toEqual(["team-1"]);
+    expect(serverForbidden.overview.totalCount).toBe(1);
+    expect(serverForbidden.overview.items.map((i) => i.agent.id)).toEqual(["team-1"]);
+  });
+
+  it("게스트에게 주인과 실행 자리가 생략된 구독·개인 키 에이전트는 실행 자리를 추측해 채우지 않는다", () => {
+    const hiddenOwnerSub = agent("guest-sub", { brain: "subscription", callableBy: "owner_only" });
+    const hiddenOwnerKey = agent("guest-key", { brain: "personal_key", callableBy: "owner_only" });
+    const visibleOwnerSub = agent("mate-sub", {
+      brain: "subscription",
+      callableBy: "owner_only",
+      ownerHumanId: MATE,
+      owner: { id: MATE, displayName: "서연" },
+    });
+
+    expect(resolveAgentExecutionPlaceKind(hiddenOwnerSub, "teammate_agents")).toBeNull();
+    expect(resolveAgentExecutionPlaceKind(hiddenOwnerKey, "teammate_agents")).toBeNull();
+    expect(resolveAgentExecutionPlaceKind(visibleOwnerSub, "teammate_agents")).toBe("local_machine");
   });
 });

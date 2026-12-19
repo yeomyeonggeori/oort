@@ -122,7 +122,7 @@ function factsFor(
     invocationScope: conn?.invocationScope,
     subscriptionHarness: conn?.subscriptionHarness,
     // 목록을 읽었고 연결이 없으면 팀 키, 목록을 못 읽었으면 모른다.
-    hostedConnection: connectionsKnown ? rawConn !== undefined : undefined,
+    hostedConnection: connectionsKnown ? conn !== undefined : undefined,
   };
 }
 
@@ -133,10 +133,13 @@ function executionPlaceLabelFor(
 ): string | null {
   switch (kind) {
     case "local_machine":
+      if (classification.ownership === "mine") {
+        return formatMessage("aiHub.agents.placeLocalMachine");
+      }
       if (classification.ownership === "other" && classification.ownerName) {
         return formatMessage("aiHub.agents.placeOwnerComputer", { owner: classification.ownerName });
       }
-      return formatMessage("aiHub.agents.placeLocalMachine");
+      return null;
     case "shared_runner":
       return formatMessage("aiHub.agents.placeSharedRunner");
     case "dedicated_runner":

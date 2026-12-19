@@ -1,4 +1,5 @@
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+import { projectAgentRosterView } from "@momo/core/features/ai/agentRosterView";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
 import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
@@ -175,9 +176,22 @@ export function useAiHubOverview(): AiHubOverview {
           ? { state: "denied" }
           : { state: "error" }
         : { state: "ok", value: agentMembers(members) };
-    const viewerRole = memberFor(directory.directory, session.member.id)?.role;
+    const viewerRole = directory.isError
+      ? undefined
+      : memberFor(directory.directory, session.member.id)?.role;
     const serverMeta = directory.isError ? undefined : getRosterMeta(directory.data);
     const connections = toRead(hosted, (rows) => rows);
+    const projected =
+      roster.state === "ok"
+        ? projectAgentRosterView({
+            members: roster.value,
+            workspaceId,
+            viewerHumanId: session.member.id,
+            viewerRole,
+            connections: connections.state === "ok" ? connections.value : null,
+            serverMeta,
+          })
+        : null;
     const agents = agentsCard(
       {
         roster,
@@ -186,6 +200,7 @@ export function useAiHubOverview(): AiHubOverview {
         viewerHumanId: session.member.id,
         viewerRole,
         serverMeta,
+        projected,
       },
       formatMessage
     );
@@ -199,10 +214,15 @@ export function useAiHubOverview(): AiHubOverview {
     const gridCards = [agents, teamKeys, external, ...(memory ? [memory] : [])];
     const cards = [...gridCards, accounts];
     const answeringAgents =
-      roster.state === "ok"
-        ? respondingAgentsList({ agents: roster.value, connections, formatMessage })
+      projected !== null
+        ? respondingAgentsList({
+            agents: projected.agents,
+            connections,
+            viewerHumanId: session.member.id,
+            formatMessage,
+          })
         : [];
-    const answeringCount = roster.state === "ok" ? roster.value.length : null;
+    const answeringCount = projected !== null ? projected.overview.totalCount : null;
     const hasCohostedHero =
       cohosted.isError || cohosted.data?.kind === "ready" || cohosted.data?.kind === "unknown";
     const showMemberHero = !cohosted.isPending && !hasCohostedHero;

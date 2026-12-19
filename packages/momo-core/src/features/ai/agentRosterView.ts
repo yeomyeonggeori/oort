@@ -130,29 +130,44 @@ export function dedupeWorkspaceActiveAgents(
 }
 
 /**
- * 남의 개인 에이전트에 붙은 호스티드 연결 정보의 개인 하니스·연결 상세는 본인 외 독자에게 넘기지 않는다(R04 · D5).
- * 단 `invocationScope: "owner_only"`는 호출 잠금 판정에 필요하므로 보존한다.
+ * 남의 개인 연결을 가릴 때 호출 잠금 판정에만 필요한 최소 형태.
+ * `subscriptionHarness` · `id` · `activeCredentialId` · `doorbellUrl` ·
+ * `doorbellSecretMasked` · `approvedChannelIds` · `approvedScopes` · `liveness` 등
+ * 개인 연결 상세를 모두 제거한다(R04 · ADR-0228 D5).
+ */
+export interface RedactedPersonalConnection {
+  invocationScope?: HostedAgentConnection["invocationScope"];
+  subscriptionHarness?: undefined;
+}
+
+/**
+ * 남의 개인 에이전트에 붙은 호스티드 연결 정보의 개인 하니스·연결 상세는 본인 소유가
+ * 확실할 때만 남기고 그 밖(소유자·보는 사람 미상 포함)은 fail-closed로 제거한다(R04 · D5).
+ * 호출 잠금 판정에 필요한 최소 필드(`invocationScope`)만 남긴다.
  */
 export function redactForeignPersonalConnection(
   agent: RosterMember,
   viewerHumanId: string | null | undefined,
   connection: HostedAgentConnection | undefined
-): HostedAgentConnection | undefined {
+): HostedAgentConnection | RedactedPersonalConnection | undefined {
   if (!connection) return undefined;
   const ownerId = normId(agent.owner?.id ?? agent.ownerHumanId);
   const viewerId = normId(viewerHumanId);
-  const isForeignOwner = ownerId !== null && viewerId !== null && ownerId !== viewerId;
+  const isMine = ownerId !== null && viewerId !== null && ownerId === viewerId;
+  const place = normalizeExecutionPlace(agent.executionPlace);
   const isPersonalConnection =
     connection.invocationScope === "owner_only" ||
     Boolean(connection.subscriptionHarness) ||
     agent.brain === "subscription" ||
     agent.brain === "personal_key" ||
-    agent.callableBy === "owner_only";
-  if (isPersonalConnection && isForeignOwner) {
-    return {
-      ...connection,
-      subscriptionHarness: undefined,
-    };
+    agent.callableBy === "owner_only" ||
+    agent.callableBy === "owner" ||
+    place === "local_machine";
+  if (isPersonalConnection && !isMine) {
+    const scope =
+      connection.invocationScope ??
+      (connection.subscriptionHarness ? "owner_only" : undefined);
+    return scope !== undefined ? { invocationScope: scope } : {};
   }
   return connection;
 }
@@ -180,17 +195,26 @@ export function resolveAgentExecutionPlaceKind(
 ): AgentExecutionPlaceKind | null {
   const explicit = normalizeExecutionPlace(agent.executionPlace);
   if (explicit) return explicit;
-  if (section === "local_machine" || agent.brain === "subscription") return "local_machine";
+  if (section === "local_machine") return "local_machine";
   if (section === "external" || agent.brain === "external") return "external_connection";
   if (section === "our_space" || section === "team_agents") return "shared_runner";
-  if (agent.brain === "team_key" || agent.brain === "personal_key") return "shared_runner";
+  const hasKnownOwner = Boolean(
+    normId(agent.owner?.id ?? agent.ownerHumanId) || agent.owner?.displayName?.trim()
+  );
+  if (agent.brain === "subscription") {
+    return hasKnownOwner ? "local_machine" : null;
+  }
+  if (agent.brain === "team_key") return "shared_runner";
+  if (agent.brain === "personal_key") {
+    return hasKnownOwner ? "shared_runner" : null;
+  }
   return null;
 }
 
 export function classifyAgentRosterBucket(
   agent: RosterMember,
   viewerHumanId: string | null | undefined,
-  hostedConnection?: HostedAgentConnection
+  hostedConnection?: HostedAgentConnection | RedactedPersonalConnection
 ): { section: RosterAgentSectionId; group: RosterAgentOverviewGroupId } {
   const ownerId = normId(agent.owner?.id ?? agent.ownerHumanId);
   const viewerId = normId(viewerHumanId);
@@ -255,9 +279,9 @@ export function projectAgentRosterView(
     const bySection = new Map(serverSections.map((s) => [s.section, s]));
     for (const sectionId of ROSTER_AGENT_SECTIONS) {
       const dto = bySection.get(sectionId);
-      const allowed = dto
-        ? dto.status === "ok"
-        : isRosterSectionAllowedForRole(sectionId, input.viewerRole);
+      const allowed =
+        (dto ? dto.status === "ok" : true) &&
+        isRosterSectionAllowedForRole(sectionId, input.viewerRole);
       if (!allowed) {
         sections.push({ section: sectionId, status: "forbidden", count: 0, agents: [] });
         continue;
@@ -277,7 +301,11 @@ export function projectAgentRosterView(
     const buckets = new Map<RosterAgentSectionId, RosterMember[]>();
     for (const sectionId of ROSTER_AGENT_SECTIONS) buckets.set(sectionId, []);
     for (const agent of agents) {
-      const conn = connByAgent.get(agent.id.toLowerCase());
+      const conn = redactForeignPersonalConnection(
+        agent,
+        input.viewerHumanId,
+        connByAgent.get(agent.id.toLowerCase())
+      );
       const { section } = classifyAgentRosterBucket(agent, input.viewerHumanId, conn);
       if (!isRosterSectionAllowedForRole(section, input.viewerRole)) continue;
       const key = agent.id.toLowerCase();
@@ -297,6 +325,15 @@ export function projectAgentRosterView(
     }
   }
 
+  // 허용된 갈래(`status === "ok"`)에 들어간 에이전트만 개요 · 총수 · 공용 목록에 남긴다(R12 · #7482).
+  const visibleAgents = agents.filter((agent) =>
+    placedSectionIds.has(agent.id.toLowerCase())
+  );
+  const visibleById = new Map<string, RosterMember>();
+  for (const agent of visibleAgents) {
+    visibleById.set(agent.id.toLowerCase(), agent);
+  }
+
   // 2) 개요 프로젝션 (`mine` → `team` → `teammates`, 최대 3명, 중복 id 0건)
   const serverOverview = input.serverMeta?.agentOverview;
   const overviewItems: ProjectedOverviewAgentItem[] = [];
@@ -308,7 +345,7 @@ export function projectAgentRosterView(
       if (overviewItems.length >= maxCards) break;
       const key = item.agentMemberId.toLowerCase();
       if (seenOverview.has(key)) continue;
-      const agent = byId.get(key);
+      const agent = visibleById.get(key);
       if (!agent) continue;
       seenOverview.add(key);
       overviewItems.push({ agent, group: item.group });
@@ -319,8 +356,12 @@ export function projectAgentRosterView(
       team: [],
       teammates: [],
     };
-    for (const agent of agents) {
-      const conn = connByAgent.get(agent.id.toLowerCase());
+    for (const agent of visibleAgents) {
+      const conn = redactForeignPersonalConnection(
+        agent,
+        input.viewerHumanId,
+        connByAgent.get(agent.id.toLowerCase())
+      );
       const { group } = classifyAgentRosterBucket(agent, input.viewerHumanId, conn);
       byGroup[group].push(agent);
     }
@@ -336,10 +377,10 @@ export function projectAgentRosterView(
   }
 
   return {
-    agents,
+    agents: visibleAgents,
     sections,
     overview: {
-      totalCount: agents.length,
+      totalCount: visibleAgents.length,
       maxCards,
       items: overviewItems,
     },

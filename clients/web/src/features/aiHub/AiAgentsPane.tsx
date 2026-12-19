@@ -1,7 +1,7 @@
 import { AgentUsageLine, HiddenAgentUsage } from "@/features/settings/AgentUsage";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { Bot, ChevronRight, Lock } from "lucide-react";
 import { ApiError, getRosterMeta, type RosterAgentSectionId, type RosterMember } from "@momo/core/lib/api";
 import { parseRosterSectionParam } from "@momo/core/features/ai/agentRosterView";
@@ -204,7 +204,7 @@ export function AiAgentsPane() {
   const { workspaceId, session } = useSession();
   const offline = useOffline();
   const directory = useDirectory(workspaceId);
-  const hosted = useQuery(hostedListQuery(workspaceId));
+  const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
   const formatMessage = useFormatMessage();
   // 개요 · 화면 머리의 「에이전트 만들기」가 `?create=1` 로 와서 고르는 창을 바로 연다. 이 탭에 이미 서 있을 때
   // 머리 단추를 눌러도 열리도록 주소의 `create` 를 읽은 뒤 지운다(같은 주소로 다시 와도 또 열린다).
@@ -265,7 +265,7 @@ export function AiAgentsPane() {
       : agentSectionViews(
           formatMessage,
           directory.directory.members,
-          hosted.isPending ? null : (hosted.data ?? null),
+          hosted.isPending || hosted.isError ? null : (hosted.data ?? null),
           session.member.id,
           {
             workspaceId,
