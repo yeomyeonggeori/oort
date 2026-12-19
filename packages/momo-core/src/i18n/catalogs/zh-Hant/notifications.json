@@ -42,5 +42,11 @@
   "notifications.liveActivity.replaceDetailNamed": "一次只能追蹤 1 項工作。要關閉 {current} 的鎖定畫面顯示並切換到 {next} 嗎？上一項工作會繼續執行。",
   "notifications.liveActivity.replaceConfirm": "切換到此工作",
   "notifications.liveActivity.replaceCancel": "保留目前工作",
-  "notifications.liveActivity.railControlLabel": "追蹤 {agent}"
+  "notifications.liveActivity.railControlLabel": "追蹤 {agent}",
+  "notifications.liveActivity.unavailable": "找不到此即時動態指向的工作紀錄。",
+  "notifications.liveActivity.wrongAccount": "目前登入的帳號或工作區無法開啟此工作。",
+  "notifications.liveActivity.noAccess": "您沒有權限檢視此工作，或紀錄已不存在。",
+  "notifications.liveActivity.alreadyDecided": "此核准請求已經決定。",
+  "notifications.liveActivity.noApprovalPermission": "您沒有權限決定此核准請求。",
+  "notifications.liveActivity.sessionRequired": "請重新登入以開啟此工作。"
 }

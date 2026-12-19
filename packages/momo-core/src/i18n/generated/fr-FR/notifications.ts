@@ -50,6 +50,12 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir Réglages"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "Cette demande d’approbation a déjà été traitée."
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -212,6 +218,18 @@ export const catalog: MessageCatalog = {
       "value": "Les notifications standard sont désactivées"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "Vous n’avez plus accès à ce travail ou il a été supprimé."
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de traiter cette demande d’approbation."
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 0,
@@ -280,10 +298,28 @@ export const catalog: MessageCatalog = {
       "value": "Changer de tâche suivie"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous pour ouvrir ce travail."
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "Suivre sur l’écran verrouillé"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "Impossible de trouver le travail pointé par cette activité en direct."
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "Ce travail appartient à un autre compte ou espace de travail et ne peut pas être ouvert ici."
     }
   ]
 };

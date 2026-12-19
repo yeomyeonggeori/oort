@@ -32,7 +32,11 @@ import type {
   LocalHarnessProbe,
   LocalToolProbe,
 } from "@momo/core/features/hostedAgents/detect";
-import type { LocalWorkHostStatus, WorkHostAccount } from "@momo/core/features/settings/thisMacHost";
+import type {
+  LocalWorkHostStatus,
+  LocalWorkHostToolsSynced,
+  WorkHostAccount,
+} from "@momo/core/features/settings/thisMacHost";
 import type {
   HarnessProfileRef,
   ProfileRemoveOutcome,
@@ -969,6 +973,15 @@ export const desktopWorkHost = {
   async share(sessionId: string, body: Record<string, unknown>, owner: WorkHostOwner | null): Promise<void> {
     if (!IS_TAURI) throw "unsupported_platform";
     await invoke<void>("work_host_share", { sessionId, body, ...ownerArg(owner) });
+  },
+  /**
+   * 「다시 맞추기」(#7704): re-scan the closed adapter table on PATH, rewrite
+   * `workd.json`'s `tools` without changing host identity, and restart workd.
+   * Invoked only on explicit user click; returns tool keys and running state only.
+   */
+  async syncTools(owner: WorkHostOwner | null): Promise<LocalWorkHostToolsSynced> {
+    if (!IS_TAURI) throw "unsupported_platform";
+    return invoke<LocalWorkHostToolsSynced>("work_host_sync_tools", ownerArg(owner));
   },
 };
 

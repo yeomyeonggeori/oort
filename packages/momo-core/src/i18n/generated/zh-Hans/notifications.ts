@@ -50,6 +50,12 @@ export const catalog: MessageCatalog = {
       "value": "打开设置"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "此审批请求已处理。"
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -212,6 +218,18 @@ export const catalog: MessageCatalog = {
       "value": "常规通知已关闭"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "您没有权限查看此工作，或记录已不存在。"
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "您没有权限处理此审批请求。"
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 0,
@@ -280,10 +298,28 @@ export const catalog: MessageCatalog = {
       "value": "切换跟踪的任务"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "请重新登录以打开此工作。"
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "在锁屏上跟踪"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "找不到此实时活动指向的工作记录。"
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "当前登录的账号或工作区无法打开此工作。"
     }
   ]
 };

@@ -50,6 +50,12 @@ export const catalog: MessageCatalog = {
       "value": "開啟設定"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "此核准請求已經決定。"
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -212,6 +218,18 @@ export const catalog: MessageCatalog = {
       "value": "一般通知已關閉"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "您沒有權限檢視此工作，或紀錄已不存在。"
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "您沒有權限決定此核准請求。"
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 0,
@@ -280,10 +298,28 @@ export const catalog: MessageCatalog = {
       "value": "切換追蹤的工作"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "請重新登入以開啟此工作。"
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "在鎖定畫面上追蹤"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "找不到此即時動態指向的工作紀錄。"
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "目前登入的帳號或工作區無法開啟此工作。"
     }
   ]
 };

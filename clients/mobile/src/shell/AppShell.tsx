@@ -48,7 +48,10 @@ import {
 } from '../nav/state';
 import {DeviceKeyLinkGate} from '../features/deviceKey/DeviceKeyLinkSheet';
 import {NotificationPrimerGate} from '../features/onboarding/NotificationPrimer';
-import {LiveActivityProvider} from '../liveActivity/LiveActivityProvider';
+import {
+  LiveActivityProvider,
+  useLiveActivityTapRouting,
+} from '../liveActivity/LiveActivityProvider';
 import PushPresentationSync from '../push/PushPresentationSync';
 import PushProvider from '../push/PushProvider';
 import {useNotificationTapRouting} from '../push/useNotificationTapRouting';
@@ -286,6 +289,20 @@ export function Shell({
     tab: nav.tab,
     conversation: nav.conversation,
   });
+  const liveActivityTap = useLiveActivityTapRouting(dispatch, {
+    tab: nav.tab,
+    conversation: nav.conversation,
+  });
+  const {notice: pushNotice, dismissNotice: dismissPushNotice} = tapRouting;
+  const {
+    notice: liveActivityNotice,
+    dismissNotice: dismissLiveActivityNotice,
+  } = liveActivityTap;
+  const combinedNotificationNotice = liveActivityNotice ?? pushNotice;
+  const dismissCombinedNotificationNotice = useCallback(() => {
+    dismissLiveActivityNotice();
+    dismissPushNotice();
+  }, [dismissLiveActivityNotice, dismissPushNotice]);
 
   const onOpenConversation = useCallback(
     (
@@ -652,8 +669,8 @@ export function Shell({
                 onDmLeftReceipt={setDmLeftReceipt}
                 dmLeftReceipt={dmLeftReceipt}
                 onDismissDmLeftReceipt={dismissDmLeftReceipt}
-                notificationNotice={tapRouting.notice}
-                onDismissNotificationNotice={tapRouting.dismissNotice}
+                notificationNotice={combinedNotificationNotice}
+                onDismissNotificationNotice={dismissCombinedNotificationNotice}
               />
             </TopBandSurfaceScope>
           </TabPane>
@@ -1025,7 +1042,10 @@ export function Shell({
           style={styles.overlay}
           onBack={onBack}
           enter="push"
-          enterStill={nav.conversation.notification !== undefined}
+          enterStill={
+            nav.conversation.notification !== undefined ||
+            nav.conversation.liveActivityRun !== undefined
+          }
           enterKey={nav.conversation.channelId}
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
@@ -1034,6 +1054,7 @@ export function Shell({
               title={nav.conversation.title}
               anchor={nav.conversation.anchor}
               notification={nav.conversation.notification}
+              liveActivityRun={nav.conversation.liveActivityRun}
               onBack={onBack}
               // ADE 관제 목록의 카드가 자기 채널로 확대되는 길 (이슈 1137). 셸의
               // 같은 액션이라 뒤로가기는 여전히 한 겹씩 벗겨진다.

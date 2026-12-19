@@ -50,6 +50,12 @@ export const catalog: MessageCatalog = {
       "value": "設定を開く"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "この承認リクエストはすでに決定済みです。"
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -212,6 +218,18 @@ export const catalog: MessageCatalog = {
       "value": "通常の通知がオフです"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "この作業を見る権限がないか、記録が削除されました。"
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "この承認リクエストを決定する権限がありません。"
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 1,
@@ -280,10 +298,28 @@ export const catalog: MessageCatalog = {
       "value": "追う作業を切り替える"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "この作業を開くにはもう一度ログインしてください。"
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "ロック画面で追う"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "このライブアクティビティが指す作業記録が見つかりませんでした。"
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "現在ログイン中のアカウントまたはワークスペースではこの作業を開けません。"
     }
   ]
 };

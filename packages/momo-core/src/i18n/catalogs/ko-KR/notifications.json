@@ -72,5 +72,11 @@
   "notifications.liveActivity.replaceDetailNamed": "한 번에 작업 1개만 따라볼 수 있어요. {current} 작업의 잠금 화면 표시를 끄고 {next} 작업으로 바꿀까요? 이전 작업의 실행은 계속돼요.",
   "notifications.liveActivity.replaceConfirm": "이 작업으로 바꾸기",
   "notifications.liveActivity.replaceCancel": "기존 작업 유지",
-  "notifications.liveActivity.railControlLabel": "{agent} 따라보기"
+  "notifications.liveActivity.railControlLabel": "{agent} 따라보기",
+  "notifications.liveActivity.unavailable": "이 작업 표시가 가리키는 기록을 찾을 수 없어요.",
+  "notifications.liveActivity.wrongAccount": "현재 로그인한 계정이나 워크스페이스에서는 이 작업을 열 수 없어요.",
+  "notifications.liveActivity.noAccess": "이 작업을 볼 권한이 없거나 기록이 없어졌어요.",
+  "notifications.liveActivity.alreadyDecided": "이 승인 요청은 이미 결정됐어요.",
+  "notifications.liveActivity.noApprovalPermission": "이 승인 요청을 결정할 권한이 없어요.",
+  "notifications.liveActivity.sessionRequired": "작업을 열려면 다시 로그인해 주세요."
 }

@@ -96,6 +96,12 @@ export const catalog: MessageCatalog = {
       "value": "설정 열기"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "이 승인 요청은 이미 결정됐어요."
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -258,6 +264,18 @@ export const catalog: MessageCatalog = {
       "value": "일반 알림이 꺼져 있어요"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "이 작업을 볼 권한이 없거나 기록이 없어졌어요."
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "이 승인 요청을 결정할 권한이 없어요."
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 1,
@@ -326,10 +344,28 @@ export const catalog: MessageCatalog = {
       "value": "따라보는 작업 바꾸기"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "작업을 열려면 다시 로그인해 주세요."
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "잠금 화면에서 따라보기"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "이 작업 표시가 가리키는 기록을 찾을 수 없어요."
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "현재 로그인한 계정이나 워크스페이스에서는 이 작업을 열 수 없어요."
     }
   ],
   "notifications.phoneSwitch.checking": [

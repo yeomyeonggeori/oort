@@ -38,7 +38,7 @@ import {RunLedgerSheet} from '../src/features/agents/RunLedgerSheet';
 import {
   createLiveActivityController,
   createMockLiveActivityAdapter,
-  type LiveActivityController,
+  type LiveActivityEntryController,
   type MockLiveActivityAdapter,
 } from '../src/liveActivity/controller';
 import {LiveActivityProvider} from '../src/liveActivity/LiveActivityProvider';
@@ -174,7 +174,7 @@ function makeTurn(
 }
 
 let queryClient: QueryClient | null = null;
-let controllersToDispose: LiveActivityController[] = [];
+let controllersToDispose: LiveActivityEntryController[] = [];
 
 beforeEach(() => {
   const kv = makeMemoryKv();
@@ -230,7 +230,7 @@ function setupController(options?: {
 function renderWithHost(
   ui: React.ReactElement,
   options: {
-    controller: LiveActivityController;
+    controller: LiveActivityEntryController;
     myActiveRunIds?: ReadonlySet<string>;
     notificationPermission?: PushPermissionView;
     openSettings?: () => void;

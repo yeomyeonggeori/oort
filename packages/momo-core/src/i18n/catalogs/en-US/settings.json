@@ -1652,5 +1652,16 @@
   "settings.workspace.defaultAppearanceAccentSeongun": "Nebula",
   "settings.workspace.defaultAppearanceAccentHongyeom": "Solar Flare",
   "settings.workspace.defaultAppearanceAccentHyeseong": "Comet",
-  "settings.workspace.defaultAppearanceAccentGamram": "Olive"
+  "settings.workspace.defaultAppearanceAccentGamram": "Olive",
+  "settings.macHost.adaptersUnknown": "Unavailable",
+  "settings.macHost.resyncToolsAction": "Sync again",
+  "settings.macHost.resyncingTools": "Syncing",
+  "settings.macHost.resyncedTools": "Allowed tools synced.",
+  "settings.macHost.resyncRunningConfirm": "{count, plural, one {There is # running remote task.} other {There are # running remote tasks.}} Syncing again restarts the work host and may interrupt running remote work. Continue?",
+  "settings.macHost.resyncUnknownRunningConfirm": "Could not check for running remote tasks. Syncing again restarts the work host. Continue?",
+  "settings.macHost.resyncCancelAction": "Cancel",
+  "settings.thisMac.errorSyncToolsEmpty": "No supported tools were found, so the allowlist was not changed. Install a tool and sync again.",
+  "settings.thisMac.errorConfigUnreadable": "Could not read this Mac's work host config file. Clear the registration and register again.",
+  "settings.thisMac.errorOtherAccount": "Only the account that registered this Mac can change this.",
+  "settings.thisMac.errorNotRegistered": "This Mac is not registered as a work host yet."
 }

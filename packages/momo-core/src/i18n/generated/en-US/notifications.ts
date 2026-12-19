@@ -96,6 +96,12 @@ export const catalog: MessageCatalog = {
       "value": "Open Settings"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "This approval request has already been decided."
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -258,6 +264,18 @@ export const catalog: MessageCatalog = {
       "value": "Standard notifications are off"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "You no longer have access to this work, or it’s gone."
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "You don’t have permission to decide this approval request."
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 0,
@@ -326,10 +344,28 @@ export const catalog: MessageCatalog = {
       "value": "Switch followed run"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "Sign in again to open this work."
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "Follow on Lock Screen"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "Couldn’t find the work this live activity points to."
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "This work belongs to another account or workspace and can’t be opened here."
     }
   ],
   "notifications.phoneSwitch.checking": [

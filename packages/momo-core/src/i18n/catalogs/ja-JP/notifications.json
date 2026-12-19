@@ -42,5 +42,11 @@
   "notifications.liveActivity.replaceDetailNamed": "一度に追える作業は1件だけです。{current}の表示を閉じて{next}に切り替えますか？前の作業の実行は続きます。",
   "notifications.liveActivity.replaceConfirm": "この作業に切り替え",
   "notifications.liveActivity.replaceCancel": "今の作業を維持",
-  "notifications.liveActivity.railControlLabel": "{agent}を追う"
+  "notifications.liveActivity.railControlLabel": "{agent}を追う",
+  "notifications.liveActivity.unavailable": "このライブアクティビティが指す作業記録が見つかりませんでした。",
+  "notifications.liveActivity.wrongAccount": "現在ログイン中のアカウントまたはワークスペースではこの作業を開けません。",
+  "notifications.liveActivity.noAccess": "この作業を見る権限がないか、記録が削除されました。",
+  "notifications.liveActivity.alreadyDecided": "この承認リクエストはすでに決定済みです。",
+  "notifications.liveActivity.noApprovalPermission": "この承認リクエストを決定する権限がありません。",
+  "notifications.liveActivity.sessionRequired": "この作業を開くにはもう一度ログインしてください。"
 }

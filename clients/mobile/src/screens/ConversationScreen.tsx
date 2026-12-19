@@ -84,6 +84,7 @@ import {
 } from '../features/directory/MemberProfileSheet';
 import {useMemberStatusDot} from '../features/presence/useMemberStatusDot';
 import {ConversationActivityRail} from '../features/agents/ActivityRail';
+import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
 import {
@@ -204,6 +205,8 @@ import {
   planNotificationLanding,
   type NotificationLanding,
 } from '../push/tapArrival';
+import type {OpenLiveActivityRun} from '../nav/state';
+import type {AgentRunProgress} from '@momo/core/lib/api';
 import {useRealtime} from '../realtime/RealtimeProvider';
 import {useAgentLiveness} from '../features/agents/useAgentLiveness';
 import {ChannelAudienceContext} from '../features/conversation/appsTail';
@@ -372,6 +375,7 @@ export default function ConversationScreen({
   title: openedTitle,
   anchor,
   notification,
+  liveActivityRun,
   onBack,
   onOpenConversation,
   onOpenAgent,
@@ -401,6 +405,8 @@ export default function ConversationScreen({
    * 아니면 채널에서 그 메시지에 착지한다. `token` 이 바뀔 때마다 한 번이다.
    */
   notification?: NotificationLanding;
+  /** Live Activity 탭으로 열릴 때 함께 여는 작업 기록 시트(#7524, LA-P2 AC3). */
+  liveActivityRun?: OpenLiveActivityRun;
   onBack: () => void;
   /**
    * 다른 방을 연다 (이슈 1137).
@@ -452,6 +458,22 @@ export default function ConversationScreen({
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
   // 나간 대화를 걷는 길(`onMenuChannelLeft`)은 사람이 누른 뒤로가 아니라서 그대로 바로 걷는다.
   const backFromHeader = useLayerClose() ?? onBack;
+  const [liveActivityLedger, setLiveActivityLedger] =
+    useState<AgentRunProgress | null>(null);
+  const seenLiveActivityRunTokenRef = useRef<number | null>(null);
+  const closeLiveActivityLedger = useCallback(
+    () => setLiveActivityLedger(null),
+    [],
+  );
+  useEffect(() => {
+    setLiveActivityLedger(null);
+  }, [channelId]);
+  useEffect(() => {
+    if (!liveActivityRun) return;
+    if (seenLiveActivityRunTokenRef.current === liveActivityRun.token) return;
+    seenLiveActivityRunTokenRef.current = liveActivityRun.token;
+    setLiveActivityLedger(liveActivityRun.progress);
+  }, [liveActivityRun]);
   const {member, workspaceId} = useSession();
   // 소켓이 살아 있는가를 묻는 자리(`railLive`)는 `status` 를 읽는다. 사람에게 **말하는** 것(첫 1초 침묵 #4949 · 「연결 중」 ·
   // 끊김의 원인 · 「다시 연결됐어요」)은 코어 연결 상태 모델이 정하고 아래 `band` 로 온다(#5222).
@@ -3076,6 +3098,14 @@ export default function ConversationScreen({
           uri={avatarViewer.uri}
           label={avatarViewer.label}
           onClose={closeAvatarViewer}
+        />
+      ) : null}
+
+      {liveActivityLedger !== null ? (
+        <RunLedgerSheet
+          progress={liveActivityLedger}
+          directory={directory}
+          onClose={closeLiveActivityLedger}
         />
       ) : null}
     </Screen>

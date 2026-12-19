@@ -50,6 +50,12 @@ export const catalog: MessageCatalog = {
       "value": "Abrir Configuración"
     }
   ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "Esta solicitud de aprobación ya fue decidida."
+    }
+  ],
   "notifications.liveActivity.announceReplaced": [
     {
       "type": 0,
@@ -212,6 +218,18 @@ export const catalog: MessageCatalog = {
       "value": "Las notificaciones generales están desactivadas"
     }
   ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "Ya no tienes acceso a este trabajo o dejó de existir."
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para decidir esta solicitud de aprobación."
+    }
+  ],
   "notifications.liveActivity.railControlLabel": [
     {
       "type": 0,
@@ -280,10 +298,28 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar tarea seguida"
     }
   ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "Vuelve a iniciar sesión para abrir este trabajo."
+    }
+  ],
   "notifications.liveActivity.title": [
     {
       "type": 0,
       "value": "Seguir en la pantalla bloqueada"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "No se pudo encontrar el trabajo al que apunta esta actividad en vivo."
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "Este trabajo pertenece a otra cuenta o espacio de trabajo y no se puede abrir aquí."
     }
   ]
 };

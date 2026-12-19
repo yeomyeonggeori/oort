@@ -15,6 +15,7 @@ export const messageKeys = [
   "notifications.liveActivity.actionFollowAgain",
   "notifications.liveActivity.actionFollowing",
   "notifications.liveActivity.actionOpenSettings",
+  "notifications.liveActivity.alreadyDecided",
   "notifications.liveActivity.announceReplaced",
   "notifications.liveActivity.announceStarted",
   "notifications.liveActivity.announceStopped",
@@ -42,6 +43,8 @@ export const messageKeys = [
   "notifications.liveActivity.errorStop",
   "notifications.liveActivity.generalAlertOffDetail",
   "notifications.liveActivity.generalAlertOffTitle",
+  "notifications.liveActivity.noAccess",
+  "notifications.liveActivity.noApprovalPermission",
   "notifications.liveActivity.railControlLabel",
   "notifications.liveActivity.replaceCancel",
   "notifications.liveActivity.replaceClose",
@@ -50,7 +53,10 @@ export const messageKeys = [
   "notifications.liveActivity.replaceDetailNamed",
   "notifications.liveActivity.replaceHeadline",
   "notifications.liveActivity.replaceTitle",
+  "notifications.liveActivity.sessionRequired",
   "notifications.liveActivity.title",
+  "notifications.liveActivity.unavailable",
+  "notifications.liveActivity.wrongAccount",
   "notifications.phoneSwitch.checking",
   "notifications.phoneSwitch.denied",
   "notifications.phoneSwitch.off",
@@ -94,6 +100,7 @@ export const argumentSpecs = {
   "notifications.liveActivity.actionFollowAgain": {},
   "notifications.liveActivity.actionFollowing": {},
   "notifications.liveActivity.actionOpenSettings": {},
+  "notifications.liveActivity.alreadyDecided": {},
   "notifications.liveActivity.announceReplaced": {},
   "notifications.liveActivity.announceStarted": {},
   "notifications.liveActivity.announceStopped": {},
@@ -121,6 +128,8 @@ export const argumentSpecs = {
   "notifications.liveActivity.errorStop": {},
   "notifications.liveActivity.generalAlertOffDetail": {},
   "notifications.liveActivity.generalAlertOffTitle": {},
+  "notifications.liveActivity.noAccess": {},
+  "notifications.liveActivity.noApprovalPermission": {},
   "notifications.liveActivity.railControlLabel": {
     "agent": "string"
   },
@@ -134,7 +143,10 @@ export const argumentSpecs = {
   },
   "notifications.liveActivity.replaceHeadline": {},
   "notifications.liveActivity.replaceTitle": {},
+  "notifications.liveActivity.sessionRequired": {},
   "notifications.liveActivity.title": {},
+  "notifications.liveActivity.unavailable": {},
+  "notifications.liveActivity.wrongAccount": {},
   "notifications.phoneSwitch.checking": {},
   "notifications.phoneSwitch.denied": {},
   "notifications.phoneSwitch.off": {},
@@ -182,6 +194,7 @@ export interface MessageArgs {
   "notifications.liveActivity.actionFollowAgain": Record<string, never>;
   "notifications.liveActivity.actionFollowing": Record<string, never>;
   "notifications.liveActivity.actionOpenSettings": Record<string, never>;
+  "notifications.liveActivity.alreadyDecided": Record<string, never>;
   "notifications.liveActivity.announceReplaced": Record<string, never>;
   "notifications.liveActivity.announceStarted": Record<string, never>;
   "notifications.liveActivity.announceStopped": Record<string, never>;
@@ -209,6 +222,8 @@ export interface MessageArgs {
   "notifications.liveActivity.errorStop": Record<string, never>;
   "notifications.liveActivity.generalAlertOffDetail": Record<string, never>;
   "notifications.liveActivity.generalAlertOffTitle": Record<string, never>;
+  "notifications.liveActivity.noAccess": Record<string, never>;
+  "notifications.liveActivity.noApprovalPermission": Record<string, never>;
   "notifications.liveActivity.railControlLabel": { agent: string };
   "notifications.liveActivity.replaceCancel": Record<string, never>;
   "notifications.liveActivity.replaceClose": Record<string, never>;
@@ -217,7 +232,10 @@ export interface MessageArgs {
   "notifications.liveActivity.replaceDetailNamed": { current: string; next: string };
   "notifications.liveActivity.replaceHeadline": Record<string, never>;
   "notifications.liveActivity.replaceTitle": Record<string, never>;
+  "notifications.liveActivity.sessionRequired": Record<string, never>;
   "notifications.liveActivity.title": Record<string, never>;
+  "notifications.liveActivity.unavailable": Record<string, never>;
+  "notifications.liveActivity.wrongAccount": Record<string, never>;
   "notifications.phoneSwitch.checking": Record<string, never>;
   "notifications.phoneSwitch.denied": Record<string, never>;
   "notifications.phoneSwitch.off": Record<string, never>;
