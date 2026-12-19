@@ -251,6 +251,13 @@ export const NON_SECRET_KEYS = {
    * 카드가 한 번 더 설 뿐이다(`features/onboarding/phoneOnboardingMarks.ts`).
    */
   phoneMacAgentCardClosed: 'momo.mobile.onboarding.mac-agent-card-closed.v1',
+  /**
+   * Live Activity 불투명 연결 키와 대기 해제 메타(#7524, LA-P2, ADR-0204 증보 8).
+   * 원시 `activityPushToken`·메시지 본문·이름은 절대 적지 않으며, 불투명 키 →
+   * `{workspaceId, memberId, channelId, runId, activityId}` 매핑과 오프라인 해제 대기
+   * 1건만 보관한다. 로그아웃·세션 종료·계정 전환 시 즉시 비운다.
+   */
+  liveActivityBindings: 'momo.mobile.live-activity.bindings.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];

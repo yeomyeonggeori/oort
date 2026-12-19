@@ -7,6 +7,12 @@ export const messageKeys = [
   "notifications.banner.dismiss",
   "notifications.banner.secret",
   "notifications.inviteLink.fallback",
+  "notifications.liveActivity.alreadyDecided",
+  "notifications.liveActivity.noAccess",
+  "notifications.liveActivity.noApprovalPermission",
+  "notifications.liveActivity.sessionRequired",
+  "notifications.liveActivity.unavailable",
+  "notifications.liveActivity.wrongAccount",
   "notifications.phoneSwitch.checking",
   "notifications.phoneSwitch.denied",
   "notifications.phoneSwitch.off",
@@ -42,6 +48,12 @@ export const argumentSpecs = {
   "notifications.banner.dismiss": {},
   "notifications.banner.secret": {},
   "notifications.inviteLink.fallback": {},
+  "notifications.liveActivity.alreadyDecided": {},
+  "notifications.liveActivity.noAccess": {},
+  "notifications.liveActivity.noApprovalPermission": {},
+  "notifications.liveActivity.sessionRequired": {},
+  "notifications.liveActivity.unavailable": {},
+  "notifications.liveActivity.wrongAccount": {},
   "notifications.phoneSwitch.checking": {},
   "notifications.phoneSwitch.denied": {},
   "notifications.phoneSwitch.off": {},
@@ -81,6 +93,12 @@ export interface MessageArgs {
   "notifications.banner.dismiss": Record<string, never>;
   "notifications.banner.secret": Record<string, never>;
   "notifications.inviteLink.fallback": Record<string, never>;
+  "notifications.liveActivity.alreadyDecided": Record<string, never>;
+  "notifications.liveActivity.noAccess": Record<string, never>;
+  "notifications.liveActivity.noApprovalPermission": Record<string, never>;
+  "notifications.liveActivity.sessionRequired": Record<string, never>;
+  "notifications.liveActivity.unavailable": Record<string, never>;
+  "notifications.liveActivity.wrongAccount": Record<string, never>;
   "notifications.phoneSwitch.checking": Record<string, never>;
   "notifications.phoneSwitch.denied": Record<string, never>;
   "notifications.phoneSwitch.off": Record<string, never>;
