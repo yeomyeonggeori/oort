@@ -191,6 +191,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/message.rs", "message_ids_within_floor_in_tx", "message", 1, Floor, "a job's queued snapshot held to the agent port read floor (#6996)"),
     ("crates/momo-messaging/src/message.rs", "patch_and_prune_message_props_in_tx", "message", 1, Write, "card props write"),
     ("crates/momo-messaging/src/message.rs", "patch_message_props_in_tx", "message", 1, Write, "card props write"),
+    ("crates/momo-messaging/src/message.rs", "settle_hosted_seat_request_card_in_tx", "message", 1, Write, "hosted seat request card status sync in place (#7527)"),
     ("crates/momo-messaging/src/message.rs", "thread_replies_sql", "message", 1, Floor, "thread replies"),
     ("crates/momo-messaging/src/message.rs", "thread_replies_within_floor_sql", "message", 1, Floor, "thread replies under the agent port read floor (#7437): one message statement in the tenant transaction, so the leave-floor policy applies when a human requester is bound, same as thread_replies_sql"),
     ("crates/momo-messaging/src/message.rs", "thread_root_state_in_tx", "message", 1, Write, "reply root check (404 below the floor)"),

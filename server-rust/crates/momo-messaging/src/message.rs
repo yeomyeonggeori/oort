@@ -1853,6 +1853,59 @@ pub async fn patch_and_prune_message_props_in_tx(
     Ok(updated.rows_affected() > 0)
 }
 
+/// Patch the in-channel system card (`props.source = "server.hosted_seat_request.v1"`)
+/// for a single `hosted_seat_request` (`#7527 AI-E3`) when it settles (`withdrawn`,
+/// `approved`, or `declined`) and re-publish the card in place via `message.edited`.
+///
+/// No new message row, no `channel_seq` increment, no `inbox_item`, and no push
+/// candidate is emitted.
+pub async fn settle_hosted_seat_request_card_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    seat_request_id: Uuid,
+    status: &str,
+    decided_at: chrono::DateTime<chrono::Utc>,
+    body: Option<&str>,
+) -> Result<bool, DbError> {
+    let decided_at_rfc3339 = decided_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let patch = serde_json::json!({
+        "status": status,
+        "decided_at": decided_at_rfc3339,
+    });
+    let message_id: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE message \
+            SET props = COALESCE(props, '{}'::jsonb) || $4::jsonb, \
+                body = COALESCE($5, body) \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2 \
+            AND client_msg_id = $3 \
+            AND type = 'system' \
+            AND props->>'source' = 'server.hosted_seat_request.v1' \
+            AND props->>'seat_request_id' = $3::text \
+            AND deleted_at IS NULL \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(seat_request_id)
+    .bind(&patch)
+    .bind(body)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(message_id) = message_id else {
+        return Ok(false);
+    };
+    crate::emit_message_edited_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        crate::EditedFrameRefs::IncludeIfEnabled(false),
+    )
+    .await?;
+    Ok(true)
+}
+
 /// List a channel's live messages in ascending `seq` order (the authoritative
 /// per-channel order), capped at `limit`.
 pub async fn list_messages(

@@ -39,6 +39,20 @@ pub const CODE_PERSONAL_CHANNELS_ARE_REQUESTS: &str = "personal_connection_chann
 pub const CODE_TEAMMATE_JOB_TOOL_CLOSED: &str = "teammate_job_tool_closed";
 /// 개인 연결의 채널 앉히기는 주인의 요청과 다른 승인자의 결정으로만 열린다(PX2 · R91 · R92).
 pub const CODE_SEAT_REQUEST_SELF_APPROVAL: &str = "seat_request_self_approval";
+/// 이미 승인 · 거부 · 취소된 본인 요청은 거둘 수 없다(#7527 AI-E3).
+pub const CODE_SEAT_REQUEST_ALREADY_DECIDED: &str = "seat_request_already_decided";
+
+/// `hosted_seat_request.status` 닫힌 상태 값(migration 227 CHECK와 동일 · AI-E2 대기 제외 조건과 일치).
+pub const SEAT_REQUEST_STATUS_PENDING: &str = "pending";
+pub const SEAT_REQUEST_STATUS_APPROVED: &str = "approved";
+pub const SEAT_REQUEST_STATUS_DECLINED: &str = "declined";
+pub const SEAT_REQUEST_STATUS_WITHDRAWN: &str = "withdrawn";
+pub const SEAT_REQUEST_STATUS_CANCELLED: &str = "cancelled";
+
+/// 관리자 대기 목록(AI-E2)과 거두기(AI-E3)가 공유하는 단일 대기 조건 판정.
+pub fn is_seat_request_pending(status: &str) -> bool {
+    status == SEAT_REQUEST_STATUS_PENDING
+}
 
 /// 에이전트가 쓴 멘션 · 작업 요청이 개인 바깥 연결에 닿았을 때의 skip 낱말(주인만 부른다).
 pub const SKIP_PERSONAL_EXTERNAL_NON_OWNER: &str = "personal_external_non_owner";
@@ -1511,26 +1525,28 @@ pub async fn lock_pending_seat_request_in_tx(
 
 /// 결정을 적는다. 승인이면 그 채널의 값이 남아 있던 행을 「주인만」으로 되돌린다(앉은 처음 값,
 /// 다시 앉혀도 앞선 「팀원도」가 살아나지 않게 — UPDATE만, 행은 지우지 않는다).
+/// 대기(`pending`) 한 건만 갱신하며, 기록된 `decided_at`을 돌려준다(`None`이면 이미 다른 경로가 종결함).
 pub async fn settle_seat_request_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     request: &SeatRequest,
     actor_member_id: Uuid,
     status: &str,
-) -> Result<(), DbError> {
-    sqlx::query(
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, DbError> {
+    let decided_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
         "UPDATE hosted_seat_request \
             SET status = $3, decided_by_member_id = $4, decided_at = now() \
-          WHERE workspace_id = $1 AND id = $2 AND status = 'pending'",
+          WHERE workspace_id = $1 AND id = $2 AND status = 'pending' \
+         RETURNING decided_at",
     )
     .bind(workspace_id)
     .bind(request.id)
     .bind(status)
     .bind(actor_member_id)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)?;
-    if status == "approved" {
+    if decided_at.is_some() && status == SEAT_REQUEST_STATUS_APPROVED {
         sqlx::query(
             "UPDATE hosted_channel_call_policy \
                 SET value = 'owner_only', set_by_member_id = $4, updated_at = now() \
@@ -1545,7 +1561,191 @@ pub async fn settle_seat_request_in_tx(
         .await
         .map_err(DbError::from)?;
     }
-    Ok(())
+    Ok(decided_at)
+}
+
+/// 본인 단건 거두기 판정 — 순수 함수(#7527 AI-E3).
+///
+/// 현재 연결의 활성 비게스트 주인이면서 요청자 본인이 맞는지 먼저 대조해,
+/// 다른 사람 · 팀 연결 · 비활성/게스트 주인은 모두 존재 숨김([`WithdrawSeatDecision::Hidden`])으로
+/// 돌려준다. 본인 요청이 맞으면 `pending`만 `withdrawn`으로 바꾸고, 이미 `withdrawn`이면 멱등,
+/// 이미 `approved`/`declined`/`cancelled`이면 기존 결정을 유지한다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WithdrawSeatDecision {
+    /// `pending` 1건을 `withdrawn`으로 전이한다.
+    Withdraw,
+    /// 이미 `withdrawn`인 본인 요청 — 상태 변경 0회(멱등).
+    AlreadyWithdrawn,
+    /// 이미 `approved` · `declined` · `cancelled`로 종결된 본인 요청 — 기존 결과 유지.
+    AlreadyDecided,
+    /// 현재 연결 주인 또는 요청자 불일치(팀 연결 · 비활성/게스트 주인 포함) — 404 존재 숨김.
+    Hidden,
+}
+
+pub fn evaluate_withdraw_seat_request(
+    actor_member_id: Uuid,
+    owner_standing: bool,
+    connection_owner_member_id: Option<Uuid>,
+    requested_by_member_id: Uuid,
+    current_status: &str,
+) -> WithdrawSeatDecision {
+    if !owner_standing
+        || connection_owner_member_id != Some(actor_member_id)
+        || requested_by_member_id != actor_member_id
+    {
+        return WithdrawSeatDecision::Hidden;
+    }
+    if is_seat_request_pending(current_status) {
+        return WithdrawSeatDecision::Withdraw;
+    }
+    if current_status == SEAT_REQUEST_STATUS_WITHDRAWN {
+        return WithdrawSeatDecision::AlreadyWithdrawn;
+    }
+    WithdrawSeatDecision::AlreadyDecided
+}
+
+/// 본인 단건 거두기 결과에 싣는 요청 스냅샷(#7527).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WithdrawnSeatRequest {
+    pub id: Uuid,
+    pub connection_id: Uuid,
+    pub agent_member_id: Uuid,
+    pub channel_id: Uuid,
+    pub decided_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// 본인 단건 거두기의 DB 결과(#7527 AI-E3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WithdrawSeatRequestOutcome {
+    /// `pending` 1건을 `withdrawn`으로 바꿈(`decided_by_member_id = NULL`, `decided_at = now()`).
+    Withdrawn(WithdrawnSeatRequest),
+    /// 이미 `withdrawn`인 본인 요청 — 쓰기 0, 상태 변경 0회.
+    AlreadyWithdrawn(WithdrawnSeatRequest),
+    /// 이미 `approved` · `declined` · `cancelled`로 종결됨 — 쓰기 0, 먼저 결정된 결과 유지.
+    AlreadyDecided {
+        id: Uuid,
+        channel_id: Uuid,
+        status: String,
+        decided_at: Option<chrono::DateTime<chrono::Utc>>,
+    },
+    /// 없음 · 타 공간 · 타 연결 · 팀 연결 · 타인 요청 · 현재 활성 비게스트 주인 아님.
+    NotFound,
+}
+
+/// 내가 보낸 개인 추가 요청 한 건만 거둔다(#7527 AI-E3).
+///
+/// 잠금 순서: `hosted_seat_request` (`FOR UPDATE OF r`) — [`lock_pending_seat_request_in_tx`]와
+/// 같은 첫 잠금이므로 동시 결정과 교착 없이 한 행에서 직렬화된다.
+/// `hosted_agent_connection` · `channel` · `membership` · `approved_channel_ids`는 건드리지 않는다.
+pub async fn withdraw_own_seat_request_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    request_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<WithdrawSeatRequestOutcome, DbError> {
+    let row = sqlx::query(&format!(
+        "SELECT r.id, r.connection_id, r.agent_member_id, r.channel_id, \
+                r.requested_by_member_id, r.status, r.decided_at, \
+                a.personal_external_owner_id, \
+                {OWNER_STANDING_SQL} AS owner_standing \
+           FROM hosted_seat_request r \
+           JOIN hosted_agent_connection hc \
+             ON hc.workspace_id = r.workspace_id \
+            AND hc.id = r.connection_id \
+            AND hc.agent_member_id = r.agent_member_id \
+           JOIN agent a \
+             ON a.workspace_id = hc.workspace_id \
+            AND a.member_id = hc.agent_member_id \
+          WHERE r.workspace_id = $1 \
+            AND r.connection_id = $2 \
+            AND r.id = $3 \
+          FOR UPDATE OF r"
+    ))
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(request_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(row) = row else {
+        return Ok(WithdrawSeatRequestOutcome::NotFound);
+    };
+    let owner_standing: bool = row.try_get("owner_standing").map_err(DbError::from)?;
+    let owner_id: Option<Uuid> = row
+        .try_get("personal_external_owner_id")
+        .map_err(DbError::from)?;
+    let requested_by_member_id: Uuid = row
+        .try_get("requested_by_member_id")
+        .map_err(DbError::from)?;
+    let current_status: String = row.try_get("status").map_err(DbError::from)?;
+    let agent_member_id: Uuid = row.try_get("agent_member_id").map_err(DbError::from)?;
+    let channel_id: Uuid = row.try_get("channel_id").map_err(DbError::from)?;
+    let decided_at: Option<chrono::DateTime<chrono::Utc>> =
+        row.try_get("decided_at").map_err(DbError::from)?;
+
+    match evaluate_withdraw_seat_request(
+        actor_member_id,
+        owner_standing,
+        owner_id,
+        requested_by_member_id,
+        &current_status,
+    ) {
+        WithdrawSeatDecision::Hidden => Ok(WithdrawSeatRequestOutcome::NotFound),
+        WithdrawSeatDecision::AlreadyWithdrawn => {
+            let Some(decided_at) = decided_at else {
+                return Err(DbError::from(sqlx::Error::Protocol(
+                    "withdrawn hosted_seat_request missing decided_at".into(),
+                )));
+            };
+            Ok(WithdrawSeatRequestOutcome::AlreadyWithdrawn(
+                WithdrawnSeatRequest {
+                    id: request_id,
+                    connection_id,
+                    agent_member_id,
+                    channel_id,
+                    decided_at,
+                },
+            ))
+        }
+        WithdrawSeatDecision::AlreadyDecided => Ok(WithdrawSeatRequestOutcome::AlreadyDecided {
+            id: request_id,
+            channel_id,
+            status: current_status,
+            decided_at,
+        }),
+        WithdrawSeatDecision::Withdraw => {
+            let updated_decided_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+                "UPDATE hosted_seat_request \
+                    SET status = 'withdrawn', decided_by_member_id = NULL, decided_at = now() \
+                  WHERE workspace_id = $1 \
+                    AND connection_id = $2 \
+                    AND id = $3 \
+                    AND requested_by_member_id = $4 \
+                    AND status = 'pending' \
+                RETURNING decided_at",
+            )
+            .bind(workspace_id)
+            .bind(connection_id)
+            .bind(request_id)
+            .bind(actor_member_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(DbError::from)?;
+            let Some(decided_at) = updated_decided_at else {
+                return Ok(WithdrawSeatRequestOutcome::NotFound);
+            };
+            Ok(WithdrawSeatRequestOutcome::Withdrawn(
+                WithdrawnSeatRequest {
+                    id: request_id,
+                    connection_id,
+                    agent_member_id,
+                    channel_id,
+                    decided_at,
+                },
+            ))
+        }
+    }
 }
 
 /// 넘김으로 결정됐지만 일감이 생기지 않았을 때(문이 닫혔거나 실행 키가 이미 쓰였을 때) 그 요청을
@@ -2177,5 +2377,94 @@ mod tests {
         );
         assert_eq!(reader_call(&off, TEAMMATE), open(false, false));
         assert_eq!(reader_call(&off, owner), open(false, false));
+    }
+
+    /// #7527 (AI-E3): 본인 단건 거두기는 현재 연결의 활성 비게스트 주인 + 요청자 본인 +
+    /// `pending`일 때만 전이하고, 이미 `withdrawn`은 멱등, 이미 결정됨은 보존, 그 밖은 존재 숨김.
+    #[test]
+    fn withdraw_seat_request_decision_enforces_owner_requester_and_status_boundaries() {
+        let owner = Uuid::from_u128(10);
+        let other = Uuid::from_u128(20);
+
+        // Positive controls: active non-guest owner & requester.
+        assert!(is_seat_request_pending(SEAT_REQUEST_STATUS_PENDING));
+        for non_pending in [
+            SEAT_REQUEST_STATUS_APPROVED,
+            SEAT_REQUEST_STATUS_DECLINED,
+            SEAT_REQUEST_STATUS_WITHDRAWN,
+            SEAT_REQUEST_STATUS_CANCELLED,
+        ] {
+            assert!(!is_seat_request_pending(non_pending));
+        }
+        assert_eq!(
+            evaluate_withdraw_seat_request(
+                owner,
+                true,
+                Some(owner),
+                owner,
+                SEAT_REQUEST_STATUS_PENDING
+            ),
+            WithdrawSeatDecision::Withdraw
+        );
+        assert_eq!(
+            evaluate_withdraw_seat_request(
+                owner,
+                true,
+                Some(owner),
+                owner,
+                SEAT_REQUEST_STATUS_WITHDRAWN
+            ),
+            WithdrawSeatDecision::AlreadyWithdrawn
+        );
+        for decided in [
+            SEAT_REQUEST_STATUS_APPROVED,
+            SEAT_REQUEST_STATUS_DECLINED,
+            SEAT_REQUEST_STATUS_CANCELLED,
+        ] {
+            assert_eq!(
+                evaluate_withdraw_seat_request(owner, true, Some(owner), owner, decided),
+                WithdrawSeatDecision::AlreadyDecided
+            );
+        }
+
+        // Negative controls: team connection, non-owner, non-requester, lost standing -> Hidden.
+        assert_eq!(
+            evaluate_withdraw_seat_request(owner, true, None, owner, SEAT_REQUEST_STATUS_PENDING),
+            WithdrawSeatDecision::Hidden,
+            "team connection must never be withdrawn through personal withdraw"
+        );
+        assert_eq!(
+            evaluate_withdraw_seat_request(
+                other,
+                true,
+                Some(owner),
+                owner,
+                SEAT_REQUEST_STATUS_PENDING
+            ),
+            WithdrawSeatDecision::Hidden,
+            "another member must be hidden"
+        );
+        assert_eq!(
+            evaluate_withdraw_seat_request(
+                owner,
+                true,
+                Some(owner),
+                other,
+                SEAT_REQUEST_STATUS_PENDING
+            ),
+            WithdrawSeatDecision::Hidden,
+            "requester mismatch must be hidden even for current owner"
+        );
+        assert_eq!(
+            evaluate_withdraw_seat_request(
+                owner,
+                false,
+                Some(owner),
+                owner,
+                SEAT_REQUEST_STATUS_PENDING
+            ),
+            WithdrawSeatDecision::Hidden,
+            "guest/suspended/left owner must be hidden"
+        );
     }
 }

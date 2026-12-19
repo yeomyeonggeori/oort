@@ -3062,6 +3062,22 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
+    // #7527 (AI-E3) — the requester withdraws one of their own still-pending personal
+    // hosted seat requests. Mounted in its own sub-router so `no_store_middleware` wraps
+    // both `require_principal` and the handler (`Cache-Control: no-store` on every outcome).
+    let hosted_seat_request_withdraw = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests/{request}/withdraw",
+            post(routes::hosted_agent_connections::withdraw_own_seat_request),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
     // ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status
     // reduction. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
     // `require_principal` (401/403) and the handlers (200/201/4xx/5xx), guaranteeing
@@ -3374,6 +3390,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .merge(protected)
         .merge(hosted_team_quick_add)
+        .merge(hosted_seat_request_withdraw)
         .merge(live_activity)
         .merge(human_mcp);
 

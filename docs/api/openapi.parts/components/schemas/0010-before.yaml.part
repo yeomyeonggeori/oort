@@ -6691,6 +6691,16 @@
         channelId: {type: string, format: uuid}
         status: {type: string, enum: [pending]}
         hasGuests: {type: boolean}
+    WithdrawHostedSeatRequestResponse:
+      type: object
+      additionalProperties: false
+      description: "#7527 (AI-E3) — closed result of withdrawing one of the requester's own pending personal seat requests. Never includes a decider or connection secret."
+      required: [seatRequestId, channelId, status, decidedAt]
+      properties:
+        seatRequestId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        status: {type: string, enum: [withdrawn]}
+        decidedAt: {type: string, format: date-time}
     ConfirmHostedAgentConnectionRequest:
       type: object
       additionalProperties: false

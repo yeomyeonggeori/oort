@@ -344,6 +344,7 @@ POST	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/disconnect/comple
 POST	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring	routes::hosted_agent_doorbell::ring	auth::require_principal	-
 POST	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/pairing-challenge/regenerate	routes::hosted_agent_connections::regenerate	auth::require_principal	-
 POST	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests	routes::hosted_agent_connections::request_seat	auth::require_principal	-
+POST	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests/{request}/withdraw	routes::hosted_agent_connections::withdraw_own_seat_request	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/hosted-seat-requests/{request}/decision	routes::hosted_agent_connections::decide_seat_request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/huddles/{huddle}/join	routes::huddles::join	auth::require_principal	-
 POST	/v1/workspaces/{ws}/huddles/{huddle}/leave	routes::huddles::leave	auth::require_principal	-
