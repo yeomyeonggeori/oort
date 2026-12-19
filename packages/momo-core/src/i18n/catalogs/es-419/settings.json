@@ -1042,5 +1042,16 @@
   "settings.buttonShape.phoneNote": "Los botones redondos de vidrio del encabezado y las burbujas no cambian.",
   "settings.devAccess.guideTitle": "Como conectar herramientas de codigo",
   "settings.devAccess.guideDescription": "Puedes volver a copiar aqui los comandos y prompts verificados para cada herramienta, incluso despues de crear la conexion. Nunca incluyen tokens ni contrasenas reales.",
-  "settings.devAccess.guideTabsLabel": "Guia de conexion por herramienta de codigo"
+  "settings.devAccess.guideTabsLabel": "Guia de conexion por herramienta de codigo",
+  "settings.macHost.adaptersUnknown": "No disponible",
+  "settings.macHost.resyncToolsAction": "Sincronizar de nuevo",
+  "settings.macHost.resyncingTools": "Sincronizando",
+  "settings.macHost.resyncedTools": "Se sincronizaron las herramientas permitidas.",
+  "settings.macHost.resyncRunningConfirm": "{count, plural, one {Hay # tarea remota en curso.} other {Hay # tareas remotas en curso.}} Al sincronizar de nuevo se reiniciará el host de trabajo y el trabajo remoto en curso podría interrumpirse. ¿Continuar?",
+  "settings.macHost.resyncUnknownRunningConfirm": "No se pudo comprobar si hay tareas remotas en curso. Al sincronizar de nuevo se reiniciará el host de trabajo. ¿Continuar?",
+  "settings.macHost.resyncCancelAction": "Cancelar",
+  "settings.thisMac.errorSyncToolsEmpty": "No se encontraron herramientas compatibles, por lo que no se cambió la lista permitida. Instala una herramienta y sincroniza de nuevo.",
+  "settings.thisMac.errorConfigUnreadable": "No se pudo leer el archivo de configuración del host de trabajo de este Mac. Borra el registro y vuelve a registrarlo.",
+  "settings.thisMac.errorOtherAccount": "Solo la cuenta que registró este Mac puede cambiar esto.",
+  "settings.thisMac.errorNotRegistered": "Este Mac aún no está registrado como host de trabajo."
 }

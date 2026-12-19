@@ -158,6 +158,9 @@ const APP_COMMANDS: &[&str] = &[
     // 「채널에 공유」(#2867): the webview hands workd one S1 body; workd signs and
     // sends the share PATCH as this host. Granted only by capabilities/work-host.json.
     "work_host_share",
+    // 「다시 맞추기」(#7704): re-scan the closed adapter table on PATH, rewrite
+    // workd.json's tools, and restart workd. Granted only by capabilities/work-host.json.
+    "work_host_sync_tools",
     // This Mac's human device key (ADR-0146 개정 R2-E5, #3025). Granted only
     // by capabilities/device-key.json.
     "device_key_status",

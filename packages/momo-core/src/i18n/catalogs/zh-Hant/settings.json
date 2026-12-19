@@ -1042,5 +1042,16 @@
   "settings.buttonShape.phoneNote": "頂部的圓形玻璃按鈕和訊息氣泡保持不變。",
   "settings.devAccess.guideTitle": "程式工具連線方法",
   "settings.devAccess.guideDescription": "建立連線後也可以隨時在這裡重新複製各工具已驗證的指令與提示詞。不包含實際權杖或密碼。",
-  "settings.devAccess.guideTabsLabel": "依程式工具查看連線指引"
+  "settings.devAccess.guideTabsLabel": "依程式工具查看連線指引",
+  "settings.macHost.adaptersUnknown": "無法確認",
+  "settings.macHost.resyncToolsAction": "重新同步",
+  "settings.macHost.resyncingTools": "同步中",
+  "settings.macHost.resyncedTools": "已重新同步允許的工具。",
+  "settings.macHost.resyncRunningConfirm": "目前有 {count} 個正在執行的遠端任務。重新同步會重啟工作主機，可能會中斷正在進行的遠端任務。要繼續嗎？",
+  "settings.macHost.resyncUnknownRunningConfirm": "無法確認是否有正在執行的遠端任務。重新同步會重啟工作主機。要繼續嗎？",
+  "settings.macHost.resyncCancelAction": "取消",
+  "settings.thisMac.errorSyncToolsEmpty": "未找到可用工具，因此未變更允許清單。安裝工具後再重新同步。",
+  "settings.thisMac.errorConfigUnreadable": "無法讀取此 Mac 的工作主機設定檔。請清除註冊資訊後重新註冊。",
+  "settings.thisMac.errorOtherAccount": "只有註冊此 Mac 的帳號可以變更。",
+  "settings.thisMac.errorNotRegistered": "此 Mac 尚未註冊為工作主機。"
 }

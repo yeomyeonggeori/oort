@@ -4005,6 +4005,12 @@ export const catalog: MessageCatalog = {
       "value": "Ninguna"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "No disponible"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -4153,6 +4159,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reiniciando"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "Se sincronizaron las herramientas permitidas."
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "Sincronizando"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tarea remota en curso."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tareas remotas en curso."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Al sincronizar de nuevo se reiniciará el host de trabajo y el trabajo remoto en curso podría interrumpirse. ¿Continuar?"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "Sincronizar de nuevo"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "No se pudo comprobar si hay tareas remotas en curso. Al sincronizar de nuevo se reiniciará el host de trabajo. ¿Continuar?"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -6330,6 +6410,12 @@ export const catalog: MessageCatalog = {
       "value": "Esta Mac ya está registrada como host. Vuelve a cargar la lista."
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "No se pudo leer el archivo de configuración del host de trabajo de este Mac. Borra el registro y vuelve a registrarlo."
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -6354,10 +6440,22 @@ export const catalog: MessageCatalog = {
       "value": "No se encontró ningún adaptador ACP. Instala claude-agent-acp o codex-acp y vuelve a comprobar."
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "Este Mac aún no está registrado como host de trabajo."
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "Tu sesión expiró. Vuelve a iniciar sesión antes de registrar."
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "Solo la cuenta que registró este Mac puede cambiar esto."
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -6376,6 +6474,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Esta compilación no incluye el programa de host de trabajo."
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron herramientas compatibles, por lo que no se cambió la lista permitida. Instala una herramienta y sincroniza de nuevo."
     }
   ],
   "settings.thisMac.errorTimeout": [
