@@ -930,6 +930,12 @@ export const catalog: MessageCatalog = {
       "value": "この接続の使用先"
     }
   ],
+  "settings.appearance.followingWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "ワークスペースの既定の見た目を使っています"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -6716,6 +6722,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "利用可能"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentDefault": [
+    {
+      "type": 0,
+      "value": "テーマの既定"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentGamram": [
+    {
+      "type": 0,
+      "value": "オリーブ"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHongyeom": [
+    {
+      "type": 0,
+      "value": "紅炎"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHyeseong": [
+    {
+      "type": 0,
+      "value": "彗星"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentLabel": [
+    {
+      "type": 0,
+      "value": "アクセントカラー"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentSeongun": [
+    {
+      "type": 0,
+      "value": "星雲"
+    }
+  ],
+  "settings.workspace.defaultAppearanceCleared": [
+    {
+      "type": 0,
+      "value": "ワークスペースの既定のテーマを解除しました。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceDescription": [
+    {
+      "type": 0,
+      "value": "テーマを選んでいない端末にのみ適用されます。カラーモードは各端末の設定に従います。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceReset": [
+    {
+      "type": 0,
+      "value": "既定に戻す"
+    }
+  ],
+  "settings.workspace.defaultAppearanceSaved": [
+    {
+      "type": 0,
+      "value": "ワークスペースの既定のテーマを保存しました。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeDawnsky": [
+    {
+      "type": 0,
+      "value": "夜明け空"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeGraphite": [
+    {
+      "type": 0,
+      "value": "グラファイト"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeLabel": [
+    {
+      "type": 0,
+      "value": "テーマ"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeNoeul": [
+    {
+      "type": 0,
+      "value": "夕焼け帯"
+    }
+  ],
+  "settings.workspace.defaultAppearanceTitle": [
+    {
+      "type": 0,
+      "value": "既定のテーマ"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperLabel": [
+    {
+      "type": 0,
+      "value": "壁紙"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperNone": [
+    {
+      "type": 0,
+      "value": "なし"
     }
   ],
   "settings.workTier.cloudTarget": [

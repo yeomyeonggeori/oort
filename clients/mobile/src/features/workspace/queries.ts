@@ -73,6 +73,7 @@ export function useWorkspaceIdentity(workspaceId: string) {
   return {
     name: query.data?.name,
     avatarUrl: query.data?.avatarUrl,
+    defaultAppearance: query.data?.defaultAppearance,
     isPending: query.isPending,
     isError: query.isError,
     refetch: query.refetch,
