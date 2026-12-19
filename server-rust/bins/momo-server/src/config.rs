@@ -1354,6 +1354,20 @@ pub fn team_agent_archive_enabled_from_env() -> bool {
     parse_team_agent_archive_enabled(env(TEAM_AGENT_ARCHIVE_ENABLED_ENV).as_deref())
 }
 
+/// Environment variable controlling shared-runner personal profile creation
+/// (#7702 · ADR-0228 「상한과 끄는 값」). Default OFF; exact `"true"` opens creation.
+pub const SHARED_RUNNER_PROFILES_ENABLED_ENV: &str = "MOMO_SHARED_RUNNER_PROFILES_ENABLED";
+
+/// Parse `MOMO_SHARED_RUNNER_PROFILES_ENABLED` (#7702, ADR-0228). Ships off (`false`).
+pub fn parse_shared_runner_profiles_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read `MOMO_SHARED_RUNNER_PROFILES_ENABLED` at start-up.
+pub fn shared_runner_profiles_enabled_from_env() -> bool {
+    parse_shared_runner_profiles_enabled(env(SHARED_RUNNER_PROFILES_ENABLED_ENV).as_deref())
+}
+
 /// Environment variable controlling the three-tier channel access layer
 /// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";

@@ -153,6 +153,8 @@ pub mod self_media;
 /// #1873 — BZ-4e self display-name rename (`PATCH …/members/me`).
 pub mod self_profile;
 pub mod shared;
+/// #7702 (ADR-0228 D2 · ADR-0229 R73) — shared-runner personal profile creator designation.
+pub mod shared_runner_profiles;
 /// ADR-0177 / #1932 — member-owned sidebar sections (human-only, no outbox).
 pub mod sidebar_prefs;
 /// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).

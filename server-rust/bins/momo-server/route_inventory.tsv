@@ -37,6 +37,7 @@ DELETE	/v1/workspaces/{ws}/plugins/{plugin}/grants/{scope}	routes::plugins::revo
 DELETE	/v1/workspaces/{ws}/plugins/{plugin}/install	routes::plugins::uninstall	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::delete	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::revoke_creator	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/webhooks/{installation}	routes::webhooks::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/work-auto-approvals/{tool}	routes::work_controls::disable_auto_approve	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/work-hosts/{host}	routes::work_hosts::revoke	auth::require_principal	-
@@ -195,6 +196,7 @@ GET	/v1/workspaces/{ws}/roster	routes::roster::roster	auth::require_principal	-
 GET	/v1/workspaces/{ws}/scheduled-messages	routes::scheduled_messages::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/search/messages	routes::search::messages	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSearch)
 GET	/v1/workspaces/{ws}/settings	routes::workspace_settings::get	auth::require_principal	-
+GET	/v1/workspaces/{ws}/shared-runner/profile-creators	routes::shared_runner_profiles::list_creators	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-previews/{id}/icon	routes::unfurl::preview_icon	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-previews/{id}/image	routes::unfurl::preview_image	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::get_settings	auth::require_principal	-
@@ -463,6 +465,7 @@ PUT	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::put	auth:
 PUT	/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::put_teammate_calls	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence	routes::presence::set_presence	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence/activity	routes::presence_activity::touch	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::designate_creator	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::put_settings	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-auto-approvals/{tool}	routes::work_controls::enable_auto_approve	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-items/{number}/assignee	routes::work_items::set_assignee	auth::require_principal	-
