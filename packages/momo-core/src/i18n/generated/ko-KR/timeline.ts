@@ -2237,6 +2237,12 @@ export const catalog: MessageCatalog = {
       "value": "프로필 설정 열기"
     }
   ],
+  "timeline.commandSuggest.openSecurity": [
+    {
+      "type": 0,
+      "value": "보안 설정 열기"
+    }
+  ],
   "timeline.commandSuggest.openShortcuts": [
     {
       "type": 0,
@@ -2337,6 +2343,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "프로필 설정"
+    }
+  ],
+  "timeline.commandSuggest.targetSecurity": [
+    {
+      "type": 0,
+      "value": "보안 설정"
     }
   ],
   "timeline.commandSuggest.targetShortcuts": [

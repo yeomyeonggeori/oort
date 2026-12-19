@@ -81,7 +81,7 @@ export type AiConnectFocus = AiConnectLine | "mine" | null;
 
 /**
  * `settings.open`의 section id (#3939 E-S6, ADR-0201 v2 H6-4) — 서버
- * `momo_agent::card_suggest::SETTINGS_OPEN_SECTIONS`와 같은 열두 값, 같은 순서.
+ * `momo_agent::card_suggest::SETTINGS_OPEN_SECTIONS`와 같은 열세 값, 같은 순서.
  * 경로가 아니라 설정 섹션 id다. 라벨은 서버가 파생해 props에 싣지만 화면 문구는
  * 여기서 다시 만든다(에이전트·메시지 문자열이 카드 제목이 되는 길을 닫는다).
  * 서버 쪽은 Rust 시험이 이 파일 아닌 설정 목차를 읽어 맞추고, 이 표는
@@ -93,6 +93,7 @@ export const SETTINGS_OPEN_SECTIONS = [
   "notifications",
   "shortcuts",
   "devices",
+  "security",
   "workspace",
   "members",
   "memory",
@@ -111,6 +112,7 @@ const SETTINGS_OPEN_LABEL_KEYS = {
   notifications: "timeline.commandSuggest.openNotifications",
   shortcuts: "timeline.commandSuggest.openShortcuts",
   devices: "timeline.commandSuggest.openDevices",
+  security: "timeline.commandSuggest.openSecurity",
   workspace: "timeline.commandSuggest.openWorkspace",
   members: "timeline.commandSuggest.openMembers",
   memory: "timeline.commandSuggest.openMemory",
@@ -134,6 +136,7 @@ const SETTINGS_OPEN_TARGET_KEYS = {
   notifications: "timeline.commandSuggest.targetNotifications",
   shortcuts: "timeline.commandSuggest.targetShortcuts",
   devices: "timeline.commandSuggest.targetDevices",
+  security: "timeline.commandSuggest.targetSecurity",
   workspace: "timeline.commandSuggest.targetWorkspace",
   members: "timeline.commandSuggest.targetMembers",
   memory: "timeline.commandSuggest.targetMemory",

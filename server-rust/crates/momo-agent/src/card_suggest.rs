@@ -63,9 +63,9 @@ pub const COMMAND_SETTINGS_OPEN: &str = "settings.open";
 
 /// `settings.open` `args.section` — settings section ids as the web settings
 /// page resolves them (`?section=<id>`), **not paths** (`/ai/external/apps` is
-/// never a value). Eleven are the nav rows of
+/// never a value). Twelve are the nav rows of
 /// `clients/web/src/features/settings/settingsNav.ts` (`SettingsSectionId`);
-/// the twelfth, `plugins`, is the legacy id that
+/// the thirteenth, `plugins`, is the legacy id that
 /// `packages/momo-core/src/features/ai/aiHubModel.ts` (`AI_EXTERNAL_ROWS`
 /// `fromSettings`) resolves to the AI hub's 「앱」 page — it is how ADR-0201
 /// v2:284 (「`settings.open`(앱 섹션) 카드」) is expressible at all, because the
@@ -82,12 +82,13 @@ pub const COMMAND_SETTINGS_OPEN: &str = "settings.open";
 /// *suggestion*: the receiving client decides reachability and falls back to the
 /// body text (U-S6). The order is the settings nav's, and the label table below
 /// has exactly one row per entry.
-pub const SETTINGS_OPEN_SECTIONS: [&str; 12] = [
+pub const SETTINGS_OPEN_SECTIONS: [&str; 13] = [
     "profile",
     "appearance",
     "notifications",
     "shortcuts",
     "devices",
+    "security",
     "workspace",
     "members",
     "memory",
@@ -418,6 +419,7 @@ fn settings_open_label(args: &Value) -> &'static str {
         Some("notifications") => "알림 설정 열기",
         Some("shortcuts") => "단축키 설정 열기",
         Some("devices") => "기기 설정 열기",
+        Some("security") => "보안 설정 열기",
         Some("workspace") => "워크스페이스 설정 열기",
         Some("members") => "멤버와 초대 열기",
         Some("memory") => "기억 설정 열기",
@@ -1180,12 +1182,13 @@ mod tests {
     /// The enum is pinned here as a literal, **independent of the constant**: a
     /// test that iterated the constant would stay green when a value is deleted
     /// from it (the red proof this ticket owes).
-    const PINNED_SECTIONS: [&str; 12] = [
+    const PINNED_SECTIONS: [&str; 13] = [
         "profile",
         "appearance",
         "notifications",
         "shortcuts",
         "devices",
+        "security",
         "workspace",
         "members",
         "memory",
