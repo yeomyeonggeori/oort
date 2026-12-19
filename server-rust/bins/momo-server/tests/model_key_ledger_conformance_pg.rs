@@ -5637,3 +5637,333 @@ async fn f5_limit_guard_allows_fk_update_after_key_delete_while_blocking_identit
 
     cleanup_team_chain_keys(&su, &[other_team_key]).await;
 }
+
+// ---------------------------------------------------------------------------
+// #7737 (로18-3 앞 · 설정 길) — GET/PUT /v1/workspaces/{ws}/model-key-monthly-cap
+//   - Owner/Admin allow, Member/Guest/Agent/Foreign-Admin/Install-Op deny (0 writes, 0 audits)
+//   - Integer micro-USD bounds (0..=1e12) + null clear, closed 400 on negative/decimal/overflow
+//   - Atomic same-tx audit (actor/time/before/after), idempotent repeat (1 change / 1 audit),
+//     audit-failure rollback (0 changes persisted)
+//   - Live concurrent reserve (cap 10, spent 8, two concurrent 2 USD -> 1 reserved + 1 stop)
+//     via API-set cap only (no direct UPDATE workspace), cross-ws isolation, and clear -> uncapped
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 #7737)"]
+async fn w1_workspace_monthly_cap_route_auth_validation_audit_and_live_reserve() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool_with_max(8).await;
+
+    let keys = [
+        seed_team_chain_key(&su, 9773, true).await,
+        seed_team_chain_key(&su, 9774, true).await,
+    ];
+    let (fx_a, run_a2, model_a) = wsc_workspace(&su, &worker, "w1-cap-a", keys).await;
+    let (fx_b, _run_b2, model_b) = wsc_workspace(&su, &worker, "w1-cap-b", keys).await;
+
+    let settings = momo_server::config::SettingsConfig {
+        platform_admin_emails: vec![fx_a.member.email.clone(), fx_b.owner.email.clone()],
+        ..Default::default()
+    };
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(settings);
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+
+    let tok_a_owner = login(&http, &base, fx_a.ws, &fx_a.owner.email).await;
+    let tok_a_admin = login(&http, &base, fx_a.ws, &fx_a.admin.email).await;
+    let tok_a_member = login(&http, &base, fx_a.ws, &fx_a.member.email).await;
+    let tok_a_guest = login(&http, &base, fx_a.ws, &fx_a.guest.email).await;
+    let tok_b_admin = login(&http, &base, fx_b.ws, &fx_b.admin.email).await;
+    let tok_a_install_op = mint_platform_read_session(&su, fx_a.ws, fx_a.member.id).await;
+
+    // Seed a real persisted agent bearer credential for workspace A's agent.
+    let agent_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM member WHERE workspace_id = $1 AND kind = 'agent' LIMIT 1",
+    )
+    .bind(fx_a.ws)
+    .fetch_one(&su)
+    .await
+    .expect("read ws_a agent");
+    let tok_a_agent = momo_auth::mint_agent_bearer(fx_a.ws).expect("mint agent bearer");
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), ARRAY['agent:runs:callback'], 'w1-agent')",
+    )
+    .bind(fx_a.ws)
+    .bind(agent_id)
+    .bind(&tok_a_agent)
+    .execute(&su)
+    .await
+    .expect("persist agent bearer");
+
+    let cap_url = format!("{base}/v1/workspaces/{}/model-key-monthly-cap", fx_a.ws);
+
+    let read_db_cap = |ws: Uuid| {
+        let su = su.clone();
+        async move {
+            let cap: Option<i64> = sqlx::query_scalar(
+                "SELECT model_key_monthly_cap_micro_usd FROM workspace WHERE id = $1",
+            )
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .expect("read workspace cap");
+            cap
+        }
+    };
+    let read_cap_audits = |ws: Uuid| {
+        let su = su.clone();
+        async move {
+            let rows: Vec<(Option<Uuid>, Value)> = sqlx::query_as(
+                "SELECT actor_member_id, detail FROM audit_log \
+                  WHERE workspace_id = $1 \
+                    AND action = 'workspace_model_key_monthly_cap.updated' \
+                  ORDER BY created_at ASC, id ASC",
+            )
+            .bind(ws)
+            .fetch_all(&su)
+            .await
+            .expect("read cap audits");
+            rows
+        }
+    };
+
+    // 1) Initial GET by owner & admin reads explicit null.
+    for (label, tok) in [("owner", &tok_a_owner), ("admin", &tok_a_admin)] {
+        let resp = http
+            .get(&cap_url)
+            .bearer_auth(tok)
+            .send()
+            .await
+            .expect("GET cap");
+        assert_eq!(resp.status(), 200, "{label} GET must succeed");
+        let body: Value = resp.json().await.expect("parse GET");
+        assert_eq!(body["schema"], "momo.workspace_model_key_monthly_cap.v0");
+        assert!(body["monthlyCapMicroUsd"].is_null());
+    }
+
+    // 2) Four negative controls (member, guest, agent, foreign admin) + install-operator-only:
+    //    both GET and PUT must be refused (403) with 0 DB changes and 0 audits.
+    for (label, tok) in [
+        ("member", &tok_a_member),
+        ("guest", &tok_a_guest),
+        ("agent", &tok_a_agent),
+        ("foreign_admin", &tok_b_admin),
+        ("install_op_only", &tok_a_install_op),
+    ] {
+        let g = http
+            .get(&cap_url)
+            .bearer_auth(tok)
+            .send()
+            .await
+            .expect("neg GET");
+        assert_eq!(g.status(), 403, "{label} GET must be 403");
+        let p = http
+            .put(&cap_url)
+            .bearer_auth(tok)
+            .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
+            .send()
+            .await
+            .expect("neg PUT");
+        assert_eq!(p.status(), 403, "{label} PUT must be 403");
+    }
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
+
+    // 3) Invalid values (negative, > 1e12, decimal, string, missing, unknown field) -> 400 closed code, 0 writes.
+    for (label, payload, expected_code) in [
+        (
+            "negative",
+            json!({"monthlyCapMicroUsd": -1}),
+            "model_key_limit_out_of_range",
+        ),
+        (
+            "above_max",
+            json!({"monthlyCapMicroUsd": momo_settings::MAX_KEY_LIMIT_MICRO_USD + 1}),
+            "model_key_limit_out_of_range",
+        ),
+        (
+            "decimal",
+            json!({"monthlyCapMicroUsd": 1.5}),
+            "workspace_monthly_cap_not_integer",
+        ),
+        (
+            "string",
+            json!({"monthlyCapMicroUsd": "10"}),
+            "workspace_monthly_cap_not_integer",
+        ),
+        ("missing", json!({}), "workspace_monthly_cap_missing"),
+        (
+            "unknown",
+            json!({"monthlyCapMicroUsd": 10, "extra": 1}),
+            "workspace_monthly_cap_invalid_request",
+        ),
+    ] {
+        let r = http
+            .put(&cap_url)
+            .bearer_auth(&tok_a_admin)
+            .json(&payload)
+            .send()
+            .await
+            .expect("invalid PUT");
+        assert_eq!(r.status(), 400, "{label} must be 400");
+        let b: Value = r.json().await.expect("parse invalid 400");
+        assert_eq!(b["error"]["code"], expected_code, "{label} closed code");
+    }
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    assert!(read_cap_audits(fx_a.ws).await.is_empty());
+
+    // 4) Admin sets cap = 10 USD -> 200, stored = 10 USD, 1 audit row (actor/time/before/after).
+    let set_resp = http
+        .put(&cap_url)
+        .bearer_auth(&tok_a_admin)
+        .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
+        .send()
+        .await
+        .expect("admin PUT 10 USD");
+    assert_eq!(set_resp.status(), 200);
+    let set_body: Value = set_resp.json().await.expect("parse set body");
+    assert_eq!(set_body["monthlyCapMicroUsd"], 10 * USD);
+    assert_eq!(read_db_cap(fx_a.ws).await, Some(10 * USD));
+
+    // 5) Same value sent a second time -> 200, STILL 1 change and 1 audit row total.
+    let dup_resp = http
+        .put(&cap_url)
+        .bearer_auth(&tok_a_owner)
+        .json(&json!({"monthlyCapMicroUsd": 10 * USD}))
+        .send()
+        .await
+        .expect("owner repeat PUT 10 USD");
+    assert_eq!(dup_resp.status(), 200);
+    let audits = read_cap_audits(fx_a.ws).await;
+    assert_eq!(audits.len(), 1, "same value twice must produce 1 audit row");
+    assert_eq!(audits[0].0, Some(fx_a.admin.id));
+    assert!(audits[0].1["changed_at_ms"].is_i64());
+    assert!(audits[0].1["before_monthly_cap_micro_usd"].is_null());
+    assert_eq!(audits[0].1["after_monthly_cap_micro_usd"], 10 * USD);
+
+    // 6) Audit insert failure rolls back the workspace cap update (0 changes persisted).
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION test_fail_ws_cap_audit() RETURNS trigger \
+         LANGUAGE plpgsql AS $$ BEGIN \
+           IF NEW.action = 'workspace_model_key_monthly_cap.updated' THEN \
+             RAISE EXCEPTION 'simulated ws cap audit failure (#7737)'; \
+           END IF; \
+           RETURN NEW; \
+         END $$",
+    )
+    .execute(&su)
+    .await
+    .expect("create ws cap fail trigger fn");
+    sqlx::query("DROP TRIGGER IF EXISTS test_fail_ws_cap_audit_trg ON audit_log")
+        .execute(&su)
+        .await
+        .expect("drop stale ws cap fail trigger");
+    sqlx::query(
+        "CREATE TRIGGER test_fail_ws_cap_audit_trg \
+           BEFORE INSERT ON audit_log \
+           FOR EACH ROW EXECUTE FUNCTION test_fail_ws_cap_audit()",
+    )
+    .execute(&su)
+    .await
+    .expect("attach ws cap fail trigger");
+    let fail_resp = http
+        .put(&cap_url)
+        .bearer_auth(&tok_a_owner)
+        .json(&json!({"monthlyCapMicroUsd": 25 * USD}))
+        .send()
+        .await
+        .expect("audit-fail PUT");
+    sqlx::query("DROP TRIGGER IF EXISTS test_fail_ws_cap_audit_trg ON audit_log")
+        .execute(&su)
+        .await
+        .expect("drop ws cap fail trigger");
+    sqlx::query("DROP FUNCTION IF EXISTS test_fail_ws_cap_audit()")
+        .execute(&su)
+        .await
+        .expect("drop ws cap fail trigger fn");
+    assert_eq!(fail_resp.status(), 500);
+    assert_eq!(
+        read_db_cap(fx_a.ws).await,
+        Some(10 * USD),
+        "failed audit write must roll back workspace monthly cap update"
+    );
+    assert_eq!(read_cap_audits(fx_a.ws).await.len(), 1);
+
+    // 7) Live concurrent reservation using ONLY the API-set cap (caller passes None):
+    //    cap 10 USD, settled 8 USD, two concurrent 2 USD reserves -> 1 Reserved + 1 StopWorkspaceCapExceeded.
+    let mut r1 = wsc_req(fx_a.ws, fx_a.run, 701, keys[0], &model_a, 2);
+    r1.workspace_limit_micro_usd = None;
+    let mut r2 = wsc_req(fx_a.ws, run_a2, 702, keys[1], &model_a, 2);
+    r2.workspace_limit_micro_usd = None;
+    let (res1, res2) = tokio::join!(run_reserve(&worker, r1), run_reserve(&worker, r2));
+    let (res1, res2) = (res1.expect("reserve 1"), res2.expect("reserve 2"));
+    let outcomes = [res1.outcome, res2.outcome];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|o| **o == ReserveOutcome::Reserved)
+            .count(),
+        1,
+        "exactly 1 of 2 concurrent 2-USD requests fits in 10-USD cap set via API: {outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|o| **o == ReserveOutcome::StopWorkspaceCapExceeded)
+            .count(),
+        1,
+        "second concurrent request must hit StopWorkspaceCapExceeded: {outcomes:?}"
+    );
+    let winner_attempt = res1.attempt_id.or(res2.attempt_id).expect("winner attempt");
+    let winner_run = if res1.attempt_id.is_some() {
+        fx_a.run
+    } else {
+        run_a2
+    };
+    wsc_settle(&worker, fx_a.ws, winner_run, winner_attempt, 2).await;
+    assert_eq!(wsc_sums(&su, fx_a.ws).await.0, 10 * USD);
+
+    // Cross-workspace isolation: workspace B (uncapped) is NOT blocked by workspace A's cap.
+    let mut rb = wsc_req(fx_b.ws, fx_b.run, 703, keys[0], &model_b, 5);
+    rb.workspace_limit_micro_usd = None;
+    let rb_res = run_reserve(&worker, rb).await.expect("ws_b reserve");
+    assert_eq!(rb_res.outcome, ReserveOutcome::Reserved);
+
+    // 8) Clearing cap to null via PUT -> 200, 2nd audit row (before 10 USD -> after null),
+    //    and subsequent 2 USD reserve in workspace A succeeds with 0 cap stop.
+    let clear_resp = http
+        .put(&cap_url)
+        .bearer_auth(&tok_a_owner)
+        .json(&json!({"monthlyCapMicroUsd": null}))
+        .send()
+        .await
+        .expect("clear cap PUT");
+    assert_eq!(clear_resp.status(), 200);
+    assert_eq!(read_db_cap(fx_a.ws).await, None);
+    let audits_after_clear = read_cap_audits(fx_a.ws).await;
+    assert_eq!(audits_after_clear.len(), 2);
+    assert_eq!(audits_after_clear[1].0, Some(fx_a.owner.id));
+    assert_eq!(
+        audits_after_clear[1].1["before_monthly_cap_micro_usd"],
+        10 * USD
+    );
+    assert!(audits_after_clear[1].1["after_monthly_cap_micro_usd"].is_null());
+
+    let mut r_after_clear = wsc_req(fx_a.ws, fx_a.run, 704, keys[0], &model_a, 2);
+    r_after_clear.workspace_limit_micro_usd = None;
+    let after_clear_res = run_reserve(&worker, r_after_clear)
+        .await
+        .expect("reserve after cap clear");
+    assert_eq!(after_clear_res.outcome, ReserveOutcome::Reserved);
+
+    cleanup_team_chain_keys(&su, &keys).await;
+}

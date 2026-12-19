@@ -4600,6 +4600,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-monthly-cap:
+    get:
+      tags: [agents]
+      operationId: getWorkspaceModelKeyMonthlyCap
+      summary: Read the workspace-wide monthly team-key spend cap.
+      description: >
+        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
+        workspace owner or admin on a human full app session in `{workspaceId}`
+        (regular members, guests, agents, foreign-workspace admins, and
+        installation-operator-only credentials are refused with 403). Returns
+        `monthlyCapMicroUsd: null` when no workspace monthly cap is configured.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Current workspace-wide monthly team-key cap.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [agents]
+      operationId: putWorkspaceModelKeyMonthlyCap
+      summary: Set or clear the workspace-wide monthly team-key spend cap (with atomic audit).
+      description: >
+        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
+        workspace owner or admin on a human full app session in `{workspaceId}`.
+        `monthlyCapMicroUsd` is required: `null` clears the cap (unlimited),
+        `0` sets an explicit zero cap, up to `1000000000000` (1,000,000 USD in
+        integer micro-USD). Negatives, decimals, and out-of-range values are
+        refused (400) with a closed error code and zero storage changes. Writes
+        one `workspace_model_key_monthly_cap.updated` audit entry in the same
+        tenant transaction when the stored value changes (idempotent repeat with
+        the same value performs 0 writes and 0 extra audit entries).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutWorkspaceModelKeyMonthlyCapRequest"
+      responses:
+        "200":
+          description: Workspace monthly cap saved (or unchanged on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
+        "400":
+          description: Missing, non-integer, negative, out-of-range `monthlyCapMicroUsd`, or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]

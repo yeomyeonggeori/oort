@@ -2482,6 +2482,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/model-key-limits/{key_ref_id}",
             put(routes::model_key_limits::put),
         )
+        // #7737 (ADR-0147 증보 D1 · D2 「로18 · 공간 전체 월 상한」) — 공간 전체 팀 키 월 상한.
+        // 해당 공간의 활성 주인 · 관리자(사람 전체 앱 세션)만 읽고 바꾼다.
+        .route(
+            "/v1/workspaces/{ws}/model-key-monthly-cap",
+            get(routes::model_key_limits::get_workspace_cap)
+                .put(routes::model_key_limits::put_workspace_cap),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(
