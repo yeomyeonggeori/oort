@@ -46,6 +46,7 @@
   "mobile.convSearch.filterDateActive": "日付：{date}",
   "mobile.convSearch.clearFilter": "{label}を解除",
   "mobile.convSearch.noMatches": "結果なし",
+  "mobile.convSearch.continueSearch": "さらに検索",
   "mobile.convSearch.retryShort": "再試行",
   "mobile.convSearch.tooShortShort": "2文字以上",
   "mobile.convSearch.personPickerTitle": "送信者で絞り込む",

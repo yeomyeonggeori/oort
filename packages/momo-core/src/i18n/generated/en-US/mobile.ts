@@ -182,6 +182,12 @@ export const catalog: MessageCatalog = {
       "value": "Close search"
     }
   ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "Keep searching"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,

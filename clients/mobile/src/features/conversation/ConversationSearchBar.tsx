@@ -35,6 +35,7 @@ export function ConversationSearchBar({
   canOlder,
   canNewer,
   loadingMore,
+  canContinueSearch = false,
   authorLabel,
   dateLabel,
   onPickPerson,
@@ -43,6 +44,7 @@ export function ConversationSearchBar({
   onClearDate,
   onOlder,
   onNewer,
+  onContinueSearch,
   onRetry,
 }: {
   phase: SearchPhase;
@@ -51,6 +53,8 @@ export function ConversationSearchBar({
   canNewer: boolean;
   /** ▲ 가 다음 쪽을 불러오는 중. */
   loadingMore: boolean;
+  /** 자동 조회 한도 뒤에도 확인할 쪽·이력이 남았는가 — 「계속 찾기」 단추를 세운다. */
+  canContinueSearch?: boolean;
   /** 선택된 사람 이름. 없으면 `null`. */
   authorLabel: string | null;
   /** 선택된 날짜 문구. 없으면 `null`. */
@@ -61,6 +65,7 @@ export function ConversationSearchBar({
   onClearDate: () => void;
   onOlder: () => void;
   onNewer: () => void;
+  onContinueSearch?: () => void;
   onRetry: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -136,6 +141,20 @@ export function ConversationSearchBar({
         testID="conversation-search-retry">
         <Text style={styles.retry} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
           {formatMessage('mobile.convSearch.retryShort')}
+        </Text>
+      </Pressable>
+    );
+  } else if (canContinueSearch && onContinueSearch !== undefined) {
+    center = (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={formatMessage('mobile.convSearch.continueSearch')}
+        onPress={onContinueSearch}
+        hitSlop={CHIP_SLOP}
+        style={({pressed}) => [styles.center, pressed && styles.pressedOpacity]}
+        testID="conversation-search-continue">
+        <Text style={styles.retry} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
+          {formatMessage('mobile.convSearch.continueSearch')}
         </Text>
       </Pressable>
     );

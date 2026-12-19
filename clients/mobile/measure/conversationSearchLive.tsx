@@ -182,6 +182,8 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
     hasMore: false,
     loadingMore: false,
     loadMore: noop,
+    canContinueSearch: false,
+    continueSearch: noop,
     retry: noop,
     recent,
     pickRecent: saved => setQueryState(saved.query),
@@ -193,6 +195,8 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
     hasFilter: authorMemberId !== null || dateFilter !== null,
     selected,
     position: searchPosition(selected, hits.length, false),
+    confirmJump: noop,
+    failJump: noop,
     older: () => {
       const next = selected === null ? null : olderIndex(selected, hits.length);
       if (next !== null) jumpAt(next);

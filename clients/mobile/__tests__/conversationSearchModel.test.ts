@@ -3,11 +3,18 @@ import {
   buildMonthGrid,
   filterMessagesAsHits,
   filterSearchHits,
+  hasPassedDateFilter,
   isSameLocalDate,
   newerIndex,
   olderIndex,
   searchPosition,
 } from '../src/features/conversation/conversationSearchModel';
+import {
+  AROUND_ABOVE_ROWS,
+  AROUND_BELOW_ROWS,
+  seekAroundPageLimit,
+  seekAroundStartCursor,
+} from '../src/features/conversation/jumpSeek';
 
 // =============================================================================
 // 대화 안 검색의 순수 규칙 (#5364 · #6028). 화면은 `conversationSearch.test.tsx` 가 잰다.
@@ -149,5 +156,22 @@ describe('#6028 사람 · 날짜 좁히기 순수 규칙', () => {
     const monStart = buildMonthGrid(2026, 11, 1);
     expect(monStart.slice(0, 6)).toEqual([null, null, null, null, null, null]);
     expect(monStart[6]).toEqual({year: 2026, month: 11, day: 1});
+  });
+
+  it('날짜 경계 통과 판정은 고른 날 자정보다 여유 시간 이상 앞선 글일 때만 참이다', () => {
+    const target = {year: 2026, month: 11, day: 19};
+    const sameDayMorning = new Date(2026, 10, 19, 0, 1, 0).getTime();
+    const justBeforeMidnight = new Date(2026, 10, 18, 23, 58, 0).getTime();
+    const prevDayNoon = new Date(2026, 10, 18, 12, 0, 0).getTime();
+    expect(hasPassedDateFilter(sameDayMorning, target)).toBe(false);
+    expect(hasPassedDateFilter(justBeforeMidnight, target)).toBe(false);
+    expect(hasPassedDateFilter(prevDayNoon, target)).toBe(true);
+  });
+
+  it('300줄 경계 밖 주변 창 계산은 목적지 아래·위 맥락을 한 쪽 크기로 잡는다', () => {
+    const cursor = seekAroundStartCursor(40);
+    expect(cursor).toBe(40 + AROUND_BELOW_ROWS + 1);
+    expect(seekAroundPageLimit(cursor, 40)).toBe(AROUND_BELOW_ROWS + 1 + AROUND_ABOVE_ROWS);
+    expect(seekAroundPageLimit(500, 40)).toBe(200);
   });
 });

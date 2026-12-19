@@ -182,6 +182,12 @@ export const catalog: MessageCatalog = {
       "value": "검색 닫기"
     }
   ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "계속 찾기"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,

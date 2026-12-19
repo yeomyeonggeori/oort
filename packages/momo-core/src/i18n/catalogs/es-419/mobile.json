@@ -46,6 +46,7 @@
   "mobile.convSearch.filterDateActive": "Filtrado por {date}",
   "mobile.convSearch.clearFilter": "Quitar {label}",
   "mobile.convSearch.noMatches": "Sin resultados",
+  "mobile.convSearch.continueSearch": "Seguir buscando",
   "mobile.convSearch.retryShort": "Reintentar",
   "mobile.convSearch.tooShortShort": "2+ caracteres",
   "mobile.convSearch.personPickerTitle": "Filtrar por persona",

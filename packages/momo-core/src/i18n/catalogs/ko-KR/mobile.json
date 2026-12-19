@@ -80,6 +80,7 @@
   "mobile.convSearch.filterDateActive": "날짜로 찾기: {date}",
   "mobile.convSearch.clearFilter": "{label} 지우기",
   "mobile.convSearch.noMatches": "결과 없음",
+  "mobile.convSearch.continueSearch": "계속 찾기",
   "mobile.convSearch.retryShort": "다시 시도",
   "mobile.convSearch.tooShortShort": "2자 이상",
   "mobile.convSearch.personPickerTitle": "사람으로 찾기",

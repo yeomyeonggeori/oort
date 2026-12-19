@@ -28,6 +28,7 @@ export const messageKeys = [
   "mobile.convSearch.clearFilter",
   "mobile.convSearch.clearInput",
   "mobile.convSearch.close",
+  "mobile.convSearch.continueSearch",
   "mobile.convSearch.datePickerClear",
   "mobile.convSearch.datePickerClose",
   "mobile.convSearch.datePickerNextMonth",
@@ -235,6 +236,7 @@ export const argumentSpecs = {
   },
   "mobile.convSearch.clearInput": {},
   "mobile.convSearch.close": {},
+  "mobile.convSearch.continueSearch": {},
   "mobile.convSearch.datePickerClear": {},
   "mobile.convSearch.datePickerClose": {},
   "mobile.convSearch.datePickerNextMonth": {},
@@ -546,6 +548,7 @@ export interface MessageArgs {
   "mobile.convSearch.clearFilter": { label: string };
   "mobile.convSearch.clearInput": Record<string, never>;
   "mobile.convSearch.close": Record<string, never>;
+  "mobile.convSearch.continueSearch": Record<string, never>;
   "mobile.convSearch.datePickerClear": Record<string, never>;
   "mobile.convSearch.datePickerClose": Record<string, never>;
   "mobile.convSearch.datePickerNextMonth": Record<string, never>;

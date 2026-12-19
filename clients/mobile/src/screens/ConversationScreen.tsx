@@ -1369,6 +1369,8 @@ export default function ConversationScreen({
   const seekRunRef = useRef(0);
   /** 이 요청(`requestJump` 한 번)은 이미 위로 읽어 보았다. */
   const seekTriedRef = useRef(false);
+  /** 이 요청의 읽기가 채널 처음까지 닿았다(목적지 미발견). */
+  const seekHitStartRef = useRef(false);
   /** 읽기를 접는다 - 이미 나간 쪽 요청의 답은 번호가 달라 버려지고, 아직 안 읽은 쪽은 읽지 않는다. */
   const cancelSeek = useCallback(() => {
     seekRunRef.current += 1;
@@ -1394,6 +1396,7 @@ export default function ConversationScreen({
     refiredRef.current = null;
     cancelSeek();
     seekTriedRef.current = false;
+    seekHitStartRef.current = false;
   }, [channelId, cancelSeek]);
 
   /**
@@ -1415,6 +1418,7 @@ export default function ConversationScreen({
       // 새 요청은 앞선 읽기를 접고, 이 요청이 위로 읽어 볼 기회를 새로 준다(#5383).
       cancelSeek();
       seekTriedRef.current = false;
+      seekHitStartRef.current = false;
       setJumpTarget(current => ({
         messageId,
         seq,
@@ -1435,9 +1439,15 @@ export default function ConversationScreen({
     [requestJump],
   );
 
-  // 점프가 **성공하면** 고지는 스스로 물러난다. 남겨 두면 사람이 이미 도착한
-  // 자리 위에 「못 찾았습니다」가 계속 붙어 있게 된다 — 다음 점프나 채널 이동까지.
-  const clearJumpNotice = useCallback(() => setJumpMissed(null), []);
+  // 점프가 **성공하면** 고지는 스스로 물러나고, 대화 안 검색 점프면 선택 번호를 확정한다(#6028).
+  const convSearchConfirmJumpRef = useRef<(messageId: string) => void>(() => {});
+  const convSearchFailJumpRef = useRef<(messageId: string | null) => void>(() => {});
+  const onJumpLanded = useCallback((messageId: string) => {
+    setJumpMissed(null);
+    if (jumpSubjectRef.current === 'search') {
+      convSearchConfirmJumpRef.current(messageId);
+    }
+  }, []);
 
   /**
    * 사람이 상자를 물렸다 — 그러면 **뒤에 걸린 의도도 함께 접는다** (#1209 리뷰 Medium).
@@ -1462,19 +1472,45 @@ export default function ConversationScreen({
   //
   // 머리의 돋보기 → 머리가 검색 칸 + 「취소」로 바뀌고, 키보드 위 띠(사람 · 날짜 · 1/204 · ▲▼)가 컴포저 자리에 선다.
   // 낱말을 치거나 사람 · 날짜를 고르면 별도 목록이 아니라 대화 안에서 가장 새 결과로 바로 이동해 낱말을 강조한다.
+  const timelineWindowedRef = useRef(timeline.windowState !== null);
+  timelineWindowedRef.current = timeline.windowState !== null;
+  const liveMessagesRef = useRef(timeline.state.messages);
+  liveMessagesRef.current = timeline.state.messages;
+  const exitWindowRef = useRef(timeline.exitWindow);
+  exitWindowRef.current = timeline.exitWindow;
   const onSearchJump = useCallback(
     (hit: {messageId: string; seq: number}) => {
+      // 오래된 검색 결과 주변 창을 보다가 라이브 타임라인에 이미 있는 결과로 돌아갈 때는 창을 닫고 바로 앉힌다.
+      if (
+        timelineWindowedRef.current &&
+        liveMessagesRef.current.some(msg => uuidEq(msg.id, hit.messageId))
+      ) {
+        exitWindowRef.current();
+      }
       requestJump('search', hit.messageId, hit.seq);
     },
     [requestJump],
   );
+  const cancelSearchJump = useCallback(() => {
+    if (jumpSubjectRef.current !== 'search') return;
+    cancelSeek();
+    setJumpMissed(null);
+    setAwaitingJump(null);
+  }, [cancelSeek]);
   const convSearch = useConversationSearch({
     workspaceId,
     memberId: member.id,
     channelId,
     messages: timeline.state.messages,
+    oldestSeq: timeline.state.oldestSeq,
+    reachedStart: timeline.reachedStart,
     onJump: onSearchJump,
+    onCancelJump: cancelSearchJump,
   });
+  const convSearchActiveRef = useRef(convSearch.active);
+  convSearchActiveRef.current = convSearch.active;
+  convSearchConfirmJumpRef.current = convSearch.confirmJump;
+  convSearchFailJumpRef.current = convSearch.failJump;
   const [searchSheet, setSearchSheet] = useState<'person' | 'date' | null>(null);
   useEffect(() => {
     if (!convSearch.active) setSearchSheet(null);
@@ -1750,42 +1786,80 @@ export default function ConversationScreen({
   // 타고 「붙어 있는 모든 행을 다시 그려라」가 된다(`jumpSubjectRef` 와 같은 이유).
   const jumpTargetRef = useRef<typeof jumpTarget>(null);
   jumpTargetRef.current = jumpTarget;
+  const displayedMessages = timeline.windowState?.messages ?? timeline.state.messages;
+  const displayedReachedStart =
+    timeline.windowState !== null ? timeline.windowReachedStart : timeline.reachedStart;
+
+  const dismissSeek = useCallback(() => {
+    cancelSeek();
+    if (jumpSubjectRef.current === 'search') {
+      convSearchFailJumpRef.current(null);
+    }
+  }, [cancelSeek]);
+
   // 위로 읽기를 시작하는 함수는 매 렌더 새로 쓴다(최신 `timeline` 을 닫고 있다) - `onJumpMissed` 의 동일성은 위 이유로 고정이라
   // 거울(ref)로 부른다. 읽기를 **시작했으면** 참이다.
   const startSeekRef = useRef<(target: {messageId: string; seq: number}) => boolean>(
     () => false
   );
   startSeekRef.current = target => {
+    const allowAround = jumpSubjectRef.current === 'search' && convSearchActiveRef.current;
+    const activeOldestSeq =
+      timeline.windowState !== null ? timeline.windowState.oldestSeq : timeline.state.oldestSeq;
+    const activeReachedStart =
+      timeline.windowState !== null ? timeline.windowReachedStart : timeline.reachedStart;
     // 읽을 만한가는 훅이 든 범위로 묻는다(`planSeek`) - 목록(`items`)의 최솟값이 아니다.
-    const plan = planSeek({
-      heldOldestSeq: timeline.state.oldestSeq,
-      targetSeq: target.seq,
-      reachedStart: timeline.reachedStart,
-    });
-    if (plan !== SeekPlan.Read) return false;
+    // 대화 안 검색은 300줄 경계 밖이거나 이미 주변 창을 보는 중이면 목적지 주변 한 창(`seekAround`)을 띄워 실제 말풍선까지 닿는다(#6028).
+    const useAround =
+      allowAround &&
+      (timeline.windowState !== null ||
+        planSeek({
+          heldOldestSeq: timeline.state.oldestSeq,
+          targetSeq: target.seq,
+          reachedStart: timeline.reachedStart,
+        }) === SeekPlan.TooFar);
+    if (!useAround) {
+      const plan = planSeek({
+        heldOldestSeq: activeOldestSeq,
+        targetSeq: target.seq,
+        reachedStart: activeReachedStart,
+      });
+      if (plan !== SeekPlan.Read) return false;
+    }
     seekRunRef.current += 1;
     const run = seekRunRef.current;
+    const isCancelled = () => seekRunRef.current !== run;
     setSeek({...target, failed: false});
-    AccessibilityInfo.announceForAccessibility(formatMessage('mobile.jumpSeek.reading'),);
-    void timeline
-      .seekOlder(target.seq, () => seekRunRef.current !== run)
-      .then(outcome => {
-        if (seekRunRef.current !== run || outcome === SeekOutcome.Cancelled) return;
-        if (outcome === SeekOutcome.Failed) {
-          // 합친 것이 없다 - 화면은 읽기 전 그대로이고, 줄이 다시 시도를 말한다.
-          setSeek({...target, failed: true});
-          AccessibilityInfo.announceForAccessibility(formatMessage('mobile.jumpSeek.failed'),);
-          return;
+    AccessibilityInfo.announceForAccessibility(formatMessage('mobile.jumpSeek.reading'));
+    const runSeek = async (): Promise<SeekOutcome> => {
+      if (useAround) return timeline.seekAround(target.seq, isCancelled);
+      const outcome = await timeline.seekOlder(target.seq, isCancelled);
+      if (outcome === SeekOutcome.Capped && allowAround && !isCancelled()) {
+        return timeline.seekAround(target.seq, isCancelled);
+      }
+      return outcome;
+    };
+    void runSeek().then(outcome => {
+      if (seekRunRef.current !== run || outcome === SeekOutcome.Cancelled) return;
+      if (outcome === SeekOutcome.Failed) {
+        // 합친 것이 없다 - 화면은 읽기 전 그대로이고, 줄이 다시 시도를 말한다.
+        setSeek({...target, failed: true});
+        if (jumpSubjectRef.current === 'search') {
+          convSearchFailJumpRef.current(target.messageId);
         }
-        // 닿았거나(합쳤다), 처음까지 갔거나(합쳤다), 상한에 닿았다(합치지 않았다). 어느 쪽이든 목록이 판정한다 -
-        // 있으면 착지하고, 없으면 `seekTriedRef` 때문에 읽지 않고 사실 진술 고지로 간다.
-        setSeek(null);
-        setJumpTarget(current => ({
-          messageId: target.messageId,
-          seq: target.seq,
-          token: (current?.token ?? 0) + 1,
-        }));
-      });
+        AccessibilityInfo.announceForAccessibility(formatMessage('mobile.jumpSeek.failed'));
+        return;
+      }
+      // 닿았거나(합쳤다), 처음까지 갔거나(합쳤다), 상한에 닿았다(합치지 않았다). 어느 쪽이든 목록이 판정한다 -
+      // 있으면 착지하고, 없으면 `seekTriedRef` 때문에 읽지 않고 사실 진술 고지로 간다.
+      if (outcome === SeekOutcome.Start) seekHitStartRef.current = true;
+      setSeek(null);
+      setJumpTarget(current => ({
+        messageId: target.messageId,
+        seq: target.seq,
+        token: (current?.token ?? 0) + 1,
+      }));
+    });
     return true;
   };
   const onSeekRetry = useCallback(() => {
@@ -1799,19 +1873,34 @@ export default function ConversationScreen({
       token: (current?.token ?? 0) + 1,
     }));
   }, [seek, cancelSeek]);
-  const seekView = useRef({reachedStart: timeline.reachedStart});
-  seekView.current = {reachedStart: timeline.reachedStart};
+  const seekView = useRef({reachedStart: displayedReachedStart});
+  seekView.current = {reachedStart: displayedReachedStart};
   const onJumpMissed = useCallback((missed: 'older' | 'unknown') => {
     const target = jumpTargetRef.current;
     const olderMiss = missed === 'older';
-    if (olderMiss && target !== null && target.seq !== null && !seekTriedRef.current) {
+    const allowWindowSeek =
+      jumpSubjectRef.current === 'search' &&
+      convSearchActiveRef.current &&
+      timelineWindowedRef.current;
+    if (
+      (olderMiss || allowWindowSeek) &&
+      target !== null &&
+      target.seq !== null &&
+      !seekTriedRef.current
+    ) {
       if (startSeekRef.current({messageId: target.messageId, seq: target.seq})) {
         seekTriedRef.current = true;
         return;
       }
     }
+    if (jumpSubjectRef.current === 'search') {
+      convSearchFailJumpRef.current(target?.messageId ?? null);
+    }
     // 채널의 처음까지 읽은 목록에 「더 위쪽」은 없다 - 그때의 빈손은 위가 아니라 **모르겠다**다.
-    const reason = olderMiss && seekView.current.reachedStart ? 'unknown' : missed;
+    const reason =
+      olderMiss && (seekView.current.reachedStart || seekHitStartRef.current)
+        ? 'unknown'
+        : missed;
     const notice = jumpMissedNotice(reason, jumpSubjectRef.current,
       formatMessage,);
     setJumpMissed(notice);
@@ -2331,10 +2420,10 @@ export default function ConversationScreen({
    */
   const awaitingArrived = useMemo(() => {
     if (awaitingJump === null || timeline.status !== 'ready') return false;
-    return timeline.state.messages.some(message =>
+    return displayedMessages.some(message =>
       uuidEq(message.id, awaitingJump.messageId),
     );
-  }, [awaitingJump, timeline.status, timeline.state.messages]);
+  }, [awaitingJump, timeline.status, displayedMessages]);
   useEffect(() => {
     if (awaitingJump === null || !awaitingArrived) return;
     if (refiredRef.current === awaitingJump.messageId) return;
@@ -2526,7 +2615,7 @@ export default function ConversationScreen({
               // 사실은 이 훅만 안다.
               approvalsProvided={approvalsProvided}
               onApprovalSettled={onApprovalSettled}
-              messages={timeline.state.messages}
+              messages={displayedMessages}
               directory={directory}
               status={timeline.status}
               channelKind={channel?.kind}
@@ -2548,7 +2637,7 @@ export default function ConversationScreen({
               unfurls={timeline.unfurls}
               myMemberId={member.id}
               loadingOlder={timeline.loadingOlder}
-              reachedStart={timeline.reachedStart}
+              reachedStart={displayedReachedStart}
               // 「연결 복구 중」은 사람이 보는 띠가 선 동안이다 — 끊긴 첫 1초(띠가 조용한 동안)에는 당김 문이 바뀌지 않는다(#4949).
               realtimeConnected={!recovering}
               nowMs={nowMs}
@@ -2570,7 +2659,9 @@ export default function ConversationScreen({
               jumpTarget={jumpTarget ?? undefined}
               searchHighlight={searchHighlight}
               onJumpMissed={onJumpMissed}
-              onJumpLanded={clearJumpNotice}
+              onJumpLanded={onJumpLanded}
+              detachedWindow={timeline.windowState !== null}
+              onReturnToLatest={timeline.exitWindow}
               onReaderTookList={onReaderTookList}
               // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
               // 빈 띠 12pt 를 목록 꼬리로 돌려 1x 간격(20pt · 에이전트 36pt)을 지키고, 맨 아래에 앉았을 때 큰 글자에서도 마지막 행과 겹침 0 이다.
@@ -2625,9 +2716,9 @@ export default function ConversationScreen({
             {seek !== null ? (
               <JumpSeekLine
                 failed={seek.failed}
-                onCancel={cancelSeek}
+                onCancel={dismissSeek}
                 onRetry={onSeekRetry}
-                onDismiss={cancelSeek}
+                onDismiss={dismissSeek}
               />
             ) : null}
             {convSearch.active ? (
@@ -2637,6 +2728,7 @@ export default function ConversationScreen({
                 canOlder={convSearch.canOlder}
                 canNewer={convSearch.canNewer}
                 loadingMore={convSearch.loadingMore}
+                canContinueSearch={convSearch.canContinueSearch}
                 authorLabel={searchAuthorLabel}
                 dateLabel={searchDateLabel}
                 onPickPerson={() => setSearchSheet('person')}
@@ -2645,6 +2737,7 @@ export default function ConversationScreen({
                 onClearDate={() => convSearch.setDateFilter(null)}
                 onOlder={convSearch.older}
                 onNewer={convSearch.newer}
+                onContinueSearch={convSearch.continueSearch}
                 onRetry={convSearch.retry}
               />
             ) : null}

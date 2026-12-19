@@ -80,6 +80,7 @@
   "mobile.convSearch.filterDateActive": "Filtered by {date}",
   "mobile.convSearch.clearFilter": "Clear {label}",
   "mobile.convSearch.noMatches": "No results",
+  "mobile.convSearch.continueSearch": "Keep searching",
   "mobile.convSearch.retryShort": "Retry",
   "mobile.convSearch.tooShortShort": "2+ chars",
   "mobile.convSearch.personPickerTitle": "Filter by person",

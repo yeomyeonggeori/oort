@@ -48,6 +48,12 @@ export const catalog: MessageCatalog = {
       "value": "label"
     }
   ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "Seguir buscando"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,

@@ -46,6 +46,7 @@
   "mobile.convSearch.filterDateActive": "日期：{date}",
   "mobile.convSearch.clearFilter": "清除{label}",
   "mobile.convSearch.noMatches": "無結果",
+  "mobile.convSearch.continueSearch": "繼續搜尋",
   "mobile.convSearch.retryShort": "重試",
   "mobile.convSearch.tooShortShort": "至少2字",
   "mobile.convSearch.personPickerTitle": "依傳送者篩選",

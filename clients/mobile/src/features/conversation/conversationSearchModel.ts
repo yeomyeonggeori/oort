@@ -68,6 +68,20 @@ export function isSameLocalDate(epochMs: number, date: SearchDateFilter): boolea
   );
 }
 
+/** 서버 시계 편차를 감안한 날짜 경계 여유(ms). */
+const DATE_CUTOFF_SLACK_MS = 5 * 60_000;
+
+/**
+ * 지금까지 훑은 가장 오래된 글의 시각(`oldestCreatedAtMs`)이 고른 날짜(`date`)의 시작(현지 00:00)을 이미 지났는가(#6028).
+ *
+ * 채널 메시지는 `seq` 순으로 기록 시각이 단조 증가하므로, 가장 오래된 글이 고른 날보다 앞선 날이면 그보다 옛쪽을 더 읽어도
+ * 그 날의 글이 나올 수 없다.
+ */
+export function hasPassedDateFilter(oldestCreatedAtMs: number, date: SearchDateFilter): boolean {
+  const dayStartMs = new Date(date.year, date.month - 1, date.day, 0, 0, 0, 0).getTime();
+  return oldestCreatedAtMs < dayStartMs - DATE_CUTOFF_SLACK_MS;
+}
+
 /** 서버 검색 결과를 사람 · 날짜 필터로 좁힌다(서버가 아직 author/date 파라미터를 지원하지 않는 동안의 클라이언트 좁히기, #6028). */
 export function filterSearchHits(
   hits: readonly MessageSearchHit[],

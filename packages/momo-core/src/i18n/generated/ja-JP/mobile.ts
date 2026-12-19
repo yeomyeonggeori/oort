@@ -48,6 +48,12 @@ export const catalog: MessageCatalog = {
       "value": "を解除"
     }
   ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "さらに検索"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,
