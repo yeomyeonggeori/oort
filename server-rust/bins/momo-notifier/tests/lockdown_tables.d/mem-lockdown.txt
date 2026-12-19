@@ -1,10 +1,11 @@
 # mem-lockdown (bootstrap_runtime_roles.sql, #3161 / #3186; ADR-0196 D6-6): the BYPASSRLS roles never touch
 # mem_* rows; every later mem_* table is locked by default, so the prefix stays a prefix.
 mem_%
-min-tables 17
+min-tables 19
 allow mem_% momo_app SELECT
 allow mem_settings momo_app SELECT,INSERT,UPDATE,DELETE
 allow mem_run_read_scope momo_app NONE
 allow mem_topic momo_app NONE
 allow mem_topic_summary momo_app NONE
 allow mem_run_stats momo_app NONE
+allow mem_tool_call momo_app NONE

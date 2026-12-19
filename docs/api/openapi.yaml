@@ -151,6 +151,7 @@ tags:
       Actor kind is human, agent or service. Origin and message seq are nullable.
       Subscription filters mention, approval_request and work.status_changed map to
       mention.created, approval.requested and work.session.status_changed in v1.
+      v1 oort subscriptions may also select message.created (id-only by default; body included only when includeBody is true).
 
       | Header | Value |
       |---|---|
@@ -4036,6 +4037,186 @@ paths:
           description: Malformed JSON body or unknown key.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/access-requests:
+    post:
+      tags: [membership]
+      operationId: createChannelAgentAccessRequest
+      summary: Create or reuse a pending channel read-access request card (ADR-0229 R23 · R24).
+      description: >
+        Raises one open in-channel access request card asking to widen an
+        agent's read tier (`since_approved` or `history`). Eligible callers are
+        either an active non-guest human member who can call the agent in this
+        channel (full app session) or the agent itself executing an active
+        assigned run in this channel (`runId` required). Never widens
+        `agent_channel_read_grant` until an authorized decider approves.
+        Duplicate requests for the same `(agent, channel, requestedTier)` return
+        the existing open card (`200`). After a decline, an agent proposal is
+        refused (`409 access_request_declined_requires_human`) until a human
+        requests again. Refused while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` is off
+        or on archived channels.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChannelAccessRequestBody"
+      responses:
+        "200":
+          description: Existing open access request card reused (idempotent).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateChannelAccessRequestResponse"
+        "201":
+          description: New pending access request card created in channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateChannelAccessRequestResponse"
+        "400":
+          description: Invalid UUID, non-widening tier, or missing/extra `runId`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Guest, non-callable member, non-matching agent, or inactive run.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Access layer off, archived channel, agent not in channel, tier already satisfied, or post-decline agent cooldown.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
+  /v1/workspaces/{workspaceId}/channel-access-requests/{requestId}:
+    get:
+      tags: [membership]
+      operationId: getChannelAccessRequest
+      summary: Inspect one channel access request card (ADR-0229 R24).
+      description: >
+        Full human app session only. Returns all six card values (agent, owner,
+        execution place, channel, requested tier, owner channel membership) to
+        in-channel approvers. Out-of-channel workspace admins may inspect only
+        when the channel has zero active in-channel approvers, and receive a
+        redacted view with zero channel name, zero channel id, and zero message
+        body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Channel access request id.
+      responses:
+        "200":
+          description: Channel access request card view.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelAccessRequestResponse"
+        "400":
+          description: Invalid request id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session or caller lacks approval authority.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown request or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
+  /v1/workspaces/{workspaceId}/channel-access-requests/{requestId}/decision:
+    post:
+      tags: [membership]
+      operationId: decideChannelAccessRequest
+      summary: Approve or decline a channel access request card (ADR-0229 R24).
+      description: >
+        Full human app session only. Re-verifies decider authority (channel
+        admin or in-channel workspace admin; out-of-channel workspace admin only
+        when zero in-channel approvers exist), channel archival status, and
+        agent channel seat inside the locked decision transaction. Out-of-channel
+        fallback responses carry zero channel name, zero channel id, and zero
+        message body. Duplicate identical decisions are idempotent (`changed: false`);
+        conflicting decisions return `409 access_request_already_decided`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Channel access request id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideChannelAccessRequestBody"
+      responses:
+        "200":
+          description: Access request settled (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DecideChannelAccessRequestResponse"
+        "400":
+          description: Invalid request id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, ordinary member, neighbor admin, guest, non-admin owner, agent, or out-of-channel workspace admin while an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown request or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Access layer off, archived channel, agent removed, classification pending, or already decided differently.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
+  /v1/workspaces/{workspaceId}/channel-access-notifications:
+    get:
+      tags: [membership]
+      operationId: listChannelAccessNotifications
+      summary: List caller's own channel access admin notifications (ADR-0229 R24).
+      description: >
+        Full human app session only. Lists out-of-channel fallback decision
+        alerts and execution-place-moved-outside alerts addressed strictly to
+        the authenticated member. Structurally omits channel name, channel id,
+        and message body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        "200":
+          description: Caller's channel access notifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelAccessNotificationListResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session or foreign workspace.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/members/me:
     post:
       tags: [membership]
@@ -6072,13 +6253,14 @@ paths:
     get:
       tags: [agents]
       operationId: listAgentOwnerNotifications
-      summary: List personal-agent owner notifications recorded when a workspace admin stopped or removed the caller's personal agent.
+      summary: List agent owner notifications for admin stops/removals on personal agents or admin profile edits on co-managed team agents.
       description: >
-        ADR-0229 D1-3 · R06 (#6651). Human workspace members only. Always binds
-        `recipient_member_id` to the authenticated caller so non-owners (including
-        workspace admins and teammates) never read another person's notifications.
-        Each entry carries only the public state change summary and audit reference —
-        never instructions, model settings, or connection credentials.
+        ADR-0229 D1-3 · R06 (#6651) and ADR-0186 증보 v11 Q2 · ADR-0229 R10 · D3 (#7681).
+        Human workspace members only. Always binds `recipient_member_id` to the
+        authenticated caller so non-owners (including workspace admins and teammates)
+        never read another person's notifications. Each entry carries only the public
+        state change summary and audit reference — never instructions, model settings,
+        or connection credentials.
       security:
         - bearerAuth: []
       parameters:
@@ -15604,10 +15786,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreatedEventSubscriptionResponse"
         "400":
-          description: Invalid event kinds or unsafe/unresolvable destination.
+          description: Invalid event kinds, scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel` — private, DM, group DM, archived, or foreign workspace), or unsafe/unresolvable destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`) or workspace 20-subscription cap reached (`event_subscription_limit_reached`).
         "429": {$ref: "#/components/responses/RateLimited"}
 
   /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}:
@@ -15641,12 +15825,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/EventSubscriptionResponse"
         "400":
-          description: Empty/invalid update or unsafe destination.
+          description: Empty/invalid update, invalid scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel`), or unsafe destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
         "404":
           description: Subscription not found in this workspace.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`).
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [event-subscriptions]
@@ -16216,6 +16402,123 @@ paths:
           description: >
             Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
             does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/file-policy:
+    get:
+      tags: [attachments]
+      operationId: getChannelFilePolicy
+      summary: Read one channel's effective file policy (ADR-0231 D2 · D4 · D5 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Returns the stored policy for `{channelId}`,
+        or virtual defaults (`exportScope=workspace`, `contentReadCeiling=granted_collections`,
+        `isConfidential=false`, `organizeMode=suggest_confirm`,
+        `newAttachmentMetadataRead=false`, `allowExceptionRequests=false`,
+        `weeklyDigestEnabled=false`, `revision=0`) without creating a row.
+        Allowed on archived regular channels for current members. Non-members,
+        former members, and DM/group DM channels receive the same 404
+        (`channel not found`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: Effective file policy for the channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelFilePolicyResponse"
+        "400":
+          description: Invalid channel id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, or inactive workspace member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [attachments]
+      operationId: updateChannelFilePolicy
+      summary: Update one channel's file policy with optimistic revision guard (ADR-0231 D2 · D4 · D5 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Allowed only for the channel's admin/owner or a
+        workspace admin/owner who is currently a non-guest member of `{channelId}`.
+        Requires `expectedRevision` matching the current stored revision (`0` before the
+        first write); concurrent edits collide so only one succeeds. Records a
+        `policy_changed` entry in `file_collection_event`. Slice 1 refuses
+        `isConfidential=true`, `exportScope=channel_only`, and
+        `organizeMode=suggest_by_name` with 409 (`confidential_transition_not_available`).
+        Refuses archived channels with 409 (`channel_archived`) and DM/group DM channels
+        with 404 (`channel not found`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateChannelFilePolicyRequest"
+      responses:
+        "200":
+          description: Updated file policy with incremented revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelFilePolicyResponse"
+        "400":
+          description: Invalid channel id, malformed body, unknown field, out-of-set value, or empty patch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, guest, ordinary member, or admin of another channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Revision conflict (`policy_revision_conflict`), archived channel
+            (`channel_archived`), confidential transition not enabled in this slice
+            (`confidential_transition_not_available`), or organizer agent not actively seated in
+            the channel (`organizer_agent_not_in_channel`).
           content:
             application/json:
               schema:
@@ -20432,6 +20735,53 @@ paths:
           $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/webhooks/{installationId}:
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhookInstallation
+      summary: Pause or resume receiving or automation on an incoming webhook installation.
+      description: Human workspace owner/admin only (active channel member for private channels). Revoked installations return 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWebhookRequest"
+      responses:
+        "200":
+          description: Updated installation settings; no secret or URL is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookUpdateResponse"
+        "400":
+          description: Empty update, unknown field, or invalid ingressStatus.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Installation not found (or bound to a private channel outside the caller's membership).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Installation is revoked and cannot be resumed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       tags: [webhooks]
       operationId: revokeWebhookInstallation
@@ -20554,8 +20904,9 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >
-            Installation is unknown or revoked. Same error sentence as
-            `POST /hooks/{token}` so the status cannot be used as an existence oracle.
+            Installation is unknown, revoked, or paused (`webhook address is not receiving`,
+            checked after signature verification and before body size). Same unknown/revoked
+            error sentence as `POST /hooks/{token}` so the status cannot be used as an existence oracle.
           content:
             application/json:
               schema:
@@ -20621,8 +20972,9 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >
-            URL credential is unknown, rotated out, or revoked. Same error
-            sentence as `POST /v1/webhooks/{workspaceId}/{installationId}`.
+            URL credential is unknown, rotated out, revoked, or paused (`webhook address is not
+            receiving`, checked after token lookup and before body size). Same unknown/revoked
+            error sentence as `POST /v1/webhooks/{workspaceId}/{installationId}`.
           content:
             application/json:
               schema:
@@ -26362,7 +26714,7 @@ components:
         tier: {$ref: "#/components/schemas/ChannelReadTier"}
         grantSource:
           type: string
-          enum: [legacy_team_migration, direct_channel_add]
+          enum: [legacy_team_migration, direct_channel_add, access_request]
         approvedByMemberId: {type: string, format: uuid, nullable: true}
         approvedAtMs: {type: integer, format: int64}
         revokedByMemberId: {type: string, format: uuid, nullable: true}
@@ -26405,6 +26757,152 @@ components:
             - $ref: "#/components/schemas/ChannelReadGrant"
             - nullable: true
               enum: [null]
+
+    CreateChannelAccessRequestBody:
+      type: object
+      required: [requestedTier]
+      additionalProperties: false
+      properties:
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        runId:
+          type: string
+          format: uuid
+
+    DecideChannelAccessRequestBody:
+      type: object
+      required: [approve]
+      additionalProperties: false
+      properties:
+        approve: {type: boolean}
+
+    ChannelAccessRequest:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - agentMemberId
+        - agentDisplayName
+        - agentHandle
+        - ownerMemberId
+        - ownerDisplayName
+        - executionPlace
+        - requestedTier
+        - ownerIsChannelMember
+        - requesterKind
+        - requestedByMemberId
+        - status
+        - decidedByMemberId
+        - decidedAtMs
+        - approvedGrantId
+        - decidedAsFallback
+        - decisionMode
+        - createdAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        agentDisplayName: {type: string}
+        agentHandle: {type: string}
+        ownerMemberId: {type: string, format: uuid, nullable: true}
+        ownerDisplayName: {type: string, nullable: true}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        channelId: {type: string, format: uuid}
+        channelName: {type: string}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        ownerIsChannelMember: {type: boolean}
+        requesterKind:
+          type: string
+          enum: [human, agent]
+        requestedByMemberId: {type: string, format: uuid}
+        cardMessageId: {type: string, format: uuid}
+        status:
+          type: string
+          enum: [pending, approved, declined]
+        decidedByMemberId: {type: string, format: uuid, nullable: true}
+        decidedAtMs: {type: integer, format: int64, nullable: true}
+        approvedGrantId: {type: string, format: uuid, nullable: true}
+        decidedAsFallback: {type: boolean}
+        decisionMode:
+          type: string
+          enum: [in_channel, out_of_channel_fallback]
+        createdAtMs: {type: integer, format: int64}
+
+    ChannelAccessGrantSummary:
+      type: object
+      required: [id, agentMemberId, tier, grantSource, approvedByMemberId, approvedAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add, access_request]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+
+    CreateChannelAccessRequestResponse:
+      type: object
+      required: [created, request]
+      additionalProperties: false
+      properties:
+        created: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    ChannelAccessRequestResponse:
+      type: object
+      required: [request]
+      additionalProperties: false
+      properties:
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    DecideChannelAccessRequestResponse:
+      type: object
+      required: [changed, request]
+      additionalProperties: false
+      properties:
+        changed: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+        grant: {$ref: "#/components/schemas/ChannelAccessGrantSummary"}
+
+    ChannelAccessNotification:
+      type: object
+      required: [id, kind, agentMemberId, summaryLine, createdAtMs, readAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [fallback_decision_needed, execution_place_moved_outside]
+        agentMemberId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        grantId: {type: string, format: uuid}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelAccessNotificationListResponse:
+      type: object
+      required: [notifications]
+      additionalProperties: false
+      properties:
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelAccessNotification"}
 
     ChannelMembershipResponse:
       type: object
@@ -27676,7 +28174,7 @@ components:
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
@@ -33977,23 +34475,30 @@ components:
 
     EventSubscriptionKind:
       type: string
-      enum: [mention, approval_request, work.status_changed]
+      enum: [mention, approval_request, work.status_changed, message.created]
 
     EventSubscriptionFormat:
       type: string
       enum: [oort, slack, discord]
       default: oort
 
+    EventSubscriptionScope:
+      type: string
+      enum: [workspace, channels]
+      default: workspace
+
     EventSubscription:
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, format, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, scope, channelIds, url, eventKinds, includeBody, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
         url:
           type: string
           maxLength: 2048
@@ -34009,9 +34514,13 @@ components:
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody:
+          type: boolean
+          default: false
+          description: Include message body on opt-in event kinds such as message.created (default false).
         enabled: {type: boolean}
         deliveryFailureCount: {type: integer, minimum: 0}
         disabledAtMs: {type: integer, format: int64}
@@ -34032,11 +34541,14 @@ components:
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody: {type: boolean, default: false}
         enabled: {type: boolean, default: true}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     UpdateEventSubscriptionRequest:
       type: object
@@ -34046,10 +34558,13 @@ components:
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody: {type: boolean}
         enabled: {type: boolean}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     EventSubscriptionDelivery:
       type: object
@@ -36617,6 +37132,93 @@ components:
           format: int64
           minimum: 0
 
+    ChannelFilePolicyResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - channelId
+        - exportScope
+        - contentReadCeiling
+        - isConfidential
+        - organizeMode
+        - organizerAgentMemberId
+        - newAttachmentMetadataRead
+        - allowExceptionRequests
+        - weeklyDigestEnabled
+        - revision
+        - updatedByMemberId
+        - updatedAtMs
+      description: Effective per-channel file policy (ADR-0231 D2 · D4 · D5 · D7, #7679).
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        exportScope:
+          type: string
+          enum: [workspace, channel_only]
+        contentReadCeiling:
+          type: string
+          enum: [none, granted_collections, all_attachments]
+        isConfidential:
+          type: boolean
+        organizeMode:
+          type: string
+          enum: [off, on_ask, suggest_confirm, auto_collect, suggest_by_name]
+        organizerAgentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        newAttachmentMetadataRead:
+          type: boolean
+        allowExceptionRequests:
+          type: boolean
+        weeklyDigestEnabled:
+          type: boolean
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedByMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    UpdateChannelFilePolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      description: Partial update for `updateChannelFilePolicy` (#7679).
+      properties:
+        expectedRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        exportScope:
+          type: string
+          enum: [workspace, channel_only]
+        contentReadCeiling:
+          type: string
+          enum: [none, granted_collections, all_attachments]
+        isConfidential:
+          type: boolean
+        organizeMode:
+          type: string
+          enum: [off, on_ask, suggest_confirm, auto_collect, suggest_by_name]
+        organizerAgentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        newAttachmentMetadataRead:
+          type: boolean
+        allowExceptionRequests:
+          type: boolean
+        weeklyDigestEnabled:
+          type: boolean
+
     MessageAttachment:
       type: object
       required: [id, name, mime, sizeBytes]
@@ -37761,9 +38363,25 @@ components:
           maximum: 604800
           default: 86400
 
+    UpdateWebhookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        ingressStatus:
+          type: string
+          enum: [active, paused]
+        automationPaused: {type: boolean}
+
+    WebhookUpdateResponse:
+      type: object
+      required: [installation]
+      properties:
+        installation:
+          $ref: "#/components/schemas/WebhookInstallation"
+
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -37781,6 +38399,10 @@ components:
         status:
           type: string
           enum: [active, revoked]
+        ingressStatus:
+          type: string
+          enum: [active, paused, revoked]
+        automationPaused: {type: boolean}
         createdAtMs:
           type: integer
           format: int64

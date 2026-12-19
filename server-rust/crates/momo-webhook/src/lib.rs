@@ -55,7 +55,7 @@ pub use crypto::{
     ingress_signature, masked_doorbell_secret, native_secret, open_doorbell_secret,
     open_subscription_url, outbound_secret, random_reference, seal_doorbell_secret,
     seal_subscription_url, sha256_hex, signatures_equal, slack_dedupe_window_start, slack_token,
-    token_hash, valid_delivery_id, workspace_id_from_slack_token, DoorbellSealError,
+    token_hash, valid_delivery_id, workspace_id_from_slack_token, BodyHasher, DoorbellSealError,
     SubscriptionUrlSealError, DOORBELL_SECRET_MAX_BYTES, NATIVE_SECRET_PREFIX,
     OUTBOUND_SECRET_PREFIX, REPLAY_WINDOW_SECONDS, SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
     SUBSCRIPTION_URL_MAX_BYTES, SUBSCRIPTION_URL_SEALED_VERSION,
@@ -98,8 +98,8 @@ pub use ingress::{
 pub use installations::{
     channel_accepts_installation_by, create_installation, list_installations,
     list_installations_visible_to, load_installation_for_update, normalized_label, receive_url,
-    revoke_installation, rotate_installation_secret, validated_overlap_seconds,
-    CreatedInstallation, InstallationRow, NewInstallation, WebhookMode,
+    revoke_installation, rotate_installation_secret, update_installation_controls,
+    validated_overlap_seconds, CreatedInstallation, InstallationRow, NewInstallation, WebhookMode,
     DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
 };
 pub use outbound::{
@@ -138,10 +138,14 @@ pub use signal_run_counts::{
     count_signal_runs, count_signal_runs_as_of, signal_job_step, SignalJobStep,
 };
 pub use subscriptions::{
-    create_subscription, delete_subscription, extract_delivery_event_scope, is_delivery_eligible,
-    list_subscriptions, load_delivery_target, load_subscription_format, props_has_connector_marker,
-    record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
-    validated_kinds, DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget,
-    EventKind, RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
-    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS, SUBSCRIPTION_FORMATS,
+    all_channels_eligible, channel_subscriptions_enabled, create_subscription, delete_subscription,
+    extract_delivery_event_scope, is_delivery_eligible, list_subscriptions, load_delivery_target,
+    load_subscription_format, load_subscription_meta, lock_and_count_subscriptions,
+    props_has_connector_marker, record_delivery_audit, register_delivery_failure,
+    reset_delivery_failures, update_subscription, validated_channel_ids, validated_kinds,
+    DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
+    RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
+    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
+    MAX_SUBSCRIPTIONS_PER_WORKSPACE, MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND,
+    SUBSCRIPTION_FORMATS,
 };

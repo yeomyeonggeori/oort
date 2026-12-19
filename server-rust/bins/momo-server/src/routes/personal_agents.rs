@@ -238,6 +238,9 @@ pub async fn enable(
 
                 // In-place conversion of the caller's own subscription agent.
                 if let Some(agent_id) = convert {
+                    let previous_place =
+                        momo_agent::load_agent_execution_place_in_tx(conn, workspace_id, agent_id)
+                            .await?;
                     match momo_agent::mark_personal_agent_in_tx(
                         conn,
                         workspace_id,
@@ -264,6 +267,35 @@ pub async fn enable(
                                 CODE_NOT_FOUND,
                                 "no convertible agent of yours with that id",
                             )));
+                        }
+                    }
+                    if let Some(prev) = previous_place {
+                        let notices =
+                            momo_agent::notify_approvers_on_execution_place_moved_outside_in_tx(
+                                conn,
+                                workspace_id,
+                                agent_id,
+                                prev,
+                                momo_agent::AgentExecutionPlace::LocalMachine,
+                                &format!("personal_agent_convert:{}", harness.as_str()),
+                            )
+                            .await?;
+                        for notice in &notices {
+                            let recipient_channel =
+                                momo_messaging::read_state_channel(notice.recipient_member_id);
+                            let payload = momo_agent::channel_access_notification_realtime_payload(
+                                recipient_channel.clone(),
+                                notice,
+                            );
+                            momo_outbox::emit_outbox(
+                                &mut *conn,
+                                workspace_id,
+                                momo_outbox::OutboxKind::Broadcast,
+                                "publish",
+                                &payload,
+                                Some(notice.recipient_member_id),
+                            )
+                            .await?;
                         }
                     }
                     let Some(row) = momo_agent::find_owned_personal_agent_in_tx(

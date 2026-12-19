@@ -243,6 +243,7 @@ fn sealed_url_marker_never_appears_in_ciphertext_mask_debug_or_tracing_logs() {
         id: Uuid::from_u128(1),
         workspace_id: ws,
         format: SubscriptionFormat::Slack,
+        channel_scoped: false,
         url: None,
         url_sealed: Some(slack_sealed.clone()),
         url_masked: Some(slack_masked.clone()),

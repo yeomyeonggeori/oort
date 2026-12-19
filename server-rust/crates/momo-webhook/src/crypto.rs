@@ -125,6 +125,20 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(digest)
 }
 
+/// Streaming SHA-256 hex digest for bounded ingress body hashing.
+#[derive(Default)]
+pub struct BodyHasher(Sha256);
+
+impl BodyHasher {
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    pub fn finish_hex(self) -> String {
+        hex::encode(self.0.finalize())
+    }
+}
+
 /// The **outbound** delivery signature: `hex(HMAC-SHA256(secret, "<ts>." || body))`,
 /// sent as `X-Momo-Signature: v1=<hex>`.
 ///

@@ -6,14 +6,13 @@
 //!
 //! ## The three boundaries migration 033 and #6690 draw, restated here so a caller cannot miss them
 //!
-//! 1. **Scope is the workspace, limited to live public channels (#6690).**
-//!    `enqueue_event_subscription_delivery` selects `WHERE s.workspace_id = event_workspace_id`
-//!    with no per-channel filter on the subscription row, and gates every delivery through
-//!    `event_subscription_delivery_eligible` (public channel only — no private channels,
-//!    1:1 DMs, group DMs, archived channels, or connector-marked messages). The sender
-//!    re-checks the exact same DB predicate right before HTTP egress
-//!    ([`is_delivery_eligible`]). Nothing in this module accepts a channel selector; a
-//!    parameter that could not be honoured would be a lie.
+//! 1. **Scope is the workspace or selected live public channels (#6690, #7719).**
+//!    `enqueue_event_subscription_delivery` gates every delivery through
+//!    `event_subscription_delivery_eligible` (live public channel only — no private
+//!    channels, 1:1 DMs, group DMs, archived channels, or connector-marked messages)
+//!    and `event_subscription_scope_allows` (workspace or selected `channel_ids`).
+//!    The sender re-checks both DB predicates right before HTTP egress
+//!    ([`is_delivery_eligible`]).
 //! 2. **The payload leaves the workspace.** The mention and approval projections
 //!    carry `body` — the message text — to a third-party address. That is
 //!    ADR-0150 / #1204 territory and the reason [`record_delivery_audit`] exists.
@@ -29,9 +28,17 @@ use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+/// New opt-in channel-post event kind (#7720, ADR-0233 D2 · D3).
+pub const MESSAGE_CREATED_EVENT_KIND: &str = "message.created";
+
 /// The closed set `event_subscription_event_kinds_ck` accepts, in the order the
 /// panel offers them.
-pub const EVENT_KINDS: [&str; 3] = ["mention", "approval_request", "work.status_changed"];
+pub const EVENT_KINDS: [&str; 4] = [
+    "mention",
+    "approval_request",
+    "work.status_changed",
+    MESSAGE_CREATED_EVENT_KIND,
+];
 
 /// The closed set `event_subscription_format_ck` accepts (ADR-0233 D9 / #6714).
 pub const SUBSCRIPTION_FORMATS: [&str; 3] = ["oort", "slack", "discord"];
@@ -39,6 +46,26 @@ pub const SUBSCRIPTION_FORMATS: [&str; 3] = ["oort", "slack", "discord"];
 /// Closed `disabled_reason` written when Slack/Discord signals that the
 /// webhook endpoint no longer exists (`404`/`410`/`no_service` family).
 pub const DISABLED_REASON_DESTINATION_GONE: &str = "destination_gone";
+pub const MAX_SUBSCRIPTIONS_PER_WORKSPACE: i64 = 20;
+pub const MAX_SUBSCRIPTION_CHANNELS: usize = 20;
+
+pub fn channel_subscriptions_enabled() -> bool {
+    std::env::var("MOMO_EVENT_SUBSCRIPTION_CHANNEL_SCOPE_ENABLED")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+        == Some("true")
+}
+
+pub fn validated_channel_ids(raw: &[String]) -> Option<Vec<Uuid>> {
+    let mut ids: Vec<Uuid> = raw
+        .iter()
+        .map(|s| Uuid::parse_str(s).ok())
+        .collect::<Option<_>>()?;
+    ids.sort();
+    ids.dedup();
+    (!ids.is_empty() && ids.len() <= MAX_SUBSCRIPTION_CHANNELS).then_some(ids)
+}
 
 /// Outbound delivery format for an event subscription (ADR-0233 D9 / #6714).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -155,11 +182,13 @@ pub struct SubscriptionRow {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub format: SubscriptionFormat,
+    pub channel_ids: Vec<Uuid>,
     /// Plaintext URL for `oort` format; `None` for `slack`/`discord`.
     pub url: Option<String>,
     /// Masked host + last 4 chars for `slack`/`discord`; `None` for `oort`.
     pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
+    pub include_body: bool,
     pub enabled: bool,
     pub delivery_failure_count: i32,
     pub disabled_at: Option<DateTime<Utc>>,
@@ -171,6 +200,14 @@ pub struct SubscriptionRow {
 }
 
 impl SubscriptionRow {
+    pub fn scope(&self) -> &'static str {
+        if self.channel_ids.is_empty() {
+            "workspace"
+        } else {
+            "channels"
+        }
+    }
+
     /// Non-secret destination for API responses and display: the plaintext URL
     /// for `oort`, or `host/••••XXXX` for `slack`/`discord`.
     pub fn display_url(&self) -> String {
@@ -186,8 +223,8 @@ impl SubscriptionRow {
 
 /// The column list every management statement below returns, spelled once.
 /// Never selects `secret_ref` or `url_sealed`.
-const PROJECTION: &str = "id, workspace_id, format, url, url_masked, event_kinds, enabled, \
-     delivery_failure_count, disabled_at, disabled_reason, \
+const PROJECTION: &str = "id, workspace_id, format, channel_ids, url, url_masked, \
+     event_kinds, include_body, enabled, delivery_failure_count, disabled_at, disabled_reason, \
      created_by, updated_by, created_at, updated_at";
 
 fn decode_format(raw: &str) -> Result<SubscriptionFormat, sqlx::Error> {
@@ -205,9 +242,11 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
         id: row.try_get("id")?,
         workspace_id: row.try_get("workspace_id")?,
         format: decode_format(&raw_format)?,
+        channel_ids: row.try_get("channel_ids")?,
         url: row.try_get("url")?,
         url_masked: row.try_get("url_masked")?,
         event_kinds: row.try_get("event_kinds")?,
+        include_body: row.try_get("include_body")?,
         enabled: row.try_get("enabled")?,
         delivery_failure_count: row.try_get("delivery_failure_count")?,
         disabled_at: row.try_get("disabled_at")?,
@@ -217,6 +256,29 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
+}
+
+/// Look up an existing subscription's immutable format and envelope version
+/// inside a tenant transaction before running validation on `PUT`.
+pub async fn load_subscription_meta(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+) -> Result<Option<(SubscriptionFormat, String)>, DbError> {
+    let row = sqlx::query(
+        "SELECT format, envelope_version FROM event_subscription \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    let raw_format: String = row.try_get("format").map_err(DbError::from)?;
+    Ok(Some((
+        decode_format(&raw_format).map_err(DbError::from)?,
+        row.try_get("envelope_version").map_err(DbError::from)?,
+    )))
 }
 
 /// Look up an existing subscription's immutable format inside a tenant
@@ -237,6 +299,36 @@ pub async fn load_subscription_format(
         .map(decode_format)
         .transpose()
         .map_err(DbError::from)
+}
+
+pub async fn lock_and_count_subscriptions(
+    conn: &mut PgConnection,
+    ws: Uuid,
+) -> Result<i64, DbError> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('event-subscription-cap:' || $1::text, 0))",
+    )
+    .bind(ws)
+    .execute(&mut *conn)
+    .await?;
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM event_subscription WHERE workspace_id = $1",
+    )
+    .bind(ws)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+pub async fn all_channels_eligible(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    ids: &[Uuid],
+) -> Result<bool, DbError> {
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM unnest($2::uuid[]) AS c WHERE public.event_subscription_channel_eligible($1, c)",
+    )
+    .bind(ws).bind(ids).fetch_one(&mut *conn).await?;
+    Ok(n == ids.len() as i64)
 }
 
 /// Newest first — the ordering Swift promises and the panel renders.
@@ -271,7 +363,9 @@ pub async fn create_subscription(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     destination: SubscriptionDestination<'_>,
+    channel_ids: &[Uuid],
     event_kinds: &[String],
+    include_body: bool,
     enabled: bool,
     actor_member_id: Uuid,
 ) -> Result<SubscriptionRow, DbError> {
@@ -297,12 +391,12 @@ pub async fn create_subscription(
     };
     let row = sqlx::query(&format!(
         "INSERT INTO event_subscription \
-           (workspace_id, format, url, url_sealed, url_masked, secret_ref, \
-            event_kinds, enabled, disabled_at, disabled_reason, created_by, updated_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
-                 CASE WHEN $8 THEN NULL ELSE clock_timestamp() END, \
-                 CASE WHEN $8 THEN NULL ELSE 'disabled_by_admin' END, \
-                 $9, $9) \
+           (workspace_id, format, scope, channel_ids, url, url_sealed, url_masked, secret_ref, \
+            event_kinds, include_body, enabled, disabled_at, disabled_reason, created_by, updated_by) \
+         VALUES ($1, $2, CASE WHEN cardinality($11::uuid[]) = 0 THEN 'workspace' ELSE 'channels' END, $11, $3, $4, $5, $6, $7, $8, $9, \
+                 CASE WHEN $9 THEN NULL ELSE clock_timestamp() END, \
+                 CASE WHEN $9 THEN NULL ELSE 'disabled_by_admin' END, \
+                 $10, $10) \
          RETURNING {PROJECTION}"
     ))
     .bind(workspace_id)
@@ -312,8 +406,10 @@ pub async fn create_subscription(
     .bind(url_masked)
     .bind(secret_ref)
     .bind(event_kinds)
+    .bind(include_body)
     .bind(enabled)
     .bind(actor_member_id)
+    .bind(channel_ids)
     .fetch_one(&mut *conn)
     .await?;
     decode(&row).map_err(DbError::from)
@@ -334,10 +430,12 @@ pub async fn update_subscription(
     subscription_id: Uuid,
     expected_format: SubscriptionFormat,
     destination: Option<UpdateDestination<'_>>,
+    channel_ids: Option<&[Uuid]>,
     event_kinds: Option<&[String]>,
+    include_body: Option<bool>,
     enabled: Option<bool>,
     actor_member_id: Uuid,
-) -> Result<Option<SubscriptionRow>, DbError> {
+) -> Result<Option<(SubscriptionRow, bool)>, DbError> {
     let (url, url_sealed, url_masked) = match destination {
         None => (None, None, None),
         Some(UpdateDestination::Oort { url }) => {
@@ -352,24 +450,39 @@ pub async fn update_subscription(
             (None, Some(url_sealed), Some(url_masked))
         }
     };
+    let Some(previous_include_body): Option<bool> = sqlx::query_scalar(
+        "SELECT include_body FROM event_subscription \
+          WHERE workspace_id = $1 AND id = $2 AND format = $3 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .bind(expected_format.as_str())
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(None);
+    };
     let row = sqlx::query(&format!(
         "UPDATE event_subscription \
-            SET url = COALESCE($4, url), \
+            SET scope = CASE WHEN $11::uuid[] IS NULL THEN scope WHEN cardinality($11::uuid[]) = 0 THEN 'workspace' ELSE 'channels' END, \
+                channel_ids = COALESCE($11, channel_ids), \
+                url = COALESCE($4, url), \
                 url_sealed = COALESCE($5, url_sealed), \
                 url_masked = COALESCE($6, url_masked), \
                 event_kinds = COALESCE($7, event_kinds), \
-                enabled = COALESCE($8, enabled), \
+                include_body = COALESCE($8, include_body), \
+                enabled = COALESCE($9, enabled), \
                 delivery_failure_count = CASE \
-                  WHEN $8 IS TRUE THEN 0 ELSE delivery_failure_count END, \
+                  WHEN $9 IS TRUE THEN 0 ELSE delivery_failure_count END, \
                 disabled_at = CASE \
-                  WHEN $8 IS TRUE THEN NULL \
-                  WHEN $8 IS FALSE THEN COALESCE(disabled_at, clock_timestamp()) \
+                  WHEN $9 IS TRUE THEN NULL \
+                  WHEN $9 IS FALSE THEN COALESCE(disabled_at, clock_timestamp()) \
                   ELSE disabled_at END, \
                 disabled_reason = CASE \
-                  WHEN $8 IS TRUE THEN NULL \
-                  WHEN $8 IS FALSE THEN 'disabled_by_admin' \
+                  WHEN $9 IS TRUE THEN NULL \
+                  WHEN $9 IS FALSE THEN 'disabled_by_admin' \
                   ELSE disabled_reason END, \
-                updated_by = $9, \
+                updated_by = $10, \
                 updated_at = clock_timestamp() \
           WHERE workspace_id = $1 AND id = $2 AND format = $3 \
         RETURNING {PROJECTION}"
@@ -381,11 +494,17 @@ pub async fn update_subscription(
     .bind(url_sealed)
     .bind(url_masked)
     .bind(event_kinds)
+    .bind(include_body)
     .bind(enabled)
     .bind(actor_member_id)
+    .bind(channel_ids)
     .fetch_optional(&mut *conn)
     .await?;
-    row.as_ref().map(decode).transpose().map_err(DbError::from)
+    row.as_ref()
+        .map(decode)
+        .transpose()
+        .map(|opt| opt.map(|updated| (updated, previous_include_body)))
+        .map_err(DbError::from)
 }
 
 /// Delete, returning the snapshot the response and the audit row both describe.
@@ -431,6 +550,7 @@ pub struct DeliveryTarget {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub format: SubscriptionFormat,
+    pub channel_scoped: bool,
     pub url: Option<String>,
     pub url_sealed: Option<Vec<u8>>,
     pub url_masked: Option<String>,
@@ -444,6 +564,7 @@ impl std::fmt::Debug for DeliveryTarget {
             .field("id", &self.id)
             .field("workspace_id", &self.workspace_id)
             .field("format", &self.format)
+            .field("channel_scoped", &self.channel_scoped)
             .field("url_masked", &self.url_masked)
             .field("has_url", &self.url.is_some())
             .field("has_url_sealed", &self.url_sealed.is_some())
@@ -460,6 +581,7 @@ pub enum DeliveryEventKind {
     Mention,
     ApprovalRequest,
     WorkStatusChanged,
+    MessageCreated,
 }
 
 impl DeliveryEventKind {
@@ -468,6 +590,7 @@ impl DeliveryEventKind {
             "mention" => Some(Self::Mention),
             "approval_request" => Some(Self::ApprovalRequest),
             "work.status_changed" => Some(Self::WorkStatusChanged),
+            "message.created" => Some(Self::MessageCreated),
             _ => None,
         }
     }
@@ -477,6 +600,7 @@ impl DeliveryEventKind {
             Self::Mention => "mention",
             Self::ApprovalRequest => "approval_request",
             Self::WorkStatusChanged => "work.status_changed",
+            Self::MessageCreated => "message.created",
         }
     }
 }
@@ -574,7 +698,9 @@ pub fn extract_delivery_event_scope(
     let channel_id = parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
 
     let message_id = match event_kind {
-        DeliveryEventKind::Mention | DeliveryEventKind::ApprovalRequest => {
+        DeliveryEventKind::Mention
+        | DeliveryEventKind::ApprovalRequest
+        | DeliveryEventKind::MessageCreated => {
             let msg_id = parse_uuid_field(data_obj, "message_id", "missing or invalid message_id")?;
             if msg_id != event_id {
                 return Err(DeliveryScopeRejection::InvalidScope(
@@ -636,15 +762,18 @@ pub fn extract_delivery_event_scope(
 pub async fn is_delivery_eligible(
     conn: &mut PgConnection,
     scope: &DeliveryEventScope,
+    subscription_id: Uuid,
 ) -> Result<bool, DbError> {
     let eligible: bool = sqlx::query_scalar(
-        "SELECT public.event_subscription_delivery_eligible($1, $2, $3, $4, $5)",
+        "SELECT public.event_subscription_delivery_eligible($1, $2, $3, $4, $5) \
+            AND public.event_subscription_scope_allows($1, $6, $4)",
     )
     .bind(scope.workspace_id)
     .bind(scope.event_kind.as_str())
     .bind(scope.event_id)
     .bind(scope.channel_id)
     .bind(scope.message_id)
+    .bind(subscription_id)
     .fetch_one(&mut *conn)
     .await?;
     Ok(eligible)
@@ -662,17 +791,18 @@ pub async fn load_delivery_target(
     // Resolve service identities from tenant-owned relations, never caller props.
     // The notifier enqueue trigger needs no additional access to those tables.
     let row = sqlx::query(
-        "SELECT s.id, s.workspace_id, s.format, s.url, s.url_sealed, s.url_masked, s.secret_ref, s.enabled,
+        "SELECT s.id, s.workspace_id, s.format, (s.scope = 'channels') AS channel_scoped, s.url, s.url_sealed, s.url_masked, s.secret_ref, s.enabled,
            CASE WHEN s.envelope_version = 'v1' AND s.format = 'oort' THEN jsonb_build_object(
              'actor', jsonb_build_object('member_id', m.id, 'kind',
                CASE WHEN w.id IS NOT NULL OR g.author_member_id IS NOT NULL THEN 'service'
                     WHEN m.kind IN ('human','agent') THEN m.kind::text ELSE 'service' END),
              'origin', CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('kind','webhook','address_id',w.id)
                WHEN g.author_member_id IS NOT NULL THEN jsonb_build_object('kind','github',
-                 'address_id',msg.props->>'github_installation_id') END) END AS context
+                 'address_id',msg.props->>'github_installation_id') END,
+             'message_body', CASE WHEN s.include_body AND $3 = 'message.created' THEN msg.body END) END AS context
          FROM event_subscription s
          LEFT JOIN message msg ON msg.workspace_id = s.workspace_id AND msg.id = $2
-             AND $3::text IN ('mention','approval_request')
+             AND $3::text IN ('mention','approval_request','message.created')
          LEFT JOIN work_session ws ON ws.workspace_id = s.workspace_id AND ws.id = $2
              AND $3 = 'work.status_changed'
          LEFT JOIN member m ON m.workspace_id = s.workspace_id AND m.id = COALESCE(msg.author_member_id,ws.member_id)
@@ -693,6 +823,7 @@ pub async fn load_delivery_target(
         id: row.try_get("id").map_err(DbError::from)?,
         workspace_id: row.try_get("workspace_id").map_err(DbError::from)?,
         format: decode_format(&raw_format).map_err(DbError::from)?,
+        channel_scoped: row.try_get("channel_scoped").map_err(DbError::from)?,
         url: row.try_get("url").map_err(DbError::from)?,
         url_sealed: row.try_get("url_sealed").map_err(DbError::from)?,
         url_masked: row.try_get("url_masked").map_err(DbError::from)?,
@@ -824,11 +955,13 @@ mod tests {
         assert_eq!(
             validated_kinds(&[
                 "work.status_changed".into(),
+                "message.created".into(),
                 "mention".into(),
                 "mention".into()
             ]),
             Some(vec![
                 "mention".to_string(),
+                "message.created".to_string(),
                 "work.status_changed".to_string()
             ])
         );
@@ -887,6 +1020,7 @@ mod tests {
             id: Uuid::from_u128(1),
             workspace_id: Uuid::from_u128(2),
             format: SubscriptionFormat::Slack,
+            channel_scoped: false,
             url: Some(marker_url.to_string()),
             url_sealed: Some(marker_url.as_bytes().to_vec()),
             url_masked: Some("hooks.slack.com/••••9999".to_string()),
@@ -991,6 +1125,24 @@ mod tests {
                 event_id: sess,
                 channel_id: ch,
                 message_id: None,
+            })
+        );
+
+        let created = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": msg.to_string(),
+            "kind": "message.created",
+            "workspace_id": ws.to_string(),
+            "data": { "message_id": msg.to_string(), "channel_id": ch.to_string(), "seq": 7 }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&created, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::MessageCreated,
+                event_id: msg,
+                channel_id: ch,
+                message_id: Some(msg),
             })
         );
     }
@@ -1122,5 +1274,20 @@ mod tests {
                 "expected ConnectorMarkedPayload for key={key}"
             );
         }
+    }
+
+    #[test]
+    fn validated_channel_ids_sorts_dedups_and_bounds() {
+        let (a, b) = (Uuid::from_u128(2), Uuid::from_u128(1));
+        assert_eq!(
+            validated_channel_ids(&[a.to_string(), b.to_string(), a.to_string()]),
+            Some(vec![b, a])
+        );
+        assert_eq!(validated_channel_ids(&[]), None);
+        assert_eq!(validated_channel_ids(&["bad".into()]), None);
+        let over: Vec<String> = (1..=21u128)
+            .map(|n| Uuid::from_u128(n).to_string())
+            .collect();
+        assert_eq!(validated_channel_ids(&over), None);
     }
 }

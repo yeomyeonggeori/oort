@@ -35,16 +35,17 @@ use momo_messaging::begin_preview_snapshot;
 use momo_webhook::{
     channel_accepts_installation_by, create_installation, list_installations_visible_to,
     load_installation_for_update, load_readable_raw_payload_in_tx, normalized_label, receive_url,
-    revoke_installation, rotate_installation_secret, validated_overlap_seconds, InstallationRow,
-    NewInstallation, StoredRawPayload, WebhookMode,
+    revoke_installation, rotate_installation_secret, update_installation_controls,
+    validated_overlap_seconds, IngressStatus, InstallationRow, NewInstallation, StoredRawPayload,
+    WebhookMode,
 };
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
-    CreateWebhookRequest, RotateWebhookRequest, WebhookInstallationDto,
+    CreateWebhookRequest, RotateWebhookRequest, UpdateWebhookRequest, WebhookInstallationDto,
     WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookRevokeResponse,
-    WebhookSecretResponse,
+    WebhookSecretResponse, WebhookUpdateResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -65,6 +66,8 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         mode: row.mode,
         label: row.label,
         status: row.status,
+        ingress_status: row.ingress_status.as_db_label().to_string(),
+        automation_paused: row.automation_paused,
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -367,6 +370,82 @@ pub async fn revoke(
     }))
 }
 
+pub async fn update(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, installation)): Path<(String, String)>,
+    Json(request): Json<UpdateWebhookRequest>,
+) -> Result<Json<WebhookUpdateResponse>, ApiError> {
+    require_human(&principal, "human workspace admin required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let installation_id = path_uuid(&installation, "invalid installation id")?;
+    let member_id = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+
+    let target_status = match request.ingress_status.as_deref() {
+        Some("active") => Some(IngressStatus::Active),
+        Some("paused") => Some(IngressStatus::Paused),
+        Some(_) => {
+            return Err(ApiError::bad_request(
+                "ingressStatus must be active or paused",
+            ))
+        }
+        None => None,
+    };
+    let target_auto = request.automation_paused;
+    if target_status.is_none() && target_auto.is_none() {
+        return Err(ApiError::bad_request(
+            "at least one setting must be provided",
+        ));
+    }
+
+    let outcome: DbRejectable<InstallationRow> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(row) =
+                    load_installation_for_update(conn, workspace_id, installation_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                };
+                if !channel_accepts_installation_by(conn, workspace_id, row.channel_id, member_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
+                if !row.is_active() || row.ingress_status == IngressStatus::Revoked {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "webhook installation is revoked",
+                    )));
+                }
+                let next_status = target_status.unwrap_or(row.ingress_status);
+                let next_auto = target_auto.unwrap_or(row.automation_paused);
+                if next_status == row.ingress_status && next_auto == row.automation_paused {
+                    return Ok(Ok(row));
+                }
+                Ok(Ok(update_installation_controls(
+                    conn,
+                    workspace_id,
+                    &row,
+                    next_status,
+                    next_auto,
+                    member_id,
+                    via_token,
+                )
+                .await?))
+            })
+        })
+        .await;
+
+    let row = settle_db("webhooks.update", outcome)?;
+    Ok(Json(WebhookUpdateResponse {
+        installation: installation_dto(row),
+    }))
+}
+
 /// `GET /v1/workspaces/{ws}/messages/{id}/webhook-payload` (#6711).
 ///
 /// Returns the redacted raw JSON payload stored for a `raw_json` webhook
@@ -500,6 +579,8 @@ mod tests {
             mode: "native".into(),
             label: "CI".into(),
             status: "active".into(),
+            ingress_status: "active".into(),
+            automation_paused: false,
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -522,6 +603,8 @@ mod tests {
             );
         }
         assert_eq!(row["authorMemberId"], Uuid::from_u128(4).to_string());
+        assert_eq!(row["ingressStatus"], "active");
+        assert_eq!(row["automationPaused"], false);
         assert_eq!(row["createdAtMs"], 1);
     }
 
@@ -607,5 +690,19 @@ mod tests {
             "no-store"
         );
         assert_eq!(response.headers().get(header::PRAGMA).unwrap(), "no-cache");
+    }
+
+    #[test]
+    fn update_request_accepts_controls_and_rejects_unknown_fields() {
+        let ok: UpdateWebhookRequest =
+            serde_json::from_str(r#"{"ingressStatus":"paused","automationPaused":true}"#)
+                .expect("valid controls");
+        assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
+        assert_eq!(ok.automation_paused, Some(true));
+        assert!(
+            serde_json::from_str::<UpdateWebhookRequest>(r#"{"ingressStatus":"paused","extra":1}"#)
+                .is_err(),
+            "unknown fields must be rejected"
+        );
     }
 }

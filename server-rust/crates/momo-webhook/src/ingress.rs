@@ -20,6 +20,8 @@ pub struct IngressTarget {
     pub author_member_id: Uuid,
     pub label: String,
     pub mode: WebhookMode,
+    pub ingress_status: IngressStatus,
+    pub automation_paused: bool,
     /// Native only. `None` on URL-token paths (`slack_compatible`, `raw_json`),
     /// where the URL token is the credential and there is no HMAC secret.
     pub secret_ref: Option<String>,
@@ -43,7 +45,8 @@ pub async fn load_native_ingress(
     key_id: Uuid,
 ) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
-        "SELECT wi.channel_id, wi.author_member_id, wi.label, wsk.secret_ref \
+        "SELECT wi.channel_id, wi.author_member_id, wi.label, \
+                wi.ingress_status, wi.automation_paused, wsk.secret_ref \
            FROM webhook_installation wi \
            JOIN webhook_secret_key wsk \
              ON wsk.workspace_id = wi.workspace_id \
@@ -67,12 +70,15 @@ pub async fn load_native_ingress(
     let Some(row) = row else {
         return Ok(None);
     };
+    let ingress_status_raw: String = row.try_get("ingress_status")?;
     Ok(Some(IngressTarget {
         installation_id,
         channel_id: row.try_get("channel_id")?,
         author_member_id: row.try_get("author_member_id")?,
         label: row.try_get("label")?,
         mode: WebhookMode::Native,
+        ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
+        automation_paused: row.try_get("automation_paused")?,
         secret_ref: Some(row.try_get("secret_ref")?),
     }))
 }
@@ -86,7 +92,8 @@ pub async fn load_url_token_ingress(
     token_hash: &str,
 ) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
-        "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode \
+        "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode, \
+                wi.ingress_status, wi.automation_paused \
            FROM webhook_secret_key wsk \
            JOIN webhook_installation wi \
              ON wi.workspace_id = wsk.workspace_id \
@@ -112,12 +119,15 @@ pub async fn load_url_token_ingress(
     let Some(mode) = WebhookMode::parse(&mode_raw).filter(|m| m.is_url_token_mode()) else {
         return Ok(None);
     };
+    let ingress_status_raw: String = row.try_get("ingress_status")?;
     Ok(Some(IngressTarget {
         installation_id: row.try_get("id")?,
         channel_id: row.try_get("channel_id")?,
         author_member_id: row.try_get("author_member_id")?,
         label: row.try_get("label")?,
         mode,
+        ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
+        automation_paused: row.try_get("automation_paused")?,
         secret_ref: None,
     }))
 }
@@ -296,6 +306,25 @@ pub enum IngressStatus {
     Active,
     Paused,
     Revoked,
+}
+
+impl IngressStatus {
+    pub fn as_db_label(self) -> &'static str {
+        match self {
+            IngressStatus::Active => "active",
+            IngressStatus::Paused => "paused",
+            IngressStatus::Revoked => "revoked",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "active" => Some(IngressStatus::Active),
+            "paused" => Some(IngressStatus::Paused),
+            "revoked" => Some(IngressStatus::Revoked),
+            _ => None,
+        }
+    }
 }
 
 /// How far an address may automate (ADR-0235 D2). Only the decision input;

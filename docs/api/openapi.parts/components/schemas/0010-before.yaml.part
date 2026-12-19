@@ -3922,7 +3922,7 @@
         tier: {$ref: "#/components/schemas/ChannelReadTier"}
         grantSource:
           type: string
-          enum: [legacy_team_migration, direct_channel_add]
+          enum: [legacy_team_migration, direct_channel_add, access_request]
         approvedByMemberId: {type: string, format: uuid, nullable: true}
         approvedAtMs: {type: integer, format: int64}
         revokedByMemberId: {type: string, format: uuid, nullable: true}
@@ -3965,6 +3965,152 @@
             - $ref: "#/components/schemas/ChannelReadGrant"
             - nullable: true
               enum: [null]
+
+    CreateChannelAccessRequestBody:
+      type: object
+      required: [requestedTier]
+      additionalProperties: false
+      properties:
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        runId:
+          type: string
+          format: uuid
+
+    DecideChannelAccessRequestBody:
+      type: object
+      required: [approve]
+      additionalProperties: false
+      properties:
+        approve: {type: boolean}
+
+    ChannelAccessRequest:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - agentMemberId
+        - agentDisplayName
+        - agentHandle
+        - ownerMemberId
+        - ownerDisplayName
+        - executionPlace
+        - requestedTier
+        - ownerIsChannelMember
+        - requesterKind
+        - requestedByMemberId
+        - status
+        - decidedByMemberId
+        - decidedAtMs
+        - approvedGrantId
+        - decidedAsFallback
+        - decisionMode
+        - createdAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        agentDisplayName: {type: string}
+        agentHandle: {type: string}
+        ownerMemberId: {type: string, format: uuid, nullable: true}
+        ownerDisplayName: {type: string, nullable: true}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        channelId: {type: string, format: uuid}
+        channelName: {type: string}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        ownerIsChannelMember: {type: boolean}
+        requesterKind:
+          type: string
+          enum: [human, agent]
+        requestedByMemberId: {type: string, format: uuid}
+        cardMessageId: {type: string, format: uuid}
+        status:
+          type: string
+          enum: [pending, approved, declined]
+        decidedByMemberId: {type: string, format: uuid, nullable: true}
+        decidedAtMs: {type: integer, format: int64, nullable: true}
+        approvedGrantId: {type: string, format: uuid, nullable: true}
+        decidedAsFallback: {type: boolean}
+        decisionMode:
+          type: string
+          enum: [in_channel, out_of_channel_fallback]
+        createdAtMs: {type: integer, format: int64}
+
+    ChannelAccessGrantSummary:
+      type: object
+      required: [id, agentMemberId, tier, grantSource, approvedByMemberId, approvedAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add, access_request]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+
+    CreateChannelAccessRequestResponse:
+      type: object
+      required: [created, request]
+      additionalProperties: false
+      properties:
+        created: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    ChannelAccessRequestResponse:
+      type: object
+      required: [request]
+      additionalProperties: false
+      properties:
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    DecideChannelAccessRequestResponse:
+      type: object
+      required: [changed, request]
+      additionalProperties: false
+      properties:
+        changed: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+        grant: {$ref: "#/components/schemas/ChannelAccessGrantSummary"}
+
+    ChannelAccessNotification:
+      type: object
+      required: [id, kind, agentMemberId, summaryLine, createdAtMs, readAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [fallback_decision_needed, execution_place_moved_outside]
+        agentMemberId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        grantId: {type: string, format: uuid}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelAccessNotificationListResponse:
+      type: object
+      required: [notifications]
+      additionalProperties: false
+      properties:
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelAccessNotification"}
 
     ChannelMembershipResponse:
       type: object
@@ -5236,7 +5382,7 @@
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
@@ -11537,23 +11683,30 @@
 
     EventSubscriptionKind:
       type: string
-      enum: [mention, approval_request, work.status_changed]
+      enum: [mention, approval_request, work.status_changed, message.created]
 
     EventSubscriptionFormat:
       type: string
       enum: [oort, slack, discord]
       default: oort
 
+    EventSubscriptionScope:
+      type: string
+      enum: [workspace, channels]
+      default: workspace
+
     EventSubscription:
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, format, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, scope, channelIds, url, eventKinds, includeBody, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
         url:
           type: string
           maxLength: 2048
@@ -11569,9 +11722,13 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody:
+          type: boolean
+          default: false
+          description: Include message body on opt-in event kinds such as message.created (default false).
         enabled: {type: boolean}
         deliveryFailureCount: {type: integer, minimum: 0}
         disabledAtMs: {type: integer, format: int64}
@@ -11592,11 +11749,14 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody: {type: boolean, default: false}
         enabled: {type: boolean, default: true}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     UpdateEventSubscriptionRequest:
       type: object
@@ -11606,10 +11766,13 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody: {type: boolean}
         enabled: {type: boolean}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     EventSubscriptionDelivery:
       type: object

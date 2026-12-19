@@ -1108,6 +1108,56 @@ pub struct FileCollectionListResponse {
     pub total_items: i64,
 }
 
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Response body for `GET` and `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy`
+/// (ADR-0231 D2 · D4 · D5 · D7, #7679).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFilePolicyResponse {
+    pub channel_id: String,
+    pub export_scope: String,
+    pub content_read_ceiling: String,
+    pub is_confidential: bool,
+    pub organize_mode: String,
+    pub organizer_agent_member_id: Option<String>,
+    pub new_attachment_metadata_read: bool,
+    pub allow_exception_requests: bool,
+    pub weekly_digest_enabled: bool,
+    pub revision: i64,
+    pub updated_by_member_id: Option<String>,
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Strict request body for `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy` (#7679).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateChannelFilePolicyRequest {
+    pub expected_revision: i64,
+    #[serde(default)]
+    pub export_scope: Option<String>,
+    #[serde(default)]
+    pub content_read_ceiling: Option<String>,
+    #[serde(default)]
+    pub is_confidential: Option<bool>,
+    #[serde(default)]
+    pub organize_mode: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub organizer_agent_member_id: Option<Option<String>>,
+    #[serde(default)]
+    pub new_attachment_metadata_read: Option<bool>,
+    #[serde(default)]
+    pub allow_exception_requests: Option<bool>,
+    #[serde(default)]
+    pub weekly_digest_enabled: Option<bool>,
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` request body (Swift
 /// `EditMessageRequest`, `DTOs.swift:180-182`).
 ///
@@ -7338,6 +7388,10 @@ pub struct WebhookInstallationDto {
     pub label: String,
     /// `active` | `revoked`.
     pub status: String,
+    /// `active` | `paused` | `revoked` (ADR-0115 증보 1 · ADR-0235 D2).
+    pub ingress_status: String,
+    /// `false` | `true` (ADR-0235 D2 · D9).
+    pub automation_paused: bool,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7362,6 +7416,21 @@ pub struct CreateWebhookRequest {
 pub struct RotateWebhookRequest {
     #[serde(default)]
     pub overlap_seconds: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWebhookRequest {
+    #[serde(default)]
+    pub ingress_status: Option<String>,
+    #[serde(default)]
+    pub automation_paused: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookUpdateResponse {
+    pub installation: WebhookInstallationDto,
 }
 
 /// The one-time reveal, from create (201) and rotate (200).
@@ -7429,10 +7498,13 @@ pub struct EventSubscriptionDto {
     pub id: String,
     pub workspace_id: String,
     pub format: &'static str,
+    pub scope: &'static str,
+    pub channel_ids: Vec<String>,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
+    pub include_body: bool,
     pub enabled: bool,
     pub delivery_failure_count: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -7480,9 +7552,15 @@ pub struct CreateEventSubscriptionRequest {
     pub url: String,
     pub event_kinds: Vec<String>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
     #[serde(default)]
     pub format: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7500,12 +7578,23 @@ pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
     pub event_kinds: Option<Vec<String>>,
     #[serde(default)]
+    pub include_body: Option<bool>,
+    #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
 }
 
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
-        self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+        self.url.is_none()
+            && self.event_kinds.is_none()
+            && self.include_body.is_none()
+            && self.enabled.is_none()
+            && self.scope.is_none()
+            && self.channel_ids.is_none()
     }
 }
 
@@ -7595,8 +7684,11 @@ impl std::fmt::Debug for CreateEventSubscriptionRequest {
         f.debug_struct("CreateEventSubscriptionRequest")
             .field("url", &REDACTED_SUBSCRIPTION_URL)
             .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
             .field("enabled", &self.enabled)
             .field("format", &self.format)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
             .finish()
     }
 }
@@ -7606,7 +7698,10 @@ impl std::fmt::Debug for UpdateEventSubscriptionRequest {
         f.debug_struct("UpdateEventSubscriptionRequest")
             .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
             .field("event_kinds", &self.event_kinds)
+            .field("include_body", &self.include_body)
             .field("enabled", &self.enabled)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
             .finish()
     }
 }

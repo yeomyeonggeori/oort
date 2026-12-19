@@ -165,6 +165,18 @@ impl AgentExecutionPlace {
             Self::ExternalConnection => "external_connection",
         }
     }
+
+    /// True when the agent executes outside the oort server (owner's local
+    /// machine or an external connection, ADR-0229 R24).
+    pub const fn is_outside_server(self) -> bool {
+        matches!(self, Self::LocalMachine | Self::ExternalConnection)
+    }
+
+    /// True when the agent executes inside the oort server (`same_server`,
+    /// `shared_runner`, or `dedicated_runner`).
+    pub const fn is_inside_server(self) -> bool {
+        !self.is_outside_server()
+    }
 }
 
 /// Where model authentication credentials live (ADR-0228 D1 「인증 위치」).
@@ -683,18 +695,19 @@ pub async fn is_active_non_guest_human_in_tx(
         .is_some_and(MemberQualificationFacts::is_active_non_guest_human))
 }
 
-/// Use-time resolution of a team agent's active co-managing owner (#6521).
-///
-/// Re-verifies at read/authorization time that the agent is `Classified` +
-/// `Team` and that `agent.co_managing_owner_id` currently qualifies as an
-/// active, non-deleted, non-guest human workspace member. Returns `Ok(None)`
-/// for suspended, deleted/withdrawn, guest, or agent members, or for `Pending`
-/// / `Personal` agents.
-pub async fn active_co_managing_owner_in_tx(
+/// Raw classification + co-managing-owner qualification row for one agent.
+struct StoredCoManagingOwnerRow {
+    classification_status: AgentClassificationStatus,
+    classification: Option<AgentClassification>,
+    co_managing_owner_id: Option<Uuid>,
+    qualification: Option<MemberQualificationFacts>,
+}
+
+async fn load_co_managing_owner_row_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
-) -> Result<Option<Uuid>, DbError> {
+) -> Result<Option<StoredCoManagingOwnerRow>, DbError> {
     let row = sqlx::query(
         "SELECT a.classification, a.classification_status, a.co_managing_owner_id, \
                 (cm.kind = 'human') AS cm_is_human, \
@@ -719,12 +732,9 @@ pub async fn active_co_managing_owner_in_tx(
     };
     let stored_classification: Option<String> = row.try_get("classification")?;
     let stored_status: String = row.try_get("classification_status")?;
-    let (classification, status) =
+    let (classification, classification_status) =
         parse_stored_classification(stored_classification.as_deref(), &stored_status);
-    let co_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
-    let Some(co_id) = co_id else {
-        return Ok(None);
-    };
+    let co_managing_owner_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
     let is_human: Option<bool> = row.try_get("cm_is_human")?;
     let is_active: Option<bool> = row.try_get("cm_is_active")?;
     let is_not_deleted: Option<bool> = row.try_get("cm_is_not_deleted")?;
@@ -738,10 +748,119 @@ pub async fn active_co_managing_owner_in_tx(
         }),
         _ => None,
     };
-    Ok(
-        co_managing_owner_authorizes(status, classification, Some(co_id), co_id, qualification)
-            .then_some(co_id),
+    Ok(Some(StoredCoManagingOwnerRow {
+        classification_status,
+        classification,
+        co_managing_owner_id,
+        qualification,
+    }))
+}
+
+/// Use-time resolution of a team agent's active co-managing owner (#6521).
+///
+/// Re-verifies at read/authorization time that the agent is `Classified` +
+/// `Team` and that `agent.co_managing_owner_id` currently qualifies as an
+/// active, non-deleted, non-guest human workspace member. Returns `Ok(None)`
+/// for suspended, deleted/withdrawn, guest, or agent members, or for `Pending`
+/// / `Personal` agents.
+pub async fn active_co_managing_owner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    let Some(row) = load_co_managing_owner_row_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(None);
+    };
+    let Some(co_id) = row.co_managing_owner_id else {
+        return Ok(None);
+    };
+    Ok(co_managing_owner_authorizes(
+        row.classification_status,
+        row.classification,
+        Some(co_id),
+        co_id,
+        row.qualification,
     )
+    .then_some(co_id))
+}
+
+/// Recipient resolution for a team-agent profile change owner notice
+/// (#7681 · ADR-0186 증보 v11 Q2 · ADR-0229 R10 · D3).
+///
+/// Always keyed on `agent.co_managing_owner_id` with [`co_managing_owner_authorizes`] —
+/// never falls back to `owner_human_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamCoOwnerNoticeResolution {
+    /// Target is not a settled `Classified + Team` agent.
+    NotTeam,
+    /// Acting editor is the team agent's active co-managing owner (0 self-notices).
+    SelfAction { co_owner_member_id: Uuid },
+    /// Team agent has no active non-guest human co-managing owner (empty,
+    /// transferred, departed, suspended, or guest).
+    NoActiveCoOwner { recorded_co_owner_id: Option<Uuid> },
+    /// Active non-guest human co-managing owner distinct from `actor_member_id`.
+    Notify { recipient_member_id: Uuid },
+}
+
+/// Pure recipient verdict for a team-agent profile change notification (#7681).
+pub fn decide_team_co_owner_notice_recipient(
+    classification_status: AgentClassificationStatus,
+    classification: Option<AgentClassification>,
+    co_managing_owner_id: Option<Uuid>,
+    co_owner_qualification: Option<MemberQualificationFacts>,
+    actor_member_id: Uuid,
+) -> TeamCoOwnerNoticeResolution {
+    if classification_status != AgentClassificationStatus::Classified
+        || classification != Some(AgentClassification::Team)
+    {
+        return TeamCoOwnerNoticeResolution::NotTeam;
+    }
+    let Some(co_id) = co_managing_owner_id else {
+        return TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+            recorded_co_owner_id: None,
+        };
+    };
+    if !co_managing_owner_authorizes(
+        classification_status,
+        classification,
+        Some(co_id),
+        co_id,
+        co_owner_qualification,
+    ) {
+        return TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+            recorded_co_owner_id: Some(co_id),
+        };
+    }
+    if co_id == actor_member_id {
+        return TeamCoOwnerNoticeResolution::SelfAction {
+            co_owner_member_id: co_id,
+        };
+    }
+    TeamCoOwnerNoticeResolution::Notify {
+        recipient_member_id: co_id,
+    }
+}
+
+/// Resolve the team-agent profile change notice recipient inside the mutation
+/// transaction using `agent.co_managing_owner_id` + [`co_managing_owner_authorizes`].
+pub async fn resolve_team_co_owner_notice_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<TeamCoOwnerNoticeResolution, DbError> {
+    let Some(row) = load_co_managing_owner_row_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(TeamCoOwnerNoticeResolution::NotTeam);
+    };
+    Ok(decide_team_co_owner_notice_recipient(
+        row.classification_status,
+        row.classification,
+        row.co_managing_owner_id,
+        row.qualification,
+        actor_member_id,
+    ))
 }
 
 /// Use-time authorization check: returns `true` only when `actor_member_id` is
@@ -3732,6 +3851,118 @@ mod tests {
                 evidence: ClassificationEvidence::LegacyCohostedHermes,
                 team_co_owner: None,
             }
+        );
+    }
+
+    #[test]
+    fn team_co_owner_notice_recipient_uses_co_managing_owner_authorizes_only() {
+        let admin = Uuid::from_u128(0x101);
+        let co_owner = Uuid::from_u128(0x102);
+
+        let qual = |role: Option<RegistrationCallerRole>,
+                    is_human: bool,
+                    is_active: bool,
+                    is_not_deleted: bool| {
+            Some(MemberQualificationFacts {
+                is_human,
+                is_active,
+                is_not_deleted,
+                role,
+            })
+        };
+        let active_member = qual(Some(RegistrationCallerRole::Member), true, true, true);
+        let active_admin = qual(Some(RegistrationCallerRole::Admin), true, true, true);
+        let guest = qual(Some(RegistrationCallerRole::Guest), true, true, true);
+        let departed = qual(None, true, false, false);
+        let suspended = qual(Some(RegistrationCallerRole::Member), true, false, true);
+        let bot = qual(Some(RegistrationCallerRole::Member), false, true, true);
+
+        // Positive: distinct active non-guest human co-owner is notified.
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                Some(co_owner),
+                active_member,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::Notify {
+                recipient_member_id: co_owner,
+            }
+        );
+        // Self-action (admin who is co-owner, or member co-owner editing directly) -> 0 notices.
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                Some(admin),
+                active_admin,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::SelfAction {
+                co_owner_member_id: admin,
+            }
+        );
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                Some(co_owner),
+                active_member,
+                co_owner,
+            ),
+            TeamCoOwnerNoticeResolution::SelfAction {
+                co_owner_member_id: co_owner,
+            }
+        );
+        // Absent / transferred co-owner (None).
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Team),
+                None,
+                None,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+                recorded_co_owner_id: None,
+            }
+        );
+        // Disqualified co-owner (guest / departed / suspended / non-human / missing membership).
+        for bad_qual in [guest, departed, suspended, bot, None] {
+            assert_eq!(
+                decide_team_co_owner_notice_recipient(
+                    AgentClassificationStatus::Classified,
+                    Some(AgentClassification::Team),
+                    Some(co_owner),
+                    bad_qual,
+                    admin,
+                ),
+                TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+                    recorded_co_owner_id: Some(co_owner),
+                }
+            );
+        }
+        // Non-team agents (Personal or Pending) are never routed through the team branch.
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Personal),
+                Some(co_owner),
+                active_member,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::NotTeam
+        );
+        assert_eq!(
+            decide_team_co_owner_notice_recipient(
+                AgentClassificationStatus::Pending,
+                None,
+                None,
+                None,
+                admin,
+            ),
+            TeamCoOwnerNoticeResolution::NotTeam
         );
     }
 }

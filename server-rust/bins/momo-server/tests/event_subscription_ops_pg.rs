@@ -1058,3 +1058,317 @@ async fn redelivery_is_capped_per_subscription_and_other_subscriptions_keep_thei
     );
     settle_leftover_deliveries(&su, fx.workspace).await;
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #7719 migration"]
+async fn channel_scope_validation_auth_switch_and_workspace_cap() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let other_ws = seed(&su).await;
+    let http = reqwest::Client::new();
+    let mut chs = Vec::new();
+    for (ws, owner_id, kind, dm_key, archived) in [
+        (fx.workspace, fx.owner, "public", None, false),
+        (fx.workspace, fx.owner, "public", None, false),
+        (fx.workspace, fx.owner, "private", None, false),
+        (
+            fx.workspace,
+            fx.owner,
+            "dm",
+            Some(format!("dm:{}", Uuid::new_v4())),
+            false,
+        ),
+        (
+            fx.workspace,
+            fx.owner,
+            "dm",
+            Some(format!("group:{}", Uuid::new_v4())),
+            false,
+        ),
+        (fx.workspace, fx.owner, "public", None, true),
+        (other_ws.workspace, other_ws.owner, "public", None, false),
+    ] {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO channel (id,workspace_id,kind,name,dm_key,created_by,archived_at) VALUES ($1,$2,$3::channel_kind,$4,$5,$6,CASE WHEN $7 THEN now() ELSE NULL END)")
+            .bind(id).bind(ws).bind(kind).bind(format!("c-{}", &id.simple().to_string()[..6])).bind(dm_key)
+            .bind(owner_id).bind(archived).execute(&su).await.unwrap();
+        chs.push(id);
+    }
+    let (pub1, pub2) = (chs[0], chs[1]);
+    let bad_channels = &chs[2..];
+    let mut users = Vec::new();
+    for ws_role in ["admin", "member", "guest", "member"] {
+        let id = Uuid::new_v4();
+        let email = format!("{id}@chscope.test");
+        sqlx::query("INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ($1,$2,'human',$3,$3)").bind(id).bind(fx.workspace).bind(id.to_string()).execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ($1,$2,$3::membership_role)").bind(fx.workspace).bind(id).bind(ws_role).execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))").bind(id).bind(fx.workspace).bind(&email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+        users.push((id, email));
+    }
+    let (admin_email, (ch_admin_id, ch_admin_email), guest_email, op_email) = (
+        users[0].1.clone(),
+        users[1].clone(),
+        users[2].1.clone(),
+        users[3].1.clone(),
+    );
+    sqlx::query(
+        "INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ($1,$2,$3,'admin')",
+    )
+    .bind(fx.workspace)
+    .bind(pub1)
+    .bind(ch_admin_id)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // 1. Switch OFF (default) refuses channel subscription creation with 0 rows.
+    let base_off = start_server(app.clone()).await;
+    let owner = login(&http, &base_off, fx.workspace, &fx.owner_email).await;
+    let (st, body) = call(&http, Method::POST, &format!("{base_off}/v1/workspaces/{}/event-subscriptions", fx.workspace), &owner,
+        Some(&json!({"url":"https://example.com/hook","eventKinds":["mention"],"scope":"channels","channelIds":[pub1]}))).await;
+    assert_eq!(st, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        body["error"]["code"],
+        "event_subscription_channel_scope_disabled"
+    );
+
+    // 2. Switch ON: 5 ineligible channels rejected with 0 rows.
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+        ..WebhookSettings::default()
+    })
+    .with_settings(momo_server::config::SettingsConfig {
+        platform_admin_emails: vec![op_email.clone()],
+        ..Default::default()
+    })
+    .with_channel_subscriptions_enabled(true);
+    let base = serve_state(state).await;
+    let col = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+    for bad in bad_channels {
+        let (st, body) = call(&http, Method::POST, &col, &owner,
+            Some(&json!({"url":"https://example.com/hook","eventKinds":["mention"],"scope":"channels","channelIds":[bad]}))).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["error"]["code"],
+            "event_subscription_ineligible_channel"
+        );
+    }
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_subscription WHERE workspace_id=$1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(count, 0);
+
+    // 3. Owner & admin positive controls; 5 non-admin roles refused on create/update/delete.
+    let (st, created) = call(&http, Method::POST, &col, &owner,
+        Some(&json!({"url":"https://example.com/hook","eventKinds":["mention"],"scope":"channels","channelIds":[pub1, pub2]}))).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    assert_eq!(created["eventSubscription"]["scope"], "channels");
+    let sub_id = created["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let item = format!("{col}/{sub_id}");
+    let denied_tokens = [
+        login(&http, &base, fx.workspace, &ch_admin_email).await,
+        login(&http, &base, fx.workspace, &fx.member_email).await,
+        login(&http, &base, fx.workspace, &guest_email).await,
+        agent_bearer(&su, fx.workspace, fx.agent).await,
+        login(&http, &base, fx.workspace, &op_email).await,
+    ];
+    for tok in &denied_tokens {
+        for (m, u, b) in [
+            (
+                Method::POST,
+                col.as_str(),
+                Some(
+                    json!({"url":"https://example.com/h","eventKinds":["mention"],"scope":"channels","channelIds":[pub1]}),
+                ),
+            ),
+            (Method::PUT, item.as_str(), Some(json!({"enabled":false}))),
+            (Method::DELETE, item.as_str(), None),
+        ] {
+            let (st, body) = call(&http, m, u, tok, b.as_ref()).await;
+            assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
+        }
+    }
+    let admin = login(&http, &base, fx.workspace, &admin_email).await;
+    let (st, upd) = call(
+        &http,
+        Method::PUT,
+        &item,
+        &admin,
+        Some(&json!({"channelIds":[pub1]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{upd}");
+    assert_eq!(upd["eventSubscription"]["channelIds"], json!([pub1]));
+    let (st, _) = call(&http, Method::DELETE, &item, &admin, None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 4. Workspace cap of 20 across all scopes: 20th succeeds, 21st refused.
+    for _ in 0..19 {
+        sqlx::query("INSERT INTO event_subscription (workspace_id,url,secret_ref,event_kinds,created_by,updated_by) VALUES ($1,'https://example.com/h',$2,ARRAY['mention'],$3,$3)")
+            .bind(fx.workspace).bind(momo_webhook::random_reference()).bind(fx.owner).execute(&su).await.unwrap();
+    }
+    let (st, _) = call(&http, Method::POST, &col, &owner,
+        Some(&json!({"url":"https://example.com/h20","eventKinds":["mention"],"scope":"channels","channelIds":[pub1]}))).await;
+    assert_eq!(st, StatusCode::CREATED);
+    for payload in [
+        json!({"url":"https://example.com/h21","eventKinds":["mention"]}),
+        json!({"url":"https://example.com/h21","eventKinds":["mention"],"scope":"channels","channelIds":[pub1]}),
+    ] {
+        let (st, body) = call(&http, Method::POST, &col, &owner, Some(&payload)).await;
+        assert_eq!(st, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "event_subscription_limit_reached");
+    }
+    let final_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_subscription WHERE workspace_id=$1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(final_count, 20);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #7720 migration"]
+async fn message_created_switch_format_and_include_body_audit() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let http = reqwest::Client::new();
+    let base_off = start_server(app.clone()).await;
+    let owner = login(&http, &base_off, fx.workspace, &fx.owner_email).await;
+    let url = format!(
+        "{base_off}/v1/workspaces/{}/event-subscriptions",
+        fx.workspace
+    );
+
+    // Default switch OFF refuses message.created with 409.
+    let resp = http
+        .post(&url)
+        .bearer_auth(&owner)
+        .json(&json!({"url": "https://example.com/hook", "eventKinds": ["message.created"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(
+        body["error"]["code"],
+        "event_subscription_message_created_disabled"
+    );
+
+    // Server with switch ON: slack refused (400), oort created with includeBody=false default.
+    let state_on = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.to_string(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.to_string(),
+        allow_development_http: true,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    })
+    .with_message_created_events_enabled(true);
+    let base_on = serve_state(state_on).await;
+    let url_on = format!(
+        "{base_on}/v1/workspaces/{}/event-subscriptions",
+        fx.workspace
+    );
+    let slack_resp = http
+        .post(&url_on)
+        .bearer_auth(&owner)
+        .json(&json!({
+            "url": "https://hooks.slack.com/services/T11111111/B22222222/sample-secret-1",
+            "format": "slack",
+            "eventKinds": ["message.created"]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(slack_resp.status(), StatusCode::BAD_REQUEST);
+    let slack_body: Value = slack_resp.json().await.unwrap();
+    assert_eq!(
+        slack_body["error"]["code"],
+        "event_subscription_message_created_unsupported"
+    );
+
+    let created_resp = http
+        .post(&url_on)
+        .bearer_auth(&owner)
+        .json(&json!({"url": "https://example.com/mc", "eventKinds": ["message.created"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created_resp.status(), StatusCode::CREATED);
+    let created: Value = created_resp.json().await.unwrap();
+    assert_eq!(created["eventSubscription"]["includeBody"], false);
+    let sub_id = created["eventSubscription"]["id"].as_str().unwrap();
+    assert_eq!(
+        audits(&su, fx.workspace, "event_subscription.include_body_changed")
+            .await
+            .len(),
+        0
+    );
+
+    // Toggle includeBody true -> 1 audit row; toggle false -> 2nd audit row.
+    for expected in [true, false] {
+        let put_resp = http
+            .put(format!("{url_on}/{sub_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"includeBody": expected}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_resp.status(), StatusCode::OK);
+        let updated: Value = put_resp.json().await.unwrap();
+        assert_eq!(updated["eventSubscription"]["includeBody"], expected);
+    }
+    let body_audits = audits(&su, fx.workspace, "event_subscription.include_body_changed").await;
+    assert_eq!(body_audits.len(), 2);
+    assert_eq!(body_audits[0]["previous"], false);
+    assert_eq!(body_audits[0]["include_body"], true);
+    assert_eq!(body_audits[1]["previous"], true);
+    assert_eq!(body_audits[1]["include_body"], false);
+
+    // Legacy v0 subscription cannot opt into message.created via PUT.
+    let v0_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO event_subscription \
+           (workspace_id, url, secret_ref, event_kinds, created_by, updated_by, envelope_version) \
+         VALUES ($1, 'https://example.com/v0', $2, ARRAY['mention'], $3, $3, 'v0') RETURNING id",
+    )
+    .bind(fx.workspace)
+    .bind(momo_webhook::random_reference())
+    .bind(fx.owner)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let v0_resp = http
+        .put(format!("{url_on}/{v0_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"eventKinds": ["message.created"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(v0_resp.status(), StatusCode::BAD_REQUEST);
+    let v0_body: Value = v0_resp.json().await.unwrap();
+    assert_eq!(
+        v0_body["error"]["code"],
+        "event_subscription_message_created_unsupported"
+    );
+}

@@ -1283,3 +1283,274 @@ async fn a_foreign_tenants_guc_sees_neither_family() {
         403
     );
 }
+
+/// #7675 (ADR-0115 증보 1 · ADR-0235 D2 · ADR-0229 R19/R79/R80): owner/admin-only controls,
+/// 5 refused roles, outside-private 404, revoked 409, idempotent audit with 0 secrets, list fields,
+/// DB CHECK constraints, and tenant RLS.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_controls_enforce_roles_private_channel_revoke_audit_and_db_rls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-ctrl").await;
+    let stranger = seed(&su, "wh-ctrl-other").await;
+
+    let seed_person = |ws_role: &'static str| {
+        let su = su.clone();
+        async move {
+            let id = Uuid::new_v4();
+            let email = format!("{id}@webhook.test");
+            sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'human',$3,$3)")
+                .bind(id).bind(f.workspace).bind(id.to_string()).execute(&su).await.unwrap();
+            sqlx::query("INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1,$2,$3::membership_role)")
+                .bind(f.workspace).bind(id).bind(ws_role).execute(&su).await.unwrap();
+            sqlx::query("INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+                .bind(id).bind(f.workspace).bind(&email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+            (id, email)
+        }
+    };
+    let (ch_admin_id, ch_admin_email) = seed_person("member").await;
+    let (guest_id, guest_email) = seed_person("guest").await;
+    let (op_id, op_email) = seed_person("member").await;
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1,$2,$3,'admin')")
+        .bind(f.workspace).bind(f.channel).bind(ch_admin_id).execute(&su).await.unwrap();
+    for m in [f.member, guest_id, op_id] {
+        seat(&su, &f, f.channel, m, false).await;
+    }
+    let agent_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'agent',$3,$3)")
+        .bind(agent_id).bind(f.workspace).bind(agent_id.to_string()).execute(&su).await.unwrap();
+    let agent_tok = format!(
+        "momo_agent_v1.{}.{}{}",
+        f.workspace,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query("INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, token_hash, scopes, label) VALUES ($1,'agent_bearer',$2,NULL,digest($3::text,'sha256'),ARRAY['messages:write']::text[],'t')")
+        .bind(f.workspace).bind(agent_id).bind(&agent_tok).execute(&su).await.unwrap();
+
+    let state = AppState::new(
+        momo_app_pool().await,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(momo_server::config::SettingsConfig {
+        env_provider: Default::default(),
+        platform_admin_emails: vec![op_email.to_ascii_lowercase()],
+        environment: "local".to_string(),
+    })
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+        allow_development_http: false,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    });
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let ch_admin = login(&http, &base, f.workspace, &ch_admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let guest = login(&http, &base, f.workspace, &guest_email).await;
+    let operator = login(&http, &base, f.workspace, &op_email).await;
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+    let coll = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let pub_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": f.channel.to_string(), "mode": "native", "label": "pub"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let priv_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(
+            &json!({"channelId": private.to_string(), "mode": "slack_compatible", "label": "priv"}),
+        )
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let pub_id = pub_c["installation"]["id"].as_str().unwrap().to_string();
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap().to_string();
+    let native_secret = pub_c["secret"].as_str().unwrap().to_string();
+    let slack_url = priv_c["url"].as_str().unwrap().to_string();
+
+    // List includes ingressStatus & automationPaused with zero credentials.
+    let listed: Value = http
+        .get(&coll)
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        !listed.to_string().contains(&native_secret) && !listed.to_string().contains(&slack_url)
+    );
+    for item in listed["installations"].as_array().unwrap() {
+        assert_eq!(item["ingressStatus"], "active");
+        assert_eq!(item["automationPaused"], false);
+        for k in ["secret", "url", "keyId"] {
+            assert!(item.get(k).is_none());
+        }
+    }
+
+    // 5 rejected roles: channel admin, member, guest, agent, platform operator -> 403, 0 changes.
+    for (who, tok) in [
+        ("ch_admin", &ch_admin),
+        ("member", &member),
+        ("guest", &guest),
+        ("agent", &agent_tok),
+        ("operator", &operator),
+    ] {
+        let r = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(tok)
+            .json(&json!({"ingressStatus": "paused"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 403, "{who} must be refused");
+    }
+    let state_of = |id: &str| {
+        let su = su.clone();
+        let id = id.to_string();
+        async move {
+            let row = sqlx::query("SELECT ingress_status, automation_paused FROM webhook_installation WHERE id = $1::uuid")
+                .bind(&id).fetch_one(&su).await.unwrap();
+            (row.get::<String, _>(0), row.get::<bool, _>(1))
+        }
+    };
+    assert_eq!(state_of(&pub_id).await, ("active".into(), false));
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 0);
+
+    // Private channel outside-admin -> same 404 as missing address, 0 changes.
+    let missing_resp = http
+        .patch(format!("{coll}/{}", Uuid::new_v4()))
+        .bearer_auth(&admin)
+        .json(&json!({"ingressStatus": "paused"}))
+        .send()
+        .await
+        .unwrap();
+    let missing = (
+        missing_resp.status().as_u16(),
+        missing_resp.json::<Value>().await.unwrap(),
+    );
+    assert_eq!(missing.0, 404);
+    let outside_resp = http
+        .patch(format!("{coll}/{priv_id}"))
+        .bearer_auth(&admin)
+        .json(&json!({"ingressStatus": "paused"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            outside_resp.status().as_u16(),
+            outside_resp.json::<Value>().await.unwrap()
+        ),
+        missing
+    );
+    assert_eq!(state_of(&priv_id).await, ("active".into(), false));
+
+    // Positive controls: admin updates public, owner pauses private twice -> 1 audit row, 0 secrets.
+    assert_eq!(
+        http.patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&admin)
+            .json(&json!({"automationPaused": true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let before = audit_rows(&su, f.workspace, "webhook.updated").await;
+    for _ in 0..2 {
+        let r = http
+            .patch(format!("{coll}/{priv_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus": "paused"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+    }
+    assert_eq!(
+        audit_rows(&su, f.workspace, "webhook.updated").await,
+        before + 1
+    );
+    let details: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = 'webhook.updated'",
+    )
+    .bind(f.workspace)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    let joined = serde_json::to_string(&details).unwrap();
+    assert!(!joined.contains(&native_secret) && !joined.contains(&slack_url));
+
+    // Revoked cannot resume -> 409, state unchanged.
+    let rev: Value = http
+        .delete(format!("{coll}/{priv_id}"))
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rev["installation"]["ingressStatus"], "revoked");
+    assert_eq!(
+        http.patch(format!("{coll}/{priv_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus": "active"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    assert_eq!(state_of(&priv_id).await.0, "revoked");
+
+    // DB CHECK rejects invalid status & un-revoking; RLS returns 0 rows for foreign workspace.
+    for bad_sql in [
+        "UPDATE webhook_installation SET ingress_status = 'bogus' WHERE id = $1::uuid",
+        "UPDATE webhook_installation SET ingress_status = 'active' WHERE id = $1::uuid",
+    ] {
+        let err = sqlx::query(bad_sql)
+            .bind(&priv_id)
+            .execute(&su)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("23514")
+        );
+    }
+    let app = momo_app_pool().await;
+    let foreign_rows: i64 = momo_db::with_tenant_tx(&app, stranger.workspace, move |conn| {
+        let pid = pub_id.clone();
+        Box::pin(async move {
+            Ok(sqlx::query_scalar::<_, i64>(
+                "SELECT count(*)::bigint FROM webhook_installation WHERE id = $1::uuid",
+            )
+            .bind(pid)
+            .fetch_one(&mut *conn)
+            .await?)
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(foreign_rows, 0);
+}

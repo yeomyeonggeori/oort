@@ -552,6 +552,8 @@ pub struct MemoryConfig {
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub operator_switches: momo_agent::MemoryOperatorSwitches,
+    /// The topic index follows the topic screen switch (ADR-0196).
+    pub topic_read_enabled: bool,
 }
 
 impl Default for MemoryConfig {
@@ -623,6 +625,7 @@ impl Default for MemoryConfig {
             embed_max_workspaces: 1_000,
             embed_min_memory_mb: 1_536,
             operator_switches: momo_agent::MemoryOperatorSwitches::default(),
+            topic_read_enabled: false,
         }
     }
 }
@@ -824,6 +827,8 @@ impl MemoryConfig {
             // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): read through the same single
             // shared function as `momo-server`. Invalid values refuse worker boot.
             operator_switches: momo_agent::MemoryOperatorSwitches::from_env()?,
+            topic_read_enabled: env("MEMORY_TOPIC_READ_ENABLED")
+                .is_some_and(|v| v.trim() == "true"),
         })
     }
 }
