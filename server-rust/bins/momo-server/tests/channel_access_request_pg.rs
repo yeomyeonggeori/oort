@@ -26,7 +26,7 @@ use momo_agent::{
 };
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, PgPool};
-use momo_messaging::{mention_id_token, read_state_channel};
+use momo_messaging::{cent_channel, mention_id_token, read_state_channel};
 use momo_server::AppState;
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use reqwest::{Method, StatusCode};
@@ -988,13 +988,17 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
     let r = &card_in["request"];
     assert_eq!(r["agentMemberId"], json!(agent_in.to_string()));
     assert_eq!(r["ownerMemberId"], json!(actors.owner.id.to_string()));
+    assert_eq!(r["ownerDisplayName"], json!("ws-owner"));
     assert_eq!(r["executionPlace"], json!("shared_runner"));
     assert_eq!(r["channelId"], json!(ch_in.to_string()));
     assert_eq!(r["channelName"], json!("in-channel-room"));
     assert_eq!(r["requestedTier"], json!("history"));
     assert_eq!(r["ownerIsChannelMember"], json!(false));
 
-    // Also verify the posted system card message carries all 6 fields in `props`.
+    // Also verify the posted system card message carries non-sensitive card
+    // metadata in `props` while omitting out-of-channel owner identity
+    // (`owner_member_id` / `owner_display_name`) so shared channel streams
+    // never leak owner identity to guests (ADR-0229 아8 · 아9).
     let card_msg_id = Uuid::parse_str(r["cardMessageId"].as_str().expect("cardMessageId")).unwrap();
     let props: Value =
         sqlx::query_scalar("SELECT props FROM message WHERE workspace_id = $1 AND id = $2")
@@ -1004,8 +1008,16 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
             .await
             .expect("load card message props");
     assert_eq!(props["source"], json!(CHANNEL_ACCESS_REQUEST_CARD_SOURCE));
+    assert_eq!(props["access_request_id"], json!(req_in_id));
     assert_eq!(props["agent_member_id"], json!(agent_in.to_string()));
-    assert_eq!(props["owner_member_id"], json!(actors.owner.id.to_string()));
+    assert!(
+        props.get("owner_member_id").is_none(),
+        "channel message props must omit owner_member_id"
+    );
+    assert!(
+        props.get("owner_display_name").is_none(),
+        "channel message props must omit owner_display_name"
+    );
     assert_eq!(props["execution_place"], json!("shared_runner"));
     assert_eq!(props["channel_id"], json!(ch_in.to_string()));
     assert_eq!(props["channel_name"], json!("in-channel-room"));
@@ -2038,4 +2050,585 @@ async fn ac12_ac13_ac14_archived_switch_off_and_cross_workspace_rls_isolation() 
         ws_b_notif_rows, 0,
         "AC14: ws_b RLS context must see 0 access notifications"
     );
+}
+
+// ---------------------------------------------------------------------------
+// High-1 regression: guest channel + out-of-channel owner (`owner_is_channel_member == false`)
+// yields 0 owner ID/name occurrences in guest history and realtime outbox frames,
+// while authorized in-channel decider GET still returns all 6 card values.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 with agent_channel_access_request migration"]
+async fn high1_guest_channel_card_omits_out_of_channel_owner_in_history_and_realtime() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+
+    let actors = seed_workspace(&su, "high1").await;
+    let hidden_owner_name = "OutOfChannelOwner-Secret-7663";
+    let hidden_owner = seed_human(&su, actors.ws, "member", hidden_owner_name).await;
+
+    let ch = seed_channel(
+        &su,
+        actors.ws,
+        "public",
+        "guest-shared-room",
+        false,
+        actors.channel_admin.id,
+    )
+    .await;
+    let (agent, _) = seed_agent(&su, actors.ws, hidden_owner.id, SeedAgentKind::Team).await;
+
+    // Seat channel_admin, member, guest, and agent — intentionally NOT `hidden_owner`.
+    seed_membership(&su, actors.ws, ch, actors.channel_admin.id, "admin").await;
+    seed_membership(&su, actors.ws, ch, actors.member.id, "member").await;
+    seed_membership(&su, actors.ws, ch, actors.guest.id, "member").await;
+    seed_membership(&su, actors.ws, ch, agent, "member").await;
+
+    let tok_member = login(&client, &base, actors.ws, &actors.member).await;
+    let tok_ch_admin = login(&client, &base, actors.ws, &actors.channel_admin).await;
+    let tok_guest = login(&client, &base, actors.ws, &actors.guest).await;
+
+    let (st, created) = api(
+        &client,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{ch}/agents/{agent}/access-requests",
+            actors.ws
+        ),
+        &tok_member,
+        Some(json!({ "requestedTier": "history" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "create card: {created}");
+    let req_id = created["request"]["id"].as_str().expect("req_id");
+    let card_msg_id = created["request"]["cardMessageId"]
+        .as_str()
+        .expect("cardMessageId");
+
+    // 1. Guest reading channel history sees the card message with 0 owner ID / name leaks.
+    let (st, guest_history) = api(
+        &client,
+        Method::GET,
+        &format!("{base}/v1/workspaces/{}/channels/{ch}/messages", actors.ws),
+        &tok_guest,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "guest history: {guest_history}");
+    let msgs = guest_history["messages"]
+        .as_array()
+        .expect("messages array");
+    let card_msg = msgs
+        .iter()
+        .find(|m| m["id"].as_str() == Some(card_msg_id))
+        .expect("guest channel history must include the card message");
+    assert_eq!(
+        card_msg["props"]["source"],
+        json!(CHANNEL_ACCESS_REQUEST_CARD_SOURCE)
+    );
+    assert!(card_msg["props"].get("owner_member_id").is_none());
+    assert!(card_msg["props"].get("owner_display_name").is_none());
+    let history_str = guest_history.to_string();
+    assert!(
+        !history_str.contains(&hidden_owner.id.to_string()),
+        "guest history leaked out-of-channel owner id: {history_str}"
+    );
+    assert!(
+        !history_str.contains(hidden_owner_name),
+        "guest history leaked out-of-channel owner display name: {history_str}"
+    );
+
+    // 2. Shared channel realtime `outbox` broadcast frame has 0 owner ID / name leaks.
+    let channel_frames: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 \
+            AND kind = 'broadcast' \
+            AND method = 'publish' \
+            AND payload->>'channel' = $2",
+    )
+    .bind(actors.ws)
+    .bind(cent_channel(actors.ws, ch))
+    .fetch_all(&su)
+    .await
+    .expect("load channel outbox frames");
+    assert!(
+        channel_frames
+            .iter()
+            .any(|f| f.to_string().contains(card_msg_id)),
+        "channel outbox must contain the card message broadcast frame"
+    );
+    let frames_str = json!(channel_frames).to_string();
+    assert!(
+        !frames_str.contains(&hidden_owner.id.to_string()),
+        "realtime broadcast leaked out-of-channel owner id: {frames_str}"
+    );
+    assert!(
+        !frames_str.contains(hidden_owner_name),
+        "realtime broadcast leaked out-of-channel owner display name: {frames_str}"
+    );
+
+    // 3. In-channel approver GET still receives all 6 card values including owner identity.
+    let (st, card_view) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-requests/{req_id}",
+            actors.ws
+        ),
+        &tok_ch_admin,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "approver get card: {card_view}");
+    let r = &card_view["request"];
+    assert_eq!(r["agentMemberId"], json!(agent.to_string()));
+    assert_eq!(r["ownerMemberId"], json!(hidden_owner.id.to_string()));
+    assert_eq!(r["ownerDisplayName"], json!(hidden_owner_name));
+    assert_eq!(r["executionPlace"], json!("shared_runner"));
+    assert_eq!(r["channelId"], json!(ch.to_string()));
+    assert_eq!(r["channelName"], json!("guest-shared-room"));
+    assert_eq!(r["requestedTier"], json!("history"));
+    assert_eq!(r["ownerIsChannelMember"], json!(false));
+}
+
+// ---------------------------------------------------------------------------
+// High-2 regression: `GET .../channel-access-notifications` re-verifies active
+// human membership, guest demotion, workspace-admin loss for fallback notices,
+// and agent visibility via `members_visible_to_viewer_in_tx`.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 with agent_channel_access_request migration"]
+async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and_agent_visibility()
+{
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+
+    let actors = seed_workspace(&su, "high2").await;
+
+    // Channel 1: zero in-channel approvers -> fallback notification for `admin_outside`.
+    let ch_fallback = seed_channel(
+        &su,
+        actors.ws,
+        "private",
+        "priv-fallback-high2",
+        false,
+        actors.member.id,
+    )
+    .await;
+    let (agent_fb, _) = seed_agent(&su, actors.ws, actors.owner.id, SeedAgentKind::Team).await;
+    seed_membership(&su, actors.ws, ch_fallback, actors.member.id, "member").await;
+    seed_membership(&su, actors.ws, ch_fallback, agent_fb, "member").await;
+
+    // Channel 2: `channel_admin` (workspace `member`) approves a convertible agent, then owner converts it.
+    let ch_move = seed_channel(
+        &su,
+        actors.ws,
+        "public",
+        "room-move-high2",
+        false,
+        actors.owner.id,
+    )
+    .await;
+    let (agent_mv, _) = seed_agent(
+        &su,
+        actors.ws,
+        actors.owner.id,
+        SeedAgentKind::PersonalConvertibleSub,
+    )
+    .await;
+    seed_membership(&su, actors.ws, ch_move, actors.channel_admin.id, "admin").await;
+    seed_membership(&su, actors.ws, ch_move, actors.owner.id, "member").await;
+    seed_membership(&su, actors.ws, ch_move, agent_mv, "member").await;
+
+    let tok_member = login(&client, &base, actors.ws, &actors.member).await;
+    let tok_owner = login(&client, &base, actors.ws, &actors.owner).await;
+    let tok_ch_admin = login(&client, &base, actors.ws, &actors.channel_admin).await;
+    let tok_ws_admin_out = login(&client, &base, actors.ws, &actors.admin_outside).await;
+
+    // Trigger fallback notification for `admin_outside`.
+    let (st, created_fb) = api(
+        &client,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{ch_fallback}/agents/{agent_fb}/access-requests",
+            actors.ws
+        ),
+        &tok_member,
+        Some(json!({ "requestedTier": "since_approved" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let fb_req_id = created_fb["request"]["id"].as_str().unwrap().to_string();
+
+    // Trigger execution-place-moved-outside notification for `channel_admin`.
+    let (st, created_mv) = api(
+        &client,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{ch_move}/agents/{agent_mv}/access-requests",
+            actors.ws
+        ),
+        &tok_owner,
+        Some(json!({ "requestedTier": "since_approved" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let mv_req_id = created_mv["request"]["id"].as_str().unwrap();
+    let (st, _) = api(
+        &client,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-requests/{mv_req_id}/decision",
+            actors.ws
+        ),
+        &tok_ch_admin,
+        Some(json!({ "approve": true })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = api(
+        &client,
+        Method::POST,
+        &format!("{base}/v1/workspaces/{}/personal-agents", actors.ws),
+        &tok_owner,
+        Some(json!({ "harness": "codex", "agentMemberId": agent_mv })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Positive controls before demotions.
+    let (st, fb_before) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ws_admin_out,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(fb_before["notifications"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["kind"] == ACCESS_NOTIF_KIND_FALLBACK_DECISION && n["requestId"] == fb_req_id));
+
+    let (st, mv_before) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ch_admin,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(mv_before["notifications"].as_array().unwrap().len(), 1);
+
+    // 1. Demote `admin_outside` from workspace admin to ordinary `member` ->
+    //    `fallback_decision_needed` disappears (zero `requestId` leak).
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member'::membership_role \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(actors.ws)
+    .bind(actors.admin_outside.id)
+    .execute(&su)
+    .await
+    .expect("demote admin_outside to member");
+    let (st, fb_as_member) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ws_admin_out,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        fb_as_member["notifications"].as_array().unwrap().len(),
+        0,
+        "demoted workspace member must not see fallback_decision_needed notifications"
+    );
+
+    // 2. Demote `admin_outside` to `guest` -> 403 Forbidden.
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest'::membership_role \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(actors.ws)
+    .bind(actors.admin_outside.id)
+    .execute(&su)
+    .await
+    .expect("demote admin_outside to guest");
+    let (st, _) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ws_admin_out,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "guest demotion must yield 403");
+
+    // 3. Suspend `channel_admin` -> 403 Forbidden (even with existing valid JWT).
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND id = $2")
+        .bind(actors.ws)
+        .bind(actors.channel_admin.id)
+        .execute(&su)
+        .await
+        .expect("suspend channel_admin");
+    let (st, _) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ch_admin,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "suspended human must yield 403");
+
+    // 4. Reactivate `channel_admin`, remove workspace_membership -> 403 Forbidden.
+    sqlx::query("UPDATE member SET status = 'active' WHERE workspace_id = $1 AND id = $2")
+        .bind(actors.ws)
+        .bind(actors.channel_admin.id)
+        .execute(&su)
+        .await
+        .expect("reactivate channel_admin");
+    sqlx::query("DELETE FROM workspace_membership WHERE workspace_id = $1 AND member_id = $2")
+        .bind(actors.ws)
+        .bind(actors.channel_admin.id)
+        .execute(&su)
+        .await
+        .expect("remove workspace_membership");
+    let (st, _) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ch_admin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "removed workspace member must yield 403"
+    );
+
+    // 5. Restore `channel_admin` membership and soft-delete the agent ->
+    //    `members_visible_to_viewer_in_tx` hides deleted agent rows.
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member'::membership_role)",
+    )
+    .bind(actors.ws)
+    .bind(actors.channel_admin.id)
+    .execute(&su)
+    .await
+    .expect("restore channel_admin workspace_membership");
+    sqlx::query("UPDATE member SET deleted_at = now() WHERE workspace_id = $1 AND id = $2")
+        .bind(actors.ws)
+        .bind(agent_mv)
+        .execute(&su)
+        .await
+        .expect("soft-delete agent_mv");
+    let (st, after_agent_delete) = api(
+        &client,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/channel-access-notifications",
+            actors.ws
+        ),
+        &tok_ch_admin,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        after_agent_delete["notifications"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0,
+        "notifications for non-visible/deleted agents must be filtered out"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// High-3 regression: private channel & request ID existence/archival state are
+// hidden from unjoined agents and workspace guests.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 with agent_channel_access_request migration"]
+async fn high3_private_channel_and_request_existence_hidden_from_agents_and_guests() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+
+    let actors = seed_workspace(&su, "high3").await;
+    let ch_priv_live = seed_channel(
+        &su,
+        actors.ws,
+        "private",
+        "priv-live-high3",
+        false,
+        actors.owner.id,
+    )
+    .await;
+    let ch_priv_arch = seed_channel(
+        &su,
+        actors.ws,
+        "private",
+        "priv-arch-high3",
+        true,
+        actors.owner.id,
+    )
+    .await;
+    let (agent_in, _) = seed_agent(&su, actors.ws, actors.owner.id, SeedAgentKind::Team).await;
+    let (agent_outsider, _) =
+        seed_agent(&su, actors.ws, actors.owner.id, SeedAgentKind::Team).await;
+
+    seed_membership(&su, actors.ws, ch_priv_live, actors.owner.id, "owner").await;
+    seed_membership(&su, actors.ws, ch_priv_live, actors.member.id, "member").await;
+    seed_membership(&su, actors.ws, ch_priv_live, agent_in, "member").await;
+
+    let tok_member = login(&client, &base, actors.ws, &actors.member).await;
+    let tok_guest = login(&client, &base, actors.ws, &actors.guest).await;
+    let tok_outsider_agent = bearer_for_agent(&su, actors.ws, agent_outsider).await;
+
+    let (st, created) = api(
+        &client,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{ch_priv_live}/agents/{agent_in}/access-requests",
+            actors.ws
+        ),
+        &tok_member,
+        Some(json!({ "requestedTier": "since_approved" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let existing_priv_req_id = created["request"]["id"].as_str().expect("req_id");
+
+    let missing_ch = Uuid::new_v4();
+    let missing_req = Uuid::new_v4();
+    let fake_run = Uuid::new_v4();
+
+    // 1. Agent probing nonexistent vs unjoined live private vs unjoined archived private
+    //    channel MUST receive identical 404 (no existence or archival state oracle).
+    for (label, ch_id) in [
+        ("nonexistent channel", missing_ch),
+        ("unjoined live private channel", ch_priv_live),
+        ("unjoined archived private channel", ch_priv_arch),
+    ] {
+        let (st, body) = api(
+            &client,
+            Method::POST,
+            &format!(
+                "{base}/v1/workspaces/{}/channels/{ch_id}/agents/{agent_outsider}/access-requests",
+                actors.ws
+            ),
+            &tok_outsider_agent,
+            Some(json!({ "requestedTier": "since_approved", "runId": fake_run })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::NOT_FOUND,
+            "agent probe on {label} must return 404, got {body}"
+        );
+    }
+
+    // 2. Guest probing create/get/decide on nonexistent vs existing private channel/request
+    //    MUST uniformly receive 403 before channel/request lookup.
+    for (label, ch_id) in [
+        ("nonexistent channel", missing_ch),
+        ("unjoined private channel", ch_priv_live),
+    ] {
+        let (st, body) = api(
+            &client,
+            Method::POST,
+            &format!(
+                "{base}/v1/workspaces/{}/channels/{ch_id}/agents/{agent_in}/access-requests",
+                actors.ws
+            ),
+            &tok_guest,
+            Some(json!({ "requestedTier": "since_approved" })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "guest create on {label} must return 403, got {body}"
+        );
+    }
+
+    for (label, req_id) in [
+        ("nonexistent request", missing_req.to_string()),
+        ("existing private request", existing_priv_req_id.to_string()),
+    ] {
+        let (st_get, body_get) = api(
+            &client,
+            Method::GET,
+            &format!(
+                "{base}/v1/workspaces/{}/channel-access-requests/{req_id}",
+                actors.ws
+            ),
+            &tok_guest,
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_get,
+            StatusCode::FORBIDDEN,
+            "guest GET on {label} must return 403, got {body_get}"
+        );
+
+        let (st_dec, body_dec) = api(
+            &client,
+            Method::POST,
+            &format!(
+                "{base}/v1/workspaces/{}/channel-access-requests/{req_id}/decision",
+                actors.ws
+            ),
+            &tok_guest,
+            Some(json!({ "approve": true })),
+        )
+        .await;
+        assert_eq!(
+            st_dec,
+            StatusCode::FORBIDDEN,
+            "guest decide on {label} must return 403, got {body_dec}"
+        );
+    }
 }

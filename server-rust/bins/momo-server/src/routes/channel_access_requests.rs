@@ -26,8 +26,9 @@ use momo_agent::{
     attach_access_request_card_message_in_tx, channel_access_notification_realtime_payload,
     channel_access_request_card_props, find_latest_access_request_in_tx,
     insert_access_request_channel_read_grant_in_tx, insert_access_request_in_tx,
-    is_blocked_by_decline_cooldown, is_human_callable_agent_in_channel,
-    judge_access_request_decider, list_channel_access_notifications_in_tx,
+    is_active_human_member_in_tx, is_blocked_by_decline_cooldown,
+    is_human_callable_agent_in_channel, judge_access_request_decider,
+    list_channel_access_notification_agent_ids_in_tx, list_channel_access_notifications_in_tx,
     load_access_request_in_tx, load_channel_access_card_facts_in_tx,
     load_channel_read_grant_state_in_tx, load_mention_candidates_in_tx,
     lock_access_request_for_update_in_tx, lock_access_request_slot_in_tx,
@@ -370,6 +371,23 @@ pub async fn create_access_request(
     let outcome: DbRejectable<(bool, AgentChannelAccessRequest, ChannelAccessCardFacts)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // Verify active non-guest human workspace role BEFORE touching
+                // `channel` so guests and non-members cannot distinguish
+                // existing private channels from nonexistent IDs.
+                if requester_kind == AccessRequestRequesterKind::Human {
+                    let Some(ws_role_raw) =
+                        active_workspace_role(conn, workspace_id, actor).await?
+                    else {
+                        return Ok(Err(ApiError::forbidden("not a workspace member")));
+                    };
+                    let ws_role = to_registration_caller_role(ws_role_raw);
+                    if ws_role == RegistrationCallerRole::Guest {
+                        return Ok(Err(ApiError::forbidden(
+                            "guests cannot request channel access for agents",
+                        )));
+                    }
+                }
+
                 // Verify channel exists (public/private), archival state, actor membership,
                 // and whether any active in-channel approver currently sits in this room.
                 let ch_row = sqlx::query(
@@ -425,17 +443,6 @@ pub async fn create_access_request(
 
                 match requester_kind {
                     AccessRequestRequesterKind::Human => {
-                        let Some(ws_role_raw) =
-                            active_workspace_role(conn, workspace_id, actor).await?
-                        else {
-                            return Ok(Err(ApiError::forbidden("not a workspace member")));
-                        };
-                        let ws_role = to_registration_caller_role(ws_role_raw);
-                        if ws_role == RegistrationCallerRole::Guest {
-                            return Ok(Err(ApiError::forbidden(
-                                "guests cannot request channel access for agents",
-                            )));
-                        }
                         if !actor_in_channel {
                             return Ok(Err(match kind {
                                 ChannelReadGrantChannelKind::Private => {
@@ -510,12 +517,20 @@ pub async fn create_access_request(
                         }
                     }
                     AccessRequestRequesterKind::Agent => {
-                        if archived {
-                            return Ok(Err(ApiError::coded(
-                                StatusCode::CONFLICT,
-                                CODE_CHANNEL_ARCHIVED,
-                                "cannot create a channel access request on an archived channel",
-                            )));
+                        // Hide both existence and archival state of private channels
+                        // the agent does not belong to before checking `archived`.
+                        if !actor_in_channel {
+                            return Ok(Err(match kind {
+                                ChannelReadGrantChannelKind::Private
+                                | ChannelReadGrantChannelKind::Dm => {
+                                    ApiError::not_found("channel or agent not found")
+                                }
+                                ChannelReadGrantChannelKind::Public => ApiError::coded(
+                                    StatusCode::CONFLICT,
+                                    CODE_AGENT_NOT_IN_CHANNEL,
+                                    "agent is not an active member of this channel",
+                                ),
+                            }));
                         }
                         let agent_active_in_channel: bool = sqlx::query_scalar(
                             "SELECT EXISTS ( \
@@ -546,6 +561,13 @@ pub async fn create_access_request(
                                 StatusCode::CONFLICT,
                                 CODE_AGENT_NOT_IN_CHANNEL,
                                 "agent is not an active member of this channel",
+                            )));
+                        }
+                        if archived {
+                            return Ok(Err(ApiError::coded(
+                                StatusCode::CONFLICT,
+                                CODE_CHANNEL_ARCHIVED,
+                                "cannot create a channel access request on an archived channel",
                             )));
                         }
                         let Some(assigned_run_id) = run_id else {
@@ -783,6 +805,9 @@ pub async fn get_access_request(
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
                 };
                 let ws_role = to_registration_caller_role(ws_role_raw);
+                if ws_role == RegistrationCallerRole::Guest {
+                    return Ok(Err(ApiError::forbidden(ACCESS_REQUEST_FORBIDDEN)));
+                }
 
                 let Some(req) = load_access_request_in_tx(conn, workspace_id, request_id).await?
                 else {
@@ -917,6 +942,9 @@ pub async fn decide_access_request(
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
                 };
                 let ws_role = to_registration_caller_role(ws_role_raw);
+                if ws_role == RegistrationCallerRole::Guest {
+                    return Ok(Err(ApiError::forbidden(ACCESS_REQUEST_FORBIDDEN)));
+                }
 
                 let Some(req) =
                     lock_access_request_for_update_in_tx(conn, workspace_id, request_id).await?
@@ -1259,9 +1287,49 @@ pub async fn list_notifications(
     let outcome: DbRejectable<Vec<ChannelAccessNotificationDto>> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let rows =
-                    list_channel_access_notifications_in_tx(conn, workspace_id, actor, limit)
-                        .await?;
+                let Some(ws_role_raw) = active_workspace_role(conn, workspace_id, actor).await?
+                else {
+                    return Ok(Err(ApiError::forbidden(
+                        "not an active human workspace member",
+                    )));
+                };
+                if !is_active_human_member_in_tx(conn, actor).await? {
+                    return Ok(Err(ApiError::forbidden(
+                        "not an active human workspace member",
+                    )));
+                }
+                let ws_role = to_registration_caller_role(ws_role_raw);
+                if ws_role == RegistrationCallerRole::Guest {
+                    return Ok(Err(ApiError::forbidden(
+                        "guests cannot read channel access notifications",
+                    )));
+                }
+                let include_fallback = ws_role.is_admin();
+                let candidate_agents = list_channel_access_notification_agent_ids_in_tx(
+                    conn,
+                    workspace_id,
+                    actor,
+                    include_fallback,
+                )
+                .await?;
+                let visible_agents: Vec<Uuid> = momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    actor,
+                    &candidate_agents,
+                )
+                .await?
+                .into_iter()
+                .collect();
+                let rows = list_channel_access_notifications_in_tx(
+                    conn,
+                    workspace_id,
+                    actor,
+                    &visible_agents,
+                    include_fallback,
+                    limit,
+                )
+                .await?;
                 Ok(Ok(rows.iter().map(notification_dto).collect()))
             })
         })

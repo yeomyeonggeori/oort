@@ -389,8 +389,14 @@ pub fn channel_access_notification_realtime_payload(
     serde_json::to_value(envelope).expect("channel access admin notice broadcast serializes")
 }
 
-/// Build the `message.props` payload of the in-channel access request card
-/// carrying all six required values (ADR-0229 R24).
+/// Build the `message.props` payload of the in-channel access request card.
+///
+/// Intentionally omits `owner_member_id` and `owner_display_name` from the
+/// shared channel message so a guest sharing the channel only with the agent
+/// never sees an out-of-channel owner's ID or display name in channel history
+/// or realtime `message.new` frames (ADR-0229 아8 · 아9, #6521).
+/// Authorized non-guest deciders load all six live card values via
+/// `GET /v1/workspaces/{ws}/channel-access-requests/{request}` (ADR-0229 R24).
 pub fn channel_access_request_card_props(
     request: &AgentChannelAccessRequest,
     facts: &ChannelAccessCardFacts,
@@ -401,8 +407,6 @@ pub fn channel_access_request_card_props(
         "agent_member_id": facts.agent_member_id,
         "agent_display_name": facts.agent_display_name,
         "agent_handle": facts.agent_handle,
-        "owner_member_id": facts.owner_member_id,
-        "owner_display_name": facts.owner_display_name,
         "execution_place": facts.execution_place.as_str(),
         "channel_id": facts.channel_id,
         "channel_name": facts.channel_name,
@@ -1090,13 +1094,45 @@ pub async fn notify_approvers_on_execution_place_moved_outside_in_tx(
     Ok(inserted)
 }
 
-/// List channel-access notifications belonging strictly to `recipient_member_id`.
+/// List distinct candidate `agent_member_id`s appearing in channel-access
+/// notifications addressed to `recipient_member_id`, excluding
+/// `fallback_decision_needed` rows when the viewer is not a workspace admin.
+pub async fn list_channel_access_notification_agent_ids_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    recipient_member_id: Uuid,
+    include_fallback: bool,
+) -> Result<Vec<Uuid>, DbError> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT agent_member_id \
+           FROM agent_channel_access_notification \
+          WHERE workspace_id = $1 \
+            AND recipient_member_id = $2 \
+            AND ($3 OR kind <> $4)",
+    )
+    .bind(workspace_id)
+    .bind(recipient_member_id)
+    .bind(include_fallback)
+    .bind(ACCESS_NOTIF_KIND_FALLBACK_DECISION)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// List channel-access notifications belonging strictly to `recipient_member_id`,
+/// filtered to `visible_agent_ids` and (when `include_fallback` is false)
+/// excluding `fallback_decision_needed` before ordering and pagination.
 pub async fn list_channel_access_notifications_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     recipient_member_id: Uuid,
+    visible_agent_ids: &[Uuid],
+    include_fallback: bool,
     limit: i64,
 ) -> Result<Vec<ChannelAccessNotification>, DbError> {
+    if visible_agent_ids.is_empty() {
+        return Ok(Vec::new());
+    }
     let clamped = limit.clamp(1, 200);
     let rows = sqlx::query(
         "SELECT id, workspace_id, recipient_member_id, kind, channel_id, \
@@ -1105,11 +1141,16 @@ pub async fn list_channel_access_notifications_in_tx(
            FROM agent_channel_access_notification \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
+            AND agent_member_id = ANY($3) \
+            AND ($4 OR kind <> $5) \
           ORDER BY created_at DESC, id DESC \
-          LIMIT $3",
+          LIMIT $6",
     )
     .bind(workspace_id)
     .bind(recipient_member_id)
+    .bind(visible_agent_ids)
+    .bind(include_fallback)
+    .bind(ACCESS_NOTIF_KIND_FALLBACK_DECISION)
     .bind(clamped)
     .fetch_all(&mut *conn)
     .await?;
@@ -1394,5 +1435,53 @@ mod tests {
         let moved = execution_place_moved_outside_notice_line("   ");
         assert!(moved.contains("에이전트"));
         assert!(moved.len() <= 512);
+    }
+
+    #[test]
+    fn card_props_omits_owner_identity_to_prevent_guest_leak() {
+        let now = Utc::now();
+        let ws = Uuid::from_u128(0x7663_0000_0000_4000_8000_0000_0000_0010);
+        let ch = Uuid::from_u128(0x7663_0000_0000_4000_8000_0000_0000_0011);
+        let req_id = Uuid::from_u128(0x7663_0000_0000_4000_8000_0000_0000_0012);
+        let req = AgentChannelAccessRequest {
+            id: req_id,
+            workspace_id: ws,
+            channel_id: ch,
+            agent_member_id: AGENT,
+            requested_tier: ChannelReadTier::History,
+            requester_kind: AccessRequestRequesterKind::Human,
+            requested_by_member_id: TEAMMATE,
+            run_id: None,
+            card_message_id: None,
+            status: AccessRequestStatus::Pending,
+            decided_by_member_id: None,
+            decided_at: None,
+            decided_at_ms: None,
+            approved_grant_id: None,
+            decided_as_fallback: false,
+            created_at: now,
+            created_at_ms: now.timestamp_millis(),
+        };
+        let facts = ChannelAccessCardFacts {
+            agent_member_id: AGENT,
+            agent_display_name: "Team Bot".to_string(),
+            agent_handle: "teambot".to_string(),
+            owner_member_id: Some(OWNER),
+            owner_display_name: Some("Secret Out-Of-Channel Owner".to_string()),
+            execution_place: AgentExecutionPlace::SharedRunner,
+            channel_id: ch,
+            channel_name: "guest-room".to_string(),
+            owner_is_channel_member: false,
+        };
+
+        let props = channel_access_request_card_props(&req, &facts);
+        assert_eq!(props["source"], json!(CHANNEL_ACCESS_REQUEST_CARD_SOURCE));
+        assert_eq!(props["access_request_id"], json!(req_id));
+        assert_eq!(props["owner_is_channel_member"], json!(false));
+        assert!(props.get("owner_member_id").is_none());
+        assert!(props.get("owner_display_name").is_none());
+        let serialized = props.to_string();
+        assert!(!serialized.contains(&OWNER.to_string()));
+        assert!(!serialized.contains("Secret Out-Of-Channel Owner"));
     }
 }
