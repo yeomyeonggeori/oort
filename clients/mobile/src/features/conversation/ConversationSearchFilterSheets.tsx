@@ -8,7 +8,7 @@ import {uuidEq} from '@momo/core/lib/api';
 import React, {useMemo, useState} from 'react';
 import {FlatList, Image, Pressable, StyleSheet, Text, View} from 'react-native';
 
-import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, OutlineButton, QuietButton} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
 import {PageSheet, usePageSheetAction, usePageSheetScrollProps} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
@@ -372,27 +372,18 @@ function DatePickerBody({
       </View>
 
       <View style={styles.dateFooter}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={formatMessage('mobile.convSearch.datePickerToday')}
+        <OutlineButton
+          label={formatMessage('mobile.convSearch.datePickerToday')}
           onPress={() => afterClose(() => onPick(today))}
-          style={({pressed}) => [styles.footerBtn, pressed && styles.pressedOpacity]}
-          testID="conversation-search-date-today">
-          <Text style={styles.footerBtnLabel}>
-            {formatMessage('mobile.convSearch.datePickerToday')}
-          </Text>
-        </Pressable>
+          testID="conversation-search-date-today"
+        />
         {selectedDate !== null ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={formatMessage('mobile.convSearch.datePickerClear')}
+          <QuietButton
+            label={formatMessage('mobile.convSearch.datePickerClear')}
             onPress={() => afterClose(() => onPick(null))}
-            style={({pressed}) => [styles.footerBtn, pressed && styles.pressedOpacity]}
-            testID="conversation-search-date-clear">
-            <Text style={styles.footerClearLabel}>
-              {formatMessage('mobile.convSearch.datePickerClear')}
-            </Text>
-          </Pressable>
+            flush="end"
+            testID="conversation-search-date-clear"
+          />
         ) : null}
       </View>
     </View>
@@ -441,7 +432,7 @@ const buildStyles = (color: Palette) =>
     dayPill: {
       width: 36,
       height: 36,
-      borderRadius: 18,
+      borderRadius: ds2Radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -452,18 +443,9 @@ const buildStyles = (color: Palette) =>
     dayTextSelected: {color: color.onAccent, fontWeight: '700'},
     dateFooter: {
       flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'space-between',
       paddingTop: space.xs,
     },
-    footerBtn: {
-      minHeight: TOUCH_TARGET,
-      paddingHorizontal: space.md,
-      borderRadius: ds2Radius.pill,
-      backgroundColor: color.surfaceMuted,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    footerBtnLabel: {fontSize: font.label, lineHeight: line.label, color: color.accentText, fontWeight: '600'},
-    footerClearLabel: {fontSize: font.label, lineHeight: line.label, color: color.textMuted, fontWeight: '600'},
     pressedOpacity: {opacity: PRESSED_OPACITY},
   });

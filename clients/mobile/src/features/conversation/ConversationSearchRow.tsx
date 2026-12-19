@@ -1,9 +1,9 @@
 import React, {useRef} from 'react';
-import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
-import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {Image, Pressable, StyleSheet, TextInput, View} from 'react-native';
+import {QuietButton} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, line, PRESSED_OPACITY, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {ds2Radius, font, slopTo, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {CONV} from './convDesign';
 
@@ -19,7 +19,6 @@ import {CONV} from './convDesign';
 /** 입력칸 지우기 단추의 지름. 눈에 보이는 원이고 엄지 44 는 `slopTo` 가 채운다. */
 const CLEAR_SIZE = space.xl;
 const CLEAR_SLOP = slopTo(CLEAR_SIZE);
-const CANCEL_SLOP = slopTo(line.body);
 
 export function ConversationSearchRow({
   query,
@@ -89,17 +88,12 @@ export function ConversationSearchRow({
           </Pressable>
         ) : null}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={cancelLabel}
+      <QuietButton
+        label={cancelLabel}
         onPress={onClose}
-        hitSlop={CANCEL_SLOP}
-        style={({pressed}) => [styles.cancel, pressed && styles.cancelPressed]}
-        testID="conversation-search-close">
-        <Text style={styles.cancelLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {cancelLabel}
-        </Text>
-      </Pressable>
+        flush="end"
+        testID="conversation-search-close"
+      />
     </View>
   );
 }
@@ -145,17 +139,4 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.textFaint,
     },
     clearIcon: {width: CONV_ICON_SIZE.cross, height: CONV_ICON_SIZE.cross},
-    cancel: {
-      minHeight: TOUCH_TARGET,
-      paddingHorizontal: space.xs,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    cancelPressed: {opacity: PRESSED_OPACITY},
-    cancelLabel: {
-      fontSize: font.body,
-      lineHeight: line.body,
-      color: color.accentText,
-      fontWeight: '600',
-    },
   });

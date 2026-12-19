@@ -1302,6 +1302,8 @@ export default function ConversationScreen({
     seq: number | null;
     token: number;
   } | null>(null);
+  const jumpTargetRef = useRef<typeof jumpTarget>(null);
+  jumpTargetRef.current = jumpTarget;
   // `NoticeBlock` 은 제목과 설명을 나눠 받는다 — 한 덩이 문장보다 이쪽이 낫다:
   // 첫 줄이 **무슨 일인지**, 둘째 줄이 **무엇을 하면 되는지**다.
   const [jumpMissed, setJumpMissed] = useState<{
@@ -1442,10 +1444,11 @@ export default function ConversationScreen({
   // 점프가 **성공하면** 고지는 스스로 물러나고, 대화 안 검색 점프면 선택 번호를 확정한다(#6028).
   const convSearchConfirmJumpRef = useRef<(messageId: string) => void>(() => {});
   const convSearchFailJumpRef = useRef<(messageId: string | null) => void>(() => {});
-  const onJumpLanded = useCallback((messageId: string) => {
+  const clearJumpNotice = useCallback(() => {
     setJumpMissed(null);
-    if (jumpSubjectRef.current === 'search') {
-      convSearchConfirmJumpRef.current(messageId);
+    const landedId = jumpTargetRef.current?.messageId;
+    if (jumpSubjectRef.current === 'search' && landedId !== undefined) {
+      convSearchConfirmJumpRef.current(landedId);
     }
   }, []);
 
@@ -1784,8 +1787,6 @@ export default function ConversationScreen({
   // 한다. 목적지는 지금 걸린 점프 그 자체이므로 거울(`jumpTargetRef`)에서 읽는다 —
   // 상태로 받으면 이 콜백의 동일성이 바뀌고, 그것은 `Timeline` 의 `renderItem` 을
   // 타고 「붙어 있는 모든 행을 다시 그려라」가 된다(`jumpSubjectRef` 와 같은 이유).
-  const jumpTargetRef = useRef<typeof jumpTarget>(null);
-  jumpTargetRef.current = jumpTarget;
   const displayedMessages = timeline.windowState?.messages ?? timeline.state.messages;
   const displayedReachedStart =
     timeline.windowState !== null ? timeline.windowReachedStart : timeline.reachedStart;
@@ -2415,7 +2416,7 @@ export default function ConversationScreen({
    * 완수했다는 사실조차 화면에서 못 읽는다.
    *
    * 주어는 그대로 둔다(`jumpSubjectRef`) — 두 번째 발은 같은 사람이 누른 같은
-   * 요청의 계속이지 새 요청이 아니다. 착지하면 `onJumpLanded` 가 상자를 거두고,
+   * 요청의 계속이지 새 요청이 아니다. 착지하면 `clearJumpNotice` 가 상자를 거두고,
    * 그 사라짐이 곧 「도착했다」의 유일한 신호다.
    */
   const awaitingArrived = useMemo(() => {
@@ -2659,7 +2660,7 @@ export default function ConversationScreen({
               jumpTarget={jumpTarget ?? undefined}
               searchHighlight={searchHighlight}
               onJumpMissed={onJumpMissed}
-              onJumpLanded={onJumpLanded}
+              onJumpLanded={clearJumpNotice}
               detachedWindow={timeline.windowState !== null}
               onReturnToLatest={timeline.exitWindow}
               onReaderTookList={onReaderTookList}

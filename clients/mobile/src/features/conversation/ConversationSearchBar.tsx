@@ -1,7 +1,7 @@
 import type {SearchPhase} from '@momo/core/features/search/searchModel';
 import React from 'react';
 import {Image, Pressable, StyleSheet, Text, View, type ViewStyle} from 'react-native';
-import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, QuietButton} from '../../design/atoms';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
@@ -132,31 +132,25 @@ export function ConversationSearchBar({
     );
   } else if (phase === 'error') {
     center = (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formatMessage('mobile.convSearch.retryShort')}
-        onPress={onRetry}
-        hitSlop={CHIP_SLOP}
-        style={({pressed}) => [styles.center, pressed && styles.pressedOpacity]}
-        testID="conversation-search-retry">
-        <Text style={styles.retry} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {formatMessage('mobile.convSearch.retryShort')}
-        </Text>
-      </Pressable>
+      <View style={styles.center}>
+        <QuietButton
+          size="small"
+          label={formatMessage('mobile.convSearch.retryShort')}
+          onPress={onRetry}
+          testID="conversation-search-retry"
+        />
+      </View>
     );
   } else if (canContinueSearch && onContinueSearch !== undefined) {
     center = (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formatMessage('mobile.convSearch.continueSearch')}
-        onPress={onContinueSearch}
-        hitSlop={CHIP_SLOP}
-        style={({pressed}) => [styles.center, pressed && styles.pressedOpacity]}
-        testID="conversation-search-continue">
-        <Text style={styles.retry} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {formatMessage('mobile.convSearch.continueSearch')}
-        </Text>
-      </Pressable>
+      <View style={styles.center}>
+        <QuietButton
+          size="small"
+          label={formatMessage('mobile.convSearch.continueSearch')}
+          onPress={onContinueSearch}
+          testID="conversation-search-continue"
+        />
+      </View>
     );
   } else if (phase === 'empty') {
     center = (
@@ -375,5 +369,4 @@ const buildStyles = (color: Palette) =>
     center: {flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center'},
     position: {fontSize: font.heading, lineHeight: line.heading, color: color.text, fontWeight: '700'},
     status: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
-    retry: {fontSize: font.label, lineHeight: line.label, color: color.accentText, fontWeight: '600'},
   });
