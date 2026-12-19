@@ -121,7 +121,14 @@ pub(crate) async fn propose_in_tx(
     let mut seated = agent.clone();
     seated.is_channel_member = true;
     seated.hosted_channel_approved = true;
-    if !super::agent_mentions::dm_admission_invocable(&seated, send) {
+    if !super::agent_mentions::dm_admission_invocable_in_tx(
+        conn,
+        &seated,
+        send,
+        Some(send.channel_id),
+    )
+    .await?
+    {
         return Ok(false);
     }
     if !lock_room(conn, send.workspace_id, send.channel_id).await? {

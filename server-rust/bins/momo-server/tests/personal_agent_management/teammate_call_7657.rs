@@ -55,6 +55,7 @@ impl Rig {
             common::TEST_JWT_SECRET.to_owned(),
             common::DEFAULT_REALTIME_URL.to_owned(),
         )
+        .with_group_dm_enabled(true)
         .with_rate_limit(RateLimitConfig {
             per_ip_limit: 0,
             claim_per_ip_limit: 0,
@@ -211,17 +212,22 @@ impl Rig {
     }
 
     async fn jobs(&self) -> i64 {
+        self.jobs_for(self.agent).await
+    }
+
+    async fn jobs_for(&self, agent: Uuid) -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id=$1 AND partition_key=$2 AND kind='agent_job'")
-            .bind(self.ws).bind(self.agent).fetch_one(&self.su).await.unwrap()
+            .bind(self.ws).bind(agent).fetch_one(&self.su).await.unwrap()
     }
 
     async fn claim(&self) -> Vec<Value> {
+        self.claim_for(self.agent).await
+    }
+
+    async fn claim_for(&self, agent: Uuid) -> Vec<Value> {
         let response = self
             .http
-            .get(format!(
-                "{}/agents/{}/gateway/jobs/pending",
-                self.api, self.agent
-            ))
+            .get(format!("{}/agents/{agent}/gateway/jobs/pending", self.api))
             .header(momo_server::auth::GATEWAY_SECRET_HEADER, GATEWAY)
             .send()
             .await
@@ -231,6 +237,123 @@ impl Rig {
             .as_array()
             .unwrap()
             .clone()
+    }
+
+    async fn team_key_personal(&self) -> (Uuid, String) {
+        let (agent, handle) = seed_classified_agent(
+            &self.su,
+            self.ws,
+            AgentSeed {
+                handle_prefix: "teamkey",
+                display_name: "팀키개인",
+                model: "model",
+                base_url: DEFAULT_AGENT_BASE_URL,
+                owner: Some(self.owner),
+                classification: Some("personal"),
+                classification_status: "classified",
+                classification_source: Some("self_registration"),
+                co_managing_owner: None,
+                invocation_scope: "workspace",
+                subscription_harness: None,
+                uses_owner_key: false,
+                config: json!({}),
+            },
+        )
+        .await;
+        (agent, handle)
+    }
+
+    async fn open_dm_with(&self, token: &str, peer: Uuid) -> Uuid {
+        let response = self
+            .http
+            .post(format!("{}/dms", self.api))
+            .bearer_auth(token)
+            .json(&json!({"memberId":peer}))
+            .send()
+            .await
+            .unwrap();
+        assert!(matches!(response.status().as_u16(), 200 | 201));
+        response.json::<Value>().await.unwrap()["channel"]["id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    async fn create_group(&self, token: &str, members: &[Uuid], req_id: &str) -> (u16, Value) {
+        let response = self
+            .http
+            .post(format!("{}/dms/groups", self.api))
+            .bearer_auth(token)
+            .json(&json!({"memberIds":members,"clientRequestId":req_id}))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn decide(&self, token: &str, approval_id: Uuid, approve: bool) -> (u16, Value) {
+        let response = self
+            .http
+            .post(format!("{}/approvals/{approval_id}/decision", self.api))
+            .bearer_auth(token)
+            .json(&json!({
+                "approvalId": approval_id,
+                "approve": approve,
+                "clientDecisionId": Uuid::new_v4(),
+            }))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn admission_card(&self, ch: Uuid, agent: Uuid, voter: Uuid) -> Uuid {
+        sqlx::query_scalar(
+            "SELECT a.id FROM approval a \
+               JOIN dm_agent_admission d \
+                 ON d.workspace_id = a.workspace_id AND d.id::text = a.payload->>'dm_admission_id' \
+              WHERE a.workspace_id = $1 AND d.channel_id = $2 AND d.agent_member_id = $3 \
+                AND a.payload->'action'->'pins'->>'target' = $4 \
+              ORDER BY a.created_at DESC LIMIT 1",
+        )
+        .bind(self.ws)
+        .bind(ch)
+        .bind(agent)
+        .bind(voter.to_string())
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
+    }
+
+    async fn dm_admissions(&self, agent: Uuid, ch: Option<Uuid>) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM dm_agent_admission \
+              WHERE workspace_id = $1 AND agent_member_id = $2 \
+                AND ($3::uuid IS NULL OR channel_id = $3)",
+        )
+        .bind(self.ws)
+        .bind(agent)
+        .bind(ch)
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
+    }
+
+    async fn agent_seats(&self, ch: Uuid, agent: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM membership \
+              WHERE workspace_id = $1 AND channel_id = $2 \
+                AND member_id = $3 AND left_at IS NULL",
+        )
+        .bind(self.ws)
+        .bind(ch)
+        .bind(agent)
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
     }
 }
 
@@ -705,4 +828,164 @@ async fn thread_wakes_keep_different_callers_separate() {
         .parse()
         .unwrap();
     assert_eq!(caller, r.owner);
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn team_key_personal_dm_preadmission_and_mention_follow_teammate_calls() {
+    let r = Rig::new().await;
+    let (agent, handle) = r.team_key_personal().await;
+    let (teammate, teammate_jwt) = r.human("member").await;
+    let (peer, peer_jwt) = r.human("member").await;
+    let (guest, guest_jwt) = r.human("member").await;
+    let mention = format!("@{handle} 들어와");
+
+    // Human-only DMs built before demoting `guest` so guest can post in `dm_guest`.
+    let dm_guest = r.open_dm_with(&guest_jwt, peer).await;
+    let dm_pair = r.open_dm_with(&teammate_jwt, peer).await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role='guest' WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(r.ws)
+    .bind(guest)
+    .execute(&r.su)
+    .await
+    .unwrap();
+
+    // 1. Default OFF: teammate & guest cannot pre-admit into a group DM or propose via mention.
+    let (st, body) = r
+        .create_group(&teammate_jwt, &[peer, agent], "7657-tk-off-teammate")
+        .await;
+    assert_eq!(st, 400, "{body}");
+    assert_eq!(body["error"]["code"], "group_dm_agent_not_callable");
+    let (st_guest, _) = r
+        .create_group(&guest_jwt, &[peer, agent], "7657-tk-off-guest")
+        .await;
+    assert_ne!(st_guest, 201);
+    r.send(&teammate_jwt, dm_pair, &mention, None).await;
+    r.send(&guest_jwt, dm_guest, &mention, None).await;
+    assert_eq!(r.dm_admissions(agent, None).await, 0);
+    assert_eq!(r.jobs_for(agent).await, 0);
+
+    // 2. Default OFF positive control: the owner can still pre-admit into a group DM.
+    let (st, body) = r
+        .create_group(&r.jwt, &[teammate, peer, agent], "7657-tk-off-owner")
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch_owner: Uuid = body["channel"]["id"].as_str().unwrap().parse().unwrap();
+    let card_t = r.admission_card(ch_owner, agent, teammate).await;
+    let card_p = r.admission_card(ch_owner, agent, peer).await;
+    assert_eq!(r.decide(&teammate_jwt, card_t, true).await.0, 200);
+    assert_eq!(r.decide(&peer_jwt, card_p, true).await.0, 200);
+    assert_eq!(r.agent_seats(ch_owner, agent).await, 1);
+
+    // 3. Turn teammate calls ON (team-key billing: ownerPays=false).
+    assert_eq!(
+        r.setting(agent, &r.jwt, Some(true)).await,
+        (200, json!({"enabled":true,"ownerPays":false}))
+    );
+
+    // 3a. Guest stays refused on both group DM admission proof and DM mention proposal.
+    let (ws, a, g) = (r.ws, agent, guest);
+    let guest_pre = with_tenant_tx(&r.app, ws, move |conn| {
+        Box::pin(async move { server::dm_admission_call_in_tx(conn, ws, None, a, g).await })
+    })
+    .await
+    .unwrap();
+    assert_eq!(guest_pre, server::Call::Closed);
+    r.send(&guest_jwt, dm_guest, &mention, None).await;
+    assert_eq!(r.dm_admissions(agent, Some(dm_guest)).await, 0);
+    assert_eq!(r.agent_seats(dm_guest, agent).await, 0);
+
+    // 3b. Enabled ON positive control: teammate pre-admits into group DM and seats on consent.
+    let (st, body) = r
+        .create_group(&teammate_jwt, &[peer, agent], "7657-tk-on-group")
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch_on: Uuid = body["channel"]["id"].as_str().unwrap().parse().unwrap();
+    let card = r.admission_card(ch_on, agent, peer).await;
+    assert_eq!(r.decide(&peer_jwt, card, true).await.0, 200);
+    assert_eq!(r.agent_seats(ch_on, agent).await, 1);
+
+    // 3c. Enabled ON positive control: teammate mentions in human DM -> card -> seats + 1 job.
+    r.send(&teammate_jwt, dm_pair, &mention, None).await;
+    assert_eq!(r.dm_admissions(agent, Some(dm_pair)).await, 1);
+    let card = r.admission_card(dm_pair, agent, peer).await;
+    assert_eq!(r.decide(&peer_jwt, card, true).await.0, 200);
+    assert_eq!(r.agent_seats(dm_pair, agent).await, 1);
+    assert_eq!(r.jobs_for(agent).await, 1);
+    assert_eq!(r.claim_for(agent).await.len(), 1);
+
+    // 4. Re-proof refuses a pending pre-admission once teammate calls are turned back OFF.
+    let (st, body) = r
+        .create_group(&teammate_jwt, &[peer, agent], "7657-tk-reproof")
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch_revoked: Uuid = body["channel"]["id"].as_str().unwrap().parse().unwrap();
+    let card = r.admission_card(ch_revoked, agent, peer).await;
+    // Toggle the stored setting off directly so the card stays pending and hits `reprove_dm_admission_in_tx`.
+    sqlx::query(
+        "UPDATE agent_teammate_call SET enabled_since = NULL \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(r.ws)
+    .bind(agent)
+    .execute(&r.su)
+    .await
+    .unwrap();
+    let (st_vote, _) = r.decide(&peer_jwt, card, true).await;
+    assert_ne!(st_vote, 200);
+    assert_eq!(r.agent_seats(ch_revoked, agent).await, 0);
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn personal_key_personal_dm_preadmission_and_mention_open_when_enabled() {
+    let r = Rig::new().await;
+    let (_, teammate_jwt) = r.human("member").await;
+    let (peer, peer_jwt) = r.human("member").await;
+    let (guest, guest_jwt) = r.human("member").await;
+    let mention = format!("@{} 들어와", r.handle);
+
+    let dm_guest = r.open_dm_with(&guest_jwt, peer).await;
+    let dm_pair = r.open_dm_with(&teammate_jwt, peer).await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role='guest' WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(r.ws)
+    .bind(guest)
+    .execute(&r.su)
+    .await
+    .unwrap();
+
+    // Default OFF: teammate refused on both group DM pre-admission and DM mention.
+    let (st, body) = r
+        .create_group(&teammate_jwt, &[peer, r.agent], "7657-pk-off")
+        .await;
+    assert_eq!(st, 400, "{body}");
+    assert_eq!(body["error"]["code"], "group_dm_agent_not_callable");
+    r.send(&teammate_jwt, dm_pair, &mention, None).await;
+    assert_eq!(r.dm_admissions(r.agent, None).await, 0);
+
+    // Enabled ON: guest stays refused; teammate can pre-admit into group DM and seat via mention.
+    r.set(true).await;
+    r.send(&guest_jwt, dm_guest, &mention, None).await;
+    assert_eq!(r.dm_admissions(r.agent, Some(dm_guest)).await, 0);
+
+    let (st, body) = r
+        .create_group(&teammate_jwt, &[peer, r.agent], "7657-pk-on-group")
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch_group: Uuid = body["channel"]["id"].as_str().unwrap().parse().unwrap();
+    let card = r.admission_card(ch_group, r.agent, peer).await;
+    assert_eq!(r.decide(&peer_jwt, card, true).await.0, 200);
+    assert_eq!(r.agent_seats(ch_group, r.agent).await, 1);
+
+    r.send(&teammate_jwt, dm_pair, &mention, None).await;
+    assert_eq!(r.dm_admissions(r.agent, Some(dm_pair)).await, 1);
+    let card = r.admission_card(dm_pair, r.agent, peer).await;
+    assert_eq!(r.decide(&peer_jwt, card, true).await.0, 200);
+    assert_eq!(r.agent_seats(dm_pair, r.agent).await, 1);
+    assert_eq!(r.jobs().await, 1);
+    assert_eq!(r.claim().await.len(), 1);
 }

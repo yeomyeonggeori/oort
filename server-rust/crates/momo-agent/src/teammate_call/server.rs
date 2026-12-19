@@ -181,24 +181,47 @@ pub async fn setting_in_tx(
     Ok(Some(setting))
 }
 
+async fn member_in_workspace_now_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member m \
+                          JOIN workspace_membership wm \
+                            ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+                         WHERE m.workspace_id = $1 AND m.id = $2 \
+                           AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
+                           AND wm.role <> 'guest')",
+    )
+    .bind(ws)
+    .bind(member_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
 async fn decide(
     conn: &mut PgConnection,
     ws: Uuid,
-    channel: Uuid,
+    channel: Option<Uuid>,
     target: Target,
     caller: Option<Uuid>,
 ) -> Result<Call, DbError> {
     let Some(caller) = caller else {
         return Ok(Call::Closed);
     };
-    let reads_room = member_reads_channel_now_in_tx(conn, ws, channel, caller).await?;
+    let reads_room = match channel {
+        Some(channel_id) => member_reads_channel_now_in_tx(conn, ws, channel_id, caller).await?,
+        None => member_in_workspace_now_in_tx(conn, ws, caller).await?,
+    };
     Ok(target.permission(caller, reads_room))
 }
 
-pub async fn call_in_tx(
+async fn call_with_room_in_tx(
     conn: &mut PgConnection,
     ws: Uuid,
-    channel: Uuid,
+    channel: Option<Uuid>,
     agent: Uuid,
     entry: Entry,
     actor: Uuid,
@@ -223,19 +246,48 @@ pub async fn call_in_tx(
     // An agent's own principal is never a teammate. Delegation requires
     // the human attached by the server to a parent run in the same room.
     let caller = match entry {
-        Entry::Delegation => sqlx::query_scalar(
-            "SELECT on_behalf_of_member_id FROM agent_run \
-              WHERE workspace_id=$1 AND channel_id=$2 AND id=$3",
-        )
-        .bind(ws)
-        .bind(channel)
-        .bind(actor)
-        .fetch_optional(&mut *conn)
-        .await?
-        .flatten(),
+        Entry::Delegation => {
+            let Some(channel_id) = channel else {
+                return Ok(Call::Closed);
+            };
+            sqlx::query_scalar(
+                "SELECT on_behalf_of_member_id FROM agent_run \
+                  WHERE workspace_id=$1 AND channel_id=$2 AND id=$3",
+            )
+            .bind(ws)
+            .bind(channel_id)
+            .bind(actor)
+            .fetch_optional(&mut *conn)
+            .await?
+            .flatten()
+        }
         _ => Some(actor),
     };
     decide(conn, ws, channel, target, caller).await
+}
+
+pub async fn call_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    entry: Entry,
+    actor: Uuid,
+) -> Result<Call, DbError> {
+    call_with_room_in_tx(conn, ws, Some(channel), agent, entry, actor).await
+}
+
+/// Judge whether `actor` may invite `agent` into a DM — an existing DM when
+/// `channel` is `Some`, or a group DM before room creation when `channel` is
+/// `None`. Shares [`call_in_tx`]'s target lock, eligibility and permission check.
+pub async fn dm_admission_call_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Option<Uuid>,
+    agent: Uuid,
+    actor: Uuid,
+) -> Result<Call, DbError> {
+    call_with_room_in_tx(conn, ws, channel, agent, Entry::DirectMessage, actor).await
 }
 
 // Thread wakes and work runs deliberately have no on_behalf_of_member_id.
@@ -283,7 +335,7 @@ pub async fn queued_call_in_tx(
         .try_get::<Option<&str>, _>("caller")?
         .and_then(|s| Uuid::parse_str(s).ok());
     target.enabled &= row.try_get::<bool, _>("current_grant")?;
-    decide(conn, ws, row.try_get("channel_id")?, target, caller).await
+    decide(conn, ws, Some(row.try_get("channel_id")?), target, caller).await
 }
 
 /// Lock pending calls before the route retires their jobs and approvals.
