@@ -1,10 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleAlert, Clock, Copy, Info, KeyRound, Link2, X } from "lucide-react";
+import { Check, CircleAlert, Clock, Copy, Info, KeyRound, Link2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, type DialogFocusTarget } from "@/design/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
+  DialogTitle,
+  type DialogFocusTarget,
+} from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -27,7 +38,7 @@ import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard"
 import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
 import { ChoiceList } from "./ChoiceList";
 import { hostedListQueryKey, writeHostedListRow } from "./hostedCredentialScope";
-import { Line as Note, OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
+import { OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
 
 // =============================================================================
 // 주소 연결(OAuth) 만들기의 앞 두 걸음 (ADR-0162 증보 11 OA1, 시안 12-11 2판 X-0 ㉮ · X-1 · X-2).
@@ -235,7 +246,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
       data-testid="oauth-connect"
       data-step={view.step}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2 pl-6 pr-2 pt-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 px-6 pt-4">
         <div className="onboarding-dots" aria-hidden="true">
           {STEP_KEYS.map((key, index) => (
             <span key={key} className="onboarding-dot" data-state={index + 1 === n ? "current" : index + 1 < n ? "done" : "todo"} />
@@ -248,21 +259,18 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
             step: formatMessage(STEP_KEYS[n - 1]),
           })}
         </span>
-        <Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label={formatMessage("common.action.close")} onClick={onClose}>
-          <X aria-hidden="true" />
-        </Button>
       </div>
 
       {page === null && connection !== null ? (
         <OauthWaitPage watch={watch} connection={connection} names={draft} titleRef={titleRef} onClose={onClose} onRestart={restart} next={doorNext} />
       ) : page !== null && (<>
-      <div className="flex min-w-0 flex-col gap-6 px-6 pt-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">
-            {formatMessage(page.title)}
-          </DialogTitle>
-          <DialogDescription>{formatMessage(page.lead)}</DialogDescription>
-        </div>
+      <DialogHeader showClose onClose={onClose} className="pt-3">
+        <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">
+          {formatMessage(page.title)}
+        </DialogTitle>
+        <DialogDescription>{formatMessage(page.lead)}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
         {offline && (
           <InlineBanner variant="band" tone="neutral" message={<BlockedReason frame="keepViewIssueLater" />} testId="oauth-connect-offline" />
         )}
@@ -302,7 +310,9 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
                 testId="oauth-method-check-failed"
               />
             )}
-            <Note icon={Info}>{formatMessage("hostedAgents.oauthMethod.lockedNote")}</Note>
+            <DialogNote kind="scope" icon={<Info aria-hidden="true" className="size-4" />}>
+              {formatMessage("hostedAgents.oauthMethod.lockedNote")}
+            </DialogNote>
           </>
         )}
 
@@ -357,7 +367,9 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
                 data-testid="oauth-handle"
               />
             </Field>
-            <Note icon={Info}>{formatMessage("hostedAgents.oauthName.newAgentNote")}</Note>
+            <DialogNote kind="scope" icon={<Info aria-hidden="true" className="size-4" />}>
+              {formatMessage("hostedAgents.oauthName.newAgentNote")}
+            </DialogNote>
           </form>
         )}
 
@@ -371,7 +383,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
         )}
         {view.step === "address" && endpoint !== null && (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-surface-muted p-3">
+            <DialogGroup divided={false} wellClassName="flex min-w-0 flex-wrap items-center gap-3 p-3">
               <span className="min-w-0 flex-1 break-all font-mono text-body" data-testid="oauth-address">{endpoint}</span>
               <Button
                 type="button"
@@ -384,7 +396,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                 {formatMessage(copied ? "hostedAgents.oauthAddress.copied" : "hostedAgents.oauthAddress.copy")}
               </Button>
-            </div>
+            </DialogGroup>
             <div className="flex min-w-0 flex-col gap-2">
               <p className="text-meta font-semibold text-ink-muted">{formatMessage("hostedAgents.oauthAddress.todoTitle")}</p>
               <ol className="flex min-w-0 list-decimal flex-col gap-2 pl-6 text-body">
@@ -395,27 +407,32 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
             </div>
             {copyFailed && (
               <div role="status">
-                <Note icon={CircleAlert} testId="oauth-copy-failed">{formatMessage("hostedAgents.oauthAddress.copyFailed")}</Note>
+                <DialogNote kind="unknown" icon={<CircleAlert aria-hidden="true" className="size-4" />} data-testid="oauth-copy-failed">
+                  {formatMessage("hostedAgents.oauthAddress.copyFailed")}
+                </DialogNote>
               </div>
             )}
             {deadline && connection && (
-              <Note icon={Clock} testId="oauth-due">
+              <DialogNote kind="wait" icon={<Clock aria-hidden="true" className="size-4" />} data-testid="oauth-due">
                 {formatMessage("hostedAgents.oauthAddress.due", {
                   endsAt: locale.formatTime(deadline.expiresAtMs),
                   minutes: Math.round((deadline.expiresAtMs - connection.createdAtMs) / 60_000),
                 })}
-              </Note>
+              </DialogNote>
             )}
           </>
         )}
-      </div>
+      </DialogBody>
 
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 p-6">
-        {view.step === "method" && lead && (
-          <span className="mr-auto min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-connect-lead">
-            {lead}
-          </span>
-        )}
+      <DialogFooter
+        leading={
+          view.step === "method" && lead ? (
+            <span className="min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-connect-lead">
+              {lead}
+            </span>
+          ) : undefined
+        }
+      >
         {view.step === "method" && (
           <Button
             type="button"
@@ -465,7 +482,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
             {formatMessage(endpoint === null ? "common.action.close" : "hostedAgents.oauthAddress.pasted")}
           </Button>
         )}
-      </div>
+      </DialogFooter>
       </>)}
     </DialogContent>
   );

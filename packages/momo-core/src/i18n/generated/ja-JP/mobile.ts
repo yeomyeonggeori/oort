@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "キャンセル"
     }
   ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "日付"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
   "mobile.convSearch.clearFilter": [
     {
       "type": 1,
@@ -46,6 +58,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "を解除"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "条件をクリア"
     }
   ],
   "mobile.convSearch.continueSearch": [
@@ -88,6 +106,68 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "今日"
+    }
+  ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "過去30日間"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "過去7日間"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "今日"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "終了日を選んでください"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "開始日を選んでください"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "期間を選択"
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "条件（"
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "）に一致する結果はありません。"
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "別の言葉で探してみてください。"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -159,7 +239,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,
@@ -173,7 +253,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,

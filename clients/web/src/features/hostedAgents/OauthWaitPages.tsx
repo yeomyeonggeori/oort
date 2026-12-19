@@ -5,7 +5,14 @@ import { ArrowRight, AtSign, Info, Link2, Lock, RefreshCw } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
-import { DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import {
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogNote,
+  DialogTitle,
+} from "@/design/ui/dialog";
 import { InlineBanner } from "@/features/common/States";
 import { channelPath } from "@/features/inbox/anchor";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
@@ -176,10 +183,9 @@ export function useOauthWatch(
 
 export function Line({ icon: Icon, children, testId }: { icon: typeof Info; children: ReactNode; testId?: string }) {
   return (
-    <p className="flex min-w-0 items-start gap-2 break-keep text-meta text-ink-muted" data-testid={testId}>
-      <Icon aria-hidden="true" className="mt-px size-4 shrink-0" />
+    <DialogNote kind="scope" icon={<Icon aria-hidden="true" className="size-4" />} data-testid={testId}>
       {children}
-    </p>
+    </DialogNote>
   );
 }
 
@@ -283,19 +289,17 @@ type PageProps = {
   next?: OauthDoorNext | null;
 };
 
-function Frame({ titleRef, title, lead, children, footer }: {
-  titleRef: RefObject<HTMLHeadingElement>; title: string; lead: string; children?: ReactNode; footer: ReactNode;
+function Frame({ titleRef, title, lead, children, footer, leading, onClose }: {
+  titleRef: RefObject<HTMLHeadingElement>; title: string; lead: string; children?: ReactNode; footer: ReactNode; leading?: ReactNode; onClose: () => void;
 }) {
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-6 px-6 pt-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">{title}</DialogTitle>
-          <DialogDescription>{lead}</DialogDescription>
-        </div>
-        {children}
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 p-6">{footer}</div>
+      <DialogHeader showClose onClose={onClose} className="pt-3">
+        <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">{title}</DialogTitle>
+        <DialogDescription>{lead}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>{children}</DialogBody>
+      <DialogFooter leading={leading}>{footer}</DialogFooter>
     </>
   );
 }
@@ -312,7 +316,7 @@ export function OauthWaitPage(props: PageProps) {
   );
   if (view?.step === "connected" || view?.step === "expired") return <NamedPage {...props} close={close} />;
   if (view?.step === "finishing") {
-    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthConnected.finishingTitle")} lead={formatMessage("hostedAgents.oauthConnected.finishingDetail", { minutes: 1 })} footer={close} />;
+    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthConnected.finishingTitle")} lead={formatMessage("hostedAgents.oauthConnected.finishingDetail", { minutes: 1 })} footer={close} onClose={onClose} />;
   }
   if (view?.step !== "waiting") return null;
   const retry = (
@@ -322,14 +326,16 @@ export function OauthWaitPage(props: PageProps) {
     </Button>
   );
   if (watch.failed) {
-    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthWait.loadFailedTitle")} lead={formatMessage("hostedAgents.oauthWait.loadFailedDetail")} footer={<>{close}{retry}</>} />;
+    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthWait.loadFailedTitle")} lead={formatMessage("hostedAgents.oauthWait.loadFailedDetail")} footer={<>{close}{retry}</>} onClose={onClose} />;
   }
   return (
     <Frame
       titleRef={titleRef}
       title={formatMessage("hostedAgents.oauthWait.title")}
       lead={formatMessage("hostedAgents.oauthWait.lead")}
-      footer={<><span className="mr-auto min-w-0 break-keep text-meta text-ink-muted">{formatMessage("hostedAgents.oauthWait.closeNote")}</span>{close}</>}
+      leading={<span className="min-w-0 break-keep text-meta text-ink-muted">{formatMessage("hostedAgents.oauthWait.closeNote")}</span>}
+      footer={close}
+      onClose={onClose}
     >
       <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-sheet p-4">
         <Remaining view={view} connection={connection} holding={watch.holding} />
@@ -368,6 +374,7 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
         title={formatMessage("hostedAgents.oauthExpired.title")}
         lead={formatMessage("hostedAgents.oauthExpired.detail", { minutes })}
         footer={<>{close}<Button type="button" onClick={onRestart} data-testid="oauth-restart">{formatMessage("hostedAgents.oauthExpired.reconnect")}</Button></>}
+        onClose={onClose}
       >
         <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-expired-facts">
           <Line icon={Link2}>{formatMessage("hostedAgents.oauthExpired.addressKept")}</Line>
@@ -394,6 +401,7 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
         ? formatMessage("hostedAgents.oauthConnected.noChannelDetail")
         : formatMessage("hostedAgents.oauthConnected.detail", { channels: channelNames.join(", "), name, handle, nameJosa: josa(name) })}
       footer={close}
+      onClose={onClose}
     >
       {first === undefined ? (
         <InlineBanner variant="band" tone="neutral" message={formatMessage("hostedAgents.oauthConnected.noChannelNote")} testId="oauth-no-channel" />
@@ -473,10 +481,9 @@ function DoorConnectedPage({ next, connection, name, handle, titleRef, onClose, 
       titleRef={titleRef}
       title={formatMessage("hostedAgents.oauthConnected.title")}
       lead={formatMessage("hostedAgents.entry.connected", { agent: name, handle, agentJosa: josa(name) })}
-      footer={<>
-        {dm && !failed && <span className="mr-auto min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span>}
-        {close}
-      </>}
+      leading={dm && !failed ? <span className="min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
+      footer={close}
+      onClose={onClose}
     >
       {dm && failed && (
         <InlineBanner

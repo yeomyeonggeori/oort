@@ -25,7 +25,10 @@ export const messageKeys = [
   "mobile.convSearch.barNewer",
   "mobile.convSearch.barOlder",
   "mobile.convSearch.cancel",
+  "mobile.convSearch.chipDate",
+  "mobile.convSearch.chipPerson",
   "mobile.convSearch.clearFilter",
+  "mobile.convSearch.clearFilters",
   "mobile.convSearch.clearInput",
   "mobile.convSearch.close",
   "mobile.convSearch.continueSearch",
@@ -35,9 +38,18 @@ export const messageKeys = [
   "mobile.convSearch.datePickerPrevMonth",
   "mobile.convSearch.datePickerTitle",
   "mobile.convSearch.datePickerToday",
+  "mobile.convSearch.datePresetLast30Days",
+  "mobile.convSearch.datePresetLast7Days",
+  "mobile.convSearch.datePresetToday",
+  "mobile.convSearch.datePresetYesterday",
+  "mobile.convSearch.dateRangeEndHint",
+  "mobile.convSearch.dateRangeStartHint",
+  "mobile.convSearch.dateRangeToggle",
   "mobile.convSearch.dayYesterday",
   "mobile.convSearch.emptyDetail",
+  "mobile.convSearch.emptyFilterGuide",
   "mobile.convSearch.emptyHeadline",
+  "mobile.convSearch.emptyQueryGuide",
   "mobile.convSearch.errorDetail",
   "mobile.convSearch.errorHeadline",
   "mobile.convSearch.filterDate",
@@ -231,9 +243,12 @@ export const argumentSpecs = {
   "mobile.convSearch.barNewer": {},
   "mobile.convSearch.barOlder": {},
   "mobile.convSearch.cancel": {},
+  "mobile.convSearch.chipDate": {},
+  "mobile.convSearch.chipPerson": {},
   "mobile.convSearch.clearFilter": {
     "label": "string"
   },
+  "mobile.convSearch.clearFilters": {},
   "mobile.convSearch.clearInput": {},
   "mobile.convSearch.close": {},
   "mobile.convSearch.continueSearch": {},
@@ -243,11 +258,22 @@ export const argumentSpecs = {
   "mobile.convSearch.datePickerPrevMonth": {},
   "mobile.convSearch.datePickerTitle": {},
   "mobile.convSearch.datePickerToday": {},
+  "mobile.convSearch.datePresetLast30Days": {},
+  "mobile.convSearch.datePresetLast7Days": {},
+  "mobile.convSearch.datePresetToday": {},
+  "mobile.convSearch.datePresetYesterday": {},
+  "mobile.convSearch.dateRangeEndHint": {},
+  "mobile.convSearch.dateRangeStartHint": {},
+  "mobile.convSearch.dateRangeToggle": {},
   "mobile.convSearch.dayYesterday": {},
   "mobile.convSearch.emptyDetail": {},
+  "mobile.convSearch.emptyFilterGuide": {
+    "filters": "string"
+  },
   "mobile.convSearch.emptyHeadline": {
     "query": "string"
   },
+  "mobile.convSearch.emptyQueryGuide": {},
   "mobile.convSearch.errorDetail": {},
   "mobile.convSearch.errorHeadline": {},
   "mobile.convSearch.filterDate": {},
@@ -545,7 +571,10 @@ export interface MessageArgs {
   "mobile.convSearch.barNewer": Record<string, never>;
   "mobile.convSearch.barOlder": Record<string, never>;
   "mobile.convSearch.cancel": Record<string, never>;
+  "mobile.convSearch.chipDate": Record<string, never>;
+  "mobile.convSearch.chipPerson": Record<string, never>;
   "mobile.convSearch.clearFilter": { label: string };
+  "mobile.convSearch.clearFilters": Record<string, never>;
   "mobile.convSearch.clearInput": Record<string, never>;
   "mobile.convSearch.close": Record<string, never>;
   "mobile.convSearch.continueSearch": Record<string, never>;
@@ -555,9 +584,18 @@ export interface MessageArgs {
   "mobile.convSearch.datePickerPrevMonth": Record<string, never>;
   "mobile.convSearch.datePickerTitle": Record<string, never>;
   "mobile.convSearch.datePickerToday": Record<string, never>;
+  "mobile.convSearch.datePresetLast30Days": Record<string, never>;
+  "mobile.convSearch.datePresetLast7Days": Record<string, never>;
+  "mobile.convSearch.datePresetToday": Record<string, never>;
+  "mobile.convSearch.datePresetYesterday": Record<string, never>;
+  "mobile.convSearch.dateRangeEndHint": Record<string, never>;
+  "mobile.convSearch.dateRangeStartHint": Record<string, never>;
+  "mobile.convSearch.dateRangeToggle": Record<string, never>;
   "mobile.convSearch.dayYesterday": Record<string, never>;
   "mobile.convSearch.emptyDetail": Record<string, never>;
+  "mobile.convSearch.emptyFilterGuide": { filters: string };
   "mobile.convSearch.emptyHeadline": { query: string };
+  "mobile.convSearch.emptyQueryGuide": Record<string, never>;
   "mobile.convSearch.errorDetail": Record<string, never>;
   "mobile.convSearch.errorHeadline": Record<string, never>;
   "mobile.convSearch.filterDate": Record<string, never>;

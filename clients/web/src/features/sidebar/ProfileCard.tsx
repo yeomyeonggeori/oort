@@ -23,12 +23,12 @@ import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useRecheckWhenElapsed } from "@/features/settings/useRecheckWhenElapsed";
 import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import {
   DropdownMenu,
@@ -440,36 +440,23 @@ export function ProfileCard({
       <Dialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <DialogContent
           opener={triggerRef.current}
-          className="gap-4 p-4"
           data-testid="profile-logout-confirm"
         >
-            <div className="flex flex-col gap-1">
-              <DialogTitle>{formatMessage("sidebar.profile.logoutTitle")}</DialogTitle>
-              <DialogDescription>
-                {formatMessage("sidebar.profile.logoutDetail")}
-              </DialogDescription>
-            </div>
-            {/* 표준 테두리 버튼, 후행 정렬, 기본(파괴) 액션이 마지막(§8). */}
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setConfirmLogout(false)}
-                data-testid="profile-logout-cancel"
-              >
-                {formatMessage("common.action.cancel")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => logout()}
-                data-testid="profile-logout-confirm-action"
-              >
-                {formatMessage("sidebar.profile.logout")}
-              </Button>
-            </div>
+          <DialogHeader
+            title={formatMessage("sidebar.profile.logoutTitle")}
+            description={formatMessage("sidebar.profile.logoutDetail")}
+          />
+          <DialogBody />
+          {/* 표준 테두리 버튼, 후행 정렬, 기본(파괴) 액션이 마지막(§8). */}
+          <DialogFooter
+            cancelLabel={formatMessage("common.action.cancel")}
+            cancelTestId="profile-logout-cancel"
+            onCancel={() => setConfirmLogout(false)}
+            primaryLabel={formatMessage("sidebar.profile.logout")}
+            primaryTone="destructive"
+            primaryTestId="profile-logout-confirm-action"
+            onPrimary={() => logout()}
+          />
         </DialogContent>
       </Dialog>
     </>

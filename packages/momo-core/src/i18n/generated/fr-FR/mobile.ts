@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "Annuler"
     }
   ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "Personne"
+    }
+  ],
   "mobile.convSearch.clearFilter": [
     {
       "type": 0,
@@ -46,6 +58,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "label"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "Effacer les filtres"
     }
   ],
   "mobile.convSearch.continueSearch": [
@@ -88,6 +106,68 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aujourd’hui"
+    }
+  ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "30 derniers jours"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "7 derniers jours"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "Aujourd’hui"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "Hier"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "Choisissez une date de fin"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "Choisissez une date de début"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "Choisir une période"
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "Aucun résultat pour "
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "Essayez d’autres mots."
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -159,7 +239,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,
@@ -173,7 +253,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,

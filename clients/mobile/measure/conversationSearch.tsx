@@ -10,6 +10,10 @@ import {font, line, SAFE_GUTTER, space, type Palette} from '../src/design/tokens
 import {CONV} from '../src/features/conversation/convDesign';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationSearchBar} from '../src/features/conversation/ConversationSearchBar';
+import {
+  ConversationSearchDateSheet,
+  ConversationSearchPersonSheet,
+} from '../src/features/conversation/ConversationSearchFilterSheets';
 import {ConversationSearchRow} from '../src/features/conversation/ConversationSearchRow';
 import type {ConversationSearch} from '../src/features/conversation/useConversationSearch';
 import {ConversationSearchLiveSurface} from './conversationSearchLive';
@@ -120,7 +124,9 @@ function fakeSearch(over: Partial<ConversationSearch>): ConversationSearch {
     setAuthorMemberId: noop,
     dateFilter: null,
     setDateFilter: noop,
+    clearFilters: noop,
     hasFilter: false,
+    totalCount: null,
     selected: null,
     position: null,
     confirmJump: noop,
@@ -169,29 +175,62 @@ function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
 
   const entry = which === 'entry' || which === 'entry-channel';
   const query = which === 'idle' || entry ? '' : '배포';
+  const authorLabel =
+    which === 'both-filters' || which === 'empty-filters' ? '하루' : null;
+  const dateLabel =
+    which === 'both-filters' || which === 'empty-filters' ? '지난 7일' : null;
   const search =
     which === 'idle'
       ? fakeSearch({
           // 홈 검색과 한 목록(#5384): 다른 대화 안에서 찾은 줄은 범위 칩이 붙는다.
           recent: [{query: '배포 일정'}, {query: '루나', channelId: OTHER_CHANNEL}, {query: '롤백 계획'}],
         })
-      : which === 'results'
-        ? fakeSearch({query, phase: 'results', settledQuery: query, hits: HITS, hasMore: true})
-        : fakeSearch({
+      : which === 'empty-filters'
+        ? fakeSearch({
             query,
-            phase: 'results',
+            phase: 'empty',
             settledQuery: query,
-            hits: HITS,
-            hasMore: true,
-            selected: 2,
-            position: {index: 3, total: 20, more: true},
-            canOlder: true,
-            canNewer: true,
-          });
+            hits: [],
+            hasMore: false,
+            hasFilter: true,
+            totalCount: 0,
+            selected: null,
+            position: null,
+            canOlder: false,
+            canNewer: false,
+          })
+        : which === 'both-filters'
+          ? fakeSearch({
+              query,
+              phase: 'results',
+              settledQuery: query,
+              hits: HITS,
+              hasMore: false,
+              hasFilter: true,
+              totalCount: 12,
+              selected: 0,
+              position: {index: 1, total: 12, more: false},
+              canOlder: true,
+              canNewer: false,
+            })
+          : which === 'results'
+            ? fakeSearch({query, phase: 'results', settledQuery: query, hits: HITS, hasMore: true})
+            : fakeSearch({
+                query,
+                phase: 'results',
+                settledQuery: query,
+                hits: HITS,
+                hasMore: true,
+                totalCount: 204,
+                selected: 0,
+                position: {index: 1, total: 204, more: false},
+                canOlder: true,
+                canNewer: false,
+              });
 
   return (
     <Screen style={styles.screen}>
-      <Conversation landedRow={landed ? 2 : undefined} />
+      <Conversation landedRow={landed || which === 'both-filters' ? 2 : undefined} />
       <View style={styles.headerOverlay} pointerEvents="box-none">
         <ConversationHeader
           title={which === 'entry' ? '김인턴' : '배포'}
@@ -214,6 +253,12 @@ function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
                 onFocus={noop}
                 onClose={noop}
                 isDm={false}
+                authorLabel={authorLabel}
+                dateLabel={dateLabel}
+                onPickPerson={noop}
+                onPickDate={noop}
+                onClearPerson={noop}
+                onClearDate={noop}
               />
             )
           }
@@ -228,17 +273,32 @@ function ConversationSearchStatic({which}: {which: string}): React.JSX.Element {
             canOlder={search.canOlder}
             canNewer={search.canNewer}
             loadingMore={false}
-            authorLabel={null}
-            dateLabel={null}
-            onPickPerson={noop}
-            onPickDate={noop}
-            onClearPerson={noop}
-            onClearDate={noop}
+            authorLabel={authorLabel}
+            dateLabel={dateLabel}
+            onClearFilters={noop}
             onOlder={noop}
             onNewer={noop}
             onRetry={noop}
           />
         </View>
+      ) : null}
+      {which === 'person-sheet' ? (
+        <ConversationSearchPersonSheet
+          memberIds={[SELF_ID, HARU_ID, DAON_ID, INTERN_ID]}
+          directory={DIRECTORY}
+          selfMemberId={SELF_ID}
+          selectedMemberId={null}
+          onPick={noop}
+          onClose={noop}
+        />
+      ) : null}
+      {which === 'date-sheet' ? (
+        <ConversationSearchDateSheet
+          selectedDate={null}
+          nowMs={NOW}
+          onPick={noop}
+          onClose={noop}
+        />
       ) : null}
     </Screen>
   );
