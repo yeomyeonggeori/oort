@@ -345,13 +345,19 @@ export const messageKeys = [
   "aiHub.tabs.navLabel",
   "aiHub.tabs.overview",
   "aiHub.teamKeys.addKey",
+  "aiHub.teamKeys.addTeamKey",
   "aiHub.teamKeys.agentsUnknown",
   "aiHub.teamKeys.chainToggle",
+  "aiHub.teamKeys.changeKey",
+  "aiHub.teamKeys.checkConnection",
+  "aiHub.teamKeys.checkedAt",
   "aiHub.teamKeys.checkFirst",
+  "aiHub.teamKeys.checking",
   "aiHub.teamKeys.columnCompany",
   "aiHub.teamKeys.columnKey",
   "aiHub.teamKeys.columnStatus",
   "aiHub.teamKeys.columnUsedBy",
+  "aiHub.teamKeys.disconnect",
   "aiHub.teamKeys.emptyLine",
   "aiHub.teamKeys.fallbackBadge",
   "aiHub.teamKeys.featureAppCommand",
@@ -360,6 +366,8 @@ export const messageKeys = [
   "aiHub.teamKeys.featureTeamAgent",
   "aiHub.teamKeys.firstKeyBadge",
   "aiHub.teamKeys.firstKeyNote",
+  "aiHub.teamKeys.hopOff",
+  "aiHub.teamKeys.hopOn",
   "aiHub.teamKeys.keyNone",
   "aiHub.teamKeys.keysHeading",
   "aiHub.teamKeys.lastCheckUnknown",
@@ -370,10 +378,14 @@ export const messageKeys = [
   "aiHub.teamKeys.noAnswerLine",
   "aiHub.teamKeys.operatorOnly",
   "aiHub.teamKeys.operatorOnlyNamed",
+  "aiHub.teamKeys.recheck",
   "aiHub.teamKeys.requestDm",
   "aiHub.teamKeys.requestHeading",
   "aiHub.teamKeys.requestHint",
   "aiHub.teamKeys.requestNoOperator",
+  "aiHub.teamKeys.retry",
+  "aiHub.teamKeys.savedAt",
+  "aiHub.teamKeys.shortDate",
   "aiHub.teamKeys.unknownAddress",
   "aiHub.teamKeys.usedByMore",
   "aiHub.teamKeys.usedByNobody",
@@ -843,13 +855,21 @@ export const argumentSpecs = {
   "aiHub.tabs.navLabel": {},
   "aiHub.tabs.overview": {},
   "aiHub.teamKeys.addKey": {},
+  "aiHub.teamKeys.addTeamKey": {},
   "aiHub.teamKeys.agentsUnknown": {},
   "aiHub.teamKeys.chainToggle": {},
+  "aiHub.teamKeys.changeKey": {},
+  "aiHub.teamKeys.checkConnection": {},
+  "aiHub.teamKeys.checkedAt": {
+    "time": "string"
+  },
   "aiHub.teamKeys.checkFirst": {},
+  "aiHub.teamKeys.checking": {},
   "aiHub.teamKeys.columnCompany": {},
   "aiHub.teamKeys.columnKey": {},
   "aiHub.teamKeys.columnStatus": {},
   "aiHub.teamKeys.columnUsedBy": {},
+  "aiHub.teamKeys.disconnect": {},
   "aiHub.teamKeys.emptyLine": {},
   "aiHub.teamKeys.fallbackBadge": {},
   "aiHub.teamKeys.featureAppCommand": {},
@@ -858,6 +878,8 @@ export const argumentSpecs = {
   "aiHub.teamKeys.featureTeamAgent": {},
   "aiHub.teamKeys.firstKeyBadge": {},
   "aiHub.teamKeys.firstKeyNote": {},
+  "aiHub.teamKeys.hopOff": {},
+  "aiHub.teamKeys.hopOn": {},
   "aiHub.teamKeys.keyNone": {},
   "aiHub.teamKeys.keysHeading": {},
   "aiHub.teamKeys.lastCheckUnknown": {},
@@ -870,12 +892,21 @@ export const argumentSpecs = {
   "aiHub.teamKeys.operatorOnlyNamed": {
     "name": "string"
   },
+  "aiHub.teamKeys.recheck": {},
   "aiHub.teamKeys.requestDm": {
     "name": "string"
   },
   "aiHub.teamKeys.requestHeading": {},
   "aiHub.teamKeys.requestHint": {},
   "aiHub.teamKeys.requestNoOperator": {},
+  "aiHub.teamKeys.retry": {},
+  "aiHub.teamKeys.savedAt": {
+    "date": "string"
+  },
+  "aiHub.teamKeys.shortDate": {
+    "day": "number",
+    "month": "number"
+  },
   "aiHub.teamKeys.unknownAddress": {},
   "aiHub.teamKeys.usedByMore": {
     "count": "number",
@@ -1239,13 +1270,19 @@ export interface MessageArgs {
   "aiHub.tabs.navLabel": Record<string, never>;
   "aiHub.tabs.overview": Record<string, never>;
   "aiHub.teamKeys.addKey": Record<string, never>;
+  "aiHub.teamKeys.addTeamKey": Record<string, never>;
   "aiHub.teamKeys.agentsUnknown": Record<string, never>;
   "aiHub.teamKeys.chainToggle": Record<string, never>;
+  "aiHub.teamKeys.changeKey": Record<string, never>;
+  "aiHub.teamKeys.checkConnection": Record<string, never>;
+  "aiHub.teamKeys.checkedAt": { time: string };
   "aiHub.teamKeys.checkFirst": Record<string, never>;
+  "aiHub.teamKeys.checking": Record<string, never>;
   "aiHub.teamKeys.columnCompany": Record<string, never>;
   "aiHub.teamKeys.columnKey": Record<string, never>;
   "aiHub.teamKeys.columnStatus": Record<string, never>;
   "aiHub.teamKeys.columnUsedBy": Record<string, never>;
+  "aiHub.teamKeys.disconnect": Record<string, never>;
   "aiHub.teamKeys.emptyLine": Record<string, never>;
   "aiHub.teamKeys.fallbackBadge": Record<string, never>;
   "aiHub.teamKeys.featureAppCommand": Record<string, never>;
@@ -1254,6 +1291,8 @@ export interface MessageArgs {
   "aiHub.teamKeys.featureTeamAgent": Record<string, never>;
   "aiHub.teamKeys.firstKeyBadge": Record<string, never>;
   "aiHub.teamKeys.firstKeyNote": Record<string, never>;
+  "aiHub.teamKeys.hopOff": Record<string, never>;
+  "aiHub.teamKeys.hopOn": Record<string, never>;
   "aiHub.teamKeys.keyNone": Record<string, never>;
   "aiHub.teamKeys.keysHeading": Record<string, never>;
   "aiHub.teamKeys.lastCheckUnknown": Record<string, never>;
@@ -1264,10 +1303,14 @@ export interface MessageArgs {
   "aiHub.teamKeys.noAnswerLine": Record<string, never>;
   "aiHub.teamKeys.operatorOnly": Record<string, never>;
   "aiHub.teamKeys.operatorOnlyNamed": { name: string };
+  "aiHub.teamKeys.recheck": Record<string, never>;
   "aiHub.teamKeys.requestDm": { name: string };
   "aiHub.teamKeys.requestHeading": Record<string, never>;
   "aiHub.teamKeys.requestHint": Record<string, never>;
   "aiHub.teamKeys.requestNoOperator": Record<string, never>;
+  "aiHub.teamKeys.retry": Record<string, never>;
+  "aiHub.teamKeys.savedAt": { date: string };
+  "aiHub.teamKeys.shortDate": { day: number; month: number };
   "aiHub.teamKeys.unknownAddress": Record<string, never>;
   "aiHub.teamKeys.usedByMore": { count: number; first: string; second: string };
   "aiHub.teamKeys.usedByNobody": Record<string, never>;

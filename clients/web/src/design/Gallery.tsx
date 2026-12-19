@@ -124,6 +124,8 @@ import { ConfirmDialog, ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
 import { Tooltip } from "@/design/ui/tooltip";
+import { BUTTON_SHAPES, type ButtonShape } from "@/design/buttonShape";
+import { RadioTile } from "@/design/ui/radio-tile";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
 import { Switch } from "@/design/ui/switch";
@@ -1829,6 +1831,37 @@ function GalleryBody() {
               ]}
             />
           </div>
+        </Export>
+      </section>
+
+      <section className="flex flex-col gap-3 border-b border-line py-6">
+        <h2 className="text-title font-medium text-ink">
+          {formatMessage("settings.buttonShape.title")}
+        </h2>
+        <Export name="RadioTile">
+          <fieldset className="m-0 flex flex-wrap gap-3 border-0 p-0">
+            <legend className="sr-only">{formatMessage("settings.buttonShape.groupLegend")}</legend>
+            {BUTTON_SHAPES.map((option: ButtonShape, index) => (
+              <RadioTile
+                key={option}
+                name="gallery-radio-tile"
+                value={option}
+                checked={index === 0}
+                onSelect={() => undefined}
+                className="inline-flex items-center justify-center rounded-lg bg-surface-muted px-3 py-2 text-meta font-semibold text-ink"
+              >
+                <span>
+                  {formatMessage(
+                    option === "pill"
+                      ? "settings.buttonShape.pill"
+                      : option === "rounded"
+                        ? "settings.buttonShape.rounded"
+                        : "settings.buttonShape.square"
+                  )}
+                </span>
+              </RadioTile>
+            ))}
+          </fieldset>
         </Export>
       </section>
 

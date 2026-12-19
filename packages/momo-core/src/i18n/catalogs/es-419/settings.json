@@ -1028,5 +1028,15 @@
   "settings.claudeAssist.reasonStoreFailed": "No se pudo escribir el valor de conexión en el almacenamiento de la app en esta Mac.",
   "settings.claudeAssist.reasonUnsupported": "La configuración automática de Claude Code no está disponible en este entorno.",
   "settings.claudeAssist.reasonUserCancelled": "Se canceló en el cuadro de confirmación.",
-  "settings.claudeAssist.unverifiedNote": "El botón de conexión automática permanece cerrado hasta completar la verificación en vivo. Crea una conexión manualmente abajo."
+  "settings.claudeAssist.unverifiedNote": "El botón de conexión automática permanece cerrado hasta completar la verificación en vivo. Crea una conexión manualmente abajo.",
+  "settings.buttonShape.title": "Forma de componentes",
+  "settings.buttonShape.label": "Forma de botones",
+  "settings.buttonShape.description": "Se aplica a botones, botones de ícono y botones de envío.",
+  "settings.buttonShape.groupLegend": "Forma de botones",
+  "settings.buttonShape.pill": "Píldora",
+  "settings.buttonShape.rounded": "Redondeado",
+  "settings.buttonShape.square": "Cuadrado",
+  "settings.buttonShape.samplePrimary": "Guardar",
+  "settings.buttonShape.persistNote": "La forma de los botones se mantiene aunque cambies de tema.",
+  "settings.buttonShape.reset": "Restablecer"
 }

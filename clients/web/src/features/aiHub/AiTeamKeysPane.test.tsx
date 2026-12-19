@@ -22,6 +22,7 @@ import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { publishMyAccounts } from "@/features/settings/aiDefaultsStore";
 import { chooseListbox } from "@/design/ui/listboxTestKit";
+import { formatMoment } from "@/features/settings/oauthGrant";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
 import enAiHubCatalog from "@momo/core/i18n/catalogs/en-US/aiHub.json";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -307,6 +308,72 @@ describe("영어로 켠 「모델과 키」 (#6831)", () => {
     expect(texts.filter((text) => text.trim() !== "").length).toBeGreaterThan(10);
     expect(texts).toContain("Team API key");
     for (const text of texts) expect(text, text).not.toMatch(/[가-힣]/);
+  });
+
+  function mockDatedKeyAndProbe(savedMs: number, checkedMs: number) {
+    vi.mocked(fetchProviderLink).mockResolvedValue({ ...KEY_LINK, updatedAtMs: savedMs });
+    vi.mocked(fetchProviderChain).mockResolvedValue({
+      schema: "momo.provider_link_chain.v0",
+      entries: [
+        { position: 0, baseUrl: "https://api.anthropic.com/v1", enabled: true, bearerConfigured: true, bearerLast4: "7c1e", updatedAtMs: savedMs },
+        { position: 1, baseUrl: "https://api.openai.com/v1", enabled: true, bearerConfigured: true, bearerLast4: "1111", updatedAtMs: savedMs },
+        { position: 2, baseUrl: "https://api.openai.com/v1", enabled: false, bearerConfigured: false, updatedAtMs: savedMs },
+      ],
+    } as never);
+    vi.mocked(testProviderLink).mockResolvedValue({
+      schema: "momo.provider_link.test.v0", ok: true, source: "database", mode: "external-hermes",
+      endpointLabel: "https://api.anthropic.com/v1", checkedAtMs: checkedMs, entries: [],
+    } as never);
+  }
+
+  it("키 줄 · 예비 키 · 연결 확인 · 메뉴 · 폼 제목에서 이 파일이 그린 글에 한글이 0이다 (#7674)", async () => {
+    const savedMs = new Date(2026, 8, 27, 10, 30).getTime();
+    const checkedMs = new Date(2026, 8, 27, 11, 45).getTime();
+    mockDatedKeyAndProbe(savedMs, checkedMs);
+    mount();
+    const row = await until("ai-link-row");
+    const hops = await rtlWaitFor(() => {
+      const els = [...document.querySelectorAll<HTMLElement>('[data-testid="ai-team-hop-row"]')];
+      expect(els).toHaveLength(2);
+      return els;
+    });
+    const checkBtn = q("ai-link-check") as HTMLButtonElement;
+    expect(checkBtn.textContent).toBe("Check connection");
+    const savedCell = row.querySelector("div > div:nth-child(2)")?.textContent ?? "";
+    expect(savedCell).toContain("Saved 9/27");
+    expect(hops[0].textContent).toContain("Saved 9/27");
+    expect(hops[0].querySelector("div > div:nth-child(4)")?.textContent).toBe("On");
+    expect(hops[1].querySelector("div > div:nth-child(4)")?.textContent).toBe("Off");
+
+    act(() => checkBtn.click());
+    await rtlWaitFor(() => expect(checkBtn.textContent).toBe("Check again"));
+    const checkedText = q("ai-team-keys-checked")?.textContent ?? "";
+    expect(checkedText).toBe(`Checked ${formatMoment(checkedMs, "en-US")}`);
+    expect(checkedText).not.toBe(`Checked ${formatMoment(checkedMs, "ko-KR")}`);
+
+    await openKeyMenu();
+    const editText = dq("ai-link-edit")?.textContent ?? "";
+    const unlinkText = dq("ai-link-unlink")?.textContent ?? "";
+    expect([editText, unlinkText]).toEqual(["Change key", "Disconnect"]);
+    act(() => dq("ai-link-edit")?.click());
+    await until("ai-team-keys-form");
+    const formTitle = document.getElementById("ai-team-keys-form-title")?.textContent ?? "";
+    expect(formTitle).toBe("Change key");
+    for (const text of [savedCell, checkedText, checkBtn.textContent ?? "", editText, unlinkText, formTitle]) {
+      expect(text, text).not.toMatch(/[가-힣]/);
+    }
+  });
+
+  it("한국어 화면의 날짜·시각 글(「9월 27일 저장」·「… 확인」)이 예전과 글자째 같다 (#7674)", async () => {
+    koreanMode = true;
+    const savedMs = new Date(2026, 8, 27, 10, 30).getTime();
+    const checkedMs = new Date(2026, 8, 27, 11, 45).getTime();
+    mockDatedKeyAndProbe(savedMs, checkedMs);
+    mount();
+    expect((await until("ai-link-row")).textContent).toContain("9월 27일 저장");
+    expect((await until("ai-team-hop-row")).textContent).toContain("9월 27일 저장");
+    act(() => (q("ai-link-check") as HTMLButtonElement).click());
+    await rtlWaitFor(() => expect(q("ai-team-keys-checked")?.textContent).toBe(`${formatMoment(checkedMs)} 확인`));
   });
 });
 

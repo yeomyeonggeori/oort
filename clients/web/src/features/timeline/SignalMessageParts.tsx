@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Radio, X } from "lucide-react";
 import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isDesktop } from "@/lib/tauri";
 import { uuidEq, type MembershipRole } from "@momo/core/lib/api";
@@ -63,9 +65,6 @@ export type HostSignalHandlers = Pick<
 
 const BADGE_CLASS =
   "inline-flex shrink-0 items-center gap-1 rounded-sm border border-line bg-surface-subtle px-1.5 py-0.5 text-meta font-medium text-ink-muted break-keep";
-
-const ACTION_BTN_CLASS =
-  "inline-flex min-h-7 shrink-0 items-center rounded-sm border border-line bg-surface px-2 py-0.5 text-meta font-medium text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring break-keep disabled:opacity-50";
 
 export function SignalOriginBadges({ signal }: { signal: SignalMessageInfo }) {
   const formatMessage = useFormatMessage();
@@ -420,62 +419,72 @@ export function SignalStatusStrip({
           </span>
         )}
         {resolved.earlierSignalMessageId && handlers?.onJumpToMessage && (
-          <button
+          <Button
             type="button"
-            className={ACTION_BTN_CLASS}
+            variant="secondary"
+            size="sm"
+            className="shrink-0 break-keep"
             data-row-action=""
             data-testid="signal-jump-earlier"
             onClick={() => handlers.onJumpToMessage?.(resolved.earlierSignalMessageId!)}
           >
             {formatMessage("timeline.signal.actionOpenEarlierSignal")}
-          </button>
+          </Button>
         )}
         {showPause && (
-          <button
+          <Button
             type="button"
-            className={ACTION_BTN_CLASS}
+            variant="secondary"
+            size="sm"
+            className="shrink-0 break-keep"
             data-row-action=""
             data-testid="signal-action-pause"
             disabled={busyAction !== null}
             onClick={() => void runAction("pause")}
           >
             {formatMessage("timeline.signal.actionPause")}
-          </button>
+          </Button>
         )}
         {showTakeOver && (
-          <button
+          <Button
             type="button"
-            className={ACTION_BTN_CLASS}
+            variant="secondary"
+            size="sm"
+            className="shrink-0 break-keep"
             data-row-action=""
             data-testid="signal-action-take-over"
             disabled={busyAction !== null}
             onClick={() => void runAction("takeOver")}
           >
             {formatMessage("timeline.signal.actionTakeOver")}
-          </button>
+          </Button>
         )}
         {showRevert && (
-          <button
+          <Button
             type="button"
-            className={ACTION_BTN_CLASS}
+            variant="secondary"
+            size="sm"
+            className="shrink-0 break-keep"
             data-row-action=""
             data-testid="signal-action-revert"
             disabled={busyAction !== null}
             onClick={() => void runAction("revert")}
           >
             {formatMessage("timeline.signal.actionRevertDecision")}
-          </button>
+          </Button>
         )}
         {canViewRaw && (
-          <button
+          <Button
             type="button"
-            className={ACTION_BTN_CLASS}
+            variant="secondary"
+            size="sm"
+            className="shrink-0 break-keep"
             data-row-action=""
             data-testid="signal-action-view-raw"
             onClick={() => void openRawViewer()}
           >
             {formatMessage("timeline.signal.actionViewRaw")}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -496,15 +505,15 @@ export function SignalStatusStrip({
             <h3 className="truncate font-semibold text-ink">
               {formatMessage("timeline.signal.rawTitle")}
             </h3>
-            <button
-              type="button"
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-surface-hover focus-visible:focus-ring"
-              aria-label={formatMessage("timeline.signal.actionCloseRaw")}
+            <IconButton
+              size="sm"
+              label={formatMessage("timeline.signal.actionCloseRaw")}
               data-testid="signal-raw-close"
+              className="rounded-sm text-ink-muted hover:text-ink"
               onClick={closeRawViewer}
             >
               <X className="size-4" aria-hidden="true" />
-            </button>
+            </IconButton>
           </div>
 
           {currentRaw.loading ? (

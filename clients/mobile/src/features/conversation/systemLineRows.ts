@@ -1,4 +1,5 @@
 import type {TimelineItem} from '@momo/core/features/timeline/model';
+import {parseChannelAutomationNotice} from '@momo/core/features/timeline/channelAutomationNotice';
 import {isRunCancelledNotice} from '@momo/core/features/timeline/runCancelNotice';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
@@ -16,14 +17,42 @@ import type {Message} from '@momo/core/lib/api';
  * 일반 행으로 남는다: 조용히 사라지는 서버 행보다 못생긴 행이 낫다.
  */
 export function isSystemLineMessage(
-  message: Pick<Message, 'type' | 'props' | 'body' | 'state'>,
+  message: Pick<Message, 'type' | 'props' | 'body' | 'state'> &
+    Partial<Pick<Message, 'id' | 'seq' | 'authorMemberId'>>,
 ): boolean {
+  if (parseChannelAutomationNotice(message) !== null) {
+    return true;
+  }
   return (
     (isRunCancelledNotice(message) && (message.body ?? '').trim() !== '') ||
     isHuddleRecordMessage(message) ||
     // 「추가 요청」 카드(`SeatRequestCard`)도 요청한 사람의 말이 아니라 묶음을 끊는다.
     hostedSeatRequestCard(message) !== null
   );
+}
+
+/**
+ * 다시 읽거나 재연결 합치기 때 같은 비공개 알림 · 신호 설정 변경 서버 안내가
+ * 타임라인에 두 번 서지 않도록 `dedupeKey` 기준 1줄만 남긴다 (#7471).
+ */
+export function dedupeChannelNoticeTimelineItems(items: TimelineItem[]): TimelineItem[] {
+  const seen = new Set<string>();
+  let changed = false;
+  const out: TimelineItem[] = [];
+  for (const item of items) {
+    if (item.kind === 'message') {
+      const notice = parseChannelAutomationNotice(item.message);
+      if (notice !== null) {
+        if (seen.has(notice.dedupeKey)) {
+          changed = true;
+          continue;
+        }
+        seen.add(notice.dedupeKey);
+      }
+    }
+    out.push(item);
+  }
+  return changed ? out : items;
 }
 
 /**

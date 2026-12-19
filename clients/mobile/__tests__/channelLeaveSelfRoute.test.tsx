@@ -80,3 +80,73 @@ it('404 는 「이미 나간 것」이에요: 문장을 세우지 않고 줄을 
   expect(left).toEqual(['c1']);
   hook.unmount(); client.clear();
 });
+
+it('보안 대조(High 2): 비공개 채널을 나가면 받은함 캐시에 남은 해당 채널의 신호도 즉시 제거해요', async () => {
+  const {client, target, hook} = setup('admin');
+  client.setQueryData(['inbox', 'ws', 'all'], {
+    pages: [
+      {
+        items: [],
+        nextCursor: null,
+        unreadCount: 2,
+        signalItems: [
+          {
+            id: 'row-c1',
+            signalId: 'sig-c1',
+            installationId: 'wh-c1',
+            channelId: 'c1',
+            channelName: 'design-room',
+            messageId: 'msg-c1',
+            messageSeq: 1,
+            addressLabel: '비공개 주소',
+            assignedHumanId: 'me',
+            status: 'paused',
+            severity: 'urgent',
+            automationStage: 'pull_request',
+            summary: '비공개 신호',
+            createdAtMs: 1_000,
+            updatedAtMs: 1_000,
+            claimedAtMs: null,
+            readAtMs: null,
+            automationPaused: true,
+          },
+          {
+            id: 'row-c2',
+            signalId: 'sig-c2',
+            installationId: 'wh-c2',
+            channelId: 'c2',
+            channelName: 'general',
+            messageId: 'msg-c2',
+            messageSeq: 2,
+            addressLabel: '공개 주소',
+            assignedHumanId: 'me',
+            status: 'failed',
+            severity: 'normal',
+            automationStage: 'triage_and_work',
+            summary: '공개 신호',
+            createdAtMs: 1_000,
+            updatedAtMs: 1_000,
+            claimedAtMs: null,
+            readAtMs: null,
+          },
+        ],
+      },
+    ],
+    pageParams: [undefined],
+  });
+  jest.mocked(leaveChannel).mockResolvedValue({channelId: 'c1', memberId: 'me', archived: false});
+  act(() => {
+    hook.result.current.open(target);
+    hook.result.current.run(target, 'leave');
+  });
+  await act(async () => {
+    hook.result.current.confirmLeave();
+  });
+
+  const cached = client.getQueryData<{
+    pages: Array<{signalItems?: Array<{signalId: string}>}>;
+  }>(['inbox', 'ws', 'all']);
+  expect(cached?.pages[0]?.signalItems?.map(s => s.signalId)).toEqual(['sig-c2']);
+  hook.unmount();
+  client.clear();
+});

@@ -35,5 +35,13 @@
   "inbox.signal.open": "Abrir señal",
   "inbox.signal.openPr": "Abrir PR",
   "inbox.signal.viewAddress": "Ver dirección",
-  "inbox.signal.adminOnlyNotice": "Solo los administradores pueden ver y reactivar esta dirección."
+  "inbox.signal.adminOnlyNotice": "Solo los administradores pueden ver y reactivar esta dirección.",
+  "inbox.signal.sourceFailed": "Señal fallida · {channel}",
+  "inbox.signal.openAddress": "Abrir dirección",
+  "inbox.signal.resumeAutomation": "Reanudar automatización",
+  "inbox.signal.claimedReceipt": "Asumiste esta señal.",
+  "inbox.signal.resumedReceipt": "Automatización reanudada.",
+  "inbox.signal.actionFailed": "No se pudo completar la solicitud. Inténtalo de nuevo en un momento.",
+  "inbox.signal.sectionLabel": "Señales por atender",
+  "inbox.signal.unclaimedOverdueHint": "Sin asignar por más de 15 minutos."
 }

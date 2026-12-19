@@ -388,6 +388,16 @@ export const messageKeys = [
   "settings.bubble.tokenOk",
   "settings.bubble.tokenSignal",
   "settings.bubble.tokenWarn",
+  "settings.buttonShape.description",
+  "settings.buttonShape.groupLegend",
+  "settings.buttonShape.label",
+  "settings.buttonShape.persistNote",
+  "settings.buttonShape.pill",
+  "settings.buttonShape.reset",
+  "settings.buttonShape.rounded",
+  "settings.buttonShape.samplePrimary",
+  "settings.buttonShape.square",
+  "settings.buttonShape.title",
   "settings.claudeAssist.cancelAction",
   "settings.claudeAssist.cardDesc",
   "settings.claudeAssist.cardTitle",
@@ -2141,6 +2151,16 @@ export const argumentSpecs = {
   "settings.bubble.tokenOk": {},
   "settings.bubble.tokenSignal": {},
   "settings.bubble.tokenWarn": {},
+  "settings.buttonShape.description": {},
+  "settings.buttonShape.groupLegend": {},
+  "settings.buttonShape.label": {},
+  "settings.buttonShape.persistNote": {},
+  "settings.buttonShape.pill": {},
+  "settings.buttonShape.reset": {},
+  "settings.buttonShape.rounded": {},
+  "settings.buttonShape.samplePrimary": {},
+  "settings.buttonShape.square": {},
+  "settings.buttonShape.title": {},
   "settings.claudeAssist.cancelAction": {},
   "settings.claudeAssist.cardDesc": {},
   "settings.claudeAssist.cardTitle": {},
@@ -4036,6 +4056,16 @@ export interface MessageArgs {
   "settings.bubble.tokenOk": Record<string, never>;
   "settings.bubble.tokenSignal": Record<string, never>;
   "settings.bubble.tokenWarn": Record<string, never>;
+  "settings.buttonShape.description": Record<string, never>;
+  "settings.buttonShape.groupLegend": Record<string, never>;
+  "settings.buttonShape.label": Record<string, never>;
+  "settings.buttonShape.persistNote": Record<string, never>;
+  "settings.buttonShape.pill": Record<string, never>;
+  "settings.buttonShape.reset": Record<string, never>;
+  "settings.buttonShape.rounded": Record<string, never>;
+  "settings.buttonShape.samplePrimary": Record<string, never>;
+  "settings.buttonShape.square": Record<string, never>;
+  "settings.buttonShape.title": Record<string, never>;
   "settings.claudeAssist.cancelAction": Record<string, never>;
   "settings.claudeAssist.cardDesc": Record<string, never>;
   "settings.claudeAssist.cardTitle": Record<string, never>;

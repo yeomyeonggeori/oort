@@ -1028,5 +1028,15 @@
   "settings.claudeAssist.reasonStoreFailed": "无法将连接值写入此 Mac 的应用存储。",
   "settings.claudeAssist.reasonUnsupported": "当前环境不支持 Claude Code 自动连接。",
   "settings.claudeAssist.reasonUserCancelled": "已在确认对话框中取消，未继续连接。",
-  "settings.claudeAssist.unverifiedNote": "在实际调用验证完成前，自动连接按钮保持关闭。请在下方手动创建连接。"
+  "settings.claudeAssist.unverifiedNote": "在实际调用验证完成前，自动连接按钮保持关闭。请在下方手动创建连接。",
+  "settings.buttonShape.title": "组件形状",
+  "settings.buttonShape.label": "按钮形状",
+  "settings.buttonShape.description": "应用于按钮、图标按钮和发送按钮的边角。",
+  "settings.buttonShape.groupLegend": "按钮形状",
+  "settings.buttonShape.pill": "胶囊",
+  "settings.buttonShape.rounded": "圆角",
+  "settings.buttonShape.square": "方角",
+  "settings.buttonShape.samplePrimary": "保存",
+  "settings.buttonShape.persistNote": "更换主题后，按钮形状仍会保持不变。",
+  "settings.buttonShape.reset": "恢复默认"
 }

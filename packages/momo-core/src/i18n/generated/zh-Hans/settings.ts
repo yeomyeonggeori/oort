@@ -1698,6 +1698,66 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "应用于按钮、图标按钮和发送按钮的边角。"
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "按钮形状"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "按钮形状"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "更换主题后，按钮形状仍会保持不变。"
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "胶囊"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "恢复默认"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "圆角"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "方角"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "组件形状"
+    }
+  ],
   "settings.claudeAssist.cancelAction": [
     {
       "type": 0,

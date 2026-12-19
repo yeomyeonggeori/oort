@@ -2,13 +2,16 @@
 title: Webhooks
 description: Incoming webhooks that let other services post into a channel, and event subscriptions that send what happens in a workspace out to an address.
 status: done
-checked: 2026-11-09
+checked: 2026-12-19
 sources:
+- docs/api/openapi.yaml
 - server-rust/crates/momo-webhook/src/lib.rs
 - server-rust/bins/momo-server/src/routes/webhook_ingress.rs
+- server-rust/bins/momo-server/src/routes/event_subscriptions.rs
 - server-rust/crates/momo-webhook/src/crypto.rs
 - server-rust/crates/momo-webhook/src/payload.rs
 - server-rust/crates/momo-webhook/src/ingress.rs
+- server-rust/crates/momo-webhook/src/installations.rs
 - server-rust/bins/momo-server/src/routes/github_ingress.rs
 - server-rust/crates/momo-webhook/src/github.rs
 - server-rust/crates/momo-webhook/src/subscriptions.rs
@@ -85,14 +88,32 @@ Send what happens in the workspace to an HTTPS address of yours. A subscription 
 | `approval_request` | An approval request is raised |
 | `work.status_changed` | A run changes state |
 
-These headers come with each delivery.
+### Delivery formats
+
+Choose one of three delivery formats (`format`) when creating a subscription.
+
+| Format | Allowed destination | Signing and URL storage |
+|---|---|---|
+| `oort` (default) | Public HTTPS address | HMAC-SHA256 signing secret (shown once on create), URL shown as plaintext |
+| `slack` | `https://hooks.slack.com/services/...` (`slack-gov.com` not supported) | No signing secret; URL sealed at rest (only host and last four characters shown) |
+| `discord` | `https://discord.com/api/webhooks/...` (`discordapp.com`, `ptb.`, `canary.` not supported) | No signing secret; URL sealed at rest (only host and last four characters shown) |
+
+`slack` and `discord` subscriptions have no signing secret because the webhook URL itself is the secret. The server seals the URL at rest and exposes only the host and the last four characters (such as `hooks.slack.com/••••1234` or `discord.com/••••9876`) in responses, the UI, and audit logs. `discord` also accepts `/api/v<n>/webhooks/<id>/<token>`.
+
+- Slack webhook URL: Enable Incoming Webhooks on a Slack app and attach a target channel to get a `https://hooks.slack.com/services/<workspace>/<bot>/<token>` URL ([Slack official docs](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks), verified 2026-12-10).
+- Discord webhook URL: Create a Discord channel webhook to get a `https://discord.com/api/webhooks/<id>/<token>` URL ([Discord official docs](https://docs.discord.com/developers/resources/webhook), verified 2026-12-10).
+
+### oort signing and secret rotation
+
+These headers come with each `oort` delivery.
 
 | Header | Value |
 |---|---|
 | `X-Momo-Event` | The event name |
 | `X-Momo-Delivery` | The delivery id |
 | `X-Momo-Timestamp` | The send time in Unix seconds |
-| `X-Momo-Signature` | `v1=` followed by the HMAC-SHA256 signature in hex |
+| `X-Momo-Signature` | `v1=` followed by the HMAC-SHA256 signature in hex. During rotation overlap, new then old separated by a comma |
+| `X-Momo-Redelivery` | `true` on redeliveries only |
 
 To verify, compute the HMAC-SHA256 of `<X-Momo-Timestamp value>.<body>` with the secret you got when the subscription was created, and compare it with the signature. The time is part of what is signed, so a replay with a changed time will not match.
 
@@ -103,10 +124,32 @@ import hmac
 
 def verify(secret: str, timestamp: str, body: bytes, header: str) -> bool:
     signed = timestamp.encode() + b"." + body
-    mac = hmac.new(secret.encode(), signed, hashlib.sha256)
-    return hmac.compare_digest("v1=" + mac.hexdigest(), header)
+    expected = "v1=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, part) for part in header.split(","))
 ```
 
+Rotate the signing secret with `POST /v1/workspaces/<workspace>/event-subscriptions/<subscription>/rotate`. The new secret is returned once and never stored or shown again.
+
+- Overlap window: 24 hours (86,400 seconds) by default. Set `overlapSeconds` from 0 (cut off the old secret immediately) up to 7 days (604,800 seconds).
+- What the receiver does during overlap: `X-Momo-Signature` carries the new signature first and the old signature second, separated by a comma (`v1=<new>,v1=<old>`). Split on `,`, accept if any signature matches, and switch to the new secret before the overlap expires. After the overlap ends, only the new signature is sent.
+- `slack` and `discord` subscriptions have no signing secret, so this rotation endpoint is not available (calling it returns HTTP 400).
+
+### Delivery log
+
+A workspace owner or admin can read the newest 50 delivery log lines per subscription via `GET /v1/workspaces/<workspace>/event-subscriptions/<subscription>/deliveries`. Finished log lines are retained for 7 days.
+
+- Fields shown: time, event kind, attempt count, HTTP status, and duration (along with delivery id, event id, and outcome).
+- No message body is kept. Message text, destination URLs, and signing secrets are never stored or returned in the delivery log.
+
+### Test delivery and redelivery
+
+- Test delivery (`POST /v1/workspaces/<workspace>/event-subscriptions/<subscription>/test`): Sends a `ping` event (`kind: "ping"`, empty `data`, no conversation data) to that single subscription and waits up to 12 seconds for the result (200 if finished, 202 if still queued). Disabled subscriptions can be tested, and tests never count toward automatic disabling. Limited to 5 tests per minute per subscription (HTTP 429 when exceeded). Only `oort` subscriptions can be tested; `slack` and `discord` are refused with HTTP 400 so test traffic is not posted into a human-read channel.
+- Redelivery (`POST /v1/workspaces/<workspace>/event-subscriptions/<subscription>/deliveries/<delivery>/redeliver`): Re-queues a failed delivery within the 7-day retention window with a new `X-Momo-Delivery` id, the same event id, and `X-Momo-Redelivery: true` (for `oort` deliveries). Test (`ping`) deliveries and disabled subscriptions cannot be redelivered, and send-time destination and eligibility checks run again. Limited per subscription to 5 redeliveries queued or retrying at once and 10 per minute (HTTP 429 with `Retry-After: 60`).
+
+### Retries and automatic disabling
+
 - The address must be HTTPS, and nothing is sent to private or loopback addresses. This is checked twice: when the address is saved and again when sending.
-- A 2xx answer ends it. A 5xx, 408, 429 or connection failure is retried with growing gaps (8 attempts by default). Other 4xx answers and redirects are not retried.
-- Repeated 5xx answers can switch the subscription off on its own.
+- A 2xx answer ends it (200 for `slack`, 200 or 204 for `discord`). A 5xx, 408, 429, or connection or timeout failure is retried with growing gaps, up to 8 attempts by default (including the first try). Other 4xx answers and redirects are not retried.
+- Immediate disable: A subscription is switched off right away when the destination reports it is gone (`oort` 410; `slack` 404, 410, or body `no_service`, `no_active_hooks`, `no_service_id`, `no_team`, `team_disabled`; `discord` 404).
+- Consecutive failures: By default, 10 consecutive counted failures (5xx, 408, timeout, connection failure, refused address, or `oort` 3xx and other 4xx) automatically switch the subscription off. Any single successful delivery resets the failure count to 0. HTTP 429 (retried using `Retry-After`), test deliveries, `slack` 400 or 403, and `discord` 401 or 403 do not count toward disabling.
+- Re-enabling: A workspace owner or admin turns the subscription back on under AI › 외부 연결 (or `PUT /v1/workspaces/<workspace>/event-subscriptions/<subscription>` with `enabled: true`). Re-enabling resets accumulated delivery failures to 0 and does not rotate the signing secret.

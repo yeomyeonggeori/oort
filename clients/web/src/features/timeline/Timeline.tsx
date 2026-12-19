@@ -108,7 +108,11 @@ import { HuddleRecordRow } from "@/features/huddles/HuddleRecordRow";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { SeatRequestCard } from "@/features/hostedAgents/SeatRequestCard";
-import { isSystemLineMessage, startGroupAfterSystemLine } from "./systemLineRows";
+import {
+  dedupeChannelNoticeTimelineItems,
+  isSystemLineMessage,
+  startGroupAfterSystemLine,
+} from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
 import { JUMP_LATEST_SHOW_DELAY_MS } from "@/design/motion";
@@ -624,7 +628,9 @@ export function Timeline({
     );
     // 중단 시스템 줄(`SystemLine`) 바로 다음 행은 작성자가 같아도 새 묶음이다(#5079) — 이유는 `startGroupAfterSystemLine`.
     // 접기 뒤에 건다: 시스템 줄은 살아 있는 메시지라 묘비 접기가 줄을 건너 이어 접는 일이 없어서, 줄 바로 다음 행은 접기 앞뒤로 같은 행이다.
-    const grouped = startGroupAfterSystemLine(folded);
+    // 비공개 알림 · 신호 설정 변경 서버 안내는 다시 읽어도 1줄만 남긴다(#7471).
+    const deduped = dedupeChannelNoticeTimelineItems(folded);
+    const grouped = startGroupAfterSystemLine(deduped);
     return showIntro ? [CHANNEL_INTRO_ITEM, ...grouped] : grouped;
   }, [
     mainMessages,
@@ -1273,7 +1279,7 @@ export function Timeline({
             return inLane(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
           }
           if (isSystemLineMessage(item.message)) {
-            return inLane(<SystemLine message={item.message} clearsToolbarBand />);
+            return inLane(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
           }
           return (
             <MessageRow

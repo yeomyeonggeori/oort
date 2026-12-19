@@ -1310,6 +1310,12 @@ export const catalog: MessageCatalog = {
       "value": "오늘"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -1322,10 +1328,22 @@ export const catalog: MessageCatalog = {
       "value": "내가 맡을게요"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "내가 맡았어요."
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "신호 열기"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "주소 열기"
     }
   ],
   "inbox.signal.openPr": [
@@ -1334,10 +1352,38 @@ export const catalog: MessageCatalog = {
       "value": "PR 열기"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "자동 실행 다시 켜기"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "자동 실행을 다시 켰어요."
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "처리할 신호"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "주소가 멈춤 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "신호 실패 · "
     },
     {
       "type": 1,
@@ -1362,6 +1408,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "15분 넘게 집히지 않았어요."
     }
   ],
   "inbox.signal.viewAddress": [

@@ -192,5 +192,17 @@
   "aiHub.externalRow.externalAgentsSummary": "外部で実行するエージェントをメンバーとして追加します。接続情報は発行直後に一度だけ表示されます。",
   "aiHub.externalRow.externalAgentsDetail1": "外部で実行するエージェントをこのワークスペースのメンバーとして追加します。",
   "aiHub.externalRow.externalAgentsDetail2": "接続情報は発行直後に一度だけ表示されます。サーバーが解除を確認して初めて解除が完了します。",
-  "aiHub.command.teamKeysStatus": "チームAPIキーへ移動"
+  "aiHub.command.teamKeysStatus": "チームAPIキーへ移動",
+  "aiHub.teamKeys.shortDate": "{month, number}月{day, number}日",
+  "aiHub.teamKeys.retry": "もう一度試す",
+  "aiHub.teamKeys.savedAt": "{date}に保存",
+  "aiHub.teamKeys.checkedAt": "{time}に確認",
+  "aiHub.teamKeys.checking": "確認中",
+  "aiHub.teamKeys.recheck": "もう一度確認",
+  "aiHub.teamKeys.checkConnection": "接続を確認",
+  "aiHub.teamKeys.changeKey": "キーを変更",
+  "aiHub.teamKeys.disconnect": "接続を解除",
+  "aiHub.teamKeys.hopOn": "オン",
+  "aiHub.teamKeys.hopOff": "オフ",
+  "aiHub.teamKeys.addTeamKey": "チームAPIキーを追加"
 }

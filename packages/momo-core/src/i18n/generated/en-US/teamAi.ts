@@ -418,6 +418,16 @@ export const catalog: MessageCatalog = {
       "value": "Could not change what the helper does. Check your connection and try again."
     }
   ],
+  "teamAi.nextStep.privateChannel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (private)"
+    }
+  ],
   "teamAi.phone.loadFailed": [
     {
       "type": 0,

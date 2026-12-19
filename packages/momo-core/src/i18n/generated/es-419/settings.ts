@@ -1706,6 +1706,66 @@ export const catalog: MessageCatalog = {
       "value": "Aviso"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "Se aplica a botones, botones de ícono y botones de envío."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "Forma de botones"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "Forma de botones"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "La forma de los botones se mantiene aunque cambies de tema."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "Píldora"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "Restablecer"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "Redondeado"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "Guardar"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "Cuadrado"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "Forma de componentes"
+    }
+  ],
   "settings.claudeAssist.cancelAction": [
     {
       "type": 0,

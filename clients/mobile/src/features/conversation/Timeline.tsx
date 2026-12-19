@@ -103,7 +103,15 @@ import type {SendFailure} from './sendMark';
 import {SystemLine} from './SystemLine';
 import {SeatRequestCard} from './SeatRequestCard';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
-import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
+import {
+  formatChannelAutomationNotice,
+  parseChannelAutomationNotice,
+} from '@momo/core/features/timeline/channelAutomationNotice';
+import {
+  dedupeChannelNoticeTimelineItems,
+  isSystemLineMessage,
+  startGroupAfterSystemLine,
+} from './systemLineRows';
 import {HuddleRecordRow} from '../huddle/HuddleRecordRow';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {holdsSideChunk, withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
@@ -1466,7 +1474,8 @@ function TimelineInner({
   const built = useMemo(
     () =>
       // 중단 시스템 줄(`SystemLine`) 바로 다음 행은 작성자가 같아도 새 묶음이다(#5067) — 이유는 `startGroupAfterSystemLine`.
-      startGroupAfterSystemLine(buildTimelineItems(drawnRows(presentableRows(messages), mainFlow).filter(message => {
+      // 비공개 알림 · 신호 설정 변경 서버 안내는 다시 읽어도 1줄만 남긴다(#7471).
+      startGroupAfterSystemLine(dedupeChannelNoticeTimelineItems(buildTimelineItems(drawnRows(presentableRows(messages), mainFlow).filter(message => {
         if (showRollup && channelKind !== 'dm' && message.rootId !== undefined &&
           messages.some(root => root.id.toLowerCase() === message.rootId?.toLowerCase())) {
           const card = agentCardModel(message);
@@ -1482,7 +1491,7 @@ function TimelineInner({
         serverOffsetMs,
         // 그리지 않는 답글(스레드로만 간 것)의 확정본도 에코를 정착시킨다 — 보내지 못해 남은 에코의 확정본이 나중에 도착하는 경우.
         settleAgainst: messages,
-      })),
+      }))),
     [messages, lastReadSeq, unreadCount, recoveryMarkers, pending, echoPins, serverOffsetMs, showRollup, channelKind, mainFlow],
   );
   // 확정본이 등장 도중에 와도 오름이 도는 메아리를 그 자리에 둔다(#4455, design-review r1 H1). 폴드가 메아리를 걷고
@@ -3464,7 +3473,14 @@ function TimelineInner({
         );
       }
       if (isSystemLineMessage(item.message)) {
-        return anchored(item.message.seq, <SystemLine text={item.message.body ?? ''} />);
+        const notice = parseChannelAutomationNotice(item.message);
+        const lineText =
+          notice !== null
+            ? formatChannelAutomationNotice(notice, formatMessage, {
+                resolveMemberName: memberId => memberFor(directory, memberId)?.displayName,
+              })
+            : (item.message.body ?? '');
+        return anchored(item.message.seq, <SystemLine text={lineText} />);
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).

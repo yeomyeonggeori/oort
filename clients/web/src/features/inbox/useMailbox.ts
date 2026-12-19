@@ -20,6 +20,11 @@ import {
   type ReadState,
 } from "@momo/core/lib/api";
 import { apiBase } from "@momo/core/runtime/host";
+import {
+  filterAccessibleSignalItems,
+  pruneInaccessibleSignalsFromPage,
+  type ServerInboxSignalItem,
+} from "@momo/core/features/inbox/signalInbox";
 import type {
   InboxServerFilter,
   ServerInboxPage,
@@ -109,6 +114,8 @@ export type MailboxSource = "probing" | "server" | "composed";
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 경로: 담당 사람에게 올라온 처리할 신호 항목(#7471). 구 서버에서는 빈 배열. */
+  signalItems?: ServerInboxSignalItem[];
   /** 서버 경로: 보이는 안 읽음 전체 수(필터 무관, 서버 상한 1000). */
   serverUnreadCount: number | null;
   /** 서버 경로: 다음 쪽이 있는가. */
@@ -249,6 +256,8 @@ function useStaleListReread(args: {
 
 export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox {
   const { workspaceId } = useSession();
+  const client = useQueryClient();
+  const channelsQuery = useChannels(workspaceId);
   const context = useFeedContext();
   const formatMessage = useFormatMessage();
   const tasksProvided = isSurfaceProvided("approvals");
@@ -355,6 +364,44 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     needsAction.refetch();
   }, [surface, query, needsAction]);
 
+  const channelsReady =
+    !channelsQuery.isPending && !channelsQuery.isLoading && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? channelsQuery.groups.channels,
+    [channelsQuery.data, channelsQuery.groups.channels]
+  );
+
+  // 채널 목록에서 빠진 방의 신호는 이전 받은함 캐시에서도 즉시 빼서 갱신 지연·실패 시 재노출을 막는다(#7471 보안 수리).
+  useEffect(() => {
+    if (!channelsReady) return;
+    const rawSignals = query.data?.pages.flatMap((page) => page.signalItems ?? []) ?? [];
+    if (rawSignals.length === 0) return;
+    const allowed = filterAccessibleSignalItems(rawSignals, accessibleChannels, channelsReady);
+    if (allowed.length === rawSignals.length) return;
+    client.setQueriesData<InfiniteData<ServerInboxPage>>(
+      { queryKey: ["inbox", workspaceId] },
+      (data) =>
+        data === undefined || !Array.isArray(data.pages)
+          ? data
+          : {
+              ...data,
+              pages: data.pages.map((page) =>
+                pruneInaccessibleSignalsFromPage(page, accessibleChannels, channelsReady)
+              ),
+            }
+    );
+  }, [accessibleChannels, channelsReady, client, query.data, workspaceId]);
+
+  const signalItems = useMemo<ServerInboxSignalItem[]>(
+    () =>
+      filterAccessibleSignalItems(
+        query.data?.pages[0]?.signalItems ?? [],
+        accessibleChannels,
+        channelsReady
+      ),
+    [query.data, accessibleChannels, channelsReady]
+  );
+
   if (absent) return { ...composed, source: "composed" };
 
   // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
@@ -363,6 +410,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   return {
     source: serverOn ? "server" : "probing",
     entries: listed ? entries : [],
+    signalItems: listed ? signalItems : [],
     serverUnreadCount: serverUnreadOf(query.data?.pages[0]?.unreadCount, staleItems.length),
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
@@ -617,6 +665,7 @@ function useComposedMailbox(
     moreError: false,
     fetchMore: () => undefined,
     entries,
+    signalItems: [],
     isLoading:
       enabled &&
       (context.isLoading ||
