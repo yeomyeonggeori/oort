@@ -82,6 +82,7 @@ export function DevAccessSection({
     <div className="flex min-w-0 flex-col gap-8" data-testid="dev-access-page">
       <ClaudeCodeInstallCard
         workspaceId={workspaceId}
+        memberId={memberId}
         canCreate={canStart}
         offline={offline}
         onAnnounce={setAnnounce}

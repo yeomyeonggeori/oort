@@ -1784,6 +1784,24 @@ export const catalog: MessageCatalog = {
       "value": "Desconectar"
     }
   ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: no se pudo quitar la entrada de la configuración."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: se quitó la entrada agregada por la app."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: sin cambios."
+    }
+  ],
   "settings.claudeAssist.disconnectedNotice": [
     {
       "type": 0,
@@ -1799,7 +1817,37 @@ export const catalog: MessageCatalog = {
   "settings.claudeAssist.disconnectPartialNotice": [
     {
       "type": 0,
-      "value": "Se eliminó la entrada local, pero quedó limpieza pendiente. Revisa la lista de conexiones de abajo y la configuración de Claude Code."
+      "value": "Algunos pasos de limpieza no terminaron. Revisa los resultados del servidor, el almacenamiento de la app y la herramienta abajo."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "Servidor: no se pudo revocar la conexión. Revisa la lista de conexiones de abajo."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "Servidor: conexión revocada."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: no se pudo eliminar la entrada local en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: se eliminó la entrada local en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: sin cambios."
     }
   ],
   "settings.claudeAssist.itemCommandLabel": [
@@ -1912,6 +1960,18 @@ export const catalog: MessageCatalog = {
       "value": "Conectar con Claude Code"
     }
   ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "La configuración automática no se ejecutó sin confirmación explícita."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "La configuración automática está desactivada en esta compilación hasta completar la verificación en vivo."
+    }
+  ],
   "settings.claudeAssist.reasonCliFailed": [
     {
       "type": 0,
@@ -1964,6 +2024,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "La configuración automática de Claude Code no está disponible en este entorno."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "Se canceló en el cuadro de confirmación."
     }
   ],
   "settings.claudeAssist.unverifiedNote": [

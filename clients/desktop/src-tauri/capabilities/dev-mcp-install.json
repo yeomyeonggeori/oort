@@ -10,6 +10,7 @@
   ],
   "permissions": [
     "allow-dev-mcp-install-preview",
+    "allow-dev-mcp-install-prepare",
     "allow-dev-mcp-install-stage-credential",
     "allow-dev-mcp-install-clear-staged",
     "allow-dev-mcp-install-execute",

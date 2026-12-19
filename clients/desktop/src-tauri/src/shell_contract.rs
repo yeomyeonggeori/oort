@@ -2584,16 +2584,18 @@ fn installed_fonts_list_has_zero_callers_outside_the_webview_command_table() {
     }
 }
 
-const DEV_MCP_INSTALL_COMMANDS: [&str; 6] = [
+const DEV_MCP_INSTALL_COMMANDS: [&str; 7] = [
     "dev_mcp_install_preview",
+    "dev_mcp_install_prepare",
     "dev_mcp_install_stage_credential",
     "dev_mcp_install_clear_staged",
     "dev_mcp_install_execute",
     "dev_mcp_install_status",
     "dev_mcp_install_disconnect",
 ];
-const DEV_MCP_INSTALL_PERMISSIONS: [&str; 6] = [
+const DEV_MCP_INSTALL_PERMISSIONS: [&str; 7] = [
     "allow-dev-mcp-install-preview",
+    "allow-dev-mcp-install-prepare",
     "allow-dev-mcp-install-stage-credential",
     "allow-dev-mcp-install-clear-staged",
     "allow-dev-mcp-install-execute",
@@ -2722,6 +2724,14 @@ fn d3k_5_9_10_shell_never_uses_sh_or_tool_config_paths_or_dev_scopes() {
         assert!(
             !prod_strings.contains(scope),
             "dev_mcp_install.rs must not hardcode scope {scope}"
+        );
+    }
+
+    // D3-j compile-time gate: unverified default build keeps shell mutations closed.
+    const {
+        assert!(
+            !crate::dev_mcp_install::ASSIST_BUILD_ENABLED,
+            "default unverified build must disable dev_mcp_install mutations"
         );
     }
 

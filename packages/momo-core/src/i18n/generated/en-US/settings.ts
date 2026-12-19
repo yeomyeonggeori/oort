@@ -2939,6 +2939,24 @@ export const catalog: MessageCatalog = {
       "value": "Disconnect"
     }
   ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: could not remove the entry from settings."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: removed the app-added entry."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: left unchanged."
+    }
+  ],
   "settings.claudeAssist.disconnectedNotice": [
     {
       "type": 0,
@@ -2954,7 +2972,37 @@ export const catalog: MessageCatalog = {
   "settings.claudeAssist.disconnectPartialNotice": [
     {
       "type": 0,
-      "value": "Removed the local entry, but some cleanup remains. Check the connection list below and your Claude Code settings."
+      "value": "Some cleanup steps did not finish. Review the server, app store, and tool results below."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "Server: could not revoke the connection. Check the connection list below."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "Server: revoked the connection."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "App store: could not remove the local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "App store: removed the local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "App store: left unchanged."
     }
   ],
   "settings.claudeAssist.itemCommandLabel": [
@@ -3067,6 +3115,18 @@ export const catalog: MessageCatalog = {
       "value": "Connect to Claude Code"
     }
   ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "Automatic setup did not run without an explicit approval."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "Automatic setup is disabled in this build until live verification completes."
+    }
+  ],
   "settings.claudeAssist.reasonCliFailed": [
     {
       "type": 0,
@@ -3119,6 +3179,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Automatic Claude Code setup is not supported in this environment."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "Setup was cancelled in the confirmation dialog."
     }
   ],
   "settings.claudeAssist.unverifiedNote": [

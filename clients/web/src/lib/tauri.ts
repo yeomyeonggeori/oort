@@ -1355,6 +1355,7 @@ export async function agentPortRetireLegacy(): Promise<AgentPortRetireOutcome | 
 export type DevMcpInstallTool = "claude_code";
 
 export type DevMcpInstallManualReason =
+  | "assist_disabled"
   | "unsupported_tool"
   | "unsupported_platform"
   | "endpoint_not_allowed"
@@ -1363,11 +1364,14 @@ export type DevMcpInstallManualReason =
   | "cli_missing"
   | "preview_missing"
   | "preview_path_changed"
+  | "approval_missing"
+  | "user_cancelled"
   | "store_failed"
   | "cli_failed"
   | "cli_timeout";
 
 const DEV_MCP_MANUAL_REASONS: readonly DevMcpInstallManualReason[] = [
+  "assist_disabled",
   "unsupported_tool",
   "unsupported_platform",
   "endpoint_not_allowed",
@@ -1376,6 +1380,8 @@ const DEV_MCP_MANUAL_REASONS: readonly DevMcpInstallManualReason[] = [
   "cli_missing",
   "preview_missing",
   "preview_path_changed",
+  "approval_missing",
+  "user_cancelled",
   "store_failed",
   "cli_failed",
   "cli_timeout",
@@ -1383,6 +1389,25 @@ const DEV_MCP_MANUAL_REASONS: readonly DevMcpInstallManualReason[] = [
 
 function parseDevMcpReason(raw: unknown): DevMcpInstallManualReason {
   return DEV_MCP_MANUAL_REASONS.find((known) => known === raw) ?? "cli_failed";
+}
+
+export type DevMcpInstallDisconnectBlockReason =
+  | "assist_disabled"
+  | "owner_mismatch"
+  | "user_cancelled"
+  | "not_installed";
+
+const DEV_MCP_DISCONNECT_BLOCK_REASONS: readonly DevMcpInstallDisconnectBlockReason[] = [
+  "assist_disabled",
+  "owner_mismatch",
+  "user_cancelled",
+  "not_installed",
+];
+
+function parseDevMcpDisconnectBlockReason(
+  raw: unknown
+): DevMcpInstallDisconnectBlockReason | null {
+  return DEV_MCP_DISCONNECT_BLOCK_REASONS.find((known) => known === raw) ?? null;
 }
 
 export type DevMcpInstallPreviewOutcome =
@@ -1399,6 +1424,14 @@ export type DevMcpInstallPreviewOutcome =
       reason: DevMcpInstallManualReason;
     };
 
+export type DevMcpInstallPrepareOutcome =
+  | { outcome: "approved" }
+  | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export type DevMcpInstallStageOutcome =
+  | { outcome: "staged" }
+  | { outcome: "failed"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
 export type DevMcpInstallExecuteOutcome =
   | { outcome: "connected"; connectionId: string }
   | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
@@ -1412,7 +1445,15 @@ export interface DevMcpInstallStatus {
 export interface DevMcpInstallDisconnectOutcome {
   removedStore: boolean;
   removedCli: boolean;
+  cliRequired: boolean;
   connectionId: string | null;
+  blockedReason: DevMcpInstallDisconnectBlockReason | null;
+}
+
+export interface DevMcpInstallScopedRequest {
+  tool: DevMcpInstallTool;
+  workspaceId: string;
+  memberId: string;
 }
 
 /** Read-only preview (0 CLI runs, 0 server calls). Input is strictly `{ tool: "claude_code" }`. */
@@ -1447,21 +1488,61 @@ export async function devMcpInstallPreview(
   }
 }
 
+/**
+ * Pre-issuance gate (#7459, mcp-E9 §6.3): re-verifies pinned preview paths/origin and
+ * obtains native OS confirmation BEFORE creating a server credential. Input is strictly `{ tool }`.
+ */
+export async function devMcpInstallPrepare(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallPrepareOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "manual", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_prepare", {
+      request: { tool },
+    });
+    if (raw?.outcome === "approved") {
+      return { outcome: "approved" };
+    }
+    return {
+      outcome: "manual",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed", storeCleaned: false };
+  }
+}
+
 /** Separate credential store path (ADR-0190 D3-j). Runs 0 CLI commands. Never logs. */
 export async function devMcpInstallStageCredential(request: {
   connectionId: string;
   credential: string;
-}): Promise<boolean> {
-  if (!isMacDesktop()) return false;
+  workspaceId: string;
+  memberId: string;
+}): Promise<DevMcpInstallStageOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "failed", reason: "unsupported_platform", storeCleaned: true };
+  }
   try {
-    await invoke<void>("dev_mcp_install_stage_credential", { request });
-    return true;
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_stage_credential", {
+      request,
+    });
+    if (raw?.outcome === "staged") {
+      return { outcome: "staged" };
+    }
+    return {
+      outcome: "failed",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
   } catch {
-    return false;
+    return { outcome: "failed", reason: "store_failed", storeCleaned: false };
   }
 }
 
-/** Remove any staged (uninstalled) credential entry. */
+/** Clear active preview/approval pin and remove any staged (uninstalled) credential files. */
 export async function devMcpInstallClearStaged(): Promise<boolean> {
   if (!isMacDesktop()) return true;
   try {
@@ -1498,14 +1579,14 @@ export async function devMcpInstallExecute(
   }
 }
 
-/** Read-only status of the app-installed Claude Code personal MCP connection. */
+/** Read-only status of the app-installed Claude Code personal MCP connection for this owner scope. */
 export async function devMcpInstallStatus(
-  tool: DevMcpInstallTool
+  request: DevMcpInstallScopedRequest
 ): Promise<DevMcpInstallStatus> {
   if (!isMacDesktop()) return { installed: false, connectionId: null, origin: null };
   try {
     const raw = await invoke<Record<string, unknown>>("dev_mcp_install_status", {
-      request: { tool },
+      request,
     });
     return {
       installed: raw?.installed === true,
@@ -1517,24 +1598,38 @@ export async function devMcpInstallStatus(
   }
 }
 
-/** Disconnect: removes store entry and runs `claude mcp remove` only when app-added marker exists. */
+/** Disconnect: verifies owner scope & native approval, removes store entry, runs `claude mcp remove` only when app-added. */
 export async function devMcpInstallDisconnect(
-  tool: DevMcpInstallTool
+  request: DevMcpInstallScopedRequest
 ): Promise<DevMcpInstallDisconnectOutcome> {
   if (!isMacDesktop()) {
-    return { removedStore: false, removedCli: false, connectionId: null };
+    return {
+      removedStore: false,
+      removedCli: false,
+      cliRequired: false,
+      connectionId: null,
+      blockedReason: "assist_disabled",
+    };
   }
   try {
     const raw = await invoke<Record<string, unknown>>("dev_mcp_install_disconnect", {
-      request: { tool },
+      request,
     });
     return {
       removedStore: raw?.removedStore === true,
       removedCli: raw?.removedCli === true,
+      cliRequired: raw?.cliRequired === true,
       connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+      blockedReason: parseDevMcpDisconnectBlockReason(raw?.blockedReason),
     };
   } catch {
-    return { removedStore: false, removedCli: false, connectionId: null };
+    return {
+      removedStore: false,
+      removedCli: false,
+      cliRequired: true,
+      connectionId: null,
+      blockedReason: null,
+    };
   }
 }
 

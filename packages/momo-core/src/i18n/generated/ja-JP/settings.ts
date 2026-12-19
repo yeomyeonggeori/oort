@@ -1760,6 +1760,24 @@ export const catalog: MessageCatalog = {
       "value": "接続を切る"
     }
   ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: 設定から項目を削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: アプリが追加した項目を削除しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: 変更していません。"
+    }
+  ],
   "settings.claudeAssist.disconnectedNotice": [
     {
       "type": 0,
@@ -1775,7 +1793,37 @@ export const catalog: MessageCatalog = {
   "settings.claudeAssist.disconnectPartialNotice": [
     {
       "type": 0,
-      "value": "この Mac の保存項目は削除しましたが、一部の整理が残っています。下の接続一覧と Claude Code の設定を確認してください。"
+      "value": "一部の整理が完了しませんでした。下のサーバー・アプリ保存領域・ツールの結果を確認してください。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "サーバー: 接続を失効できませんでした。下の接続一覧を確認してください。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "サーバー: 接続を失効しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: この Mac の保存項目を削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: この Mac の保存項目を削除しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: 変更していません。"
     }
   ],
   "settings.claudeAssist.itemCommandLabel": [
@@ -1888,6 +1936,18 @@ export const catalog: MessageCatalog = {
       "value": "Claude Code に接続する"
     }
   ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "明示的な許可がないため自動接続を実行しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "実機確認が終わるまでこのビルドでは自動接続を実行できません。"
+    }
+  ],
   "settings.claudeAssist.reasonCliFailed": [
     {
       "type": 0,
@@ -1940,6 +2000,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "この環境では Claude Code 自動接続に対応していません。"
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "確認ダイアログでキャンセルされたため接続しませんでした。"
     }
   ],
   "settings.claudeAssist.unverifiedNote": [

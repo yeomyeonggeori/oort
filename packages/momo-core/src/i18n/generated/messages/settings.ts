@@ -401,9 +401,17 @@ export const messageKeys = [
   "settings.claudeAssist.dialogDesc",
   "settings.claudeAssist.dialogTitle",
   "settings.claudeAssist.disconnectAction",
+  "settings.claudeAssist.disconnectCliFailed",
+  "settings.claudeAssist.disconnectCliRemoved",
+  "settings.claudeAssist.disconnectCliSkipped",
   "settings.claudeAssist.disconnectedNotice",
   "settings.claudeAssist.disconnecting",
   "settings.claudeAssist.disconnectPartialNotice",
+  "settings.claudeAssist.disconnectServerFailed",
+  "settings.claudeAssist.disconnectServerRemoved",
+  "settings.claudeAssist.disconnectStoreFailed",
+  "settings.claudeAssist.disconnectStoreRemoved",
+  "settings.claudeAssist.disconnectStoreSkipped",
   "settings.claudeAssist.itemCommandLabel",
   "settings.claudeAssist.itemCommandNote",
   "settings.claudeAssist.itemPasswordLabel",
@@ -419,6 +427,8 @@ export const messageKeys = [
   "settings.claudeAssist.manualGuidance",
   "settings.claudeAssist.manualToggle",
   "settings.claudeAssist.openAction",
+  "settings.claudeAssist.reasonApprovalMissing",
+  "settings.claudeAssist.reasonAssistDisabled",
   "settings.claudeAssist.reasonCliFailed",
   "settings.claudeAssist.reasonCliMissing",
   "settings.claudeAssist.reasonCliTimeout",
@@ -428,6 +438,7 @@ export const messageKeys = [
   "settings.claudeAssist.reasonPreviewPathChanged",
   "settings.claudeAssist.reasonStoreFailed",
   "settings.claudeAssist.reasonUnsupported",
+  "settings.claudeAssist.reasonUserCancelled",
   "settings.claudeAssist.unverifiedNote",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
@@ -2143,9 +2154,17 @@ export const argumentSpecs = {
   "settings.claudeAssist.dialogDesc": {},
   "settings.claudeAssist.dialogTitle": {},
   "settings.claudeAssist.disconnectAction": {},
+  "settings.claudeAssist.disconnectCliFailed": {},
+  "settings.claudeAssist.disconnectCliRemoved": {},
+  "settings.claudeAssist.disconnectCliSkipped": {},
   "settings.claudeAssist.disconnectedNotice": {},
   "settings.claudeAssist.disconnecting": {},
   "settings.claudeAssist.disconnectPartialNotice": {},
+  "settings.claudeAssist.disconnectServerFailed": {},
+  "settings.claudeAssist.disconnectServerRemoved": {},
+  "settings.claudeAssist.disconnectStoreFailed": {},
+  "settings.claudeAssist.disconnectStoreRemoved": {},
+  "settings.claudeAssist.disconnectStoreSkipped": {},
   "settings.claudeAssist.itemCommandLabel": {},
   "settings.claudeAssist.itemCommandNote": {
     "placeholder": "string"
@@ -2167,6 +2186,8 @@ export const argumentSpecs = {
   "settings.claudeAssist.manualGuidance": {},
   "settings.claudeAssist.manualToggle": {},
   "settings.claudeAssist.openAction": {},
+  "settings.claudeAssist.reasonApprovalMissing": {},
+  "settings.claudeAssist.reasonAssistDisabled": {},
   "settings.claudeAssist.reasonCliFailed": {},
   "settings.claudeAssist.reasonCliMissing": {},
   "settings.claudeAssist.reasonCliTimeout": {},
@@ -2176,6 +2197,7 @@ export const argumentSpecs = {
   "settings.claudeAssist.reasonPreviewPathChanged": {},
   "settings.claudeAssist.reasonStoreFailed": {},
   "settings.claudeAssist.reasonUnsupported": {},
+  "settings.claudeAssist.reasonUserCancelled": {},
   "settings.claudeAssist.unverifiedNote": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
@@ -4027,9 +4049,17 @@ export interface MessageArgs {
   "settings.claudeAssist.dialogDesc": Record<string, never>;
   "settings.claudeAssist.dialogTitle": Record<string, never>;
   "settings.claudeAssist.disconnectAction": Record<string, never>;
+  "settings.claudeAssist.disconnectCliFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectCliRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectCliSkipped": Record<string, never>;
   "settings.claudeAssist.disconnectedNotice": Record<string, never>;
   "settings.claudeAssist.disconnecting": Record<string, never>;
   "settings.claudeAssist.disconnectPartialNotice": Record<string, never>;
+  "settings.claudeAssist.disconnectServerFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectServerRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreSkipped": Record<string, never>;
   "settings.claudeAssist.itemCommandLabel": Record<string, never>;
   "settings.claudeAssist.itemCommandNote": { placeholder: string };
   "settings.claudeAssist.itemPasswordLabel": Record<string, never>;
@@ -4045,6 +4075,8 @@ export interface MessageArgs {
   "settings.claudeAssist.manualGuidance": Record<string, never>;
   "settings.claudeAssist.manualToggle": Record<string, never>;
   "settings.claudeAssist.openAction": Record<string, never>;
+  "settings.claudeAssist.reasonApprovalMissing": Record<string, never>;
+  "settings.claudeAssist.reasonAssistDisabled": Record<string, never>;
   "settings.claudeAssist.reasonCliFailed": Record<string, never>;
   "settings.claudeAssist.reasonCliMissing": Record<string, never>;
   "settings.claudeAssist.reasonCliTimeout": Record<string, never>;
@@ -4054,6 +4086,7 @@ export interface MessageArgs {
   "settings.claudeAssist.reasonPreviewPathChanged": Record<string, never>;
   "settings.claudeAssist.reasonStoreFailed": Record<string, never>;
   "settings.claudeAssist.reasonUnsupported": Record<string, never>;
+  "settings.claudeAssist.reasonUserCancelled": Record<string, never>;
   "settings.claudeAssist.unverifiedNote": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;

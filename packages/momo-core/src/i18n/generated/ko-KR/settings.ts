@@ -2829,6 +2829,24 @@ export const catalog: MessageCatalog = {
       "value": "연결 끊기"
     }
   ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: 설정에서 항목을 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: 앱이 넣은 항목을 지웠어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: 변경하지 않았어요."
+    }
+  ],
   "settings.claudeAssist.disconnectedNotice": [
     {
       "type": 0,
@@ -2844,7 +2862,37 @@ export const catalog: MessageCatalog = {
   "settings.claudeAssist.disconnectPartialNotice": [
     {
       "type": 0,
-      "value": "이 맥의 저장 항목은 지웠지만 일부 정리가 남았어요. 아래 연결 목록과 Claude Code 설정을 확인해 주세요."
+      "value": "일부 정리가 끝나지 않았어요. 아래 서버·앱·도구 결과를 확인해 주세요."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "서버: 연결을 회수하지 못했어요. 아래 연결 목록을 확인해 주세요."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "서버: 연결을 회수했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 이 맥의 저장 항목을 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 이 맥의 저장 항목을 지웠어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 변경하지 않았어요."
     }
   ],
   "settings.claudeAssist.itemCommandLabel": [
@@ -2957,6 +3005,18 @@ export const catalog: MessageCatalog = {
       "value": "Claude Code에 연결하기"
     }
   ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "허락 확인이 없어 자동 연결을 실행하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "실제 호출 확인이 끝나기 전에는 자동 연결을 실행할 수 없어요."
+    }
+  ],
   "settings.claudeAssist.reasonCliFailed": [
     {
       "type": 0,
@@ -3009,6 +3069,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 환경에서는 Claude Code 자동 연결을 지원하지 않아요."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "확인 창에서 취소되어 연결을 진행하지 않았어요."
     }
   ],
   "settings.claudeAssist.unverifiedNote": [

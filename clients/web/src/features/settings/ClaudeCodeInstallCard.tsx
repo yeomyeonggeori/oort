@@ -28,8 +28,10 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { CLAUDE_MCP_ASSIST_BUILD_FLAG } from "@/lib/env";
 import {
   agentPortRetireLegacy,
+  devMcpInstallClearStaged,
   devMcpInstallDisconnect,
   devMcpInstallExecute,
+  devMcpInstallPrepare,
   devMcpInstallPreview,
   devMcpInstallStageCredential,
   devMcpInstallStatus,
@@ -51,8 +53,9 @@ import { CardBody } from "./workTierPolicy";
 // 맥 설정 › 연결 안내 바로 위 카드 (#7459, ADR-0190 D3-j · D3-k · ADR-0216 D30).
 //
 // - 실기기 도구 호출(401 재호출) + 서버(/v1/mcp/me) 왕복 검증 전에는
-//   `CLAUDE_MCP_ASSIST_BUILD_FLAG`가 false라서 실행 단추가 0개다.
-// - 허락 화면(일곱 항목)을 열고 「연결」을 누를 때만 1회 실행한다.
+//   `CLAUDE_MCP_ASSIST_BUILD_FLAG`가 false라서 실행 단추가 0개이며 셸도 변경을 막는다.
+// - 허락 화면(일곱 항목)을 열고 「연결」을 누를 때 발급 전 경로·허락 재확인
+//   (`devMcpInstallPrepare`)을 통과한 뒤에만 발급하고 1회 실행한다.
 // - 실행 입력은 도구 종류("claude_code") 1개뿐이며 연결 값은 화면·로그·명령 인자에
 //   노출하지 않고 별도 저장 경로(`devMcpInstallStageCredential`)로만 건넨다.
 // - 실패하면 재시도·덮어쓰기 없이 새 자격과 저장 항목을 정리하고 정리 실패도 알리며
@@ -70,8 +73,18 @@ interface ManualFailureState {
   cleanupStoreFailed: boolean;
 }
 
+type LayerResult = "removed" | "failed" | "skipped";
+
+interface DisconnectReport {
+  server: Exclude<LayerResult, "skipped">;
+  store: LayerResult;
+  cli: LayerResult;
+}
+
 function reasonToKey(reason: DevMcpInstallManualReason): PlainMessageKey {
   switch (reason) {
+    case "assist_disabled":
+      return "settings.claudeAssist.reasonAssistDisabled";
     case "cli_missing":
       return "settings.claudeAssist.reasonCliMissing";
     case "endpoint_not_allowed":
@@ -83,6 +96,10 @@ function reasonToKey(reason: DevMcpInstallManualReason): PlainMessageKey {
     case "preview_path_changed":
     case "preview_missing":
       return "settings.claudeAssist.reasonPreviewPathChanged";
+    case "approval_missing":
+      return "settings.claudeAssist.reasonApprovalMissing";
+    case "user_cancelled":
+      return "settings.claudeAssist.reasonUserCancelled";
     case "cli_timeout":
       return "settings.claudeAssist.reasonCliTimeout";
     case "store_failed":
@@ -96,13 +113,33 @@ function reasonToKey(reason: DevMcpInstallManualReason): PlainMessageKey {
   }
 }
 
+function serverDisconnectKey(state: Exclude<LayerResult, "skipped">): PlainMessageKey {
+  return state === "removed"
+    ? "settings.claudeAssist.disconnectServerRemoved"
+    : "settings.claudeAssist.disconnectServerFailed";
+}
+
+function storeDisconnectKey(state: LayerResult): PlainMessageKey {
+  if (state === "removed") return "settings.claudeAssist.disconnectStoreRemoved";
+  if (state === "skipped") return "settings.claudeAssist.disconnectStoreSkipped";
+  return "settings.claudeAssist.disconnectStoreFailed";
+}
+
+function cliDisconnectKey(state: LayerResult): PlainMessageKey {
+  if (state === "removed") return "settings.claudeAssist.disconnectCliRemoved";
+  if (state === "skipped") return "settings.claudeAssist.disconnectCliSkipped";
+  return "settings.claudeAssist.disconnectCliFailed";
+}
+
 export function ClaudeCodeInstallCard({
   workspaceId,
+  memberId,
   canCreate,
   offline,
   onAnnounce,
 }: {
   workspaceId: string;
+  memberId: string;
   canCreate: boolean;
   offline: boolean;
   onAnnounce: (message: string) => void;
@@ -128,17 +165,44 @@ export function ClaudeCodeInstallCard({
   const [submitting, setSubmitting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [manualFailure, setManualFailure] = useState<ManualFailureState | null>(null);
+  const [disconnectReport, setDisconnectReport] = useState<DisconnectReport | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const scopeRef = useRef({ workspaceId, memberId });
+  scopeRef.current = { workspaceId, memberId };
 
   const refreshStatus = useCallback(async () => {
     if (!mac) return;
-    const next = await devMcpInstallStatus("claude_code");
-    setStatus(next);
-  }, [mac]);
+    const requested = { workspaceId, memberId };
+    const next = await devMcpInstallStatus({
+      tool: "claude_code",
+      workspaceId: requested.workspaceId,
+      memberId: requested.memberId,
+    });
+    if (
+      scopeRef.current.workspaceId === requested.workspaceId &&
+      scopeRef.current.memberId === requested.memberId
+    ) {
+      setStatus(next);
+    }
+  }, [mac, workspaceId, memberId]);
 
   useEffect(() => {
+    setStatus({ installed: false, connectionId: null, origin: null });
+    setPreview(null);
+    setPassword("");
+    setPasswordError(null);
+    setDialogError(null);
+    setManualFailure(null);
+    setDisconnectReport(null);
+    setNotice(null);
     void refreshStatus();
-  }, [refreshStatus]);
+    return () => {
+      if (mac) {
+        void devMcpInstallClearStaged();
+      }
+    };
+  }, [mac, workspaceId, memberId, refreshStatus]);
 
   if (!mac) return null;
 
@@ -146,6 +210,7 @@ export function ClaudeCodeInstallCard({
     if (!verified || !canCreate || offline || opening) return;
     setOpening(true);
     setManualFailure(null);
+    setDisconnectReport(null);
     setNotice(null);
     setPassword("");
     setPasswordError(null);
@@ -175,6 +240,7 @@ export function ClaudeCodeInstallCard({
     setPassword("");
     setPasswordError(null);
     setDialogError(null);
+    void devMcpInstallClearStaged();
   }
 
   async function handleConfirmConnect(event: React.FormEvent) {
@@ -193,11 +259,13 @@ export function ClaudeCodeInstallCard({
     setPassword("");
     setPasswordError(null);
     setDialogError(null);
+    setDisconnectReport(null);
     setSubmitting(true);
 
+    let preparedApproved = false;
     let createdId: string | null = null;
     try {
-      // Re-check policy (role, switch, ceiling) on the server before issuing.
+      // 1. Re-check policy (role, switch, ceiling) on the server before issuing.
       const freshPolicy = await getDevAccessPolicy(workspaceId);
       const freshGate = devAccessGate(freshPolicy);
       if (freshGate.state !== "open") {
@@ -205,6 +273,21 @@ export function ClaudeCodeInstallCard({
         return;
       }
 
+      // 2. Pre-issuance shell gate (#7459, mcp-E9 §6.3): re-verify pinned executable/helper
+      //    paths and origin + obtain native confirmation BEFORE issuing any server credential.
+      const prepared = await devMcpInstallPrepare("claude_code");
+      if (prepared.outcome !== "approved") {
+        setPreview(null);
+        setManualFailure({
+          reasonKey: reasonToKey(prepared.reason),
+          cleanupServerFailed: false,
+          cleanupStoreFailed: !prepared.storeCleaned,
+        });
+        return;
+      }
+      preparedApproved = true;
+
+      // 3. Issue a one-time read-only card credential on the server.
       const created = await createDevCredential(workspaceId, {
         name: defaultDevCredentialName(formatMessage, "claude_code"),
         tool: "claude_code",
@@ -214,12 +297,14 @@ export function ClaudeCodeInstallCard({
       });
       createdId = created.id;
 
-      // Separate store path (secret never enters CLI argv or UI state).
+      // 4. Separate isolated store path (secret never enters CLI argv or UI state).
       const staged = await devMcpInstallStageCredential({
         connectionId: created.id,
         credential: created.token,
+        workspaceId,
+        memberId,
       });
-      if (!staged) {
+      if (staged.outcome !== "staged") {
         let serverCleanupFailed = false;
         try {
           await revokeDevCredential(workspaceId, created.id);
@@ -228,14 +313,18 @@ export function ClaudeCodeInstallCard({
         }
         setPreview(null);
         setManualFailure({
-          reasonKey: reasonToKey("store_failed"),
+          reasonKey: reasonToKey(staged.reason),
           cleanupServerFailed: serverCleanupFailed,
-          cleanupStoreFailed: false,
+          cleanupStoreFailed: !staged.storeCleaned,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: devCredentialsQueryPrefix(workspaceId),
         });
         return;
       }
 
-      // Execute D3-j Row 1: input is strictly the tool enum ("claude_code").
+      // 5. Execute D3-j Row 1: input is strictly the tool enum ("claude_code").
+      //    Shell re-verifies pinned paths a second time right before running the CLI.
       const outcome = await devMcpInstallExecute("claude_code");
       if (outcome.outcome === "connected") {
         setPreview(null);
@@ -250,7 +339,7 @@ export function ClaudeCodeInstallCard({
         return;
       }
 
-      // Closed failure: revoke newly created server credential and report any cleanup failure.
+      // Closed failure: revoke newly created server credential and report exact cleanup state.
       let serverCleanupFailed = false;
       try {
         await revokeDevCredential(workspaceId, created.id);
@@ -268,24 +357,34 @@ export function ClaudeCodeInstallCard({
       });
     } catch (error) {
       const parsed = devAccessError(error);
-      if (parsed.kind === "password_incorrect") {
-        setPasswordError(devAccessErrorMessage(parsed, "create"));
-        passwordRef.current?.focus();
-      } else {
-        setDialogError(devAccessErrorMessage(parsed, "create"));
-      }
-      // If a credential was already created before an unexpected throw, attempt cleanup.
+      const errMsg = devAccessErrorMessage(parsed, "create");
       if (createdId !== null) {
+        const storeCleaned = await devMcpInstallClearStaged();
+        let serverCleanupFailed = false;
         try {
           await revokeDevCredential(workspaceId, createdId);
         } catch {
-          setManualFailure({
-            reasonKey: reasonToKey("cli_failed"),
-            cleanupServerFailed: true,
-            cleanupStoreFailed: false,
-          });
-          setPreview(null);
+          serverCleanupFailed = true;
         }
+        setPreview(null);
+        setManualFailure({
+          reasonKey: reasonToKey("cli_failed"),
+          cleanupServerFailed: serverCleanupFailed,
+          cleanupStoreFailed: !storeCleaned,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: devCredentialsQueryPrefix(workspaceId),
+        });
+      } else if (preparedApproved) {
+        // Burn the single-use shell approval so it cannot linger after a failed issuance.
+        await devMcpInstallClearStaged();
+        setPreview(null);
+        setNotice(formatMessage(errMsg.key, errMsg.values as never));
+      } else if (parsed.kind === "password_incorrect") {
+        setPasswordError(errMsg);
+        passwordRef.current?.focus();
+      } else {
+        setDialogError(errMsg);
       }
     } finally {
       setSubmitting(false);
@@ -293,31 +392,77 @@ export function ClaudeCodeInstallCard({
   }
 
   async function handleDisconnect() {
-    if (disconnecting) return;
+    if (!verified || disconnecting || !status.installed || !status.connectionId) return;
+    const targetId = status.connectionId;
     setDisconnecting(true);
     setManualFailure(null);
+    setDisconnectReport(null);
     setNotice(null);
     try {
-      const localResult = await devMcpInstallDisconnect("claude_code");
-      const targetId = localResult.connectionId ?? status.connectionId;
-      let serverFailed = false;
-      if (targetId) {
-        try {
-          await revokeDevCredential(workspaceId, targetId);
-        } catch {
-          serverFailed = true;
+      // 1. Revoke on the server FIRST so another workspace/account (404/403) cannot
+      //    destroy the local store or Claude Code entry before ownership is confirmed.
+      let serverState: Exclude<LayerResult, "skipped"> = "removed";
+      let serverOwnershipRejected = false;
+      try {
+        await revokeDevCredential(workspaceId, targetId);
+      } catch (error) {
+        serverState = "failed";
+        const kind = devAccessError(error).kind;
+        if (kind === "not_found" || kind === "forbidden") {
+          serverOwnershipRejected = true;
         }
       }
+
+      let storeState: LayerResult;
+      let cliState: LayerResult;
+      let allClean = false;
+
+      if (serverOwnershipRejected) {
+        storeState = "skipped";
+        cliState = "skipped";
+      } else {
+        const localResult = await devMcpInstallDisconnect({
+          tool: "claude_code",
+          workspaceId,
+          memberId,
+        });
+        if (localResult.blockedReason !== null) {
+          storeState = "skipped";
+          cliState = "skipped";
+        } else {
+          storeState = localResult.removedStore ? "removed" : "failed";
+          cliState = localResult.cliRequired
+            ? localResult.removedCli
+              ? "removed"
+              : "failed"
+            : "skipped";
+        }
+        allClean =
+          serverState === "removed" &&
+          localResult.blockedReason === null &&
+          localResult.removedStore &&
+          (!localResult.cliRequired || localResult.removedCli);
+      }
+
       await refreshStatus();
       void queryClient.invalidateQueries({
         queryKey: devCredentialsQueryPrefix(workspaceId),
       });
-      const msg =
-        serverFailed || !localResult.removedStore
-          ? formatMessage("settings.claudeAssist.disconnectPartialNotice")
-          : formatMessage("settings.claudeAssist.disconnectedNotice");
-      setNotice(msg);
-      onAnnounce(msg);
+
+      if (allClean) {
+        const msg = formatMessage("settings.claudeAssist.disconnectedNotice");
+        setNotice(msg);
+        onAnnounce(msg);
+      } else {
+        const msg = formatMessage("settings.claudeAssist.disconnectPartialNotice");
+        setNotice(msg);
+        setDisconnectReport({
+          server: serverState,
+          store: storeState,
+          cli: cliState,
+        });
+        onAnnounce(msg);
+      }
     } finally {
       setDisconnecting(false);
     }
@@ -386,6 +531,48 @@ export function ClaudeCodeInstallCard({
             >
               {notice}
             </p>
+          )}
+
+          {disconnectReport !== null && (
+            <ul
+              className="flex list-outside list-disc flex-col gap-1 ps-4 text-meta"
+              role="alert"
+              data-testid="claude-assist-disconnect-report"
+            >
+              <li
+                className={
+                  disconnectReport.server === "failed"
+                    ? "break-keep text-danger"
+                    : "break-keep text-ink-muted"
+                }
+                data-testid="claude-assist-disconnect-server"
+                data-outcome={disconnectReport.server}
+              >
+                {formatMessage(serverDisconnectKey(disconnectReport.server))}
+              </li>
+              <li
+                className={
+                  disconnectReport.store === "failed"
+                    ? "break-keep text-danger"
+                    : "break-keep text-ink-muted"
+                }
+                data-testid="claude-assist-disconnect-store"
+                data-outcome={disconnectReport.store}
+              >
+                {formatMessage(storeDisconnectKey(disconnectReport.store))}
+              </li>
+              <li
+                className={
+                  disconnectReport.cli === "failed"
+                    ? "break-keep text-danger"
+                    : "break-keep text-ink-muted"
+                }
+                data-testid="claude-assist-disconnect-cli"
+                data-outcome={disconnectReport.cli}
+              >
+                {formatMessage(cliDisconnectKey(disconnectReport.cli))}
+              </li>
+            </ul>
           )}
 
           {manualFailure !== null && (

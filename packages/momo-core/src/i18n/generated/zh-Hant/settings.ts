@@ -1776,6 +1776,24 @@ export const catalog: MessageCatalog = {
       "value": "中斷連線"
     }
   ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code：無法從設定中刪除該項目。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code：已刪除應用程式加入的項目。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code：未做變更。"
+    }
+  ],
   "settings.claudeAssist.disconnectedNotice": [
     {
       "type": 0,
@@ -1791,7 +1809,37 @@ export const catalog: MessageCatalog = {
   "settings.claudeAssist.disconnectPartialNotice": [
     {
       "type": 0,
-      "value": "已移除本機儲存項目，但仍有部分清理未完成。請檢查下方連線清單與 Claude Code 設定。"
+      "value": "部分清理尚未完成。請查看下方伺服器、應用程式儲存區與工具的結果。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "伺服器：無法撤銷連線。請查看下方連線清單。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "伺服器：已撤銷連線。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "應用程式儲存區：無法刪除這台 Mac 上的本機儲存項目。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "應用程式儲存區：已刪除這台 Mac 上的本機儲存項目。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "應用程式儲存區：未做變更。"
     }
   ],
   "settings.claudeAssist.itemCommandLabel": [
@@ -1904,6 +1952,18 @@ export const catalog: MessageCatalog = {
       "value": "連線到 Claude Code"
     }
   ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "未獲得明確核准，未執行自動連線。"
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "在實際驗證完成前，此版本已停用自動連線。"
+    }
+  ],
   "settings.claudeAssist.reasonCliFailed": [
     {
       "type": 0,
@@ -1956,6 +2016,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "目前環境不支援 Claude Code 自動連線。"
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "已在確認對話方塊中取消，未繼續連線。"
     }
   ],
   "settings.claudeAssist.unverifiedNote": [

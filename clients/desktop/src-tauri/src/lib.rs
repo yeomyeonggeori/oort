@@ -288,6 +288,7 @@ pub fn run() {
             agent_port::agent_port_disconnect,
             agent_port::agent_port_retire_legacy,
             dev_mcp_install::dev_mcp_install_preview,
+            dev_mcp_install::dev_mcp_install_prepare,
             dev_mcp_install::dev_mcp_install_stage_credential,
             dev_mcp_install::dev_mcp_install_clear_staged,
             dev_mcp_install::dev_mcp_install_execute,
@@ -328,6 +329,10 @@ pub fn run() {
             // Rotations the previous page opened can never end now (#3098).
             if let Some(hold) = webview.try_state::<rotation_hold::RotationHold>() {
                 hold.reset();
+            }
+            // Preview/approval/staged state from a previous page or session cannot survive navigation (#7459).
+            if let Some(install) = webview.try_state::<dev_mcp_install::DevMcpInstallState>() {
+                install.reset_on_page_load();
             }
         }
     });

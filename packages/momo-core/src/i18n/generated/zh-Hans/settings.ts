@@ -1776,6 +1776,24 @@ export const catalog: MessageCatalog = {
       "value": "断开连接"
     }
   ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code：未能从设置中删除该项。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code：已删除应用添加的项。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code：未作更改。"
+    }
+  ],
   "settings.claudeAssist.disconnectedNotice": [
     {
       "type": 0,
@@ -1791,7 +1809,37 @@ export const catalog: MessageCatalog = {
   "settings.claudeAssist.disconnectPartialNotice": [
     {
       "type": 0,
-      "value": "已删除本机存储项，但仍有部分清理未完成。请检查下方连接列表和 Claude Code 设置。"
+      "value": "部分清理未完成。请查看下方服务器、应用存储和工具的结果。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "服务器：未能撤销连接。请查看下方连接列表。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "服务器：已撤销连接。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "应用存储：未能删除此 Mac 上的本地存储项。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "应用存储：已删除此 Mac 上的本地存储项。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "应用存储：未作更改。"
     }
   ],
   "settings.claudeAssist.itemCommandLabel": [
@@ -1904,6 +1952,18 @@ export const catalog: MessageCatalog = {
       "value": "连接到 Claude Code"
     }
   ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "未获得明确批准，未执行自动连接。"
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "在实际验证完成前，此版本已关闭自动连接。"
+    }
+  ],
   "settings.claudeAssist.reasonCliFailed": [
     {
       "type": 0,
@@ -1956,6 +2016,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "当前环境不支持 Claude Code 自动连接。"
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "已在确认对话框中取消，未继续连接。"
     }
   ],
   "settings.claudeAssist.unverifiedNote": [
