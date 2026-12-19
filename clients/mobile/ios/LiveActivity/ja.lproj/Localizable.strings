@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "待機中";
+"live_activity.status.running" = "作業中";
+"live_activity.status.paused" = "一時停止";
+"live_activity.status.awaiting_approval" = "承認が必要";
+"live_activity.status.delayed" = "更新の確認が必要";
+"live_activity.status.succeeded" = "完了";
+"live_activity.status.failed" = "失敗";
+"live_activity.status.timed_out" = "タイムアウト";
+"live_activity.status.cancelled" = "キャンセル済み";
+"live_activity.status.ended" = "終了";
+
+"live_activity.note.queued" = "開始を待っています。";
+"live_activity.note.running" = "選択した作業を進めています。";
+"live_activity.note.paused" = "作業は一時停止しています。";
+"live_activity.note.awaiting_approval" = "アプリで内容を確認して判断してください。";
+"live_activity.note.delayed" = "最新の状態を確認できませんでした。";
+"live_activity.note.succeeded" = "作業が完了しました。";
+"live_activity.note.failed" = "アプリで結果を確認してください。";
+"live_activity.note.timed_out" = "制限時間を超えたため停止しました。";
+"live_activity.note.cancelled" = "作業はキャンセルされました。";
+
+"live_activity.action.open" = "開く";
+"live_activity.action.check_in_app" = "アプリで確認";
+
+"live_activity.a11y.approval_mark" = "承認が必要";
+"live_activity.a11y.paused_mark" = "一時停止";
