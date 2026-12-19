@@ -44,8 +44,8 @@ use momo_webhook::{
     MAXIMUM_BODY_BYTES, RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
-    decide_signal_job_in_tx, ingress_gate, AddressGateState, AutomationStage, IngressGate,
-    RemainingChecks, SignalAddress, SignalDispatch,
+    decide_signal_job_in_tx, ingress_gate, AddressGateState, IngressGate, RemainingChecks,
+    SignalAddress, SignalDispatch,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -406,20 +406,19 @@ fn release_rate_reservation_on_failure<T>(
     }
 }
 
-/// Stored receive/automation pause flags (ADR-0235 D2, #7675); assigned agent and
-/// automation stage stay closed until settings slice ② lands.
-fn address_gate_state(target: &IngressTarget) -> AddressGateState {
+/// Stored receive/automation pause flags, assigned agent, and automation stage (ADR-0235 D2, #7729).
+pub fn address_gate_state(target: &IngressTarget) -> AddressGateState {
     AddressGateState {
         ingress_status: target.ingress_status,
         automation_paused: target.automation_paused,
-        assigned_agent_id: None,
-        automation_stage: AutomationStage::NotifyOnly,
+        assigned_agent_id: target.assigned_agent_id,
+        automation_stage: target.automation_stage,
     }
 }
 
 /// The D4 checks nothing can answer yet. Closed, never assumed open: being under every ceiling
 /// is not a permission to run.
-const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
+pub const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
     assignee_person_valid: false,
     execution_site_confirmed: false,
     switches_on: false,
@@ -927,14 +926,15 @@ pub async fn receive_slack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use momo_webhook::IngressStatus;
+    use momo_webhook::{AutomationStage, IngressStatus};
     use std::collections::BTreeMap;
 
-    /// #7175 (review M-1): until address settings are stored, every address reads the closed
-    /// state and every remaining check is closed, so a delivery posts and makes no run. Opening
-    /// either value turns this red.
+    /// #7729 (ADR-0235 D2 · S8): the receive gate reads the stored assigned agent and automation
+    /// stage; only an active address with an assigned agent and stage != notify_only reaches
+    /// `NextChecks`, while every remaining check stays closed (0 runs).
     #[test]
-    fn every_address_reads_the_closed_state_until_settings_are_stored() {
+    fn address_gate_state_reads_stored_agent_and_stage_while_remaining_checks_stay_closed() {
+        let agent = Uuid::from_u128(0x7729);
         let target = IngressTarget {
             installation_id: Uuid::from_u128(1),
             channel_id: Uuid::from_u128(2),
@@ -943,38 +943,57 @@ mod tests {
             mode: WebhookMode::RawJson,
             ingress_status: IngressStatus::Active,
             automation_paused: false,
+            assigned_agent_id: None,
+            signal_type: momo_webhook::SignalType::Other,
+            signal_severity: momo_webhook::SignalSeverity::Normal,
+            group_key_path: None,
+            automation_stage: AutomationStage::NotifyOnly,
             secret_ref: None,
         };
-        let state = address_gate_state(&target);
-        assert_eq!(ingress_gate(&state), IngressGate::PostOnly);
-        assert_eq!(state.ingress_status, IngressStatus::Active);
-        assert!(!state.automation_paused);
-        assert_eq!(state.assigned_agent_id, None);
-        assert_eq!(state.automation_stage, AutomationStage::NotifyOnly);
-        let mut paused = target.clone();
+        assert_eq!(
+            ingress_gate(&address_gate_state(&target)),
+            IngressGate::PostOnly
+        );
+        let mut with_agent_notify = target.clone();
+        with_agent_notify.assigned_agent_id = Some(agent);
+        assert_eq!(
+            ingress_gate(&address_gate_state(&with_agent_notify)),
+            IngressGate::PostOnly
+        );
+        let mut with_agent_open = with_agent_notify;
+        with_agent_open.automation_stage = AutomationStage::OpenWork;
+        let open_state = address_gate_state(&with_agent_open);
+        assert_eq!(open_state.assigned_agent_id, Some(agent));
+        assert_eq!(open_state.automation_stage, AutomationStage::OpenWork);
+        assert_eq!(ingress_gate(&open_state), IngressGate::NextChecks);
+        let mut paused = with_agent_open.clone();
         paused.ingress_status = IngressStatus::Paused;
         assert_eq!(
             ingress_gate(&address_gate_state(&paused)),
             IngressGate::Reject
         );
-        let mut auto_paused = target;
+        let mut auto_paused = with_agent_open;
         auto_paused.automation_paused = true;
-        let auto_state = address_gate_state(&auto_paused);
-        assert_eq!(ingress_gate(&auto_state), IngressGate::PostOnly);
-        assert!(auto_state.automation_paused);
+        assert_eq!(
+            ingress_gate(&address_gate_state(&auto_paused)),
+            IngressGate::PostOnly
+        );
         let RemainingChecks {
             assignee_person_valid,
             execution_site_confirmed,
             switches_on,
             group_idle,
         } = UNANSWERED_CHECKS;
-        let open = [
-            assignee_person_valid,
-            execution_site_confirmed,
-            switches_on,
-            group_idle,
-        ];
-        assert_eq!(open, [false; 4], "every remaining check stays closed");
+        assert_eq!(
+            [
+                assignee_person_valid,
+                execution_site_confirmed,
+                switches_on,
+                group_idle
+            ],
+            [false; 4],
+            "every remaining check stays closed"
+        );
     }
 
     #[test]

@@ -7905,8 +7905,15 @@
     patch:
       tags: [webhooks]
       operationId: updateWebhookInstallation
-      summary: Pause or resume receiving or automation on an incoming webhook installation.
-      description: Human workspace owner/admin only (active channel member for private channels). Revoked installations return 409.
+      summary: Update controls and signal settings on an incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active channel member for private channels).
+        Revoked installations return 409. Assigning an agent requires an active workspace
+        agent in the bound channel (and an approved channel for external connections).
+        Omitting `automationStage` when changing `assignedAgentId` defaults to `notify_only`
+        without an agent and `open_work` with one; `pull_request` is refused until a
+        repository allowlist exists. Changing the assigned agent or raising `automationStage`
+        writes one audit row and one server-only channel notice (`webhook_settings_changed`).
       security:
         - bearerAuth: []
       parameters:
@@ -7926,7 +7933,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, or invalid ingressStatus.
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
           content:
             application/json:
               schema:
