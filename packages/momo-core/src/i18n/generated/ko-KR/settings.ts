@@ -2811,6 +2811,338 @@ export const catalog: MessageCatalog = {
       "value": "부품 모양"
     }
   ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "허락 화면에서 확인하고 누를 때만 이 맥의 Claude Code에 읽기 전용 연결을 넣어요."
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code에 바로 연결"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "이 맥의 Claude Code를 확인하고 있어요."
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "방금 만든 서버 연결을 자동으로 지우지 못했어요. 아래 연결 목록에서 직접 지워 주세요."
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "이 맥에 임시로 저장한 항목을 자동으로 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "연결"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Claude Code 읽기 연결을 넣었어요."
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "이 맥의 Claude Code에 읽기 연결이 들어가 있어요."
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "연결 중"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "아래 일곱 항목을 확인한 뒤 연결을 누를 때만 실행해요."
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code에 읽기 연결 넣기"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: 설정에서 항목을 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: 앱이 넣은 항목을 지웠어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: 변경하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code 연결을 끊었어요."
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "끊는 중"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "일부 정리가 끝나지 않았어요. 아래 서버·앱·도구 결과를 확인해 주세요."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "서버: 연결을 회수하지 못했어요. 아래 연결 목록을 확인해 주세요."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "서버: 연결을 회수했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 이 맥의 저장 항목을 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 이 맥의 저장 항목을 지웠어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 변경하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "실행할 명령"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "연결을 누르면 만들어지는 연결 id가 "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " 자리에 들어가고, 연결 값은 명령에 들어가지 않아요."
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "현재 비밀번호 확인"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "끊는 법"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "이 카드의 연결 끊기(서버·앱 저장소·앱이 넣은 Claude Code 항목 지우기), 아래 연결 목록의 지우기, 비밀번호 바꾸기로 언제든 끊을 수 있어요."
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "이 연결이 할 수 있는 일"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "읽기만 · 전체 채널 · "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "일 뒤 만료 (보내기·수정·삭제 닫힘)"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "값을 두는 곳"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "이 맥의 oort 앱 데이터 폴더(이 계정만 읽는 파일)에 저장해요. Claude Code 설정에는 값이 아니라 헬퍼 명령만 들어가며, 같은 계정의 다른 프로그램은 헬퍼를 불러 값을 읽을 수 있어요."
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "도구와 실행 파일 경로"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "만들지 못했어요: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "아래 새 연결 만들기에서 읽기 전용 연결을 만든 뒤 안내에 따라 Claude Code에 직접 넣어 주세요."
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "직접 하려면"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Claude Code에 연결하기"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "허락 확인이 없어 자동 연결을 실행하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "실제 호출 확인이 끝나기 전에는 자동 연결을 실행할 수 없어요."
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "이미 같은 이름(oort)의 항목이 있거나 Claude Code가 명령을 거절했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "이 맥에서 Claude Code 실행 파일을 찾지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "Claude Code 명령이 제한 시간 안에 끝나지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "암호화되지 않은 바깥 서버 주소에는 자동 연결을 실행하지 않아요."
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "앱 실행 파일 경로가 안전 규칙을 통과하지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "이전 연결 정리가 아직 끝나지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "미리보기와 실행 사이에 실행 파일 경로가 바뀌어 멈췄어요."
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "이 맥의 앱 저장소에 연결 값을 쓰지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "이 환경에서는 Claude Code 자동 연결을 지원하지 않아요."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "확인 창에서 취소되어 연결을 진행하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "실제 호출 확인이 끝나기 전에는 자동 연결 단추를 열지 않아요. 아래에서 직접 연결을 만들어 써 주세요."
+    }
+  ],
   "settings.connection.noServer": [
     {
       "type": 0,

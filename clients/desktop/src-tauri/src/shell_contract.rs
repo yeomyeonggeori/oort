@@ -1467,6 +1467,7 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
         [
             "agent-port.json",
             "default.json",
+            "dev-mcp-install.json",
             "device-key.json",
             "downloads.json",
             "fonts.json",
@@ -2579,6 +2580,173 @@ fn installed_fonts_list_has_zero_callers_outside_the_webview_command_table() {
         assert!(
             !code.contains("installed_fonts"),
             "{name} calls installed_fonts outside the webview command table"
+        );
+    }
+}
+
+const DEV_MCP_INSTALL_COMMANDS: [&str; 7] = [
+    "dev_mcp_install_preview",
+    "dev_mcp_install_prepare",
+    "dev_mcp_install_stage_credential",
+    "dev_mcp_install_clear_staged",
+    "dev_mcp_install_execute",
+    "dev_mcp_install_status",
+    "dev_mcp_install_disconnect",
+];
+const DEV_MCP_INSTALL_PERMISSIONS: [&str; 7] = [
+    "allow-dev-mcp-install-preview",
+    "allow-dev-mcp-install-prepare",
+    "allow-dev-mcp-install-stage-credential",
+    "allow-dev-mcp-install-clear-staged",
+    "allow-dev-mcp-install-execute",
+    "allow-dev-mcp-install-status",
+    "allow-dev-mcp-install-disconnect",
+];
+
+/// D3-j / mcp-E9 (#7459): dev_mcp_install commands are granted ONLY to local `main` on macOS.
+#[test]
+fn tauri_grants_dev_mcp_install_commands_to_local_main_webview_only() {
+    let mut context = crate::context();
+    let authority = context.runtime_authority_mut();
+    let local = tauri::ipc::Origin::Local;
+    for command in DEV_MCP_INSTALL_COMMANDS {
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &local)
+                .is_some(),
+            "{command} local main"
+        );
+        for url in [
+            "https://evil.example/",
+            "https://oort-team.up.railway.app/",
+            "http://127.0.0.1:8080/",
+        ] {
+            let remote = tauri::ipc::Origin::Remote {
+                url: url.parse().unwrap(),
+            };
+            assert!(
+                authority
+                    .resolve_access(command, "main", "main", &remote)
+                    .is_none(),
+                "{command} from {url}"
+            );
+        }
+        assert!(authority
+            .resolve_access(command, "other", "other", &local)
+            .is_none());
+        assert!(authority
+            .resolve_access(command, "main", "embedded", &local)
+            .is_none());
+    }
+
+    let blocks = handler_blocks(LIB_RS);
+    let desktop = blocks
+        .iter()
+        .find(|b| b.contains(&"updater_check".to_string()))
+        .unwrap();
+    for command in DEV_MCP_INSTALL_COMMANDS {
+        assert!(desktop.iter().any(|c| c == command), "{command}");
+    }
+
+    let mut seen_cap = false;
+    for (name, cap) in all_capabilities() {
+        let perms: Vec<&str> = permission_ids(&cap)
+            .into_iter()
+            .filter(|p| p.contains("dev-mcp-install"))
+            .collect();
+        if name == "dev-mcp-install.json" {
+            seen_cap = true;
+            assert_eq!(perms, DEV_MCP_INSTALL_PERMISSIONS);
+            assert_eq!(
+                permission_ids(&cap).len(),
+                DEV_MCP_INSTALL_PERMISSIONS.len()
+            );
+            assert_eq!(cap["webviews"], serde_json::json!(["main"]));
+            assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
+            assert!(cap.get("windows").is_none());
+            assert!(cap.get("remote").is_none());
+        } else {
+            assert!(perms.is_empty(), "{name} grants {perms:?}");
+        }
+    }
+    assert!(seen_cap, "capabilities/dev-mcp-install.json missing");
+}
+
+/// D3-k #3, #5, #9, #10 (#7459): no shell invocation, no direct tool config/credential
+/// file paths, no dev scope words in shell code, and zero non-UI callers.
+#[test]
+fn d3k_5_9_10_shell_never_uses_sh_or_tool_config_paths_or_dev_scopes() {
+    const SRC: &str = include_str!("dev_mcp_install.rs");
+    let prod = SRC.split("#[cfg(test)]").next().unwrap_or(SRC);
+    let prod_code = code_only(prod);
+    let prod_strings = string_contents(prod);
+
+    // D3-k #5: no `sh -c`, absolute path guard + Stdio::null x 3.
+    assert!(!prod_strings.contains("sh -c"));
+    assert!(!prod_strings.contains("/bin/sh"));
+    assert!(prod_code.contains("program.is_absolute()"));
+    assert!(prod_code.contains(".stdin(Stdio::null())"));
+    assert!(prod_code.contains(".stdout(Stdio::null())"));
+    assert!(prod_code.contains(".stderr(Stdio::null())"));
+
+    // D3-k #9: no tool config or credential file paths in shell production code.
+    for forbidden in [
+        ".claude.json",
+        ".claude/",
+        ".codex/",
+        "config.toml",
+        ".grok/",
+        ".gemini/",
+        "mcp_config.json",
+        "auth.json",
+    ] {
+        assert!(
+            !prod_strings.contains(forbidden),
+            "dev_mcp_install.rs production strings must not reference {forbidden}"
+        );
+    }
+
+    // D3-k #10: no dev scope vocabulary in shell production code.
+    for scope in [
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:messages:write",
+        "dev:inbox:read",
+        "dev:search",
+        "dev:reactions:write",
+        "dev:dms:open",
+        "dev:read-state:write",
+        "dev:members:read",
+        "dev:work:read",
+        "dev:work:write",
+    ] {
+        assert!(
+            !prod_strings.contains(scope),
+            "dev_mcp_install.rs must not hardcode scope {scope}"
+        );
+    }
+
+    // D3-j compile-time gate: unverified default build keeps shell mutations closed.
+    const {
+        assert!(
+            !crate::dev_mcp_install::ASSIST_BUILD_ENABLED,
+            "default unverified build must disable dev_mcp_install mutations"
+        );
+    }
+
+    // D3-k #3: no background / deeplink / discovery / work_host / pty callers.
+    for (name, src) in crate_sources() {
+        if matches!(
+            name.as_str(),
+            "dev_mcp_install.rs" | "lib.rs" | "main.rs" | "shell_contract.rs"
+        ) {
+            continue;
+        }
+        let code = code_only(&src);
+        assert!(
+            !code.contains("dev_mcp_install"),
+            "{name} must not call dev_mcp_install"
         );
     }
 }
