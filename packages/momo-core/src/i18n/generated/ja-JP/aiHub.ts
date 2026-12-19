@@ -14,6 +14,134 @@ export const catalog: MessageCatalog = {
       "value": "このMacで自分だけが使うサブスクリプションです。各サービスの公式コマンドラインツールでログインします。"
     }
   ],
+  "aiHub.agents.ownerMe": [
+    {
+      "type": 0,
+      "value": "所有者: 自分"
+    }
+  ],
+  "aiHub.agents.ownerNamed": [
+    {
+      "type": 0,
+      "value": "所有者: "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.ownerTeam": [
+    {
+      "type": 0,
+      "value": "チーム"
+    }
+  ],
+  "aiHub.agents.placeDedicatedRunner": [
+    {
+      "type": 0,
+      "value": "専用実行環境"
+    }
+  ],
+  "aiHub.agents.placeExternalConnection": [
+    {
+      "type": 0,
+      "value": "外部接続"
+    }
+  ],
+  "aiHub.agents.placeLocalMachine": [
+    {
+      "type": 0,
+      "value": "自分のコンピュータ"
+    }
+  ],
+  "aiHub.agents.placeOwnerComputer": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんのコンピュータ"
+    }
+  ],
+  "aiHub.agents.placeSameServer": [
+    {
+      "type": 0,
+      "value": "同じサーバー"
+    }
+  ],
+  "aiHub.agents.placeSharedRunner": [
+    {
+      "type": 0,
+      "value": "共有ランナー"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenDetail": [
+    {
+      "type": 0,
+      "value": "現在のアカウント権限では、このスペースのエージェント名簿を開けません。"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenTitle": [
+    {
+      "type": 0,
+      "value": "エージェント名簿を表示する権限がありません。"
+    }
+  ],
+  "aiHub.agents.sectionAll": [
+    {
+      "type": 0,
+      "value": "すべて"
+    }
+  ],
+  "aiHub.agents.sectionEmpty": [
+    {
+      "type": 0,
+      "value": "この区分にはまだエージェントがいません。"
+    }
+  ],
+  "aiHub.agents.sectionExternal": [
+    {
+      "type": 0,
+      "value": "外部"
+    }
+  ],
+  "aiHub.agents.sectionForbidden": [
+    {
+      "type": 0,
+      "value": "この区分を表示する権限がありません。"
+    }
+  ],
+  "aiHub.agents.sectionLocalMachine": [
+    {
+      "type": 0,
+      "value": "自分のコンピュータ"
+    }
+  ],
+  "aiHub.agents.sectionOurSpace": [
+    {
+      "type": 0,
+      "value": "このスペース"
+    }
+  ],
+  "aiHub.agents.sectionsNavLabel": [
+    {
+      "type": 0,
+      "value": "名簿の区分"
+    }
+  ],
+  "aiHub.agents.sectionTeamAgents": [
+    {
+      "type": 0,
+      "value": "チームエージェント"
+    }
+  ],
+  "aiHub.agents.sectionTeammateAgents": [
+    {
+      "type": 0,
+      "value": "メンバーのエージェント"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
@@ -1068,6 +1196,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "@で呼べるAIメンバーです。"
+    }
+  ],
+  "aiHub.overview.agentsForbidden": [
+    {
+      "type": 0,
+      "value": "このスペースのエージェント名簿を表示する権限がありません。"
+    }
+  ],
+  "aiHub.overview.agentsPreviewLabel": [
+    {
+      "type": 0,
+      "value": "表示できるエージェント"
     }
   ],
   "aiHub.overview.callableEveryone": [

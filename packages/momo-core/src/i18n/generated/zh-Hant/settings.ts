@@ -946,6 +946,12 @@ export const catalog: MessageCatalog = {
       "value": "此連線的使用位置"
     }
   ],
+  "settings.appearance.followingWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "正在使用工作區預設外觀"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -1720,6 +1726,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更換主題後，按鈕形狀仍會保持不變。"
+    }
+  ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "頂部的圓形玻璃按鈕和訊息氣泡保持不變。"
     }
   ],
   "settings.buttonShape.pill": [
@@ -6750,6 +6762,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可用"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentDefault": [
+    {
+      "type": 0,
+      "value": "主題預設"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentGamram": [
+    {
+      "type": 0,
+      "value": "橄欖"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHongyeom": [
+    {
+      "type": 0,
+      "value": "日珥"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHyeseong": [
+    {
+      "type": 0,
+      "value": "彗星"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentLabel": [
+    {
+      "type": 0,
+      "value": "強調色"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentSeongun": [
+    {
+      "type": 0,
+      "value": "星雲"
+    }
+  ],
+  "settings.workspace.defaultAppearanceCleared": [
+    {
+      "type": 0,
+      "value": "已清除工作區預設主題。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceDescription": [
+    {
+      "type": 0,
+      "value": "僅適用於尚未自選主題的裝置。色彩模式遵循各裝置設定。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceReset": [
+    {
+      "type": 0,
+      "value": "恢復預設"
+    }
+  ],
+  "settings.workspace.defaultAppearanceSaved": [
+    {
+      "type": 0,
+      "value": "已儲存工作區預設主題。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeDawnsky": [
+    {
+      "type": 0,
+      "value": "黎明天空"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeGraphite": [
+    {
+      "type": 0,
+      "value": "石墨"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeLabel": [
+    {
+      "type": 0,
+      "value": "主題"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeNoeul": [
+    {
+      "type": 0,
+      "value": "晚霞帶"
+    }
+  ],
+  "settings.workspace.defaultAppearanceTitle": [
+    {
+      "type": 0,
+      "value": "預設主題"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperLabel": [
+    {
+      "type": 0,
+      "value": "桌布"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperNone": [
+    {
+      "type": 0,
+      "value": "無"
     }
   ],
   "settings.workTier.cloudTarget": [

@@ -27,14 +27,14 @@ import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset'
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import type {Palette} from '../design/tokens';
-import {useStyles} from '../design/theme';
+import {setMobileWorkspaceDefaultAppearance, useStyles} from '../design/theme';
 import {AgentWorkingRail} from '../features/agents/AgentWorkingRail';
 import {ApprovalsLiveSync} from '../features/inbox/ApprovalsLiveSync';
 import {OnlineRollCall} from '../features/presence/OnlineRollCall';
 import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
-import {useDirectory} from '../features/workspace/queries';
+import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {EdgeSwipeBack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
 import {
@@ -136,6 +136,19 @@ import {
 // the sidebar and inbox would not have made, and neither can disagree with them.
 // =============================================================================
 
+function WorkspaceDefaultAppearanceSync({workspaceId}: {workspaceId: string}): null {
+  const identity = useWorkspaceIdentity(workspaceId);
+  useEffect(() => {
+    setMobileWorkspaceDefaultAppearance(workspaceId, identity.defaultAppearance);
+  }, [workspaceId, identity.defaultAppearance]);
+  useEffect(() => {
+    return () => {
+      setMobileWorkspaceDefaultAppearance(null, undefined);
+    };
+  }, []);
+  return null;
+}
+
 export default function AppShell({
   member,
   initialNav,
@@ -173,6 +186,8 @@ export default function AppShell({
             <DeviceKeyLinkGate />
             {/* 알림 확장에게 건네는 것: 설정 둘, 채널 이름(#4316). 화면은 없다. */}
             <PushPresentationSync />
+            {/* 로그인된 워크스페이스 기본 모양 동기화(ADR-0174 증보 W, #7478). 화면은 없다. */}
+            <WorkspaceDefaultAppearanceSync workspaceId={member.workspaceId} />
           </RealtimeProvider>
         </LiveActivityProvider>
       </PushProvider>

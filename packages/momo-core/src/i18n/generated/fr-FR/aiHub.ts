@@ -14,6 +14,134 @@ export const catalog: MessageCatalog = {
       "value": "Vous seul utilisez ces abonnements sur ce Mac. Connectez-vous avec l’outil officiel en ligne de commande de chaque service."
     }
   ],
+  "aiHub.agents.ownerMe": [
+    {
+      "type": 0,
+      "value": "Propriétaire : Moi"
+    }
+  ],
+  "aiHub.agents.ownerNamed": [
+    {
+      "type": 0,
+      "value": "Propriétaire : "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.ownerTeam": [
+    {
+      "type": 0,
+      "value": "Équipe"
+    }
+  ],
+  "aiHub.agents.placeDedicatedRunner": [
+    {
+      "type": 0,
+      "value": "Exécuteur dédié"
+    }
+  ],
+  "aiHub.agents.placeExternalConnection": [
+    {
+      "type": 0,
+      "value": "Connexion externe"
+    }
+  ],
+  "aiHub.agents.placeLocalMachine": [
+    {
+      "type": 0,
+      "value": "Mon ordinateur"
+    }
+  ],
+  "aiHub.agents.placeOwnerComputer": [
+    {
+      "type": 0,
+      "value": "Ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.placeSameServer": [
+    {
+      "type": 0,
+      "value": "Même serveur"
+    }
+  ],
+  "aiHub.agents.placeSharedRunner": [
+    {
+      "type": 0,
+      "value": "Exécuteur partagé"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenDetail": [
+    {
+      "type": 0,
+      "value": "Les autorisations actuelles de votre compte ne permettent pas d’ouvrir la liste des agents de cet espace."
+    }
+  ],
+  "aiHub.agents.rosterForbiddenTitle": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de voir la liste des agents."
+    }
+  ],
+  "aiHub.agents.sectionAll": [
+    {
+      "type": 0,
+      "value": "Tous"
+    }
+  ],
+  "aiHub.agents.sectionEmpty": [
+    {
+      "type": 0,
+      "value": "Aucun agent dans cette catégorie pour le moment."
+    }
+  ],
+  "aiHub.agents.sectionExternal": [
+    {
+      "type": 0,
+      "value": "Ailleurs"
+    }
+  ],
+  "aiHub.agents.sectionForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de voir cette catégorie."
+    }
+  ],
+  "aiHub.agents.sectionLocalMachine": [
+    {
+      "type": 0,
+      "value": "Mon ordinateur"
+    }
+  ],
+  "aiHub.agents.sectionOurSpace": [
+    {
+      "type": 0,
+      "value": "Notre espace"
+    }
+  ],
+  "aiHub.agents.sectionsNavLabel": [
+    {
+      "type": 0,
+      "value": "Catégories d’agents"
+    }
+  ],
+  "aiHub.agents.sectionTeamAgents": [
+    {
+      "type": 0,
+      "value": "Agents d’équipe"
+    }
+  ],
+  "aiHub.agents.sectionTeammateAgents": [
+    {
+      "type": 0,
+      "value": "Agents des collègues"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
@@ -1088,6 +1216,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Membres AI que vous pouvez appeler avec @."
+    }
+  ],
+  "aiHub.overview.agentsForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de voir la liste des agents de cet espace."
+    }
+  ],
+  "aiHub.overview.agentsPreviewLabel": [
+    {
+      "type": 0,
+      "value": "Agents visibles"
     }
   ],
   "aiHub.overview.callableEveryone": [

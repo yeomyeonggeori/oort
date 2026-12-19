@@ -128,7 +128,6 @@ it('limits raw queries to existing callers', () => {
     'features/agents/WakeAgentButton.tsx WakeAgentButton.useQuery',
     'features/agents/useAgentLiveness.ts useAgentLiveness.useQuery',
     'features/agents/useRunLedger.ts useRunLedger.useQuery',
-    'features/aiHub/AiAgentsPane.tsx AiAgentsPane.useQuery',
     'features/aiHub/AiHubAttention.tsx AiHubAttentionCard.useQuery',
     'features/aiHub/AiMemoryPane.tsx AiMemoryPane.useQuery',
     'features/aiHub/AiTeamKeysPane.tsx AiTeamKeysPane.useQuery AiTeamKeysPane.useQuery AiTeamKeysPane.useQuery AiTeamKeysPane.useQuery',
