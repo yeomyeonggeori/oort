@@ -102,13 +102,12 @@ use momo_t3::work_control::{
     lock_work_control_in_tx, mark_control_dispatched_in_tx, record_host_last_used_in_tx,
     session_control_lineage_status_in_tx, session_is_local_pty_in_tx, settle_control_ack_in_tx,
     shared_host_refuses_claude_in_tx, spawn_ack_session_matches_in_tx, spawn_execution_object,
-    spawn_host_candidates_in_tx, spawn_is_auto_approved_in_tx, target_host_scope_allows,
-    target_work_host_in_tx, validated_error_label, validated_payload, validated_session_shape,
-    validated_tool_key, work_host_is_active_in_tx, work_session_tool_in_tx, NewWorkControl,
-    WorkControlRow, ACTION_TYPE_WORK_SPAWN, APPROVAL_SOURCE_WORK_CONTROL,
-    CLAUDE_SHARED_HOST_PAUSED_MESSAGE, KIND_INPUT, KIND_KILL, KIND_READ, KIND_SPAWN,
-    REFUSAL_CLAUDE_SUBSCRIPTION_PAUSED, REFUSAL_REMOTE_HOST_KILL_ONLY, STATUS_APPROVED,
-    STATUS_DISPATCHED, STATUS_PENDING_APPROVAL,
+    spawn_host_candidates_in_tx, spawn_is_auto_approved_in_tx, validated_error_label,
+    validated_payload, validated_session_shape, validated_tool_key, work_host_is_active_in_tx,
+    work_session_tool_in_tx, work_target_in_tx, NewWorkControl, WorkControlRow,
+    ACTION_TYPE_WORK_SPAWN, APPROVAL_SOURCE_WORK_CONTROL, CLAUDE_SHARED_HOST_PAUSED_MESSAGE,
+    KIND_INPUT, KIND_KILL, KIND_READ, KIND_SPAWN, REFUSAL_CLAUDE_SUBSCRIPTION_PAUSED,
+    REFUSAL_REMOTE_HOST_KILL_ONLY, STATUS_APPROVED, STATUS_DISPATCHED, STATUS_PENDING_APPROVAL,
 };
 use momo_t3::work_notice::{
     post_work_notice_in_tx, session_notice_site_in_tx, NoticeSite, SpawnRefusalReason, WorkNotice,
@@ -296,14 +295,22 @@ async fn create_in_tx(conn: &mut PgConnection, input: CreateInput) -> Rejectable
         }
     }
 
-    let Some(host) = target_work_host_in_tx(conn, input.workspace_id, input.target_host_id).await?
+    let Some((host, allowed)) = work_target_in_tx(
+        conn,
+        input.workspace_id,
+        input.target_host_id,
+        binding.owner_human_id,
+    )
+    .await?
     else {
         // Missing, revoked and cross-workspace collapse to one non-disclosing
         // answer (Swift :978-980).
         return Ok(Err(ApiError::not_found("work host not found")));
     };
-    if !target_host_scope_allows(&host, binding.owner_human_id) {
-        return Ok(Err(ApiError::forbidden(
+    if !allowed {
+        return Ok(Err(ApiError::coded(
+            StatusCode::FORBIDDEN,
+            momo_t3::work_control::REFUSAL_REMOTE_HOST_OWNER_REQUIRED,
             "member-scoped work host belongs to another session owner",
         )));
     }
