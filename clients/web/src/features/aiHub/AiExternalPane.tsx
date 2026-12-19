@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Bot, ChevronDown, ChevronLeft, ChevronRight, GitPullRequest, Inbox, LayoutGrid, Send, Server, Sparkles } from "lucide-react";
+import { Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, GitPullRequest, Inbox, LayoutGrid, Send, Server, Sparkles } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
@@ -22,6 +22,7 @@ import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfac
 import { PluginSection } from "@/features/plugins/PluginSection";
 import { AgentCredentialsSection } from "@/features/settings/AgentCredentialsSection";
 import { EventSubscriptionSection } from "@/features/settings/EventSubscriptionSection";
+import { ServerStatusSection } from "@/features/settings/ServerStatusSection";
 import { SectionHeadingContext } from "@/features/settings/SettingsFields";
 import { WebhookSection } from "@/features/settings/WebhookSection";
 import { GithubPane } from "@/features/github/GithubPane";
@@ -264,8 +265,46 @@ function AssistantsRow({ hostedBots, restoreFocus }: { hostedBots: Read<number>;
   );
 }
 
+function ServerStatusEntryRow({ restoreFocus }: { restoreFocus: boolean }) {
+  const formatMessage = useFormatMessage();
+  const titleId = "ai-external-row-title-serverStatus";
+  const linkId = "ai-external-open-id-serverStatus";
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (restoreFocus) linkRef.current?.focus({ preventScroll: false });
+  }, [restoreFocus]);
+  return (
+    <LineRow
+      testId="ai-external-row-server-status"
+      icon={<Activity aria-hidden="true" />}
+      titleId={titleId}
+      title={formatMessage("serverStatus.entry.title")}
+      summary={formatMessage("serverStatus.entry.summary")}
+      trailing={
+        <>
+          <StatusChip tone="neutral" testId="ai-external-chip-server-status">
+            {formatMessage("serverStatus.entry.operatorBadge")}
+          </StatusChip>
+          <Button asChild variant="ghost" size="sm" className="tap-target">
+            <Link
+              ref={linkRef}
+              id={linkId}
+              to={`${AI_EXTERNAL_BASE_PATH}/status`}
+              aria-labelledby={`${linkId} ${titleId}`}
+              data-testid="ai-external-open-server-status"
+            >
+              {formatMessage(KEYS.open)}
+              <ChevronRight aria-hidden="true" />
+            </Link>
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 function Index() {
-  const { input, hostedBots } = useExternalReads();
+  const { input, hostedBots, operatorAllowed } = useExternalReads();
   const formatMessage = useFormatMessage();
   const from = (useLocation().state as { from?: string } | null)?.from;
   // 서버가 앱 목록을 싣지 않으면(#3860) 「앱」 카드는 접힌다: 열면 접힌 화면만 만나는 진입점은 세우지 않는다.
@@ -332,6 +371,10 @@ function Index() {
               </Button>
             }
           />
+          {/* 설치 운영자 1명에게만 서버 상태 줄을 세운다(ADR-0234 · #7472). */}
+          {operatorAllowed === true && (
+            <ServerStatusEntryRow restoreFocus={from === "serverStatus"} />
+          )}
         </ul>
       </Card>
     </div>
@@ -403,6 +446,40 @@ function AppsDetail({ offline }: { offline: boolean }) {
   );
 }
 
+function ServerStatusDetail({ offline }: { offline: boolean }) {
+  const formatMessage = useFormatMessage();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="flex min-w-0 flex-col" data-testid="ai-hub-external-server-status">
+      <div className="mb-6 flex min-w-0 flex-col gap-1" data-testid="ai-external-detail-server-status">
+        <Link
+          to={AI_EXTERNAL_BASE_PATH}
+          state={{ from: "serverStatus" }}
+          data-testid="ai-external-back"
+          className="tap-target mb-2 inline-flex items-center gap-1 self-start text-meta text-ink-muted press hover:text-ink focus-visible:focus-ring"
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          {formatMessage(KEYS.back)}
+        </Link>
+        <h2 ref={headingRef} tabIndex={-1} className="break-keep text-display font-bold text-ink">
+          {formatMessage("serverStatus.entry.title")}
+        </h2>
+        <p className="max-w-2xl break-keep text-body text-ink-muted">
+          {formatMessage("serverStatus.entry.detailLead")}
+        </p>
+      </div>
+      <Card className="min-w-0 p-card" data-testid="ai-external-detail-card-server-status">
+        <SectionHeadingContext.Provider value={false}>
+          <ServerStatusSection offline={offline} />
+        </SectionHeadingContext.Provider>
+      </Card>
+    </div>
+  );
+}
+
 export function AiExternalPane({ offline, workspaceId, memberId }: PaneProps) {
   return (
     <Routes>
@@ -440,6 +517,7 @@ export function AiExternalPane({ offline, workspaceId, memberId }: PaneProps) {
           </Detail>
         }
       />
+      <Route path="status" element={<ServerStatusDetail offline={offline} />} />
       <Route path="*" element={<Navigate to={AI_EXTERNAL_BASE_PATH} replace />} />
     </Routes>
   );

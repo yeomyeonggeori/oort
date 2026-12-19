@@ -41,6 +41,7 @@ import { catalog as remindersCatalog } from "./es-419/reminders";
 import { catalog as replyCatalog } from "./es-419/reply";
 import { catalog as scheduledCatalog } from "./es-419/scheduled";
 import { catalog as searchCatalog } from "./es-419/search";
+import { catalog as serverStatusCatalog } from "./es-419/serverStatus";
 import { catalog as settingsCatalog } from "./es-419/settings";
 import { catalog as sidebarCatalog } from "./es-419/sidebar";
 import { catalog as teamAiCatalog } from "./es-419/teamAi";
@@ -90,6 +91,7 @@ export const catalog: MessageCatalog = {
   ...replyCatalog,
   ...scheduledCatalog,
   ...searchCatalog,
+  ...serverStatusCatalog,
   ...settingsCatalog,
   ...sidebarCatalog,
   ...teamAiCatalog,

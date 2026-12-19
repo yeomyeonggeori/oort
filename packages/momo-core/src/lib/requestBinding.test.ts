@@ -19,6 +19,7 @@ import { AccountOriginRefused } from "./accountSet";
 import { AuthRedirectRefused, NetworkError } from "./http";
 import { listReminders } from "../features/reminders/api";
 import { fetchProviderLink } from "../features/settings/api";
+import { fetchInstallationStatus } from "../features/settings/installationStatus";
 import { listMemoryDigests } from "../features/memory/api";
 import { listWebhookInstallations } from "../features/webhooks/api";
 import { previewCliConsent } from "../features/cliLogin/api";
@@ -87,6 +88,7 @@ const readSites: Array<[string, () => Promise<unknown>]> = [
   ["아바타 받기", () => fetchMemberAvatar(`/v1/workspaces/${WS}/members/m1/avatar/content`)],
   ["실시간 토큰 콜백", () => fetchRealtimeToken()],
   ["칸의 나가기(leaveWorkspaceAs)", () => leaveWorkspaceAs(session(), WS)],
+  ["설치 상태 상세 읽기(installationStatus)", () => fetchInstallationStatus({ statusToken: "st-a" })],
 ];
 
 describe("I-1 — a token never leaves for another origin", () => {
@@ -152,6 +154,20 @@ describe("D4 — an authenticated request does not follow a redirect", () => {
     await expect(refreshSessionOutcome()).resolves.toBe("unreachable");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${PINNED}/v1/auth/refresh`);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("manual");
+  });
+
+  it("installation status detailed read with status token refuses a redirect", async () => {
+    base = PINNED;
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 302, headers: { Location: `${OTHER}/v1/status` } })
+    );
+    const failure = await fetchInstallationStatus({ statusToken: "st-a" }).catch(
+      (error: unknown) => error
+    );
+    expect(failure).toBeInstanceOf(NetworkError);
+    expect((failure as NetworkError).cause).toBeInstanceOf(AuthRedirectRefused);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("manual");
   });
 });

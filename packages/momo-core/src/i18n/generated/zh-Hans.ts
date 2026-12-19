@@ -41,6 +41,7 @@ import { catalog as remindersCatalog } from "./zh-Hans/reminders";
 import { catalog as replyCatalog } from "./zh-Hans/reply";
 import { catalog as scheduledCatalog } from "./zh-Hans/scheduled";
 import { catalog as searchCatalog } from "./zh-Hans/search";
+import { catalog as serverStatusCatalog } from "./zh-Hans/serverStatus";
 import { catalog as settingsCatalog } from "./zh-Hans/settings";
 import { catalog as sidebarCatalog } from "./zh-Hans/sidebar";
 import { catalog as teamAiCatalog } from "./zh-Hans/teamAi";
@@ -90,6 +91,7 @@ export const catalog: MessageCatalog = {
   ...replyCatalog,
   ...scheduledCatalog,
   ...searchCatalog,
+  ...serverStatusCatalog,
   ...settingsCatalog,
   ...sidebarCatalog,
   ...teamAiCatalog,

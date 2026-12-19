@@ -40,6 +40,7 @@ import { argumentSpecs as remindersArgumentSpecs, messageKeys as remindersMessag
 import { argumentSpecs as replyArgumentSpecs, messageKeys as replyMessageKeys, type MessageArgs as ReplyMessageArgs } from "./messages/reply";
 import { argumentSpecs as scheduledArgumentSpecs, messageKeys as scheduledMessageKeys, type MessageArgs as ScheduledMessageArgs } from "./messages/scheduled";
 import { argumentSpecs as searchArgumentSpecs, messageKeys as searchMessageKeys, type MessageArgs as SearchMessageArgs } from "./messages/search";
+import { argumentSpecs as serverStatusArgumentSpecs, messageKeys as serverStatusMessageKeys, type MessageArgs as ServerStatusMessageArgs } from "./messages/serverStatus";
 import { argumentSpecs as settingsArgumentSpecs, messageKeys as settingsMessageKeys, type MessageArgs as SettingsMessageArgs } from "./messages/settings";
 import { argumentSpecs as sidebarArgumentSpecs, messageKeys as sidebarMessageKeys, type MessageArgs as SidebarMessageArgs } from "./messages/sidebar";
 import { argumentSpecs as teamAiArgumentSpecs, messageKeys as teamAiMessageKeys, type MessageArgs as TeamAiMessageArgs } from "./messages/teamAi";
@@ -89,6 +90,7 @@ export interface MessageArgs
     ReplyMessageArgs,
     ScheduledMessageArgs,
     SearchMessageArgs,
+    ServerStatusMessageArgs,
     SettingsMessageArgs,
     SidebarMessageArgs,
     TeamAiMessageArgs,
@@ -141,6 +143,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...replyMessageKeys,
   ...scheduledMessageKeys,
   ...searchMessageKeys,
+  ...serverStatusMessageKeys,
   ...settingsMessageKeys,
   ...sidebarMessageKeys,
   ...teamAiMessageKeys,
@@ -191,6 +194,7 @@ export const argumentSpecs = {
   ...replyArgumentSpecs,
   ...scheduledArgumentSpecs,
   ...searchArgumentSpecs,
+  ...serverStatusArgumentSpecs,
   ...settingsArgumentSpecs,
   ...sidebarArgumentSpecs,
   ...teamAiArgumentSpecs,
